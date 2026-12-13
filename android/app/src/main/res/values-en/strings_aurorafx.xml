@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- aurorafx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_au_aurora">Aurora</string>
+    <string name="fxl_au_follow">Follow path</string>
+    <string name="fxl_au_smooth_start">Smooth start track</string>
+    <string name="fxl_au_smooth_end">Smooth end track</string>
+    <string name="fxl_au_soft_y">Softness rel Y</string>
+    <string name="fxl_au_swirl_c">Swirl complexity</string>
+    <string name="fxl_au_swirl_m">Swirl magnitude</string>
+    <string name="fxl_au_mag_y">Magnitude rel Y</string>
+    <string name="fxl_au_swirl_f">Swirl frequency</string>
+    <string name="fxl_au_swirl_vx">Swirl speed X</string>
+    <string name="fxl_au_swirl_vy">Swirl speed Y</string>
+    <string name="fxl_au_light_r">Light radius</string>
+    <string name="fxl_au_light_soft">Light softness</string>
+    <string name="fxl_au_only">Aurora only</string>
+    <string name="fxl_au_en1">Point 1 on</string>
+    <string name="fxl_au_cp1">Control point 1</string>
+    <string name="fxl_au_sm1">Smooth point 1 track</string>
+    <string name="fxl_au_en2">Point 2 on</string>
+    <string name="fxl_au_cp2">Control point 2</string>
+    <string name="fxl_au_sm2">Smooth point 2 track</string>
+    <string name="fxl_au_en3">Point 3 on</string>
+    <string name="fxl_au_cp3">Control point 3</string>
+    <string name="fxl_au_sm3">Smooth point 3 track</string>
+    <string name="fxl_au_en4">Point 4 on</string>
+    <string name="fxl_au_cp4">Control point 4</string>
+    <string name="fxl_au_sm4">Smooth point 4 track</string>
+    <string name="fx_desc_au_aurora_curtain">Northern lights: a colored light band along a curve, spread into rays.</string>
+</resources>

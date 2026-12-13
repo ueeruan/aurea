@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- aurorafx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_au_aurora">Aurora</string>
+    <string name="fxl_au_follow">Seguir o caminho</string>
+    <string name="fxl_au_smooth_start">Suavizar o rastreio do início</string>
+    <string name="fxl_au_smooth_end">Suavizar o rastreio do fim</string>
+    <string name="fxl_au_soft_y">Suavidade Y relativa</string>
+    <string name="fxl_au_swirl_c">Complexidade do giro</string>
+    <string name="fxl_au_swirl_m">Força do giro</string>
+    <string name="fxl_au_mag_y">Força Y relativa</string>
+    <string name="fxl_au_swirl_f">Frequência do giro</string>
+    <string name="fxl_au_swirl_vx">Velocidade do giro X</string>
+    <string name="fxl_au_swirl_vy">Velocidade do giro Y</string>
+    <string name="fxl_au_light_r">Raio da luz</string>
+    <string name="fxl_au_light_soft">Suavidade da luz</string>
+    <string name="fxl_au_only">Só a aurora</string>
+    <string name="fxl_au_en1">Ligar o ponto 1</string>
+    <string name="fxl_au_cp1">Ponto de controle 1</string>
+    <string name="fxl_au_sm1">Suavizar o rastreio do ponto 1</string>
+    <string name="fxl_au_en2">Ligar o ponto 2</string>
+    <string name="fxl_au_cp2">Ponto de controle 2</string>
+    <string name="fxl_au_sm2">Suavizar o rastreio do ponto 2</string>
+    <string name="fxl_au_en3">Ligar o ponto 3</string>
+    <string name="fxl_au_cp3">Ponto de controle 3</string>
+    <string name="fxl_au_sm3">Suavizar o rastreio do ponto 3</string>
+    <string name="fxl_au_en4">Ligar o ponto 4</string>
+    <string name="fxl_au_cp4">Ponto de controle 4</string>
+    <string name="fxl_au_sm4">Suavizar o rastreio do ponto 4</string>
+    <string name="fx_desc_au_aurora_curtain">Aurora boreal: faixa de luz colorida ao longo de uma curva, espalhada em raios.</string>
+</resources>

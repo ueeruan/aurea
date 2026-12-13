@@ -7831,6 +7831,48 @@ enum EffectI18nTable {
     aurea.light.light_leak_elements|69|noise_detail3|fxl_ll_ndet3|
     aurea.light.light_leak_elements|70|noise_boil_speed3|fxl_ll_boil3|
     aurea.light.light_leak_elements|71|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.generate.aurora_curtain|0|mode|fxl_mode|fxl_au_aurora,fxl_au_follow
+    aurea.generate.aurora_curtain|1|start|fxl_start|
+    aurea.generate.aurora_curtain|2|smooth_start_track|fxl_au_smooth_start|
+    aurea.generate.aurora_curtain|3|point1_enable|fxl_au_en1|
+    aurea.generate.aurora_curtain|4|control_point1|fxl_au_cp1|
+    aurea.generate.aurora_curtain|5|smooth_point1_track|fxl_au_sm1|
+    aurea.generate.aurora_curtain|6|point2_enable|fxl_au_en2|
+    aurea.generate.aurora_curtain|7|control_point2|fxl_au_cp2|
+    aurea.generate.aurora_curtain|8|smooth_point2_track|fxl_au_sm2|
+    aurea.generate.aurora_curtain|9|point3_enable|fxl_au_en3|
+    aurea.generate.aurora_curtain|10|control_point3|fxl_au_cp3|
+    aurea.generate.aurora_curtain|11|smooth_point3_track|fxl_au_sm3|
+    aurea.generate.aurora_curtain|12|point4_enable|fxl_au_en4|
+    aurea.generate.aurora_curtain|13|control_point4|fxl_au_cp4|
+    aurea.generate.aurora_curtain|14|smooth_point4_track|fxl_au_sm4|
+    aurea.generate.aurora_curtain|15|end|fxl_end|
+    aurea.generate.aurora_curtain|16|smooth_end_track|fxl_au_smooth_end|
+    aurea.generate.aurora_curtain|17|start_color|fxl_r1_start_color|
+    aurea.generate.aurora_curtain|18|end_color|fxl_end_color|
+    aurea.generate.aurora_curtain|19|color_phase|fxl_color_phase_2|
+    aurea.generate.aurora_curtain|20|stroke_size|fx_espessura|
+    aurea.generate.aurora_curtain|21|brightness|fxo_tracery_brightness|
+    aurea.generate.aurora_curtain|22|softness|fxl_softness|
+    aurea.generate.aurora_curtain|23|softness_rel_y|fxl_au_soft_y|
+    aurea.generate.aurora_curtain|24|swirl_complexity|fxl_au_swirl_c|
+    aurea.generate.aurora_curtain|25|swirl_magnitude|fxl_au_swirl_m|
+    aurea.generate.aurora_curtain|26|magnitude_rel_y|fxl_au_mag_y|
+    aurea.generate.aurora_curtain|27|swirl_frequency|fxl_au_swirl_f|
+    aurea.generate.aurora_curtain|28|frequency_rel_y|fxl_l1_freq_rel_y|
+    aurea.generate.aurora_curtain|29|swirl_speed_x|fxl_au_swirl_vx|
+    aurea.generate.aurora_curtain|30|swirl_speed_y|fxl_au_swirl_vy|
+    aurea.generate.aurora_curtain|31|light_brightness|fxl_s6_light_br|
+    aurea.generate.aurora_curtain|32|light_pos|fxl_light_position|
+    aurea.generate.aurora_curtain|33|light_color|fxl_light_color|
+    aurea.generate.aurora_curtain|34|ambient_light|fxl_ambient_light|
+    aurea.generate.aurora_curtain|35|light_radius|fxl_au_light_r|
+    aurea.generate.aurora_curtain|36|light_softness|fxl_au_light_soft|
+    aurea.generate.aurora_curtain|37|seed|fxl_seed|
+    aurea.generate.aurora_curtain|38|bg_brightness|fxl_background_brightness|
+    aurea.generate.aurora_curtain|39|combine|fxl_t3_combine|fxo_screen,fxo_add_2,fxl_au_only
+    aurea.generate.aurora_curtain|40|affect_alpha|fxl_l1_affect_alpha|
+    aurea.generate.aurora_curtain|41|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
     aurea.transition.wipe_flux_noise|0|wipe_percent|fx_progresso|
     aurea.transition.wipe_flux_noise|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
     aurea.transition.wipe_flux_noise|2|auto_transition|fxl_automatic_transition|

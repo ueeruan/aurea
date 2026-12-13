@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- aurorafx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_au_aurora">Aurora</string>
+    <string name="fxl_au_follow">Seguir el trazado</string>
+    <string name="fxl_au_smooth_start">Suavizar el seguimiento del inicio</string>
+    <string name="fxl_au_smooth_end">Suavizar el seguimiento del final</string>
+    <string name="fxl_au_soft_y">Suavidad Y relativa</string>
+    <string name="fxl_au_swirl_c">Complejidad del giro</string>
+    <string name="fxl_au_swirl_m">Fuerza del giro</string>
+    <string name="fxl_au_mag_y">Fuerza Y relativa</string>
+    <string name="fxl_au_swirl_f">Frecuencia del giro</string>
+    <string name="fxl_au_swirl_vx">Velocidad del giro X</string>
+    <string name="fxl_au_swirl_vy">Velocidad del giro Y</string>
+    <string name="fxl_au_light_r">Radio de la luz</string>
+    <string name="fxl_au_light_soft">Suavidad de la luz</string>
+    <string name="fxl_au_only">Solo la aurora</string>
+    <string name="fxl_au_en1">Activar el punto 1</string>
+    <string name="fxl_au_cp1">Punto de control 1</string>
+    <string name="fxl_au_sm1">Suavizar el seguimiento del punto 1</string>
+    <string name="fxl_au_en2">Activar el punto 2</string>
+    <string name="fxl_au_cp2">Punto de control 2</string>
+    <string name="fxl_au_sm2">Suavizar el seguimiento del punto 2</string>
+    <string name="fxl_au_en3">Activar el punto 3</string>
+    <string name="fxl_au_cp3">Punto de control 3</string>
+    <string name="fxl_au_sm3">Suavizar el seguimiento del punto 3</string>
+    <string name="fxl_au_en4">Activar el punto 4</string>
+    <string name="fxl_au_cp4">Punto de control 4</string>
+    <string name="fxl_au_sm4">Suavizar el seguimiento del punto 4</string>
+    <string name="fx_desc_au_aurora_curtain">Aurora boreal: banda de luz de color a lo largo de una curva, dispersa en rayos.</string>
+</resources>

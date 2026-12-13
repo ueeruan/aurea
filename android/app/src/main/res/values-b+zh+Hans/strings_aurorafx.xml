@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- aurorafx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_au_aurora">极光</string>
+    <string name="fxl_au_follow">沿路径</string>
+    <string name="fxl_au_smooth_start">平滑起点跟踪</string>
+    <string name="fxl_au_smooth_end">平滑终点跟踪</string>
+    <string name="fxl_au_soft_y">相对 Y 柔和度</string>
+    <string name="fxl_au_swirl_c">漩涡复杂度</string>
+    <string name="fxl_au_swirl_m">漩涡强度</string>
+    <string name="fxl_au_mag_y">相对 Y 强度</string>
+    <string name="fxl_au_swirl_f">漩涡频率</string>
+    <string name="fxl_au_swirl_vx">漩涡速度 X</string>
+    <string name="fxl_au_swirl_vy">漩涡速度 Y</string>
+    <string name="fxl_au_light_r">光照半径</string>
+    <string name="fxl_au_light_soft">光照柔和度</string>
+    <string name="fxl_au_only">仅极光</string>
+    <string name="fxl_au_en1">启用点 1</string>
+    <string name="fxl_au_cp1">控制点 1</string>
+    <string name="fxl_au_sm1">平滑点 1 跟踪</string>
+    <string name="fxl_au_en2">启用点 2</string>
+    <string name="fxl_au_cp2">控制点 2</string>
+    <string name="fxl_au_sm2">平滑点 2 跟踪</string>
+    <string name="fxl_au_en3">启用点 3</string>
+    <string name="fxl_au_cp3">控制点 3</string>
+    <string name="fxl_au_sm3">平滑点 3 跟踪</string>
+    <string name="fxl_au_en4">启用点 4</string>
+    <string name="fxl_au_cp4">控制点 4</string>
+    <string name="fxl_au_sm4">平滑点 4 跟踪</string>
+    <string name="fx_desc_au_aurora_curtain">极光：沿曲线分布并散成光柱的彩色光带。</string>
+</resources>

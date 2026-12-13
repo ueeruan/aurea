@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- aurorafx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_au_aurora">الشفق</string>
+    <string name="fxl_au_follow">اتباع المسار</string>
+    <string name="fxl_au_smooth_start">تنعيم تتبع البداية</string>
+    <string name="fxl_au_smooth_end">تنعيم تتبع النهاية</string>
+    <string name="fxl_au_soft_y">النعومة Y النسبية</string>
+    <string name="fxl_au_swirl_c">تعقيد الدوامة</string>
+    <string name="fxl_au_swirl_m">قوة الدوامة</string>
+    <string name="fxl_au_mag_y">القوة Y النسبية</string>
+    <string name="fxl_au_swirl_f">تردد الدوامة</string>
+    <string name="fxl_au_swirl_vx">سرعة الدوامة X</string>
+    <string name="fxl_au_swirl_vy">سرعة الدوامة Y</string>
+    <string name="fxl_au_light_r">نصف قطر الضوء</string>
+    <string name="fxl_au_light_soft">نعومة الضوء</string>
+    <string name="fxl_au_only">الشفق فقط</string>
+    <string name="fxl_au_en1">تشغيل النقطة 1</string>
+    <string name="fxl_au_cp1">نقطة التحكم 1</string>
+    <string name="fxl_au_sm1">تنعيم تتبع النقطة 1</string>
+    <string name="fxl_au_en2">تشغيل النقطة 2</string>
+    <string name="fxl_au_cp2">نقطة التحكم 2</string>
+    <string name="fxl_au_sm2">تنعيم تتبع النقطة 2</string>
+    <string name="fxl_au_en3">تشغيل النقطة 3</string>
+    <string name="fxl_au_cp3">نقطة التحكم 3</string>
+    <string name="fxl_au_sm3">تنعيم تتبع النقطة 3</string>
+    <string name="fxl_au_en4">تشغيل النقطة 4</string>
+    <string name="fxl_au_cp4">نقطة التحكم 4</string>
+    <string name="fxl_au_sm4">تنعيم تتبع النقطة 4</string>
+    <string name="fx_desc_au_aurora_curtain">الشفق القطبي: شريط ضوء ملون على طول منحنى متفرق في أشعة.</string>
+</resources>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- aurorafx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_au_aurora">ऑरोरा</string>
+    <string name="fxl_au_follow">पथ का अनुसरण</string>
+    <string name="fxl_au_smooth_start">शुरुआत की ट्रैकिंग चिकनी करें</string>
+    <string name="fxl_au_smooth_end">अंत की ट्रैकिंग चिकनी करें</string>
+    <string name="fxl_au_soft_y">सापेक्ष Y मुलायमपन</string>
+    <string name="fxl_au_swirl_c">भंवर की जटिलता</string>
+    <string name="fxl_au_swirl_m">भंवर की तीव्रता</string>
+    <string name="fxl_au_mag_y">सापेक्ष Y तीव्रता</string>
+    <string name="fxl_au_swirl_f">भंवर की आवृत्ति</string>
+    <string name="fxl_au_swirl_vx">भंवर की गति X</string>
+    <string name="fxl_au_swirl_vy">भंवर की गति Y</string>
+    <string name="fxl_au_light_r">रोशनी की त्रिज्या</string>
+    <string name="fxl_au_light_soft">रोशनी का मुलायमपन</string>
+    <string name="fxl_au_only">केवल ऑरोरा</string>
+    <string name="fxl_au_en1">बिंदु 1 चालू</string>
+    <string name="fxl_au_cp1">नियंत्रण बिंदु 1</string>
+    <string name="fxl_au_sm1">बिंदु 1 की ट्रैकिंग चिकनी करें</string>
+    <string name="fxl_au_en2">बिंदु 2 चालू</string>
+    <string name="fxl_au_cp2">नियंत्रण बिंदु 2</string>
+    <string name="fxl_au_sm2">बिंदु 2 की ट्रैकिंग चिकनी करें</string>
+    <string name="fxl_au_en3">बिंदु 3 चालू</string>
+    <string name="fxl_au_cp3">नियंत्रण बिंदु 3</string>
+    <string name="fxl_au_sm3">बिंदु 3 की ट्रैकिंग चिकनी करें</string>
+    <string name="fxl_au_en4">बिंदु 4 चालू</string>
+    <string name="fxl_au_cp4">नियंत्रण बिंदु 4</string>
+    <string name="fxl_au_sm4">बिंदु 4 की ट्रैकिंग चिकनी करें</string>
+    <string name="fx_desc_au_aurora_curtain">उत्तरी ध्रुवीय ज्योति: वक्र के साथ रंगीन रोशनी की पट्टी, किरणों में बिखरी।</string>
+</resources>

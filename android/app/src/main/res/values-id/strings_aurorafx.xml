@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- aurorafx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_au_aurora">Aurora</string>
+    <string name="fxl_au_follow">Ikuti jalur</string>
+    <string name="fxl_au_smooth_start">Haluskan pelacakan awal</string>
+    <string name="fxl_au_smooth_end">Haluskan pelacakan akhir</string>
+    <string name="fxl_au_soft_y">Kelembutan Y relatif</string>
+    <string name="fxl_au_swirl_c">Kompleksitas pusaran</string>
+    <string name="fxl_au_swirl_m">Kekuatan pusaran</string>
+    <string name="fxl_au_mag_y">Kekuatan Y relatif</string>
+    <string name="fxl_au_swirl_f">Frekuensi pusaran</string>
+    <string name="fxl_au_swirl_vx">Kecepatan pusaran X</string>
+    <string name="fxl_au_swirl_vy">Kecepatan pusaran Y</string>
+    <string name="fxl_au_light_r">Jari-jari cahaya</string>
+    <string name="fxl_au_light_soft">Kelembutan cahaya</string>
+    <string name="fxl_au_only">Hanya aurora</string>
+    <string name="fxl_au_en1">Aktifkan titik 1</string>
+    <string name="fxl_au_cp1">Titik kontrol 1</string>
+    <string name="fxl_au_sm1">Haluskan pelacakan titik 1</string>
+    <string name="fxl_au_en2">Aktifkan titik 2</string>
+    <string name="fxl_au_cp2">Titik kontrol 2</string>
+    <string name="fxl_au_sm2">Haluskan pelacakan titik 2</string>
+    <string name="fxl_au_en3">Aktifkan titik 3</string>
+    <string name="fxl_au_cp3">Titik kontrol 3</string>
+    <string name="fxl_au_sm3">Haluskan pelacakan titik 3</string>
+    <string name="fxl_au_en4">Aktifkan titik 4</string>
+    <string name="fxl_au_cp4">Titik kontrol 4</string>
+    <string name="fxl_au_sm4">Haluskan pelacakan titik 4</string>
+    <string name="fx_desc_au_aurora_curtain">Aurora: pita cahaya berwarna di sepanjang kurva, tersebar menjadi sinar.</string>
+</resources>

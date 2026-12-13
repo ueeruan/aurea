@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- aurorafx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_au_aurora">Сияние</string>
+    <string name="fxl_au_follow">Следовать по пути</string>
+    <string name="fxl_au_smooth_start">Сгладить трекинг начала</string>
+    <string name="fxl_au_smooth_end">Сгладить трекинг конца</string>
+    <string name="fxl_au_soft_y">Относительная мягкость Y</string>
+    <string name="fxl_au_swirl_c">Сложность завихрения</string>
+    <string name="fxl_au_swirl_m">Сила завихрения</string>
+    <string name="fxl_au_mag_y">Относительная сила Y</string>
+    <string name="fxl_au_swirl_f">Частота завихрения</string>
+    <string name="fxl_au_swirl_vx">Скорость завихрения X</string>
+    <string name="fxl_au_swirl_vy">Скорость завихрения Y</string>
+    <string name="fxl_au_light_r">Радиус света</string>
+    <string name="fxl_au_light_soft">Мягкость света</string>
+    <string name="fxl_au_only">Только сияние</string>
+    <string name="fxl_au_en1">Включить точку 1</string>
+    <string name="fxl_au_cp1">Контрольная точка 1</string>
+    <string name="fxl_au_sm1">Сгладить трекинг точки 1</string>
+    <string name="fxl_au_en2">Включить точку 2</string>
+    <string name="fxl_au_cp2">Контрольная точка 2</string>
+    <string name="fxl_au_sm2">Сгладить трекинг точки 2</string>
+    <string name="fxl_au_en3">Включить точку 3</string>
+    <string name="fxl_au_cp3">Контрольная точка 3</string>
+    <string name="fxl_au_sm3">Сгладить трекинг точки 3</string>
+    <string name="fxl_au_en4">Включить точку 4</string>
+    <string name="fxl_au_cp4">Контрольная точка 4</string>
+    <string name="fxl_au_sm4">Сгладить трекинг точки 4</string>
+    <string name="fx_desc_au_aurora_curtain">Северное сияние: цветная полоса света вдоль кривой, разбитая на лучи.</string>
+</resources>

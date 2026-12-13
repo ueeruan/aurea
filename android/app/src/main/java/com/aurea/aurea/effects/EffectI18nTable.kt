@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(15758).apply {
+        HashMap<Long, IntArray>(15842).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -74,6 +74,7 @@ internal object EffectI18nTable {
             part63(this)
             part64(this)
             part65(this)
+            part66(this)
         }
     }
 
@@ -8087,6 +8088,48 @@ internal object EffectI18nTable {
         m.put("aurea.light.light_leak_elements", 69, /* noise_detail3 */ intArrayOf(R.string.fxl_ll_ndet3))
         m.put("aurea.light.light_leak_elements", 70, /* noise_boil_speed3 */ intArrayOf(R.string.fxl_ll_boil3))
         m.put("aurea.light.light_leak_elements", 71, /* output_opacity */ intArrayOf(R.string.fxl_r1_output_opacity, R.string.fxo_all_opaque, R.string.fxl_r1_copy_input))
+        m.put("aurea.generate.aurora_curtain", 0, /* mode */ intArrayOf(R.string.fxl_mode, R.string.fxl_au_aurora, R.string.fxl_au_follow))
+        m.put("aurea.generate.aurora_curtain", 1, /* start */ intArrayOf(R.string.fxl_start))
+        m.put("aurea.generate.aurora_curtain", 2, /* smooth_start_track */ intArrayOf(R.string.fxl_au_smooth_start))
+        m.put("aurea.generate.aurora_curtain", 3, /* point1_enable */ intArrayOf(R.string.fxl_au_en1))
+        m.put("aurea.generate.aurora_curtain", 4, /* control_point1 */ intArrayOf(R.string.fxl_au_cp1))
+        m.put("aurea.generate.aurora_curtain", 5, /* smooth_point1_track */ intArrayOf(R.string.fxl_au_sm1))
+        m.put("aurea.generate.aurora_curtain", 6, /* point2_enable */ intArrayOf(R.string.fxl_au_en2))
+        m.put("aurea.generate.aurora_curtain", 7, /* control_point2 */ intArrayOf(R.string.fxl_au_cp2))
+        m.put("aurea.generate.aurora_curtain", 8, /* smooth_point2_track */ intArrayOf(R.string.fxl_au_sm2))
+        m.put("aurea.generate.aurora_curtain", 9, /* point3_enable */ intArrayOf(R.string.fxl_au_en3))
+        m.put("aurea.generate.aurora_curtain", 10, /* control_point3 */ intArrayOf(R.string.fxl_au_cp3))
+        m.put("aurea.generate.aurora_curtain", 11, /* smooth_point3_track */ intArrayOf(R.string.fxl_au_sm3))
+        m.put("aurea.generate.aurora_curtain", 12, /* point4_enable */ intArrayOf(R.string.fxl_au_en4))
+        m.put("aurea.generate.aurora_curtain", 13, /* control_point4 */ intArrayOf(R.string.fxl_au_cp4))
+        m.put("aurea.generate.aurora_curtain", 14, /* smooth_point4_track */ intArrayOf(R.string.fxl_au_sm4))
+        m.put("aurea.generate.aurora_curtain", 15, /* end */ intArrayOf(R.string.fxl_end))
+        m.put("aurea.generate.aurora_curtain", 16, /* smooth_end_track */ intArrayOf(R.string.fxl_au_smooth_end))
+        m.put("aurea.generate.aurora_curtain", 17, /* start_color */ intArrayOf(R.string.fxl_r1_start_color))
+        m.put("aurea.generate.aurora_curtain", 18, /* end_color */ intArrayOf(R.string.fxl_end_color))
+        m.put("aurea.generate.aurora_curtain", 19, /* color_phase */ intArrayOf(R.string.fxl_color_phase_2))
+        m.put("aurea.generate.aurora_curtain", 20, /* stroke_size */ intArrayOf(R.string.fx_espessura))
+        m.put("aurea.generate.aurora_curtain", 21, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
+        m.put("aurea.generate.aurora_curtain", 22, /* softness */ intArrayOf(R.string.fxl_softness))
+        m.put("aurea.generate.aurora_curtain", 23, /* softness_rel_y */ intArrayOf(R.string.fxl_au_soft_y))
+        m.put("aurea.generate.aurora_curtain", 24, /* swirl_complexity */ intArrayOf(R.string.fxl_au_swirl_c))
+        m.put("aurea.generate.aurora_curtain", 25, /* swirl_magnitude */ intArrayOf(R.string.fxl_au_swirl_m))
+        m.put("aurea.generate.aurora_curtain", 26, /* magnitude_rel_y */ intArrayOf(R.string.fxl_au_mag_y))
+        m.put("aurea.generate.aurora_curtain", 27, /* swirl_frequency */ intArrayOf(R.string.fxl_au_swirl_f))
+        m.put("aurea.generate.aurora_curtain", 28, /* frequency_rel_y */ intArrayOf(R.string.fxl_l1_freq_rel_y))
+        m.put("aurea.generate.aurora_curtain", 29, /* swirl_speed_x */ intArrayOf(R.string.fxl_au_swirl_vx))
+        m.put("aurea.generate.aurora_curtain", 30, /* swirl_speed_y */ intArrayOf(R.string.fxl_au_swirl_vy))
+        m.put("aurea.generate.aurora_curtain", 31, /* light_brightness */ intArrayOf(R.string.fxl_s6_light_br))
+        m.put("aurea.generate.aurora_curtain", 32, /* light_pos */ intArrayOf(R.string.fxl_light_position))
+        m.put("aurea.generate.aurora_curtain", 33, /* light_color */ intArrayOf(R.string.fxl_light_color))
+        m.put("aurea.generate.aurora_curtain", 34, /* ambient_light */ intArrayOf(R.string.fxl_ambient_light))
+        m.put("aurea.generate.aurora_curtain", 35, /* light_radius */ intArrayOf(R.string.fxl_au_light_r))
+        m.put("aurea.generate.aurora_curtain", 36, /* light_softness */ intArrayOf(R.string.fxl_au_light_soft))
+        m.put("aurea.generate.aurora_curtain", 37, /* seed */ intArrayOf(R.string.fxl_seed))
+        m.put("aurea.generate.aurora_curtain", 38, /* bg_brightness */ intArrayOf(R.string.fxl_background_brightness))
+        m.put("aurea.generate.aurora_curtain", 39, /* combine */ intArrayOf(R.string.fxl_t3_combine, R.string.fxo_screen, R.string.fxo_add_2, R.string.fxl_au_only))
+        m.put("aurea.generate.aurora_curtain", 40, /* affect_alpha */ intArrayOf(R.string.fxl_l1_affect_alpha))
+        m.put("aurea.generate.aurora_curtain", 41, /* output_opacity */ intArrayOf(R.string.fxl_r1_output_opacity, R.string.fxo_all_opaque, R.string.fxl_r1_copy_input))
         m.put("aurea.transition.wipe_flux_noise", 0, /* wipe_percent */ intArrayOf(R.string.fx_progresso))
         m.put("aurea.transition.wipe_flux_noise", 1, /* transition_dir */ intArrayOf(R.string.fxl_tr1_transition_dir, R.string.fxl_tr1_off_to_bg, R.string.fxl_tr1_on_from_bg))
         m.put("aurea.transition.wipe_flux_noise", 2, /* auto_transition */ intArrayOf(R.string.fxl_automatic_transition))
@@ -8151,6 +8194,9 @@ internal object EffectI18nTable {
         m.put("aurea.transition.wipe_plasma_noise", 28, /* noise_freq */ intArrayOf(R.string.fxl_noise_frequency))
         m.put("aurea.transition.wipe_plasma_noise", 29, /* noise_speed */ intArrayOf(R.string.fxl_noise_speed))
         m.put("aurea.transition.wipe_plasma_noise", 30, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
+    }
+
+    private fun part66(m: HashMap<Long, IntArray>) {
         m.put("aurea.transition.wipe_plasma_noise", 31, /* background */ intArrayOf(R.string.fxl_background_layer))
     }
 

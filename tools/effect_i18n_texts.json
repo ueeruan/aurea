@@ -9507,5 +9507,83 @@
  },
  "Brilho 3": {
   "en": "Brightness 3", "es": "Brillo 3", "ru": "Яркость 3", "hi": "चमक 3", "id": "Kecerahan 3", "ar": "السطوع 3", "zh": "亮度 3"
+ },
+ "Aurora": {
+  "en": "Aurora", "es": "Aurora", "ru": "Сияние", "hi": "ऑरोरा", "id": "Aurora", "ar": "الشفق", "zh": "极光"
+ },
+ "Seguir o caminho": {
+  "en": "Follow path", "es": "Seguir el trazado", "ru": "Следовать по пути", "hi": "पथ का अनुसरण", "id": "Ikuti jalur", "ar": "اتباع المسار", "zh": "沿路径"
+ },
+ "Suavizar o rastreio do início": {
+  "en": "Smooth start track", "es": "Suavizar el seguimiento del inicio", "ru": "Сгладить трекинг начала", "hi": "शुरुआत की ट्रैकिंग चिकनी करें", "id": "Haluskan pelacakan awal", "ar": "تنعيم تتبع البداية", "zh": "平滑起点跟踪"
+ },
+ "Suavizar o rastreio do fim": {
+  "en": "Smooth end track", "es": "Suavizar el seguimiento del final", "ru": "Сгладить трекинг конца", "hi": "अंत की ट्रैकिंग चिकनी करें", "id": "Haluskan pelacakan akhir", "ar": "تنعيم تتبع النهاية", "zh": "平滑终点跟踪"
+ },
+ "Suavidade Y relativa": {
+  "en": "Softness rel Y", "es": "Suavidad Y relativa", "ru": "Относительная мягкость Y", "hi": "सापेक्ष Y मुलायमपन", "id": "Kelembutan Y relatif", "ar": "النعومة Y النسبية", "zh": "相对 Y 柔和度"
+ },
+ "Complexidade do giro": {
+  "en": "Swirl complexity", "es": "Complejidad del giro", "ru": "Сложность завихрения", "hi": "भंवर की जटिलता", "id": "Kompleksitas pusaran", "ar": "تعقيد الدوامة", "zh": "漩涡复杂度"
+ },
+ "Força do giro": {
+  "en": "Swirl magnitude", "es": "Fuerza del giro", "ru": "Сила завихрения", "hi": "भंवर की तीव्रता", "id": "Kekuatan pusaran", "ar": "قوة الدوامة", "zh": "漩涡强度"
+ },
+ "Força Y relativa": {
+  "en": "Magnitude rel Y", "es": "Fuerza Y relativa", "ru": "Относительная сила Y", "hi": "सापेक्ष Y तीव्रता", "id": "Kekuatan Y relatif", "ar": "القوة Y النسبية", "zh": "相对 Y 强度"
+ },
+ "Frequência do giro": {
+  "en": "Swirl frequency", "es": "Frecuencia del giro", "ru": "Частота завихрения", "hi": "भंवर की आवृत्ति", "id": "Frekuensi pusaran", "ar": "تردد الدوامة", "zh": "漩涡频率"
+ },
+ "Velocidade do giro X": {
+  "en": "Swirl speed X", "es": "Velocidad del giro X", "ru": "Скорость завихрения X", "hi": "भंवर की गति X", "id": "Kecepatan pusaran X", "ar": "سرعة الدوامة X", "zh": "漩涡速度 X"
+ },
+ "Velocidade do giro Y": {
+  "en": "Swirl speed Y", "es": "Velocidad del giro Y", "ru": "Скорость завихрения Y", "hi": "भंवर की गति Y", "id": "Kecepatan pusaran Y", "ar": "سرعة الدوامة Y", "zh": "漩涡速度 Y"
+ },
+ "Raio da luz": {
+  "en": "Light radius", "es": "Radio de la luz", "ru": "Радиус света", "hi": "रोशनी की त्रिज्या", "id": "Jari-jari cahaya", "ar": "نصف قطر الضوء", "zh": "光照半径"
+ },
+ "Suavidade da luz": {
+  "en": "Light softness", "es": "Suavidad de la luz", "ru": "Мягкость света", "hi": "रोशनी का मुलायमपन", "id": "Kelembutan cahaya", "ar": "نعومة الضوء", "zh": "光照柔和度"
+ },
+ "Só a aurora": {
+  "en": "Aurora only", "es": "Solo la aurora", "ru": "Только сияние", "hi": "केवल ऑरोरा", "id": "Hanya aurora", "ar": "الشفق فقط", "zh": "仅极光"
+ },
+ "Ligar o ponto 1": {
+  "en": "Point 1 on", "es": "Activar el punto 1", "ru": "Включить точку 1", "hi": "बिंदु 1 चालू", "id": "Aktifkan titik 1", "ar": "تشغيل النقطة 1", "zh": "启用点 1"
+ },
+ "Ponto de controle 1": {
+  "en": "Control point 1", "es": "Punto de control 1", "ru": "Контрольная точка 1", "hi": "नियंत्रण बिंदु 1", "id": "Titik kontrol 1", "ar": "نقطة التحكم 1", "zh": "控制点 1"
+ },
+ "Suavizar o rastreio do ponto 1": {
+  "en": "Smooth point 1 track", "es": "Suavizar el seguimiento del punto 1", "ru": "Сгладить трекинг точки 1", "hi": "बिंदु 1 की ट्रैकिंग चिकनी करें", "id": "Haluskan pelacakan titik 1", "ar": "تنعيم تتبع النقطة 1", "zh": "平滑点 1 跟踪"
+ },
+ "Ligar o ponto 2": {
+  "en": "Point 2 on", "es": "Activar el punto 2", "ru": "Включить точку 2", "hi": "बिंदु 2 चालू", "id": "Aktifkan titik 2", "ar": "تشغيل النقطة 2", "zh": "启用点 2"
+ },
+ "Ponto de controle 2": {
+  "en": "Control point 2", "es": "Punto de control 2", "ru": "Контрольная точка 2", "hi": "नियंत्रण बिंदु 2", "id": "Titik kontrol 2", "ar": "نقطة التحكم 2", "zh": "控制点 2"
+ },
+ "Suavizar o rastreio do ponto 2": {
+  "en": "Smooth point 2 track", "es": "Suavizar el seguimiento del punto 2", "ru": "Сгладить трекинг точки 2", "hi": "बिंदु 2 की ट्रैकिंग चिकनी करें", "id": "Haluskan pelacakan titik 2", "ar": "تنعيم تتبع النقطة 2", "zh": "平滑点 2 跟踪"
+ },
+ "Ligar o ponto 3": {
+  "en": "Point 3 on", "es": "Activar el punto 3", "ru": "Включить точку 3", "hi": "बिंदु 3 चालू", "id": "Aktifkan titik 3", "ar": "تشغيل النقطة 3", "zh": "启用点 3"
+ },
+ "Ponto de controle 3": {
+  "en": "Control point 3", "es": "Punto de control 3", "ru": "Контрольная точка 3", "hi": "नियंत्रण बिंदु 3", "id": "Titik kontrol 3", "ar": "نقطة التحكم 3", "zh": "控制点 3"
+ },
+ "Suavizar o rastreio do ponto 3": {
+  "en": "Smooth point 3 track", "es": "Suavizar el seguimiento del punto 3", "ru": "Сгладить трекинг точки 3", "hi": "बिंदु 3 की ट्रैकिंग चिकनी करें", "id": "Haluskan pelacakan titik 3", "ar": "تنعيم تتبع النقطة 3", "zh": "平滑点 3 跟踪"
+ },
+ "Ligar o ponto 4": {
+  "en": "Point 4 on", "es": "Activar el punto 4", "ru": "Включить точку 4", "hi": "बिंदु 4 चालू", "id": "Aktifkan titik 4", "ar": "تشغيل النقطة 4", "zh": "启用点 4"
+ },
+ "Ponto de controle 4": {
+  "en": "Control point 4", "es": "Punto de control 4", "ru": "Контрольная точка 4", "hi": "नियंत्रण बिंदु 4", "id": "Titik kontrol 4", "ar": "نقطة التحكم 4", "zh": "控制点 4"
+ },
+ "Suavizar o rastreio do ponto 4": {
+  "en": "Smooth point 4 track", "es": "Suavizar el seguimiento del punto 4", "ru": "Сгладить трекинг точки 4", "hi": "बिंदु 4 की ट्रैकिंग चिकनी करें", "id": "Haluskan pelacakan titik 4", "ar": "تنعيم تتبع النقطة 4", "zh": "平滑点 4 跟踪"
  }
 }

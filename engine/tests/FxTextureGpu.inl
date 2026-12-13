@@ -27,6 +27,7 @@ const Case kCases[] = {
     {"aurea.stylize.auto_paint", 0.0f, 0.0f, false},    {"aurea.stylize.cartoon_paint", 0.0f, 0.0f, false},
     {"aurea.light.flashbulbs", 0.0f, 0.0f, false},
     {"aurea.distort.parallax_strips", 0.0f, 0.0f, false},
+    {"aurea.light.edge_rays", 0.0f, 0.0f, false},       {"aurea.light.streaks", 0.0f, 0.0f, false},
 };
 inline f32 enc(f32 x) { x = std::clamp(x, 0.0f, 1.0f); return x <= 0.0031308f ? 12.92f * x : 1.055f * std::pow(x, 1.0f / 2.4f) - 0.055f; }
 inline void stats(const FloatImage& img, f64& mean, f64& dev) {

@@ -1177,6 +1177,50 @@ void main() {
             }
             const vec4 s4 = tx_src(tx_wrap(sp, vec2(tp(19)), L));
             col = s4.rgb; f.a = s4.a;
+        } else if (kind == 40) { // EdgeRays: bordas da imagem espalhadas em raios a partir do centro (média ao longo do raio)
+            const vec2 c = tpt(0);
+            const vec3 lenC = tp(3) * vec3(tp(4), tp(5), tp(6));
+            const vec2 dv = px - c;
+            const float ang = atan(dv.y, dv.x);
+            const vec2 sq = vec2(ang * tp(23) / 6.2831853, 0.0) + (vec2(tp(25), tp(26)) + vec2(tp(27), tp(28)) * T) / L.x;
+            const float shim = 1.0 + tp(22) * (wp_gnoise(vec3(sq.x, sq.y, tp(24) * 13.0)) - 0.5) * 2.0;
+            vec3 acc = vec3(0.0);
+            const float lm = max(lenC.x, max(lenC.y, lenC.z));
+            for (int k = 0; k < 32; ++k) {
+                const float s = (float(k) + 0.5) / 32.0 * lm;
+                const vec2 q = c + dv * (1.0 - s);
+                const float e = clamp(tx_edge(q, max(0.25 * tp(19), 0.5)) * 1.5 * tp(20), 0.0, 1.0);
+                acc += e * step(vec3(s), lenC);
+            }
+            acc /= 32.0;
+            const vec3 rays = acc * tp(8) * 0.6 * max(shim, 0.0) * tc(12);
+            const int show = int(tp(18) + 0.5);
+            const float so = tp(36);
+            if (show == 1) col = vec3(clamp(tx_edge(px, max(0.25 * tp(19), 0.5)) * 4.0 * tp(20), 0.0, 1.0));
+            else if (show == 2) col = rays;
+            else col = f.rgb * so + rays;
+            if (tp(33) > 0.0) f.a = max(f.a, clamp(max(rays.r, max(rays.g, rays.b)) * tp(33), 0.0, 1.0));
+        } else if (kind == 41) { // Streaks: claros arrastados em rastros entre a transformação inicial e a final
+            const vec2 c = tpt(0);
+            const float t = tp(12);
+            vec3 acc = vec3(0.0);
+            float wsum = 0.0;
+            for (int k = 0; k < 32; ++k) {
+                const float a = (float(k) + 0.5) / 32.0;
+                const float z = mix(tp(2), tp(6), a), r = mix(tp(3), tp(7), a);
+                const vec2 sh = mix(vec2(tp(4), tp(5)), vec2(tp(8), tp(9)), a);
+                const vec2 q = c + wp_rot(px - c - sh, -r) * z;
+                const float w = max(1.0 + tp(10) * (2.0 * a - 1.0), 0.0);
+                const vec3 sc = tx_src(tx_wrap(q, vec2(tp(20)), L)).rgb + tc(13);
+                acc += w * max(sc - t, vec3(0.0)); // energia preservada: os claros saem da fonte e voltam como rastro
+                wsum += w;
+            }
+            const vec3 streak = acc / max(wsum, 1e-4) * tp(11);
+            const vec3 br = max(f.rgb + tc(13) - t, vec3(0.0));
+            const vec3 dark = f.rgb - br;
+            const vec3 base = dark * tp(16) + br * tp(17);
+            col = (int(tp(19) + 0.5) == 1 ? 1.0 - (1.0 - base) * (1.0 - clamp(streak, 0.0, 1.0)) : base + streak) * tp(18);
+            if (tp(23) > 0.0) f.a = max(f.a, clamp(max(streak.r, max(streak.g, streak.b)) * tp(23), 0.0, 1.0));
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

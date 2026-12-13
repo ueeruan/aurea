@@ -3284,6 +3284,39 @@ constexpr PRule kAParallaxStrips[] = {
     P(68, "Full Height", "full_height", PConv::Bool), E(69, "Fade", "fade", kMinus1), P(70, "Wrap", "wrap"),
     P(71, "Seed", "seed"), P(101, "Flip Tiles", "flip_tiles", PConv::Bool), I(0, "*"),
 };
+// Lote Iluminação 4 (raios e rastros): índices medidos de cada parâmetro.
+constexpr PRule kAEdgeRays[] = {
+    U(1, "Background", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0),
+    P(50, "Center XY", "center", PConv::PointRel), P(116, "Smooth Center Track", "smooth_center_track"),
+    P(51, "Rays Length", "rays_length"), P(106, "Length Red", "length_red"), P(107, "Length Green", "length_green"),
+    P(108, "Length Blue", "length_blue"), P(100, "Reverse Rays", "reverse_rays"),
+    P(52, "Rays Brightness", "rays_brightness"), P(117, "Blur Rays", "blur_rays"),
+    P(118, "Blur Rays Rel X", "blur_rays_rel_x"), P(119, "Blur Rays Rel Y", "blur_rays_rel_y"),
+    P(53, "Rays Color", "rays_color", PConv::Color), P(101, "Enable Dark Rays", "enable_dark_rays", PConv::Bool),
+    P(54, "Bias Outer Bright", "bias_outer_bright"), P(55, "Rays Res", "rays_res"), E(57, "Show", "show", kMinus1),
+    P(58, "Edge Thickness", "edge_thickness"), P(59, "Edge Brightness", "edge_brightness"),
+    P(60, "Edge Subpixel", "edge_subpixel", PConv::Bool), P(61, "Shimmer Amp", "shimmer_amp"),
+    P(62, "Shimmer Freq", "shimmer_freq"), P(63, "Shimmer Seed", "shimmer_seed"),
+    P(64, "Shimmer Shift X", "shimmer_shift_x"), P(65, "Shimmer Shift Y", "shimmer_shift_y"),
+    P(66, "Shimmer Speed X", "shimmer_speed_x"), P(67, "Shimmer Speed Y", "shimmer_speed_y"),
+    P(102, "Atmosphere Amp", "atmosphere_amp"), P(103, "Atmosphere Freq", "atmosphere_freq"),
+    P(104, "Atmosphere Detail", "atmosphere_detail"), P(105, "Atmosphere Speed", "atmosphere_speed"),
+    P(56, "Affect Alpha", "affect_alpha"), P(68, "Rays From Alpha", "rays_from_alpha"),
+    P(69, "Rays Under Source", "rays_under_source"), P(70, "Source Opacity", "source_opacity"),
+    P(71, "Bg Brightness", "bg_brightness"), E(75, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAStreaks[] = {
+    U(1, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Center XY", "center", PConv::PointRel),
+    P(51, "From Z Dist", "from_z_dist"), P(52, "From Rotate", "from_rotate"), P(53, "From Shift X", "from_shift_x"),
+    P(54, "From Shift Y", "from_shift_y"), P(55, "To Z Dist", "to_z_dist"), P(56, "To Rotate", "to_rotate"),
+    P(57, "To Shift X", "to_shift_x"), P(58, "To Shift Y", "to_shift_y"), P(59, "Exposure Bias", "exposure_bias"),
+    P(60, "Streaks Brightness", "streaks_brightness"), P(61, "Threshold", "threshold"),
+    P(62, "Threshold Add Color", "threshold_add_color", PConv::Color), P(63, "Mix Source Darks", "mix_source_darks"),
+    P(64, "Mix Source Brights", "mix_source_brights"), P(65, "Result Brightness", "result_brightness"),
+    E(66, "Combine", "combine", kMinus1), P(67, "Wrap", "wrap"), P(68, "Streaks Res", "streaks_res"),
+    P(69, "Subpixel", "subpixel", PConv::Bool), P(101, "Affect Alpha", "affect_alpha"),
+    E(73, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3719,6 +3752,8 @@ const ERule kRules[] = {
     RULE("S_CartoonPaint", "S_CartoonPaint", "aurea.stylize.cartoon_paint", kACartoonPaint),
     RULE("S_Flashbulbs", "S_Flashbulbs", "aurea.light.flashbulbs", kAFlashbulbs),
     RULE("S_ParallaxStrips", "S_ParallaxStrips", "aurea.distort.parallax_strips", kAParallaxStrips),
+    RULE("S_EdgeRays", "S_EdgeRays", "aurea.light.edge_rays", kAEdgeRays),
+    RULE("S_Streaks", "S_Streaks", "aurea.light.streaks", kAStreaks),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,
@@ -3727,8 +3762,7 @@ const ERule kRules[] = {
     SAPPHIRE("S_UltraGlow", "aurea.light.multiscale_glow"),
     SAPPHIRE("S_Glare", "aurea.light.diffraction_glare"), SAPPHIRE("S_Glint", "aurea.light.spectral_glint"),
     SAPPHIRE("S_GlintRainbow", "aurea.light.prismatic_glints"), SAPPHIRE("S_LensFlare", "aurea.light.lens_flare"),
-    SAPPHIRE("S_EdgeRays", "aurea.light.outline_rays"),     SAPPHIRE("S_Streaks", "aurea.light.exposure_streaks"),
-    SAPPHIRE("S_LightLeak", "aurea.light.light_leak"),         SAPPHIRE("S_Retime", "aurea.time.flow_retime"),
+            SAPPHIRE("S_LightLeak", "aurea.light.light_leak"),         SAPPHIRE("S_Retime", "aurea.time.flow_retime"),
     SAPPHIRE("S_TimeDisplace", "aurea.time.time_displacement_reference"), SAPPHIRE("S_TimeSlice", "aurea.time.slice"),
         SAPPHIRE("S_PixelSort", "aurea.stylize.pixel_sort"),
     SAPPHIRE("S_PixelMosh", "aurea.glitch.datamosh"), SAPPHIRE("S_JpegDamage", "aurea.stylize.jpeg_compression_damage"),

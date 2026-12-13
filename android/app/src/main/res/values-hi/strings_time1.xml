@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- time1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_t1_freeze_frames">जमे फ़्रेम</string>
+    <string name="fxl_t1_frame">फ़्रेम</string>
+    <string name="fxl_t1_interp_frames">फ़्रेम मिलाएँ</string>
+    <string name="fxl_t1_edit_length">प्रति हिस्सा फ़्रेम</string>
+    <string name="fxl_t1_jitter_dist">कंपन की दूरी</string>
+    <string name="fxl_t1_edits_start">हिस्सों की शुरुआत</string>
+    <string name="fxl_t1_reverse_all">सब उलटें</string>
+    <string name="fxl_t1_first_bad">पहला खराब फ़्रेम</string>
+    <string name="fxl_t1_bad_count">खराब फ़्रेम</string>
+    <string name="fxl_t1_bad_frame">खराब फ़्रेम</string>
+    <string name="fxl_t1_cut_point">कट का फ़्रेम</string>
+    <string name="fxl_t1_dissolve_length">डिज़ॉल्व की अवधि</string>
+    <string name="fxl_t1_slow_in_out">धीमी शुरुआत और अंत</string>
+    <string name="fxl_t1_cut_frames">कट के फ़्रेम</string>
+    <string name="fxl_t1_a">A</string>
+    <string name="fxl_t1_b">B</string>
+    <string name="fxl_t1_average_frames">औसत में फ़्रेम</string>
+    <string name="fxl_t1_prev_brightness">पिछलों की चमक</string>
+    <string name="fxl_t1_prev_color">पिछलों का रंग</string>
+    <string name="fxl_t1_combine_new">नया जोड़ें</string>
+    <string name="fxl_t1_under">नीचे</string>
+    <string name="fxl_t1_new_color">नए का रंग</string>
+    <string name="fxl_t1_new_opacity">नए की अपारदर्शिता</string>
+    <string name="fxl_t1_rand_luma">चमक में यादृच्छिक</string>
+    <string name="fxl_t1_rand_color">रंग में यादृच्छिक</string>
+    <string name="fxl_t1_rand_freq">यादृच्छिक की आवृत्ति</string>
+    <string name="fxl_t1_wave_amp">तरंग का आयाम</string>
+    <string name="fxl_t1_wave_freq">तरंग की आवृत्ति</string>
+    <string name="fxl_t1_wave_r_phase">लाल में तरंग का चरण</string>
+    <string name="fxl_t1_wave_g_phase">हरे में तरंग का चरण</string>
+    <string name="fxl_t1_wave_b_phase">नीले में तरंग का चरण</string>
+    <string name="fx_desc_t1_freeze_frames">हर फ़्रेम को तय संख्या तक रोकता है।</string>
+    <string name="fx_desc_t1_get_frame">चुना फ़्रेम दिखाता है; संख्या एनिमेट करके तेज़, धीमा या उल्टा करें।</string>
+    <string name="fx_desc_t1_jitter_frames">हर फ़्रेम पास के किसी यादृच्छिक फ़्रेम से बदलता है।</string>
+    <string name="fx_desc_t1_reverse_edits">हर हिस्से को उल्टा चलाता है।</string>
+    <string name="fx_desc_t1_reverse_clip">पूरा क्लिप उल्टा चलाता है।</string>
+    <string name="fx_desc_t1_repair_frames">खराब फ़्रेम को आख़िरी अच्छे फ़्रेम से बदलता है।</string>
+    <string name="fx_desc_t1_cut_to_dissolve">क्लिप के अंदर के कट को डिज़ॉल्व में बदलता है।</string>
+    <string name="fx_desc_t1_time_average">पिछले फ़्रेमों का बराबर भार वाला औसत।</string>
+    <string name="fx_desc_t1_time_warp_channels">हर रंग चैनल अलग फ़्रेम से आता है।</string>
+    <string name="fx_desc_t1_trails_feedback">पिछले फ़्रेमों की धीरे-धीरे मिटती लकीर।</string>
+    <string name="fx_desc_t1_flicker_light">चमक और रंगों को समय के साथ टिमटिमाता है।</string>
+</resources>

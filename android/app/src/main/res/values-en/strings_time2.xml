@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- time2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_t2_match_layer">Reference layer</string>
+    <string name="fxl_t2_matte_layer">Matte layer</string>
+    <string name="fxl_t2_corner1">Corner 1</string>
+    <string name="fxl_t2_corner2">Corner 2</string>
+    <string name="fxl_t2_match_color">Reference color</string>
+    <string name="fxl_t2_match_level">Reference level</string>
+    <string name="fxl_t2_hold_color">Held color</string>
+    <string name="fxl_t2_hold_level">Held level</string>
+    <string name="fxl_t2_invert_matte">Invert matte</string>
+    <string name="fx_desc_t2_flicker_remove_level">Keeps brightness steady: the rectangle average stays at the held level.</string>
+    <string name="fx_desc_t2_flicker_remove_color">Keeps color steady: the rectangle average stays at the held color.</string>
+    <string name="fx_desc_t2_flicker_remove_matte">Keeps brightness steady, measured under a matte.</string>
+    <string name="fx_desc_t2_flicker_remove_matte_color">Keeps color steady, measured under a matte.</string>
+    <string name="fx_desc_t2_flicker_match_level">Copies another layer\'s flicker into this layer\'s brightness.</string>
+    <string name="fx_desc_t2_flicker_match_color">Copies another layer\'s colored flicker into this one.</string>
+    <string name="fx_desc_t2_flicker_match_matte">Copies another layer\'s flicker, measured under a matte.</string>
+    <string name="fx_desc_t2_flicker_match_matte_color">Copies another layer\'s colored flicker, measured under a matte.</string>
+</resources>

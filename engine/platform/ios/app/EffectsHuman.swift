@@ -2131,6 +2131,25 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.composite.matte_ops_comp", FxEffectHuman(keywords: "matte ops comp fosco compor fundo chroma", principal: [0, 1, 2])),
     ("aurea.composite.z_comp_depth", FxEffectHuman(keywords: "z comp profundidade compor depth 3d", principal: [0, 1, 2, 3])),
     ("aurea.composite.edge_flash_light", FxEffectHuman(keywords: "edge flash luz borda vazamento compor", principal: [0, 1, 2, 3])),
+    ("aurea.time.freeze_frames", FxEffectHuman(keywords: "freeze frame congelar quadro segurar stop motion", principal: [0, 1])),
+    ("aurea.time.get_frame", FxEffectHuman(keywords: "get frame pegar quadro velocidade remapear", principal: [0, 1])),
+    ("aurea.time.jitter_frames", FxEffectHuman(keywords: "jitter frames tremor quadros aleatorio glitch", principal: [0, 1, 2])),
+    ("aurea.time.reverse_edits", FxEffectHuman(keywords: "reverse edits inverter trechos reverso", principal: [0, 1, 2])),
+    ("aurea.time.reverse_clip", FxEffectHuman(keywords: "reverse clip inverter clipe reverso de tras para frente", principal: [0])),
+    ("aurea.time.repair_frames", FxEffectHuman(keywords: "repair frames reparar quadros ruins consertar", principal: [0, 1])),
+    ("aurea.time.cut_to_dissolve", FxEffectHuman(keywords: "cut to dissolve corte dissolucao transicao", principal: [0, 1, 2])),
+    ("aurea.time.time_average", FxEffectHuman(keywords: "time average media tempo borrao rastro", principal: [0, 1])),
+    ("aurea.time.time_warp_channels", FxEffectHuman(keywords: "time warp rgb canais tempo atraso cromatico", principal: [0, 1, 2])),
+    ("aurea.time.trails_feedback", FxEffectHuman(keywords: "trails rastro eco quadros anteriores", principal: [0, 1, 3])),
+    ("aurea.time.flicker_light", FxEffectHuman(keywords: "flicker cintilar piscar brilho luz", principal: [0, 1, 4])),
+    ("aurea.time.flicker_remove_level", FxEffectHuman(keywords: "flicker remove deflicker tirar cintilacao piscar brilho estabilizar timelapse", principal: [0, 1, 2])),
+    ("aurea.time.flicker_remove_color", FxEffectHuman(keywords: "flicker remove color deflicker cor cintilacao estabilizar", principal: [0, 1, 2])),
+    ("aurea.time.flicker_remove_matte", FxEffectHuman(keywords: "flicker remove matte deflicker fosco cintilacao", principal: [0, 1])),
+    ("aurea.time.flicker_remove_matte_color", FxEffectHuman(keywords: "flicker remove matte color deflicker fosco cor", principal: [0, 1])),
+    ("aurea.time.flicker_match_level", FxEffectHuman(keywords: "flicker match casar piscar luz sincronizar", principal: [0, 1, 3])),
+    ("aurea.time.flicker_match_color", FxEffectHuman(keywords: "flicker match color casar piscar cor", principal: [0, 1, 3])),
+    ("aurea.time.flicker_match_matte", FxEffectHuman(keywords: "flicker match matte casar piscar fosco", principal: [0, 1, 2])),
+    ("aurea.time.flicker_match_matte_color", FxEffectHuman(keywords: "flicker match matte color casar piscar fosco cor", principal: [0, 1, 2])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2904,6 +2923,25 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.composite.matte_ops_comp", "fx_desc_cp_matte_ops_comp", FxAllTargets, "matte ops comp fosco compor fundo chroma")
     put("aurea.composite.z_comp_depth", "fx_desc_cp_z_comp_depth", FxAllTargets, "z comp profundidade compor depth 3d")
     put("aurea.composite.edge_flash_light", "fx_desc_cp_edge_flash_light", FxAllTargets, "edge flash luz borda vazamento compor")
+    put("aurea.time.freeze_frames", "fx_desc_t1_freeze_frames", FxAllTargets, "freeze frame congelar quadro segurar stop motion")
+    put("aurea.time.get_frame", "fx_desc_t1_get_frame", FxAllTargets, "get frame pegar quadro velocidade remapear")
+    put("aurea.time.jitter_frames", "fx_desc_t1_jitter_frames", FxAllTargets, "jitter frames tremor quadros aleatorio glitch")
+    put("aurea.time.reverse_edits", "fx_desc_t1_reverse_edits", FxAllTargets, "reverse edits inverter trechos reverso")
+    put("aurea.time.reverse_clip", "fx_desc_t1_reverse_clip", FxAllTargets, "reverse clip inverter clipe reverso de tras para frente")
+    put("aurea.time.repair_frames", "fx_desc_t1_repair_frames", FxAllTargets, "repair frames reparar quadros ruins consertar")
+    put("aurea.time.cut_to_dissolve", "fx_desc_t1_cut_to_dissolve", FxAllTargets, "cut to dissolve corte dissolucao transicao")
+    put("aurea.time.time_average", "fx_desc_t1_time_average", FxAllTargets, "time average media tempo borrao rastro")
+    put("aurea.time.time_warp_channels", "fx_desc_t1_time_warp_channels", FxAllTargets, "time warp rgb canais tempo atraso cromatico")
+    put("aurea.time.trails_feedback", "fx_desc_t1_trails_feedback", FxAllTargets, "trails rastro eco quadros anteriores")
+    put("aurea.time.flicker_light", "fx_desc_t1_flicker_light", FxAllTargets, "flicker cintilar piscar brilho luz")
+    put("aurea.time.flicker_remove_level", "fx_desc_t2_flicker_remove_level", FxAllTargets, "flicker remove deflicker tirar cintilacao piscar brilho estabilizar timelapse")
+    put("aurea.time.flicker_remove_color", "fx_desc_t2_flicker_remove_color", FxAllTargets, "flicker remove color deflicker cor cintilacao estabilizar")
+    put("aurea.time.flicker_remove_matte", "fx_desc_t2_flicker_remove_matte", FxAllTargets, "flicker remove matte deflicker fosco cintilacao")
+    put("aurea.time.flicker_remove_matte_color", "fx_desc_t2_flicker_remove_matte_color", FxAllTargets, "flicker remove matte color deflicker fosco cor")
+    put("aurea.time.flicker_match_level", "fx_desc_t2_flicker_match_level", FxAllTargets, "flicker match casar piscar luz sincronizar")
+    put("aurea.time.flicker_match_color", "fx_desc_t2_flicker_match_color", FxAllTargets, "flicker match color casar piscar cor")
+    put("aurea.time.flicker_match_matte", "fx_desc_t2_flicker_match_matte", FxAllTargets, "flicker match matte casar piscar fosco")
+    put("aurea.time.flicker_match_matte_color", "fx_desc_t2_flicker_match_matte_color", FxAllTargets, "flicker match matte color casar piscar fosco cor")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

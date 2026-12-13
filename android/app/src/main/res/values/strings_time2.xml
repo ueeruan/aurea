@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- time2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_t2_match_layer">Camada de referência</string>
+    <string name="fxl_t2_matte_layer">Camada do fosco</string>
+    <string name="fxl_t2_corner1">Canto 1</string>
+    <string name="fxl_t2_corner2">Canto 2</string>
+    <string name="fxl_t2_match_color">Cor de referência</string>
+    <string name="fxl_t2_match_level">Nível de referência</string>
+    <string name="fxl_t2_hold_color">Cor mantida</string>
+    <string name="fxl_t2_hold_level">Nível mantido</string>
+    <string name="fxl_t2_invert_matte">Inverter o fosco</string>
+    <string name="fx_desc_t2_flicker_remove_level">Deixa o brilho constante: a média do retângulo fica no nível mantido.</string>
+    <string name="fx_desc_t2_flicker_remove_color">Deixa a cor constante: a média do retângulo fica na cor mantida.</string>
+    <string name="fx_desc_t2_flicker_remove_matte">Deixa o brilho constante medindo a área de um fosco.</string>
+    <string name="fx_desc_t2_flicker_remove_matte_color">Deixa a cor constante medindo a área de um fosco.</string>
+    <string name="fx_desc_t2_flicker_match_level">Copia o pisca de outra camada para o brilho desta.</string>
+    <string name="fx_desc_t2_flicker_match_color">Copia o pisca colorido de outra camada para esta.</string>
+    <string name="fx_desc_t2_flicker_match_matte">Copia o pisca de outra camada medido sob um fosco.</string>
+    <string name="fx_desc_t2_flicker_match_matte_color">Copia o pisca colorido de outra camada medido sob um fosco.</string>
+</resources>

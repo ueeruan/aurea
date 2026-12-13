@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- time1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_t1_freeze_frames">Замороженные кадры</string>
+    <string name="fxl_t1_frame">Кадр</string>
+    <string name="fxl_t1_interp_frames">Смешивать кадры</string>
+    <string name="fxl_t1_edit_length">Кадров в отрезке</string>
+    <string name="fxl_t1_jitter_dist">Размах дрожания</string>
+    <string name="fxl_t1_edits_start">Начало отрезков</string>
+    <string name="fxl_t1_reverse_all">Перевернуть всё</string>
+    <string name="fxl_t1_first_bad">Первый плохой кадр</string>
+    <string name="fxl_t1_bad_count">Плохие кадры</string>
+    <string name="fxl_t1_bad_frame">Плохой кадр</string>
+    <string name="fxl_t1_cut_point">Кадр склейки</string>
+    <string name="fxl_t1_dissolve_length">Длина растворения</string>
+    <string name="fxl_t1_slow_in_out">Плавные вход и выход</string>
+    <string name="fxl_t1_cut_frames">Кадры склейки</string>
+    <string name="fxl_t1_a">A</string>
+    <string name="fxl_t1_b">B</string>
+    <string name="fxl_t1_average_frames">Кадров в среднем</string>
+    <string name="fxl_t1_prev_brightness">Яркость предыдущих</string>
+    <string name="fxl_t1_prev_color">Цвет предыдущих</string>
+    <string name="fxl_t1_combine_new">Сочетать новый</string>
+    <string name="fxl_t1_under">Под</string>
+    <string name="fxl_t1_new_color">Цвет нового</string>
+    <string name="fxl_t1_new_opacity">Непрозрачность нового</string>
+    <string name="fxl_t1_rand_luma">Случайная яркость</string>
+    <string name="fxl_t1_rand_color">Случайный цвет</string>
+    <string name="fxl_t1_rand_freq">Частота случайности</string>
+    <string name="fxl_t1_wave_amp">Амплитуда волны</string>
+    <string name="fxl_t1_wave_freq">Частота волны</string>
+    <string name="fxl_t1_wave_r_phase">Фаза волны красного</string>
+    <string name="fxl_t1_wave_g_phase">Фаза волны зелёного</string>
+    <string name="fxl_t1_wave_b_phase">Фаза волны синего</string>
+    <string name="fx_desc_t1_freeze_frames">Удерживает каждый кадр заданное число кадров.</string>
+    <string name="fx_desc_t1_get_frame">Показывает выбранный кадр; анимируйте номер для ускорения или реверса.</string>
+    <string name="fx_desc_t1_jitter_frames">Каждый кадр заменяется случайным соседним.</string>
+    <string name="fx_desc_t1_reverse_edits">Проигрывает каждый отрезок задом наперёд.</string>
+    <string name="fx_desc_t1_reverse_clip">Проигрывает весь клип задом наперёд.</string>
+    <string name="fx_desc_t1_repair_frames">Заменяет плохие кадры последним хорошим.</string>
+    <string name="fx_desc_t1_cut_to_dissolve">Превращает склейку внутри клипа в растворение.</string>
+    <string name="fx_desc_t1_time_average">Среднее последних кадров с равным весом.</string>
+    <string name="fx_desc_t1_time_warp_channels">Каждый цветовой канал берётся из другого кадра.</string>
+    <string name="fx_desc_t1_trails_feedback">Шлейф предыдущих кадров, постепенно гаснущий.</string>
+    <string name="fx_desc_t1_flicker_light">Заставляет яркость и цвета мерцать.</string>
+</resources>

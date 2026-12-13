@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- time2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_t2_match_layer">Опорный слой</string>
+    <string name="fxl_t2_matte_layer">Слой маски</string>
+    <string name="fxl_t2_corner1">Угол 1</string>
+    <string name="fxl_t2_corner2">Угол 2</string>
+    <string name="fxl_t2_match_color">Опорный цвет</string>
+    <string name="fxl_t2_match_level">Опорный уровень</string>
+    <string name="fxl_t2_hold_color">Удерживаемый цвет</string>
+    <string name="fxl_t2_hold_level">Удерживаемый уровень</string>
+    <string name="fxl_t2_invert_matte">Инвертировать маску</string>
+    <string name="fx_desc_t2_flicker_remove_level">Стабилизирует яркость: среднее в прямоугольнике держится на уровне.</string>
+    <string name="fx_desc_t2_flicker_remove_color">Стабилизирует цвет: среднее в прямоугольнике держится на цвете.</string>
+    <string name="fx_desc_t2_flicker_remove_matte">Стабилизирует яркость по области маски.</string>
+    <string name="fx_desc_t2_flicker_remove_matte_color">Стабилизирует цвет по области маски.</string>
+    <string name="fx_desc_t2_flicker_match_level">Переносит мерцание другого слоя на яркость этого.</string>
+    <string name="fx_desc_t2_flicker_match_color">Переносит цветное мерцание другого слоя на этот.</string>
+    <string name="fx_desc_t2_flicker_match_matte">Переносит мерцание другого слоя, измеренное по маске.</string>
+    <string name="fx_desc_t2_flicker_match_matte_color">Переносит цветное мерцание другого слоя по маске.</string>
+</resources>

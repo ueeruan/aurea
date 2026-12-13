@@ -7839,5 +7839,116 @@
  },
  "Saturação de B": {
   "en": "Saturation of B", "es": "Saturación de B", "ru": "Насыщенность B", "hi": "संतृप्ति B की", "id": "Saturasi B", "ar": "التشبع B", "zh": "B饱和度"
+ },
+ "Quadros congelados": {
+  "en": "Frozen frames", "es": "Fotogramas congelados", "ru": "Замороженные кадры", "hi": "जमे फ़्रेम", "id": "Bingkai beku", "ar": "إطارات مجمدة", "zh": "冻结帧数"
+ },
+ "Quadro": {
+  "en": "Frame", "es": "Fotograma", "ru": "Кадр", "hi": "फ़्रेम", "id": "Bingkai", "ar": "إطار", "zh": "帧"
+ },
+ "Misturar quadros": {
+  "en": "Blend frames", "es": "Mezclar fotogramas", "ru": "Смешивать кадры", "hi": "फ़्रेम मिलाएँ", "id": "Campur bingkai", "ar": "مزج الإطارات", "zh": "混合帧"
+ },
+ "Quadros por trecho": {
+  "en": "Frames per edit", "es": "Fotogramas por tramo", "ru": "Кадров в отрезке", "hi": "प्रति हिस्सा फ़्रेम", "id": "Bingkai per potongan", "ar": "إطارات لكل مقطع", "zh": "每段帧数"
+ },
+ "Distância do tremor": {
+  "en": "Jitter distance", "es": "Distancia del temblor", "ru": "Размах дрожания", "hi": "कंपन की दूरी", "id": "Jarak getar", "ar": "مدى الارتجاف", "zh": "抖动距离"
+ },
+ "Início dos trechos": {
+  "en": "Edits start", "es": "Inicio de los tramos", "ru": "Начало отрезков", "hi": "हिस्सों की शुरुआत", "id": "Awal potongan", "ar": "بداية المقاطع", "zh": "分段起点"
+ },
+ "Inverter tudo": {
+  "en": "Reverse all", "es": "Invertir todo", "ru": "Перевернуть всё", "hi": "सब उलटें", "id": "Balik semua", "ar": "عكس الكل", "zh": "全部倒放"
+ },
+ "Primeiro quadro ruim": {
+  "en": "First bad frame", "es": "Primer fotograma malo", "ru": "Первый плохой кадр", "hi": "पहला खराब फ़्रेम", "id": "Bingkai rusak pertama", "ar": "أول إطار تالف", "zh": "首个坏帧"
+ },
+ "Quadros ruins": {
+  "en": "Bad frames", "es": "Fotogramas malos", "ru": "Плохие кадры", "hi": "खराब फ़्रेम", "id": "Bingkai rusak", "ar": "إطارات تالفة", "zh": "坏帧数"
+ },
+ "Quadro ruim": {
+  "en": "Bad frame", "es": "Fotograma malo", "ru": "Плохой кадр", "hi": "खराब फ़्रेम", "id": "Bingkai rusak", "ar": "إطار تالف", "zh": "坏帧"
+ },
+ "Quadro do corte": {
+  "en": "Cut frame", "es": "Fotograma del corte", "ru": "Кадр склейки", "hi": "कट का फ़्रेम", "id": "Bingkai potong", "ar": "إطار القطع", "zh": "剪切帧"
+ },
+ "Duração da dissolução": {
+  "en": "Dissolve length", "es": "Duración de la disolución", "ru": "Длина растворения", "hi": "डिज़ॉल्व की अवधि", "id": "Durasi larut", "ar": "مدة الذوبان", "zh": "溶解长度"
+ },
+ "Entrada e saída suaves": {
+  "en": "Slow in and out", "es": "Entrada y salida suaves", "ru": "Плавные вход и выход", "hi": "धीमी शुरुआत और अंत", "id": "Masuk dan keluar lembut", "ar": "دخول وخروج ناعمان", "zh": "缓入缓出"
+ },
+ "Quadros do corte": {
+  "en": "Cut frames", "es": "Fotogramas del corte", "ru": "Кадры склейки", "hi": "कट के फ़्रेम", "id": "Bingkai potong", "ar": "إطارات القطع", "zh": "剪切处帧"
+ },
+ "A": {
+  "en": "A", "es": "A", "ru": "A", "hi": "A", "id": "A", "ar": "A", "zh": "A"
+ },
+ "B": {
+  "en": "B", "es": "B", "ru": "B", "hi": "B", "id": "B", "ar": "B", "zh": "B"
+ },
+ "Quadros na média": {
+  "en": "Frames averaged", "es": "Fotogramas promediados", "ru": "Кадров в среднем", "hi": "औसत में फ़्रेम", "id": "Bingkai dirata-rata", "ar": "إطارات في المتوسط", "zh": "平均帧数"
+ },
+ "Brilho dos anteriores": {
+  "en": "Previous brightness", "es": "Brillo de los anteriores", "ru": "Яркость предыдущих", "hi": "पिछलों की चमक", "id": "Kecerahan sebelumnya", "ar": "سطوع السابقة", "zh": "前帧亮度"
+ },
+ "Cor dos anteriores": {
+  "en": "Previous color", "es": "Color de los anteriores", "ru": "Цвет предыдущих", "hi": "पिछलों का रंग", "id": "Warna sebelumnya", "ar": "لون السابقة", "zh": "前帧颜色"
+ },
+ "Juntar o novo": {
+  "en": "Combine new", "es": "Combinar el nuevo", "ru": "Сочетать новый", "hi": "नया जोड़ें", "id": "Gabung yang baru", "ar": "دمج الجديد", "zh": "合成新帧"
+ },
+ "Sob": {
+  "en": "Under", "es": "Debajo", "ru": "Под", "hi": "नीचे", "id": "Di bawah", "ar": "تحت", "zh": "下方"
+ },
+ "Cor do novo": {
+  "en": "New color", "es": "Color del nuevo", "ru": "Цвет нового", "hi": "नए का रंग", "id": "Warna baru", "ar": "لون الجديد", "zh": "新帧颜色"
+ },
+ "Opacidade do novo": {
+  "en": "New opacity", "es": "Opacidad del nuevo", "ru": "Непрозрачность нового", "hi": "नए की अपारदर्शिता", "id": "Opasitas baru", "ar": "عتامة الجديد", "zh": "新帧不透明度"
+ },
+ "Aleatório no brilho": {
+  "en": "Random brightness", "es": "Aleatorio en el brillo", "ru": "Случайная яркость", "hi": "चमक में यादृच्छिक", "id": "Acak kecerahan", "ar": "عشوائية السطوع", "zh": "随机亮度"
+ },
+ "Aleatório na cor": {
+  "en": "Random color", "es": "Aleatorio en el color", "ru": "Случайный цвет", "hi": "रंग में यादृच्छिक", "id": "Acak warna", "ar": "عشوائية اللون", "zh": "随机颜色"
+ },
+ "Frequência do aleatório": {
+  "en": "Random frequency", "es": "Frecuencia del aleatorio", "ru": "Частота случайности", "hi": "यादृच्छिक की आवृत्ति", "id": "Frekuensi acak", "ar": "تردد العشوائية", "zh": "随机频率"
+ },
+ "Amplitude da onda": {
+  "en": "Wave amplitude", "es": "Amplitud de la onda", "ru": "Амплитуда волны", "hi": "तरंग का आयाम", "id": "Amplitudo gelombang", "ar": "سعة الموجة", "zh": "波形幅度"
+ },
+ "Frequência da onda": {
+  "en": "Wave frequency", "es": "Frecuencia de la onda", "ru": "Частота волны", "hi": "तरंग की आवृत्ति", "id": "Frekuensi gelombang", "ar": "تردد الموجة", "zh": "波形频率"
+ },
+ "Fase da onda no vermelho": {
+  "en": "Red wave phase", "es": "Fase de la onda en el rojo", "ru": "Фаза волны красного", "hi": "लाल में तरंग का चरण", "id": "Fase gelombang merah", "ar": "طور الموجة في الأحمر", "zh": "红色波相位"
+ },
+ "Fase da onda no verde": {
+  "en": "Green wave phase", "es": "Fase de la onda en el verde", "ru": "Фаза волны зелёного", "hi": "हरे में तरंग का चरण", "id": "Fase gelombang hijau", "ar": "طور الموجة في الأخضر", "zh": "绿色波相位"
+ },
+ "Fase da onda no azul": {
+  "en": "Blue wave phase", "es": "Fase de la onda en el azul", "ru": "Фаза волны синего", "hi": "नीले में तरंग का चरण", "id": "Fase gelombang biru", "ar": "طور الموجة في الأزرق", "zh": "蓝色波相位"
+ },
+ "Camada de referência": {
+  "en": "Reference layer", "es": "Capa de referencia", "ru": "Опорный слой", "hi": "संदर्भ लेयर", "id": "Lapisan acuan", "ar": "طبقة المرجع", "zh": "参考图层"
+ },
+ "Camada do fosco": {
+  "en": "Matte layer", "es": "Capa del mate", "ru": "Слой маски", "hi": "मैट लेयर", "id": "Lapisan matte", "ar": "طبقة القناع", "zh": "遮罩图层"
+ },
+ "Cor de referência": {
+  "en": "Reference color", "es": "Color de referencia", "ru": "Опорный цвет", "hi": "संदर्भ रंग", "id": "Warna acuan", "ar": "لون المرجع", "zh": "参考颜色"
+ },
+ "Nível de referência": {
+  "en": "Reference level", "es": "Nivel de referencia", "ru": "Опорный уровень", "hi": "संदर्भ स्तर", "id": "Level acuan", "ar": "مستوى المرجع", "zh": "参考亮度"
+ },
+ "Cor mantida": {
+  "en": "Held color", "es": "Color mantenido", "ru": "Удерживаемый цвет", "hi": "स्थिर रंग", "id": "Warna ditahan", "ar": "اللون الثابت", "zh": "保持颜色"
+ },
+ "Nível mantido": {
+  "en": "Held level", "es": "Nivel mantenido", "ru": "Удерживаемый уровень", "hi": "स्थिर स्तर", "id": "Level ditahan", "ar": "المستوى الثابت", "zh": "保持亮度"
  }
 }

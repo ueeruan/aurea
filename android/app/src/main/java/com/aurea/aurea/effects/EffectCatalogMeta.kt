@@ -675,6 +675,25 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.composite.matte_ops_comp", EffectMeta(R.string.fx_desc_cp_matte_ops_comp, AllTargets, "matte ops comp fosco compor fundo chroma"))
     put("aurea.composite.z_comp_depth", EffectMeta(R.string.fx_desc_cp_z_comp_depth, AllTargets, "z comp profundidade compor depth 3d"))
     put("aurea.composite.edge_flash_light", EffectMeta(R.string.fx_desc_cp_edge_flash_light, AllTargets, "edge flash luz borda vazamento compor"))
+    put("aurea.time.freeze_frames", EffectMeta(R.string.fx_desc_t1_freeze_frames, AllTargets, "freeze frame congelar quadro segurar stop motion"))
+    put("aurea.time.get_frame", EffectMeta(R.string.fx_desc_t1_get_frame, AllTargets, "get frame pegar quadro velocidade remapear"))
+    put("aurea.time.jitter_frames", EffectMeta(R.string.fx_desc_t1_jitter_frames, AllTargets, "jitter frames tremor quadros aleatorio glitch"))
+    put("aurea.time.reverse_edits", EffectMeta(R.string.fx_desc_t1_reverse_edits, AllTargets, "reverse edits inverter trechos reverso"))
+    put("aurea.time.reverse_clip", EffectMeta(R.string.fx_desc_t1_reverse_clip, AllTargets, "reverse clip inverter clipe reverso de tras para frente"))
+    put("aurea.time.repair_frames", EffectMeta(R.string.fx_desc_t1_repair_frames, AllTargets, "repair frames reparar quadros ruins consertar"))
+    put("aurea.time.cut_to_dissolve", EffectMeta(R.string.fx_desc_t1_cut_to_dissolve, AllTargets, "cut to dissolve corte dissolucao transicao"))
+    put("aurea.time.time_average", EffectMeta(R.string.fx_desc_t1_time_average, AllTargets, "time average media tempo borrao rastro"))
+    put("aurea.time.time_warp_channels", EffectMeta(R.string.fx_desc_t1_time_warp_channels, AllTargets, "time warp rgb canais tempo atraso cromatico"))
+    put("aurea.time.trails_feedback", EffectMeta(R.string.fx_desc_t1_trails_feedback, AllTargets, "trails rastro eco quadros anteriores"))
+    put("aurea.time.flicker_light", EffectMeta(R.string.fx_desc_t1_flicker_light, AllTargets, "flicker cintilar piscar brilho luz"))
+    put("aurea.time.flicker_remove_level", EffectMeta(R.string.fx_desc_t2_flicker_remove_level, AllTargets, "flicker remove deflicker tirar cintilacao piscar brilho estabilizar timelapse"))
+    put("aurea.time.flicker_remove_color", EffectMeta(R.string.fx_desc_t2_flicker_remove_color, AllTargets, "flicker remove color deflicker cor cintilacao estabilizar"))
+    put("aurea.time.flicker_remove_matte", EffectMeta(R.string.fx_desc_t2_flicker_remove_matte, AllTargets, "flicker remove matte deflicker fosco cintilacao"))
+    put("aurea.time.flicker_remove_matte_color", EffectMeta(R.string.fx_desc_t2_flicker_remove_matte_color, AllTargets, "flicker remove matte color deflicker fosco cor"))
+    put("aurea.time.flicker_match_level", EffectMeta(R.string.fx_desc_t2_flicker_match_level, AllTargets, "flicker match casar piscar luz sincronizar"))
+    put("aurea.time.flicker_match_color", EffectMeta(R.string.fx_desc_t2_flicker_match_color, AllTargets, "flicker match color casar piscar cor"))
+    put("aurea.time.flicker_match_matte", EffectMeta(R.string.fx_desc_t2_flicker_match_matte, AllTargets, "flicker match matte casar piscar fosco"))
+    put("aurea.time.flicker_match_matte_color", EffectMeta(R.string.fx_desc_t2_flicker_match_matte_color, AllTargets, "flicker match matte color casar piscar fosco cor"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1107,7 +1126,9 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.glitch.aurea_mosh", "aurea.stylize.pixel_galatic", "aurea.glitch.video_glitch",
             "aurea.glitch.datamosh", "aurea.time.random_edits", "aurea.color.shift_channels",
         ),
-        "time" to listOf("aurea.time.echo", "aurea.time.wide_time", "aurea.enhance.video", "aurea.time.time_displacement_reference"),
+        "time" to listOf("aurea.time.echo", "aurea.time.wide_time", "aurea.enhance.video", "aurea.time.time_displacement_reference",
+            "aurea.time.freeze_frames", "aurea.time.get_frame", "aurea.time.jitter_frames", "aurea.time.reverse_edits", "aurea.time.reverse_clip", "aurea.time.repair_frames", "aurea.time.cut_to_dissolve", "aurea.time.time_average", "aurea.time.time_warp_channels", "aurea.time.trails_feedback", "aurea.time.flicker_light",
+            "aurea.time.flicker_remove_level", "aurea.time.flicker_remove_color", "aurea.time.flicker_remove_matte", "aurea.time.flicker_remove_matte_color", "aurea.time.flicker_match_level", "aurea.time.flicker_match_color", "aurea.time.flicker_match_matte", "aurea.time.flicker_match_matte_color"),
         "audio" to listOf(
             "aurea.generate.audio_spectrum", "aurea.generate.audio_waveform", "aurea.generate.spectrum_analyzer",
             AudioFxKeys.Tone,

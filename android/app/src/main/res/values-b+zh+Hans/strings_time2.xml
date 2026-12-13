@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- time2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_t2_match_layer">参考图层</string>
+    <string name="fxl_t2_matte_layer">遮罩图层</string>
+    <string name="fxl_t2_corner1">角点 1</string>
+    <string name="fxl_t2_corner2">角点 2</string>
+    <string name="fxl_t2_match_color">参考颜色</string>
+    <string name="fxl_t2_match_level">参考亮度</string>
+    <string name="fxl_t2_hold_color">保持颜色</string>
+    <string name="fxl_t2_hold_level">保持亮度</string>
+    <string name="fxl_t2_invert_matte">反转遮罩</string>
+    <string name="fx_desc_t2_flicker_remove_level">稳定亮度：矩形内平均亮度保持在设定值。</string>
+    <string name="fx_desc_t2_flicker_remove_color">稳定颜色：矩形内平均颜色保持在设定值。</string>
+    <string name="fx_desc_t2_flicker_remove_matte">按遮罩区域测量并稳定亮度。</string>
+    <string name="fx_desc_t2_flicker_remove_matte_color">按遮罩区域测量并稳定颜色。</string>
+    <string name="fx_desc_t2_flicker_match_level">把另一图层的闪烁复制到本层亮度。</string>
+    <string name="fx_desc_t2_flicker_match_color">把另一图层的彩色闪烁复制到本层。</string>
+    <string name="fx_desc_t2_flicker_match_matte">按遮罩测量并复制另一图层的闪烁。</string>
+    <string name="fx_desc_t2_flicker_match_matte_color">按遮罩测量并复制另一图层的彩色闪烁。</string>
+</resources>

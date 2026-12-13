@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- time1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_t1_freeze_frames">冻结帧数</string>
+    <string name="fxl_t1_frame">帧</string>
+    <string name="fxl_t1_interp_frames">混合帧</string>
+    <string name="fxl_t1_edit_length">每段帧数</string>
+    <string name="fxl_t1_jitter_dist">抖动距离</string>
+    <string name="fxl_t1_edits_start">分段起点</string>
+    <string name="fxl_t1_reverse_all">全部倒放</string>
+    <string name="fxl_t1_first_bad">首个坏帧</string>
+    <string name="fxl_t1_bad_count">坏帧数</string>
+    <string name="fxl_t1_bad_frame">坏帧</string>
+    <string name="fxl_t1_cut_point">剪切帧</string>
+    <string name="fxl_t1_dissolve_length">溶解长度</string>
+    <string name="fxl_t1_slow_in_out">缓入缓出</string>
+    <string name="fxl_t1_cut_frames">剪切处帧</string>
+    <string name="fxl_t1_a">A</string>
+    <string name="fxl_t1_b">B</string>
+    <string name="fxl_t1_average_frames">平均帧数</string>
+    <string name="fxl_t1_prev_brightness">前帧亮度</string>
+    <string name="fxl_t1_prev_color">前帧颜色</string>
+    <string name="fxl_t1_combine_new">合成新帧</string>
+    <string name="fxl_t1_under">下方</string>
+    <string name="fxl_t1_new_color">新帧颜色</string>
+    <string name="fxl_t1_new_opacity">新帧不透明度</string>
+    <string name="fxl_t1_rand_luma">随机亮度</string>
+    <string name="fxl_t1_rand_color">随机颜色</string>
+    <string name="fxl_t1_rand_freq">随机频率</string>
+    <string name="fxl_t1_wave_amp">波形幅度</string>
+    <string name="fxl_t1_wave_freq">波形频率</string>
+    <string name="fxl_t1_wave_r_phase">红色波相位</string>
+    <string name="fxl_t1_wave_g_phase">绿色波相位</string>
+    <string name="fxl_t1_wave_b_phase">蓝色波相位</string>
+    <string name="fx_desc_t1_freeze_frames">每帧保持固定帧数。</string>
+    <string name="fx_desc_t1_get_frame">显示指定帧；为帧号设关键帧即可加速、减速或倒放。</string>
+    <string name="fx_desc_t1_jitter_frames">每帧换成附近的随机帧。</string>
+    <string name="fx_desc_t1_reverse_edits">每段倒放。</string>
+    <string name="fx_desc_t1_reverse_clip">整段倒放。</string>
+    <string name="fx_desc_t1_repair_frames">用最后一个好帧替换坏帧。</string>
+    <string name="fx_desc_t1_cut_to_dissolve">把片段内的硬切变成溶解。</string>
+    <string name="fx_desc_t1_time_average">最近几帧的等权平均。</string>
+    <string name="fx_desc_t1_time_warp_channels">每个颜色通道来自不同帧。</string>
+    <string name="fx_desc_t1_trails_feedback">前几帧的拖尾逐渐消失。</string>
+    <string name="fx_desc_t1_flicker_light">让亮度和颜色随时间闪烁。</string>
+</resources>

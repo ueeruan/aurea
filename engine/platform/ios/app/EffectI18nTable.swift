@@ -5170,8 +5170,8 @@ enum EffectI18nTable {
     aurea.distort.warp_transform_plane|10|wrap_x|fxl_115_wrap_x|fxo_none,fxo_repeat,fxo_reflect
     aurea.distort.warp_transform_plane|11|wrap_y|fxl_115_wrap_y|fxo_none,fxo_repeat,fxo_reflect
     aurea.distort.warp_transform_plane|12|filter|fxl_115_filter|
-    aurea.distort.warp_corner_pin|0|corner1|fxl_dst1_corner1|
-    aurea.distort.warp_corner_pin|1|corner2|fxl_dst1_corner2|
+    aurea.distort.warp_corner_pin|0|corner1|fxl_t2_corner1|
+    aurea.distort.warp_corner_pin|1|corner2|fxl_t2_corner2|
     aurea.distort.warp_corner_pin|2|corner3|fxl_dst1_corner3|
     aurea.distort.warp_corner_pin|3|corner4|fxl_dst1_corner4|
     aurea.distort.warp_corner_pin|4|filter|fxl_115_filter|
@@ -6258,6 +6258,91 @@ enum EffectI18nTable {
     aurea.composite.edge_flash_light|12|comp_premult|fxl_cp_comp_premult|
     aurea.composite.edge_flash_light|13|matte_use|fxl_s3_matte_use|fx045g_opt_luma,fxo_alpha_2
     aurea.composite.edge_flash_light|14|invert_matte|fxl_s3_invert_matte|
+    aurea.time.freeze_frames|0|freeze_frames|fxl_t1_freeze_frames|
+    aurea.time.freeze_frames|1|frame_start|fxl_start_frame|
+    aurea.time.get_frame|0|get_frame|fxl_t1_frame|
+    aurea.time.get_frame|1|interp_frames|fxl_t1_interp_frames|
+    aurea.time.jitter_frames|0|edit_frame_length|fxl_t1_edit_length|
+    aurea.time.jitter_frames|1|jitter_frame_dist|fxl_t1_jitter_dist|
+    aurea.time.jitter_frames|2|seed|fxl_seed|
+    aurea.time.reverse_edits|0|edit_frame_length|fxl_t1_edit_length|
+    aurea.time.reverse_edits|1|edits_start|fxl_t1_edits_start|
+    aurea.time.reverse_edits|2|reverse_all|fxl_t1_reverse_all|
+    aurea.time.reverse_clip|0|reverse|fx_inverter|
+    aurea.time.repair_frames|0|first_bad_frame|fxl_t1_first_bad|
+    aurea.time.repair_frames|1|bad_frame_count|fxl_t1_bad_count|
+    aurea.time.repair_frames|2|show|fxl_show|fxo_result,fxl_t1_bad_frame
+    aurea.time.cut_to_dissolve|0|cut_point|fxl_t1_cut_point|
+    aurea.time.cut_to_dissolve|1|dissolve_length|fxl_t1_dissolve_length|
+    aurea.time.cut_to_dissolve|2|slow_in_out|fxl_t1_slow_in_out|
+    aurea.time.cut_to_dissolve|3|gamma|fxl_gamma_2|
+    aurea.time.cut_to_dissolve|4|show|fxl_show|fxo_result,fxl_t1_cut_frames,fxl_t1_a,fxl_t1_b
+    aurea.time.time_average|0|ave_over_frames|fxl_t1_average_frames|
+    aurea.time.time_average|1|brightness|fxo_tracery_brightness|
+    aurea.time.time_warp_channels|0|red_shift_frames|fxl_bfx_shift_red|
+    aurea.time.time_warp_channels|1|green_shift_frames|fxl_bfx_shift_green|
+    aurea.time.time_warp_channels|2|blue_shift_frames|fxl_bfx_shift_blue|
+    aurea.time.time_warp_channels|3|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.time.trails_feedback|0|max_steps|fxl_115_steps|
+    aurea.time.trails_feedback|1|prev_brightness|fxl_t1_prev_brightness|
+    aurea.time.trails_feedback|2|prev_color|fxl_t1_prev_color|
+    aurea.time.trails_feedback|3|combine_new|fxl_t1_combine_new|fxo_cloud_q_medium,fxo_maximum,fxo_screen,fxo_add_2,fxo_over,fxl_t1_under,fxo_min
+    aurea.time.trails_feedback|4|new_color|fxl_t1_new_color|
+    aurea.time.trails_feedback|5|new_opacity|fxl_t1_new_opacity|
+    aurea.time.flicker_light|0|amplitude|fx_amplitude|
+    aurea.time.flicker_light|1|rand_luma_amp|fxl_t1_rand_luma|
+    aurea.time.flicker_light|2|rand_color_amp|fxl_t1_rand_color|
+    aurea.time.flicker_light|3|rand_freq|fxl_t1_rand_freq|
+    aurea.time.flicker_light|4|wave_amp|fxl_t1_wave_amp|
+    aurea.time.flicker_light|5|wave_freq|fxl_t1_wave_freq|
+    aurea.time.flicker_light|6|wave_r_phase|fxl_t1_wave_r_phase|
+    aurea.time.flicker_light|7|wave_g_phase|fxl_t1_wave_g_phase|
+    aurea.time.flicker_light|8|wave_b_phase|fxl_t1_wave_b_phase|
+    aurea.time.flicker_light|9|red_amp|fx_vermelho_c031|
+    aurea.time.flicker_light|10|green_amp|fx_verde_14e6|
+    aurea.time.flicker_light|11|blue_amp|fx_azul_582d|
+    aurea.time.flicker_light|12|brightness|fxo_tracery_brightness|
+    aurea.time.flicker_light|13|seed|fxl_seed|
+    aurea.time.flicker_remove_level|0|rect_corner1|fxl_t2_corner1|
+    aurea.time.flicker_remove_level|1|rect_corner2|fxl_t2_corner2|
+    aurea.time.flicker_remove_level|2|hold_level|fxl_t2_hold_level|
+    aurea.time.flicker_remove_level|3|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.time.flicker_remove_color|0|rect_corner1|fxl_t2_corner1|
+    aurea.time.flicker_remove_color|1|rect_corner2|fxl_t2_corner2|
+    aurea.time.flicker_remove_color|2|hold_color|fxl_t2_hold_color|
+    aurea.time.flicker_remove_color|3|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.time.flicker_remove_matte|0|matte|fxl_t2_matte_layer|
+    aurea.time.flicker_remove_matte|1|hold_level|fxl_t2_hold_level|
+    aurea.time.flicker_remove_matte|2|matte_use|fxl_s3_matte_use|fx045g_opt_luma,fxo_alpha_2
+    aurea.time.flicker_remove_matte|3|invert_matte|fxl_s3_invert_matte|
+    aurea.time.flicker_remove_matte|4|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.time.flicker_remove_matte_color|0|matte|fxl_t2_matte_layer|
+    aurea.time.flicker_remove_matte_color|1|hold_color|fxl_t2_hold_color|
+    aurea.time.flicker_remove_matte_color|2|matte_use|fxl_s3_matte_use|fx045g_opt_luma,fxo_alpha_2
+    aurea.time.flicker_remove_matte_color|3|invert_matte|fxl_s3_invert_matte|
+    aurea.time.flicker_remove_matte_color|4|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.time.flicker_match_level|0|match|fxl_t2_match_layer|
+    aurea.time.flicker_match_level|1|rect_corner1|fxl_t2_corner1|
+    aurea.time.flicker_match_level|2|rect_corner2|fxl_t2_corner2|
+    aurea.time.flicker_match_level|3|match_level|fxl_t2_match_level|
+    aurea.time.flicker_match_level|4|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.time.flicker_match_color|0|match|fxl_t2_match_layer|
+    aurea.time.flicker_match_color|1|rect_corner1|fxl_t2_corner1|
+    aurea.time.flicker_match_color|2|rect_corner2|fxl_t2_corner2|
+    aurea.time.flicker_match_color|3|match_color|fxl_t2_match_color|
+    aurea.time.flicker_match_color|4|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.time.flicker_match_matte|0|match|fxl_t2_match_layer|
+    aurea.time.flicker_match_matte|1|matte|fxl_t2_matte_layer|
+    aurea.time.flicker_match_matte|2|match_level|fxl_t2_match_level|
+    aurea.time.flicker_match_matte|3|matte_use|fxl_s3_matte_use|fx045g_opt_luma,fxo_alpha_2
+    aurea.time.flicker_match_matte|4|invert_matte|fxl_s3_invert_matte|
+    aurea.time.flicker_match_matte|5|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.time.flicker_match_matte_color|0|match|fxl_t2_match_layer|
+    aurea.time.flicker_match_matte_color|1|matte|fxl_t2_matte_layer|
+    aurea.time.flicker_match_matte_color|2|match_color|fxl_t2_match_color|
+    aurea.time.flicker_match_matte_color|3|matte_use|fxl_s3_matte_use|fx045g_opt_luma,fxo_alpha_2
+    aurea.time.flicker_match_matte_color|4|invert_matte|fxl_s3_invert_matte|
+    aurea.time.flicker_match_matte_color|5|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
     """
 
     /// "typeId#índice" → dica do parâmetro.

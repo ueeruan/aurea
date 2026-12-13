@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- time2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_t2_match_layer">طبقة المرجع</string>
+    <string name="fxl_t2_matte_layer">طبقة القناع</string>
+    <string name="fxl_t2_corner1">الزاوية 1</string>
+    <string name="fxl_t2_corner2">الزاوية 2</string>
+    <string name="fxl_t2_match_color">لون المرجع</string>
+    <string name="fxl_t2_match_level">مستوى المرجع</string>
+    <string name="fxl_t2_hold_color">اللون الثابت</string>
+    <string name="fxl_t2_hold_level">المستوى الثابت</string>
+    <string name="fxl_t2_invert_matte">عكس القناع</string>
+    <string name="fx_desc_t2_flicker_remove_level">يثبّت السطوع: يبقى متوسط المستطيل عند المستوى المحدد.</string>
+    <string name="fx_desc_t2_flicker_remove_color">يثبّت اللون: يبقى متوسط المستطيل عند اللون المحدد.</string>
+    <string name="fx_desc_t2_flicker_remove_matte">يثبّت السطوع بالقياس داخل قناع.</string>
+    <string name="fx_desc_t2_flicker_remove_matte_color">يثبّت اللون بالقياس داخل قناع.</string>
+    <string name="fx_desc_t2_flicker_match_level">ينقل وميض طبقة أخرى إلى سطوع هذه الطبقة.</string>
+    <string name="fx_desc_t2_flicker_match_color">ينقل الوميض الملون لطبقة أخرى إلى هذه.</string>
+    <string name="fx_desc_t2_flicker_match_matte">ينقل وميض طبقة أخرى مقيسًا داخل قناع.</string>
+    <string name="fx_desc_t2_flicker_match_matte_color">ينقل الوميض الملون لطبقة أخرى مقيسًا داخل قناع.</string>
+</resources>

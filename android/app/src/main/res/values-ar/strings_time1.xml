@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- time1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_t1_freeze_frames">إطارات مجمدة</string>
+    <string name="fxl_t1_frame">إطار</string>
+    <string name="fxl_t1_interp_frames">مزج الإطارات</string>
+    <string name="fxl_t1_edit_length">إطارات لكل مقطع</string>
+    <string name="fxl_t1_jitter_dist">مدى الارتجاف</string>
+    <string name="fxl_t1_edits_start">بداية المقاطع</string>
+    <string name="fxl_t1_reverse_all">عكس الكل</string>
+    <string name="fxl_t1_first_bad">أول إطار تالف</string>
+    <string name="fxl_t1_bad_count">إطارات تالفة</string>
+    <string name="fxl_t1_bad_frame">إطار تالف</string>
+    <string name="fxl_t1_cut_point">إطار القطع</string>
+    <string name="fxl_t1_dissolve_length">مدة الذوبان</string>
+    <string name="fxl_t1_slow_in_out">دخول وخروج ناعمان</string>
+    <string name="fxl_t1_cut_frames">إطارات القطع</string>
+    <string name="fxl_t1_a">A</string>
+    <string name="fxl_t1_b">B</string>
+    <string name="fxl_t1_average_frames">إطارات في المتوسط</string>
+    <string name="fxl_t1_prev_brightness">سطوع السابقة</string>
+    <string name="fxl_t1_prev_color">لون السابقة</string>
+    <string name="fxl_t1_combine_new">دمج الجديد</string>
+    <string name="fxl_t1_under">تحت</string>
+    <string name="fxl_t1_new_color">لون الجديد</string>
+    <string name="fxl_t1_new_opacity">عتامة الجديد</string>
+    <string name="fxl_t1_rand_luma">عشوائية السطوع</string>
+    <string name="fxl_t1_rand_color">عشوائية اللون</string>
+    <string name="fxl_t1_rand_freq">تردد العشوائية</string>
+    <string name="fxl_t1_wave_amp">سعة الموجة</string>
+    <string name="fxl_t1_wave_freq">تردد الموجة</string>
+    <string name="fxl_t1_wave_r_phase">طور الموجة في الأحمر</string>
+    <string name="fxl_t1_wave_g_phase">طور الموجة في الأخضر</string>
+    <string name="fxl_t1_wave_b_phase">طور الموجة في الأزرق</string>
+    <string name="fx_desc_t1_freeze_frames">يثبّت كل إطار لعدد ثابت من الإطارات.</string>
+    <string name="fx_desc_t1_get_frame">يعرض الإطار المطلوب؛ حرّك الرقم للتسريع أو الإبطاء أو العكس.</string>
+    <string name="fx_desc_t1_jitter_frames">يصبح كل إطار إطارًا عشوائيًا قريبًا منه.</string>
+    <string name="fx_desc_t1_reverse_edits">يشغّل كل مقطع بالعكس.</string>
+    <string name="fx_desc_t1_reverse_clip">يشغّل المقطع كله بالعكس.</string>
+    <string name="fx_desc_t1_repair_frames">يستبدل الإطارات التالفة بآخر إطار سليم.</string>
+    <string name="fx_desc_t1_cut_to_dissolve">يحوّل قطعًا حادًا داخل المقطع إلى ذوبان.</string>
+    <string name="fx_desc_t1_time_average">متوسط آخر الإطارات بأوزان متساوية.</string>
+    <string name="fx_desc_t1_time_warp_channels">كل قناة لون تأتي من إطار مختلف.</string>
+    <string name="fx_desc_t1_trails_feedback">أثر الإطارات السابقة يتلاشى تدريجيًا.</string>
+    <string name="fx_desc_t1_flicker_light">يجعل السطوع والألوان يومضان مع الوقت.</string>
+</resources>

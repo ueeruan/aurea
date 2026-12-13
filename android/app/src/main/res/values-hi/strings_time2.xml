@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- time2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_t2_match_layer">संदर्भ लेयर</string>
+    <string name="fxl_t2_matte_layer">मैट लेयर</string>
+    <string name="fxl_t2_corner1">कोना 1</string>
+    <string name="fxl_t2_corner2">कोना 2</string>
+    <string name="fxl_t2_match_color">संदर्भ रंग</string>
+    <string name="fxl_t2_match_level">संदर्भ स्तर</string>
+    <string name="fxl_t2_hold_color">स्थिर रंग</string>
+    <string name="fxl_t2_hold_level">स्थिर स्तर</string>
+    <string name="fxl_t2_invert_matte">मैट उलटें</string>
+    <string name="fx_desc_t2_flicker_remove_level">चमक स्थिर रखता है: आयत का औसत तय स्तर पर रहता है।</string>
+    <string name="fx_desc_t2_flicker_remove_color">रंग स्थिर रखता है: आयत का औसत तय रंग पर रहता है।</string>
+    <string name="fx_desc_t2_flicker_remove_matte">मैट के क्षेत्र से माप कर चमक स्थिर रखता है।</string>
+    <string name="fx_desc_t2_flicker_remove_matte_color">मैट के क्षेत्र से माप कर रंग स्थिर रखता है।</string>
+    <string name="fx_desc_t2_flicker_match_level">दूसरी लेयर की टिमटिमाहट इस लेयर की चमक में लाता है।</string>
+    <string name="fx_desc_t2_flicker_match_color">दूसरी लेयर की रंगीन टिमटिमाहट इसमें लाता है।</string>
+    <string name="fx_desc_t2_flicker_match_matte">मैट के नीचे मापी दूसरी लेयर की टिमटिमाहट लाता है।</string>
+    <string name="fx_desc_t2_flicker_match_matte_color">मैट के नीचे मापी रंगीन टिमटिमाहट लाता है।</string>
+</resources>

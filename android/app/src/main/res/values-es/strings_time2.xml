@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- time2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_t2_match_layer">Capa de referencia</string>
+    <string name="fxl_t2_matte_layer">Capa del mate</string>
+    <string name="fxl_t2_corner1">Esquina 1</string>
+    <string name="fxl_t2_corner2">Esquina 2</string>
+    <string name="fxl_t2_match_color">Color de referencia</string>
+    <string name="fxl_t2_match_level">Nivel de referencia</string>
+    <string name="fxl_t2_hold_color">Color mantenido</string>
+    <string name="fxl_t2_hold_level">Nivel mantenido</string>
+    <string name="fxl_t2_invert_matte">Invertir el mate</string>
+    <string name="fx_desc_t2_flicker_remove_level">Mantiene el brillo constante: el promedio del rectángulo queda en el nivel fijado.</string>
+    <string name="fx_desc_t2_flicker_remove_color">Mantiene el color constante: el promedio del rectángulo queda en el color fijado.</string>
+    <string name="fx_desc_t2_flicker_remove_matte">Mantiene el brillo constante midiendo bajo un mate.</string>
+    <string name="fx_desc_t2_flicker_remove_matte_color">Mantiene el color constante midiendo bajo un mate.</string>
+    <string name="fx_desc_t2_flicker_match_level">Copia el parpadeo de otra capa al brillo de esta.</string>
+    <string name="fx_desc_t2_flicker_match_color">Copia el parpadeo de color de otra capa a esta.</string>
+    <string name="fx_desc_t2_flicker_match_matte">Copia el parpadeo de otra capa medido bajo un mate.</string>
+    <string name="fx_desc_t2_flicker_match_matte_color">Copia el parpadeo de color de otra capa medido bajo un mate.</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- time2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_t2_match_layer">Lapisan acuan</string>
+    <string name="fxl_t2_matte_layer">Lapisan matte</string>
+    <string name="fxl_t2_corner1">Sudut 1</string>
+    <string name="fxl_t2_corner2">Sudut 2</string>
+    <string name="fxl_t2_match_color">Warna acuan</string>
+    <string name="fxl_t2_match_level">Level acuan</string>
+    <string name="fxl_t2_hold_color">Warna ditahan</string>
+    <string name="fxl_t2_hold_level">Level ditahan</string>
+    <string name="fxl_t2_invert_matte">Balik matte</string>
+    <string name="fx_desc_t2_flicker_remove_level">Menjaga kecerahan tetap: rata-rata persegi tetap di level yang ditahan.</string>
+    <string name="fx_desc_t2_flicker_remove_color">Menjaga warna tetap: rata-rata persegi tetap di warna yang ditahan.</string>
+    <string name="fx_desc_t2_flicker_remove_matte">Menjaga kecerahan tetap, diukur di bawah matte.</string>
+    <string name="fx_desc_t2_flicker_remove_matte_color">Menjaga warna tetap, diukur di bawah matte.</string>
+    <string name="fx_desc_t2_flicker_match_level">Menyalin kedipan lapisan lain ke kecerahan lapisan ini.</string>
+    <string name="fx_desc_t2_flicker_match_color">Menyalin kedipan warna lapisan lain ke lapisan ini.</string>
+    <string name="fx_desc_t2_flicker_match_matte">Menyalin kedipan lapisan lain, diukur di bawah matte.</string>
+    <string name="fx_desc_t2_flicker_match_matte_color">Menyalin kedipan warna lapisan lain, diukur di bawah matte.</string>
+</resources>

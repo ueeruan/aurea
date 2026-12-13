@@ -354,6 +354,102 @@ struct Shape3DGlyph: View {
 enum Shape3DPanelPage { case material, shape }
 
 @MainActor
+/// 1.2.0 (F7): um material de um pacote PBR em ZIP, como o motor reconheceu
+/// (`scene3d::import_pbr_archive`). `maps` na ordem do motor: albedo, normal,
+/// roughness, metallic, ao, height, emissive, opacity, orm ("" = não veio); as 6
+/// primeiras são a ordem dos mapas da forma 3D e do terreno. Par do Android.
+struct PbrArchiveMaterial: Identifiable {
+    let id = UUID()
+    let name: String
+    let normalDirectX: Bool
+    let maps: [String]
+    let unknown: [String]
+    static let mapCount = 9, shapeMaps = 6
+    static let mapKeys = ["pbr_base_color", "pbr_normal", "pbr_roughness", "pbr_metallic", "pbr_ao", "pbr_height"]
+    var recognized: [Int] { (0..<PbrArchiveMaterial.shapeMaps).filter { $0 < maps.count && !maps[$0].isEmpty } }
+
+    /// A resposta plana da ponte: [código, n, por material: nome, dx, 9 mapas, k, k caminhos].
+    static func parse(_ r: [String]) -> (code: Int, materials: [PbrArchiveMaterial]) {
+        let code = r.first.flatMap { Int($0) } ?? 10
+        let count = r.count > 1 ? Int(r[1]) ?? 0 : 0
+        var out: [PbrArchiveMaterial] = []
+        var i = 2
+        for _ in 0..<max(0, count) {
+            guard i + 2 + mapCount <= r.count else { break }
+            let name = r[i], dx = r[i + 1] == "1"
+            let maps = Array(r[(i + 2)..<(i + 2 + mapCount)])
+            i += 2 + mapCount
+            let k = i < r.count ? max(0, Int(r[i]) ?? 0) : 0
+            i += 1
+            let end = min(r.count, i + k)
+            let unknown = i < end ? Array(r[i..<end]) : []
+            i += k
+            out.append(PbrArchiveMaterial(name: name, normalDirectX: dx, maps: maps, unknown: unknown))
+        }
+        return (code, out)
+    }
+
+    /// Extrai e reconhece (pasta nova em Documents/Media/Materiais). Fora da thread principal.
+    static func load(_ url: URL) -> (code: Int, materials: [PbrArchiveMaterial]) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let zip = FileManager.default.temporaryDirectory.appendingPathComponent("material-\(UUID().uuidString).zip")
+        defer { try? FileManager.default.removeItem(at: zip) }
+        guard (try? FileManager.default.copyItem(at: url, to: zip)) != nil else { return (10, []) }
+        let parent = AureaPaths.media.appendingPathComponent("Materiais", isDirectory: true)
+        try? FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        let dir = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        return parse(AureaEngine.importPbrArchive(zip.path, to: dir.path))
+    }
+}
+
+/// 1.2.0 (F7): "Importar material (.zip)" (par do `PbrArchiveButton` do Android).
+struct PbrArchiveButton: View {
+    let tag: String
+    let apply: (PbrArchiveMaterial) -> Void
+    @State private var picking = false
+    @State private var busy = false
+    @State private var summary: String?
+    @State private var choices: [PbrArchiveMaterial] = []
+
+    private func use(_ m: PbrArchiveMaterial) {
+        apply(m)
+        var parts = [AureaText.t("f7_import_recognized", m.name, m.recognized.map { AureaText.t(PbrArchiveMaterial.mapKeys[$0]) }.joined(separator: ", "))]
+        if m.normalDirectX { parts.append(AureaText.t("f7_import_dx")) }
+        if !m.unknown.isEmpty { parts.append(AureaText.t("f7_import_unknown", m.unknown.count)) }
+        summary = parts.joined(separator: "\n")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            T3DChip(label: AureaText.t(busy ? "pbr_applying" : "f7_import_zip"), on: false) {
+                if !busy { picking = true }
+            }.accessibilityIdentifier(tag)
+            if let summary {
+                Text(summary).font(.aurea(size: 12)).foregroundColor(AureaColors.muted).accessibilityIdentifier("\(tag).summary")
+            }
+        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { result in
+            guard case let .success(url) = result else { return }
+            busy = true
+            summary = nil
+            DispatchQueue.global(qos: .userInitiated).async {
+                let r = PbrArchiveMaterial.load(url)
+                DispatchQueue.main.async {
+                    busy = false
+                    if r.code != 0 || r.materials.isEmpty { summary = AureaText.t("f7_import_none") }
+                    else if r.materials.count == 1 { use(r.materials[0]) }
+                    else { choices = r.materials }
+                }
+            }
+        }
+        .confirmationDialog(AureaText.t("f7_import_choose"), isPresented: Binding(get: { !choices.isEmpty }, set: { if !$0 { choices = [] } })) {
+            ForEach(choices) { m in Button(m.name) { choices = []; use(m) } }
+            Button(AureaText.t("common_cancel"), role: .cancel) { choices = [] }
+        }
+    }
+}
+
 private struct ShapePbrSheet: View {
     @EnvironmentObject private var model: AureaModel
     @Environment(\.dismiss) private var dismiss
@@ -393,6 +489,14 @@ private struct ShapePbrSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if tab < 2 {
+                            // 1.2.0 (F7): o pacote PBR em ZIP preenche os mapas desta aba (corrigíveis abaixo).
+                            PbrArchiveButton(tag: "shape3d.pbr.zip\(tab)") { m in
+                                for i in 0..<PbrArchiveMaterial.shapeMaps where i < m.maps.count && !m.maps[i].isEmpty {
+                                    files[tab * maps.count + i] = URL(fileURLWithPath: m.maps[i])
+                                    removed.remove(tab * maps.count + i)
+                                }
+                                if m.normalDirectX { options[7] = 1 }
+                            }
                             ForEach(maps.indices, id: \.self) { index in
                                 mapRow(maps[index], tab * maps.count + index)
                             }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f7_pbr_zip: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f7_import_zip">Importar material (.zip)</string>
+    <string name="f7_import_choose">Elige el material del paquete</string>
+    <string name="f7_import_recognized">%1$s: %2$s</string>
+    <string name="f7_import_unknown">%1$d imagen(es) sin reconocer: elígelas a mano en las filas de mapas.</string>
+    <string name="f7_import_dx">Normal en estándar DirectX: verde invertido activado.</string>
+    <string name="f7_import_none">Ningún material reconocido en el ZIP.</string>
+</resources>

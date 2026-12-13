@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f7_pbr_zip: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f7_import_zip">Import material (.zip)</string>
+    <string name="f7_import_choose">Choose the material from the pack</string>
+    <string name="f7_import_recognized">%1$s: %2$s</string>
+    <string name="f7_import_unknown">%1$d image(s) not recognized: pick them by hand in the map rows.</string>
+    <string name="f7_import_dx">DirectX normal map: green flip turned on.</string>
+    <string name="f7_import_none">No material recognized in the ZIP.</string>
+</resources>

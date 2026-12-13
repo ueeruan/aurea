@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f13_themes: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="theme_custom_title">自定义主题</string>
+    <string name="theme_custom_row_note">用你的颜色和背景图片创建主题。</string>
+    <string name="theme_custom_intro">选择主色和辅助色，用图片作为背景，并分享你的主题。应用会检查对比度，确保文字和图标清晰可读。</string>
+    <string name="theme_custom_mine">我的主题</string>
+    <string name="theme_custom_empty">你还没有创建主题。</string>
+    <string name="theme_custom_create">创建主题</string>
+    <string name="theme_custom_import">导入主题</string>
+    <string name="theme_custom_export">导出主题</string>
+    <string name="theme_custom_edit">编辑主题</string>
+    <string name="theme_custom_new">新主题</string>
+    <string name="theme_custom_in_use">使用中</string>
+    <string name="theme_custom_more">%1$s 的更多选项</string>
+    <string name="theme_custom_default_name">我的主题</string>
+    <string name="theme_custom_name">名称</string>
+    <string name="theme_custom_base">基础主题</string>
+    <string name="theme_custom_colors">颜色</string>
+    <string name="theme_custom_primary">主色</string>
+    <string name="theme_custom_primary_note">强调色、激活的图标和创建按钮。</string>
+    <string name="theme_custom_secondary">辅助色</string>
+    <string name="theme_custom_secondary_note">主要按钮和已选项目。</string>
+    <string name="theme_custom_image">背景图片</string>
+    <string name="theme_custom_image_note">显示在主屏幕和设置中。编辑器保留主题背景，以免影响阅读。</string>
+    <string name="theme_custom_image_pick">选择图片</string>
+    <string name="theme_custom_image_change">更换图片</string>
+    <string name="theme_custom_image_remove">移除图片</string>
+    <string name="theme_custom_image_failed">无法打开这张图片。</string>
+    <string name="theme_custom_blur">模糊</string>
+    <string name="theme_custom_dim">变暗</string>
+    <string name="theme_custom_preview">预览</string>
+    <string name="theme_custom_preview_title">你的项目</string>
+    <string name="theme_custom_preview_link">查看全部</string>
+    <string name="theme_custom_preview_button">导出</string>
+    <string name="theme_custom_preview_chip">已选</string>
+    <string name="theme_custom_contrast">对比度</string>
+    <string name="theme_custom_contrast_ok">文字和图标清晰可读。</string>
+    <string name="theme_custom_contrast_warn">部分颜色难以阅读。点按“调整对比度”或选择其他颜色。</string>
+    <string name="theme_custom_check_primary_text">背景上的主色</string>
+    <string name="theme_custom_check_primary_image">图片上的主色图标</string>
+    <string name="theme_custom_check_on_primary">主色上的文字</string>
+    <string name="theme_custom_check_on_secondary">辅助色上的文字</string>
+    <string name="theme_custom_check_image_text">背景图片上的文字</string>
+    <string name="theme_custom_ratio">%1$s:1（最低 %2$s:1）</string>
+    <string name="theme_custom_fix">调整对比度</string>
+    <string name="theme_custom_fixed">已调整对比度，确保清晰可读。</string>
+    <string name="theme_custom_saved">主题已保存并应用。</string>
+    <string name="theme_custom_delete_title">删除主题？</string>
+    <string name="theme_custom_delete_message">主题将从此设备移除。如果正在使用，应用会恢复为基础主题。</string>
+    <string name="theme_custom_imported">已导入主题：%1$s</string>
+    <string name="theme_custom_import_failed">此文件不是有效的 Aurea 主题。</string>
+    <string name="theme_custom_export_failed">无法导出主题。</string>
+    <string name="theme_custom_share_title">分享主题</string>
+</resources>

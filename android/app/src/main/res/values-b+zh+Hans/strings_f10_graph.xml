@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f10_graph: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f10_exact_handles">精确手柄…</string>
+    <string name="f10_spring">弹跳与弹性…</string>
+    <string name="f10_spring_count">弹跳或周期（1 到 8）</string>
+    <string name="f10_spring_bounce_strength">每次弹跳的力度（10% 到 90%）</string>
+    <string name="f10_spring_damping">阻尼（0% 到 100%）</string>
+    <string name="f10_spring_bounce">弹跳</string>
+    <string name="f10_spring_elastic">弹性</string>
+</resources>

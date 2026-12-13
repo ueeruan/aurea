@@ -148,7 +148,12 @@ struct AureaPalette: Identifiable {
 /// O tema em uso. Trocar exige reconstruir as telas (o modelo muda `themeId`,
 /// que é a identidade da raiz).
 enum AureaTheme {
-    static var palette: AureaPalette = .of(UserDefaults.standard.string(forKey: "aurea.theme"))
+    static var palette: AureaPalette = resolve(UserDefaults.standard.string(forKey: "aurea.theme"))
+    /// F13: "custom:<id>" é um tema próprio (CustomThemes.swift); o resto, um tema pronto.
+    /// Tema próprio sumido cai no AMOLED, como qualquer id desconhecido.
+    static func resolve(_ id: String?) -> AureaPalette {
+        CustomThemeStore.shared.find(id)?.palette() ?? .of(id)
+    }
 }
 
 // =============================================================================
@@ -525,6 +530,12 @@ enum AureaColors {
     static var homeShadowStrong: Color { AureaTheme.palette.home.shadowStrong }
     static var homeBadge: Color { AureaTheme.palette.home.badge }
     static var homeOnBadge: Color { AureaTheme.palette.home.onBadge }
+    /// F13 temas: fundo das páginas da Home e das barras do topo. Igual ao
+    /// `lightBackground` em todo tema, menos num tema próprio COM imagem: aí fica
+    /// transparente e a imagem do tema (`AureaThemeBackground`) aparece por baixo.
+    static var homePage: Color { AureaBackdrop.shared.active ? .clear : lightBackground }
+    /// F13 temas: o mesmo para o fundo da gaveta de Ajustes.
+    static var homeDrawerPage: Color { AureaBackdrop.shared.active ? .clear : homeDrawer }
 
     // --- Omega fundação: moldura dos painéis de propriedade (F5, PanelFrame) ----
     /// Fundo da moldura e das colunas (A9 da referência). 0.3.3 tema: o tom da

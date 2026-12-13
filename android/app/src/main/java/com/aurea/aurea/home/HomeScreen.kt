@@ -144,6 +144,9 @@ fun HomeScreen(store: EditorStore) {
                     drawerContainerColor = AureaColors.HomeDrawer,
                     drawerContentColor = AureaColors.LightText,
                 ) {
+                    // F13: a imagem do tema próprio também atrás dos Ajustes (cartões continuam sólidos).
+                    Box(Modifier.fillMaxSize()) {
+                    AureaBackdropLayer(Modifier.matchParentSize())
                     SettingsDrawer(
                         store = store,
                         vm = vm,
@@ -160,14 +163,19 @@ fun HomeScreen(store: EditorStore) {
                         onSupport = { closeDrawer(); reportProblem = true },
                         onLicenses = { licenses = true },
                     )
+                    }
                 }
             }
         },
     ) {
+        // F13: num tema próprio com imagem, ela fica atrás da Home (desfocada e
+        // escurecida) e as páginas ficam transparentes; sem imagem, nada muda.
+        Box(Modifier.fillMaxSize().background(AureaColors.LightBackground)) {
+        AureaBackdropLayer(Modifier.matchParentSize())
         Column(
             Modifier
                 .fillMaxSize()
-                .background(AureaColors.LightBackground)
+                .background(AureaColors.HomePage)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
             // No Início os avisos estão no feed; em cima ficariam repetidos.
@@ -261,6 +269,7 @@ fun HomeScreen(store: EditorStore) {
                     )
                 }
             }
+        }
         }
     }
 

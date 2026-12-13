@@ -4285,6 +4285,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     fun shapePbrOptions(layer: Long, options: FloatArray): Int = engine.queryShapePbr(layer, options)
 
+    /** 1.2.0 (F7): material PBR em ZIP → materiais reconhecidos pelo motor (extraídos em projetos/materiais/). */
+    suspend fun importPbrArchive(uri: Uri): Pair<Int, List<PbrArchiveMaterial>> =
+        withContext(Dispatchers.IO) { PbrArchiveMaterial.import(getApplication(), engine, uri) }
+
     fun applyShapePbr(layer: Long, edits: Map<Int, Uri?>, options: FloatArray, done: (Int) -> Unit) {
         if (!acceptsImport() || primary != layer) { done(32); return }
         busyMessage = appText(R.string.pbr_applying)
@@ -9928,6 +9932,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (!acceptsImport()) return
         val targetLayer = primary
         launchImport launch@{
+            // F11: as faces que entraram neste lote (para sugerir uma pasta por família).
+            val batch = ArrayList<FontItem>()
             for (uri in uris.distinct()) {
                 val ext = (displayName(uri) ?: "fonte.ttf").substringAfterLast('.', "ttf").lowercase()
                 // 0.1.8: coleções (TTC/OTC) e WOFF também — o motor converte em TTF/OTF.
@@ -9941,6 +9947,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 val item = line?.let { parseFont(it) }
                 if (item == null) { errorMessage = appText(R.string.msg_nao_deu_para_ler_essa_fonte); continue }
                 fonts = (fonts.filterNot { it.path == item.path } + item).sortedWith(compareBy({ it.family }, { it.italic }, { it.weight }))
+                batch += item
                 // Coleção: as outras faces também entraram no motor.
                 if (ext == "ttc" || ext == "otc") loadFonts()
                 // Importing a library must not repeatedly change the selected text.
@@ -9949,6 +9956,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                     else applyTextFont(item)
                 }
                 showToast(appText(R.string.msg_fonte_importada, item.family))
+            }
+            // F11: 2+ variantes da mesma família sem pasta → "Agrupar em uma pasta?" (AureaApp).
+            if (batch.isNotEmpty()) {
+                com.aurea.aurea.editor.FontPrefs.load(getApplication())
+                com.aurea.aurea.editor.FontPrefs.offerGrouping(batch)
             }
         }
     }
@@ -13626,6 +13638,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val ok = engine.removeImportedFont(item.path)
         if (ok) {
             fonts = fonts.filterNot { it.path == item.path }
+            // F11: a face sai da pasta (se nenhuma outra importada tiver a mesma chave).
+            val key = com.aurea.aurea.editor.FontPrefs.key(item)
+            if (fonts.none { it.imported && com.aurea.aurea.editor.FontPrefs.key(it) == key }) {
+                com.aurea.aurea.editor.FontPrefs.forgetFont(key)
+            }
             refreshTextFont()
             refreshNow()
         }

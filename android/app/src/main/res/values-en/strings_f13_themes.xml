@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f13_themes: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="theme_custom_title">Custom themes</string>
+    <string name="theme_custom_row_note">Create themes with your colors and a background image.</string>
+    <string name="theme_custom_intro">Pick a primary and a secondary color, use an image as the background and share your themes. The app checks contrast so text and icons stay readable.</string>
+    <string name="theme_custom_mine">My themes</string>
+    <string name="theme_custom_empty">You haven\'t created any themes yet.</string>
+    <string name="theme_custom_create">Create theme</string>
+    <string name="theme_custom_import">Import theme</string>
+    <string name="theme_custom_export">Export theme</string>
+    <string name="theme_custom_edit">Edit theme</string>
+    <string name="theme_custom_new">New theme</string>
+    <string name="theme_custom_in_use">In use</string>
+    <string name="theme_custom_more">More options for %1$s</string>
+    <string name="theme_custom_default_name">My theme</string>
+    <string name="theme_custom_name">Name</string>
+    <string name="theme_custom_base">Base theme</string>
+    <string name="theme_custom_colors">Colors</string>
+    <string name="theme_custom_primary">Primary color</string>
+    <string name="theme_custom_primary_note">Highlights, active icons and the create button.</string>
+    <string name="theme_custom_secondary">Secondary color</string>
+    <string name="theme_custom_secondary_note">Main buttons and selected items.</string>
+    <string name="theme_custom_image">Background image</string>
+    <string name="theme_custom_image_note">Shows on the home screen and in Settings. The editor keeps the theme background so it stays easy to read.</string>
+    <string name="theme_custom_image_pick">Choose image</string>
+    <string name="theme_custom_image_change">Change image</string>
+    <string name="theme_custom_image_remove">Remove image</string>
+    <string name="theme_custom_image_failed">Couldn\'t open this image.</string>
+    <string name="theme_custom_blur">Blur</string>
+    <string name="theme_custom_dim">Dimming</string>
+    <string name="theme_custom_preview">Preview</string>
+    <string name="theme_custom_preview_title">Your projects</string>
+    <string name="theme_custom_preview_link">See all</string>
+    <string name="theme_custom_preview_button">Export</string>
+    <string name="theme_custom_preview_chip">Selected</string>
+    <string name="theme_custom_contrast">Contrast</string>
+    <string name="theme_custom_contrast_ok">Text and icons are readable.</string>
+    <string name="theme_custom_contrast_warn">Some colors are hard to read. Tap Fix contrast or pick other colors.</string>
+    <string name="theme_custom_check_primary_text">Primary color on the background</string>
+    <string name="theme_custom_check_primary_image">Primary-color icons on the image</string>
+    <string name="theme_custom_check_on_primary">Text on the primary color</string>
+    <string name="theme_custom_check_on_secondary">Text on the secondary color</string>
+    <string name="theme_custom_check_image_text">Text on the background image</string>
+    <string name="theme_custom_ratio">%1$s:1 (minimum %2$s:1)</string>
+    <string name="theme_custom_fix">Fix contrast</string>
+    <string name="theme_custom_fixed">Contrast adjusted to keep things readable.</string>
+    <string name="theme_custom_saved">Theme saved and applied.</string>
+    <string name="theme_custom_delete_title">Delete theme?</string>
+    <string name="theme_custom_delete_message">The theme is removed from this device. If it\'s in use, the app goes back to the base theme.</string>
+    <string name="theme_custom_imported">Theme imported: %1$s</string>
+    <string name="theme_custom_import_failed">This file isn\'t a valid Aurea theme.</string>
+    <string name="theme_custom_export_failed">Couldn\'t export the theme.</string>
+    <string name="theme_custom_share_title">Share theme</string>
+</resources>

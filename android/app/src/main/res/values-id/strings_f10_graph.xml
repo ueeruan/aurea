@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f10_graph: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f10_exact_handles">Gagang tepat…</string>
+    <string name="f10_spring">Pantul dan elastis…</string>
+    <string name="f10_spring_count">Pantulan atau siklus (1 sampai 8)</string>
+    <string name="f10_spring_bounce_strength">Kekuatan tiap pantulan (10 sampai 90%)</string>
+    <string name="f10_spring_damping">Peredaman (0 sampai 100%)</string>
+    <string name="f10_spring_bounce">Pantul</string>
+    <string name="f10_spring_elastic">Elastis</string>
+</resources>

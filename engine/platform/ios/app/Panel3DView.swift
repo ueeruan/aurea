@@ -546,7 +546,10 @@ struct Panel3DView: View {
                 chip("t3d_import_font") {
                     finishEditing()
                     let target = layerId
-                    FontImportPicker.presentMultiple { urls in for url in urls { importFont(url, target: urls.count == 1 ? target : nil) } }
+                    FontImportPicker.presentMultiple { urls in
+                        // F11: 2+ variantes da mesma família → "Agrupar em uma pasta?".
+                        FontPrefs.shared.offerGrouping(urls.compactMap { importFont($0, target: urls.count == 1 ? target : nil) })
+                    }
                 }
             }
             Text(AureaText.t("panel_alinhamento")).font(.aurea(size: 13.5)).foregroundStyle(AureaColors.text).padding(.top, 8).padding(.bottom, 4)
@@ -1548,10 +1551,12 @@ struct Panel3DView: View {
         let materials = model.engine.materials(forLayer: layerId).map(\.floatValue)
         importedMaterials = stride(from: 0, to: materials.count - materials.count % 8, by: 8).map { Array(materials[$0..<($0 + 8)]) }
     }
-    private func importFont(_ url: URL, target: Int64?) {
+    /// Devolve a face importada (F11: o lote vira sugestão de pasta por família).
+    @discardableResult
+    private func importFont(_ url: URL, target: Int64?) -> ContentFontItem? {
         // 0.1.8: coleções (TTC/OTC) e WOFF também — o motor converte em TTF/OTF.
         guard ["ttf", "otf", "ttc", "otc", "woff"].contains(url.pathExtension.lowercased()) else {
-            model.toast = AureaText.t("msg_use_uma_fonte_ttf_ou_otf"); return
+            model.toast = AureaText.t("msg_use_uma_fonte_ttf_ou_otf"); return nil
         }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -1561,7 +1566,7 @@ struct Panel3DView: View {
             try AureaPaths.copyImport(url, to: destination)
             guard let font = model.engine.importFont(atPath: destination.path) else {
                 try? FileManager.default.removeItem(at: destination)
-                model.toast = AureaText.t("msg_nao_deu_para_ler_essa_fonte"); return
+                model.toast = AureaText.t("msg_nao_deu_para_ler_essa_fonte"); return nil
             }
             if let target = target, model.primarySelection == target {
                 model.reportText3D(model.engine.setText3D(forLayer: target, property: "fontPath",
@@ -1569,7 +1574,8 @@ struct Panel3DView: View {
                 refresh()
             }
             model.toast = AureaText.t("msg_fonte_importada", font["family"] as? String ?? "")
-        } catch { model.toast = AureaText.t("msg_nao_deu_para_ler_essa_fonte") }
+            return ContentFontItem(font)
+        } catch { model.toast = AureaText.t("msg_nao_deu_para_ler_essa_fonte"); return nil }
     }
 }
 

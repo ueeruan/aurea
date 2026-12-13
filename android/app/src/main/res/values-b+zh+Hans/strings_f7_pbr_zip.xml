@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f7_pbr_zip: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f7_import_zip">导入材质（.zip）</string>
+    <string name="f7_import_choose">选择包中的材质</string>
+    <string name="f7_import_recognized">%1$s：%2$s</string>
+    <string name="f7_import_unknown">%1$d 张图片未识别：请在贴图行中手动选择。</string>
+    <string name="f7_import_dx">DirectX 法线：已开启绿色通道翻转。</string>
+    <string name="f7_import_none">ZIP 中未识别到材质。</string>
+</resources>

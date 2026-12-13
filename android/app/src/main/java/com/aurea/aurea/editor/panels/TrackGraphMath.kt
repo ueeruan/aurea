@@ -11,6 +11,31 @@ internal fun graphDragFrame(original: Int, delta: Float, previous: Int?, next: I
     return (original.toDouble() + delta).roundToLong().coerceIn(low, high).toInt()
 }
 
+/**
+ * 1.2.0 (F10): ímã do gráfico de valor. O valor arrastado encosta no valor dos keys
+ * vizinhos (alinhar com o anterior/seguinte) ou numa marca redonda da grade
+ * ([gridStep]), quando passa a menos de [tolerance] (unidades de valor) dela.
+ * O vizinho ganha da grade. Sem ímã por perto, o valor fica como veio.
+ */
+internal fun snapGraphValue(raw: Float, neighbors: List<Float>, gridStep: Float, tolerance: Float): Float {
+    if (!raw.isFinite() || !tolerance.isFinite() || tolerance <= 0f) return raw
+    neighbors.filter { it.isFinite() }.minByOrNull { kotlin.math.abs(it - raw) }?.let { if (kotlin.math.abs(it - raw) <= tolerance) return it }
+    if (gridStep.isFinite() && gridStep > 0f) {
+        val grid = kotlin.math.round(raw / gridStep) * gridStep
+        if (kotlin.math.abs(grid - raw) <= tolerance) return grid
+    }
+    return raw
+}
+
+/** Passo "redondo" da grade (1, 2, 5 × 10ⁿ) para uma faixa de valores: ~8 marcas. */
+internal fun graphGridStep(range: Float): Float {
+    if (!range.isFinite() || range <= 0f) return 0f
+    val raw = range / 8f
+    val p = Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(raw.toDouble()))).toFloat()
+    val m = raw / p
+    return p * when { m < 1.5f -> 1f; m < 3.5f -> 2f; m < 7.5f -> 5f; else -> 10f }
+}
+
 internal data class GraphSample(val frame: Float, val value: Float)
 internal data class GraphHitPoint(val index: Int, val x: Float, val y: Float)
 

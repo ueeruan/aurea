@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f13_themes: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="theme_custom_title">Tema kustom</string>
+    <string name="theme_custom_row_note">Buat tema dengan warna dan gambar latar Anda.</string>
+    <string name="theme_custom_intro">Pilih warna utama dan sekunder, pakai gambar sebagai latar, dan bagikan tema Anda. Aplikasi memeriksa kontras agar teks dan ikon tetap terbaca.</string>
+    <string name="theme_custom_mine">Tema saya</string>
+    <string name="theme_custom_empty">Anda belum membuat tema.</string>
+    <string name="theme_custom_create">Buat tema</string>
+    <string name="theme_custom_import">Impor tema</string>
+    <string name="theme_custom_export">Ekspor tema</string>
+    <string name="theme_custom_edit">Edit tema</string>
+    <string name="theme_custom_new">Tema baru</string>
+    <string name="theme_custom_in_use">Sedang dipakai</string>
+    <string name="theme_custom_more">Opsi lain untuk %1$s</string>
+    <string name="theme_custom_default_name">Tema saya</string>
+    <string name="theme_custom_name">Nama</string>
+    <string name="theme_custom_base">Tema dasar</string>
+    <string name="theme_custom_colors">Warna</string>
+    <string name="theme_custom_primary">Warna utama</string>
+    <string name="theme_custom_primary_note">Sorotan, ikon aktif, dan tombol buat.</string>
+    <string name="theme_custom_secondary">Warna sekunder</string>
+    <string name="theme_custom_secondary_note">Tombol utama dan item yang dipilih.</string>
+    <string name="theme_custom_image">Gambar latar</string>
+    <string name="theme_custom_image_note">Tampil di layar utama dan Setelan. Editor tetap memakai latar tema agar mudah dibaca.</string>
+    <string name="theme_custom_image_pick">Pilih gambar</string>
+    <string name="theme_custom_image_change">Ganti gambar</string>
+    <string name="theme_custom_image_remove">Hapus gambar</string>
+    <string name="theme_custom_image_failed">Gambar ini tidak dapat dibuka.</string>
+    <string name="theme_custom_blur">Buram</string>
+    <string name="theme_custom_dim">Peredupan</string>
+    <string name="theme_custom_preview">Pratinjau</string>
+    <string name="theme_custom_preview_title">Proyek Anda</string>
+    <string name="theme_custom_preview_link">Lihat semua</string>
+    <string name="theme_custom_preview_button">Ekspor</string>
+    <string name="theme_custom_preview_chip">Dipilih</string>
+    <string name="theme_custom_contrast">Kontras</string>
+    <string name="theme_custom_contrast_ok">Teks dan ikon terbaca.</string>
+    <string name="theme_custom_contrast_warn">Beberapa warna sulit dibaca. Ketuk Perbaiki kontras atau pilih warna lain.</string>
+    <string name="theme_custom_check_primary_text">Warna utama di atas latar</string>
+    <string name="theme_custom_check_primary_image">Ikon warna utama di atas gambar</string>
+    <string name="theme_custom_check_on_primary">Teks di atas warna utama</string>
+    <string name="theme_custom_check_on_secondary">Teks di atas warna sekunder</string>
+    <string name="theme_custom_check_image_text">Teks di atas gambar latar</string>
+    <string name="theme_custom_ratio">%1$s:1 (minimum %2$s:1)</string>
+    <string name="theme_custom_fix">Perbaiki kontras</string>
+    <string name="theme_custom_fixed">Kontras disesuaikan agar tetap terbaca.</string>
+    <string name="theme_custom_saved">Tema disimpan dan diterapkan.</string>
+    <string name="theme_custom_delete_title">Hapus tema?</string>
+    <string name="theme_custom_delete_message">Tema dihapus dari perangkat ini. Jika sedang dipakai, aplikasi kembali ke tema dasar.</string>
+    <string name="theme_custom_imported">Tema diimpor: %1$s</string>
+    <string name="theme_custom_import_failed">File ini bukan tema Aurea yang valid.</string>
+    <string name="theme_custom_export_failed">Tema tidak dapat diekspor.</string>
+    <string name="theme_custom_share_title">Bagikan tema</string>
+</resources>

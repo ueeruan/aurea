@@ -211,9 +211,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Tema do app (Ajustes) ----------------------------------------------------
     internal fun changeTheme(id: String) {
-        val palette = com.aurea.aurea.ui.theme.AureaPalette.of(id)
-        com.aurea.aurea.ui.theme.AureaColors.palette = palette
-        prefs.edit { putString(KEY_THEME, palette.id) }
+        // F13: "custom:<id>" é um tema próprio (CustomThemeStore); o resto, um tema pronto.
+        com.aurea.aurea.ui.theme.CustomThemeStore.apply(getApplication<Application>(), id)
+        prefs.edit { putString(KEY_THEME, com.aurea.aurea.ui.theme.AureaColors.palette.id) }
     }
 
     // --- Sobre: ferramentas de desenvolvedor (sete toques na versão) -------------
@@ -380,7 +380,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         /** O tema salvo, aplicado antes da primeira tela (sem piscar o padrão). */
         fun loadTheme(context: Context) {
             val id = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_THEME, null)
-            com.aurea.aurea.ui.theme.AureaColors.palette = com.aurea.aurea.ui.theme.AureaPalette.of(id)
+            // F13: tema próprio ("custom:<id>") ou pronto; sem tema próprio, igual a antes.
+            com.aurea.aurea.ui.theme.CustomThemeStore.apply(context, id)
         }
         // 15 s nao bastavam no aparelho frio (compilar shader e abrir o cache
         // levam mais que isso na primeira vez). 90 s cobre a primeira abertura

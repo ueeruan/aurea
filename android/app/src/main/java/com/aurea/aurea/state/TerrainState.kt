@@ -227,6 +227,25 @@ class TerrainState(
         }
     }
 
+    /** 1.2.0 (F7): material PBR em ZIP (o motor reconhece os mapas pelo nome). */
+    suspend fun importPbrArchive(uri: Uri): Pair<Int, List<PbrArchiveMaterial>> =
+        withContext(Dispatchers.IO) { PbrArchiveMaterial.import(app, engine, uri) }
+
+    /** 1.2.0 (F7): os 6 mapas do material do pacote no slot (cor, normal, rugosidade, metal, AO, altura). */
+    fun applyPbrMaterial(slot: Int, m: PbrArchiveMaterial) {
+        val id = layer.takeIf { it != 0L } ?: return
+        launchWork {
+            var code = NOT_FOUND
+            for (map in 0 until PbrArchiveMaterial.SHAPE_MAPS) {
+                val path = m.maps.getOrNull(map).orEmpty()
+                if (path.isEmpty()) continue
+                val copied = copyToProject(Uri.fromFile(File(path)), "png")?.absolutePath ?: continue
+                code = engine.setTerrainMaterialMap(id, slot, map, copied)
+            }
+            code
+        }
+    }
+
     /** Limpa: 0 escultura, 1 máscara, 2 mapa importado, 3 mapas PBR do usuário. */
     fun reset(what: Int) {
         val id = layer.takeIf { it != 0L } ?: return

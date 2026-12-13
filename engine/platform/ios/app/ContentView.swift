@@ -161,6 +161,8 @@ struct ContentView: View {
                            },
                            onDismiss: { model.ungroupEffectsConfirm = nil })
             }
+            // F11: "Agrupar em uma pasta?" depois de importar variantes da mesma família.
+            FontGroupOfferHost()
             // 1.1.5: presets por QR — o QR de um preset, o leitor e o link aurea://preset/<id>.
             PresetQrHost()
         }

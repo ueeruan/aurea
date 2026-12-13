@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f10_graph: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f10_exact_handles">सटीक हैंडल…</string>
+    <string name="f10_spring">बाउंस और इलास्टिक…</string>
+    <string name="f10_spring_count">उछाल या चक्र (1 से 8)</string>
+    <string name="f10_spring_bounce_strength">हर उछाल की ताकत (10 से 90%)</string>
+    <string name="f10_spring_damping">डैम्पिंग (0 से 100%)</string>
+    <string name="f10_spring_bounce">बाउंस</string>
+    <string name="f10_spring_elastic">इलास्टिक</string>
+</resources>

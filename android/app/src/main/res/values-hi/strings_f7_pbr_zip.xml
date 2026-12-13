@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f7_pbr_zip: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f7_import_zip">मटीरियल इंपोर्ट करें (.zip)</string>
+    <string name="f7_import_choose">पैक से मटीरियल चुनें</string>
+    <string name="f7_import_recognized">%1$s: %2$s</string>
+    <string name="f7_import_unknown">%1$d इमेज पहचानी नहीं गई: मैप पंक्तियों में हाथ से चुनें।</string>
+    <string name="f7_import_dx">DirectX नॉर्मल मैप: ग्रीन फ्लिप चालू।</string>
+    <string name="f7_import_none">ZIP में कोई मटीरियल नहीं पहचाना गया।</string>
+</resources>

@@ -300,7 +300,8 @@ struct HomeView: View {
             main
             drawerLayer
         }
-        .background(AureaColors.lightBackground.ignoresSafeArea())
+        // F13: num tema próprio com imagem, ela fica atrás da Home; sem imagem, a cor de sempre.
+        .background(AureaThemeBackground(base: AureaColors.lightBackground).ignoresSafeArea())
         .overlay { quickLayer }
         .overlay {
             if showNewProject {
@@ -516,7 +517,7 @@ struct HomeView: View {
                            onSupport: { closeDrawer(); reportingProblem = true })
             .frame(width: width)
             .frame(maxHeight: .infinity)
-            .background(AureaColors.homeDrawer.ignoresSafeArea())
+            .background(AureaThemeBackground(base: AureaColors.homeDrawer).ignoresSafeArea())
             .offset(x: drawerShift * rtlSign)
             .gesture(closeDrag)
             .opacity(progress > 0 ? 1 : 0)
@@ -747,7 +748,7 @@ struct OmegaHomeTopBar: View {
         .padding(.trailing, 10)
         .frame(height: OmegaHomeDims.topBar)
         .frame(maxWidth: .infinity)
-        .background(AureaColors.lightBackground)
+        .background(AureaColors.homePage)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.topBar")
     }
@@ -893,7 +894,7 @@ struct OmegaSelectionHeader: View {
         }
         .padding(.horizontal, 16).padding(.vertical, 4)
         .frame(height: OmegaHomeDims.topBar)
-        .background(AureaColors.lightBackground)
+        .background(AureaColors.homePage)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.selection.header")
     }
@@ -2327,6 +2328,9 @@ struct HomeSettingsDrawer: View {
     @State private var storageDialog = false
     /// 1.1.5: Personalizar o app (AppCustomization.swift).
     @State private var customize = false
+    /// F13: Temas personalizados (CustomThemesView.swift).
+    @State private var customThemes = false
+    @ObservedObject private var customThemeStore = CustomThemeStore.shared
     @AppStorage("home.developerTools") private var developerTools = false
     @AppStorage(FxEffectPrefs.previewsEnabledKey) private var effectPreviewsEnabled = true
     /// "Otimizar vídeos pesados" (0.2.5): modo e mídia otimizada (ProxyOptimizer.swift).
@@ -2368,7 +2372,7 @@ struct HomeSettingsDrawer: View {
                 }.padding(.horizontal, 12).padding(.vertical, 14)
             }.id(area)
         }
-        .background(AureaColors.homeDrawer)
+        .background(AureaColors.homeDrawerPage)
         .foregroundStyle(AureaColors.lightText)
         .overlay {
             if keyDialog {
@@ -2397,6 +2401,10 @@ struct HomeSettingsDrawer: View {
                 customize = false
                 area = .app
             })
+        }
+        .fullScreenCover(isPresented: $customThemes) {
+            CustomThemesView(model: model, onClose: { customThemes = false })
+                .environmentObject(model)
         }
     }
 
@@ -2432,6 +2440,9 @@ struct HomeSettingsDrawer: View {
         group("settings_group_theme") {
             themePicker
             note("settings_theme_note")
+            // F13: criar, editar, trocar, exportar e importar temas próprios.
+            divider
+            tapRow("theme_custom_title", subtitle: AureaText.t("theme_custom_row_note"), tag: "settings.theme.custom") { customThemes = true }
         }
         group("settings_group_captions") {
             tapRow("settings_groq_key", subtitle: AureaText.t(hasGroqKey ? "settings_groq_set" : "settings_groq_unset")) {
@@ -2638,6 +2649,19 @@ struct HomeSettingsDrawer: View {
                         }.frame(width: 56)
                     }.buttonStyle(.plain).accessibilityLabel(AureaText.t("theme_" + palette.id))
                         .accessibilityAddTraits(on ? .isSelected : [])
+                }
+                // F13: os temas próprios depois dos prontos (tocar aplica, como os prontos).
+                ForEach(customThemeStore.themes) { theme in
+                    let on = theme.themeId == model.themeId
+                    Button { model.setTheme(theme.themeId) } label: {
+                        VStack(spacing: 4) {
+                            CustomThemeSwatch(theme: theme, size: 44, selected: on)
+                            Text(theme.name).font(.aurea(size: 10, weight: on ? .bold : .regular))
+                                .foregroundStyle(on ? AureaColors.lightText : AureaColors.lightTextMuted).lineLimit(1)
+                        }.frame(width: 64)
+                    }.buttonStyle(.plain).accessibilityLabel(theme.name)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                        .accessibilityIdentifier("settings.theme.swatch.\(theme.id)")
                 }
             }.padding(.horizontal, 12).padding(.vertical, 12)
         }

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F11 (1.2.0): pastas para fontes importadas (navegador de fontes). Gerado por build/agents/f11_texts.py. -->
+<resources>
+    <string name="fonts_folder_new">नया फ़ोल्डर</string>
+    <string name="fonts_folder_rename">फ़ोल्डर का नाम बदलें</string>
+    <string name="fonts_folder_delete">फ़ोल्डर हटाएँ</string>
+    <string name="fonts_folder_delete_q">फ़ोल्डर “%1$s” हटाएँ?</string>
+    <string name="fonts_folder_delete_msg">फ़ॉन्ट नहीं हटेंगे: वे सामान्य सूची में लौट आएँगे।</string>
+    <string name="fonts_folder_options_cd">फ़ोल्डर %1$s के विकल्प</string>
+    <string name="fonts_folder_cd">फ़ोल्डर %1$s</string>
+    <string name="fonts_folder_open">खुला</string>
+    <string name="fonts_folder_closed">बंद</string>
+    <string name="fonts_folder_empty">फ़ोल्डर खाली है</string>
+    <string name="fonts_general_list">सामान्य सूची</string>
+    <string name="fonts_select_hint">कई चुनने के लिए किसी फ़ॉन्ट को दबाकर रखें।</string>
+    <string name="fonts_selected_count">चुने गए: %1$d</string>
+    <string name="fonts_move_to_folder">फ़ोल्डर में ले जाएँ…</string>
+    <string name="fonts_move_title">किस फ़ोल्डर में ले जाएँ?</string>
+    <string name="fonts_moved">फ़ॉन्ट “%1$s” में ले जाए गए।</string>
+    <string name="fonts_moved_general">फ़ॉन्ट सामान्य सूची में लौट आए।</string>
+    <string name="fonts_group_title">एक फ़ोल्डर में समूहित करें?</string>
+    <string name="fonts_group_msg">“%1$s” परिवार के कई स्टाइल आए हैं। सबको इसी नाम के फ़ोल्डर में रखें?</string>
+    <string name="fonts_group_yes">समूहित करें</string>
+    <string name="fonts_group_no">अभी नहीं</string>
+    <string name="fonts_select">चुनें</string>
+</resources>

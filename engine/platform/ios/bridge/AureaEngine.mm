@@ -25,6 +25,7 @@
 #import "AureaEngine.h"
 
 #import "AureaBridge.h"
+#include "aurea/scene3d/PbrArchive.hpp"
 #import <VideoToolbox/VideoToolbox.h>
 #import <Vision/Vision.h>
 #import <CoreVideo/CoreVideo.h>
@@ -3445,6 +3446,21 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
     return out;
 }
 
++ (NSArray<NSString*>*)importPbrArchive:(NSString*)archive to:(NSString*)directory {
+    std::vector<aurea::scene3d::PbrMaterialFiles> mats;
+    const aurea::Status s = aurea::scene3d::import_pbr_archive(to_std(archive), to_std(directory), mats);
+    NSMutableArray<NSString*>* out = [NSMutableArray array];
+    [out addObject:[NSString stringWithFormat:@"%d", static_cast<int>(s.code())]];
+    [out addObject:[NSString stringWithFormat:@"%zu", mats.size()]];
+    for (const auto& m : mats) {
+        [out addObject:to_ns(m.name)];
+        [out addObject:m.normalDirectX ? @"1" : @"0"];
+        for (const auto& path : m.maps) [out addObject:to_ns(path)];
+        [out addObject:[NSString stringWithFormat:@"%zu", m.unknown.size()]];
+        for (const auto& u : m.unknown) [out addObject:to_ns(u)];
+    }
+    return out;
+}
 + (NSArray<NSString*>*)extractModelArchive:(NSString*)archive to:(NSString*)directory {
     std::vector<std::string> files;
     if (!aurea::package::extract_model_archive(to_std(archive), to_std(directory), files).ok()) return nil;

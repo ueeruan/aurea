@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F11 (1.2.0): pastas para fontes importadas (navegador de fontes). Gerado por build/agents/f11_texts.py. -->
+<resources>
+    <string name="fonts_folder_new">Folder baru</string>
+    <string name="fonts_folder_rename">Ganti nama folder</string>
+    <string name="fonts_folder_delete">Hapus folder</string>
+    <string name="fonts_folder_delete_q">Hapus folder “%1$s”?</string>
+    <string name="fonts_folder_delete_msg">Font tidak dihapus: font kembali ke daftar umum.</string>
+    <string name="fonts_folder_options_cd">Opsi folder %1$s</string>
+    <string name="fonts_folder_cd">Folder %1$s</string>
+    <string name="fonts_folder_open">Terbuka</string>
+    <string name="fonts_folder_closed">Tertutup</string>
+    <string name="fonts_folder_empty">Folder kosong</string>
+    <string name="fonts_general_list">Daftar umum</string>
+    <string name="fonts_select_hint">Sentuh lama sebuah font untuk memilih beberapa.</string>
+    <string name="fonts_selected_count">Dipilih: %1$d</string>
+    <string name="fonts_move_to_folder">Pindahkan ke folder…</string>
+    <string name="fonts_move_title">Pindahkan ke folder mana?</string>
+    <string name="fonts_moved">Font dipindahkan ke “%1$s”.</string>
+    <string name="fonts_moved_general">Font kembali ke daftar umum.</string>
+    <string name="fonts_group_title">Kelompokkan dalam folder?</string>
+    <string name="fonts_group_msg">Beberapa varian keluarga “%1$s” telah diimpor. Simpan semuanya dalam folder bernama itu?</string>
+    <string name="fonts_group_yes">Kelompokkan</string>
+    <string name="fonts_group_no">Nanti saja</string>
+    <string name="fonts_select">Pilih</string>
+</resources>

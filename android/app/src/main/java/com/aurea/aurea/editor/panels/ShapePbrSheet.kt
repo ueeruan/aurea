@@ -57,6 +57,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.aurea.aurea.state.PbrArchiveMaterial
 
 @Composable
 internal fun ShapePbrEntry(store: EditorStore, layer: Long) {
@@ -113,6 +114,13 @@ private fun ShapePbrSheet(store: EditorStore, layer: Long, installed: Int, initi
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
                 .padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (tab < 2) {
+                    // 1.2.0 (F7): o pacote PBR em ZIP preenche os mapas desta aba (corrigíveis abaixo).
+                    PbrArchiveButton("shape3d.pbr.zip$tab", enabled = !applying, run = { store.importPbrArchive(it) }) { m ->
+                        for (i in 0 until PbrArchiveMaterial.SHAPE_MAPS) {
+                            m.maps.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { edits[tab * mapNames.size + i] = Uri.fromFile(File(it)) }
+                        }
+                        if (m.normalDirectX) set(7, 1f)
+                    }
                     mapNames.forEachIndexed { index, name ->
                         val slot = tab * mapNames.size + index
                         MapRow(name, has(slot), applying, { pick(slot) }, { edits[slot] = null })

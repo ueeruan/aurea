@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f10_graph: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f10_exact_handles">Alças exatas…</string>
+    <string name="f10_spring">Quique e elástico…</string>
+    <string name="f10_spring_count">Saltos ou ciclos (1 a 8)</string>
+    <string name="f10_spring_bounce_strength">Força de cada quique (10 a 90 %)</string>
+    <string name="f10_spring_damping">Amortecimento (0 a 100 %)</string>
+    <string name="f10_spring_bounce">Quique</string>
+    <string name="f10_spring_elastic">Elástico</string>
+</resources>

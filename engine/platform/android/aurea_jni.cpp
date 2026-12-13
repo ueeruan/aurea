@@ -15,6 +15,7 @@
 //  ANativeWindow do SurfaceView, pela thread de render do próprio motor.
 // =============================================================================
 #include "aurea/animation/TemporalEase.hpp"
+#include "aurea/scene3d/PbrArchive.hpp"
 #include "aurea/text/TextAnimator.hpp"
 #include "aurea/text/TextMotion.hpp"
 #include <jni.h>
@@ -4325,6 +4326,24 @@ AUREA_JNI jobjectArray AUREA_FN(nativeImportProjectPackage)(JNIEnv* env, jclass,
     for (const auto& t : r.library.tags) { if (!tags.empty()) tags += '\n'; tags += t; }
     flat.push_back(tags);
     for (const auto& p : r.plugins) { flat.push_back(p.id); flat.push_back(p.version); flat.push_back(p.directory); }
+    return string_array(env, flat);
+}
+
+/// 1.2.0 (F7): material PBR em ZIP. Devolve [código (0 = ok), quantos materiais] e, por
+/// material: nome, normal DirectX ("1"/"0"), os 9 mapas na ordem do PbrMap (albedo, normal,
+/// roughness, metallic, ao, height, emissive, opacity, orm; "" = não veio), quantas
+/// imagens sem reconhecer e os caminhos delas.
+AUREA_JNI jobjectArray AUREA_FN(nativeImportPbrArchive)(JNIEnv* env, jclass, jstring archive, jstring directory) {
+    std::vector<aurea::scene3d::PbrMaterialFiles> mats;
+    const Status s = aurea::scene3d::import_pbr_archive(to_string(env, archive), to_string(env, directory), mats);
+    std::vector<std::string> flat{std::to_string(static_cast<int>(s.code())), std::to_string(mats.size())};
+    for (const auto& m : mats) {
+        flat.push_back(m.name);
+        flat.push_back(m.normalDirectX ? "1" : "0");
+        for (const auto& path : m.maps) flat.push_back(path);
+        flat.push_back(std::to_string(m.unknown.size()));
+        for (const auto& u : m.unknown) flat.push_back(u);
+    }
     return string_array(env, flat);
 }
 

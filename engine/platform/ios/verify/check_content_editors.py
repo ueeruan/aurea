@@ -13,7 +13,8 @@
 #   3. as amostras por escrita do navegador de fontes são as mesmas;
 #   4. a numeração das operações de ponto (PathOps) bate com Engine::PathOp;
 #   5. com `swiftc` (macOS), roda as contas puras do Swift com os casos do
-#      OmegaContentLogicTest.kt (busca, amostra, passos).
+#      OmegaContentLogicTest.kt (busca, amostra, passos) e do FontFoldersTest.kt
+#      (F11: pastas das fontes importadas).
 #
 #  Isto é auditoria de fonte: não comprova a execução nativa das interfaces.
 # =============================================================================
@@ -34,7 +35,7 @@ SWIFT_FILES = ['TextEditModeView.swift', 'FontBrowserView.swift', 'DrawingEditor
                'OmegaContent.swift', 'LayerPanels.swift']
 KT_FILES = ['TextMode.kt', 'FontBrowser.kt', 'DrawingEditor.kt', 'EditPoints.kt', 'OmegaContent.kt', 'ContentColorPicker.kt',
             'panels/TextAnimSection.kt']
-PREFIXES = ('text.style.', 'text.edit.', 'text.font.', 'text.popup.', 'text.size.', 'text.color.', 'font.', 'draw.',
+PREFIXES = ('text.style.', 'text.edit.', 'text.font.', 'text.popup.', 'text.size.', 'text.color.', 'font.', 'fonts.', 'draw.',
             'points.', 'shape.lockAspect', 'shape.fromCenter', 'anim.')
 # Ids que só um lado tem de propósito (o palco do iOS é uma camada SwiftUI própria;
 # no Android o palco é o Canvas do Stage.kt e a alça de largura é desenhada).
@@ -135,6 +136,11 @@ def main():
         'import Foundation',
         block(browser, 'enum FontScripts'),
         block(browser, 'func fontMatches'),
+        block(browser, 'struct FontFolder: Hashable'),
+        block(browser, 'struct FontFolderState'),
+        block(browser, 'struct FontGroupOffer'),
+        block(browser, 'struct FontFolderSections'),
+        block(browser, 'enum FontFolders'),
         block(textmode, 'enum TextSizeSteps'),
         block(drawing, 'enum DrawWidthSteps'),
         '''
@@ -152,6 +158,44 @@ precondition(TextSizeSteps.values[TextSizeSteps.nearest(72)] == 72)
 precondition(TextSizeSteps.values[TextSizeSteps.nearest(900)] == 144)
 precondition(TextSizeSteps.values[TextSizeSteps.nearest(1)] == 5)
 precondition(DrawWidthSteps.values.count == 42 && DrawWidthSteps.values.first == 1 && DrawWidthSteps.values.last == 300)
+// F11: pastas das fontes importadas (casos do FontFoldersTest.kt).
+let mont = ["Montserrat|400|0", "Montserrat|700|0", "Montserrat|400|1"]
+var (ff, fid0) = FontFolders.create(FontFolderState(), "  Montserrat  ")
+precondition(fid0 == "f1" && ff.folders == [FontFolder(id: "f1", name: "Montserrat")])
+precondition(FontFolders.create(ff, "montserrat").1 == "f1" && FontFolders.create(ff, "   ").1 == nil)
+ff = FontFolders.move(ff, mont, "f1")
+precondition(FontFolders.folderOf(ff, "Montserrat|700|0")?.name == "Montserrat")
+ff = FontFolders.move(ff, ["Montserrat|400|1"], nil)
+precondition(FontFolders.folderOf(ff, "Montserrat|400|1") == nil)
+precondition(FontFolders.decode(FontFolders.encode(ff)) == ff)
+ff = FontFolders.create(ff, "Mont").0
+ff = FontFolders.move(ff, ["Montserrat|400|1"], "f2")
+ff = FontFolders.rename(ff, "f2", "MONTSERRAT")
+precondition(ff.folders == [FontFolder(id: "f1", name: "Montserrat")] && mont.allSatisfy { ff.map[$0] == "f1" })
+ff = FontFolders.forget(ff, "Montserrat|700|0")
+precondition(ff.map["Montserrat|700|0"] == nil && ff.map.count == 2)
+ff = FontFolders.delete(ff, "f1")
+precondition(ff.folders.isEmpty && ff.map.isEmpty)
+let iosJson = #"{"v":1,"folders":[{"id":"f1","name":"Montserrat"},{"id":"f1","name":"Dup"},{"id":"f2","name":" "}],"map":{"Montserrat|400|0":"f1","Lost|400|0":"f9"}}"#
+let parsed = FontFolders.decode(iosJson)
+precondition(parsed.folders == [FontFolder(id: "f1", name: "Montserrat")] && parsed.map == ["Montserrat|400|0": "f1"])
+precondition(FontFolders.decode("not json") == FontFolderState())
+precondition(FontFolders.baseFamily("Montserrat SemiBold") == "Montserrat")
+precondition(FontFolders.baseFamily("Inter Extra Light Italic") == "Inter")
+precondition(FontFolders.baseFamily("Black Ops One") == "Black Ops One" && FontFolders.baseFamily("Bold") == "Bold")
+let batch = [("Montserrat", "Montserrat|400|0"), ("Montserrat SemiBold", "Montserrat SemiBold|600|0"),
+             ("Montserrat", "Montserrat|700|0"), ("Lobster", "Lobster|400|0")]
+let offers = FontFolders.offers(FontFolderState(), batch)
+precondition(offers == [FontGroupOffer(name: "Montserrat", keys: ["Montserrat|400|0", "Montserrat SemiBold|600|0", "Montserrat|700|0"])])
+precondition(FontFolders.offers(FontFolders.create(FontFolderState(), "lobster").0, [("Lobster", "Lobster|400|0")]).count == 1)
+let accepted = FontFolders.accept(FontFolderState(), offers[0])
+precondition(accepted.1 == "f1" && accepted.0.map["Montserrat|700|0"] == "f1")
+var sec = FontFolders.create(FontFolderState(), "Montserrat").0
+sec = FontFolders.create(sec, "Vazia").0
+sec = FontFolders.move(sec, mont, "f1")
+let cut = FontFolders.sections(["Lobster|400|0"] + mont, sec, searching: false)
+precondition(cut.folders.map(\\.folder.id) == ["f1", "f2"] && cut.folders[0].members == [1, 2, 3] && cut.loose == [0])
+precondition(FontFolders.sections(["Lobster|400|0"] + mont, sec, searching: true).folders.count == 1)
 print("check_content_editors: Swift logic PASS")
 ''',
     ])

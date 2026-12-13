@@ -248,6 +248,20 @@ private final class TerrainShared: @unchecked Sendable {
         }
     }
 
+    /// 1.2.0 (F7): os 6 mapas do material do pacote no slot (cor, normal, rugosidade, metal, AO, altura).
+    func applyPbrMaterial(slot: Int, _ m: PbrArchiveMaterial) {
+        guard let engine = model?.engine, layer != 0 else { return }
+        let id = layer
+        run {
+            var code: Int32 = 3
+            for map in 0..<PbrArchiveMaterial.shapeMaps where map < m.maps.count && !m.maps[map].isEmpty {
+                guard let copied = TerrainModel.copyToProject(URL(fileURLWithPath: m.maps[map])) else { continue }
+                code = engine.setTerrainMaterialMap(id, slot: UInt32(slot), map: UInt32(map), path: copied)
+            }
+            return code
+        }
+    }
+
     /// Limpa: 0 escultura, 1 máscara, 2 mapa importado, 3 mapas PBR do usuário.
     func reset(_ what: UInt32) {
         guard let engine = model?.engine, layer != 0 else { return }
@@ -709,6 +723,8 @@ struct TerrainMaterialView: View {
                     }.accessibilityIdentifier("terrain.slot\(slot).map\(map)")
                 }
             }
+            // 1.2.0 (F7): o pacote PBR em ZIP inteiro de uma vez (os 6 mapas do slot).
+            PbrArchiveButton(tag: "terrain.slot\(slot).zip") { m in terrain.applyPbrMaterial(slot: slot, m) }
         }
     }
 }

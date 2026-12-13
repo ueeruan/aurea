@@ -61,7 +61,7 @@ internal fun HomeTopBar(
     var importMenuOpen by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().height(OmegaHomeDims.TopBar)
-            .background(AureaColors.LightBackground).padding(end = 10.dp).testTag("home.topBar"),
+            .background(AureaColors.HomePage).padding(end = 10.dp).testTag("home.topBar"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -154,7 +154,7 @@ internal fun HomeSelectionHeader(count: Int, onSelectAll: () -> Unit, onCancel: 
         Modifier
             .fillMaxWidth()
             .height(OmegaHomeDims.TopBar)
-            .background(AureaColors.LightBackground)
+            .background(AureaColors.HomePage)
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .testTag("home.selection.header"),
         verticalAlignment = Alignment.CenterVertically,

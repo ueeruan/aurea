@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F11 (1.2.0): pastas para fontes importadas (navegador de fontes). Gerado por build/agents/f11_texts.py. -->
+<resources>
+    <string name="fonts_folder_new">Nova pasta</string>
+    <string name="fonts_folder_rename">Renomear pasta</string>
+    <string name="fonts_folder_delete">Apagar pasta</string>
+    <string name="fonts_folder_delete_q">Apagar a pasta “%1$s”?</string>
+    <string name="fonts_folder_delete_msg">As fontes não são apagadas: elas voltam para a lista geral.</string>
+    <string name="fonts_folder_options_cd">Opções da pasta %1$s</string>
+    <string name="fonts_folder_cd">Pasta %1$s</string>
+    <string name="fonts_folder_open">Aberta</string>
+    <string name="fonts_folder_closed">Fechada</string>
+    <string name="fonts_folder_empty">Pasta vazia</string>
+    <string name="fonts_general_list">Lista geral</string>
+    <string name="fonts_select_hint">Toque e segure uma fonte para escolher várias.</string>
+    <string name="fonts_selected_count">Selecionadas: %1$d</string>
+    <string name="fonts_move_to_folder">Mover para pasta…</string>
+    <string name="fonts_move_title">Mover para qual pasta?</string>
+    <string name="fonts_moved">Fontes movidas para “%1$s”.</string>
+    <string name="fonts_moved_general">Fontes de volta à lista geral.</string>
+    <string name="fonts_group_title">Agrupar em uma pasta?</string>
+    <string name="fonts_group_msg">Chegaram variantes da família “%1$s”. Guardar todas numa pasta com esse nome?</string>
+    <string name="fonts_group_yes">Agrupar</string>
+    <string name="fonts_group_no">Agora não</string>
+    <string name="fonts_select">Selecionar</string>
+</resources>

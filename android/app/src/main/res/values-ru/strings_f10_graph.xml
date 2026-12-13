@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f10_graph: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f10_exact_handles">Точные ручки…</string>
+    <string name="f10_spring">Отскок и упругость…</string>
+    <string name="f10_spring_count">Отскоки или циклы (1–8)</string>
+    <string name="f10_spring_bounce_strength">Сила каждого отскока (10–90 %)</string>
+    <string name="f10_spring_damping">Затухание (0–100 %)</string>
+    <string name="f10_spring_bounce">Отскок</string>
+    <string name="f10_spring_elastic">Упругость</string>
+</resources>

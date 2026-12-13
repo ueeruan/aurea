@@ -132,6 +132,8 @@ internal fun SettingsDrawer(
     var storageDialog by remember { mutableStateOf(false) }
     var guide by rememberSaveable { mutableStateOf(false) }
     var customize by rememberSaveable { mutableStateOf(false) }
+    // F13: Temas personalizados (CustomThemesScreen.kt).
+    var customThemes by rememberSaveable { mutableStateOf(false) }
     var area by rememberSaveable { mutableStateOf(SettingsArea.App) }
     val context = LocalContext.current
     val version = remember { readVersion(context) }
@@ -144,6 +146,7 @@ internal fun SettingsDrawer(
         customize = false
         area = SettingsArea.App
     })
+    if (customThemes) CustomThemesScreen(store, vm, onDismiss = { customThemes = false })
     if (stressSheet) {
         StressSheet(store, version.name to version.build, onDismiss = { stressSheet = false })
     }
@@ -282,6 +285,10 @@ internal fun SettingsDrawer(
                             Group {
                                 ThemePicker(AureaColors.palette.id, vm::changeTheme)
                                 GroupNote(stringResource(R.string.settings_theme_note))
+                                // F13: criar, editar, trocar, exportar e importar temas próprios.
+                                GroupDivider()
+                                TapRow(stringResource(R.string.theme_custom_title), stringResource(R.string.theme_custom_row_note),
+                                    tag = "settings.theme.custom") { customThemes = true }
                             }
                         }
                         item(key = "legendas") {
@@ -632,6 +639,24 @@ private fun ThemePicker(current: String, onPick: (String) -> Unit) {
                 Spacer(Modifier.height(4.dp))
                 Text(name, style = AureaType.of(10f, if (on) FontWeight.W700 else FontWeight.Normal, 0f,
                     if (on) AureaColors.LightText else AureaColors.LightTextMuted), maxLines = 1)
+            }
+        }
+        // F13: os temas próprios depois dos prontos (tocar aplica, como os prontos).
+        val context = LocalContext.current
+        LaunchedEffect(Unit) { com.aurea.aurea.ui.theme.CustomThemeStore.load(context) }
+        com.aurea.aurea.ui.theme.CustomThemeStore.themes.forEach { theme ->
+            val on = theme.themeId == current
+            Column(
+                Modifier.widthIn(min = 56.dp, max = 72.dp).testTag("settings.theme.swatch.${theme.id}")
+                    .semantics { contentDescription = theme.name; selected = on }
+                    .tocavel(haptic = true) { onPick(theme.themeId) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CustomThemeSwatch(theme, 44.dp, on)
+                Spacer(Modifier.height(4.dp))
+                Text(theme.name, style = AureaType.of(10f, if (on) FontWeight.W700 else FontWeight.Normal, 0f,
+                    if (on) AureaColors.LightText else AureaColors.LightTextMuted), maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }

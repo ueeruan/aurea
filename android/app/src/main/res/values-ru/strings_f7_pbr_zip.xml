@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f7_pbr_zip: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f7_import_zip">Импорт материала (.zip)</string>
+    <string name="f7_import_choose">Выберите материал из пакета</string>
+    <string name="f7_import_recognized">%1$s: %2$s</string>
+    <string name="f7_import_unknown">Не распознано изображений: %1$d — выберите их вручную в строках карт.</string>
+    <string name="f7_import_dx">Нормаль в формате DirectX: инверсия зелёного включена.</string>
+    <string name="f7_import_none">В ZIP не найден материал.</string>
+</resources>

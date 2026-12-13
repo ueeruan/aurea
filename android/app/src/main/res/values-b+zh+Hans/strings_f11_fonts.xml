@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F11 (1.2.0): pastas para fontes importadas (navegador de fontes). Gerado por build/agents/f11_texts.py. -->
+<resources>
+    <string name="fonts_folder_new">新建文件夹</string>
+    <string name="fonts_folder_rename">重命名文件夹</string>
+    <string name="fonts_folder_delete">删除文件夹</string>
+    <string name="fonts_folder_delete_q">删除文件夹“%1$s”？</string>
+    <string name="fonts_folder_delete_msg">字体不会被删除，会回到总列表。</string>
+    <string name="fonts_folder_options_cd">文件夹“%1$s”的选项</string>
+    <string name="fonts_folder_cd">文件夹 %1$s</string>
+    <string name="fonts_folder_open">已展开</string>
+    <string name="fonts_folder_closed">已收起</string>
+    <string name="fonts_folder_empty">文件夹为空</string>
+    <string name="fonts_general_list">总列表</string>
+    <string name="fonts_select_hint">长按字体可多选。</string>
+    <string name="fonts_selected_count">已选：%1$d</string>
+    <string name="fonts_move_to_folder">移到文件夹…</string>
+    <string name="fonts_move_title">移到哪个文件夹？</string>
+    <string name="fonts_moved">字体已移到“%1$s”。</string>
+    <string name="fonts_moved_general">字体已回到总列表。</string>
+    <string name="fonts_group_title">归入一个文件夹？</string>
+    <string name="fonts_group_msg">已导入“%1$s”字体家族的多个样式。要全部放进同名文件夹吗？</string>
+    <string name="fonts_group_yes">归组</string>
+    <string name="fonts_group_no">暂不</string>
+    <string name="fonts_select">选择</string>
+</resources>

@@ -377,4 +377,6 @@ private fun TerrainSlotMaps(slot: Int, bits: Int) {
             }
         }
     }
+    // 1.2.0 (F7): o pacote PBR em ZIP inteiro de uma vez (os 6 mapas do slot).
+    PbrArchiveButton("terrain.slot$slot.zip", run = { terrain.importPbrArchive(it) }) { m -> terrain.applyPbrMaterial(slot, m) }
 }

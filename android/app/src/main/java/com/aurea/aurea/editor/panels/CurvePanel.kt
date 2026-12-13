@@ -737,6 +737,9 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
     val needTwoMsg = stringResource(R.string.pn_curve_need_two_keys)
     var savePrompt by remember { mutableStateOf(false) }
     var temporalPrompt by remember { mutableStateOf(false) }
+    // 1.2.0 (F10): valores exatos das alças e do quique/elástico.
+    var exactPrompt by remember { mutableStateOf(false) }
+    var springPrompt by remember { mutableStateOf(false) }
     var repeatPrompt by remember(layer, start.property, start.effectIndex, start.paramIndex, start.time) { mutableStateOf(false) }
     // 1.1.5: os parâmetros (saltos, altura...) num painel próprio — arrastar no
     // gráfico agora move a curva livremente (vira pontos livres) em vez de pular.
@@ -859,6 +862,9 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
         // O preset de curva guarda 6 números: a curva livre (pontos) não cabe nele.
         add(MenuEntry.Item(stringResource(R.string.panel_salvar_curva_como_preset), enabled = ease.interp != Interp.FREE, tag = "curve.save") { savePrompt = true })
         if (ease.hasHandles) add(MenuEntry.Item(stringResource(R.string.om_curve_temporal), enabled = end.value != start.value, tag = "curve.temporal") { temporalPrompt = true })
+        // 1.2.0 (F10): digitar as alças (x1 y1 x2 y2) e o quique/elástico com números.
+        if (ease.hasHandles) add(MenuEntry.Item(stringResource(R.string.f10_exact_handles), tag = "curve.exact") { exactPrompt = true })
+        add(MenuEntry.Item(stringResource(R.string.f10_spring), tag = "curve.spring") { springPrompt = true })
         add(MenuEntry.Item(stringResource(if (expanded) R.string.editor_sair_tela_cheia else R.string.panel_expandir), tag = "curve.fullscreen") {
             if (expanded) collapse() else fullscreen = true
         })
@@ -1017,6 +1023,45 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
         )
     }
 
+    if (exactPrompt) {
+        val h = ease.handles()
+        NumberFieldsDialog(
+            title = stringResource(R.string.f10_exact_handles),
+            labels = listOf("x1", "y1", "x2", "y2"),
+            initial = floatArrayOf(h[0], h[1], h[2], h[3]),
+            tagPrefix = "curve.exact",
+            onApply = { v -> setCurve("alças exatas", exactBezier(v)) },
+            onDismiss = { exactPrompt = false },
+        )
+    }
+    if (springPrompt) {
+        val elastic = ease.interp == Interp.ELASTIC
+        var kind by remember { mutableStateOf(if (elastic) 1 else 0) }
+        val bounceRef = if (ease.interp == Interp.BOUNCE) ease else Ease(Interp.BOUNCE, 3f / 8f, .5f, 1f, -10f)
+        val elasticRef = if (elastic) ease else Ease(Interp.ELASTIC, 3f / 8f, .5f, 1f, EASE_PARAM_MARKER)
+        NumberFieldsDialog(
+            title = stringResource(R.string.f10_spring),
+            labels = listOf(stringResource(R.string.f10_spring_count),
+                stringResource(if (kind == 0) R.string.f10_spring_bounce_strength else R.string.f10_spring_damping)),
+            initial = if (kind == 0) floatArrayOf(bounceRef.bounceHops, bounceRef.bounceStrength * 100f)
+                else floatArrayOf(elasticRef.elasticTurns, elasticRef.elasticDamping * 100f),
+            tagPrefix = "curve.spring",
+            header = {
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.aurea.aurea.home.FilterChip(stringResource(R.string.f10_spring_bounce), kind == 0, "curve.spring.bounce") { kind = 0 }
+                    com.aurea.aurea.home.FilterChip(stringResource(R.string.f10_spring_elastic), kind == 1, "curve.spring.elastic") { kind = 1 }
+                }
+            },
+            onApply = { v ->
+                val count = v[0].coerceIn(1f, 8f)
+                val amount = (v[1] / 100f)
+                setCurve("quique exato", if (kind == 0) bounceRef.bounce(count, amount.coerceIn(.1f, .9f))
+                    else elasticRef.elastic(count, amount.coerceIn(0f, 1f)))
+            },
+            onDismiss = { springPrompt = false },
+        )
+    }
+
     if (temporalPrompt) {
         TemporalEaseDialog(
             ease = ease,
@@ -1071,6 +1116,46 @@ private fun TemporalEaseDialog(ease: Ease, seconds: Float, delta: Float, onApply
                             imeAction = androidx.compose.ui.text.input.ImeAction.Next,
                         ),
                         tag = "curve.temporal.$i",
+                    )
+                }
+            }
+        },
+    )
+}
+
+/** 1.2.0 (F10): bézier das alças digitadas (x preso em 0..1, como no arrasto; y livre em −1..2). */
+internal fun exactBezier(v: FloatArray): Ease =
+    bez(v[0].coerceIn(0f, 1f), v[1].coerceIn(-1f, 2f), v[2].coerceIn(0f, 1f), v[3].coerceIn(-1f, 2f))
+
+/** 1.2.0 (F10): diálogo de números (vírgula ou ponto), com um cabeçalho opcional. */
+@Composable
+private fun NumberFieldsDialog(
+    title: String,
+    labels: List<String>,
+    initial: FloatArray,
+    tagPrefix: String,
+    header: (@Composable () -> Unit)? = null,
+    onApply: (FloatArray) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val fields = remember(initial.toList()) { initial.map { mutableStateOf(String.format(java.util.Locale.US, "%.3f", it).trimEnd('0').trimEnd('.')) } }
+    com.aurea.aurea.ui.ds.AureaAlert(
+        title = title,
+        onConfirm = { onApply(FloatArray(initial.size) { i -> fields[i].value.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() } ?: initial[i] }) },
+        onDismiss = onDismiss,
+        extra = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                header?.invoke()
+                labels.forEachIndexed { i, label ->
+                    Text(label, style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = AureaColors.Muted)))
+                    com.aurea.aurea.ui.ds.AureaDialogField(
+                        value = fields[i].value,
+                        onValueChange = { fields[i].value = it },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Next,
+                        ),
+                        tag = "$tagPrefix.$i",
                     )
                 }
             }

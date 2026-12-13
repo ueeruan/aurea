@@ -1465,6 +1465,9 @@ class AureaEngine private constructor() {
     fun restoreProjectBackup(backup: String, projects: String, media: String, batch: String): Array<String> =
         nativeRestoreProjectBackup(backup, projects, media, batch) ?: arrayOf("10", "0")
     fun extractModelArchive(archive: String, directory: String): Array<String>? = nativeExtractModelArchive(archive, directory)
+    /** 1.2.0 (F7): material PBR em ZIP (ver PbrArchive.hpp); [código, n, por material…]. */
+    fun importPbrArchive(archive: String, directory: String): Array<String> =
+        nativeImportPbrArchive(archive, directory) ?: arrayOf("10", "0")
     fun createCaptions(layer: Long, texts: Array<String>, times: DoubleArray, ints: IntArray, floats: FloatArray): Int =
         nativeWork.run(-5) { nativeCreateCaptions(nativeHandle, layer, texts, times, ints, floats) }
     fun removeCaptions(layer: Long): Int = nativeRemoveCaptions(nativeHandle, layer)
@@ -2665,6 +2668,7 @@ class AureaEngine private constructor() {
     private external fun nativeAppendBackupProject(backup: String, project: String, index: Int, count: Int): Int
     private external fun nativeRestoreProjectBackup(backup: String, projects: String, media: String, batch: String): Array<String>?
     private external fun nativeExtractModelArchive(archive: String, directory: String): Array<String>?
+    private external fun nativeImportPbrArchive(archive: String, directory: String): Array<String>?
     private external fun nativeCreateCaptions(handle: Long, layer: Long, texts: Array<String>, times: DoubleArray, ints: IntArray, floats: FloatArray): Int
     private external fun nativeRemoveCaptions(handle: Long, layer: Long): Int
     private external fun nativeCaptionCount(handle: Long, layer: Long): Int

@@ -933,6 +933,10 @@ final class AureaModel: ObservableObject {
     func removeImportedFont(_ font: ContentFontItem) -> Bool {
         guard font.imported, engine.removeImportedFont(font.path) else { return false }
         FontLibrary.shared.reload(engine)
+        // F11: a face sai da pasta (se nenhuma outra importada tiver a mesma chave).
+        if !FontLibrary.shared.items.contains(where: { $0.imported && $0.key == font.key }) {
+            FontPrefs.shared.forgetFont(font.key)
+        }
         refreshModel(force: true)
         return true
     }
@@ -1333,12 +1337,21 @@ final class AureaModel: ObservableObject {
     /// Tema escolhido nos Ajustes. É a identidade da raiz: trocar reconstrói
     /// as telas com a paleta nova, na hora (as cores são lidas ao desenhar).
     @Published private(set) var themeId: String = AureaTheme.palette.id
-    func setTheme(_ id: String) {
-        let palette = AureaPalette.of(id)
-        guard palette.id != themeId else { return }
+    /// F13: sobe quando um tema próprio em uso é editado (mesmo id, cores novas):
+    /// junto com `themeId`, é a identidade da raiz (`themeIdentity`).
+    @Published private(set) var themeRevision = 0
+    var themeIdentity: String { "\(themeId)#\(themeRevision)" }
+    /// `force`: reaplica mesmo com o id igual (tema próprio editado).
+    func setTheme(_ id: String, force: Bool = false) {
+        // F13: "custom:<id>" é um tema próprio (CustomThemes.swift); o resto, um tema pronto.
+        let custom = CustomThemeStore.shared.find(id)
+        let palette = custom?.palette() ?? AureaPalette.of(id)
+        guard force || palette.id != themeId else { return }
         AureaTheme.palette = palette
+        AureaBackdrop.shared.show(custom)
         UserDefaults.standard.set(palette.id, forKey: "aurea.theme")
         themeId = palette.id
+        if force { themeRevision += 1 }
     }
 
     enum Screen { case home, editor, hyper }

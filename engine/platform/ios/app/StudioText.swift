@@ -226,10 +226,14 @@ private struct StudioFonts: View {
 
     private func importFonts() {
         FontImportPicker.presentMultiple { urls in
+            var imported: [ContentFontItem] = []
             for url in urls {
                 let font = library.importFont(url, model: model)
+                if let font { imported.append(font) }
                 if urls.count == 1, let font { model.applyFontAnywhere(font) }
             }
+            // F11: 2+ variantes da mesma família → "Agrupar em uma pasta?".
+            FontPrefs.shared.offerGrouping(imported)
         }
     }
 

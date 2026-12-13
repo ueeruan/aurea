@@ -207,6 +207,12 @@ object AureaColors {
     val HomeShadowStrong: Color get() = palette.home.shadowStrong
     val HomeBadge: Color get() = palette.home.badge
     val HomeOnBadge: Color get() = palette.home.onBadge
+    /**
+     * F13 temas: o fundo das páginas da Home e das barras do topo. Igual ao
+     * [LightBackground] em todo tema, menos num tema próprio COM imagem: aí fica
+     * transparente e a imagem do tema ([AureaBackdropLayer]) aparece por baixo.
+     */
+    val HomePage: Color get() = if (AureaBackdrop.active) Color.Transparent else LightBackground
 
     // --- Omega fundação: moldura dos painéis de propriedade (F5, PanelFrame) ----
     /**

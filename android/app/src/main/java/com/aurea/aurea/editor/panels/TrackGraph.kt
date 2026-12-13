@@ -181,6 +181,10 @@ internal fun TrackGraph(store: EditorStore, layer: Long, track: List<KeyframeRow
                 } }
                 val previous = key?.let { k -> groupTrack.filter { it.time < k.time }.maxOfOrNull { it.time } }
                 val next = key?.let { k -> groupTrack.filter { it.time > k.time }.minOfOrNull { it.time } }
+                // 1.2.0 (F10): os valores vizinhos (ímã do valor ao arrastar).
+                val neighborValues = key?.let { k ->
+                    groupTrack.filter { it.property == k.property && it.time != k.time && (it.time == previous || it.time == next) }.map { it.value }
+                }.orEmpty()
                 var began = false
                 val initialPicked = picked
                 val groupKeys = if (multi && key != null) currentTrack.filter { it.time in (if (key.time in picked) picked else setOf(key.time)) } else emptyList()
@@ -228,7 +232,9 @@ internal fun TrackGraph(store: EditorStore, layer: Long, track: List<KeyframeRow
                                 continue
                             }
                             val target = graphDragFrame(activeKey.time, dx / size.width * initial.duration, previous, next)
-                            val value = activeKey.value - dy / size.height * initial.range
+                            val raw = activeKey.value - dy / size.height * initial.range
+                            // 1.2.0 (F10): ímã no valor dos vizinhos e nas marcas redondas (6 dp).
+                            val value = snapGraphValue(raw, neighborValues, graphGridStep(initial.range), 6.dp.toPx() / size.height * initial.range)
                             currentTime = store.editGraphKeyframe(layer, activeKey.copy(time = currentTime), target, value, originalGroup)
                         } else {
                             val pan = event.calculatePan()

@@ -924,6 +924,11 @@ NS_SWIFT_NAME(AureaEngine)
 - (NSArray<NSNumber*>*)inspectModel:(NSString*)path;
 /// Shared ZIP extraction; destination must not exist. Relative paths and CRCs are preserved.
 + (nullable NSArray<NSString*>*)extractModelArchive:(NSString*)archive to:(NSString*)directory;
+/// 1.2.0 (F7): material PBR em ZIP. Devolve [código (0 = ok), quantos materiais] e, por
+/// material: nome, normal DirectX ("1"/"0"), os 9 mapas na ordem do PbrMap (albedo, normal,
+/// roughness, metallic, ao, height, emissive, opacity, orm; "" = não veio), quantas
+/// imagens sem reconhecer e os caminhos delas.
++ (NSArray<NSString*>*)importPbrArchive:(NSString*)archive to:(NSString*)directory;
 /// Etapa (ImportPhase) × 1000 + fração × 1000 do import em curso.
 - (int)importModelProgress;
 - (void)cancelModelImport;

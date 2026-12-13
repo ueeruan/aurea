@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f13_themes: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="theme_custom_title">سمات مخصّصة</string>
+    <string name="theme_custom_row_note">أنشئ سمات بألوانك وصورة خلفية.</string>
+    <string name="theme_custom_intro">اختر اللون الأساسي والثانوي، واستخدم صورة خلفيةً، وشارك سماتك. يتحقق التطبيق من التباين لتبقى النصوص والأيقونات مقروءة.</string>
+    <string name="theme_custom_mine">سماتي</string>
+    <string name="theme_custom_empty">لم تنشئ أي سمة بعد.</string>
+    <string name="theme_custom_create">إنشاء سمة</string>
+    <string name="theme_custom_import">استيراد سمة</string>
+    <string name="theme_custom_export">تصدير السمة</string>
+    <string name="theme_custom_edit">تعديل السمة</string>
+    <string name="theme_custom_new">سمة جديدة</string>
+    <string name="theme_custom_in_use">قيد الاستخدام</string>
+    <string name="theme_custom_more">خيارات أخرى لـ %1$s</string>
+    <string name="theme_custom_default_name">سمتي</string>
+    <string name="theme_custom_name">الاسم</string>
+    <string name="theme_custom_base">السمة الأساسية</string>
+    <string name="theme_custom_colors">الألوان</string>
+    <string name="theme_custom_primary">اللون الأساسي</string>
+    <string name="theme_custom_primary_note">العناصر البارزة والأيقونات النشطة وزر الإنشاء.</string>
+    <string name="theme_custom_secondary">اللون الثانوي</string>
+    <string name="theme_custom_secondary_note">الأزرار الرئيسية والعناصر المختارة.</string>
+    <string name="theme_custom_image">صورة الخلفية</string>
+    <string name="theme_custom_image_note">تظهر في الشاشة الرئيسية والإعدادات. يحتفظ المحرر بخلفية السمة لتبقى القراءة سهلة.</string>
+    <string name="theme_custom_image_pick">اختيار صورة</string>
+    <string name="theme_custom_image_change">تغيير الصورة</string>
+    <string name="theme_custom_image_remove">إزالة الصورة</string>
+    <string name="theme_custom_image_failed">تعذّر فتح هذه الصورة.</string>
+    <string name="theme_custom_blur">التمويه</string>
+    <string name="theme_custom_dim">التعتيم</string>
+    <string name="theme_custom_preview">معاينة</string>
+    <string name="theme_custom_preview_title">مشاريعك</string>
+    <string name="theme_custom_preview_link">عرض الكل</string>
+    <string name="theme_custom_preview_button">تصدير</string>
+    <string name="theme_custom_preview_chip">محدد</string>
+    <string name="theme_custom_contrast">التباين</string>
+    <string name="theme_custom_contrast_ok">النصوص والأيقونات مقروءة.</string>
+    <string name="theme_custom_contrast_warn">بعض الألوان صعبة القراءة. اضغط على ضبط التباين أو اختر ألوانًا أخرى.</string>
+    <string name="theme_custom_check_primary_text">اللون الأساسي على الخلفية</string>
+    <string name="theme_custom_check_primary_image">أيقونات اللون الأساسي على الصورة</string>
+    <string name="theme_custom_check_on_primary">النص على اللون الأساسي</string>
+    <string name="theme_custom_check_on_secondary">النص على اللون الثانوي</string>
+    <string name="theme_custom_check_image_text">النص على صورة الخلفية</string>
+    <string name="theme_custom_ratio">%1$s:1 (الحد الأدنى %2$s:1)</string>
+    <string name="theme_custom_fix">ضبط التباين</string>
+    <string name="theme_custom_fixed">تم ضبط التباين لتبقى القراءة سهلة.</string>
+    <string name="theme_custom_saved">تم حفظ السمة وتطبيقها.</string>
+    <string name="theme_custom_delete_title">حذف السمة؟</string>
+    <string name="theme_custom_delete_message">ستُحذف السمة من هذا الجهاز. إن كانت قيد الاستخدام، يعود التطبيق إلى السمة الأساسية.</string>
+    <string name="theme_custom_imported">تم استيراد السمة: %1$s</string>
+    <string name="theme_custom_import_failed">هذا الملف ليس سمة Aurea صالحة.</string>
+    <string name="theme_custom_export_failed">تعذّر تصدير السمة.</string>
+    <string name="theme_custom_share_title">مشاركة السمة</string>
+</resources>

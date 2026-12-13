@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f7_pbr_zip: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f7_import_zip">استيراد مادة (.zip)</string>
+    <string name="f7_import_choose">اختر المادة من الحزمة</string>
+    <string name="f7_import_recognized">%1$s: %2$s</string>
+    <string name="f7_import_unknown">%1$d صورة غير معروفة: اخترها يدويًا في صفوف الخرائط.</string>
+    <string name="f7_import_dx">خريطة عادية بمعيار DirectX: تم تفعيل قلب الأخضر.</string>
+    <string name="f7_import_none">لم يتم التعرف على أي مادة في ملف ZIP.</string>
+</resources>

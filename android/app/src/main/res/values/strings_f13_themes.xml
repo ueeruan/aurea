@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f13_themes: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="theme_custom_title">Temas personalizados</string>
+    <string name="theme_custom_row_note">Crie temas com suas cores e uma imagem de fundo.</string>
+    <string name="theme_custom_intro">Escolha a cor primária e a secundária, use uma imagem como fundo e compartilhe seus temas. O app confere o contraste para manter textos e ícones legíveis.</string>
+    <string name="theme_custom_mine">Meus temas</string>
+    <string name="theme_custom_empty">Você ainda não criou nenhum tema.</string>
+    <string name="theme_custom_create">Criar tema</string>
+    <string name="theme_custom_import">Importar tema</string>
+    <string name="theme_custom_export">Exportar tema</string>
+    <string name="theme_custom_edit">Editar tema</string>
+    <string name="theme_custom_new">Novo tema</string>
+    <string name="theme_custom_in_use">Em uso</string>
+    <string name="theme_custom_more">Mais opções de %1$s</string>
+    <string name="theme_custom_default_name">Meu tema</string>
+    <string name="theme_custom_name">Nome</string>
+    <string name="theme_custom_base">Tema de base</string>
+    <string name="theme_custom_colors">Cores</string>
+    <string name="theme_custom_primary">Cor primária</string>
+    <string name="theme_custom_primary_note">Destaques, ícones acesos e o botão de criar.</string>
+    <string name="theme_custom_secondary">Cor secundária</string>
+    <string name="theme_custom_secondary_note">Botões principais e itens escolhidos.</string>
+    <string name="theme_custom_image">Imagem de fundo</string>
+    <string name="theme_custom_image_note">Aparece na tela inicial e nos Ajustes. O editor mantém o fundo do tema para não atrapalhar a leitura.</string>
+    <string name="theme_custom_image_pick">Escolher imagem</string>
+    <string name="theme_custom_image_change">Trocar imagem</string>
+    <string name="theme_custom_image_remove">Remover imagem</string>
+    <string name="theme_custom_image_failed">Não foi possível abrir esta imagem.</string>
+    <string name="theme_custom_blur">Desfoque</string>
+    <string name="theme_custom_dim">Escurecimento</string>
+    <string name="theme_custom_preview">Prévia</string>
+    <string name="theme_custom_preview_title">Seus projetos</string>
+    <string name="theme_custom_preview_link">Ver tudo</string>
+    <string name="theme_custom_preview_button">Exportar</string>
+    <string name="theme_custom_preview_chip">Escolhido</string>
+    <string name="theme_custom_contrast">Contraste</string>
+    <string name="theme_custom_contrast_ok">Textos e ícones legíveis.</string>
+    <string name="theme_custom_contrast_warn">Algumas cores ficam difíceis de ler. Toque em Ajustar contraste ou escolha outras cores.</string>
+    <string name="theme_custom_check_primary_text">Cor primária sobre o fundo</string>
+    <string name="theme_custom_check_primary_image">Ícones na cor primária sobre a imagem</string>
+    <string name="theme_custom_check_on_primary">Texto sobre a cor primária</string>
+    <string name="theme_custom_check_on_secondary">Texto sobre a cor secundária</string>
+    <string name="theme_custom_check_image_text">Texto sobre a imagem de fundo</string>
+    <string name="theme_custom_ratio">%1$s:1 (mínimo %2$s:1)</string>
+    <string name="theme_custom_fix">Ajustar contraste</string>
+    <string name="theme_custom_fixed">Contraste ajustado para manter a leitura.</string>
+    <string name="theme_custom_saved">Tema salvo e aplicado.</string>
+    <string name="theme_custom_delete_title">Excluir tema?</string>
+    <string name="theme_custom_delete_message">O tema sai deste aparelho. Se ele estiver em uso, o app volta ao tema de base.</string>
+    <string name="theme_custom_imported">Tema importado: %1$s</string>
+    <string name="theme_custom_import_failed">Este arquivo não é um tema do Aurea válido.</string>
+    <string name="theme_custom_export_failed">Não foi possível exportar o tema.</string>
+    <string name="theme_custom_share_title">Compartilhar tema</string>
+</resources>

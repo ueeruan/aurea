@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f10_graph: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f10_exact_handles">مقابض دقيقة…</string>
+    <string name="f10_spring">ارتداد ومرونة…</string>
+    <string name="f10_spring_count">الارتدادات أو الدورات (1 إلى 8)</string>
+    <string name="f10_spring_bounce_strength">قوة كل ارتداد (10 إلى 90%)</string>
+    <string name="f10_spring_damping">التخميد (0 إلى 100%)</string>
+    <string name="f10_spring_bounce">ارتداد</string>
+    <string name="f10_spring_elastic">مرن</string>
+</resources>

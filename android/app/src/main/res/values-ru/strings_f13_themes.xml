@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f13_themes: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="theme_custom_title">Свои темы</string>
+    <string name="theme_custom_row_note">Создавайте темы со своими цветами и фоновым изображением.</string>
+    <string name="theme_custom_intro">Выберите основной и дополнительный цвета, поставьте изображение на фон и делитесь темами. Приложение проверяет контраст, чтобы текст и значки оставались читаемыми.</string>
+    <string name="theme_custom_mine">Мои темы</string>
+    <string name="theme_custom_empty">Вы ещё не создали ни одной темы.</string>
+    <string name="theme_custom_create">Создать тему</string>
+    <string name="theme_custom_import">Импортировать тему</string>
+    <string name="theme_custom_export">Экспортировать тему</string>
+    <string name="theme_custom_edit">Изменить тему</string>
+    <string name="theme_custom_new">Новая тема</string>
+    <string name="theme_custom_in_use">Используется</string>
+    <string name="theme_custom_more">Другие действия: %1$s</string>
+    <string name="theme_custom_default_name">Моя тема</string>
+    <string name="theme_custom_name">Название</string>
+    <string name="theme_custom_base">Базовая тема</string>
+    <string name="theme_custom_colors">Цвета</string>
+    <string name="theme_custom_primary">Основной цвет</string>
+    <string name="theme_custom_primary_note">Акценты, активные значки и кнопка создания.</string>
+    <string name="theme_custom_secondary">Дополнительный цвет</string>
+    <string name="theme_custom_secondary_note">Главные кнопки и выбранные элементы.</string>
+    <string name="theme_custom_image">Фоновое изображение</string>
+    <string name="theme_custom_image_note">Показывается на главном экране и в настройках. В редакторе остаётся фон темы, чтобы не мешать чтению.</string>
+    <string name="theme_custom_image_pick">Выбрать изображение</string>
+    <string name="theme_custom_image_change">Заменить изображение</string>
+    <string name="theme_custom_image_remove">Убрать изображение</string>
+    <string name="theme_custom_image_failed">Не удалось открыть изображение.</string>
+    <string name="theme_custom_blur">Размытие</string>
+    <string name="theme_custom_dim">Затемнение</string>
+    <string name="theme_custom_preview">Предпросмотр</string>
+    <string name="theme_custom_preview_title">Ваши проекты</string>
+    <string name="theme_custom_preview_link">Все</string>
+    <string name="theme_custom_preview_button">Экспорт</string>
+    <string name="theme_custom_preview_chip">Выбрано</string>
+    <string name="theme_custom_contrast">Контраст</string>
+    <string name="theme_custom_contrast_ok">Текст и значки читаются.</string>
+    <string name="theme_custom_contrast_warn">Некоторые цвета трудно читать. Нажмите «Исправить контраст» или выберите другие цвета.</string>
+    <string name="theme_custom_check_primary_text">Основной цвет на фоне</string>
+    <string name="theme_custom_check_primary_image">Значки основного цвета на изображении</string>
+    <string name="theme_custom_check_on_primary">Текст на основном цвете</string>
+    <string name="theme_custom_check_on_secondary">Текст на дополнительном цвете</string>
+    <string name="theme_custom_check_image_text">Текст на фоновом изображении</string>
+    <string name="theme_custom_ratio">%1$s:1 (минимум %2$s:1)</string>
+    <string name="theme_custom_fix">Исправить контраст</string>
+    <string name="theme_custom_fixed">Контраст исправлен, чтобы всё читалось.</string>
+    <string name="theme_custom_saved">Тема сохранена и применена.</string>
+    <string name="theme_custom_delete_title">Удалить тему?</string>
+    <string name="theme_custom_delete_message">Тема будет удалена с устройства. Если она используется, приложение вернётся к базовой теме.</string>
+    <string name="theme_custom_imported">Тема импортирована: %1$s</string>
+    <string name="theme_custom_import_failed">Этот файл не является темой Aurea.</string>
+    <string name="theme_custom_export_failed">Не удалось экспортировать тему.</string>
+    <string name="theme_custom_share_title">Поделиться темой</string>
+</resources>

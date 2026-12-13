@@ -818,6 +818,128 @@ enum CurveCategory: String, CaseIterable {
 /// Uma vaga da coluna de presets: o nome e o easing que ela aplica.
 struct CurveSlot { let nameKey: String; let ease: CurveEase }
 
+/// 1.2.0 (F10): bézier das alças digitadas (x preso em 0..1, como no arrasto; y em −1..2).
+func curveExactBezier(_ v: [Float]) -> CurveEase {
+    guard v.count == 4 else { return .linear }
+    return CurveEase(interpolation: 2, x1: min(1, max(0, v[0])), y1: min(2, max(-1, v[1])),
+                     x2: min(1, max(0, v[2])), y2: min(2, max(-1, v[3])))
+}
+
+/// 1.2.0 (F10): uma folha de números (par do `NumberFieldsDialog` do Android).
+private struct CurveNumbersSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let labels: [String]
+    let initial: [Float]
+    let tagPrefix: String
+    let onApply: ([Float]) -> Void
+    @State private var values: [Float] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.aurea(size: 17)).foregroundStyle(AureaColors.text)
+            if values.count == labels.count {
+                ForEach(labels.indices, id: \.self) { i in
+                    HStack {
+                        Text(labels[i]).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
+                        Spacer()
+                        AureaNumberField(value: values[i], format: "%.3f") { values[i] = $0 }
+                            .accessibilityLabel(labels[i]).accessibilityIdentifier("\(tagPrefix).\(i)")
+                    }
+                }
+            }
+            HStack {
+                Button(AureaText.t("common_cancel")) { dismiss() }
+                Spacer()
+                Button("OK") { onApply(values); dismiss() }
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(AureaColors.curveGraphBackground)
+        .onAppear { if values.isEmpty { values = initial } }
+    }
+}
+
+/// 1.2.0 (F10): quique ou elástico com saltos/ciclos e força/amortecimento digitados.
+private struct CurveSpringSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let ease: CurveEase
+    let onApply: (CurveEase) -> Void
+    @State private var elastic = false
+    @State private var count: Float = 3
+    @State private var amount: Float = 50
+    @State private var loaded = false
+
+    private var bounceRef: CurveEase { ease.interpolation == 7 ? ease : CurveEase(interpolation: 7, x1: 3.0 / 8, y1: 0.5, x2: 1, y2: -10) }
+    private var elasticRef: CurveEase { ease.interpolation == 8 ? ease : CurveEase(interpolation: 8, x1: 3.0 / 8, y1: 0.5, x2: 1, y2: CurveEase.paramMarker) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(AureaText.t("f10_spring")).font(.aurea(size: 17)).foregroundStyle(AureaColors.text)
+            HStack(spacing: 8) {
+                HomeFilterChip(label: AureaText.t("f10_spring_bounce"), selected: !elastic, tag: "curve.spring.bounce") { switchTo(false) }
+                HomeFilterChip(label: AureaText.t("f10_spring_elastic"), selected: elastic, tag: "curve.spring.elastic") { switchTo(true) }
+            }
+            HStack {
+                Text(AureaText.t("f10_spring_count")).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
+                Spacer()
+                AureaNumberField(value: count, format: "%.2f") { count = $0 }.accessibilityIdentifier("curve.spring.0")
+            }
+            HStack {
+                Text(AureaText.t(elastic ? "f10_spring_damping" : "f10_spring_bounce_strength")).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
+                Spacer()
+                AureaNumberField(value: amount, format: "%.0f") { amount = $0 }.accessibilityIdentifier("curve.spring.1")
+            }
+            HStack {
+                Button(AureaText.t("common_cancel")) { dismiss() }
+                Spacer()
+                Button("OK") {
+                    let n = min(8, max(1, count))
+                    onApply(elastic ? elasticRef.elastic(cycles: n, damping: min(1, max(0, amount / 100)))
+                                    : bounceRef.bounce(count: n, strength: min(0.9, max(0.1, amount / 100))))
+                    dismiss()
+                }
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(AureaColors.curveGraphBackground)
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            switchTo(ease.interpolation == 8)
+        }
+    }
+
+    private func switchTo(_ e: Bool) {
+        elastic = e
+        count = e ? elasticRef.elasticTurns : bounceRef.bounceHops
+        amount = (e ? elasticRef.elasticDamping : bounceRef.bounceStrength) * 100
+    }
+}
+
+/// 1.2.0 (F10): ímã do gráfico de valor (par do `snapGraphValue` do Android): o valor
+/// encosta no dos keys vizinhos ou numa marca redonda quando passa a menos de `tolerance`.
+func snapGraphValue(_ raw: Double, neighbors: [Double], gridStep: Double, tolerance: Double) -> Double {
+    guard raw.isFinite, tolerance.isFinite, tolerance > 0 else { return raw }
+    if let near = neighbors.filter({ $0.isFinite }).min(by: { abs($0 - raw) < abs($1 - raw) }), abs(near - raw) <= tolerance { return near }
+    if gridStep.isFinite, gridStep > 0 {
+        let grid = (raw / gridStep).rounded() * gridStep
+        if abs(grid - raw) <= tolerance { return grid }
+    }
+    return raw
+}
+
+/// Passo "redondo" da grade (1, 2, 5 × 10ⁿ) para uma faixa de valores: ~8 marcas.
+func graphGridStep(_ range: Double) -> Double {
+    guard range.isFinite, range > 0 else { return 0 }
+    let raw = range / 8
+    let p = pow(10, floor(log10(raw)))
+    let m = raw / p
+    return p * (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10)
+}
+
 /// Velocidade (unidades por segundo) e influência (%) do trecho, como no After Effects. A conta é do motor.
 private struct CurveTemporalSheet: View {
     @EnvironmentObject private var model: AureaModel
@@ -1650,6 +1772,9 @@ struct NativeCurvePanel: View {
     @State private var menuOpen = false
     @State private var overshoot = CurveSettings.overshoot
     @State private var temporalOpen = false
+    // 1.2.0 (F10): alças exatas e quique/elástico com números (par do CurvePanel.kt).
+    @State private var exactOpen = false
+    @State private var springOpen = false
     @State private var repeatEasingOpen = false
     @State private var repeatDraft: CurveEase?
     /// 1.1.5: os parâmetros (saltos, altura...) numa folha própria — arrastar no
@@ -1739,6 +1864,15 @@ struct NativeCurvePanel: View {
                         delta: segment.end.value - segment.start.value) { handles in
                         set(CurveEase(interpolation: 2, x1: handles[0], y1: handles[1], x2: handles[2], y2: handles[3]), to: segment.start, label: "velocidade e influência")
                     }
+                }
+                .sheet(isPresented: $exactOpen) {
+                    CurveNumbersSheet(title: AureaText.t("f10_exact_handles"), labels: ["x1", "y1", "x2", "y2"],
+                                      initial: ease.handles, tagPrefix: "curve.exact") { v in
+                        set(curveExactBezier(v), to: segment.start, label: "alças exatas")
+                    }
+                }
+                .sheet(isPresented: $springOpen) {
+                    CurveSpringSheet(ease: ease) { e in set(e, to: segment.start, label: "quique exato") }
                 }
                 .sheet(isPresented: $repeatEasingOpen, onDismiss: { repeatDraft = nil }) { repeatEasingSheet(segment) }
                 .sheet(isPresented: $paramsOpen) { paramsSheet(segment) }
@@ -2256,7 +2390,10 @@ struct NativeCurvePanel: View {
         })
         if value.hasHandles {
             entries.append(.item(AureaText.t("om_curve_temporal"), enabled: segment.end.value != segment.start.value, tag: "curve.temporal") { temporalOpen = true })
+            // 1.2.0 (F10): digitar as alças (x1 y1 x2 y2).
+            entries.append(.item(AureaText.t("f10_exact_handles"), tag: "curve.exact") { exactOpen = true })
         }
+        entries.append(.item(AureaText.t("f10_spring"), tag: "curve.spring") { springOpen = true })
         entries.append(.item(AureaText.t(expanded ? "editor_sair_tela_cheia" : "panel_expandir"), tag: "curve.fullscreen") {
             if expanded { dismissExpanded() } else { fullscreen = true }
         })
@@ -3998,7 +4135,11 @@ private struct NativeTrackGraph: View {
             drag = current; model.refreshModel(force:true)
         } else if let key = current.key {
             guard current.began || hypot(value.translation.width, value.translation.height) >= 4 else { return }
-            let changed = Double(key.value) - Double(value.translation.height / size.height) * current.initial.range
+            let rawValue = Double(key.value) - Double(value.translation.height / size.height) * current.initial.range
+            // 1.2.0 (F10): ímã no valor dos vizinhos e nas marcas redondas (6 pt).
+            let neighborValues = (model.keysForLayer(layer) ?? []).filter { curveSameTrack($0, key) && ($0.time == current.previous || $0.time == current.next) }.map { Double($0.value) }
+            let changed = snapGraphValue(rawValue, neighbors: neighborValues, gridStep: graphGridStep(current.initial.range),
+                                         tolerance: 6 / Double(size.height) * current.initial.range)
             guard changed.isFinite, abs(changed) <= Double(Float.greatestFiniteMagnitude) else { return }
             if !current.began { model.beginGesture("editar keyframe no gráfico"); current.began = true }
             if multi && !current.group.isEmpty {

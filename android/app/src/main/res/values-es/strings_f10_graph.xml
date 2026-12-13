@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f10_graph: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f10_exact_handles">Manijas exactas…</string>
+    <string name="f10_spring">Rebote y elástico…</string>
+    <string name="f10_spring_count">Rebotes o ciclos (1 a 8)</string>
+    <string name="f10_spring_bounce_strength">Fuerza de cada rebote (10 a 90 %)</string>
+    <string name="f10_spring_damping">Amortiguación (0 a 100 %)</string>
+    <string name="f10_spring_bounce">Rebote</string>
+    <string name="f10_spring_elastic">Elástico</string>
+</resources>

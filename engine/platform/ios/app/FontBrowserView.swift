@@ -141,6 +141,204 @@ func fontMatches(_ name: String, _ query: String) -> Int {
     return n.distance(from: n.startIndex, to: range.lowerBound) + 1
 }
 
+// MARK: - F11: pastas para fontes importadas
+
+// F11 (1.2.0): organização do app (como as favoritas): o motor não sabe delas.
+// Uma pasta é {id, nome}; cada face entra em no máximo uma pasta pela chave
+// "família|peso|itálico" (`ContentFontItem.key`). Apagar uma pasta só tira o
+// mapa: as fontes voltam para a lista geral e nenhum arquivo é apagado. Par do
+// `FontFolders` do FontFolders.kt (mesmas regras e o MESMO JSON, guardado em
+// UserDefaults "aurea.fonts.folders" aqui e em "aurea.fonts" → "folders" no Android):
+//
+//   {"v":1,"folders":[{"id":"f1","name":"Montserrat"}],"map":{"Montserrat|400|0":"f1"}}
+
+/// Uma pasta de fontes importadas.
+struct FontFolder: Hashable {
+    let id: String
+    var name: String
+}
+
+/// As pastas em ordem e o mapa chave-da-face → id da pasta.
+struct FontFolderState: Equatable {
+    var folders: [FontFolder] = []
+    var map: [String: String] = [:]
+}
+
+/// Sugestão feita ao importar: guardar `keys` na pasta `name` (criada se não existir).
+struct FontGroupOffer: Equatable {
+    let name: String
+    let keys: [String]
+}
+
+/// A grade do modo pastas: cada pasta com os índices das suas faces na lista
+/// visível, e os índices das faces sem pasta (a lista geral).
+struct FontFolderSections {
+    struct Entry { let folder: FontFolder; let members: [Int] }
+    let folders: [Entry]
+    let loose: [Int]
+}
+
+/// As contas puras das pastas (gêmeas do FontFolders.kt; casos em check_content_editors.py).
+enum FontFolders {
+    static let version = 1
+    /// Nome com no máximo 60 caracteres, sem espaços nas pontas.
+    static let nameMax = 60
+    /// Palavras de peso/itálico que algumas fontes põem no FIM do nome da família.
+    private static let styleWords: Set<String> = [
+        "thin", "hairline", "extralight", "ultralight", "light", "book", "regular", "normal", "medium",
+        "semibold", "demibold", "bold", "extrabold", "ultrabold", "black", "heavy", "italic", "oblique",
+        "extra", "semi", "demi", "ultra",
+    ]
+
+    static func cleanName(_ name: String) -> String {
+        let collapsed = name.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        return String(collapsed.prefix(nameMax)).trimmingCharacters(in: .whitespaces)
+    }
+
+    static func decode(_ json: String?) -> FontFolderState {
+        guard let json, let data = json.data(using: .utf8),
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return FontFolderState() }
+        var folders: [FontFolder] = []
+        var ids = Set<String>()
+        for entry in root["folders"] as? [Any] ?? [] {
+            guard let f = entry as? [String: Any], let id = f["id"] as? String else { continue }
+            let name = cleanName(f["name"] as? String ?? "")
+            guard !id.isEmpty, !name.isEmpty, !ids.contains(id) else { continue }
+            ids.insert(id)
+            folders.append(FontFolder(id: id, name: name))
+        }
+        var map: [String: String] = [:]
+        for (key, value) in root["map"] as? [String: Any] ?? [:] {
+            if let id = value as? String, ids.contains(id) { map[key] = id }
+        }
+        return FontFolderState(folders: folders, map: map)
+    }
+
+    static func encode(_ s: FontFolderState) -> String {
+        let root: [String: Any] = [
+            "v": version,
+            "folders": s.folders.map { ["id": $0.id, "name": $0.name] },
+            "map": s.map,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys]),
+              let text = String(data: data, encoding: .utf8) else { return "{}" }
+        return text
+    }
+
+    static func folderOf(_ s: FontFolderState, _ key: String) -> FontFolder? {
+        guard let id = s.map[key] else { return nil }
+        return s.folders.first { $0.id == id }
+    }
+
+    static func findByName(_ s: FontFolderState, _ name: String) -> FontFolder? {
+        let n = cleanName(name)
+        return s.folders.first { $0.name.caseInsensitiveCompare(n) == .orderedSame }
+    }
+
+    /// Próximo id livre: "f1", "f2"… (o maior número + 1).
+    private static func nextId(_ s: FontFolderState) -> String {
+        let top = s.folders.map { Int($0.id.hasPrefix("f") ? String($0.id.dropFirst()) : $0.id) ?? 0 }.max() ?? 0
+        return "f\(top + 1)"
+    }
+
+    /// Cria a pasta no fim da lista. Já existe uma com esse nome (sem diferenciar
+    /// maiúsculas)? Devolve a dela. Nome vazio: nada muda (id nulo).
+    static func create(_ s: FontFolderState, _ name: String) -> (FontFolderState, String?) {
+        let n = cleanName(name)
+        if n.isEmpty { return (s, nil) }
+        if let found = findByName(s, n) { return (s, found.id) }
+        let id = nextId(s)
+        var out = s
+        out.folders.append(FontFolder(id: id, name: n))
+        return (out, id)
+    }
+
+    /// Renomeia. Se OUTRA pasta já tem o nome novo, as duas viram uma só: as
+    /// fontes desta vão para aquela e esta some.
+    static func rename(_ s: FontFolderState, _ id: String, _ name: String) -> FontFolderState {
+        let n = cleanName(name)
+        if n.isEmpty || !s.folders.contains(where: { $0.id == id }) { return s }
+        if let other = s.folders.first(where: { $0.id != id && $0.name.caseInsensitiveCompare(n) == .orderedSame }) {
+            return FontFolderState(folders: s.folders.filter { $0.id != id },
+                                   map: s.map.mapValues { $0 == id ? other.id : $0 })
+        }
+        var out = s
+        out.folders = s.folders.map { $0.id == id ? FontFolder(id: id, name: n) : $0 }
+        return out
+    }
+
+    /// Apaga a pasta: as fontes dela voltam para a lista geral (nenhum arquivo sai).
+    static func delete(_ s: FontFolderState, _ id: String) -> FontFolderState {
+        FontFolderState(folders: s.folders.filter { $0.id != id }, map: s.map.filter { $0.value != id })
+    }
+
+    /// Move as faces para a pasta `id`; id nulo (ou desconhecido) = lista geral.
+    static func move(_ s: FontFolderState, _ keys: [String], _ id: String?) -> FontFolderState {
+        let target = id.flatMap { want in s.folders.contains(where: { $0.id == want }) ? want : nil }
+        var out = s
+        for key in keys { out.map[key] = target }
+        return out
+    }
+
+    /// A face foi apagada do app: sai do mapa.
+    static func forget(_ s: FontFolderState, _ key: String) -> FontFolderState {
+        var out = s
+        out.map[key] = nil
+        return out
+    }
+
+    /// "Montserrat SemiBold" → "Montserrat"; "Inter Extra Light Italic" → "Inter".
+    static func baseFamily(_ family: String) -> String {
+        let trimmed = family.trimmingCharacters(in: .whitespaces)
+        var tokens = trimmed.split(whereSeparator: { $0.isWhitespace || $0 == "_" || $0 == "-" }).map(String.init)
+        while tokens.count > 1, let last = tokens.last, styleWords.contains(last.lowercased()) { tokens.removeLast() }
+        let joined = tokens.joined(separator: " ")
+        return joined.isEmpty ? trimmed : joined
+    }
+
+    /// Sugestões ao importar: as faces do lote (família, chave) são juntadas pela
+    /// família de base. Vira sugestão o grupo com 2+ faces que ainda não estão em
+    /// pasta — ou 1+ quando já existe uma pasta com esse nome.
+    static func offers(_ s: FontFolderState, _ imported: [(String, String)]) -> [FontGroupOffer] {
+        var order: [String] = []
+        var groups: [String: (name: String, keys: [String])] = [:]
+        for (family, key) in imported {
+            let base = cleanName(baseFamily(family))
+            if base.isEmpty { continue }
+            let id = base.lowercased()
+            if groups[id] == nil { groups[id] = (base, []); order.append(id) }
+            if !groups[id]!.keys.contains(key) { groups[id]!.keys.append(key) }
+        }
+        return order.compactMap { id in
+            guard let g = groups[id] else { return nil }
+            let loose = g.keys.filter { s.map[$0] == nil }
+            let minimum = findByName(s, g.name) != nil ? 1 : 2
+            return loose.count >= minimum ? FontGroupOffer(name: g.name, keys: loose) : nil
+        }
+    }
+
+    /// "Agrupar": a pasta com o nome da sugestão (criada ou a que já existe) recebe as faces.
+    static func accept(_ s: FontFolderState, _ offer: FontGroupOffer) -> (FontFolderState, String?) {
+        let (created, id) = create(s, offer.name)
+        guard let id else { return (s, nil) }
+        return (move(created, offer.keys, id), id)
+    }
+
+    /// Separa a lista visível (chaves na ordem da tela) em pastas e lista geral.
+    /// Com busca, pastas sem nenhuma face encontrada somem.
+    static func sections(_ keys: [String], _ s: FontFolderState, searching: Bool) -> FontFolderSections {
+        let known = Set(s.folders.map(\.id))
+        var byFolder: [String: [Int]] = [:]
+        var loose: [Int] = []
+        for (i, key) in keys.enumerated() {
+            if let id = s.map[key], known.contains(id) { byFolder[id, default: []].append(i) } else { loose.append(i) }
+        }
+        let folders = s.folders.map { FontFolderSections.Entry(folder: $0, members: byFolder[$0.id] ?? []) }
+            .filter { !searching || !$0.members.isEmpty }
+        return FontFolderSections(folders: folders, loose: loose)
+    }
+}
+
 /// Preferências de fonte do aparelho: favoritas, recentes (até 12), quantas
 /// vezes cada uma foi usada ("Mais usadas"), ordenação, filtros e escrita.
 @MainActor final class FontPrefs: ObservableObject {
@@ -156,6 +354,10 @@ func fontMatches(_ name: String, _ query: String) -> Int {
     @Published private(set) var filters: Int
     /// Bit da escrita escolhida (0 = todas).
     @Published private(set) var script: Int
+    /// F11: pastas das fontes importadas (UserDefaults "aurea.fonts.folders", JSON de `FontFolders`).
+    @Published private(set) var folders: FontFolderState
+    /// F11: sugestões de agrupar feitas ao importar (a primeira é a que aparece).
+    @Published private(set) var groupOffers: [FontGroupOffer] = []
 
     private init() {
         favorites = Set(defaults.stringArray(forKey: "aurea.fonts.favorites") ?? [])
@@ -164,6 +366,7 @@ func fontMatches(_ name: String, _ query: String) -> Int {
         sort = min(1, max(0, defaults.integer(forKey: "aurea.fonts.sort")))
         filters = defaults.integer(forKey: "aurea.fonts.filters")
         script = defaults.integer(forKey: "aurea.fonts.script")
+        folders = FontFolders.decode(defaults.string(forKey: "aurea.fonts.folders"))
     }
 
     func toggleFavorite(_ f: ContentFontItem) {
@@ -182,6 +385,48 @@ func fontMatches(_ name: String, _ query: String) -> Int {
     func setSort(_ v: Int) { sort = v; defaults.set(v, forKey: "aurea.fonts.sort") }
     func toggleFilter(_ bit: Int) { filters ^= bit; defaults.set(filters, forKey: "aurea.fonts.filters") }
     func setScript(_ bit: Int) { script = bit; defaults.set(bit, forKey: "aurea.fonts.script") }
+
+    // MARK: F11: pastas das fontes importadas
+
+    private func saveFolders(_ s: FontFolderState) {
+        folders = s
+        defaults.set(FontFolders.encode(s), forKey: "aurea.fonts.folders")
+    }
+
+    /// Cria (ou acha pelo nome) a pasta; devolve o id, nil para nome vazio.
+    @discardableResult func createFolder(_ name: String) -> String? {
+        let (s, id) = FontFolders.create(folders, name)
+        saveFolders(s)
+        return id
+    }
+
+    func renameFolder(_ id: String, _ name: String) { saveFolders(FontFolders.rename(folders, id, name)) }
+
+    /// As fontes da pasta voltam para a lista geral; nenhum arquivo é apagado.
+    func deleteFolder(_ id: String) { saveFolders(FontFolders.delete(folders, id)) }
+
+    /// `id` nil = lista geral.
+    func moveToFolder(_ keys: [String], _ id: String?) { saveFolders(FontFolders.move(folders, keys, id)) }
+
+    /// A fonte importada foi apagada: sai do mapa das pastas.
+    func forgetFont(_ key: String) { saveFolders(FontFolders.forget(folders, key)) }
+
+    /// Depois de um lote importado: guarda as sugestões de agrupar por família.
+    func offerGrouping(_ imported: [ContentFontItem]) {
+        let pending = Set(groupOffers.flatMap(\.keys))
+        let fresh = FontFolders.offers(folders, imported.filter { !pending.contains($0.key) }.map { ($0.family, $0.key) })
+        if !fresh.isEmpty { groupOffers += fresh }
+    }
+
+    /// Resposta à primeira sugestão; "Agrupar" devolve o nome da pasta usada.
+    @discardableResult func answerGroupOffer(_ accept: Bool) -> String? {
+        guard let offer = groupOffers.first else { return nil }
+        groupOffers.removeFirst()
+        guard accept else { return nil }
+        let (s, id) = FontFolders.accept(folders, offer)
+        saveFolders(s)
+        return s.folders.first { $0.id == id }?.name
+    }
 
     /// O mini navegador (regra da referência): favoritas em A–Z; recentes sem as
     /// 3 primeiras favoritas — todas sem favoritas, senão max(6 − favoritas, 3);
@@ -237,6 +482,12 @@ enum ContentFontPreview {
 /// Barra ‹ · ☰ · título · 🔍, grade de 2 colunas com uma célula de 100 pt por
 /// face, ★ para favoritar, ícone das importadas (detalhes e "Apagar fonte") e a
 /// gaveta de filtros. Tocar na célula aplica a face (`onPick`) e fecha.
+///
+/// F11: só com a categoria "Importadas" ligada (sem outra categoria nem
+/// favoritas), a grade mostra as PASTAS (linhas que abrem e fecham, com
+/// renomear/apagar) e depois a lista geral; o "+" da barra cria uma pasta.
+/// Segurar uma fonte importada (em qualquer modo) começa a seleção múltipla,
+/// com "Mover para pasta…".
 struct FontBrowserView: View {
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var library = FontLibrary.shared
@@ -250,6 +501,30 @@ struct FontBrowserView: View {
     @State private var details: ContentFontItem?
     @State private var confirmDelete = false
     @FocusState private var searchFocused: Bool
+    // F11: seleção (chaves das faces), pastas abertas e os diálogos das pastas.
+    @State private var selected: Set<String> = []
+    @State private var expanded: Set<String> = []
+    @State private var folderPrompt: FolderPrompt?
+    @State private var folderToDelete: FontFolder?
+    @State private var moving = false
+    @State private var folderMenu: String?
+
+    /// F11: o que o pedido de nome faz: renomear `folderId` ou criar (nil);
+    /// `moveSelected` = mover a seleção para a nova pasta.
+    private struct FolderPrompt {
+        let id = UUID()
+        let folderId: String?
+        let initial: String
+        let moveSelected: Bool
+    }
+
+    /// F11: modo pastas = só "Importadas" (a lista visível tem só fontes importadas).
+    private var folderMode: Bool {
+        let f = prefs.filters
+        return f & FontScripts.filterImported != 0 && f & FontScripts.filterFavorite == 0 && (0...4).allSatisfy { f & (1 << $0) == 0 }
+    }
+
+    private var searchingText: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private var visible: [ContentFontItem] {
         let filters = prefs.filters, script = prefs.script
@@ -297,15 +572,26 @@ struct FontBrowserView: View {
         ZStack(alignment: .topLeading) {
             AureaColors.contentBrowser.ignoresSafeArea()
             VStack(spacing: 0) {
-                bar
+                if selected.isEmpty { bar } else { selectionBar }
                 let rows = visible
-                if rows.isEmpty {
+                let sections = folderMode ? FontFolders.sections(rows.map(\.key), prefs.folders, searching: searchingText) : nil
+                if rows.isEmpty && (sections?.folders.isEmpty ?? true) {
                     Text(AureaText.t("om_fb_empty")).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
+                        if sections != nil && selected.isEmpty && !rows.isEmpty {
+                            Text(AureaText.t("fonts_select_hint")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 10).padding(.top, 8)
+                                .accessibilityIdentifier("fonts.folder.hint")
+                        }
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-                            ForEach(rows, id: \.self) { f in cell(f) }
+                            if let sections {
+                                folderGrid(sections, rows)
+                            } else {
+                                ForEach(rows, id: \.self) { f in cell(f) }
+                            }
                         }
                         .padding(8)
                     }
@@ -333,6 +619,23 @@ struct FontBrowserView: View {
                     ], onDismiss: { details = nil }, tag: "font.details")
                 }
             }
+            // F11: nova pasta / renomear (o nome vazio não confirma), apagar pasta e mover.
+            if let prompt = folderPrompt {
+                AureaNamePrompt(title: AureaText.t(prompt.folderId == nil ? "fonts_folder_new" : "fonts_folder_rename"),
+                                initial: prompt.initial,
+                                onConfirm: { name in confirmFolderName(prompt, name) },
+                                onDismiss: { folderPrompt = nil })
+                    .id(prompt.id)
+            }
+            if let folder = folderToDelete {
+                AureaAlert(title: AureaText.t("fonts_folder_delete_q", folder.name), message: AureaText.t("fonts_folder_delete_msg"),
+                           confirmLabel: AureaText.t("fonts_folder_delete"), destructive: true,
+                           onConfirm: { prefs.deleteFolder(folder.id); expanded.remove(folder.id) },
+                           onDismiss: { folderToDelete = nil })
+            }
+            if moving { moveDialog }
+            // A capa do navegador fica por cima da raiz: a sugestão de agrupar aparece aqui também.
+            FontGroupOfferHost()
         }
         .foregroundStyle(AureaColors.text)
         .accessibilityElement(children: .contain)
@@ -365,6 +668,14 @@ struct FontBrowserView: View {
                 }
             }
             .frame(maxWidth: .infinity)
+            // F11: "+" da nova pasta (só no modo pastas, fora da busca).
+            if !searching && folderMode {
+                barIcon(AureaText.t("fonts_folder_new"), "fonts.folder.new", action: {
+                    folderPrompt = FolderPrompt(folderId: nil, initial: "", moveSelected: false)
+                }) {
+                    CupertinoGlyph.text(CupertinoGlyph.Plus, size: 20)
+                }
+            }
             if searching {
                 barIcon(AureaText.t("common_cancel"), "font.browser.search.cancel", action: { searching = false; query = "" }) {
                     CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 20)
@@ -379,6 +690,148 @@ struct FontBrowserView: View {
         .overlay(alignment: .bottom) { AureaColors.contentBrowserLine.frame(height: 0.5) }
     }
 
+    /// F11: a barra da seleção múltipla: ✕ · "Selecionadas: N" · "Mover para pasta…".
+    private var selectionBar: some View {
+        HStack(spacing: 0) {
+            barIcon(AureaText.t("common_cancel"), "fonts.select.cancel", action: { selected = [] }) {
+                CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 20)
+            }
+            Text(AureaText.t("fonts_selected_count", selected.count)).font(.aurea(size: 14, weight: .semibold)).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            Button { moving = true } label: {
+                Text(AureaText.t("fonts_move_to_folder")).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.accent)
+                    .lineLimit(1).padding(.horizontal, 12).frame(height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(AureaPressStyle(shrink: 1))
+            .accessibilityIdentifier("fonts.select.move")
+        }
+        .frame(height: 44)
+        .overlay(alignment: .bottom) { AureaColors.contentBrowserLine.frame(height: 0.5) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("fonts.select.bar")
+    }
+
+    /// F11: as pastas (cabeçalhos que abrem e fecham) e a lista geral.
+    @ViewBuilder
+    private func folderGrid(_ sections: FontFolderSections, _ rows: [ContentFontItem]) -> some View {
+        let searchingNow = searchingText
+        ForEach(sections.folders, id: \.folder.id) { entry in
+            let open = expanded.contains(entry.folder.id) || searchingNow
+            Section {
+                if open { ForEach(entry.members, id: \.self) { i in cell(rows[i]) } }
+            } header: {
+                VStack(alignment: .leading, spacing: 4) {
+                    folderRow(entry.folder, count: entry.members.count, open: open)
+                    if open && entry.members.isEmpty {
+                        Text(AureaText.t("fonts_folder_empty")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
+                            .padding(.leading, 12).padding(.vertical, 2)
+                            .accessibilityIdentifier("fonts.folder.empty")
+                    }
+                }
+            }
+        }
+        if !sections.loose.isEmpty {
+            Section {
+                ForEach(sections.loose, id: \.self) { i in cell(rows[i]) }
+            } header: {
+                if !sections.folders.isEmpty {
+                    Text(AureaText.t("fonts_general_list")).font(.aurea(size: 12, weight: .semibold)).foregroundStyle(AureaColors.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 2).padding(.top, 6)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("fonts.folder.general")
+                }
+            }
+        }
+    }
+
+    /// F11: a linha de uma pasta: ícone, nome, quantas fontes, seta e o menu ⋯ (renomear, apagar).
+    private func folderRow(_ folder: FontFolder, count: Int, open: Bool) -> some View {
+        let menuOpen = Binding(get: { folderMenu == folder.id }, set: { if !$0 { folderMenu = nil } })
+        return HStack(spacing: 0) {
+            Button {
+                if expanded.contains(folder.id) { expanded.remove(folder.id) } else { expanded.insert(folder.id) }
+            } label: {
+                HStack(spacing: 0) {
+                    CupertinoGlyph.text(open ? CupertinoGlyph.FolderFill : CupertinoGlyph.Folder, size: 18)
+                    Text(folder.name).font(.aurea(size: 14, weight: .semibold)).lineLimit(1).padding(.leading, 10)
+                    Text("\(count)").font(.aurea(size: 12)).foregroundStyle(AureaColors.muted).padding(.leading, 8)
+                    Spacer(minLength: 8)
+                    CupertinoGlyph.text(open ? CupertinoGlyph.ChevronDown : CupertinoGlyph.ChevronRight, size: 14, color: AureaColors.muted)
+                        .mirrorsInRtl(!open)
+                }
+                .padding(.leading, 12).frame(height: 48).contentShape(Rectangle())
+            }
+            .buttonStyle(AureaPressStyle(shrink: 1))
+            .accessibilityLabel(AureaText.t("fonts_folder_cd", folder.name))
+            .accessibilityValue(AureaText.t(open ? "fonts_folder_open" : "fonts_folder_closed"))
+            .accessibilityIdentifier("fonts.folder.\(folder.id)")
+            Button { folderMenu = folder.id } label: {
+                CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: 18).frame(width: 44, height: 48).contentShape(Rectangle())
+            }
+            .buttonStyle(AureaPressStyle(shrink: 1))
+            .accessibilityLabel(AureaText.t("fonts_folder_options_cd", folder.name))
+            .accessibilityIdentifier("fonts.folder.\(folder.id).menu")
+            .aureaAnchoredMenu(isPresented: menuOpen, alignEnd: true, tag: "fonts.folder.menu") {
+                [MenuEntry.item(AureaText.t("common_rename"), tag: "fonts.folder.rename") {
+                    folderPrompt = FolderPrompt(folderId: folder.id, initial: folder.name, moveSelected: false)
+                 },
+                 MenuEntry.item(AureaText.t("fonts_folder_delete"), destructive: true, tag: "fonts.folder.delete") { folderToDelete = folder }]
+            }
+        }
+        .background(AureaColors.contentStrongLine, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    /// F11: "Mover para qual pasta?": a lista geral (se alguma escolhida está numa
+    /// pasta), as pastas e "Nova pasta" (cria e move).
+    private var moveDialog: some View {
+        let inFolder = selected.contains { prefs.folders.map[$0] != nil }
+        return AureaDialog(title: AureaText.t("fonts_move_title"), actions: [
+            DialogAction(AureaText.t("common_cancel"), role: .negative, tag: "fonts.move.cancel"),
+            DialogAction(AureaText.t("fonts_folder_new"), role: .neutral, dismiss: false, tag: "fonts.move.new") {
+                moving = false
+                folderPrompt = FolderPrompt(folderId: nil, initial: "", moveSelected: true)
+            },
+        ], onDismiss: { moving = false }, tag: "fonts.move.dialog", content: AnyView(VStack(alignment: .leading, spacing: 0) {
+            if inFolder {
+                moveRow(AureaText.t("fonts_general_list"), CupertinoGlyph.ArrowUturnLeft, "fonts.move.general") { moving = false; moveSelection(nil) }
+            }
+            ForEach(prefs.folders.folders, id: \.id) { folder in
+                moveRow(folder.name, CupertinoGlyph.Folder, "fonts.move.folder.\(folder.id)") { moving = false; moveSelection(folder.id) }
+            }
+        }))
+    }
+
+    private func moveRow(_ label: String, _ glyph: Character, _ tag: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                CupertinoGlyph.text(glyph, size: 18, color: AureaColors.lightAccentInk)
+                Text(label).font(.aurea(size: 15)).foregroundStyle(AureaColors.lightText).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .frame(height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle(shrink: 1))
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(tag)
+    }
+
+    /// Move a seleção para a pasta (nil = lista geral), avisa e sai da seleção.
+    private func moveSelection(_ id: String?) {
+        prefs.moveToFolder(Array(selected), id)
+        let name = id.flatMap { want in prefs.folders.folders.first { $0.id == want }?.name }
+        model.toast = name.map { AureaText.t("fonts_moved", $0) } ?? AureaText.t("fonts_moved_general")
+        if let id { expanded.insert(id) }
+        selected = []
+    }
+
+    private func confirmFolderName(_ prompt: FolderPrompt, _ name: String) {
+        if let id = prompt.folderId { prefs.renameFolder(id, name); return }
+        guard let id = prefs.createFolder(name) else { return }
+        expanded.insert(id)
+        if prompt.moveSelected { moveSelection(id) }
+    }
+
     private func barIcon<Icon: View>(_ label: String, _ tag: String, action: @escaping () -> Void, @ViewBuilder icon: () -> Icon) -> some View {
         Button(action: action) { icon().frame(width: 44, height: 44).contentShape(Rectangle()) }
             .buttonStyle(AureaPressStyle(shrink: 1))
@@ -390,8 +843,15 @@ struct FontBrowserView: View {
         let tag = "font.item.\(f.key)"
         let preview = ContentFontPreview.font(f, size: 20)
         let favorite = prefs.favorites.contains(f.key)
+        // F11: seleção múltipla (só as importadas entram; segurar começa).
+        let selecting = !selected.isEmpty
+        let selectable = selecting && f.imported
+        let isSelected = selected.contains(f.key)
         return ZStack(alignment: .topLeading) {
-            Button { onPick(f) } label: {
+            ChromeTapHold(onLongPress: (f.imported && !selecting) ? { _ = selected.insert(f.key) } : nil, action: {
+                if selected.isEmpty { onPick(f) }
+                else if f.imported { if selected.contains(f.key) { selected.remove(f.key) } else { selected.insert(f.key) } }
+            }) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(FontScripts.sample(f.scripts, long: true))
                         .font(preview ?? .aurea(size: 20))
@@ -407,8 +867,9 @@ struct FontBrowserView: View {
                 .frame(maxWidth: .infinity, minHeight: 100, maxHeight: 100, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(AureaPressStyle(shrink: 1))
             .accessibilityLabel(f.name)
+            .accessibilityAddTraits(selectable && isSelected ? .isSelected : [])
+            .modifier(FontSelectAction(enabled: f.imported && !selecting) { _ = selected.insert(f.key) })
             .accessibilityIdentifier(tag)
             if f.imported {
                 Button { confirmDelete = false; details = f } label: {
@@ -428,10 +889,20 @@ struct FontBrowserView: View {
             .accessibilityAddTraits(favorite ? .isSelected : [])
             .accessibilityIdentifier(tag + ".fav")
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            // F11: o círculo da seleção (✓ quando escolhida).
+            if selectable {
+                CupertinoGlyph.text(isSelected ? CupertinoGlyph.CheckmarkCircleFill : CupertinoGlyph.Circle, size: 20,
+                                    color: isSelected ? AureaColors.accent : AureaColors.muted)
+                    .frame(width: 36, height: 36)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
         .frame(height: 100)
         .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(AureaColors.contentBrowserLine, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(isSelected ? AureaColors.accent : AureaColors.contentBrowserLine, lineWidth: isSelected ? 2 : 1))
+        .opacity(selecting && !f.imported ? 0.4 : 1)
     }
 
     /// Nome com o trecho buscado em destaque e o resto em texto secundário.
@@ -505,7 +976,9 @@ struct FontBrowserView: View {
                     drawer = false
                     let model = self.model
                     FontImportPicker.presentMultiple { urls in
-                        for url in urls { FontLibrary.shared.importFont(url, model: model) }
+                        let imported = urls.compactMap { FontLibrary.shared.importFont($0, model: model) }
+                        // F11: 2+ variantes da mesma família → "Agrupar em uma pasta?".
+                        FontPrefs.shared.offerGrouping(imported)
                     }
                 } label: {
                     HStack(spacing: 10) {
@@ -556,6 +1029,40 @@ struct FontBrowserView: View {
         }
         .buttonStyle(AureaPressStyle(shrink: 1))
         .accessibilityIdentifier(tag)
+    }
+}
+
+/// F11: o toque longo (começar a seleção) também como ação do leitor de tela.
+private struct FontSelectAction: ViewModifier {
+    let enabled: Bool
+    let action: () -> Void
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled {
+            content.accessibilityAction(named: Text(AureaText.t("fonts_select")), action)
+        } else {
+            content
+        }
+    }
+}
+
+/// F11: "Agrupar em uma pasta?" depois de importar 2+ variantes da mesma família
+/// (`FontPrefs.groupOffers`). Na raiz (ContentView) e dentro do navegador de fontes
+/// (uma capa por cima da raiz): vale para todo lugar que importa fontes.
+struct FontGroupOfferHost: View {
+    @EnvironmentObject private var model: AureaModel
+    @ObservedObject private var prefs = FontPrefs.shared
+
+    var body: some View {
+        if let offer = prefs.groupOffers.first {
+            AureaDialog(title: AureaText.t("fonts_group_title"), message: AureaText.t("fonts_group_msg", offer.name), actions: [
+                DialogAction(AureaText.t("fonts_group_no"), role: .negative, dismiss: false, tag: "fonts.group.no") {
+                    prefs.answerGroupOffer(false)
+                },
+                DialogAction(AureaText.t("fonts_group_yes"), role: .positive, dismiss: false, tag: "fonts.group.yes") {
+                    if let name = prefs.answerGroupOffer(true) { model.toast = AureaText.t("fonts_moved", name) }
+                },
+            ], onDismiss: { prefs.answerGroupOffer(false) }, tag: "fonts.group.dialog")
+        }
     }
 }
 

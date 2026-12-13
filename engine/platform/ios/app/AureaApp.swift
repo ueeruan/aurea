@@ -36,7 +36,8 @@ struct AureaApp: App {
                 if skipEntryScreensForTesting { ContentView() }
                 else { LanguageWelcome { CreatorWelcome { ContentView() } } }
             }
-                .id(model.themeId)
+                // F13: `themeIdentity` = tema + revisão (um tema próprio editado também redesenha).
+                .id(model.themeIdentity)
                 .environmentObject(model)
                 .environmentObject(conta)
                 .environmentObject(model.playheadClock)

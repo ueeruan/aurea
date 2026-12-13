@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f7_pbr_zip: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f7_import_zip">Impor material (.zip)</string>
+    <string name="f7_import_choose">Pilih material dari paket</string>
+    <string name="f7_import_recognized">%1$s: %2$s</string>
+    <string name="f7_import_unknown">%1$d gambar tidak dikenali: pilih manual di baris peta.</string>
+    <string name="f7_import_dx">Normal standar DirectX: balik hijau diaktifkan.</string>
+    <string name="f7_import_none">Tidak ada material dikenali di ZIP.</string>
+</resources>

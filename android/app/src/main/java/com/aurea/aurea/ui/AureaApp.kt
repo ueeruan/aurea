@@ -187,6 +187,8 @@ fun AureaApp(store: EditorStore, conta: com.aurea.aurea.conta.ContaViewModel? = 
             }
             // 0.3.0: o relatório da importação do After Effects (o que entrou e o que ficou de fora).
             store.aeImportResult?.let { result -> com.aurea.aurea.editor.AeImportSheet(store, result) }
+            // F11: "Agrupar em uma pasta?" depois de importar variantes da mesma família.
+            com.aurea.aurea.editor.FontGroupOfferHost(store)
             store.errorMessage?.let { msg ->
                 AureaAlert(
                     title = "Aurea",

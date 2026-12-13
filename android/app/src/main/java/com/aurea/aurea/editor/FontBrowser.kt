@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -53,10 +54,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -76,6 +80,7 @@ import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.ds.AureaAlert
 import com.aurea.aurea.ui.ds.uniqueListKeys
 import com.aurea.aurea.ui.ds.AureaDialog
+import com.aurea.aurea.ui.ds.AureaNamePrompt
 import com.aurea.aurea.ui.ds.DialogAction
 import com.aurea.aurea.ui.ds.DialogRole
 import com.aurea.aurea.ui.theme.AureaColors
@@ -177,6 +182,12 @@ internal object FontPrefs {
     /** Bit da escrita escolhida (0 = todas). */
     var script by mutableStateOf(0)
         private set
+    /** F11: pastas das fontes importadas (chave "folders", JSON de [FontFolders]). */
+    var folders by mutableStateOf(FontFolderState())
+        private set
+    /** F11: sugestões de agrupar feitas ao importar (a primeira é a que aparece). */
+    var groupOffers by mutableStateOf<List<FontGroupOffer>>(emptyList())
+        private set
 
     fun key(f: EditorStore.FontItem): String = "${f.family}|${f.weight}|${if (f.italic) 1 else 0}"
 
@@ -193,6 +204,48 @@ internal object FontPrefs {
         sort = p.getInt("sort", 0).coerceIn(0, 1)
         filters = p.getInt("filters", 0)
         script = p.getInt("script", 0)
+        folders = FontFolders.decode(p.getString("folders", null))
+    }
+
+    // --- F11: pastas das fontes importadas ----------------------------------------------
+    private fun saveFolders(s: FontFolderState) {
+        folders = s
+        prefs?.edit()?.putString("folders", FontFolders.encode(s))?.apply()
+    }
+
+    /** Cria (ou acha pelo nome) a pasta; devolve o id, nulo para nome vazio. */
+    fun createFolder(name: String): String? {
+        val (s, id) = FontFolders.create(folders, name)
+        saveFolders(s)
+        return id
+    }
+
+    fun renameFolder(id: String, name: String) = saveFolders(FontFolders.rename(folders, id, name))
+
+    /** As fontes da pasta voltam para a lista geral; nenhum arquivo é apagado. */
+    fun deleteFolder(id: String) = saveFolders(FontFolders.delete(folders, id))
+
+    /** [id] nulo = lista geral. */
+    fun moveToFolder(keys: Collection<String>, id: String?) = saveFolders(FontFolders.move(folders, keys, id))
+
+    /** A fonte importada foi apagada: sai do mapa das pastas. */
+    fun forgetFont(key: String) = saveFolders(FontFolders.forget(folders, key))
+
+    /** Depois de um lote importado: guarda as sugestões de agrupar por família. */
+    fun offerGrouping(imported: List<EditorStore.FontItem>) {
+        val pending = groupOffers.flatMap { it.keys }.toSet()
+        val fresh = FontFolders.offers(folders, imported.filter { key(it) !in pending }.map { it.family to key(it) })
+        if (fresh.isNotEmpty()) groupOffers = groupOffers + fresh
+    }
+
+    /** Resposta à primeira sugestão; "Agrupar" devolve o nome da pasta usada. */
+    fun answerGroupOffer(accept: Boolean): String? {
+        val offer = groupOffers.firstOrNull() ?: return null
+        groupOffers = groupOffers.drop(1)
+        if (!accept) return null
+        val (s, id) = FontFolders.accept(folders, offer)
+        saveFolders(s)
+        return s.folders.firstOrNull { it.id == id }?.name
     }
 
     fun toggleFavorite(f: EditorStore.FontItem) {
@@ -292,6 +345,12 @@ private fun highlighted(name: String, query: String): AnnotatedString {
  * colunas com uma célula de 100 dp por face, ★ para favoritar, ícone das
  * importadas (detalhes e "Apagar fonte") e a gaveta de filtros. Tocar na
  * célula aplica a face ([onPick]) e fecha.
+ *
+ * F11: só com a categoria "Importadas" ligada (sem outra categoria nem
+ * favoritas), a grade mostra as PASTAS (linhas que abrem e fecham, com
+ * renomear/apagar) e depois a lista geral; o "+" da barra cria uma pasta.
+ * Toque longo numa fonte importada (em qualquer modo) começa a seleção
+ * múltipla, com "Mover para pasta…".
  */
 @Composable
 internal fun FontBrowserDialog(store: EditorStore, onPick: (EditorStore.FontItem) -> Unit, onDismiss: () -> Unit) {
@@ -302,6 +361,13 @@ internal fun FontBrowserDialog(store: EditorStore, onPick: (EditorStore.FontItem
     var searching by remember { mutableStateOf(false) }
     var drawer by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<EditorStore.FontItem?>(null) }
+    // F11: seleção (chaves das faces), pastas abertas e os diálogos das pastas.
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var expanded by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var folderPrompt by remember { mutableStateOf<FolderPrompt?>(null) }
+    var folderToDelete by remember { mutableStateOf<FontFolder?>(null) }
+    var moving by remember { mutableStateOf(false) }
+    val selecting = selected.isNotEmpty()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) store.importFonts(uris)
     }
@@ -309,6 +375,7 @@ internal fun FontBrowserDialog(store: EditorStore, onPick: (EditorStore.FontItem
     val script = FontPrefs.script
     val sort = FontPrefs.sort
     val favorites = FontPrefs.favorites
+    val folderState = FontPrefs.folders
     val visible = remember(fonts, query, filters, script, sort, favorites, FontPrefs.useCount) {
         val cats = (0..4).filter { filters and (1 shl it) != 0 }.toSet()
         val importedOn = filters and FontScripts.FILTER_IMPORTED != 0
@@ -326,21 +393,50 @@ internal fun FontBrowserDialog(store: EditorStore, onPick: (EditorStore.FontItem
             else list.sortedWith(compareBy<EditorStore.FontItem, String>(String.CASE_INSENSITIVE_ORDER) { it.family }.thenBy { it.italic }.thenBy { it.weight })
         }
     }
+    // F11: modo pastas = só "Importadas" (a lista visível tem só fontes importadas).
+    val folderMode = filters and FontScripts.FILTER_IMPORTED != 0 && filters and FontScripts.FILTER_FAVORITE == 0 &&
+        (0..4).none { filters and (1 shl it) != 0 }
+    val sections = remember(visible, folderState, folderMode, query) {
+        if (!folderMode) null else FontFolders.sections(visible.map { FontPrefs.key(it) }, folderState, searching = query.isNotBlank())
+    }
+    // A ordem na tela (pastas abertas + lista geral): para abrir as faces adiante.
+    val shown = remember(visible, sections, expanded, query) {
+        if (sections == null) visible
+        else sections.folders.filter { it.first.id in expanded || query.isNotBlank() }.flatMap { it.second }.map { visible[it] } +
+            sections.loose.map { visible[it] }
+    }
     val title = browserTitle(filters, script)
+    /** Move a seleção para a pasta (nulo = lista geral), avisa e sai da seleção. */
+    val moveSelection = { id: String? ->
+        FontPrefs.moveToFolder(selected, id)
+        val name = id?.let { want -> FontPrefs.folders.folders.firstOrNull { it.id == want }?.name }
+        store.showToast(if (name != null) context.getString(R.string.fonts_moved, name) else context.getString(R.string.fonts_moved_general))
+        if (id != null) expanded = expanded + id
+        selected = emptySet()
+    }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        // Dentro da janela do diálogo: o Voltar fecha a gaveta e a busca antes do navegador.
-        BackHandler(enabled = drawer || searching) {
-            if (drawer) drawer = false else { searching = false; query = "" }
+        // Dentro da janela do diálogo: o Voltar fecha a gaveta, a seleção e a busca antes do navegador.
+        BackHandler(enabled = drawer || searching || selecting) {
+            when {
+                drawer -> drawer = false
+                selecting -> selected = emptySet()
+                else -> { searching = false; query = "" }
+            }
         }
         Box(Modifier.fillMaxSize().background(AureaColors.ContentBrowser).windowInsetsPadding(WindowInsets.safeDrawing).testTag("font.browser")) {
             Column(Modifier.fillMaxSize()) {
-                BrowserBar(title, query, searching,
-                    onMenu = { drawer = true },
-                    onSearch = { searching = true },
-                    onQuery = { query = it },
-                    onCancel = { searching = false; query = "" },
-                    onClose = onDismiss)
-                if (visible.isEmpty()) {
+                if (selecting) {
+                    SelectionBar(selected.size, onCancel = { selected = emptySet() }, onMove = { moving = true })
+                } else {
+                    BrowserBar(title, query, searching,
+                        onMenu = { drawer = true },
+                        onSearch = { searching = true },
+                        onQuery = { query = it },
+                        onCancel = { searching = false; query = "" },
+                        onClose = onDismiss,
+                        onNewFolder = if (folderMode) ({ folderPrompt = FolderPrompt(null, "", moveSelected = false) }) else null)
+                }
+                if (visible.isEmpty() && sections?.folders.isNullOrEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(stringResource(R.string.om_fb_empty), style = AureaType.of(13f, color = AureaColors.Muted))
                     }
@@ -351,19 +447,34 @@ internal fun FontBrowserDialog(store: EditorStore, onPick: (EditorStore.FontItem
                     // thread principal: engasgo ao rolar. Quem chega antes do
                     // adiantamento abre na hora, como antes: nada muda na tela.
                     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-                    LaunchedEffect(visible) {
+                    LaunchedEffect(shown) {
                         androidx.compose.runtime.snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
                             .collect { last ->
-                                val from = (last + 1).coerceAtMost(visible.size)
-                                val to = (from + FONT_FACE_AHEAD).coerceAtMost(visible.size)
+                                val from = (last + 1).coerceAtMost(shown.size)
+                                val to = (from + FONT_FACE_AHEAD).coerceAtMost(shown.size)
                                 if (from < to) {
-                                    val paths = visible.subList(from, to).map { it.path }
+                                    val paths = shown.subList(from, to).map { it.path }
                                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { paths.forEach { fontFamilyOf(it) } }
                                 }
                             }
                     }
                     // 1.0.6: a lista do motor pode repetir uma face (chave "1#|0|0" repetida fechava o app).
                     val keys = remember(visible) { uniqueListKeys(visible) { it.path + "#" + FontPrefs.key(it) } }
+                    val cell: @Composable (Int) -> Unit = { i ->
+                        val f = visible[i]
+                        val k = FontPrefs.key(f)
+                        FontCell(f, query, k in favorites,
+                            selecting = selecting,
+                            isSelected = k in selected,
+                            onPick = {
+                                if (!selecting) onPick(f)
+                                else if (f.imported) selected = if (k in selected) selected - k else selected + k
+                            },
+                            onLongPress = if (f.imported) ({ selected = selected + k }) else null,
+                            onFavorite = { FontPrefs.toggleFavorite(f) },
+                            onImported = { details = f })
+                    }
+                    val full: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
                         state = gridState,
@@ -372,12 +483,34 @@ internal fun FontBrowserDialog(store: EditorStore, onPick: (EditorStore.FontItem
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
                     ) {
-                        items(visible.size, key = { keys[it] }) { i ->
-                            val f = visible[i]
-                            FontCell(f, query, FontPrefs.key(f) in favorites,
-                                onPick = { onPick(f) },
-                                onFavorite = { FontPrefs.toggleFavorite(f) },
-                                onImported = { details = f })
+                        if (sections == null) {
+                            items(visible.size, key = { keys[it] }) { i -> cell(i) }
+                        } else {
+                            if (!selecting && visible.isNotEmpty()) item(key = "hint:folders", span = full) {
+                                Text(stringResource(R.string.fonts_select_hint), Modifier.padding(horizontal = 2.dp).testTag("fonts.folder.hint"),
+                                    style = AureaType.of(12f, color = AureaColors.Muted))
+                            }
+                            sections.folders.forEach { (folder, members) ->
+                                val open = folder.id in expanded || query.isNotBlank()
+                                item(key = "folder:${folder.id}", span = full) {
+                                    FolderRow(folder, members.size, open,
+                                        onToggle = { expanded = if (folder.id in expanded) expanded - folder.id else expanded + folder.id },
+                                        onRename = { folderPrompt = FolderPrompt(folder.id, folder.name, moveSelected = false) },
+                                        onDelete = { folderToDelete = folder })
+                                }
+                                if (open && members.isEmpty()) item(key = "empty:${folder.id}", span = full) {
+                                    Text(stringResource(R.string.fonts_folder_empty), Modifier.padding(start = 12.dp, top = 2.dp, bottom = 4.dp).testTag("fonts.folder.empty"),
+                                        style = AureaType.of(12f, color = AureaColors.Muted))
+                                }
+                                if (open) items(members.size, key = { keys[members[it]] }) { j -> cell(members[j]) }
+                            }
+                            if (sections.loose.isNotEmpty()) {
+                                if (sections.folders.isNotEmpty()) item(key = "general:folders", span = full) {
+                                    Text(stringResource(R.string.fonts_general_list), Modifier.padding(start = 2.dp, top = 6.dp).testTag("fonts.folder.general")
+                                        .semantics { heading() }, style = AureaType.of(12f, FontWeight.W600, color = AureaColors.Muted))
+                                }
+                                items(sections.loose.size, key = { keys[sections.loose[it]] }) { j -> cell(sections.loose[j]) }
+                            }
                         }
                     }
                 }
@@ -394,6 +527,38 @@ internal fun FontBrowserDialog(store: EditorStore, onPick: (EditorStore.FontItem
         }
     }
     details?.let { f -> ImportedFontDetails(store, f, onDismiss = { details = null }) }
+    // F11: nova pasta / renomear (o nome vazio não confirma).
+    folderPrompt?.let { prompt ->
+        AureaNamePrompt(
+            title = stringResource(if (prompt.folderId == null) R.string.fonts_folder_new else R.string.fonts_folder_rename),
+            initial = prompt.initial,
+            onConfirm = { name ->
+                if (prompt.folderId != null) FontPrefs.renameFolder(prompt.folderId, name)
+                else {
+                    val id = FontPrefs.createFolder(name)
+                    if (id != null) { expanded = expanded + id; if (prompt.moveSelected) moveSelection(id) }
+                }
+            },
+            onDismiss = { folderPrompt = null },
+        )
+    }
+    folderToDelete?.let { folder ->
+        AureaAlert(
+            title = stringResource(R.string.fonts_folder_delete_q, folder.name),
+            message = stringResource(R.string.fonts_folder_delete_msg),
+            confirmLabel = stringResource(R.string.fonts_folder_delete),
+            destructive = true,
+            onConfirm = { FontPrefs.deleteFolder(folder.id); expanded = expanded - folder.id },
+            onDismiss = { folderToDelete = null },
+        )
+    }
+    if (moving) {
+        val inFolder = selected.any { it in folderState.map }
+        FontMoveDialog(folderState.folders, showGeneral = inFolder,
+            onPick = { id -> moving = false; moveSelection(id) },
+            onNew = { moving = false; folderPrompt = FolderPrompt(null, "", moveSelected = true) },
+            onDismiss = { moving = false })
+    }
 }
 
 @Composable
@@ -422,6 +587,8 @@ private fun BrowserBar(
     onQuery: (String) -> Unit,
     onCancel: () -> Unit,
     onClose: () -> Unit,
+    /** F11: "+" da nova pasta (só no modo pastas, fora da busca). */
+    onNewFolder: (() -> Unit)? = null,
 ) {
     val line = AureaColors.ContentBrowserLine
     val focus = remember { FocusRequester() }
@@ -454,9 +621,132 @@ private fun BrowserBar(
                     modifier = Modifier.semantics { heading() }, style = AureaType.of(14f, FontWeight.W600))
             }
         }
+        if (!searching && onNewFolder != null) {
+            BarIcon(stringResource(R.string.fonts_folder_new), "fonts.folder.new", onNewFolder) { CupertinoIcon(CupertinoGlyph.Plus, 20.dp, AureaColors.Text) }
+        }
         if (searching) BarIcon(stringResource(R.string.common_cancel), "font.browser.search.cancel", onCancel) { CupertinoIcon(CupertinoGlyph.Xmark, 20.dp, AureaColors.Text) }
         else BarIcon(stringResource(R.string.om_fb_search_cd), "font.browser.search", onSearch) { CupertinoIcon(CupertinoGlyph.Search, 20.dp, AureaColors.Text) }
     }
+}
+
+/** F11: a barra da seleção múltipla: ✕ · "Selecionadas: N" · "Mover para pasta…". */
+@Composable
+private fun SelectionBar(count: Int, onCancel: () -> Unit, onMove: () -> Unit) {
+    val line = AureaColors.ContentBrowserLine
+    Row(
+        Modifier.fillMaxWidth().height(42.dp).testTag("fonts.select.bar").drawBehind {
+            val h = 0.5.dp.toPx()
+            drawRect(line, Offset(0f, size.height - h), androidx.compose.ui.geometry.Size(size.width, h))
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BarIcon(stringResource(R.string.common_cancel), "fonts.select.cancel", onCancel) { CupertinoIcon(CupertinoGlyph.Xmark, 20.dp, AureaColors.Text) }
+        Text(stringResource(R.string.fonts_selected_count, count), Modifier.weight(1f).semantics { heading() }, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, style = AureaType.of(14f, FontWeight.W600))
+        Box(Modifier.height(42.dp).testTag("fonts.select.move").tocavel(shrink = 1f, onClick = onMove).padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.fonts_move_to_folder), maxLines = 1, style = AureaType.of(14f, FontWeight.W600, color = AureaColors.Accent))
+        }
+    }
+}
+
+/** F11: o que o pedido de nome faz: renomear [folderId] ou criar (nulo); [moveSelected] = mover a seleção para a nova. */
+private data class FolderPrompt(val folderId: String?, val initial: String, val moveSelected: Boolean)
+
+/** F11: a linha de uma pasta: ícone, nome, quantas fontes, seta e o menu ⋯ (renomear, apagar). */
+@Composable
+private fun FolderRow(folder: FontFolder, count: Int, open: Boolean, onToggle: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.fonts_folder_cd, folder.name)
+    val state = stringResource(if (open) R.string.fonts_folder_open else R.string.fonts_folder_closed)
+    val options = stringResource(R.string.fonts_folder_options_cd, folder.name)
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(6.dp)).background(AureaColors.ContentStrongLine)
+            .testTag("fonts.folder.${folder.id}")
+            .semantics { contentDescription = label; stateDescription = state }
+            .tocavel(shrink = 1f, onClick = onToggle)
+            .padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CupertinoIcon(if (open) CupertinoGlyph.FolderFill else CupertinoGlyph.Folder, 18.dp, AureaColors.Text)
+        Spacer(Modifier.width(10.dp))
+        Text(folder.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = AureaType.of(14f, FontWeight.W600))
+        Spacer(Modifier.width(8.dp))
+        Text("$count", style = AureaType.of(12f, color = AureaColors.Muted))
+        Spacer(Modifier.weight(1f))
+        CupertinoIcon(if (open) CupertinoGlyph.ChevronDown else CupertinoGlyph.ChevronRight, 14.dp, AureaColors.Muted)
+        Box(Modifier.size(44.dp, 48.dp).testTag("fonts.folder.${folder.id}.menu").semantics { contentDescription = options }
+            .tocavel(shrink = 1f) { menu = true }, contentAlignment = Alignment.Center) {
+            CupertinoIcon(CupertinoGlyph.Ellipsis, 18.dp, AureaColors.Text)
+            com.aurea.aurea.ui.ds.AnchoredMenu(
+                expanded = menu, onDismiss = { menu = false }, alignEnd = true, tag = "fonts.folder.menu",
+                entries = listOf(
+                    com.aurea.aurea.ui.ds.MenuEntry.Item(stringResource(R.string.common_rename), tag = "fonts.folder.rename") { onRename() },
+                    com.aurea.aurea.ui.ds.MenuEntry.Item(stringResource(R.string.fonts_folder_delete), destructive = true, tag = "fonts.folder.delete") { onDelete() },
+                ),
+            )
+        }
+    }
+}
+
+/**
+ * F11: "Mover para qual pasta?": a lista geral (se alguma escolhida está numa
+ * pasta), as pastas e "Nova pasta" (cria e move).
+ */
+@Composable
+private fun FontMoveDialog(folders: List<FontFolder>, showGeneral: Boolean, onPick: (String?) -> Unit, onNew: () -> Unit, onDismiss: () -> Unit) {
+    AureaDialog(
+        title = stringResource(R.string.fonts_move_title),
+        onDismiss = onDismiss,
+        tag = "fonts.move.dialog",
+        actions = listOf(
+            DialogAction(stringResource(R.string.common_cancel), DialogRole.Negative, tag = "fonts.move.cancel"),
+            DialogAction(stringResource(R.string.fonts_folder_new), DialogRole.Neutral, dismiss = false, tag = "fonts.move.new") { onNew() },
+        ),
+        content = {
+            if (showGeneral) MoveRow(stringResource(R.string.fonts_general_list), CupertinoGlyph.ArrowUturnLeft, "fonts.move.general") { onPick(null) }
+            folders.forEach { folder ->
+                MoveRow(folder.name, CupertinoGlyph.Folder, "fonts.move.folder.${folder.id}") { onPick(folder.id) }
+            }
+        },
+    )
+}
+
+@Composable
+private fun MoveRow(label: String, glyph: Char, tag: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(44.dp).testTag(tag).semantics { contentDescription = label }.tocavel(shrink = 1f, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CupertinoIcon(glyph, 18.dp, AureaColors.LightAccentInk)
+        Spacer(Modifier.width(10.dp))
+        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = com.aurea.aurea.ui.ds.AureaDialogDefaults.bodyStyle)
+    }
+}
+
+/**
+ * F11: "Agrupar em uma pasta?" depois de importar 2+ variantes da mesma família
+ * (FontPrefs.groupOffers). Fica na raiz do app (AureaApp): vale para todo lugar
+ * que importa fontes (navegador, painel de fonte, Texto 3D, Estúdio).
+ */
+@Composable
+internal fun FontGroupOfferHost(store: EditorStore) {
+    val offer = FontPrefs.groupOffers.firstOrNull() ?: return
+    val context = LocalContext.current
+    AureaDialog(
+        title = stringResource(R.string.fonts_group_title),
+        message = stringResource(R.string.fonts_group_msg, offer.name),
+        onDismiss = { FontPrefs.answerGroupOffer(false) },
+        tag = "fonts.group.dialog",
+        actions = listOf(
+            DialogAction(stringResource(R.string.fonts_group_no), DialogRole.Negative, dismiss = false, tag = "fonts.group.no") {
+                FontPrefs.answerGroupOffer(false)
+            },
+            DialogAction(stringResource(R.string.fonts_group_yes), DialogRole.Positive, dismiss = false, tag = "fonts.group.yes") {
+                FontPrefs.answerGroupOffer(true)?.let { store.showToast(context.getString(R.string.fonts_moved, it)) }
+            },
+        ),
+    )
 }
 
 @Composable
@@ -466,19 +756,38 @@ private fun BarIcon(label: String, tag: String, onClick: () -> Unit, content: @C
 }
 
 @Composable
-private fun FontCell(f: EditorStore.FontItem, query: String, favorite: Boolean, onPick: () -> Unit, onFavorite: () -> Unit, onImported: () -> Unit) {
+private fun FontCell(
+    f: EditorStore.FontItem,
+    query: String,
+    favorite: Boolean,
+    onPick: () -> Unit,
+    onFavorite: () -> Unit,
+    onImported: () -> Unit,
+    /** F11: seleção múltipla (só as importadas entram). */
+    selecting: Boolean = false,
+    isSelected: Boolean = false,
+    onLongPress: (() -> Unit)? = null,
+) {
     val name = "${f.family} ${f.style}".trim()
     val family = fontFamilyOf(f.path)
     val tag = "font.item.${FontPrefs.key(f)}"
+    val selectable = selecting && f.imported
+    val selectLabel = stringResource(R.string.fonts_select)
     Box(
         Modifier
             .fillMaxWidth()
             .height(100.dp)
             .clip(RoundedCornerShape(6.dp))
-            .border(1.dp, AureaColors.ContentBrowserLine, RoundedCornerShape(6.dp))
+            .border(if (isSelected) 2.dp else 1.dp, if (isSelected) AureaColors.Accent else AureaColors.ContentBrowserLine, RoundedCornerShape(6.dp))
+            .alpha(if (selecting && !f.imported) 0.4f else 1f)
             .testTag(tag)
-            .semantics { contentDescription = name }
-            .tocavel(shrink = 1f, onClick = onPick),
+            .semantics {
+                contentDescription = name
+                if (selectable) selected = isSelected
+                // F11: o toque longo (começar a seleção) também como ação do leitor de tela.
+                if (!selecting && onLongPress != null) customActions = listOf(CustomAccessibilityAction(selectLabel) { onLongPress(); true })
+            }
+            .tocavel(shrink = 1f, onLongClick = if (selecting) null else onLongPress, onClick = onPick),
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalArrangement = Arrangement.Center) {
             Box(Modifier.fillMaxWidth().height(46.dp), contentAlignment = Alignment.CenterStart) {
@@ -507,6 +816,13 @@ private fun FontCell(f: EditorStore.FontItem, query: String, favorite: Boolean, 
             .semantics { contentDescription = favLabel; selected = favorite }
             .tocavel(shrink = 1f, onClick = onFavorite), contentAlignment = Alignment.Center) {
             CupertinoIcon(if (favorite) CupertinoGlyph.StarFill else CupertinoGlyph.Star, 18.dp, if (favorite) AureaColors.Accent else AureaColors.Text)
+        }
+        // F11: o círculo da seleção (✓ quando escolhida).
+        if (selectable) {
+            Box(Modifier.align(Alignment.TopEnd).size(36.dp), contentAlignment = Alignment.Center) {
+                CupertinoIcon(if (isSelected) CupertinoGlyph.CheckmarkCircleFill else CupertinoGlyph.Circle, 20.dp,
+                    if (isSelected) AureaColors.Accent else AureaColors.Muted)
+            }
         }
     }
 }

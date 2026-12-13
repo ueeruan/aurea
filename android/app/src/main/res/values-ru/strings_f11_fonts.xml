@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F11 (1.2.0): pastas para fontes importadas (navegador de fontes). Gerado por build/agents/f11_texts.py. -->
+<resources>
+    <string name="fonts_folder_new">Новая папка</string>
+    <string name="fonts_folder_rename">Переименовать папку</string>
+    <string name="fonts_folder_delete">Удалить папку</string>
+    <string name="fonts_folder_delete_q">Удалить папку «%1$s»?</string>
+    <string name="fonts_folder_delete_msg">Шрифты не удаляются: они вернутся в общий список.</string>
+    <string name="fonts_folder_options_cd">Параметры папки %1$s</string>
+    <string name="fonts_folder_cd">Папка %1$s</string>
+    <string name="fonts_folder_open">Развёрнута</string>
+    <string name="fonts_folder_closed">Свёрнута</string>
+    <string name="fonts_folder_empty">Папка пуста</string>
+    <string name="fonts_general_list">Общий список</string>
+    <string name="fonts_select_hint">Нажмите и удерживайте шрифт, чтобы выбрать несколько.</string>
+    <string name="fonts_selected_count">Выбрано: %1$d</string>
+    <string name="fonts_move_to_folder">Переместить в папку…</string>
+    <string name="fonts_move_title">В какую папку переместить?</string>
+    <string name="fonts_moved">Шрифты перемещены в «%1$s».</string>
+    <string name="fonts_moved_general">Шрифты возвращены в общий список.</string>
+    <string name="fonts_group_title">Сгруппировать в папку?</string>
+    <string name="fonts_group_msg">Импортированы начертания семейства «%1$s». Сложить их в папку с таким названием?</string>
+    <string name="fonts_group_yes">Сгруппировать</string>
+    <string name="fonts_group_no">Не сейчас</string>
+    <string name="fonts_select">Выбрать</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F11 (1.2.0): pastas para fontes importadas (navegador de fontes). Gerado por build/agents/f11_texts.py. -->
+<resources>
+    <string name="fonts_folder_new">مجلد جديد</string>
+    <string name="fonts_folder_rename">إعادة تسمية المجلد</string>
+    <string name="fonts_folder_delete">حذف المجلد</string>
+    <string name="fonts_folder_delete_q">حذف المجلد “%1$s”؟</string>
+    <string name="fonts_folder_delete_msg">لن تُحذف الخطوط: ستعود إلى القائمة العامة.</string>
+    <string name="fonts_folder_options_cd">خيارات المجلد %1$s</string>
+    <string name="fonts_folder_cd">المجلد %1$s</string>
+    <string name="fonts_folder_open">مفتوح</string>
+    <string name="fonts_folder_closed">مغلق</string>
+    <string name="fonts_folder_empty">المجلد فارغ</string>
+    <string name="fonts_general_list">القائمة العامة</string>
+    <string name="fonts_select_hint">المس خطًا مع الاستمرار لتحديد عدة خطوط.</string>
+    <string name="fonts_selected_count">المحدد: %1$d</string>
+    <string name="fonts_move_to_folder">نقل إلى مجلد…</string>
+    <string name="fonts_move_title">إلى أي مجلد تريد النقل؟</string>
+    <string name="fonts_moved">نُقلت الخطوط إلى “%1$s”.</string>
+    <string name="fonts_moved_general">عادت الخطوط إلى القائمة العامة.</string>
+    <string name="fonts_group_title">تجميعها في مجلد؟</string>
+    <string name="fonts_group_msg">وصلت عدة أنماط من عائلة “%1$s”. هل تريد وضعها كلها في مجلد بهذا الاسم؟</string>
+    <string name="fonts_group_yes">تجميع</string>
+    <string name="fonts_group_no">ليس الآن</string>
+    <string name="fonts_select">تحديد</string>
+</resources>

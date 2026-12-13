@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F11 (1.2.0): pastas para fontes importadas (navegador de fontes). Gerado por build/agents/f11_texts.py. -->
+<resources>
+    <string name="fonts_folder_new">Nueva carpeta</string>
+    <string name="fonts_folder_rename">Cambiar nombre de la carpeta</string>
+    <string name="fonts_folder_delete">Eliminar carpeta</string>
+    <string name="fonts_folder_delete_q">¿Eliminar la carpeta “%1$s”?</string>
+    <string name="fonts_folder_delete_msg">Las fuentes no se eliminan: vuelven a la lista general.</string>
+    <string name="fonts_folder_options_cd">Opciones de la carpeta %1$s</string>
+    <string name="fonts_folder_cd">Carpeta %1$s</string>
+    <string name="fonts_folder_open">Abierta</string>
+    <string name="fonts_folder_closed">Cerrada</string>
+    <string name="fonts_folder_empty">Carpeta vacía</string>
+    <string name="fonts_general_list">Lista general</string>
+    <string name="fonts_select_hint">Mantén pulsada una fuente para elegir varias.</string>
+    <string name="fonts_selected_count">Seleccionadas: %1$d</string>
+    <string name="fonts_move_to_folder">Mover a carpeta…</string>
+    <string name="fonts_move_title">¿Mover a qué carpeta?</string>
+    <string name="fonts_moved">Fuentes movidas a “%1$s”.</string>
+    <string name="fonts_moved_general">Fuentes de vuelta en la lista general.</string>
+    <string name="fonts_group_title">¿Agrupar en una carpeta?</string>
+    <string name="fonts_group_msg">Llegaron variantes de la familia “%1$s”. ¿Guardarlas todas en una carpeta con ese nombre?</string>
+    <string name="fonts_group_yes">Agrupar</string>
+    <string name="fonts_group_no">Ahora no</string>
+    <string name="fonts_select">Seleccionar</string>
+</resources>

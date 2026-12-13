@@ -1516,21 +1516,23 @@ private struct TextPanelView: View {
     }
     /// EditorStore.importFont: TTF/OTF copiado para Documents/Media (pasta que o
     /// motor varre ao abrir), registrado no CoreText e no motor e aplicado à
-    /// camada que estava escolhida quando o seletor abriu.
-    private func importFont(_ url: URL, target: Int64, apply: Bool = true) {
+    /// camada que estava escolhida quando o seletor abriu. Devolve a face
+    /// importada (F11: o lote vira sugestão de pasta por família).
+    @discardableResult
+    private func importFont(_ url: URL, target: Int64, apply: Bool = true) -> ContentFontItem? {
         // 0.1.8: coleções (TTC/OTC) e WOFF também — o motor converte em TTF/OTF.
         guard ["ttf", "otf", "ttc", "otc", "woff"].contains(url.pathExtension.lowercased()) else {
-            model.toast = AureaText.t("msg_use_uma_fonte_ttf_ou_otf"); return
+            model.toast = AureaText.t("msg_use_uma_fonte_ttf_ou_otf"); return nil
         }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         AureaPaths.ensureDirectories()
         let destination = AureaPaths.mediaDestination(for: url.lastPathComponent)
         do { try AureaPaths.copyImport(url, to: destination) }
-        catch { model.toast = AureaText.t("msg_nao_deu_para_ler_essa_fonte"); return }
+        catch { model.toast = AureaText.t("msg_nao_deu_para_ler_essa_fonte"); return nil }
         guard let font = model.engine.importFont(atPath: destination.path) else {
             try? FileManager.default.removeItem(at: destination)
-            model.toast = AureaText.t("msg_nao_deu_para_ler_essa_fonte"); return
+            model.toast = AureaText.t("msg_nao_deu_para_ler_essa_fonte"); return nil
         }
         // O CoreText recebe o arquivo que o motor usa (WOFF/coleção viram TTF/OTF).
         FontImportPicker.registerWithCoreText((font["path"] as? String).map { URL(fileURLWithPath: $0) } ?? destination)
@@ -1538,6 +1540,7 @@ private struct TextPanelView: View {
         fonts = model.engine.availableFonts()
         if apply && model.primarySelection == target { chooseFont(font) }
         model.toast = AureaText.t("msg_fonte_importada", font["family"] as? String ?? "")
+        return ContentFontItem(font)
     }
     private var spanTools: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -1581,7 +1584,10 @@ private struct TextPanelView: View {
                 Button {
                     dismissEditing()
                     let target = layerId
-                    FontImportPicker.presentMultiple { urls in for url in urls { importFont(url, target: target, apply: urls.count == 1) } }
+                    FontImportPicker.presentMultiple { urls in
+                        // F11: 2+ variantes da mesma família → "Agrupar em uma pasta?".
+                        FontPrefs.shared.offerGrouping(urls.compactMap { importFont($0, target: target, apply: urls.count == 1) })
+                    }
                 } label: {
                     Text(AureaText.t("panel_importar")).font(.aurea(size: 13)).foregroundStyle(AureaColors.accent).padding(.horizontal, 12).padding(.vertical, 10).background(AureaColors.accentDim, in: RoundedRectangle(cornerRadius: 10))
                 }.buttonStyle(AureaPressStyle(shrink: 1)).accessibilityIdentifier("text.font.import")

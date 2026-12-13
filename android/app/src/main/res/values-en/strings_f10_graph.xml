@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f10_graph: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f10_exact_handles">Exact handles…</string>
+    <string name="f10_spring">Bounce and elastic…</string>
+    <string name="f10_spring_count">Bounces or cycles (1 to 8)</string>
+    <string name="f10_spring_bounce_strength">Strength of each bounce (10 to 90%)</string>
+    <string name="f10_spring_damping">Damping (0 to 100%)</string>
+    <string name="f10_spring_bounce">Bounce</string>
+    <string name="f10_spring_elastic">Elastic</string>
+</resources>

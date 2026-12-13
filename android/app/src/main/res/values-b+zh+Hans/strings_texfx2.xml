@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- texfx2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tx2_pre_rot">旋转前宽度</string>
+    <string name="fxl_tx2_morph">形状变形</string>
+    <string name="fxl_tx2_morph_grad">形状渐变</string>
+    <string name="fxl_tx2_morph_grad_ang">形状渐变角度</string>
+    <string name="fxl_tx2_morph_radial">径向形状</string>
+    <string name="fxl_tx2_size_grad">大小渐变</string>
+    <string name="fxl_tx2_size_grad_ang">大小渐变角度</string>
+    <string name="fxl_tx2_size_radial">径向大小</string>
+    <string name="fxl_tx2_soft_r">红色柔和度</string>
+    <string name="fxl_tx2_soft_g">绿色柔和度</string>
+    <string name="fxl_tx2_soft_b">蓝色柔和度</string>
+    <string name="fxl_tx2_nshift_x">噪点偏移 X</string>
+    <string name="fxl_tx2_nshift_y">噪点偏移 Y</string>
+    <string name="fxl_tx2_stroke_freq">笔触频率</string>
+    <string name="fxl_tx2_jitter">每隔帧抖动</string>
+    <string name="fxl_tx2_arms">分支</string>
+    <string name="fxl_tx2_wiggle_amp">摆动幅度</string>
+    <string name="fxl_tx2_wiggle_oct">摆动倍频</string>
+    <string name="fx_desc_tx_texture_tiles">由方块组成星形的六边形拼贴。</string>
+    <string name="fx_desc_tx_texture_chroma_spiral">带彩虹边的螺旋噪点光线。</string>
+    <string name="fx_desc_tx_texture_noise_paint">由噪点着色的短笔触。</string>
+    <string name="fx_desc_tx_texture_neurons">带细弯分支和辉光的节点。</string>
+</resources>

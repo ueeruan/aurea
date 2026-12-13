@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- texfx2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tx2_pre_rot">Ancho antes de girar</string>
+    <string name="fxl_tx2_morph">Cambiar la forma</string>
+    <string name="fxl_tx2_morph_grad">Degradado de la forma</string>
+    <string name="fxl_tx2_morph_grad_ang">Ángulo del degradado de la forma</string>
+    <string name="fxl_tx2_morph_radial">Forma radial</string>
+    <string name="fxl_tx2_size_grad">Degradado del tamaño</string>
+    <string name="fxl_tx2_size_grad_ang">Ángulo del degradado del tamaño</string>
+    <string name="fxl_tx2_size_radial">Tamaño radial</string>
+    <string name="fxl_tx2_soft_r">Suavidad en el rojo</string>
+    <string name="fxl_tx2_soft_g">Suavidad en el verde</string>
+    <string name="fxl_tx2_soft_b">Suavidad en el azul</string>
+    <string name="fxl_tx2_nshift_x">Desplazar el ruido X</string>
+    <string name="fxl_tx2_nshift_y">Desplazar el ruido Y</string>
+    <string name="fxl_tx2_stroke_freq">Frecuencia de los trazos</string>
+    <string name="fxl_tx2_jitter">Temblar cada cuadros</string>
+    <string name="fxl_tx2_arms">Brazos</string>
+    <string name="fxl_tx2_wiggle_amp">Amplitud de la ondulación</string>
+    <string name="fxl_tx2_wiggle_oct">Octavas de la ondulación</string>
+    <string name="fx_desc_tx_texture_tiles">Mosaico hexagonal de cuadrados que forman estrellas.</string>
+    <string name="fx_desc_tx_texture_chroma_spiral">Rayos de ruido en espiral con bordes de arcoíris.</string>
+    <string name="fx_desc_tx_texture_noise_paint">Pinceladas cortas coloreadas por un ruido.</string>
+    <string name="fx_desc_tx_texture_neurons">Núcleos con brazos finos ondulados y brillo.</string>
+</resources>

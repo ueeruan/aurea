@@ -8349,5 +8349,59 @@
  },
  "Oitavas das tramas V": {
   "en": "Vertical strands octaves", "es": "Octavas de las hebras V", "ru": "Октавы вертикальных нитей", "hi": "ऊर्ध्वाधर धागों के ऑक्टेव", "id": "Oktaf untaian V", "ar": "أوكتافات الخيوط العمودية", "zh": "纵向股线倍频"
+ },
+ "Largura antes de girar": {
+  "en": "Width before rotation", "es": "Ancho antes de girar", "ru": "Ширина до поворота", "hi": "घुमाने से पहले चौड़ाई", "id": "Lebar sebelum diputar", "ar": "العرض قبل التدوير", "zh": "旋转前宽度"
+ },
+ "Mudar a forma": {
+  "en": "Morph shapes", "es": "Cambiar la forma", "ru": "Изменить форму", "hi": "आकार बदलें", "id": "Ubah bentuk", "ar": "تغيير الشكل", "zh": "形状变形"
+ },
+ "Degradê da forma": {
+  "en": "Shape gradient", "es": "Degradado de la forma", "ru": "Градиент формы", "hi": "आकार का ग्रेडिएंट", "id": "Gradien bentuk", "ar": "تدرج الشكل", "zh": "形状渐变"
+ },
+ "Ângulo do degradê da forma": {
+  "en": "Shape gradient angle", "es": "Ángulo del degradado de la forma", "ru": "Угол градиента формы", "hi": "आकार ग्रेडिएंट का कोण", "id": "Sudut gradien bentuk", "ar": "زاوية تدرج الشكل", "zh": "形状渐变角度"
+ },
+ "Forma radial": {
+  "en": "Radial shape", "es": "Forma radial", "ru": "Радиальная форма", "hi": "त्रिज्य आकार", "id": "Bentuk radial", "ar": "شكل شعاعي", "zh": "径向形状"
+ },
+ "Degradê do tamanho": {
+  "en": "Size gradient", "es": "Degradado del tamaño", "ru": "Градиент размера", "hi": "आकार-माप ग्रेडिएंट", "id": "Gradien ukuran", "ar": "تدرج الحجم", "zh": "大小渐变"
+ },
+ "Ângulo do degradê do tamanho": {
+  "en": "Size gradient angle", "es": "Ángulo del degradado del tamaño", "ru": "Угол градиента размера", "hi": "माप ग्रेडिएंट का कोण", "id": "Sudut gradien ukuran", "ar": "زاوية تدرج الحجم", "zh": "大小渐变角度"
+ },
+ "Tamanho radial": {
+  "en": "Radial size", "es": "Tamaño radial", "ru": "Радиальный размер", "hi": "त्रिज्य माप", "id": "Ukuran radial", "ar": "حجم شعاعي", "zh": "径向大小"
+ },
+ "Suavidade no vermelho": {
+  "en": "Red softness", "es": "Suavidad en el rojo", "ru": "Мягкость красного", "hi": "लाल में मुलायमपन", "id": "Kelembutan merah", "ar": "نعومة الأحمر", "zh": "红色柔和度"
+ },
+ "Suavidade no verde": {
+  "en": "Green softness", "es": "Suavidad en el verde", "ru": "Мягкость зелёного", "hi": "हरे में मुलायमपन", "id": "Kelembutan hijau", "ar": "نعومة الأخضر", "zh": "绿色柔和度"
+ },
+ "Suavidade no azul": {
+  "en": "Blue softness", "es": "Suavidad en el azul", "ru": "Мягкость синего", "hi": "नीले में मुलायमपन", "id": "Kelembutan biru", "ar": "نعومة الأزرق", "zh": "蓝色柔和度"
+ },
+ "Deslocar o ruído X": {
+  "en": "Noise shift X", "es": "Desplazar el ruido X", "ru": "Сдвиг шума X", "hi": "शोर खिसकाएँ X", "id": "Geser derau X", "ar": "إزاحة الضوضاء X", "zh": "噪点偏移 X"
+ },
+ "Deslocar o ruído Y": {
+  "en": "Noise shift Y", "es": "Desplazar el ruido Y", "ru": "Сдвиг шума Y", "hi": "शोर खिसकाएँ Y", "id": "Geser derau Y", "ar": "إزاحة الضوضاء Y", "zh": "噪点偏移 Y"
+ },
+ "Frequência dos traços": {
+  "en": "Stroke frequency", "es": "Frecuencia de los trazos", "ru": "Частота мазков", "hi": "स्ट्रोक की आवृत्ति", "id": "Frekuensi goresan", "ar": "تردد الضربات", "zh": "笔触频率"
+ },
+ "Tremer a cada quadros": {
+  "en": "Jitter every frames", "es": "Temblar cada cuadros", "ru": "Дрожание каждые кадры", "hi": "हर फ्रेम पर कंपन", "id": "Getar tiap bingkai", "ar": "اهتزاز كل إطارات", "zh": "每隔帧抖动"
+ },
+ "Braços": {
+  "en": "Arms", "es": "Brazos", "ru": "Ветви", "hi": "भुजाएँ", "id": "Lengan", "ar": "الأذرع", "zh": "分支"
+ },
+ "Amplitude da ondulação": {
+  "en": "Wiggle amplitude", "es": "Amplitud de la ondulación", "ru": "Амплитуда волнистости", "hi": "लहराने का आयाम", "id": "Amplitudo goyang", "ar": "سعة التموج", "zh": "摆动幅度"
+ },
+ "Oitavas da ondulação": {
+  "en": "Wiggle octaves", "es": "Octavas de la ondulación", "ru": "Октавы волнистости", "hi": "लहराने के ऑक्टेव", "id": "Oktaf goyang", "ar": "أوكتافات التموج", "zh": "摆动倍频"
  }
 }

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- texfx2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tx2_pre_rot">Lebar sebelum diputar</string>
+    <string name="fxl_tx2_morph">Ubah bentuk</string>
+    <string name="fxl_tx2_morph_grad">Gradien bentuk</string>
+    <string name="fxl_tx2_morph_grad_ang">Sudut gradien bentuk</string>
+    <string name="fxl_tx2_morph_radial">Bentuk radial</string>
+    <string name="fxl_tx2_size_grad">Gradien ukuran</string>
+    <string name="fxl_tx2_size_grad_ang">Sudut gradien ukuran</string>
+    <string name="fxl_tx2_size_radial">Ukuran radial</string>
+    <string name="fxl_tx2_soft_r">Kelembutan merah</string>
+    <string name="fxl_tx2_soft_g">Kelembutan hijau</string>
+    <string name="fxl_tx2_soft_b">Kelembutan biru</string>
+    <string name="fxl_tx2_nshift_x">Geser derau X</string>
+    <string name="fxl_tx2_nshift_y">Geser derau Y</string>
+    <string name="fxl_tx2_stroke_freq">Frekuensi goresan</string>
+    <string name="fxl_tx2_jitter">Getar tiap bingkai</string>
+    <string name="fxl_tx2_arms">Lengan</string>
+    <string name="fxl_tx2_wiggle_amp">Amplitudo goyang</string>
+    <string name="fxl_tx2_wiggle_oct">Oktaf goyang</string>
+    <string name="fx_desc_tx_texture_tiles">Ubin heksagonal dari persegi yang membentuk bintang.</string>
+    <string name="fx_desc_tx_texture_chroma_spiral">Sinar derau spiral dengan tepi pelangi.</string>
+    <string name="fx_desc_tx_texture_noise_paint">Sapuan kuas pendek diwarnai derau.</string>
+    <string name="fx_desc_tx_texture_neurons">Simpul dengan lengan tipis bergelombang dan pendar.</string>
+</resources>

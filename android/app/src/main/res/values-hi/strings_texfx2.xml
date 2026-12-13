@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- texfx2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tx2_pre_rot">घुमाने से पहले चौड़ाई</string>
+    <string name="fxl_tx2_morph">आकार बदलें</string>
+    <string name="fxl_tx2_morph_grad">आकार का ग्रेडिएंट</string>
+    <string name="fxl_tx2_morph_grad_ang">आकार ग्रेडिएंट का कोण</string>
+    <string name="fxl_tx2_morph_radial">त्रिज्य आकार</string>
+    <string name="fxl_tx2_size_grad">आकार-माप ग्रेडिएंट</string>
+    <string name="fxl_tx2_size_grad_ang">माप ग्रेडिएंट का कोण</string>
+    <string name="fxl_tx2_size_radial">त्रिज्य माप</string>
+    <string name="fxl_tx2_soft_r">लाल में मुलायमपन</string>
+    <string name="fxl_tx2_soft_g">हरे में मुलायमपन</string>
+    <string name="fxl_tx2_soft_b">नीले में मुलायमपन</string>
+    <string name="fxl_tx2_nshift_x">शोर खिसकाएँ X</string>
+    <string name="fxl_tx2_nshift_y">शोर खिसकाएँ Y</string>
+    <string name="fxl_tx2_stroke_freq">स्ट्रोक की आवृत्ति</string>
+    <string name="fxl_tx2_jitter">हर फ्रेम पर कंपन</string>
+    <string name="fxl_tx2_arms">भुजाएँ</string>
+    <string name="fxl_tx2_wiggle_amp">लहराने का आयाम</string>
+    <string name="fxl_tx2_wiggle_oct">लहराने के ऑक्टेव</string>
+    <string name="fx_desc_tx_texture_tiles">तारों जैसे वर्गों की षट्कोणीय टाइलें।</string>
+    <string name="fx_desc_tx_texture_chroma_spiral">इंद्रधनुषी किनारों वाली सर्पिल शोर किरणें।</string>
+    <string name="fx_desc_tx_texture_noise_paint">शोर से रंगे छोटे ब्रश स्ट्रोक।</string>
+    <string name="fx_desc_tx_texture_neurons">पतली लहरदार भुजाओं और चमक वाले केंद्र।</string>
+</resources>

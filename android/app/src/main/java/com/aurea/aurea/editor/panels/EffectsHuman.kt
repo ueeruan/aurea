@@ -95,8 +95,18 @@ private val MatrixLabels = listOf(
     R.string.fx_matrix_br, R.string.fx_matrix_bg, R.string.fx_matrix_bb, R.string.fx_matrix_bo,
 )
 
+// A tabela é montada em partes: um único bloco passa do limite de 64 KB de um método da JVM.
 private val Table: Map<Int, EffectHuman> = buildMap {
-    fun put(key: String, e: EffectHuman) = put(effectTypeId(key), e)
+    humanPart1()
+    humanPart2()
+    humanPart3()
+    humanPart4()
+    humanPart5()
+}
+
+private fun MutableMap<Int, EffectHuman>.put(key: String, e: EffectHuman) { put(effectTypeId(key), e) }
+
+private fun MutableMap<Int, EffectHuman>.humanPart1() {
     put("aurea.glitch.aurea_mosh", EffectHuman(
         keywords = "motion mosh datamosh video feedback fluxo movimento rastro distorcao rgb",
         principal = listOf(6, 0, 1, 7, 8),
@@ -590,6 +600,9 @@ private val Table: Map<Int, EffectHuman> = buildMap {
             ),
         ),
     )
+}
+
+private fun MutableMap<Int, EffectHuman>.humanPart2() {
     put("aurea.blur.sharpen", EffectHuman(name = R.string.fx_name_sharpen, keywords = "sharpen nitidez realcar detalhe"))
     put(
         "aurea.light.glow",
@@ -1084,6 +1097,9 @@ private val Table: Map<Int, EffectHuman> = buildMap {
             ),
         ),
     )
+}
+
+private fun MutableMap<Int, EffectHuman>.humanPart3() {
     put(
         "aurea.glitch.signal",
         EffectHuman(
@@ -1571,6 +1587,9 @@ private val Table: Map<Int, EffectHuman> = buildMap {
             1 to ParamHuman(label = R.string.fx_luminosidade, decimals = 0),
             2 to ParamHuman(label = R.string.fx_saturacao, decimals = 0),
         )))
+}
+
+private fun MutableMap<Int, EffectHuman>.humanPart4() {
     put("aurea.transition.range_wipe", EffectHuman(
         name = R.string.fx_name_range_wipe,
         keywords = "wipe linear crop reveal mask revelar recorte varredura inicio fim",
@@ -2056,6 +2075,9 @@ private val Table: Map<Int, EffectHuman> = buildMap {
             11 to ParamHuman(label = R.string.afx_p_band3_gain, decimals = 1),
         ),
     ))
+}
+
+private fun MutableMap<Int, EffectHuman>.humanPart5() {
     put("aurea.audio.room_reverb", EffectHuman(
         name = R.string.afx_name_reverb,
         keywords = "reverb reverberacao sala eco ambiencia",
@@ -2542,6 +2564,10 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.generate.texture_micro", EffectHuman(keywords = "texture micro filamentos fumaca fina", principal = listOf(0, 10)))
     put("aurea.generate.texture_noise_emboss", EffectHuman(keywords = "texture noise emboss relevo rocha superficie", principal = listOf(0, 4)))
     put("aurea.generate.texture_weave", EffectHuman(keywords = "texture weave trama tecido fios", principal = listOf(0, 12)))
+    put("aurea.generate.texture_tiles", EffectHuman(keywords = "texture tiles ladrilhos azulejo estrelas hexagono padrao", principal = listOf(0, 1)))
+    put("aurea.generate.texture_chroma_spiral", EffectHuman(keywords = "texture chroma spiral espiral arco iris raios", principal = listOf(0, 8)))
+    put("aurea.generate.texture_noise_paint", EffectHuman(keywords = "texture noise paint pintura pinceladas tinta", principal = listOf(0, 6)))
+    put("aurea.generate.texture_neurons", EffectHuman(keywords = "texture neurons neuronios rede fios brilho", principal = listOf(0, 2)))
 }
 
 /**

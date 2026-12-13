@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- texfx2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tx2_pre_rot">Ширина до поворота</string>
+    <string name="fxl_tx2_morph">Изменить форму</string>
+    <string name="fxl_tx2_morph_grad">Градиент формы</string>
+    <string name="fxl_tx2_morph_grad_ang">Угол градиента формы</string>
+    <string name="fxl_tx2_morph_radial">Радиальная форма</string>
+    <string name="fxl_tx2_size_grad">Градиент размера</string>
+    <string name="fxl_tx2_size_grad_ang">Угол градиента размера</string>
+    <string name="fxl_tx2_size_radial">Радиальный размер</string>
+    <string name="fxl_tx2_soft_r">Мягкость красного</string>
+    <string name="fxl_tx2_soft_g">Мягкость зелёного</string>
+    <string name="fxl_tx2_soft_b">Мягкость синего</string>
+    <string name="fxl_tx2_nshift_x">Сдвиг шума X</string>
+    <string name="fxl_tx2_nshift_y">Сдвиг шума Y</string>
+    <string name="fxl_tx2_stroke_freq">Частота мазков</string>
+    <string name="fxl_tx2_jitter">Дрожание каждые кадры</string>
+    <string name="fxl_tx2_arms">Ветви</string>
+    <string name="fxl_tx2_wiggle_amp">Амплитуда волнистости</string>
+    <string name="fxl_tx2_wiggle_oct">Октавы волнистости</string>
+    <string name="fx_desc_tx_texture_tiles">Шестиугольная плитка из квадратов, образующих звёзды.</string>
+    <string name="fx_desc_tx_texture_chroma_spiral">Спиральные лучи шума с радужной каймой.</string>
+    <string name="fx_desc_tx_texture_noise_paint">Короткие мазки, окрашенные шумом.</string>
+    <string name="fx_desc_tx_texture_neurons">Узлы с тонкими волнистыми ветвями и свечением.</string>
+</resources>

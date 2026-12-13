@@ -2181,6 +2181,10 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.generate.texture_micro", FxEffectHuman(keywords: "texture micro filamentos fumaca fina", principal: [0, 10])),
     ("aurea.generate.texture_noise_emboss", FxEffectHuman(keywords: "texture noise emboss relevo rocha superficie", principal: [0, 4])),
     ("aurea.generate.texture_weave", FxEffectHuman(keywords: "texture weave trama tecido fios", principal: [0, 12])),
+    ("aurea.generate.texture_tiles", FxEffectHuman(keywords: "texture tiles ladrilhos azulejo estrelas hexagono padrao", principal: [0, 1])),
+    ("aurea.generate.texture_chroma_spiral", FxEffectHuman(keywords: "texture chroma spiral espiral arco iris raios", principal: [0, 8])),
+    ("aurea.generate.texture_noise_paint", FxEffectHuman(keywords: "texture noise paint pintura pinceladas tinta", principal: [0, 6])),
+    ("aurea.generate.texture_neurons", FxEffectHuman(keywords: "texture neurons neuronios rede fios brilho", principal: [0, 2])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -3004,6 +3008,10 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.generate.texture_micro", "fx_desc_tx_texture_micro", FxAllTargets, "texture micro filamentos fumaca fina")
     put("aurea.generate.texture_noise_emboss", "fx_desc_tx_texture_noise_emboss", FxAllTargets, "texture noise emboss relevo rocha superficie")
     put("aurea.generate.texture_weave", "fx_desc_tx_texture_weave", FxAllTargets, "texture weave trama tecido fios")
+    put("aurea.generate.texture_tiles", "fx_desc_tx_texture_tiles", FxAllTargets, "texture tiles ladrilhos azulejo estrelas hexagono padrao")
+    put("aurea.generate.texture_chroma_spiral", "fx_desc_tx_texture_chroma_spiral", FxAllTargets, "texture chroma spiral espiral arco iris raios")
+    put("aurea.generate.texture_noise_paint", "fx_desc_tx_texture_noise_paint", FxAllTargets, "texture noise paint pintura pinceladas tinta")
+    put("aurea.generate.texture_neurons", "fx_desc_tx_texture_neurons", FxAllTargets, "texture neurons neuronios rede fios brilho")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

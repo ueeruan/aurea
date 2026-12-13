@@ -3136,6 +3136,32 @@ constexpr PRule kAWarpBubble2[] = {
     E(73, "Opacity", "output_opacity", kMinus1), P(502, "Crop Left", "crop_left"), P(503, "Crop Right", "crop_right"),
     P(504, "Crop Top", "crop_top"), P(505, "Crop Bottom", "crop_bottom"), I(0, "*"),
 };
+// Lote Iluminação 3 (refletor e sombra): índices medidos de cada parâmetro.
+constexpr PRule kASpotLight[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Light1 Enable", "light1_enable", PConv::Bool),
+    P(604, "Smooth Light1 Track", "smooth_light1_track"), P(51, "Light1 Bright", "light1_bright"),
+    P(52, "Light1 Color", "light1_color", PConv::Color), P(53, "Light1 XY", "light1_xy", PConv::PointRel),
+    P(54, "Light1 Z", "light1_z"), P(55, "Aim1 XY", "aim1_xy", PConv::PointRel),
+    P(605, "Smooth Aim1 Track", "smooth_aim1_track"), P(56, "Spread Angle1", "spread_angle1"),
+    P(57, "Softness1", "softness1"), P(58, "Falloff Power1", "falloff_power1"),
+    P(59, "Light2 Enable", "light2_enable", PConv::Bool), P(606, "Smooth Light2 Track", "smooth_light2_track"),
+    P(60, "Light2 Bright", "light2_bright"), P(61, "Light2 Color", "light2_color", PConv::Color),
+    P(62, "Light2 XY", "light2_xy", PConv::PointRel), P(63, "Light2 Z", "light2_z"),
+    P(64, "Aim2 XY", "aim2_xy", PConv::PointRel), P(607, "Smooth Aim2 Track", "smooth_aim2_track"),
+    P(65, "Spread Angle2", "spread_angle2"), P(66, "Softness2", "softness2"),
+    P(67, "Falloff Power2", "falloff_power2"), P(68, "Ambient Bright", "ambient_bright"),
+    P(69, "Ambient Color", "ambient_color", PConv::Color), P(70, "All Lights Bright", "all_lights_bright"),
+    P(71, "All Lights Color", "all_lights_color", PConv::Color), P(72, "All Aims Shift X", "all_aims_shift_x"),
+    P(73, "All Aims Shift Y", "all_aims_shift_y"), P(74, "All Shift X", "all_shift_x"),
+    P(75, "All Shift Y", "all_shift_y"), E(76, "Combine", "combine", kMinus1), I(0, "*"),
+};
+constexpr PRule kADropShadow[] = {
+    U(1, "Background", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0),
+    P(50, "Shadow Color", "shadow_color", PConv::Color), P(51, "Shadow Opacity", "shadow_opacity"),
+    P(52, "Shadow Blur", "shadow_blur"), P(53, "Shift X", "shift_x"), P(54, "Shift Y", "shift_y"),
+    P(55, "Fg Opacity", "fg_opacity"), P(56, "Comp Premult", "comp_premult", PConv::Bool),
+    P(59, "Expand Borders", "expand_borders", PConv::Bool), E(60, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3560,6 +3586,8 @@ const ERule kRules[] = {
     RULE("S_DistortRGB", "S_DistortRGB", "aurea.distort.distort_rgb", kADistortRGB),
     RULE("S_WarpBubble", "S_WarpBubble", "aurea.distort.warp_bubble", kAWarpBubble),
     RULE("S_WarpBubble2", "S_WarpBubble2", "aurea.distort.warp_bubble2", kAWarpBubble2),
+    RULE("S_SpotLight", "S_SpotLight", "aurea.light.spot_light", kASpotLight),
+    RULE("S_DropShadow", "S_DropShadow", "aurea.light.drop_shadow", kADropShadow),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,
@@ -3568,9 +3596,8 @@ const ERule kRules[] = {
     SAPPHIRE("S_UltraGlow", "aurea.light.multiscale_glow"),
     SAPPHIRE("S_Glare", "aurea.light.diffraction_glare"), SAPPHIRE("S_Glint", "aurea.light.spectral_glint"),
     SAPPHIRE("S_GlintRainbow", "aurea.light.prismatic_glints"), SAPPHIRE("S_LensFlare", "aurea.light.lens_flare"),
-    SAPPHIRE("S_EdgeRays", "aurea.light.outline_rays"), SAPPHIRE("S_SpotLight", "aurea.light.spotlight"),
-    SAPPHIRE("S_Streaks", "aurea.light.exposure_streaks"),
-    SAPPHIRE("S_LightLeak", "aurea.light.light_leak"),     SAPPHIRE("S_DropShadow", "aurea.stylize.drop_shadow_reference"),     SAPPHIRE("S_Retime", "aurea.time.flow_retime"),
+    SAPPHIRE("S_EdgeRays", "aurea.light.outline_rays"),     SAPPHIRE("S_Streaks", "aurea.light.exposure_streaks"),
+    SAPPHIRE("S_LightLeak", "aurea.light.light_leak"),         SAPPHIRE("S_Retime", "aurea.time.flow_retime"),
     SAPPHIRE("S_TimeDisplace", "aurea.time.time_displacement_reference"), SAPPHIRE("S_TimeSlice", "aurea.time.slice"),
         SAPPHIRE("S_PixelSort", "aurea.stylize.pixel_sort"),
     SAPPHIRE("S_PixelMosh", "aurea.glitch.datamosh"), SAPPHIRE("S_JpegDamage", "aurea.stylize.jpeg_compression_damage"),

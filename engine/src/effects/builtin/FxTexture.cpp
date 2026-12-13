@@ -53,6 +53,16 @@ public:
             }
         }
     }
+    f32 input_margin(const EffectEval& e) const noexcept override {
+        f32 blur = 0.0f, sx = 0.0f, sy = 0.0f;
+        for (u32 i = 0; i < s_.count; ++i) {
+            const std::string_view id = s_.pars[i].id;
+            if (id == "shadow_blur") blur = std::max(fin(e.f(i), 0.0f), 0.0f);
+            else if (id == "shift_x" && blur >= 0.0f) sx = std::fabs(fin(e.f(i), 0.0f));
+            else if (id == "shift_y") sy = std::fabs(fin(e.f(i), 0.0f));
+        }
+        return s_.kind == 29 ? std::clamp(blur + std::max(sx, sy) + 2.0f, 0.0f, 2000.0f) : 0.0f;
+    }
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, f32, LayerImage& out) const override {
         AeUniforms u = ae_uniforms(e, in);
         f32 v[60]{};
@@ -75,14 +85,14 @@ public:
             else if (id == "input_opacity") inOp = std::min(e.e(i), 2u);
             else if (id == "output_opacity") copy = e.e(i) == 1u;
             else if (id == "bg_brightness") bg = fin(e.f(i), 1.0f);
-            else if (id == "blur_lens") blurLens = static_cast<i32>(i);
+            else if (id == "blur_lens" || id == "shadow_blur") blurLens = static_cast<i32>(i);
         }
         u.p[0] = Vec4{31.0f, static_cast<f32>(s_.kind), static_cast<f32>(seconds(e)), static_cast<f32>(inOp)};
         for (u32 j = 0; j < 11; ++j) u.p[1 + j] = Vec4{v[4 * j], v[4 * j + 1], v[4 * j + 2], v[4 * j + 3]};
         u.c[0] = Vec4{v[44], v[45], v[46], v[47]};
         u.c[1] = Vec4{v[48], v[49], v[50], v[51]};
         u.c[2] = Vec4{static_cast<f32>(combine), copy ? 1.0f : 0.0f, bg, 0.0f};
-        if (blurLens >= 0) { // Distorcer 2: a lente é a própria imagem desfocada (3 caixas), lida em u_tex1
+        if (blurLens >= 0) { // Distorcer 2 / DropShadow: a entrada desfocada (3 caixas), lida em u_tex1
             const f32 r = std::max(fin(e.f(static_cast<u32>(blurLens)), 96.0f), 0.0f);
             LayerImage bl = in;
             if (r > 0.01f) {

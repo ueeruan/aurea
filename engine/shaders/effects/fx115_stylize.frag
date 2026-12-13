@@ -969,6 +969,34 @@ void main() {
                 const vec4 s4 = tx_src(tx_wrap(px + d, wm, L));
                 col = s4.rgb; f.a = s4.a;
             }
+        } else if (kind == 28) { // SpotLight (medido no AE): cone de meio-ângulo = abertura/2, borda 1 − smoothstep(meio·(1 − suavidade), meio),
+            // queda (W/2 ÷ distância)^potência; a luz multiplica a imagem (Juntar = Multiplicar) com o ambiente por baixo
+            vec3 acc = vec3(0.0);
+            const vec2 allShift = vec2(tp(40), tp(41)), aimShift = vec2(tp(38), tp(39));
+            for (int k = 0; k < 2; ++k) {
+                const int o = 15 * k;
+                if (tp(o) < 0.5) continue;
+                const vec3 P = vec3(tpt(o + 6) + allShift, max(tp(o + 8), 1.0));
+                const vec3 A = vec3(tpt(o + 9) + allShift + aimShift, 0.0);
+                const vec3 D = normalize(A - P);
+                const vec3 V = vec3(px, 0.0) - P;
+                const float dist = length(V);
+                const float ang = degrees(acos(clamp(dot(V / dist, D), -1.0, 1.0)));
+                const float half_ = 0.5 * tp(o + 12);
+                const float cone = 1.0 - smoothstep(half_ * (1.0 - clamp(tp(o + 13), 0.0, 1.0)), half_ + 1e-4, ang);
+                const float fall = pow(0.5 * L.x / max(dist, 1e-3), tp(o + 14));
+                acc += tp(o + 2) * tc(o + 3) * cone * fall;
+            }
+            col = tp(30) * tc(31) + tp(34) * tc(35) * acc;
+        } else if (kind == 29) { // DropShadow: alfa desfocado (u_tex1) deslocado, colorido, por baixo da frente
+            const vec2 sp = px - vec2(tp(5), tp(6));
+            const float rb = max(tp(4), 0.5);
+            // Fora da camada não há fonte (o AE não repete a borda): a sombra cai como um degrau desfocado.
+            const vec4 ed = smoothstep(vec4(-rb), vec4(rb), vec4(sp, L - sp));
+            const float sa = textureLod(u_tex1, ae_uv_of_px(sp) * u.c[1].xy + u.c[1].zw, 0.0).a * tp(3) * ed.x * ed.y * ed.z * ed.w;
+            const float fa = f.a * tp(7);
+            col = (f.rgb * fa + tc(0) * sa * (1.0 - fa)) / max(fa + sa * (1.0 - fa), 1e-4);
+            f.a = fa + sa * (1.0 - fa);
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s6_suppress">Ignorar bordas pequenas</string>
+    <string name="fxl_s6_edge_sharpen">Afiar as bordas</string>
+    <string name="fxl_s6_post">Posterizar</string>
+    <string name="fxl_s6_post_smooth">Suavizar a posterização</string>
+    <string name="fxl_s6_post_phase">Fase da posterização</string>
+    <string name="fxl_s6_tint_l">Tingir os claros</string>
+    <string name="fxl_s6_tint_d">Tingir os escuros</string>
+    <string name="fxl_s6_mix_src">Misturar com a origem</string>
+    <string name="fxl_s6_tile_shape">Forma do ladrilho</string>
+    <string name="fxl_s6_vary_shape">Variar a forma</string>
+    <string name="fxl_s6_tile_edge">Nitidez da borda do ladrilho</string>
+    <string name="fxl_s6_tile_tex">Frequência da textura do ladrilho</string>
+    <string name="fxl_s6_tile_rough">Aspereza do ladrilho</string>
+    <string name="fxl_s6_tile_op">Opacidade do ladrilho</string>
+    <string name="fxl_s6_cracked">Ladrilhos rachados</string>
+    <string name="fxl_s6_edge_attract">Atrair para as bordas</string>
+    <string name="fxl_s6_grout_c">Cor do rejunte</string>
+    <string name="fxl_s6_grout_w">Largura do rejunte</string>
+    <string name="fxl_s6_grout_tex">Frequência da textura do rejunte</string>
+    <string name="fxl_s6_grout_rough">Aspereza do rejunte</string>
+    <string name="fxl_s6_grout_oct">Oitavas do rejunte</string>
+    <string name="fxl_s6_grout_op">Opacidade do rejunte</string>
+    <string name="fxl_s6_light_br">Brilho da luz</string>
+    <string name="fxl_s6_crop_alpha">Cortar no alfa</string>
+    <string name="fxl_s6_stroke_str">Força do traço</string>
+    <string name="fxl_s6_stroke_soft">Suavidade do traço</string>
+    <string name="fxl_s6_stroke_shift">Deslocar os traços</string>
+    <string name="fxl_s6_thr_d">Limiar dos escuros</string>
+    <string name="fxl_s6_thr_m">Limiar dos médios</string>
+    <string name="fxl_s6_thr_b">Limiar dos claros</string>
+    <string name="fxl_s6_thr_add">Somar aos limiares</string>
+    <string name="fxl_s6_thr_mix">Suavidade dos limiares</string>
+    <string name="fxl_s6_stroke_src">Traços com a cor da origem</string>
+    <string name="fxl_s6_stroke_c">Cor do traço</string>
+    <string name="fxl_s6_stroke_c2">Cor do traço 2</string>
+    <string name="fxl_s6_solid">Cor sólida</string>
+    <string name="fx_desc_s6_cartoon">Visual de desenho animado: cores alisadas e contornos nas bordas.</string>
+    <string name="fx_desc_s6_roman_tile">Mosaico de ladrilhos com a cor da imagem, rejunte e relevo.</string>
+    <string name="fx_desc_s6_crosshatch">Hachura de caneta em faixas de luminância.</string>
+</resources>

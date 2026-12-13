@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s6_suppress">Suppress small edges</string>
+    <string name="fxl_s6_edge_sharpen">Edge sharpen</string>
+    <string name="fxl_s6_post">Posterize</string>
+    <string name="fxl_s6_post_smooth">Posterize smoothness</string>
+    <string name="fxl_s6_post_phase">Posterize phase</string>
+    <string name="fxl_s6_tint_l">Tint lights</string>
+    <string name="fxl_s6_tint_d">Tint darks</string>
+    <string name="fxl_s6_mix_src">Mix with source</string>
+    <string name="fxl_s6_tile_shape">Tile shape</string>
+    <string name="fxl_s6_vary_shape">Vary shape</string>
+    <string name="fxl_s6_tile_edge">Tile edge sharpness</string>
+    <string name="fxl_s6_tile_tex">Tile texture frequency</string>
+    <string name="fxl_s6_tile_rough">Tile roughness</string>
+    <string name="fxl_s6_tile_op">Tile opacity</string>
+    <string name="fxl_s6_cracked">Cracked tiles</string>
+    <string name="fxl_s6_edge_attract">Edge attract</string>
+    <string name="fxl_s6_grout_c">Grout color</string>
+    <string name="fxl_s6_grout_w">Grout width</string>
+    <string name="fxl_s6_grout_tex">Grout texture frequency</string>
+    <string name="fxl_s6_grout_rough">Grout roughness</string>
+    <string name="fxl_s6_grout_oct">Grout octaves</string>
+    <string name="fxl_s6_grout_op">Grout opacity</string>
+    <string name="fxl_s6_light_br">Light brightness</string>
+    <string name="fxl_s6_crop_alpha">Crop to alpha</string>
+    <string name="fxl_s6_stroke_str">Stroke strength</string>
+    <string name="fxl_s6_stroke_soft">Stroke softness</string>
+    <string name="fxl_s6_stroke_shift">Stroke shift</string>
+    <string name="fxl_s6_thr_d">Darks threshold</string>
+    <string name="fxl_s6_thr_m">Midtones threshold</string>
+    <string name="fxl_s6_thr_b">Brights threshold</string>
+    <string name="fxl_s6_thr_add">Thresholds add</string>
+    <string name="fxl_s6_thr_mix">Threshold softness</string>
+    <string name="fxl_s6_stroke_src">Strokes use source color</string>
+    <string name="fxl_s6_stroke_c">Stroke color</string>
+    <string name="fxl_s6_stroke_c2">Stroke color 2</string>
+    <string name="fxl_s6_solid">Solid color</string>
+    <string name="fx_desc_s6_cartoon">Cartoon look: smoothed colors and outlines on edges.</string>
+    <string name="fx_desc_s6_roman_tile">Tile mosaic in the image colors, with grout and relief.</string>
+    <string name="fx_desc_s6_crosshatch">Pen crosshatching in luminance bands.</string>
+</resources>

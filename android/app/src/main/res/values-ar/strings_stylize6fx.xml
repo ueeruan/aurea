@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s6_suppress">تجاهل الحواف الصغيرة</string>
+    <string name="fxl_s6_edge_sharpen">شحذ الحواف</string>
+    <string name="fxl_s6_post">تقليل الألوان</string>
+    <string name="fxl_s6_post_smooth">تنعيم تقليل الألوان</string>
+    <string name="fxl_s6_post_phase">طور تقليل الألوان</string>
+    <string name="fxl_s6_tint_l">تلوين الفاتح</string>
+    <string name="fxl_s6_tint_d">تلوين الداكن</string>
+    <string name="fxl_s6_mix_src">المزج مع المصدر</string>
+    <string name="fxl_s6_tile_shape">شكل البلاطة</string>
+    <string name="fxl_s6_vary_shape">تنويع الشكل</string>
+    <string name="fxl_s6_tile_edge">حدة حافة البلاطة</string>
+    <string name="fxl_s6_tile_tex">تردد نسيج البلاطة</string>
+    <string name="fxl_s6_tile_rough">خشونة البلاطة</string>
+    <string name="fxl_s6_tile_op">عتامة البلاطة</string>
+    <string name="fxl_s6_cracked">بلاطات متشققة</string>
+    <string name="fxl_s6_edge_attract">الجذب نحو الحواف</string>
+    <string name="fxl_s6_grout_c">لون الملاط</string>
+    <string name="fxl_s6_grout_w">عرض الملاط</string>
+    <string name="fxl_s6_grout_tex">تردد نسيج الملاط</string>
+    <string name="fxl_s6_grout_rough">خشونة الملاط</string>
+    <string name="fxl_s6_grout_oct">أوكتافات الملاط</string>
+    <string name="fxl_s6_grout_op">عتامة الملاط</string>
+    <string name="fxl_s6_light_br">سطوع الضوء</string>
+    <string name="fxl_s6_crop_alpha">القص حسب الألفا</string>
+    <string name="fxl_s6_stroke_str">قوة الضربة</string>
+    <string name="fxl_s6_stroke_soft">نعومة الضربة</string>
+    <string name="fxl_s6_stroke_shift">إزاحة الضربات</string>
+    <string name="fxl_s6_thr_d">عتبة الداكن</string>
+    <string name="fxl_s6_thr_m">عتبة المتوسط</string>
+    <string name="fxl_s6_thr_b">عتبة الفاتح</string>
+    <string name="fxl_s6_thr_add">إضافة إلى العتبات</string>
+    <string name="fxl_s6_thr_mix">نعومة العتبات</string>
+    <string name="fxl_s6_stroke_src">ضربات بلون المصدر</string>
+    <string name="fxl_s6_stroke_c">لون الضربة</string>
+    <string name="fxl_s6_stroke_c2">لون الضربة 2</string>
+    <string name="fxl_s6_solid">لون صلب</string>
+    <string name="fx_desc_s6_cartoon">مظهر كرتوني: ألوان ناعمة وحدود على الحواف.</string>
+    <string name="fx_desc_s6_roman_tile">فسيفساء بلاطات بألوان الصورة مع ملاط ونقش.</string>
+    <string name="fx_desc_s6_crosshatch">تظليل متقاطع بالقلم حسب نطاقات السطوع.</string>
+</resources>

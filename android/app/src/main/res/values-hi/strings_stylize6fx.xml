@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s6_suppress">छोटे किनारे अनदेखा करें</string>
+    <string name="fxl_s6_edge_sharpen">किनारे तीखे करें</string>
+    <string name="fxl_s6_post">पोस्टराइज़</string>
+    <string name="fxl_s6_post_smooth">पोस्टराइज़ चिकना करें</string>
+    <string name="fxl_s6_post_phase">पोस्टराइज़ का चरण</string>
+    <string name="fxl_s6_tint_l">हल्के भाग रंगें</string>
+    <string name="fxl_s6_tint_d">गहरे भाग रंगें</string>
+    <string name="fxl_s6_mix_src">स्रोत के साथ मिलाएँ</string>
+    <string name="fxl_s6_tile_shape">टाइल का आकार</string>
+    <string name="fxl_s6_vary_shape">आकार बदलें</string>
+    <string name="fxl_s6_tile_edge">टाइल किनारे की स्पष्टता</string>
+    <string name="fxl_s6_tile_tex">टाइल बनावट की आवृत्ति</string>
+    <string name="fxl_s6_tile_rough">टाइल का खुरदरापन</string>
+    <string name="fxl_s6_tile_op">टाइल की अपारदर्शिता</string>
+    <string name="fxl_s6_cracked">दरार वाली टाइलें</string>
+    <string name="fxl_s6_edge_attract">किनारों की ओर खींचें</string>
+    <string name="fxl_s6_grout_c">ग्राउट का रंग</string>
+    <string name="fxl_s6_grout_w">ग्राउट की चौड़ाई</string>
+    <string name="fxl_s6_grout_tex">ग्राउट बनावट की आवृत्ति</string>
+    <string name="fxl_s6_grout_rough">ग्राउट का खुरदरापन</string>
+    <string name="fxl_s6_grout_oct">ग्राउट के ऑक्टेव</string>
+    <string name="fxl_s6_grout_op">ग्राउट की अपारदर्शिता</string>
+    <string name="fxl_s6_light_br">रोशनी की चमक</string>
+    <string name="fxl_s6_crop_alpha">अल्फ़ा तक काटें</string>
+    <string name="fxl_s6_stroke_str">स्ट्रोक की तीव्रता</string>
+    <string name="fxl_s6_stroke_soft">स्ट्रोक का मुलायमपन</string>
+    <string name="fxl_s6_stroke_shift">स्ट्रोक खिसकाएँ</string>
+    <string name="fxl_s6_thr_d">गहरे भागों की सीमा</string>
+    <string name="fxl_s6_thr_m">मध्य टोन की सीमा</string>
+    <string name="fxl_s6_thr_b">हल्के भागों की सीमा</string>
+    <string name="fxl_s6_thr_add">सीमाओं में जोड़ें</string>
+    <string name="fxl_s6_thr_mix">सीमाओं का मुलायमपन</string>
+    <string name="fxl_s6_stroke_src">स्रोत के रंग वाले स्ट्रोक</string>
+    <string name="fxl_s6_stroke_c">स्ट्रोक का रंग</string>
+    <string name="fxl_s6_stroke_c2">स्ट्रोक का रंग 2</string>
+    <string name="fxl_s6_solid">ठोस रंग</string>
+    <string name="fx_desc_s6_cartoon">कार्टून रूप: चिकने रंग और किनारों पर रूपरेखा।</string>
+    <string name="fx_desc_s6_roman_tile">छवि के रंगों में टाइल मोज़ेक, ग्राउट और उभार के साथ।</string>
+    <string name="fx_desc_s6_crosshatch">चमक की पट्टियों में कलम की क्रॉसहैचिंग।</string>
+</resources>

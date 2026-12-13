@@ -2583,6 +2583,9 @@ private fun MutableMap<Int, EffectHuman>.humanPart5() {
     put("aurea.light.drop_shadow", EffectHuman(keywords = "drop shadow sombra projetada texto", principal = listOf(2, 3)))
     put("aurea.transition.wipe_flux_noise", EffectHuman(keywords = "wipe flux cortina fluxo bolhas ruido transicao", principal = listOf(0, 4)))
     put("aurea.transition.wipe_plasma_noise", EffectHuman(keywords = "wipe plasma cortina camadas ruido transicao", principal = listOf(0, 10)))
+    put("aurea.stylize.cartoon", EffectHuman(keywords = "cartoon desenho animado contorno quadrinhos", principal = listOf(0, 6)))
+    put("aurea.stylize.roman_tile", EffectHuman(keywords = "roman tile mosaico romano azulejo pastilha", principal = listOf(0, 12)))
+    put("aurea.stylize.crosshatch", EffectHuman(keywords = "crosshatch hachura caneta desenho rabisco", principal = listOf(0, 2)))
 }
 
 /**

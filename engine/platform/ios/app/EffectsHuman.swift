@@ -2200,6 +2200,9 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.light.drop_shadow", FxEffectHuman(keywords: "drop shadow sombra projetada texto", principal: [2, 3])),
     ("aurea.transition.wipe_flux_noise", FxEffectHuman(keywords: "wipe flux cortina fluxo bolhas ruido transicao", principal: [0, 4])),
     ("aurea.transition.wipe_plasma_noise", FxEffectHuman(keywords: "wipe plasma cortina camadas ruido transicao", principal: [0, 10])),
+    ("aurea.stylize.cartoon", FxEffectHuman(keywords: "cartoon desenho animado contorno quadrinhos", principal: [0, 6])),
+    ("aurea.stylize.roman_tile", FxEffectHuman(keywords: "roman tile mosaico romano azulejo pastilha", principal: [0, 12])),
+    ("aurea.stylize.crosshatch", FxEffectHuman(keywords: "crosshatch hachura caneta desenho rabisco", principal: [0, 2])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -3042,6 +3045,9 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.light.drop_shadow", "fx_desc_l3_drop_shadow", FxAllTargets, "drop shadow sombra projetada texto")
     put("aurea.transition.wipe_flux_noise", "fx_desc_wn2_wipe_flux_noise", FxAllTargets, "wipe flux cortina fluxo bolhas ruido transicao")
     put("aurea.transition.wipe_plasma_noise", "fx_desc_wn2_wipe_plasma_noise", FxAllTargets, "wipe plasma cortina camadas ruido transicao")
+    put("aurea.stylize.cartoon", "fx_desc_s6_cartoon", FxAllTargets, "cartoon desenho animado contorno quadrinhos")
+    put("aurea.stylize.roman_tile", "fx_desc_s6_roman_tile", FxAllTargets, "roman tile mosaico romano azulejo pastilha")
+    put("aurea.stylize.crosshatch", "fx_desc_s6_crosshatch", FxAllTargets, "crosshatch hachura caneta desenho rabisco")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

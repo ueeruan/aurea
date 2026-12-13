@@ -8694,5 +8694,113 @@
  },
  "Só as luzes": {
   "en": "Lights only", "es": "Solo las luces", "ru": "Только свет", "hi": "केवल रोशनी", "id": "Hanya lampu", "ar": "الأضواء فقط", "zh": "仅灯光"
+ },
+ "Ignorar bordas pequenas": {
+  "en": "Suppress small edges", "es": "Ignorar bordes pequeños", "ru": "Подавить мелкие края", "hi": "छोटे किनारे अनदेखा करें", "id": "Abaikan tepi kecil", "ar": "تجاهل الحواف الصغيرة", "zh": "抑制小边缘"
+ },
+ "Afiar as bordas": {
+  "en": "Edge sharpen", "es": "Afilar los bordes", "ru": "Заострить края", "hi": "किनारे तीखे करें", "id": "Pertajam tepi", "ar": "شحذ الحواف", "zh": "边缘锐化"
+ },
+ "Posterizar": {
+  "en": "Posterize", "es": "Posterizar", "ru": "Постеризация", "hi": "पोस्टराइज़", "id": "Posterisasi", "ar": "تقليل الألوان", "zh": "色调分离"
+ },
+ "Suavizar a posterização": {
+  "en": "Posterize smoothness", "es": "Suavizar la posterización", "ru": "Сгладить постеризацию", "hi": "पोस्टराइज़ चिकना करें", "id": "Haluskan posterisasi", "ar": "تنعيم تقليل الألوان", "zh": "色调分离平滑"
+ },
+ "Fase da posterização": {
+  "en": "Posterize phase", "es": "Fase de la posterización", "ru": "Фаза постеризации", "hi": "पोस्टराइज़ का चरण", "id": "Fase posterisasi", "ar": "طور تقليل الألوان", "zh": "色调分离相位"
+ },
+ "Tingir os claros": {
+  "en": "Tint lights", "es": "Teñir las luces", "ru": "Тонировать светлые", "hi": "हल्के भाग रंगें", "id": "Warnai bagian terang", "ar": "تلوين الفاتح", "zh": "亮部着色"
+ },
+ "Tingir os escuros": {
+  "en": "Tint darks", "es": "Teñir las sombras", "ru": "Тонировать тёмные", "hi": "गहरे भाग रंगें", "id": "Warnai bagian gelap", "ar": "تلوين الداكن", "zh": "暗部着色"
+ },
+ "Misturar com a origem": {
+  "en": "Mix with source", "es": "Mezclar con el origen", "ru": "Смешать с источником", "hi": "स्रोत के साथ मिलाएँ", "id": "Campur dengan sumber", "ar": "المزج مع المصدر", "zh": "与源混合"
+ },
+ "Forma do ladrilho": {
+  "en": "Tile shape", "es": "Forma de la baldosa", "ru": "Форма плитки", "hi": "टाइल का आकार", "id": "Bentuk ubin", "ar": "شكل البلاطة", "zh": "瓦片形状"
+ },
+ "Variar a forma": {
+  "en": "Vary shape", "es": "Variar la forma", "ru": "Варьировать форму", "hi": "आकार बदलें", "id": "Variasikan bentuk", "ar": "تنويع الشكل", "zh": "形状变化"
+ },
+ "Nitidez da borda do ladrilho": {
+  "en": "Tile edge sharpness", "es": "Nitidez del borde de la baldosa", "ru": "Резкость края плитки", "hi": "टाइल किनारे की स्पष्टता", "id": "Ketajaman tepi ubin", "ar": "حدة حافة البلاطة", "zh": "瓦片边缘锐度"
+ },
+ "Frequência da textura do ladrilho": {
+  "en": "Tile texture frequency", "es": "Frecuencia de la textura de la baldosa", "ru": "Частота текстуры плитки", "hi": "टाइल बनावट की आवृत्ति", "id": "Frekuensi tekstur ubin", "ar": "تردد نسيج البلاطة", "zh": "瓦片纹理频率"
+ },
+ "Aspereza do ladrilho": {
+  "en": "Tile roughness", "es": "Aspereza de la baldosa", "ru": "Шероховатость плитки", "hi": "टाइल का खुरदरापन", "id": "Kekasaran ubin", "ar": "خشونة البلاطة", "zh": "瓦片粗糙度"
+ },
+ "Opacidade do ladrilho": {
+  "en": "Tile opacity", "es": "Opacidad de la baldosa", "ru": "Непрозрачность плитки", "hi": "टाइल की अपारदर्शिता", "id": "Opasitas ubin", "ar": "عتامة البلاطة", "zh": "瓦片不透明度"
+ },
+ "Ladrilhos rachados": {
+  "en": "Cracked tiles", "es": "Baldosas agrietadas", "ru": "Треснувшие плитки", "hi": "दरार वाली टाइलें", "id": "Ubin retak", "ar": "بلاطات متشققة", "zh": "开裂瓦片"
+ },
+ "Atrair para as bordas": {
+  "en": "Edge attract", "es": "Atraer a los bordes", "ru": "Притяжение к краям", "hi": "किनारों की ओर खींचें", "id": "Tarik ke tepi", "ar": "الجذب نحو الحواف", "zh": "边缘吸附"
+ },
+ "Cor do rejunte": {
+  "en": "Grout color", "es": "Color de la junta", "ru": "Цвет затирки", "hi": "ग्राउट का रंग", "id": "Warna nat", "ar": "لون الملاط", "zh": "灰缝颜色"
+ },
+ "Largura do rejunte": {
+  "en": "Grout width", "es": "Ancho de la junta", "ru": "Ширина затирки", "hi": "ग्राउट की चौड़ाई", "id": "Lebar nat", "ar": "عرض الملاط", "zh": "灰缝宽度"
+ },
+ "Frequência da textura do rejunte": {
+  "en": "Grout texture frequency", "es": "Frecuencia de la textura de la junta", "ru": "Частота текстуры затирки", "hi": "ग्राउट बनावट की आवृत्ति", "id": "Frekuensi tekstur nat", "ar": "تردد نسيج الملاط", "zh": "灰缝纹理频率"
+ },
+ "Aspereza do rejunte": {
+  "en": "Grout roughness", "es": "Aspereza de la junta", "ru": "Шероховатость затирки", "hi": "ग्राउट का खुरदरापन", "id": "Kekasaran nat", "ar": "خشونة الملاط", "zh": "灰缝粗糙度"
+ },
+ "Oitavas do rejunte": {
+  "en": "Grout octaves", "es": "Octavas de la junta", "ru": "Октавы затирки", "hi": "ग्राउट के ऑक्टेव", "id": "Oktaf nat", "ar": "أوكتافات الملاط", "zh": "灰缝倍频"
+ },
+ "Opacidade do rejunte": {
+  "en": "Grout opacity", "es": "Opacidad de la junta", "ru": "Непрозрачность затирки", "hi": "ग्राउट की अपारदर्शिता", "id": "Opasitas nat", "ar": "عتامة الملاط", "zh": "灰缝不透明度"
+ },
+ "Brilho da luz": {
+  "en": "Light brightness", "es": "Brillo de la luz", "ru": "Яркость света", "hi": "रोशनी की चमक", "id": "Kecerahan cahaya", "ar": "سطوع الضوء", "zh": "灯光亮度"
+ },
+ "Cortar no alfa": {
+  "en": "Crop to alpha", "es": "Recortar al alfa", "ru": "Обрезать по альфе", "hi": "अल्फ़ा तक काटें", "id": "Pangkas ke alfa", "ar": "القص حسب الألفا", "zh": "按 Alpha 裁剪"
+ },
+ "Força do traço": {
+  "en": "Stroke strength", "es": "Fuerza del trazo", "ru": "Сила штриха", "hi": "स्ट्रोक की तीव्रता", "id": "Kekuatan goresan", "ar": "قوة الضربة", "zh": "笔触强度"
+ },
+ "Suavidade do traço": {
+  "en": "Stroke softness", "es": "Suavidad del trazo", "ru": "Мягкость штриха", "hi": "स्ट्रोक का मुलायमपन", "id": "Kelembutan goresan", "ar": "نعومة الضربة", "zh": "笔触柔和度"
+ },
+ "Deslocar os traços": {
+  "en": "Stroke shift", "es": "Desplazar los trazos", "ru": "Сдвиг штрихов", "hi": "स्ट्रोक खिसकाएँ", "id": "Geser goresan", "ar": "إزاحة الضربات", "zh": "笔触偏移"
+ },
+ "Limiar dos escuros": {
+  "en": "Darks threshold", "es": "Umbral de las sombras", "ru": "Порог тёмных", "hi": "गहरे भागों की सीमा", "id": "Ambang gelap", "ar": "عتبة الداكن", "zh": "暗部阈值"
+ },
+ "Limiar dos médios": {
+  "en": "Midtones threshold", "es": "Umbral de los medios", "ru": "Порог полутонов", "hi": "मध्य टोन की सीमा", "id": "Ambang nada tengah", "ar": "عتبة المتوسط", "zh": "中间调阈值"
+ },
+ "Limiar dos claros": {
+  "en": "Brights threshold", "es": "Umbral de las luces", "ru": "Порог светлых", "hi": "हल्के भागों की सीमा", "id": "Ambang terang", "ar": "عتبة الفاتح", "zh": "亮部阈值"
+ },
+ "Somar aos limiares": {
+  "en": "Thresholds add", "es": "Sumar a los umbrales", "ru": "Добавка к порогам", "hi": "सीमाओं में जोड़ें", "id": "Tambah ke ambang", "ar": "إضافة إلى العتبات", "zh": "阈值加量"
+ },
+ "Suavidade dos limiares": {
+  "en": "Threshold softness", "es": "Suavidad de los umbrales", "ru": "Мягкость порогов", "hi": "सीमाओं का मुलायमपन", "id": "Kelembutan ambang", "ar": "نعومة العتبات", "zh": "阈值柔和度"
+ },
+ "Traços com a cor da origem": {
+  "en": "Strokes use source color", "es": "Trazos con el color del origen", "ru": "Штрихи цветом источника", "hi": "स्रोत के रंग वाले स्ट्रोक", "id": "Goresan berwarna sumber", "ar": "ضربات بلون المصدر", "zh": "笔触使用源颜色"
+ },
+ "Cor do traço": {
+  "en": "Stroke color", "es": "Color del trazo", "ru": "Цвет штриха", "hi": "स्ट्रोक का रंग", "id": "Warna goresan", "ar": "لون الضربة", "zh": "笔触颜色"
+ },
+ "Cor do traço 2": {
+  "en": "Stroke color 2", "es": "Color del trazo 2", "ru": "Цвет штриха 2", "hi": "स्ट्रोक का रंग 2", "id": "Warna goresan 2", "ar": "لون الضربة 2", "zh": "笔触颜色 2"
+ },
+ "Cor sólida": {
+  "en": "Solid color", "es": "Color sólido", "ru": "Сплошной цвет", "hi": "ठोस रंग", "id": "Warna solid", "ar": "لون صلب", "zh": "纯色"
  }
 }

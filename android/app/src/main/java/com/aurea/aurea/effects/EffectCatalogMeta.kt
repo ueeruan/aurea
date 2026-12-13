@@ -744,6 +744,9 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.light.drop_shadow", EffectMeta(R.string.fx_desc_l3_drop_shadow, AllTargets, "drop shadow sombra projetada texto"))
     put("aurea.transition.wipe_flux_noise", EffectMeta(R.string.fx_desc_wn2_wipe_flux_noise, AllTargets, "wipe flux cortina fluxo bolhas ruido transicao"))
     put("aurea.transition.wipe_plasma_noise", EffectMeta(R.string.fx_desc_wn2_wipe_plasma_noise, AllTargets, "wipe plasma cortina camadas ruido transicao"))
+    put("aurea.stylize.cartoon", EffectMeta(R.string.fx_desc_s6_cartoon, AllTargets, "cartoon desenho animado contorno quadrinhos"))
+    put("aurea.stylize.roman_tile", EffectMeta(R.string.fx_desc_s6_roman_tile, AllTargets, "roman tile mosaico romano azulejo pastilha"))
+    put("aurea.stylize.crosshatch", EffectMeta(R.string.fx_desc_s6_crosshatch, AllTargets, "crosshatch hachura caneta desenho rabisco"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1206,7 +1209,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.stylize.solarize_fold", "aurea.stylize.bleach_bypass_luma", "aurea.stylize.pseudo_color_hue", "aurea.stylize.vignette_ellipse", "aurea.stylize.mosaic_center",
             "aurea.stylize.edge_detect_single", "aurea.stylize.kaleido_polar_mirror",
             "aurea.stylize.emboss_relief_light", "aurea.stylize.emboss_shiny_relief", "aurea.stylize.emboss_distort_relief", "aurea.stylize.emboss_glass_relief", "aurea.stylize.posterize_levels", "aurea.stylize.diffuse_scatter", "aurea.stylize.zfog_linear_depth", "aurea.stylize.zfog_exponential_depth",
-            "aurea.stylize.tile_scramble", "aurea.stylize.ultra_grain", "aurea.stylize.etching", "aurea.stylize.sketch"),
+            "aurea.stylize.tile_scramble", "aurea.stylize.ultra_grain", "aurea.stylize.etching", "aurea.stylize.sketch",
+            "aurea.stylize.cartoon", "aurea.stylize.roman_tile", "aurea.stylize.crosshatch"),
     )
     val out = HashMap<Int, MutableList<String>>()
     table.forEach { (tag, keys) -> keys.forEach { out.getOrPut(effectTypeId(it)) { ArrayList() } += tag } }

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s6_suppress">抑制小边缘</string>
+    <string name="fxl_s6_edge_sharpen">边缘锐化</string>
+    <string name="fxl_s6_post">色调分离</string>
+    <string name="fxl_s6_post_smooth">色调分离平滑</string>
+    <string name="fxl_s6_post_phase">色调分离相位</string>
+    <string name="fxl_s6_tint_l">亮部着色</string>
+    <string name="fxl_s6_tint_d">暗部着色</string>
+    <string name="fxl_s6_mix_src">与源混合</string>
+    <string name="fxl_s6_tile_shape">瓦片形状</string>
+    <string name="fxl_s6_vary_shape">形状变化</string>
+    <string name="fxl_s6_tile_edge">瓦片边缘锐度</string>
+    <string name="fxl_s6_tile_tex">瓦片纹理频率</string>
+    <string name="fxl_s6_tile_rough">瓦片粗糙度</string>
+    <string name="fxl_s6_tile_op">瓦片不透明度</string>
+    <string name="fxl_s6_cracked">开裂瓦片</string>
+    <string name="fxl_s6_edge_attract">边缘吸附</string>
+    <string name="fxl_s6_grout_c">灰缝颜色</string>
+    <string name="fxl_s6_grout_w">灰缝宽度</string>
+    <string name="fxl_s6_grout_tex">灰缝纹理频率</string>
+    <string name="fxl_s6_grout_rough">灰缝粗糙度</string>
+    <string name="fxl_s6_grout_oct">灰缝倍频</string>
+    <string name="fxl_s6_grout_op">灰缝不透明度</string>
+    <string name="fxl_s6_light_br">灯光亮度</string>
+    <string name="fxl_s6_crop_alpha">按 Alpha 裁剪</string>
+    <string name="fxl_s6_stroke_str">笔触强度</string>
+    <string name="fxl_s6_stroke_soft">笔触柔和度</string>
+    <string name="fxl_s6_stroke_shift">笔触偏移</string>
+    <string name="fxl_s6_thr_d">暗部阈值</string>
+    <string name="fxl_s6_thr_m">中间调阈值</string>
+    <string name="fxl_s6_thr_b">亮部阈值</string>
+    <string name="fxl_s6_thr_add">阈值加量</string>
+    <string name="fxl_s6_thr_mix">阈值柔和度</string>
+    <string name="fxl_s6_stroke_src">笔触使用源颜色</string>
+    <string name="fxl_s6_stroke_c">笔触颜色</string>
+    <string name="fxl_s6_stroke_c2">笔触颜色 2</string>
+    <string name="fxl_s6_solid">纯色</string>
+    <string name="fx_desc_s6_cartoon">卡通外观：平滑颜色和边缘描线。</string>
+    <string name="fx_desc_s6_roman_tile">图像颜色的瓷砖马赛克，带灰缝和浮雕。</string>
+    <string name="fx_desc_s6_crosshatch">按亮度分段的钢笔交叉排线。</string>
+</resources>

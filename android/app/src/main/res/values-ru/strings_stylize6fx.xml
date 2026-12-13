@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s6_suppress">Подавить мелкие края</string>
+    <string name="fxl_s6_edge_sharpen">Заострить края</string>
+    <string name="fxl_s6_post">Постеризация</string>
+    <string name="fxl_s6_post_smooth">Сгладить постеризацию</string>
+    <string name="fxl_s6_post_phase">Фаза постеризации</string>
+    <string name="fxl_s6_tint_l">Тонировать светлые</string>
+    <string name="fxl_s6_tint_d">Тонировать тёмные</string>
+    <string name="fxl_s6_mix_src">Смешать с источником</string>
+    <string name="fxl_s6_tile_shape">Форма плитки</string>
+    <string name="fxl_s6_vary_shape">Варьировать форму</string>
+    <string name="fxl_s6_tile_edge">Резкость края плитки</string>
+    <string name="fxl_s6_tile_tex">Частота текстуры плитки</string>
+    <string name="fxl_s6_tile_rough">Шероховатость плитки</string>
+    <string name="fxl_s6_tile_op">Непрозрачность плитки</string>
+    <string name="fxl_s6_cracked">Треснувшие плитки</string>
+    <string name="fxl_s6_edge_attract">Притяжение к краям</string>
+    <string name="fxl_s6_grout_c">Цвет затирки</string>
+    <string name="fxl_s6_grout_w">Ширина затирки</string>
+    <string name="fxl_s6_grout_tex">Частота текстуры затирки</string>
+    <string name="fxl_s6_grout_rough">Шероховатость затирки</string>
+    <string name="fxl_s6_grout_oct">Октавы затирки</string>
+    <string name="fxl_s6_grout_op">Непрозрачность затирки</string>
+    <string name="fxl_s6_light_br">Яркость света</string>
+    <string name="fxl_s6_crop_alpha">Обрезать по альфе</string>
+    <string name="fxl_s6_stroke_str">Сила штриха</string>
+    <string name="fxl_s6_stroke_soft">Мягкость штриха</string>
+    <string name="fxl_s6_stroke_shift">Сдвиг штрихов</string>
+    <string name="fxl_s6_thr_d">Порог тёмных</string>
+    <string name="fxl_s6_thr_m">Порог полутонов</string>
+    <string name="fxl_s6_thr_b">Порог светлых</string>
+    <string name="fxl_s6_thr_add">Добавка к порогам</string>
+    <string name="fxl_s6_thr_mix">Мягкость порогов</string>
+    <string name="fxl_s6_stroke_src">Штрихи цветом источника</string>
+    <string name="fxl_s6_stroke_c">Цвет штриха</string>
+    <string name="fxl_s6_stroke_c2">Цвет штриха 2</string>
+    <string name="fxl_s6_solid">Сплошной цвет</string>
+    <string name="fx_desc_s6_cartoon">Мультяшный вид: сглаженные цвета и контуры по краям.</string>
+    <string name="fx_desc_s6_roman_tile">Мозаика из плиток цветов изображения, с затиркой и рельефом.</string>
+    <string name="fx_desc_s6_crosshatch">Перекрёстная штриховка пером по полосам яркости.</string>
+</resources>

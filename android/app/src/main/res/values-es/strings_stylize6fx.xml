@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s6_suppress">Ignorar bordes pequeños</string>
+    <string name="fxl_s6_edge_sharpen">Afilar los bordes</string>
+    <string name="fxl_s6_post">Posterizar</string>
+    <string name="fxl_s6_post_smooth">Suavizar la posterización</string>
+    <string name="fxl_s6_post_phase">Fase de la posterización</string>
+    <string name="fxl_s6_tint_l">Teñir las luces</string>
+    <string name="fxl_s6_tint_d">Teñir las sombras</string>
+    <string name="fxl_s6_mix_src">Mezclar con el origen</string>
+    <string name="fxl_s6_tile_shape">Forma de la baldosa</string>
+    <string name="fxl_s6_vary_shape">Variar la forma</string>
+    <string name="fxl_s6_tile_edge">Nitidez del borde de la baldosa</string>
+    <string name="fxl_s6_tile_tex">Frecuencia de la textura de la baldosa</string>
+    <string name="fxl_s6_tile_rough">Aspereza de la baldosa</string>
+    <string name="fxl_s6_tile_op">Opacidad de la baldosa</string>
+    <string name="fxl_s6_cracked">Baldosas agrietadas</string>
+    <string name="fxl_s6_edge_attract">Atraer a los bordes</string>
+    <string name="fxl_s6_grout_c">Color de la junta</string>
+    <string name="fxl_s6_grout_w">Ancho de la junta</string>
+    <string name="fxl_s6_grout_tex">Frecuencia de la textura de la junta</string>
+    <string name="fxl_s6_grout_rough">Aspereza de la junta</string>
+    <string name="fxl_s6_grout_oct">Octavas de la junta</string>
+    <string name="fxl_s6_grout_op">Opacidad de la junta</string>
+    <string name="fxl_s6_light_br">Brillo de la luz</string>
+    <string name="fxl_s6_crop_alpha">Recortar al alfa</string>
+    <string name="fxl_s6_stroke_str">Fuerza del trazo</string>
+    <string name="fxl_s6_stroke_soft">Suavidad del trazo</string>
+    <string name="fxl_s6_stroke_shift">Desplazar los trazos</string>
+    <string name="fxl_s6_thr_d">Umbral de las sombras</string>
+    <string name="fxl_s6_thr_m">Umbral de los medios</string>
+    <string name="fxl_s6_thr_b">Umbral de las luces</string>
+    <string name="fxl_s6_thr_add">Sumar a los umbrales</string>
+    <string name="fxl_s6_thr_mix">Suavidad de los umbrales</string>
+    <string name="fxl_s6_stroke_src">Trazos con el color del origen</string>
+    <string name="fxl_s6_stroke_c">Color del trazo</string>
+    <string name="fxl_s6_stroke_c2">Color del trazo 2</string>
+    <string name="fxl_s6_solid">Color sólido</string>
+    <string name="fx_desc_s6_cartoon">Aspecto de dibujo animado: colores suavizados y contornos en los bordes.</string>
+    <string name="fx_desc_s6_roman_tile">Mosaico de baldosas con los colores de la imagen, juntas y relieve.</string>
+    <string name="fx_desc_s6_crosshatch">Sombreado a pluma en bandas de luminancia.</string>
+</resources>

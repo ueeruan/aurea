@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s6_suppress">Abaikan tepi kecil</string>
+    <string name="fxl_s6_edge_sharpen">Pertajam tepi</string>
+    <string name="fxl_s6_post">Posterisasi</string>
+    <string name="fxl_s6_post_smooth">Haluskan posterisasi</string>
+    <string name="fxl_s6_post_phase">Fase posterisasi</string>
+    <string name="fxl_s6_tint_l">Warnai bagian terang</string>
+    <string name="fxl_s6_tint_d">Warnai bagian gelap</string>
+    <string name="fxl_s6_mix_src">Campur dengan sumber</string>
+    <string name="fxl_s6_tile_shape">Bentuk ubin</string>
+    <string name="fxl_s6_vary_shape">Variasikan bentuk</string>
+    <string name="fxl_s6_tile_edge">Ketajaman tepi ubin</string>
+    <string name="fxl_s6_tile_tex">Frekuensi tekstur ubin</string>
+    <string name="fxl_s6_tile_rough">Kekasaran ubin</string>
+    <string name="fxl_s6_tile_op">Opasitas ubin</string>
+    <string name="fxl_s6_cracked">Ubin retak</string>
+    <string name="fxl_s6_edge_attract">Tarik ke tepi</string>
+    <string name="fxl_s6_grout_c">Warna nat</string>
+    <string name="fxl_s6_grout_w">Lebar nat</string>
+    <string name="fxl_s6_grout_tex">Frekuensi tekstur nat</string>
+    <string name="fxl_s6_grout_rough">Kekasaran nat</string>
+    <string name="fxl_s6_grout_oct">Oktaf nat</string>
+    <string name="fxl_s6_grout_op">Opasitas nat</string>
+    <string name="fxl_s6_light_br">Kecerahan cahaya</string>
+    <string name="fxl_s6_crop_alpha">Pangkas ke alfa</string>
+    <string name="fxl_s6_stroke_str">Kekuatan goresan</string>
+    <string name="fxl_s6_stroke_soft">Kelembutan goresan</string>
+    <string name="fxl_s6_stroke_shift">Geser goresan</string>
+    <string name="fxl_s6_thr_d">Ambang gelap</string>
+    <string name="fxl_s6_thr_m">Ambang nada tengah</string>
+    <string name="fxl_s6_thr_b">Ambang terang</string>
+    <string name="fxl_s6_thr_add">Tambah ke ambang</string>
+    <string name="fxl_s6_thr_mix">Kelembutan ambang</string>
+    <string name="fxl_s6_stroke_src">Goresan berwarna sumber</string>
+    <string name="fxl_s6_stroke_c">Warna goresan</string>
+    <string name="fxl_s6_stroke_c2">Warna goresan 2</string>
+    <string name="fxl_s6_solid">Warna solid</string>
+    <string name="fx_desc_s6_cartoon">Tampilan kartun: warna halus dan garis tepi.</string>
+    <string name="fx_desc_s6_roman_tile">Mozaik ubin berwarna gambar, dengan nat dan relief.</string>
+    <string name="fx_desc_s6_crosshatch">Arsiran silang pena pada pita luminans.</string>
+</resources>

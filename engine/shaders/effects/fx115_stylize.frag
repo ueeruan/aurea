@@ -462,11 +462,28 @@ void main() {
         o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
         return;
     }
+    if (mode == 27) { // DissolveGlow (FxLight.cpp): mix(frente + brilho_f, fundo + brilho_b, m); u_tex1 = fundo no plano, u_tex2/u_tex3 = brilhos crus
+        // p[0].y = há fundo; p[1] = (cor × brilho da saída, m); p[2].rgb = cor × brilho da entrada
+        vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
+        if (u.p[0].w < 0.5) f.a = 1.0;
+        vec4 b = u.p[0].y > 0.5 ? ae_decode(textureLod(u_tex1, ae_in_uv(), 0.0)) : vec4(0.0);
+        const vec2 uv = ae_in_uv() * u.p[5].xy + u.p[5].zw;
+        const vec3 gf = textureLod(u_tex2, uv, 0.0).rgb * u.p[1].rgb;
+        const vec3 gb = u.p[0].y > 0.5 ? textureLod(u_tex3, uv, 0.0).rgb * u.p[2].rgb : vec3(0.0);
+        const float m = u.p[1].w;
+        // Medido: o clarão entra por TELA em cada lado (cor reta), depois a mistura.
+        const vec3 fs = 1.0 - (1.0 - f.rgb) * (1.0 - gf), bs = 1.0 - (1.0 - b.rgb) * (1.0 - gb);   // sem prender: a mistura vem antes do corte
+        const vec4 F = vec4(mix(gf, fs, f.a) * max(f.a, 0.0), f.a), B = vec4(mix(gb, bs, b.a) * max(b.a, 0.0), b.a);
+        vec4 r = mix(F, B, m);
+        const float a = clamp(max(r.a, max(max(r.r, r.g), r.b)), 0.0, 1.0);
+        o_color = fx_out(vec4(clamp(r.rgb, 0.0, 1.0), a));
+        return;
+    }
     if (mode == 26) { // Iluminação (GlowRings): canal p[1].x do anel = max(desfoque externo − interno, 0) (u_tex1, u_tex2), sobre o acumulado (u_tex3)
         const vec2 uv = ae_in_uv() * u.p[5].xy + u.p[5].zw;
         vec4 acc = u.p[1].y > 0.5 ? textureLod(u_tex3, ae_in_uv(), 0.0) : vec4(0.0);
         const int c = int(u.p[1].x + 0.5);
-        acc[c] = max(textureLod(u_tex1, uv, 0.0)[c] - textureLod(u_tex2, uv, 0.0)[c], 0.0);
+        acc[c] = max(textureLod(u_tex1, uv, 0.0)[c] - (u.p[1].z > 0.5 ? 0.0 : textureLod(u_tex2, uv, 0.0)[c]), 0.0); // z: só copiar o canal
         acc.a = 1.0;
         o_color = acc;
         return;

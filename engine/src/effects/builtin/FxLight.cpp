@@ -305,6 +305,121 @@ public:
     }
 };
 
+// --- DissolveGlow: dissolução com um clarão (medido) ---------------------------------
+// m = clamp((p − (½ − ½/v))·v, 0, 1) (janela de largura 1/velocidade no meio);
+// cada lado recebe o Glow por tela com rampa triangular 2·min(p, 1 − p).
+const char* const kTransitionDirL[] = {"Sair para o fundo", "Entrar do fundo"};
+
+class DissolveGlow final : public FxLight {
+public:
+    enum : u32 { kPercent = 0, kDir, kAuto, kSpeed, kBrightness, kThreshold, kColor, kWidth, kWidthX, kWidthY, kWidthR, kWidthG, kWidthB,
+                 kFromB, kFromW, kFromT, kFromC, kToB, kToW, kToT, kToC, kOpacity, kBackground };
+    DissolveGlow() : FxLight({"aurea.transition.dissolve_glow_flash", "DissolveGlow", "Transição", EffectClass::Neighborhood}) {}
+    void declare_parameters(ParameterRegistry& p) const override {
+        p.add_float("dissolve_percent", "Progresso", 0.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
+        p.add_enum("transition_dir", "Direção da transição", kTransitionDirL, 2, 0);
+        p.add_bool("auto_transition", "Transição automática", false);
+        amount(p, "dissolve_speed", "Velocidade da dissolução", 3.0f, 1.0f, 10.0f, 1.0f, 32767.0f);
+        amount(p, "glow_brightness", "Brilho", 6.0f, 0.0f, 20.0f, 0.0f, 32767.0f);
+        amount(p, "glow_threshold", "Limiar", 0.2f, 0.0f, 1.0f, 0.0f, 1.0f);
+        p.add_color("glow_color", "Cor do brilho", Vec4{1, 1, 1, 1});
+        amount(p, "glow_width", "Largura do brilho", 96.0f, 0.0f, 500.0f, 0.0f, 32767.0f);
+        amount(p, "width_x", "Largura X", 1.0f, 0.0f, 4.0f, 0.0f, 32767.0f);
+        amount(p, "width_y", "Largura Y", 1.0f, 0.0f, 4.0f, 0.0f, 32767.0f);
+        amount(p, "width_red", "Largura do vermelho", 1.0f, 0.0f, 4.0f, 0.0f, 32767.0f);
+        amount(p, "width_green", "Largura do verde", 1.2f, 0.0f, 4.0f, 0.0f, 32767.0f);
+        amount(p, "width_blue", "Largura do azul", 1.4f, 0.0f, 4.0f, 0.0f, 32767.0f);
+        amount(p, "rel_from_brightness", "Brilho da saída", 1.0f, 0.0f, 4.0f, 0.0f, 32767.0f);
+        amount(p, "rel_from_width", "Largura da saída", 1.0f, 0.0f, 4.0f, 0.0f, 32767.0f);
+        amount(p, "from_offset_threshold", "Limiar extra da saída", 0.0f, -1.0f, 1.0f);
+        p.add_color("rel_from_color", "Cor da saída", Vec4{1, 1, 1, 1});
+        amount(p, "rel_to_brightness", "Brilho da entrada", 1.0f, 0.0f, 4.0f, 0.0f, 32767.0f);
+        amount(p, "rel_to_width", "Largura da entrada", 1.0f, 0.0f, 4.0f, 0.0f, 32767.0f);
+        amount(p, "to_offset_threshold", "Limiar extra da entrada", 0.0f, -1.0f, 1.0f);
+        p.add_color("rel_to_color", "Cor da entrada", Vec4{1, 1, 1, 1});
+        p.add_enum("opacity", "Opacidade", kOpacityItems, 3, 1);
+        p.add_layer_ref("background", "Camada de fundo");
+    }
+    i32 input_layer_param() const noexcept override { return kBackground; }
+    bool demo_values(EffectInstance&, std::vector<ParamValue>& v) const noexcept override {
+        v[kPercent] = ParamValue::scalar(40);
+        return true;
+    }
+    static f32 progress(const EffectEval& e) noexcept {
+        const f32 t = std::clamp(e.b(kAuto) ? fin(e.clipProgress, 0.0f) : fin(e.f(kPercent), 0.0f) * 0.01f, 0.0f, 1.0f);
+        return e.e(kDir) == 1 ? 1.0f - t : t;
+    }
+    bool is_identity(const EffectEval& e) const noexcept override { return progress(e) <= 0.0f; }
+    f32 input_margin(const EffectEval& e) const noexcept override {
+        const f32 w = std::max(fin(e.f(kWidth), 96.0f), 0.0f) * std::max(fin(e.f(kFromW), 1.0f), fin(e.f(kToW), 1.0f));
+        const f32 c = std::max({fin(e.f(kWidthR), 1.0f), fin(e.f(kWidthG), 1.2f), fin(e.f(kWidthB), 1.4f), 0.0f});
+        return std::clamp(w * c * std::max({fin(e.f(kWidthX), 1.0f), fin(e.f(kWidthY), 1.0f), 0.0f}) + 2.0f, 0.0f, 2000.0f);
+    }
+    /// O brilho de um lado: limiar, desfoque por canal e os três canais juntos numa imagem crua.
+    Status side_glow(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& src, f32 t, f32 relW, u32 opacity, LayerImage& out) const {
+        LayerImage th;
+        if (Status s = threshold(ctx, e, src, std::clamp(t, 0.0f, 0.999f), Vec4{}, 0.0f, opacity, th); !s.ok()) return s;
+        const f32 w = std::max(fin(e.f(kWidth), 96.0f), 0.0f) * std::max(relW, 0.0f);
+        f32 rx[3], ry[3];
+        for (u32 c = 0; c < 3; ++c) {
+            const f32 r = w * std::max(fin(e.f(kWidthR + c), c == 0 ? 1.0f : c == 1 ? 1.2f : 1.4f), 0.0f);
+            rx[c] = r * std::max(fin(e.f(kWidthX), 1.0f), 0.0f);
+            ry[c] = r * std::max(fin(e.f(kWidthY), 1.0f), 0.0f);
+        }
+        LayerImage g[3];
+        if (Status s = blur_channels(ctx, th, rx, ry, g); !s.ok()) return s;
+        static const char* const kNames[3] = {"dglow-r", "dglow-g", "dglow-b"};
+        LayerImage acc = th;
+        for (u32 c = 0; c < 3; ++c) {
+            AeUniforms ur = ae_uniforms(e, th);
+            ur.p[0] = Vec4{26.0f, 0, 0, 1};
+            ur.p[1] = Vec4{static_cast<f32>(c), c > 0 ? 1.0f : 0.0f, 1.0f, 0};
+            ur.p[5] = EffectBuildContext::uv_map(th.region, g[c].region);
+            const PassTexture rt[3] = {PassTexture{g[c].texture, {}, CommonSampler::LinearClamp}, PassTexture{g[c].texture, {}, CommonSampler::LinearClamp},
+                                       PassTexture{acc.texture, {}, CommonSampler::NearestClamp}};
+            LayerImage next;
+            if (Status s = ae_pass(ctx, th, ur, ShaderId::effects_fx115_stylize_frag, kNames[c], CommonSampler::LinearClamp, next, rt, 3); !s.ok()) return s;
+            acc = next;
+        }
+        out = acc;
+        return OkStatus;
+    }
+    Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, f32, LayerImage& out) const override {
+        const u32 opacity = std::min(e.e(kOpacity), 2u);
+        const f32 p = progress(e);
+        const f32 v = std::max(fin(e.f(kSpeed), 3.0f), 1.0f);
+        const f32 m = std::clamp((p - (0.5f - 0.5f / v)) * v, 0.0f, 1.0f);
+        const f32 ramp = 2.0f * std::min(p, 1.0f - p);
+        const u64 ref = e.value(kBackground).ref;
+        const LayerImage* bg = ref ? ctx.layer_input(ref) : nullptr;
+        const Vec2 ls = layer_size(e, in);
+        // O fundo no plano da camada (fonte × 0 sobre o fundo × 1).
+        AeUniforms ub = ae_uniforms(e, in);
+        ub.p[0] = Vec4{25.0f, 0.0f, 0.0f, static_cast<f32>(opacity)};
+        ub.p[2] = Vec4{0, 0, 0.0f, 1.0f};
+        ub.p[10] = Vec4{bg ? 1.0f : 0.0f, 0.0f, bg ? std::max(bg->region.w, 1.0f) : ls.x, bg ? std::max(bg->region.h, 1.0f) : ls.y};
+        LayerImage bgL;
+        const PassTexture texBg[1] = {PassTexture{bg ? bg->texture : in.texture, {}, CommonSampler::LinearBorder}};
+        if (bg) { if (Status s = ae_pass(ctx, in, ub, ShaderId::effects_fx115_stylize_frag, "dglow-fundo", CommonSampler::LinearClamp, bgL, texBg, 1); !s.ok()) return s; }
+        const f32 t = fin(e.f(kThreshold), 0.2f);
+        LayerImage gF, gB;
+        if (Status s = side_glow(ctx, e, in, t + fin(e.f(kFromT), 0.0f), fin(e.f(kFromW), 1.0f), opacity, gF); !s.ok()) return s;
+        if (bg) { if (Status s = side_glow(ctx, e, bgL, t + fin(e.f(kToT), 0.0f), fin(e.f(kToW), 1.0f), 1u, gB); !s.ok()) return s; }
+        const Vec4 gc = encoded(e.color(kColor)), fc = encoded(e.color(kFromC)), tc = encoded(e.color(kToC));
+        const f32 b = std::max(fin(e.f(kBrightness), 6.0f), 0.0f) * ramp;
+        const f32 bf = b * fin(e.f(kFromB), 1.0f), bt = b * fin(e.f(kToB), 1.0f);
+        AeUniforms u = ae_uniforms(e, in);
+        u.p[0] = Vec4{27.0f, bg ? 1.0f : 0.0f, 0.0f, static_cast<f32>(opacity)};
+        u.p[1] = Vec4{gc.x * fc.x * bf, gc.y * fc.y * bf, gc.z * fc.z * bf, m};
+        u.p[2] = Vec4{gc.x * tc.x * bt, gc.y * tc.y * bt, gc.z * tc.z * bt, 0};
+        u.p[5] = EffectBuildContext::uv_map(in.region, gF.region);
+        const PassTexture tex[3] = {PassTexture{bg ? bgL.texture : in.texture, {}, CommonSampler::LinearClamp},
+                                    PassTexture{gF.texture, {}, CommonSampler::LinearClamp},
+                                    PassTexture{bg ? gB.texture : gF.texture, {}, CommonSampler::LinearClamp}};
+        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "dglow", CommonSampler::LinearClamp, out, tex, 3);
+    }
+};
+
 } // namespace
 
 void register_fx_light(EffectRegistry& r) {
@@ -312,6 +427,7 @@ void register_fx_light(EffectRegistry& r) {
     (void)r.add(std::make_unique<Glow>(true));
     (void)r.add(std::make_unique<GlowDarks>());
     (void)r.add(std::make_unique<GlowRings>());
+    (void)r.add(std::make_unique<DissolveGlow>());
 }
 
 } // namespace aurea::builtin

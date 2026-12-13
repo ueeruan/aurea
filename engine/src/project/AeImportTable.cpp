@@ -2694,6 +2694,20 @@ constexpr PRule kAGlowRings[] = {
     P(67, "Light Background", "light_background"), P(68, "Source Opacity", "source_opacity"),
     P(69, "Bg Brightness", "bg_brightness"), E(72, "Opacity", "opacity", kMinus1), I(0, "*"),
 };
+// Lote Transições 4 (DissolveGlow): índices medidos de cada parâmetro.
+constexpr PRule kADissolveGlow[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Dissolve Speed", "dissolve_speed"), P(54, "Glow Brightness", "glow_brightness"),
+    P(55, "Glow Threshold", "glow_threshold"), P(56, "Glow Color", "glow_color", PConv::Color),
+    P(57, "Glow Width", "glow_width"), P(58, "Width X", "width_x"), P(59, "Width Y", "width_y"),
+    P(60, "Width Red", "width_red"), P(61, "Width Green", "width_green"), P(62, "Width Blue", "width_blue"),
+    P(63, "Rel From Brightness", "rel_from_brightness"), P(64, "Rel From Width", "rel_from_width"),
+    P(65, "From Offset Threshold", "from_offset_threshold"), P(66, "Rel From Color", "rel_from_color", PConv::Color),
+    P(67, "Rel To Brightness", "rel_to_brightness"), P(68, "Rel To Width", "rel_to_width"),
+    P(69, "To Offset Threshold", "to_offset_threshold"), P(70, "Rel To Color", "rel_to_color", PConv::Color),
+    E(71, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3077,6 +3091,7 @@ const ERule kRules[] = {
     RULE("S_GlowNoise", "S_GlowNoise", "aurea.light.glow_noise_spread", kAGlowNoise),
     RULE("S_GlowDarks", "S_GlowDarks", "aurea.light.glow_darks_spread", kAGlowDarks),
     RULE("S_GlowRings", "S_GlowRings", "aurea.light.glow_rings_color", kAGlowRings),
+    RULE("S_DissolveGlow", "S_DissolveGlow", "aurea.transition.dissolve_glow_flash", kADissolveGlow),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

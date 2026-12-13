@@ -760,6 +760,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.transition.dissolve_shake", EffectMeta(R.string.fx_desc_d3_shake, AllTargets, "dissolve shake dissolver tremer camera transicao"))
     put("aurea.transition.dissolve_defocus", EffectMeta(R.string.fx_desc_d3_defocus, AllTargets, "dissolve defocus dissolver desfocar lente transicao"))
     put("aurea.color.ocio_transform", EffectMeta(R.string.fx_desc_oc_ocio_transform, AllTargets, "ocio color space espaco de cor aces rec709 rec2020 linear log cineon conversao"))
+    put("aurea.generate.night_sky", EffectMeta(R.string.fx_desc_r7_night_sky, AllTargets, "night sky ceu noturno estrelas noite constelacao"))
+    put("aurea.generate.dust_particles", EffectMeta(R.string.fx_desc_r7_dust_particles, AllTargets, "dust poeira particulas flutuando ar"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1199,7 +1201,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.generate.texture_cells", "aurea.generate.texture_spots", "aurea.generate.texture_ridges", "aurea.generate.texture_folded", "aurea.generate.texture_flux", "aurea.generate.texture_loops", "aurea.generate.texture_plasma", "aurea.generate.texture_micro", "aurea.generate.texture_noise_emboss", "aurea.generate.texture_weave",
             "aurea.generate.texture_tiles", "aurea.generate.texture_chroma_spiral", "aurea.generate.texture_noise_paint", "aurea.generate.texture_neurons",
             "aurea.generate.caustics", "aurea.generate.laser_beam",
-            "aurea.color.ocio_transform"),
+            "aurea.color.ocio_transform",
+            "aurea.generate.night_sky", "aurea.generate.dust_particles"),
         "distort" to listOf("aurea.glitch.datamosh", "aurea.distort.displacement_map",
             "aurea.distort.warp_waves2", "aurea.distort.warp_puddle", "aurea.distort.warp_puff", "aurea.distort.warp_chroma", "aurea.distort.stretch_frame_edges",
             "aurea.distort.warp_transform_plane", "aurea.distort.warp_corner_pin", "aurea.distort.warp_polar_disk", "aurea.distort.warp_vortex_twist", "aurea.distort.warp_waves_sine", "aurea.distort.warp_fisheye_lens", "aurea.distort.warp_magnify_glass", "aurea.distort.warp_perspective_plane", "aurea.distort.warp_repeat_average",

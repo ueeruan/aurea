@@ -9108,5 +9108,263 @@
  },
  "Configuração": {
   "en": "Config", "es": "Configuración", "ru": "Конфигурация", "hi": "कॉन्फ़िगरेशन", "id": "Konfigurasi", "ar": "الإعداد", "zh": "配置"
+ },
+ "Anchorage": {
+  "en": "Anchorage", "es": "Anchorage", "ru": "Анкоридж", "hi": "एंकरेज", "id": "Anchorage", "ar": "أنكوريج", "zh": "安克雷奇"
+ },
+ "Astana": {
+  "en": "Astana", "es": "Astaná", "ru": "Астана", "hi": "अस्ताना", "id": "Astana", "ar": "أستانا", "zh": "阿斯塔纳"
+ },
+ "Pequim": {
+  "en": "Beijing", "es": "Pekín", "ru": "Пекин", "hi": "बीजिंग", "id": "Beijing", "ar": "بكين", "zh": "北京"
+ },
+ "Boston": {
+  "en": "Boston", "es": "Boston", "ru": "Бостон", "hi": "बोस्टन", "id": "Boston", "ar": "بوسطن", "zh": "波士顿"
+ },
+ "Cairo": {
+  "en": "Cairo", "es": "El Cairo", "ru": "Каир", "hi": "काहिरा", "id": "Kairo", "ar": "القاهرة", "zh": "开罗"
+ },
+ "Caracas": {
+  "en": "Caracas", "es": "Caracas", "ru": "Каракас", "hi": "काराकास", "id": "Caracas", "ar": "كاراكاس", "zh": "加拉加斯"
+ },
+ "Chicago": {
+  "en": "Chicago", "es": "Chicago", "ru": "Чикаго", "hi": "शिकागो", "id": "Chicago", "ar": "شيكاغو", "zh": "芝加哥"
+ },
+ "Hong Kong": {
+  "en": "Hong Kong", "es": "Hong Kong", "ru": "Гонконг", "hi": "हांगकांग", "id": "Hong Kong", "ar": "هونغ كونغ", "zh": "香港"
+ },
+ "Istambul": {
+  "en": "Istanbul", "es": "Estambul", "ru": "Стамбул", "hi": "इस्तांबुल", "id": "Istanbul", "ar": "إسطنبول", "zh": "伊斯坦布尔"
+ },
+ "Joanesburgo": {
+  "en": "Johannesburg", "es": "Johannesburgo", "ru": "Йоханнесбург", "hi": "जोहान्सबर्ग", "id": "Johannesburg", "ar": "جوهانسبرغ", "zh": "约翰内斯堡"
+ },
+ "Lagos": {
+  "en": "Lagos", "es": "Lagos", "ru": "Лагос", "hi": "लागोस", "id": "Lagos", "ar": "لاغوس", "zh": "拉各斯"
+ },
+ "Lima": {
+  "en": "Lima", "es": "Lima", "ru": "Лима", "hi": "लीमा", "id": "Lima", "ar": "ليما", "zh": "利马"
+ },
+ "Londres": {
+  "en": "London", "es": "Londres", "ru": "Лондон", "hi": "लंदन", "id": "London", "ar": "لندن", "zh": "伦敦"
+ },
+ "Los Angeles": {
+  "en": "Los Angeles", "es": "Los Ángeles", "ru": "Лос-Анджелес", "hi": "लॉस एंजिल्स", "id": "Los Angeles", "ar": "لوس أنجلوس", "zh": "洛杉矶"
+ },
+ "Madri": {
+  "en": "Madrid", "es": "Madrid", "ru": "Мадрид", "hi": "मैड्रिड", "id": "Madrid", "ar": "مدريد", "zh": "马德里"
+ },
+ "Cidade do México": {
+  "en": "Mexico City", "es": "Ciudad de México", "ru": "Мехико", "hi": "मेक्सिको सिटी", "id": "Kota Meksiko", "ar": "مدينة مكسيكو", "zh": "墨西哥城"
+ },
+ "Moscou": {
+  "en": "Moscow", "es": "Moscú", "ru": "Москва", "hi": "मॉस्को", "id": "Moskwa", "ar": "موسكو", "zh": "莫斯科"
+ },
+ "Mumbai": {
+  "en": "Mumbai", "es": "Bombay", "ru": "Мумбаи", "hi": "मुंबई", "id": "Mumbai", "ar": "مومباي", "zh": "孟买"
+ },
+ "Nairóbi": {
+  "en": "Nairobi", "es": "Nairobi", "ru": "Найроби", "hi": "नैरोबी", "id": "Nairobi", "ar": "نيروبي", "zh": "内罗毕"
+ },
+ "Nova York": {
+  "en": "New York City", "es": "Nueva York", "ru": "Нью-Йорк", "hi": "न्यूयॉर्क", "id": "New York", "ar": "نيويورك", "zh": "纽约"
+ },
+ "Nuuk": {
+  "en": "Nuuk", "es": "Nuuk", "ru": "Нуук", "hi": "नूक", "id": "Nuuk", "ar": "نوك", "zh": "努克"
+ },
+ "Perth": {
+  "en": "Perth", "es": "Perth", "ru": "Перт", "hi": "पर्थ", "id": "Perth", "ar": "بيرث", "zh": "珀斯"
+ },
+ "Punta Arenas": {
+  "en": "Punta Arenas", "es": "Punta Arenas", "ru": "Пунта-Аренас", "hi": "पुंटा एरेनास", "id": "Punta Arenas", "ar": "بونتا أريناس", "zh": "蓬塔阿雷纳斯"
+ },
+ "Rio de Janeiro": {
+  "en": "Rio de Janeiro", "es": "Río de Janeiro", "ru": "Рио-де-Жанейро", "hi": "रियो डी जनेरियो", "id": "Rio de Janeiro", "ar": "ريو دي جانيرو", "zh": "里约热内卢"
+ },
+ "Sibéria Central": {
+  "en": "Central Siberia", "es": "Siberia Central", "ru": "Центральная Сибирь", "hi": "मध्य साइबेरिया", "id": "Siberia Tengah", "ar": "سيبيريا الوسطى", "zh": "西伯利亚中部"
+ },
+ "Estocolmo": {
+  "en": "Stockholm", "es": "Estocolmo", "ru": "Стокгольм", "hi": "स्टॉकहोम", "id": "Stockholm", "ar": "ستوكهولم", "zh": "斯德哥尔摩"
+ },
+ "Sydney": {
+  "en": "Sydney", "es": "Sídney", "ru": "Сидней", "hi": "सिडनी", "id": "Sydney", "ar": "سيدني", "zh": "悉尼"
+ },
+ "Tóquio": {
+  "en": "Tokyo", "es": "Tokio", "ru": "Токио", "hi": "टोक्यो", "id": "Tokyo", "ar": "طوكيو", "zh": "东京"
+ },
+ "Vancouver": {
+  "en": "Vancouver", "es": "Vancouver", "ru": "Ванкувер", "hi": "वैंकूवर", "id": "Vancouver", "ar": "فانكوفر", "zh": "温哥华"
+ },
+ "Yellowknife": {
+  "en": "Yellowknife", "es": "Yellowknife", "ru": "Йеллоунайф", "hi": "येलोनाइफ़", "id": "Yellowknife", "ar": "يلونايف", "zh": "耶洛奈夫"
+ },
+ "Varsóvia": {
+  "en": "Warsaw", "es": "Varsovia", "ru": "Варшава", "hi": "वारसॉ", "id": "Warsawa", "ar": "وارسو", "zh": "华沙"
+ },
+ "Longitude": {
+  "en": "Longitude", "es": "Longitud", "ru": "Долгота", "hi": "देशांतर", "id": "Bujur", "ar": "خط الطول", "zh": "经度"
+ },
+ "Fuso horário": {
+  "en": "GMT offset", "es": "Huso horario", "ru": "Часовой пояс", "hi": "समय क्षेत्र", "id": "Zona waktu", "ar": "المنطقة الزمنية", "zh": "时区"
+ },
+ "Local": {
+  "en": "Location", "es": "Ubicación", "ru": "Место", "hi": "स्थान", "id": "Lokasi", "ar": "الموقع", "zh": "地点"
+ },
+ "Tamanho das estrelas": {
+  "en": "Star size", "es": "Tamaño de las estrellas", "ru": "Размер звёзд", "hi": "तारों का आकार", "id": "Ukuran bintang", "ar": "حجم النجوم", "zh": "星星大小"
+ },
+ "Brilho das estrelas": {
+  "en": "Star brightness", "es": "Brillo de las estrellas", "ru": "Яркость звёзд", "hi": "तारों की चमक", "id": "Kecerahan bintang", "ar": "سطوع النجوم", "zh": "星星亮度"
+ },
+ "Altura no céu": {
+  "en": "Altitude", "es": "Altura en el cielo", "ru": "Высота над горизонтом", "hi": "आकाश में ऊँचाई", "id": "Ketinggian", "ar": "الارتفاع في السماء", "zh": "高度角"
+ },
+ "Azimute": {
+  "en": "Azimuth", "es": "Acimut", "ru": "Азимут", "hi": "दिगंश", "id": "Azimut", "ar": "السمت", "zh": "方位角"
+ },
+ "Ano": {
+  "en": "Year", "es": "Año", "ru": "Год", "hi": "वर्ष", "id": "Tahun", "ar": "السنة", "zh": "年"
+ },
+ "Mês": {
+  "en": "Month", "es": "Mes", "ru": "Месяц", "hi": "महीना", "id": "Bulan", "ar": "الشهر", "zh": "月"
+ },
+ "Dia": {
+  "en": "Day", "es": "Día", "ru": "День", "hi": "दिन", "id": "Hari", "ar": "اليوم", "zh": "日"
+ },
+ "Hora": {
+  "en": "Hour", "es": "Hora", "ru": "Час", "hi": "घंटा", "id": "Jam", "ar": "الساعة", "zh": "时"
+ },
+ "Minuto": {
+  "en": "Minute", "es": "Minuto", "ru": "Минута", "hi": "मिनट", "id": "Menit", "ar": "الدقيقة", "zh": "分"
+ },
+ "Magnitude limite": {
+  "en": "Magnitude limit", "es": "Magnitud límite", "ru": "Предельная звёздная величина", "hi": "सीमा परिमाण", "id": "Batas magnitudo", "ar": "حد القدر", "zh": "极限星等"
+ },
+ "Tamanho pela magnitude": {
+  "en": "Vary size by magnitude", "es": "Tamaño por magnitud", "ru": "Размер по величине", "hi": "परिमाण से आकार", "id": "Ukuran menurut magnitudo", "ar": "الحجم حسب القدر", "zh": "按星等改变大小"
+ },
+ "Saturação das estrelas": {
+  "en": "Star saturation", "es": "Saturación de las estrellas", "ru": "Насыщенность звёзд", "hi": "तारों की संतृप्ति", "id": "Saturasi bintang", "ar": "تشبع النجوم", "zh": "星星饱和度"
+ },
+ "Brilho do clarão": {
+  "en": "Glare brightness", "es": "Brillo del resplandor", "ru": "Яркость блика", "hi": "चकाचौंध की चमक", "id": "Kecerahan silau", "ar": "سطوع الوهج", "zh": "眩光亮度"
+ },
+ "Tamanho do clarão": {
+  "en": "Glare size", "es": "Tamaño del resplandor", "ru": "Размер блика", "hi": "चकाचौंध का आकार", "id": "Ukuran silau", "ar": "حجم الوهج", "zh": "眩光大小"
+ },
+ "Cor do clarão": {
+  "en": "Glare color", "es": "Color del resplandor", "ru": "Цвет блика", "hi": "चकाचौंध का रंग", "id": "Warna silau", "ar": "لون الوهج", "zh": "眩光颜色"
+ },
+ "Girar o clarão": {
+  "en": "Glare rotate", "es": "Girar el resplandor", "ru": "Поворот блика", "hi": "चकाचौंध घुमाएँ", "id": "Putar silau", "ar": "تدوير الوهج", "zh": "旋转眩光"
+ },
+ "Magnitude do clarão": {
+  "en": "Glare star magnitude", "es": "Magnitud del resplandor", "ru": "Величина для блика", "hi": "चकाचौंध परिमाण", "id": "Magnitudo silau", "ar": "قدر الوهج", "zh": "眩光星等"
+ },
+ "Comprimento dos riscos": {
+  "en": "Streak length", "es": "Longitud de los destellos", "ru": "Длина лучей", "hi": "धारियों की लंबाई", "id": "Panjang garis", "ar": "طول الخطوط", "zh": "光芒长度"
+ },
+ "Brilho dos riscos": {
+  "en": "Streak brightness", "es": "Brillo de los destellos", "ru": "Яркость лучей", "hi": "धारियों की चमक", "id": "Kecerahan garis", "ar": "سطوع الخطوط", "zh": "光芒亮度"
+ },
+ "Número de riscos": {
+  "en": "Streak number", "es": "Número de destellos", "ru": "Число лучей", "hi": "धारियों की संख्या", "id": "Jumlah garis", "ar": "عدد الخطوط", "zh": "光芒数量"
+ },
+ "Girar os riscos": {
+  "en": "Streak rotation", "es": "Girar los destellos", "ru": "Поворот лучей", "hi": "धारियाँ घुमाएँ", "id": "Putar garis", "ar": "تدوير الخطوط", "zh": "旋转光芒"
+ },
+ "Simetria dos riscos": {
+  "en": "Streak symmetry", "es": "Simetría de los destellos", "ru": "Симметрия лучей", "hi": "धारियों की समरूपता", "id": "Simetri garis", "ar": "تماثل الخطوط", "zh": "光芒对称"
+ },
+ "Magnitude dos riscos": {
+  "en": "Streak star magnitude", "es": "Magnitud de los destellos", "ru": "Величина для лучей", "hi": "धारी परिमाण", "id": "Magnitudo garis", "ar": "قدر الخطوط", "zh": "光芒星等"
+ },
+ "Frequência do cintilar": {
+  "en": "Twinkle frequency", "es": "Frecuencia del centelleo", "ru": "Частота мерцания", "hi": "टिमटिमाने की आवृत्ति", "id": "Frekuensi kerlip", "ar": "تردد التلألؤ", "zh": "闪烁频率"
+ },
+ "Cintilar sempre": {
+  "en": "Twinkle always", "es": "Centellear siempre", "ru": "Мерцать всегда", "hi": "हमेशा टिमटिमाएँ", "id": "Selalu berkerlip", "ar": "التلألؤ دائمًا", "zh": "持续闪烁"
+ },
+ "Frequência do piscar": {
+  "en": "Flicker frequency", "es": "Frecuencia del parpadeo", "ru": "Частота мигания", "hi": "झपकने की आवृत्ति", "id": "Frekuensi kedip", "ar": "تردد الوميض", "zh": "闪动频率"
+ },
+ "Número de partículas": {
+  "en": "Number of points", "es": "Número de partículas", "ru": "Число частиц", "hi": "कणों की संख्या", "id": "Jumlah partikel", "ar": "عدد الجسيمات", "zh": "粒子数量"
+ },
+ "Variar o matiz": {
+  "en": "Vary hue", "es": "Variar el matiz", "ru": "Разброс оттенка", "hi": "रंगत बदलें", "id": "Variasikan rona", "ar": "تنويع التدرج", "zh": "色相变化"
+ },
+ "Variar a saturação": {
+  "en": "Vary saturation", "es": "Variar la saturación", "ru": "Разброс насыщенности", "hi": "संतृप्ति बदलें", "id": "Variasikan saturasi", "ar": "تنويع التشبع", "zh": "饱和度变化"
+ },
+ "Plano próximo": {
+  "en": "Near plane", "es": "Plano cercano", "ru": "Ближняя плоскость", "hi": "निकट तल", "id": "Bidang dekat", "ar": "المستوى القريب", "zh": "近平面"
+ },
+ "Profundidade da caixa": {
+  "en": "Box depth", "es": "Profundidad de la caja", "ru": "Глубина объёма", "hi": "बॉक्स की गहराई", "id": "Kedalaman kotak", "ar": "عمق الصندوق", "zh": "盒子深度"
+ },
+ "Sumir perto": {
+  "en": "Near plane fade", "es": "Desvanecer cerca", "ru": "Затухание вблизи", "hi": "पास में फीका", "id": "Pudar dekat", "ar": "التلاشي القريب", "zh": "近处淡出"
+ },
+ "Escala da deriva": {
+  "en": "Scale drift", "es": "Escala de la deriva", "ru": "Масштаб дрейфа", "hi": "बहाव का पैमाना", "id": "Skala hanyut", "ar": "مقياس الانجراف", "zh": "漂移缩放"
+ },
+ "Velocidade da deriva": {
+  "en": "Drift speed", "es": "Velocidad de la deriva", "ru": "Скорость дрейфа", "hi": "बहाव की गति", "id": "Kecepatan hanyut", "ar": "سرعة الانجراف", "zh": "漂移速度"
+ },
+ "Ângulo da deriva": {
+  "en": "Drift angle", "es": "Ángulo de la deriva", "ru": "Угол дрейфа", "hi": "बहाव का कोण", "id": "Sudut hanyut", "ar": "زاوية الانجراف", "zh": "漂移角度"
+ },
+ "Variar o ângulo": {
+  "en": "Vary drift angle", "es": "Variar el ángulo", "ru": "Разброс угла", "hi": "कोण बदलें", "id": "Variasikan sudut", "ar": "تنويع الزاوية", "zh": "角度变化"
+ },
+ "Deriva Z": {
+  "en": "Drift Z", "es": "Deriva Z", "ru": "Дрейф Z", "hi": "बहाव Z", "id": "Hanyut Z", "ar": "الانجراف Z", "zh": "漂移 Z"
+ },
+ "Variar a deriva Z": {
+  "en": "Vary drift Z", "es": "Variar la deriva Z", "ru": "Разброс дрейфа Z", "hi": "बहाव Z बदलें", "id": "Variasikan hanyut Z", "ar": "تنويع الانجراف Z", "zh": "漂移 Z 变化"
+ },
+ "Escala da turbulência": {
+  "en": "Scale turbulence", "es": "Escala de la turbulencia", "ru": "Масштаб турбулентности", "hi": "अशांति का पैमाना", "id": "Skala turbulensi", "ar": "مقياس الاضطراب", "zh": "湍流缩放"
+ },
+ "Turbulência X": {
+  "en": "Turbulence X", "es": "Turbulencia X", "ru": "Турбулентность X", "hi": "अशांति X", "id": "Turbulensi X", "ar": "الاضطراب X", "zh": "湍流 X"
+ },
+ "Variar a turbulência X": {
+  "en": "Vary turbulence X", "es": "Variar la turbulencia X", "ru": "Разброс турбулентности X", "hi": "अशांति X बदलें", "id": "Variasikan turbulensi X", "ar": "تنويع الاضطراب X", "zh": "湍流 X 变化"
+ },
+ "Turbulência Y": {
+  "en": "Turbulence Y", "es": "Turbulencia Y", "ru": "Турбулентность Y", "hi": "अशांति Y", "id": "Turbulensi Y", "ar": "الاضطراب Y", "zh": "湍流 Y"
+ },
+ "Variar a turbulência Y": {
+  "en": "Vary turbulence Y", "es": "Variar la turbulencia Y", "ru": "Разброс турбулентности Y", "hi": "अशांति Y बदलें", "id": "Variasikan turbulensi Y", "ar": "تنويع الاضطراب Y", "zh": "湍流 Y 变化"
+ },
+ "Turbulência Z": {
+  "en": "Turbulence Z", "es": "Turbulencia Z", "ru": "Турбулентность Z", "hi": "अशांति Z", "id": "Turbulensi Z", "ar": "الاضطراب Z", "zh": "湍流 Z"
+ },
+ "Variar a turbulência Z": {
+  "en": "Vary turbulence Z", "es": "Variar la turbulencia Z", "ru": "Разброс турбулентности Z", "hi": "अशांति Z बदलें", "id": "Variasikan turbulensi Z", "ar": "تنويع الاضطراب Z", "zh": "湍流 Z 变化"
+ },
+ "Oitavas da turbulência": {
+  "en": "Turbulence octaves", "es": "Octavas de la turbulencia", "ru": "Октавы турбулентности", "hi": "अशांति के ऑक्टेव", "id": "Oktaf turbulensi", "ar": "أوكتافات الاضطراب", "zh": "湍流倍频"
+ },
+ "Velocidade do piscar": {
+  "en": "Flicker speed", "es": "Velocidad del parpadeo", "ru": "Скорость мигания", "hi": "झपकने की गति", "id": "Kecepatan kedip", "ar": "سرعة الوميض", "zh": "闪动速度"
+ },
+ "Acaso do piscar": {
+  "en": "Flicker randomness", "es": "Azar del parpadeo", "ru": "Случайность мигания", "hi": "झपकने की यादृच्छिकता", "id": "Keacakan kedip", "ar": "عشوائية الوميض", "zh": "闪动随机度"
+ },
+ "Oitavas do piscar": {
+  "en": "Flicker octaves", "es": "Octavas del parpadeo", "ru": "Октавы мигания", "hi": "झपकने के ऑक्टेव", "id": "Oktaf kedip", "ar": "أوكتافات الوميض", "zh": "闪动倍频"
+ },
+ "Desfoque pela profundidade": {
+  "en": "Depth blur amount", "es": "Desenfoque por profundidad", "ru": "Размытие по глубине", "hi": "गहराई से धुंधलापन", "id": "Buram kedalaman", "ar": "تمويه العمق", "zh": "景深模糊"
+ },
+ "Profundidade do foco": {
+  "en": "Focus depth", "es": "Profundidad del foco", "ru": "Глубина фокуса", "hi": "फोकस की गहराई", "id": "Kedalaman fokus", "ar": "عمق التركيز", "zh": "对焦深度"
+ },
+ "Profundidade de campo": {
+  "en": "Depth of field", "es": "Profundidad de campo", "ru": "Глубина резкости", "hi": "क्षेत्र की गहराई", "id": "Kedalaman bidang", "ar": "عمق المجال", "zh": "景深"
  }
 }

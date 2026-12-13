@@ -2599,6 +2599,8 @@ private fun MutableMap<Int, EffectHuman>.humanPart5() {
     put("aurea.transition.dissolve_shake", EffectHuman(keywords = "dissolve shake dissolver tremer camera transicao", principal = listOf(36, 0)))
     put("aurea.transition.dissolve_defocus", EffectHuman(keywords = "dissolve defocus dissolver desfocar lente transicao", principal = listOf(18, 0)))
     put("aurea.color.ocio_transform", EffectHuman(keywords = "ocio color space espaco de cor aces rec709 rec2020 linear log cineon conversao", principal = listOf(0, 1)))
+    put("aurea.generate.night_sky", EffectHuman(keywords = "night sky ceu noturno estrelas noite constelacao", principal = listOf(5, 14)))
+    put("aurea.generate.dust_particles", EffectHuman(keywords = "dust poeira particulas flutuando ar", principal = listOf(0, 1)))
 }
 
 /**

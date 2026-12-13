@@ -7107,7 +7107,7 @@ enum EffectI18nTable {
     aurea.generate.laser_beam|24|atmosphere_seed|fxl_r6_atm_seed|
     aurea.generate.laser_beam|25|atmosphere_speed|fxl_r6_atm_speed|
     aurea.generate.laser_beam|26|affect_alpha|fxl_l1_affect_alpha|
-    aurea.generate.laser_beam|27|combine|fxl_t3_combine|fxl_tx_only_tex,fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay
+    aurea.generate.laser_beam|27|combine|fxl_t3_combine|fxo_screen,fxo_add_2,fxo_cb_beam_only
     aurea.generate.laser_beam|28|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
     aurea.stylize.tile_scramble|0|scramble_speed|fxl_s5_scr_speed|
     aurea.stylize.tile_scramble|1|scramble_rel_x|fxl_s5_scr_x|
@@ -7295,7 +7295,7 @@ enum EffectI18nTable {
     aurea.light.spot_light|27|all_aims_shift_y|fxl_l3_aims_y|
     aurea.light.spot_light|28|all_shift_x|fxl_l3_all_x|
     aurea.light.spot_light|29|all_shift_y|fxl_l3_all_y|
-    aurea.light.spot_light|30|combine|fxl_t3_combine|fxl_tx_only_tex,fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay
+    aurea.light.spot_light|30|combine|fxl_t3_combine|fxo_cb_lights_only,fxo_multiply,fxo_add_2,fxo_screen,fxo_overlay
     aurea.light.drop_shadow|0|shadow_color|fx_cor_sombra|
     aurea.light.drop_shadow|1|shadow_opacity|fxl_tr3_shadow_opacity|
     aurea.light.drop_shadow|2|shadow_blur|fxl_tr3_shadow_blur|

@@ -375,7 +375,7 @@ const TexPar kLaserBeam[] = {
     {"atmosphere_seed", "Semente da atmosfera", 'f', "", {0.123f, 0.0f, 0.0f}, 0.0f, 1.0f},
     {"atmosphere_speed", "Velocidade da atmosfera", 'f', "", {1.0f, 0.0f, 0.0f}, -10.0f, 10.0f},
     {"affect_alpha", "Afetar o alfa", 'b', "", {1.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
-    {"combine", "Juntar", 'e', "combine", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+    {"combine", "Juntar", 'e', "laser", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
     {"output_opacity", "Opacidade da saída", 'e', "out", {1.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
 };
 const TexPar kTileScramble[] = {
@@ -583,7 +583,7 @@ const TexPar kSpotLight[] = {
     {"all_aims_shift_y", "Deslocar as miras Y", 'f', "", {0.0f, 0.0f, 0.0f}, -4000.0f, 4000.0f},
     {"all_shift_x", "Deslocar tudo X", 'f', "", {0.0f, 0.0f, 0.0f}, -4000.0f, 4000.0f},
     {"all_shift_y", "Deslocar tudo Y", 'f', "", {0.0f, 0.0f, 0.0f}, -4000.0f, 4000.0f},
-    {"combine", "Juntar", 'e', "combine", {1.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+    {"combine", "Juntar", 'e', "spot", {1.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
 };
 const TexPar kDropShadow[] = {
     {"shadow_color", "Cor da sombra", 'c', "", {0.000000f, 0.000000f, 0.000000f}, 0.0f, 0.0f},

@@ -1021,7 +1021,6 @@ void main() {
         else if (cb == 3) r = 1.0 - (1.0 - bg) * (1.0 - clamp(col, 0.0, 1.0));
         else if (cb == 4) r = abs(bg - col);
         else if (cb == 5) r = cp_blend(4, clamp(col, 0.0, 1.0), bg);
-        if (kind == 15 && cb == 0) r = bg + col; // o laser se soma à imagem
         float a = u.c[2].y > 0.5 ? f.a : 1.0;
         if (kind == 15) a = max(a, beam);
         o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));

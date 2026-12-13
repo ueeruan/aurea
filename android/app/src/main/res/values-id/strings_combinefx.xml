@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- combinefx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxo_cb_beam_only">Hanya sinar</string>
+    <string name="fxo_cb_lights_only">Hanya lampu</string>
+</resources>

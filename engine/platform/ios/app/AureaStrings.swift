@@ -11829,6 +11829,8 @@ enum AureaText {
         "fxl_wn2_plasma_grad_angle": "Ângulo do degradê do plasma",
         "fx_desc_wn2_wipe_flux_noise": "Cortina por um ruído torcido em bolhas que anda.",
         "fx_desc_wn2_wipe_plasma_noise": "Cortina em camadas de plasma que se abrem.",
+        "fxo_cb_beam_only": "Só o raio",
+        "fxo_cb_lights_only": "Só as luzes",
     ] }
     private static let en: [String: String] = joined([
         enPart0,
@@ -23480,6 +23482,8 @@ enum AureaText {
         "fxl_wn2_plasma_grad_angle": "Plasma gradient angle",
         "fx_desc_wn2_wipe_flux_noise": "Wipe through a drifting, bubbly warped noise.",
         "fx_desc_wn2_wipe_plasma_noise": "Wipe through opening plasma layers.",
+        "fxo_cb_beam_only": "Beam only",
+        "fxo_cb_lights_only": "Lights only",
     ] }
     private static let es: [String: String] = joined([
         esPart0,
@@ -35131,6 +35135,8 @@ enum AureaText {
         "fxl_wn2_plasma_grad_angle": "Ángulo del degradado del plasma",
         "fx_desc_wn2_wipe_flux_noise": "Cortinilla con un ruido torcido en burbujas que avanza.",
         "fx_desc_wn2_wipe_plasma_noise": "Cortinilla con capas de plasma que se abren.",
+        "fxo_cb_beam_only": "Solo el rayo",
+        "fxo_cb_lights_only": "Solo las luces",
     ] }
     private static let ru: [String: String] = joined([
         ruPart0,
@@ -46782,6 +46788,8 @@ enum AureaText {
         "fxl_wn2_plasma_grad_angle": "Угол градиента плазмы",
         "fx_desc_wn2_wipe_flux_noise": "Шторка из плывущего пузырчатого искажённого шума.",
         "fx_desc_wn2_wipe_plasma_noise": "Шторка из раскрывающихся слоёв плазмы.",
+        "fxo_cb_beam_only": "Только луч",
+        "fxo_cb_lights_only": "Только свет",
     ] }
     private static let hi: [String: String] = joined([
         hiPart0,
@@ -58433,6 +58441,8 @@ enum AureaText {
         "fxl_wn2_plasma_grad_angle": "प्लाज़्मा ग्रेडिएंट का कोण",
         "fx_desc_wn2_wipe_flux_noise": "बहते, बुलबुलेदार मुड़े शोर से वाइप।",
         "fx_desc_wn2_wipe_plasma_noise": "खुलती प्लाज़्मा परतों से वाइप।",
+        "fxo_cb_beam_only": "केवल किरण",
+        "fxo_cb_lights_only": "केवल रोशनी",
     ] }
     private static let ar: [String: String] = joined([
         arPart0,
@@ -70084,6 +70094,8 @@ enum AureaText {
         "fxl_wn2_plasma_grad_angle": "زاوية تدرج البلازما",
         "fx_desc_wn2_wipe_flux_noise": "مسح عبر ضوضاء ملتوية فقاعية متحركة.",
         "fx_desc_wn2_wipe_plasma_noise": "مسح عبر طبقات بلازما تنفتح.",
+        "fxo_cb_beam_only": "الشعاع فقط",
+        "fxo_cb_lights_only": "الأضواء فقط",
     ] }
     private static let id: [String: String] = joined([
         idPart0,
@@ -81735,6 +81747,8 @@ enum AureaText {
         "fxl_wn2_plasma_grad_angle": "Sudut gradien plasma",
         "fx_desc_wn2_wipe_flux_noise": "Sapuan lewat derau terlengkung bergelembung yang bergerak.",
         "fx_desc_wn2_wipe_plasma_noise": "Sapuan lewat lapisan plasma yang membuka.",
+        "fxo_cb_beam_only": "Hanya sinar",
+        "fxo_cb_lights_only": "Hanya lampu",
     ] }
     private static let zh: [String: String] = joined([
         zhPart0,
@@ -93386,6 +93400,8 @@ enum AureaText {
         "fxl_wn2_plasma_grad_angle": "等离子渐变角度",
         "fx_desc_wn2_wipe_flux_noise": "通过漂移的气泡扭曲噪点擦除。",
         "fx_desc_wn2_wipe_plasma_noise": "等离子层展开的擦除。",
+        "fxo_cb_beam_only": "仅光束",
+        "fxo_cb_lights_only": "仅灯光",
     ] }
     private static let plurals: [String: [String: [String: String]]] = [
         "pt-BR": [

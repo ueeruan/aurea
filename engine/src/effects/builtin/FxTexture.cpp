@@ -25,6 +25,8 @@ struct TexSpec { const char* key; const char* name; const char* category; u32 ki
 const char* const kTexCombine[] = {"Só a textura", "Multiplicar", "Somar", "Tela", "Diferença", "Sobrepor"};
 const char* const kTexOut[] = {"Tudo opaco", "Copiar da entrada"};
 const char* const kTexLoops[] = {"Somar", "Máximo", "Tela", "Multiplicar"};
+const char* const kTexLaser[] = {"Tela", "Somar", "Só o raio"};
+const char* const kTexSpot[] = {"Só as luzes", "Multiplicar", "Somar", "Tela", "Sobrepor"};
 
 class Texture final : public FxBlur {
 public:
@@ -48,6 +50,8 @@ public:
                 if (en == "combine") p.add_enum(t.id, t.label, kTexCombine, 6, d);
                 else if (en == "opacity") p.add_enum(t.id, t.label, kOpacityItems, 3, d);
                 else if (en == "out") p.add_enum(t.id, t.label, kTexOut, 2, d);
+                else if (en == "laser") p.add_enum(t.id, t.label, kTexLaser, 3, d);
+                else if (en == "spot") p.add_enum(t.id, t.label, kTexSpot, 5, d);
                 else p.add_enum(t.id, t.label, kTexLoops, 4, d);
             }
             }
@@ -81,7 +85,12 @@ public:
             case 'c': { const Vec4 c = encoded(e.color(i)); v[k++] = c.x; v[k++] = c.y; v[k++] = c.z; break; }
             default: v[k++] = static_cast<f32>(e.e(i));
             }
-            if (id == "combine") combine = std::min(e.e(i), 5u);
+            if (id == "combine") {
+                // Listas próprias do AE: laser (Tela, Somar, Só o raio) e refletor (… Sobrepor no 4º) → a lista comum do shader.
+                const std::string_view en = t.en;
+                const u32 v = e.e(i);
+                combine = en == "laser" ? (v == 0 ? 3u : v == 1 ? 2u : 0u) : en == "spot" ? (v >= 4 ? 5u : v) : std::min(v, 5u);
+            }
             else if (id == "input_opacity") inOp = std::min(e.e(i), 2u);
             else if (id == "output_opacity") copy = e.e(i) == 1u;
             else if (id == "bg_brightness") bg = fin(e.f(i), 1.0f);

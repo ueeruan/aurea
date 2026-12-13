@@ -8688,5 +8688,11 @@
  },
  "Ângulo do degradê do plasma": {
   "en": "Plasma gradient angle", "es": "Ángulo del degradado del plasma", "ru": "Угол градиента плазмы", "hi": "प्लाज़्मा ग्रेडिएंट का कोण", "id": "Sudut gradien plasma", "ar": "زاوية تدرج البلازما", "zh": "等离子渐变角度"
+ },
+ "Só o raio": {
+  "en": "Beam only", "es": "Solo el rayo", "ru": "Только луч", "hi": "केवल किरण", "id": "Hanya sinar", "ar": "الشعاع فقط", "zh": "仅光束"
+ },
+ "Só as luzes": {
+  "en": "Lights only", "es": "Solo las luces", "ru": "Только свет", "hi": "केवल रोशनी", "id": "Hanya lampu", "ar": "الأضواء فقط", "zh": "仅灯光"
  }
 }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- zapfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_zp_vary_end">终点变化</string>
+    <string name="fxl_zp_bolt_w">闪电宽度</string>
+    <string name="fxl_zp_vary_w">宽度变化</string>
+    <string name="fxl_zp_point">末端尖锐度</string>
+    <string name="fxl_zp_wig_start">抖动起点</string>
+    <string name="fxl_zp_wig_speed">抖动速度</string>
+    <string name="fxl_zp_wrinkle">褶皱</string>
+    <string name="fxl_zp_br_angle">分支角度</string>
+    <string name="fxl_zp_br_len">分支长度</string>
+    <string name="fxl_zp_zap_b">闪电亮度</string>
+    <string name="fxl_zp_zap_c">闪电颜色</string>
+    <string name="fxl_zp_atm">大气强度</string>
+    <string name="fx_desc_zp_zap_bolts">两点之间的电光闪电，带弯曲、褶皱、分支和彩色辉光。</string>
+</resources>

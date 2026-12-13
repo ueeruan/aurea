@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- zapfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_zp_vary_end">Variasi titik akhir</string>
+    <string name="fxl_zp_bolt_w">Ketebalan petir</string>
+    <string name="fxl_zp_vary_w">Variasi ketebalan</string>
+    <string name="fxl_zp_point">Ujung runcing</string>
+    <string name="fxl_zp_wig_start">Awal getaran</string>
+    <string name="fxl_zp_wig_speed">Kecepatan getaran</string>
+    <string name="fxl_zp_wrinkle">Kerutan</string>
+    <string name="fxl_zp_br_angle">Sudut cabang</string>
+    <string name="fxl_zp_br_len">Panjang cabang</string>
+    <string name="fxl_zp_zap_b">Kecerahan petir</string>
+    <string name="fxl_zp_zap_c">Warna petir</string>
+    <string name="fxl_zp_atm">Kekuatan atmosfer</string>
+    <string name="fx_desc_zp_zap_bolts">Petir listrik di antara dua titik, dengan lengkungan, kerutan, cabang, dan cahaya berwarna.</string>
+</resources>

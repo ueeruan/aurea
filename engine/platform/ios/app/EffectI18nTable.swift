@@ -7873,6 +7873,49 @@ enum EffectI18nTable {
     aurea.generate.aurora_curtain|39|combine|fxl_t3_combine|fxo_screen,fxo_add_2,fxl_au_only
     aurea.generate.aurora_curtain|40|affect_alpha|fxl_l1_affect_alpha|
     aurea.generate.aurora_curtain|41|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.generate.zap_bolts|0|bolts|fxl_rays|
+    aurea.generate.zap_bolts|1|start|fxl_start|
+    aurea.generate.zap_bolts|2|point1_enable|fxl_au_en1|
+    aurea.generate.zap_bolts|3|control_point1|fxl_au_cp1|
+    aurea.generate.zap_bolts|4|point2_enable|fxl_au_en2|
+    aurea.generate.zap_bolts|5|control_point2|fxl_au_cp2|
+    aurea.generate.zap_bolts|6|point3_enable|fxl_au_en3|
+    aurea.generate.zap_bolts|7|control_point3|fxl_au_cp3|
+    aurea.generate.zap_bolts|8|point4_enable|fxl_au_en4|
+    aurea.generate.zap_bolts|9|control_point4|fxl_au_cp4|
+    aurea.generate.zap_bolts|10|end|fxl_end|
+    aurea.generate.zap_bolts|11|vary_endpoint|fxl_zp_vary_end|
+    aurea.generate.zap_bolts|12|bolt_width|fxl_zp_bolt_w|
+    aurea.generate.zap_bolts|13|vary_width|fxl_zp_vary_w|
+    aurea.generate.zap_bolts|14|end_pointiness|fxl_zp_point|
+    aurea.generate.zap_bolts|15|wiggle_start|fxl_zp_wig_start|
+    aurea.generate.zap_bolts|16|wiggle_speed|fxl_zp_wig_speed|
+    aurea.generate.zap_bolts|17|jitter_frames|fxl_tx2_jitter|
+    aurea.generate.zap_bolts|18|rand_seed|fxl_seed|
+    aurea.generate.zap_bolts|19|wrinkle_amp|fxl_zp_wrinkle|
+    aurea.generate.zap_bolts|20|curve_amp|fx3_curvatura|
+    aurea.generate.zap_bolts|21|branchiness|fxl_branches|
+    aurea.generate.zap_bolts|22|branch_angle|fxl_zp_br_angle|
+    aurea.generate.zap_bolts|23|branch_length|fxl_zp_br_len|
+    aurea.generate.zap_bolts|24|glow_bright|fxl_tx_glow_bright|
+    aurea.generate.zap_bolts|25|glow_color|fxl_scan_color|
+    aurea.generate.zap_bolts|26|glow_width|fxl_glow_width|
+    aurea.generate.zap_bolts|27|glow_width_red|fxl_tr1_width_red|
+    aurea.generate.zap_bolts|28|glow_width_green|fxl_tr1_width_green|
+    aurea.generate.zap_bolts|29|glow_width_blue|fxl_tr1_width_blue|
+    aurea.generate.zap_bolts|30|affect_alpha|fxl_l1_affect_alpha|
+    aurea.generate.zap_bolts|31|zap_bright|fxl_zp_zap_b|
+    aurea.generate.zap_bolts|32|zap_color|fxl_zp_zap_c|
+    aurea.generate.zap_bolts|33|start_offset|fxl_start_at|
+    aurea.generate.zap_bolts|34|length|fxl_length|
+    aurea.generate.zap_bolts|35|bg_brightness|fxl_background_brightness|
+    aurea.generate.zap_bolts|36|combine|fxl_t3_combine|fxo_screen,fxo_add_2,fxo_cb_beam_only
+    aurea.generate.zap_bolts|37|atmosphere_amp|fxl_zp_atm|
+    aurea.generate.zap_bolts|38|atmosphere_freq|fxl_r6_atm_freq|
+    aurea.generate.zap_bolts|39|atmosphere_detail|fxl_r6_atm_detail|
+    aurea.generate.zap_bolts|40|atmosphere_seed|fxl_r6_atm_seed|
+    aurea.generate.zap_bolts|41|atmosphere_speed|fxl_r6_atm_speed|
+    aurea.generate.zap_bolts|42|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
     aurea.transition.wipe_flux_noise|0|wipe_percent|fx_progresso|
     aurea.transition.wipe_flux_noise|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
     aurea.transition.wipe_flux_noise|2|auto_transition|fxl_automatic_transition|

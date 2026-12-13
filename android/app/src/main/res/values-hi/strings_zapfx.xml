@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- zapfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_zp_vary_end">अंत में बदलाव</string>
+    <string name="fxl_zp_bolt_w">बिजली की मोटाई</string>
+    <string name="fxl_zp_vary_w">मोटाई में बदलाव</string>
+    <string name="fxl_zp_point">अंत की नोक</string>
+    <string name="fxl_zp_wig_start">कंपन की शुरुआत</string>
+    <string name="fxl_zp_wig_speed">कंपन की गति</string>
+    <string name="fxl_zp_wrinkle">सिलवटें</string>
+    <string name="fxl_zp_br_angle">शाखाओं का कोण</string>
+    <string name="fxl_zp_br_len">शाखाओं की लंबाई</string>
+    <string name="fxl_zp_zap_b">बिजली की चमक</string>
+    <string name="fxl_zp_zap_c">बिजली का रंग</string>
+    <string name="fxl_zp_atm">वातावरण की तीव्रता</string>
+    <string name="fx_desc_zp_zap_bolts">दो बिंदुओं के बीच बिजली, मोड़, सिलवटों, शाखाओं और रंगीन चमक के साथ।</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- zapfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_zp_vary_end">تنويع النهاية</string>
+    <string name="fxl_zp_bolt_w">سماكة البرق</string>
+    <string name="fxl_zp_vary_w">تنويع السماكة</string>
+    <string name="fxl_zp_point">رأس مدبب في النهاية</string>
+    <string name="fxl_zp_wig_start">بداية الارتجاف</string>
+    <string name="fxl_zp_wig_speed">سرعة الارتجاف</string>
+    <string name="fxl_zp_wrinkle">التجاعيد</string>
+    <string name="fxl_zp_br_angle">زاوية الفروع</string>
+    <string name="fxl_zp_br_len">طول الفروع</string>
+    <string name="fxl_zp_zap_b">سطوع البرق</string>
+    <string name="fxl_zp_zap_c">لون البرق</string>
+    <string name="fxl_zp_atm">قوة الجو</string>
+    <string name="fx_desc_zp_zap_bolts">برق كهربائي بين نقطتين مع انحناءات وتجاعيد وفروع ووهج ملون.</string>
+</resources>

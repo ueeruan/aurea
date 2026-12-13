@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- zapfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_zp_vary_end">Разброс конца</string>
+    <string name="fxl_zp_bolt_w">Толщина молнии</string>
+    <string name="fxl_zp_vary_w">Разброс толщины</string>
+    <string name="fxl_zp_point">Заострение конца</string>
+    <string name="fxl_zp_wig_start">Начало дрожания</string>
+    <string name="fxl_zp_wig_speed">Скорость дрожания</string>
+    <string name="fxl_zp_wrinkle">Изломы</string>
+    <string name="fxl_zp_br_angle">Угол ветвей</string>
+    <string name="fxl_zp_br_len">Длина ветвей</string>
+    <string name="fxl_zp_zap_b">Яркость молнии</string>
+    <string name="fxl_zp_zap_c">Цвет молнии</string>
+    <string name="fxl_zp_atm">Сила атмосферы</string>
+    <string name="fx_desc_zp_zap_bolts">Электрическая молния между двумя точками: изгибы, изломы, ветви и цветное свечение.</string>
+</resources>

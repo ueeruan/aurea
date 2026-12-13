@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(15842).apply {
+        HashMap<Long, IntArray>(15928).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -8130,6 +8130,49 @@ internal object EffectI18nTable {
         m.put("aurea.generate.aurora_curtain", 39, /* combine */ intArrayOf(R.string.fxl_t3_combine, R.string.fxo_screen, R.string.fxo_add_2, R.string.fxl_au_only))
         m.put("aurea.generate.aurora_curtain", 40, /* affect_alpha */ intArrayOf(R.string.fxl_l1_affect_alpha))
         m.put("aurea.generate.aurora_curtain", 41, /* output_opacity */ intArrayOf(R.string.fxl_r1_output_opacity, R.string.fxo_all_opaque, R.string.fxl_r1_copy_input))
+        m.put("aurea.generate.zap_bolts", 0, /* bolts */ intArrayOf(R.string.fxl_rays))
+        m.put("aurea.generate.zap_bolts", 1, /* start */ intArrayOf(R.string.fxl_start))
+        m.put("aurea.generate.zap_bolts", 2, /* point1_enable */ intArrayOf(R.string.fxl_au_en1))
+        m.put("aurea.generate.zap_bolts", 3, /* control_point1 */ intArrayOf(R.string.fxl_au_cp1))
+        m.put("aurea.generate.zap_bolts", 4, /* point2_enable */ intArrayOf(R.string.fxl_au_en2))
+        m.put("aurea.generate.zap_bolts", 5, /* control_point2 */ intArrayOf(R.string.fxl_au_cp2))
+        m.put("aurea.generate.zap_bolts", 6, /* point3_enable */ intArrayOf(R.string.fxl_au_en3))
+        m.put("aurea.generate.zap_bolts", 7, /* control_point3 */ intArrayOf(R.string.fxl_au_cp3))
+        m.put("aurea.generate.zap_bolts", 8, /* point4_enable */ intArrayOf(R.string.fxl_au_en4))
+        m.put("aurea.generate.zap_bolts", 9, /* control_point4 */ intArrayOf(R.string.fxl_au_cp4))
+        m.put("aurea.generate.zap_bolts", 10, /* end */ intArrayOf(R.string.fxl_end))
+        m.put("aurea.generate.zap_bolts", 11, /* vary_endpoint */ intArrayOf(R.string.fxl_zp_vary_end))
+        m.put("aurea.generate.zap_bolts", 12, /* bolt_width */ intArrayOf(R.string.fxl_zp_bolt_w))
+        m.put("aurea.generate.zap_bolts", 13, /* vary_width */ intArrayOf(R.string.fxl_zp_vary_w))
+        m.put("aurea.generate.zap_bolts", 14, /* end_pointiness */ intArrayOf(R.string.fxl_zp_point))
+        m.put("aurea.generate.zap_bolts", 15, /* wiggle_start */ intArrayOf(R.string.fxl_zp_wig_start))
+        m.put("aurea.generate.zap_bolts", 16, /* wiggle_speed */ intArrayOf(R.string.fxl_zp_wig_speed))
+        m.put("aurea.generate.zap_bolts", 17, /* jitter_frames */ intArrayOf(R.string.fxl_tx2_jitter))
+        m.put("aurea.generate.zap_bolts", 18, /* rand_seed */ intArrayOf(R.string.fxl_seed))
+        m.put("aurea.generate.zap_bolts", 19, /* wrinkle_amp */ intArrayOf(R.string.fxl_zp_wrinkle))
+        m.put("aurea.generate.zap_bolts", 20, /* curve_amp */ intArrayOf(R.string.fx3_curvatura))
+        m.put("aurea.generate.zap_bolts", 21, /* branchiness */ intArrayOf(R.string.fxl_branches))
+        m.put("aurea.generate.zap_bolts", 22, /* branch_angle */ intArrayOf(R.string.fxl_zp_br_angle))
+        m.put("aurea.generate.zap_bolts", 23, /* branch_length */ intArrayOf(R.string.fxl_zp_br_len))
+        m.put("aurea.generate.zap_bolts", 24, /* glow_bright */ intArrayOf(R.string.fxl_tx_glow_bright))
+        m.put("aurea.generate.zap_bolts", 25, /* glow_color */ intArrayOf(R.string.fxl_scan_color))
+        m.put("aurea.generate.zap_bolts", 26, /* glow_width */ intArrayOf(R.string.fxl_glow_width))
+        m.put("aurea.generate.zap_bolts", 27, /* glow_width_red */ intArrayOf(R.string.fxl_tr1_width_red))
+        m.put("aurea.generate.zap_bolts", 28, /* glow_width_green */ intArrayOf(R.string.fxl_tr1_width_green))
+        m.put("aurea.generate.zap_bolts", 29, /* glow_width_blue */ intArrayOf(R.string.fxl_tr1_width_blue))
+        m.put("aurea.generate.zap_bolts", 30, /* affect_alpha */ intArrayOf(R.string.fxl_l1_affect_alpha))
+        m.put("aurea.generate.zap_bolts", 31, /* zap_bright */ intArrayOf(R.string.fxl_zp_zap_b))
+        m.put("aurea.generate.zap_bolts", 32, /* zap_color */ intArrayOf(R.string.fxl_zp_zap_c))
+        m.put("aurea.generate.zap_bolts", 33, /* start_offset */ intArrayOf(R.string.fxl_start_at))
+        m.put("aurea.generate.zap_bolts", 34, /* length */ intArrayOf(R.string.fxl_length))
+        m.put("aurea.generate.zap_bolts", 35, /* bg_brightness */ intArrayOf(R.string.fxl_background_brightness))
+        m.put("aurea.generate.zap_bolts", 36, /* combine */ intArrayOf(R.string.fxl_t3_combine, R.string.fxo_screen, R.string.fxo_add_2, R.string.fxo_cb_beam_only))
+        m.put("aurea.generate.zap_bolts", 37, /* atmosphere_amp */ intArrayOf(R.string.fxl_zp_atm))
+        m.put("aurea.generate.zap_bolts", 38, /* atmosphere_freq */ intArrayOf(R.string.fxl_r6_atm_freq))
+        m.put("aurea.generate.zap_bolts", 39, /* atmosphere_detail */ intArrayOf(R.string.fxl_r6_atm_detail))
+        m.put("aurea.generate.zap_bolts", 40, /* atmosphere_seed */ intArrayOf(R.string.fxl_r6_atm_seed))
+        m.put("aurea.generate.zap_bolts", 41, /* atmosphere_speed */ intArrayOf(R.string.fxl_r6_atm_speed))
+        m.put("aurea.generate.zap_bolts", 42, /* output_opacity */ intArrayOf(R.string.fxl_r1_output_opacity, R.string.fxo_all_opaque, R.string.fxl_r1_copy_input))
         m.put("aurea.transition.wipe_flux_noise", 0, /* wipe_percent */ intArrayOf(R.string.fx_progresso))
         m.put("aurea.transition.wipe_flux_noise", 1, /* transition_dir */ intArrayOf(R.string.fxl_tr1_transition_dir, R.string.fxl_tr1_off_to_bg, R.string.fxl_tr1_on_from_bg))
         m.put("aurea.transition.wipe_flux_noise", 2, /* auto_transition */ intArrayOf(R.string.fxl_automatic_transition))
@@ -8151,6 +8194,9 @@ internal object EffectI18nTable {
         m.put("aurea.transition.wipe_flux_noise", 18, /* border_color */ intArrayOf(R.string.fxl_tr1_band_color))
         m.put("aurea.transition.wipe_flux_noise", 19, /* border_opacity */ intArrayOf(R.string.fxl_tr1_band_opacity))
         m.put("aurea.transition.wipe_flux_noise", 20, /* border_softness */ intArrayOf(R.string.fxl_band_softness))
+    }
+
+    private fun part66(m: HashMap<Long, IntArray>) {
         m.put("aurea.transition.wipe_flux_noise", 21, /* border_shift */ intArrayOf(R.string.fxl_tr1_band_shift))
         m.put("aurea.transition.wipe_flux_noise", 22, /* border_glow */ intArrayOf(R.string.afx_p_edge_glow))
         m.put("aurea.transition.wipe_flux_noise", 23, /* glow_width */ intArrayOf(R.string.fxl_glow_width))
@@ -8194,9 +8240,6 @@ internal object EffectI18nTable {
         m.put("aurea.transition.wipe_plasma_noise", 28, /* noise_freq */ intArrayOf(R.string.fxl_noise_frequency))
         m.put("aurea.transition.wipe_plasma_noise", 29, /* noise_speed */ intArrayOf(R.string.fxl_noise_speed))
         m.put("aurea.transition.wipe_plasma_noise", 30, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
-    }
-
-    private fun part66(m: HashMap<Long, IntArray>) {
         m.put("aurea.transition.wipe_plasma_noise", 31, /* background */ intArrayOf(R.string.fxl_background_layer))
     }
 

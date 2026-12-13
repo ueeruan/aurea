@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- zapfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_zp_vary_end">Vary endpoint</string>
+    <string name="fxl_zp_bolt_w">Bolt width</string>
+    <string name="fxl_zp_vary_w">Vary width</string>
+    <string name="fxl_zp_point">End pointiness</string>
+    <string name="fxl_zp_wig_start">Wiggle start</string>
+    <string name="fxl_zp_wig_speed">Wiggle speed</string>
+    <string name="fxl_zp_wrinkle">Wrinkles</string>
+    <string name="fxl_zp_br_angle">Branch angle</string>
+    <string name="fxl_zp_br_len">Branch length</string>
+    <string name="fxl_zp_zap_b">Bolt brightness</string>
+    <string name="fxl_zp_zap_c">Bolt color</string>
+    <string name="fxl_zp_atm">Atmosphere amount</string>
+    <string name="fx_desc_zp_zap_bolts">Electric lightning between two points, with curves, wrinkles, branches and a colored glow.</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- zapfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_zp_vary_end">Variar o fim</string>
+    <string name="fxl_zp_bolt_w">Espessura do raio</string>
+    <string name="fxl_zp_vary_w">Variar a espessura</string>
+    <string name="fxl_zp_point">Ponta no fim</string>
+    <string name="fxl_zp_wig_start">Início do tremor</string>
+    <string name="fxl_zp_wig_speed">Velocidade do tremor</string>
+    <string name="fxl_zp_wrinkle">Rugas</string>
+    <string name="fxl_zp_br_angle">Ângulo dos galhos</string>
+    <string name="fxl_zp_br_len">Comprimento dos galhos</string>
+    <string name="fxl_zp_zap_b">Brilho do raio</string>
+    <string name="fxl_zp_zap_c">Cor do raio</string>
+    <string name="fxl_zp_atm">Força da atmosfera</string>
+    <string name="fx_desc_zp_zap_bolts">Raio elétrico entre dois pontos, com curvas, rugas, galhos e brilho colorido.</string>
+</resources>

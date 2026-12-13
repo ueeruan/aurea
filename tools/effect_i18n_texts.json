@@ -9585,5 +9585,41 @@
  },
  "Suavizar o rastreio do ponto 4": {
   "en": "Smooth point 4 track", "es": "Suavizar el seguimiento del punto 4", "ru": "Сгладить трекинг точки 4", "hi": "बिंदु 4 की ट्रैकिंग चिकनी करें", "id": "Haluskan pelacakan titik 4", "ar": "تنعيم تتبع النقطة 4", "zh": "平滑点 4 跟踪"
+ },
+ "Variar o fim": {
+  "en": "Vary endpoint", "es": "Variar el final", "ru": "Разброс конца", "hi": "अंत में बदलाव", "id": "Variasi titik akhir", "ar": "تنويع النهاية", "zh": "终点变化"
+ },
+ "Espessura do raio": {
+  "en": "Bolt width", "es": "Grosor del rayo", "ru": "Толщина молнии", "hi": "बिजली की मोटाई", "id": "Ketebalan petir", "ar": "سماكة البرق", "zh": "闪电宽度"
+ },
+ "Variar a espessura": {
+  "en": "Vary width", "es": "Variar el grosor", "ru": "Разброс толщины", "hi": "मोटाई में बदलाव", "id": "Variasi ketebalan", "ar": "تنويع السماكة", "zh": "宽度变化"
+ },
+ "Ponta no fim": {
+  "en": "End pointiness", "es": "Punta al final", "ru": "Заострение конца", "hi": "अंत की नोक", "id": "Ujung runcing", "ar": "رأس مدبب في النهاية", "zh": "末端尖锐度"
+ },
+ "Início do tremor": {
+  "en": "Wiggle start", "es": "Inicio del temblor", "ru": "Начало дрожания", "hi": "कंपन की शुरुआत", "id": "Awal getaran", "ar": "بداية الارتجاف", "zh": "抖动起点"
+ },
+ "Velocidade do tremor": {
+  "en": "Wiggle speed", "es": "Velocidad del temblor", "ru": "Скорость дрожания", "hi": "कंपन की गति", "id": "Kecepatan getaran", "ar": "سرعة الارتجاف", "zh": "抖动速度"
+ },
+ "Rugas": {
+  "en": "Wrinkles", "es": "Arrugas", "ru": "Изломы", "hi": "सिलवटें", "id": "Kerutan", "ar": "التجاعيد", "zh": "褶皱"
+ },
+ "Ângulo dos galhos": {
+  "en": "Branch angle", "es": "Ángulo de las ramas", "ru": "Угол ветвей", "hi": "शाखाओं का कोण", "id": "Sudut cabang", "ar": "زاوية الفروع", "zh": "分支角度"
+ },
+ "Comprimento dos galhos": {
+  "en": "Branch length", "es": "Longitud de las ramas", "ru": "Длина ветвей", "hi": "शाखाओं की लंबाई", "id": "Panjang cabang", "ar": "طول الفروع", "zh": "分支长度"
+ },
+ "Brilho do raio": {
+  "en": "Bolt brightness", "es": "Brillo del rayo", "ru": "Яркость молнии", "hi": "बिजली की चमक", "id": "Kecerahan petir", "ar": "سطوع البرق", "zh": "闪电亮度"
+ },
+ "Cor do raio": {
+  "en": "Bolt color", "es": "Color del rayo", "ru": "Цвет молнии", "hi": "बिजली का रंग", "id": "Warna petir", "ar": "لون البرق", "zh": "闪电颜色"
+ },
+ "Força da atmosfera": {
+  "en": "Atmosphere amount", "es": "Fuerza de la atmósfera", "ru": "Сила атмосферы", "hi": "वातावरण की तीव्रता", "id": "Kekuatan atmosfer", "ar": "قوة الجو", "zh": "大气强度"
  }
 }

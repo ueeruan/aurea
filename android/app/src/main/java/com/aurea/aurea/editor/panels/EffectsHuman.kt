@@ -2603,6 +2603,7 @@ private fun MutableMap<Int, EffectHuman>.humanPart5() {
     put("aurea.generate.dust_particles", EffectHuman(keywords = "dust poeira particulas flutuando ar", principal = listOf(0, 1)))
     put("aurea.light.light_leak_elements", EffectHuman(keywords = "light leak vazamento luz filme analogico vintage", principal = listOf(23, 9)))
     put("aurea.generate.aurora_curtain", EffectHuman(keywords = "aurora boreal luz norte ceu noturno faixa", principal = listOf(21, 25)))
+    put("aurea.generate.zap_bolts", EffectHuman(keywords = "raio eletrico relampago trovao energia zap", principal = listOf(12, 19)))
 }
 
 /**

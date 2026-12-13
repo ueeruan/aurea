@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- zapfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_zp_vary_end">Variar el final</string>
+    <string name="fxl_zp_bolt_w">Grosor del rayo</string>
+    <string name="fxl_zp_vary_w">Variar el grosor</string>
+    <string name="fxl_zp_point">Punta al final</string>
+    <string name="fxl_zp_wig_start">Inicio del temblor</string>
+    <string name="fxl_zp_wig_speed">Velocidad del temblor</string>
+    <string name="fxl_zp_wrinkle">Arrugas</string>
+    <string name="fxl_zp_br_angle">Ángulo de las ramas</string>
+    <string name="fxl_zp_br_len">Longitud de las ramas</string>
+    <string name="fxl_zp_zap_b">Brillo del rayo</string>
+    <string name="fxl_zp_zap_c">Color del rayo</string>
+    <string name="fxl_zp_atm">Fuerza de la atmósfera</string>
+    <string name="fx_desc_zp_zap_bolts">Rayo eléctrico entre dos puntos, con curvas, arrugas, ramas y brillo de color.</string>
+</resources>

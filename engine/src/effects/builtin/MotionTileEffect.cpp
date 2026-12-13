@@ -721,6 +721,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_time(registry);
     // Lote Iluminação 1 (Glow…). Sempre no FIM.
     builtin::register_fx_light(registry);
+    // Lote Faixas (StripSlide, StripSlideTransition). Sempre no FIM.
+    builtin::register_fx_strip(registry);
 }
 
 } // namespace aurea

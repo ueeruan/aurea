@@ -2961,6 +2961,7 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_GlowDarks", "aurea.light.glow_darks_spread", 50, "Darkness", "darkness", 0.8f},
         {"S_GlowRings", "aurea.light.glow_rings_color", 61, "Thickness Red", "thickness_red", 0.3f},
         {"S_DissolveGlow", "aurea.transition.dissolve_glow_flash", 53, "Dissolve Speed", "dissolve_speed", 2.0f},
+        {"S_StripSlide", "aurea.stylize.strip_slide_off", 56, "Speed", "speed", 6.0f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

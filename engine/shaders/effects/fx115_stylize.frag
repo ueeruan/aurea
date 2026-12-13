@@ -462,6 +462,64 @@ void main() {
         o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
         return;
     }
+    if (mode == 28) { // Faixas que deslizam (FxStrip.cpp): StripSlide e StripSlideTransition
+        // p[1] = (ângulo rad, largura da faixa px, deslocamento das fronteiras px, duração de cada faixa = 1/velocidade)
+        // p[2] = (progresso, partida lenta, ordem 0..4, semente); p[3] = (estilo 0 sair/1 entrar/2 lado a lado, sortear tamanho, -, -)
+        // u_tex1 = a outra camada (tamanho p[10].zw; p[10].x = existe)
+        const vec2 L = ae_layer_size(), px = ae_px(), c = L * 0.5;
+        const float ang = u.p[1].x, S = max(u.p[1].y, 0.5), D = clamp(u.p[1].w, 1e-3, 1.0);
+        const vec2 q = wp_rot(px - c, ang);   // medido: 90° = faixas em pé, a primeira à direita, subindo
+        const float ca = abs(cos(ang)), sa = abs(sin(ang));
+        const float Lu = L.x * ca + L.y * sa, Lv = L.x * sa + L.y * ca;
+        const float v = q.y - u.p[1].z;
+        const float mMin = floor((-0.5 * Lv - u.p[1].z) / S) + 1.0, mMax = floor((0.5 * Lv - u.p[1].z) / S) + 1.0;
+        const float m = floor(v / S) + 1.0;
+        const float N = mMax - mMin + 1.0;
+        const int order = int(u.p[2].z + 0.5);
+        float rank, maxRank = N - 1.0;
+        if (order == 1) rank = mMax - m;
+        else if (order == 3 || order == 4) {
+            const float j = m <= 0.0 ? -m : m - 1.0;
+            rank = 2.0 * j + (m <= 0.0 ? 0.0 : 1.0);
+            const float jt = -mMin, jb = mMax - 1.0;
+            maxRank = max(2.0 * jt, 2.0 * jb + 1.0);
+            if (order == 4) rank = maxRank - rank;
+        } else if (order == 2) {
+            const float h = wp_hash(vec2(m, u.p[2].w * 97.0));
+            rank = 0.0;
+            for (float k = mMin; k <= mMax; k += 1.0) rank += step(wp_hash(vec2(k, u.p[2].w * 97.0)), h - 1e-7);
+        } else rank = m - mMin;
+        const float delta = maxRank > 0.0 ? (1.0 - D) / maxRank : 0.0;
+        float t = clamp((u.p[2].x - rank * delta) / D, 0.0, 1.0);
+        // A mesma curva lenta medida das transições: aceleração constante até a.
+        const float a = clamp(u.p[2].y, 0.0, 2.0) * 0.5;
+        if (a > 1e-4) { const float vv = 1.0 / (1.0 - 0.5 * a); t = t < a ? vv * t * t / (2.0 * a) : vv * (0.5 * a + t - a); }
+        const float d = min(t, 1.0) * Lu;
+        const int style = int(u.p[3].x + 0.5);
+        const bool has = u.p[10].x > 0.5;
+        const vec2 os = max(u.p[10].zw, vec2(1.0));
+        vec4 res = vec4(0.0);
+        vec4 f = vec4(0.0);
+        if (style != 1) { // a frente sai pela esquerda (no eixo da faixa)
+            const vec2 sp = c + wp_rot(q + vec2(d, 0.0), -ang);
+            if (all(greaterThanEqual(sp, vec2(0.0))) && all(lessThan(sp, L))) f = ae_decode(textureLod(u_tex0, ae_uv_of_px(sp), 0.0));
+        } else f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
+        if (u.p[0].w < 0.5 && f.a > 0.0) f.a = 1.0;
+        vec4 b = vec4(0.0);
+        if (has) {
+            if (style == 0) b = ae_decode(textureLod(u_tex1, (px - c + os * 0.5) / os, 0.0));
+            else { // a outra entra pela direita, logo atrás
+                const vec2 sp = c + wp_rot(q - vec2(Lu - d, 0.0), -ang);
+                if (all(greaterThanEqual(sp, vec2(0.0))) && all(lessThan(sp, L))) b = ae_decode(textureLod(u_tex1, (sp - c + os * 0.5) / os, 0.0));
+            }
+        }
+        // Entrar: a outra por cima; sair/lado a lado: a frente por cima.
+        const vec4 top = style == 1 ? b : f, under = style == 1 ? f : b;
+        const float A = top.a + under.a * (1.0 - top.a);
+        res = vec4(A > 1e-5 ? (top.rgb * top.a + under.rgb * under.a * (1.0 - top.a)) / A : vec3(0.0), A);
+        o_color = fx_out(vec4(clamp(res.rgb, 0.0, 1.0) * res.a, res.a));
+        return;
+    }
     if (mode == 27) { // DissolveGlow (FxLight.cpp): mix(frente + brilho_f, fundo + brilho_b, m); u_tex1 = fundo no plano, u_tex2/u_tex3 = brilhos crus
         // p[0].y = há fundo; p[1] = (cor × brilho da saída, m); p[2].rgb = cor × brilho da entrada
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));

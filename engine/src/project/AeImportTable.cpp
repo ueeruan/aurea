@@ -2708,6 +2708,21 @@ constexpr PRule kADissolveGlow[] = {
     P(69, "To Offset Threshold", "to_offset_threshold"), P(70, "Rel To Color", "rel_to_color", PConv::Color),
     E(71, "Opacity", "opacity", kMinus1), I(0, "*"),
 };
+// Lote Faixas (StripSlide, StripSlideTransition): índices medidos de cada parâmetro.
+constexpr PRule kAStripSlide[] = {
+    U(1, "Background", 0), P(50, "Amount", "amount"), P(51, "Motion Blur", "motion_blur"),
+    P(52, "Strip Size", "strip_size"), P(53, "Randomize Size", "randomize_size"), P(54, "Strip Angle", "strip_angle"),
+    P(55, "Strip Shift", "strip_shift"), P(56, "Speed", "speed"), P(57, "Slow Start", "slow_start"),
+    E(58, "Order", "order", kMinus1), P(59, "Seed", "seed"), E(61, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAStripSlideTransition[] = {
+    U(1, "To", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Amount", "amount"),
+    E(53, "Style", "style", kMinus1), P(54, "Motion Blur", "motion_blur"), P(55, "Strip Size", "strip_size"),
+    P(56, "Randomize Size", "randomize_size"), P(57, "Strip Angle", "strip_angle"),
+    P(58, "Strip Shift", "strip_shift"), P(59, "Speed", "speed"), P(60, "Slow Start", "slow_start"),
+    E(61, "Order", "order", kMinus1), P(62, "Seed", "seed"), E(64, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3092,6 +3107,8 @@ const ERule kRules[] = {
     RULE("S_GlowDarks", "S_GlowDarks", "aurea.light.glow_darks_spread", kAGlowDarks),
     RULE("S_GlowRings", "S_GlowRings", "aurea.light.glow_rings_color", kAGlowRings),
     RULE("S_DissolveGlow", "S_DissolveGlow", "aurea.transition.dissolve_glow_flash", kADissolveGlow),
+    RULE("S_StripSlide", "S_StripSlide", "aurea.stylize.strip_slide_off", kAStripSlide),
+    RULE("S_StripSlideTransition", "S_StripSlideTransition", "aurea.transition.strip_slide_reveal", kAStripSlideTransition),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

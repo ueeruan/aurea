@@ -66,6 +66,7 @@ void register_fx_stylize4(EffectRegistry& r);
 void register_fx_composite(EffectRegistry& r);
 void register_fx_time(EffectRegistry& r);
 void register_fx_light(EffectRegistry& r);
+void register_fx_strip(EffectRegistry& r);
 /// AE reference batch B (CardReferenceEffects.cpp, ShatterReferenceEffect.cpp). At the end.
 void register_reference_batch_b(EffectRegistry& r);
 /// AE reference batch A2: Detail-preserving Upscale (UpscaleReferenceEffect.cpp). At the end.

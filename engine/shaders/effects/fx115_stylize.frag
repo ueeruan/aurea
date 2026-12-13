@@ -59,7 +59,10 @@ float wp_noise(vec3 p) {
     return mix(mix(mix(n[0], n[1], w.x), mix(n[2], n[3], w.x), w.y), mix(mix(n[4], n[5], w.x), mix(n[6], n[7], w.x), w.y), w.z);
 }
 // --- Texturas (modo 31, FxTexture.cpp) ---------------------------------------------
-float tp(int i) { const int k = i + 4, j = k >> 2; return j < 12 ? u.p[j][k & 3] : u.c[min(j - 12, 1)][k & 3]; } // 52 números: p[1..11] e c[0..1]
+float tp(int i) { // 52 números em p[1..11] e c[0..1]; os seguintes na textura de dados u_tex3 (efeitos grandes)
+    if (i >= 52) { const int d = i - 52; return texelFetch(u_tex3, ivec2(d >> 2, 0), 0)[d & 3]; }
+    const int k = i + 4, j = k >> 2; return j < 12 ? u.p[j][k & 3] : u.c[min(j - 12, 1)][k & 3];
+}
 vec2 tpt(int i) { return vec2(tp(i), tp(i + 1)); }
 vec3 tc(int i) { return vec3(tp(i), tp(i + 1), tp(i + 2)); }
 /// Soma de oitavas de ruído de gradiente em volta de 0 (a 1ª com amplitude 1, as outras × ganho).
@@ -1327,6 +1330,71 @@ void main() {
         } else if (kind == 44) { // OCIOTransform: de um espaço de cor para outro (transferência → linear → primárias via XYZ → transferência)
             const int fromS = int(tp(int(tp(2) + 0.5) == 1 ? 1 : 0) + 0.5), toS = int(tp(int(tp(2) + 0.5) == 1 ? 0 : 1) + 0.5);
             col = oc_encode(oc_from_xyz(oc_to_xyz(oc_decode(f.rgb, fromS), fromS), toS), toS);
+        } else if (kind == 45) { // NightSky: campo de estrelas sorteadas por magnitude (céu próprio do Aurea, que gira com azimute/altura/data), cintilar e clarões
+            const float fov = max(tp(8), 1.0);
+            const float pxDeg = L.x / fov;
+            // o céu anda com o azimute, a altura e a hora do dia (15° por hora) — sem catálogo de estrelas
+            const float days = tp(9) * 365.25 + tp(10) * 30.44 + tp(11) + (tp(12) + tp(13) / 60.0 - tp(2)) / 24.0;
+            const vec2 sky = vec2(tp(7) + tp(1) + fract(days) * 360.0, -tp(6) + tp(0)) * pxDeg;
+            const vec2 q = px + sky;
+            const float cs = 6.0;
+            const vec2 ip = floor(q / cs);
+            vec3 acc = vec3(0.0);
+            const float lim = tp(14);
+            for (int j = -3; j <= 3; ++j) for (int i = -3; i <= 3; ++i) {
+                const vec2 c = ip + vec2(float(i), float(j));
+                const float hm = wp_hash(c + tp(39) * 17.0 + float(int(tp(3) + 0.5)) * 3.1);
+                const float mag = 13.0 * sqrt(hm) - 1.5; // muitas fracas, poucas fortes
+                if (mag > lim) continue;
+                const vec2 o = (c + vec2(wp_hash(c.yx + 1.3), wp_hash(c + 9.7))) * cs;
+                const vec2 d = q - o;
+                const float lum = tp(5) * min(pow(10.0, -0.4 * (mag - 1.0)) * 1.5, 3.0);
+                const float tw = 1.0 + tp(32) * (mag > (1.0 - tp(34)) * lim ? 0.4 : 0.15) * sin(6.2831853 * (T * tp(33) + wp_hash(c + 5.5)))
+                               + tp(35) * 0.2 * (wp_hash(c + floor(T * tp(36))) - 0.5);
+                const float sz = max(tp(4) * 0.08 * (1.0 - tp(15) * mag / max(lim, 0.1)), 0.35);
+                const vec3 tint = mix(vec3(1.0), mix(vec3(1.0, 0.82, 0.65), vec3(0.75, 0.85, 1.0), wp_hash(c + 2.2)), clamp(tp(16), 0.0, 1.0) * 0.5);
+                acc += tint * lum * tw * exp(-dot(d, d) / (sz * sz));
+                if (mag < tp(25)) { // clarão das mais fortes
+                    const vec2 dg = wp_rot(d, tp(23)) / vec2(1.0, max(tp(19), 0.05));
+                    acc += tc(20) * tp(17) * lum * 0.06 * exp(-length(dg) / max(tp(18) * 0.25, 0.5));
+                }
+                if (mag < tp(31) && tp(28) > 0.5) { // riscos
+                    const float a = atan(d.y, d.x) - tp(29);
+                    const float nn = floor(tp(28) + 0.5);
+                    const float ray = pow(abs(cos(0.5 * nn * a)), 40.0 * mix(1.0, 0.5, tp(30)));
+                    acc += tc(20) * tp(27) * lum * 0.4 * ray * exp(-length(d) / max(tp(26) * tp(24) * 0.5, 0.5));
+                }
+            }
+            col = acc;
+        } else if (kind == 46) { // Dust: partículas numa caixa 3D, derivando e com turbulência, projetadas pela câmera
+            const float f0 = 0.5 * L.x / tan(0.5 * radians(max(tp(12), 1.0)));
+            vec3 acc = vec3(0.0);
+            const int n = int(clamp(tp(0), 0.0, 256.0) + 0.5);
+            const float near = max(tp(10), 0.1), depth = max(tp(11), 1.0);
+            for (int k = 0; k < 256; ++k) {
+                if (k >= n) break;
+                const float fk = float(k) + tp(14) * 101.0;
+                const vec3 p0 = vec3(wp_hash(vec2(fk, 1.1)) - 0.5, wp_hash(vec2(fk, 2.3)) - 0.5, wp_hash(vec2(fk, 3.7)));
+                const float zz = near + p0.z * depth;
+                vec2 xy = p0.xy * L / f0 * zz * 1.2;
+                const float da = tp(18) + radians(tp(19) * (wp_hash(vec2(fk, 4.4)) - 0.5) * 2.0);
+                const float sp = tp(16) + tp(17) * (wp_hash(vec2(fk, 5.5)) - 0.5) * 2.0;
+                xy += vec2(cos(da), sin(da)) * sp * T * tp(15) * 0.5 * zz / f0;
+                const float tt = T * tp(23) + fk * 0.37;
+                xy += vec2(tp(24) + tp(25) * (wp_hash(vec2(fk, 6.6)) - 0.5), tp(26) + tp(27) * (wp_hash(vec2(fk, 7.7)) - 0.5))
+                    * (vec2(wp_gnoise(vec3(tt, fk, 1.0)), wp_gnoise(vec3(fk, tt, 2.0))) - 0.5) * 2.0 * zz / f0;
+                const vec2 sc = 0.5 * L + xy * f0 / zz;
+                const vec2 wrapped = mod(sc + 0.25 * L, 1.5 * L) - 0.25 * L;
+                const float r = max(tp(1) * near / zz * 0.06, 0.5);
+                const float d = length(px - wrapped) / r;
+                if (d > 1.5) continue;
+                const float fadeN = clamp((zz - near) / max(tp(13), 1e-3), 0.0, 1.0);
+                const float br = tp(2) * (1.0 - tp(8) * wp_hash(vec2(fk, 8.8))) * fadeN * (1.0 + tp(31) * (wp_gnoise(vec3(T * tp(32) * 0.1, fk, 3.0)) - 0.5));
+                const float soft = max(tp(9), 0.02);
+                const vec3 hc = tc(3) * mix(vec3(1.0), 0.5 + vec3(wp_hash(vec2(fk, 9.1)), wp_hash(vec2(fk, 9.2)), wp_hash(vec2(fk, 9.3))), tp(6));
+                acc += hc * br * (1.0 - smoothstep(1.0 - soft, 1.0 + soft, d));
+            }
+            col = acc;
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

@@ -3406,6 +3406,47 @@ constexpr PRule kAOCIOTransform[] = {
     U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), E(50, "From", "from_space", kMinus1), E(51, "To", "to_space", kMinus1),
     P(100, "Switch To And From", "switch_to_and_from", PConv::Bool), I(0, "*"),
 };
+// Lote Renderizar 7 (céu noturno e poeira): índices medidos de cada parâmetro.
+constexpr PRule kANightSky[] = {
+    U(1, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Latitude", "latitude"),
+    P(51, "Longitude", "longitude"), P(52, "GMT Offset", "gmt_offset"), E(53, "Location", "location", kMinus1),
+    P(54, "Star Size", "star_size"), P(55, "Star Brightness", "star_brightness"), P(56, "Altitude", "altitude"),
+    P(57, "Azimuth", "azimuth"), P(58, "Field Of View", "field_of_view"), P(59, "Year", "year"),
+    P(60, "Month", "month"), P(61, "Day", "day"), P(62, "Hour", "hour"), P(63, "Minute", "minute"),
+    P(64, "Magnitude Limit", "magnitude_limit"), P(65, "Vary Size By Mag", "vary_size_by_mag"),
+    P(66, "Star Saturation", "star_saturation"), P(68, "Glare Brightness", "glare_brightness"),
+    P(69, "Glare Size", "glare_size"), P(70, "Rel Height", "rel_height"),
+    P(71, "Glare Color", "glare_color", PConv::Color), P(72, "Glare Rotate", "glare_rotate"),
+    P(73, "Rays Length", "rays_length"), P(74, "Glare Star Mag", "glare_star_mag"),
+    P(75, "Streak Length", "streak_length"), P(76, "Streak Brightness", "streak_brightness"),
+    P(77, "Streak Number", "streak_number"), P(78, "Streak Rotation", "streak_rotation"),
+    P(79, "Streak Symmetry", "streak_symmetry"), P(80, "Streak Star Mag", "streak_star_mag"),
+    P(81, "Twinkle Amount", "twinkle_amount"), P(82, "Twinkle Frequency", "twinkle_frequency"),
+    P(83, "Twinkle Always", "twinkle_always"), P(84, "Flicker Amount", "flicker_amount"),
+    P(85, "Flicker Frequency", "flicker_frequency"), P(86, "Bg Brightness", "bg_brightness"),
+    E(87, "Combine", "combine", kMinus1), P(91, "Seed", "seed"), E(92, "Opacity", "output_opacity", kMinus1),
+    I(0, "*"),
+};
+constexpr PRule kADust[] = {
+    U(1, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Number Of Points", "number_of_points"),
+    P(51, "Size", "size"), P(52, "Brightness", "brightness"), P(53, "Color", "color", PConv::Color),
+    P(54, "Vary Hue", "vary_hue"), P(55, "Vary Saturation", "vary_saturation"),
+    P(56, "Vary Brightness", "vary_brightness"), P(57, "Softness", "softness"), P(58, "Near Plane", "near_plane"),
+    P(59, "Box Depth", "box_depth"), P(60, "Field Of View", "field_of_view"),
+    P(61, "Near Plane Fade", "near_plane_fade"), P(62, "Seed", "seed"), P(63, "Scale Drift", "scale_drift"),
+    P(64, "Drift Speed", "drift_speed"), P(65, "Vary Drift Speed", "vary_drift_speed"),
+    P(66, "Drift Angle", "drift_angle"), P(67, "Vary Drift Angle", "vary_drift_angle"), P(68, "Drift Z", "drift_z"),
+    P(69, "Vary Drift Z", "vary_drift_z"), P(70, "Scale Turbulence", "scale_turbulence"),
+    P(71, "Turbulence Speed", "turbulence_speed"), P(72, "Turbulence X", "turbulence_x"),
+    P(73, "Vary Turbulence X", "vary_turbulence_x"), P(74, "Turbulence Y", "turbulence_y"),
+    P(75, "Vary Turbulence Y", "vary_turbulence_y"), P(76, "Turbulence Z", "turbulence_z"),
+    P(77, "Vary Turbulence Z", "vary_turbulence_z"), P(78, "Turb Octaves", "turb_octaves"),
+    P(79, "Flicker Amp", "flicker_amp"), P(80, "Flicker Speed", "flicker_speed"),
+    P(81, "Flicker Randomness", "flicker_randomness"), P(82, "Flicker Octaves", "flicker_octaves"),
+    P(83, "Coverage Percent", "coverage_percent"), P(84, "Depth Blur Amount", "depth_blur_amount"),
+    P(85, "Focus Depth", "focus_depth"), P(86, "Depth Of Field", "depth_of_field"),
+    E(91, "Combine", "combine", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3850,6 +3891,8 @@ const ERule kRules[] = {
     RULE("S_DissolveShake", "S_DissolveShake", "aurea.transition.dissolve_shake", kADissolveShake),
     RULE("S_DissolveDefocus", "S_DissolveDefocus", "aurea.transition.dissolve_defocus", kADissolveDefocus),
     RULE("S_OCIOTransform", "S_OCIOTransform", "aurea.color.ocio_transform", kAOCIOTransform),
+    RULE("S_NightSky", "S_NightSky", "aurea.generate.night_sky", kANightSky),
+    RULE("S_Dust", "S_Dust", "aurea.generate.dust_particles", kADust),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

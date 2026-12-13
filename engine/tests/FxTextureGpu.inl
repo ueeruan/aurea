@@ -32,6 +32,7 @@ const Case kCases[] = {
     {"aurea.transition.dissolve_auto_paint", 0.0f, 0.0f, false}, {"aurea.transition.dissolve_tiles", 0.0f, 0.0f, false},
     {"aurea.transition.dissolve_shake", 0.0f, 0.0f, false}, {"aurea.transition.dissolve_defocus", 0.0f, 0.0f, false},
     {"aurea.color.ocio_transform", 0.0f, 0.0f, false},
+    {"aurea.generate.night_sky", 0.0f, 0.0f, true},     {"aurea.generate.dust_particles", 0.0f, 0.0f, false},
 };
 inline f32 enc(f32 x) { x = std::clamp(x, 0.0f, 1.0f); return x <= 0.0031308f ? 12.92f * x : 1.055f * std::pow(x, 1.0f / 2.4f) - 0.055f; }
 inline void stats(const FloatImage& img, f64& mean, f64& dev) {

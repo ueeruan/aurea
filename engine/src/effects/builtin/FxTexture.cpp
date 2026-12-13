@@ -12,6 +12,8 @@
 // =============================================================================
 #include "FxBlurBase.hpp"
 
+#include <cstring>
+
 namespace aurea::builtin {
 namespace {
 using namespace ae26;
@@ -39,6 +41,7 @@ const char* const kTexRaysShow[] = {"Resultado", "Bordas", "Raios"};
 const char* const kTexStreaks[] = {"Somar", "Tela"};
 const char* const kTexTransDir[] = {"Sair para o fundo", "Entrar do fundo"};
 const char* const kTexIris[] = {"Círculo", "3 lados", "4 lados", "5 lados", "6 lados", "7 lados"};
+const char* const kTexCity[] = {"Anchorage", "Astana", "Pequim", "Boston", "Cairo", "Caracas", "Chicago", "Hong Kong", "Istambul", "Joanesburgo", "Lagos", "Lima", "Londres", "Los Angeles", "Madri", "Cidade do México", "Moscou", "Mumbai", "Nairóbi", "Nova York", "Nuuk", "Perth", "Punta Arenas", "Rio de Janeiro", "Sibéria Central", "Estocolmo", "Sydney", "Tóquio", "Vancouver", "Yellowknife", "Varsóvia"};
 const char* const kTexOcio[] = {"sRGB", "sRGB linear", "Rec.709", "Rec.2020 linear", "Display P3", "ACEScg", "ACES2065-1", "ACEScct", "Cineon"};
 
 class Texture final : public FxBlur {
@@ -77,6 +80,7 @@ public:
                 else if (en == "transdir") p.add_enum(t.id, t.label, kTexTransDir, 2, d);
                 else if (en == "iris") p.add_enum(t.id, t.label, kTexIris, 6, d);
                 else if (en == "ocio") p.add_enum(t.id, t.label, kTexOcio, 9, d);
+                else if (en == "city") p.add_enum(t.id, t.label, kTexCity, 31, d);
                 else p.add_enum(t.id, t.label, kTexLoops, 4, d);
             }
             }
@@ -108,9 +112,39 @@ public:
         }
         return s_.kind == 29 ? std::clamp(blur + std::max(sx, sy) + 2.0f, 0.0f, 2000.0f) : 0.0f;
     }
+    /// Números além do 52º (efeitos grandes) vão numa textura de dados (u_tex3), crus: pontos relativos (0–1, o shader
+    /// multiplica pelo tamanho da camada), cores codificadas, ângulos em radianos.
+    void resolve_resources(EffectEval& e) const noexcept override {
+        if (!e.resources) return;
+        f32 v[192]{};
+        u32 k = 0;
+        for (u32 i = 0; i < s_.count && i < s_.packed && k < 188; ++i) {
+            const TexPar& t = s_.pars[i];
+            switch (t.type) {
+            case 'f': v[k++] = fin(e.f(i), t.def[0]); break;
+            case 'a': v[k++] = fin(e.f(i), t.def[0]) * kRad; break;
+            case 'b': v[k++] = e.b(i) ? 1.0f : 0.0f; break;
+            case 'p': v[k++] = e.value(i).v[0]; v[k++] = e.value(i).v[1]; break;
+            case 'c': { const Vec4 c = encoded(e.color(i)); v[k++] = c.x; v[k++] = c.y; v[k++] = c.z; break; }
+            case 'l': break;
+            default: v[k++] = static_cast<f32>(e.e(i));
+            }
+        }
+        if (k <= 52) return;
+        Vec4 texels[36]{};
+        const u32 n = (k - 52 + 3) / 4;
+        u64 h = 0xcbf29ce484222325ull ^ (static_cast<u64>(s_.kind) << 32);
+        for (u32 j = 0; j < n * 4; ++j) {
+            const f32 x = v[52 + j];
+            u32 bits; std::memcpy(&bits, &x, 4);
+            h = (h ^ bits) * 0x100000001b3ull;
+            (&texels[j / 4].x)[j % 4] = x;
+        }
+        e.aux = e.resources->data_texture(h, texels, n, 1);
+    }
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, f32, LayerImage& out) const override {
         AeUniforms u = ae_uniforms(e, in);
-        f32 v[60]{};
+        f32 v[192]{};
         u32 k = 0, inOp = 1, combine = 0;
         f32 bg = 1.0f;
         bool copy = true;
@@ -129,7 +163,7 @@ public:
             env = std::sin(3.14159265f * tt);
         }
         const std::string_view scaleId = s_.scale;
-        for (u32 i = 0; i < s_.count && k < 52; ++i) {
+        for (u32 i = 0; i < s_.count && k < 188; ++i) {
             if (i >= s_.packed) break;
             const TexPar& t = s_.pars[i];
             const std::string_view id = t.id;
@@ -179,6 +213,17 @@ public:
             const PassTexture tex[2] = {PassTexture{in.texture, {}, CommonSampler::LinearClamp},
                                         PassTexture{bgImage ? bgImage->texture : in.texture, {}, CommonSampler::LinearBorder}};
             return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "texture-dissolve", CommonSampler::LinearClamp, out, tex, 2);
+        }
+        if (e.aux.valid() && dPct < 0) { // efeito grande: u_tex1 = entrada (ou desfocada), u_tex2 = entrada, u_tex3 = números extras
+            LayerImage bl = in;
+            if (blurLens >= 0) {
+                const f32 r = std::max(fin(e.f(static_cast<u32>(blurLens)), 96.0f), 0.0f);
+                if (r > 0.01f) { if (Status s = box_blur(ctx, in, r * in.texel_scale_x(), r * in.texel_scale_y(), 3, bl); !s.ok()) return s; }
+                u.c[1] = EffectBuildContext::uv_map(in.region, bl.region);
+            }
+            const PassTexture tex[3] = {PassTexture{bl.texture, {}, CommonSampler::LinearClamp}, PassTexture{in.texture, {}, CommonSampler::LinearClamp},
+                                        PassTexture{{}, e.aux, CommonSampler::NearestClamp}};
+            return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "texture-grande", CommonSampler::LinearClamp, out, tex, 3);
         }
         if (blurLens >= 0) { // Distorcer 2 / DropShadow: a entrada desfocada (3 caixas), lida em u_tex1
             const f32 r = std::max(fin(e.f(static_cast<u32>(blurLens)), 96.0f), 0.0f);

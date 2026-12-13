@@ -43,6 +43,8 @@ const char* const kTexTransDir[] = {"Sair para o fundo", "Entrar do fundo"};
 const char* const kTexIris[] = {"Círculo", "3 lados", "4 lados", "5 lados", "6 lados", "7 lados"};
 const char* const kTexCity[] = {"Anchorage", "Astana", "Pequim", "Boston", "Cairo", "Caracas", "Chicago", "Hong Kong", "Istambul", "Joanesburgo", "Lagos", "Lima", "Londres", "Los Angeles", "Madri", "Cidade do México", "Moscou", "Mumbai", "Nairóbi", "Nova York", "Nuuk", "Perth", "Punta Arenas", "Rio de Janeiro", "Sibéria Central", "Estocolmo", "Sydney", "Tóquio", "Vancouver", "Yellowknife", "Varsóvia"};
 const char* const kTexLeak[] = {"Tela", "Somar", "Só a luz"};
+const char* const kTexAurora[] = {"Tela", "Somar", "Só a aurora"};
+const char* const kTexAuroraMode[] = {"Aurora", "Seguir o caminho"};
 const char* const kTexOcio[] = {"sRGB", "sRGB linear", "Rec.709", "Rec.2020 linear", "Display P3", "ACEScg", "ACES2065-1", "ACEScct", "Cineon"};
 
 class Texture final : public FxBlur {
@@ -83,6 +85,8 @@ public:
                 else if (en == "ocio") p.add_enum(t.id, t.label, kTexOcio, 9, d);
                 else if (en == "city") p.add_enum(t.id, t.label, kTexCity, 31, d);
                 else if (en == "leak") p.add_enum(t.id, t.label, kTexLeak, 3, d);
+                else if (en == "aurora") p.add_enum(t.id, t.label, kTexAurora, 3, d);
+                else if (en == "auroramode") p.add_enum(t.id, t.label, kTexAuroraMode, 2, d);
                 else p.add_enum(t.id, t.label, kTexLoops, 4, d);
             }
             }
@@ -194,7 +198,7 @@ public:
                 // Listas próprias do AE: laser (Tela, Somar, Só o raio) e refletor (… Sobrepor no 4º) → a lista comum do shader.
                 const std::string_view en = t.en;
                 const u32 v = e.e(i);
-                combine = (en == "laser" || en == "flash" || en == "leak") ? (v == 0 ? 3u : v == 1 ? 2u : 0u) : en == "spot" ? (v >= 4 ? 5u : v) : std::min(v, 5u);
+                combine = (en == "laser" || en == "flash" || en == "leak" || en == "aurora") ? (v == 0 ? 3u : v == 1 ? 2u : 0u) : en == "spot" ? (v >= 4 ? 5u : v) : std::min(v, 5u);
             }
             else if (id == "input_opacity") inOp = std::min(e.e(i), 2u);
             else if (id == "output_opacity") copy = e.e(i) == 1u;

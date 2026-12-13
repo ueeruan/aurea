@@ -3480,6 +3480,32 @@ constexpr PRule kALightLeak[] = {
     P(118, "Noise Freq Rel Y3", "noise_freq_rel_y3"), P(119, "Noise Detail3", "noise_detail3"),
     P(120, "Noise Boil Speed3", "noise_boil_speed3"), E(121, "Opacity", "output_opacity", kMinus1), I(0, "*"),
 };
+// Lote Renderizar 8 (aurora): índices medidos de cada parâmetro.
+constexpr PRule kAAurora[] = {
+    U(2, "Mask from Layer", 0), U(235, "Mask from Path", 0), E(1, "Effect", "mode", kMinus1),
+    P(50, "Start XY", "start", PConv::PointRel), P(601, "Smooth Start Track", "smooth_start_track"),
+    P(51, "Point 1 Enable", "point1_enable", PConv::Bool),
+    P(52, "Control Point 1", "control_point1", PConv::PointRel), P(603, "Smooth Point1 Track", "smooth_point1_track"),
+    P(53, "Point 2 Enable", "point2_enable", PConv::Bool),
+    P(54, "Control Point 2", "control_point2", PConv::PointRel), P(605, "Smooth Point2 Track", "smooth_point2_track"),
+    P(55, "Point 3 Enable", "point3_enable", PConv::Bool),
+    P(56, "Control Point 3", "control_point3", PConv::PointRel), P(607, "Smooth Point3 Track", "smooth_point3_track"),
+    P(57, "Point 4 Enable", "point4_enable", PConv::Bool),
+    P(58, "Control Point 4", "control_point4", PConv::PointRel), P(609, "Smooth Point4 Track", "smooth_point4_track"),
+    P(59, "End XY", "end", PConv::PointRel), P(611, "Smooth End Track", "smooth_end_track"),
+    P(61, "Start Color", "start_color", PConv::Color), P(62, "End Color", "end_color", PConv::Color),
+    P(63, "Color Phase", "color_phase"), P(64, "Stroke Size", "stroke_size"), P(65, "Brightness", "brightness"),
+    P(66, "Softness", "softness"), P(67, "Softness Rel Y", "softness_rel_y"),
+    P(68, "Swirl Complexity", "swirl_complexity"), P(69, "Swirl Magnitude", "swirl_magnitude"),
+    P(70, "Magnitude Rel Y", "magnitude_rel_y"), P(71, "Swirl Frequency", "swirl_frequency"),
+    P(72, "Frequency Rel Y", "frequency_rel_y"), P(73, "Swirl Speed X", "swirl_speed_x"),
+    P(74, "Swirl Speed Y", "swirl_speed_y"), P(75, "Light Brightness", "light_brightness"),
+    P(76, "Light Pos XY", "light_pos", PConv::PointRel), P(77, "Light Color", "light_color", PConv::Color),
+    P(78, "Ambient Light", "ambient_light"), P(79, "Light Radius", "light_radius"),
+    P(80, "Light Softness", "light_softness"), P(81, "Seed", "seed"), P(82, "Bg Brightness", "bg_brightness"),
+    E(83, "Combine", "combine", kMinus1), P(84, "Affect Alpha", "affect_alpha"),
+    E(85, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3927,6 +3953,7 @@ const ERule kRules[] = {
     RULE("S_NightSky", "S_NightSky", "aurea.generate.night_sky", kANightSky),
     RULE("S_Dust", "S_Dust", "aurea.generate.dust_particles", kADust),
     RULE("S_LightLeak", "S_LightLeak", "aurea.light.light_leak_elements", kALightLeak),
+    RULE("S_Aurora", "S_Aurora", "aurea.generate.aurora_curtain", kAAurora),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

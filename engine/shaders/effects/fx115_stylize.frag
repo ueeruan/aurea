@@ -1432,6 +1432,45 @@ void main() {
             if (int(u.c[2].x + 0.5) != 0) leak = leak * 1.6 + 0.04 * tp(19);
             col = leak;
             if (tp(18) > 0.0) f.a = max(f.a, clamp(max(leak.r, max(leak.g, leak.b)) * tp(18), 0.0, 1.0));
+        } else if (kind == 48) { // Aurora: faixa de luz ao longo de uma curva (início, pontos ligados, fim), espalhada em raios por um ruído
+            vec2 P[6];
+            int np = 0;
+            P[np++] = tpt(1);
+            for (int k = 1; k <= 4; ++k) if (tp(4 * k) > 0.5) P[np++] = tpt(4 * k + 1);
+            P[np++] = tpt(20);
+            const vec2 nq = vec2(px.x * tp(38), px.y) * tp(37) / L.x + vec2(tp(39), tp(40)) * T;
+            const int oc = int(clamp(tp(34), 1.0, 8.0) + 0.5);
+            const vec2 nq2 = vec2(px.x, px.y * 0.2) * tp(37) / L.x + vec2(tp(39), tp(40)) * T;
+            vec2 q = px + tp(35) * L.x * 0.22 * vec2(0.3 * tx_fbm(nq2 + 3.7, oc, 0.5, tp(50) * 13.0), tp(36) * tx_fbm(nq2, oc, 0.5, tp(50) * 13.0 + 2.0)) * 2.0;
+            // ponto mais perto na curva (Catmull-Rom, 10 trechos por segmento)
+            float best = 1e9, bu = 0.0, total = 0.0;
+            vec2 bd = vec2(1e4);
+            const int segs = np - 1;
+            for (int sgi = 0; sgi < 5; ++sgi) {
+                if (sgi >= segs) break;
+                const vec2 p0 = P[max(sgi - 1, 0)], p1 = P[sgi], p2 = P[sgi + 1], p3 = P[min(sgi + 2, np - 1)];
+                vec2 prev = p1;
+                for (int j = 1; j <= 10; ++j) {
+                    const float tt = float(j) / 10.0;
+                    const vec2 c = 0.5 * (2.0 * p1 + (p2 - p0) * tt + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * tt * tt + (3.0 * p1 - p0 - 3.0 * p2 + p3) * tt * tt * tt);
+                    const vec2 ab = c - prev;
+                    const float h = clamp(dot(q - prev, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
+                    const vec2 dv = q - (prev + ab * h);
+                    const float dd = dot(dv, dv);
+                    if (dd < best) { best = dd; bd = dv; bu = (float(sgi) + (float(j - 1) + h) / 10.0) / float(max(segs, 1)); }
+                    prev = c;
+                }
+            }
+            const float r = max(tp(30) * L.x * 0.19, 0.5);
+            const float sy = 1.0 + tp(33) * tp(32) * 2.5 * min(tp(35), 1.0); // com giro, a suavidade estica na vertical (raios)
+            const float inten = exp(-dot(bd / vec2(r, r * sy), bd / vec2(r, r * sy)));
+            const vec3 cc = mix(tc(23), tc(26), fract(clamp(bu, 0.0, 1.0) * 0.999 + tp(29) * 0.1));
+            const float lit = tp(47) + tp(41) * exp(-pow(length(px - tpt(42)) / max(tp(48) * L.x * 0.15, 1.0), max(tp(49), 0.1) * 0.5));
+            const float rn = wp_gnoise(vec3(px.x * tp(37) * tp(38) * 2.5 / L.x + tp(39) * T, px.y * 0.01, tp(50) * 7.0));
+            const float rays = mix(1.0, 0.6 * (0.2 + 3.0 * rn * rn), min(tp(35), 1.0)); // raios finos
+            const vec3 aur = cc * inten * rays * tp(31) * 2.0 * lit * mix(vec3(1.0), tc(44), 0.5);
+            col = aur;
+            if (tp(53) > 0.0) f.a = max(f.a, clamp(max(aur.r, max(aur.g, aur.b)) * tp(53), 0.0, 1.0));
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

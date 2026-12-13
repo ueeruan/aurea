@@ -25,14 +25,14 @@ using namespace ae26;
 using namespace fx115;
 
 enum class Kind : u32 { Circle = 0, Rect, Clock, Line, Wedge, DWedge, FWedge, Star, Checker, Stripes, Dots, Rings, Tiles, Pixelate, Diffuse,
-                        Blobs, Clouds, Cells, Weave, Pointalize, Bubble };
+                        Blobs, Clouds, Cells, Weave, Pointalize, Bubble, Flux, Plasma };
 
 // Parâmetros próprios de cada forma, na ordem do original.
 enum Slot : u8 {
     sDir, sSoft, sRelW, sRotate, sAngle, sCenter, sOpen, sClose, sPoint, sPoints, sAspect, sFreq, sRelWPre, sShift,
     sShiftStripes, sGradAdd, sGradAngle, sBulge, sRadial, sTileShape, sMorph, sEdgeW, sChunky, sSeed, sDiffuse, sWrapX, sWrapY,
     sOctaves, sCells, sStrands, sRelLen, sBubbleAmt, sFreqRelX, sShiftStartX, sShiftStartY, sShiftSpeedX, sShiftSpeedY, sHSpeed, sVSpeed,
-    sStrokeLen, sStrokeAlign,
+    sStrokeLen, sStrokeAlign, sBubbleSmooth, sMorphX, sMorphY, sMorphSpeed, sPlasmaGrad, sPlasmaGradAngle, sLayers, sPhaseStart, sPhaseSpeed,
     sCount
 };
 struct SlotDef {
@@ -44,7 +44,7 @@ struct Spec {
     Kind kind;
     const char* key;
     const char* name;
-    std::array<SlotDef, 12> slots;
+    std::array<SlotDef, 16> slots;
     u32 count;
     bool tail; // borda, brilho e opacidade
 };
@@ -97,6 +97,15 @@ const Spec kNoiseSpecs[] = {
      {{{sEdgeW, 960}, {sAngle, 0}, {sFreq, 20}, {sChunky, 0}, {sStrokeLen, 0}, {sStrokeAlign, 0.5f}, {sSeed, 0.23f}}}, 7, false},
     {Kind::Bubble, "aurea.transition.wipe_bubble_front", "WipeBubble",
      {{{sEdgeW, 1344}, {sAngle, 0}, {sBubbleAmt, 0.5f}, {sFreq, 8}, {sFreqRelX, 1}, {sOctaves, 8}, {sSeed, 0.23f}, {sWrapX, 2}, {sWrapY, 2}}}, 9, false},
+};
+// Cortinas de ruído 2 (registradas no fim por register_fx_wipe_noise2): ritmo de revelação medido no AE.
+const Spec kNoiseSpecs2[] = {
+    {Kind::Flux, "aurea.transition.wipe_flux_noise", "WipeFlux",
+     {{{sSoft, 0}, {sFreq, 6}, {sFreqRelX, 1}, {sSeed, 0.432f}, {sShift, kNoDef}, {sOctaves, 2}, {sBubbleAmt, 1}, {sBubbleSmooth, 60}, {sRotate, 0},
+       {sMorphX, 0}, {sMorphY, 1}, {sMorphSpeed, 0.3f}, {sGradAdd, 0}, {sGradAngle, 0}}}, 14, true},
+    {Kind::Plasma, "aurea.transition.wipe_plasma_noise", "WipePlasma",
+     {{{sSoft, 0}, {sFreq, 4}, {sFreqRelX, 1}, {sOctaves, 4}, {sSeed, 0.12f}, {sPlasmaGrad, 0}, {sPlasmaGradAngle, 0}, {sLayers, 8}, {sShift, kNoDef},
+       {sPhaseStart, 0}, {sPhaseSpeed, 2}, {sGradAdd, 0.5f}, {sGradAngle, 0}}}, 13, true},
 };
 
 const char* const kTransitionDir[] = {"Sair para o fundo", "Entrar do fundo"};
@@ -293,6 +302,22 @@ public:
             extra = Vec4{sh.x, sh.y, s_.kind == Kind::Weave ? std::max(val(e, sRelLen, 10.0f), 0.1f) : 1.0f, 0};
             break;
         }
+        case Kind::Flux:
+        case Kind::Plasma: { // Renderizar-cortinas 2: ruído torcido (fluxo) ou camadas do ruído (plasma), que andam com o tempo
+            const f32 cell = L.x / std::max(val(e, sFreq, 4.0f), 0.01f);
+            const f32 sec = static_cast<f32>(e.time_frames() / std::max(e.framesPerSecond, 1e-6));
+            shape = Vec4{cell, std::max(val(e, sFreqRelX, 1.0f), 0.01f), std::clamp(val(e, sOctaves, 2.0f), 1.0f, 8.0f), val(e, sSeed, 0.23f)};
+            if (s_.kind == Kind::Flux) {
+                const f32 ms = val(e, sMorphSpeed, 0.3f) * sec;
+                norm = Vec4{std::max(val(e, sBubbleAmt, 1.0f), 0.0f), std::max(val(e, sBubbleSmooth, 60.0f), 0.0f), val(e, sRotate, 0.0f) * kRad, 0};
+                extra = Vec4{S.x, S.y, val(e, sMorphX, 0.0f) * ms, val(e, sMorphY, 1.0f) * ms};
+            } else {
+                norm = Vec4{std::max(val(e, sLayers, 8.0f), 0.0f), val(e, sPhaseStart, 0.0f) + val(e, sPhaseSpeed, 2.0f) * sec, val(e, sPlasmaGrad, 0.0f),
+                            val(e, sPlasmaGradAngle, 0.0f) * kRad};
+                extra = Vec4{S.x, S.y, 0, 0};
+            }
+            break;
+        }
         case Kind::Pointalize:
         case Kind::Bubble: {
             const f32 freq = std::max(val(e, sFreq, 20.0f), 0.01f);
@@ -410,6 +435,15 @@ private:
         case sVSpeed: add_amount(p, "v_speed_y", "Velocidade das tramas V", d.def, -4000.0f, 4000.0f); break;
         case sStrokeLen: add_amount(p, "stroke_length", "Comprimento do traço", d.def, -10.0f, 10.0f); break;
         case sStrokeAlign: add_amount(p, "stroke_align", "Alinhar o traço", d.def, 0.0f, 1.0f, 0.0f, 1.0f); break;
+        case sBubbleSmooth: add_amount(p, "bubble_smooth", "Suavidade das bolhas", d.def, 0.0f, 200.0f, 0.0f, 32767.0f); break;
+        case sMorphX: add_amount(p, "morph_x", "Mudança X", d.def, -4.0f, 4.0f); break;
+        case sMorphY: add_amount(p, "morph_y", "Mudança Y", d.def, -4.0f, 4.0f); break;
+        case sMorphSpeed: add_amount(p, "morph_speed", "Velocidade da mudança", d.def, -4.0f, 4.0f); break;
+        case sPlasmaGrad: add_amount(p, "plasma_grad", "Degradê do plasma", d.def, -4.0f, 4.0f); break;
+        case sPlasmaGradAngle: p.add_angle("plasma_grad_angle", "Ângulo do degradê do plasma", d.def); break;
+        case sLayers: add_amount(p, "layers", "Camadas", d.def, 0.1f, 40.0f, 0.0f, 32767.0f); break;
+        case sPhaseStart: add_amount(p, "phase_start", "Fase inicial", d.def, -4.0f, 4.0f); break;
+        case sPhaseSpeed: add_amount(p, "phase_speed", "Velocidade da fase", d.def, -10.0f, 10.0f); break;
         case sCount: break;
         }
     }
@@ -511,6 +545,10 @@ public:
 
 void register_fx_wipe_noise(EffectRegistry& registry) {
     for (const Spec& s : kNoiseSpecs) (void)registry.add(std::make_unique<Wipe>(s));
+}
+
+void register_fx_wipe_noise2(EffectRegistry& registry) {
+    for (const Spec& s : kNoiseSpecs2) (void)registry.add(std::make_unique<Wipe>(s));
 }
 
 void register_fx_wipe(EffectRegistry& registry) {

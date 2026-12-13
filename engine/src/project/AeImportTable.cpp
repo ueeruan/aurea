@@ -3162,6 +3162,39 @@ constexpr PRule kADropShadow[] = {
     P(55, "Fg Opacity", "fg_opacity"), P(56, "Comp Premult", "comp_premult", PConv::Bool),
     P(59, "Expand Borders", "expand_borders", PConv::Bool), E(60, "Opacity", "output_opacity", kMinus1), I(0, "*"),
 };
+// Lote Transições 6 (cortinas de fluxo e plasma): índices medidos de cada parâmetro.
+constexpr PRule kAWipeFlux[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Wipe Percent", "wipe_percent"),
+    P(53, "Edge Softness", "edge_softness"), P(54, "Frequency", "frequency"), P(55, "Freq Rel X", "frequency_rel_x"),
+    P(56, "Seed", "seed"), P(57, "Shift XY", "shift", PConv::PointRel), P(58, "Octaves", "octaves"),
+    P(59, "Bubble Amount", "bubble_amount"), P(60, "Bubble Smooth", "bubble_smooth"),
+    P(61, "Rotate Warp Dir", "rotate"), P(62, "Morph X", "morph_x"), P(63, "Morph Y", "morph_y"),
+    P(64, "Morph Speed", "morph_speed"), P(65, "Grad Add", "grad_add"), P(66, "Grad Angle", "grad_angle"),
+    P(67, "Border Width", "border_width"), P(68, "Border Color", "border_color", PConv::Color),
+    P(69, "Border Opacity", "border_opacity"), P(70, "Border Softness", "border_softness"),
+    P(71, "Border Shift", "border_shift"), P(252, "Border Glow", "border_glow"), P(151, "Glow Width", "glow_width"),
+    P(152, "Width Red", "width_red"), P(153, "Width Green", "width_green"), P(154, "Width Blue", "width_blue"),
+    P(155, "Glow Color", "glow_color", PConv::Color), P(156, "Noise Amp", "noise_amp"),
+    P(157, "Noise Freq", "noise_freq"), P(158, "Noise Speed", "noise_speed"), E(72, "Opacity", "opacity", kMinus1),
+    I(0, "*"),
+};
+constexpr PRule kAWipePlasma[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Wipe Percent", "wipe_percent"),
+    P(53, "Edge Softness", "edge_softness"), P(54, "Frequency", "frequency"), P(55, "Freq Rel X", "frequency_rel_x"),
+    P(56, "Octaves", "octaves"), P(57, "Seed", "seed"), P(58, "Plasma Grad", "plasma_grad"),
+    P(59, "Plasma Grad Angle", "plasma_grad_angle"), P(60, "Layers", "layers"),
+    P(61, "Shift XY", "shift", PConv::PointRel), P(62, "Phase Start", "phase_start"),
+    P(63, "Phase Speed", "phase_speed"), P(64, "Grad Add", "grad_add"), P(65, "Grad Angle", "grad_angle"),
+    P(66, "Border Width", "border_width"), P(67, "Border Color", "border_color", PConv::Color),
+    P(68, "Border Opacity", "border_opacity"), P(69, "Border Softness", "border_softness"),
+    P(70, "Border Shift", "border_shift"), P(252, "Border Glow", "border_glow"), P(151, "Glow Width", "glow_width"),
+    P(152, "Width Red", "width_red"), P(153, "Width Green", "width_green"), P(154, "Width Blue", "width_blue"),
+    P(155, "Glow Color", "glow_color", PConv::Color), P(156, "Noise Amp", "noise_amp"),
+    P(157, "Noise Freq", "noise_freq"), P(158, "Noise Speed", "noise_speed"), E(71, "Opacity", "opacity", kMinus1),
+    I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3588,6 +3621,8 @@ const ERule kRules[] = {
     RULE("S_WarpBubble2", "S_WarpBubble2", "aurea.distort.warp_bubble2", kAWarpBubble2),
     RULE("S_SpotLight", "S_SpotLight", "aurea.light.spot_light", kASpotLight),
     RULE("S_DropShadow", "S_DropShadow", "aurea.light.drop_shadow", kADropShadow),
+    RULE("S_WipeFlux", "S_WipeFlux", "aurea.transition.wipe_flux_noise", kAWipeFlux),
+    RULE("S_WipePlasma", "S_WipePlasma", "aurea.transition.wipe_plasma_noise", kAWipePlasma),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,
@@ -3604,8 +3639,7 @@ const ERule kRules[] = {
     SAPPHIRE("S_VHSDamage", "aurea.stylize.analog_tape_damage"), SAPPHIRE("S_TVDamage", "aurea.glitch.signal_reference"),
     SAPPHIRE("S_FilmDamage", "aurea.stylize.photochemical_film_damage"),                                             SAPPHIRE("S_Kaleido", "aurea.distort.kaleidoscope"),
     SAPPHIRE("S_DissolveShake", "aurea.glitch.dissolve_shake"),
-        SAPPHIRE("S_WipeFlux", "aurea.transition.wipe_flux"),
-    SAPPHIRE("S_WipePlasma", "aurea.transition.wipe_plasma"), 
+            
     // --- sem equivalente no Aurea (relatados com o motivo) --------------------
     RULE("ADBE Solid Composite", "Solid Composite", "aurea.key.solid_matte", kSolidComposite),
     // Cálculos existe (aurea.color.calculations), mas a importação fica de fora: a segunda camada e

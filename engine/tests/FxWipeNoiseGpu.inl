@@ -10,6 +10,8 @@ const Case kCases[] = {
     {"aurea.transition.wipe_weave_strands", {0.007f, 0.140f, 0.616f, 0.944f, 0.999f}, 0.12f},
     {"aurea.transition.wipe_pointalize_cells", {0.007f, 0.188f, 0.509f, 0.837f, 0.971f}, 0.15f},
     {"aurea.transition.wipe_bubble_front", {0.036f, 0.261f, 0.500f, 0.739f, 0.964f}, 0.06f},
+    {"aurea.transition.wipe_flux_noise", {0.007f, 0.124f, 0.607f, 0.963f, 1.000f}, 0.12f},
+    {"aurea.transition.wipe_plasma_noise", {0.015f, 0.168f, 0.485f, 0.847f, 0.986f}, 0.12f},
 };
 } // namespace fx_wipe_noise_test
 

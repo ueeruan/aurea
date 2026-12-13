@@ -126,6 +126,7 @@ float wp_hex_sector(vec2 q, float s, float mu, float f) {
     const float t = 0.5235988 + 1.0471976 * k + mu;
     return dot(r, vec2(cos(t), sin(t))) / (0.8660254 * s * cos(mu));
 }
+#define WFX_K 1.65
 float wp_field(int kind, vec2 p, vec2 L) {
     const vec2 C = u.p[2].xy;
     const float relw = u.p[2].w;
@@ -242,6 +243,20 @@ float wp_field(int kind, vec2 p, vec2 L) {
         }
         // Distribuição do ruído ajustada para casar a fração revelada medida (10 % → 0, 50 % → ~0,46, 90 % → 1).
         return clamp(0.5 + 1.4 * (n / max(nn, 1e-4) - 0.5) + (kind == 16 ? 0.08 : 0.0), 0.0, 1.0);
+    }
+    if (kind == 21 || kind == 22) { // fluxo (21) / plasma (22): p[3] = (célula, X relativa, oitavas, semente), c[1].xy = deslocamento
+        vec2 q = (p - u.c[1].xy) / max(u.p[3].x, 1e-3);
+        q.x *= u.p[3].y;
+        const int oc = int(u.p[3].z + 0.5);
+        if (kind == 21) { // c[0] = (bolhas, suavidade, giro), c[1].zw = mudança acumulada
+            q += u.c[1].zw;
+            const vec2 w = vec2(tx_fbm(q, oc, 0.5, u.p[3].w * 19.0 + 2.0), tx_fbm(q + 5.2, oc, 0.5, u.p[3].w * 19.0 + 6.0));
+            const float n = tx_fbm(q + wp_rot(w, u.c[0].z) * u.c[0].x * 2.5, oc + 1, 0.5, u.p[3].w * 19.0 + 9.0);
+            return clamp(0.46 + WFX_K * n / (1.0 + u.c[0].y / 60.0), 0.0, 1.0); // medido: 50 % revela 0,61
+        }
+        // c[0] = (camadas, fase, degradê do plasma, ângulo)
+        const float n = tx_fbm(q, oc, 0.5, u.p[3].w * 29.0) + u.c[0].z * dot((p - 0.5 * L) / L.x, vec2(cos(u.c[0].w), sin(u.c[0].w)));
+        return fract(n * u.c[0].x * 0.5 + u.c[0].y);
     }
     if (kind == 19 || kind == 20) {
         // pontilhar (19): células de Voronoi com atraso sorteado; bolhas (20): frente deformada por ruído.

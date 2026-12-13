@@ -70,6 +70,7 @@ void register_fx_strip(EffectRegistry& r);
 void register_fx_wipe_noise(EffectRegistry& r);
 void register_fx_clouds(EffectRegistry& r);
 void register_fx_texture(EffectRegistry& r);
+void register_fx_wipe_noise2(EffectRegistry& r);
 /// AE reference batch B (CardReferenceEffects.cpp, ShatterReferenceEffect.cpp). At the end.
 void register_reference_batch_b(EffectRegistry& r);
 /// AE reference batch A2: Detail-preserving Upscale (UpscaleReferenceEffect.cpp). At the end.

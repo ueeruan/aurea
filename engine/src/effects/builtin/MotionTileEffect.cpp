@@ -728,6 +728,7 @@ void register_builtin_effects(EffectRegistry& registry) {
     // Lote Renderizar 3 (Clouds…). Sempre no FIM.
     builtin::register_fx_clouds(registry);
     builtin::register_fx_texture(registry);
+    builtin::register_fx_wipe_noise2(registry);
 }
 
 } // namespace aurea

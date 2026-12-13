@@ -1,0 +1,92 @@
+// =============================================================================
+//  Lote "Renderizar 4": texturas procedurais (Cells, Spots, Ridges, Folded, Flux,
+//  Loops, Plasma, Micro, NoiseEmboss, Weave) no shader de estilizar (modo 31).
+//
+//  A tabela de parâmetros vem de build/agents/tex_spec.py (FxTextureSpec.inl): os
+//  valores vão em ordem para p[1..11] (cor = 3 números, ponto = 2 em px, ângulo em
+//  radianos) e o shader lê pelo índice; c[2] leva o jeito de juntar com a entrada.
+//  Ruído e formas são próprios do Aurea, calibrados pelo que o After Effects mostra
+//  (LOTE_RENDER4.md). A ordem dos parâmetros é um contrato (projetos e importação).
+// =============================================================================
+#include "FxBlurBase.hpp"
+
+namespace aurea::builtin {
+namespace {
+using namespace ae26;
+using namespace fx115;
+using namespace fxblur;
+
+struct TexPar { const char* id; const char* label; char type; const char* en; f32 def[3]; f32 lo, hi; };
+struct TexSpec { const char* key; const char* name; u32 kind; const TexPar* pars; u32 count; };
+#include "FxTextureSpec.inl"
+
+const char* const kTexCombine[] = {"Só a textura", "Multiplicar", "Somar", "Tela", "Diferença", "Sobrepor"};
+const char* const kTexOut[] = {"Tudo opaco", "Copiar da entrada"};
+const char* const kTexLoops[] = {"Somar", "Máximo", "Tela", "Multiplicar"};
+
+class Texture final : public FxBlur {
+public:
+    explicit Texture(const TexSpec& s) : FxBlur({s.key, s.name, "Gerar", EffectClass::Neighborhood}), s_(s) {}
+    void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
+        FxBlur::pipelines(out, work);
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+    }
+    void declare_parameters(ParameterRegistry& p) const override {
+        for (u32 i = 0; i < s_.count; ++i) {
+            const TexPar& t = s_.pars[i];
+            switch (t.type) {
+            case 'f': p.add_float(t.id, t.label, t.def[0], t.lo, t.hi, kAnim); p.typed_range(-32767.0f, 32767.0f); break;
+            case 'a': p.add_angle(t.id, t.label, t.def[0]); break;
+            case 'b': p.add_bool(t.id, t.label, t.def[0] > 0.5f); break;
+            case 'p': p.add_point2(t.id, t.label, Vec2{t.def[0], t.def[1]}, 0.0f, 1.0f, kAnim | kParamRelative); break;
+            case 'c': p.add_color(t.id, t.label, Vec4{t.def[0], t.def[1], t.def[2], 1}); break;
+            default: {
+                const std::string_view en = t.en;
+                const u32 d = static_cast<u32>(t.def[0]);
+                if (en == "combine") p.add_enum(t.id, t.label, kTexCombine, 6, d);
+                else if (en == "opacity") p.add_enum(t.id, t.label, kOpacityItems, 3, d);
+                else if (en == "out") p.add_enum(t.id, t.label, kTexOut, 2, d);
+                else p.add_enum(t.id, t.label, kTexLoops, 4, d);
+            }
+            }
+        }
+    }
+    Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, f32, LayerImage& out) const override {
+        AeUniforms u = ae_uniforms(e, in);
+        f32 v[60]{};
+        u32 k = 0, inOp = 1, combine = 0;
+        f32 bg = 1.0f;
+        bool copy = true;
+        for (u32 i = 0; i < s_.count && k < 44; ++i) {
+            const TexPar& t = s_.pars[i];
+            const std::string_view id = t.id;
+            switch (t.type) {
+            case 'f': v[k++] = fin(e.f(i), t.def[0]); break;
+            case 'a': v[k++] = fin(e.f(i), t.def[0]) * kRad; break;
+            case 'b': v[k++] = e.b(i) ? 1.0f : 0.0f; break;
+            case 'p': { const Vec2 q = layer_point(e, in, i); v[k++] = q.x; v[k++] = q.y; break; }
+            case 'c': { const Vec4 c = encoded(e.color(i)); v[k++] = c.x; v[k++] = c.y; v[k++] = c.z; break; }
+            default: v[k++] = static_cast<f32>(e.e(i));
+            }
+            if (id == "combine") combine = std::min(e.e(i), 5u);
+            else if (id == "input_opacity") inOp = std::min(e.e(i), 2u);
+            else if (id == "output_opacity") copy = e.e(i) == 1u;
+            else if (id == "bg_brightness") bg = fin(e.f(i), 1.0f);
+        }
+        u.p[0] = Vec4{31.0f, static_cast<f32>(s_.kind), static_cast<f32>(seconds(e)), static_cast<f32>(inOp)};
+        for (u32 j = 0; j < 11; ++j) u.p[1 + j] = Vec4{v[4 * j], v[4 * j + 1], v[4 * j + 2], v[4 * j + 3]};
+        u.c[2] = Vec4{static_cast<f32>(combine), copy ? 1.0f : 0.0f, bg, 0.0f};
+        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "texture", CommonSampler::LinearClamp, out);
+    }
+
+private:
+    const TexSpec& s_;
+};
+
+} // namespace
+
+void register_fx_texture(EffectRegistry& r) {
+    for (const TexSpec& s : tex_spec::kSpecs) (void)r.add(std::make_unique<Texture>(s));
+}
+
+} // namespace aurea::builtin

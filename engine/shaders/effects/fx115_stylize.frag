@@ -58,6 +58,26 @@ float wp_noise(vec3 p) {
     }
     return mix(mix(mix(n[0], n[1], w.x), mix(n[2], n[3], w.x), w.y), mix(mix(n[4], n[5], w.x), mix(n[6], n[7], w.x), w.y), w.z);
 }
+// --- Texturas (modo 31, FxTexture.cpp) ---------------------------------------------
+float tp(int i) { const int k = i + 4; return u.p[min(k >> 2, 11)][k & 3]; }
+vec2 tpt(int i) { return vec2(tp(i), tp(i + 1)); }
+vec3 tc(int i) { return vec3(tp(i), tp(i + 1), tp(i + 2)); }
+/// Soma de oitavas de ruído de gradiente em volta de 0 (a 1ª com amplitude 1, as outras × ganho).
+float tx_fbm(vec2 q, int oct, float gain, float seed) {
+    float n = 0.0, a = 1.0, s = 1.0;
+    for (int o = 0; o < 12; ++o) {
+        if (o >= oct) break;
+        n += a * (wp_gnoise(vec3(q * s, seed + float(o) * 1.7)) - 0.5);
+        a *= gain; s *= 2.0;
+    }
+    return n;
+}
+float tx_bump(vec2 q, int oct, float seed, float thr, float smooth_) {
+    const float n = 0.5 + 1.2 * tx_fbm(q, oct, 0.55, seed * 31.0);
+    const float x = n - thr, s = 0.02 + smooth_ * 0.3;
+    return thr > 0.0 ? 0.5 * (x + sqrt(x * x + s * s)) : n;
+}
+vec3 tx_two(float v, float b1, vec3 c1, vec3 c0, float off0) { return c0 + off0 + (c1 * b1 - c0 - off0) * v; }
 /// Ladrilhos de hexágono de topo plano (circunraio s): ponto relativo ao centro mais próximo e índice dele.
 vec2 wp_hex_local(vec2 q, float s, out vec2 cell) {
     const float a = 1.5 * s, b = 1.7320508 * s;
@@ -533,6 +553,166 @@ void main() {
         r = mix(g, r, sa);
         if (u.p[2].y > 0.0) r = mix(r, mix(r, s, sa), u.p[2].y);
         const float a = clamp(max(sa, max(max(g.r, g.g), g.b) * u.p[2].x), 0.0, 1.0);
+        o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
+        return;
+    }
+    if (mode == 31) { // Renderizar 4 (FxTexture.cpp): texturas — p[0].y = tipo; parâmetros em ordem a partir de p[1] (índices em tex_spec.py)
+        vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
+        if (u.p[0].w < 0.5) f.a = 1.0;
+        const int kind = int(u.p[0].y + 0.5);
+        const float T = u.p[0].z;
+        const vec2 L = ae_layer_size(), px = ae_px();
+        vec3 col = vec3(0.0);
+        if (kind == 0) { // Cells: bordas claras entre células de Voronoi, centro escuro
+            const float cell = L.x / max(tp(0) * 0.95, 0.01);
+            vec2 q = (px - tpt(5)) / cell;
+            q.x *= tp(1);
+            const float th = tp(3) + tp(4) * 0.0174533 * T;
+            const vec2 ip = floor(q);
+            float d1 = 9.0, d2 = 9.0;
+            for (int j = -2; j <= 2; ++j) for (int i = -2; i <= 2; ++i) {
+                const vec2 c = ip + vec2(float(i), float(j));
+                const float h1 = wp_hash(c + 13.7 * tp(2)), h2 = wp_hash(c.yx + 7.1 + 5.3 * tp(2));
+                const vec2 o = c + 0.5 + 0.42 * h2 * vec2(cos(th + 6.2831853 * h1), sin(th + 6.2831853 * h1));
+                const float d = length(q - o);
+                if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+            }
+            float v = 1.0 - pow(clamp((d2 - d1) * 1.15, 0.0, 1.0), 1.4);
+            if (tp(15) > 0.5) v = 1.0 - v;
+            col = tx_two(v, tp(7), tc(8), tc(11), tp(14));
+        } else if (kind == 1) { // Spots: manchas suaves espalhadas, contorno torcido por um ruído
+            const float cell = L.x / max(tp(0) * 1.5, 0.01);
+            const vec2 wq = (px + vec2(tp(7), tp(8)) + vec2(tp(9), tp(10)) * T) / (L.x / max(tp(4) * 2.0, 0.01));
+            vec2 q = (px - tpt(5)) / cell;
+            const vec2 sq = q * 0.9 * max(tp(4), 0.05) + wq;
+            q += tp(3) * 2.4 * vec2(wp_gnoise(vec3(sq, 3.0)) - 0.5, wp_gnoise(vec3(sq, 9.0)) - 0.5);
+            const vec2 ip = floor(q);
+            float v = 0.0;
+            for (int j = -1; j <= 1; ++j) for (int i = -1; i <= 1; ++i) {
+                const vec2 c = ip + vec2(float(i), float(j));
+                const float h1 = wp_hash(c + 11.0 * tp(2)), h2 = wp_hash(c.yx + 3.0 + 7.0 * tp(2)), h3 = wp_hash(c + 29.0 + tp(2));
+                const vec2 o = c + vec2(h1, h2);
+                const float r = 0.32 * tp(1) * (0.6 + 0.8 * h3);
+                v = max(v, 1.0 - smoothstep(0.3 * r, r, length(q - o)));
+            }
+            if (tp(19) > 0.5) v = 1.0 - v;
+            col = tx_two(v, tp(11), tc(12), tc(15), tp(18));
+        } else if (kind == 2) { // Ridges: fractal de cristas (1 − |ruído|), dobrado no limiar de inversão
+            const float cell = L.x / max(tp(0) * 3.0, 0.01);
+            vec2 q = (px + vec2(tp(9), tp(10)) + vec2(tp(11), tp(12)) * T) / cell * vec2(tp(1), tp(2));
+            float v = 0.0, a = 1.0, s = 1.0, na = 0.0;
+            const int ro = int(clamp(tp(6), 1.0, 10.0) + 0.5);
+            for (int o = 0; o < 10; ++o) {
+                if (o >= ro) break;
+                const float n = tx_fbm(q * s, int(tp(3) + 0.5), tp(4), tp(22) * 31.0 + float(o) * 7.0 + T * tp(5) * 0.1);
+                const float r = 1.0 - abs(2.0 * n);
+                v += a * r * r; na += a; a *= tp(8); s *= tp(7);
+            }
+            v /= max(na, 1e-4);
+            if (v > tp(19)) v = 2.0 * tp(19) - v;
+            v = clamp(v * 0.9, 0.0, 1.0);
+            col = sty_tone(mix(tc(13), tc(16), v), tp(20), tp(21));
+        } else if (kind == 3) { // Folded: ruído arrastado por uma dobra grande, vincos onde o mapa se dobra
+            const float cell = L.x / max(tp(0), 0.01), fcell = L.x / max(tp(5), 0.01);
+            const vec2 fq = (px + vec2(tp(9), tp(10)) + vec2(tp(11), tp(12)) * T) / fcell;
+            const int fo = int(tp(6) + 0.5);
+            const vec2 d = tp(4) * 2.0 * vec2(tx_fbm(fq, fo, 0.5, tp(3) * 13.0 + 1.0), tx_fbm(fq, fo, 0.5, tp(3) * 13.0 + 4.0));
+            vec2 q = (px - tpt(7) + d) / cell;
+            q.x *= tp(1);
+            const float n = tx_fbm(q, int(tp(2) + 0.5), 0.5, tp(3) * 17.0) + 0.35 * dot(d, vec2(1.0)) / max(tp(4), 1.0);
+            const float v = 0.62 - 0.4 * wp_tri(0.5 + n * (0.6 + tp(4) / 40.0));
+            col = tx_two(v, tp(13), tc(14), tc(17), tp(20));
+        } else if (kind == 4) { // Flux: ruído torcido por ele mesmo, fios claros sobre a cor 0
+            const float cell = L.x / max(tp(0), 0.01);
+            vec2 q = (px - tpt(4)) / cell;
+            q.x *= tp(1);
+            q += vec2(tp(10), tp(11)) * tp(9) * T;
+            const int oc = int(tp(2) + 0.5);
+            const vec2 w = vec2(tx_fbm(q, oc, 0.5, tp(3) * 19.0 + 2.0), tx_fbm(q + 5.2, oc, 0.5, tp(3) * 19.0 + 6.0));
+            const vec2 ww = wp_rot(w, tp(8)) * tp(6) * 2.5;
+            const float n = tx_fbm(q + ww, oc + 1, 0.5, tp(3) * 19.0 + 9.0);
+            const float sm = 1.0 + tp(7) / 60.0;
+            float v = clamp(0.5 + 3.2 * n / sm, 0.0, 1.0);
+            v = pow(v, 1.6);
+            col = tx_two(v, tp(12), tc(13), tc(16), tp(19));
+        } else if (kind == 5) { // Loops: curvas de nível do ruído como linhas finas brilhantes
+            const float cell = L.x / max(tp(0), 0.01);
+            const vec2 q0 = (px - tpt(9)) / cell * vec2(tp(1), 1.0);
+            const float ph0 = tp(3) + tp(4) * T;
+            const float n = tx_fbm(q0, 2, 0.5, tp(5) * 23.0), nx = tx_fbm(q0 + vec2(1.0 / cell, 0.0), 2, 0.5, tp(5) * 23.0),
+                        ny = tx_fbm(q0 + vec2(0.0, 1.0 / cell), 2, 0.5, tp(5) * 23.0);
+            const float g = max(length(vec2(nx - n, ny - n)), 1e-5);
+            const int cl = int(tp(39) + 0.5);
+            vec3 acc = cl == 3 ? vec3(1.0) : vec3(0.0);
+            for (int k = 0; k < 3; ++k) {
+                const float lf = tp(2) * tp(20 + k);
+                if (lf <= 0.0) continue;
+                const float ph = n * lf * 1.8 + ph0;
+                const float dpx = abs(fract(ph + 0.5) - 0.5) / (g * lf * 1.8);
+                const float w = max(tp(6) + tp(23 + k), 0.0) * 10.0, s = tp(7) * 10.0 + 0.5;
+                const float line = (1.0 - smoothstep(w * 0.5, w * 0.5 + 1.0, dpx)) * 0.75 + 0.3 * exp(-dpx / s);
+                const vec3 c = line * tp(26 + k) * tc(29 + 3 * k);
+                if (cl == 0) acc += c; else if (cl == 1) acc = max(acc, c); else if (cl == 2) acc = 1.0 - (1.0 - acc) * (1.0 - clamp(c, 0.0, 1.0)); else acc *= c;
+            }
+            float v = clamp(fx_luma(acc), 0.0, 1.0);
+            if (tp(38) > 0.5) { acc = 1.0 - acc; v = 1.0 - v; }
+            col = tc(15) + tp(18) + (tc(12) * tp(11) - tc(15)) * acc;
+            col = vec3(fx_luma(col)) + tp(19) * (col - vec3(fx_luma(col)));
+        } else if (kind == 6) { // Plasma: linhas no limiar das camadas do ruído com brilho largo por canal
+            const float cell = L.x / max(tp(0), 0.01);
+            const vec2 q = (px - tpt(8)) / cell * vec2(tp(1), 1.0);
+            const int oc = int(tp(2) + 0.5);
+            const vec2 gr = vec2(tp(4), tp(5)) / cell;
+            const float n = tx_fbm(q, oc, 0.5, tp(3) * 29.0) + dot(q, gr) * cell / L.x * 4.0;
+            const float nx = tx_fbm(q + vec2(1.0 / cell, 0.0), oc, 0.5, tp(3) * 29.0) + dot(q + vec2(1.0 / cell, 0.0), gr) * cell / L.x * 4.0;
+            const float ny = tx_fbm(q + vec2(0.0, 1.0 / cell), oc, 0.5, tp(3) * 29.0) + dot(q + vec2(0.0, 1.0 / cell), gr) * cell / L.x * 4.0;
+            const float g = max(length(vec2(nx - n, ny - n)), 1e-5) * tp(6) * 2.0;
+            const float ph = n * tp(6) * 2.0 + tp(10) + tp(11) * T;
+            const float dpx = abs(fract(ph - tp(7) + 0.5) - 0.5) / g;
+            const float core = exp(-dpx * dpx / 5.0);
+            const vec3 gw = max(vec3(tp(21), tp(22), tp(23)), vec3(1e-3)) * 8.0 / max(tp(20) / 240.0, 1e-3);
+            col = core * tp(12) * tc(13) + tp(16) * 0.1 * tc(17) * exp(-dpx * gw / 15.0) * vec3(1.0, 0.45, 0.3);
+        } else if (kind == 7) { // Micro: ruído fino de muitas oitavas cortado no limiar
+            const float cell = L.x / max(tp(0), 0.01);
+            const vec2 q = (px + vec2(tp(6), tp(7)) + vec2(tp(8), tp(9)) * T) / cell * 3.0 * vec2(tp(1), 1.0) + 0.37;
+            const float n = tx_fbm(q, int(tp(2) + 0.5), max(tp(4), 0.01) * 1.25, tp(3) * 37.0 + T * tp(5) * 0.1);
+            const float mask = smoothstep(tp(10) * 0.3, tp(10) * 0.3 + 0.3, 0.5 + 2.0 * tx_fbm(q * 0.25, 3, 0.5, tp(3) * 37.0 + 5.0));
+            const float fil = pow(clamp(1.0 - abs(n) * 3.5, 0.0, 1.0), 4.0);
+            float v = 0.32 * fil * mask;
+            col = tx_two(v, tp(11), tc(12), tc(15), tp(18));
+        } else if (kind == 8) { // NoiseEmboss: relevo de ruído iluminado de um lado
+            const float cell = L.x / max(tp(0), 0.01);
+            const vec2 q = (px - tpt(7)) / cell * vec2(tp(1), 1.0);
+            const int oc = int(tp(2) + 0.5);
+            const float e = 1.5 / cell;
+            const float h = tx_bump(q, oc, tp(3), tp(5), tp(6));
+            const vec2 gd = vec2(tx_bump(q + vec2(e, 0.0), oc, tp(3), tp(5), tp(6)) - h, tx_bump(q + vec2(0.0, e), oc, tp(3), tp(5), tp(6)) - h) / 1.5;
+            const vec3 nrm = normalize(vec3(-gd * tp(4) * 40.0, 1.0));
+            const vec2 ld = normalize(tpt(9) - 0.5 * L + vec2(1e-4));
+            const vec3 lv = normalize(vec3(ld.x, -ld.y, 1.0));
+            const float dif = max(dot(nrm, vec3(lv.x, -lv.y, lv.z)), 0.0);
+            const vec3 hv = normalize(vec3(lv.x, -lv.y, lv.z) + vec3(0.0, 0.0, 1.0));
+            const float sp = pow(max(dot(nrm, hv), 0.0), 4.0 + 60.0 * tp(12)) * tp(11);
+            col = tc(14) * tp(13) * (0.25 + 0.9 * dif * dif) + sp * tc(17);
+        } else if (kind == 9) { // Weave: tramas esticadas na horizontal e na vertical, a mais clara por cima
+            const float cell = L.x / max(tp(0) * 2.5, 0.01);
+            const vec2 q = (px - tpt(9) + vec2(tp(11), tp(12)) * T) / cell;
+            const float hn = tx_fbm(vec2((q.x + tp(3) * T / cell) * tp(1), q.y), int(tp(2) + 0.5), 0.5, tp(8) * 41.0);
+            const float vn = tx_fbm(vec2(q.x, (q.y + tp(7) * T / cell) * tp(5)) * vec2(tp(4), 1.0), int(tp(6) + 0.5), 0.5, tp(8) * 41.0 + 11.0);
+            const float k = 0.7 + 0.7 * tp(13);
+            const float hv = clamp(0.5 + k * hn, 0.0, 1.0), vv = clamp(0.5 + k * vn, 0.0, 1.0);
+            const float v = 0.15 + 0.85 * max(hv, vv);
+            col = tx_two(v, tp(15), tc(16), tc(19), tp(22));
+        }
+        const vec3 bg = f.rgb * u.c[2].z;
+        const int cb = int(u.c[2].x + 0.5);
+        vec3 r = col;
+        if (cb == 1) r = bg * col;
+        else if (cb == 2) r = bg + col;
+        else if (cb == 3) r = 1.0 - (1.0 - bg) * (1.0 - clamp(col, 0.0, 1.0));
+        else if (cb == 4) r = abs(bg - col);
+        else if (cb == 5) r = cp_blend(4, clamp(col, 0.0, 1.0), bg);
+        const float a = u.c[2].y > 0.5 ? f.a : 1.0;
         o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
         return;
     }

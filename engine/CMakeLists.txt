@@ -249,6 +249,7 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/FxLight.cpp
     src/effects/builtin/FxStrip.cpp
     src/effects/builtin/FxClouds.cpp
+    src/effects/builtin/FxTexture.cpp
     src/effects/builtin/SmearReference.cpp
     src/effects/builtin/GlitchifyReference.cpp
     src/effects/builtin/CardReferenceEffects.cpp

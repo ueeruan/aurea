@@ -2965,6 +2965,7 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_FlutterCut", "aurea.transition.flutter_cut_frames", 50, "From Start Frames", "from_start_frames", 4.0f},
         {"S_WipeCells", "aurea.transition.wipe_cells_grow", 55, "Frequency", "frequency", 9.0f},
         {"S_Clouds", "aurea.generate.clouds_noise", 52, "Octaves", "octaves", 3.0f},
+        {"S_TextureCells", "aurea.generate.texture_cells", 50, "Frequency", "frequency", 9.0f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

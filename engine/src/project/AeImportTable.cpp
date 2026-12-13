@@ -3506,6 +3506,32 @@ constexpr PRule kAAurora[] = {
     E(83, "Combine", "combine", kMinus1), P(84, "Affect Alpha", "affect_alpha"),
     E(85, "Opacity", "output_opacity", kMinus1), I(0, "*"),
 };
+// Lote Renderizar 9 (raio elétrico): índices medidos de cada parâmetro.
+constexpr PRule kAZap[] = {
+    U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Bolts", "bolts"),
+    P(51, "Start XY", "start", PConv::PointRel), P(100, "Point 1 Enable", "point1_enable", PConv::Bool),
+    P(101, "Control Point 1", "control_point1", PConv::PointRel),
+    P(102, "Point 2 Enable", "point2_enable", PConv::Bool),
+    P(103, "Control Point 2", "control_point2", PConv::PointRel),
+    P(104, "Point 3 Enable", "point3_enable", PConv::Bool),
+    P(105, "Control Point 3", "control_point3", PConv::PointRel),
+    P(106, "Point 4 Enable", "point4_enable", PConv::Bool),
+    P(107, "Control Point 4", "control_point4", PConv::PointRel), P(52, "End XY", "end", PConv::PointRel),
+    P(53, "Vary Endpoint", "vary_endpoint"), P(54, "Bolt Width", "bolt_width"), P(55, "Vary Width", "vary_width"),
+    P(56, "End Pointiness", "end_pointiness"), P(57, "Wiggle Start", "wiggle_start"),
+    P(58, "Wiggle Speed", "wiggle_speed"), P(59, "Jitter Frames", "jitter_frames"), P(60, "Rand Seed", "rand_seed"),
+    P(61, "Wrinkle Amp", "wrinkle_amp"), P(62, "Curve Amp", "curve_amp"), P(63, "Branchiness", "branchiness"),
+    P(64, "Branch Angle", "branch_angle"), P(65, "Branch Length", "branch_length"),
+    P(66, "Glow Bright", "glow_bright"), P(67, "Glow Color", "glow_color", PConv::Color),
+    P(68, "Glow Width", "glow_width"), P(69, "Glow Width Red", "glow_width_red"),
+    P(70, "Glow Width Grn", "glow_width_green"), P(71, "Glow Width Blue", "glow_width_blue"),
+    P(72, "Affect Alpha", "affect_alpha"), P(73, "Zap Bright", "zap_bright"),
+    P(74, "Zap Color", "zap_color", PConv::Color), P(75, "Start Offset", "start_offset"), P(76, "Length", "length"),
+    P(77, "Bg Brightness", "bg_brightness"), E(78, "Combine", "combine", kMinus1),
+    P(1110, "Atmosphere Amp", "atmosphere_amp"), P(111, "Atmosphere Freq", "atmosphere_freq"),
+    P(112, "Atmosphere Detail", "atmosphere_detail"), P(113, "Atmosphere Seed", "atmosphere_seed"),
+    P(114, "Atmosphere Speed", "atmosphere_speed"), E(79, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3954,6 +3980,7 @@ const ERule kRules[] = {
     RULE("S_Dust", "S_Dust", "aurea.generate.dust_particles", kADust),
     RULE("S_LightLeak", "S_LightLeak", "aurea.light.light_leak_elements", kALightLeak),
     RULE("S_Aurora", "S_Aurora", "aurea.generate.aurora_curtain", kAAurora),
+    RULE("S_Zap", "S_Zap", "aurea.generate.zap_bolts", kAZap),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

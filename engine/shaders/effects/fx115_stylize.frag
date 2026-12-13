@@ -76,6 +76,21 @@ float tx_fbm(vec2 q, int oct, float gain, float seed) {
     }
     return n;
 }
+/// Zap: ponto do caminho em s ∈ [0, 1] (Catmull-Rom pelos pontos) com o desvio da curva e das rugas; tg = direção.
+vec2 zp_path(vec2 P[6], int np, float s, float tot, float sd, float wig, out vec2 tg) {
+    const int segs = max(np - 1, 1);
+    const float fs = clamp(s, 0.0, 1.0) * float(segs);
+    const int sg = min(int(fs), segs - 1);
+    const float t = fs - float(sg);
+    const vec2 p0 = P[max(sg - 1, 0)], p1 = P[sg], p2 = P[min(sg + 1, np - 1)], p3 = P[min(sg + 2, np - 1)];
+    const vec2 c = 0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t);
+    const vec2 d = 0.5 * ((p2 - p0) + 2.0 * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t + 3.0 * (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t);
+    tg = normalize(d + vec2(1e-5, 0.0));
+    const float env = sin(3.14159265 * clamp(s, 0.0, 1.0)), env2 = clamp(min(s, 1.0 - s) * 24.0, 0.0, 1.0);
+    const float off = env * tp(26) * 1.0 * tot * (wp_gnoise(vec3(s * 2.6, wig * 0.4, sd)) - 0.5)
+                    + env2 * tp(25) * 0.06 * tot * ((wp_gnoise(vec3(s * 21.0, wig * 1.7, sd + 3.0)) - 0.5) + 0.5 * (wp_gnoise(vec3(s * 47.0, wig * 2.9, sd + 5.0)) - 0.5));
+    return c + vec2(-tg.y, tg.x) * off;
+}
 float tx_bump(vec2 q, int oct, float seed, float thr, float smooth_) {
     const float n = 0.5 + 1.2 * tx_fbm(q, oct, 0.55, seed * 31.0);
     const float x = n - thr, s = 0.02 + smooth_ * 0.3;
@@ -1471,6 +1486,77 @@ void main() {
             const vec3 aur = cc * inten * rays * tp(31) * 2.0 * lit * mix(vec3(1.0), tc(44), 0.5);
             col = aur;
             if (tp(53) > 0.0) f.a = max(f.a, clamp(max(aur.r, max(aur.g, aur.b)) * tp(53), 0.0, 1.0));
+        } else if (kind == 49) { // Zap: raios pelo caminho (início, pontos ligados, fim) com curva e rugas, galhos, brilho gaussiano por canal
+            vec2 P[6];
+            int np = 0;
+            P[np++] = tpt(1);
+            for (int k = 0; k < 4; ++k) if (tp(3 + 3 * k) > 0.5) P[np++] = tpt(4 + 3 * k);
+            P[np++] = tpt(15);
+            float tot = 0.0;
+            for (int k = 1; k < 6; ++k) if (k < np) tot += length(P[k] - P[k - 1]);
+            tot = max(tot, 1.0);
+            const float Tz = tp(23) > 0.5 ? floor(T * 30.0 / tp(23)) * tp(23) / 30.0 : T;
+            const float wig = tp(21) + Tz * tp(22);
+            // σ por canal medido no AE: Glow Width·canal/2,63; o brilho é o núcleo desfocado (energia = 2·meia largura)
+            const vec3 sg = max(tp(34) * vec3(tp(35), tp(36), tp(37)) / 2.63, vec3(0.5));
+            const vec3 ig = 1.0 / (2.0 * sg * sg);
+            float core = 0.0;
+            vec3 glow = vec3(0.0);
+            const float s0 = tp(43), s1 = min(tp(43) + tp(44), 1.0);
+            const int nb = int(clamp(tp(0), 1.0, 8.0) + 0.5);
+            const int nbr = int(clamp(tp(27) * 2.0, 0.0, 8.0) + 0.5);
+            for (int b = 0; b < 8; ++b) {
+                if (b >= nb) break;
+                const float sd = tp(24) * 31.0 + float(b) * 7.13;
+                vec2 Q[6];
+                for (int k = 0; k < 6; ++k) Q[k] = P[k];
+                Q[np - 1] += tp(17) * (vec2(wp_hash(vec2(sd, 1.0)), wp_hash(vec2(sd, 2.0))) - 0.5) * 2.0;
+                const float hw = 0.42 * tp(18) * (1.0 - tp(19) * wp_hash(vec2(sd, 3.0)));
+                const float tipk = float(max(np - 1, 1)) * length(Q[np - 1] - Q[max(np - 2, 0)]) / max(1.25 * tp(20) * tot, 1e-3); // ponta: afina em linha reta nos últimos End Pointiness·comprimento
+                vec2 tg;
+                vec2 prev = zp_path(Q, np, s0, tot, sd, wig, tg);
+                for (int j = 1; j <= 96; ++j) {
+                    const float s = mix(s0, s1, float(j) / 96.0);
+                    const vec2 cur = zp_path(Q, np, s, tot, sd, wig, tg);
+                    const vec2 ab = cur - prev;
+                    const float h = clamp(dot(px - prev, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
+                    const float d = length(px - prev - ab * h);
+                    const float sh = mix(s - (s1 - s0) / 96.0, s, h);
+                    const float w = hw * clamp((1.0 - sh) * tipk, 0.0, 1.0);
+                    core = max(core, clamp(w + 0.5 - d, 0.0, 1.0));
+                    glow = max(glow, 2.0 * w * exp(-d * d * ig) / (sg * 2.5066));
+                    prev = cur;
+                }
+                // galhos: saem de pontos sorteados para um dos lados, finos, com rugas, afinando até a ponta
+                for (int g = 0; g < 8; ++g) {
+                    if (g >= nbr) break;
+                    const float so = mix(s0, s1, 0.08 + 0.84 * wp_hash(vec2(sd + 11.0, float(g))));
+                    const vec2 o = zp_path(Q, np, so, tot, sd, wig, tg);
+                    const float sgn = wp_hash(vec2(sd, float(g) + 20.0)) > 0.5 ? 1.0 : -1.0;
+                    const vec2 bd = wp_rot(tg, radians(tp(28)) * sgn * (0.6 + 0.4 * wp_hash(vec2(sd, float(g) + 40.0))));
+                    const float hb = wp_hash(vec2(sd, float(g) + 30.0));
+                    const float bl = tp(29) * tot * 0.45 * (0.25 + 0.75 * hb * hb);
+                    vec2 bp = o;
+                    for (int q = 1; q <= 16; ++q) {
+                        const float u2 = float(q) / 16.0;
+                        const float wr = tp(25) * 0.06 * tot * (wp_gnoise(vec3(u2 * 6.0, wig * 1.7, sd + float(g) * 3.1)) - 0.5) * u2
+                                       + tp(26) * 0.25 * bl * (wp_gnoise(vec3(u2 * 1.5, wig * 0.4, sd + float(g) * 5.3)) - 0.5);
+                        const vec2 bn = o + bd * bl * u2 + vec2(-bd.y, bd.x) * wr;
+                        const vec2 ab2 = bn - bp;
+                        const float h2 = clamp(dot(px - bp, ab2) / max(dot(ab2, ab2), 1e-4), 0.0, 1.0);
+                        const float d2 = length(px - bp - ab2 * h2);
+                        const float w2 = hw * 0.5 * (1.0 - (float(q - 1) + h2) / 16.0);
+                        core = max(core, clamp(w2 + 0.5 - d2, 0.0, 1.0) * min(1.0, w2 * 2.0 + 0.3));
+                        glow = max(glow, 2.0 * w2 * exp(-d2 * d2 * ig) / (sg * 2.5066));
+                        bp = bn;
+                    }
+                }
+            }
+            float atm = 1.0;
+            if (tp(47) > 0.0) atm = max(0.0, 1.0 + tp(47) * 2.0 * tx_fbm(px * tp(48) / L.x + vec2(0.0, T * tp(51) * 0.2), int(2.0 + tp(49) * 5.0), 0.5, tp(50) * 13.0));
+            const vec3 zap = (core * tp(39) * tc(40) + 0.8 * tp(30) * tc(31) * glow) * atm;
+            col = zap;
+            if (tp(38) > 0.0) f.a = max(f.a, clamp(max(zap.r, max(zap.g, zap.b)) * tp(38), 0.0, 1.0));
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

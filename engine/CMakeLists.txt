@@ -214,6 +214,8 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/MeshWarpEffect.cpp
     src/effects/Puppet.cpp
     src/effects/builtin/PuppetEffect.cpp
+    src/effects/Deformers.cpp                    # 1.2.0 F9: deformadores estilo Live2D
+    src/effects/builtin/DeformersEffect.cpp
     src/effects/FaceRig.cpp                      # Rig 2D de rosto
     src/effects/builtin/FaceRigEffect.cpp
     src/effects/FaceRigParts.cpp                 # Rig 2D v2: separar em partes
@@ -355,6 +357,7 @@ set(AUREA_CORE_SOURCES
     src/engine/EngineRig.cpp
     src/engine/EngineMeshWarp.cpp
     src/engine/EnginePuppet.cpp
+    src/engine/EngineDeformers.cpp   # 1.2.0 F9: deformadores no palco
     src/engine/EngineFaceRig.cpp   # Rig 2D de rosto
     src/engine/EngineFaceRigParts.cpp   # Rig 2D v2: separar em partes
     src/engine/EngineHeadbop.cpp   # 0.5.2 Headbop

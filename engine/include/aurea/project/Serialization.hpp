@@ -66,6 +66,7 @@ enum class SectionKind : u16 {
     TextMotion = 21,    ///< 1.1.5: animações prontas do texto (Edição) de cada animador
     CounterCurve = 22,  ///< 1.1.5: alças da curva do contador (texto dinâmico)
     PuppetRig = 23,     ///< 1.1.6: nomes e poses dos parâmetros do rig do Fantoche
+    Deformers = 24,     ///< 1.2.0 (F9): árvore, keyforms, parâmetros e pêndulos dos Deformadores
     _Count,
 };
 

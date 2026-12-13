@@ -545,6 +545,11 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
         drawPuppetOverlay(store, m)
         return
     }
+    // 1.2.0 (F9): Deformadores em "Editar grade": grades e pontos (DeformerStage.kt).
+    if (deformerActive(store)) {
+        drawDeformerOverlay(store, m)
+        return
+    }
     // Rig 2D de rosto em "Ajustar pontos": elipses e alças (FaceRigStage.kt).
     if (faceRigActive(store)) {
         drawFaceRigOverlay(store, m)
@@ -1344,6 +1349,10 @@ private suspend fun PointerInputScope.stageGestures(
         }
         if (puppetActive(store)) {
             puppetGesture(store, m, down)
+            return@awaitEachGesture
+        }
+        if (deformerActive(store)) {
+            deformerGesture(store, m, down)
             return@awaitEachGesture
         }
         if (faceRigActive(store)) {

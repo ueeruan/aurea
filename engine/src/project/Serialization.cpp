@@ -10,6 +10,7 @@
 #include "aurea/media/SourceWindow.hpp"
 #include "aurea/expr/Expression.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
+#include "aurea/effects/Deformers.hpp"
 #include "aurea/tracking/CameraTrackData.hpp"
 #include "aurea/tracking/MotionTrackData.hpp"
 #include "aurea/timeline/LayerAnimator.hpp"
@@ -3689,6 +3690,140 @@ void apply_puppet_rig_section(const u8* data, usize size, Project& p) {
     }
 }
 
+/// Seção Deformers (v1, 1.2.0 F9): o rig dos Deformadores de cada efeito
+/// aurea.rig.deformers. Os VALORES (animáveis) vão nos parâmetros do efeito;
+/// aqui o que não cabe num número. Leitor antigo pula: o efeito abre vazio.
+///   u32 linhas · por linha: u32 comp · u32 camada · u32 efeito (posição) ·
+///   u32 id · u32 parâmetros · por parâmetro: str nome · f32 mín · f32 máx ·
+///   f32 padrão · u32 pêndulos · por pêndulo: i32 entrada · i32 saída ·
+///   f32 duração · f32 reação · f32 amortecimento · u8 ligado · u32
+///   deformadores · por deformador: str nome · i32 pai · u32 colunas · u32
+///   linhas · f32 x0 · f32 y0 · f32 x1 · f32 y1 · i32 A · i32 B · u8 visível ·
+///   u32 n + n× (f32 dx, f32 dy) da base · u32 keyforms · por keyform: f32 a ·
+///   f32 b · u32 n + n× (f32 dx, f32 dy)
+std::vector<u8> build_deformers_section(const Project& p) {
+    u32 rows = 0;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) {
+        for (const EffectInstance& e : l.effects) rows += !e.deformerRig.empty();
+    });
+    if (!rows) return {};
+    ByteWriter w;
+    w.u32v(rows);
+    auto offsets = [&](const std::vector<Vec2>& v) {
+        w.u32v(static_cast<u32>(v.size()));
+        for (const Vec2& o : v) { w.f32v(o.x); w.f32v(o.y); }
+    };
+    for_each_ordered_layer(p, [&](u32 ci, u32 li, const Layer& l) {
+        for (u32 ei = 0; ei < l.effects.size(); ++ei) {
+            const EffectInstance& e = l.effects[ei];
+            const DeformerRig& rig = e.deformerRig;
+            if (rig.empty()) continue;
+            w.u32v(ci); w.u32v(li); w.u32v(ei); w.u32v(e.id);
+            w.u32v(static_cast<u32>(rig.params.size()));
+            for (const DeformerParam& q : rig.params) { w.str(q.name); w.f32v(q.min); w.f32v(q.max); w.f32v(q.def); }
+            w.u32v(static_cast<u32>(rig.pendulums.size()));
+            for (const DeformerPendulum& q : rig.pendulums) {
+                w.i32v(q.input); w.i32v(q.output);
+                w.f32v(q.duration); w.f32v(q.reaction); w.f32v(q.damping);
+                w.u8v(q.on ? 1 : 0);
+            }
+            w.u32v(static_cast<u32>(rig.deformers.size()));
+            for (const DeformerNode& d : rig.deformers) {
+                w.str(d.name);
+                w.i32v(d.parent);
+                w.u32v(d.cols); w.u32v(d.rows);
+                w.f32v(d.x0); w.f32v(d.y0); w.f32v(d.x1); w.f32v(d.y1);
+                w.i32v(d.paramA); w.i32v(d.paramB);
+                w.u8v(d.visible ? 1 : 0);
+                offsets(d.base);
+                w.u32v(static_cast<u32>(d.keyforms.size()));
+                for (const DeformerKeyform& k : d.keyforms) { w.f32v(k.a); w.f32v(k.b); offsets(k.offsets); }
+            }
+        }
+    });
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+void apply_deformers_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    std::vector<Composition*> comps;
+    p.timeline().for_each_composition([&](CompositionId, Composition& c) { comps.push_back(&c); });
+    const u32 rows = r.u32v();
+    if (!r.good() || rows > r.remaining() / 28) return;
+    auto finite = [](f32 v, f32 def) { return std::isfinite(v) ? v : def; };
+    auto offsets = [&](std::vector<Vec2>& v) {
+        const u32 n = r.u32v();
+        if (!r.good() || n > 121 || n > r.remaining() / 8) return false;
+        v.resize(n);
+        for (Vec2& o : v) { o.x = finite(r.f32v(), 0.0f); o.y = finite(r.f32v(), 0.0f); }
+        return r.good();
+    };
+    for (u32 row = 0; row < rows; ++row) {
+        const u32 ci = r.u32v(), li = r.u32v(), ei = r.u32v(), id = r.u32v();
+        DeformerRig rig;
+        const u32 np = r.u32v();
+        if (!r.good() || np > 64) return;
+        rig.params.resize(np);
+        for (DeformerParam& q : rig.params) {
+            q.name = r.str();
+            if (q.name.size() > 64) q.name.resize(64);
+            q.min = finite(r.f32v(), -1.0f); q.max = finite(r.f32v(), 1.0f); q.def = finite(r.f32v(), 0.0f);
+            if (!(q.max > q.min)) { q.min = -1.0f; q.max = 1.0f; }
+            q.def = std::clamp(q.def, q.min, q.max);
+        }
+        const u32 nq = r.u32v();
+        if (!r.good() || nq > 64) return;
+        rig.pendulums.resize(nq);
+        for (DeformerPendulum& q : rig.pendulums) {
+            q.input = r.i32v(); q.output = r.i32v();
+            q.duration = std::clamp(finite(r.f32v(), 0.5f), 0.05f, 10.0f);
+            q.reaction = std::clamp(finite(r.f32v(), 0.5f), 0.0f, 2.0f);
+            q.damping = std::clamp(finite(r.f32v(), 0.3f), 0.0f, 1.0f);
+            q.on = r.u8v() != 0;
+        }
+        const u32 nd = r.u32v();
+        if (!r.good() || nd > 256) return;
+        rig.deformers.resize(nd);
+        for (DeformerNode& d : rig.deformers) {
+            d.name = r.str();
+            if (d.name.size() > 64) d.name.resize(64);
+            d.parent = r.i32v();
+            d.cols = r.u32v(); d.rows = r.u32v();
+            d.x0 = r.f32v(); d.y0 = r.f32v(); d.x1 = r.f32v(); d.y1 = r.f32v();
+            d.paramA = r.i32v(); d.paramB = r.i32v();
+            d.visible = r.u8v() != 0;
+            if (!offsets(d.base)) return;
+            const u32 nk = r.u32v();
+            if (!r.good() || nk > 1024) return;
+            d.keyforms.resize(nk);
+            for (DeformerKeyform& k : d.keyforms) {
+                k.a = finite(r.f32v(), 0.0f); k.b = finite(r.f32v(), 0.0f);
+                if (!offsets(k.offsets)) return;
+            }
+            if (!r.good()) return;
+        }
+        if (!r.good()) return;
+        // Tetos do motor e consistência (grade, pai, parâmetros).
+        if (rig.params.size() > deformer::kMaxParams) rig.params.resize(deformer::kMaxParams);
+        if (rig.pendulums.size() > deformer::kMaxPendulums) rig.pendulums.resize(deformer::kMaxPendulums);
+        if (rig.deformers.size() > deformer::kMaxDeformers) rig.deformers.resize(deformer::kMaxDeformers);
+        for (u32 i = 0; i < rig.deformers.size(); ++i) {
+            DeformerNode& d = rig.deformers[i];
+            if (d.keyforms.size() > deformer::kMaxKeyforms) d.keyforms.resize(deformer::kMaxKeyforms);
+            deformer::sanitize(d);
+            if (!deformer::param_used(rig, d.paramA)) d.paramA = -1;
+            if (d.paramA < 0 || !deformer::param_used(rig, d.paramB) || d.paramB == d.paramA) d.paramB = -1;
+        }
+        for (u32 i = 0; i < rig.deformers.size(); ++i)
+            if (!deformer::valid_parent(rig, i, rig.deformers[i].parent)) rig.deformers[i].parent = -1;
+        if (ci >= comps.size() || li >= comps[ci]->order().size()) continue;
+        Layer* l = comps[ci]->layer(comps[ci]->order().at(li));
+        if (!l || ei >= l->effects.size() || l->effects[ei].id != id) continue;
+        if (l->effects[ei].type != effect_type_id(deformer::kDeformersKey)) continue;
+        l->effects[ei].deformerRig = std::move(rig);
+    }
+}
+
 std::vector<u8> build_text_motion_section(const Project& p) {
     ByteWriter w;
     u32 rows = 0;
@@ -4307,6 +4442,9 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
     // 1.1.6: só quando algum Fantoche tem parâmetros de rig.
     if (auto rig = build_puppet_rig_section(project); !rig.empty())
         sections.push_back(PendingSection{SectionKind::PuppetRig, 1, std::move(rig)});
+    // 1.2.0 (F9): só quando algum efeito Deformadores tem rig.
+    if (auto deformers = build_deformers_section(project); !deformers.empty())
+        sections.push_back(PendingSection{SectionKind::Deformers, 1, std::move(deformers)});
     if (auto controls = build_precomp_controls_section(project); !controls.empty())
         sections.push_back(PendingSection{SectionKind::PrecompControls, 1, std::move(controls)});
 
@@ -4620,6 +4758,10 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
                 break;
             case SectionKind::PuppetRig:
                 if (sh.version == 1) apply_puppet_rig_section(effective, effectiveSize, out);
+                else report.sectionsSkipped.push_back(sh.kind);
+                break;
+            case SectionKind::Deformers:
+                if (sh.version == 1) apply_deformers_section(effective, effectiveSize, out);
                 else report.sectionsSkipped.push_back(sh.kind);
                 break;
             case SectionKind::PrecompControls:

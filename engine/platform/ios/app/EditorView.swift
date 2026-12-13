@@ -540,6 +540,7 @@ private struct ModelOptimizePrompt: ViewModifier {
                 .overlay { if !model.fullscreen && !model.rawPlayback { RigStageOverlay() } }
                 .overlay { if !model.fullscreen && !model.rawPlayback { MeshWarpStageOverlay() } }
                 .overlay { if !model.fullscreen && !model.rawPlayback { PuppetStageOverlay() } }
+                .overlay { if !model.fullscreen && !model.rawPlayback { DeformerStageOverlay() } }
                 .overlay { if !model.fullscreen && !model.rawPlayback { FaceRigStageOverlay() } }
                 .overlay { if !model.fullscreen && !model.rawPlayback { SaberStageOverlay() } }
                 // Ponto de efeito ativo (parâmetro tocado no cartão): a alça dele (SaberStage.swift).

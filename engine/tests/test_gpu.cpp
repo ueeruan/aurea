@@ -15730,6 +15730,7 @@ AUREA_TEST(MotionBlurGpu, FloorReflectionKeepsPerInstanceCamera) {
 #include "FastBlurReferenceGpu.inl"
 #include "MaskBlendGpu.inl"
 #include "PuppetGpu.inl"
+#include "DeformersGpu.inl"   // 1.2.0 F9: deformadores estilo Live2D
 #include "DisintegrateBallsGpu.inl"
 #include "Object3DEffectsGpu.inl"
 #include "FlowTimeGpu.inl"

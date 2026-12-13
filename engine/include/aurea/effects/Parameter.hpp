@@ -420,6 +420,54 @@ struct PuppetRigParam {
     friend bool operator==(const PuppetRigParam&, const PuppetRigParam&) = default;
 };
 
+/// 1.2.0 (F9) — DEFORMADORES estilo Live2D (aurea.rig.deformers;
+/// effects/Deformers.hpp). Gravado na seção Deformers do projeto; o VALOR
+/// animável de cada parâmetro mora nos parâmetros ocultos do efeito.
+///
+/// Uma forma da grade: o desvio de cada ponto em relação ao repouso, em
+/// FRAÇÃO da camada. `a`/`b` = valores dos parâmetros ligados (A e, na grade
+/// 2D "Link parameters", B) em que esta forma vale.
+struct DeformerKeyform {
+    f32 a = 0.0f, b = 0.0f;
+    std::vector<Vec2> offsets;
+    friend bool operator==(const DeformerKeyform&, const DeformerKeyform&) = default;
+};
+/// Um deformador de grade (warp). A caixa de repouso é em fração da CAMADA;
+/// o pai deforma o resultado do filho (a grade do filho vive no espaço do pai).
+struct DeformerNode {
+    std::string name;
+    i32 parent = -1;                ///< índice do pai; −1 = raiz
+    u32 cols = 5, rows = 5;         ///< divisões da grade (3..10): (cols+1)×(rows+1) pontos
+    f32 x0 = 0.0f, y0 = 0.0f, x1 = 1.0f, y1 = 1.0f;   ///< caixa de repouso
+    i32 paramA = -1, paramB = -1;   ///< parâmetros ligados (−1 = nenhum)
+    std::vector<Vec2> base;         ///< forma sem parâmetro (vazio = repouso)
+    std::vector<DeformerKeyform> keyforms;
+    bool visible = true;            ///< grade à mostra no palco
+    friend bool operator==(const DeformerNode&, const DeformerNode&) = default;
+};
+/// Parâmetro do rig (ex.: "Angle X", −30..30). Nome vazio = vaga livre.
+struct DeformerParam {
+    std::string name;
+    f32 min = -1.0f, max = 1.0f, def = 0.0f;
+    friend bool operator==(const DeformerParam&, const DeformerParam&) = default;
+};
+/// Pêndulo: a entrada (um parâmetro) move o pivô; a saída (outro parâmetro)
+/// recebe o atraso do peso. Duração = período natural (s), reação = força,
+/// amortecimento = 0..1 (1 = sem balanço).
+struct DeformerPendulum {
+    i32 input = -1, output = -1;
+    f32 duration = 0.5f, reaction = 0.5f, damping = 0.3f;
+    bool on = true;
+    friend bool operator==(const DeformerPendulum&, const DeformerPendulum&) = default;
+};
+struct DeformerRig {
+    std::vector<DeformerNode> deformers;
+    std::vector<DeformerParam> params;
+    std::vector<DeformerPendulum> pendulums;
+    [[nodiscard]] bool empty() const noexcept { return deformers.empty() && params.empty() && pendulums.empty(); }
+    friend bool operator==(const DeformerRig&, const DeformerRig&) = default;
+};
+
 /// Uma instância de efeito numa layer.
 struct EffectInstance {
     /// Id local à layer, estável: é a chave dos keyframes deste efeito (a
@@ -451,6 +499,8 @@ struct EffectInstance {
     /// Parâmetros do rig do Fantoche (só aurea.distort.puppet; vazio nos
     /// outros): nome e poses, indexados como os valores (puppet::rig_value).
     std::vector<PuppetRigParam> puppetRig;
+    /// Deformadores (só aurea.rig.deformers; vazio nos outros).
+    DeformerRig deformerRig;
 };
 
 // Omega aparência (P0-4): papéis de `EffectInstance::role`. A ordem numérica é

@@ -1013,6 +1013,13 @@ class AureaEngine private constructor() {
     fun puppetRigNames(layer: Long, effect: Int): Array<String> = nativePuppetRigNames(nativeHandle, layer, effect) ?: emptyArray()
     fun puppetRigRename(layer: Long, effect: Int, param: Int, name: String): Boolean =
         nativePuppetRigRename(nativeHandle, layer, effect, param, name)
+    // 1.2.0 (F9) — Deformadores (Engine::query_deformers / deformer_edit; layout e operações no Engine.hpp).
+    fun queryDeformers(layer: Long, effect: Int, out: FloatArray): Int = nativeQueryDeformers(nativeHandle, layer, effect, out)
+    fun deformerEdit(layer: Long, effect: Int, op: Int, a: Int, b: Int, values: FloatArray?, autoKey: Boolean, continuing: Boolean): Int =
+        nativeDeformerEdit(nativeHandle, layer, effect, op, a, b, values, autoKey, continuing)
+    fun deformerNames(layer: Long, effect: Int, kind: Int): Array<String> = nativeDeformerNames(nativeHandle, layer, effect, kind) ?: emptyArray()
+    fun deformerRename(layer: Long, effect: Int, kind: Int, index: Int, name: String): Boolean =
+        nativeDeformerRename(nativeHandle, layer, effect, kind, index, name)
     /** 0.4.5: gira os pinos de [mask] (bit i = pino i) em volta do pino [pivot]; o dedo de (u0, v0) a (u1, v1). */
     fun puppetRotatePins(layer: Long, effect: Int, pivot: Int, mask: Int, u0: Float, v0: Float, u1: Float, v1: Float,
                          autoKey: Boolean, continuing: Boolean): Boolean =
@@ -2929,6 +2936,11 @@ class AureaEngine private constructor() {
                                              autoKey: Boolean, continuing: Boolean): Int
     private external fun nativePuppetRigNames(handle: Long, layer: Long, effect: Int): Array<String>?
     private external fun nativePuppetRigRename(handle: Long, layer: Long, effect: Int, param: Int, name: String): Boolean
+    private external fun nativeQueryDeformers(handle: Long, layer: Long, effect: Int, out: FloatArray): Int
+    private external fun nativeDeformerEdit(handle: Long, layer: Long, effect: Int, op: Int, a: Int, b: Int, values: FloatArray?,
+                                            autoKey: Boolean, continuing: Boolean): Int
+    private external fun nativeDeformerNames(handle: Long, layer: Long, effect: Int, kind: Int): Array<String>?
+    private external fun nativeDeformerRename(handle: Long, layer: Long, effect: Int, kind: Int, index: Int, name: String): Boolean
     private external fun nativePuppetRotatePins(handle: Long, layer: Long, effect: Int, pivot: Int, mask: Int, u0: Float, v0: Float,
                                                 u1: Float, v1: Float, autoKey: Boolean, continuing: Boolean): Boolean
     private external fun nativeSetTrackMatte(handle: Long, layer: Long, matte: Long, mode: Int): Boolean

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f9_deformers: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fx_name_deformers">Deformers</string>
+    <string name="fx_desc_deformers">Live2D-style grids that bend the layer: parent and child, shapes per parameter and hair swaying with physics.</string>
+    <string name="deformer_hint">Drag the grid points on the video: everything inside bends with them, and children follow their parent.</string>
+    <string name="deformer_empty_hint">Start with the sample character (body, head and hair) or create a deformer.</string>
+    <string name="deformer_template">Sample character</string>
+    <string name="deformer_edit">Edit grid</string>
+    <string name="deformer_tab_tree">Deformers</string>
+    <string name="deformer_tab_params">Parameters</string>
+    <string name="deformer_tab_physics">Pendulum</string>
+    <string name="deformer_add">+ Deformer</string>
+    <string name="deformer_add_child">+ Child</string>
+    <string name="deformer_name">Deformer %1$d</string>
+    <string name="deformer_parent">Parent</string>
+    <string name="deformer_parent_none">None (root)</string>
+    <string name="deformer_columns">Columns</string>
+    <string name="deformer_rows">Rows</string>
+    <string name="deformer_show_grid">Show grid</string>
+    <string name="deformer_link">Parameter</string>
+    <string name="deformer_link_none">None</string>
+    <string name="deformer_link_2d">Link parameters (2D grid)</string>
+    <string name="deformer_keyforms">Keyforms</string>
+    <string name="deformer_add_key">+ Key</string>
+    <string name="deformer_delete_key">Delete key</string>
+    <string name="deformer_keyforms_hint">Move the parameter to a value, tap + Key and drag the points: the shape is stored at that value and blended between keys.</string>
+    <string name="deformer_link_hint">Link a parameter to store grid shapes at its values.</string>
+    <string name="deformer_reset_shape">Reset shape</string>
+    <string name="deformer_rename">Rename</string>
+    <string name="deformer_delete">Delete deformer</string>
+    <string name="deformer_param_add">+ Parameter</string>
+    <string name="deformer_param_name">Parameter %1$d</string>
+    <string name="deformer_param_range">Range</string>
+    <string name="deformer_param_delete">Delete parameter</string>
+    <string name="deformer_param_hint">Only the parameter gets keyframes: tap the diamond to key the value at the playhead. One parameter can move several grids.</string>
+    <string name="deformer_pendulum_add">+ Pendulum</string>
+    <string name="deformer_pendulum">Pendulum %1$d</string>
+    <string name="deformer_pendulum_on">On</string>
+    <string name="deformer_pendulum_input">Input</string>
+    <string name="deformer_pendulum_output">Output</string>
+    <string name="deformer_duration">Duration</string>
+    <string name="deformer_reaction">Reaction</string>
+    <string name="deformer_damping">Damping</string>
+    <string name="deformer_pendulum_delete">Delete pendulum</string>
+    <string name="deformer_pendulum_hint">The input moves the pivot and the output gets the sway: it lags behind and settles on its own, with no keyframes.</string>
+    <string name="deformer_need_params">Create two parameters first (input and output).</string>
+    <string name="deformer_full">Limit reached</string>
+    <string name="deformer_need_link">Link a parameter to this deformer first.</string>
+    <string name="deformer_toggle_grid">Show or hide the grid</string>
+</resources>

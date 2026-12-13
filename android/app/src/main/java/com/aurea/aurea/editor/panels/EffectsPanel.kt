@@ -1502,6 +1502,8 @@ private const val SPECIAL_HEADBOP = 52
 private const val SPECIAL_AUTOBEAT = 53
 // Rig 2D de rosto: pontos achados, "Ajustar pontos" e "Detectar de novo" — FaceRigStage.kt.
 private const val SPECIAL_FACE_RIG = 54
+/** 1.2.0 (F9): Deformadores estilo Live2D (DeformerStage.kt). */
+private const val SPECIAL_DEFORMERS = 55
 
 /**
  * O CORPO, na ordem do P0-3: 1) ferramentas do efeito especial; 2) "Variação"
@@ -1521,6 +1523,7 @@ private fun fxBodyItems(store: EditorStore, effectId: Int, typeId: Int, visible:
     if (typeId == effectTypeId("aurea.distort.mesh_warp")) add(FxBody.Special(SPECIAL_MESH))
     if (typeId == effectTypeId("aurea.distort.puppet")) add(FxBody.Special(SPECIAL_PUPPET))
     if (typeId == effectTypeId("aurea.rig.face")) add(FxBody.Special(SPECIAL_FACE_RIG))
+    if (typeId == effectTypeId("aurea.rig.deformers")) add(FxBody.Special(SPECIAL_DEFORMERS))
     if (typeId == effectTypeId("aurea.light.saber")) add(FxBody.Special(SPECIAL_SABER))
     if (typeId == effectTypeId("aurea.layout.grid_builder")) add(FxBody.Special(SPECIAL_GRID))   // Omega grid
     if (visible.isEmpty()) {
@@ -1773,6 +1776,7 @@ private fun FxSpecialTools(env: PanelEnv, effect: LayerEffect, what: Int, meshSe
             SPECIAL_MESH -> com.aurea.aurea.editor.MeshWarpCardTools(store, id, meshSelected, onSelectMesh)
             SPECIAL_PUPPET -> com.aurea.aurea.editor.PuppetCardTools(store, id)
             SPECIAL_FACE_RIG -> com.aurea.aurea.editor.FaceRigCardTools(store, id)
+            SPECIAL_DEFORMERS -> com.aurea.aurea.editor.DeformerCardTools(store, id)
             SPECIAL_SABER -> com.aurea.aurea.editor.SaberCardTools(store, id)
             SPECIAL_EQ -> EqResponseGraph(env, id)
             SPECIAL_GRID -> GridControlRow(store)   // Omega grid

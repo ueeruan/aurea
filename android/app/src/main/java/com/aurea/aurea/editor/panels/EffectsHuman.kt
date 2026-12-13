@@ -360,6 +360,9 @@ private fun MutableMap<Int, EffectHuman>.humanPart1() {
         keywords = "puppet fantoche pino pin marionete rig autorig 2d autoanimacao png personagem deformar arap", principal = listOf(0, 1, 2)))
     put("aurea.rig.face", EffectHuman(name = R.string.fx_name_face_rig,
         keywords = "rig rosto face live2d anime piscar olho boca falar virar cabeca acenar respirar sobrancelha sorriso personagem 2d", principal = listOf(0, 1, 2, 3, 4, 5)))
+    // 1.2.0 (F9): Deformadores estilo Live2D (tudo no cartão: DeformerStage.kt).
+    put("aurea.rig.deformers", EffectHuman(name = R.string.fx_name_deformers,
+        keywords = "deformadores deformer warp live2d rig grade dobrar cabeca virar cabelo balancar respirar pendulo fisica keyform parametro personagem 2d", principal = emptyList()))
     // Rig 2D v2: o efeito de cada camada de parte (nasce pelo "Separar em partes").
     put("aurea.rig.part", EffectHuman(name = R.string.fx_name_face_rig_part,
         keywords = "rig parte live2d camada profundidade controle", principal = listOf(1, 2)))

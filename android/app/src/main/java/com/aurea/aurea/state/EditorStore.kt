@@ -2915,6 +2915,32 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun puppetRigRename(layer: Long, effect: Int, param: Int, name: String) {
         if (engine.puppetRigRename(layer, effect, param, name)) { rigRevision++; refreshNow() }
     }
+    // 1.2.0 (F9) — Deformadores: árvore, keyforms, parâmetros e pêndulos (layout no Engine.hpp).
+    fun deformers(layer: Long, effect: Int): FloatArray {
+        var buf = FloatArray(2048)
+        var need = engine.queryDeformers(layer, effect, buf)
+        if (need > buf.size) {
+            buf = FloatArray(need)
+            need = engine.queryDeformers(layer, effect, buf)
+        }
+        return if (need <= 0 || need > buf.size) FloatArray(0) else buf.copyOf(need)
+    }
+    /** Uma edição dos deformadores; `continuing` = mesmo gesto (um passo de desfazer). Devolve o código do motor. */
+    fun deformerEdit(layer: Long, effect: Int, op: Int, a: Int, b: Int = 0, values: FloatArray? = null,
+                     continuing: Boolean = false, autoKey: Boolean = autoKeyTransforms): Int {
+        if (playing) pause()
+        val result = engine.deformerEdit(layer, effect, op, a, b, values, autoKey, continuing)
+        if (result >= 0) {
+            rigRevision++
+            if (!continuing) refreshNow()
+        }
+        return result
+    }
+    /** kind 0 = deformadores, 1 = parâmetros. */
+    fun deformerNames(layer: Long, effect: Int, kind: Int): Array<String> = engine.deformerNames(layer, effect, kind)
+    fun deformerRename(layer: Long, effect: Int, kind: Int, index: Int, name: String) {
+        if (engine.deformerRename(layer, effect, kind, index, name)) { rigRevision++; refreshNow() }
+    }
     /** Esqueleto automático (troca o rig que houver); quantas juntas saíram. */
     fun rigAutoHumanoid(layer: Long): Int {
         val n = engine.rigAutoHumanoid(layer)

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f9_deformers: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fx_name_deformers">डिफ़ॉर्मर</string>
+    <string name="fx_desc_deformers">Live2D जैसी ग्रिड जो लेयर को मोड़ती हैं: पैरेंट और चाइल्ड, पैरामीटर के अनुसार आकार और फ़िज़िक्स से झूलते बाल।</string>
+    <string name="deformer_hint">वीडियो पर ग्रिड के बिंदु खींचें: अंदर का सब कुछ साथ मुड़ता है, और चाइल्ड अपने पैरेंट का पालन करते हैं।</string>
+    <string name="deformer_empty_hint">नमूना कैरेक्टर (शरीर, सिर और बाल) से शुरू करें या एक डिफ़ॉर्मर बनाएँ।</string>
+    <string name="deformer_template">नमूना कैरेक्टर</string>
+    <string name="deformer_edit">ग्रिड संपादित करें</string>
+    <string name="deformer_tab_tree">डिफ़ॉर्मर</string>
+    <string name="deformer_tab_params">पैरामीटर</string>
+    <string name="deformer_tab_physics">पेंडुलम</string>
+    <string name="deformer_add">+ डिफ़ॉर्मर</string>
+    <string name="deformer_add_child">+ चाइल्ड</string>
+    <string name="deformer_name">डिफ़ॉर्मर %1$d</string>
+    <string name="deformer_parent">पैरेंट</string>
+    <string name="deformer_parent_none">कोई नहीं (रूट)</string>
+    <string name="deformer_columns">कॉलम</string>
+    <string name="deformer_rows">पंक्तियाँ</string>
+    <string name="deformer_show_grid">ग्रिड दिखाएँ</string>
+    <string name="deformer_link">पैरामीटर</string>
+    <string name="deformer_link_none">कोई नहीं</string>
+    <string name="deformer_link_2d">पैरामीटर लिंक करें (2D ग्रिड)</string>
+    <string name="deformer_keyforms">कीफ़ॉर्म</string>
+    <string name="deformer_add_key">+ की</string>
+    <string name="deformer_delete_key">की हटाएँ</string>
+    <string name="deformer_keyforms_hint">पैरामीटर को किसी मान पर ले जाएँ, + की दबाएँ और बिंदु खींचें: आकार उस मान पर सहेजा जाता है और कीज़ के बीच मिलाया जाता है।</string>
+    <string name="deformer_link_hint">ग्रिड के आकार उसके मानों पर सहेजने के लिए एक पैरामीटर लिंक करें।</string>
+    <string name="deformer_reset_shape">आकार रीसेट करें</string>
+    <string name="deformer_rename">नाम बदलें</string>
+    <string name="deformer_delete">डिफ़ॉर्मर हटाएँ</string>
+    <string name="deformer_param_add">+ पैरामीटर</string>
+    <string name="deformer_param_name">पैरामीटर %1$d</string>
+    <string name="deformer_param_range">सीमा</string>
+    <string name="deformer_param_delete">पैरामीटर हटाएँ</string>
+    <string name="deformer_param_hint">कीफ़्रेम सिर्फ़ पैरामीटर पर लगता है: प्लेहेड पर मान की करने के लिए हीरे पर टैप करें। एक पैरामीटर कई ग्रिड हिला सकता है।</string>
+    <string name="deformer_pendulum_add">+ पेंडुलम</string>
+    <string name="deformer_pendulum">पेंडुलम %1$d</string>
+    <string name="deformer_pendulum_on">चालू</string>
+    <string name="deformer_pendulum_input">इनपुट</string>
+    <string name="deformer_pendulum_output">आउटपुट</string>
+    <string name="deformer_duration">अवधि</string>
+    <string name="deformer_reaction">प्रतिक्रिया</string>
+    <string name="deformer_damping">डैम्पिंग</string>
+    <string name="deformer_pendulum_delete">पेंडुलम हटाएँ</string>
+    <string name="deformer_pendulum_hint">इनपुट पिवट को हिलाता है और आउटपुट को झूलना मिलता है: यह पीछे रहता है और बिना कीफ़्रेम के अपने आप थम जाता है।</string>
+    <string name="deformer_need_params">पहले दो पैरामीटर बनाएँ (इनपुट और आउटपुट)।</string>
+    <string name="deformer_full">सीमा पूरी हो गई</string>
+    <string name="deformer_need_link">पहले इस डिफ़ॉर्मर से एक पैरामीटर लिंक करें।</string>
+    <string name="deformer_toggle_grid">ग्रिड दिखाएँ या छिपाएँ</string>
+</resources>

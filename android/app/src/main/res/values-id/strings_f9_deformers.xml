@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f9_deformers: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fx_name_deformers">Deformer</string>
+    <string name="fx_desc_deformers">Grid gaya Live2D yang menekuk layer: induk dan anak, bentuk per parameter, dan rambut berayun dengan fisika.</string>
+    <string name="deformer_hint">Seret titik grid di video: semua di dalamnya ikut tertekuk, dan anak mengikuti induknya.</string>
+    <string name="deformer_empty_hint">Mulai dari karakter contoh (badan, kepala, dan rambut) atau buat deformer.</string>
+    <string name="deformer_template">Karakter contoh</string>
+    <string name="deformer_edit">Edit grid</string>
+    <string name="deformer_tab_tree">Deformer</string>
+    <string name="deformer_tab_params">Parameter</string>
+    <string name="deformer_tab_physics">Pendulum</string>
+    <string name="deformer_add">+ Deformer</string>
+    <string name="deformer_add_child">+ Anak</string>
+    <string name="deformer_name">Deformer %1$d</string>
+    <string name="deformer_parent">Induk</string>
+    <string name="deformer_parent_none">Tidak ada (akar)</string>
+    <string name="deformer_columns">Kolom</string>
+    <string name="deformer_rows">Baris</string>
+    <string name="deformer_show_grid">Tampilkan grid</string>
+    <string name="deformer_link">Parameter</string>
+    <string name="deformer_link_none">Tidak ada</string>
+    <string name="deformer_link_2d">Tautkan parameter (grid 2D)</string>
+    <string name="deformer_keyforms">Keyform</string>
+    <string name="deformer_add_key">+ Key</string>
+    <string name="deformer_delete_key">Hapus key</string>
+    <string name="deformer_keyforms_hint">Geser parameter ke suatu nilai, ketuk + Key, lalu seret titiknya: bentuk disimpan pada nilai itu dan dibaurkan di antara key.</string>
+    <string name="deformer_link_hint">Tautkan parameter untuk menyimpan bentuk grid pada nilai-nilainya.</string>
+    <string name="deformer_reset_shape">Atur ulang bentuk</string>
+    <string name="deformer_rename">Ganti nama</string>
+    <string name="deformer_delete">Hapus deformer</string>
+    <string name="deformer_param_add">+ Parameter</string>
+    <string name="deformer_param_name">Parameter %1$d</string>
+    <string name="deformer_param_range">Rentang</string>
+    <string name="deformer_param_delete">Hapus parameter</string>
+    <string name="deformer_param_hint">Hanya parameter yang mendapat keyframe: ketuk belah ketupat untuk menandai nilai di playhead. Satu parameter bisa menggerakkan beberapa grid.</string>
+    <string name="deformer_pendulum_add">+ Pendulum</string>
+    <string name="deformer_pendulum">Pendulum %1$d</string>
+    <string name="deformer_pendulum_on">Aktif</string>
+    <string name="deformer_pendulum_input">Masukan</string>
+    <string name="deformer_pendulum_output">Keluaran</string>
+    <string name="deformer_duration">Durasi</string>
+    <string name="deformer_reaction">Reaksi</string>
+    <string name="deformer_damping">Redaman</string>
+    <string name="deformer_pendulum_delete">Hapus pendulum</string>
+    <string name="deformer_pendulum_hint">Masukan menggerakkan poros dan keluaran mendapat ayunan: ia tertinggal lalu tenang sendiri, tanpa keyframe.</string>
+    <string name="deformer_need_params">Buat dua parameter dulu (masukan dan keluaran).</string>
+    <string name="deformer_full">Batas tercapai</string>
+    <string name="deformer_need_link">Tautkan parameter ke deformer ini dulu.</string>
+    <string name="deformer_toggle_grid">Tampilkan atau sembunyikan grid</string>
+</resources>

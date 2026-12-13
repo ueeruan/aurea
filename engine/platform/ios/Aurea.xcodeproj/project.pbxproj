@@ -108,6 +108,7 @@
 		AE00000000000000000027C1 /* AureaPropertyPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000027C0 /* AureaPropertyPanel.swift */; };
 		AE00000000000000B1E0C004 /* PuppetStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000B1E0C003 /* PuppetStage.swift */; };
 		AE00000000000000FACE0002 /* FaceRigStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000FACE0001 /* FaceRigStage.swift */; };
+		AE00000000000000DEF90002 /* DeformerStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000DEF90001 /* DeformerStage.swift */; };
 		AE00000000000000B2FE5A02 /* SaberStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000B2FE5A01 /* SaberStage.swift */; };
 		AE00000000000000B1E0C002 /* BlendCutThumb.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000B1E0C001 /* BlendCutThumb.swift */; };
 		AE0000000000000000000085 /* ParticleControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000084 /* ParticleControls.swift */; };
@@ -278,6 +279,7 @@
 		AE00000000000000000027C0 /* AureaPropertyPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaPropertyPanel.swift; sourceTree = "<group>"; };
 		AE00000000000000B1E0C003 /* PuppetStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PuppetStage.swift; sourceTree = "<group>"; };
 		AE00000000000000FACE0001 /* FaceRigStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceRigStage.swift; sourceTree = "<group>"; };
+		AE00000000000000DEF90001 /* DeformerStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeformerStage.swift; sourceTree = "<group>"; };
 		AE00000000000000B2FE5A01 /* SaberStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaberStage.swift; sourceTree = "<group>"; };
 		AE00000000000000B1E0C001 /* BlendCutThumb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlendCutThumb.swift; sourceTree = "<group>"; };
 		AE0000000000000000000084 /* ParticleControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParticleControls.swift; sourceTree = "<group>"; };
@@ -420,6 +422,7 @@
 				AE00000000000000000027C0 /* AureaPropertyPanel.swift */,
 				AE00000000000000B1E0C003 /* PuppetStage.swift */,
 				AE00000000000000FACE0001 /* FaceRigStage.swift */,
+				AE00000000000000DEF90001 /* DeformerStage.swift */,
 				AE00000000000000B2FE5A01 /* SaberStage.swift */,
 				AE00000000000000B1E0C001 /* BlendCutThumb.swift */,
 				AE0000000000000000000088 /* MediaPanels.swift */,
@@ -803,6 +806,7 @@
 				AE00000000000000000027C1 /* AureaPropertyPanel.swift in Sources */,
 				AE00000000000000B1E0C004 /* PuppetStage.swift in Sources */,
 				AE00000000000000FACE0002 /* FaceRigStage.swift in Sources */,
+				AE00000000000000DEF90002 /* DeformerStage.swift in Sources */,
 				AE00000000000000B2FE5A02 /* SaberStage.swift in Sources */,
 				AE00000000000000B1E0C002 /* BlendCutThumb.swift in Sources */,
 				AE0000000000000000000089 /* MediaPanels.swift in Sources */,

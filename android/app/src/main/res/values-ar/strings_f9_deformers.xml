@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f9_deformers: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fx_name_deformers">المشوِّهات</string>
+    <string name="fx_desc_deformers">شبكات بأسلوب Live2D تثني الطبقة: أب وابن، وأشكال لكل معامل، وشعر يتمايل بالفيزياء.</string>
+    <string name="deformer_hint">اسحب نقاط الشبكة على الفيديو: كل ما بداخلها ينثني معها، والأبناء يتبعون الأب.</string>
+    <string name="deformer_empty_hint">ابدأ بالشخصية النموذجية (الجسم والرأس والشعر) أو أنشئ مشوِّهًا.</string>
+    <string name="deformer_template">شخصية نموذجية</string>
+    <string name="deformer_edit">تعديل الشبكة</string>
+    <string name="deformer_tab_tree">المشوِّهات</string>
+    <string name="deformer_tab_params">المعاملات</string>
+    <string name="deformer_tab_physics">البندول</string>
+    <string name="deformer_add">+ مشوِّه</string>
+    <string name="deformer_add_child">+ ابن</string>
+    <string name="deformer_name">مشوِّه %1$d</string>
+    <string name="deformer_parent">الأب</string>
+    <string name="deformer_parent_none">لا شيء (جذر)</string>
+    <string name="deformer_columns">الأعمدة</string>
+    <string name="deformer_rows">الصفوف</string>
+    <string name="deformer_show_grid">إظهار الشبكة</string>
+    <string name="deformer_link">المعامل</string>
+    <string name="deformer_link_none">لا شيء</string>
+    <string name="deformer_link_2d">ربط المعاملات (شبكة ثنائية الأبعاد)</string>
+    <string name="deformer_keyforms">الأشكال المفتاحية</string>
+    <string name="deformer_add_key">+ مفتاح</string>
+    <string name="deformer_delete_key">حذف المفتاح</string>
+    <string name="deformer_keyforms_hint">انقل المعامل إلى قيمة، واضغط + مفتاح واسحب النقاط: يُحفظ الشكل عند تلك القيمة ويُمزج بين المفاتيح.</string>
+    <string name="deformer_link_hint">اربط معاملًا لحفظ أشكال الشبكة عند قيمه.</string>
+    <string name="deformer_reset_shape">إعادة ضبط الشكل</string>
+    <string name="deformer_rename">إعادة التسمية</string>
+    <string name="deformer_delete">حذف المشوِّه</string>
+    <string name="deformer_param_add">+ معامل</string>
+    <string name="deformer_param_name">معامل %1$d</string>
+    <string name="deformer_param_range">النطاق</string>
+    <string name="deformer_param_delete">حذف المعامل</string>
+    <string name="deformer_param_hint">المعامل وحده يأخذ إطارات مفتاحية: اضغط على المعيّن لتثبيت القيمة عند مؤشر التشغيل. يمكن لمعامل واحد تحريك عدة شبكات.</string>
+    <string name="deformer_pendulum_add">+ بندول</string>
+    <string name="deformer_pendulum">بندول %1$d</string>
+    <string name="deformer_pendulum_on">مفعّل</string>
+    <string name="deformer_pendulum_input">الإدخال</string>
+    <string name="deformer_pendulum_output">الإخراج</string>
+    <string name="deformer_duration">المدة</string>
+    <string name="deformer_reaction">الاستجابة</string>
+    <string name="deformer_damping">التخميد</string>
+    <string name="deformer_pendulum_delete">حذف البندول</string>
+    <string name="deformer_pendulum_hint">الإدخال يحرك المحور والإخراج يتلقى التأرجح: يتأخر ثم يستقر وحده دون إطارات مفتاحية.</string>
+    <string name="deformer_need_params">أنشئ معاملين أولًا (إدخال وإخراج).</string>
+    <string name="deformer_full">تم بلوغ الحد</string>
+    <string name="deformer_need_link">اربط معاملًا بهذا المشوِّه أولًا.</string>
+    <string name="deformer_toggle_grid">إظهار الشبكة أو إخفاؤها</string>
+</resources>

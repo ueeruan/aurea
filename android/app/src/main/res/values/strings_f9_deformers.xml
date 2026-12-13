@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f9_deformers: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fx_name_deformers">Deformadores</string>
+    <string name="fx_desc_deformers">Grades estilo Live2D que dobram a camada: pai e filho, formas por parâmetro e cabelo balançando pela física.</string>
+    <string name="deformer_hint">Arraste os pontos da grade no vídeo: tudo dentro dela dobra junto, e os filhos seguem o pai.</string>
+    <string name="deformer_empty_hint">Comece pelo personagem de exemplo (corpo, cabeça e cabelo) ou crie um deformador.</string>
+    <string name="deformer_template">Personagem de exemplo</string>
+    <string name="deformer_edit">Editar grade</string>
+    <string name="deformer_tab_tree">Deformadores</string>
+    <string name="deformer_tab_params">Parâmetros</string>
+    <string name="deformer_tab_physics">Pêndulo</string>
+    <string name="deformer_add">+ Deformador</string>
+    <string name="deformer_add_child">+ Filho</string>
+    <string name="deformer_name">Deformador %1$d</string>
+    <string name="deformer_parent">Pai</string>
+    <string name="deformer_parent_none">Nenhum (raiz)</string>
+    <string name="deformer_columns">Colunas</string>
+    <string name="deformer_rows">Linhas</string>
+    <string name="deformer_show_grid">Mostrar grade</string>
+    <string name="deformer_link">Parâmetro</string>
+    <string name="deformer_link_none">Nenhum</string>
+    <string name="deformer_link_2d">Ligar parâmetros (grade 2D)</string>
+    <string name="deformer_keyforms">Keyforms</string>
+    <string name="deformer_add_key">+ Key</string>
+    <string name="deformer_delete_key">Apagar key</string>
+    <string name="deformer_keyforms_hint">Leve o parâmetro a um valor, toque em + Key e arraste os pontos: a forma fica guardada naquele valor e é interpolada entre as keys.</string>
+    <string name="deformer_link_hint">Ligue um parâmetro para guardar formas da grade em valores dele.</string>
+    <string name="deformer_reset_shape">Redefinir forma</string>
+    <string name="deformer_rename">Renomear</string>
+    <string name="deformer_delete">Apagar deformador</string>
+    <string name="deformer_param_add">+ Parâmetro</string>
+    <string name="deformer_param_name">Parâmetro %1$d</string>
+    <string name="deformer_param_range">Faixa</string>
+    <string name="deformer_param_delete">Apagar parâmetro</string>
+    <string name="deformer_param_hint">Só o parâmetro recebe keyframe: toque no losango para marcar o valor no cabeçote. Um parâmetro pode mover várias grades.</string>
+    <string name="deformer_pendulum_add">+ Pêndulo</string>
+    <string name="deformer_pendulum">Pêndulo %1$d</string>
+    <string name="deformer_pendulum_on">Ligado</string>
+    <string name="deformer_pendulum_input">Entrada</string>
+    <string name="deformer_pendulum_output">Saída</string>
+    <string name="deformer_duration">Duração</string>
+    <string name="deformer_reaction">Reação</string>
+    <string name="deformer_damping">Amortecimento</string>
+    <string name="deformer_pendulum_delete">Apagar pêndulo</string>
+    <string name="deformer_pendulum_hint">A entrada move o pivô e a saída recebe o balanço: ela atrasa e assenta sozinha, sem keyframe.</string>
+    <string name="deformer_need_params">Crie dois parâmetros primeiro (entrada e saída).</string>
+    <string name="deformer_full">Limite atingido</string>
+    <string name="deformer_need_link">Ligue um parâmetro a este deformador primeiro.</string>
+    <string name="deformer_toggle_grid">Mostrar ou ocultar a grade</string>
+</resources>

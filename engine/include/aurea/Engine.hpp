@@ -1932,6 +1932,55 @@ public:
     /// (alfa) ou recorte do Rotobrush já calculado. Sob modelMutex_.
     void puppet_layer_size(const Layer& l, f32& w, f32& h) const noexcept;
     bool puppet_capture_outline(const Composition& comp, const Layer& l, FrameIndex local, f32* rows) noexcept;
+    // --- Deformadores (aurea.rig.deformers; effects/Deformers.hpp) — EngineDeformers.cpp.
+    // 1.2.0 (F9). u, v = fração da caixa da camada (como a Malha e o Fantoche).
+    /// Layout de `query_deformers`: cabeçalho kDeformerHeader floats ([0] 1 =
+    /// pronto, [1] nº de deformadores D, [2] vagas de parâmetro, [3] nº de
+    /// pêndulos N). Depois, por vaga de parâmetro, kDeformerParamFloats: usada,
+    /// mín, máx, padrão, valor guardado, valor efetivo (com o pêndulo), key no
+    /// cabeçote, animado. Depois, por pêndulo, kDeformerPendulumFloats: ligado,
+    /// entrada, saída, duração, reação, amortecimento. Depois, por deformador,
+    /// kDeformerNodeFloats: pai, colunas, linhas, x0, y0, x1, y1, parâmetro A,
+    /// parâmetro B, nº de keyforms K, visível, keyform no valor atual (−1 =
+    /// nenhuma), profundidade, sai do repouso, 0, 0; em seguida os
+    /// (colunas+1)(linhas+1) pontos (u, v) como aparecem (com os ancestrais) e
+    /// os K pares (a, b) das keyforms.
+    static constexpr u32 kDeformerHeader = 8;
+    static constexpr u32 kDeformerParamFloats = 8;
+    static constexpr u32 kDeformerPendulumFloats = 6;
+    static constexpr u32 kDeformerNodeFloats = 16;
+    u32 query_deformers(u64 layerId, u32 effectId, f32* out, u32 capacity) noexcept;
+    /// Operações de `deformer_edit` (a = deformador/parâmetro/pêndulo; b e
+    /// `values` como em cada uma). Devolve ≥ 0 (o índice criado, quando cria)
+    /// ou −1 (pedido inválido), −2 (sem vaga).
+    enum DeformerOp : u32 {
+        kDeformerAdd = 0,          ///< b = pai (−1 raiz); values = colunas, linhas, x0, y0, x1, y1 (NaN = padrão)
+        kDeformerDelete,           ///< a (os filhos sobem para o pai dele)
+        kDeformerSetParent,        ///< a, b = pai (−1 raiz; ciclo recusado)
+        kDeformerSetGrid,          ///< a, values = colunas, linhas (3..10; formas reamostradas)
+        kDeformerSetBox,           ///< a, values = x0, y0, x1, y1 (caixa de repouso)
+        kDeformerMovePoint,        ///< a, b ponto, values = u, v (onde o ponto aparece); keyform do valor atual (cria) ou base
+        kDeformerMoveAll,          ///< a, values = du, dv (a grade inteira, na mesma keyform)
+        kDeformerResetShape,       ///< a: a forma do valor atual volta ao repouso
+        kDeformerLink,             ///< a, b parâmetro (−1 desliga), values[0] 0 = A, 1 = B (grade 2D)
+        kDeformerAddKey,           ///< a: keyform no valor atual (2D completa a grade) → índice
+        kDeformerDeleteKey,        ///< a, b keyform
+        kDeformerSetVisible,       ///< a, values[0] (grade à mostra)
+        kDeformerAddParam,         ///< values = mín, máx, padrão → vaga
+        kDeformerDeleteParam,      ///< a
+        kDeformerSetParamValue,    ///< a, values[0] (regra de key do arrasto)
+        kDeformerSetParamRange,    ///< a, values = mín, máx, padrão
+        kDeformerToggleParamKey,   ///< a: liga/desliga o keyframe no cabeçote
+        kDeformerAddPendulum,      ///< values = entrada, saída (NaN = os dois primeiros parâmetros) → índice
+        kDeformerDeletePendulum,   ///< a
+        kDeformerSetPendulum,      ///< a, b campo (0 ligado, 1 entrada, 2 saída, 3 duração, 4 reação, 5 amortecimento), values[0]
+        kDeformerTemplate,         ///< rig vazio → personagem de exemplo (Body → Head → Hair, Angle X, Hair Sway, Breath, pêndulo)
+    };
+    i32 deformer_edit(u64 layerId, u32 effectId, u32 op, i32 a, i32 b, const f32* values, u32 count, bool autoKey,
+                      bool continuing) noexcept;
+    /// Nomes: kind 0 = deformadores, 1 = parâmetros (vaga livre = "").
+    std::vector<std::string> deformer_names(u64 layerId, u32 effectId, u32 kind) noexcept;
+    bool deformer_rename(u64 layerId, u32 effectId, u32 kind, u32 index, const std::string& name) noexcept;
     // --- Rig 2D de rosto (aurea.rig.face; effects/FaceRig.hpp) — EngineFaceRig.cpp.
     // u, v = fração da caixa da camada (como o Fantoche).
     /// Alças na ordem de face_rig::Handle, (u, v) cada, e no fim o estado dos

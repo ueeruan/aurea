@@ -1149,6 +1149,11 @@ NS_SWIFT_NAME(AureaEngine)
 - (int32_t)puppetRigEdit:(long long)layerId effect:(int32_t)effectId op:(int32_t)op a:(int32_t)a b:(int32_t)b values:(NSArray<NSNumber*>*)values autoKey:(BOOL)autoKey continuing:(BOOL)continuing NS_SWIFT_NAME(puppetRigEdit(_:effect:op:a:b:values:autoKey:continuing:));
 - (NSArray<NSString*>*)puppetRigNames:(long long)layerId effect:(int32_t)effectId NS_SWIFT_NAME(puppetRigNames(_:effect:));
 - (BOOL)puppetRigRename:(long long)layerId effect:(int32_t)effectId param:(int32_t)param name:(NSString *)name NS_SWIFT_NAME(puppetRigRename(_:effect:param:name:));
+// 1.2.0 (F9) — Deformadores (Engine::query_deformers / deformer_edit; layout e operações no Engine.hpp).
+- (NSArray<NSNumber*>*)deformers:(long long)layerId effect:(int32_t)effectId NS_SWIFT_NAME(deformers(_:effect:));
+- (int32_t)deformerEdit:(long long)layerId effect:(int32_t)effectId op:(int32_t)op a:(int32_t)a b:(int32_t)b values:(NSArray<NSNumber*>*)values autoKey:(BOOL)autoKey continuing:(BOOL)continuing NS_SWIFT_NAME(deformerEdit(_:effect:op:a:b:values:autoKey:continuing:));
+- (NSArray<NSString*>*)deformerNames:(long long)layerId effect:(int32_t)effectId kind:(int32_t)kind NS_SWIFT_NAME(deformerNames(_:effect:kind:));
+- (BOOL)deformerRename:(long long)layerId effect:(int32_t)effectId kind:(int32_t)kind index:(int32_t)index name:(NSString *)name NS_SWIFT_NAME(deformerRename(_:effect:kind:index:name:));
 /// 0.4.5: gira os pinos de `mask` (bit i = pino i) em volta do pino `pivot`; o dedo de (u0, v0) a (u1, v1).
 - (BOOL)puppetRotatePins:(long long)layerId effect:(int32_t)effectId pivot:(int32_t)pivot mask:(int32_t)mask u0:(float)u0 v0:(float)v0 u1:(float)u1 v1:(float)v1 autoKey:(BOOL)autoKey continuing:(BOOL)continuing NS_SWIFT_NAME(puppetRotatePins(_:effect:pivot:mask:u0:v0:u1:v1:autoKey:continuing:));
 // Rig 2D de rosto (Engine::query_face_rig e família; u, v = fração da caixa da camada):

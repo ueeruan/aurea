@@ -1200,6 +1200,10 @@ struct EffectsView: View {
         if type == fxEffectTypeId("aurea.rig.face") {
             FaceRigCardTools(effectId: effect.effectId).padding(.horizontal, 6).padding(.vertical, 4)
         }
+        // 1.2.0 (F9): Deformadores estilo Live2D (DeformerStage.swift).
+        if type == fxEffectTypeId("aurea.rig.deformers") {
+            DeformerCardTools(effectId: effect.effectId).padding(.horizontal, 6).padding(.vertical, 4)
+        }
         if type == fxEffectTypeId("aurea.light.saber") { SaberCardTools(effectId: effect.effectId) }
         // Omega grid (0.3.5): "Controlado por" (nulo de controle) no topo do efeito da grade.
         if type == fxEffectTypeId("aurea.layout.grid_builder") { GridControlRow() }

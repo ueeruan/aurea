@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f9_deformers: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fx_name_deformers">Деформеры</string>
+    <string name="fx_desc_deformers">Сетки в стиле Live2D, которые сгибают слой: родитель и потомок, формы по параметру и волосы, качающиеся по физике.</string>
+    <string name="deformer_hint">Перетаскивайте точки сетки на видео: всё внутри сгибается вместе с ними, а потомки следуют за родителем.</string>
+    <string name="deformer_empty_hint">Начните с примера персонажа (тело, голова и волосы) или создайте деформер.</string>
+    <string name="deformer_template">Пример персонажа</string>
+    <string name="deformer_edit">Изменить сетку</string>
+    <string name="deformer_tab_tree">Деформеры</string>
+    <string name="deformer_tab_params">Параметры</string>
+    <string name="deformer_tab_physics">Маятник</string>
+    <string name="deformer_add">+ Деформер</string>
+    <string name="deformer_add_child">+ Потомок</string>
+    <string name="deformer_name">Деформер %1$d</string>
+    <string name="deformer_parent">Родитель</string>
+    <string name="deformer_parent_none">Нет (корень)</string>
+    <string name="deformer_columns">Столбцы</string>
+    <string name="deformer_rows">Строки</string>
+    <string name="deformer_show_grid">Показать сетку</string>
+    <string name="deformer_link">Параметр</string>
+    <string name="deformer_link_none">Нет</string>
+    <string name="deformer_link_2d">Связать параметры (2D-сетка)</string>
+    <string name="deformer_keyforms">Ключевые формы</string>
+    <string name="deformer_add_key">+ Ключ</string>
+    <string name="deformer_delete_key">Удалить ключ</string>
+    <string name="deformer_keyforms_hint">Установите значение параметра, нажмите «+ Ключ» и перетащите точки: форма сохранится для этого значения и будет плавно меняться между ключами.</string>
+    <string name="deformer_link_hint">Свяжите параметр, чтобы сохранять формы сетки для его значений.</string>
+    <string name="deformer_reset_shape">Сбросить форму</string>
+    <string name="deformer_rename">Переименовать</string>
+    <string name="deformer_delete">Удалить деформер</string>
+    <string name="deformer_param_add">+ Параметр</string>
+    <string name="deformer_param_name">Параметр %1$d</string>
+    <string name="deformer_param_range">Диапазон</string>
+    <string name="deformer_param_delete">Удалить параметр</string>
+    <string name="deformer_param_hint">Ключевые кадры есть только у параметра: нажмите на ромб, чтобы отметить значение на указателе. Один параметр может двигать несколько сеток.</string>
+    <string name="deformer_pendulum_add">+ Маятник</string>
+    <string name="deformer_pendulum">Маятник %1$d</string>
+    <string name="deformer_pendulum_on">Включён</string>
+    <string name="deformer_pendulum_input">Вход</string>
+    <string name="deformer_pendulum_output">Выход</string>
+    <string name="deformer_duration">Длительность</string>
+    <string name="deformer_reaction">Реакция</string>
+    <string name="deformer_damping">Затухание</string>
+    <string name="deformer_pendulum_delete">Удалить маятник</string>
+    <string name="deformer_pendulum_hint">Вход двигает точку подвеса, а выход получает раскачивание: он запаздывает и успокаивается сам, без ключевых кадров.</string>
+    <string name="deformer_need_params">Сначала создайте два параметра (вход и выход).</string>
+    <string name="deformer_full">Достигнут предел</string>
+    <string name="deformer_need_link">Сначала свяжите параметр с этим деформером.</string>
+    <string name="deformer_toggle_grid">Показать или скрыть сетку</string>
+</resources>

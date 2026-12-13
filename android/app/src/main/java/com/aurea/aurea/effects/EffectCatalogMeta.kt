@@ -340,6 +340,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
         "fantoche puppet pino pin marionete rig autorig 2d autoanimacao png personagem deformar"))
     put("aurea.rig.face", EffectMeta(R.string.fx_desc_face_rig, listOf(EffectTarget.Imagem, EffectTarget.Video),
         "rig rosto face live2d anime piscar olho boca falar virar cabeca acenar respirar sobrancelha sorriso personagem 2d"))
+    put("aurea.rig.deformers", EffectMeta(R.string.fx_desc_deformers, AllTargets,
+        "deformadores deformer warp live2d rig grade dobrar cabeca virar cabelo balancar respirar pendulo fisica keyform parametro personagem 2d"))
     put("aurea.transform.crop", EffectMeta(R.string.fx_desc_transform_crop, AllTargets))
     put("aurea.stylize.vignette", EffectMeta(R.string.fx_desc_stylize_vignette, AllTargets))
     put("aurea.stylize.mosaic", EffectMeta(R.string.fx_desc_stylize_mosaic, AllTargets))

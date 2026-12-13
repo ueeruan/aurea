@@ -729,6 +729,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_clouds(registry);
     builtin::register_fx_texture(registry);
     builtin::register_fx_wipe_noise2(registry);
+    // 1.2.0 (F9): Deformadores estilo Live2D (warp, árvore, keyforms, pêndulo). Sempre no FIM.
+    builtin::register_deformers_effect(registry);
 }
 
 } // namespace aurea

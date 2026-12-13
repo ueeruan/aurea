@@ -282,6 +282,7 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.distort.mesh_warp", FxEffectHuman(name: "fx_name_mesh_warp", keywords: "mesh warp malha deformacao grade bezier entortar", principal: [0, 1, 2])),
     ("aurea.distort.puppet", FxEffectHuman(name: "fx_name_puppet", keywords: "puppet fantoche pino pin marionete rig autorig 2d autoanimacao png personagem deformar arap", principal: [0, 1, 2])),
     ("aurea.rig.face", FxEffectHuman(name: "fx_name_face_rig", keywords: "rig rosto face live2d anime piscar olho boca falar virar cabeca acenar respirar sobrancelha sorriso personagem 2d", principal: [0, 1, 2, 3, 4, 5])),
+    ("aurea.rig.deformers", FxEffectHuman(name: "fx_name_deformers", keywords: "deformadores deformer warp live2d rig grade dobrar cabeca virar cabelo balancar respirar pendulo fisica keyform parametro personagem 2d", principal: [])),
     ("aurea.rig.part", FxEffectHuman(name: "fx_name_face_rig_part", keywords: "rig parte live2d camada profundidade controle", principal: [1, 2])),
     ("aurea.distort.headbop", FxEffectHuman(name: "fx_name_headbop", keywords: "headbop head bop cabeça balançar batida musica ritmo danca dancar pessoa beat nod groove", principal: [0, 1, 2, 3, 13])),
     ("aurea.distort.liquid_glass", FxEffectHuman(name: "fx_name_liquid_glass", keywords: "liquid glass vidro liquido lente refracao glassmorphism", principal: [0, 1, 2, 3, 5])),
@@ -2925,6 +2926,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.color.area_deep_light", "fx_desc_area_deep_light", [.imagem, .video], "area deep light iluminação relight cor profundidade")
     put("aurea.distort.puppet", "fx_desc_puppet", FxAllTargets, "fantoche puppet pino pin marionete rig autorig 2d autoanimacao png personagem deformar")
     put("aurea.rig.face", "fx_desc_face_rig", [.imagem, .video], "rig rosto face live2d anime piscar olho boca falar virar cabeca acenar respirar sobrancelha sorriso personagem 2d")
+    put("aurea.rig.deformers", "fx_desc_deformers", FxAllTargets, "deformadores deformer warp live2d rig grade dobrar cabeca virar cabelo balancar respirar pendulo fisica keyform parametro personagem 2d")
     put("aurea.distort.warp_transform_plane", "fx_desc_dst1_warp_transform_plane", FxAllTargets, "transform transformar escala girar cisalhar perspectiva inclinar")
     put("aurea.distort.warp_corner_pin", "fx_desc_dst1_warp_corner_pin", FxAllTargets, "corner pin cantos prender tela outdoor perspectiva")
     put("aurea.distort.warp_polar_disk", "fx_desc_dst1_warp_polar_disk", FxAllTargets, "polar disco circulo enrolar planeta coordenadas")

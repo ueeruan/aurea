@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f9_deformers: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fx_name_deformers">Deformadores</string>
+    <string name="fx_desc_deformers">Rejillas estilo Live2D que doblan la capa: padre e hijo, formas por parámetro y cabello que se mece con física.</string>
+    <string name="deformer_hint">Arrastra los puntos de la rejilla en el vídeo: todo lo de dentro se dobla, y los hijos siguen al padre.</string>
+    <string name="deformer_empty_hint">Empieza con el personaje de ejemplo (cuerpo, cabeza y pelo) o crea un deformador.</string>
+    <string name="deformer_template">Personaje de ejemplo</string>
+    <string name="deformer_edit">Editar rejilla</string>
+    <string name="deformer_tab_tree">Deformadores</string>
+    <string name="deformer_tab_params">Parámetros</string>
+    <string name="deformer_tab_physics">Péndulo</string>
+    <string name="deformer_add">+ Deformador</string>
+    <string name="deformer_add_child">+ Hijo</string>
+    <string name="deformer_name">Deformador %1$d</string>
+    <string name="deformer_parent">Padre</string>
+    <string name="deformer_parent_none">Ninguno (raíz)</string>
+    <string name="deformer_columns">Columnas</string>
+    <string name="deformer_rows">Filas</string>
+    <string name="deformer_show_grid">Mostrar rejilla</string>
+    <string name="deformer_link">Parámetro</string>
+    <string name="deformer_link_none">Ninguno</string>
+    <string name="deformer_link_2d">Vincular parámetros (rejilla 2D)</string>
+    <string name="deformer_keyforms">Keyforms</string>
+    <string name="deformer_add_key">+ Key</string>
+    <string name="deformer_delete_key">Borrar key</string>
+    <string name="deformer_keyforms_hint">Lleva el parámetro a un valor, toca + Key y arrastra los puntos: la forma se guarda en ese valor y se interpola entre las keys.</string>
+    <string name="deformer_link_hint">Vincula un parámetro para guardar formas de la rejilla en sus valores.</string>
+    <string name="deformer_reset_shape">Restablecer forma</string>
+    <string name="deformer_rename">Renombrar</string>
+    <string name="deformer_delete">Borrar deformador</string>
+    <string name="deformer_param_add">+ Parámetro</string>
+    <string name="deformer_param_name">Parámetro %1$d</string>
+    <string name="deformer_param_range">Rango</string>
+    <string name="deformer_param_delete">Borrar parámetro</string>
+    <string name="deformer_param_hint">Solo el parámetro recibe keyframes: toca el rombo para marcar el valor en el cabezal. Un parámetro puede mover varias rejillas.</string>
+    <string name="deformer_pendulum_add">+ Péndulo</string>
+    <string name="deformer_pendulum">Péndulo %1$d</string>
+    <string name="deformer_pendulum_on">Activado</string>
+    <string name="deformer_pendulum_input">Entrada</string>
+    <string name="deformer_pendulum_output">Salida</string>
+    <string name="deformer_duration">Duración</string>
+    <string name="deformer_reaction">Reacción</string>
+    <string name="deformer_damping">Amortiguación</string>
+    <string name="deformer_pendulum_delete">Borrar péndulo</string>
+    <string name="deformer_pendulum_hint">La entrada mueve el pivote y la salida recibe el balanceo: se retrasa y se asienta sola, sin keyframes.</string>
+    <string name="deformer_need_params">Crea primero dos parámetros (entrada y salida).</string>
+    <string name="deformer_full">Límite alcanzado</string>
+    <string name="deformer_need_link">Vincula primero un parámetro a este deformador.</string>
+    <string name="deformer_toggle_grid">Mostrar u ocultar la rejilla</string>
+</resources>

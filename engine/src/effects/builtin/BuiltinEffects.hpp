@@ -156,6 +156,8 @@ void register_puppet_effect(EffectRegistry& r);
 /// Rig 2D de rosto — parâmetros de rosto sem IA (FaceRigEffect.cpp). No fim.
 void register_face_rig_effect(EffectRegistry& r);
 void register_face_rig_part_effect(EffectRegistry& r);   // Rig 2D v2: partes separadas
+/// 1.2.0 (F9): Deformadores estilo Live2D (DeformersEffect.cpp). No fim.
+void register_deformers_effect(EffectRegistry& r);
 /// Pacote CC: distorções/ladrilhos (CCEffects.cpp), estilo/luz/cor
 /// (CCStylizeEffects.cpp) e transições (CCTransitions.cpp). No fim.
 void register_cc_distort_effects(EffectRegistry& r);

@@ -255,7 +255,7 @@ public:
         }
         const char* id = match_ ? (color_ ? "match_color" : "match_level") : (color_ ? "hold_color" : "hold_level");
         const char* label = match_ ? (color_ ? "Cor de referência" : "Nível de referência") : (color_ ? "Cor mantida" : "Nível mantido");
-        if (color_) p.add_color(id, label, Vec4{0.498f, 0.498f, 0.498f, 1.0f});
+        if (color_) p.add_color(id, label, screen(127, 127, 127));
         else {
             p.add_float(id, label, 0.5f, 0.01f, 1.0f, kAnim);
             p.typed_range(0.01f, 32767.0f);

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lightleakfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_ll_hue">تدوير التدرج</string>
+    <string name="fxl_ll_rand_motion">حركة عشوائية</string>
+    <string name="fxl_ll_rand_freq">تردد العشوائية</string>
+    <string name="fxl_ll_glow_thr">عتبة التوهج</string>
+    <string name="fxl_ll_en1">تشغيل العنصر 1</string>
+    <string name="fxl_ll_relh1">الارتفاع النسبي 1</string>
+    <string name="fxl_ll_speed1">السرعة 1</string>
+    <string name="fxl_ll_angle1">الزاوية 1</string>
+    <string name="fxl_ll_center1">المركز 1</string>
+    <string name="fxl_ll_outer1">اللون الخارجي 1</string>
+    <string name="fxl_ll_mid1">اللون الأوسط 1</string>
+    <string name="fxl_ll_ctrc1">لون المركز 1</string>
+    <string name="fxl_ll_midpt1">نقطة المنتصف 1</string>
+    <string name="fxl_ll_noise1">الضوضاء 1</string>
+    <string name="fxl_ll_nfreq1">تردد الضوضاء 1</string>
+    <string name="fxl_ll_nfy1">تردد Y للضوضاء 1</string>
+    <string name="fxl_ll_ndet1">تفاصيل الضوضاء 1</string>
+    <string name="fxl_ll_boil1">غليان الضوضاء 1</string>
+    <string name="fxl_ll_en2">تشغيل العنصر 2</string>
+    <string name="fxl_ll_relh2">الارتفاع النسبي 2</string>
+    <string name="fxl_ll_speed2">السرعة 2</string>
+    <string name="fxl_ll_angle2">الزاوية 2</string>
+    <string name="fxl_ll_center2">المركز 2</string>
+    <string name="fxl_ll_outer2">اللون الخارجي 2</string>
+    <string name="fxl_ll_mid2">اللون الأوسط 2</string>
+    <string name="fxl_ll_ctrc2">لون المركز 2</string>
+    <string name="fxl_ll_midpt2">نقطة المنتصف 2</string>
+    <string name="fxl_ll_noise2">الضوضاء 2</string>
+    <string name="fxl_ll_nfreq2">تردد الضوضاء 2</string>
+    <string name="fxl_ll_nfy2">تردد Y للضوضاء 2</string>
+    <string name="fxl_ll_ndet2">تفاصيل الضوضاء 2</string>
+    <string name="fxl_ll_boil2">غليان الضوضاء 2</string>
+    <string name="fxl_ll_en3">تشغيل العنصر 3</string>
+    <string name="fxl_ll_relh3">الارتفاع النسبي 3</string>
+    <string name="fxl_ll_speed3">السرعة 3</string>
+    <string name="fxl_ll_angle3">الزاوية 3</string>
+    <string name="fxl_ll_center3">المركز 3</string>
+    <string name="fxl_ll_outer3">اللون الخارجي 3</string>
+    <string name="fxl_ll_mid3">اللون الأوسط 3</string>
+    <string name="fxl_ll_ctrc3">لون المركز 3</string>
+    <string name="fxl_ll_midpt3">نقطة المنتصف 3</string>
+    <string name="fxl_ll_noise3">الضوضاء 3</string>
+    <string name="fxl_ll_nfreq3">تردد الضوضاء 3</string>
+    <string name="fxl_ll_nfy3">تردد Y للضوضاء 3</string>
+    <string name="fxl_ll_ndet3">تفاصيل الضوضاء 3</string>
+    <string name="fxl_ll_boil3">غليان الضوضاء 3</string>
+    <string name="fxl_ll_bright3">السطوع 3</string>
+    <string name="fx_desc_ll_light_leak_elements">تسرب ضوء الكاميرا بما يصل إلى ثلاث بقع لونية متحركة ومتلألئة.</string>
+</resources>

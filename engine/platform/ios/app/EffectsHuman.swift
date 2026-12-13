@@ -2218,6 +2218,7 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.color.ocio_transform", FxEffectHuman(keywords: "ocio color space espaco de cor aces rec709 rec2020 linear log cineon conversao", principal: [0, 1])),
     ("aurea.generate.night_sky", FxEffectHuman(keywords: "night sky ceu noturno estrelas noite constelacao", principal: [5, 14])),
     ("aurea.generate.dust_particles", FxEffectHuman(keywords: "dust poeira particulas flutuando ar", principal: [0, 1])),
+    ("aurea.light.light_leak_elements", FxEffectHuman(keywords: "light leak vazamento luz filme analogico vintage", principal: [23, 9])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -3078,6 +3079,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.color.ocio_transform", "fx_desc_oc_ocio_transform", FxAllTargets, "ocio color space espaco de cor aces rec709 rec2020 linear log cineon conversao")
     put("aurea.generate.night_sky", "fx_desc_r7_night_sky", FxAllTargets, "night sky ceu noturno estrelas noite constelacao")
     put("aurea.generate.dust_particles", "fx_desc_r7_dust_particles", FxAllTargets, "dust poeira particulas flutuando ar")
+    put("aurea.light.light_leak_elements", "fx_desc_ll_light_leak_elements", FxAllTargets, "light leak vazamento luz filme analogico vintage")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

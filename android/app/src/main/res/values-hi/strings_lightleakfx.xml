@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lightleakfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_ll_hue">रंगत घुमाएँ</string>
+    <string name="fxl_ll_rand_motion">यादृच्छिक गति</string>
+    <string name="fxl_ll_rand_freq">यादृच्छिकता की आवृत्ति</string>
+    <string name="fxl_ll_glow_thr">चमक की सीमा</string>
+    <string name="fxl_ll_en1">तत्व 1 चालू</string>
+    <string name="fxl_ll_relh1">सापेक्ष ऊँचाई 1</string>
+    <string name="fxl_ll_speed1">गति 1</string>
+    <string name="fxl_ll_angle1">कोण 1</string>
+    <string name="fxl_ll_center1">केंद्र 1</string>
+    <string name="fxl_ll_outer1">बाहरी रंग 1</string>
+    <string name="fxl_ll_mid1">मध्य रंग 1</string>
+    <string name="fxl_ll_ctrc1">केंद्र का रंग 1</string>
+    <string name="fxl_ll_midpt1">मध्य बिंदु 1</string>
+    <string name="fxl_ll_noise1">शोर 1</string>
+    <string name="fxl_ll_nfreq1">शोर की आवृत्ति 1</string>
+    <string name="fxl_ll_nfy1">शोर की Y आवृत्ति 1</string>
+    <string name="fxl_ll_ndet1">शोर का विवरण 1</string>
+    <string name="fxl_ll_boil1">शोर का उबाल 1</string>
+    <string name="fxl_ll_en2">तत्व 2 चालू</string>
+    <string name="fxl_ll_relh2">सापेक्ष ऊँचाई 2</string>
+    <string name="fxl_ll_speed2">गति 2</string>
+    <string name="fxl_ll_angle2">कोण 2</string>
+    <string name="fxl_ll_center2">केंद्र 2</string>
+    <string name="fxl_ll_outer2">बाहरी रंग 2</string>
+    <string name="fxl_ll_mid2">मध्य रंग 2</string>
+    <string name="fxl_ll_ctrc2">केंद्र का रंग 2</string>
+    <string name="fxl_ll_midpt2">मध्य बिंदु 2</string>
+    <string name="fxl_ll_noise2">शोर 2</string>
+    <string name="fxl_ll_nfreq2">शोर की आवृत्ति 2</string>
+    <string name="fxl_ll_nfy2">शोर की Y आवृत्ति 2</string>
+    <string name="fxl_ll_ndet2">शोर का विवरण 2</string>
+    <string name="fxl_ll_boil2">शोर का उबाल 2</string>
+    <string name="fxl_ll_en3">तत्व 3 चालू</string>
+    <string name="fxl_ll_relh3">सापेक्ष ऊँचाई 3</string>
+    <string name="fxl_ll_speed3">गति 3</string>
+    <string name="fxl_ll_angle3">कोण 3</string>
+    <string name="fxl_ll_center3">केंद्र 3</string>
+    <string name="fxl_ll_outer3">बाहरी रंग 3</string>
+    <string name="fxl_ll_mid3">मध्य रंग 3</string>
+    <string name="fxl_ll_ctrc3">केंद्र का रंग 3</string>
+    <string name="fxl_ll_midpt3">मध्य बिंदु 3</string>
+    <string name="fxl_ll_noise3">शोर 3</string>
+    <string name="fxl_ll_nfreq3">शोर की आवृत्ति 3</string>
+    <string name="fxl_ll_nfy3">शोर की Y आवृत्ति 3</string>
+    <string name="fxl_ll_ndet3">शोर का विवरण 3</string>
+    <string name="fxl_ll_boil3">शोर का उबाल 3</string>
+    <string name="fxl_ll_bright3">चमक 3</string>
+    <string name="fx_desc_ll_light_leak_elements">कैमरा लाइट लीक: तीन तक बहते, टिमटिमाते रंगीन धब्बे।</string>
+</resources>

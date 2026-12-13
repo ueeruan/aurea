@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lightleakfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_ll_hue">Hue shift</string>
+    <string name="fxl_ll_rand_motion">Random motion</string>
+    <string name="fxl_ll_rand_freq">Random frequency</string>
+    <string name="fxl_ll_glow_thr">Glow threshold</string>
+    <string name="fxl_ll_en1">Element 1 on</string>
+    <string name="fxl_ll_relh1">Relative height 1</string>
+    <string name="fxl_ll_speed1">Speed 1</string>
+    <string name="fxl_ll_angle1">Angle 1</string>
+    <string name="fxl_ll_center1">Center 1</string>
+    <string name="fxl_ll_outer1">Outer color 1</string>
+    <string name="fxl_ll_mid1">Mid color 1</string>
+    <string name="fxl_ll_ctrc1">Center color 1</string>
+    <string name="fxl_ll_midpt1">Midpoint 1</string>
+    <string name="fxl_ll_noise1">Noise 1</string>
+    <string name="fxl_ll_nfreq1">Noise frequency 1</string>
+    <string name="fxl_ll_nfy1">Noise Y frequency 1</string>
+    <string name="fxl_ll_ndet1">Noise detail 1</string>
+    <string name="fxl_ll_boil1">Noise boil speed 1</string>
+    <string name="fxl_ll_en2">Element 2 on</string>
+    <string name="fxl_ll_relh2">Relative height 2</string>
+    <string name="fxl_ll_speed2">Speed 2</string>
+    <string name="fxl_ll_angle2">Angle 2</string>
+    <string name="fxl_ll_center2">Center 2</string>
+    <string name="fxl_ll_outer2">Outer color 2</string>
+    <string name="fxl_ll_mid2">Mid color 2</string>
+    <string name="fxl_ll_ctrc2">Center color 2</string>
+    <string name="fxl_ll_midpt2">Midpoint 2</string>
+    <string name="fxl_ll_noise2">Noise 2</string>
+    <string name="fxl_ll_nfreq2">Noise frequency 2</string>
+    <string name="fxl_ll_nfy2">Noise Y frequency 2</string>
+    <string name="fxl_ll_ndet2">Noise detail 2</string>
+    <string name="fxl_ll_boil2">Noise boil speed 2</string>
+    <string name="fxl_ll_en3">Element 3 on</string>
+    <string name="fxl_ll_relh3">Relative height 3</string>
+    <string name="fxl_ll_speed3">Speed 3</string>
+    <string name="fxl_ll_angle3">Angle 3</string>
+    <string name="fxl_ll_center3">Center 3</string>
+    <string name="fxl_ll_outer3">Outer color 3</string>
+    <string name="fxl_ll_mid3">Mid color 3</string>
+    <string name="fxl_ll_ctrc3">Center color 3</string>
+    <string name="fxl_ll_midpt3">Midpoint 3</string>
+    <string name="fxl_ll_noise3">Noise 3</string>
+    <string name="fxl_ll_nfreq3">Noise frequency 3</string>
+    <string name="fxl_ll_nfy3">Noise Y frequency 3</string>
+    <string name="fxl_ll_ndet3">Noise detail 3</string>
+    <string name="fxl_ll_boil3">Noise boil speed 3</string>
+    <string name="fxl_ll_bright3">Brightness 3</string>
+    <string name="fx_desc_ll_light_leak_elements">Camera light leak with up to three drifting, flickering color blobs.</string>
+</resources>

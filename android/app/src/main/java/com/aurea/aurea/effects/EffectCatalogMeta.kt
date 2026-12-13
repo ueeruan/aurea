@@ -762,6 +762,7 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.color.ocio_transform", EffectMeta(R.string.fx_desc_oc_ocio_transform, AllTargets, "ocio color space espaco de cor aces rec709 rec2020 linear log cineon conversao"))
     put("aurea.generate.night_sky", EffectMeta(R.string.fx_desc_r7_night_sky, AllTargets, "night sky ceu noturno estrelas noite constelacao"))
     put("aurea.generate.dust_particles", EffectMeta(R.string.fx_desc_r7_dust_particles, AllTargets, "dust poeira particulas flutuando ar"))
+    put("aurea.light.light_leak_elements", EffectMeta(R.string.fx_desc_ll_light_leak_elements, AllTargets, "light leak vazamento luz filme analogico vintage"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1139,7 +1140,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.light.glow_noise_spread", "aurea.light.glow_darks_spread",
             "aurea.light.glow_rings_color",
             "aurea.light.spot_light", "aurea.light.drop_shadow",
-            "aurea.light.edge_rays", "aurea.light.streaks"),
+            "aurea.light.edge_rays", "aurea.light.streaks",
+            "aurea.light.light_leak_elements"),
         "light" to listOf(
             "aurea.light.spotlight", "aurea.light.lens_flare", "aurea.generate.aurora", "aurea.light.saber",
             "aurea.light.light_burst", "aurea.color.exposure",

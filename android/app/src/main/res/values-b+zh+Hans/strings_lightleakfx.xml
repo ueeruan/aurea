@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lightleakfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_ll_hue">色相偏移</string>
+    <string name="fxl_ll_rand_motion">随机运动</string>
+    <string name="fxl_ll_rand_freq">随机频率</string>
+    <string name="fxl_ll_glow_thr">辉光阈值</string>
+    <string name="fxl_ll_en1">启用元素 1</string>
+    <string name="fxl_ll_relh1">相对高度 1</string>
+    <string name="fxl_ll_speed1">速度 1</string>
+    <string name="fxl_ll_angle1">角度 1</string>
+    <string name="fxl_ll_center1">中心 1</string>
+    <string name="fxl_ll_outer1">外部颜色 1</string>
+    <string name="fxl_ll_mid1">中间颜色 1</string>
+    <string name="fxl_ll_ctrc1">中心颜色 1</string>
+    <string name="fxl_ll_midpt1">中点 1</string>
+    <string name="fxl_ll_noise1">噪点 1</string>
+    <string name="fxl_ll_nfreq1">噪点频率 1</string>
+    <string name="fxl_ll_nfy1">噪点 Y 频率 1</string>
+    <string name="fxl_ll_ndet1">噪点细节 1</string>
+    <string name="fxl_ll_boil1">噪点沸腾 1</string>
+    <string name="fxl_ll_en2">启用元素 2</string>
+    <string name="fxl_ll_relh2">相对高度 2</string>
+    <string name="fxl_ll_speed2">速度 2</string>
+    <string name="fxl_ll_angle2">角度 2</string>
+    <string name="fxl_ll_center2">中心 2</string>
+    <string name="fxl_ll_outer2">外部颜色 2</string>
+    <string name="fxl_ll_mid2">中间颜色 2</string>
+    <string name="fxl_ll_ctrc2">中心颜色 2</string>
+    <string name="fxl_ll_midpt2">中点 2</string>
+    <string name="fxl_ll_noise2">噪点 2</string>
+    <string name="fxl_ll_nfreq2">噪点频率 2</string>
+    <string name="fxl_ll_nfy2">噪点 Y 频率 2</string>
+    <string name="fxl_ll_ndet2">噪点细节 2</string>
+    <string name="fxl_ll_boil2">噪点沸腾 2</string>
+    <string name="fxl_ll_en3">启用元素 3</string>
+    <string name="fxl_ll_relh3">相对高度 3</string>
+    <string name="fxl_ll_speed3">速度 3</string>
+    <string name="fxl_ll_angle3">角度 3</string>
+    <string name="fxl_ll_center3">中心 3</string>
+    <string name="fxl_ll_outer3">外部颜色 3</string>
+    <string name="fxl_ll_mid3">中间颜色 3</string>
+    <string name="fxl_ll_ctrc3">中心颜色 3</string>
+    <string name="fxl_ll_midpt3">中点 3</string>
+    <string name="fxl_ll_noise3">噪点 3</string>
+    <string name="fxl_ll_nfreq3">噪点频率 3</string>
+    <string name="fxl_ll_nfy3">噪点 Y 频率 3</string>
+    <string name="fxl_ll_ndet3">噪点细节 3</string>
+    <string name="fxl_ll_boil3">噪点沸腾 3</string>
+    <string name="fxl_ll_bright3">亮度 3</string>
+    <string name="fx_desc_ll_light_leak_elements">相机漏光：最多三个漂移闪烁的色块。</string>
+</resources>

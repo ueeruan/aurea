@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lightleakfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_ll_hue">Girar o matiz</string>
+    <string name="fxl_ll_rand_motion">Movimento ao acaso</string>
+    <string name="fxl_ll_rand_freq">Frequência do acaso</string>
+    <string name="fxl_ll_glow_thr">Limiar do brilho</string>
+    <string name="fxl_ll_en1">Ligar o elemento 1</string>
+    <string name="fxl_ll_relh1">Altura relativa 1</string>
+    <string name="fxl_ll_speed1">Velocidade 1</string>
+    <string name="fxl_ll_angle1">Ângulo 1</string>
+    <string name="fxl_ll_center1">Centro 1</string>
+    <string name="fxl_ll_outer1">Cor de fora 1</string>
+    <string name="fxl_ll_mid1">Cor do meio 1</string>
+    <string name="fxl_ll_ctrc1">Cor do centro 1</string>
+    <string name="fxl_ll_midpt1">Ponto do meio 1</string>
+    <string name="fxl_ll_noise1">Ruído 1</string>
+    <string name="fxl_ll_nfreq1">Frequência do ruído 1</string>
+    <string name="fxl_ll_nfy1">Frequência Y do ruído 1</string>
+    <string name="fxl_ll_ndet1">Detalhe do ruído 1</string>
+    <string name="fxl_ll_boil1">Fervura do ruído 1</string>
+    <string name="fxl_ll_en2">Ligar o elemento 2</string>
+    <string name="fxl_ll_relh2">Altura relativa 2</string>
+    <string name="fxl_ll_speed2">Velocidade 2</string>
+    <string name="fxl_ll_angle2">Ângulo 2</string>
+    <string name="fxl_ll_center2">Centro 2</string>
+    <string name="fxl_ll_outer2">Cor de fora 2</string>
+    <string name="fxl_ll_mid2">Cor do meio 2</string>
+    <string name="fxl_ll_ctrc2">Cor do centro 2</string>
+    <string name="fxl_ll_midpt2">Ponto do meio 2</string>
+    <string name="fxl_ll_noise2">Ruído 2</string>
+    <string name="fxl_ll_nfreq2">Frequência do ruído 2</string>
+    <string name="fxl_ll_nfy2">Frequência Y do ruído 2</string>
+    <string name="fxl_ll_ndet2">Detalhe do ruído 2</string>
+    <string name="fxl_ll_boil2">Fervura do ruído 2</string>
+    <string name="fxl_ll_en3">Ligar o elemento 3</string>
+    <string name="fxl_ll_relh3">Altura relativa 3</string>
+    <string name="fxl_ll_speed3">Velocidade 3</string>
+    <string name="fxl_ll_angle3">Ângulo 3</string>
+    <string name="fxl_ll_center3">Centro 3</string>
+    <string name="fxl_ll_outer3">Cor de fora 3</string>
+    <string name="fxl_ll_mid3">Cor do meio 3</string>
+    <string name="fxl_ll_ctrc3">Cor do centro 3</string>
+    <string name="fxl_ll_midpt3">Ponto do meio 3</string>
+    <string name="fxl_ll_noise3">Ruído 3</string>
+    <string name="fxl_ll_nfreq3">Frequência do ruído 3</string>
+    <string name="fxl_ll_nfy3">Frequência Y do ruído 3</string>
+    <string name="fxl_ll_ndet3">Detalhe do ruído 3</string>
+    <string name="fxl_ll_boil3">Fervura do ruído 3</string>
+    <string name="fxl_ll_bright3">Brilho 3</string>
+    <string name="fx_desc_ll_light_leak_elements">Vazamento de luz de câmera com até três manchas de cor que andam e cintilam.</string>
+</resources>

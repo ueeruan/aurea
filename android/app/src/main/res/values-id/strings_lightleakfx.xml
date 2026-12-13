@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lightleakfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_ll_hue">Geser rona</string>
+    <string name="fxl_ll_rand_motion">Gerak acak</string>
+    <string name="fxl_ll_rand_freq">Frekuensi acak</string>
+    <string name="fxl_ll_glow_thr">Ambang pendar</string>
+    <string name="fxl_ll_en1">Aktifkan elemen 1</string>
+    <string name="fxl_ll_relh1">Tinggi relatif 1</string>
+    <string name="fxl_ll_speed1">Kecepatan 1</string>
+    <string name="fxl_ll_angle1">Sudut 1</string>
+    <string name="fxl_ll_center1">Pusat 1</string>
+    <string name="fxl_ll_outer1">Warna luar 1</string>
+    <string name="fxl_ll_mid1">Warna tengah 1</string>
+    <string name="fxl_ll_ctrc1">Warna pusat 1</string>
+    <string name="fxl_ll_midpt1">Titik tengah 1</string>
+    <string name="fxl_ll_noise1">Derau 1</string>
+    <string name="fxl_ll_nfreq1">Frekuensi derau 1</string>
+    <string name="fxl_ll_nfy1">Frekuensi Y derau 1</string>
+    <string name="fxl_ll_ndet1">Detail derau 1</string>
+    <string name="fxl_ll_boil1">Didih derau 1</string>
+    <string name="fxl_ll_en2">Aktifkan elemen 2</string>
+    <string name="fxl_ll_relh2">Tinggi relatif 2</string>
+    <string name="fxl_ll_speed2">Kecepatan 2</string>
+    <string name="fxl_ll_angle2">Sudut 2</string>
+    <string name="fxl_ll_center2">Pusat 2</string>
+    <string name="fxl_ll_outer2">Warna luar 2</string>
+    <string name="fxl_ll_mid2">Warna tengah 2</string>
+    <string name="fxl_ll_ctrc2">Warna pusat 2</string>
+    <string name="fxl_ll_midpt2">Titik tengah 2</string>
+    <string name="fxl_ll_noise2">Derau 2</string>
+    <string name="fxl_ll_nfreq2">Frekuensi derau 2</string>
+    <string name="fxl_ll_nfy2">Frekuensi Y derau 2</string>
+    <string name="fxl_ll_ndet2">Detail derau 2</string>
+    <string name="fxl_ll_boil2">Didih derau 2</string>
+    <string name="fxl_ll_en3">Aktifkan elemen 3</string>
+    <string name="fxl_ll_relh3">Tinggi relatif 3</string>
+    <string name="fxl_ll_speed3">Kecepatan 3</string>
+    <string name="fxl_ll_angle3">Sudut 3</string>
+    <string name="fxl_ll_center3">Pusat 3</string>
+    <string name="fxl_ll_outer3">Warna luar 3</string>
+    <string name="fxl_ll_mid3">Warna tengah 3</string>
+    <string name="fxl_ll_ctrc3">Warna pusat 3</string>
+    <string name="fxl_ll_midpt3">Titik tengah 3</string>
+    <string name="fxl_ll_noise3">Derau 3</string>
+    <string name="fxl_ll_nfreq3">Frekuensi derau 3</string>
+    <string name="fxl_ll_nfy3">Frekuensi Y derau 3</string>
+    <string name="fxl_ll_ndet3">Detail derau 3</string>
+    <string name="fxl_ll_boil3">Didih derau 3</string>
+    <string name="fxl_ll_bright3">Kecerahan 3</string>
+    <string name="fx_desc_ll_light_leak_elements">Kebocoran cahaya kamera dengan hingga tiga bercak warna yang bergerak dan berkedip.</string>
+</resources>

@@ -9366,5 +9366,146 @@
  },
  "Profundidade de campo": {
   "en": "Depth of field", "es": "Profundidad de campo", "ru": "Глубина резкости", "hi": "क्षेत्र की गहराई", "id": "Kedalaman bidang", "ar": "عمق المجال", "zh": "景深"
+ },
+ "Girar o matiz": {
+  "en": "Hue shift", "es": "Girar el matiz", "ru": "Сдвиг оттенка", "hi": "रंगत घुमाएँ", "id": "Geser rona", "ar": "تدوير التدرج", "zh": "色相偏移"
+ },
+ "Movimento ao acaso": {
+  "en": "Random motion", "es": "Movimiento al azar", "ru": "Случайное движение", "hi": "यादृच्छिक गति", "id": "Gerak acak", "ar": "حركة عشوائية", "zh": "随机运动"
+ },
+ "Frequência do acaso": {
+  "en": "Random frequency", "es": "Frecuencia del azar", "ru": "Частота случайности", "hi": "यादृच्छिकता की आवृत्ति", "id": "Frekuensi acak", "ar": "تردد العشوائية", "zh": "随机频率"
+ },
+ "Limiar do brilho": {
+  "en": "Glow threshold", "es": "Umbral del resplandor", "ru": "Порог свечения", "hi": "चमक की सीमा", "id": "Ambang pendar", "ar": "عتبة التوهج", "zh": "辉光阈值"
+ },
+ "Ligar o elemento 1": {
+  "en": "Element 1 on", "es": "Activar el elemento 1", "ru": "Включить элемент 1", "hi": "तत्व 1 चालू", "id": "Aktifkan elemen 1", "ar": "تشغيل العنصر 1", "zh": "启用元素 1"
+ },
+ "Altura relativa 1": {
+  "en": "Relative height 1", "es": "Altura relativa 1", "ru": "Относительная высота 1", "hi": "सापेक्ष ऊँचाई 1", "id": "Tinggi relatif 1", "ar": "الارتفاع النسبي 1", "zh": "相对高度 1"
+ },
+ "Velocidade 1": {
+  "en": "Speed 1", "es": "Velocidad 1", "ru": "Скорость 1", "hi": "गति 1", "id": "Kecepatan 1", "ar": "السرعة 1", "zh": "速度 1"
+ },
+ "Ângulo 1": {
+  "en": "Angle 1", "es": "Ángulo 1", "ru": "Угол 1", "hi": "कोण 1", "id": "Sudut 1", "ar": "الزاوية 1", "zh": "角度 1"
+ },
+ "Centro 1": {
+  "en": "Center 1", "es": "Centro 1", "ru": "Центр 1", "hi": "केंद्र 1", "id": "Pusat 1", "ar": "المركز 1", "zh": "中心 1"
+ },
+ "Cor de fora 1": {
+  "en": "Outer color 1", "es": "Color exterior 1", "ru": "Внешний цвет 1", "hi": "बाहरी रंग 1", "id": "Warna luar 1", "ar": "اللون الخارجي 1", "zh": "外部颜色 1"
+ },
+ "Cor do meio 1": {
+  "en": "Mid color 1", "es": "Color medio 1", "ru": "Средний цвет 1", "hi": "मध्य रंग 1", "id": "Warna tengah 1", "ar": "اللون الأوسط 1", "zh": "中间颜色 1"
+ },
+ "Cor do centro 1": {
+  "en": "Center color 1", "es": "Color central 1", "ru": "Цвет центра 1", "hi": "केंद्र का रंग 1", "id": "Warna pusat 1", "ar": "لون المركز 1", "zh": "中心颜色 1"
+ },
+ "Ponto do meio 1": {
+  "en": "Midpoint 1", "es": "Punto medio 1", "ru": "Середина 1", "hi": "मध्य बिंदु 1", "id": "Titik tengah 1", "ar": "نقطة المنتصف 1", "zh": "中点 1"
+ },
+ "Ruído 1": {
+  "en": "Noise 1", "es": "Ruido 1", "ru": "Шум 1", "hi": "शोर 1", "id": "Derau 1", "ar": "الضوضاء 1", "zh": "噪点 1"
+ },
+ "Frequência do ruído 1": {
+  "en": "Noise frequency 1", "es": "Frecuencia del ruido 1", "ru": "Частота шума 1", "hi": "शोर की आवृत्ति 1", "id": "Frekuensi derau 1", "ar": "تردد الضوضاء 1", "zh": "噪点频率 1"
+ },
+ "Frequência Y do ruído 1": {
+  "en": "Noise Y frequency 1", "es": "Frecuencia Y del ruido 1", "ru": "Частота шума по Y 1", "hi": "शोर की Y आवृत्ति 1", "id": "Frekuensi Y derau 1", "ar": "تردد Y للضوضاء 1", "zh": "噪点 Y 频率 1"
+ },
+ "Detalhe do ruído 1": {
+  "en": "Noise detail 1", "es": "Detalle del ruido 1", "ru": "Детали шума 1", "hi": "शोर का विवरण 1", "id": "Detail derau 1", "ar": "تفاصيل الضوضاء 1", "zh": "噪点细节 1"
+ },
+ "Fervura do ruído 1": {
+  "en": "Noise boil speed 1", "es": "Ebullición del ruido 1", "ru": "Кипение шума 1", "hi": "शोर का उबाल 1", "id": "Didih derau 1", "ar": "غليان الضوضاء 1", "zh": "噪点沸腾 1"
+ },
+ "Ligar o elemento 2": {
+  "en": "Element 2 on", "es": "Activar el elemento 2", "ru": "Включить элемент 2", "hi": "तत्व 2 चालू", "id": "Aktifkan elemen 2", "ar": "تشغيل العنصر 2", "zh": "启用元素 2"
+ },
+ "Altura relativa 2": {
+  "en": "Relative height 2", "es": "Altura relativa 2", "ru": "Относительная высота 2", "hi": "सापेक्ष ऊँचाई 2", "id": "Tinggi relatif 2", "ar": "الارتفاع النسبي 2", "zh": "相对高度 2"
+ },
+ "Velocidade 2": {
+  "en": "Speed 2", "es": "Velocidad 2", "ru": "Скорость 2", "hi": "गति 2", "id": "Kecepatan 2", "ar": "السرعة 2", "zh": "速度 2"
+ },
+ "Ângulo 2": {
+  "en": "Angle 2", "es": "Ángulo 2", "ru": "Угол 2", "hi": "कोण 2", "id": "Sudut 2", "ar": "الزاوية 2", "zh": "角度 2"
+ },
+ "Centro 2": {
+  "en": "Center 2", "es": "Centro 2", "ru": "Центр 2", "hi": "केंद्र 2", "id": "Pusat 2", "ar": "المركز 2", "zh": "中心 2"
+ },
+ "Cor de fora 2": {
+  "en": "Outer color 2", "es": "Color exterior 2", "ru": "Внешний цвет 2", "hi": "बाहरी रंग 2", "id": "Warna luar 2", "ar": "اللون الخارجي 2", "zh": "外部颜色 2"
+ },
+ "Cor do meio 2": {
+  "en": "Mid color 2", "es": "Color medio 2", "ru": "Средний цвет 2", "hi": "मध्य रंग 2", "id": "Warna tengah 2", "ar": "اللون الأوسط 2", "zh": "中间颜色 2"
+ },
+ "Cor do centro 2": {
+  "en": "Center color 2", "es": "Color central 2", "ru": "Цвет центра 2", "hi": "केंद्र का रंग 2", "id": "Warna pusat 2", "ar": "لون المركز 2", "zh": "中心颜色 2"
+ },
+ "Ponto do meio 2": {
+  "en": "Midpoint 2", "es": "Punto medio 2", "ru": "Середина 2", "hi": "मध्य बिंदु 2", "id": "Titik tengah 2", "ar": "نقطة المنتصف 2", "zh": "中点 2"
+ },
+ "Ruído 2": {
+  "en": "Noise 2", "es": "Ruido 2", "ru": "Шум 2", "hi": "शोर 2", "id": "Derau 2", "ar": "الضوضاء 2", "zh": "噪点 2"
+ },
+ "Frequência do ruído 2": {
+  "en": "Noise frequency 2", "es": "Frecuencia del ruido 2", "ru": "Частота шума 2", "hi": "शोर की आवृत्ति 2", "id": "Frekuensi derau 2", "ar": "تردد الضوضاء 2", "zh": "噪点频率 2"
+ },
+ "Frequência Y do ruído 2": {
+  "en": "Noise Y frequency 2", "es": "Frecuencia Y del ruido 2", "ru": "Частота шума по Y 2", "hi": "शोर की Y आवृत्ति 2", "id": "Frekuensi Y derau 2", "ar": "تردد Y للضوضاء 2", "zh": "噪点 Y 频率 2"
+ },
+ "Detalhe do ruído 2": {
+  "en": "Noise detail 2", "es": "Detalle del ruido 2", "ru": "Детали шума 2", "hi": "शोर का विवरण 2", "id": "Detail derau 2", "ar": "تفاصيل الضوضاء 2", "zh": "噪点细节 2"
+ },
+ "Fervura do ruído 2": {
+  "en": "Noise boil speed 2", "es": "Ebullición del ruido 2", "ru": "Кипение шума 2", "hi": "शोर का उबाल 2", "id": "Didih derau 2", "ar": "غليان الضوضاء 2", "zh": "噪点沸腾 2"
+ },
+ "Ligar o elemento 3": {
+  "en": "Element 3 on", "es": "Activar el elemento 3", "ru": "Включить элемент 3", "hi": "तत्व 3 चालू", "id": "Aktifkan elemen 3", "ar": "تشغيل العنصر 3", "zh": "启用元素 3"
+ },
+ "Altura relativa 3": {
+  "en": "Relative height 3", "es": "Altura relativa 3", "ru": "Относительная высота 3", "hi": "सापेक्ष ऊँचाई 3", "id": "Tinggi relatif 3", "ar": "الارتفاع النسبي 3", "zh": "相对高度 3"
+ },
+ "Velocidade 3": {
+  "en": "Speed 3", "es": "Velocidad 3", "ru": "Скорость 3", "hi": "गति 3", "id": "Kecepatan 3", "ar": "السرعة 3", "zh": "速度 3"
+ },
+ "Ângulo 3": {
+  "en": "Angle 3", "es": "Ángulo 3", "ru": "Угол 3", "hi": "कोण 3", "id": "Sudut 3", "ar": "الزاوية 3", "zh": "角度 3"
+ },
+ "Centro 3": {
+  "en": "Center 3", "es": "Centro 3", "ru": "Центр 3", "hi": "केंद्र 3", "id": "Pusat 3", "ar": "المركز 3", "zh": "中心 3"
+ },
+ "Cor de fora 3": {
+  "en": "Outer color 3", "es": "Color exterior 3", "ru": "Внешний цвет 3", "hi": "बाहरी रंग 3", "id": "Warna luar 3", "ar": "اللون الخارجي 3", "zh": "外部颜色 3"
+ },
+ "Cor do meio 3": {
+  "en": "Mid color 3", "es": "Color medio 3", "ru": "Средний цвет 3", "hi": "मध्य रंग 3", "id": "Warna tengah 3", "ar": "اللون الأوسط 3", "zh": "中间颜色 3"
+ },
+ "Cor do centro 3": {
+  "en": "Center color 3", "es": "Color central 3", "ru": "Цвет центра 3", "hi": "केंद्र का रंग 3", "id": "Warna pusat 3", "ar": "لون المركز 3", "zh": "中心颜色 3"
+ },
+ "Ponto do meio 3": {
+  "en": "Midpoint 3", "es": "Punto medio 3", "ru": "Середина 3", "hi": "मध्य बिंदु 3", "id": "Titik tengah 3", "ar": "نقطة المنتصف 3", "zh": "中点 3"
+ },
+ "Ruído 3": {
+  "en": "Noise 3", "es": "Ruido 3", "ru": "Шум 3", "hi": "शोर 3", "id": "Derau 3", "ar": "الضوضاء 3", "zh": "噪点 3"
+ },
+ "Frequência do ruído 3": {
+  "en": "Noise frequency 3", "es": "Frecuencia del ruido 3", "ru": "Частота шума 3", "hi": "शोर की आवृत्ति 3", "id": "Frekuensi derau 3", "ar": "تردد الضوضاء 3", "zh": "噪点频率 3"
+ },
+ "Frequência Y do ruído 3": {
+  "en": "Noise Y frequency 3", "es": "Frecuencia Y del ruido 3", "ru": "Частота шума по Y 3", "hi": "शोर की Y आवृत्ति 3", "id": "Frekuensi Y derau 3", "ar": "تردد Y للضوضاء 3", "zh": "噪点 Y 频率 3"
+ },
+ "Detalhe do ruído 3": {
+  "en": "Noise detail 3", "es": "Detalle del ruido 3", "ru": "Детали шума 3", "hi": "शोर का विवरण 3", "id": "Detail derau 3", "ar": "تفاصيل الضوضاء 3", "zh": "噪点细节 3"
+ },
+ "Fervura do ruído 3": {
+  "en": "Noise boil speed 3", "es": "Ebullición del ruido 3", "ru": "Кипение шума 3", "hi": "शोर का उबाल 3", "id": "Didih derau 3", "ar": "غليان الضوضاء 3", "zh": "噪点沸腾 3"
+ },
+ "Brilho 3": {
+  "en": "Brightness 3", "es": "Brillo 3", "ru": "Яркость 3", "hi": "चमक 3", "id": "Kecerahan 3", "ar": "السطوع 3", "zh": "亮度 3"
  }
 }

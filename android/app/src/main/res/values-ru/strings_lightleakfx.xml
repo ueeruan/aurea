@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lightleakfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_ll_hue">Сдвиг оттенка</string>
+    <string name="fxl_ll_rand_motion">Случайное движение</string>
+    <string name="fxl_ll_rand_freq">Частота случайности</string>
+    <string name="fxl_ll_glow_thr">Порог свечения</string>
+    <string name="fxl_ll_en1">Включить элемент 1</string>
+    <string name="fxl_ll_relh1">Относительная высота 1</string>
+    <string name="fxl_ll_speed1">Скорость 1</string>
+    <string name="fxl_ll_angle1">Угол 1</string>
+    <string name="fxl_ll_center1">Центр 1</string>
+    <string name="fxl_ll_outer1">Внешний цвет 1</string>
+    <string name="fxl_ll_mid1">Средний цвет 1</string>
+    <string name="fxl_ll_ctrc1">Цвет центра 1</string>
+    <string name="fxl_ll_midpt1">Середина 1</string>
+    <string name="fxl_ll_noise1">Шум 1</string>
+    <string name="fxl_ll_nfreq1">Частота шума 1</string>
+    <string name="fxl_ll_nfy1">Частота шума по Y 1</string>
+    <string name="fxl_ll_ndet1">Детали шума 1</string>
+    <string name="fxl_ll_boil1">Кипение шума 1</string>
+    <string name="fxl_ll_en2">Включить элемент 2</string>
+    <string name="fxl_ll_relh2">Относительная высота 2</string>
+    <string name="fxl_ll_speed2">Скорость 2</string>
+    <string name="fxl_ll_angle2">Угол 2</string>
+    <string name="fxl_ll_center2">Центр 2</string>
+    <string name="fxl_ll_outer2">Внешний цвет 2</string>
+    <string name="fxl_ll_mid2">Средний цвет 2</string>
+    <string name="fxl_ll_ctrc2">Цвет центра 2</string>
+    <string name="fxl_ll_midpt2">Середина 2</string>
+    <string name="fxl_ll_noise2">Шум 2</string>
+    <string name="fxl_ll_nfreq2">Частота шума 2</string>
+    <string name="fxl_ll_nfy2">Частота шума по Y 2</string>
+    <string name="fxl_ll_ndet2">Детали шума 2</string>
+    <string name="fxl_ll_boil2">Кипение шума 2</string>
+    <string name="fxl_ll_en3">Включить элемент 3</string>
+    <string name="fxl_ll_relh3">Относительная высота 3</string>
+    <string name="fxl_ll_speed3">Скорость 3</string>
+    <string name="fxl_ll_angle3">Угол 3</string>
+    <string name="fxl_ll_center3">Центр 3</string>
+    <string name="fxl_ll_outer3">Внешний цвет 3</string>
+    <string name="fxl_ll_mid3">Средний цвет 3</string>
+    <string name="fxl_ll_ctrc3">Цвет центра 3</string>
+    <string name="fxl_ll_midpt3">Середина 3</string>
+    <string name="fxl_ll_noise3">Шум 3</string>
+    <string name="fxl_ll_nfreq3">Частота шума 3</string>
+    <string name="fxl_ll_nfy3">Частота шума по Y 3</string>
+    <string name="fxl_ll_ndet3">Детали шума 3</string>
+    <string name="fxl_ll_boil3">Кипение шума 3</string>
+    <string name="fxl_ll_bright3">Яркость 3</string>
+    <string name="fx_desc_ll_light_leak_elements">Засветка плёнки: до трёх плывущих мерцающих цветовых пятен.</string>
+</resources>

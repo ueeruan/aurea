@@ -425,10 +425,6 @@ void main() {
         vec3 th = sum > 1e-5 ? f.rgb * (ex.r + ex.g + ex.b) / ((1.0 - t) * sum) : vec3(0.0);
         if (u.p[1].z > 0.5) th = max(vec3(t) - f.rgb, 0.0) / max(t, 1e-4); // GlowDarks: o quanto falta para o limiar, canal a canal
         th = mix(th, vec3(max(f.a - t, 0.0) / (1.0 - t)), u.p[1].y);
-        if (u.p[3].x > 0.0) { // GlowNoise: o limiar modulado por ruído antes do desfoque (medido: some na média)
-            const vec2 q = (ae_px() + u.p[4].xy) / max(u.p[3].y, 0.5) * vec2(1.0, u.p[3].z);
-            th *= max(0.0, 1.0 + u.p[3].x * (ds_fbm(q, u.p[3].w, u.p[4].z) - 0.5) * 2.0);
-        }
         o_color = vec4(th * f.a, f.a);
         return;
     }
@@ -446,6 +442,10 @@ void main() {
             return;
         }
         g *= u.p[1].rgb;
+        if (u.p[3].x > 0.0) { // GlowNoise: o brilho já desfocado modulado por ruído (célula = largura ÷ frequência)
+            const vec2 q = (ae_px() + u.p[4].xy) / max(u.p[3].y, 0.5) * vec2(1.0, u.p[3].z);
+            g *= max(0.0, 1.0 + 0.8 * u.p[3].x * (ds_fbm(q, u.p[3].w, u.p[4].z) - 0.5)); // medido: ±24 % com amplitude 1
+        }
         const float sa = f.a * u.p[2].z;
         const vec3 s = f.rgb;
         const int cb = int(u.p[1].w + 0.5);

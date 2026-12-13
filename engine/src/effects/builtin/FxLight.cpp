@@ -116,13 +116,13 @@ public:
         if (noise_) {
             const u32 n = kOpacity + 1;
             const f64 t = seconds(e);
-            nz[0] = Vec4{std::max(fin(e.f(n), 1.0f), 0.0f), layer_size(e, in).x / std::max(fin(e.f(n + 1), 40.0f), 0.5f),
+            nz[0] = Vec4{std::max(fin(e.f(n), 1.0f), 0.0f), layer_size(e, in).x / (2.0f * std::max(fin(e.f(n + 1), 40.0f), 0.5f)),
                              std::max(fin(e.f(n + 2), 1.0f), 0.01f), std::clamp(fin(e.f(n + 3), 1.0f), 1.0f, 8.0f)};
             nz[1] = Vec4{fin(e.f(n + 5), 0.0f) + static_cast<f32>(fin(e.f(n + 7), 96.0f) * t), fin(e.f(n + 6), 0.0f) + static_cast<f32>(fin(e.f(n + 8), 0.0f) * t),
                              fin(e.f(n + 4), 0.123f) + (e.b(n + 9) ? 0.37f * static_cast<f32>(e.time_frames()) : 0.0f), 0};
         }
         if (Status s = threshold(ctx, e, in, std::clamp(fin(e.f(kThreshold), 0.5f), 0.0f, 0.999f), Vec4{fin(add.x, 0), fin(add.y, 0), fin(add.z, 0), 0},
-                                 std::clamp(fin(e.f(kFromAlpha), 0.0f), 0.0f, 1.0f), opacity, th, nz); !s.ok()) return s;
+                                 std::clamp(fin(e.f(kFromAlpha), 0.0f), 0.0f, 1.0f), opacity, th); !s.ok()) return s;
         const bool sub = e.b(kSubpixel);
         const f32 w = std::max(fin(e.f(kWidth), 96.0f), 0.0f);
         f32 rx[3], ry[3];
@@ -145,6 +145,8 @@ public:
                       static_cast<f32>(std::min(e.e(kCombine), 4u))};
         u.p[2] = Vec4{std::max(fin(e.f(kAffectAlpha), 1.0f), 0.0f), std::clamp(fin(e.f(kUnder), 0.0f), 0.0f, 1.0f),
                       std::clamp(fin(e.f(kSourceOpacity), 1.0f), 0.0f, 1.0f), std::max(fin(e.f(kBgBrightness), 1.0f), 0.0f)};
+        u.p[3] = nz[0];   // GlowNoise: o ruído entra no brilho já desfocado
+        u.p[4] = nz[1];
         u.p[10] = Vec4{bg ? 1.0f : 0.0f, 0.0f, bg ? std::max(bg->region.w, 1.0f) : ls.x, bg ? std::max(bg->region.h, 1.0f) : ls.y};
         // Os desfoques podem ter saído reduzidos: o passe os lê pelo uv da região de cada um.
         u.p[5] = EffectBuildContext::uv_map(in.region, g[0].region);

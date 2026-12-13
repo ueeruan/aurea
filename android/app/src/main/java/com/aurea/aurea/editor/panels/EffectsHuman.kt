@@ -2519,6 +2519,7 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.transition.dissolve_glow_flash", EffectHuman(keywords = "dissolve glow dissolver brilho flash clarao transicao", principal = listOf(0, 3, 4)))
     put("aurea.stylize.strip_slide_off", EffectHuman(keywords = "strip slide faixas deslizar listras fatias", principal = listOf(1, 3, 7)))
     put("aurea.transition.strip_slide_reveal", EffectHuman(keywords = "strip slide transition faixas deslizar transicao listras", principal = listOf(0, 3, 5)))
+    put("aurea.transition.flutter_cut_frames", EffectHuman(keywords = "flutter cut cortes rapidos piscar flash estrobo transicao", principal = listOf(0, 3, 12)))
 }
 
 /**

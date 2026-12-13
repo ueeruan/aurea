@@ -6493,6 +6493,23 @@ enum EffectI18nTable {
     aurea.transition.strip_slide_reveal|12|seed|fxl_seed|
     aurea.transition.strip_slide_reveal|13|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
     aurea.transition.strip_slide_reveal|14|to|fxl_st_to|
+    aurea.transition.flutter_cut_frames|0|from_start_frames|fxl_fc_from_start|
+    aurea.transition.flutter_cut_frames|1|from_end_frames|fxl_fc_from_end|
+    aurea.transition.flutter_cut_frames|2|from_acceleration|fxl_fc_from_accel|
+    aurea.transition.flutter_cut_frames|3|to_start_frames|fxl_fc_to_start|
+    aurea.transition.flutter_cut_frames|4|to_end_frames|fxl_fc_to_end|
+    aurea.transition.flutter_cut_frames|5|to_acceleration|fxl_fc_to_accel|
+    aurea.transition.flutter_cut_frames|6|color1|fxl_r1_cor_1|
+    aurea.transition.flutter_cut_frames|7|color1_frames|fxl_fc_c1_frames|
+    aurea.transition.flutter_cut_frames|8|color1_position|fxl_fc_c1_pos|fxl_fc_before_from,fxl_fc_after_from,fxl_fc_after_to,fxl_fc_after_both
+    aurea.transition.flutter_cut_frames|9|color2|fxl_r1_cor_2|
+    aurea.transition.flutter_cut_frames|10|color2_frames|fxl_fc_c2_frames|
+    aurea.transition.flutter_cut_frames|11|color2_position|fxl_fc_c2_pos|fxl_fc_before_from,fxl_fc_after_from,fxl_fc_after_to,fxl_fc_after_both
+    aurea.transition.flutter_cut_frames|12|invert|fx_inverter|fxo_none_2,fxl_fc_inv_from,fxl_fc_inv_to,fxl_fc_inv_both,fxl_fc_inv_custom
+    aurea.transition.flutter_cut_frames|13|invert_length|fxl_fc_inv_length|
+    aurea.transition.flutter_cut_frames|14|normal_before|fxl_fc_normal_before|
+    aurea.transition.flutter_cut_frames|15|normal_after|fxl_fc_normal_after|
+    aurea.transition.flutter_cut_frames|16|background|fxl_st_to|
     """
 
     /// "typeId#índice" → dica do parâmetro.

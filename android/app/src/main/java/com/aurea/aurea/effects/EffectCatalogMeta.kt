@@ -702,6 +702,7 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.transition.dissolve_glow_flash", EffectMeta(R.string.fx_desc_dg_dissolve_glow_flash, AllTargets, "dissolve glow dissolver brilho flash clarao transicao"))
     put("aurea.stylize.strip_slide_off", EffectMeta(R.string.fx_desc_st_strip_slide_off, AllTargets, "strip slide faixas deslizar listras fatias"))
     put("aurea.transition.strip_slide_reveal", EffectMeta(R.string.fx_desc_st_strip_slide_reveal, AllTargets, "strip slide transition faixas deslizar transicao listras"))
+    put("aurea.transition.flutter_cut_frames", EffectMeta(R.string.fx_desc_fc_flutter_cut_frames, AllTargets, "flutter cut cortes rapidos piscar flash estrobo transicao"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1110,7 +1111,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.transition.dissolve_luma_pattern", "aurea.transition.dissolve_film_gamma", "aurea.transition.dissolve_static_pixels", "aurea.transition.dissolve_speckle_noise", "aurea.transition.dissolve_diffuse_scatter", "aurea.transition.dissolve_blur_cross", "aurea.transition.dissolve_waves_warp", "aurea.transition.dissolve_vortex_warp", "aurea.transition.dissolve_bubble_warp", "aurea.transition.dissolve_distort_gradient", "aurea.transition.dissolve_puddle_rings",
             "aurea.transition.swish_pan_slide", "aurea.transition.card_flip_spin", "aurea.transition.swish_3d_move",
             "aurea.transition.dissolve_glow_flash",
-            "aurea.stylize.strip_slide_off", "aurea.transition.strip_slide_reveal"),
+            "aurea.stylize.strip_slide_off", "aurea.transition.strip_slide_reveal",
+            "aurea.transition.flutter_cut_frames"),
         "text" to listOf(EffectTool.Captions.key),
         "mask" to listOf(
             EffectTool.Mask.key, "aurea.key.background_remove", "aurea.key.chroma", "aurea.key.luma", "aurea.key.matte_refine", "aurea.key.rotobrush",

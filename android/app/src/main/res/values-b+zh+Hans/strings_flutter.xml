@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- flutter: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_fc_from_start">出场：开头帧数</string>
+    <string name="fxl_fc_from_end">出场：结尾帧数</string>
+    <string name="fxl_fc_from_accel">出场：加速</string>
+    <string name="fxl_fc_to_start">入场：开头帧数</string>
+    <string name="fxl_fc_to_end">入场：结尾帧数</string>
+    <string name="fxl_fc_to_accel">入场：加速</string>
+    <string name="fxl_fc_c1_frames">颜色 1 帧数</string>
+    <string name="fxl_fc_c1_pos">颜色 1 位置</string>
+    <string name="fxl_fc_before_from">出场之前</string>
+    <string name="fxl_fc_after_from">出场之后</string>
+    <string name="fxl_fc_after_to">入场之后</string>
+    <string name="fxl_fc_after_both">两者之后</string>
+    <string name="fxl_fc_c2_frames">颜色 2 帧数</string>
+    <string name="fxl_fc_c2_pos">颜色 2 位置</string>
+    <string name="fxl_fc_inv_from">出场片段</string>
+    <string name="fxl_fc_inv_to">入场片段</string>
+    <string name="fxl_fc_inv_both">两者</string>
+    <string name="fxl_fc_inv_custom">自定义图案</string>
+    <string name="fxl_fc_inv_length">反转帧数</string>
+    <string name="fxl_fc_normal_before">之前正常帧</string>
+    <string name="fxl_fc_normal_after">之后正常帧</string>
+    <string name="fx_desc_fc_flutter_cut_frames">两个片段间快速切换，中间可插入纯色和反色帧。</string>
+</resources>

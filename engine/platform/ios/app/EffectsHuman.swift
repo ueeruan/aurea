@@ -2158,6 +2158,7 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.transition.dissolve_glow_flash", FxEffectHuman(keywords: "dissolve glow dissolver brilho flash clarao transicao", principal: [0, 3, 4])),
     ("aurea.stylize.strip_slide_off", FxEffectHuman(keywords: "strip slide faixas deslizar listras fatias", principal: [1, 3, 7])),
     ("aurea.transition.strip_slide_reveal", FxEffectHuman(keywords: "strip slide transition faixas deslizar transicao listras", principal: [0, 3, 5])),
+    ("aurea.transition.flutter_cut_frames", FxEffectHuman(keywords: "flutter cut cortes rapidos piscar flash estrobo transicao", principal: [0, 3, 12])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2958,6 +2959,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.transition.dissolve_glow_flash", "fx_desc_dg_dissolve_glow_flash", FxAllTargets, "dissolve glow dissolver brilho flash clarao transicao")
     put("aurea.stylize.strip_slide_off", "fx_desc_st_strip_slide_off", FxAllTargets, "strip slide faixas deslizar listras fatias")
     put("aurea.transition.strip_slide_reveal", "fx_desc_st_strip_slide_reveal", FxAllTargets, "strip slide transition faixas deslizar transicao listras")
+    put("aurea.transition.flutter_cut_frames", "fx_desc_fc_flutter_cut_frames", FxAllTargets, "flutter cut cortes rapidos piscar flash estrobo transicao")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

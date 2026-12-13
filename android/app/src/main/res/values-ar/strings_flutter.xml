@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- flutter: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_fc_from_start">الخارج: إطارات البداية</string>
+    <string name="fxl_fc_from_end">الخارج: إطارات النهاية</string>
+    <string name="fxl_fc_from_accel">الخارج: التسارع</string>
+    <string name="fxl_fc_to_start">الداخل: إطارات البداية</string>
+    <string name="fxl_fc_to_end">الداخل: إطارات النهاية</string>
+    <string name="fxl_fc_to_accel">الداخل: التسارع</string>
+    <string name="fxl_fc_c1_frames">إطارات اللون 1</string>
+    <string name="fxl_fc_c1_pos">موضع اللون 1</string>
+    <string name="fxl_fc_before_from">قبل الخارج</string>
+    <string name="fxl_fc_after_from">بعد الخارج</string>
+    <string name="fxl_fc_after_to">بعد الداخل</string>
+    <string name="fxl_fc_after_both">بعد كليهما</string>
+    <string name="fxl_fc_c2_frames">إطارات اللون 2</string>
+    <string name="fxl_fc_c2_pos">موضع اللون 2</string>
+    <string name="fxl_fc_inv_from">المقطع الخارج</string>
+    <string name="fxl_fc_inv_to">المقطع الداخل</string>
+    <string name="fxl_fc_inv_both">كلاهما</string>
+    <string name="fxl_fc_inv_custom">نمط مخصص</string>
+    <string name="fxl_fc_inv_length">إطارات معكوسة</string>
+    <string name="fxl_fc_normal_before">عادية قبل</string>
+    <string name="fxl_fc_normal_after">عادية بعد</string>
+    <string name="fx_desc_fc_flutter_cut_frames">قطع سريع بين المقطعين مع ألوان وإطارات معكوسة بينهما.</string>
+</resources>

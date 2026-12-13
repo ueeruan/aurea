@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- flutter: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_fc_from_start">Salida: fotogramas al inicio</string>
+    <string name="fxl_fc_from_end">Salida: fotogramas al final</string>
+    <string name="fxl_fc_from_accel">Salida: aceleración</string>
+    <string name="fxl_fc_to_start">Entrada: fotogramas al inicio</string>
+    <string name="fxl_fc_to_end">Entrada: fotogramas al final</string>
+    <string name="fxl_fc_to_accel">Entrada: aceleración</string>
+    <string name="fxl_fc_c1_frames">Fotogramas del color 1</string>
+    <string name="fxl_fc_c1_pos">Posición del color 1</string>
+    <string name="fxl_fc_before_from">Antes de la salida</string>
+    <string name="fxl_fc_after_from">Después de la salida</string>
+    <string name="fxl_fc_after_to">Después de la entrada</string>
+    <string name="fxl_fc_after_both">Después de ambos</string>
+    <string name="fxl_fc_c2_frames">Fotogramas del color 2</string>
+    <string name="fxl_fc_c2_pos">Posición del color 2</string>
+    <string name="fxl_fc_inv_from">Clip que sale</string>
+    <string name="fxl_fc_inv_to">Clip que entra</string>
+    <string name="fxl_fc_inv_both">Ambos</string>
+    <string name="fxl_fc_inv_custom">Patrón propio</string>
+    <string name="fxl_fc_inv_length">Fotogramas invertidos</string>
+    <string name="fxl_fc_normal_before">Normales antes</string>
+    <string name="fxl_fc_normal_after">Normales después</string>
+    <string name="fx_desc_fc_flutter_cut_frames">Cortes rápidos entre los dos clips, con colores y fotogramas invertidos.</string>
+</resources>

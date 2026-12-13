@@ -8061,5 +8061,68 @@
  },
  "Camada que entra": {
   "en": "Incoming layer", "es": "Capa que entra", "ru": "Входящий слой", "hi": "आने वाली लेयर", "id": "Lapisan masuk", "ar": "الطبقة الداخلة", "zh": "入场图层"
+ },
+ "Saída: quadros no início": {
+  "en": "Outgoing: start frames", "es": "Salida: fotogramas al inicio", "ru": "Уходящий: кадров в начале", "hi": "जाने वाला: शुरुआत के फ़्रेम", "id": "Keluar: bingkai awal", "ar": "الخارج: إطارات البداية", "zh": "出场：开头帧数"
+ },
+ "Saída: quadros no fim": {
+  "en": "Outgoing: end frames", "es": "Salida: fotogramas al final", "ru": "Уходящий: кадров в конце", "hi": "जाने वाला: अंत के फ़्रेम", "id": "Keluar: bingkai akhir", "ar": "الخارج: إطارات النهاية", "zh": "出场：结尾帧数"
+ },
+ "Saída: aceleração": {
+  "en": "Outgoing: acceleration", "es": "Salida: aceleración", "ru": "Уходящий: ускорение", "hi": "जाने वाला: त्वरण", "id": "Keluar: akselerasi", "ar": "الخارج: التسارع", "zh": "出场：加速"
+ },
+ "Entrada: quadros no início": {
+  "en": "Incoming: start frames", "es": "Entrada: fotogramas al inicio", "ru": "Входящий: кадров в начале", "hi": "आने वाला: शुरुआत के फ़्रेम", "id": "Masuk: bingkai awal", "ar": "الداخل: إطارات البداية", "zh": "入场：开头帧数"
+ },
+ "Entrada: quadros no fim": {
+  "en": "Incoming: end frames", "es": "Entrada: fotogramas al final", "ru": "Входящий: кадров в конце", "hi": "आने वाला: अंत के फ़्रेम", "id": "Masuk: bingkai akhir", "ar": "الداخل: إطارات النهاية", "zh": "入场：结尾帧数"
+ },
+ "Entrada: aceleração": {
+  "en": "Incoming: acceleration", "es": "Entrada: aceleración", "ru": "Входящий: ускорение", "hi": "आने वाला: त्वरण", "id": "Masuk: akselerasi", "ar": "الداخل: التسارع", "zh": "入场：加速"
+ },
+ "Quadros da cor 1": {
+  "en": "Color 1 frames", "es": "Fotogramas del color 1", "ru": "Кадры цвета 1", "hi": "रंग 1 के फ़्रेम", "id": "Bingkai warna 1", "ar": "إطارات اللون 1", "zh": "颜色 1 帧数"
+ },
+ "Posição da cor 1": {
+  "en": "Color 1 position", "es": "Posición del color 1", "ru": "Позиция цвета 1", "hi": "रंग 1 की स्थिति", "id": "Posisi warna 1", "ar": "موضع اللون 1", "zh": "颜色 1 位置"
+ },
+ "Antes da saída": {
+  "en": "Before outgoing", "es": "Antes de la salida", "ru": "Перед уходящим", "hi": "जाने वाले से पहले", "id": "Sebelum keluar", "ar": "قبل الخارج", "zh": "出场之前"
+ },
+ "Depois da saída": {
+  "en": "After outgoing", "es": "Después de la salida", "ru": "После уходящего", "hi": "जाने वाले के बाद", "id": "Setelah keluar", "ar": "بعد الخارج", "zh": "出场之后"
+ },
+ "Depois da entrada": {
+  "en": "After incoming", "es": "Después de la entrada", "ru": "После входящего", "hi": "आने वाले के बाद", "id": "Setelah masuk", "ar": "بعد الداخل", "zh": "入场之后"
+ },
+ "Depois de ambos": {
+  "en": "After both", "es": "Después de ambos", "ru": "После обоих", "hi": "दोनों के बाद", "id": "Setelah keduanya", "ar": "بعد كليهما", "zh": "两者之后"
+ },
+ "Quadros da cor 2": {
+  "en": "Color 2 frames", "es": "Fotogramas del color 2", "ru": "Кадры цвета 2", "hi": "रंग 2 के फ़्रेम", "id": "Bingkai warna 2", "ar": "إطارات اللون 2", "zh": "颜色 2 帧数"
+ },
+ "Posição da cor 2": {
+  "en": "Color 2 position", "es": "Posición del color 2", "ru": "Позиция цвета 2", "hi": "रंग 2 की स्थिति", "id": "Posisi warna 2", "ar": "موضع اللون 2", "zh": "颜色 2 位置"
+ },
+ "Clipe que sai": {
+  "en": "Outgoing clip", "es": "Clip que sale", "ru": "Уходящий клип", "hi": "जाने वाली क्लिप", "id": "Klip keluar", "ar": "المقطع الخارج", "zh": "出场片段"
+ },
+ "Clipe que entra": {
+  "en": "Incoming clip", "es": "Clip que entra", "ru": "Входящий клип", "hi": "आने वाली क्लिप", "id": "Klip masuk", "ar": "المقطع الداخل", "zh": "入场片段"
+ },
+ "Os dois": {
+  "en": "Both", "es": "Ambos", "ru": "Оба", "hi": "दोनों", "id": "Keduanya", "ar": "كلاهما", "zh": "两者"
+ },
+ "Padrão próprio": {
+  "en": "Custom pattern", "es": "Patrón propio", "ru": "Свой шаблон", "hi": "अपना पैटर्न", "id": "Pola khusus", "ar": "نمط مخصص", "zh": "自定义图案"
+ },
+ "Quadros invertidos": {
+  "en": "Inverted frames", "es": "Fotogramas invertidos", "ru": "Инвертированные кадры", "hi": "उलटे फ़्रेम", "id": "Bingkai terbalik", "ar": "إطارات معكوسة", "zh": "反转帧数"
+ },
+ "Normais antes": {
+  "en": "Normal before", "es": "Normales antes", "ru": "Обычных до", "hi": "पहले सामान्य", "id": "Normal sebelum", "ar": "عادية قبل", "zh": "之前正常帧"
+ },
+ "Normais depois": {
+  "en": "Normal after", "es": "Normales después", "ru": "Обычных после", "hi": "बाद में सामान्य", "id": "Normal sesudah", "ar": "عادية بعد", "zh": "之后正常帧"
  }
 }

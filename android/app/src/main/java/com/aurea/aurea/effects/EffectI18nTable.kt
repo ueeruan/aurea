@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(12952).apply {
+        HashMap<Long, IntArray>(12986).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -62,6 +62,7 @@ internal object EffectI18nTable {
             part51(this)
             part52(this)
             part53(this)
+            part54(this)
         }
     }
 
@@ -6701,6 +6702,26 @@ internal object EffectI18nTable {
         m.put("aurea.transition.strip_slide_reveal", 12, /* seed */ intArrayOf(R.string.fxl_seed))
         m.put("aurea.transition.strip_slide_reveal", 13, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
         m.put("aurea.transition.strip_slide_reveal", 14, /* to */ intArrayOf(R.string.fxl_st_to))
+        m.put("aurea.transition.flutter_cut_frames", 0, /* from_start_frames */ intArrayOf(R.string.fxl_fc_from_start))
+        m.put("aurea.transition.flutter_cut_frames", 1, /* from_end_frames */ intArrayOf(R.string.fxl_fc_from_end))
+        m.put("aurea.transition.flutter_cut_frames", 2, /* from_acceleration */ intArrayOf(R.string.fxl_fc_from_accel))
+        m.put("aurea.transition.flutter_cut_frames", 3, /* to_start_frames */ intArrayOf(R.string.fxl_fc_to_start))
+    }
+
+    private fun part54(m: HashMap<Long, IntArray>) {
+        m.put("aurea.transition.flutter_cut_frames", 4, /* to_end_frames */ intArrayOf(R.string.fxl_fc_to_end))
+        m.put("aurea.transition.flutter_cut_frames", 5, /* to_acceleration */ intArrayOf(R.string.fxl_fc_to_accel))
+        m.put("aurea.transition.flutter_cut_frames", 6, /* color1 */ intArrayOf(R.string.fxl_r1_cor_1))
+        m.put("aurea.transition.flutter_cut_frames", 7, /* color1_frames */ intArrayOf(R.string.fxl_fc_c1_frames))
+        m.put("aurea.transition.flutter_cut_frames", 8, /* color1_position */ intArrayOf(R.string.fxl_fc_c1_pos, R.string.fxl_fc_before_from, R.string.fxl_fc_after_from, R.string.fxl_fc_after_to, R.string.fxl_fc_after_both))
+        m.put("aurea.transition.flutter_cut_frames", 9, /* color2 */ intArrayOf(R.string.fxl_r1_cor_2))
+        m.put("aurea.transition.flutter_cut_frames", 10, /* color2_frames */ intArrayOf(R.string.fxl_fc_c2_frames))
+        m.put("aurea.transition.flutter_cut_frames", 11, /* color2_position */ intArrayOf(R.string.fxl_fc_c2_pos, R.string.fxl_fc_before_from, R.string.fxl_fc_after_from, R.string.fxl_fc_after_to, R.string.fxl_fc_after_both))
+        m.put("aurea.transition.flutter_cut_frames", 12, /* invert */ intArrayOf(R.string.fx_inverter, R.string.fxo_none_2, R.string.fxl_fc_inv_from, R.string.fxl_fc_inv_to, R.string.fxl_fc_inv_both, R.string.fxl_fc_inv_custom))
+        m.put("aurea.transition.flutter_cut_frames", 13, /* invert_length */ intArrayOf(R.string.fxl_fc_inv_length))
+        m.put("aurea.transition.flutter_cut_frames", 14, /* normal_before */ intArrayOf(R.string.fxl_fc_normal_before))
+        m.put("aurea.transition.flutter_cut_frames", 15, /* normal_after */ intArrayOf(R.string.fxl_fc_normal_after))
+        m.put("aurea.transition.flutter_cut_frames", 16, /* background */ intArrayOf(R.string.fxl_st_to))
     }
 
     /** (typeId << 16 | índice do parâmetro) → dica (recurso). */

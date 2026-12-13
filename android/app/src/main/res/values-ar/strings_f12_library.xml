@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f12_library: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="home_pin">تثبيت في الأعلى</string>
+    <string name="home_unpin">إلغاء التثبيت</string>
+    <string name="home_favorite">إضافة إلى المفضلة</string>
+    <string name="home_unfavorite">إزالة من المفضلة</string>
+    <string name="home_tags">الوسوم</string>
+    <string name="home_tags_hint">اختر وسوم هذا المشروع أو أنشئ وسمًا جديدًا.</string>
+    <string name="home_tags_new">وسم جديد</string>
+    <string name="home_tags_add">إضافة</string>
+    <string name="home_filter_all">الكل</string>
+    <string name="home_filter_favorites">المفضلة</string>
+    <string name="home_pinned">المثبتة</string>
+    <string name="home_pinned_badge">مثبّت</string>
+    <string name="home_favorite_badge">مفضّل</string>
+</resources>

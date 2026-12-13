@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f12_library: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="home_pin">Закрепить вверху</string>
+    <string name="home_unpin">Открепить</string>
+    <string name="home_favorite">В избранное</string>
+    <string name="home_unfavorite">Убрать из избранного</string>
+    <string name="home_tags">Теги</string>
+    <string name="home_tags_hint">Выберите теги проекта или создайте новый.</string>
+    <string name="home_tags_new">Новый тег</string>
+    <string name="home_tags_add">Добавить</string>
+    <string name="home_filter_all">Все</string>
+    <string name="home_filter_favorites">Избранное</string>
+    <string name="home_pinned">Закреплённые</string>
+    <string name="home_pinned_badge">Закреплён</string>
+    <string name="home_favorite_badge">Избранный</string>
+</resources>

@@ -1451,11 +1451,13 @@ class AureaEngine private constructor() {
     /** Cancelou ou falhou no meio da cópia: a `.parcial` sai agora. */
     fun discardSequenceFrames(staging: String): Boolean =
         nativeWork.run(false) { nativeDiscardSequenceFrames(nativeHandle, staging) }
-    fun exportProjectPackage(project: String, out: String, title: String, appVersion: String, media: Array<String>, plugins: Array<String> = emptyArray()): IntArray =
-        nativeExportProjectPackage(project, out, title, appVersion, media, plugins) ?: intArrayOf(10, 0, 0)   // 10 = Errc::IoError
+    /** `library` (1.2.0, F12): [fixado "1"/"0", favorito "1"/"0", tags...] — viaja no pacote. */
+    fun exportProjectPackage(project: String, out: String, title: String, appVersion: String, media: Array<String>,
+                             plugins: Array<String> = emptyArray(), library: Array<String> = emptyArray()): IntArray =
+        nativeExportProjectPackage(project, out, title, appVersion, media, plugins, library) ?: intArrayOf(10, 0, 0)   // 10 = Errc::IoError
     /** [erro (0 = ok), título, versão do app, religadas, ausentes]. */
     fun importProjectPackage(pkg: String, projectOut: String, mediaDir: String): Array<String> =
-        nativeImportProjectPackage(pkg, projectOut, mediaDir) ?: arrayOf("10", "", "", "0", "0")
+        nativeImportProjectPackage(pkg, projectOut, mediaDir) ?: arrayOf("10", "", "", "0", "0", "0", "0", "")
 
     fun appendBackupProject(backup: String, project: String, index: Int, count: Int): Int =
         nativeAppendBackupProject(backup, project, index, count)
@@ -2658,7 +2660,7 @@ class AureaEngine private constructor() {
     private external fun nativePlanSequenceFrames(handle: Long, names: Array<String>, hashes: LongArray, sizes: LongArray): Array<String>?
     private external fun nativeCommitSequenceFrames(handle: Long, staging: String): Array<String>?
     private external fun nativeDiscardSequenceFrames(handle: Long, staging: String): Boolean
-    private external fun nativeExportProjectPackage(project: String, out: String, title: String, appVersion: String, media: Array<String>, plugins: Array<String>): IntArray?
+    private external fun nativeExportProjectPackage(project: String, out: String, title: String, appVersion: String, media: Array<String>, plugins: Array<String>, library: Array<String>): IntArray?
     private external fun nativeImportProjectPackage(pkg: String, projectOut: String, mediaDir: String): Array<String>?
     private external fun nativeAppendBackupProject(backup: String, project: String, index: Int, count: Int): Int
     private external fun nativeRestoreProjectBackup(backup: String, projects: String, media: String, batch: String): Array<String>?

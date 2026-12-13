@@ -75,7 +75,9 @@ internal object ProjectFile {
             val r = try {
                 // Os plugins vão no arquivo completo, como a mídia.
                 val plugins = if (includeMedia) engine.projectFilePlugins(projectPath) ?: emptyArray() else emptyArray()
-                engine.exportProjectPackage(projectPath, tmp.absolutePath, title, BuildConfig.VERSION_NAME, media.toTypedArray(), plugins)
+                // 1.2.0 (F12): fixado, favorito e tags acompanham o projeto exportado.
+                engine.exportProjectPackage(projectPath, tmp.absolutePath, title, BuildConfig.VERSION_NAME, media.toTypedArray(), plugins,
+                    ProjectLibrary.read(projectPath).toBridge())
             } finally {
                 ProjectGuard.end(context, ProjectGuard.Stage.EXPORT_FILE)
             }
@@ -142,7 +144,8 @@ internal object ProjectFile {
 
     private fun ioCode(e: Exception): Int = if (e.message?.contains("ENOSPC") == true) ERR_STORAGE_FULL else ERR_IO
 
-    data class ImportOutcome(val code: Int, val path: String = "", val title: String = "", val missing: Int = 0, val plugins: List<Pair<String, File>> = emptyList())
+    data class ImportOutcome(val code: Int, val path: String = "", val title: String = "", val missing: Int = 0, val plugins: List<Pair<String, File>> = emptyList(),
+                             val library: LibraryInfo = LibraryInfo())
 
     /**
      * Lê o pacote de `source` para um projeto NOVO em `projectsDir` (nome livre
@@ -172,8 +175,10 @@ internal object ProjectFile {
             }
             val code = r.getOrNull(0)?.toIntOrNull() ?: ERR_IO
             if (code != 0) return ImportOutcome(code)
-            val plugins = (5 until r.size - 2 step 3).map { r[it] to File(r[it + 2]) }
-            return ImportOutcome(0, project.absolutePath, r.getOrNull(1).orEmpty().ifBlank { fallbackTitle }, r.getOrNull(4)?.toIntOrNull() ?: 0, plugins)
+            // 1.2.0 (F12): [5..7] = fixado, favorito, tags; os plugins vêm depois.
+            val plugins = (8 until r.size - 2 step 3).map { r[it] to File(r[it + 2]) }
+            return ImportOutcome(0, project.absolutePath, r.getOrNull(1).orEmpty().ifBlank { fallbackTitle }, r.getOrNull(4)?.toIntOrNull() ?: 0, plugins,
+                ProjectLibrary.fromImport(r))
         } catch (e: java.io.IOException) {
             return ImportOutcome(if (e.message?.contains("ENOSPC") == true) ERR_STORAGE_FULL else ERR_IO)
         } catch (_: RuntimeException) {

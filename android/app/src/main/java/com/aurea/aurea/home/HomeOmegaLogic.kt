@@ -69,6 +69,11 @@ internal sealed interface ProjectListItem {
         override val key: String get() = "dia-$day"
     }
 
+    /** 1.2.0 (F12): cabeçalho "Fixados" antes dos projetos fixados no topo. */
+    data object PinnedHeader : ProjectListItem {
+        override val key: String get() = "fixados"
+    }
+
     data class Cards(val entries: List<ProjectEntry>) : ProjectListItem {
         override val key: String get() = "linha-" + entries.joinToString("|") { it.path }
     }
@@ -93,7 +98,14 @@ internal fun projectListItems(
         run.clear()
     }
     var lastDay: LocalDate? = null
-    for (e in arranged) {
+    // 1.2.0 (F12): os fixados vêm primeiro (arrangeProjects), sob o próprio cabeçalho.
+    val pinned = arranged.takeWhile { it.pinned }
+    if (pinned.isNotEmpty()) {
+        out += ProjectListItem.PinnedHeader
+        run += pinned
+        flush()
+    }
+    for (e in arranged.drop(pinned.size)) {
         if (sort == ProjectSort.Recent) {
             val day = Instant.ofEpochMilli(e.modifiedMs).atZone(zone).toLocalDate()
             if (day != lastDay) {

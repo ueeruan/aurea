@@ -143,12 +143,34 @@ internal enum class ProjectSort(@StringRes val label: Int) {
  * diferenciar maiúsculas) e ordena. "Mais recentes" = a ordem do store (o
  * mais novo primeiro).
  */
-internal fun arrangeProjects(all: List<ProjectEntry>, sort: ProjectSort, query: String): List<ProjectEntry> {
+internal fun arrangeProjects(
+    all: List<ProjectEntry>, sort: ProjectSort, query: String, filter: ProjectFilter = ProjectFilter.All,
+): List<ProjectEntry> {
     val q = query.trim()
-    val filtered = if (q.isEmpty()) all else all.filter { it.title.contains(q, ignoreCase = true) }
-    return when (sort) {
+    val byName = if (q.isEmpty()) all else all.filter { it.title.contains(q, ignoreCase = true) }
+    // 1.2.0 (F12): Favoritos ou uma tag.
+    val filtered = when (filter) {
+        ProjectFilter.All -> byName
+        ProjectFilter.Favorites -> byName.filter { it.favorite }
+        is ProjectFilter.Tag -> byName.filter { filter.name in it.tags }
+    }
+    val sorted = when (sort) {
         ProjectSort.Recent -> filtered
         ProjectSort.Name -> filtered.sortedBy { it.title.lowercase() }
         ProjectSort.Longest -> filtered.sortedByDescending { if (it.fps > 0f) it.durationFrames / it.fps else 0f }
     }
+    // Fixados no topo, na mesma ordem escolhida (partição estável).
+    val (pinned, rest) = sorted.partition { it.pinned }
+    return pinned + rest
 }
+
+/** 1.2.0 (F12): o que a lista de projetos mostra. */
+internal sealed interface ProjectFilter {
+    data object All : ProjectFilter
+    data object Favorites : ProjectFilter
+    data class Tag(val name: String) : ProjectFilter
+}
+
+/** Todas as tags da biblioteca, em ordem alfabética (para o filtro e o diálogo de tags). */
+internal fun projectTags(all: List<ProjectEntry>): List<String> =
+    all.flatMap { it.tags }.distinct().sortedBy { it.lowercase() }

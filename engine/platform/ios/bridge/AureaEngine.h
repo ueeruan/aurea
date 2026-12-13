@@ -1352,9 +1352,12 @@ NS_SWIFT_NAME(AureaEngine)
 - (BOOL)discardSequenceFrames:(NSString*)staging NS_SWIFT_NAME(discardSequenceFrames(_:));
 /// Arquivo do projeto (ProjectPackage.cpp): [erro (0 = ok), incluídas, puladas].
 /// `media` = 3 strings por mídia (gravado, legível agora, nome).
+/// `library` (1.2.0, F12): [fixado "1"/"0", favorito "1"/"0", tags...] — viaja no pacote.
 + (NSArray<NSNumber*>*)exportProjectPackage:(NSString*)projectPath to:(NSString*)outPath title:(NSString*)title
-                                  appVersion:(NSString*)appVersion media:(NSArray<NSString*>*)media plugins:(NSArray<NSString*>*)plugins;
-/// [erro (0 = ok), título, versão do app, religadas, ausentes]. Nunca sobrescreve `projectOut`.
+                                  appVersion:(NSString*)appVersion media:(NSArray<NSString*>*)media plugins:(NSArray<NSString*>*)plugins
+                                     library:(NSArray<NSString*>*)library;
+/// [erro (0 = ok), título, versão do app, religadas, ausentes, fixado, favorito, tags separadas
+/// por "\n"] e, depois, 3 strings por plugin. Nunca sobrescreve `projectOut`.
 + (NSArray<NSString*>*)importProjectPackage:(NSString*)packagePath project:(NSString*)projectOut mediaDir:(NSString*)mediaDir;
 + (NSInteger)appendBackupProject:(NSString*)packagePath to:(NSString*)backupPath index:(NSInteger)index count:(NSInteger)count;
 + (NSArray<NSString*>*)restoreProjectBackup:(NSString*)backupPath projects:(NSString*)projectsDir media:(NSString*)mediaRoot batch:(NSString*)batch;

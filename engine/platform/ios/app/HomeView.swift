@@ -1046,8 +1046,21 @@ struct OmegaProjectsTab: View {
     @State private var sortOpen = false
     @State private var scrolled = false
     @State private var areaBottom: CGFloat = .greatestFiniteMagnitude
+    /// 1.2.0 (F12): Todos, Favoritos ou uma tag (da sessão).
+    @State private var filter: HomeProjectFilter = .all
 
-    private var arranged: [HomeProjectEntry] { arrangeHomeProjects(library.all, sort: defaults.sort, query: defaults.query) }
+    private var tags: [String] { homeProjectTags(library.all) }
+    private var anyFavorite: Bool { library.all.contains(where: \.favorite) }
+    private var effectiveFilter: HomeProjectFilter {
+        switch filter {
+        case .tag(let name) where !tags.contains(name): return .all
+        case .favorites where !anyFavorite: return .all
+        default: return filter
+        }
+    }
+    private var arranged: [HomeProjectEntry] {
+        arrangeHomeProjects(library.all, sort: defaults.sort, query: defaults.query, filter: effectiveFilter)
+    }
     private var selecting: Bool { !selection.isEmpty }
 
     var body: some View {
@@ -1061,6 +1074,7 @@ struct OmegaProjectsTab: View {
                     Spacer(minLength: 0)
                 } else {
                     header
+                    if anyFavorite || !tags.isEmpty { filterRow }
                     list.padding(.top, 2)
                 }
             } else {
@@ -1100,6 +1114,26 @@ struct OmegaProjectsTab: View {
                                          tag: "home.projects.sortMenu", entries: sortEntries)
             }
         }
+    }
+
+    /// 1.2.0 (F12): Todos · ★ Favoritos · tags (só com favorito ou tag na biblioteca).
+    private var filterRow: some View {
+        let current = effectiveFilter
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                HomeFilterChip(label: AureaText.t("home_filter_all"), selected: current == .all, tag: "home.projects.filter.all") { filter = .all }
+                if anyFavorite {
+                    HomeFilterChip(label: "★ " + AureaText.t("home_filter_favorites"), selected: current == .favorites,
+                                   tag: "home.projects.filter.favorites") { filter = .favorites }
+                }
+                ForEach(tags, id: \.self) { t in
+                    let on = current == .tag(t)
+                    HomeFilterChip(label: "# " + t, selected: on, tag: "home.projects.filter.tag") { filter = on ? .all : .tag(t) }
+                }
+            }
+            .padding(.horizontal, OmegaHomeDims.gutter).padding(.vertical, 6)
+        }
+        .accessibilityIdentifier("home.projects.filters")
     }
 
     /// P1-3: Nome · Mais recentes · Mais longos (extra D8), no menu ancorado da fundação.
@@ -1142,6 +1176,11 @@ struct OmegaProjectsTab: View {
                         LazyVStack(spacing: 12) {
                             ForEach(items) { item in
                                 switch item {
+                                case .pinnedHeader:
+                                    Text(AureaText.t("home_pinned")).font(OmegaHomeType.small).foregroundStyle(AureaColors.lightText)
+                                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
+                                        .accessibilityAddTraits(.isHeader)
+                                        .accessibilityIdentifier("home.projects.pinnedHeader")
                                 case .dateHeader(let day):
                                     Text(formatter.string(from: day)).font(OmegaHomeType.small).foregroundStyle(AureaColors.lightText)
                                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
@@ -1196,6 +1235,19 @@ struct OmegaProjectsTab: View {
         OmegaQuickRequest(row: rect, areaBottom: areaBottom, tag: "home.projectMenu", options: [
             OmegaQuickOption(label: AureaText.t("home_select"), glyph: CupertinoGlyph.CheckmarkCircle, tag: "home.project.select") {
                 selection.insert(entry.id)
+            },
+            // 1.2.0 (F12): fixar, favoritar e tags.
+            OmegaQuickOption(label: AureaText.t(entry.pinned ? "home_unpin" : "home_pin"), glyph: CupertinoGlyph.Flag, tag: "home.projectMenu.pin") {
+                setHomeProjectLibrary(entry.file.url) { var l = $0; l.pinned.toggle(); return l }
+                library.refresh()
+            },
+            OmegaQuickOption(label: AureaText.t(entry.favorite ? "home_unfavorite" : "home_favorite"),
+                             glyph: entry.favorite ? CupertinoGlyph.StarFill : CupertinoGlyph.Star, tag: "home.projectMenu.favorite") {
+                setHomeProjectLibrary(entry.file.url) { var l = $0; l.favorite.toggle(); return l }
+                library.refresh()
+            },
+            OmegaQuickOption(label: AureaText.t("home_tags"), glyph: CupertinoGlyph.Bookmark, tag: "home.projectMenu.tags") {
+                onDialog(.tags(entry))
             },
             OmegaQuickOption(label: AureaText.t("om_home_action_export"), glyph: CupertinoGlyph.SquareArrowUp, tag: "home.projectMenu.export") {
                 onDialog(.exportFile(entry))

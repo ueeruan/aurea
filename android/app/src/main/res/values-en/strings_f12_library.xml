@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f12_library: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="home_pin">Pin to top</string>
+    <string name="home_unpin">Unpin</string>
+    <string name="home_favorite">Add to favorites</string>
+    <string name="home_unfavorite">Remove from favorites</string>
+    <string name="home_tags">Tags</string>
+    <string name="home_tags_hint">Pick this project\'s tags or create a new one.</string>
+    <string name="home_tags_new">New tag</string>
+    <string name="home_tags_add">Add</string>
+    <string name="home_filter_all">All</string>
+    <string name="home_filter_favorites">Favorites</string>
+    <string name="home_pinned">Pinned</string>
+    <string name="home_pinned_badge">Pinned</string>
+    <string name="home_favorite_badge">Favorite</string>
+</resources>

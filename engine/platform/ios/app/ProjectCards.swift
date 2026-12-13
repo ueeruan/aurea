@@ -29,6 +29,11 @@ struct HomeProjectEntry: Identifiable, Equatable {
     var height: Int
     var fps: Double
     var durationFrames: Int
+    /// 1.2.0 (F12): organização da biblioteca (ficha `.meta.json` e pacote `.aureaproj`).
+    var library = HomeProjectLibrary()
+    var pinned: Bool { library.pinned }
+    var favorite: Bool { library.favorite }
+    var tags: [String] { library.tags }
 
     var id: String { file.url.path }
     var modified: Date { file.modified }
@@ -40,6 +45,66 @@ struct HomeProjectEntry: Identifiable, Equatable {
 /// O sidecar de um projeto (o `.meta.json` do Android).
 func homeMetaURL(_ url: URL) -> URL {
     URL(fileURLWithPath: url.path + ".meta.json")
+}
+
+/// 1.2.0 (F12): fixado, favorito e tags de um projeto. Mesmas chaves do Android
+/// (`ProjectLibrary` em ProjectMeta.kt): `pinned`, `favorite`, `tags`.
+struct HomeProjectLibrary: Equatable {
+    var pinned = false
+    var favorite = false
+    var tags: [String] = []
+
+    static let maxTag = 40, maxTags = 32
+
+    static func clean(_ tag: String) -> String {
+        String(tag.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxTag))
+    }
+
+    init(pinned: Bool = false, favorite: Bool = false, tags: [String] = []) {
+        self.pinned = pinned
+        self.favorite = favorite
+        var seen = Set<String>()
+        self.tags = tags.map(HomeProjectLibrary.clean).filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(HomeProjectLibrary.maxTags).map { $0 }
+    }
+
+    init(json: [String: Any]) {
+        self.init(pinned: (json["pinned"] as? Bool) ?? false, favorite: (json["favorite"] as? Bool) ?? false,
+                  tags: (json["tags"] as? [Any])?.compactMap { $0 as? String } ?? [])
+    }
+
+    /// Grava em `json` só o que não é o padrão (ficha antiga fica igual).
+    func put(into json: inout [String: Any]) {
+        json.removeValue(forKey: "pinned"); json.removeValue(forKey: "favorite"); json.removeValue(forKey: "tags")
+        if pinned { json["pinned"] = true }
+        if favorite { json["favorite"] = true }
+        if !tags.isEmpty { json["tags"] = tags }
+    }
+
+    /// Para a ponte (AureaEngine.exportProjectPackage).
+    var bridge: [String] { [pinned ? "1" : "0", favorite ? "1" : "0"] + tags }
+
+    /// Pacote importado: [código, título, versão, religadas, ausentes, fixado, favorito, tags].
+    static func fromImport(_ r: [String]) -> HomeProjectLibrary {
+        HomeProjectLibrary(pinned: r.count > 5 && r[5] == "1", favorite: r.count > 6 && r[6] == "1",
+                           tags: r.count > 7 ? r[7].components(separatedBy: "\n") : [])
+    }
+}
+
+private func readHomeMeta(_ url: URL) -> [String: Any] {
+    guard let data = try? Data(contentsOf: homeMetaURL(url)),
+          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+    return json
+}
+
+/// A organização gravada na ficha do projeto.
+func homeProjectLibrary(_ url: URL) -> HomeProjectLibrary { HomeProjectLibrary(json: readHomeMeta(url)) }
+
+/// 1.2.0 (F12): fixar, favoritar e tags — merge na ficha (o resto fica).
+func setHomeProjectLibrary(_ url: URL, _ change: (HomeProjectLibrary) -> HomeProjectLibrary) {
+    var meta = readHomeMeta(url)
+    change(HomeProjectLibrary(json: meta)).put(into: &meta)
+    guard let data = AureaJSONData(meta, false) else { return }
+    try? data.write(to: homeMetaURL(url), options: .atomic)
 }
 
 /// Lê a pasta de projetos de Documents. Roda fora da thread principal.
@@ -56,8 +121,10 @@ func scanHomeProjects() -> [HomeProjectEntry] {
         var title = fallback
         var width = 0, height = 0, durationFrames = 0
         var fps = 30.0
+        var library = HomeProjectLibrary()
         if let data = try? Data(contentsOf: homeMetaURL(url)),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            library = HomeProjectLibrary(json: json)
             if let stored = json["title"] as? String, !stored.isEmpty { title = stored }
             width = (json["width"] as? NSNumber)?.intValue ?? 0
             height = (json["height"] as? NSNumber)?.intValue ?? 0
@@ -67,7 +134,7 @@ func scanHomeProjects() -> [HomeProjectEntry] {
         found.append(HomeProjectEntry(
             file: ProjectFile(url: url, name: title, modified: modified,
                               sizeBytes: Int64(values?.fileSize ?? 0)),
-            title: title, width: width, height: height, fps: fps, durationFrames: durationFrames))
+            title: title, width: width, height: height, fps: fps, durationFrames: durationFrames, library: library))
     }
     return found.sorted { $0.modified > $1.modified }
 }
@@ -76,8 +143,10 @@ func scanHomeProjects() -> [HomeProjectEntry] {
 func writeHomeProjectMeta(url: URL, title: String, width: Int, height: Int,
                           fps: Double, durationFrames: Int) {
     let thumb = AureaPaths.thumbs.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".jpg")
-    let meta: [String: Any] = ["title": title, "width": width, "height": height,
+    var meta: [String: Any] = ["title": title, "width": width, "height": height,
                                "fps": fps, "durationFrames": durationFrames, "thumbnail": thumb.path]
+    // 1.2.0 (F12): o autosave reescreve a ficha; fixado, favorito e tags ficam.
+    homeProjectLibrary(url).put(into: &meta)
     guard let data = AureaJSONData(meta, false) else { return }
     try? data.write(to: homeMetaURL(url), options: .atomic)
 }
@@ -118,6 +187,8 @@ func duplicateHomeProject(_ entry: HomeProjectEntry) -> Bool {
     try? fm.copyItem(at: entry.thumbnailURL, to: thumb)
     writeHomeProjectMeta(url: target, title: title, width: entry.width, height: entry.height,
                          fps: entry.fps, durationFrames: entry.durationFrames)
+    // 1.2.0 (F12): a cópia leva favorito e tags; fixar é de um projeto só.
+    setHomeProjectLibrary(target) { _ in HomeProjectLibrary(favorite: entry.favorite, tags: entry.tags) }
     return true
 }
 
@@ -315,17 +386,39 @@ func homeProjectRatio(_ entry: HomeProjectEntry) -> CGFloat {
 
 /// A lista arrumada (`projetosArrumados`): filtra pelo nome (contém, sem
 /// diferenciar maiúsculas) e ordena. "Mais recentes" = a ordem do disco.
-func arrangeHomeProjects(_ all: [HomeProjectEntry], sort: HomeSortOrder, query: String) -> [HomeProjectEntry] {
+func arrangeHomeProjects(_ all: [HomeProjectEntry], sort: HomeSortOrder, query: String,
+                         filter: HomeProjectFilter = .all) -> [HomeProjectEntry] {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    let filtered = trimmed.isEmpty
+    let byName = trimmed.isEmpty
         ? all
         : all.filter { $0.title.range(of: trimmed, options: .caseInsensitive) != nil }
-    switch sort {
-    case .recent: return filtered
-    case .name: return filtered.sorted { $0.title.localizedLowercase < $1.title.localizedLowercase }
-    case .longest:
-        return filtered.sorted { seconds($0) > seconds($1) }
+    // 1.2.0 (F12): Favoritos ou uma tag.
+    let filtered: [HomeProjectEntry]
+    switch filter {
+    case .all: filtered = byName
+    case .favorites: filtered = byName.filter(\.favorite)
+    case .tag(let name): filtered = byName.filter { $0.tags.contains(name) }
     }
+    let sorted: [HomeProjectEntry]
+    switch sort {
+    case .recent: sorted = filtered
+    case .name: sorted = filtered.sorted { $0.title.localizedLowercase < $1.title.localizedLowercase }
+    case .longest: sorted = filtered.sorted { seconds($0) > seconds($1) }
+    }
+    // Fixados no topo, na mesma ordem escolhida (partição estável).
+    return sorted.filter(\.pinned) + sorted.filter { !$0.pinned }
+}
+
+/// 1.2.0 (F12): o que a lista de projetos mostra (par do `ProjectFilter` do Android).
+enum HomeProjectFilter: Equatable {
+    case all, favorites
+    case tag(String)
+}
+
+/// Todas as tags da biblioteca, em ordem alfabética.
+func homeProjectTags(_ all: [HomeProjectEntry]) -> [String] {
+    var seen = Set<String>()
+    return all.flatMap(\.tags).filter { seen.insert($0).inserted }.sorted { $0.localizedLowercase < $1.localizedLowercase }
 }
 
 private func seconds(_ entry: HomeProjectEntry) -> Double {
@@ -419,8 +512,11 @@ func omegaProjectDuration(frames: Int, fps: Double) -> String? {
 enum OmegaProjectListItem: Identifiable, Equatable {
     case dateHeader(Date)
     case cards([HomeProjectEntry])
+    /// 1.2.0 (F12): cabeçalho "Fixados".
+    case pinnedHeader
     var id: String {
         switch self {
+        case .pinnedHeader: return "fixados"
         case .dateHeader(let day): return "dia-\(Int(day.timeIntervalSince1970))"
         case .cards(let entries): return "linha-" + entries.map(\.id).joined(separator: "|")
         }
@@ -440,7 +536,14 @@ func omegaProjectListItems(_ arranged: [HomeProjectEntry], sort: HomeSortOrder, 
         run.removeAll()
     }
     var lastDay: Date?
-    for entry in arranged {
+    // 1.2.0 (F12): os fixados vêm primeiro (arrangeHomeProjects), sob o próprio cabeçalho.
+    let pinned = arranged.prefix { $0.pinned }
+    if !pinned.isEmpty {
+        out.append(.pinnedHeader)
+        run.append(contentsOf: pinned)
+        flush()
+    }
+    for entry in arranged.dropFirst(pinned.count) {
         if sort == .recent {
             let day = calendar.startOfDay(for: entry.modified)
             if day != lastDay { flush(); out.append(.dateHeader(day)); lastDay = day }
@@ -836,8 +939,24 @@ struct OmegaProjectRow: View {
         HStack(spacing: 0) {
             OmegaProjectThumb(entry: entry)
             VStack(alignment: .leading, spacing: 8) {
-                Text(entry.title.isEmpty ? AureaText.t("new_project_untitled") : entry.title)
-                    .font(OmegaHomeType.rowTitle).foregroundStyle(AureaColors.lightText).lineLimit(1)
+                // 1.2.0 (F12): ⚑ fixado e ★ favorito ao lado do nome; as tags embaixo.
+                HStack(spacing: 4) {
+                    if entry.pinned {
+                        CupertinoGlyph.text(CupertinoGlyph.Flag, size: 14, color: AureaColors.accent)
+                            .accessibilityLabel(AureaText.t("home_pinned_badge")).accessibilityIdentifier("home.project.pinned")
+                    }
+                    if entry.favorite {
+                        CupertinoGlyph.text(CupertinoGlyph.StarFill, size: 14, color: AureaColors.accent)
+                            .accessibilityLabel(AureaText.t("home_favorite_badge")).accessibilityIdentifier("home.project.favorite")
+                    }
+                    Text(entry.title.isEmpty ? AureaText.t("new_project_untitled") : entry.title)
+                        .font(OmegaHomeType.rowTitle).foregroundStyle(AureaColors.lightText).lineLimit(1)
+                }
+                if !entry.tags.isEmpty {
+                    Text(entry.tags.map { "#" + $0 }.joined(separator: "  "))
+                        .font(OmegaHomeType.small).foregroundStyle(AureaColors.lightTextMuted).lineLimit(1)
+                        .accessibilityIdentifier("home.project.tags")
+                }
                 OmegaProjectMeta(entry: entry)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 16)
@@ -1249,6 +1368,76 @@ enum HomeProjectDialog: Equatable {
     /// "Exportar arquivo do projeto": com ou sem a mídia.
     case exportFile(HomeProjectEntry)
     case batchDelete(Set<String>)
+    /// 1.2.0 (F12): as tags do projeto.
+    case tags(HomeProjectEntry)
+}
+
+/// 1.2.0 (F12): chip de filtro / tag (par do `FilterChip` do Android).
+struct HomeFilterChip: View {
+    let label: String
+    let selected: Bool
+    let tag: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(label).font(OmegaHomeType.small).lineLimit(1)
+                .foregroundStyle(selected ? Color.white : AureaColors.lightText)
+                .padding(.horizontal, 14).padding(.vertical, 7)
+                .background(Capsule().fill(selected ? AureaColors.accent : Color.white.opacity(0.08)))
+        }
+        .buttonStyle(AureaPressStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(tag)
+    }
+}
+
+/// 1.2.0 (F12): as tags do projeto — as da biblioteca viram chips; o campo cria uma nova.
+struct HomeProjectTagsDialog: View {
+    let entry: HomeProjectEntry
+    let library: [String]
+    let onSave: ([String]) -> Void
+    let onDismiss: () -> Void
+    @State private var chosen: [String] = []
+    @State private var known: [String] = []
+    @State private var field = ""
+    @State private var loaded = false
+
+    private func add() {
+        let t = HomeProjectLibrary.clean(field)
+        if !t.isEmpty {
+            if !known.contains(t) { known.append(t) }
+            if !chosen.contains(t) { chosen.append(t) }
+        }
+        field = ""
+    }
+
+    var body: some View {
+        AureaAlert(title: AureaText.t("home_tags"), message: AureaText.t("home_tags_hint"),
+                   confirmLabel: AureaText.t("common_save"),
+                   onConfirm: { add(); onSave(chosen) }, onDismiss: onDismiss,
+                   extra: AnyView(VStack(alignment: .leading, spacing: 10) {
+                       if !known.isEmpty {
+                           ScrollView(.horizontal, showsIndicators: false) {
+                               HStack(spacing: 8) {
+                                   ForEach(known, id: \.self) { t in
+                                       let on = chosen.contains(t)
+                                       HomeFilterChip(label: "# " + t, selected: on, tag: "home.tags.chip") {
+                                           if on { chosen.removeAll { $0 == t } } else { chosen.append(t) }
+                                       }
+                                   }
+                               }
+                           }
+                       }
+                       AureaDialogField(text: $field, placeholder: AureaText.t("home_tags_new"), tag: "home.tags.field") { add() }
+                   }))
+            .onAppear {
+                guard !loaded else { return }
+                loaded = true
+                chosen = entry.tags
+                var seen = Set<String>()
+                known = (library + entry.tags).filter { seen.insert($0).inserted }
+            }
+    }
 }
 
 /// Desenha o diálogo aberto e age.
@@ -1294,6 +1483,11 @@ struct HomeProjectDialogs: View {
                                 if !clean.isEmpty && clean != entry.title { renameHomeProjectTitle(path: entry.id, title: clean) }
                                 library.refresh()
                             }, onDismiss: close)
+        case .tags(let entry):
+            HomeProjectTagsDialog(entry: entry, library: homeProjectTags(library.all), onSave: { chosen in
+                setHomeProjectLibrary(entry.file.url) { var l = $0; l = HomeProjectLibrary(pinned: l.pinned, favorite: l.favorite, tags: chosen); return l }
+                library.refresh()
+            }, onDismiss: close)
         case .batchDelete(let paths):
             AureaAlert(title: AureaText.t("project_delete_many_title", paths.count), message: AureaText.t("common_irreversible"),
                        confirmLabel: AureaText.t("common_delete"), destructive: true,

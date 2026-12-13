@@ -1,6 +1,13 @@
 package com.aurea.aurea.home
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -75,7 +82,15 @@ internal fun ProjectsTab(
     val query = vm.query
     val sort = vm.sort
     LaunchedEffect(all) { vm.pruneSelection(all) }
-    val arranged = remember(all, sort, query) { arrangeProjects(all, sort, query) }
+    // 1.2.0 (F12): fixados no topo; filtro Favoritos / tag.
+    val tags = remember(all) { projectTags(all) }
+    val anyFavorite = remember(all) { all.any { it.favorite } }
+    val filter = vm.filter
+    LaunchedEffect(tags, anyFavorite) {
+        val f = vm.filter
+        if ((f is ProjectFilter.Tag && f.name !in tags) || (f == ProjectFilter.Favorites && !anyFavorite)) vm.filter = ProjectFilter.All
+    }
+    val arranged = remember(all, sort, query, filter) { arrangeProjects(all, sort, query, filter) }
     var sortOpen by remember { mutableStateOf(false) }
     var quick by remember { mutableStateOf<Pair<ProjectEntry, QuickMenuAnchor>?>(null) }
     var areaBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
@@ -113,6 +128,9 @@ internal fun ProjectsTab(
                 sortAnchor = { SortMenu(sortOpen, sort, onPick = { vm.changeSort(it) }, onDismiss = { sortOpen = false }) },
             )
         }
+        if (anyFavorite || tags.isNotEmpty()) {
+            ProjectFilterRow(filter, anyFavorite, tags) { vm.filter = it }
+        }
         Spacer(Modifier.height(2.dp))
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val columns = projectColumns(maxWidth.value)
@@ -136,6 +154,12 @@ internal fun ProjectsTab(
                 ) {
                     items(items, key = { it.key }) { item ->
                         when (item) {
+                            ProjectListItem.PinnedHeader -> Text(
+                                stringResource(R.string.home_pinned),
+                                style = OmegaHomeType.Small,
+                                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("home.projects.pinnedHeader")
+                                    .semantics { heading() },
+                            )
                             is ProjectListItem.DateHeader -> Text(
                                 item.day.format(dayFormat),
                                 style = OmegaHomeType.Small,
@@ -179,6 +203,17 @@ internal fun ProjectsTab(
                 QuickMenuOption(stringResource(R.string.home_select), CupertinoGlyph.CheckmarkCircle, "home.project.select") {
                     vm.startSelection(entry.path)
                 },
+                // 1.2.0 (F12): fixar, favoritar e tags.
+                QuickMenuOption(stringResource(if (entry.pinned) R.string.home_unpin else R.string.home_pin), CupertinoGlyph.Flag, "home.projectMenu.pin") {
+                    store.setProjectLibrary(entry.path) { it.copy(pinned = !it.pinned) }
+                },
+                QuickMenuOption(stringResource(if (entry.favorite) R.string.home_unfavorite else R.string.home_favorite),
+                    if (entry.favorite) CupertinoGlyph.StarFill else CupertinoGlyph.Star, "home.projectMenu.favorite") {
+                    store.setProjectLibrary(entry.path) { it.copy(favorite = !it.favorite) }
+                },
+                QuickMenuOption(stringResource(R.string.home_tags), CupertinoGlyph.Bookmark, "home.projectMenu.tags") {
+                    dialogs.current = ProjectDialog.Tags(entry)
+                },
                 QuickMenuOption(stringResource(R.string.om_home_action_export), CupertinoGlyph.SquareArrowUp, "home.projectMenu.export") {
                     dialogs.current = ProjectDialog.ExportFile(entry)
                 },
@@ -196,6 +231,42 @@ internal fun ProjectsTab(
             ProjectRowCard(entry, vm.thumbnails, selecting = false, marked = false, onOpen = {}, onLongPress = {},
                 onMenu = {}, interactive = false)
         }
+    }
+}
+
+/**
+ * 1.2.0 (F12): Todos · ★ Favoritos · tags, numa fileira que rola. Só aparece quando
+ * há favorito ou tag (a Home de quem não usa fica igual).
+ */
+@Composable
+private fun ProjectFilterRow(current: ProjectFilter, favorites: Boolean, tags: List<String>, onPick: (ProjectFilter) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            .padding(horizontal = OmegaHomeDims.Gutter, vertical = 6.dp).testTag("home.projects.filters"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(stringResource(R.string.home_filter_all), current == ProjectFilter.All, "home.projects.filter.all") { onPick(ProjectFilter.All) }
+        if (favorites) FilterChip("★ " + stringResource(R.string.home_filter_favorites), current == ProjectFilter.Favorites,
+            "home.projects.filter.favorites") { onPick(ProjectFilter.Favorites) }
+        tags.forEach { t ->
+            val on = current is ProjectFilter.Tag && current.name == t
+            FilterChip("# $t", on, "home.projects.filter.tag") { onPick(if (on) ProjectFilter.All else ProjectFilter.Tag(t)) }
+        }
+    }
+}
+
+@Composable
+internal fun FilterChip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) AureaColors.Accent else Color.White.copy(alpha = 0.08f))
+            .tocavel(onClick = onClick)
+            .semantics { this.selected = selected }
+            .testTag(tag)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    ) {
+        Text(label, style = OmegaHomeType.Small, color = if (selected) Color.White else AureaColors.LightText, maxLines = 1)
     }
 }
 

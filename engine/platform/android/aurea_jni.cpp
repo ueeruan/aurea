@@ -4263,10 +4263,20 @@ AUREA_JNI jboolean AUREA_FN(nativeDiscardSequenceFrames)(JNIEnv* env, jclass, jl
     return c && c->engine.discard_sequence_frames(to_string(env, staging)) ? JNI_TRUE : JNI_FALSE;
 }
 
-/// `media`: 3 strings por mídia (gravado, legível agora, nome). Devolve
-/// [código do erro (0 = ok), incluídas, puladas].
+/// `media`: 3 strings por mídia (gravado, legível agora, nome). `library` (1.2.0, F12):
+/// [fixado "1"/"0", favorito "1"/"0", tags...]. Devolve [código do erro (0 = ok), incluídas, puladas].
 AUREA_JNI jintArray AUREA_FN(nativeExportProjectPackage)(JNIEnv* env, jclass, jstring project, jstring out, jstring title,
-                                                         jstring appVersion, jobjectArray media, jobjectArray plugins) {
+                                                         jstring appVersion, jobjectArray media, jobjectArray plugins,
+                                                         jobjectArray library) {
+    package::LibraryInfo info;
+    for (jsize i = 0, count = library ? env->GetArrayLength(library) : 0; i < count; ++i) {
+        auto js = static_cast<jstring>(env->GetObjectArrayElement(library, i));
+        std::string v = to_string(env, js);
+        if (js) env->DeleteLocalRef(js);
+        if (i == 0) info.pinned = v == "1";
+        else if (i == 1) info.favorite = v == "1";
+        else if (!v.empty()) info.tags.push_back(std::move(v));
+    }
     std::vector<package::PluginFile> carried;
     for (jsize i = 0, count = plugins ? env->GetArrayLength(plugins) : 0; i + 2 < count; i += 3) {
         const auto text = [&](jsize k) {
@@ -4294,21 +4304,26 @@ AUREA_JNI jintArray AUREA_FN(nativeExportProjectPackage)(JNIEnv* env, jclass, js
     }
     package::ExportResult r;
     const Status s = package::write_package(to_string(env, project), to_string(env, out), to_string(env, title),
-                                            to_string(env, appVersion), files, &r, carried);
+                                            to_string(env, appVersion), files, &r, carried, &info);
     const jint vals[3] = {static_cast<jint>(s.code()), static_cast<jint>(r.included), static_cast<jint>(r.skipped)};
     jintArray a = env->NewIntArray(3);
     if (a) env->SetIntArrayRegion(a, 0, 3, vals);
     return a;
 }
 
-/// Devolve [código (0 = ok), título, versão do app, religadas, ausentes] e, depois,
-/// 3 strings por plugin que veio no pacote (id, versão, arquivo extraído).
+/// Devolve [código (0 = ok), título, versão do app, religadas, ausentes, fixado, favorito,
+/// tags separadas por "\n"] (1.2.0, F12) e, depois, 3 strings por plugin que veio no
+/// pacote (id, versão, arquivo extraído).
 AUREA_JNI jobjectArray AUREA_FN(nativeImportProjectPackage)(JNIEnv* env, jclass, jstring packageFile, jstring projectOut,
                                                             jstring mediaDir) {
     package::ImportResult r;
     const Status s = package::read_package(to_string(env, packageFile), to_string(env, projectOut), to_string(env, mediaDir), r);
     std::vector<std::string> flat{std::to_string(static_cast<int>(s.code())), r.title, r.appVersion,
-                                  std::to_string(r.relinked), std::to_string(r.missing)};
+                                  std::to_string(r.relinked), std::to_string(r.missing),
+                                  r.library.pinned ? "1" : "0", r.library.favorite ? "1" : "0"};
+    std::string tags;
+    for (const auto& t : r.library.tags) { if (!tags.empty()) tags += '\n'; tags += t; }
+    flat.push_back(tags);
     for (const auto& p : r.plugins) { flat.push_back(p.id); flat.push_back(p.version); flat.push_back(p.directory); }
     return string_array(env, flat);
 }

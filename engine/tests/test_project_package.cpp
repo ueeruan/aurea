@@ -418,6 +418,22 @@ AUREA_TEST(ProjectPackage, ExportImportRelinksMediaAndNeverOverwrites) {
     package::ImportResult in3;
     AUREA_CHECK(package::read_package(aurea, s8(dir / "c.aurea"), s8(dir / "midia_c"), in3).ok());
     AUREA_CHECK_EQ(in3.missing, 2u);
+    // Pacote e .aurea solto sem organização: nada fixado, sem favorito nem tags.
+    AUREA_CHECK(!in2.library.pinned && !in2.library.favorite && in2.library.tags.empty());
+    AUREA_CHECK(!in3.library.pinned && !in3.library.favorite && in3.library.tags.empty());
+
+    // 1.2.0 (F12): fixado, favorito e tags viajam no manifesto (tag repetida sai uma vez).
+    package::LibraryInfo lib;
+    lib.pinned = true;
+    lib.favorite = true;
+    lib.tags = {"Cliente X", "Reels 2026", "Cliente X", "ação"};
+    const std::string pkg3 = s8(dir / "organizado.aureaproj");
+    AUREA_CHECK(package::write_package(aurea, pkg3, "Org", "1.2.0", {}, nullptr, {}, &lib).ok());
+    package::ImportResult in4;
+    AUREA_CHECK(package::read_package(pkg3, s8(dir / "d.aurea"), s8(dir / "midia_d"), in4).ok());
+    AUREA_CHECK(in4.library.pinned && in4.library.favorite);
+    AUREA_CHECK(in4.library.tags == (std::vector<std::string>{"Cliente X", "Reels 2026", "ação"}));
+    AUREA_CHECK_EQ(in4.title, std::string("Org"));
 }
 
 AUREA_TEST(ProjectPackage, BackupRestoresEveryProjectAndRejectsDamageBeforePublishing) {

@@ -77,12 +77,22 @@ struct ExportResult {
     u64 bytes = 0;
 };
 
+/// 1.2.0 (F12): a organização do projeto na biblioteca (fixado, favorito, tags).
+/// Viaja no manifesto do pacote (linhas `pinned`, `favorite`, `tag`); pacote antigo
+/// ou app antigo ignoram (linha desconhecida), então não muda a versão do pacote.
+struct LibraryInfo {
+    bool pinned = false;
+    bool favorite = false;
+    std::vector<std::string> tags;
+};
+
 /// Escreve o pacote em `outPath` (temporário + rename: nunca um pacote pela
 /// metade). `media` vazio = só o projeto.
 [[nodiscard]] Status write_package(const std::string& aureaPath, const std::string& outPath,
                                    const std::string& title, const std::string& appVersion,
                                    const std::vector<MediaFile>& media, ExportResult* result = nullptr,
-                                   const std::vector<PluginFile>& plugins = {}) noexcept;
+                                   const std::vector<PluginFile>& plugins = {},
+                                   const LibraryInfo* library = nullptr) noexcept;
 
 struct ImportResult {
     std::string title;       ///< título gravado no pacote (vazio num `.aurea` solto)
@@ -92,6 +102,8 @@ struct ImportResult {
     /// Plugins que vieram no pacote: `directory` aqui é o `.aureaplugin` extraído.
     /// O motor não instala: quem instala é a pessoa, na folha de consentimento.
     std::vector<PluginFile> plugins;
+    /// 1.2.0 (F12): fixado, favorito e tags gravados no pacote (vazio no pacote antigo).
+    LibraryInfo library;
 };
 
 /// Lê o pacote (ou um `.aurea` solto): grava o projeto em `projectOut` (que

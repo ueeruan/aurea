@@ -5181,7 +5181,14 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
     return out;
 }
 + (NSArray<NSNumber*>*)exportProjectPackage:(NSString*)projectPath to:(NSString*)outPath title:(NSString*)title
-                                  appVersion:(NSString*)appVersion media:(NSArray<NSString*>*)media plugins:(NSArray<NSString*>*)plugins {
+                                  appVersion:(NSString*)appVersion media:(NSArray<NSString*>*)media plugins:(NSArray<NSString*>*)plugins
+                                     library:(NSArray<NSString*>*)library {
+    aurea::package::LibraryInfo info;   // 1.2.0 (F12)
+    for (NSUInteger i = 0; i < library.count; ++i) {
+        if (i == 0) info.pinned = [library[i] isEqualToString:@"1"];
+        else if (i == 1) info.favorite = [library[i] isEqualToString:@"1"];
+        else if (library[i].length > 0) info.tags.push_back(to_std(library[i]));
+    }
     std::vector<aurea::package::PluginFile> carried;
     for (NSUInteger i = 0; i + 2 < plugins.count; i += 3) carried.push_back({to_std(plugins[i]), to_std(plugins[i + 1]), to_std(plugins[i + 2])});
     std::vector<aurea::package::MediaFile> files;
@@ -5190,7 +5197,7 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
     }
     aurea::package::ExportResult r;
     const aurea::Status s = aurea::package::write_package(to_std(projectPath), to_std(outPath), to_std(title),
-                                                          to_std(appVersion), files, &r, carried);
+                                                          to_std(appVersion), files, &r, carried, &info);
     return @[@(static_cast<int>(s.code())), @(r.included), @(r.skipped)];
 }
 + (NSArray<NSString*>*)importProjectPackage:(NSString*)packagePath project:(NSString*)projectOut mediaDir:(NSString*)mediaDir {
@@ -5198,6 +5205,12 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
     const aurea::Status s = aurea::package::read_package(to_std(packagePath), to_std(projectOut), to_std(mediaDir), r);
     NSMutableArray<NSString*>* out = [@[[NSString stringWithFormat:@"%d", static_cast<int>(s.code())], to_ns(r.title), to_ns(r.appVersion),
              [NSString stringWithFormat:@"%u", r.relinked], [NSString stringWithFormat:@"%u", r.missing]] mutableCopy];
+    // 1.2.0 (F12): [5..7] = fixado, favorito, tags; os plugins vêm depois.
+    std::string tags;
+    for (const auto& t : r.library.tags) { if (!tags.empty()) tags += '\n'; tags += t; }
+    [out addObject:r.library.pinned ? @"1" : @"0"];
+    [out addObject:r.library.favorite ? @"1" : @"0"];
+    [out addObject:to_ns(tags)];
     for (const auto& p : r.plugins) { [out addObject:to_ns(p.id)]; [out addObject:to_ns(p.version)]; [out addObject:to_ns(p.directory)]; }
     return out;
 }

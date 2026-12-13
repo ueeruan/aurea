@@ -98,6 +98,10 @@ data class ProjectEntry(
     val thumbnailPath: String?,
     // Omega home: tamanho do arquivo `.aurea` em bytes (ficha da linha da Home).
     val sizeBytes: Long = 0L,
+    /** 1.2.0 (F12): organização da biblioteca (sidecar e pacote `.aureaproj`). */
+    val pinned: Boolean = false,
+    val favorite: Boolean = false,
+    val tags: List<String> = emptyList(),
 )
 
 /** Estado da composição aberta (espelho do status do motor). */
@@ -12959,6 +12963,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 .put("fps", metadata.fps.toDouble())
                 .put("durationFrames", metadata.durationFrames)
                 .put("thumbnail", thumbFile.absolutePath)
+            // 1.2.0 (F12): o autosave reescreve a ficha; fixado, favorito e tags ficam.
+            ProjectLibrary.carry(File(path + META_SUFFIX), meta)
             writeTextAtomic(File(path + META_SUFFIX), meta.toString())
             if (projectGeneration == generation && project.path == path) homeCardStale = !thumbnailWritten
         } catch (e: java.io.IOException) {
@@ -13077,6 +13083,24 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * `.meta.json` (o arquivo `.aurea` e a miniatura não mudam de nome), então
      * basta reescrever o campo e reler a lista. Sem sidecar, nasce um só com o título.
      */
+    /**
+     * 1.2.0 (F12): fixar, favoritar e tags. Grava na ficha `.meta.json` (merge: o resto
+     * da ficha fica) e relê a lista. O autosave preserva (ProjectLibrary.carry).
+     */
+    fun setProjectLibrary(path: String, change: (LibraryInfo) -> LibraryInfo) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val metaFile = File(path + META_SUFFIX)
+            val j = runCatching { if (metaFile.exists()) JSONObject(metaFile.readText()) else JSONObject() }.getOrElse { JSONObject() }
+            ProjectLibrary.put(j, change(ProjectLibrary.of(j)))
+            try {
+                writeTextAtomic(metaFile, j.toString())
+            } catch (e: java.io.IOException) {
+                Log.w(TAG, "organizacao do projeto nao gravada: ${e.message}")
+            }
+            withContext(Dispatchers.Main) { refreshProjects() }
+        }
+    }
+
     fun renameProjectFile(path: String, title: String) {
         val clean = title.trim()
         if (clean.isEmpty()) return
@@ -13143,6 +13167,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                         .put("fps", (meta?.fps ?: 30f).toDouble())
                         .put("durationFrames", meta?.durationFrames ?: 0)
                         .put("thumbnail", File(directories().thumbs, dst.nameWithoutExtension + ".jpg").absolutePath)
+                        .also { j ->
+                            // 1.2.0 (F12): a cópia leva favorito e tags; fixar é de um projeto só.
+                            val lib = ProjectLibrary.read(path)
+                            ProjectLibrary.put(j, lib.copy(pinned = false))
+                        }
                         .toString(),
                 )
             } catch (e: java.io.IOException) {
@@ -13207,7 +13236,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 val out = ProjectFile.import(app, engine, uri, directories().projects, fallback) { uniqueName(it) }
                 if (out.code == 0) {
                     // Sidecar com o título (Home); tamanho e duração vêm na primeira abertura.
-                    runCatching { writeTextAtomic(File(out.path + META_SUFFIX), JSONObject().put("title", out.title).toString()) }
+                    runCatching {
+                        val j = JSONObject().put("title", out.title)
+                        ProjectLibrary.put(j, out.library)   // 1.2.0 (F12): veio no pacote
+                        writeTextAtomic(File(out.path + META_SUFFIX), j.toString())
+                    }
                 }
                 out
             }

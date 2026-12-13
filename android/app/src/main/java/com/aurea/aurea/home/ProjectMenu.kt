@@ -23,6 +23,8 @@ import com.aurea.aurea.ui.ds.AureaAlert
 import com.aurea.aurea.ui.ds.AureaDialog
 import com.aurea.aurea.ui.ds.DialogAction
 import com.aurea.aurea.ui.ds.DialogRole
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.dp
 
 /**
  * Os diálogos de um projeto (Omega home): um por vez, encadeados a partir do
@@ -35,6 +37,8 @@ internal sealed interface ProjectDialog {
     /** "Exportar arquivo do projeto": com ou sem a mídia. */
     data class ExportFile(val entry: ProjectEntry) : ProjectDialog
     data class BatchDelete(val paths: Set<String>) : ProjectDialog
+    /** 1.2.0 (F12): as tags do projeto. */
+    data class Tags(val entry: ProjectEntry) : ProjectDialog
 }
 
 /** Quem está aberto agora (um só para a Home inteira). */
@@ -98,6 +102,12 @@ internal fun ProjectDialogs(
             onSave = { t -> if (t != d.entry.title) store.renameProjectFile(d.entry.path, t) },
             onDismiss = close,
         )
+        is ProjectDialog.Tags -> ProjectTagsDialog(
+            entry = d.entry,
+            library = projectTags(all),
+            onSave = { chosen -> store.setProjectLibrary(d.entry.path) { it.copy(tags = chosen) } },
+            onDismiss = close,
+        )
         is ProjectDialog.BatchDelete -> AureaAlert(
             title = stringResource(R.string.project_delete_many_title, d.paths.size),
             message = stringResource(R.string.common_irreversible),
@@ -110,6 +120,55 @@ internal fun ProjectDialogs(
             onDismiss = close,
         )
     }
+}
+
+/**
+ * 1.2.0 (F12): as tags do projeto — as que já existem na biblioteca viram chips para
+ * ligar/desligar; o campo cria uma nova (Enter ou "Adicionar").
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ProjectTagsDialog(entry: ProjectEntry, library: List<String>, onSave: (List<String>) -> Unit, onDismiss: () -> Unit) {
+    var chosen by remember { mutableStateOf(entry.tags) }
+    var known by remember { mutableStateOf((library + entry.tags).distinct()) }
+    var field by remember { mutableStateOf(TextFieldValue("")) }
+    val add = {
+        val t = com.aurea.aurea.state.ProjectLibrary.clean(field.text)
+        if (t.isNotEmpty()) {
+            if (t !in known) known = known + t
+            if (t !in chosen) chosen = chosen + t
+        }
+        field = TextFieldValue("")
+    }
+    AureaAlert(
+        title = stringResource(R.string.home_tags),
+        message = stringResource(R.string.home_tags_hint),
+        confirmLabel = stringResource(R.string.common_save),
+        onConfirm = { add(); onSave(chosen) },
+        onDismiss = onDismiss,
+        extra = {
+            androidx.compose.foundation.layout.Column {
+                if (known.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                ) {
+                    known.forEach { t ->
+                        val on = t in chosen
+                        FilterChip("# $t", on, "home.tags.chip") { chosen = if (on) chosen - t else chosen + t }
+                    }
+                }
+                androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(10.dp))
+                com.aurea.aurea.ui.ds.AureaDialogField(
+                    value = field,
+                    onValueChange = { field = it },
+                    placeholder = stringResource(R.string.home_tags_new),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { add() }),
+                    tag = "home.tags.field",
+                )
+            }
+        },
+    )
 }
 
 /**

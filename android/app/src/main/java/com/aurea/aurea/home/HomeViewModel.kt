@@ -140,6 +140,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     var query by mutableStateOf("")
+    /** 1.2.0 (F12): Todos, Favoritos ou uma tag (da sessão; a organização fica nos projetos). */
+    internal var filter by mutableStateOf<ProjectFilter>(ProjectFilter.All)
     var searching by mutableStateOf(false)
 
     /** Projetos marcados (caminhos). Não vazio = modo de seleção. */

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f12_library: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="home_pin">ऊपर पिन करें</string>
+    <string name="home_unpin">पिन हटाएँ</string>
+    <string name="home_favorite">पसंदीदा में जोड़ें</string>
+    <string name="home_unfavorite">पसंदीदा से हटाएँ</string>
+    <string name="home_tags">टैग</string>
+    <string name="home_tags_hint">इस प्रोजेक्ट के टैग चुनें या नया बनाएँ।</string>
+    <string name="home_tags_new">नया टैग</string>
+    <string name="home_tags_add">जोड़ें</string>
+    <string name="home_filter_all">सभी</string>
+    <string name="home_filter_favorites">पसंदीदा</string>
+    <string name="home_pinned">पिन किए गए</string>
+    <string name="home_pinned_badge">पिन किया गया</string>
+    <string name="home_favorite_badge">पसंदीदा</string>
+</resources>

@@ -142,12 +142,31 @@ internal fun ProjectRowCard(
             ProjectThumb(entry, thumbs)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    entry.title.ifBlank { stringResource(R.string.new_project_untitled) },
-                    style = OmegaHomeType.RowTitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                // 1.2.0 (F12): ⚑ fixado e ★ favorito ao lado do nome; as tags embaixo.
+                val pinnedLabel = stringResource(R.string.home_pinned_badge)
+                val favoriteLabel = stringResource(R.string.home_favorite_badge)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (entry.pinned) {
+                        CupertinoIcon(CupertinoGlyph.Flag, 14.dp, AureaColors.Accent,
+                            Modifier.semantics { contentDescription = pinnedLabel }.testTag("home.project.pinned"))
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    if (entry.favorite) {
+                        CupertinoIcon(CupertinoGlyph.StarFill, 14.dp, AureaColors.Accent,
+                            Modifier.semantics { contentDescription = favoriteLabel }.testTag("home.project.favorite"))
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        entry.title.ifBlank { stringResource(R.string.new_project_untitled) },
+                        style = OmegaHomeType.RowTitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (entry.tags.isNotEmpty()) {
+                    Text(entry.tags.joinToString("  ") { "#$it" }, style = OmegaHomeType.Small, color = AureaColors.LightTextMuted,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("home.project.tags"))
+                }
                 Spacer(Modifier.height(8.dp))
                 ProjectMetaGrid(entry)
             }

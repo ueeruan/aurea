@@ -9403,7 +9403,10 @@ extension AureaModel {
             } else if requireComplete { return (11, 0) }
         }
         let plugins = includeMedia ? engine.projectFilePlugins(path) ?? [] : []
-        let result = AureaEngine.exportProjectPackage(path, to: output.path, title: title, appVersion: version, media: media, plugins: plugins)
+        // 1.2.0 (F12): fixado, favorito e tags acompanham o projeto exportado.
+        let library = homeProjectLibrary(URL(fileURLWithPath: path)).bridge
+        let result = AureaEngine.exportProjectPackage(path, to: output.path, title: title, appVersion: version, media: media,
+                                                      plugins: plugins, library: library)
         return (result.first?.intValue ?? 10, result.count > 2 ? result[2].intValue : 0)
     }
 
@@ -9461,7 +9464,7 @@ extension AureaModel {
         toast = AureaText.t("project_file_importing")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            var r: [String] = ["10", "", "", "0", "0"]
+            var r: [String] = ["10", "", "", "0", "0", "0", "0", ""]
             do {
                 try AureaPaths.copyImport(url, to: temporary)
                 r = AureaEngine.importProjectPackage(temporary.path, project: project.path, mediaDir: mediaDir.path)
@@ -9470,7 +9473,9 @@ extension AureaModel {
             let code = Int(r.first ?? "10") ?? 10
             let title = (r.count > 1 && !r[1].isEmpty) ? r[1] : name
             let missing = r.count > 4 ? Int(r[4]) ?? 0 : 0
-            let plugins = stride(from: 5, to: max(5, r.count - 2), by: 3).map { (id: r[$0], file: r[$0 + 2]) }
+            // 1.2.0 (F12): [5..7] = fixado, favorito, tags; os plugins vêm depois.
+            let library = HomeProjectLibrary.fromImport(r)
+            let plugins = stride(from: 8, to: max(8, r.count - 2), by: 3).map { (id: r[$0], file: r[$0 + 2]) }
             DispatchQueue.main.async {
                 guard let self else { done(); return }
                 self.importingMedia = false
@@ -9478,6 +9483,7 @@ extension AureaModel {
                 if code == 0 {
                     // Sidecar com o título (Home); tamanho e duração vêm na primeira abertura.
                     writeHomeProjectMeta(url: project, title: title, width: 0, height: 0, fps: 30, durationFrames: 0)
+                    setHomeProjectLibrary(project) { _ in library }   // 1.2.0 (F12): veio no pacote
                 }
                 if code != 0 { self.toast = AureaModel.projectFileError(code) }
                 else if missing > 0 { self.toast = AureaText.t("project_file_imported_missing", title, missing) }

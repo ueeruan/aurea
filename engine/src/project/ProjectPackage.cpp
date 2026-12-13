@@ -602,7 +602,8 @@ Status zip_plugin_directory(const std::string& directory, const std::string& out
 
 Status write_package(const std::string& aureaPath, const std::string& outPath, const std::string& title,
                      const std::string& appVersion, const std::vector<MediaFile>& media,
-                     ExportResult* result, const std::vector<PluginFile>& plugins) noexcept {
+                     ExportResult* result, const std::vector<PluginFile>& plugins,
+                     const LibraryInfo* library) noexcept {
     std::lock_guard<std::mutex> writeLock(packageWriteMutex);
     // Projeto que não abre sai assim mesmo, em modo de resgate: sem isto a pessoa
     // não tem como tirar o arquivo do aparelho, e é ele que permite recuperar. Vai
@@ -629,6 +630,14 @@ Status write_package(const std::string& aureaPath, const std::string& outPath, c
     manifest += "title " + escape(title) + "\n";
     manifest += "app " + escape(appVersion) + "\n";
     if (damaged) manifest += "damaged 1\n";
+    // 1.2.0 (F12): a organização na biblioteca acompanha o projeto exportado.
+    if (library) {
+        if (library->pinned) manifest += "pinned 1\n";
+        if (library->favorite) manifest += "favorite 1\n";
+        std::set<std::string> tagSeen;
+        for (const std::string& t : library->tags)
+            if (!t.empty() && tagSeen.insert(t).second) manifest += "tag " + escape(t) + "\n";
+    }
     std::vector<std::pair<std::string, const MediaFile*>> entries;
     std::set<std::string> seen;
     for (const MediaFile& m : media) {
@@ -874,6 +883,14 @@ Status read_package(const std::string& packagePath, const std::string& projectOu
             }
             if (line.rfind("title ", 0) == 0) out.title = unescape(line.substr(6));
             else if (line.rfind("app ", 0) == 0) out.appVersion = unescape(line.substr(4));
+            else if (line == "pinned 1") out.library.pinned = true;
+            else if (line == "favorite 1") out.library.favorite = true;
+            else if (line.rfind("tag ", 0) == 0) {
+                std::string t = unescape(line.substr(4));
+                if (!t.empty() && t.size() <= 64 && out.library.tags.size() < 64 &&
+                    std::find(out.library.tags.begin(), out.library.tags.end(), t) == out.library.tags.end())
+                    out.library.tags.push_back(std::move(t));
+            }
             else if (line.rfind("media ", 0) == 0) {
                 const usize tab = line.find('\t', 6);
                 if (tab != std::string::npos) mediaLines.emplace_back(unescape(line.substr(6, tab - 6)), unescape(line.substr(tab + 1)));

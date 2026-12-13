@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize5fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s5_scr_speed">Kecepatan acak</string>
+    <string name="fxl_s5_scr_x">Acak X relatif</string>
+    <string name="fxl_s5_scr_y">Acak Y relatif</string>
+    <string name="fxl_s5_tile_w">Lebar ubin relatif</string>
+    <string name="fxl_s5_tile_h">Tinggi ubin relatif</string>
+    <string name="fxl_s5_tile_shift">Geser ubin</string>
+    <string name="fxl_s5_wrap">Ulangi di tepi</string>
+    <string name="fxl_s5_grain_amp">Kekuatan butiran</string>
+    <string name="fxl_s5_blur_r">Buram merah</string>
+    <string name="fxl_s5_blur_g">Buram hijau</string>
+    <string name="fxl_s5_blur_b">Buram biru</string>
+    <string name="fxl_s5_grain_mids">Butiran di nada tengah</string>
+    <string name="fxl_s5_grain_brights">Butiran di bagian terang</string>
+    <string name="fxl_s5_grain_mono">Butiran monokrom</string>
+    <string name="fxl_s5_lines_freq">Frekuensi garis</string>
+    <string name="fxl_s5_lines1_freq">Frekuensi garis 1</string>
+    <string name="fxl_s5_lines2_freq">Frekuensi garis 2</string>
+    <string name="fxl_s5_lines_angle">Sudut garis</string>
+    <string name="fxl_s5_lines1_angle">Sudut garis 1</string>
+    <string name="fxl_s5_lines2_angle">Sudut garis 2</string>
+    <string name="fxl_s5_lines_shift">Geser garis</string>
+    <string name="fxl_s5_lines_sharp">Ketajaman garis</string>
+    <string name="fxl_s5_add_width">Tambah lebar</string>
+    <string name="fxl_s5_smooth_src">Haluskan sumber</string>
+    <string name="fxl_s5_warp_smooth">Haluskan lengkung</string>
+    <string name="fxl_s5_edges_sharp">Ketajaman tepi</string>
+    <string name="fxl_s5_smooth_colors">Haluskan warna</string>
+    <string name="fxl_s5_line_strength">Kekuatan garis</string>
+    <string name="fx_desc_s5_tile_scramble">Ubin yang menampilkan gambar teracak dan berubah seiring waktu.</string>
+    <string name="fx_desc_s5_ultra_grain">Butiran film per kanal, terkuat di nada tengah.</string>
+    <string name="fx_desc_s5_etching">Ukiran garis silang yang menebal di bagian gelap.</string>
+    <string name="fx_desc_s5_sketch">Sketsa dengan garis tepi berwarna di atas kertas.</string>
+</resources>

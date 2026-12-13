@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize5fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s5_scr_speed">打乱速度</string>
+    <string name="fxl_s5_scr_x">相对 X 打乱</string>
+    <string name="fxl_s5_scr_y">相对 Y 打乱</string>
+    <string name="fxl_s5_tile_w">相对瓦片宽度</string>
+    <string name="fxl_s5_tile_h">相对瓦片高度</string>
+    <string name="fxl_s5_tile_shift">瓦片偏移</string>
+    <string name="fxl_s5_wrap">边缘环绕</string>
+    <string name="fxl_s5_grain_amp">颗粒强度</string>
+    <string name="fxl_s5_blur_r">红色模糊</string>
+    <string name="fxl_s5_blur_g">绿色模糊</string>
+    <string name="fxl_s5_blur_b">蓝色模糊</string>
+    <string name="fxl_s5_grain_mids">中间调颗粒</string>
+    <string name="fxl_s5_grain_brights">亮部颗粒</string>
+    <string name="fxl_s5_grain_mono">单色颗粒</string>
+    <string name="fxl_s5_lines_freq">线条频率</string>
+    <string name="fxl_s5_lines1_freq">线条 1 频率</string>
+    <string name="fxl_s5_lines2_freq">线条 2 频率</string>
+    <string name="fxl_s5_lines_angle">线条角度</string>
+    <string name="fxl_s5_lines1_angle">线条 1 角度</string>
+    <string name="fxl_s5_lines2_angle">线条 2 角度</string>
+    <string name="fxl_s5_lines_shift">线条偏移</string>
+    <string name="fxl_s5_lines_sharp">线条锐度</string>
+    <string name="fxl_s5_add_width">增加宽度</string>
+    <string name="fxl_s5_smooth_src">平滑源</string>
+    <string name="fxl_s5_warp_smooth">扭曲平滑</string>
+    <string name="fxl_s5_edges_sharp">边缘锐度</string>
+    <string name="fxl_s5_smooth_colors">平滑颜色</string>
+    <string name="fxl_s5_line_strength">线条强度</string>
+    <string name="fx_desc_s5_tile_scramble">显示打乱图像并随时间变化的瓦片。</string>
+    <string name="fx_desc_s5_ultra_grain">分通道胶片颗粒，中间调最强。</string>
+    <string name="fx_desc_s5_etching">暗部变粗的交叉线雕刻。</string>
+    <string name="fx_desc_s5_sketch">纸上带彩色轮廓的素描。</string>
+</resources>

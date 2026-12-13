@@ -8448,5 +8448,89 @@
  },
  "Velocidade da atmosfera": {
   "en": "Atmosphere speed", "es": "Velocidad de la atmósfera", "ru": "Скорость атмосферы", "hi": "वायुमंडल की गति", "id": "Kecepatan atmosfer", "ar": "سرعة الغلاف الجوي", "zh": "大气速度"
+ },
+ "Velocidade do embaralho": {
+  "en": "Scramble speed", "es": "Velocidad de la mezcla", "ru": "Скорость перемешивания", "hi": "मिलाने की गति", "id": "Kecepatan acak", "ar": "سرعة الخلط", "zh": "打乱速度"
+ },
+ "Embaralho X relativo": {
+  "en": "Relative X scramble", "es": "Mezcla X relativa", "ru": "Относительное перемешивание X", "hi": "सापेक्ष X मिलान", "id": "Acak X relatif", "ar": "خلط X نسبي", "zh": "相对 X 打乱"
+ },
+ "Embaralho Y relativo": {
+  "en": "Relative Y scramble", "es": "Mezcla Y relativa", "ru": "Относительное перемешивание Y", "hi": "सापेक्ष Y मिलान", "id": "Acak Y relatif", "ar": "خلط Y نسبي", "zh": "相对 Y 打乱"
+ },
+ "Largura relativa do ladrilho": {
+  "en": "Relative tile width", "es": "Ancho relativo de la baldosa", "ru": "Относительная ширина плитки", "hi": "टाइल की सापेक्ष चौड़ाई", "id": "Lebar ubin relatif", "ar": "العرض النسبي للبلاطة", "zh": "相对瓦片宽度"
+ },
+ "Altura relativa do ladrilho": {
+  "en": "Relative tile height", "es": "Altura relativa de la baldosa", "ru": "Относительная высота плитки", "hi": "टाइल की सापेक्ष ऊँचाई", "id": "Tinggi ubin relatif", "ar": "الارتفاع النسبي للبلاطة", "zh": "相对瓦片高度"
+ },
+ "Deslocar os ladrilhos": {
+  "en": "Tile shift", "es": "Desplazar las baldosas", "ru": "Сдвиг плиток", "hi": "टाइलें खिसकाएँ", "id": "Geser ubin", "ar": "إزاحة البلاطات", "zh": "瓦片偏移"
+ },
+ "Repetir nas bordas": {
+  "en": "Wrap at edges", "es": "Repetir en los bordes", "ru": "Повтор по краям", "hi": "किनारों पर दोहराएँ", "id": "Ulangi di tepi", "ar": "التكرار عند الحواف", "zh": "边缘环绕"
+ },
+ "Força do grão": {
+  "en": "Grain amount", "es": "Fuerza del grano", "ru": "Сила зерна", "hi": "दाने की तीव्रता", "id": "Kekuatan butiran", "ar": "قوة الحبيبات", "zh": "颗粒强度"
+ },
+ "Desfoque no vermelho": {
+  "en": "Red blur", "es": "Desenfoque en el rojo", "ru": "Размытие красного", "hi": "लाल में धुंधलापन", "id": "Buram merah", "ar": "تمويه الأحمر", "zh": "红色模糊"
+ },
+ "Desfoque no verde": {
+  "en": "Green blur", "es": "Desenfoque en el verde", "ru": "Размытие зелёного", "hi": "हरे में धुंधलापन", "id": "Buram hijau", "ar": "تمويه الأخضر", "zh": "绿色模糊"
+ },
+ "Desfoque no azul": {
+  "en": "Blue blur", "es": "Desenfoque en el azul", "ru": "Размытие синего", "hi": "नीले में धुंधलापन", "id": "Buram biru", "ar": "تمويه الأزرق", "zh": "蓝色模糊"
+ },
+ "Grão nos médios": {
+  "en": "Grain in midtones", "es": "Grano en los medios", "ru": "Зерно в полутонах", "hi": "मध्य टोन में दाना", "id": "Butiran di nada tengah", "ar": "الحبيبات في الدرجات المتوسطة", "zh": "中间调颗粒"
+ },
+ "Grão nos claros": {
+  "en": "Grain in highlights", "es": "Grano en las luces", "ru": "Зерно в светлых", "hi": "हल्के भागों में दाना", "id": "Butiran di bagian terang", "ar": "الحبيبات في الفاتح", "zh": "亮部颗粒"
+ },
+ "Grão monocromático": {
+  "en": "Monochrome grain", "es": "Grano monocromático", "ru": "Монохромное зерно", "hi": "एकरंगी दाना", "id": "Butiran monokrom", "ar": "حبيبات أحادية اللون", "zh": "单色颗粒"
+ },
+ "Frequência das linhas": {
+  "en": "Lines frequency", "es": "Frecuencia de las líneas", "ru": "Частота линий", "hi": "रेखाओं की आवृत्ति", "id": "Frekuensi garis", "ar": "تردد الخطوط", "zh": "线条频率"
+ },
+ "Frequência das linhas 1": {
+  "en": "Lines 1 frequency", "es": "Frecuencia de las líneas 1", "ru": "Частота линий 1", "hi": "रेखाएँ 1 की आवृत्ति", "id": "Frekuensi garis 1", "ar": "تردد الخطوط 1", "zh": "线条 1 频率"
+ },
+ "Frequência das linhas 2": {
+  "en": "Lines 2 frequency", "es": "Frecuencia de las líneas 2", "ru": "Частота линий 2", "hi": "रेखाएँ 2 की आवृत्ति", "id": "Frekuensi garis 2", "ar": "تردد الخطوط 2", "zh": "线条 2 频率"
+ },
+ "Ângulo das linhas": {
+  "en": "Lines angle", "es": "Ángulo de las líneas", "ru": "Угол линий", "hi": "रेखाओं का कोण", "id": "Sudut garis", "ar": "زاوية الخطوط", "zh": "线条角度"
+ },
+ "Ângulo das linhas 1": {
+  "en": "Lines 1 angle", "es": "Ángulo de las líneas 1", "ru": "Угол линий 1", "hi": "रेखाएँ 1 का कोण", "id": "Sudut garis 1", "ar": "زاوية الخطوط 1", "zh": "线条 1 角度"
+ },
+ "Ângulo das linhas 2": {
+  "en": "Lines 2 angle", "es": "Ángulo de las líneas 2", "ru": "Угол линий 2", "hi": "रेखाएँ 2 का कोण", "id": "Sudut garis 2", "ar": "زاوية الخطوط 2", "zh": "线条 2 角度"
+ },
+ "Deslocar as linhas": {
+  "en": "Lines shift", "es": "Desplazar las líneas", "ru": "Сдвиг линий", "hi": "रेखाएँ खिसकाएँ", "id": "Geser garis", "ar": "إزاحة الخطوط", "zh": "线条偏移"
+ },
+ "Nitidez das linhas": {
+  "en": "Lines sharpness", "es": "Nitidez de las líneas", "ru": "Резкость линий", "hi": "रेखाओं की स्पष्टता", "id": "Ketajaman garis", "ar": "حدة الخطوط", "zh": "线条锐度"
+ },
+ "Somar largura": {
+  "en": "Add width", "es": "Sumar ancho", "ru": "Добавить ширину", "hi": "चौड़ाई जोड़ें", "id": "Tambah lebar", "ar": "إضافة عرض", "zh": "增加宽度"
+ },
+ "Suavizar a origem": {
+  "en": "Smooth source", "es": "Suavizar el origen", "ru": "Сгладить источник", "hi": "स्रोत चिकना करें", "id": "Haluskan sumber", "ar": "تنعيم المصدر", "zh": "平滑源"
+ },
+ "Suavizar a torção": {
+  "en": "Warp smoothness", "es": "Suavizar la torsión", "ru": "Сгладить искажение", "hi": "मरोड़ चिकना करें", "id": "Haluskan lengkung", "ar": "تنعيم الالتواء", "zh": "扭曲平滑"
+ },
+ "Nitidez das bordas": {
+  "en": "Edges sharpness", "es": "Nitidez de los bordes", "ru": "Резкость краёв", "hi": "किनारों की स्पष्टता", "id": "Ketajaman tepi", "ar": "حدة الحواف", "zh": "边缘锐度"
+ },
+ "Suavizar as cores": {
+  "en": "Smooth colors", "es": "Suavizar los colores", "ru": "Сгладить цвета", "hi": "रंग चिकने करें", "id": "Haluskan warna", "ar": "تنعيم الألوان", "zh": "平滑颜色"
+ },
+ "Força da linha": {
+  "en": "Line strength", "es": "Fuerza de la línea", "ru": "Сила линии", "hi": "रेखा की तीव्रता", "id": "Kekuatan garis", "ar": "قوة الخط", "zh": "线条强度"
  }
 }

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize5fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s5_scr_speed">Scramble speed</string>
+    <string name="fxl_s5_scr_x">Relative X scramble</string>
+    <string name="fxl_s5_scr_y">Relative Y scramble</string>
+    <string name="fxl_s5_tile_w">Relative tile width</string>
+    <string name="fxl_s5_tile_h">Relative tile height</string>
+    <string name="fxl_s5_tile_shift">Tile shift</string>
+    <string name="fxl_s5_wrap">Wrap at edges</string>
+    <string name="fxl_s5_grain_amp">Grain amount</string>
+    <string name="fxl_s5_blur_r">Red blur</string>
+    <string name="fxl_s5_blur_g">Green blur</string>
+    <string name="fxl_s5_blur_b">Blue blur</string>
+    <string name="fxl_s5_grain_mids">Grain in midtones</string>
+    <string name="fxl_s5_grain_brights">Grain in highlights</string>
+    <string name="fxl_s5_grain_mono">Monochrome grain</string>
+    <string name="fxl_s5_lines_freq">Lines frequency</string>
+    <string name="fxl_s5_lines1_freq">Lines 1 frequency</string>
+    <string name="fxl_s5_lines2_freq">Lines 2 frequency</string>
+    <string name="fxl_s5_lines_angle">Lines angle</string>
+    <string name="fxl_s5_lines1_angle">Lines 1 angle</string>
+    <string name="fxl_s5_lines2_angle">Lines 2 angle</string>
+    <string name="fxl_s5_lines_shift">Lines shift</string>
+    <string name="fxl_s5_lines_sharp">Lines sharpness</string>
+    <string name="fxl_s5_add_width">Add width</string>
+    <string name="fxl_s5_smooth_src">Smooth source</string>
+    <string name="fxl_s5_warp_smooth">Warp smoothness</string>
+    <string name="fxl_s5_edges_sharp">Edges sharpness</string>
+    <string name="fxl_s5_smooth_colors">Smooth colors</string>
+    <string name="fxl_s5_line_strength">Line strength</string>
+    <string name="fx_desc_s5_tile_scramble">Tiles showing a scrambled image that changes over time.</string>
+    <string name="fx_desc_s5_ultra_grain">Per-channel film grain, strongest in the midtones.</string>
+    <string name="fx_desc_s5_etching">Cross-line engraving that thickens in the darks.</string>
+    <string name="fx_desc_s5_sketch">Sketch with colored outlines on paper.</string>
+</resources>

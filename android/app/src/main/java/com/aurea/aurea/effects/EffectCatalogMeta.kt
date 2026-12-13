@@ -731,6 +731,10 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.generate.texture_neurons", EffectMeta(R.string.fx_desc_tx_texture_neurons, AllTargets, "texture neurons neuronios rede fios brilho"))
     put("aurea.generate.caustics", EffectMeta(R.string.fx_desc_r6_caustics, AllTargets, "caustics causticas agua piscina luz rede"))
     put("aurea.generate.laser_beam", EffectMeta(R.string.fx_desc_r6_laser_beam, AllTargets, "laser beam raio feixe luz sabre"))
+    put("aurea.stylize.tile_scramble", EffectMeta(R.string.fx_desc_s5_tile_scramble, AllTargets, "tile scramble embaralhar ladrilhos blocos glitch mosaico"))
+    put("aurea.stylize.ultra_grain", EffectMeta(R.string.fx_desc_s5_ultra_grain, AllTargets, "ultra grain grao filme ruido pelicula"))
+    put("aurea.stylize.etching", EffectMeta(R.string.fx_desc_s5_etching, AllTargets, "etching gravura linhas hachura nota dinheiro"))
+    put("aurea.stylize.sketch", EffectMeta(R.string.fx_desc_s5_sketch, AllTargets, "sketch esboco desenho lapis contorno"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1189,7 +1193,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.light.glow_orthicon",
             "aurea.stylize.solarize_fold", "aurea.stylize.bleach_bypass_luma", "aurea.stylize.pseudo_color_hue", "aurea.stylize.vignette_ellipse", "aurea.stylize.mosaic_center",
             "aurea.stylize.edge_detect_single", "aurea.stylize.kaleido_polar_mirror",
-            "aurea.stylize.emboss_relief_light", "aurea.stylize.emboss_shiny_relief", "aurea.stylize.emboss_distort_relief", "aurea.stylize.emboss_glass_relief", "aurea.stylize.posterize_levels", "aurea.stylize.diffuse_scatter", "aurea.stylize.zfog_linear_depth", "aurea.stylize.zfog_exponential_depth"),
+            "aurea.stylize.emboss_relief_light", "aurea.stylize.emboss_shiny_relief", "aurea.stylize.emboss_distort_relief", "aurea.stylize.emboss_glass_relief", "aurea.stylize.posterize_levels", "aurea.stylize.diffuse_scatter", "aurea.stylize.zfog_linear_depth", "aurea.stylize.zfog_exponential_depth",
+            "aurea.stylize.tile_scramble", "aurea.stylize.ultra_grain", "aurea.stylize.etching", "aurea.stylize.sketch"),
     )
     val out = HashMap<Int, MutableList<String>>()
     table.forEach { (tag, keys) -> keys.forEach { out.getOrPut(effectTypeId(it)) { ArrayList() } += tag } }

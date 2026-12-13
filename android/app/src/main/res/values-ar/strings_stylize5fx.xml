@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize5fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s5_scr_speed">سرعة الخلط</string>
+    <string name="fxl_s5_scr_x">خلط X نسبي</string>
+    <string name="fxl_s5_scr_y">خلط Y نسبي</string>
+    <string name="fxl_s5_tile_w">العرض النسبي للبلاطة</string>
+    <string name="fxl_s5_tile_h">الارتفاع النسبي للبلاطة</string>
+    <string name="fxl_s5_tile_shift">إزاحة البلاطات</string>
+    <string name="fxl_s5_wrap">التكرار عند الحواف</string>
+    <string name="fxl_s5_grain_amp">قوة الحبيبات</string>
+    <string name="fxl_s5_blur_r">تمويه الأحمر</string>
+    <string name="fxl_s5_blur_g">تمويه الأخضر</string>
+    <string name="fxl_s5_blur_b">تمويه الأزرق</string>
+    <string name="fxl_s5_grain_mids">الحبيبات في الدرجات المتوسطة</string>
+    <string name="fxl_s5_grain_brights">الحبيبات في الفاتح</string>
+    <string name="fxl_s5_grain_mono">حبيبات أحادية اللون</string>
+    <string name="fxl_s5_lines_freq">تردد الخطوط</string>
+    <string name="fxl_s5_lines1_freq">تردد الخطوط 1</string>
+    <string name="fxl_s5_lines2_freq">تردد الخطوط 2</string>
+    <string name="fxl_s5_lines_angle">زاوية الخطوط</string>
+    <string name="fxl_s5_lines1_angle">زاوية الخطوط 1</string>
+    <string name="fxl_s5_lines2_angle">زاوية الخطوط 2</string>
+    <string name="fxl_s5_lines_shift">إزاحة الخطوط</string>
+    <string name="fxl_s5_lines_sharp">حدة الخطوط</string>
+    <string name="fxl_s5_add_width">إضافة عرض</string>
+    <string name="fxl_s5_smooth_src">تنعيم المصدر</string>
+    <string name="fxl_s5_warp_smooth">تنعيم الالتواء</string>
+    <string name="fxl_s5_edges_sharp">حدة الحواف</string>
+    <string name="fxl_s5_smooth_colors">تنعيم الألوان</string>
+    <string name="fxl_s5_line_strength">قوة الخط</string>
+    <string name="fx_desc_s5_tile_scramble">بلاطات تعرض الصورة مخلوطة وتتغير مع الوقت.</string>
+    <string name="fx_desc_s5_ultra_grain">حبيبات فيلم لكل قناة، أقوى في الدرجات المتوسطة.</string>
+    <string name="fx_desc_s5_etching">نقش بخطوط متقاطعة تزداد سماكة في الظلام.</string>
+    <string name="fx_desc_s5_sketch">رسم تخطيطي بحدود ملونة على الورق.</string>
+</resources>

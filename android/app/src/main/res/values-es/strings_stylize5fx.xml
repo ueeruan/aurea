@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize5fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s5_scr_speed">Velocidad de la mezcla</string>
+    <string name="fxl_s5_scr_x">Mezcla X relativa</string>
+    <string name="fxl_s5_scr_y">Mezcla Y relativa</string>
+    <string name="fxl_s5_tile_w">Ancho relativo de la baldosa</string>
+    <string name="fxl_s5_tile_h">Altura relativa de la baldosa</string>
+    <string name="fxl_s5_tile_shift">Desplazar las baldosas</string>
+    <string name="fxl_s5_wrap">Repetir en los bordes</string>
+    <string name="fxl_s5_grain_amp">Fuerza del grano</string>
+    <string name="fxl_s5_blur_r">Desenfoque en el rojo</string>
+    <string name="fxl_s5_blur_g">Desenfoque en el verde</string>
+    <string name="fxl_s5_blur_b">Desenfoque en el azul</string>
+    <string name="fxl_s5_grain_mids">Grano en los medios</string>
+    <string name="fxl_s5_grain_brights">Grano en las luces</string>
+    <string name="fxl_s5_grain_mono">Grano monocromático</string>
+    <string name="fxl_s5_lines_freq">Frecuencia de las líneas</string>
+    <string name="fxl_s5_lines1_freq">Frecuencia de las líneas 1</string>
+    <string name="fxl_s5_lines2_freq">Frecuencia de las líneas 2</string>
+    <string name="fxl_s5_lines_angle">Ángulo de las líneas</string>
+    <string name="fxl_s5_lines1_angle">Ángulo de las líneas 1</string>
+    <string name="fxl_s5_lines2_angle">Ángulo de las líneas 2</string>
+    <string name="fxl_s5_lines_shift">Desplazar las líneas</string>
+    <string name="fxl_s5_lines_sharp">Nitidez de las líneas</string>
+    <string name="fxl_s5_add_width">Sumar ancho</string>
+    <string name="fxl_s5_smooth_src">Suavizar el origen</string>
+    <string name="fxl_s5_warp_smooth">Suavizar la torsión</string>
+    <string name="fxl_s5_edges_sharp">Nitidez de los bordes</string>
+    <string name="fxl_s5_smooth_colors">Suavizar los colores</string>
+    <string name="fxl_s5_line_strength">Fuerza de la línea</string>
+    <string name="fx_desc_s5_tile_scramble">Baldosas con la imagen mezclada que cambian con el tiempo.</string>
+    <string name="fx_desc_s5_ultra_grain">Grano de película por canal, más fuerte en los medios.</string>
+    <string name="fx_desc_s5_etching">Grabado de líneas cruzadas que se engrosan en lo oscuro.</string>
+    <string name="fx_desc_s5_sketch">Boceto con contornos de color sobre papel.</string>
+</resources>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize5fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s5_scr_speed">Скорость перемешивания</string>
+    <string name="fxl_s5_scr_x">Относительное перемешивание X</string>
+    <string name="fxl_s5_scr_y">Относительное перемешивание Y</string>
+    <string name="fxl_s5_tile_w">Относительная ширина плитки</string>
+    <string name="fxl_s5_tile_h">Относительная высота плитки</string>
+    <string name="fxl_s5_tile_shift">Сдвиг плиток</string>
+    <string name="fxl_s5_wrap">Повтор по краям</string>
+    <string name="fxl_s5_grain_amp">Сила зерна</string>
+    <string name="fxl_s5_blur_r">Размытие красного</string>
+    <string name="fxl_s5_blur_g">Размытие зелёного</string>
+    <string name="fxl_s5_blur_b">Размытие синего</string>
+    <string name="fxl_s5_grain_mids">Зерно в полутонах</string>
+    <string name="fxl_s5_grain_brights">Зерно в светлых</string>
+    <string name="fxl_s5_grain_mono">Монохромное зерно</string>
+    <string name="fxl_s5_lines_freq">Частота линий</string>
+    <string name="fxl_s5_lines1_freq">Частота линий 1</string>
+    <string name="fxl_s5_lines2_freq">Частота линий 2</string>
+    <string name="fxl_s5_lines_angle">Угол линий</string>
+    <string name="fxl_s5_lines1_angle">Угол линий 1</string>
+    <string name="fxl_s5_lines2_angle">Угол линий 2</string>
+    <string name="fxl_s5_lines_shift">Сдвиг линий</string>
+    <string name="fxl_s5_lines_sharp">Резкость линий</string>
+    <string name="fxl_s5_add_width">Добавить ширину</string>
+    <string name="fxl_s5_smooth_src">Сгладить источник</string>
+    <string name="fxl_s5_warp_smooth">Сгладить искажение</string>
+    <string name="fxl_s5_edges_sharp">Резкость краёв</string>
+    <string name="fxl_s5_smooth_colors">Сгладить цвета</string>
+    <string name="fxl_s5_line_strength">Сила линии</string>
+    <string name="fx_desc_s5_tile_scramble">Плитки с перемешанным изображением, меняющиеся со временем.</string>
+    <string name="fx_desc_s5_ultra_grain">Плёночное зерно по каналам, сильнее в полутонах.</string>
+    <string name="fx_desc_s5_etching">Гравюра перекрёстными линиями, толще в тёмных местах.</string>
+    <string name="fx_desc_s5_sketch">Эскиз с цветными контурами на бумаге.</string>
+</resources>

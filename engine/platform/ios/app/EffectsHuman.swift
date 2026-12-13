@@ -2187,6 +2187,10 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.generate.texture_neurons", FxEffectHuman(keywords: "texture neurons neuronios rede fios brilho", principal: [0, 2])),
     ("aurea.generate.caustics", FxEffectHuman(keywords: "caustics causticas agua piscina luz rede", principal: [3, 0])),
     ("aurea.generate.laser_beam", FxEffectHuman(keywords: "laser beam raio feixe luz sabre", principal: [0, 1])),
+    ("aurea.stylize.tile_scramble", FxEffectHuman(keywords: "tile scramble embaralhar ladrilhos blocos glitch mosaico", principal: [3, 0])),
+    ("aurea.stylize.ultra_grain", FxEffectHuman(keywords: "ultra grain grao filme ruido pelicula", principal: [0, 1])),
+    ("aurea.stylize.etching", FxEffectHuman(keywords: "etching gravura linhas hachura nota dinheiro", principal: [0, 7])),
+    ("aurea.stylize.sketch", FxEffectHuman(keywords: "sketch esboco desenho lapis contorno", principal: [1, 9])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -3016,6 +3020,10 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.generate.texture_neurons", "fx_desc_tx_texture_neurons", FxAllTargets, "texture neurons neuronios rede fios brilho")
     put("aurea.generate.caustics", "fx_desc_r6_caustics", FxAllTargets, "caustics causticas agua piscina luz rede")
     put("aurea.generate.laser_beam", "fx_desc_r6_laser_beam", FxAllTargets, "laser beam raio feixe luz sabre")
+    put("aurea.stylize.tile_scramble", "fx_desc_s5_tile_scramble", FxAllTargets, "tile scramble embaralhar ladrilhos blocos glitch mosaico")
+    put("aurea.stylize.ultra_grain", "fx_desc_s5_ultra_grain", FxAllTargets, "ultra grain grao filme ruido pelicula")
+    put("aurea.stylize.etching", "fx_desc_s5_etching", FxAllTargets, "etching gravura linhas hachura nota dinheiro")
+    put("aurea.stylize.sketch", "fx_desc_s5_sketch", FxAllTargets, "sketch esboco desenho lapis contorno")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

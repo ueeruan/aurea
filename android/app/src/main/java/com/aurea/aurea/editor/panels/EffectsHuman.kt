@@ -2570,6 +2570,10 @@ private fun MutableMap<Int, EffectHuman>.humanPart5() {
     put("aurea.generate.texture_neurons", EffectHuman(keywords = "texture neurons neuronios rede fios brilho", principal = listOf(0, 2)))
     put("aurea.generate.caustics", EffectHuman(keywords = "caustics causticas agua piscina luz rede", principal = listOf(3, 0)))
     put("aurea.generate.laser_beam", EffectHuman(keywords = "laser beam raio feixe luz sabre", principal = listOf(0, 1)))
+    put("aurea.stylize.tile_scramble", EffectHuman(keywords = "tile scramble embaralhar ladrilhos blocos glitch mosaico", principal = listOf(3, 0)))
+    put("aurea.stylize.ultra_grain", EffectHuman(keywords = "ultra grain grao filme ruido pelicula", principal = listOf(0, 1)))
+    put("aurea.stylize.etching", EffectHuman(keywords = "etching gravura linhas hachura nota dinheiro", principal = listOf(0, 7)))
+    put("aurea.stylize.sketch", EffectHuman(keywords = "sketch esboco desenho lapis contorno", principal = listOf(1, 9)))
 }
 
 /**

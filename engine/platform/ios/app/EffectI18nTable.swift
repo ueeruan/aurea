@@ -7109,6 +7109,68 @@ enum EffectI18nTable {
     aurea.generate.laser_beam|26|affect_alpha|fxl_l1_affect_alpha|
     aurea.generate.laser_beam|27|combine|fxl_t3_combine|fxl_tx_only_tex,fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay
     aurea.generate.laser_beam|28|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.stylize.tile_scramble|0|scramble_speed|fxl_s5_scr_speed|
+    aurea.stylize.tile_scramble|1|scramble_rel_x|fxl_s5_scr_x|
+    aurea.stylize.tile_scramble|2|scramble_rel_y|fxl_s5_scr_y|
+    aurea.stylize.tile_scramble|3|tiles|fxl_tiling|
+    aurea.stylize.tile_scramble|4|tile_rel_width|fxl_s5_tile_w|
+    aurea.stylize.tile_scramble|5|tile_rel_height|fxl_s5_tile_h|
+    aurea.stylize.tile_scramble|6|tile_shift|fxl_s5_tile_shift|
+    aurea.stylize.tile_scramble|7|rotate_warp_dir|fxl_tr2_rotate_dir|
+    aurea.stylize.tile_scramble|8|z_dist|fx_distancia|
+    aurea.stylize.tile_scramble|9|seed|fxl_seed|
+    aurea.stylize.tile_scramble|10|wrap|fxl_s5_wrap|
+    aurea.stylize.tile_scramble|11|filter|fxl_115_filter|
+    aurea.stylize.tile_scramble|12|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.stylize.ultra_grain|0|grain_amp|fxl_s5_grain_amp|
+    aurea.stylize.ultra_grain|1|grain_size|fx_tamanho_grao|
+    aurea.stylize.ultra_grain|2|grain_blur|fxl_sty1_grain_blur|
+    aurea.stylize.ultra_grain|3|grain_amp_red|fxl_sty1_grain_red|
+    aurea.stylize.ultra_grain|4|grain_amp_green|fxl_sty1_grain_green|
+    aurea.stylize.ultra_grain|5|grain_amp_blue|fxl_sty1_grain_blue|
+    aurea.stylize.ultra_grain|6|grain_blur_red|fxl_s5_blur_r|
+    aurea.stylize.ultra_grain|7|grain_blur_green|fxl_s5_blur_g|
+    aurea.stylize.ultra_grain|8|grain_blur_blue|fxl_s5_blur_b|
+    aurea.stylize.ultra_grain|9|grain_amp_darks|fxl_sty1_grain_darks|
+    aurea.stylize.ultra_grain|10|grain_amp_mids|fxl_s5_grain_mids|
+    aurea.stylize.ultra_grain|11|grain_amp_brights|fxl_s5_grain_brights|
+    aurea.stylize.ultra_grain|12|midtone_pos_red|fxl_red_midtone|
+    aurea.stylize.ultra_grain|13|midtone_pos_green|fxl_green_midtone|
+    aurea.stylize.ultra_grain|14|midtone_pos_blue|fxl_blue_midtone|
+    aurea.stylize.ultra_grain|15|grain_mono|fxl_s5_grain_mono|
+    aurea.stylize.ultra_grain|16|grain_seed|fxl_sty1_grain_seed|
+    aurea.stylize.etching|0|lines_frequency|fxl_s5_lines_freq|
+    aurea.stylize.etching|1|lines1_frequency|fxl_s5_lines1_freq|
+    aurea.stylize.etching|2|lines2_frequency|fxl_s5_lines2_freq|
+    aurea.stylize.etching|3|lines_angle|fxl_s5_lines_angle|
+    aurea.stylize.etching|4|lines1_angle|fxl_s5_lines1_angle|
+    aurea.stylize.etching|5|lines2_angle|fxl_s5_lines2_angle|
+    aurea.stylize.etching|6|lines_shift|fxl_s5_lines_shift|
+    aurea.stylize.etching|7|lines_sharpness|fxl_s5_lines_sharp|
+    aurea.stylize.etching|8|lines_add_width|fxl_s5_add_width|
+    aurea.stylize.etching|9|smooth_source|fxl_s5_smooth_src|
+    aurea.stylize.etching|10|color1|fxl_r1_cor_1|
+    aurea.stylize.etching|11|color0|fxl_adj_color_0|
+    aurea.stylize.etching|12|wave_amp|fxl_t1_wave_amp|
+    aurea.stylize.etching|13|wave_frequency|fxl_t1_wave_freq|
+    aurea.stylize.etching|14|warp_amp|fxl_twist|
+    aurea.stylize.etching|15|warp_smooth|fxl_s5_warp_smooth|
+    aurea.stylize.etching|16|edges_scale|fxl_bfx2_edges_scale|
+    aurea.stylize.etching|17|edges_threshold|fxl_bfx2_edges_threshold|
+    aurea.stylize.etching|18|edges_width|fxl_bfx2_edges_width|
+    aurea.stylize.etching|19|edges_sharpness|fxl_s5_edges_sharp|
+    aurea.stylize.etching|20|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.stylize.sketch|0|style|fxl_style|
+    aurea.stylize.sketch|1|frequency|fxl_frequency|
+    aurea.stylize.sketch|2|stroke_length|fxl_stroke_length|
+    aurea.stylize.sketch|3|stroke_align|fxl_wn_stroke_align|
+    aurea.stylize.sketch|4|smooth_colors|fxl_s5_smooth_colors|
+    aurea.stylize.sketch|5|seed|fxl_seed|
+    aurea.stylize.sketch|6|jitter_frames|fxl_tx2_jitter|
+    aurea.stylize.sketch|7|background_color|fx_cor_fundo|
+    aurea.stylize.sketch|8|line_thickness|fxl_plexus_width|
+    aurea.stylize.sketch|9|line_strength|fxl_s5_line_strength|
+    aurea.stylize.sketch|10|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
     """
 
     /// "typeId#índice" → dica do parâmetro.

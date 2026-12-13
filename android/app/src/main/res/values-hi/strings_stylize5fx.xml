@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize5fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s5_scr_speed">मिलाने की गति</string>
+    <string name="fxl_s5_scr_x">सापेक्ष X मिलान</string>
+    <string name="fxl_s5_scr_y">सापेक्ष Y मिलान</string>
+    <string name="fxl_s5_tile_w">टाइल की सापेक्ष चौड़ाई</string>
+    <string name="fxl_s5_tile_h">टाइल की सापेक्ष ऊँचाई</string>
+    <string name="fxl_s5_tile_shift">टाइलें खिसकाएँ</string>
+    <string name="fxl_s5_wrap">किनारों पर दोहराएँ</string>
+    <string name="fxl_s5_grain_amp">दाने की तीव्रता</string>
+    <string name="fxl_s5_blur_r">लाल में धुंधलापन</string>
+    <string name="fxl_s5_blur_g">हरे में धुंधलापन</string>
+    <string name="fxl_s5_blur_b">नीले में धुंधलापन</string>
+    <string name="fxl_s5_grain_mids">मध्य टोन में दाना</string>
+    <string name="fxl_s5_grain_brights">हल्के भागों में दाना</string>
+    <string name="fxl_s5_grain_mono">एकरंगी दाना</string>
+    <string name="fxl_s5_lines_freq">रेखाओं की आवृत्ति</string>
+    <string name="fxl_s5_lines1_freq">रेखाएँ 1 की आवृत्ति</string>
+    <string name="fxl_s5_lines2_freq">रेखाएँ 2 की आवृत्ति</string>
+    <string name="fxl_s5_lines_angle">रेखाओं का कोण</string>
+    <string name="fxl_s5_lines1_angle">रेखाएँ 1 का कोण</string>
+    <string name="fxl_s5_lines2_angle">रेखाएँ 2 का कोण</string>
+    <string name="fxl_s5_lines_shift">रेखाएँ खिसकाएँ</string>
+    <string name="fxl_s5_lines_sharp">रेखाओं की स्पष्टता</string>
+    <string name="fxl_s5_add_width">चौड़ाई जोड़ें</string>
+    <string name="fxl_s5_smooth_src">स्रोत चिकना करें</string>
+    <string name="fxl_s5_warp_smooth">मरोड़ चिकना करें</string>
+    <string name="fxl_s5_edges_sharp">किनारों की स्पष्टता</string>
+    <string name="fxl_s5_smooth_colors">रंग चिकने करें</string>
+    <string name="fxl_s5_line_strength">रेखा की तीव्रता</string>
+    <string name="fx_desc_s5_tile_scramble">टाइलें जो मिली-जुली छवि दिखाती हैं और समय के साथ बदलती हैं।</string>
+    <string name="fx_desc_s5_ultra_grain">प्रति चैनल फ़िल्म दाना, मध्य टोन में सबसे तेज़।</string>
+    <string name="fx_desc_s5_etching">क्रॉस रेखाओं वाली नक्काशी जो अँधेरे में मोटी होती है।</string>
+    <string name="fx_desc_s5_sketch">कागज़ पर रंगीन रूपरेखा वाला स्केच।</string>
+</resources>

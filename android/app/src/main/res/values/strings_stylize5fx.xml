@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize5fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s5_scr_speed">Velocidade do embaralho</string>
+    <string name="fxl_s5_scr_x">Embaralho X relativo</string>
+    <string name="fxl_s5_scr_y">Embaralho Y relativo</string>
+    <string name="fxl_s5_tile_w">Largura relativa do ladrilho</string>
+    <string name="fxl_s5_tile_h">Altura relativa do ladrilho</string>
+    <string name="fxl_s5_tile_shift">Deslocar os ladrilhos</string>
+    <string name="fxl_s5_wrap">Repetir nas bordas</string>
+    <string name="fxl_s5_grain_amp">Força do grão</string>
+    <string name="fxl_s5_blur_r">Desfoque no vermelho</string>
+    <string name="fxl_s5_blur_g">Desfoque no verde</string>
+    <string name="fxl_s5_blur_b">Desfoque no azul</string>
+    <string name="fxl_s5_grain_mids">Grão nos médios</string>
+    <string name="fxl_s5_grain_brights">Grão nos claros</string>
+    <string name="fxl_s5_grain_mono">Grão monocromático</string>
+    <string name="fxl_s5_lines_freq">Frequência das linhas</string>
+    <string name="fxl_s5_lines1_freq">Frequência das linhas 1</string>
+    <string name="fxl_s5_lines2_freq">Frequência das linhas 2</string>
+    <string name="fxl_s5_lines_angle">Ângulo das linhas</string>
+    <string name="fxl_s5_lines1_angle">Ângulo das linhas 1</string>
+    <string name="fxl_s5_lines2_angle">Ângulo das linhas 2</string>
+    <string name="fxl_s5_lines_shift">Deslocar as linhas</string>
+    <string name="fxl_s5_lines_sharp">Nitidez das linhas</string>
+    <string name="fxl_s5_add_width">Somar largura</string>
+    <string name="fxl_s5_smooth_src">Suavizar a origem</string>
+    <string name="fxl_s5_warp_smooth">Suavizar a torção</string>
+    <string name="fxl_s5_edges_sharp">Nitidez das bordas</string>
+    <string name="fxl_s5_smooth_colors">Suavizar as cores</string>
+    <string name="fxl_s5_line_strength">Força da linha</string>
+    <string name="fx_desc_s5_tile_scramble">Ladrilhos que mostram a imagem embaralhada e mudam com o tempo.</string>
+    <string name="fx_desc_s5_ultra_grain">Grão de filme por canal, mais forte nos tons médios.</string>
+    <string name="fx_desc_s5_etching">Gravura em linhas cruzadas que engrossam no escuro.</string>
+    <string name="fx_desc_s5_sketch">Esboço com contornos coloridos sobre papel.</string>
+</resources>

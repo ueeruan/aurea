@@ -143,6 +143,9 @@ abstract class GenerateAureaR : DefaultTask() {
                 "    const val PLAY_STORE: Boolean = false\n" +
                 "    const val PC_TEST: Boolean = ${fields["PC_TEST"]}\n" +
                 "    const val AUREA_BETA_MIGRATION: Boolean = false\n" +
+                // UI v2 (1.2.0): o PC continua na interface de sempre (UiV2.kt lê estes dois).
+                "    const val UI_V2_AVAILABLE: Boolean = false\n" +
+                "    const val UI_V2_DEFAULT: Boolean = false\n" +
                 "    const val VERSION_CODE: Int = ${fields["VERSION_CODE"]}\n" +
                 fields.filterKeys { it != "VERSION_CODE" && it != "PC_TEST" }.entries.joinToString("") { (k, v) ->
                     "    const val $k: String = \"${v.replace("\\", "\\\\").replace("\"", "\\\"")}\"\n"

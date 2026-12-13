@@ -719,6 +719,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_composite(registry);
     // Lote Tempo 1 (FreezeFrame…, CutToDissolve, TimeAverage, Trails, Flicker). Sempre no FIM.
     builtin::register_fx_time(registry);
+    // Lote Iluminação 1 (Glow…). Sempre no FIM.
+    builtin::register_fx_light(registry);
 }
 
 } // namespace aurea

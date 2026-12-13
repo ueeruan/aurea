@@ -2639,6 +2639,47 @@ constexpr PRule kAMotionDetect[] = {
     E(53, "Motion", "motion", kMinus1), E(101, "Combine", "combine", kMinus1),
     E(54, "Input Opacity", "input_opacity", kMinus1), E(55, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
 };
+// Lote Iluminação 1 (Glow): índices medidos de cada parâmetro.
+constexpr PRule kAGlow[] = {
+    U(1, "Background", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0),
+    P(50, "Brightness", "brightness"), P(51, "Color", "color", PConv::Color), P(52, "Threshold", "threshold"),
+    P(53, "Threshold Add Color", "threshold_add_color", PConv::Color), P(54, "Glow Width", "glow_width"),
+    P(55, "Width X", "width_x"), P(56, "Width Y", "width_y"), P(57, "Width Red", "width_red"),
+    P(58, "Width Green", "width_green"), P(59, "Width Blue", "width_blue"),
+    P(60, "Subpixel", "subpixel", PConv::Bool), E(100, "Show", "show", kMinus1),
+    E(101, "Combine", "combine", kMinus1), E(102, "Edge Mode", "edge_mode", kMinus1),
+    P(61, "Affect Alpha", "affect_alpha"), P(62, "Glow From Alpha", "glow_from_alpha"),
+    P(63, "Glow Under Source", "glow_under_source"), P(64, "Light Background", "light_background"),
+    P(65, "Source Opacity", "source_opacity"), P(66, "Bg Brightness", "bg_brightness"),
+    E(69, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+// Lote Iluminação 1 (GlowNoise, GlowDarks): índices medidos de cada parâmetro.
+constexpr PRule kAGlowNoise[] = {
+    U(1, "Background", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0),
+    P(50, "Brightness", "brightness"), P(51, "Color", "color", PConv::Color), P(52, "Threshold", "threshold"),
+    P(53, "Threshold Add Color", "threshold_add_color", PConv::Color), P(54, "Glow Width", "glow_width"),
+    P(55, "Width X", "width_x"), P(56, "Width Y", "width_y"), P(57, "Width Red", "width_red"),
+    P(58, "Width Green", "width_green"), P(59, "Width Blue", "width_blue"),
+    P(60, "Subpixel", "subpixel", PConv::Bool), P(61, "Noise Amplitude", "noise_amplitude"),
+    P(62, "Noise Frequency", "noise_frequency"), P(63, "Noise Freq Rel Y", "noise_freq_rel_y"),
+    P(64, "Noise Octaves", "noise_octaves"), P(65, "Noise Seed", "noise_seed"),
+    P(66, "Noise Shift X", "noise_shift_x"), P(67, "Noise Shift Y", "noise_shift_y"),
+    P(68, "Spread Speed X", "spread_speed_x"), P(69, "Spread Speed Y", "spread_speed_y"),
+    P(70, "Jitter Frames", "jitter_frames", PConv::Bool), E(100, "Show", "show", kMinus1),
+    E(101, "Combine", "combine", kMinus1), E(102, "Edge Mode", "edge_mode", kMinus1),
+    P(71, "Affect Alpha", "affect_alpha"), P(72, "Glow From Alpha", "glow_from_alpha"),
+    P(73, "Glow Under Source", "glow_under_source"), P(74, "Light Background", "light_background"),
+    P(75, "Source Opacity", "source_opacity"), P(76, "Bg Brightness", "bg_brightness"),
+    E(79, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAGlowDarks[] = {
+    U(1, "Background", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Darkness", "darkness"),
+    P(51, "Threshold", "threshold"), P(52, "Glow Saturation", "glow_saturation"), P(53, "Glow Width", "glow_width"),
+    P(54, "Width X", "width_x"), P(55, "Width Y", "width_y"), P(56, "Subpixel", "subpixel", PConv::Bool),
+    P(57, "Glow From Alpha", "glow_from_alpha"), P(58, "Glow Under Source", "glow_under_source"),
+    P(59, "Source Opacity", "source_opacity"), P(60, "Bg Brightness", "bg_brightness"),
+    E(100, "Show", "show", kMinus1), E(62, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3018,11 +3059,12 @@ const ERule kRules[] = {
     RULE("S_FlickerMatchMatte", "S_FlickerMatchMatte", "aurea.time.flicker_match_matte", kAFlickerMatchMatte),
     RULE("S_FlickerMchMatteColor", "S_FlickerMchMatteColor", "aurea.time.flicker_match_matte_color", kAFlickerMchMatteColor),
     RULE("S_MotionDetect", "S_MotionDetect", "aurea.time.motion_detect_frames", kAMotionDetect),
+    RULE("S_Glow", "S_Glow", "aurea.light.glow_threshold", kAGlow),
+    RULE("S_GlowNoise", "S_GlowNoise", "aurea.light.glow_noise_spread", kAGlowNoise),
+    RULE("S_GlowDarks", "S_GlowDarks", "aurea.light.glow_darks_spread", kAGlowDarks),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
-    SAPPHIRE("S_Glow", "aurea.light.chromatic_halo"),
-    SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"), SAPPHIRE("S_GlowDarks", "aurea.light.shadow_halo"),
-    NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,
+        SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,
                "halo por distância do Aurea; máscaras e composição avançada do plugin podem diferir", nullptr, 0),
     SAPPHIRE("S_GlowEdges", "aurea.light.outline_halo"), SAPPHIRE("S_GlowRainbow", "aurea.light.rainbow_halo"),
     SAPPHIRE("S_GlowRings", "aurea.light.glow_rings"), SAPPHIRE("S_UltraGlow", "aurea.light.multiscale_glow"),

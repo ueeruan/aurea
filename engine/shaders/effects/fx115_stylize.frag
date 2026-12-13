@@ -415,6 +415,64 @@ void main() {
         o_color = vec4(mean, fx_luma(mean));
         return;
     }
+    if (mode == 23) { // Iluminação (FxLight.cpp): limiar do brilho → cor CRUA codificada pré-multiplicada (para desfocar)
+        // p[1] = (limiar, do alfa); p[2].rgb = cor somada ao limiar. Medido: o excesso somado, redistribuído pela cor.
+        vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
+        if (u.p[0].w < 0.5) f.a = 1.0;
+        const float t = u.p[1].x;
+        const vec3 ex = max(f.rgb - (vec3(t) + u.p[2].rgb), 0.0);
+        const float sum = f.r + f.g + f.b;
+        vec3 th = sum > 1e-5 ? f.rgb * (ex.r + ex.g + ex.b) / ((1.0 - t) * sum) : vec3(0.0);
+        if (u.p[1].z > 0.5) th = max(vec3(t) - f.rgb, 0.0) / max(t, 1e-4); // GlowDarks: o quanto falta para o limiar, canal a canal
+        th = mix(th, vec3(max(f.a - t, 0.0) / (1.0 - t)), u.p[1].y);
+        if (u.p[3].x > 0.0) { // GlowNoise: o limiar modulado por ruído antes do desfoque (medido: some na média)
+            const vec2 q = (ae_px() + u.p[4].xy) / max(u.p[3].y, 0.5) * vec2(1.0, u.p[3].z);
+            th *= max(0.0, 1.0 + u.p[3].x * (ds_fbm(q, u.p[3].w, u.p[4].z) - 0.5) * 2.0);
+        }
+        o_color = vec4(th * f.a, f.a);
+        return;
+    }
+    if (mode == 24) { // Iluminação: juntar o brilho (u_tex1..3 = desfoques R, G, B crus, uv·p[5].xy + p[5].zw) com a fonte
+        // p[0].y = 1 mostrar o limiar; p[1] = (cor × brilho, juntar 0..4); p[2] = (afetar alfa, sob a fonte, opacidade da fonte, -)
+        vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
+        if (u.p[0].w < 0.5) f.a = 1.0;
+        const vec2 uv = ae_in_uv() * u.p[5].xy + u.p[5].zw;
+        vec3 g = vec3(textureLod(u_tex1, uv, 0.0).r, textureLod(u_tex2, uv, 0.0).g, textureLod(u_tex3, uv, 0.0).b);
+        if (u.p[0].y > 0.5) { o_color = fx_out(vec4(clamp(g, 0.0, 1.0), 1.0)); return; }
+        if (u.p[0].z > 0.5) { // GlowDarks: a escuridão desfocada apaga a fonte (medido: v·(1 − 2·escuridão·d))
+            const float sa0 = f.a * u.p[2].z;
+            const vec3 r0 = f.rgb * max(1.0 - 2.0 * u.p[1].x * g, vec3(0.0));
+            o_color = fx_out(vec4(clamp(r0, 0.0, 1.0) * sa0, sa0));
+            return;
+        }
+        g *= u.p[1].rgb;
+        const float sa = f.a * u.p[2].z;
+        const vec3 s = f.rgb;
+        const int cb = int(u.p[1].w + 0.5);
+        vec3 r;
+        if (cb == 0) r = s * g;
+        else if (cb == 1) r = s + g;
+        else if (cb == 3) r = abs(s - g);
+        else if (cb == 4) r = cp_blend(4, clamp(g, 0.0, 1.0), s);
+        else r = 1.0 - (1.0 - s) * (1.0 - clamp(g, 0.0, 1.0));
+        // Onde a fonte é transparente o brilho aparece sozinho (somado ao nada).
+        r = mix(g, r, sa);
+        if (u.p[2].y > 0.0) r = mix(r, mix(r, s, sa), u.p[2].y);
+        const float a = clamp(max(sa, max(max(g.r, g.g), g.b) * u.p[2].x), 0.0, 1.0);
+        o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
+        return;
+    }
+    if (mode == 25) { // Iluminação: a fonte (× opacidade p[2].z) sobre o fundo (u_tex1 × p[2].w; tamanho p[10].zw)
+        vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
+        if (u.p[0].w < 0.5) f.a = 1.0;
+        const vec2 L = ae_layer_size(), os = max(u.p[10].zw, vec2(1.0));
+        const vec4 b = ae_decode(textureLod(u_tex1, (ae_px() - L * 0.5 + os * 0.5) / os, 0.0));
+        const float fa = f.a * u.p[2].z;
+        const float a = fa + b.a * (1.0 - fa);
+        const vec3 r = a > 1e-5 ? (f.rgb * fa + b.rgb * u.p[2].w * b.a * (1.0 - fa)) / a : vec3(0.0);
+        o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
+        return;
+    }
     if (mode == 22) { // Tempo 3 (FxTime.cpp): MotionDetect — u_tex1 = a camada N quadros antes (uv = uv·p[5].xy + p[5].zw)
         // p[1] = (brilho, clarear escuros, saturação, movimento 0 tudo/1 mais claro/2 mais escuro); p[2].x = juntar (0..6), y = 1 há passado
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));

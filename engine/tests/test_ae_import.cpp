@@ -2776,10 +2776,8 @@ AUREA_TEST(AeImport, MeasuredStyleBatchKeepsItsParameters) {
 AUREA_TEST(AeImport, PluginAndSapphireEffectsMapToAureaEffects) {
     struct Case { const char* match; const char* name; const char* key; };
     const Case cases[] = {
-        {"S_Glow", "S_Glow", "aurea.light.chromatic_halo"},
         {"S_GlowAura", "S_GlowAura", "aurea.light.spectral_aura"},
         {"S_GlowRings", "S_GlowRings", "aurea.light.glow_rings"},
-        {"S_GlowDarks", "S_GlowDarks", "aurea.light.shadow_halo"},
         {"S_GlowEdges", "S_GlowEdges", "aurea.light.outline_halo"},
         {"S_GlowRainbow", "S_GlowRainbow", "aurea.light.rainbow_halo"},
         {"S_UltraGlow", "S_UltraGlow", "aurea.light.multiscale_glow"},
@@ -2827,10 +2825,10 @@ AUREA_TEST(AeImport, PluginAndSapphireEffectsMapToAureaEffects) {
         AUREA_CHECK_NEAR(l->effects[0].params[param_index(rig.e, key, "threshold")].constant.v[0], 100.0, 1e-3);
     }
     // Relatório traduzível: a nota dos parâmetros aproximados tem código.
-    const std::string fx = effect("S_Glow", "S_Glow", {{"Amount", 2}}, {{1, prop("", 1, {1.0}, ts)}});
+    const std::string fx = effect("S_GlowAura", "S_GlowAura", {{"Amount", 2}}, {{1, prop("", 1, {1.0}, ts)}});
     AeRig other;
     const u64 glowLayer = other.shape();
-    const auto glow = other.e.import_ae_data(ffx(ts, {{{{"ADBE Effect Parade", -1}, {"S_Glow", 0}}, "S_Glow"}}, {fx}), "g.ffx", glowLayer);
+    const auto glow = other.e.import_ae_data(ffx(ts, {{{{"ADBE Effect Parade", -1}, {"S_GlowAura", 0}}, "S_GlowAura"}}, {fx}), "g.ffx", glowLayer);
     const std::string json = ae::report_json(glow);
     AUREA_CHECK(json.find("\"reasonKey\":\"ae_reason_params_approx\"") != std::string::npos);
     AUREA_CHECK(json.find("\"messageKey\":\"ae_msg_ok_ffx\"") != std::string::npos);
@@ -2960,6 +2958,8 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_CutToDissolve", "aurea.time.cut_to_dissolve", 52, "Dissolve Length", "dissolve_length", 12.0f},
         {"S_FlickerRemove", "aurea.time.flicker_remove_level", 52, "Hold Level", "hold_level", 0.6f},
         {"S_MotionDetect", "aurea.time.motion_detect_frames", 51, "Brightness", "brightness", 2.5f},
+        {"S_Glow", "aurea.light.glow_threshold", 54, "Glow Width", "glow_width", 40.0f},
+        {"S_GlowDarks", "aurea.light.glow_darks_spread", 50, "Darkness", "darkness", 0.8f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

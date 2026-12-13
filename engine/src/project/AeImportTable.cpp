@@ -3566,6 +3566,21 @@ constexpr PRule kABokehLights[] = {
     E(84, "Combine", "combine", kMinus1), P(85, "Affect Alpha", "affect_alpha"),
     E(89, "Opacity", "output_opacity", kMinus1), I(0, "*"),
 };
+// Lote Renderizar 11 (faíscas): índices medidos de cada parâmetro.
+constexpr PRule kASparkles[] = {
+    U(1, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Frequency", "frequency"),
+    P(51, "Density", "density"), P(52, "Seed", "seed"), P(53, "Brightness", "brightness"),
+    P(54, "Color", "color", PConv::Color), P(55, "Brightness X", "brightness_x"),
+    P(56, "Brightness Y", "brightness_y"), P(57, "Brightness Diag1", "brightness_diag1"),
+    P(58, "Brightness Diag2", "brightness_diag2"), P(59, "Size", "size"), P(60, "Size X", "size_x"),
+    P(61, "Size Y", "size_y"), P(62, "Size Diag1", "size_diag1"), P(63, "Size Diag2", "size_diag2"),
+    P(64, "Size Red", "size_red"), P(65, "Size Green", "size_green"), P(66, "Size Blue", "size_blue"),
+    P(67, "Shift Start", "shift_start", PConv::PointRel), P(68, "Shift Speed X", "shift_speed_x"),
+    P(69, "Shift Speed Y", "shift_speed_y"), P(70, "Sparkle Speed X", "sparkle_speed_x"),
+    P(71, "Sparkle Speed Y", "sparkle_speed_y"), P(72, "Affect Alpha", "affect_alpha"),
+    P(73, "Bg Brightness", "bg_brightness"), P(74, "Smooth Anim", "smooth_anim", PConv::Bool),
+    E(76, "Opacity", "output_opacity", kMinus1), P(101, "Swap Diagonals", "swap_diagonals", PConv::Bool), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -4017,6 +4032,7 @@ const ERule kRules[] = {
     RULE("S_Aurora", "S_Aurora", "aurea.generate.aurora_curtain", kAAurora),
     RULE("S_Zap", "S_Zap", "aurea.generate.zap_bolts", kAZap),
     RULE("S_BokehLights", "S_BokehLights", "aurea.generate.bokeh_lights", kABokehLights),
+    RULE("S_Sparkles", "S_Sparkles", "aurea.generate.sparkles", kASparkles),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

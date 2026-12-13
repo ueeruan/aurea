@@ -1313,6 +1313,35 @@ const TexPar kBokehLights[] = {
     {"affect_alpha", "Afetar o alfa", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 1.0f},
     {"output_opacity", "Opacidade da saída", 'e', "out", {1.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
 };
+const TexPar kSparkles[] = {
+    {"frequency", "Frequência", 'f', "", {25.0f, 0.0f, 0.0f}, 0.5f, 400.0f},
+    {"density", "Densidade", 'f', "", {0.65f, 0.0f, 0.0f}, 0.0f, 1.0f},
+    {"seed", "Semente", 'f', "", {0.23f, 0.0f, 0.0f}, 0.0f, 1.0f},
+    {"brightness", "Brilho", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 20.0f},
+    {"color", "Cor", 'c', "", {1.000000f, 1.000000f, 1.000000f}, 0.0f, 0.0f},
+    {"brightness_x", "Brilho em X", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 10.0f},
+    {"brightness_y", "Brilho em Y", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 10.0f},
+    {"brightness_diag1", "Brilho na diagonal 1", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 10.0f},
+    {"brightness_diag2", "Brilho na diagonal 2", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 10.0f},
+    {"size", "Tamanho", 'f', "", {240.0f, 0.0f, 0.0f}, 0.0f, 4000.0f},
+    {"size_x", "Tamanho em X", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 10.0f},
+    {"size_y", "Tamanho em Y", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 10.0f},
+    {"size_diag1", "Tamanho na diagonal 1", 'f', "", {0.5f, 0.0f, 0.0f}, 0.0f, 10.0f},
+    {"size_diag2", "Tamanho na diagonal 2", 'f', "", {0.5f, 0.0f, 0.0f}, 0.0f, 10.0f},
+    {"size_red", "Tamanho no vermelho", 'f', "", {0.6f, 0.0f, 0.0f}, 0.0f, 4.0f},
+    {"size_green", "Tamanho no verde", 'f', "", {0.8f, 0.0f, 0.0f}, 0.0f, 4.0f},
+    {"size_blue", "Tamanho no azul", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 4.0f},
+    {"shift_start", "Deslocar", 'p', "", {0.5f, 0.5f, 0.0f}, 0.0f, 0.0f},
+    {"shift_speed_x", "Velocidade de deslocar X", 'f', "", {0.0f, 0.0f, 0.0f}, -10000.0f, 10000.0f},
+    {"shift_speed_y", "Velocidade de deslocar Y", 'f', "", {0.0f, 0.0f, 0.0f}, -10000.0f, 10000.0f},
+    {"sparkle_speed_x", "Velocidade do brilho X", 'f', "", {96.0f, 0.0f, 0.0f}, -10000.0f, 10000.0f},
+    {"sparkle_speed_y", "Velocidade do brilho Y", 'f', "", {0.0f, 0.0f, 0.0f}, -10000.0f, 10000.0f},
+    {"affect_alpha", "Afetar o alfa", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 1.0f},
+    {"bg_brightness", "Brilho do fundo", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 4.0f},
+    {"smooth_anim", "Animação suave", 'b', "", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+    {"swap_diagonals", "Trocar as diagonais", 'b', "", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+    {"output_opacity", "Opacidade da saída", 'e', "out", {1.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+};
 const TexSpec kSpecs[] = {
     {"aurea.generate.texture_cells", "TextureCells", "Gerar", 0, kTextureCells, sizeof(kTextureCells) / sizeof(kTextureCells[0]), 15u, "", 0u},
     {"aurea.generate.texture_spots", "TextureSpots", "Gerar", 1, kTextureSpots, sizeof(kTextureSpots) / sizeof(kTextureSpots[0]), 19u, "", 0u},
@@ -1364,5 +1393,6 @@ const TexSpec kSpecs[] = {
     {"aurea.generate.zap_bolts", "Zap", "Gerar", 49, kZap, sizeof(kZap) / sizeof(kZap[0]), 43u, "", 0u},
     {"aurea.transition.dissolve_zap", "DissolveZap", "Transição", 50, kDissolveZap, sizeof(kDissolveZap) / sizeof(kDissolveZap[0]), 18u, "", 0u},
     {"aurea.generate.bokeh_lights", "BokehLights", "Gerar", 51, kBokehLights, sizeof(kBokehLights) / sizeof(kBokehLights[0]), 37u, "", 0u},
+    {"aurea.generate.sparkles", "Sparkles", "Gerar", 52, kSparkles, sizeof(kSparkles) / sizeof(kSparkles[0]), 27u, "", 0u},
 };
 } // namespace tex_spec

@@ -1681,6 +1681,51 @@ void main() {
             acc *= mix(vec3(1.0), ae_decode(textureLod(u_tex1, ae_uv_of_px(px) * u.c[1].xy + u.c[1].zw, 0.0)).rgb, tp(21));
             col = acc;
             if (tp(37) > 0.0) f.a = max(f.a, clamp(max(acc.r, max(acc.g, acc.b)) * tp(37), 0.0, 1.0));
+        } else if (kind == 52) { // Sparkles: pontos de ruído acima de 1 − Density viram estrelas de 4 raios que se apagam em linha reta (medido)
+            const float cs = L.x / max(tp(0), 0.5);
+            const vec2 q0 = px - (tpt(19) - 0.5 * L) - vec2(tp(21), tp(22)) * T;
+            const float tk = length(vec2(tp(23), tp(24))) * T / cs * 0.15, tk0 = floor(tk), tkf = tp(27) > 0.5 ? smoothstep(0.0, 1.0, fract(tk)) : step(0.5, fract(tk));
+            const float thr = 1.0 - tp(1);
+            const vec3 sch = vec3(tp(16), tp(17), tp(18));
+            const bool swp = tp(28) > 0.5;
+            const float ig = 1.0 / (2.0 * pow(0.15 * cs, 2.0)), ca = pow(cs / 10.24, 2.0); // espessura e energia crescem com a célula (medido em Frequency 8)
+            vec3 acc = vec3(0.0);
+            float core = 0.0;
+            for (int dI = 0; dI < 4; ++dI) {
+                vec2 dir = vec2(1.0, 0.0);
+                float sz = tp(12), br = tp(7);
+                if (dI == 1) { dir = vec2(0.0, 1.0); sz = tp(13); br = tp(8); }
+                else if (dI == 2) { dir = (swp ? vec2(1.0, -1.0) : vec2(1.0, 1.0)) * 0.70710678; sz = tp(14); br = tp(9); }
+                else if (dI == 3) { dir = (swp ? vec2(1.0, 1.0) : vec2(1.0, -1.0)) * 0.70710678; sz = tp(15); br = tp(10); }
+                if (br <= 0.0 || sz <= 0.0 || tp(11) <= 0.0) continue;
+                const vec3 lam = max(tp(11) * sz * sch * 0.8, vec3(0.5)); // raio em linha reta até zerar em 0,8·Size·direção·canal (medido)
+                const float R = max(lam.r, max(lam.g, lam.b));
+                const vec2 stepv = dI < 2 ? dir * cs : dir * cs * 1.41421356;
+                const int ns = int(min(R / length(stepv), 48.0));
+                // anda pelas células que a linha do pixel cruza (e as vizinhas de lado): cada ponto entra uma vez
+                for (int k = -48; k <= 48; ++k) {
+                    if (k < -ns || k > ns) continue;
+                    const vec2 cell = floor((q0 + stepv * float(k)) / cs);
+                    for (int m = -1; m <= 1; ++m) {
+                        const vec2 cid = cell + (dI == 0 ? vec2(0.0, float(m)) : vec2(float(m), 0.0));
+                        const vec2 hs = cid + tp(2) * 7.0;
+                        // gaussiana por célula (Box-Muller), média 0,175 e desvio 0,15: ~12% das células acendem no padrão e a soma por Density bate com o AE (×5,5 de 0,5 a 0,6, ×2 até 0,65)
+                        const float v0 = sqrt(-2.0 * log(max(wp_hash(hs + tk0 * 3.7), 1e-6))) * cos(6.2831853 * wp_hash(hs.yx + tk0 * 3.7 + 1.3));
+                        const float v1 = sqrt(-2.0 * log(max(wp_hash(hs + tk0 * 3.7 + 3.7), 1e-6))) * cos(6.2831853 * wp_hash(hs.yx + tk0 * 3.7 + 5.0));
+                        const float a = 0.175 + 0.15 * clamp(mix(v0, v1, tkf), -3.0, 3.0) - thr;
+                        if (a <= 0.0) continue;
+                        const vec2 pp = (cid + vec2(wp_hash(hs + 9.1), wp_hash(hs.yx + 3.1))) * cs;
+                        const vec2 dv = pp - q0;
+                        const float t = dot(dv, dir), pe = dv.x * dir.y - dv.y * dir.x;
+                        const float a5 = a;
+                        acc += br * a5 * exp(-pe * pe * ig) * max(1.0 - abs(t) / lam, 0.0) * 2.0 / lam; // energia do raio conservada: as diagonais (mais curtas) saem mais fortes
+                        if (dI == 0) core += a5 * exp(-dot(dv, dv) * ig);
+                    }
+                }
+            }
+            const vec3 spk = max(tp(3) * ca * tc(4) * (43.0 * acc + 0.15 * core), vec3(0.0));
+            col = 1.0 - (1.0 - f.rgb * u.c[2].z) * (1.0 - clamp(spk, 0.0, 1.0));
+            if (tp(25) > 0.0) f.a = max(f.a, clamp(max(spk.r, max(spk.g, spk.b)) * tp(25), 0.0, 1.0));
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

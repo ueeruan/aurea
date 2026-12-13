@@ -8970,5 +8970,41 @@
  },
  "Resolução dos rastros": {
   "en": "Streaks resolution", "es": "Resolución de las estelas", "ru": "Разрешение следов", "hi": "धारियों का रिज़ॉल्यूशन", "id": "Resolusi jejak", "ar": "دقة الخطوط", "zh": "光迹分辨率"
+ },
+ "Velocidade do centro dos raios": {
+  "en": "Rays center speed", "es": "Velocidad del centro de los rayos", "ru": "Скорость центра лучей", "hi": "किरणों के केंद्र की गति", "id": "Kecepatan pusat sinar", "ar": "سرعة مركز الأشعة", "zh": "光线中心速度"
+ },
+ "Ângulo do centro dos raios": {
+  "en": "Rays center angle", "es": "Ángulo del centro de los rayos", "ru": "Угол центра лучей", "hi": "किरणों के केंद्र का कोण", "id": "Sudut pusat sinar", "ar": "زاوية مركز الأشعة", "zh": "光线中心角度"
+ },
+ "Encolher os raios": {
+  "en": "Rays shrink", "es": "Encoger los rayos", "ru": "Сжатие лучей", "hi": "किरणें सिकोड़ें", "id": "Susutkan sinar", "ar": "تقليص الأشعة", "zh": "光线收缩"
+ },
+ "Sumir os raios": {
+  "en": "Rays fade", "es": "Desvanecer los rayos", "ru": "Затухание лучей", "hi": "किरणें फीकी करें", "id": "Pudarkan sinar", "ar": "تلاشي الأشعة", "zh": "光线淡出"
+ },
+ "Sumir a pintura": {
+  "en": "Paint fade", "es": "Desvanecer la pintura", "ru": "Затухание краски", "hi": "पेंट फीका करें", "id": "Pudarkan cat", "ar": "تلاشي الطلاء", "zh": "绘画淡出"
+ },
+ "Pincel mínimo": {
+  "en": "Min brush size", "es": "Pincel mínimo", "ru": "Мин. размер кисти", "hi": "न्यूनतम ब्रश", "id": "Kuas minimum", "ar": "أصغر فرشاة", "zh": "最小笔刷"
+ },
+ "Pincel máximo": {
+  "en": "Max brush size", "es": "Pincel máximo", "ru": "Макс. размер кисти", "hi": "अधिकतम ब्रश", "id": "Kuas maksimum", "ar": "أكبر فرشاة", "zh": "最大笔刷"
+ },
+ "Embaralho no início": {
+  "en": "Scramble from", "es": "Mezcla al inicio", "ru": "Перемешивание в начале", "hi": "शुरुआत में मिलान", "id": "Acak di awal", "ar": "الخلط في البداية", "zh": "起始打乱"
+ },
+ "Embaralho no fim": {
+  "en": "Scramble to", "es": "Mezcla al final", "ru": "Перемешивание в конце", "hi": "अंत में मिलान", "id": "Acak di akhir", "ar": "الخلط في النهاية", "zh": "结束打乱"
+ },
+ "Suavizar a entrada": {
+  "en": "Slow in", "es": "Suavizar la entrada", "ru": "Плавный вход", "hi": "धीमी शुरुआत", "id": "Perlambat masuk", "ar": "تبطيء الدخول", "zh": "缓入"
+ },
+ "Suavizar a saída": {
+  "en": "Slow out", "es": "Suavizar la salida", "ru": "Плавный выход", "hi": "धीमा अंत", "id": "Perlambat keluar", "ar": "تبطيء الخروج", "zh": "缓出"
+ },
+ "Atraso da dissolução": {
+  "en": "Dissolve delay", "es": "Retraso de la disolución", "ru": "Задержка растворения", "hi": "विलय में देरी", "id": "Tunda larut", "ar": "تأخير الذوبان", "zh": "溶解延迟"
  }
 }

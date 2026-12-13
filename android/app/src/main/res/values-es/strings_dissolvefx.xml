@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dissolvefx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dis_center_speed">Velocidad del centro de los rayos</string>
+    <string name="fxl_dis_center_angle">Ángulo del centro de los rayos</string>
+    <string name="fxl_dis_shrink">Encoger los rayos</string>
+    <string name="fxl_dis_rays_fade">Desvanecer los rayos</string>
+    <string name="fxl_dis_paint_fade">Desvanecer la pintura</string>
+    <string name="fxl_dis_min_brush">Pincel mínimo</string>
+    <string name="fxl_dis_max_brush">Pincel máximo</string>
+    <string name="fxl_dis_scr_from">Mezcla al inicio</string>
+    <string name="fxl_dis_scr_to">Mezcla al final</string>
+    <string name="fxl_dis_slow_in">Suavizar la entrada</string>
+    <string name="fxl_dis_slow_out">Suavizar la salida</string>
+    <string name="fxl_dis_delay">Retraso de la disolución</string>
+    <string name="fx_desc_dis_edge_rays">Cambio de imagen con rayos de luz desde los bordes.</string>
+    <string name="fx_desc_dis_flashbulbs">Cambio de imagen en una ráfaga de destellos.</string>
+    <string name="fx_desc_dis_auto_paint">Cambio de imagen con pinceladas que crecen en medio.</string>
+    <string name="fx_desc_dis_tiles">Cambio de imagen en baldosas mezcladas.</string>
+</resources>

@@ -2592,6 +2592,10 @@ private fun MutableMap<Int, EffectHuman>.humanPart5() {
     put("aurea.distort.parallax_strips", EffectHuman(keywords = "parallax strips faixas vidro glitch deslocar", principal = listOf(2, 11)))
     put("aurea.light.edge_rays", EffectHuman(keywords = "edge rays raios bordas luz feixe god rays", principal = listOf(2, 7)))
     put("aurea.light.streaks", EffectHuman(keywords = "streaks rastros luz zoom exposicao longa", principal = listOf(10, 5)))
+    put("aurea.transition.dissolve_edge_rays", EffectHuman(keywords = "dissolve edge rays dissolver raios luz transicao", principal = listOf(40, 7)))
+    put("aurea.transition.dissolve_flashbulbs", EffectHuman(keywords = "dissolve flashbulbs dissolver flash camera transicao", principal = listOf(16, 0)))
+    put("aurea.transition.dissolve_auto_paint", EffectHuman(keywords = "dissolve auto paint dissolver pintura pincel transicao", principal = listOf(14, 0)))
+    put("aurea.transition.dissolve_tiles", EffectHuman(keywords = "dissolve tiles dissolver ladrilhos blocos embaralhar transicao", principal = listOf(18, 3)))
 }
 
 /**

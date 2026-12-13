@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dissolvefx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dis_center_speed">光线中心速度</string>
+    <string name="fxl_dis_center_angle">光线中心角度</string>
+    <string name="fxl_dis_shrink">光线收缩</string>
+    <string name="fxl_dis_rays_fade">光线淡出</string>
+    <string name="fxl_dis_paint_fade">绘画淡出</string>
+    <string name="fxl_dis_min_brush">最小笔刷</string>
+    <string name="fxl_dis_max_brush">最大笔刷</string>
+    <string name="fxl_dis_scr_from">起始打乱</string>
+    <string name="fxl_dis_scr_to">结束打乱</string>
+    <string name="fxl_dis_slow_in">缓入</string>
+    <string name="fxl_dis_slow_out">缓出</string>
+    <string name="fxl_dis_delay">溶解延迟</string>
+    <string name="fx_desc_dis_edge_rays">边缘射出光线的画面转换。</string>
+    <string name="fx_desc_dis_flashbulbs">闪光灯爆闪中的画面转换。</string>
+    <string name="fx_desc_dis_auto_paint">中段笔触变大的画面转换。</string>
+    <string name="fx_desc_dis_tiles">打乱瓦片的画面转换。</string>
+</resources>

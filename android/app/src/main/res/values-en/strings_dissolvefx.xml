@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dissolvefx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dis_center_speed">Rays center speed</string>
+    <string name="fxl_dis_center_angle">Rays center angle</string>
+    <string name="fxl_dis_shrink">Rays shrink</string>
+    <string name="fxl_dis_rays_fade">Rays fade</string>
+    <string name="fxl_dis_paint_fade">Paint fade</string>
+    <string name="fxl_dis_min_brush">Min brush size</string>
+    <string name="fxl_dis_max_brush">Max brush size</string>
+    <string name="fxl_dis_scr_from">Scramble from</string>
+    <string name="fxl_dis_scr_to">Scramble to</string>
+    <string name="fxl_dis_slow_in">Slow in</string>
+    <string name="fxl_dis_slow_out">Slow out</string>
+    <string name="fxl_dis_delay">Dissolve delay</string>
+    <string name="fx_desc_dis_edge_rays">Image change with light rays leaving the edges.</string>
+    <string name="fx_desc_dis_flashbulbs">Image change in a burst of flashbulbs.</string>
+    <string name="fx_desc_dis_auto_paint">Image change with brush strokes that grow in the middle.</string>
+    <string name="fx_desc_dis_tiles">Image change in scrambled tiles.</string>
+</resources>

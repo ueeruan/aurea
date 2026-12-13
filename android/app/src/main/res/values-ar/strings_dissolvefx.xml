@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dissolvefx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dis_center_speed">سرعة مركز الأشعة</string>
+    <string name="fxl_dis_center_angle">زاوية مركز الأشعة</string>
+    <string name="fxl_dis_shrink">تقليص الأشعة</string>
+    <string name="fxl_dis_rays_fade">تلاشي الأشعة</string>
+    <string name="fxl_dis_paint_fade">تلاشي الطلاء</string>
+    <string name="fxl_dis_min_brush">أصغر فرشاة</string>
+    <string name="fxl_dis_max_brush">أكبر فرشاة</string>
+    <string name="fxl_dis_scr_from">الخلط في البداية</string>
+    <string name="fxl_dis_scr_to">الخلط في النهاية</string>
+    <string name="fxl_dis_slow_in">تبطيء الدخول</string>
+    <string name="fxl_dis_slow_out">تبطيء الخروج</string>
+    <string name="fxl_dis_delay">تأخير الذوبان</string>
+    <string name="fx_desc_dis_edge_rays">تبديل الصورة مع أشعة من الحواف.</string>
+    <string name="fx_desc_dis_flashbulbs">تبديل الصورة في وابل من الومضات.</string>
+    <string name="fx_desc_dis_auto_paint">تبديل الصورة بضربات فرشاة تكبر في المنتصف.</string>
+    <string name="fx_desc_dis_tiles">تبديل الصورة في بلاطات مخلوطة.</string>
+</resources>

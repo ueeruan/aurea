@@ -2209,6 +2209,10 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.distort.parallax_strips", FxEffectHuman(keywords: "parallax strips faixas vidro glitch deslocar", principal: [2, 11])),
     ("aurea.light.edge_rays", FxEffectHuman(keywords: "edge rays raios bordas luz feixe god rays", principal: [2, 7])),
     ("aurea.light.streaks", FxEffectHuman(keywords: "streaks rastros luz zoom exposicao longa", principal: [10, 5])),
+    ("aurea.transition.dissolve_edge_rays", FxEffectHuman(keywords: "dissolve edge rays dissolver raios luz transicao", principal: [40, 7])),
+    ("aurea.transition.dissolve_flashbulbs", FxEffectHuman(keywords: "dissolve flashbulbs dissolver flash camera transicao", principal: [16, 0])),
+    ("aurea.transition.dissolve_auto_paint", FxEffectHuman(keywords: "dissolve auto paint dissolver pintura pincel transicao", principal: [14, 0])),
+    ("aurea.transition.dissolve_tiles", FxEffectHuman(keywords: "dissolve tiles dissolver ladrilhos blocos embaralhar transicao", principal: [18, 3])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -3060,6 +3064,10 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.distort.parallax_strips", "fx_desc_ps_parallax_strips", FxAllTargets, "parallax strips faixas vidro glitch deslocar")
     put("aurea.light.edge_rays", "fx_desc_er_edge_rays", FxAllTargets, "edge rays raios bordas luz feixe god rays")
     put("aurea.light.streaks", "fx_desc_er_streaks", FxAllTargets, "streaks rastros luz zoom exposicao longa")
+    put("aurea.transition.dissolve_edge_rays", "fx_desc_dis_edge_rays", FxAllTargets, "dissolve edge rays dissolver raios luz transicao")
+    put("aurea.transition.dissolve_flashbulbs", "fx_desc_dis_flashbulbs", FxAllTargets, "dissolve flashbulbs dissolver flash camera transicao")
+    put("aurea.transition.dissolve_auto_paint", "fx_desc_dis_auto_paint", FxAllTargets, "dissolve auto paint dissolver pintura pincel transicao")
+    put("aurea.transition.dissolve_tiles", "fx_desc_dis_tiles", FxAllTargets, "dissolve tiles dissolver ladrilhos blocos embaralhar transicao")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dissolvefx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dis_center_speed">Kecepatan pusat sinar</string>
+    <string name="fxl_dis_center_angle">Sudut pusat sinar</string>
+    <string name="fxl_dis_shrink">Susutkan sinar</string>
+    <string name="fxl_dis_rays_fade">Pudarkan sinar</string>
+    <string name="fxl_dis_paint_fade">Pudarkan cat</string>
+    <string name="fxl_dis_min_brush">Kuas minimum</string>
+    <string name="fxl_dis_max_brush">Kuas maksimum</string>
+    <string name="fxl_dis_scr_from">Acak di awal</string>
+    <string name="fxl_dis_scr_to">Acak di akhir</string>
+    <string name="fxl_dis_slow_in">Perlambat masuk</string>
+    <string name="fxl_dis_slow_out">Perlambat keluar</string>
+    <string name="fxl_dis_delay">Tunda larut</string>
+    <string name="fx_desc_dis_edge_rays">Pergantian gambar dengan sinar dari tepi.</string>
+    <string name="fx_desc_dis_flashbulbs">Pergantian gambar dalam ledakan kilatan.</string>
+    <string name="fx_desc_dis_auto_paint">Pergantian gambar dengan sapuan kuas yang membesar di tengah.</string>
+    <string name="fx_desc_dis_tiles">Pergantian gambar dalam ubin teracak.</string>
+</resources>

@@ -753,6 +753,10 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.distort.parallax_strips", EffectMeta(R.string.fx_desc_ps_parallax_strips, AllTargets, "parallax strips faixas vidro glitch deslocar"))
     put("aurea.light.edge_rays", EffectMeta(R.string.fx_desc_er_edge_rays, AllTargets, "edge rays raios bordas luz feixe god rays"))
     put("aurea.light.streaks", EffectMeta(R.string.fx_desc_er_streaks, AllTargets, "streaks rastros luz zoom exposicao longa"))
+    put("aurea.transition.dissolve_edge_rays", EffectMeta(R.string.fx_desc_dis_edge_rays, AllTargets, "dissolve edge rays dissolver raios luz transicao"))
+    put("aurea.transition.dissolve_flashbulbs", EffectMeta(R.string.fx_desc_dis_flashbulbs, AllTargets, "dissolve flashbulbs dissolver flash camera transicao"))
+    put("aurea.transition.dissolve_auto_paint", EffectMeta(R.string.fx_desc_dis_auto_paint, AllTargets, "dissolve auto paint dissolver pintura pincel transicao"))
+    put("aurea.transition.dissolve_tiles", EffectMeta(R.string.fx_desc_dis_tiles, AllTargets, "dissolve tiles dissolver ladrilhos blocos embaralhar transicao"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1166,7 +1170,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.stylize.strip_slide_off", "aurea.transition.strip_slide_reveal",
             "aurea.transition.flutter_cut_frames",
             "aurea.transition.wipe_blobs_noise", "aurea.transition.wipe_clouds_noise", "aurea.transition.wipe_cells_grow", "aurea.transition.wipe_weave_strands", "aurea.transition.wipe_pointalize_cells", "aurea.transition.wipe_bubble_front",
-            "aurea.transition.wipe_flux_noise", "aurea.transition.wipe_plasma_noise"),
+            "aurea.transition.wipe_flux_noise", "aurea.transition.wipe_plasma_noise",
+            "aurea.transition.dissolve_edge_rays", "aurea.transition.dissolve_flashbulbs", "aurea.transition.dissolve_auto_paint", "aurea.transition.dissolve_tiles"),
         "text" to listOf(EffectTool.Captions.key),
         "mask" to listOf(
             EffectTool.Mask.key, "aurea.key.background_remove", "aurea.key.chroma", "aurea.key.luma", "aurea.key.matte_refine", "aurea.key.rotobrush",

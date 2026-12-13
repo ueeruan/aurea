@@ -8157,5 +8157,32 @@
  },
  "Alinhar o traço": {
   "en": "Stroke align", "es": "Alinear el trazo", "ru": "Выравнивание штриха", "hi": "स्ट्रोक संरेखण", "id": "Rata goresan", "ar": "محاذاة الضربة", "zh": "笔触对齐"
+ },
+ "Deslocar a cor 0": {
+  "en": "Offset color 0", "es": "Desplazar el color 0", "ru": "Сдвиг цвета 0", "hi": "रंग 0 खिसकाएँ", "id": "Geser warna 0", "ar": "إزاحة اللون 0", "zh": "颜色 0 偏移"
+ },
+ "Só as nuvens": {
+  "en": "Clouds only", "es": "Solo las nubes", "ru": "Только облака", "hi": "केवल बादल", "id": "Hanya awan", "ar": "الغيوم فقط", "zh": "仅云"
+ },
+ "Quantidade de cor": {
+  "en": "Color amount", "es": "Cantidad de color", "ru": "Количество цвета", "hi": "रंग की मात्रा", "id": "Jumlah warna", "ar": "مقدار اللون", "zh": "颜色量"
+ },
+ "Frequência da cor": {
+  "en": "Color frequency", "es": "Frecuencia del color", "ru": "Частота цвета", "hi": "रंग की आवृत्ति", "id": "Frekuensi warna", "ar": "تردد اللون", "zh": "颜色频率"
+ },
+ "Frequência X da cor": {
+  "en": "Color X frequency", "es": "Frecuencia X del color", "ru": "Частота цвета по X", "hi": "रंग की X आवृत्ति", "id": "Frekuensi X warna", "ar": "تردد X للون", "zh": "颜色 X 频率"
+ },
+ "Semente da cor": {
+  "en": "Color seed", "es": "Semilla del color", "ru": "Зерно цвета", "hi": "रंग का बीज", "id": "Benih warna", "ar": "بذرة اللون", "zh": "颜色种子"
+ },
+ "Cor do ruído de cor": {
+  "en": "Color noise color", "es": "Color del ruido de color", "ru": "Цвет цветового шума", "hi": "रंग शोर का रंग", "id": "Warna derau warna", "ar": "لون ضوضاء اللون", "zh": "彩色噪点颜色"
+ },
+ "Velocidade do giro": {
+  "en": "Vortex speed", "es": "Velocidad del giro", "ru": "Скорость вихря", "hi": "भंवर की गति", "id": "Kecepatan pusaran", "ar": "سرعة الدوامة", "zh": "漩涡速度"
+ },
+ "Deslocar o ângulo": {
+  "en": "Angle offset", "es": "Desplazar el ángulo", "ru": "Сдвиг угла", "hi": "कोण खिसकाएँ", "id": "Geser sudut", "ar": "إزاحة الزاوية", "zh": "角度偏移"
  }
 }

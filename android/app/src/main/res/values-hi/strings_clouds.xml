@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- clouds: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_cl_offset0">रंग 0 खिसकाएँ</string>
+    <string name="fxl_cl_only">केवल बादल</string>
+    <string name="fxl_cl_color_amount">रंग की मात्रा</string>
+    <string name="fxl_cl_color_freq">रंग की आवृत्ति</string>
+    <string name="fxl_cl_color_freq_x">रंग की X आवृत्ति</string>
+    <string name="fxl_cl_color_seed">रंग का बीज</string>
+    <string name="fxl_cl_noise_color">रंग शोर का रंग</string>
+    <string name="fxl_cl_vortex_speed">भंवर की गति</string>
+    <string name="fxl_cl_angle_offset">कोण खिसकाएँ</string>
+    <string name="fx_desc_cl_clouds_noise">दो रंगों के बीच बादल जो समय के साथ बहते हैं।</string>
+    <string name="fx_desc_cl_clouds_color_smooth">रंगीन बादल, हर चैनल का अलग शोर।</string>
+    <string name="fx_desc_cl_clouds_mult_color">दूसरे रंग शोर से रंगे बादल।</string>
+    <string name="fx_desc_cl_clouds_psyko">साइकेडेलिक रंग पट्टियों में बादल।</string>
+    <string name="fx_desc_cl_clouds_vortex">भंवर में मुड़े बादल।</string>
+    <string name="fx_desc_cl_clouds_perspective">परिप्रेक्ष्य वाले तल पर बादल।</string>
+</resources>

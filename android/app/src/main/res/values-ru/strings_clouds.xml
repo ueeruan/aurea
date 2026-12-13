@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- clouds: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_cl_offset0">Сдвиг цвета 0</string>
+    <string name="fxl_cl_only">Только облака</string>
+    <string name="fxl_cl_color_amount">Количество цвета</string>
+    <string name="fxl_cl_color_freq">Частота цвета</string>
+    <string name="fxl_cl_color_freq_x">Частота цвета по X</string>
+    <string name="fxl_cl_color_seed">Зерно цвета</string>
+    <string name="fxl_cl_noise_color">Цвет цветового шума</string>
+    <string name="fxl_cl_vortex_speed">Скорость вихря</string>
+    <string name="fxl_cl_angle_offset">Сдвиг угла</string>
+    <string name="fx_desc_cl_clouds_noise">Облака между двумя цветами, плывущие со временем.</string>
+    <string name="fx_desc_cl_clouds_color_smooth">Цветные облака, свой шум на канал.</string>
+    <string name="fx_desc_cl_clouds_mult_color">Облака, тонированные вторым цветовым шумом.</string>
+    <string name="fx_desc_cl_clouds_psyko">Облака психоделическими цветными полосами.</string>
+    <string name="fx_desc_cl_clouds_vortex">Облака, закрученные в вихрь.</string>
+    <string name="fx_desc_cl_clouds_perspective">Облака на плоскости в перспективе.</string>
+</resources>

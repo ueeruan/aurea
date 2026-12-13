@@ -709,6 +709,12 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.transition.wipe_weave_strands", EffectMeta(R.string.fx_desc_wn_wipe_weave_strands, AllTargets, "wipe weave cortina tramas tecido transicao"))
     put("aurea.transition.wipe_pointalize_cells", EffectMeta(R.string.fx_desc_wn_wipe_pointalize_cells, AllTargets, "wipe pointalize cortina pontilhar celulas mosaico transicao"))
     put("aurea.transition.wipe_bubble_front", EffectMeta(R.string.fx_desc_wn_wipe_bubble_front, AllTargets, "wipe bubble cortina bolhas ondulada transicao"))
+    put("aurea.generate.clouds_noise", EffectMeta(R.string.fx_desc_cl_clouds_noise, AllTargets, "clouds nuvens fumaca ruido textura ceu"))
+    put("aurea.generate.clouds_color_smooth", EffectMeta(R.string.fx_desc_cl_clouds_color_smooth, AllTargets, "clouds color nuvens coloridas ruido arco iris"))
+    put("aurea.generate.clouds_mult_color", EffectMeta(R.string.fx_desc_cl_clouds_mult_color, AllTargets, "clouds mult color nuvens tingidas cor"))
+    put("aurea.generate.clouds_psyko", EffectMeta(R.string.fx_desc_cl_clouds_psyko, AllTargets, "clouds psyko nuvens psicodelico bandas cores"))
+    put("aurea.generate.clouds_vortex", EffectMeta(R.string.fx_desc_cl_clouds_vortex, AllTargets, "clouds vortex nuvens redemoinho espiral"))
+    put("aurea.generate.clouds_perspective", EffectMeta(R.string.fx_desc_cl_clouds_perspective, AllTargets, "clouds perspective nuvens perspectiva ceu chao"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1138,7 +1144,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.color.shift_channels",
             "aurea.color.dog_vision", "aurea.color.vintage_2strip", "aurea.color.vintage_3strip", "aurea.color.zebrafy", "aurea.color.zebrafy_color", "aurea.distort.warp_chroma",
             "aurea.color.weighted_mono", "aurea.color.gamma_rgb", "aurea.color.tint_lights_darks", "aurea.color.invert_luma_chroma", "aurea.color.duotone_soft", "aurea.color.tritone", "aurea.color.quadtone_soft", "aurea.color.threshold_soft", "aurea.light.hotspots_threshold", "aurea.color.hue_sat_bright", "aurea.color.clamp_chroma", "aurea.color.channel_switcher", "aurea.color.show_bad_colors",
-            "aurea.generate.gradient_linear_two", "aurea.generate.gradient_radial_ellipse", "aurea.generate.gradient_multi_point"),
+            "aurea.generate.gradient_linear_two", "aurea.generate.gradient_radial_ellipse", "aurea.generate.gradient_multi_point",
+            "aurea.generate.clouds_noise", "aurea.generate.clouds_color_smooth", "aurea.generate.clouds_mult_color", "aurea.generate.clouds_psyko", "aurea.generate.clouds_vortex", "aurea.generate.clouds_perspective"),
         "distort" to listOf("aurea.glitch.datamosh", "aurea.distort.displacement_map",
             "aurea.distort.warp_waves2", "aurea.distort.warp_puddle", "aurea.distort.warp_puff", "aurea.distort.warp_chroma", "aurea.distort.stretch_frame_edges",
             "aurea.distort.warp_transform_plane", "aurea.distort.warp_corner_pin", "aurea.distort.warp_polar_disk", "aurea.distort.warp_vortex_twist", "aurea.distort.warp_waves_sine", "aurea.distort.warp_fisheye_lens", "aurea.distort.warp_magnify_glass", "aurea.distort.warp_perspective_plane", "aurea.distort.warp_repeat_average"),

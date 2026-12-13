@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- clouds: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_cl_offset0">颜色 0 偏移</string>
+    <string name="fxl_cl_only">仅云</string>
+    <string name="fxl_cl_color_amount">颜色量</string>
+    <string name="fxl_cl_color_freq">颜色频率</string>
+    <string name="fxl_cl_color_freq_x">颜色 X 频率</string>
+    <string name="fxl_cl_color_seed">颜色种子</string>
+    <string name="fxl_cl_noise_color">彩色噪点颜色</string>
+    <string name="fxl_cl_vortex_speed">漩涡速度</string>
+    <string name="fxl_cl_angle_offset">角度偏移</string>
+    <string name="fx_desc_cl_clouds_noise">在两种颜色间随时间飘动的云。</string>
+    <string name="fx_desc_cl_clouds_color_smooth">彩色云，每个通道独立噪点。</string>
+    <string name="fx_desc_cl_clouds_mult_color">由第二层彩色噪点染色的云。</string>
+    <string name="fx_desc_cl_clouds_psyko">迷幻色带的云。</string>
+    <string name="fx_desc_cl_clouds_vortex">扭成漩涡的云。</string>
+    <string name="fx_desc_cl_clouds_perspective">透视平面上的云。</string>
+</resources>

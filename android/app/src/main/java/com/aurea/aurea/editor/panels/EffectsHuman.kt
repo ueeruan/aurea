@@ -2526,6 +2526,12 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.transition.wipe_weave_strands", EffectHuman(keywords = "wipe weave cortina tramas tecido transicao", principal = listOf(0, 5)))
     put("aurea.transition.wipe_pointalize_cells", EffectHuman(keywords = "wipe pointalize cortina pontilhar celulas mosaico transicao", principal = listOf(0, 3, 5)))
     put("aurea.transition.wipe_bubble_front", EffectHuman(keywords = "wipe bubble cortina bolhas ondulada transicao", principal = listOf(0, 3, 5)))
+    put("aurea.generate.clouds_noise", EffectHuman(keywords = "clouds nuvens fumaca ruido textura ceu", principal = listOf(0, 2)))
+    put("aurea.generate.clouds_color_smooth", EffectHuman(keywords = "clouds color nuvens coloridas ruido arco iris", principal = listOf(0, 1)))
+    put("aurea.generate.clouds_mult_color", EffectHuman(keywords = "clouds mult color nuvens tingidas cor", principal = listOf(0, 4)))
+    put("aurea.generate.clouds_psyko", EffectHuman(keywords = "clouds psyko nuvens psicodelico bandas cores", principal = listOf(0, 4)))
+    put("aurea.generate.clouds_vortex", EffectHuman(keywords = "clouds vortex nuvens redemoinho espiral", principal = listOf(0, 7)))
+    put("aurea.generate.clouds_perspective", EffectHuman(keywords = "clouds perspective nuvens perspectiva ceu chao", principal = listOf(0, 5)))
 }
 
 /**

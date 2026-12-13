@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- clouds: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_cl_offset0">Geser warna 0</string>
+    <string name="fxl_cl_only">Hanya awan</string>
+    <string name="fxl_cl_color_amount">Jumlah warna</string>
+    <string name="fxl_cl_color_freq">Frekuensi warna</string>
+    <string name="fxl_cl_color_freq_x">Frekuensi X warna</string>
+    <string name="fxl_cl_color_seed">Benih warna</string>
+    <string name="fxl_cl_noise_color">Warna derau warna</string>
+    <string name="fxl_cl_vortex_speed">Kecepatan pusaran</string>
+    <string name="fxl_cl_angle_offset">Geser sudut</string>
+    <string name="fx_desc_cl_clouds_noise">Awan di antara dua warna yang bergerak.</string>
+    <string name="fx_desc_cl_clouds_color_smooth">Awan berwarna, satu derau per kanal.</string>
+    <string name="fx_desc_cl_clouds_mult_color">Awan diwarnai derau warna kedua.</string>
+    <string name="fx_desc_cl_clouds_psyko">Awan dalam pita warna psikedelik.</string>
+    <string name="fx_desc_cl_clouds_vortex">Awan terpilin menjadi pusaran.</string>
+    <string name="fx_desc_cl_clouds_perspective">Awan pada bidang berperspektif.</string>
+</resources>

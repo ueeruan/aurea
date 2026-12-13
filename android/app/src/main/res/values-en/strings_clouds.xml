@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- clouds: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_cl_offset0">Offset color 0</string>
+    <string name="fxl_cl_only">Clouds only</string>
+    <string name="fxl_cl_color_amount">Color amount</string>
+    <string name="fxl_cl_color_freq">Color frequency</string>
+    <string name="fxl_cl_color_freq_x">Color X frequency</string>
+    <string name="fxl_cl_color_seed">Color seed</string>
+    <string name="fxl_cl_noise_color">Color noise color</string>
+    <string name="fxl_cl_vortex_speed">Vortex speed</string>
+    <string name="fxl_cl_angle_offset">Angle offset</string>
+    <string name="fx_desc_cl_clouds_noise">Clouds between two colors that drift over time.</string>
+    <string name="fx_desc_cl_clouds_color_smooth">Colorful clouds, one noise per channel.</string>
+    <string name="fx_desc_cl_clouds_mult_color">Clouds tinted by a second color noise.</string>
+    <string name="fx_desc_cl_clouds_psyko">Clouds in psychedelic color bands.</string>
+    <string name="fx_desc_cl_clouds_vortex">Clouds twisted into a vortex.</string>
+    <string name="fx_desc_cl_clouds_perspective">Clouds on a plane in perspective.</string>
+</resources>

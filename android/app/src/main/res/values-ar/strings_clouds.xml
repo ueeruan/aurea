@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- clouds: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_cl_offset0">إزاحة اللون 0</string>
+    <string name="fxl_cl_only">الغيوم فقط</string>
+    <string name="fxl_cl_color_amount">مقدار اللون</string>
+    <string name="fxl_cl_color_freq">تردد اللون</string>
+    <string name="fxl_cl_color_freq_x">تردد X للون</string>
+    <string name="fxl_cl_color_seed">بذرة اللون</string>
+    <string name="fxl_cl_noise_color">لون ضوضاء اللون</string>
+    <string name="fxl_cl_vortex_speed">سرعة الدوامة</string>
+    <string name="fxl_cl_angle_offset">إزاحة الزاوية</string>
+    <string name="fx_desc_cl_clouds_noise">غيوم بين لونين تتحرك مع الوقت.</string>
+    <string name="fx_desc_cl_clouds_color_smooth">غيوم ملونة بضوضاء لكل قناة.</string>
+    <string name="fx_desc_cl_clouds_mult_color">غيوم ملونة بضوضاء لونية ثانية.</string>
+    <string name="fx_desc_cl_clouds_psyko">غيوم بأشرطة لونية مخدّرة.</string>
+    <string name="fx_desc_cl_clouds_vortex">غيوم ملتوية في دوامة.</string>
+    <string name="fx_desc_cl_clouds_perspective">غيوم على مستوى منظوري.</string>
+</resources>

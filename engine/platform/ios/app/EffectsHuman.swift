@@ -2165,6 +2165,12 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.transition.wipe_weave_strands", FxEffectHuman(keywords: "wipe weave cortina tramas tecido transicao", principal: [0, 5])),
     ("aurea.transition.wipe_pointalize_cells", FxEffectHuman(keywords: "wipe pointalize cortina pontilhar celulas mosaico transicao", principal: [0, 3, 5])),
     ("aurea.transition.wipe_bubble_front", FxEffectHuman(keywords: "wipe bubble cortina bolhas ondulada transicao", principal: [0, 3, 5])),
+    ("aurea.generate.clouds_noise", FxEffectHuman(keywords: "clouds nuvens fumaca ruido textura ceu", principal: [0, 2])),
+    ("aurea.generate.clouds_color_smooth", FxEffectHuman(keywords: "clouds color nuvens coloridas ruido arco iris", principal: [0, 1])),
+    ("aurea.generate.clouds_mult_color", FxEffectHuman(keywords: "clouds mult color nuvens tingidas cor", principal: [0, 4])),
+    ("aurea.generate.clouds_psyko", FxEffectHuman(keywords: "clouds psyko nuvens psicodelico bandas cores", principal: [0, 4])),
+    ("aurea.generate.clouds_vortex", FxEffectHuman(keywords: "clouds vortex nuvens redemoinho espiral", principal: [0, 7])),
+    ("aurea.generate.clouds_perspective", FxEffectHuman(keywords: "clouds perspective nuvens perspectiva ceu chao", principal: [0, 5])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2972,6 +2978,12 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.transition.wipe_weave_strands", "fx_desc_wn_wipe_weave_strands", FxAllTargets, "wipe weave cortina tramas tecido transicao")
     put("aurea.transition.wipe_pointalize_cells", "fx_desc_wn_wipe_pointalize_cells", FxAllTargets, "wipe pointalize cortina pontilhar celulas mosaico transicao")
     put("aurea.transition.wipe_bubble_front", "fx_desc_wn_wipe_bubble_front", FxAllTargets, "wipe bubble cortina bolhas ondulada transicao")
+    put("aurea.generate.clouds_noise", "fx_desc_cl_clouds_noise", FxAllTargets, "clouds nuvens fumaca ruido textura ceu")
+    put("aurea.generate.clouds_color_smooth", "fx_desc_cl_clouds_color_smooth", FxAllTargets, "clouds color nuvens coloridas ruido arco iris")
+    put("aurea.generate.clouds_mult_color", "fx_desc_cl_clouds_mult_color", FxAllTargets, "clouds mult color nuvens tingidas cor")
+    put("aurea.generate.clouds_psyko", "fx_desc_cl_clouds_psyko", FxAllTargets, "clouds psyko nuvens psicodelico bandas cores")
+    put("aurea.generate.clouds_vortex", "fx_desc_cl_clouds_vortex", FxAllTargets, "clouds vortex nuvens redemoinho espiral")
+    put("aurea.generate.clouds_perspective", "fx_desc_cl_clouds_perspective", FxAllTargets, "clouds perspective nuvens perspectiva ceu chao")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

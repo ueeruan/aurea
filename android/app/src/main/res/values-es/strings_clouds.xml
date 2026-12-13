@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- clouds: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_cl_offset0">Desplazar el color 0</string>
+    <string name="fxl_cl_only">Solo las nubes</string>
+    <string name="fxl_cl_color_amount">Cantidad de color</string>
+    <string name="fxl_cl_color_freq">Frecuencia del color</string>
+    <string name="fxl_cl_color_freq_x">Frecuencia X del color</string>
+    <string name="fxl_cl_color_seed">Semilla del color</string>
+    <string name="fxl_cl_noise_color">Color del ruido de color</string>
+    <string name="fxl_cl_vortex_speed">Velocidad del giro</string>
+    <string name="fxl_cl_angle_offset">Desplazar el ángulo</string>
+    <string name="fx_desc_cl_clouds_noise">Nubes entre dos colores que avanzan con el tiempo.</string>
+    <string name="fx_desc_cl_clouds_color_smooth">Nubes de colores, un ruido por canal.</string>
+    <string name="fx_desc_cl_clouds_mult_color">Nubes teñidas por un segundo ruido de color.</string>
+    <string name="fx_desc_cl_clouds_psyko">Nubes en bandas de color psicodélicas.</string>
+    <string name="fx_desc_cl_clouds_vortex">Nubes retorcidas en un remolino.</string>
+    <string name="fx_desc_cl_clouds_perspective">Nubes en un plano en perspectiva.</string>
+</resources>

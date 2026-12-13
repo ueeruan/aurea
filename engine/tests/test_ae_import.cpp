@@ -2976,6 +2976,7 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_AutoPaint", "aurea.stylize.auto_paint", 51, "Frequency", "frequency", 30.0f},
         {"S_ParallaxStrips", "aurea.distort.parallax_strips", 52, "N Strips", "n_strips", 20.0f},
         {"S_EdgeRays", "aurea.light.edge_rays", 51, "Rays Length", "rays_length", 0.5f},
+        {"S_DissolveTiles", "aurea.transition.dissolve_tiles", 60, "Tiles", "tiles", 20.0f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

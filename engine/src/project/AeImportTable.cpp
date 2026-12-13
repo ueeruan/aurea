@@ -3317,6 +3317,58 @@ constexpr PRule kAStreaks[] = {
     P(69, "Subpixel", "subpixel", PConv::Bool), P(101, "Affect Alpha", "affect_alpha"),
     E(73, "Opacity", "output_opacity", kMinus1), I(0, "*"),
 };
+// Lote Transições 7 (dissoluções com efeito): índices medidos de cada parâmetro.
+constexpr PRule kADissolveEdgeRays[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Dissolve Speed", "dissolve_speed"), P(54, "Rays Center", "center", PConv::PointRel),
+    P(55, "Rays Center Speed", "rays_center_speed"), P(56, "Rays Center Angle", "rays_center_angle"),
+    P(57, "Rays Length", "rays_length"), P(106, "Length Red", "length_red"), P(107, "Length Green", "length_green"),
+    P(108, "Length Blue", "length_blue"), P(100, "Reverse Rays", "reverse_rays"), P(58, "Rays Shrink", "rays_shrink"),
+    P(59, "Rays Brightness", "rays_brightness"), P(60, "Rays Fade", "rays_fade"), P(109, "Blur Rays", "blur_rays"),
+    P(110, "Blur Rays Rel X", "blur_rays_rel_x"), P(111, "Blur Rays Rel Y", "blur_rays_rel_y"),
+    P(61, "Rays Color", "rays_color", PConv::Color), P(101, "Enable Dark Rays", "enable_dark_rays", PConv::Bool),
+    P(62, "Bias Outer Bright", "bias_outer_bright"), P(63, "Rays Res", "rays_res"), E(64, "Show", "show", kMinus1),
+    P(65, "Edge Thickness", "edge_thickness"), P(66, "Edge Brightness", "edge_brightness"),
+    P(67, "Edge Subpixel", "edge_subpixel", PConv::Bool), P(68, "Shimmer Amp", "shimmer_amp"),
+    P(69, "Shimmer Freq", "shimmer_freq"), P(70, "Shimmer Seed", "shimmer_seed"),
+    P(71, "Shimmer Shift X", "shimmer_shift_x"), P(72, "Shimmer Shift Y", "shimmer_shift_y"),
+    P(73, "Shimmer Speed X", "shimmer_speed_x"), P(74, "Shimmer Speed Y", "shimmer_speed_y"),
+    P(102, "Atmosphere Amp", "atmosphere_amp"), P(103, "Atmosphere Freq", "atmosphere_freq"),
+    P(104, "Atmosphere Detail", "atmosphere_detail"), P(105, "Atmosphere Speed", "atmosphere_speed"),
+    P(75, "Affect Alpha", "affect_alpha"), P(76, "Rays From Alpha", "rays_from_alpha"),
+    P(77, "Source Opacity", "source_opacity"), E(78, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kADissolveFlashbulbs[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Dissolve Speed", "dissolve_speed"), P(55, "Max Flashes", "flashes"),
+    P(56, "Flash Randomness", "flash_randomness"), P(57, "Flash Size", "flash_size"),
+    P(58, "Flash Rel Height", "flash_size_rel_y"), P(59, "Brightness", "brightness"),
+    P(60, "Vary Brightness", "vary_brightness"), P(61, "Flash Gamma", "flash_gamma"),
+    P(62, "Hold Frames", "hold_frames"), P(63, "Flash Decay Rate", "flash_decay_rate"),
+    E(64, "Combine", "combine", kMinus1), P(65, "Seed", "seed"), P(66, "Affect Alpha", "affect_alpha"),
+    E(67, "Opacity", "output_opacity", kMinus1), P(100, "Flip Vertically", "flip_vertically", PConv::Bool), I(0, "*"),
+};
+constexpr PRule kADissolveAutoPaint[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Dissolve Speed", "dissolve_speed"), P(54, "Paint Fade", "paint_fade"), E(55, "Style", "style", kMinus1),
+    P(56, "Min Brush Size", "min_brush_size"), P(57, "Max Brush Size", "max_brush_size"),
+    P(58, "Stroke Length", "stroke_length"), P(59, "Stroke Align", "stroke_align"),
+    P(60, "Smooth Colors", "smooth_colors"), P(61, "Seed", "seed"), P(62, "Jitter Frames", "jitter_frames"),
+    P(63, "Sharpen", "sharpen"), P(64, "Sharpen Width", "sharpen_width"), I(0, "*"),
+};
+constexpr PRule kADissolveTiles[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Scramble Speed", "scramble_speed"), P(54, "Scramble Rel X", "scramble_rel_x"),
+    P(55, "Scramble Rel Y", "scramble_rel_y"), P(56, "Scramble Rel From", "scramble_rel_from"),
+    P(57, "Scramble Rel To", "scramble_rel_to"), P(58, "Slow In", "slow_in"), P(59, "Slow Out", "slow_out"),
+    P(60, "Tiles", "tiles"), P(61, "Tile Rel Width", "tile_rel_width"), P(62, "Tile Rel Height", "tile_rel_height"),
+    P(63, "Dissolve Delay", "dissolve_delay"), P(65, "Rotate Warp Dir", "rotate_warp_dir"), P(66, "Seed", "seed"),
+    E(67, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3754,6 +3806,10 @@ const ERule kRules[] = {
     RULE("S_ParallaxStrips", "S_ParallaxStrips", "aurea.distort.parallax_strips", kAParallaxStrips),
     RULE("S_EdgeRays", "S_EdgeRays", "aurea.light.edge_rays", kAEdgeRays),
     RULE("S_Streaks", "S_Streaks", "aurea.light.streaks", kAStreaks),
+    RULE("S_DissolveEdgeRays", "S_DissolveEdgeRays", "aurea.transition.dissolve_edge_rays", kADissolveEdgeRays),
+    RULE("S_DissolveFlashbulbs", "S_DissolveFlashbulbs", "aurea.transition.dissolve_flashbulbs", kADissolveFlashbulbs),
+    RULE("S_DissolveAutoPaint", "S_DissolveAutoPaint", "aurea.transition.dissolve_auto_paint", kADissolveAutoPaint),
+    RULE("S_DissolveTiles", "S_DissolveTiles", "aurea.transition.dissolve_tiles", kADissolveTiles),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

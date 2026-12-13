@@ -77,7 +77,20 @@ float tx_bump(vec2 q, int oct, float seed, float thr, float smooth_) {
     const float x = n - thr, s = 0.02 + smooth_ * 0.3;
     return thr > 0.0 ? 0.5 * (x + sqrt(x * x + s * s)) : n;
 }
-vec4 tx_src(vec2 p) { return ae_decode(ae_at_px(p)); }
+/// Dissolução (c[2].w ≥ 0): o fundo (u_tex2) centrado sobre a camada, c[0] = (tem fundo, mistura, tamanho do fundo).
+vec4 tx_bgd(vec2 p) {
+    if (u.c[0].x < 0.5) return vec4(0.0);
+    const vec2 ls = ae_layer_size(), os = max(u.c[0].zw, vec2(1.0));
+    return ae_decode(textureLod(u_tex2, (p - ls * 0.5 + os * 0.5) / os, 0.0));
+}
+/// A entrada no pixel p; nas dissoluções, a mistura pré-multiplicada da frente com o fundo.
+vec4 tx_src(vec2 p) {
+    const vec4 a = ae_decode(ae_at_px(p));
+    if (u.c[2].w < 0.0) return a;
+    const vec4 b = tx_bgd(p);
+    const float w = u.c[0].y, al = mix(a.a, b.a, w);
+    return vec4((a.rgb * a.a * (1.0 - w) + b.rgb * b.a * w) / max(al, 1e-5), al);
+}
 /// Força de borda (Sobel na luminância codificada) com passo r px.
 float tx_edge(vec2 p, float r) {
     float l[9];
@@ -624,6 +637,7 @@ void main() {
     if (mode == 31) { // Renderizar 4 (FxTexture.cpp): texturas — p[0].y = tipo; parâmetros em ordem a partir de p[1] (índices em tex_spec.py)
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) f.a = 1.0;
+        if (u.c[2].w >= 0.0) f = tx_src(ae_px()); // dissolução: a frente misturada ao fundo
         const int kind = int(u.p[0].y + 0.5);
         const float T = u.p[0].z;
         const vec2 L = ae_layer_size(), px = ae_px();
@@ -915,7 +929,12 @@ void main() {
             o = wp_rot(o * 2.0 * vec2(tp(1), tp(2)), tp(8)) * ts * tp(9) * 1.4;
             vec2 sp = px + o;
             if (tp(11) > 0.5) sp = mod(sp, L);
-            const vec4 s4 = tx_src(sp);
+            vec4 s4 = tx_src(sp);
+            if (u.c[2].w >= 0.0) { // DissolveTiles: cada ladrilho troca da frente para o fundo num instante sorteado
+                const vec4 fa = ae_decode(ae_at_px(sp)), fb = tx_bgd(sp);
+                const float wt = clamp((u.c[0].y - 0.6 * wp_hash(t + 3.7 + tp(10) * 7.0)) / 0.4, 0.0, 1.0), al = mix(fa.a, fb.a, wt);
+                s4 = vec4((fa.rgb * fa.a * (1.0 - wt) + fb.rgb * fb.a * wt) / max(al, 1e-5), al);
+            }
             f = s4;
             col = s4.rgb;
         } else if (kind == 20) { // UltraGrain: grão por canal, mais forte nos tons do meio (pesos por faixa de luminância)

@@ -19,7 +19,9 @@ using namespace fx115;
 using namespace fxblur;
 
 struct TexPar { const char* id; const char* label; char type; const char* en; f32 def[3]; f32 lo, hi; };
-struct TexSpec { const char* key; const char* name; const char* category; u32 kind; const TexPar* pars; u32 count; };
+// packed = quantas linhas vão para o shader (as dissoluções acrescentam controles só do C++); scale = parâmetro que a
+// dissolução multiplica pelo envelope (0 vezes, 1 mistura = 1 − envelope, 2 modo manual com a quantidade = envelope).
+struct TexSpec { const char* key; const char* name; const char* category; u32 kind; const TexPar* pars; u32 count; u32 packed; const char* scale; u32 scaleMode; };
 #include "FxTextureSpec.inl"
 
 const char* const kTexCombine[] = {"Só a textura", "Multiplicar", "Somar", "Tela", "Diferença", "Sobrepor"};
@@ -35,6 +37,7 @@ const char* const kTexPMode[] = {"Automático", "Manual"};
 const char* const kTexPFade[] = {"No início", "No fim"};
 const char* const kTexRaysShow[] = {"Resultado", "Bordas", "Raios"};
 const char* const kTexStreaks[] = {"Somar", "Tela"};
+const char* const kTexTransDir[] = {"Sair para o fundo", "Entrar do fundo"};
 
 class Texture final : public FxBlur {
 public:
@@ -52,6 +55,7 @@ public:
             case 'b': p.add_bool(t.id, t.label, t.def[0] > 0.5f); break;
             case 'p': p.add_point2(t.id, t.label, Vec2{t.def[0], t.def[1]}, 0.0f, 1.0f, kAnim | kParamRelative); break;
             case 'c': p.add_color(t.id, t.label, Vec4{t.def[0], t.def[1], t.def[2], 1}); break;
+            case 'l': p.add_layer_ref(t.id, t.label); break;
             default: {
                 const std::string_view en = t.en;
                 const u32 d = static_cast<u32>(t.def[0]);
@@ -68,10 +72,26 @@ public:
                 else if (en == "pfade") p.add_enum(t.id, t.label, kTexPFade, 2, d);
                 else if (en == "raysshow") p.add_enum(t.id, t.label, kTexRaysShow, 3, d);
                 else if (en == "streaks") p.add_enum(t.id, t.label, kTexStreaks, 2, d);
+                else if (en == "transdir") p.add_enum(t.id, t.label, kTexTransDir, 2, d);
                 else p.add_enum(t.id, t.label, kTexLoops, 4, d);
             }
             }
         }
+    }
+    i32 find(std::string_view id) const noexcept {
+        for (u32 i = 0; i < s_.count; ++i) if (id == s_.pars[i].id) return static_cast<i32>(i);
+        return -1;
+    }
+    i32 input_layer_param() const noexcept override {
+        for (u32 i = 0; i < s_.count; ++i) if (s_.pars[i].type == 'l') return static_cast<i32>(i);
+        return -1;
+    }
+    bool demo_values(EffectInstance&, std::vector<ParamValue>& v) const noexcept override {
+        const i32 p = find("dissolve_percent");
+        if (p < 0) return false;
+        // Flashes saturam o quadro pequeno da prévia logo no começo (como no AE no meio): demonstração em 8 %.
+        v[static_cast<u32>(p)] = ParamValue::scalar(s_.kind == 38 ? 8.0f : 30.0f);
+        return true;
     }
     f32 input_margin(const EffectEval& e) const noexcept override {
         f32 blur = 0.0f, sx = 0.0f, sy = 0.0f;
@@ -90,7 +110,22 @@ public:
         f32 bg = 1.0f;
         bool copy = true;
         i32 blurLens = -1;
+        // Dissolução: progresso (manual ou automático, direção), mistura frente → fundo (velocidade) e envelope sin(π t).
+        const i32 dPct = find("dissolve_percent");
+        f32 mixW = 0.0f, env = -1.0f;
+        if (dPct >= 0) {
+            const i32 dAuto = find("auto_transition"), dDir = find("transition_dir"), dSpd = find("dissolve_speed");
+            const i32 dAmt = find("trans_amount"); // ParallaxStripsTransition: o progresso é "Trans Amount" (0–1)
+            const f32 manual = dAmt >= 0 ? fin(e.f(static_cast<u32>(dAmt)), 0.5f) : fin(e.f(static_cast<u32>(dPct)), 0.0f) * 0.01f;
+            f32 tt = std::clamp(dAuto >= 0 && e.b(static_cast<u32>(dAuto)) ? fin(e.clipProgress, 0.0f) : manual, 0.0f, 1.0f);
+            if (dDir >= 0 && e.e(static_cast<u32>(dDir)) == 1u) tt = 1.0f - tt;
+            const f32 spd = dSpd >= 0 ? std::max(fin(e.f(static_cast<u32>(dSpd)), 3.0f), 0.1f) : 3.0f;
+            mixW = std::clamp(0.5f + (tt - 0.5f) * spd, 0.0f, 1.0f);
+            env = std::sin(3.14159265f * tt);
+        }
+        const std::string_view scaleId = s_.scale;
         for (u32 i = 0; i < s_.count && k < 52; ++i) {
+            if (i >= s_.packed) break;
             const TexPar& t = s_.pars[i];
             const std::string_view id = t.id;
             switch (t.type) {
@@ -100,6 +135,19 @@ public:
             case 'p': { const Vec2 q = layer_point(e, in, i); v[k++] = q.x; v[k++] = q.y; break; }
             case 'c': { const Vec4 c = encoded(e.color(i)); v[k++] = c.x; v[k++] = c.y; v[k++] = c.z; break; }
             default: v[k++] = static_cast<f32>(e.e(i));
+            }
+            if (env >= 0.0f && !scaleId.empty()) {
+                if (id == scaleId) {
+                    if (s_.scaleMode == 3) { // pintura: o pincel cresce do mínimo ao máximo no meio da transição
+                        const i32 mn = find("min_brush_size"), mx = find("max_brush_size");
+                        const f32 b0 = mn >= 0 ? fin(e.f(static_cast<u32>(mn)), 0.04f) : 0.04f, b1 = mx >= 0 ? fin(e.f(static_cast<u32>(mx)), 0.4f) : 0.4f;
+                        v[k - 1] = 1.6f / std::max(b0 + (b1 - b0) * env * env * env * env, 0.005f);
+                    } else {
+                        v[k - 1] = s_.scaleMode == 0 ? v[k - 1] * env : s_.scaleMode == 1 ? 1.0f - env * (1.0f - v[k - 1]) : s_.scaleMode == 4 ? v[k - 1] * env * 6.0f : env;
+                    }
+                }
+                else if (s_.scaleMode == 2 && id == "mode") v[k - 1] = 1.0f; // faixas: modo manual, quantidade = envelope
+                else if (s_.scaleMode == 3 && id == "mix_with_source") v[k - 1] = 1.0f - env * env * env * env * (1.0f - v[k - 1]); // a pintura entra e sai perto do meio
             }
             if (id == "combine") {
                 // Listas próprias do AE: laser (Tela, Somar, Só o raio) e refletor (… Sobrepor no 4º) → a lista comum do shader.
@@ -116,7 +164,17 @@ public:
         for (u32 j = 0; j < 11; ++j) u.p[1 + j] = Vec4{v[4 * j], v[4 * j + 1], v[4 * j + 2], v[4 * j + 3]};
         u.c[0] = Vec4{v[44], v[45], v[46], v[47]};
         u.c[1] = Vec4{v[48], v[49], v[50], v[51]};
-        u.c[2] = Vec4{static_cast<f32>(combine), copy ? 1.0f : 0.0f, bg, 0.0f};
+        u.c[2] = Vec4{static_cast<f32>(combine), copy ? 1.0f : 0.0f, bg, env};
+        if (dPct >= 0) { // u_tex1 = entrada (ou desfocada), u_tex2 = fundo centrado sobre a camada; c[0] = (tem fundo, mistura, tamanho do fundo)
+            const i32 li = input_layer_param();
+            const u64 ref = li >= 0 ? e.value(static_cast<u32>(li)).ref : 0;
+            const LayerImage* bgImage = ref ? ctx.layer_input(ref) : nullptr;
+            const Vec2 ls = layer_size(e, in);
+            u.c[0] = Vec4{bgImage ? 1.0f : 0.0f, mixW, bgImage ? std::max(bgImage->region.w, 1.0f) : ls.x, bgImage ? std::max(bgImage->region.h, 1.0f) : ls.y};
+            const PassTexture tex[2] = {PassTexture{in.texture, {}, CommonSampler::LinearClamp},
+                                        PassTexture{bgImage ? bgImage->texture : in.texture, {}, CommonSampler::LinearBorder}};
+            return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "texture-dissolve", CommonSampler::LinearClamp, out, tex, 2);
+        }
         if (blurLens >= 0) { // Distorcer 2 / DropShadow: a entrada desfocada (3 caixas), lida em u_tex1
             const f32 r = std::max(fin(e.f(static_cast<u32>(blurLens)), 96.0f), 0.0f);
             LayerImage bl = in;

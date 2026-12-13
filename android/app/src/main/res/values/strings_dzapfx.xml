@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dzapfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dz_max_bolts">Máximo de raios</string>
+    <string name="fxl_dz_bg_glow">Clarão do fundo</string>
+    <string name="fxl_dz_bg_glow_w">Largura do clarão</string>
+    <string name="fx_desc_dz_dissolve_zap">Transição com raios elétricos saindo de um ponto e um clarão na troca das imagens.</string>
+</resources>

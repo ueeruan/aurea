@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dzapfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dz_max_bolts">Petir maksimum</string>
+    <string name="fxl_dz_bg_glow">Kilatan latar</string>
+    <string name="fxl_dz_bg_glow_w">Lebar kilatan</string>
+    <string name="fx_desc_dz_dissolve_zap">Transisi dengan petir yang memancar dari satu titik dan kilatan saat gambar berganti.</string>
+</resources>

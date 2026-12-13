@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(15928).apply {
+        HashMap<Long, IntArray>(15974).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -8173,6 +8173,32 @@ internal object EffectI18nTable {
         m.put("aurea.generate.zap_bolts", 40, /* atmosphere_seed */ intArrayOf(R.string.fxl_r6_atm_seed))
         m.put("aurea.generate.zap_bolts", 41, /* atmosphere_speed */ intArrayOf(R.string.fxl_r6_atm_speed))
         m.put("aurea.generate.zap_bolts", 42, /* output_opacity */ intArrayOf(R.string.fxl_r1_output_opacity, R.string.fxo_all_opaque, R.string.fxl_r1_copy_input))
+        m.put("aurea.transition.dissolve_zap", 0, /* max_bolts */ intArrayOf(R.string.fxl_dz_max_bolts))
+        m.put("aurea.transition.dissolve_zap", 1, /* start */ intArrayOf(R.string.fxl_start))
+        m.put("aurea.transition.dissolve_zap", 2, /* end */ intArrayOf(R.string.fxl_end))
+        m.put("aurea.transition.dissolve_zap", 3, /* vary_endpoint */ intArrayOf(R.string.fxl_zp_vary_end))
+        m.put("aurea.transition.dissolve_zap", 4, /* bolt_width */ intArrayOf(R.string.fxl_zp_bolt_w))
+        m.put("aurea.transition.dissolve_zap", 5, /* branchiness */ intArrayOf(R.string.fxl_branches))
+        m.put("aurea.transition.dissolve_zap", 6, /* zap_bright */ intArrayOf(R.string.fxl_zp_zap_b))
+        m.put("aurea.transition.dissolve_zap", 7, /* zap_color */ intArrayOf(R.string.fxl_zp_zap_c))
+        m.put("aurea.transition.dissolve_zap", 8, /* glow_bright */ intArrayOf(R.string.fxl_tx_glow_bright))
+        m.put("aurea.transition.dissolve_zap", 9, /* glow_color */ intArrayOf(R.string.fxl_scan_color))
+        m.put("aurea.transition.dissolve_zap", 10, /* glow_width */ intArrayOf(R.string.fxl_glow_width))
+        m.put("aurea.transition.dissolve_zap", 11, /* bg_glow_bright */ intArrayOf(R.string.fxl_dz_bg_glow))
+        m.put("aurea.transition.dissolve_zap", 12, /* bg_glow_color */ intArrayOf(R.string.fxl_r7_glare_c))
+        m.put("aurea.transition.dissolve_zap", 13, /* bg_glow_width */ intArrayOf(R.string.fxl_dz_bg_glow_w))
+        m.put("aurea.transition.dissolve_zap", 14, /* start_offset */ intArrayOf(R.string.fxl_start_at))
+        m.put("aurea.transition.dissolve_zap", 15, /* length */ intArrayOf(R.string.fxl_length))
+        m.put("aurea.transition.dissolve_zap", 16, /* rand_seed */ intArrayOf(R.string.fxl_seed))
+        m.put("aurea.transition.dissolve_zap", 17, /* affect_alpha */ intArrayOf(R.string.fxl_l1_affect_alpha))
+        m.put("aurea.transition.dissolve_zap", 18, /* dissolve_percent */ intArrayOf(R.string.fx_progresso))
+        m.put("aurea.transition.dissolve_zap", 19, /* transition_dir */ intArrayOf(R.string.fxl_tr1_transition_dir, R.string.fxl_tr1_off_to_bg, R.string.fxl_tr1_on_from_bg))
+        m.put("aurea.transition.dissolve_zap", 20, /* auto_transition */ intArrayOf(R.string.fxl_automatic_transition))
+    }
+
+    private fun part66(m: HashMap<Long, IntArray>) {
+        m.put("aurea.transition.dissolve_zap", 21, /* dissolve_speed */ intArrayOf(R.string.fxl_dg_speed))
+        m.put("aurea.transition.dissolve_zap", 22, /* background */ intArrayOf(R.string.fxl_background_layer))
         m.put("aurea.transition.wipe_flux_noise", 0, /* wipe_percent */ intArrayOf(R.string.fx_progresso))
         m.put("aurea.transition.wipe_flux_noise", 1, /* transition_dir */ intArrayOf(R.string.fxl_tr1_transition_dir, R.string.fxl_tr1_off_to_bg, R.string.fxl_tr1_on_from_bg))
         m.put("aurea.transition.wipe_flux_noise", 2, /* auto_transition */ intArrayOf(R.string.fxl_automatic_transition))
@@ -8194,9 +8220,6 @@ internal object EffectI18nTable {
         m.put("aurea.transition.wipe_flux_noise", 18, /* border_color */ intArrayOf(R.string.fxl_tr1_band_color))
         m.put("aurea.transition.wipe_flux_noise", 19, /* border_opacity */ intArrayOf(R.string.fxl_tr1_band_opacity))
         m.put("aurea.transition.wipe_flux_noise", 20, /* border_softness */ intArrayOf(R.string.fxl_band_softness))
-    }
-
-    private fun part66(m: HashMap<Long, IntArray>) {
         m.put("aurea.transition.wipe_flux_noise", 21, /* border_shift */ intArrayOf(R.string.fxl_tr1_band_shift))
         m.put("aurea.transition.wipe_flux_noise", 22, /* border_glow */ intArrayOf(R.string.afx_p_edge_glow))
         m.put("aurea.transition.wipe_flux_noise", 23, /* glow_width */ intArrayOf(R.string.fxl_glow_width))

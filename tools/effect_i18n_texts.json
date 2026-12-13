@@ -9621,5 +9621,14 @@
  },
  "Força da atmosfera": {
   "en": "Atmosphere amount", "es": "Fuerza de la atmósfera", "ru": "Сила атмосферы", "hi": "वातावरण की तीव्रता", "id": "Kekuatan atmosfer", "ar": "قوة الجو", "zh": "大气强度"
+ },
+ "Máximo de raios": {
+  "en": "Max bolts", "es": "Máximo de rayos", "ru": "Максимум молний", "hi": "अधिकतम बिजलियाँ", "id": "Petir maksimum", "ar": "أقصى عدد للبرق", "zh": "最大闪电数"
+ },
+ "Clarão do fundo": {
+  "en": "Background flash", "es": "Destello del fondo", "ru": "Вспышка фона", "hi": "पृष्ठभूमि की चमक", "id": "Kilatan latar", "ar": "وميض الخلفية", "zh": "背景闪光"
+ },
+ "Largura do clarão": {
+  "en": "Flash width", "es": "Anchura del destello", "ru": "Ширина вспышки", "hi": "चमक की चौड़ाई", "id": "Lebar kilatan", "ar": "عرض الوميض", "zh": "闪光宽度"
  }
 }

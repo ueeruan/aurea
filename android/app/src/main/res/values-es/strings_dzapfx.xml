@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dzapfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dz_max_bolts">Máximo de rayos</string>
+    <string name="fxl_dz_bg_glow">Destello del fondo</string>
+    <string name="fxl_dz_bg_glow_w">Anchura del destello</string>
+    <string name="fx_desc_dz_dissolve_zap">Transición con rayos eléctricos que salen de un punto y un destello al cambiar las imágenes.</string>
+</resources>

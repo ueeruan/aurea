@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dzapfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dz_max_bolts">Max bolts</string>
+    <string name="fxl_dz_bg_glow">Background flash</string>
+    <string name="fxl_dz_bg_glow_w">Flash width</string>
+    <string name="fx_desc_dz_dissolve_zap">Transition with lightning bolts bursting from a point and a flash when the images swap.</string>
+</resources>

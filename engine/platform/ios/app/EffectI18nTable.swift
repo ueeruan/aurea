@@ -7916,6 +7916,29 @@ enum EffectI18nTable {
     aurea.generate.zap_bolts|40|atmosphere_seed|fxl_r6_atm_seed|
     aurea.generate.zap_bolts|41|atmosphere_speed|fxl_r6_atm_speed|
     aurea.generate.zap_bolts|42|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.transition.dissolve_zap|0|max_bolts|fxl_dz_max_bolts|
+    aurea.transition.dissolve_zap|1|start|fxl_start|
+    aurea.transition.dissolve_zap|2|end|fxl_end|
+    aurea.transition.dissolve_zap|3|vary_endpoint|fxl_zp_vary_end|
+    aurea.transition.dissolve_zap|4|bolt_width|fxl_zp_bolt_w|
+    aurea.transition.dissolve_zap|5|branchiness|fxl_branches|
+    aurea.transition.dissolve_zap|6|zap_bright|fxl_zp_zap_b|
+    aurea.transition.dissolve_zap|7|zap_color|fxl_zp_zap_c|
+    aurea.transition.dissolve_zap|8|glow_bright|fxl_tx_glow_bright|
+    aurea.transition.dissolve_zap|9|glow_color|fxl_scan_color|
+    aurea.transition.dissolve_zap|10|glow_width|fxl_glow_width|
+    aurea.transition.dissolve_zap|11|bg_glow_bright|fxl_dz_bg_glow|
+    aurea.transition.dissolve_zap|12|bg_glow_color|fxl_r7_glare_c|
+    aurea.transition.dissolve_zap|13|bg_glow_width|fxl_dz_bg_glow_w|
+    aurea.transition.dissolve_zap|14|start_offset|fxl_start_at|
+    aurea.transition.dissolve_zap|15|length|fxl_length|
+    aurea.transition.dissolve_zap|16|rand_seed|fxl_seed|
+    aurea.transition.dissolve_zap|17|affect_alpha|fxl_l1_affect_alpha|
+    aurea.transition.dissolve_zap|18|dissolve_percent|fx_progresso|
+    aurea.transition.dissolve_zap|19|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
+    aurea.transition.dissolve_zap|20|auto_transition|fxl_automatic_transition|
+    aurea.transition.dissolve_zap|21|dissolve_speed|fxl_dg_speed|
+    aurea.transition.dissolve_zap|22|background|fxl_background_layer|
     aurea.transition.wipe_flux_noise|0|wipe_percent|fx_progresso|
     aurea.transition.wipe_flux_noise|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
     aurea.transition.wipe_flux_noise|2|auto_transition|fxl_automatic_transition|

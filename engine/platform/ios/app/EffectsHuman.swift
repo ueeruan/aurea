@@ -2221,6 +2221,7 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.light.light_leak_elements", FxEffectHuman(keywords: "light leak vazamento luz filme analogico vintage", principal: [23, 9])),
     ("aurea.generate.aurora_curtain", FxEffectHuman(keywords: "aurora boreal luz norte ceu noturno faixa", principal: [21, 25])),
     ("aurea.generate.zap_bolts", FxEffectHuman(keywords: "raio eletrico relampago trovao energia zap", principal: [12, 19])),
+    ("aurea.transition.dissolve_zap", FxEffectHuman(keywords: "dissolve zap dissolver raio eletrico relampago transicao", principal: [18, 0])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -3084,6 +3085,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.light.light_leak_elements", "fx_desc_ll_light_leak_elements", FxAllTargets, "light leak vazamento luz filme analogico vintage")
     put("aurea.generate.aurora_curtain", "fx_desc_au_aurora_curtain", FxAllTargets, "aurora boreal luz norte ceu noturno faixa")
     put("aurea.generate.zap_bolts", "fx_desc_zp_zap_bolts", FxAllTargets, "raio eletrico relampago trovao energia zap")
+    put("aurea.transition.dissolve_zap", "fx_desc_dz_dissolve_zap", FxAllTargets, "dissolve zap dissolver raio eletrico relampago transicao")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

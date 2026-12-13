@@ -765,6 +765,7 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.light.light_leak_elements", EffectMeta(R.string.fx_desc_ll_light_leak_elements, AllTargets, "light leak vazamento luz filme analogico vintage"))
     put("aurea.generate.aurora_curtain", EffectMeta(R.string.fx_desc_au_aurora_curtain, AllTargets, "aurora boreal luz norte ceu noturno faixa"))
     put("aurea.generate.zap_bolts", EffectMeta(R.string.fx_desc_zp_zap_bolts, AllTargets, "raio eletrico relampago trovao energia zap"))
+    put("aurea.transition.dissolve_zap", EffectMeta(R.string.fx_desc_dz_dissolve_zap, AllTargets, "dissolve zap dissolver raio eletrico relampago transicao"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1181,7 +1182,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.transition.wipe_blobs_noise", "aurea.transition.wipe_clouds_noise", "aurea.transition.wipe_cells_grow", "aurea.transition.wipe_weave_strands", "aurea.transition.wipe_pointalize_cells", "aurea.transition.wipe_bubble_front",
             "aurea.transition.wipe_flux_noise", "aurea.transition.wipe_plasma_noise",
             "aurea.transition.dissolve_edge_rays", "aurea.transition.dissolve_flashbulbs", "aurea.transition.dissolve_auto_paint", "aurea.transition.dissolve_tiles",
-            "aurea.transition.dissolve_shake", "aurea.transition.dissolve_defocus"),
+            "aurea.transition.dissolve_shake", "aurea.transition.dissolve_defocus",
+            "aurea.transition.dissolve_zap"),
         "text" to listOf(EffectTool.Captions.key),
         "mask" to listOf(
             EffectTool.Mask.key, "aurea.key.background_remove", "aurea.key.chroma", "aurea.key.luma", "aurea.key.matte_refine", "aurea.key.rotobrush",

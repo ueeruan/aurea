@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklesfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sk_bx">Kecerahan X</string>
+    <string name="fxl_sk_sx">Ukuran X</string>
+    <string name="fxl_sk_by">Kecerahan Y</string>
+    <string name="fxl_sk_sy">Ukuran Y</string>
+    <string name="fxl_sk_bd1">Kecerahan diagonal 1</string>
+    <string name="fxl_sk_sd1">Ukuran diagonal 1</string>
+    <string name="fxl_sk_bd2">Kecerahan diagonal 2</string>
+    <string name="fxl_sk_sd2">Ukuran diagonal 2</string>
+    <string name="fxl_sk_sr">Ukuran merah</string>
+    <string name="fxl_sk_sg">Ukuran hijau</string>
+    <string name="fxl_sk_sb">Ukuran biru</string>
+    <string name="fxl_sk_vx">Kecepatan kilau X</string>
+    <string name="fxl_sk_vy">Kecepatan kilau Y</string>
+    <string name="fxl_sk_smooth">Animasi halus</string>
+    <string name="fxl_sk_swap">Tukar diagonal</string>
+    <string name="fx_desc_sk_sparkles">Kilau berkedip yang memancarkan sinar tipis ke empat arah, lebih pendek di merah dan lebih panjang di biru.</string>
+</resources>

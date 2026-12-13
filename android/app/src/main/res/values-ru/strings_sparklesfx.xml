@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklesfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sk_bx">Яркость по X</string>
+    <string name="fxl_sk_sx">Размер по X</string>
+    <string name="fxl_sk_by">Яркость по Y</string>
+    <string name="fxl_sk_sy">Размер по Y</string>
+    <string name="fxl_sk_bd1">Яркость по диагонали 1</string>
+    <string name="fxl_sk_sd1">Размер по диагонали 1</string>
+    <string name="fxl_sk_bd2">Яркость по диагонали 2</string>
+    <string name="fxl_sk_sd2">Размер по диагонали 2</string>
+    <string name="fxl_sk_sr">Размер в красном</string>
+    <string name="fxl_sk_sg">Размер в зелёном</string>
+    <string name="fxl_sk_sb">Размер в синем</string>
+    <string name="fxl_sk_vx">Скорость искр X</string>
+    <string name="fxl_sk_vy">Скорость искр Y</string>
+    <string name="fxl_sk_smooth">Плавная анимация</string>
+    <string name="fxl_sk_swap">Поменять диагонали</string>
+    <string name="fx_desc_sk_sparkles">Мерцающие искры с тонкими лучами в четырёх направлениях: короче в красном, длиннее в синем.</string>
+</resources>

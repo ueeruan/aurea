@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklesfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sk_bx">Brightness X</string>
+    <string name="fxl_sk_sx">Size X</string>
+    <string name="fxl_sk_by">Brightness Y</string>
+    <string name="fxl_sk_sy">Size Y</string>
+    <string name="fxl_sk_bd1">Brightness diagonal 1</string>
+    <string name="fxl_sk_sd1">Size diagonal 1</string>
+    <string name="fxl_sk_bd2">Brightness diagonal 2</string>
+    <string name="fxl_sk_sd2">Size diagonal 2</string>
+    <string name="fxl_sk_sr">Red size</string>
+    <string name="fxl_sk_sg">Green size</string>
+    <string name="fxl_sk_sb">Blue size</string>
+    <string name="fxl_sk_vx">Sparkle speed X</string>
+    <string name="fxl_sk_vy">Sparkle speed Y</string>
+    <string name="fxl_sk_smooth">Smooth animation</string>
+    <string name="fxl_sk_swap">Swap diagonals</string>
+    <string name="fx_desc_sk_sparkles">Twinkling sparkles casting thin rays in four directions, shorter in red and longer in blue.</string>
+</resources>

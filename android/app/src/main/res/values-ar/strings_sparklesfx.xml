@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklesfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sk_bx">السطوع في X</string>
+    <string name="fxl_sk_sx">الحجم في X</string>
+    <string name="fxl_sk_by">السطوع في Y</string>
+    <string name="fxl_sk_sy">الحجم في Y</string>
+    <string name="fxl_sk_bd1">السطوع في القطر 1</string>
+    <string name="fxl_sk_sd1">الحجم في القطر 1</string>
+    <string name="fxl_sk_bd2">السطوع في القطر 2</string>
+    <string name="fxl_sk_sd2">الحجم في القطر 2</string>
+    <string name="fxl_sk_sr">الحجم في الأحمر</string>
+    <string name="fxl_sk_sg">الحجم في الأخضر</string>
+    <string name="fxl_sk_sb">الحجم في الأزرق</string>
+    <string name="fxl_sk_vx">سرعة البريق X</string>
+    <string name="fxl_sk_vy">سرعة البريق Y</string>
+    <string name="fxl_sk_smooth">حركة سلسة</string>
+    <string name="fxl_sk_swap">تبديل القطرين</string>
+    <string name="fx_desc_sk_sparkles">بريق متلألئ يطلق أشعة رفيعة في أربعة اتجاهات، أقصر في الأحمر وأطول في الأزرق.</string>
+</resources>

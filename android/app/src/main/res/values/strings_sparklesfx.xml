@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklesfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sk_bx">Brilho em X</string>
+    <string name="fxl_sk_sx">Tamanho em X</string>
+    <string name="fxl_sk_by">Brilho em Y</string>
+    <string name="fxl_sk_sy">Tamanho em Y</string>
+    <string name="fxl_sk_bd1">Brilho na diagonal 1</string>
+    <string name="fxl_sk_sd1">Tamanho na diagonal 1</string>
+    <string name="fxl_sk_bd2">Brilho na diagonal 2</string>
+    <string name="fxl_sk_sd2">Tamanho na diagonal 2</string>
+    <string name="fxl_sk_sr">Tamanho no vermelho</string>
+    <string name="fxl_sk_sg">Tamanho no verde</string>
+    <string name="fxl_sk_sb">Tamanho no azul</string>
+    <string name="fxl_sk_vx">Velocidade do brilho X</string>
+    <string name="fxl_sk_vy">Velocidade do brilho Y</string>
+    <string name="fxl_sk_smooth">Animação suave</string>
+    <string name="fxl_sk_swap">Trocar as diagonais</string>
+    <string name="fx_desc_sk_sparkles">Faíscas que piscam e soltam raios finos em quatro direções, mais curtos no vermelho e mais longos no azul.</string>
+</resources>

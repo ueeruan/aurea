@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklesfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sk_bx">X 亮度</string>
+    <string name="fxl_sk_sx">X 大小</string>
+    <string name="fxl_sk_by">Y 亮度</string>
+    <string name="fxl_sk_sy">Y 大小</string>
+    <string name="fxl_sk_bd1">对角线 1 亮度</string>
+    <string name="fxl_sk_sd1">对角线 1 大小</string>
+    <string name="fxl_sk_bd2">对角线 2 亮度</string>
+    <string name="fxl_sk_sd2">对角线 2 大小</string>
+    <string name="fxl_sk_sr">红色大小</string>
+    <string name="fxl_sk_sg">绿色大小</string>
+    <string name="fxl_sk_sb">蓝色大小</string>
+    <string name="fxl_sk_vx">闪光速度 X</string>
+    <string name="fxl_sk_vy">闪光速度 Y</string>
+    <string name="fxl_sk_smooth">平滑动画</string>
+    <string name="fxl_sk_swap">交换对角线</string>
+    <string name="fx_desc_sk_sparkles">闪烁的星芒，向四个方向投射细光线，红色较短、蓝色较长。</string>
+</resources>

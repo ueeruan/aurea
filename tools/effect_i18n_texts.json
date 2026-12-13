@@ -9663,5 +9663,50 @@
  },
  "Acaso da cintilação": {
   "en": "Flicker randomness", "es": "Aleatoriedad del parpadeo", "ru": "Случайность мерцания", "hi": "टिमटिमाहट की यादृच्छिकता", "id": "Keacakan kedip", "ar": "عشوائية الوميض", "zh": "闪烁随机度"
+ },
+ "Brilho em X": {
+  "en": "Brightness X", "es": "Brillo en X", "ru": "Яркость по X", "hi": "चमक X में", "id": "Kecerahan X", "ar": "السطوع في X", "zh": "X 亮度"
+ },
+ "Tamanho em X": {
+  "en": "Size X", "es": "Tamaño en X", "ru": "Размер по X", "hi": "आकार X में", "id": "Ukuran X", "ar": "الحجم في X", "zh": "X 大小"
+ },
+ "Brilho em Y": {
+  "en": "Brightness Y", "es": "Brillo en Y", "ru": "Яркость по Y", "hi": "चमक Y में", "id": "Kecerahan Y", "ar": "السطوع في Y", "zh": "Y 亮度"
+ },
+ "Tamanho em Y": {
+  "en": "Size Y", "es": "Tamaño en Y", "ru": "Размер по Y", "hi": "आकार Y में", "id": "Ukuran Y", "ar": "الحجم في Y", "zh": "Y 大小"
+ },
+ "Brilho na diagonal 1": {
+  "en": "Brightness diagonal 1", "es": "Brillo en la diagonal 1", "ru": "Яркость по диагонали 1", "hi": "चमक विकर्ण 1 में", "id": "Kecerahan diagonal 1", "ar": "السطوع في القطر 1", "zh": "对角线 1 亮度"
+ },
+ "Tamanho na diagonal 1": {
+  "en": "Size diagonal 1", "es": "Tamaño en la diagonal 1", "ru": "Размер по диагонали 1", "hi": "आकार विकर्ण 1 में", "id": "Ukuran diagonal 1", "ar": "الحجم في القطر 1", "zh": "对角线 1 大小"
+ },
+ "Brilho na diagonal 2": {
+  "en": "Brightness diagonal 2", "es": "Brillo en la diagonal 2", "ru": "Яркость по диагонали 2", "hi": "चमक विकर्ण 2 में", "id": "Kecerahan diagonal 2", "ar": "السطوع في القطر 2", "zh": "对角线 2 亮度"
+ },
+ "Tamanho na diagonal 2": {
+  "en": "Size diagonal 2", "es": "Tamaño en la diagonal 2", "ru": "Размер по диагонали 2", "hi": "आकार विकर्ण 2 में", "id": "Ukuran diagonal 2", "ar": "الحجم في القطر 2", "zh": "对角线 2 大小"
+ },
+ "Tamanho no vermelho": {
+  "en": "Red size", "es": "Tamaño en el rojo", "ru": "Размер в красном", "hi": "लाल में आकार", "id": "Ukuran merah", "ar": "الحجم في الأحمر", "zh": "红色大小"
+ },
+ "Tamanho no verde": {
+  "en": "Green size", "es": "Tamaño en el verde", "ru": "Размер в зелёном", "hi": "हरे में आकार", "id": "Ukuran hijau", "ar": "الحجم في الأخضر", "zh": "绿色大小"
+ },
+ "Tamanho no azul": {
+  "en": "Blue size", "es": "Tamaño en el azul", "ru": "Размер в синем", "hi": "नीले में आकार", "id": "Ukuran biru", "ar": "الحجم في الأزرق", "zh": "蓝色大小"
+ },
+ "Velocidade do brilho X": {
+  "en": "Sparkle speed X", "es": "Velocidad del destello X", "ru": "Скорость искр X", "hi": "चमक की गति X", "id": "Kecepatan kilau X", "ar": "سرعة البريق X", "zh": "闪光速度 X"
+ },
+ "Velocidade do brilho Y": {
+  "en": "Sparkle speed Y", "es": "Velocidad del destello Y", "ru": "Скорость искр Y", "hi": "चमक की गति Y", "id": "Kecepatan kilau Y", "ar": "سرعة البريق Y", "zh": "闪光速度 Y"
+ },
+ "Animação suave": {
+  "en": "Smooth animation", "es": "Animación suave", "ru": "Плавная анимация", "hi": "चिकना एनिमेशन", "id": "Animasi halus", "ar": "حركة سلسة", "zh": "平滑动画"
+ },
+ "Trocar as diagonais": {
+  "en": "Swap diagonals", "es": "Intercambiar diagonales", "ru": "Поменять диагонали", "hi": "विकर्ण बदलें", "id": "Tukar diagonal", "ar": "تبديل القطرين", "zh": "交换对角线"
  }
 }

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklesfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sk_bx">चमक X में</string>
+    <string name="fxl_sk_sx">आकार X में</string>
+    <string name="fxl_sk_by">चमक Y में</string>
+    <string name="fxl_sk_sy">आकार Y में</string>
+    <string name="fxl_sk_bd1">चमक विकर्ण 1 में</string>
+    <string name="fxl_sk_sd1">आकार विकर्ण 1 में</string>
+    <string name="fxl_sk_bd2">चमक विकर्ण 2 में</string>
+    <string name="fxl_sk_sd2">आकार विकर्ण 2 में</string>
+    <string name="fxl_sk_sr">लाल में आकार</string>
+    <string name="fxl_sk_sg">हरे में आकार</string>
+    <string name="fxl_sk_sb">नीले में आकार</string>
+    <string name="fxl_sk_vx">चमक की गति X</string>
+    <string name="fxl_sk_vy">चमक की गति Y</string>
+    <string name="fxl_sk_smooth">चिकना एनिमेशन</string>
+    <string name="fxl_sk_swap">विकर्ण बदलें</string>
+    <string name="fx_desc_sk_sparkles">टिमटिमाती चिंगारियाँ जो चार दिशाओं में पतली किरणें फेंकती हैं, लाल में छोटी और नीले में लंबी।</string>
+</resources>

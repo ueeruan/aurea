@@ -2606,6 +2606,7 @@ private fun MutableMap<Int, EffectHuman>.humanPart5() {
     put("aurea.generate.zap_bolts", EffectHuman(keywords = "raio eletrico relampago trovao energia zap", principal = listOf(12, 19)))
     put("aurea.transition.dissolve_zap", EffectHuman(keywords = "dissolve zap dissolver raio eletrico relampago transicao", principal = listOf(18, 0)))
     put("aurea.generate.bokeh_lights", EffectHuman(keywords = "bokeh luzes desfocadas lente bolhas de luz brilho", principal = listOf(0, 5)))
+    put("aurea.generate.sparkles", EffectHuman(keywords = "faiscas brilho estrelas cintilar glitter raios sparkles", principal = listOf(1, 3)))
 }
 
 /**

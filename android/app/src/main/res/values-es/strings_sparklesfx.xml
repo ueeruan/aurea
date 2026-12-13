@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklesfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_sk_bx">Brillo en X</string>
+    <string name="fxl_sk_sx">Tamaño en X</string>
+    <string name="fxl_sk_by">Brillo en Y</string>
+    <string name="fxl_sk_sy">Tamaño en Y</string>
+    <string name="fxl_sk_bd1">Brillo en la diagonal 1</string>
+    <string name="fxl_sk_sd1">Tamaño en la diagonal 1</string>
+    <string name="fxl_sk_bd2">Brillo en la diagonal 2</string>
+    <string name="fxl_sk_sd2">Tamaño en la diagonal 2</string>
+    <string name="fxl_sk_sr">Tamaño en el rojo</string>
+    <string name="fxl_sk_sg">Tamaño en el verde</string>
+    <string name="fxl_sk_sb">Tamaño en el azul</string>
+    <string name="fxl_sk_vx">Velocidad del destello X</string>
+    <string name="fxl_sk_vy">Velocidad del destello Y</string>
+    <string name="fxl_sk_smooth">Animación suave</string>
+    <string name="fxl_sk_swap">Intercambiar diagonales</string>
+    <string name="fx_desc_sk_sparkles">Destellos que parpadean y lanzan rayos finos en cuatro direcciones, más cortos en rojo y más largos en azul.</string>
+</resources>

@@ -2223,6 +2223,7 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.generate.zap_bolts", FxEffectHuman(keywords: "raio eletrico relampago trovao energia zap", principal: [12, 19])),
     ("aurea.transition.dissolve_zap", FxEffectHuman(keywords: "dissolve zap dissolver raio eletrico relampago transicao", principal: [18, 0])),
     ("aurea.generate.bokeh_lights", FxEffectHuman(keywords: "bokeh luzes desfocadas lente bolhas de luz brilho", principal: [0, 5])),
+    ("aurea.generate.sparkles", FxEffectHuman(keywords: "faiscas brilho estrelas cintilar glitter raios sparkles", principal: [1, 3])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -3088,6 +3089,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.generate.zap_bolts", "fx_desc_zp_zap_bolts", FxAllTargets, "raio eletrico relampago trovao energia zap")
     put("aurea.transition.dissolve_zap", "fx_desc_dz_dissolve_zap", FxAllTargets, "dissolve zap dissolver raio eletrico relampago transicao")
     put("aurea.generate.bokeh_lights", "fx_desc_bk_bokeh_lights", FxAllTargets, "bokeh luzes desfocadas lente bolhas de luz brilho")
+    put("aurea.generate.sparkles", "fx_desc_sk_sparkles", FxAllTargets, "faiscas brilho estrelas cintilar glitter raios sparkles")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

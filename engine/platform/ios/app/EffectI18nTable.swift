@@ -7976,6 +7976,33 @@ enum EffectI18nTable {
     aurea.generate.bokeh_lights|34|combine|fxl_t3_combine|fxo_screen,fxo_add_2,fxo_cb_beam_only
     aurea.generate.bokeh_lights|35|affect_alpha|fxl_l1_affect_alpha|
     aurea.generate.bokeh_lights|36|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.generate.sparkles|0|frequency|fxl_frequency|
+    aurea.generate.sparkles|1|density|fxl_density|
+    aurea.generate.sparkles|2|seed|fxl_seed|
+    aurea.generate.sparkles|3|brightness|fxo_tracery_brightness|
+    aurea.generate.sparkles|4|color|fxl_color|
+    aurea.generate.sparkles|5|brightness_x|fxl_sk_bx|
+    aurea.generate.sparkles|6|brightness_y|fxl_sk_by|
+    aurea.generate.sparkles|7|brightness_diag1|fxl_sk_bd1|
+    aurea.generate.sparkles|8|brightness_diag2|fxl_sk_bd2|
+    aurea.generate.sparkles|9|size|fx_tamanho|
+    aurea.generate.sparkles|10|size_x|fxl_sk_sx|
+    aurea.generate.sparkles|11|size_y|fxl_sk_sy|
+    aurea.generate.sparkles|12|size_diag1|fxl_sk_sd1|
+    aurea.generate.sparkles|13|size_diag2|fxl_sk_sd2|
+    aurea.generate.sparkles|14|size_red|fxl_sk_sr|
+    aurea.generate.sparkles|15|size_green|fxl_sk_sg|
+    aurea.generate.sparkles|16|size_blue|fxl_sk_sb|
+    aurea.generate.sparkles|17|shift_start|fxo_displace|
+    aurea.generate.sparkles|18|shift_speed_x|fxl_bk_shift_vx|
+    aurea.generate.sparkles|19|shift_speed_y|fxl_bk_shift_vy|
+    aurea.generate.sparkles|20|sparkle_speed_x|fxl_sk_vx|
+    aurea.generate.sparkles|21|sparkle_speed_y|fxl_sk_vy|
+    aurea.generate.sparkles|22|affect_alpha|fxl_l1_affect_alpha|
+    aurea.generate.sparkles|23|bg_brightness|fxl_background_brightness|
+    aurea.generate.sparkles|24|smooth_anim|fxl_sk_smooth|
+    aurea.generate.sparkles|25|swap_diagonals|fxl_sk_swap|
+    aurea.generate.sparkles|26|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
     aurea.transition.wipe_flux_noise|0|wipe_percent|fx_progresso|
     aurea.transition.wipe_flux_noise|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
     aurea.transition.wipe_flux_noise|2|auto_transition|fxl_automatic_transition|

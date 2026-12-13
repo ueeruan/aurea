@@ -723,6 +723,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_light(registry);
     // Lote Faixas (StripSlide, StripSlideTransition). Sempre no FIM.
     builtin::register_fx_strip(registry);
+    // Lote Transições 5 (cortinas de ruído: Blobs, Clouds, Cells, Weave, Pointalize, Bubble). Sempre no FIM.
+    builtin::register_fx_wipe_noise(registry);
 }
 
 } // namespace aurea

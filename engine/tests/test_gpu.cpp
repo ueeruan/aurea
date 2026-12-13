@@ -15862,3 +15862,4 @@ FloatImage render_with_temporal_neighbors(Scene& scene, FrameIndex frame, bool f
 #include "FxDissolveGlowGpu.inl"
 #include "FxStripGpu.inl"
 #include "FxFlutterGpu.inl"
+#include "FxWipeNoiseGpu.inl"

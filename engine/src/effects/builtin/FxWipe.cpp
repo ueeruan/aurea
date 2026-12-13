@@ -24,12 +24,15 @@ namespace {
 using namespace ae26;
 using namespace fx115;
 
-enum class Kind : u32 { Circle = 0, Rect, Clock, Line, Wedge, DWedge, FWedge, Star, Checker, Stripes, Dots, Rings, Tiles, Pixelate, Diffuse };
+enum class Kind : u32 { Circle = 0, Rect, Clock, Line, Wedge, DWedge, FWedge, Star, Checker, Stripes, Dots, Rings, Tiles, Pixelate, Diffuse,
+                        Blobs, Clouds, Cells, Weave, Pointalize, Bubble };
 
 // Parâmetros próprios de cada forma, na ordem do original.
 enum Slot : u8 {
     sDir, sSoft, sRelW, sRotate, sAngle, sCenter, sOpen, sClose, sPoint, sPoints, sAspect, sFreq, sRelWPre, sShift,
     sShiftStripes, sGradAdd, sGradAngle, sBulge, sRadial, sTileShape, sMorph, sEdgeW, sChunky, sSeed, sDiffuse, sWrapX, sWrapY,
+    sOctaves, sCells, sStrands, sRelLen, sBubbleAmt, sFreqRelX, sShiftStartX, sShiftStartY, sShiftSpeedX, sShiftSpeedY, sHSpeed, sVSpeed,
+    sStrokeLen, sStrokeAlign,
     sCount
 };
 struct SlotDef {
@@ -76,6 +79,24 @@ const Spec kSpecs[] = {
      {{{sEdgeW, 960}, {sAngle, 0}, {sFreq, 20}, {sRelW, 1}, {sChunky, 0}, {sSeed, 0.23f}}}, 6, false},
     {Kind::Diffuse, "aurea.transition.wipe_diffuse_grain", "WipeDiffuse",
      {{{sEdgeW, 1344}, {sAngle, 0}, {sDiffuse, 192}, {sWrapX, 2}, {sWrapY, 2}}}, 5, false},
+};
+// Registradas no fim (register_fx_wipe_noise), depois de todos os lotes anteriores.
+const Spec kNoiseSpecs[] = {
+    // Cortinas de ruído: ruído próprio, com a escala e o ritmo de revelação medidos no AE.
+    {Kind::Blobs, "aurea.transition.wipe_blobs_noise", "WipeBlobs",
+     {{{sSoft, 0}, {sFreq, 6}, {sRelW, 1}, {sOctaves, 1}, {sSeed, 0.432f}, {sShift, kNoDef}, {sGradAdd, 0}, {sGradAngle, 0}}}, 8, true},
+    {Kind::Clouds, "aurea.transition.wipe_clouds_noise", "WipeClouds",
+     {{{sSoft, 0}, {sFreq, 2}, {sFreqRelX, 0.4f}, {sOctaves, 8}, {sSeed, 0.23f}, {sShiftStartX, 0}, {sShiftStartY, 0}, {sShiftSpeedX, 1920}, {sShiftSpeedY, 0},
+       {sGradAdd, 0}, {sGradAngle, 0}}}, 11, true},
+    {Kind::Cells, "aurea.transition.wipe_cells_grow", "WipeCells",
+     {{{sSoft, 0}, {sCells, 2}, {sFreq, 6}, {sRelW, 1}, {sSeed, 0.432f}, {sShift, kNoDef}, {sGradAdd, 0}, {sGradAngle, 0}}}, 8, true},
+    {Kind::Weave, "aurea.transition.wipe_weave_strands", "WipeWeave",
+     {{{sSoft, 0}, {sStrands, 2}, {sFreq, 20}, {sRelLen, 10}, {sOctaves, 2}, {sSeed, 0.123f}, {sShift, kNoDef}, {sHSpeed, 0}, {sVSpeed, 0}, {sGradAdd, 0},
+       {sGradAngle, 0}}}, 11, true},
+    {Kind::Pointalize, "aurea.transition.wipe_pointalize_cells", "WipePointalize",
+     {{{sEdgeW, 960}, {sAngle, 0}, {sFreq, 20}, {sChunky, 0}, {sStrokeLen, 0}, {sStrokeAlign, 0.5f}, {sSeed, 0.23f}}}, 7, false},
+    {Kind::Bubble, "aurea.transition.wipe_bubble_front", "WipeBubble",
+     {{{sEdgeW, 1344}, {sAngle, 0}, {sBubbleAmt, 0.5f}, {sFreq, 8}, {sFreqRelX, 1}, {sOctaves, 8}, {sSeed, 0.23f}, {sWrapX, 2}, {sWrapY, 2}}}, 9, false},
 };
 
 const char* const kTransitionDir[] = {"Sair para o fundo", "Entrar do fundo"};
@@ -252,6 +273,36 @@ public:
             norm.x = r.x, norm.y = r.y;
             break;
         }
+        case Kind::Blobs:
+        case Kind::Clouds:
+        case Kind::Cells:
+        case Kind::Weave: {
+            f32 cell = L.x / std::max(val(e, sFreq, 4.0f), 0.01f);
+            if (s_.kind == Kind::Blobs) cell /= 1.6f;   // medido: manchas menores que a célula
+            if (s_.kind == Kind::Weave) cell *= 0.5f;   // tramas finas
+            const f32 relx = s_.kind == Kind::Clouds ? val(e, sFreqRelX, 0.4f) : val(e, sRelW, 1.0f);
+            // Nuvens e tramas andam com o tempo (px por segundo).
+            const f32 sec = static_cast<f32>(e.time_frames() / std::max(e.framesPerSecond, 1e-6));
+            Vec2 sh = has(sShift) ? S : Vec2{0.0f, 0.0f};
+            if (s_.kind == Kind::Clouds) sh = Vec2{-(val(e, sShiftStartX, 0.0f) + val(e, sShiftSpeedX, 1920.0f) * sec),
+                                                   -(val(e, sShiftStartY, 0.0f) + val(e, sShiftSpeedY, 0.0f) * sec)};
+            if (s_.kind == Kind::Weave) sh = Vec2{S.x - val(e, sHSpeed, 0.0f) * sec, S.y - val(e, sVSpeed, 0.0f) * sec};
+            const f32 oct = s_.kind == Kind::Cells ? 1.0f : std::clamp(val(e, sOctaves, 1.0f), 1.0f, 8.0f);
+            // Esticar X: largura relativa (manchas, células) ou 1 ÷ frequência X relativa (nuvens).
+            shape = Vec4{cell, s_.kind == Kind::Clouds ? 1.0f / std::max(relx, 0.01f) : std::max(relx, 0.01f), oct, val(e, sSeed, 0.23f)};
+            extra = Vec4{sh.x, sh.y, s_.kind == Kind::Weave ? std::max(val(e, sRelLen, 10.0f), 0.1f) : 1.0f, 0};
+            break;
+        }
+        case Kind::Pointalize:
+        case Kind::Bubble: {
+            const f32 freq = std::max(val(e, sFreq, 20.0f), 0.01f);
+            const f32 edge = std::max(val(e, sEdgeW, 960.0f), 1.0f);   // px absolutos, como no AE
+            shape = Vec4{ang, s_.kind == Kind::Pointalize ? 1.3f * L.x / freq : L.x / freq, edge,
+                         s_.kind == Kind::Pointalize ? val(e, sSeed, 0.23f) : std::max(val(e, sBubbleAmt, 0.5f), 0.0f)};
+            const Vec2 r = border_range(L, [&](Vec2 q) { return rot(q, ang).x; });
+            norm.x = r.x, norm.y = r.y;
+            break;
+        }
         }
         u.p[3] = shape;
         u.c[0] = norm;
@@ -345,6 +396,20 @@ private:
         case sDiffuse: add_amount(p, "diffuse_amount", "Difusão", d.def, 0.0f, 500.0f, 0.0f, 32767.0f); break;
         case sWrapX: p.add_enum("wrap_x", "Borda em X", kWrap, 3, static_cast<u32>(d.def)); break;
         case sWrapY: p.add_enum("wrap_y", "Borda em Y", kWrap, 3, static_cast<u32>(d.def)); break;
+        case sOctaves: add_amount(p, "octaves", "Oitavas", d.def, 1.0f, 8.0f, 1.0f, 32767.0f); break;
+        case sCells: add_amount(p, "cells", "Células", d.def, 1.0f, 3.0f, 1.0f, 32767.0f); break;
+        case sStrands: add_amount(p, "strands", "Tramas", d.def, 1.0f, 4.0f, 1.0f, 32767.0f); break;
+        case sRelLen: add_amount(p, "rel_length", "Comprimento relativo", d.def, 1.0f, 40.0f, 0.1f, 32767.0f); break;
+        case sBubbleAmt: add_amount(p, "bubble_amount", "Bolhas", d.def, 0.0f, 2.0f, 0.0f, 32767.0f); break;
+        case sFreqRelX: add_amount(p, "frequency_rel_x", "Frequência X relativa", d.def, 0.1f, 4.0f, 0.01f, 32767.0f); break;
+        case sShiftStartX: add_amount(p, "shift_start_x", "Início do deslocamento X", d.def, -2000.0f, 2000.0f); break;
+        case sShiftStartY: add_amount(p, "shift_start_y", "Início do deslocamento Y", d.def, -2000.0f, 2000.0f); break;
+        case sShiftSpeedX: add_amount(p, "shift_speed_x", "Velocidade X", d.def, -4000.0f, 4000.0f); break;
+        case sShiftSpeedY: add_amount(p, "shift_speed_y", "Velocidade Y", d.def, -4000.0f, 4000.0f); break;
+        case sHSpeed: add_amount(p, "h_speed_x", "Velocidade das tramas H", d.def, -4000.0f, 4000.0f); break;
+        case sVSpeed: add_amount(p, "v_speed_y", "Velocidade das tramas V", d.def, -4000.0f, 4000.0f); break;
+        case sStrokeLen: add_amount(p, "stroke_length", "Comprimento do traço", d.def, -10.0f, 10.0f); break;
+        case sStrokeAlign: add_amount(p, "stroke_align", "Alinhar o traço", d.def, 0.0f, 1.0f, 0.0f, 1.0f); break;
         case sCount: break;
         }
     }
@@ -443,6 +508,10 @@ public:
 };
 
 } // namespace
+
+void register_fx_wipe_noise(EffectRegistry& registry) {
+    for (const Spec& s : kNoiseSpecs) (void)registry.add(std::make_unique<Wipe>(s));
+}
 
 void register_fx_wipe(EffectRegistry& registry) {
     for (const Spec& s : kSpecs) (void)registry.add(std::make_unique<Wipe>(s));

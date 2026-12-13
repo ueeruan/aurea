@@ -2735,6 +2735,72 @@ constexpr PRule kAFlutterCut[] = {
     P(55, "Invert Length", "invert_length"), P(56, "Normal Before", "normal_before"),
     P(57, "Normal After", "normal_after"), I(0, "*"),
 };
+// Lote Transições 5 (cortinas de ruído): índices medidos de cada parâmetro.
+constexpr PRule kAWipeBlobs[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Wipe Percent", "wipe_percent"),
+    P(53, "Edge Softness", "edge_softness"), P(54, "Frequency", "frequency"), P(55, "Rel Width", "rel_width"),
+    P(56, "Octaves", "octaves"), P(57, "Seed", "seed"), P(58, "Shift XY", "shift", PConv::PointRel),
+    P(59, "Grad Add", "grad_add"), P(60, "Grad Angle", "grad_angle"), P(61, "Border Width", "border_width"),
+    P(62, "Border Color", "border_color", PConv::Color), P(63, "Border Opacity", "border_opacity"),
+    P(64, "Border Softness", "border_softness"), P(65, "Border Shift", "border_shift"),
+    P(252, "Border Glow", "border_glow"), P(151, "Glow Width", "glow_width"), P(152, "Width Red", "width_red"),
+    P(153, "Width Green", "width_green"), P(154, "Width Blue", "width_blue"),
+    P(155, "Glow Color", "glow_color", PConv::Color), P(156, "Noise Amp", "noise_amp"),
+    P(157, "Noise Freq", "noise_freq"), P(158, "Noise Speed", "noise_speed"), E(66, "Opacity", "opacity", kMinus1),
+    I(0, "*"),
+};
+constexpr PRule kAWipeClouds[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Wipe Percent", "wipe_percent"),
+    P(53, "Frequency", "frequency"), P(54, "Frequency Rel X", "frequency_rel_x"), P(55, "Octaves", "octaves"),
+    P(56, "Seed", "seed"), P(57, "Shift Start X", "shift_start_x"), P(58, "Shift Start Y", "shift_start_y"),
+    P(59, "Shift Speed X", "shift_speed_x"), P(60, "Shift Speed Y", "shift_speed_y"), P(61, "Grad Add", "grad_add"),
+    P(62, "Grad Angle", "grad_angle"), E(63, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAWipeCells[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Wipe Percent", "wipe_percent"),
+    P(53, "Cells", "cells"), P(54, "Edge Softness", "edge_softness"), P(55, "Frequency", "frequency"),
+    P(56, "Rel Width", "rel_width"), P(57, "Seed", "seed"), P(58, "Shift XY", "shift", PConv::PointRel),
+    P(59, "Grad Add", "grad_add"), P(60, "Grad Angle", "grad_angle"), P(61, "Border Width", "border_width"),
+    P(62, "Border Color", "border_color", PConv::Color), P(63, "Border Opacity", "border_opacity"),
+    P(64, "Border Softness", "border_softness"), P(65, "Border Shift", "border_shift"),
+    P(252, "Border Glow", "border_glow"), P(151, "Glow Width", "glow_width"), P(152, "Width Red", "width_red"),
+    P(153, "Width Green", "width_green"), P(154, "Width Blue", "width_blue"),
+    P(155, "Glow Color", "glow_color", PConv::Color), P(156, "Noise Amp", "noise_amp"),
+    P(157, "Noise Freq", "noise_freq"), P(158, "Noise Speed", "noise_speed"), E(66, "Opacity", "opacity", kMinus1),
+    I(0, "*"),
+};
+constexpr PRule kAWipeWeave[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Wipe Percent", "wipe_percent"),
+    P(53, "Strands", "strands"), P(54, "Edge Softness", "edge_softness"), P(55, "Frequency", "frequency"),
+    P(56, "Rel Length", "rel_length"), P(57, "Octaves", "octaves"), P(58, "Seed", "seed"),
+    P(59, "Shift XY", "shift", PConv::PointRel), P(60, "H Speed X", "h_speed_x"), P(61, "V Speed Y", "v_speed_y"),
+    P(62, "Grad Add", "grad_add"), P(63, "Grad Angle", "grad_angle"), P(64, "Border Width", "border_width"),
+    P(65, "Border Color", "border_color", PConv::Color), P(66, "Border Opacity", "border_opacity"),
+    P(67, "Border Softness", "border_softness"), P(68, "Border Shift", "border_shift"),
+    P(252, "Border Glow", "border_glow"), P(151, "Glow Width", "glow_width"), P(152, "Width Red", "width_red"),
+    P(153, "Width Green", "width_green"), P(154, "Width Blue", "width_blue"),
+    P(155, "Glow Color", "glow_color", PConv::Color), P(156, "Noise Amp", "noise_amp"),
+    P(157, "Noise Freq", "noise_freq"), P(158, "Noise Speed", "noise_speed"), E(69, "Opacity", "opacity", kMinus1),
+    I(0, "*"),
+};
+constexpr PRule kAWipePointalize[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Wipe Percent", "wipe_percent"),
+    P(53, "Edge Width", "edge_width"), P(54, "Angle", "angle"), P(55, "Frequency", "frequency"),
+    P(56, "Chunky", "chunky"), P(57, "Stroke Length", "stroke_length"), P(58, "Stroke Align", "stroke_align"),
+    P(59, "Seed", "seed"), I(0, "*"),
+};
+constexpr PRule kAWipeBubble[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Wipe Percent", "wipe_percent"),
+    P(53, "Edge Width", "edge_width"), P(54, "Angle", "angle"), P(55, "Bubble Amount", "bubble_amount"),
+    P(56, "Frequency", "frequency"), P(57, "Frequency Rel X", "frequency_rel_x"), P(58, "Octaves", "octaves"),
+    P(59, "Seed", "seed"), E(100, "Wrap X", "wrap_x", kMinus1), E(101, "Wrap Y", "wrap_y", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3122,6 +3188,12 @@ const ERule kRules[] = {
     RULE("S_StripSlide", "S_StripSlide", "aurea.stylize.strip_slide_off", kAStripSlide),
     RULE("S_StripSlideTransition", "S_StripSlideTransition", "aurea.transition.strip_slide_reveal", kAStripSlideTransition),
     RULE("S_FlutterCut", "S_FlutterCut", "aurea.transition.flutter_cut_frames", kAFlutterCut),
+    RULE("S_WipeBlobs", "S_WipeBlobs", "aurea.transition.wipe_blobs_noise", kAWipeBlobs),
+    RULE("S_WipeClouds", "S_WipeClouds", "aurea.transition.wipe_clouds_noise", kAWipeClouds),
+    RULE("S_WipeCells", "S_WipeCells", "aurea.transition.wipe_cells_grow", kAWipeCells),
+    RULE("S_WipeWeave", "S_WipeWeave", "aurea.transition.wipe_weave_strands", kAWipeWeave),
+    RULE("S_WipePointalize", "S_WipePointalize", "aurea.transition.wipe_pointalize_cells", kAWipePointalize),
+    RULE("S_WipeBubble", "S_WipeBubble", "aurea.transition.wipe_bubble_front", kAWipeBubble),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

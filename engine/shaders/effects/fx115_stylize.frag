@@ -38,6 +38,17 @@ vec3 sty_tone(vec3 c, float scaleLights, float offsetDarks) { return c * scaleLi
 vec2 wp_rot(vec2 v, float a) { const float c = cos(a), s = sin(a); return vec2(v.x * c + v.y * s, -v.x * s + v.y * c); }
 float wp_tri(float t) { return 2.0 * abs(t - floor(t) - 0.5); }
 float wp_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+/// Ruído de gradiente 2D (−1..1 → 0..1), sem os contornos quadrados do ruído de valor; z = semente.
+float wp_gnoise(vec3 p) {
+    const vec2 i = floor(p.xy), f = fract(p.xy), w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float r[4];
+    for (int k = 0; k < 4; ++k) {
+        const vec2 o = vec2(float(k & 1), float(k >> 1));
+        const float a = 6.2831853 * wp_hash(i + o + vec2(37.0, 17.0) * p.z);
+        r[k] = dot(vec2(cos(a), sin(a)), f - o);
+    }
+    return 0.5 + 0.7 * mix(mix(r[0], r[1], w.x), mix(r[2], r[3], w.x), w.y);
+}
 float wp_noise(vec3 p) {
     const vec3 i = floor(p), f = fract(p), w = f * f * (3.0 - 2.0 * f);
     float n[8];
@@ -152,6 +163,69 @@ float wp_field(int kind, vec2 p, vec2 L) {
         const float rg = u.p[3].w;
         if (rg != 0.0) { const float G = clamp(length(p - C) / u.c[0].z, 0.0, 1.0); m = (m + abs(rg) * (rg > 0.0 ? G : 1.0 - G)) / (1.0 + abs(rg)); }
         return m;
+    }
+    // 15–20: cortinas de ruído (ruído próprio do Aurea, com a mesma escala e o mesmo ritmo de revelação medidos)
+    if (kind >= 15 && kind <= 18) {
+        // p[3] = (célula px, esticar X, oitavas, semente); c[1] = (deslocamento px, comprimento das tramas)
+        const vec2 q = (p - u.c[1].xy) / max(u.p[3].x, 1e-3);
+        float n = 0.0, a = 0.5, nn = 0.0;
+        if (kind == 17) { // células: distância ao ponto sorteado mais perto (os discos crescem)
+            vec2 Q = vec2(q.x / max(u.p[3].y, 1e-3), q.y), ci = floor(Q);
+            float best = 9.0;
+            for (int yy = -1; yy <= 1; ++yy)
+                for (int xx = -1; xx <= 1; ++xx) {
+                    const vec2 c = ci + vec2(xx, yy);
+                    for (int k = 0; k < 3; ++k) {
+                        if (float(k) >= u.p[3].z) break;
+                        const vec2 pt = c + vec2(wp_hash(c + 1.7 * float(k) + u.p[3].w * 31.0), wp_hash(c + 5.3 * float(k) + u.p[3].w * 57.0));
+                        best = min(best, length(Q - pt));
+                    }
+                }
+            return clamp(sqrt(best / 0.9), 0.0, 1.0); // medido: o raio dos discos cresce com t² (um ponto por célula)
+        }
+        vec2 Q = vec2(q.x / max(u.p[3].y, 1e-3), q.y);
+        if (kind == 18) { // tramas: ruído esticado na horizontal e na vertical, a menor das duas
+            float h = 0.0, v = 0.0;
+            for (int o = 0; o < 8; ++o) {
+                if (float(o) >= u.p[3].z) break;
+                const float s = exp2(float(o));
+                h += a * wp_gnoise(vec3(Q.x * s / max(u.c[1].z, 1e-3), Q.y * s, u.p[3].w * 17.0 + float(o)));
+                v += a * wp_gnoise(vec3(Q.x * s, Q.y * s / max(u.c[1].z, 1e-3), u.p[3].w * 23.0 + float(o) + 5.0));
+                nn += a; a *= 0.5;
+            }
+            return clamp(0.5 + 1.7 * (min(h, v) / max(nn, 1e-4) - 0.46), 0.0, 1.0);
+        }
+        for (int o = 0; o < 8; ++o) {
+            if (float(o) >= u.p[3].z) break;
+            const float s = exp2(float(o));
+            n += a * wp_gnoise(vec3(Q * s, u.p[3].w * 17.0 + float(o)));
+            nn += a; a *= 0.5;
+        }
+        // Distribuição do ruído ajustada para casar a fração revelada medida (10 % → 0, 50 % → ~0,46, 90 % → 1).
+        return clamp(0.5 + 1.4 * (n / max(nn, 1e-4) - 0.5) + (kind == 16 ? 0.08 : 0.0), 0.0, 1.0);
+    }
+    if (kind == 19 || kind == 20) {
+        // pontilhar (19): células de Voronoi com atraso sorteado; bolhas (20): frente deformada por ruído.
+        // p[3] = (ângulo, célula px, largura da frente px, semente/bolha); c[0] = faixa da linha
+        const float E2 = u.p[3].z, span2 = max(u.c[0].y - u.c[0].x, 1e-4);
+        if (kind == 19) {
+            const float c = max(u.p[3].y, 1e-3);
+            const vec2 Q = (p - 0.5 * L) / c, ci = floor(Q);
+            float best = 9.0;
+            vec2 bc = ci;
+            for (int yy = -1; yy <= 1; ++yy)
+                for (int xx = -1; xx <= 1; ++xx) {
+                    const vec2 cc = ci + vec2(xx, yy);
+                    const vec2 pt = cc + vec2(wp_hash(cc + u.p[3].w * 31.0), wp_hash(cc + 7.1 + u.p[3].w * 57.0));
+                    const float dd = length(Q - pt);
+                    if (dd < best) { best = dd; bc = pt; }
+                }
+            const float g = wp_rot(bc * c, u.p[3].x).x - u.c[0].x;
+            return (g + E2 * wp_hash(floor(bc * 7.0) + 11.3 + u.p[3].w)) / (span2 + E2);
+        }
+        const vec2 w = vec2(wp_gnoise(vec3(p / max(u.p[3].y, 1e-3), 3.3)), wp_gnoise(vec3(p / max(u.p[3].y, 1e-3), 9.1))) - 0.5;
+        const float g = wp_rot(p + w * u.p[3].w * u.p[3].y * 2.0 - 0.5 * L, u.p[3].x).x - u.c[0].x;
+        return (g + 0.5 * E2) / (span2 + E2);
     }
     // 13 pixelar, 14 difusa: frente na direção do ângulo com atraso aleatório (largura da frente em px)
     const float E = u.p[3].z, span = max(u.c[0].y - u.c[0].x, 1e-4);
@@ -1028,7 +1102,8 @@ void main() {
         if (kind == 2) d = wp_clock(px, t);
         else {
             const float m = wp_m(kind, px, L);
-            if (kind >= 13) {
+            if (kind == 19) d = m > t ? 1e4 : -1e4; // pontilhar: corte seco por célula
+            else if (kind == 13 || kind == 14) {
                 d = m > t ? 1e4 : -1e4;
                 vec4 g = ae_decode(textureLod(u_tex0, ae_uv_of_px(wp_random_src(kind, px, L, m, t)), 0.0));
                 if (u.p[0].w < 0.5) g.a = 1.0;
@@ -1044,6 +1119,11 @@ void main() {
         }
         if (u.p[1].z > 0.5) d = -d; // entrar do fundo: o primeiro plano aparece onde m < t
         float keep = clamp(0.5 + d / max(2.0 * u.p[4].x, pxs.x), 0.0, 1.0);
+        if (kind == 16) keep = clamp(0.5 + (wp_m(kind, px, L) - t) / 0.3, 0.0, 1.0); // nuvens: troca suave pelo próprio ruído
+        if (kind == 20) { // bolhas: frente larga (a largura da frente em px)
+            const float sp = max(u.c[0].y - u.c[0].x, 1e-4), E = max(u.p[3].z, 1.0);
+            keep = clamp(0.5 + (wp_m(kind, px, L) - t) * (sp + E) / E, 0.0, 1.0);
+        }
         if (t <= 0.0) keep = u.p[1].z > 0.5 ? 0.0 : 1.0;
         if (t >= 1.0) keep = u.p[1].z > 0.5 ? 1.0 : 0.0;
         vec4 r = mix(bg, fg, keep);

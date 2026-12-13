@@ -3532,6 +3532,20 @@ constexpr PRule kAZap[] = {
     P(112, "Atmosphere Detail", "atmosphere_detail"), P(113, "Atmosphere Seed", "atmosphere_seed"),
     P(114, "Atmosphere Speed", "atmosphere_speed"), E(79, "Opacity", "output_opacity", kMinus1), I(0, "*"),
 };
+// Lote Transições 9 (dissolver em raios elétricos): índices medidos de cada parâmetro.
+constexpr PRule kADissolveZap[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Dissolve Speed", "dissolve_speed"), P(54, "Max Bolts", "max_bolts"),
+    P(55, "Start XY", "start", PConv::PointRel), P(56, "End XY", "end", PConv::PointRel),
+    P(57, "Vary Endpoint", "vary_endpoint"), P(58, "Bolt Width", "bolt_width"), P(59, "Branchiness", "branchiness"),
+    P(60, "Zap Bright", "zap_bright"), P(61, "Zap Color", "zap_color", PConv::Color),
+    P(62, "Zap Glow Bright", "glow_bright"), P(63, "Zap Glow Color", "glow_color", PConv::Color),
+    P(64, "Zap Glow Width", "glow_width"), P(65, "Bg Glow Bright", "bg_glow_bright"),
+    P(66, "Bg Glow Color", "bg_glow_color", PConv::Color), P(67, "Bg Glow Width", "bg_glow_width"),
+    P(68, "Start Offset", "start_offset"), P(69, "Length", "length"), P(70, "Rand Seed", "rand_seed"),
+    P(71, "Affect Alpha", "affect_alpha"), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3975,6 +3989,7 @@ const ERule kRules[] = {
     RULE("S_DissolveTiles", "S_DissolveTiles", "aurea.transition.dissolve_tiles", kADissolveTiles),
     RULE("S_DissolveShake", "S_DissolveShake", "aurea.transition.dissolve_shake", kADissolveShake),
     RULE("S_DissolveDefocus", "S_DissolveDefocus", "aurea.transition.dissolve_defocus", kADissolveDefocus),
+    RULE("S_DissolveZap", "S_DissolveZap", "aurea.transition.dissolve_zap", kADissolveZap),
     RULE("S_OCIOTransform", "S_OCIOTransform", "aurea.color.ocio_transform", kAOCIOTransform),
     RULE("S_NightSky", "S_NightSky", "aurea.generate.night_sky", kANightSky),
     RULE("S_Dust", "S_Dust", "aurea.generate.dust_particles", kADust),

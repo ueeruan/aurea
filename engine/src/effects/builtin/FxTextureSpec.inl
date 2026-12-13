@@ -1249,6 +1249,31 @@ const TexPar kZap[] = {
     {"atmosphere_speed", "Velocidade da atmosfera", 'f', "", {1.0f, 0.0f, 0.0f}, -10.0f, 10.0f},
     {"output_opacity", "Opacidade da saída", 'e', "out", {1.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
 };
+const TexPar kDissolveZap[] = {
+    {"max_bolts", "Máximo de raios", 'f', "", {35.0f, 0.0f, 0.0f}, 1.0f, 64.0f},
+    {"start", "Início", 'p', "", {0.5f, 0.5f, 0.0f}, 0.0f, 0.0f},
+    {"end", "Fim", 'p', "", {0.5f, 0.5f, 0.0f}, 0.0f, 0.0f},
+    {"vary_endpoint", "Variar o fim", 'f', "", {1344.0f, 0.0f, 0.0f}, 0.0f, 5000.0f},
+    {"bolt_width", "Espessura do raio", 'f', "", {13.44f, 0.0f, 0.0f}, 0.0f, 200.0f},
+    {"branchiness", "Galhos", 'f', "", {5.0f, 0.0f, 0.0f}, 0.0f, 20.0f},
+    {"zap_bright", "Brilho do raio", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 20.0f},
+    {"zap_color", "Cor do raio", 'c', "", {1.000000f, 1.000000f, 1.000000f}, 0.0f, 0.0f},
+    {"glow_bright", "Brilho do brilho", 'f', "", {2.0f, 0.0f, 0.0f}, 0.0f, 20.0f},
+    {"glow_color", "Cor do brilho", 'c', "", {0.212195f, 0.212195f, 1.000000f}, 0.0f, 0.0f},
+    {"glow_width", "Largura do brilho", 'f', "", {53.76f, 0.0f, 0.0f}, 0.0f, 1000.0f},
+    {"bg_glow_bright", "Clarão do fundo", 'f', "", {8.0f, 0.0f, 0.0f}, 0.0f, 40.0f},
+    {"bg_glow_color", "Cor do clarão", 'c', "", {1.000000f, 1.000000f, 1.000000f}, 0.0f, 0.0f},
+    {"bg_glow_width", "Largura do clarão", 'f', "", {96.0f, 0.0f, 0.0f}, 0.0f, 1000.0f},
+    {"start_offset", "Começar em", 'f', "", {0.0f, 0.0f, 0.0f}, 0.0f, 1.0f},
+    {"length", "Comprimento", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 1.0f},
+    {"rand_seed", "Semente", 'f', "", {0.0f, 0.0f, 0.0f}, 0.0f, 1.0f},
+    {"affect_alpha", "Afetar o alfa", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 1.0f},
+    {"dissolve_percent", "Progresso", 'f', "", {0.0f, 0.0f, 0.0f}, 0.0f, 100.0f},
+    {"transition_dir", "Direção da transição", 'e', "transdir", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+    {"auto_transition", "Transição automática", 'b', "", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+    {"dissolve_speed", "Velocidade da dissolução", 'f', "", {5.0f, 0.0f, 0.0f}, 0.1f, 20.0f},
+    {"background", "Camada de fundo", 'l', "", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+};
 const TexSpec kSpecs[] = {
     {"aurea.generate.texture_cells", "TextureCells", "Gerar", 0, kTextureCells, sizeof(kTextureCells) / sizeof(kTextureCells[0]), 15u, "", 0u},
     {"aurea.generate.texture_spots", "TextureSpots", "Gerar", 1, kTextureSpots, sizeof(kTextureSpots) / sizeof(kTextureSpots[0]), 19u, "", 0u},
@@ -1298,5 +1323,6 @@ const TexSpec kSpecs[] = {
     {"aurea.light.light_leak_elements", "LightLeak", "Luz", 47, kLightLeak, sizeof(kLightLeak) / sizeof(kLightLeak[0]), 72u, "", 0u},
     {"aurea.generate.aurora_curtain", "Aurora", "Gerar", 48, kAurora, sizeof(kAurora) / sizeof(kAurora[0]), 42u, "", 0u},
     {"aurea.generate.zap_bolts", "Zap", "Gerar", 49, kZap, sizeof(kZap) / sizeof(kZap[0]), 43u, "", 0u},
+    {"aurea.transition.dissolve_zap", "DissolveZap", "Transição", 50, kDissolveZap, sizeof(kDissolveZap) / sizeof(kDissolveZap[0]), 18u, "", 0u},
 };
 } // namespace tex_spec

@@ -203,7 +203,7 @@ public:
             else if (id == "input_opacity") inOp = std::min(e.e(i), 2u);
             else if (id == "output_opacity") copy = e.e(i) == 1u;
             else if (id == "bg_brightness") bg = fin(e.f(i), 1.0f);
-            else if (id == "blur_lens" || id == "shadow_blur" || id == "cartoon_smooth" || (id == "glow_width" && s_.kind == 47)) blurLens = static_cast<i32>(i);
+            else if (id == "blur_lens" || id == "shadow_blur" || id == "cartoon_smooth" || (id == "glow_width" && s_.kind == 47) || id == "bg_glow_width") blurLens = static_cast<i32>(i);
         }
         u.p[0] = Vec4{31.0f, static_cast<f32>(s_.kind), static_cast<f32>(seconds(e)), static_cast<f32>(inOp)};
         for (u32 j = 0; j < 11; ++j) u.p[1 + j] = Vec4{v[4 * j], v[4 * j + 1], v[4 * j + 2], v[4 * j + 3]};
@@ -216,7 +216,14 @@ public:
             const LayerImage* bgImage = ref ? ctx.layer_input(ref) : nullptr;
             const Vec2 ls = layer_size(e, in);
             u.c[0] = Vec4{bgImage ? 1.0f : 0.0f, mixW, bgImage ? std::max(bgImage->region.w, 1.0f) : ls.x, bgImage ? std::max(bgImage->region.h, 1.0f) : ls.y};
-            const PassTexture tex[2] = {PassTexture{in.texture, {}, CommonSampler::LinearClamp},
+            LayerImage bl = in; // DissolveZap: a entrada desfocada (Bg Glow Width) em u_tex1, uv em c[1]
+            u.c[1] = Vec4{1, 1, 0, 0};
+            if (blurLens >= 0) {
+                const f32 r = std::max(fin(e.f(static_cast<u32>(blurLens)), 96.0f), 0.0f);
+                if (r > 0.01f) { if (Status s = box_blur(ctx, in, r * in.texel_scale_x(), r * in.texel_scale_y(), 3, bl); !s.ok()) return s; }
+                u.c[1] = EffectBuildContext::uv_map(in.region, bl.region);
+            }
+            const PassTexture tex[2] = {PassTexture{bl.texture, {}, CommonSampler::LinearClamp},
                                         PassTexture{bgImage ? bgImage->texture : in.texture, {}, CommonSampler::LinearBorder}};
             return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "texture-dissolve", CommonSampler::LinearClamp, out, tex, 2);
         }

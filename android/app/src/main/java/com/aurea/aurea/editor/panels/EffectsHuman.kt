@@ -2596,6 +2596,8 @@ private fun MutableMap<Int, EffectHuman>.humanPart5() {
     put("aurea.transition.dissolve_flashbulbs", EffectHuman(keywords = "dissolve flashbulbs dissolver flash camera transicao", principal = listOf(16, 0)))
     put("aurea.transition.dissolve_auto_paint", EffectHuman(keywords = "dissolve auto paint dissolver pintura pincel transicao", principal = listOf(14, 0)))
     put("aurea.transition.dissolve_tiles", EffectHuman(keywords = "dissolve tiles dissolver ladrilhos blocos embaralhar transicao", principal = listOf(18, 3)))
+    put("aurea.transition.dissolve_shake", EffectHuman(keywords = "dissolve shake dissolver tremer camera transicao", principal = listOf(36, 0)))
+    put("aurea.transition.dissolve_defocus", EffectHuman(keywords = "dissolve defocus dissolver desfocar lente transicao", principal = listOf(18, 0)))
 }
 
 /**

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dissolve2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d3_mb_len">طول التمويه</string>
+    <string name="fxl_d3_x_ra">العشوائية X</string>
+    <string name="fxl_d3_x_rf">تردد العشوائية X</string>
+    <string name="fxl_d3_x_wa">الموجة X</string>
+    <string name="fxl_d3_x_wf">تردد الموجة X</string>
+    <string name="fxl_d3_x_ph">الطور X</string>
+    <string name="fxl_d3_y_ra">العشوائية Y</string>
+    <string name="fxl_d3_y_rf">تردد العشوائية Y</string>
+    <string name="fxl_d3_y_wa">الموجة Y</string>
+    <string name="fxl_d3_y_wf">تردد الموجة Y</string>
+    <string name="fxl_d3_y_ph">الطور Y</string>
+    <string name="fxl_d3_z_ra">العشوائية Z</string>
+    <string name="fxl_d3_z_rf">تردد العشوائية Z</string>
+    <string name="fxl_d3_z_wa">الموجة Z</string>
+    <string name="fxl_d3_z_wf">تردد الموجة Z</string>
+    <string name="fxl_d3_z_ph">الطور Z</string>
+    <string name="fxl_d3_tilt_ra">العشوائية الإمالة</string>
+    <string name="fxl_d3_tilt_rf">تردد العشوائية الإمالة</string>
+    <string name="fxl_d3_tilt_wa">الموجة الإمالة</string>
+    <string name="fxl_d3_tilt_wf">تردد الموجة الإمالة</string>
+    <string name="fxl_d3_tilt_ph">الطور الإمالة</string>
+    <string name="fxl_d3_r_amp">سعة الأحمر</string>
+    <string name="fxl_d3_g_amp">سعة الأخضر</string>
+    <string name="fxl_d3_b_amp">سعة الأزرق</string>
+    <string name="fxl_d3_rgb_rand">عشوائية RGB</string>
+    <string name="fxl_d3_rgb_freq">تردد RGB</string>
+    <string name="fxl_d3_df_from">عدم التركيز في البداية</string>
+    <string name="fxl_d3_df_to">عدم التركيز في النهاية</string>
+    <string name="fxl_d3_boost">تعزيز الإضاءات</string>
+    <string name="fx_desc_d3_shake">تبديل الصورة مع اهتزاز وتمويه حركة.</string>
+    <string name="fx_desc_d3_defocus">تبديل الصورة مع فقدان التركيز كعدسة.</string>
+</resources>

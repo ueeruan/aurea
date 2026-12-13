@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dissolve2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d3_mb_len">模糊长度</string>
+    <string name="fxl_d3_x_ra">X随机量</string>
+    <string name="fxl_d3_x_rf">X随机频率</string>
+    <string name="fxl_d3_x_wa">X波动量</string>
+    <string name="fxl_d3_x_wf">X波动频率</string>
+    <string name="fxl_d3_x_ph">X相位</string>
+    <string name="fxl_d3_y_ra">Y随机量</string>
+    <string name="fxl_d3_y_rf">Y随机频率</string>
+    <string name="fxl_d3_y_wa">Y波动量</string>
+    <string name="fxl_d3_y_wf">Y波动频率</string>
+    <string name="fxl_d3_y_ph">Y相位</string>
+    <string name="fxl_d3_z_ra">Z随机量</string>
+    <string name="fxl_d3_z_rf">Z随机频率</string>
+    <string name="fxl_d3_z_wa">Z波动量</string>
+    <string name="fxl_d3_z_wf">Z波动频率</string>
+    <string name="fxl_d3_z_ph">Z相位</string>
+    <string name="fxl_d3_tilt_ra">倾斜随机量</string>
+    <string name="fxl_d3_tilt_rf">倾斜随机频率</string>
+    <string name="fxl_d3_tilt_wa">倾斜波动量</string>
+    <string name="fxl_d3_tilt_wf">倾斜波动频率</string>
+    <string name="fxl_d3_tilt_ph">倾斜相位</string>
+    <string name="fxl_d3_r_amp">红色幅度</string>
+    <string name="fxl_d3_g_amp">绿色幅度</string>
+    <string name="fxl_d3_b_amp">蓝色幅度</string>
+    <string name="fxl_d3_rgb_rand">RGB 随机度</string>
+    <string name="fxl_d3_rgb_freq">RGB 频率</string>
+    <string name="fxl_d3_df_from">起始散焦</string>
+    <string name="fxl_d3_df_to">结束散焦</string>
+    <string name="fxl_d3_boost">增强高光</string>
+    <string name="fx_desc_d3_shake">带抖动和动态模糊的画面转换。</string>
+    <string name="fx_desc_d3_defocus">像镜头失焦的画面转换。</string>
+</resources>

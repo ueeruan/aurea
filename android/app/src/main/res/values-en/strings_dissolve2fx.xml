@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dissolve2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d3_mb_len">Motion blur length</string>
+    <string name="fxl_d3_x_ra">X random amount</string>
+    <string name="fxl_d3_x_rf">X random frequency</string>
+    <string name="fxl_d3_x_wa">X wave amount</string>
+    <string name="fxl_d3_x_wf">X wave frequency</string>
+    <string name="fxl_d3_x_ph">X phase</string>
+    <string name="fxl_d3_y_ra">Y random amount</string>
+    <string name="fxl_d3_y_rf">Y random frequency</string>
+    <string name="fxl_d3_y_wa">Y wave amount</string>
+    <string name="fxl_d3_y_wf">Y wave frequency</string>
+    <string name="fxl_d3_y_ph">Y phase</string>
+    <string name="fxl_d3_z_ra">Z random amount</string>
+    <string name="fxl_d3_z_rf">Z random frequency</string>
+    <string name="fxl_d3_z_wa">Z wave amount</string>
+    <string name="fxl_d3_z_wf">Z wave frequency</string>
+    <string name="fxl_d3_z_ph">Z phase</string>
+    <string name="fxl_d3_tilt_ra">Tilt random amount</string>
+    <string name="fxl_d3_tilt_rf">tilt random frequency</string>
+    <string name="fxl_d3_tilt_wa">tilt wave amount</string>
+    <string name="fxl_d3_tilt_wf">tilt wave frequency</string>
+    <string name="fxl_d3_tilt_ph">tilt phase</string>
+    <string name="fxl_d3_r_amp">Red amplitude</string>
+    <string name="fxl_d3_g_amp">Green amplitude</string>
+    <string name="fxl_d3_b_amp">Blue amplitude</string>
+    <string name="fxl_d3_rgb_rand">RGB randomness</string>
+    <string name="fxl_d3_rgb_freq">RGB frequency</string>
+    <string name="fxl_d3_df_from">Defocus at start</string>
+    <string name="fxl_d3_df_to">Defocus at end</string>
+    <string name="fxl_d3_boost">Boost highlights</string>
+    <string name="fx_desc_d3_shake">Image change with shaking and motion blur.</string>
+    <string name="fx_desc_d3_defocus">Image change defocusing like a lens.</string>
+</resources>

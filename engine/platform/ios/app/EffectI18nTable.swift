@@ -7615,6 +7615,69 @@ enum EffectI18nTable {
     aurea.transition.dissolve_tiles|19|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
     aurea.transition.dissolve_tiles|20|auto_transition|fxl_automatic_transition|
     aurea.transition.dissolve_tiles|21|background|fxl_background_layer|
+    aurea.transition.dissolve_shake|0|amplitude|fx_amplitude|
+    aurea.transition.dissolve_shake|1|frequency|fxl_frequency|
+    aurea.transition.dissolve_shake|2|motion_blur|fxl_motion_blur_2|
+    aurea.transition.dissolve_shake|3|mo_blur_length|fxl_d3_mb_len|
+    aurea.transition.dissolve_shake|4|seed|fxl_seed|
+    aurea.transition.dissolve_shake|5|wrap_x|fxl_115_wrap_x|
+    aurea.transition.dissolve_shake|6|wrap_y|fxl_115_wrap_y|
+    aurea.transition.dissolve_shake|7|x_rand_amp|fxl_d3_x_ra|
+    aurea.transition.dissolve_shake|8|x_rand_freq|fxl_d3_x_rf|
+    aurea.transition.dissolve_shake|9|x_wave_amp|fxl_d3_x_wa|
+    aurea.transition.dissolve_shake|10|x_wave_freq|fxl_d3_x_wf|
+    aurea.transition.dissolve_shake|11|x_phase|fxl_d3_x_ph|
+    aurea.transition.dissolve_shake|12|y_rand_amp|fxl_d3_y_ra|
+    aurea.transition.dissolve_shake|13|y_rand_freq|fxl_d3_y_rf|
+    aurea.transition.dissolve_shake|14|y_wave_amp|fxl_d3_y_wa|
+    aurea.transition.dissolve_shake|15|y_wave_freq|fxl_d3_y_wf|
+    aurea.transition.dissolve_shake|16|y_phase|fxl_d3_y_ph|
+    aurea.transition.dissolve_shake|17|z_rand_amp|fxl_d3_z_ra|
+    aurea.transition.dissolve_shake|18|z_rand_freq|fxl_d3_z_rf|
+    aurea.transition.dissolve_shake|19|z_wave_amp|fxl_d3_z_wa|
+    aurea.transition.dissolve_shake|20|z_wave_freq|fxl_d3_z_wf|
+    aurea.transition.dissolve_shake|21|z_phase|fxl_d3_z_ph|
+    aurea.transition.dissolve_shake|22|tilt_rand_amp|fxl_d3_tilt_ra|
+    aurea.transition.dissolve_shake|23|tilt_rand_freq|fxl_d3_tilt_rf|
+    aurea.transition.dissolve_shake|24|tilt_wave_amp|fxl_d3_tilt_wa|
+    aurea.transition.dissolve_shake|25|tilt_wave_freq|fxl_d3_tilt_wf|
+    aurea.transition.dissolve_shake|26|tilt_phase|fxl_d3_tilt_ph|
+    aurea.transition.dissolve_shake|27|red_amplitude|fxl_d3_r_amp|
+    aurea.transition.dissolve_shake|28|green_amplitude|fxl_d3_g_amp|
+    aurea.transition.dissolve_shake|29|blue_amplitude|fxl_d3_b_amp|
+    aurea.transition.dissolve_shake|30|red_phase|fxl_red_phase|
+    aurea.transition.dissolve_shake|31|green_phase|fxl_green_phase|
+    aurea.transition.dissolve_shake|32|blue_phase|fxl_blue_phase|
+    aurea.transition.dissolve_shake|33|rgb_randomness|fxl_d3_rgb_rand|
+    aurea.transition.dissolve_shake|34|rgb_frequency|fxl_d3_rgb_freq|
+    aurea.transition.dissolve_shake|35|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.transition.dissolve_shake|36|dissolve_percent|fx_progresso|
+    aurea.transition.dissolve_shake|37|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
+    aurea.transition.dissolve_shake|38|auto_transition|fxl_automatic_transition|
+    aurea.transition.dissolve_shake|39|dissolve_speed|fxl_dg_speed|
+    aurea.transition.dissolve_shake|40|background|fxl_background_layer|
+    aurea.transition.dissolve_defocus|0|defocus_width|fxl_blur_width|
+    aurea.transition.dissolve_defocus|1|defocus_rel_from|fxl_d3_df_from|
+    aurea.transition.dissolve_defocus|2|defocus_rel_to|fxl_d3_df_to|
+    aurea.transition.dissolve_defocus|3|rel_height|fxl_relative_height|
+    aurea.transition.dissolve_defocus|4|shape|fxl_shape|fxo_circle,fxo_bfx2_3_sides,fxo_bfx2_4_sides,fxo_bfx2_5_sides,fxo_bfx2_6_sides,fxo_bfx2_7_sides
+    aurea.transition.dissolve_defocus|5|roundness|fxl_cloud_roundness|
+    aurea.transition.dissolve_defocus|6|rotate|fxl_rotate|
+    aurea.transition.dissolve_defocus|7|bokeh|fxl_bokeh|
+    aurea.transition.dissolve_defocus|8|lens_noise|fxl_bfx2_lens_noise|
+    aurea.transition.dissolve_defocus|9|noise_freq|fxl_noise_frequency|
+    aurea.transition.dissolve_defocus|10|noise_freq_rel_x|fxl_tx_noise_fx|
+    aurea.transition.dissolve_defocus|11|noise_seed|fxl_noise_seed|
+    aurea.transition.dissolve_defocus|12|use_gamma|fxl_gamma_2|
+    aurea.transition.dissolve_defocus|13|boost_highlights|fxl_d3_boost|
+    aurea.transition.dissolve_defocus|14|hilight_threshold|fxl_s6_thr_b|
+    aurea.transition.dissolve_defocus|15|brightness|fxo_tracery_brightness|
+    aurea.transition.dissolve_defocus|16|edge_mode|fxl_border|
+    aurea.transition.dissolve_defocus|17|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.transition.dissolve_defocus|18|dissolve_percent|fx_progresso|
+    aurea.transition.dissolve_defocus|19|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
+    aurea.transition.dissolve_defocus|20|auto_transition|fxl_automatic_transition|
+    aurea.transition.dissolve_defocus|21|background|fxl_background_layer|
     aurea.transition.wipe_flux_noise|0|wipe_percent|fx_progresso|
     aurea.transition.wipe_flux_noise|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
     aurea.transition.wipe_flux_noise|2|auto_transition|fxl_automatic_transition|

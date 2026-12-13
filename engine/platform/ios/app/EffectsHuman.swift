@@ -2213,6 +2213,8 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.transition.dissolve_flashbulbs", FxEffectHuman(keywords: "dissolve flashbulbs dissolver flash camera transicao", principal: [16, 0])),
     ("aurea.transition.dissolve_auto_paint", FxEffectHuman(keywords: "dissolve auto paint dissolver pintura pincel transicao", principal: [14, 0])),
     ("aurea.transition.dissolve_tiles", FxEffectHuman(keywords: "dissolve tiles dissolver ladrilhos blocos embaralhar transicao", principal: [18, 3])),
+    ("aurea.transition.dissolve_shake", FxEffectHuman(keywords: "dissolve shake dissolver tremer camera transicao", principal: [36, 0])),
+    ("aurea.transition.dissolve_defocus", FxEffectHuman(keywords: "dissolve defocus dissolver desfocar lente transicao", principal: [18, 0])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -3068,6 +3070,8 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.transition.dissolve_flashbulbs", "fx_desc_dis_flashbulbs", FxAllTargets, "dissolve flashbulbs dissolver flash camera transicao")
     put("aurea.transition.dissolve_auto_paint", "fx_desc_dis_auto_paint", FxAllTargets, "dissolve auto paint dissolver pintura pincel transicao")
     put("aurea.transition.dissolve_tiles", "fx_desc_dis_tiles", FxAllTargets, "dissolve tiles dissolver ladrilhos blocos embaralhar transicao")
+    put("aurea.transition.dissolve_shake", "fx_desc_d3_shake", FxAllTargets, "dissolve shake dissolver tremer camera transicao")
+    put("aurea.transition.dissolve_defocus", "fx_desc_d3_defocus", FxAllTargets, "dissolve defocus dissolver desfocar lente transicao")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

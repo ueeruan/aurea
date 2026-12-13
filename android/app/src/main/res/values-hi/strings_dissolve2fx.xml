@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dissolve2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d3_mb_len">धुंधलेपन की लंबाई</string>
+    <string name="fxl_d3_x_ra">यादृच्छिकता X</string>
+    <string name="fxl_d3_x_rf">यादृच्छिकता की आवृत्ति X</string>
+    <string name="fxl_d3_x_wa">लहर X</string>
+    <string name="fxl_d3_x_wf">लहर की आवृत्ति X</string>
+    <string name="fxl_d3_x_ph">चरण X</string>
+    <string name="fxl_d3_y_ra">यादृच्छिकता Y</string>
+    <string name="fxl_d3_y_rf">यादृच्छिकता की आवृत्ति Y</string>
+    <string name="fxl_d3_y_wa">लहर Y</string>
+    <string name="fxl_d3_y_wf">लहर की आवृत्ति Y</string>
+    <string name="fxl_d3_y_ph">चरण Y</string>
+    <string name="fxl_d3_z_ra">यादृच्छिकता Z</string>
+    <string name="fxl_d3_z_rf">यादृच्छिकता की आवृत्ति Z</string>
+    <string name="fxl_d3_z_wa">लहर Z</string>
+    <string name="fxl_d3_z_wf">लहर की आवृत्ति Z</string>
+    <string name="fxl_d3_z_ph">चरण Z</string>
+    <string name="fxl_d3_tilt_ra">यादृच्छिकता झुकाव</string>
+    <string name="fxl_d3_tilt_rf">यादृच्छिकता की आवृत्ति झुकाव</string>
+    <string name="fxl_d3_tilt_wa">लहर झुकाव</string>
+    <string name="fxl_d3_tilt_wf">लहर की आवृत्ति झुकाव</string>
+    <string name="fxl_d3_tilt_ph">चरण झुकाव</string>
+    <string name="fxl_d3_r_amp">लाल का आयाम</string>
+    <string name="fxl_d3_g_amp">हरे का आयाम</string>
+    <string name="fxl_d3_b_amp">नीले का आयाम</string>
+    <string name="fxl_d3_rgb_rand">RGB यादृच्छिकता</string>
+    <string name="fxl_d3_rgb_freq">RGB आवृत्ति</string>
+    <string name="fxl_d3_df_from">शुरुआत में धुंधलापन</string>
+    <string name="fxl_d3_df_to">अंत में धुंधलापन</string>
+    <string name="fxl_d3_boost">हल्के भाग बढ़ाएँ</string>
+    <string name="fx_desc_d3_shake">कंपन और गति धुंधलेपन के साथ छवि बदलाव।</string>
+    <string name="fx_desc_d3_defocus">लेंस की तरह धुंधला होते हुए छवि बदलाव।</string>
+</resources>

@@ -757,6 +757,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.transition.dissolve_flashbulbs", EffectMeta(R.string.fx_desc_dis_flashbulbs, AllTargets, "dissolve flashbulbs dissolver flash camera transicao"))
     put("aurea.transition.dissolve_auto_paint", EffectMeta(R.string.fx_desc_dis_auto_paint, AllTargets, "dissolve auto paint dissolver pintura pincel transicao"))
     put("aurea.transition.dissolve_tiles", EffectMeta(R.string.fx_desc_dis_tiles, AllTargets, "dissolve tiles dissolver ladrilhos blocos embaralhar transicao"))
+    put("aurea.transition.dissolve_shake", EffectMeta(R.string.fx_desc_d3_shake, AllTargets, "dissolve shake dissolver tremer camera transicao"))
+    put("aurea.transition.dissolve_defocus", EffectMeta(R.string.fx_desc_d3_defocus, AllTargets, "dissolve defocus dissolver desfocar lente transicao"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1171,7 +1173,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.transition.flutter_cut_frames",
             "aurea.transition.wipe_blobs_noise", "aurea.transition.wipe_clouds_noise", "aurea.transition.wipe_cells_grow", "aurea.transition.wipe_weave_strands", "aurea.transition.wipe_pointalize_cells", "aurea.transition.wipe_bubble_front",
             "aurea.transition.wipe_flux_noise", "aurea.transition.wipe_plasma_noise",
-            "aurea.transition.dissolve_edge_rays", "aurea.transition.dissolve_flashbulbs", "aurea.transition.dissolve_auto_paint", "aurea.transition.dissolve_tiles"),
+            "aurea.transition.dissolve_edge_rays", "aurea.transition.dissolve_flashbulbs", "aurea.transition.dissolve_auto_paint", "aurea.transition.dissolve_tiles",
+            "aurea.transition.dissolve_shake", "aurea.transition.dissolve_defocus"),
         "text" to listOf(EffectTool.Captions.key),
         "mask" to listOf(
             EffectTool.Mask.key, "aurea.key.background_remove", "aurea.key.chroma", "aurea.key.luma", "aurea.key.matte_refine", "aurea.key.rotobrush",

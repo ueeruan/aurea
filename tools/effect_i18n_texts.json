@@ -9006,5 +9006,92 @@
  },
  "Atraso da dissolução": {
   "en": "Dissolve delay", "es": "Retraso de la disolución", "ru": "Задержка растворения", "hi": "विलय में देरी", "id": "Tunda larut", "ar": "تأخير الذوبان", "zh": "溶解延迟"
+ },
+ "Comprimento do desfoque": {
+  "en": "Motion blur length", "es": "Longitud del desenfoque", "ru": "Длина размытия", "hi": "धुंधलेपन की लंबाई", "id": "Panjang buram", "ar": "طول التمويه", "zh": "模糊长度"
+ },
+ "Acaso X": {
+  "en": "X random amount", "es": "Azar X", "ru": "Случайность X", "hi": "यादृच्छिकता X", "id": "Acak X", "ar": "العشوائية X", "zh": "X随机量"
+ },
+ "Frequência do acaso X": {
+  "en": "X random frequency", "es": "Frecuencia del azar X", "ru": "Частота случайности X", "hi": "यादृच्छिकता की आवृत्ति X", "id": "Frekuensi acak X", "ar": "تردد العشوائية X", "zh": "X随机频率"
+ },
+ "Onda X": {
+  "en": "X wave amount", "es": "Onda X", "ru": "Волна X", "hi": "लहर X", "id": "Gelombang X", "ar": "الموجة X", "zh": "X波动量"
+ },
+ "Frequência da onda X": {
+  "en": "X wave frequency", "es": "Frecuencia de la onda X", "ru": "Частота волны X", "hi": "लहर की आवृत्ति X", "id": "Frekuensi gelombang X", "ar": "تردد الموجة X", "zh": "X波动频率"
+ },
+ "Fase X": {
+  "en": "X phase", "es": "Fase X", "ru": "Фаза X", "hi": "चरण X", "id": "Fase X", "ar": "الطور X", "zh": "X相位"
+ },
+ "Acaso Y": {
+  "en": "Y random amount", "es": "Azar Y", "ru": "Случайность Y", "hi": "यादृच्छिकता Y", "id": "Acak Y", "ar": "العشوائية Y", "zh": "Y随机量"
+ },
+ "Frequência do acaso Y": {
+  "en": "Y random frequency", "es": "Frecuencia del azar Y", "ru": "Частота случайности Y", "hi": "यादृच्छिकता की आवृत्ति Y", "id": "Frekuensi acak Y", "ar": "تردد العشوائية Y", "zh": "Y随机频率"
+ },
+ "Onda Y": {
+  "en": "Y wave amount", "es": "Onda Y", "ru": "Волна Y", "hi": "लहर Y", "id": "Gelombang Y", "ar": "الموجة Y", "zh": "Y波动量"
+ },
+ "Frequência da onda Y": {
+  "en": "Y wave frequency", "es": "Frecuencia de la onda Y", "ru": "Частота волны Y", "hi": "लहर की आवृत्ति Y", "id": "Frekuensi gelombang Y", "ar": "تردد الموجة Y", "zh": "Y波动频率"
+ },
+ "Fase Y": {
+  "en": "Y phase", "es": "Fase Y", "ru": "Фаза Y", "hi": "चरण Y", "id": "Fase Y", "ar": "الطور Y", "zh": "Y相位"
+ },
+ "Acaso Z": {
+  "en": "Z random amount", "es": "Azar Z", "ru": "Случайность Z", "hi": "यादृच्छिकता Z", "id": "Acak Z", "ar": "العشوائية Z", "zh": "Z随机量"
+ },
+ "Frequência do acaso Z": {
+  "en": "Z random frequency", "es": "Frecuencia del azar Z", "ru": "Частота случайности Z", "hi": "यादृच्छिकता की आवृत्ति Z", "id": "Frekuensi acak Z", "ar": "تردد العشوائية Z", "zh": "Z随机频率"
+ },
+ "Onda Z": {
+  "en": "Z wave amount", "es": "Onda Z", "ru": "Волна Z", "hi": "लहर Z", "id": "Gelombang Z", "ar": "الموجة Z", "zh": "Z波动量"
+ },
+ "Frequência da onda Z": {
+  "en": "Z wave frequency", "es": "Frecuencia de la onda Z", "ru": "Частота волны Z", "hi": "लहर की आवृत्ति Z", "id": "Frekuensi gelombang Z", "ar": "تردد الموجة Z", "zh": "Z波动频率"
+ },
+ "Fase Z": {
+  "en": "Z phase", "es": "Fase Z", "ru": "Фаза Z", "hi": "चरण Z", "id": "Fase Z", "ar": "الطور Z", "zh": "Z相位"
+ },
+ "Acaso da inclinação": {
+  "en": "Tilt random amount", "es": "Azar de la inclinación", "ru": "Случайность наклона", "hi": "यादृच्छिकता झुकाव", "id": "Acak kemiringan", "ar": "العشوائية الإمالة", "zh": "倾斜随机量"
+ },
+ "Frequência do acaso da inclinação": {
+  "en": "tilt random frequency", "es": "Frecuencia del azar de la inclinación", "ru": "Частота случайности наклона", "hi": "यादृच्छिकता की आवृत्ति झुकाव", "id": "Frekuensi acak kemiringan", "ar": "تردد العشوائية الإمالة", "zh": "倾斜随机频率"
+ },
+ "Onda da inclinação": {
+  "en": "tilt wave amount", "es": "Onda de la inclinación", "ru": "Волна наклона", "hi": "लहर झुकाव", "id": "Gelombang kemiringan", "ar": "الموجة الإمالة", "zh": "倾斜波动量"
+ },
+ "Frequência da onda da inclinação": {
+  "en": "tilt wave frequency", "es": "Frecuencia de la onda de la inclinación", "ru": "Частота волны наклона", "hi": "लहर की आवृत्ति झुकाव", "id": "Frekuensi gelombang kemiringan", "ar": "تردد الموجة الإمالة", "zh": "倾斜波动频率"
+ },
+ "Fase da inclinação": {
+  "en": "tilt phase", "es": "Fase de la inclinación", "ru": "Фаза наклона", "hi": "चरण झुकाव", "id": "Fase kemiringan", "ar": "الطور الإمالة", "zh": "倾斜相位"
+ },
+ "Amplitude do vermelho": {
+  "en": "Red amplitude", "es": "Amplitud del rojo", "ru": "Амплитуда красного", "hi": "लाल का आयाम", "id": "Amplitudo merah", "ar": "سعة الأحمر", "zh": "红色幅度"
+ },
+ "Amplitude do verde": {
+  "en": "Green amplitude", "es": "Amplitud del verde", "ru": "Амплитуда зелёного", "hi": "हरे का आयाम", "id": "Amplitudo hijau", "ar": "سعة الأخضر", "zh": "绿色幅度"
+ },
+ "Amplitude do azul": {
+  "en": "Blue amplitude", "es": "Amplitud del azul", "ru": "Амплитуда синего", "hi": "नीले का आयाम", "id": "Amplitudo biru", "ar": "سعة الأزرق", "zh": "蓝色幅度"
+ },
+ "Acaso RGB": {
+  "en": "RGB randomness", "es": "Azar RGB", "ru": "Случайность RGB", "hi": "RGB यादृच्छिकता", "id": "Keacakan RGB", "ar": "عشوائية RGB", "zh": "RGB 随机度"
+ },
+ "Frequência RGB": {
+  "en": "RGB frequency", "es": "Frecuencia RGB", "ru": "Частота RGB", "hi": "RGB आवृत्ति", "id": "Frekuensi RGB", "ar": "تردد RGB", "zh": "RGB 频率"
+ },
+ "Desfoque no início": {
+  "en": "Defocus at start", "es": "Desenfoque al inicio", "ru": "Расфокус в начале", "hi": "शुरुआत में धुंधलापन", "id": "Kabur di awal", "ar": "عدم التركيز في البداية", "zh": "起始散焦"
+ },
+ "Desfoque no fim": {
+  "en": "Defocus at end", "es": "Desenfoque al final", "ru": "Расфокус в конце", "hi": "अंत में धुंधलापन", "id": "Kabur di akhir", "ar": "عدم التركيز في النهاية", "zh": "结束散焦"
+ },
+ "Realçar os claros": {
+  "en": "Boost highlights", "es": "Realzar las luces", "ru": "Усилить блики", "hi": "हल्के भाग बढ़ाएँ", "id": "Tingkatkan sorotan", "ar": "تعزيز الإضاءات", "zh": "增强高光"
  }
 }

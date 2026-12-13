@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dissolve2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d3_mb_len">Длина размытия</string>
+    <string name="fxl_d3_x_ra">Случайность X</string>
+    <string name="fxl_d3_x_rf">Частота случайности X</string>
+    <string name="fxl_d3_x_wa">Волна X</string>
+    <string name="fxl_d3_x_wf">Частота волны X</string>
+    <string name="fxl_d3_x_ph">Фаза X</string>
+    <string name="fxl_d3_y_ra">Случайность Y</string>
+    <string name="fxl_d3_y_rf">Частота случайности Y</string>
+    <string name="fxl_d3_y_wa">Волна Y</string>
+    <string name="fxl_d3_y_wf">Частота волны Y</string>
+    <string name="fxl_d3_y_ph">Фаза Y</string>
+    <string name="fxl_d3_z_ra">Случайность Z</string>
+    <string name="fxl_d3_z_rf">Частота случайности Z</string>
+    <string name="fxl_d3_z_wa">Волна Z</string>
+    <string name="fxl_d3_z_wf">Частота волны Z</string>
+    <string name="fxl_d3_z_ph">Фаза Z</string>
+    <string name="fxl_d3_tilt_ra">Случайность наклона</string>
+    <string name="fxl_d3_tilt_rf">Частота случайности наклона</string>
+    <string name="fxl_d3_tilt_wa">Волна наклона</string>
+    <string name="fxl_d3_tilt_wf">Частота волны наклона</string>
+    <string name="fxl_d3_tilt_ph">Фаза наклона</string>
+    <string name="fxl_d3_r_amp">Амплитуда красного</string>
+    <string name="fxl_d3_g_amp">Амплитуда зелёного</string>
+    <string name="fxl_d3_b_amp">Амплитуда синего</string>
+    <string name="fxl_d3_rgb_rand">Случайность RGB</string>
+    <string name="fxl_d3_rgb_freq">Частота RGB</string>
+    <string name="fxl_d3_df_from">Расфокус в начале</string>
+    <string name="fxl_d3_df_to">Расфокус в конце</string>
+    <string name="fxl_d3_boost">Усилить блики</string>
+    <string name="fx_desc_d3_shake">Смена кадра с тряской и размытием движения.</string>
+    <string name="fx_desc_d3_defocus">Смена кадра с расфокусом, как у объектива.</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dissolve2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d3_mb_len">Longitud del desenfoque</string>
+    <string name="fxl_d3_x_ra">Azar X</string>
+    <string name="fxl_d3_x_rf">Frecuencia del azar X</string>
+    <string name="fxl_d3_x_wa">Onda X</string>
+    <string name="fxl_d3_x_wf">Frecuencia de la onda X</string>
+    <string name="fxl_d3_x_ph">Fase X</string>
+    <string name="fxl_d3_y_ra">Azar Y</string>
+    <string name="fxl_d3_y_rf">Frecuencia del azar Y</string>
+    <string name="fxl_d3_y_wa">Onda Y</string>
+    <string name="fxl_d3_y_wf">Frecuencia de la onda Y</string>
+    <string name="fxl_d3_y_ph">Fase Y</string>
+    <string name="fxl_d3_z_ra">Azar Z</string>
+    <string name="fxl_d3_z_rf">Frecuencia del azar Z</string>
+    <string name="fxl_d3_z_wa">Onda Z</string>
+    <string name="fxl_d3_z_wf">Frecuencia de la onda Z</string>
+    <string name="fxl_d3_z_ph">Fase Z</string>
+    <string name="fxl_d3_tilt_ra">Azar de la inclinación</string>
+    <string name="fxl_d3_tilt_rf">Frecuencia del azar de la inclinación</string>
+    <string name="fxl_d3_tilt_wa">Onda de la inclinación</string>
+    <string name="fxl_d3_tilt_wf">Frecuencia de la onda de la inclinación</string>
+    <string name="fxl_d3_tilt_ph">Fase de la inclinación</string>
+    <string name="fxl_d3_r_amp">Amplitud del rojo</string>
+    <string name="fxl_d3_g_amp">Amplitud del verde</string>
+    <string name="fxl_d3_b_amp">Amplitud del azul</string>
+    <string name="fxl_d3_rgb_rand">Azar RGB</string>
+    <string name="fxl_d3_rgb_freq">Frecuencia RGB</string>
+    <string name="fxl_d3_df_from">Desenfoque al inicio</string>
+    <string name="fxl_d3_df_to">Desenfoque al final</string>
+    <string name="fxl_d3_boost">Realzar las luces</string>
+    <string name="fx_desc_d3_shake">Cambio de imagen con temblor y desenfoque de movimiento.</string>
+    <string name="fx_desc_d3_defocus">Cambio de imagen desenfocando como una lente.</string>
+</resources>

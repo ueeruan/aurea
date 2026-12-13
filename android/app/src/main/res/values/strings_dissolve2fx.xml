@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dissolve2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d3_mb_len">Comprimento do desfoque</string>
+    <string name="fxl_d3_x_ra">Acaso X</string>
+    <string name="fxl_d3_x_rf">Frequência do acaso X</string>
+    <string name="fxl_d3_x_wa">Onda X</string>
+    <string name="fxl_d3_x_wf">Frequência da onda X</string>
+    <string name="fxl_d3_x_ph">Fase X</string>
+    <string name="fxl_d3_y_ra">Acaso Y</string>
+    <string name="fxl_d3_y_rf">Frequência do acaso Y</string>
+    <string name="fxl_d3_y_wa">Onda Y</string>
+    <string name="fxl_d3_y_wf">Frequência da onda Y</string>
+    <string name="fxl_d3_y_ph">Fase Y</string>
+    <string name="fxl_d3_z_ra">Acaso Z</string>
+    <string name="fxl_d3_z_rf">Frequência do acaso Z</string>
+    <string name="fxl_d3_z_wa">Onda Z</string>
+    <string name="fxl_d3_z_wf">Frequência da onda Z</string>
+    <string name="fxl_d3_z_ph">Fase Z</string>
+    <string name="fxl_d3_tilt_ra">Acaso da inclinação</string>
+    <string name="fxl_d3_tilt_rf">Frequência do acaso da inclinação</string>
+    <string name="fxl_d3_tilt_wa">Onda da inclinação</string>
+    <string name="fxl_d3_tilt_wf">Frequência da onda da inclinação</string>
+    <string name="fxl_d3_tilt_ph">Fase da inclinação</string>
+    <string name="fxl_d3_r_amp">Amplitude do vermelho</string>
+    <string name="fxl_d3_g_amp">Amplitude do verde</string>
+    <string name="fxl_d3_b_amp">Amplitude do azul</string>
+    <string name="fxl_d3_rgb_rand">Acaso RGB</string>
+    <string name="fxl_d3_rgb_freq">Frequência RGB</string>
+    <string name="fxl_d3_df_from">Desfoque no início</string>
+    <string name="fxl_d3_df_to">Desfoque no fim</string>
+    <string name="fxl_d3_boost">Realçar os claros</string>
+    <string name="fx_desc_d3_shake">Troca de imagem tremendo, com rastro de movimento.</string>
+    <string name="fx_desc_d3_defocus">Troca de imagem desfocando como uma lente.</string>
+</resources>

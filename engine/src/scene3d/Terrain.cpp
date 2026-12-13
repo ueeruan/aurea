@@ -18,6 +18,7 @@
 #include "aurea/export/ImageEncode.hpp"
 #include "aurea/project/FileIO.hpp"
 #include "aurea/scene3d/ModelBudget.hpp"
+#include "aurea/scene3d/Environment.hpp"   // 1.2.0 (F8): EXR pelo decodificador do HDRI
 
 #if defined(_MSC_VER)
     #pragma warning(push, 0)
@@ -45,6 +46,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -1785,6 +1787,31 @@ bool decode_terrain_heightmap(const std::vector<u8>& bytes, std::vector<f32>& he
     heights.clear();
     side = 0;
     if (bytes.size() < 8) return false;
+    // 1.2.0 (F8): OpenEXR em ponto flutuante — a encosta sem os degraus do 8/16 bits.
+    // O canal R (ou Y) vai do mínimo ao máximo do arquivo para 0..1, a faixa do PNG16
+    // (a altura em metros continua no "altura máxima" do terreno).
+    if (bytes[0] == 0x76 && bytes[1] == 0x2f && bytes[2] == 0x31 && bytes[3] == 0x01) {
+        const HdriDecode d = decode_hdri_detailed(bytes.data(), bytes.size(), 1.0f, 512ull << 20);
+        if (d.status != HdriStatus::Ok || !d.pixels) return false;
+        const HdriPixels& p = *d.pixels;
+        if (p.width < 2 || p.height < 2 || static_cast<u64>(p.width) * p.height > 4096ull * 4096ull) return false;
+        const u32 S = std::min(p.width, p.height);
+        const u32 ox = (p.width - S) / 2, oy = (p.height - S) / 2;
+        heights.resize(static_cast<usize>(S) * S);
+        f32 lo = std::numeric_limits<f32>::max(), hi = std::numeric_limits<f32>::lowest();
+        for (u32 y = 0; y < S; ++y)
+            for (u32 x = 0; x < S; ++x) {
+                f32 v = p.rgb[(static_cast<usize>(y + oy) * p.width + x + ox) * 3];
+                if (!std::isfinite(v)) v = 0.0f;
+                heights[static_cast<usize>(y) * S + x] = v;
+                lo = std::min(lo, v);
+                hi = std::max(hi, v);
+            }
+        const f32 span = hi - lo;
+        for (f32& h : heights) h = span > 1e-12f ? (h - lo) / span : 0.0f;
+        side = S;
+        return true;
+    }
     int w = 0, h = 0, comp = 0;
     if (bytes.size() < (1u << 30) && stbi_info_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &comp)) {
         if (w < 2 || h < 2 || static_cast<u64>(w) * h > 4096ull * 4096ull) return false;

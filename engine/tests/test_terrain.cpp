@@ -13,6 +13,7 @@
 #include "aurea/export/ImageEncode.hpp"
 #include "aurea/scene3d/Shape3D.hpp"
 #include "aurea/scene3d/Terrain.hpp"
+#include "tinyexr.h"
 
 #include <algorithm>
 #include <chrono>
@@ -185,6 +186,34 @@ AUREA_TEST(Terrain, RecipeRoundTripsEveryFieldDeltaMaskAndPaths) {
     AUREA_CHECK(!decode_terrain("aurea-terrain:", x));
     AUREA_CHECK(decode_terrain("aurea-terrain:v1;g=abc;d=!!;zz=1;", x));
     AUREA_CHECK(x.delta.empty());
+}
+
+// 1.2.0 (F8): heightmap em EXR (float): sem degraus — dois valores que o PNG16 junta
+// num degrau só continuam diferentes, e a faixa do arquivo vira 0..1.
+AUREA_TEST(Terrain, HeightmapExrFloatHasNoBanding) {
+    constexpr u32 N = 64;
+    std::vector<f32> rgb(static_cast<usize>(N) * N * 3);
+    for (u32 j = 0; j < N; ++j)
+        for (u32 i = 0; i < N; ++i)
+            for (u32 c = 0; c < 3; ++c)   // rampa suave de 100 m a 100,0005 m (passos menores que 1/65535 da faixa)
+                rgb[(static_cast<usize>(j) * N + i) * 3 + c] = 100.0f + 0.0005f * (static_cast<f32>(i) / (N - 1)) + (j == 0 && i == 0 ? -1.0f : 0.0f);
+    unsigned char* mem = nullptr;
+    const char* err = nullptr;
+    const int n = SaveEXRToMemory(rgb.data(), static_cast<int>(N), static_cast<int>(N), 3, 0, &mem, &err);
+    AUREA_CHECK(n > 0 && mem);
+    if (n <= 0 || !mem) { if (err) FreeEXRErrorMessage(err); return; }
+    std::vector<u8> bytes(mem, mem + n);
+    std::free(mem);
+    std::vector<f32> back;
+    u32 side = 0;
+    AUREA_CHECK(decode_terrain_heightmap(bytes, back, side));
+    AUREA_CHECK_EQ(side, N);
+    if (back.size() != static_cast<usize>(N) * N) return;
+    AUREA_CHECK_NEAR(back[0], 0.0f, 1e-6f);   // o mínimo do arquivo
+    // Na linha 1 a rampa sobe sem degraus repetidos: cada vizinho é maior que o anterior.
+    u32 equal = 0;
+    for (u32 i = 1; i < N; ++i) equal += back[N + i] <= back[N + i - 1];
+    AUREA_CHECK_EQ(equal, 0u);
 }
 
 AUREA_TEST(Terrain, HeightmapPng16AndRaw16RoundTrip) {

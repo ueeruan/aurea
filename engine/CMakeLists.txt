@@ -421,6 +421,7 @@ set(AUREA_CORE_SOURCES
     src/scene3d/RigSkeleton.cpp
     src/scene3d/MaterialPreview.cpp
     src/scene3d/PbrTextureSet.cpp
+    src/scene3d/PbrArchive.cpp
     src/engine/Engine.cpp
     src/engine/EngineRealCamera.cpp
     src/tracking/RealCameraCapture.cpp

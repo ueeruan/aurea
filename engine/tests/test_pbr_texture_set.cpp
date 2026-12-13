@@ -191,3 +191,73 @@ AUREA_TEST(PbrTextureSet, RepeatsUvAndBoundsSeededNoiseAndMemory) {
     AUREA_CHECK_EQ(bake_pbr_texture_set(tiled, &white, mix, limits, baked).code(), Errc::BudgetExceeded);
     AUREA_CHECK(baked.baseColor.rgba == last);
 }
+
+// =============================================================================
+// 1.2.0 (F7): pacote PBR em ZIP — os mapas pelo nome do arquivo, como vêm dos sites.
+// =============================================================================
+#include "aurea/scene3d/PbrArchive.hpp"
+#include "aurea/export/ImageEncode.hpp"
+#include "aurea/project/FileIO.hpp"
+#include <filesystem>
+
+AUREA_TEST(PbrArchive, RecognizesMapsByTheUsualSiteNames) {
+    bool dx = false;
+    AUREA_CHECK(classify_pbr_map("wood_diff_4k.jpg") == PbrMap::Albedo);
+    AUREA_CHECK(classify_pbr_map("Ground054_2K-PNG_Color.png") == PbrMap::Albedo);
+    AUREA_CHECK(classify_pbr_map("Metal_Plate_BaseColor.png") == PbrMap::Albedo);   // "Metal" é nome, não mapa
+    AUREA_CHECK(classify_pbr_map("rock_Base_Color.tga") == PbrMap::Albedo);
+    AUREA_CHECK(classify_pbr_map("wood_nor_gl_4k.exr", &dx) == PbrMap::Normal && !dx);
+    AUREA_CHECK(classify_pbr_map("wood_nor_dx_4k.exr", &dx) == PbrMap::Normal && dx);
+    AUREA_CHECK(classify_pbr_map("Ground054_2K-PNG_NormalDX.png", &dx) == PbrMap::Normal && dx);
+    AUREA_CHECK(classify_pbr_map("brick_rough_2k.jpg") == PbrMap::Roughness);
+    AUREA_CHECK(classify_pbr_map("RustyMetal_Metalness.png") == PbrMap::Metallic);
+    AUREA_CHECK(classify_pbr_map("brick_AmbientOcclusion.png") == PbrMap::Ao);
+    AUREA_CHECK(classify_pbr_map("cliff_disp_8k.png") == PbrMap::Height);
+    AUREA_CHECK(classify_pbr_map("lava_Emission.jpg") == PbrMap::Emissive);
+    AUREA_CHECK(classify_pbr_map("leaf_opacity.png") == PbrMap::Opacity);
+    AUREA_CHECK(classify_pbr_map("T_Crate_ORM.png") == PbrMap::Orm);
+    AUREA_CHECK(classify_pbr_map("wood_arm_4k.jpg") == PbrMap::Orm);
+    AUREA_CHECK(classify_pbr_map("preview.png") == PbrMap::Unknown);
+}
+
+AUREA_TEST(PbrArchive, GroupsSeveralMaterialsAndPrefersOpenGlNormals) {
+    std::vector<PbrMaterialFiles> mats;
+    group_pbr_files({"/p/wood/wood_diff_4k.jpg", "/p/wood/wood_nor_dx_4k.exr", "/p/wood/wood_nor_gl_4k.exr",
+                     "/p/wood/wood_rough_4k.jpg", "/p/wood/wood_disp_4k.png", "/p/wood/wood_disp_4k.exr",
+                     "/p/rock/Rock_BaseColor.png", "/p/rock/Rock_Normal.png", "/p/rock/preview.png",
+                     "/p/rock/readme.txt"}, mats);
+    AUREA_CHECK_EQ(mats.size(), usize{2});
+    if (mats.size() != 2) return;
+    const PbrMaterialFiles& rock = mats[0].name == "Rock" ? mats[0] : mats[1];
+    const PbrMaterialFiles& wood = mats[0].name == "wood" ? mats[0] : mats[1];
+    AUREA_CHECK_EQ(wood.name, std::string("wood"));
+    AUREA_CHECK_EQ(wood.maps[static_cast<usize>(PbrMap::Normal)], std::string("/p/wood/wood_nor_gl_4k.exr"));
+    AUREA_CHECK(!wood.normalDirectX);
+    AUREA_CHECK_EQ(wood.maps[static_cast<usize>(PbrMap::Height)], std::string("/p/wood/wood_disp_4k.exr"));   // EXR ganha
+    AUREA_CHECK(!wood.maps[static_cast<usize>(PbrMap::Roughness)].empty());
+    AUREA_CHECK(rock.maps[static_cast<usize>(PbrMap::Metallic)].empty());
+    AUREA_CHECK_EQ(rock.unknown.size(), usize{1});   // preview.png (o .txt nem é imagem)
+}
+
+AUREA_TEST(PbrArchive, SplitsOrmIntoThreeGrayMaps) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "aurea_pbr_orm";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    std::vector<u8> rgba(4 * 4 * 4);
+    for (usize i = 0; i < 16; ++i) { rgba[i * 4] = 10; rgba[i * 4 + 1] = 120; rgba[i * 4 + 2] = 250; rgba[i * 4 + 3] = 255; }
+    std::vector<u8> png;
+    AUREA_CHECK(encode_png(rgba.data(), 4, 4, false, png).ok());
+    const std::string orm = (dir / "crate_ORM.png").string();
+    AUREA_CHECK(fileio::write_atomic(orm, png.data(), png.size()).ok());
+    PbrMaterialFiles m;
+    m.maps[static_cast<usize>(PbrMap::Orm)] = orm;
+    AUREA_CHECK(split_pbr_orm(m).ok());
+    const std::string ao = m.maps[static_cast<usize>(PbrMap::Ao)];
+    const std::string rough = m.maps[static_cast<usize>(PbrMap::Roughness)];
+    const std::string metal = m.maps[static_cast<usize>(PbrMap::Metallic)];
+    AUREA_CHECK(!ao.empty() && !rough.empty() && !metal.empty());
+    AUREA_CHECK(fs::exists(fs::u8path(ao)) && fs::exists(fs::u8path(rough)) && fs::exists(fs::u8path(metal)));
+    fs::remove_all(dir, ec);
+}

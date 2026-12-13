@@ -11,6 +11,7 @@
 #include "aurea/scene3d/ModelBudget.hpp"
 #include "aurea/scene3d/PbrTextureSet.hpp"
 #include "aurea/scene3d/Text3D.hpp"   // triangulate_polygon
+#include "aurea/scene3d/Environment.hpp"   // 1.2.0 (F8): EXR pelo decodificador do HDRI
 
 #include "aurea/animation/Curve.hpp"
 #include "aurea/core/Log.hpp"
@@ -764,15 +765,40 @@ bool load_shape3d_image(const std::string& path, u32 maxSize, Image& out, u64 me
     std::vector<u8> file;
     if (!fileio::read_all(path, file, std::min<u64>(64u << 20, memoryBudget))) return false;
     int w = 0, h = 0, comp = 0;
-    if (!stbi_info_from_memory(file.data(), static_cast<int>(file.size()), &w, &h, &comp) || w <= 0 || h <= 0
-        || static_cast<u64>(w) * h > (memoryBudget - file.size()) / 16) return false;
-    stbi_uc* px = stbi_load_from_memory(file.data(), static_cast<int>(file.size()), &w, &h, &comp, 4);
-    if (!px || w <= 0 || h <= 0) {
-        if (px) stbi_image_free(px);
-        return false;
+    std::vector<u8> rgba;
+    if (file.size() > 4 && file[0] == 0x76 && file[1] == 0x2f && file[2] == 0x31 && file[3] == 0x01) {
+        // 1.2.0 (F8): OpenEXR (normal, altura, deslocamento em float). Valores em 0..1
+        // entram como estão; fora disso (altura em metros), do mínimo ao máximo do arquivo.
+        const HdriDecode d = decode_hdri_detailed(file.data(), file.size(), 1.0f, memoryBudget - file.size());
+        if (d.status != HdriStatus::Ok || !d.pixels || d.pixels->width == 0 || d.pixels->height == 0) return false;
+        const HdriPixels& p = *d.pixels;
+        f32 lo = 0.0f, hi = 1.0f;
+        for (f32 v : p.rgb)
+            if (std::isfinite(v)) { lo = std::min(lo, v); hi = std::max(hi, v); }
+        const f32 span = hi - lo > 1e-12f ? hi - lo : 1.0f;
+        rgba.resize(static_cast<usize>(p.width) * p.height * 4);
+        for (usize i = 0, n = static_cast<usize>(p.width) * p.height; i < n; ++i) {
+            for (usize c = 0; c < 3; ++c) {
+                const f32 v = p.rgb[i * 3 + c];
+                const f32 t = std::isfinite(v) ? (v - lo) / span : 0.0f;
+                rgba[i * 4 + c] = static_cast<u8>(std::lround(std::clamp(t, 0.0f, 1.0f) * 255.0f));
+            }
+            rgba[i * 4 + 3] = 255;
+        }
+        w = static_cast<int>(p.width);
+        h = static_cast<int>(p.height);
+        comp = 3;
+    } else {
+        if (!stbi_info_from_memory(file.data(), static_cast<int>(file.size()), &w, &h, &comp) || w <= 0 || h <= 0
+            || static_cast<u64>(w) * h > (memoryBudget - file.size()) / 16) return false;
+        stbi_uc* px = stbi_load_from_memory(file.data(), static_cast<int>(file.size()), &w, &h, &comp, 4);
+        if (!px || w <= 0 || h <= 0) {
+            if (px) stbi_image_free(px);
+            return false;
+        }
+        rgba.assign(px, px + static_cast<usize>(w) * static_cast<usize>(h) * 4);
+        stbi_image_free(px);
     }
-    std::vector<u8> rgba(px, px + static_cast<usize>(w) * static_cast<usize>(h) * 4);
-    stbi_image_free(px);
     u32 uw = static_cast<u32>(w), uh = static_cast<u32>(h);
     halve_until(rgba, uw, uh, maxSize);
     CachedImage c;

@@ -2971,6 +2971,57 @@ constexpr PRule kATextureWeave[] = {
     P(68, "Bg Brightness", "bg_brightness"), E(69, "Combine", "combine", kMinus1),
     E(70, "Input Opacity", "input_opacity", kMinus1), E(71, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
 };
+// Lote Renderizar 5 (texturas 2): índices medidos de cada parâmetro.
+constexpr PRule kATextureTiles[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Size", "size"), P(51, "Frequency", "frequency"),
+    P(52, "Angle", "angle"), P(53, "Rel Width", "rel_width"), P(54, "Rel Wid Pre Rot", "rel_wid_pre_rot"),
+    P(55, "Shift XY", "shift", PConv::PointRel), P(56, "Morph Shapes", "morph_shapes"),
+    P(57, "Morph Speed", "morph_speed"), P(58, "Morph Grad Add", "morph_grad_add"),
+    P(59, "Morph Grad Angle", "morph_grad_angle"), P(60, "Morph Radial", "morph_radial"),
+    P(61, "Size Grad Add", "size_grad_add"), P(62, "Size Grad Angle", "size_grad_angle"),
+    P(63, "Size Radial", "size_radial"), P(64, "Edge Softness", "edge_softness"),
+    P(65, "Softness Red", "softness_red"), P(66, "Softness Green", "softness_green"),
+    P(67, "Softness Blue", "softness_blue"), P(68, "Invert", "invert", PConv::Bool),
+    P(69, "Brightness1", "brightness1"), P(70, "Color1", "color1", PConv::Color),
+    P(71, "Color0", "color0", PConv::Color), P(72, "Offset0", "offset0"), P(73, "Bg Brightness", "bg_brightness"),
+    E(74, "Combine", "combine", kMinus1), E(75, "Input Opacity", "input_opacity", kMinus1),
+    E(76, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kATextureChromaSpiral[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Noise Frequency", "noise_frequency"),
+    P(51, "Noise Octaves", "noise_octaves"), P(52, "Noise Shift X", "noise_shift_x"),
+    P(53, "Noise Shift Y", "noise_shift_y"), P(54, "Noise Seed", "noise_seed"),
+    P(55, "Center XY", "center", PConv::PointRel), P(56, "Z Dist", "z_dist"), P(57, "Rotate", "rotate"),
+    P(58, "Steps", "steps"), P(59, "Brightness", "brightness"), P(60, "Color", "color", PConv::Color),
+    P(61, "Offset", "offset"), P(62, "Bg Brightness", "bg_brightness"), E(63, "Combine", "combine", kMinus1),
+    E(64, "Input Opacity", "input_opacity", kMinus1), E(65, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kATextureNoisePaint[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Noise Frequency", "noise_frequency"),
+    P(51, "Noise Freq Rel X", "noise_freq_rel_x"), P(52, "Noise Octaves", "noise_octaves"),
+    P(53, "Noise Seed", "noise_seed"), P(54, "Noise Shift X", "noise_shift_x"),
+    P(55, "Noise Shift Y", "noise_shift_y"), P(56, "Stroke Frequency", "stroke_frequency"),
+    P(57, "Stroke Length", "stroke_length"), P(58, "Stroke Align", "stroke_align"), P(59, "Sharpen", "sharpen"),
+    P(60, "Sharpen Width", "sharpen_width"), P(61, "Jitter Frames", "jitter_frames"),
+    P(62, "Brightness", "brightness"), P(63, "Color", "color", PConv::Color), P(64, "Saturation", "saturation"),
+    P(65, "Offset", "offset"), P(66, "Bg Brightness", "bg_brightness"), E(67, "Combine", "combine", kMinus1),
+    E(68, "Input Opacity", "input_opacity", kMinus1), E(69, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kATextureNeurons[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Frequency", "frequency"),
+    P(51, "Frequency Rel X", "frequency_rel_x"), P(52, "Arms", "arms"), P(53, "Softness", "softness"),
+    P(54, "Thickness", "thickness"), P(55, "Outer Bright", "outer_bright"), P(56, "Seed", "seed"),
+    P(57, "Shift XY", "shift", PConv::PointRel), P(58, "Phase Start", "phase_start"),
+    P(59, "Phase Speed", "phase_speed"), P(60, "Morph Speed", "morph_speed"), P(61, "Morph X", "morph_x"),
+    P(62, "Morph Y", "morph_y"), P(63, "Twist", "twist"), P(64, "Wiggle Amp", "wiggle_amp"),
+    P(65, "Wiggle Freq Rel", "wiggle_freq_rel"), P(66, "Wiggle Octaves", "wiggle_octaves"), P(67, "Smooth", "smooth"),
+    P(68, "Brightness", "brightness"), P(69, "Color", "color", PConv::Color),
+    P(70, "Glow Brightness", "glow_brightness"), P(71, "Glow Color", "glow_color", PConv::Color),
+    P(72, "Glow Width", "glow_width"), P(73, "Glow Width Red", "glow_width_red"),
+    P(74, "Glow Width Grn", "glow_width_green"), P(75, "Glow Width Blue", "glow_width_blue"),
+    P(76, "Bg Brightness", "bg_brightness"), E(77, "Combine", "combine", kMinus1),
+    E(78, "Input Opacity", "input_opacity", kMinus1), E(79, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3380,6 +3431,10 @@ const ERule kRules[] = {
     RULE("S_TextureMicro", "S_TextureMicro", "aurea.generate.texture_micro", kATextureMicro),
     RULE("S_TextureNoiseEmboss", "S_TextureNoiseEmboss", "aurea.generate.texture_noise_emboss", kATextureNoiseEmboss),
     RULE("S_TextureWeave", "S_TextureWeave", "aurea.generate.texture_weave", kATextureWeave),
+    RULE("S_TextureTiles", "S_TextureTiles", "aurea.generate.texture_tiles", kATextureTiles),
+    RULE("S_TextureChromaSpiral", "S_TextureChromaSpiral", "aurea.generate.texture_chroma_spiral", kATextureChromaSpiral),
+    RULE("S_TextureNoisePaint", "S_TextureNoisePaint", "aurea.generate.texture_noise_paint", kATextureNoisePaint),
+    RULE("S_TextureNeurons", "S_TextureNeurons", "aurea.generate.texture_neurons", kATextureNeurons),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

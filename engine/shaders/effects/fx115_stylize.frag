@@ -703,6 +703,104 @@ void main() {
             const float hv = clamp(0.5 + k * hn, 0.0, 1.0), vv = clamp(0.5 + k * vn, 0.0, 1.0);
             const float v = 0.15 + 0.85 * max(hv, vv);
             col = tx_two(v, tp(15), tc(16), tc(19), tp(22));
+        } else if (kind == 10) { // Tiles: rede hexagonal de lado W/f, quadrados nos vértices e no meio das arestas (medido no AE)
+            const float a = L.x / max(tp(1), 0.01), h3 = 0.8660254 * a;
+            vec2 p = wp_rot(px - tpt(5), tp(2));
+            p.x /= max(tp(3), 0.01);
+            const vec2 pr = p / vec2(L.x, L.x);
+            const float m = tp(7) + tp(8) * T + tp(9) * dot(pr, vec2(cos(tp(10)), sin(tp(10)))) + tp(11) * length(pr);
+            const float mw = 0.5 - 0.5 * cos(6.2831853 * m);
+            const float sz = max(tp(0) + tp(12) * dot(pr, vec2(cos(tp(13)), sin(tp(13)))) + tp(14) * length(pr), 0.0);
+            const float hs = (0.338 + 0.056 * sz) * a * max(tp(0) + tp(12) * dot(pr, vec2(cos(tp(13)), sin(tp(13)))) + tp(14) * length(pr), 0.0);
+            const vec2 r = p - vec2(h3, 0.0);
+            const float j0 = floor(r.x / h3), i0 = floor((r.y - j0 * 0.5 * a) / a);
+            float d = 1e9;
+            for (int dj = -1; dj <= 2; ++dj) for (int di = -1; di <= 2; ++di) {
+                const float j = j0 + float(dj), i = i0 + float(di);
+                const vec2 P = vec2(h3, 0.0) + vec2(j * h3, i * a + j * 0.5 * a);
+                for (int e = 0; e < 4; ++e) {
+                    if (e == 1) continue; // a aresta vertical não tem quadrado no AE
+                    const vec2 off = e == 0 ? vec2(0.0) : e == 1 ? vec2(0.0, 0.5 * a) : e == 2 ? vec2(0.5 * h3, 0.25 * a) : vec2(0.5 * h3, -0.25 * a);
+                    const float ang = e == 0 ? 0.7853982 : e == 1 ? 2.3561945 : e == 2 ? 1.3089969 : 0.2617994; // aresta + 45°
+                    const vec2 l = wp_rot(p - P - off, ang);
+                    const float sq = max(abs(l.x), abs(l.y)) - hs, ci = length(l) - hs * 1.128;
+                    d = min(d, mix(sq, ci, mw));
+                }
+            }
+            vec3 v;
+            for (int c = 0; c < 3; ++c) {
+                const float w = max(tp(15) * tp(16 + c) * 0.5, 0.7);
+                v[c] = clamp(0.5 - d / w, 0.0, 1.0);
+            }
+            if (tp(19) > 0.5) v = 1.0 - v;
+            col = tc(24) + tp(27) + (tc(21) * tp(20) - tc(24) - tp(27)) * v;
+        } else if (kind == 11) { // ChromaSpiral: ruído aproximado do centro em passos girados, cada passo com uma cor do arco-íris
+            const float cell = L.x / max(tp(0) * 2.0, 0.01);
+            const vec2 c = tpt(5);
+            const int N = int(clamp(tp(9), 1.0, 64.0) + 0.5);
+            vec3 acc = vec3(0.0), wsum = vec3(0.0);
+            for (int k = 0; k < 64; ++k) {
+                if (k >= N) break;
+                const float t = N > 1 ? float(k) / float(N - 1) : 0.0;
+                const vec2 q = (wp_rot(px - c, tp(8) * 0.0174533 * t) * pow(max(tp(7), 0.01), t) + vec2(tp(2), tp(3))) / cell;
+                const float n = clamp(0.5 + 1.1 * tx_fbm(q, int(tp(1) + 0.5), 0.5, tp(4) * 43.0), 0.0, 1.0);
+                const vec3 w = sty_rgb(vec3(t * 0.85, 0.6, 1.0));
+                acc += n * w; wsum += w;
+            }
+            col = acc / max(wsum, vec3(1e-4)) * tc(11) * tp(10) + tp(14);
+        } else if (kind == 12) { // NoisePaint: traços curtos com a cor de um ruído colorido, por cima uns dos outros
+            const float cn = L.x / max(tp(0) * 2.0, 0.01), cs = L.x / max(tp(6), 0.01);
+            const float js = tp(11) > 0.5 ? floor(T * 30.0 / tp(11)) : 0.0;
+            const float hl = 1.5 * cs * exp2(tp(7) / 10.0 + 0.5), hw = 0.38 * cs;
+            const vec2 gi = floor(px / cs);
+            float best = -1.0;
+            vec2 bo = px;
+            float inner = 0.0;
+            const int R = int(clamp(ceil(hl / cs), 1.0, 4.0));
+            for (int j = -4; j <= 4; ++j) for (int i = -4; i <= 4; ++i) {
+                if (abs(i) > R || abs(j) > R) continue;
+                const vec2 g = gi + vec2(float(i), float(j));
+                const float h1 = wp_hash(g + 3.1 * tp(3) + js), h2 = wp_hash(g.yx + 7.7 + js), h3 = wp_hash(g + 19.3 + js), h4 = wp_hash(g.yx + 41.0 + tp(3));
+                const vec2 o = (g + vec2(h1, h2)) * cs;
+                const vec2 nq = (o + vec2(tp(4), tp(5))) / cn * vec2(tp(1), 1.0);
+                const float na = 6.2831853 * (wp_gnoise(vec3(nq * 0.5, tp(3) * 13.0 + 70.0)) - 0.5) * 2.0;
+                const float th = mix(6.2831853 * h3, na, tp(8));
+                const vec2 l = wp_rot(px - o, th);
+                const float u2 = l.x / hl;
+                if (abs(u2) >= 1.0) continue;
+                const float wv = hw * sqrt(1.0 - u2 * u2);
+                if (abs(l.y) < wv && h4 > best) { best = h4; bo = o; inner = 1.0 - abs(l.y) / wv; }
+            }
+            const vec2 nq = (bo + vec2(tp(4), tp(5))) / cn * vec2(tp(1), 1.0);
+            const int oc = int(tp(2) + 0.5);
+            vec3 c3 = clamp(0.5 + 1.3 * vec3(tx_fbm(nq, oc, 0.5, tp(3) * 13.0), tx_fbm(nq, oc, 0.5, tp(3) * 13.0 + 5.0), tx_fbm(nq, oc, 0.5, tp(3) * 13.0 + 9.0)), 0.0, 1.0);
+            c3 = vec3(fx_luma(c3)) + tp(16) * (c3 - vec3(fx_luma(c3)));
+            const float sh = 1.0 - 0.2 * tp(9) * (1.0 - smoothstep(0.0, max(tp(10), 0.01) * 3.0, inner));
+            col = c3 * sh * tc(13) * tp(12) + tp(17);
+        } else if (kind == 13) { // Neurons: núcleos com braços finos ondulados e brilho por canal
+            const float cell = L.x / max(tp(0), 0.01);
+            vec2 q = (px - tpt(7)) / cell * vec2(tp(1), 1.0) + vec2(tp(12), tp(13)) * tp(11) * T;
+            const vec2 wq = q * tp(16);
+            const int wo = int(tp(17) + 0.5);
+            q += tp(15) * 3.0 * vec2(tx_fbm(wq, wo, 0.5, tp(6) * 7.0 + 1.0), tx_fbm(wq, wo, 0.5, tp(6) * 7.0 + 3.0));
+            const vec2 ip = floor(q);
+            float core = 0.0;
+            vec3 glow = vec3(0.0);
+            const vec3 gk = 1.0 / max(vec3(tp(28), tp(29), tp(30)) * tp(27), vec3(0.02));
+            for (int j = -1; j <= 1; ++j) for (int i = -1; i <= 1; ++i) {
+                const vec2 c = ip + vec2(float(i), float(j));
+                const vec2 o = c + vec2(wp_hash(c + 5.0 * tp(6)), wp_hash(c.yx + 9.0 + 3.0 * tp(6)));
+                const vec2 dv = q - o;
+                const float r = length(dv), th = atan(dv.y, dv.x);
+                const float ph = tp(9) + tp(10) * T + wp_hash(c + 77.0);
+                const float arm = pow(0.5 + 0.5 * cos(tp(2) * (th + tp(14) * r) + 6.2831853 * ph), 20.0 + 80.0 / max(tp(4), 0.05));
+                const float fall = exp(-r * 1.3 / max(tp(5) + 0.4, 0.05));
+                const float soma = exp(-r * r * 160.0);
+                const float s = arm * fall * (1.0 + tp(3)) + soma;
+                core += s;
+                glow += exp(-r * 6.0 * gk) * 0.18;
+            }
+            col = clamp(core, 0.0, 2.0) * tp(19) * mix(tc(20), tc(24), 0.7) + tp(23) * tc(24) * glow * 0.25;
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

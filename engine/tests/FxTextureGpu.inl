@@ -9,6 +9,8 @@ const Case kCases[] = {
     {"aurea.generate.texture_flux", 0.408f, 0.202f, true},   {"aurea.generate.texture_loops", 0.205f, 0.300f, true},
     {"aurea.generate.texture_plasma", 0.215f, 0.228f, true}, {"aurea.generate.texture_micro", 0.088f, 0.141f, false},
     {"aurea.generate.texture_noise_emboss", 0.457f, 0.258f, false}, {"aurea.generate.texture_weave", 0.598f, 0.141f, false},
+    {"aurea.generate.texture_tiles", 0.495f, 0.233f, false}, {"aurea.generate.texture_chroma_spiral", 0.487f, 0.123f, false},
+    {"aurea.generate.texture_noise_paint", 0.470f, 0.111f, false}, {"aurea.generate.texture_neurons", 0.188f, 0.204f, true},
 };
 inline f32 enc(f32 x) { x = std::clamp(x, 0.0f, 1.0f); return x <= 0.0031308f ? 12.92f * x : 1.055f * std::pow(x, 1.0f / 2.4f) - 0.055f; }
 inline void stats(const FloatImage& img, f64& mean, f64& dev) {

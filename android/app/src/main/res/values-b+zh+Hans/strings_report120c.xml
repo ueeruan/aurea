@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120c: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="mcp_keep_open_hint">代理工作时请让 Aurea 保持在屏幕上。在 iPhone 上，创建和打开项目、预览、导入和导出只有在应用位于屏幕上时才会运行；在 Android 上会带着通知继续运行一段时间。</string>
+</resources>

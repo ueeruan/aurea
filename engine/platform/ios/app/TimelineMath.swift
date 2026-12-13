@@ -902,7 +902,8 @@ enum UiV2Gestures {
     }
 }
 
-/// Toque curto na régua da Omega: navega entre os marcadores (não busca o quadro tocado).
+/// Toque curto na régua: o marcador em cima do dedo (até `near`), senão nil e a régua
+/// busca o quadro tocado (relatório #11; par do Android).
 enum MarkerNav {
     static func target(_ frames: [Int64], x: CGFloat, width: CGFloat, playhead: Int64, near: CGFloat, xOf: (Int64) -> CGFloat) -> Int64? {
         var best: Int64?
@@ -911,8 +912,7 @@ enum MarkerNav {
             let d = abs(xOf(f) - x)
             if d <= near && d < bestD { best = f; bestD = d }
         }
-        if let best { return best }
-        return x >= width / 2 ? next(frames, playhead) : previous(frames, playhead)
+        return best
     }
     static func next(_ frames: [Int64], _ playhead: Int64) -> Int64? { frames.first { $0 > playhead } }
     static func previous(_ frames: [Int64], _ playhead: Int64) -> Int64? { frames.last { $0 < playhead } }

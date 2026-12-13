@@ -145,7 +145,7 @@ struct ContentView: View {
                 }.id(request.id)
             }
             if let request = model.text3DFontSheet { T3DFontSheet(request: request) { model.text3DFontSheet = nil }.id(request.id) }
-            if let request = model.numericKeypad, !(uiV2.ligada && keypadHost.inlineVisible) { NumericKeypadSheet(request: request) {
+            if let request = model.numericKeypad, !(uiV2.animV2 && keypadHost.inlineVisible) { NumericKeypadSheet(request: request) {
                 guard model.numericKeypad?.id == request.id else { return }
                 model.numericKeypad = nil
             }.id(request.id) }

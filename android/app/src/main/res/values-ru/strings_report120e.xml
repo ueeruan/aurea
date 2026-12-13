@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120e: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="env3d_floor_contact">Тень под объектами</string>
+    <string name="env3d_floor_fade">Затухание к краям</string>
+</resources>

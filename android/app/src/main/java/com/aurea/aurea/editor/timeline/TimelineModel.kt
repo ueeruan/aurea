@@ -58,6 +58,10 @@ internal class RowModel(
     val clipToBelow: Boolean = false,
     /** Tímida (o Shy do AE): sai da lista com "Ocultar camadas tímidas" ([withoutShy]). */
     val shy: Boolean = false,
+    /** Relatório #31: há keyframe escondido pelo corte antes do início / depois do fim do
+     *  clipe (a timeline marca a borda; a curva até ele é editável). Par do iOS (TimelineRow). */
+    val hiddenBefore: Boolean = false,
+    val hiddenAfter: Boolean = false,
     /**
      * 0.5.3 (grupo aberto na timeline): != 0 = camada de DENTRO desse grupo da
      * composição aberta, mostrada recuada embaixo dele. O [id] só vale junto com
@@ -208,6 +212,13 @@ internal fun buildRow(l: LayerRow, all: List<KeyframeRow>, name: String = l.name
         groups.add(keys.subList(from, to))
         from = to
     }
+    var hiddenBefore = false
+    var hiddenAfter = false
+    for (k in all) {
+        if (k.timelineVisible) continue
+        val t = Keyframes.toTimeline(k.time, l.startFrame, l.offsetFrames)
+        if (t < l.startFrame) hiddenBefore = true else if (t > l.endFrame) hiddenAfter = true
+    }
     return RowModel(
         id = l.id,
         type = LayerType.of(l.kind),
@@ -225,6 +236,8 @@ internal fun buildRow(l: LayerRow, all: List<KeyframeRow>, name: String = l.name
         line = l.trackId,
         clipToBelow = l.clipToBelow,
         shy = l.shy,
+        hiddenBefore = hiddenBefore,
+        hiddenAfter = hiddenAfter,
     )
 }
 

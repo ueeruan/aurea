@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120d: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="settings_anim_classic">Animasi klasik</string>
+    <string name="settings_anim_classic_note">Animasikan seperti di antarmuka sebelumnya: timeline tidak meluncur sendiri, papan angka terbuka sebagai lembar, tanpa ketuk dua kali untuk reset dan panel hanya tertutup lewat X.</string>
+</resources>

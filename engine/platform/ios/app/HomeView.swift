@@ -2367,6 +2367,11 @@ struct HomeSettingsDrawer: View {
                 switchRow("settings_ui_v2", note: "settings_ui_v2_note",
                           isOn: Binding(get: { uiV2.ligada }, set: { uiV2.escolher($0) }), tag: "home.drawer.uiV2")
                 if uiV2.voltouSozinha { note("settings_ui_v2_fell_back") }
+                // Relatório #23: a interação de animar da v1 dentro da v2.
+                if uiV2.ligada {
+                    switchRow("settings_anim_classic", note: "settings_anim_classic_note",
+                              isOn: Binding(get: { uiV2.animacaoClassica }, set: { uiV2.escolherAnimacaoClassica($0) }), tag: "home.drawer.animClassic")
+                }
             }
         }
         group("cust_group_settings") {

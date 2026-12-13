@@ -1671,7 +1671,8 @@ struct NativeCurvePanel: View {
     private var layer: Int64 { model.primarySelection ?? 0 }
     private var track: [KeyframeItem] {
         (model.keysForLayer(layer) ?? []).filter {
-            $0.timelineVisible && $0.property == model.curveProperty && (model.curveProperty < 31 ||
+            // Relatório #31: inclui a chave escondida pelo corte do clipe (o motor decide o trecho).
+            $0.property == model.curveProperty && (model.curveProperty < 31 ||
                 ($0.effectIndex == model.curveEffect && $0.paramIndex == model.curveParam))
         }.sorted { $0.time < $1.time }
     }
@@ -2021,7 +2022,7 @@ struct NativeCurvePanel: View {
         }
         let like = KeyframeItem(property: model.curveProperty, paramIndex: model.curveParam, effectIndex: model.curveEffect,
                                 time: 0, value: 0, interpolation: 1)
-        let next = graphTrackFor((model.keysForLayer(layer) ?? []).filter { $0.timelineVisible }, like: like)
+        let next = graphTrackFor(model.keysForLayer(layer) ?? [], like: like)   // #31: com as chaves além do corte
         guard let head = next.first else { model.curveSelectedTime = nil; return }
         model.curveProperty = head.property; model.curveEffect = head.effectIndex; model.curveParam = head.paramIndex
         let query = navigation(at: model.status.playhead)
@@ -2050,7 +2051,7 @@ struct NativeCurvePanel: View {
         }
         let like = KeyframeItem(property: model.curveProperty, paramIndex: model.curveParam, effectIndex: model.curveEffect,
                                 time: 0, value: 0, interpolation: 1)
-        let next = graphTrackFor((model.keysForLayer(layer) ?? []).filter { $0.timelineVisible }, like: like)
+        let next = graphTrackFor(model.keysForLayer(layer) ?? [], like: like)   // #31: com as chaves além do corte
         guard next.count >= 2, let head = next.first else { return false }
         model.curveProperty = head.property; model.curveEffect = head.effectIndex; model.curveParam = head.paramIndex
         model.curveSelectedTime = head.time

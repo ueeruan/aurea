@@ -218,6 +218,24 @@ struct StaggerStepperView: View {
 /// principal) ou numa caixa com borda no destaque (estado da camada/efeitos).
 enum TimecodeStyle { case underline, box }
 
+/// Relatório #10: a escala da fonte do sistema (corpo / 17), lida uma vez e refeita só
+/// quando a pessoa muda o tamanho do texto.
+@MainActor
+enum TimelineFontScale {
+    private static var cached: CGFloat?
+    private static var observer: NSObjectProtocol?
+    static var current: CGFloat {
+        if let cached { return cached }
+        let value = UIFont.preferredFont(forTextStyle: .body).pointSize / 17
+        cached = value
+        if observer == nil {
+            observer = NotificationCenter.default.addObserver(forName: UIContentSizeCategory.didChangeNotification,
+                                                              object: nil, queue: .main) { _ in TimelineFontScale.cached = nil }
+        }
+        return value
+    }
+}
+
 @MainActor
 struct TimelineView: View {
     @EnvironmentObject private var model: AureaModel
@@ -294,9 +312,14 @@ struct TimelineView: View {
     @State private var fadeProject = ""
     /// Relógio do fade: muda a cada tique enquanto há fileira nascendo (redesenha).
     @State private var fadeClock: TimeInterval = 0
-    private var m: TimelineMetrics { TimelineMetrics(fontScale: EditorTimelineRefresh.enabled ? UIFont.preferredFont(forTextStyle: .body).pointSize / 17 : 1) }
+    // Relatório #10: `m` é lido centenas de vezes por quadro; a escala da fonte vem do
+    // cache (antes cada leitura criava uma UIFont).
+    private var m: TimelineMetrics { TimelineMetrics(fontScale: EditorTimelineRefresh.enabled ? TimelineFontScale.current : 1) }
     private var haptics: TimelineHaptics { TimelineHaptics.shared }
-    private let pulse = Timer.publish(every: 1.0 / 60, on: .main, in: .common).autoconnect()
+    // Relatório #10: o relógio de 60 Hz é um só por timeline. Com `let`, cada vez que a
+    // view era refeita (todo quadro do scroll) nascia um Timer novo e o onReceive
+    // reassinava: o tique atrasava ou nem chegava enquanto o dedo mexia.
+    @State private var pulse = Timer.publish(every: 1.0 / 60, on: .main, in: .common).autoconnect()
 
     private struct MediaTile { var localFrame: Double; var width: CGFloat; var image: UIImage }
     /// 0.3.2: `label` = o nome da marca ("" = sem nome), desenhado na régua.
@@ -1365,6 +1388,7 @@ struct TimelineView: View {
 
     private func drawKeys(_ context: inout GraphicsContext, row: TimelineRow, top: CGFloat, width: CGFloat) {
         let cy = top + (compact ? m.diamondCyCompact : m.diamondCyNormal)
+        hiddenKeyEdges(&context, row: row, cy: cy, width: width)
         // Primeiro os dos OUTROS parâmetros, esmaecidos (160/255) e por baixo.
         if !row.dimInstants.isEmpty { drawDimKeys(&context, instants: row.dimInstants, cy: cy, width: width) }
         guard !row.instants.isEmpty else { return }
@@ -1520,6 +1544,9 @@ struct TimelineView: View {
     private func refreshMedia(size: CGSize) {
         guard size.width > 0 && size.height > 0 else { return }
         thumbCache.beginFrame(6)
+        // Relatório #10: fora de gesto o som segue a revisão do modelo; durante, fica a
+        // de antes, e só o trecho que mudou de lugar (chave com início e deslocamento) refaz.
+        if gesture == nil { waveCache.heldRevision = model.status.modelRevision }
         let layout = rowLayout
         let scroll: CGFloat = compact ? 0 : scrollY
         let viewport = layout.visibleRows(from: scroll, to: scroll + size.height - m.rowsTop)
@@ -1566,7 +1593,9 @@ struct TimelineView: View {
             if row.type == .audio || row.type == .video {
                 let fpb = WaveGrid.framesPerBucket(targetPx: 1.5, pxPerFrame: ppf)
                 let firstBucket = WaveGrid.bucketAt(frame(max(x0 + m.stripe, 0), width: size.width), fpb), lastBucket = WaveGrid.bucketAt(frame(right, width: size.width), fpb)
-                nextWaves[mediaKey] = waveCache.get(model, layer: row.id, generation: model.status.modelRevision &+ model.status.thumbnailGeneration, fpb: fpb, first: firstBucket, last: lastBucket, group: row.group)
+                let place = UInt32(truncatingIfNeeded: Int64(row.start) &* 31 &+ Int64(row.offset))
+                nextWaves[mediaKey] = waveCache.get(model, layer: row.id, generation: waveCache.heldRevision &+ model.status.thumbnailGeneration &+ place,
+                                                    fpb: fpb, first: firstBucket, last: lastBucket, group: row.group)
             }
         }
         // 1.0.6: só grava o que mudou. Cada gravação destes @State (UIImage não é
@@ -1824,7 +1853,7 @@ struct TimelineView: View {
             // e o topo do cabeçote, e cada busca deixava uma marca "do nada".
             // Tocar em cima de uma marca (até 12 pt) abre o editor dela.
             let target = Int64(max(0, timelineFrame(frame(point.x, width: width))))
-            let marker = model.markerNear(target, tolerance: Int64(12 / max(0.0001, ppf)))
+            let marker = model.markerNear(target, tolerance: Int64(8 / max(0.0001, ppf)))
             model.seek(toFrame: marker ?? target)
             if let marker { model.openMarkerEditor(marker) }
             UISelectionFeedbackGenerator().selectionChanged()
@@ -2053,7 +2082,7 @@ struct TimelineView: View {
     private func targets(excluding: Set<Int64>, own: TimelineRow?, edges: Bool, keys: Bool) -> [Int32] {
         var result = [Int32(0)] + markers.map(\.frame)
         // UI v2 (teste): o cabeçote também é alvo (o prompt da v2; o AM não tem).
-        if UiV2.shared.ligada { result.append(Int32(clamping: Int64(timelineFrame(Double(clock.frame))))) }
+        if UiV2.shared.animV2 { result.append(Int32(clamping: Int64(timelineFrame(Double(clock.frame))))) }
         if !compact {
             // Cada TRECHO é um alvo (o vizinho na mesma fileira também).
             for row in rows.flatMap({ $0.segments }) where !excluding.contains(row.id) { result += [row.start, row.end] + row.instants }
@@ -2323,7 +2352,7 @@ struct TimelineView: View {
             // 1.1.6: sem a inércia do scrub da Omega (P1-4): "solto e ele se mexe
             // sozinho"; o cabeçote fica no quadro em que o dedo soltou.
             // UI v2 (teste): a inércia volta só na v2, com τ ≈ 156 ms (T1 do AM).
-            if gesture?.mode == .scrub && UiV2.shared.ligada && abs(velocity.x) >= m.flingMin {
+            if gesture?.mode == .scrub && UiV2.shared.animV2 && abs(velocity.x) >= m.flingMin {
                 scrubFlinging = true; scrubVelocity = -velocity.x
             }
             finish(cancelled: false)
@@ -2783,7 +2812,7 @@ struct TimelineView: View {
             let clamped = min(TimeAxis.clampView(desired, durationFrames: Int32(clamping: model.compositionDuration)), Double(model.navigationEnd))
             let advanced = abs(clamped - viewFrame) > 1e-6
             holdView(desired)
-            scrubVelocity *= UiV2.shared.ligada ? CGFloat(UiV2Gestures.flingDecay(dt: Double(dt)))
+            scrubVelocity *= UiV2.shared.animV2 ? CGFloat(UiV2Gestures.flingDecay(dt: Double(dt)))
                 : CGFloat(pow(0.998, Double(dt) * 1000))
             // Bateu no começo da composição (ou no fim da navegação), ou parou: fecha o scrub.
             if abs(scrubVelocity) < 12 || !advanced { endScrubFling() }
@@ -3121,7 +3150,7 @@ extension TimelineView {
         case .header: target = row?.track == nil ? .header : .other
         default: target = .other
         }
-        let fraction = UiV2.shared.ligada ? UiV2Gestures.holdFraction(target, compact: compact) : OmegaHold.fraction(target, compact: compact)
+        let fraction = UiV2.shared.animV2 ? UiV2Gestures.holdFraction(target, compact: compact) : OmegaHold.fraction(target, compact: compact)
         return OmegaHold.base * fraction
     }
 
@@ -3206,7 +3235,7 @@ extension TimelineView {
             // 0.3.3 recursos: a régua da 0.3.2 — leva o cabeçote ao instante do dedo;
             // em cima de uma marca (12 pt) vai até ela e abre o editor (nome, quadro, cor).
             let target = Int64(max(0, timelineFrame(frame(point.x, width: width))))
-            let marker = model.markerNear(target, tolerance: Int64(12 / max(0.0001, ppf)))
+            let marker = model.markerNear(target, tolerance: Int64(8 / max(0.0001, ppf)))
             model.seek(toFrame: marker ?? target)
             if let marker { model.openMarkerEditor(marker) }
             UISelectionFeedbackGenerator().selectionChanged()
@@ -3310,16 +3339,15 @@ extension TimelineView {
         }
     }
 
-    /// Régua (P1-2): perto de um marcador (21 pt) vai até ele; senão, metade
-    /// direita = o próximo, esquerda = o anterior. Não busca o quadro tocado.
+    /// Régua: em cima de um marcador (8 pt) vai até ele; no resto leva o cursor ao
+    /// quadro tocado (relatório #11 — antes só navegava entre marcadores).
     private func omegaRulerTap(_ px: CGFloat, width: CGFloat) {
         let frames = markers.map { Int64($0.frame) }
-        if let target = MarkerNav.target(frames, x: px, width: width, playhead: model.status.playhead, near: m.omegaMarkerNear,
-                                         xOf: { x(Double($0), width: width) }) {
-            pause()
-            model.seek(toFrame: target)
-            UISelectionFeedbackGenerator().selectionChanged()
-        }
+        let marker = MarkerNav.target(frames, x: px, width: width, playhead: model.status.playhead, near: m.omegaMarkerNear,
+                                      xOf: { x(Double($0), width: width) })
+        pause()
+        model.seek(toFrame: marker ?? Int64(max(0, timelineFrame(frame(px, width: width)))))
+        UISelectionFeedbackGenerator().selectionChanged()
         if model.timelineLayerSelectMode { return }
         model.editorBackFromTimeline()
     }
@@ -4015,7 +4043,21 @@ extension TimelineView {
     }
 
     /// Os losangos de uma linha (P0-6), centrados em `cy`.
+    /// Relatório #31: um meio-losango na borda diz que há keyframe além do corte (par do Android).
+    private func hiddenKeyEdges(_ context: inout GraphicsContext, row: TimelineRow, cy: CGFloat, width: CGFloat) {
+        for (edge, before) in [(row.start, true), (row.end, false)] where before ? row.hiddenBefore : row.hiddenAfter {
+            let ex = x(Double(edge), width: width) + (before ? 5 : -5)
+            var tri = Path()
+            tri.move(to: CGPoint(x: ex + (before ? -4 : 4), y: cy))
+            tri.addLine(to: CGPoint(x: ex, y: cy - 4))
+            tri.addLine(to: CGPoint(x: ex, y: cy + 4))
+            tri.closeSubpath()
+            context.fill(tri, with: .color(.white.opacity(0.75)))
+        }
+    }
+
     private func omegaKeys(_ context: inout GraphicsContext, row: TimelineRow, cy: CGFloat, width: CGFloat, editing: Bool, editH: CGFloat, altH: CGFloat) {
+        hiddenKeyEdges(&context, row: row, cy: cy, width: width)
         // Os dos outros parâmetros (sem toque) primeiro, sempre pequenos.
         if !row.dimInstants.isEmpty {
             var dimGroups = [Int32](repeating: 0, count: 2 * Int((width + 2 * m.keyTouchHalf) / m.keyMergeGap) + 8)

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120d: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="settings_anim_classic">क्लासिक एनिमेशन</string>
+    <string name="settings_anim_classic_note">पिछले इंटरफ़ेस की तरह एनिमेट करें: टाइमलाइन अपने-आप नहीं खिसकती, नंबर पैड शीट में खुलता है, डबल टैप से रीसेट नहीं होता और पैनल सिर्फ़ X से बंद होता है।</string>
+</resources>

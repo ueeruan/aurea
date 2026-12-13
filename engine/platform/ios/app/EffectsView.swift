@@ -609,6 +609,12 @@ struct EffectsView: View {
                     }
 
                     if !tabbed, ordered.isEmpty, let type = focusedType {
+                        // Relatório #25: os controles por letra aparecem direto — o efeito entra
+                        // sozinho ao abrir a face (par do Android); o botão fica de reserva.
+                        Color.clear.frame(height: 0).task(id: model.primarySelection) {
+                            guard let layer = model.primarySelection, !(model.selectedLayer?.locked ?? false) else { return }
+                            model.mutate { $0.addEffect(type, toLayer: layer, at: UInt32.max) }
+                        }
                         Button {
                             guard let layer = model.primarySelection else { return }
                             model.mutate { $0.addEffect(type, toLayer: layer, at: UInt32.max) }
@@ -1345,7 +1351,7 @@ struct EffectsView: View {
                          onTap: { choose(param, effect: effect, component: 0, explicit: true) },
                          onLongPress: { paramMenu(param, effect: effect) },
                          // UI v2 (teste): toque duplo no rótulo volta ao padrão (um passo de desfazer, com háptico).
-                         onDoubleTap: UiV2.shared.ligada ? {
+                         onDoubleTap: UiV2.shared.animV2 ? {
                              guard ok() else { return }
                              model.beginGesture("redefinir " + d.label)
                              writeVector(param.index, effect: effect, values: param.defaultValue)

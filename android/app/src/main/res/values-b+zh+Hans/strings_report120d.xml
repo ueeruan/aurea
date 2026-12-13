@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120d: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="settings_anim_classic">经典动画</string>
+    <string name="settings_anim_classic_note">像旧界面一样制作动画：时间线不会自己滑动，数字键盘以面板形式打开，没有双击重置，面板只能通过 X 关闭。</string>
+</resources>

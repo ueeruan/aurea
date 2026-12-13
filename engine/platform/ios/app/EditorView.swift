@@ -62,7 +62,7 @@ struct EditorView: View {
                                              width: max(0, geometry.size.width - sideMargin * 2), aspect: aspect,
                                              preferred: CGFloat(previewPreference),  // 0.3.3 recursos: a divisa
                                              fontScale: UIFont.preferredFont(forTextStyle: .body).pointSize / 17,
-                                             fixedPreview: uiV2.ligada)
+                                             fixedPreview: uiV2.animV2)
             Group {
                 if model.sceneEditor {
                     SceneLayoutWorkspace(height: geometry.size.height, width: geometry.size.width)
@@ -175,13 +175,13 @@ struct EditorView: View {
                                         // UI v2 (teste): arrastar para baixo num ponto que nenhum controle usa
                                         // (cabeçalho, vão entre linhas) fecha o painel. Os gestos de dentro ganham.
                                         .gesture(DragGesture(minimumDistance: 12).onEnded { drag in
-                                            if uiV2.ligada && drag.startLocation.y <= UiV2Panel.header &&
+                                            if uiV2.animV2 && drag.startLocation.y <= UiV2Panel.header &&
                                                 UiV2Panel.closes(dx: drag.translation.width, dy: drag.translation.height) {
                                                 model.panel = .none
                                             }
-                                        }, including: uiV2.ligada ? .all : .subviews)
+                                        }, including: uiV2.animV2 ? .all : .subviews)
                                         // UI v2 (teste): o teclado numérico abre aqui, na área do painel.
-                                        .overlay { if uiV2.ligada && model.sheetContent == .panel { InlineKeypadHost() } }
+                                        .overlay { if uiV2.animV2 && model.sheetContent == .panel { InlineKeypadHost() } }
                                 }
                                 // Omega chrome (área 02, P0-4): a barra inferior flutuante da seleção múltipla.
                                 if model.sheetContent == .batch && !RealCameraState.shared.painting(model) { MultiSelectBottomBar().keepLtr() }
@@ -2410,17 +2410,24 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
             .environmentObject(model).environmentObject(shell)
             .presentationDetents([.medium, .large])
         }
+        // Relatórios #26/#27: a luz abre baixa (a cena fica à vista e responde atrás da
+        // folha) e cor/teclado abrem DENTRO da folha — antes iam para o overlay da raiz,
+        // embaixo dela, e a mudança só aparecia depois de fechar o menu.
         .sheet(isPresented: $lights) {
-            SceneLightControls { lights = false }.environmentObject(model).presentationDetents([.medium, .large])
+            SceneLightControls { lights = false }.environmentObject(model)
+                .modifier(SceneSheetPickers()).environmentObject(model)
+                .modifier(SceneSheetLive(detents: [.fraction(0.4), .medium, .large]))
         }
         .sheet(isPresented: $materials) {
             Group {
                 if let addonEffect { EffectsView(focusedType: addonEffect) }
                 else { Panel3DView() }
-            }.environmentObject(model).presentationDetents([.medium, .large])
+            }.modifier(SceneSheetPickers()).environmentObject(model)
+                .modifier(SceneSheetLive(detents: [.medium, .large]))
         }
         .sheet(isPresented: $transformPanel, onDismiss: { if model.panel == .transform { model.openPanel(.none) } }) {
-            TransformView().environmentObject(model).presentationDetents([.medium, .large])
+            TransformView().modifier(SceneSheetPickers()).environmentObject(model)
+                .modifier(SceneSheetLive(detents: [.medium, .large]))
         }
         .sheet(isPresented: $curve, onDismiss: { if model.panel == .curve { model.openPanel(.none) } }) {
             NativeCurvePanel(showsPlayback: true).environmentObject(model).presentationDetents([.large])
@@ -4199,5 +4206,44 @@ private struct EditorPresentations102: ViewModifier {
         Binding<PreExportPlayback?>(
             get: { model.preExportWatching.map { PreExportPlayback(path: $0) } },
             set: { model.preExportWatching = $0?.path })
+    }
+}
+
+/// Relatório #27: cor e teclado numérico pedidos dentro de uma folha da Cena 3D aparecem
+/// na própria folha (o overlay da raiz fica embaixo dela). Os pedidos são os mesmos do
+/// modelo; fechar confere o id, então só o primeiro a fechar vale.
+struct SceneSheetPickers: ViewModifier {
+    @EnvironmentObject var model: AureaModel
+    func body(content: Content) -> some View {
+        content.overlay {
+            ZStack {
+                if let request = model.colorSheet {
+                    ColorPickerFull(request: request, onDismiss: {
+                        guard model.colorSheet?.id == request.id else { return }
+                        model.colorSheet = nil; request.onDone()
+                    }).id(request.id)
+                }
+                if let request = model.numericKeypad, !(UiV2.shared.animV2 && UiV2KeypadHost.shared.inlineVisible) {
+                    NumericKeypadSheet(request: request) {
+                        guard model.numericKeypad?.id == request.id else { return }
+                        model.numericKeypad = nil
+                    }.id(request.id)
+                }
+            }
+        }
+    }
+}
+
+/// Relatórios #26/#27: folha da Cena com a cena interativa atrás (iOS 16.4+) e alturas
+/// que deixam a prévia à vista.
+struct SceneSheetLive: ViewModifier {
+    let detents: Set<PresentationDetent>
+    func body(content: Content) -> some View {
+        if #available(iOS 16.4, *) {
+            content.presentationDetents(detents)
+                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        } else {
+            content.presentationDetents(detents)
+        }
     }
 }

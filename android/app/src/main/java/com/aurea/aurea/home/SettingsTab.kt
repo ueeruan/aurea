@@ -260,6 +260,13 @@ internal fun SettingsDrawer(
                                         com.aurea.aurea.config.UiV2.ligada,
                                         { on -> com.aurea.aurea.config.UiV2.escolher(context, on) }, tag = "home.drawer.uiV2")
                                     if (com.aurea.aurea.config.UiV2.voltouSozinha) GroupNote(stringResource(R.string.settings_ui_v2_fell_back))
+                                    // Relatório #23: a interação de animar da v1 dentro da v2.
+                                    if (com.aurea.aurea.config.UiV2.ligada) {
+                                        GroupDivider()
+                                        SwitchRow(stringResource(R.string.settings_anim_classic), stringResource(R.string.settings_anim_classic_note),
+                                            com.aurea.aurea.config.UiV2.animacaoClassica,
+                                            { on -> com.aurea.aurea.config.UiV2.escolherAnimacaoClassica(context, on) }, tag = "home.drawer.animClassic")
+                                    }
                                 }
                             }
                         }

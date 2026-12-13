@@ -237,7 +237,7 @@ internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, va
     val omegaMarkerFlagSmall = dp(2f)
     val omegaMarkerFlagLarge = dp(4f)
     /** Toque na régua: até 21 dp de um marcador vai até ele. */
-    val omegaMarkerNear = dp(21f)
+    val omegaMarkerNear = dp(8f)   // relatório #11: só em cima do marcador; o resto da régua busca
     /** Rótulo do clipe: 14 dp para dentro do cartão. */
     val omegaLabelInset = dp(14f)
     /** Losangos: 0,65 × barra em edição, 0,4 × barra nos outros parâmetros (proporção 2:3). */

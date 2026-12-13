@@ -196,6 +196,23 @@ internal fun Environment3DTab(env: PanelEnv) {
                     }
                 }
             }
+            // 1.2.0 (relatório #22): o chão peça por peça, partindo do preset escolhido acima
+            // (Engine::set_scene_environment_component; par do Panel3DView.swift).
+            if (floor >= 1 && settings.size > 26) {
+                if (floor == 1) EnvColorRow(env, stringResource(R.string.fxl_floor_color), settings, change, 20, 18, "env3d.floor.color", "cor do chao")
+                EnvValueRow(env, stringResource(R.string.pn_t3d_roughness), settings[23] * 100f, 1f, 0f, 100f, "%", 35f, "chao 3D") {
+                    change(21, it / 100f)
+                }
+                EnvValueRow(env, stringResource(R.string.fx027_reflection), settings[24] * 100f, 1f, 0f, 100f, "%", 50f, "chao 3D") {
+                    change(22, it / 100f)
+                }
+                EnvValueRow(env, stringResource(R.string.env3d_floor_contact), settings[25] * 100f, 1f, 0f, 100f, "%", 80f, "chao 3D") {
+                    change(23, it / 100f)
+                }
+                EnvValueRow(env, stringResource(R.string.env3d_floor_fade), settings[26], .5f, 1f, 100f, "", 6f, "chao 3D", decimals = 1) {
+                    change(24, it)
+                }
+            }
         }
     }
     Spacer(Modifier.height(16.dp))
@@ -295,6 +312,8 @@ internal fun SceneFogSection(env: PanelEnv) {
             EnvValueRow(env, stringResource(R.string.scene046_fog_rays), settings[11] * 100f, 5f, 0f, 800f, "%", 100f, "neblina 3D") {
                 change(11, it / 100f)
             }
+            // 1.2.0 (relatório #22): a cor da neblina (antes fixa no cinza-azulado).
+            EnvColorRow(env, stringResource(R.string.fxl_fog_color), settings, change, 12, 25, "env3d.fog.color", "cor da neblina")
             SceneFogHeightControls(env)
         }
     }
@@ -557,6 +576,29 @@ private fun EnvToggle(label: String, on: Boolean, tag: String, onChange: (Boolea
     ) {
         Text(label, modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp)))
         AureaToggle(checked = on, onCheckedChange = onChange)
+    }
+}
+
+/**
+ * 1.2.0 (relatório #22): uma cor do ambiente (chão, neblina). [first] = o R linear em
+ * [settings]; [parameter] = o caso do R em setSceneSetting (G e B logo depois). O
+ * seletor inteiro é um passo de desfazer (os três canais no mesmo gesto).
+ */
+@Composable
+private fun EnvColorRow(
+    env: PanelEnv, label: String, settings: FloatArray, change: (Int, Float) -> Unit, first: Int, parameter: Int, tag: String, gesture: String,
+) {
+    val store = env.store
+    val display = com.aurea.aurea.ui.ds.engineToDisplay(floatArrayOf(settings[first], settings[first + 1], settings[first + 2], 1f))
+    EnvLine(label) {
+        com.aurea.aurea.ui.ds.ColorWell(com.aurea.aurea.ui.ds.rgbaColor(display),
+            Modifier.padding(vertical = 4.dp).height(36.dp).width(52.dp).testTag(tag).semantics { contentDescription = label }) {
+            store.beginGesture(gesture)
+            env.openColor(ColorRequest(display.copyOf(), onChange = { r, g, b, _ ->
+                val next = com.aurea.aurea.ui.ds.displayToEngine(r, g, b, 1f)
+                for (c in 0..2) change(parameter + c, next[c])
+            }, onDone = { store.endGesture() }, withAlpha = false))
+        }
     }
 }
 

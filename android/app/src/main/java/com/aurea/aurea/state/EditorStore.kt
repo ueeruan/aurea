@@ -804,7 +804,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     fun addEffectAndFocus(type: Int) {
         val layer = primary ?: return
-        typingHandler.removeCallbacks(applyText3d)
+        typingHandler.removeCallbacks(applyText3d); text3dLazyPosted = false
         if (text3dPending) text3d?.let { pushText3D(layer, it) }
         pendingEffectFocus = EffectFocusRequest(layer, type, effects.map { it.effectId }.toSet())
         addEffect(type, listOf(layer))
@@ -2348,7 +2348,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         // Receita pendente de OUTRA camada (a seleção mudou no meio do arrasto):
         // vai para a dona agora, antes de `text3d` passar a ser a da nova.
         if (text3dPending && text3dPendingLayer != 0L && text3dPendingLayer != id) {
-            typingHandler.removeCallbacks(applyText3d)
+            typingHandler.removeCallbacks(applyText3d); text3dLazyPosted = false
             text3dPending = false
             text3d?.takeIf { it.content.isNotBlank() }?.let { reportText3D(engine.setText3d(text3dPendingLayer, it.content, it.toFields(), it.fontPath)) }
         }
@@ -4552,9 +4552,13 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (lazy || typing) text3dPendingLayer = id
         if (lazy) {
             text3dPending = true
-            // Arrasto (cor, profundidade): a malha acompanha em passos curtos.
-            typingHandler.removeCallbacks(applyText3d)
-            typingHandler.postDelayed(applyText3d, 90)
+            // Arrasto (cor, profundidade): a malha acompanha em passos curtos. Relatório #27:
+            // limite de frequência — antes cada movimento cancelava e reagendava, e com o
+            // dedo andando a malha só mudava ao soltar.
+            if (!text3dLazyPosted) {
+                text3dLazyPosted = true
+                typingHandler.postDelayed(applyText3d, 90)
+            }
             return
         }
         if (typing) {
@@ -4566,18 +4570,20 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             typingHandler.removeCallbacks(closeTyping)
             typingHandler.postDelayed(closeTyping, 1000)
             // A malha segue a digitação com um respiro (não uma malha por tecla).
-            typingHandler.removeCallbacks(applyText3d)
+            typingHandler.removeCallbacks(applyText3d); text3dLazyPosted = false
             typingHandler.postDelayed(applyText3d, 250)
             return
         }
-        typingHandler.removeCallbacks(applyText3d)
+        typingHandler.removeCallbacks(applyText3d); text3dLazyPosted = false
         pushText3D(id, info)
     }
 
     private var text3dPending = false
     /** Camada dona da receita pendente (a seleção pode mudar antes dos 90/250 ms). */
     private var text3dPendingLayer = 0L
+    private var text3dLazyPosted = false
     private val applyText3d = Runnable {
+        text3dLazyPosted = false
         val id = text3dPendingLayer.takeIf { text3dPending && it != 0L } ?: primary
         if (id != null) text3d?.let { pushText3D(id, it) }
     }
@@ -4592,7 +4598,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     private fun flushText3D() {
         if (destroyed || !ready) return
         if (!text3dPending) return
-        typingHandler.removeCallbacks(applyText3d)
+        typingHandler.removeCallbacks(applyText3d); text3dLazyPosted = false
         val id = text3dPendingLayer.takeIf { it != 0L } ?: primary
         val info = text3d
         if (id != null && info != null) pushText3D(id, info) else text3dPending = false
@@ -4601,7 +4607,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun applyText3DPreset(preset: Text3DPreset) {
         val id = primary ?: return
         if (preset == Text3DPreset.InkPoster && !requireHyperSubscription()) return
-        typingHandler.removeCallbacks(applyText3d)
+        typingHandler.removeCallbacks(applyText3d); text3dLazyPosted = false
         if (text3dPending) text3d?.let { pushText3D(id, it) }
         typingHandler.removeCallbacks(closeTyping)
         closeTyping.run()
@@ -4670,7 +4676,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Um toque aplica o preset no modo (−1 remove); as letras viram nós próprios. Um desfazer. */
     fun applyText3DAnim(preset: Int, mode: Int, unit: Int, durationSec: Float, staggerMs: Float) {
         val id = primary ?: return
-        typingHandler.removeCallbacks(applyText3d)
+        typingHandler.removeCallbacks(applyText3d); text3dLazyPosted = false
         if (text3dPending) text3d?.let { pushText3D(id, it) }
         engine.applyText3dAnim(id, preset, mode, unit, durationSec, staggerMs)
         refreshNow()
@@ -6539,6 +6545,15 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             } finally {
                 activeImports--
                 if (activeImports == 0) busyMessage = null
+                // Relatório #7 (clipes pretos e áudio sumido ao voltar): a importação
+                // que terminou — às vezes já com o app no fundo, depois da gravação do
+                // onStop — vai para o arquivo agora. Antes só o autosave a gravava, e ele
+                // para no fundo: se o sistema matasse o processo, o áudio se perdia.
+                val path = project.path.takeIf { screen == Screen.Editor && ready }
+                if (path != null && !destroyed) enqueueLifecycle {
+                    val code = saveOnLeave(path, forceCard = false)
+                    if (code != 0) Log.w(TAG, "gravacao depois da importacao: codigo $code")
+                }
             }
         }
     }
@@ -7037,7 +7052,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (detail?.locked == true) { showToast(appText(R.string.editor_camada_bloqueada)); return false }
         if (text3d == null && detail?.kind != com.aurea.aurea.ui.theme.LayerType.Text.kind) return false
         if (playing) pause()
-        typingHandler.removeCallbacks(applyText3d)
+        typingHandler.removeCallbacks(applyText3d); text3dLazyPosted = false
         if (text3dPending) text3d?.let { pushText3D(id, it) }
         typingHandler.removeCallbacks(closeTyping)
         closeTyping.run()
@@ -9140,7 +9155,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     fun applyTextPreset(preset: Int) {
         val id = primary ?: return
-        typingHandler.removeCallbacks(applyText3d)
+        typingHandler.removeCallbacks(applyText3d); text3dLazyPosted = false
         if (text3dPending) text3d?.let { pushText3D(id, it) }
         if (!engine.applyTextPreset(id, preset)) {
             showToast(appText(R.string.msg_animacao_de_texto_so_vale_para))
@@ -9153,7 +9168,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** 0.5.0: preset de texto no modelo do Motion; substitui a animação de texto da camada. */
     fun applyMotionTextPreset(preset: Int) {
         val id = primary ?: return
-        typingHandler.removeCallbacks(applyText3d)
+        typingHandler.removeCallbacks(applyText3d); text3dLazyPosted = false
         if (!engine.applyMotionTextPreset(id, preset)) {
             showToast(appText(R.string.msg_animacao_de_texto_so_vale_para))
             return

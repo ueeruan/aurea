@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- UI v2 (teste), docs/rea. Par do iOS em AureaStrings.swift. -->
 <resources>
-    <string name="settings_ui_v2">New interface (test)</string>
-    <string name="settings_ui_v2_note">Redesigned timeline, panels and effects. Turn it off to go back to the current interface right away; your projects don\'t change.</string>
+    <string name="settings_ui_v2">New interface</string>
+    <string name="settings_ui_v2_note">Redesigned timeline, panels and effects. Turn it off to go back to the previous interface right away; your projects don\'t change.</string>
     <string name="settings_ui_v2_fell_back">The new interface was turned off after 2 crashes in a row. Turn it back on to keep testing.</string>
 </resources>

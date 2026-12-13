@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- UI v2 (teste), docs/rea. Par do iOS em AureaStrings.swift. -->
 <resources>
-    <string name="settings_ui_v2">Antarmuka baru (uji)</string>
-    <string name="settings_ui_v2_note">Timeline, panel, dan efek yang didesain ulang. Matikan untuk langsung kembali ke antarmuka saat ini; proyekmu tidak berubah.</string>
+    <string name="settings_ui_v2">Antarmuka baru</string>
+    <string name="settings_ui_v2_note">Timeline, panel, dan efek yang didesain ulang. Matikan untuk langsung kembali ke antarmuka sebelumnya; proyekmu tidak berubah.</string>
     <string name="settings_ui_v2_fell_back">Antarmuka baru dimatikan setelah 2 kali crash berturut-turut. Nyalakan lagi untuk lanjut menguji.</string>
 </resources>

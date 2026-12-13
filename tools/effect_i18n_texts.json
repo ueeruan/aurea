@@ -1667,6 +1667,9 @@
  "Opacidade final": {
   "en": "End opacity", "es": "Opacidad final", "ru": "Конечная непрозрачность", "hi": "अंतिम अपारदर्शिता", "id": "Opasitas akhir", "ar": "العتامة النهائية"
  },
+ "Girar o original": {
+  "en": "Rotate original", "es": "Girar el original", "ru": "Вращать оригинал", "hi": "मूल को घुमाएँ", "id": "Putar objek asli", "ar": "تدوير الأصل", "zh": "旋转原始对象"
+ },
  "Orientar as cópias": {
   "en": "Orient copies", "es": "Orientar las copias", "ru": "Ориентировать копии", "hi": "कॉपियों की दिशा सेट करें", "id": "Atur arah salinan", "ar": "توجيه النسخ"
  },

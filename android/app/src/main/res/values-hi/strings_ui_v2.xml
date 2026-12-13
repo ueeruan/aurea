@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- UI v2 (teste), docs/rea. Par do iOS em AureaStrings.swift. -->
 <resources>
-    <string name="settings_ui_v2">नया इंटरफ़ेस (टेस्ट)</string>
-    <string name="settings_ui_v2_note">नई टाइमलाइन, पैनल और इफ़ेक्ट। बंद करें तो तुरंत मौजूदा इंटरफ़ेस पर लौट आएँ; आपके प्रोजेक्ट नहीं बदलते।</string>
+    <string name="settings_ui_v2">नया इंटरफ़ेस</string>
+    <string name="settings_ui_v2_note">नई टाइमलाइन, पैनल और इफ़ेक्ट। बंद करें तो तुरंत पिछले इंटरफ़ेस पर लौट आएँ; आपके प्रोजेक्ट नहीं बदलते।</string>
     <string name="settings_ui_v2_fell_back">लगातार 2 क्रैश के बाद नया इंटरफ़ेस बंद कर दिया गया। टेस्ट जारी रखने के लिए फिर से चालू करें।</string>
 </resources>

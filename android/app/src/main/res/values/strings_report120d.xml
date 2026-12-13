@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120d: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="settings_anim_classic">Animação clássica</string>
+    <string name="settings_anim_classic_note">Anima como na interface anterior: timeline sem deslizar sozinha, teclado numérico em folha, sem toque duplo que volta ao padrão e painel que só fecha no X.</string>
+</resources>

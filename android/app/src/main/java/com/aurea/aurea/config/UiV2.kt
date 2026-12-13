@@ -11,8 +11,8 @@ import com.aurea.aurea.BuildConfig
  * efeitos, medida contra o Alight Motion (docs/rea). Par do iOS: `UiV2` em UiV2.swift.
  *
  * - A escolha fica no APARELHO, nunca no projeto: a v1 abre o mesmo projeto igual.
- * - Só os builds de teste mostram a opção ([BuildConfig.UI_V2_AVAILABLE]); o build da
- *   loja nunca liga a v2. O "AUREA Beta" (buildType beta) já abre com ela ligada.
+ * - Desde a 1.2.0 (13/12/2026, aprovada pelo dono) todos os builds, inclusive a loja,
+ *   abrem com a v2 ([BuildConfig.UI_V2_DEFAULT]); os Ajustes voltam à v1.
  * - Duas falhas SEGUIDAS com a v2 ligada desligam a v2 sozinhas ([registrarAbertura]);
  *   a nota da opção conta o que aconteceu.
  */
@@ -22,6 +22,7 @@ object UiV2 {
     private const val KEY_FALHAS = "falhas_seguidas"
     private const val KEY_VOLTOU = "voltou_sozinha"
     private const val KEY_ULTIMA_COM_V2 = "ultima_abertura_com_v2"
+    private const val KEY_ANIM_CLASSICA = "animacao_classica"
     internal const val FALHAS_PARA_VOLTAR = 2
 
     /** O build pode mostrar a opção (debug, alpha, beta, uiTest). */
@@ -30,6 +31,18 @@ object UiV2 {
     /** Lido pelos componentes da interface: com `false`, tudo se comporta como a v1. */
     var ligada by mutableStateOf(false)
         private set
+
+    /**
+     * Relatório #23 (1.2.0): "Animação clássica" — com a v2 ligada, a interação de animar
+     * volta à da v1 (timeline sem inércia e sem ímã no cabeçote, prazos de toque longo da v1,
+     * teclado numérico na folha, sem toque duplo que zera, prévia que se ajusta ao painel e
+     * painel que não fecha arrastando). Ligada por padrão; o visual da v2 continua.
+     */
+    var animacaoClassica by mutableStateOf(true)
+        private set
+
+    /** Os gestos de animar da v2: só com a v2 ligada e a "Animação clássica" desligada. */
+    val animV2: Boolean get() = ligada && !animacaoClassica
 
     /** A v2 foi desligada sozinha depois de [FALHAS_PARA_VOLTAR] falhas seguidas. */
     var voltouSozinha by mutableStateOf(false)
@@ -69,6 +82,7 @@ object UiV2 {
         }
         voltouSozinha = voltou
         ligada = on
+        animacaoClassica = p.getBoolean(KEY_ANIM_CLASSICA, true)
         // commit: o próximo crash pode vir antes de um apply assíncrono chegar ao disco.
         p.edit()
             .putInt(KEY_FALHAS, falhas)
@@ -99,6 +113,12 @@ object UiV2 {
             .putInt(KEY_FALHAS, 0)
             .putBoolean(KEY_ULTIMA_COM_V2, on)
             .apply()
+    }
+
+    /** A opção "Animação clássica" (relatório #23). Fica no aparelho, como a v2. */
+    fun escolherAnimacaoClassica(context: Context, on: Boolean) {
+        animacaoClassica = on
+        prefs(context).edit().putBoolean(KEY_ANIM_CLASSICA, on).apply()
     }
 
     /**

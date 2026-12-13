@@ -233,13 +233,13 @@ fun PanelContent(
                 }
             }
             // UI v2 (teste): o teclado abre na área do painel, nunca por cima da timeline.
-            if (com.aurea.aurea.config.UiV2.ligada) keypad?.let { r ->
+            if (com.aurea.aurea.config.UiV2.animV2) keypad?.let { r ->
                 androidx.compose.runtime.key(r) { NumericKeypadSheet(r, inline = true, onDismiss = { if (keypad === r) keypad = null }) }
             }
         }
     }
 
-    if (!com.aurea.aurea.config.UiV2.ligada) keypad?.let { r -> NumericKeypadSheet(r, onDismiss = { keypad = null }) }
+    if (!com.aurea.aurea.config.UiV2.animV2) keypad?.let { r -> NumericKeypadSheet(r, onDismiss = { keypad = null }) }
     color?.let { r ->
         DisposableEffect(r) { onDispose { r.finish() } }
         // Omega aparência (P0-5/P1-8): com âncora, o balão com o seletor embutido; sem,

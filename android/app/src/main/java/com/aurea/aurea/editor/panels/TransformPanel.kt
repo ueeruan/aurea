@@ -156,13 +156,25 @@ internal fun TransformPanel(env: PanelEnv, tab: TransformTab, onTab: (TransformT
     val store = env.store
     TransformPrefs.load(LocalContext.current)
     var wholeText by remember(store.primary) { mutableStateOf(false) }
+    // Relatório #24: a animação de texto (entrada, saída, revelação…) do texto 3D fica
+    // na mesma face das letras, por letra, sem ir ao menu do texto 2D.
+    var lettersAnim by remember(store.primary) { mutableStateOf(false) }
     if (tab == TransformTab.Girar && store.text3d != null && !wholeText) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.t3d_letters), modifier = Modifier.weight(1f), color = AureaColors.Accent)
+                androidx.compose.material3.TextButton(onClick = { lettersAnim = !lettersAnim }) {
+                    Text(stringResource(if (lettersAnim) R.string.panel_rotacao else R.string.t3a_title))
+                }
                 androidx.compose.material3.TextButton(onClick = { wholeText = true }) { Text(stringResource(R.string.t3d_whole_object)) }
             }
-            Box(Modifier.weight(1f)) { EffectsPanel(env, focusedType = effectTypeId("aurea.text3d.layout")) }
+            if (lettersAnim) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                    Text3DAnimSection(env, parts = false)
+                }
+            } else {
+                Box(Modifier.weight(1f)) { EffectsPanel(env, focusedType = effectTypeId("aurea.text3d.layout")) }
+            }
         }
         return
     }

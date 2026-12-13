@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120c: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="mcp_keep_open_hint">اترك Aurea مفتوحًا على الشاشة أثناء عمل الوكيل. على iPhone، لا يعمل إنشاء المشاريع وفتحها والمعاينات والاستيراد والتصدير إلا والتطبيق على الشاشة؛ وعلى Android يستمر لبعض الوقت مع إشعار.</string>
+</resources>

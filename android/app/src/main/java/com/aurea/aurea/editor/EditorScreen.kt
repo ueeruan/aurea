@@ -406,7 +406,7 @@ fun EditorScreen(store: EditorStore) {
                 val m = EditorLayout.solve(h, if (layoutContent == SheetContent.Batch) SheetContent.None else layoutContent, ui.fullscreen, w, aspect,
                     preferred = previewPreference.floatValue,  // 0.3.3 recursos: a divisa
                     fontScale = fontScale,
-                    fixedPreview = com.aurea.aurea.config.UiV2.ligada)
+                    fixedPreview = com.aurea.aurea.config.UiV2.animV2)
                 if (store.sceneEditor) {
                     // Aurea PC: a Cena 3D do PC (SceneWorkspaceHost); nulo no celular = a de sempre.
                     val platformScene = SceneWorkspaceHost.workspace
@@ -685,7 +685,7 @@ private fun NarrowEditor(
                             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
                             // UI v2 (teste): arrastar para baixo num ponto que nenhum controle usa
                             // (cabeçalho, vão entre linhas) fecha o painel.
-                            .then(if (com.aurea.aurea.config.UiV2.ligada) Modifier.pointerInput(Unit) {
+                            .then(if (com.aurea.aurea.config.UiV2.animV2) Modifier.pointerInput(Unit) {
                                 val closeAfter = UiV2Panel.SWIPE_CLOSE_DP * density
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -854,12 +854,13 @@ internal fun TimelineHost(store: EditorStore, ui: EditorUi, modifier: Modifier, 
             // Omega painel: (área 04) a velocidade embutida do grupo também mostra as alças.
             LayerPanelState.speedPopout,
         onEmptyTap = {
-            // Tocar no vazio: com painel aberto só fecha o painel; adicionando,
-            // fecha o adicionar; senão desseleciona.
-            when {
-                ui.adding -> ui.adding = false
-                ui.panel != null -> ui.panel = null
-                else -> store.clearSelection()
+            // Tocar no vazio: adicionando, fecha o adicionar; senão volta de uma vez à
+            // timeline geral — fecha o painel E desseleciona (relatório #12: antes eram
+            // dois toques, um para o painel e outro para a seleção).
+            if (ui.adding) ui.adding = false
+            else {
+                ui.panel = null
+                store.clearSelection()
             }
         },
         modifier = modifier.clipToBounds(),

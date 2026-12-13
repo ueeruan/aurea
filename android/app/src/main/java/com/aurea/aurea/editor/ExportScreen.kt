@@ -194,7 +194,10 @@ internal fun ExportScreen(store: EditorStore, onOpenProjectSettings: (() -> Unit
     val compH = comp?.height ?: store.project.height
     val compFps = comp?.fps ?: store.project.fps.toDouble()
 
-    var options by remember { mutableStateOf(ExportOptions(shortSide = min(1080, max(720, min(compW, compH))))) }
+    // Relatório #29: o padrão é o tamanho do próprio projeto quando o aparelho exporta
+    // nele (shortSide 0 = nativo); senão o 1080/720 de antes.
+    var options by remember { mutableStateOf(ExportOptions(shortSide =
+        if (comp?.fits(compW, compH) ?: true) 0 else min(1080, max(720, min(compW, compH))))) }
     var item by remember { mutableStateOf(ExportItem.Video) }
     var settings by remember { mutableStateOf<ExportItem?>(null) }
     var includeMedia by remember { mutableStateOf(true) }
@@ -563,15 +566,21 @@ private fun Radio(on: Boolean) {
 private fun ResolutionDropdown(store: EditorStore, opts: ExportOptions, compW: Int, compH: Int, tag: String, modifier: Modifier, onChange: (ExportOptions) -> Unit) {
     val comp = store.composition
     fun sizeFor(side: Int): Pair<Int, Int> = VideoExportRules.frameSize(compW, compH, side)
-    val available = Resolutions.filter { (side, _) -> val (w, h) = sizeFor(side); comp?.fits(w, h) ?: true }
-    val current = Resolutions.firstOrNull { it.first == opts.shortSide }?.second ?: "${opts.shortSide}p"
+    // Relatório #29: "Projeto (L × A)" no topo, com o tamanho real (0 = nativo); os
+    // presets maiores que o projeto dizem que aumentam a resolução.
+    val compShort = max(1, min(compW, compH))
+    val choices = listOf(0 to stringResource(R.string.exp_res_project)) + Resolutions.filter { it.first != compShort }
+    val available = choices.filter { (side, _) -> val (w, h) = sizeFor(side); comp?.fits(w, h) ?: true }
+    val current = choices.firstOrNull { it.first == opts.shortSide }?.second ?: "${opts.shortSide}p"
     val (w, h) = sizeFor(opts.shortSide)
+    val upscales = stringResource(R.string.exp_res_upscales)
     Column(modifier) {
         AureaDropdown(
             value = "$current · ${ltrPlain("$w × $h")}",
-            entries = Resolutions.map { (side, label) ->
+            entries = choices.map { (side, label) ->
                 val enabled = available.any { it.first == side }
-                MenuEntry.Item(label, sublabel = sizeFor(side).let { ltrPlain("${it.first} × ${it.second}") }, selected = side == opts.shortSide,
+                val dims = sizeFor(side).let { ltrPlain("${it.first} × ${it.second}") }
+                MenuEntry.Item(label, sublabel = if (side > compShort) "$dims · $upscales" else dims, selected = side == opts.shortSide,
                     enabled = enabled, tag = "$tag.$side") { onChange(opts.copy(shortSide = side)) }
             },
             width = null,
@@ -579,8 +588,8 @@ private fun ResolutionDropdown(store: EditorStore, opts: ExportOptions, compW: I
             tag = tag,
             contentDescription = stringResource(R.string.om_exp_resolution),
         )
-        if (available.size < Resolutions.size) {
-            val blocked = Resolutions.filter { it !in available }.map { it.second }
+        if (available.size < choices.size) {
+            val blocked = choices.filter { it !in available }.map { it.second }
             Text(store.deviceReport?.exportLimitReason(LocalContext.current) ?: stringResource(R.string.sh_export_above_device, blocked.joinToString()),
                 modifier = Modifier.padding(top = 6.dp),
                 style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.ExportHint)))

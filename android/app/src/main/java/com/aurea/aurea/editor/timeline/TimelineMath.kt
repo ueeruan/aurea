@@ -891,8 +891,9 @@ internal object UiV2Gestures {
 /** Toque curto na régua da Omega: navega entre os marcadores (não busca o quadro tocado). */
 internal object MarkerNav {
     /**
-     * Marcador a até [near] px do dedo → ele; senão, metade direita da tela = o
-     * próximo depois do cabeçote, metade esquerda = o anterior. [Snap.NONE] = nada.
+     * Marcador a até [near] px do dedo → ele; senão [Snap.NONE] e a régua busca o
+     * quadro tocado. Relatório #11 (13/12/2026): antes, fora do alcance, a metade da
+     * tela escolhia o marcador anterior/seguinte e o cursor nunca ia aonde o dedo tocou.
      */
     fun target(frames: IntArray, x: Float, width: Float, playhead: Int, near: Float, xOf: (Int) -> Float): Int {
         var best = Snap.NONE
@@ -904,8 +905,7 @@ internal object MarkerNav {
                 bestD = d
             }
         }
-        if (best != Snap.NONE) return best
-        return if (x >= width / 2f) next(frames, playhead) else previous(frames, playhead)
+        return best
     }
 
     fun next(frames: IntArray, playhead: Int): Int {

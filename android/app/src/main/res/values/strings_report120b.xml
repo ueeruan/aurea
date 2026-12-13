@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120b: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="exp_res_upscales">aumenta a resolução</string>
+    <string name="exp_res_project">Projeto</string>
+</resources>

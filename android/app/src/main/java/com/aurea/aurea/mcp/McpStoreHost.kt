@@ -245,12 +245,11 @@ class McpStoreHost(private val store: EditorStore, private val cacheDir: File) :
             // 1.1.6: peças de rig do tamanho da tela inteira entram só com a parte
             // desenhada (antes a 34ª já não cabia no espaço de imagens).
             val trimmedBefore = store.importsTrimmed()
+            // 1.2.0 (relatório #14): o recorte vale para toda importação (app e agente).
             store.setImportTrimTransparent(true)
-            val done = try {
-                store.importMediaBatch(uris, asOverlay = overlay, trimUs = trimUs)
-                withTimeoutOrNull(1_000) { snapshotFlow { store.busyMessage }.first { it != null } }
-                withTimeoutOrNull(300_000) { snapshotFlow { store.busyMessage }.first { it == null } }
-            } finally { store.setImportTrimTransparent(false) }
+            store.importMediaBatch(uris, asOverlay = overlay, trimUs = trimUs)
+            withTimeoutOrNull(1_000) { snapshotFlow { store.busyMessage }.first { it != null } }
+            val done = withTimeoutOrNull(300_000) { snapshotFlow { store.busyMessage }.first { it == null } }
             val trimmed = store.importsTrimmed() - trimmedBefore
             when {
                 done == null -> McpReply.fail("Import is still running; check with get_project_state later.")

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120d: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="settings_anim_classic">الرسوم المتحركة الكلاسيكية</string>
+    <string name="settings_anim_classic_note">حرّك كما في الواجهة السابقة: لا ينزلق الخط الزمني وحده، وتُفتح لوحة الأرقام كورقة، ولا يوجد نقر مزدوج لإعادة الضبط، ولا تُغلق اللوحة إلا بزر X.</string>
+</resources>

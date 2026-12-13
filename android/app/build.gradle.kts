@@ -135,8 +135,8 @@ android {
         // duas — trocar de piso é consequência da arquitetura nova.
         minSdk = 26
         targetSdk = 36
-        versionCode = 2242
-        versionName = "1.1.6"
+        versionCode = 2244
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -151,8 +151,9 @@ android {
         buildConfigField("boolean", "AUREA_BETA_MIGRATION", aureaBetaMigration.toString())
         // UI v2 (teste, docs/rea): a loja nunca mostra a opção; os builds de teste
         // mostram "Interface nova (teste)" nos Ajustes e o "AUREA Beta" já abre com ela.
-        buildConfigField("boolean", "UI_V2_AVAILABLE", "false")
-        buildConfigField("boolean", "UI_V2_DEFAULT", "false")
+        // 1.2.0 (13/12/2026): o dono aprovou a UI v2 — a loja abre com ela; os Ajustes voltam à v1.
+        buildConfigField("boolean", "UI_V2_AVAILABLE", "true")
+        buildConfigField("boolean", "UI_V2_DEFAULT", "true")
         // 0.4.1: login com Google pelo Firebase Auth. Os valores (públicos: id do projeto,
         // id do app, chave de API e o id de cliente Web do OAuth) vêm de
         // android/firebase.properties; sem o arquivo o botão do Google não aparece.

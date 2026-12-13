@@ -832,7 +832,7 @@ internal class TimelineController(
     private fun rulerTap(x: Float) {
         val f = frameAt(x).toFrame()
         tick()
-        val tolerance = (12f * metrics.density / pxPerFrame().coerceAtLeast(0.0001f)).toInt()
+        val tolerance = (8f * metrics.density / pxPerFrame().coerceAtLeast(0.0001f)).toInt()   // relatório #11
         val marker = store.markerNear(f, tolerance)
         store.seek(marker ?: f)
         if (marker != null) store.openMarkerEditor(marker)
@@ -1091,7 +1091,7 @@ internal class TimelineController(
         // 0.3.6 (keys, item 2): no losango o dedo pode rolar um pouco mais antes de
         // o toque virar scrub (o toque curto "não pegava" com um leve arrasto).
         val slop = if (hit.kind == HitKind.KEYFRAME) max(viewConfiguration.touchSlop, metrics.keyTapSlop) else viewConfiguration.touchSlop
-        val holdMs = OmegaHold.millis(viewConfiguration.longPressTimeoutMillis, hit.kind, compact, UiV2.ligada)
+        val holdMs = OmegaHold.millis(viewConfiguration.longPressTimeoutMillis, hit.kind, compact, UiV2.animV2)
         // Alça do foco tocada: 30 % até o prazo (25 % do toque longo) virar corte.
         if (compact && (hit.kind == HitKind.TRIM_START || hit.kind == HitKind.TRIM_END)) state.handleState = 1
         var phase = Phase.CANCEL
@@ -1295,18 +1295,16 @@ internal class TimelineController(
     }
 
     /**
-     * Régua (P1-2): perto de um marcador (21 dp) vai até ele; senão, na metade
-     * direita vai ao próximo e na esquerda ao anterior. Não busca o quadro tocado
-     * (o scrub é o arrasto). Depois, o mesmo que tocar no vazio.
+     * Régua: em cima de um marcador (8 dp) vai até ele; no resto, leva o cursor ao
+     * quadro tocado (relatório #11 — antes só navegava entre marcadores). Depois,
+     * o mesmo que tocar no vazio.
      */
     private fun omegaRulerTap(x: Float) {
         val frames = store.markers.frames
-        val target = MarkerNav.target(frames, x, state.width.toFloat(), store.playhead, metrics.omegaMarkerNear) { xOf(it) }
-        if (target != Snap.NONE) {
-            tick()
-            pauseIfPlaying()
-            store.seek(target)
-        }
+        val marker = MarkerNav.target(frames, x, state.width.toFloat(), store.playhead, metrics.omegaMarkerNear) { xOf(it) }
+        tick()
+        pauseIfPlaying()
+        store.seek(if (marker != Snap.NONE) marker else frameAt(x).coerceIn(0.0, (store.navigationEnd.coerceAtLeast(1) - 1).toDouble()).toFrame())
         if (store.layerSelectMode) return
         onEmptyTap()
     }
@@ -1668,14 +1666,14 @@ internal class TimelineController(
             // mexe sozinho"; o cabeçote fica no quadro em que o dedo soltou.
             // UI v2 (teste): a inércia volta só na v2, com o decaimento medido no AM (T1).
             if (ch == null || !ch.pressed) {
-                if (ch != null && UiV2.ligada) {
+                if (ch != null && UiV2.animV2) {
                     // O soltar entra no rastreador: um dedo que parou antes de soltar não desliza.
                     tracker.addPointerInputChange(ch)
                     startScrubFling(tracker.calculateVelocity().x, ppf)
                 }
                 return
             }
-            if (omega || UiV2.ligada) tracker.addPointerInputChange(ch)
+            if (omega || UiV2.animV2) tracker.addPointerInputChange(ch)
             ch.consume()
             holdView(view0 - (ch.position.x - start.x) / ppf)
         }
@@ -1690,7 +1688,7 @@ internal class TimelineController(
         if (abs(vx) < metrics.flingMin || !(ppf > 0f)) return
         // UI v2: decaimento exponencial com τ ≈ 156 ms (fling do AM, T1): 1 / (4,2 × 1,53).
         // Para a 12 dp/s (o iOS para a 12 pt/s): sem isso o scrub ficava aberto ~0,7 s depois de a vista parar.
-        val decay = if (UiV2.ligada) exponentialDecay<Float>(frictionMultiplier = UiV2Gestures.FLING_FRICTION,
+        val decay = if (UiV2.animV2) exponentialDecay<Float>(frictionMultiplier = UiV2Gestures.FLING_FRICTION,
                 absVelocityThreshold = UiV2Gestures.FLING_STOP_DP * metrics.density)
             else splineBasedDecay<Float>(Density(metrics.density))
         val start = view()
@@ -2513,7 +2511,7 @@ internal class TimelineController(
         }
         add(0)
         // UI v2 (teste): o cabeçote também é alvo (o prompt da v2; o AM não tem).
-        if (UiV2.ligada) add(store.playhead)
+        if (UiV2.animV2) add(store.playhead)
         // Marcas e batidas da régua: o ímã principal da edição no ritmo.
         val mk = store.markers
         for (i in 0 until mk.size) add(mk.frames[i])

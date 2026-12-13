@@ -85,6 +85,14 @@ internal class TimelinePainter(
     private val waveLines = FloatArray(WAVE_MAX * 4)
     private val wavePaint = Paint().apply { isAntiAlias = false; strokeCap = Paint.Cap.BUTT }
     private var waveStore: com.aurea.aurea.state.EditorStore? = null
+    /**
+     * Relatório #10: a lista de camadas que vale para o som. Arrastar um clipe troca
+     * `store.layers` a cada quadro e refazia TODAS as ondas à vista (pergunta síncrona ao
+     * motor); durante o gesto fica a de antes, e só o trecho que mudou de lugar (início e
+     * deslocamento na geração) refaz. Par do `TimelineWaveStrip.heldRevision` do iOS.
+     */
+    private var heldWaveLayers: Any? = null
+    private var holdWaves = false
     // 0.5.3: as ondas das linhas de dentro de um grupo aberto (tira própria: os ids se repetem).
     private val innerWaves = WaveStrip(WAVE_MAX)
     private var innerWaveGroup = 0L
@@ -212,6 +220,7 @@ internal class TimelinePainter(
 
     // =================================================================================
     fun draw(scope: DrawScope, c: TimelineController) = with(scope) {
+        holdWaves = c.state.movingIds.isNotEmpty()
         // Omega 0.3.2 (área 03): a timeline da referência tem o pintor dela.
         if (m.referenceTrial) {
             drawOmega(c)
@@ -822,7 +831,7 @@ internal class TimelinePainter(
             innerWaveGroup = r.group
             innerWaveLayer = r.id
             innerWaves.get(innerWaveSource, r.id xor (r.group * 31L), store.groupInnerRows, store.thumbnailGeneration, fpb, first, last)
-        } else waves.get(waveSource, r.id, store.layers, store.thumbnailGeneration, fpb, first, last)
+        } else waves.get(waveSource, r.id, waveLayers(store), store.thumbnailGeneration + wavePlace(r), fpb, first, last)
         if (e == null) return
         val step = (fpb * ppf).toFloat()
         val audio = r.type == LayerType.Audio
@@ -874,6 +883,7 @@ internal class TimelinePainter(
         compact: Boolean, selFrame: Int, dragFrame: Int, fps: Float, picked: BooleanArray? = null,
     ) {
         val cy = top + if (compact) m.diamondCyCompact else m.diamondCyNormal
+        hiddenKeyEdges(r, cy, view, ppf, cx)
         // Primeiro os dos OUTROS parâmetros, esmaecidos (160/255) e por baixo.
         if (r.dimInstants.isNotEmpty()) drawDimDiamonds(r.dimInstants, cy, w, view, ppf, cx)
         val inst = r.instants
@@ -1703,6 +1713,13 @@ internal class TimelinePainter(
         }
     }
 
+    private fun waveLayers(store: com.aurea.aurea.state.EditorStore): Any? {
+        if (!holdWaves || heldWaveLayers == null) heldWaveLayers = store.layers
+        return heldWaveLayers
+    }
+
+    private fun wavePlace(r: RowModel): Int = r.start * 31 + r.offset
+
     /** Onda (P0-4): barras de 1 dp centradas; no áudio a barra toda, no vídeo a faixa de baixo. */
     private fun omegaWave(
         canvas: android.graphics.Canvas, r: RowModel, top: Float, x0: Float, x1: Float, w: Float,
@@ -1719,7 +1736,7 @@ internal class TimelinePainter(
             innerWaveGroup = r.group
             innerWaveLayer = r.id
             innerWaves.get(innerWaveSource, r.id xor (r.group * 31L), store.groupInnerRows, store.thumbnailGeneration, fpb, first, last)
-        } else waves.get(waveSource, r.id, store.layers, store.thumbnailGeneration, fpb, first, last)
+        } else waves.get(waveSource, r.id, waveLayers(store), store.thumbnailGeneration + wavePlace(r), fpb, first, last)
         if (e == null) return
         val audio = r.type == LayerType.Audio
         val areaTop = if (audio) top else top + m.bar * 0.6f
@@ -1875,12 +1892,30 @@ internal class TimelinePainter(
     }
 
     /** Os losangos de uma linha (P0-6), centrados em [cy]. */
+    /** Relatório #31: um meio-losango na borda diz que há keyframe além do corte (par do iOS drawKeys). */
+    private fun DrawScope.hiddenKeyEdges(r: RowModel, cy: Float, view: Double, ppf: Float, cx: Float) {
+        if (!r.hiddenBefore && !r.hiddenAfter) return
+        val d = 4f * density
+        for (before in booleanArrayOf(true, false)) {
+            if (before && !r.hiddenBefore || !before && !r.hiddenAfter) continue
+            val ex = TimeAxis.xOf((if (before) r.start else r.end).toDouble(), view, ppf, cx) + (if (before) 5f else -5f) * density
+            val tri = androidx.compose.ui.graphics.Path().apply {
+                moveTo(ex + if (before) -d else d, cy)
+                lineTo(ex, cy - d)
+                lineTo(ex, cy + d)
+                close()
+            }
+            drawPath(tri, Color.White.copy(alpha = 0.75f))
+        }
+    }
+
     private fun DrawScope.omegaKeys(
         c: TimelineController, r: RowModel, cy: Float, w: Float, view: Double, ppf: Float, cx: Float, fps: Float,
         editing: Boolean, editH: Float, altH: Float,
     ) {
         val store = c.store
         val st = c.state
+        hiddenKeyEdges(r, cy, view, ppf, cx)
         // Os dos outros parâmetros (sem toque) primeiro, sempre pequenos.
         val dim = r.dimInstants
         if (dim.isNotEmpty()) {

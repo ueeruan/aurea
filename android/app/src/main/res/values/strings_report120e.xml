@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120e: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="env3d_floor_contact">Sombra sob os objetos</string>
+    <string name="env3d_floor_fade">Desbotar nas bordas</string>
+</resources>

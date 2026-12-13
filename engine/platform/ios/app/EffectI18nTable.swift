@@ -2257,6 +2257,7 @@ enum EffectI18nTable {
     aurea.repeat.radial|6|radius|fxl_radius|
     aurea.repeat.radial|7|arc|fxl_arc|
     aurea.repeat.radial|9|orient|fxl_orient_copies|
+    aurea.repeat.radial|11|rotate_original|fxl_rotate_original|
     aurea.repeat.path|0|count|fxl_count|
     aurea.repeat.path|2|angle|fxl_rotation_per_copy|
     aurea.repeat.path|3|scale|fxl_scale_per_copy|

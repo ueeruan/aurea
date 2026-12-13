@@ -3796,9 +3796,13 @@ final class AureaModel: ObservableObject {
 
     func editorBackFromTimeline() {
         // 0.3.6: adicionando, o toque na timeline só fecha o adicionar (par do Android).
+        // Relatório #12: um toque no vazio volta de uma vez à timeline geral (fecha o
+        // painel E desseleciona); antes eram dois toques (par do Android).
         if showAddLayer { showAddLayer = false }
-        else if panel != .none && panel != .dock { panel = .none }
-        else { clearSelection() }
+        else {
+            if panel != .none && panel != .dock { panel = .none }
+            clearSelection()
+        }
     }
 
     var localPlayhead: Int32 {
@@ -4046,8 +4050,23 @@ final class AureaModel: ObservableObject {
         return true
     }
 
+    /// Relatório #7: a importação e a gravação dela seguem com o app no fundo (o iOS
+    /// congelava o app no meio e a mídia nova nunca chegava ao arquivo).
+    private var importBackgroundTask: UIBackgroundTaskIdentifier = .invalid
+    private func beginImportBackgroundTask() {
+        guard importBackgroundTask == .invalid else { return }
+        importBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "aurea-importar") { [weak self] in
+            self?.endImportBackgroundTask()
+        }
+    }
+    private func endImportBackgroundTask() {
+        guard importBackgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(importBackgroundTask)
+        importBackgroundTask = .invalid
+    }
+
     private func saveImportedMedia() {
-        guard let url = projectURL else { return }
+        guard let url = projectURL else { endImportBackgroundTask(); return }
         let generation = projectGeneration
         let operation = beginProjectOperation()
         let saver = engine
@@ -4056,6 +4075,7 @@ final class AureaModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.endProjectOperation(operation)
+                self.endImportBackgroundTask()
                 guard self.projectGeneration == generation else { return }
                 if saved { self.homeCardStale = true }
                 else { self.toast = AureaText.t("ios_save_failed") }
@@ -4288,6 +4308,7 @@ final class AureaModel: ObservableObject {
                           blendMode: UInt32? = nil) {
         guard !items.isEmpty, !importingMedia else { return }
         importingMedia = true
+        beginImportBackgroundTask()
         operationMessage = AureaText.t("ios_importing_media")
         pause()
         let importer = engine
@@ -4359,6 +4380,8 @@ final class AureaModel: ObservableObject {
                     self.selection = Set(ids)
                     self.refreshModel(force: true)
                     self.saveImportedMedia()
+                } else {
+                    self.endImportBackgroundTask()
                 }
                 if let layeredError { self.toast = AureaModel.layeredImportError(gif: layeredError.0, code: layeredError.1) }
                 else if let audioError { self.toast = audioError }
@@ -4410,6 +4433,7 @@ final class AureaModel: ObservableObject {
     func importMediaPicks(_ picks: [OmegaMediaPick], placement: UInt32) {
         guard !picks.isEmpty, !importingMedia else { return }
         importingMedia = true
+        beginImportBackgroundTask()
         operationMessage = AureaText.t("ios_importing_media")
         pause()
         let importer = engine
@@ -4466,6 +4490,8 @@ final class AureaModel: ObservableObject {
                     self.selection = Set(ids)
                     self.refreshModel(force: true)
                     self.saveImportedMedia()
+                } else {
+                    self.endImportBackgroundTask()
                 }
                 if let audioError { self.toast = audioError }
                 else if failed > 0 && spaceFull { self.toast = AureaText.t("msg_import_image_space_full") }
@@ -4586,6 +4612,8 @@ final class AureaModel: ObservableObject {
                 self.refreshModel(force: true)
                 if atPlayhead && kind != .hdri { self.moveToPlayhead(importedId) }
                 self.saveImportedMedia()
+            } else {
+                self.endImportBackgroundTask()
             }
         }
     }
@@ -7384,13 +7412,26 @@ final class AureaModel: ObservableObject {
         case 2: return AureaText.t("expfail_encoder_stalled")
         case 3: return AureaText.t("expfail_render")
         case 4: return AureaText.t("expfail_memory")
-        case 5: return AureaText.t("expfail_media")
+        case 5: return namedMediaFailure(progress["message"] as? String) ?? AureaText.t("expfail_media")
         case 6: return AureaText.t("expfail_file")
         case 7: return AureaText.t("msg_sem_espaco_no_aparelho_libere_espaco")
         case 8: return AureaText.t("expfail_unsupported")
         case 9: return AureaText.t("expfail_render_hung")
         default: return nil
         }
+    }
+
+    /// Relatório #2: o motor diz QUAL vídeo travou ("media=…;layer=…;at=…",
+    /// OfflineFrameRenderer.cpp). Par do Android: Exporter.namedMedia.
+    static func namedMediaFailure(_ message: String?) -> String? {
+        guard let message, message.hasPrefix("media=") else { return nil }
+        var parts: [String: String] = [:]
+        for p in message.split(separator: ";", omittingEmptySubsequences: false) {
+            let kv = p.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            parts[String(kv[0])] = kv.count > 1 ? String(kv[1]) : ""
+        }
+        guard let media = parts["media"], !media.isEmpty else { return nil }
+        return AureaText.t("expfail_media_named", media, parts["layer"] ?? "", parts["at"] ?? "")
     }
 
     /// 0.4.5 (bug "exportação ainda falha"): a falha que aparece DEPOIS de a

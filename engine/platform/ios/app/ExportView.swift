@@ -95,7 +95,9 @@ struct ExportView: View {
         .task {
             guard !model.exporting else { return }
             model.exportOptions = ExportOptions()
-            model.exportOptions.shortSide = min(1080, max(720, min(model.compositionWidth, model.compositionHeight)))
+            // Relatório #29: o tamanho do próprio projeto por padrão (0 = nativo) quando o
+            // aparelho exporta nele; senão o 1080/720 de antes.
+            model.exportOptions.shortSide = fits(sizeFor(0)) ? 0 : min(1080, max(720, min(model.compositionWidth, model.compositionHeight)))
             model.exportOptions.bitrateMbps = 0
             model.exportOptions.quality = 60
             refreshFree()
@@ -361,18 +363,24 @@ struct ExportView: View {
     private func resolutionDropdown(tag: String) -> some View {
         let options = model.exportOptions
         let size = sizeFor(options.shortSide)
-        let current = Self.standardResolutions.first { $0.0 == options.shortSide }?.1 ?? "\(options.shortSide)p"
+        // Relatório #29: "Projeto (L × A)" no topo (0 = nativo); presets maiores que o
+        // projeto dizem que aumentam a resolução (par do Android).
+        let compShort = UInt32(max(1, min(model.compositionWidth, model.compositionHeight)))
+        let choices: [(UInt32, String)] = [(0, AureaText.t("exp_res_project"))] + Self.standardResolutions.filter { $0.0 != compShort }
+        let current = choices.first { $0.0 == options.shortSide }?.1 ?? "\(options.shortSide)p"
+        let upscales = AureaText.t("exp_res_upscales")
         return VStack(alignment: .leading, spacing: 6) {
             AureaDropdown(value: "\(current) · \(ltrIsolado("\(size.0) × \(size.1)"))", width: nil, tag: tag,
                           accessibilityLabel: AureaText.t("om_exp_resolution")) {
-                Self.standardResolutions.map { side, label in
+                choices.map { side, label in
                     let s = sizeFor(side)
-                    return MenuEntry.item(label, sublabel: ltrIsolado("\(s.0) × \(s.1)"), selected: side == options.shortSide,
+                    let dims = ltrIsolado("\(s.0) × \(s.1)")
+                    return MenuEntry.item(label, sublabel: side > compShort ? "\(dims) · \(upscales)" : dims, selected: side == options.shortSide,
                                           enabled: fits(s), tag: "\(tag).\(side)") { model.exportOptions.shortSide = side }
                 }
             }
             .frame(height: 44)
-            let blocked = Self.standardResolutions.filter { !fits(sizeFor($0.0)) }.map(\.1)
+            let blocked = choices.filter { !fits(sizeFor($0.0)) }.map(\.1)
             if !blocked.isEmpty {
                 Text(exportLimitReason ?? AureaText.t("sh_export_above_device", blocked.joined(separator: ", ")))
                     .font(.aurea(size: 12)).foregroundStyle(AureaColors.exportHint)

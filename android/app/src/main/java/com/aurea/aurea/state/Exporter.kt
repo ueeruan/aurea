@@ -859,7 +859,8 @@ class Exporter internal constructor(
                         // O MOTIVO (código estável do motor) manda; a frase crua
                         // do motor só é consultada quando o motor não deu motivo.
                         message = afterLadder(text(R.string.app_export_failed,
-                            failureReason(progress.failure) ?: EngineText.reason(app, progress.message, progress.result)),
+                            namedMedia(progress.failure, progress.message) ?: failureReason(progress.failure)
+                                ?: EngineText.reason(app, progress.message, progress.result)),
                             safeMode, progress.failure, progress.result),
                     )
                 }
@@ -1276,6 +1277,18 @@ class Exporter internal constructor(
      * do app; null = sem motivo (cai na frase do motor). Encaixa em
      * app_export_failed.
      */
+    /**
+     * Relatório #2: o motor diz QUAL vídeo travou ("media=…;layer=…;at=…",
+     * OfflineFrameRenderer.cpp). Com o nome, a frase não manda conferir se o vídeo
+     * ainda está no aparelho (ele está). Par do iOS: AureaModel.namedMediaFailure.
+     */
+    private fun namedMedia(failure: Int, message: String?): String? {
+        if (failure != ExportProgress.FAILURE_MEDIA || message == null || !message.startsWith("media=")) return null
+        val parts = message.split(';').associate { p -> p.substringBefore('=') to p.substringAfter('=', "") }
+        val media = parts["media"].orEmpty().ifBlank { return null }
+        return text(R.string.expfail_media_named, media, parts["layer"].orEmpty(), parts["at"].orEmpty())
+    }
+
     private fun failureReason(failure: Int): String? = when (failure) {
         ExportProgress.FAILURE_ENCODER -> text(R.string.expfail_encoder)
         ExportProgress.FAILURE_ENCODER_STALLED -> text(R.string.expfail_encoder_stalled)

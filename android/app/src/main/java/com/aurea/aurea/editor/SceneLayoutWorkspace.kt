@@ -112,8 +112,10 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
             StudioAddMenu(store, ui) { addMenu = false }
         }
     }
+    // Relatórios #26/#27: as folhas da Cena deixam a cena à vista (antes 80 % da altura,
+    // a mudança no material ou na luz só aparecia ao fechar o menu).
     if (materials) SceneSheet(onDismiss = { materials = false }) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(.8f)) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(.52f)) {
             PanelContent(store = store, panel = materialPanel, onClose = { materials = false },
                 onOpenPanel = { materialPanel = it }, onOpenEffectsBrowser = { ui.effectsBrowser = true },
                 modifier = Modifier.fillMaxWidth().weight(1f), alwaysHeader = true, focusedEffectType = addonEffect)
@@ -123,7 +125,7 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
         }
     }
     if (lights) SceneSheet(onDismiss = { lights = false }) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(.8f)) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(.42f)) {
             SceneSheetHeader(stringResource(R.string.pn_t3d_lighting)) { lights = false }
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
                 SceneLightAddButtons(store)
@@ -1173,7 +1175,7 @@ private fun StudioOutRow(depth: Int, glyph: Char?, name: String, on: Boolean, ke
 }
 
 /**
- * Folha de baixo da Cena 3D (material e luz): sobe até ~55 % da tela e deixa a
+ * Folha de baixo da Cena 3D (material e luz): luz ~42 %, material ~52 % da tela, e deixa a
  * cena à vista em cima, com véu leve (o [com.aurea.aurea.ui.ds.AureaModalSheet]
  * escurece demais para ver o material mudar). Par do iOS: `.sheet` com
  * `.presentationDetents([.medium, .large])` no SceneLayoutWorkspace.
@@ -1186,7 +1188,7 @@ private fun SceneSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AureaColors.EditorPanel,
         contentColor = AureaColors.Text,
-        scrimColor = Color(0x33000000),
+        scrimColor = Color.Transparent,   // #27: a cena muda ao vivo sem véu por cima
         shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
         dragHandle = {
             Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(width = 36.dp, height = 5.dp)

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120d: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="settings_anim_classic">Classic animation</string>
+    <string name="settings_anim_classic_note">Animate as in the previous interface: the timeline doesn\'t glide on its own, the number pad opens as a sheet, no double tap to reset and the panel only closes with the X.</string>
+</resources>

@@ -136,6 +136,8 @@ final class AureaMcpClient: ObservableObject {
     @Published private(set) var notificationsAllowed = true
     @Published private(set) var pushToken: String?
     private(set) var inBackground = false
+    /// Relatório #15: quando o app foi para o fundo (a volta depois de muito tempo refaz o socket).
+    private var backgroundSince: Date?
     private var finishTask: UIBackgroundTaskIdentifier = .invalid
     /// Janela curta fora da tela (ao sair, ou acordado pelo push): o relay pode mandar chamadas.
     private var windowOpen = false
@@ -273,6 +275,7 @@ final class AureaMcpClient: ObservableObject {
     /// curta; depois só pela tarefa contínua ou quando o push acordar o app.
     func appDidEnterBackground() {
         inBackground = true
+        backgroundSince = Date()
         if keepWorking { openWindow() } else if !running.isEmpty { beginFinishTask() }
         send(["t": "state", "background": true, "serviced": serviced])
     }
@@ -333,6 +336,14 @@ final class AureaMcpClient: ObservableObject {
         autoContinued = true
         guard enabled else { return }
         AureaMcpNotifications.clearWake()
+        // Relatório #15: depois de mais de 20 s no fundo o socket pode ter morrido com o app
+        // congelado (o ping só descobriria em até 25 s). Refaz já: o hello novo faz o relay
+        // reenviar a fila que juntou.
+        if let since = backgroundSince, Date().timeIntervalSince(since) > 20 {
+            loop?.cancel(); loop = nil
+            task?.cancel(with: .goingAway, reason: nil); task = nil
+        }
+        backgroundSince = nil
         start()
         send(["t": "state", "background": false, "serviced": serviced])
         if keepWorking && pushToken == nil { requestPush() }
@@ -349,6 +360,9 @@ final class AureaMcpClient: ObservableObject {
                 guard let self, self.finishTask == expired else { return }
                 self.finishTask = .invalid
                 self.windowOpen = false
+                // Relatório #15: o relay para de mandar chamadas a um app que vai congelar
+                // (antes ele esperava 45 s pela resposta que nunca vinha).
+                self.send(["t": "state", "background": true, "serviced": false])
             }
             if task != .invalid { app.endBackgroundTask(task); task = .invalid }
         }
@@ -934,7 +948,6 @@ struct AureaMcpHost {
             model.importMediaBatch([(file, video)])
             _ = await wait(1, { model.importingMedia })
             let finished = await wait(300, { !model.importingMedia })
-            model.engine.setImportTrimTransparent(false)
             guard finished else { return .fail("Import is still running; check with get_project_state later.") }
             if let failure = Self.importFailure(model.lastImportResult, total: 1) { return .fail(failure) }
             var reply: [String: Any] = ["ok": true, "file": file.lastPathComponent]
@@ -981,7 +994,6 @@ struct AureaMcpHost {
             model.importMediaBatch(files, windows: windows, trimUs: trim)
             _ = await wait(1, { model.importingMedia })
             let finished = await wait(300, { !model.importingMedia })
-            model.engine.setImportTrimTransparent(false)
             guard finished else { return .fail("Import is still running; check with get_project_state later.") }
             // 1.1.6: antes respondia "ok" com files.count mesmo quando o motor recusava itens.
             if let failure = Self.importFailure(model.lastImportResult, total: files.count) { return .fail(failure) }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120d: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="settings_anim_classic">Классическая анимация</string>
+    <string name="settings_anim_classic_note">Анимация как в прежнем интерфейсе: таймлайн не скользит сам, цифровая клавиатура открывается листом, без двойного касания для сброса, панель закрывается только крестиком.</string>
+</resources>

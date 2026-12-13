@@ -806,6 +806,13 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
 
                 }
             } else if (effects.isEmpty() && focusedType != null) {
+                // Relatório #25: abrir "Letras / Rotação individual" já mostra os controles —
+                // o efeito das letras entra sozinho, uma vez por camada (o padrão dele não
+                // muda a imagem). O botão abaixo fica só se a adição for recusada.
+                val autoLayer = store.primary
+                LaunchedEffect(autoLayer, focusedType) {
+                    if (autoLayer != null && !locked) store.addEffect(focusedType)
+                }
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Box(
                         Modifier.fillMaxWidth().padding(FxRow.Gap).height(FxRow.List).clip(RoundedCornerShape(5.dp))

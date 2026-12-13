@@ -245,7 +245,7 @@ struct TimelineMetrics {
     var omegaMarkerFlagTip: CGFloat { dp(1) }
     var omegaMarkerFlagSmall: CGFloat { dp(2) }
     var omegaMarkerFlagLarge: CGFloat { dp(4) }
-    var omegaMarkerNear: CGFloat { dp(21) }
+    var omegaMarkerNear: CGFloat { dp(8) }   // relatório #11: só em cima do marcador
     /// Rótulo do clipe: 14 para dentro do cartão.
     var omegaLabelInset: CGFloat { dp(14) }
     /// Losangos: 0,65 × barra em edição, 0,4 × barra nos outros parâmetros (2:3).
@@ -358,6 +358,10 @@ struct TimelineRow {
     /// frames da timeline: desenhados esmaecidos, sem toque (`KeyEmphasis`).
     /// Vazio sem painel focado — aí `instants` já tem todos.
     var dimInstants: [Int32] = []
+    /// Relatório #31: há keyframe escondido pelo corte antes do início / depois do fim
+    /// do clipe (a timeline marca a borda; a curva até ele é editável).
+    var hiddenBefore = false
+    var hiddenAfter = false
 
     /// Tem losango à vista, forte ou esmaecido (o trilho e o nome sobem).
     var hasKeys: Bool { !instants.isEmpty || !dimInstants.isEmpty }
@@ -403,7 +407,7 @@ func buildTimelineRow(_ l: LayerItem, _ all: [KeyframeItem]) -> TimelineRow {
         groups.append(Array(keys[from..<to]))
         from = to
     }
-    return TimelineRow(id: l.id,
+    var row = TimelineRow(id: l.id,
                        type: TimelineLayerType.of(l.kind),
                        start: l.startFrame,
                        end: l.endFrame,
@@ -419,6 +423,11 @@ func buildTimelineRow(_ l: LayerItem, _ all: [KeyframeItem]) -> TimelineRow {
                        line: l.trackId,
                        clipToBelow: l.clipToBelow,
                        shy: l.shy)
+    for key in all where !key.timelineVisible {
+        let t = Keyframes.toTimeline(key.time, l.startFrame, l.offsetFrames)
+        if t < l.startFrame { row.hiddenBefore = true } else if t > l.endFrame { row.hiddenAfter = true }
+    }
+    return row
 }
 
 /// 0.5.3 ("Please let us expand group, seeing all contents of it without
@@ -900,6 +909,9 @@ func timelineMediaKey(_ row: TimelineRow) -> Int64 {
     private var order: [Int64] = []
     /// Perguntas feitas ao motor (telemetria).
     private(set) var queries = 0
+    /// Relatório #10: a revisão do modelo que vale para o som; segura durante um gesto
+    /// (arrastar um clipe mudava a revisão a cada quadro e refazia TODAS as ondas à vista).
+    var heldRevision: UInt32 = 0
 
     init(capacity: Int) { self.capacity = capacity }
 

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120c: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="mcp_keep_open_hint">Biarkan Aurea terbuka di layar selama agen bekerja. Di iPhone, membuat dan membuka proyek, pratinjau, impor, dan ekspor hanya berjalan saat aplikasi ada di layar; di Android tetap berjalan sebentar dengan notifikasi.</string>
+</resources>

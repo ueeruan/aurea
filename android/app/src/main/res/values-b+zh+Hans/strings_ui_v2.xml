@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- UI v2 (teste), docs/rea. Par do iOS em AureaStrings.swift. -->
 <resources>
-    <string name="settings_ui_v2">新界面（测试）</string>
-    <string name="settings_ui_v2_note">重新设计的时间线、面板和特效。关闭即可立即回到当前界面；你的项目不会改变。</string>
+    <string name="settings_ui_v2">新界面</string>
+    <string name="settings_ui_v2_note">重新设计的时间线、面板和特效。关闭即可立即回到旧界面；你的项目不会改变。</string>
     <string name="settings_ui_v2_fell_back">连续 2 次崩溃后已关闭新界面。重新打开即可继续测试。</string>
 </resources>

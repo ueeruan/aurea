@@ -827,6 +827,22 @@ struct Panel3DView: View {
                                      gesture: "chao molhado", step: 10) { value in setScene(17, value) }
                         }
                     }
+                    // 1.2.0 (relatório #22): o chão peça por peça, partindo do preset escolhido acima
+                    // (Engine::set_scene_environment_component; par do Scene3DEnvironment.kt).
+                    if floor >= 1 && sceneSettings.count > 26 {
+                        if floor == 1 {
+                            EnvColorRow(key: "fxl_floor_color", linear: Array(sceneSettings[20...22]), parameter: 18,
+                                        gesture: "cor do chao", tag: "env3d.floor.color") { setScene($0, $1) }
+                        }
+                        sceneRow("pn_t3d_roughness", value: sceneSettings[23] * 100, range: 0...100, unit: "%", reset: 35,
+                                 gesture: "chao 3D") { value in setScene(21, value / 100) }
+                        sceneRow("fx027_reflection", value: sceneSettings[24] * 100, range: 0...100, unit: "%", reset: 50,
+                                 gesture: "chao 3D") { value in setScene(22, value / 100) }
+                        sceneRow("env3d_floor_contact", value: sceneSettings[25] * 100, range: 0...100, unit: "%", reset: 80,
+                                 gesture: "chao 3D") { value in setScene(23, value / 100) }
+                        sceneRow("env3d_floor_fade", value: sceneSettings[26], range: 1...100, unit: "", reset: 6,
+                                 gesture: "chao 3D", step: 0.5, decimals: 1) { value in setScene(24, value) }
+                    }
                 }
             }
             gap(16)
@@ -1476,6 +1492,9 @@ struct Panel3DView: View {
         finishEditing(); editingText = false; gestureOpen = true; model.beginGesture(label)
     }
     private func schedule(_ change: Text3DChange, delay: Double) {
+        // Relatório #27: no arrasto (90 ms) a malha anda em passos — o envio já marcado
+        // leva o valor mais novo; antes cada movimento cancelava e só o soltar aplicava.
+        if delay < 0.2, rebuild != nil { pending = change; return }
         rebuild?.cancel(); pending = change
         let work = DispatchWorkItem { applyPending() }
         rebuild = work
@@ -1714,7 +1733,7 @@ struct T3DFontSheet: View {
 /// atraso. São os animadores de camada por letra do motor (preview = export).
 /// `parts` = forma 3D: a mesma seção, cada parte no papel de uma letra (o
 /// motor força a unidade "parte").
-private struct Text3DAnimSection: View {
+struct Text3DAnimSection: View {
     @EnvironmentObject private var model: AureaModel
     let layerId: Int64
     var parts = false
@@ -1877,6 +1896,37 @@ struct MaterialBallView: View {
     }
 }
 
+/// 1.2.0 (relatório #22): uma cor do ambiente (chão, neblina). `parameter` = o caso do R em
+/// setSceneSetting (G e B logo depois); o seletor inteiro é um passo de desfazer.
+/// Par do Android: `EnvColorRow` (Scene3DEnvironment.kt).
+struct EnvColorRow: View {
+    @EnvironmentObject private var model: AureaModel
+    let key: String
+    let linear: [Float]
+    let parameter: UInt32
+    let gesture: String
+    let tag: String
+    let write: (UInt32, Float) -> Void
+    var body: some View {
+        let display = AureaColorSpace.engineToDisplay([linear[0], linear[1], linear[2], 1])
+        HStack {
+            Text(AureaText.t(key)).font(.aurea(size: 13.5)).frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
+            Button {
+                model.beginGesture(gesture)
+                model.colorSheet = ColorSheetRequest(title: AureaText.t(key), initial: display, withAlpha: false, onChange: { r, g, b, _ in
+                    let next = AureaColorSpace.displayToEngine(r, g, b, 1)
+                    for c in 0..<3 { write(parameter + UInt32(c), next[c]) }
+                }, onDone: { model.endGesture() })
+            } label: {
+                AureaColorSwatch(color: AureaColorSpace.color(display)).frame(width: 52, height: 36).clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            .buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t(key)).accessibilityIdentifier(tag)
+        }
+        .frame(minHeight: 44)
+    }
+}
+
 /// 0.4.6: a NÉVOA da cena (volumétrica, com raios de luz) — no Render 3D e na aba
 /// Névoa da câmera: é a névoa que a câmera vê, um ajuste só. Par do Android
 /// (`SceneFogSection`, Scene3DEnvironment.kt).
@@ -1918,6 +1968,9 @@ struct SceneFogControls: View {
                                      decimals: 1, keypad: true) { set(10, $0 / 10000) }
                     NativePanelRuler(label: AureaText.t("scene046_fog_rays"), value: settings[11] * 100, step: 5, range: 0...800,
                                      unit: "%", keypad: true) { set(11, $0 / 100) }
+                    // 1.2.0 (relatório #22): a cor da neblina (antes fixa no cinza-azulado).
+                    EnvColorRow(key: "fxl_fog_color", linear: Array(settings[12...14]), parameter: 25,
+                                gesture: "cor da neblina", tag: "env3d.fog.color") { set($0, $1) }
                     if vfxSettings.count > SceneVfxSetting.fogBaseHeight.index {
                         heightControls
                     }

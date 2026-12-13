@@ -294,7 +294,7 @@ private fun FxNumberRow(
     val off = disabledText(disabledBy)
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     // UI v2 (teste): toque duplo no rótulo volta ao padrão (um passo de desfazer, com háptico).
-    val resetOnDoubleTap: (() -> Unit)? = if (com.aurea.aurea.config.UiV2.ligada) {
+    val resetOnDoubleTap: (() -> Unit)? = if (com.aurea.aurea.config.UiV2.animV2) {
         {
             val p = store.paramOf(effectId, s.index)
             if (guard.ok() && p != null) {

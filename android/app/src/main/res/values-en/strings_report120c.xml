@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120c: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="mcp_keep_open_hint">Keep Aurea open on the screen while the agent works. On iPhone, creating and opening projects, previews, imports and exports only run with the app on screen; on Android it keeps going for a while with a notification.</string>
+</resources>

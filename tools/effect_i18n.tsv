@@ -3151,6 +3151,7 @@ aurea.repeat.radial	4	end_opacity	-1	fxl_end_opacity
 aurea.repeat.radial	6	radius	-1	fxl_radius
 aurea.repeat.radial	7	arc	-1	fxl_arc
 aurea.repeat.radial	9	orient	-1	fxl_orient_copies
+aurea.repeat.radial	11	rotate_original	-1	fxl_rotate_original
 aurea.repeat.path	0	count	-1	fxl_count
 aurea.repeat.path	2	angle	-1	fxl_rotation_per_copy
 aurea.repeat.path	3	scale	-1	fxl_scale_per_copy

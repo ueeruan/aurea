@@ -28,6 +28,8 @@ struct TransformView: View {
     private var linked: Bool { model.scaleAxesLinked }
     @State private var text3D = false
     @State private var wholeText = false
+    /// Relatório #24: a animação de texto do texto 3D na mesma face das letras.
+    @State private var lettersAnim = false
     /// Mover: modo Z (o trackpad ajusta a profundidade) × modo XY.
     @State private var zPicked = false
     @State private var fineMove = false
@@ -670,9 +672,14 @@ struct TransformView: View {
             HStack {
                 Text(AureaText.t("t3d_letters")).foregroundStyle(AureaColors.accent)
                 Spacer()
+                Button(AureaText.t(lettersAnim ? "panel_rotacao" : "t3a_title")) { lettersAnim.toggle() }.frame(minHeight: 44)
                 Button(AureaText.t("t3d_whole_object")) { wholeText = true }.frame(minHeight: 44)
             }.font(.subheadline).padding(.horizontal, 12)
-            EffectsView(focusedType: fxEffectTypeId("aurea.text3d.layout"), embedded: true)
+            if lettersAnim, let layer = model.primarySelection {
+                ScrollView { Text3DAnimSection(layerId: layer, parts: false).padding(.horizontal, 12) }
+            } else {
+                EffectsView(focusedType: fxEffectTypeId("aurea.text3d.layout"), embedded: true)
+            }
         }
     }
 

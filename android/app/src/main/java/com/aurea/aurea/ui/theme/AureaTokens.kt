@@ -1253,13 +1253,14 @@ object AureaTimeline {
     /** Clipes de camada oculta: a fileira inteira a 40 %. */
     const val HiddenAlpha = 0.4f
 
-    val Amber = ClipTone(Color(0xFF7A4A24), Color(0xFFEF9F27), Color(0xFFF7E4D2), Color(0xFFEF9F27))
-    val Teal = ClipTone(Color(0xFF245247), Color(0xFF9FD3B8), Color(0xFFD6F0E3), Color(0xFF9FD3B8))
-    val Purple = ClipTone(Color(0xFF5E3470), Color(0xFFC18BD6), Color(0xFFF0E2F6), Color(0xFF9D95F0))
-    val Gray = ClipTone(Color(0xFF3A4456), Color(0xFF8B97A5), Color(0xFFE1E6EE), Color(0xFF8B97A5))
-    val Blue = ClipTone(Color(0xFF3B4E7A), Color(0xFF7F9AD6), Color(0xFFE8EEF8), Color(0xFF7F9AD6))
-    val Green = ClipTone(Color(0xFF4A7C3F), Color(0xFF8FC77F), Color(0xFFE4F0DF), Color(0xFFC9E8BF))
-    val Brown = ClipTone(Color(0xFF7A5A2B), Color(0xFFE8A33D), Color(0xFFF7ECD9), Color(0xFFE8A33D))
+    // Relatório #13 (13/12/2026): corpos ~55 % mais saturados (o cinza 25 %), nome do clipe com contraste ≥ 4,5:1.
+    val Amber = ClipTone(Color(0xFF92470C), Color(0xFFEF9F27), Color(0xFFF7E4D2), Color(0xFFEF9F27))
+    val Teal = ClipTone(Color(0xFF175F4E), Color(0xFF9FD3B8), Color(0xFFD6F0E3), Color(0xFF9FD3B8))
+    val Purple = ClipTone(Color(0xFF652380), Color(0xFFC18BD6), Color(0xFFF0E2F6), Color(0xFF9D95F0))
+    val Gray = ClipTone(Color(0xFF36435A), Color(0xFF8B97A5), Color(0xFFE1E6EE), Color(0xFF8B97A5))
+    val Blue = ClipTone(Color(0xFF2A478B), Color(0xFF7F9AD6), Color(0xFFE8EEF8), Color(0xFF7F9AD6))
+    val Green = ClipTone(Color(0xFF357627), Color(0xFF8FC77F), Color(0xFFE4F0DF), Color(0xFFC9E8BF))
+    val Brown = ClipTone(Color(0xFF905E15), Color(0xFFE8A33D), Color(0xFFF7ECD9), Color(0xFFE8A33D))
 
     /** Tom do clipe por tipo (mockup): texto azul, forma marrom, imagem/vídeo verde (tira de miniaturas), áudio verde-água, 3D âmbar, partículas roxo, o resto cinza. */
     fun tone(type: LayerType): ClipTone = when (type) {

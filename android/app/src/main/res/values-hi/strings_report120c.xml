@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120c: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="mcp_keep_open_hint">एजेंट के काम करते समय Aurea को स्क्रीन पर खुला रखें। iPhone पर प्रोजेक्ट बनाना और खोलना, प्रीव्यू, इंपोर्ट और एक्सपोर्ट केवल ऐप स्क्रीन पर होने पर चलते हैं; Android पर यह सूचना के साथ कुछ समय तक चलता रहता है।</string>
+</resources>

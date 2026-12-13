@@ -121,7 +121,8 @@ internal fun HomeWorkspace(
                 "home.releaseNotes", onClick = { notesOpen = true })
         }
     }
-    if (notesOpen) ReleaseNotesScreen(stringResource(R.string.release_notes_body)) { notesOpen = false }
+    // 1.2.0: as notas da versão atual (as mesmas da abertura e do iOS); release_notes_body parou na 1.0.9.
+    if (notesOpen) ReleaseNotesScreen(stringResource(R.string.motion_release_body)) { notesOpen = false }
 }
 
 @Composable

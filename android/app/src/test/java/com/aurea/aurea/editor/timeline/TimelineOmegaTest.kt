@@ -130,16 +130,16 @@ class TimelineOmegaTest {
         assertEquals(Press.STILL_MS, OmegaHold.quietMs(380))
     }
 
-    @Test fun `P1-2 toque na regua navega entre marcadores`() {
+    @Test fun `relatorio 11 toque na regua so pega o marcador em cima do dedo`() {
         val frames = intArrayOf(10, 40, 90)
         val xOf: (Int) -> Float = { it * 4f }   // 4 px por quadro
-        // Perto de um marcador (21 px): vai até ele.
-        assertEquals(40, MarkerNav.target(frames, 170f, 400f, 0, 21f, xOf))
-        // Metade direita: o próximo depois do cabeçote; esquerda: o anterior.
-        assertEquals(90, MarkerNav.target(frames, 300f, 400f, 50, 21f, xOf))
-        assertEquals(40, MarkerNav.target(frames, 100f, 400f, 50, 21f, xOf))
-        assertEquals(Snap.NONE, MarkerNav.target(frames, 300f, 400f, 95, 21f, xOf))
-        assertEquals(Snap.NONE, MarkerNav.target(intArrayOf(), 100f, 400f, 0, 21f, xOf))
+        // Em cima de um marcador (até 8 px): vai até ele.
+        assertEquals(40, MarkerNav.target(frames, 166f, 400f, 0, 8f, xOf))
+        // Fora do alcance: nenhum marcador — a régua leva o cursor ao quadro tocado.
+        assertEquals(Snap.NONE, MarkerNav.target(frames, 170f, 400f, 0, 8f, xOf))
+        assertEquals(Snap.NONE, MarkerNav.target(frames, 300f, 400f, 50, 8f, xOf))
+        assertEquals(Snap.NONE, MarkerNav.target(frames, 100f, 400f, 50, 8f, xOf))
+        assertEquals(Snap.NONE, MarkerNav.target(intArrayOf(), 100f, 400f, 0, 8f, xOf))
     }
 
     @Test fun `P1-5 pulso ao levantar`() {

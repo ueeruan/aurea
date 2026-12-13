@@ -85,7 +85,7 @@ class LayerFunctionsTest {
 
     @Test fun aureaFunctionsHaveTheirOwnGroupFirst() {
         val functions = EffectTool.entries.filter { it.category == "Ferramentas" }
-        assertEquals(9, functions.size)
+        assertEquals(10, functions.size)   // 1.1.6: + Cena 3D (IA)
         functions.forEach { tool ->
             val entry = toolCatalogEntry(tool, tool.name)
             assertEquals(EffectGroup.AureaTools, effectGroupOf(entry))

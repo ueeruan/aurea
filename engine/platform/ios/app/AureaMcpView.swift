@@ -263,6 +263,8 @@ private struct McpConnectCard: View {
     @ViewBuilder private var content: some View {
         Group {
             Text(AureaText.t("mcp_connect_body")).font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
+            // Relatório #15: o app precisa ficar aberto (no iPhone, para criar/abrir/exportar).
+            Text(AureaText.t("mcp_keep_open_hint")).font(.aurea(size: 13)).foregroundStyle(AureaColors.text)
             HStack {
                 Text(AureaMcpClient.serverURL).font(.system(size: 12, design: .monospaced)).lineLimit(2)
                 Spacer(minLength: 8)

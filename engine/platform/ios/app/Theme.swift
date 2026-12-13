@@ -1298,13 +1298,14 @@ enum AureaTimeline {
     static let green = ClipTone(body: Color(hex: 0x1F2E0F), stripe: Color(hex: 0x639922), text: Color(hex: 0xC0DD97), wave: Color(hex: 0x639922))
 
     // --- Barras do redesenho 2026-09-29 (tons médios; `text` = tinta do nome) ---
-    static let barText = ClipTone(body: Color(hex: 0x3B4E7A), stripe: Color(hex: 0x7F9BD6), text: Color(hex: 0xE8EEF8), wave: Color(hex: 0x9FB6E6))
-    static let barShape = ClipTone(body: Color(hex: 0x7A5A2B), stripe: Color(hex: 0xE8A33D), text: Color(hex: 0xF7ECD9), wave: Color(hex: 0xE8A33D))
-    static let barMedia = ClipTone(body: Color(hex: 0x4A7C3F), stripe: Color(hex: 0x8FCB7E), text: Color(hex: 0xE4F0DF), wave: Color(hex: 0xB9E0AE))
-    static let barAudio = ClipTone(body: Color(hex: 0x245247), stripe: Color(hex: 0x9FD3B8), text: Color(hex: 0xD6F0E3), wave: Color(hex: 0x9FD3B8))
-    static let bar3D = ClipTone(body: Color(hex: 0x7A4A24), stripe: Color(hex: 0xE89A5B), text: Color(hex: 0xF7E4D2), wave: Color(hex: 0xE89A5B))
-    static let barParticles = ClipTone(body: Color(hex: 0x5E3470), stripe: Color(hex: 0xC58BE0), text: Color(hex: 0xF0E2F6), wave: Color(hex: 0xC58BE0))
-    static let barOther = ClipTone(body: Color(hex: 0x3A4456), stripe: Color(hex: 0x9AA6B8), text: Color(hex: 0xE1E6EE), wave: Color(hex: 0x9AA6B8))
+    // Relatório #13 (13/12/2026): corpos ~55 % mais saturados (o cinza 25 %), nome com contraste ≥ 4,5:1 (par do Android).
+    static let barText = ClipTone(body: Color(hex: 0x2A478B), stripe: Color(hex: 0x7F9BD6), text: Color(hex: 0xE8EEF8), wave: Color(hex: 0x9FB6E6))
+    static let barShape = ClipTone(body: Color(hex: 0x905E15), stripe: Color(hex: 0xE8A33D), text: Color(hex: 0xF7ECD9), wave: Color(hex: 0xE8A33D))
+    static let barMedia = ClipTone(body: Color(hex: 0x357627), stripe: Color(hex: 0x8FCB7E), text: Color(hex: 0xE4F0DF), wave: Color(hex: 0xB9E0AE))
+    static let barAudio = ClipTone(body: Color(hex: 0x175F4E), stripe: Color(hex: 0x9FD3B8), text: Color(hex: 0xD6F0E3), wave: Color(hex: 0x9FD3B8))
+    static let bar3D = ClipTone(body: Color(hex: 0x92470C), stripe: Color(hex: 0xE89A5B), text: Color(hex: 0xF7E4D2), wave: Color(hex: 0xE89A5B))
+    static let barParticles = ClipTone(body: Color(hex: 0x652380), stripe: Color(hex: 0xC58BE0), text: Color(hex: 0xF0E2F6), wave: Color(hex: 0xC58BE0))
+    static let barOther = ClipTone(body: Color(hex: 0x36435A), stripe: Color(hex: 0x9AA6B8), text: Color(hex: 0xE1E6EE), wave: Color(hex: 0x9AA6B8))
     /// Tinta escura do ≡ perto do fim da barra.
     static let barGrip = Color.black.opacity(0.45)
     /// Divisória entre as miniaturas da tira de imagem/vídeo.

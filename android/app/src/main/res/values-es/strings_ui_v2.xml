@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- UI v2 (teste), docs/rea. Par do iOS em AureaStrings.swift. -->
 <resources>
-    <string name="settings_ui_v2">Interfaz nueva (prueba)</string>
-    <string name="settings_ui_v2_note">Línea de tiempo, paneles y efectos rediseñados. Desactívala para volver a la interfaz actual al instante; tus proyectos no cambian.</string>
+    <string name="settings_ui_v2">Interfaz nueva</string>
+    <string name="settings_ui_v2_note">Línea de tiempo, paneles y efectos rediseñados. Desactívala para volver a la interfaz anterior al instante; tus proyectos no cambian.</string>
     <string name="settings_ui_v2_fell_back">La interfaz nueva se desactivó tras 2 fallos seguidos. Actívala de nuevo para seguir probando.</string>
 </resources>

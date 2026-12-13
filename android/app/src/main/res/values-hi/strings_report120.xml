@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- report120: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="expfail_media_named">वीडियो “%1$s” (लेयर “%2$s”) %3$s s पर डिकोडर में अटक गया — फ़ाइल अभी भी डिवाइस पर है। फिर से कोशिश करें; दोबारा हो तो इस वीडियो को बदलें या कन्वर्ट करें</string>
+</resources>

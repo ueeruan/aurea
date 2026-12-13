@@ -208,6 +208,8 @@ private fun ConnectCard(mcp: AureaMcp) {
     val invalid = stringResource(R.string.mcp_code_invalid)
     Section(stringResource(R.string.mcp_connect_title)) {
         Text(stringResource(R.string.mcp_connect_body), style = style(13, color = AureaColors.Muted))
+        // Relatório #15: o app precisa ficar aberto (no iPhone, para criar/abrir/exportar).
+        Text(stringResource(R.string.mcp_keep_open_hint), style = style(13, color = AureaColors.Text))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(AureaMcp.SERVER_URL, Modifier.weight(1f), style = style(12, color = Color.White).merge(TextStyle(fontFamily = FontFamily.Monospace)))
             SecondaryButton(stringResource(if (copied) R.string.mcp_copied else R.string.mcp_copy_url), "mcp.copyUrl") {

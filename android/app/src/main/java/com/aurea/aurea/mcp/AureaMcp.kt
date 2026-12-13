@@ -448,6 +448,13 @@ class AureaMcp(
 
     private fun handleCall(m: JSONObject) {
         val id = m.optString("id").takeIf { it.isNotEmpty() && it.length <= 64 } ?: return
+        // Relatório #15: a primeira chamada de um agente já liga o serviço (com notificação)
+        // enquanto o app está na frente — sair do app no meio do trabalho não derruba mais.
+        if (!hadAgent) {
+            hadAgent = true
+            prefs.edit().putBoolean(KEY_HAD_AGENT, true).apply()
+            onLifecycleChanged()
+        }
         val tool = m.optString("tool")
         val args = m.optJSONObject("args") ?: JSONObject()
         val agent = m.optString("agent").ifBlank { "agent" }.take(80)

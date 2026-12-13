@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- UI v2 (teste), docs/rea. Par do iOS em AureaStrings.swift. -->
 <resources>
-    <string name="settings_ui_v2">الواجهة الجديدة (تجربة)</string>
-    <string name="settings_ui_v2_note">خط زمني ولوحات وتأثيرات بتصميم جديد. أوقفها للعودة إلى الواجهة الحالية فورًا؛ مشاريعك لا تتغير.</string>
+    <string name="settings_ui_v2">الواجهة الجديدة</string>
+    <string name="settings_ui_v2_note">خط زمني ولوحات وتأثيرات بتصميم جديد. أوقفها للعودة إلى الواجهة السابقة فورًا؛ مشاريعك لا تتغير.</string>
     <string name="settings_ui_v2_fell_back">أُوقفت الواجهة الجديدة بعد عطلين متتاليين. شغّلها مجددًا لمواصلة التجربة.</string>
 </resources>

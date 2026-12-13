@@ -77,6 +77,15 @@ float tx_bump(vec2 q, int oct, float seed, float thr, float smooth_) {
     const float x = n - thr, s = 0.02 + smooth_ * 0.3;
     return thr > 0.0 ? 0.5 * (x + sqrt(x * x + s * s)) : n;
 }
+vec4 tx_src(vec2 p) { return ae_decode(ae_at_px(p)); }
+/// Força de borda (Sobel na luminância codificada) com passo r px.
+float tx_edge(vec2 p, float r) {
+    float l[9];
+    for (int k = 0; k < 9; ++k) l[k] = ae_luma(tx_src(p + r * vec2(float(k % 3 - 1), float(k / 3 - 1))).rgb);
+    const float gx = (l[2] + 2.0 * l[5] + l[8]) - (l[0] + 2.0 * l[3] + l[6]);
+    const float gy = (l[6] + 2.0 * l[7] + l[8]) - (l[0] + 2.0 * l[1] + l[2]);
+    return length(vec2(gx, gy)) * 0.25;
+}
 vec3 tx_two(float v, float b1, vec3 c1, vec3 c0, float off0) { return c0 + off0 + (c1 * b1 - c0 - off0) * v; }
 /// Ladrilhos de hexágono de topo plano (circunraio s): ponto relativo ao centro mais próximo e índice dele.
 vec2 wp_hex_local(vec2 q, float s, out vec2 cell) {
@@ -840,6 +849,62 @@ void main() {
             const vec3 lc = mix(tc(12), tc(9), coreW);
             col = lc * prof * endf * fade * brk * atm * tp(16);
             beam = clamp(prof * endf * fade, 0.0, 1.0) * (tp(32) > 0.5 ? 1.0 : 0.0);
+        } else if (kind == 19) { // TileScramble: cada ladrilho mostra a imagem deslocada por um ruído que anda com o tempo
+            const float tw = L.x / max(tp(3) * 2.0, 0.01);
+            const vec2 ts = vec2(tw * tp(4), tw * tp(5));
+            const vec2 p = px - tpt(6);
+            const vec2 t = floor(p / max(ts, vec2(0.5)));
+            const float z = T * tp(0) + tp(10) * 13.0;
+            vec2 o = vec2(wp_gnoise(vec3(t * 0.731 + 0.37, z)), wp_gnoise(vec3(t * 0.731 + 5.11, z + 3.0))) - 0.5;
+            o = wp_rot(o * 2.0 * vec2(tp(1), tp(2)), tp(8)) * ts * tp(9) * 1.4;
+            vec2 sp = px + o;
+            if (tp(11) > 0.5) sp = mod(sp, L);
+            const vec4 s4 = tx_src(sp);
+            f = s4;
+            col = s4.rgb;
+        } else if (kind == 20) { // UltraGrain: grão por canal, mais forte nos tons do meio (pesos por faixa de luminância)
+            const vec3 src = f.rgb;
+            const vec3 bl = vec3(tp(6), tp(7), tp(8)) * tp(2);
+            const vec3 am = vec3(tp(3), tp(4), tp(5)) * tp(0);
+            const vec3 mid = vec3(tp(12), tp(13), tp(14));
+            const float fr = T * 30.0;
+            vec3 g;
+            for (int c = 0; c < 3; ++c) {
+                const float cs = c == 0 || tp(15) > 0.5 ? 0.0 : float(c);
+                const float sc = max(tp(1) * (1.0 + 1.3 * bl[c]), 0.2);
+                g[c] = (wp_gnoise(vec3(px / sc, tp(16) * 31.0 + floor(fr) * 7.13 + cs * 17.0)) - 0.5) * 2.0;
+                const float x = src[c];
+                const float w = x < mid[c] ? mix(tp(9), tp(10), x / max(mid[c], 1e-3)) : mix(tp(10), tp(11), (x - mid[c]) / max(1.0 - mid[c], 1e-3));
+                g[c] *= w * am[c] * 0.022;
+            }
+            col = src + g;
+        } else if (kind == 21) { // Etching: dois jogos de linhas cuja largura cresce com o escuro, mais bordas da imagem
+            const float v = ae_luma(f.rgb);
+            const vec2 p = px - tpt(6);
+            const float wv = tp(17) * 4.0 * sin(6.2831853 * tp(18) * (p.x + p.y) / L.x);
+            const float sh = max(tp(8), 0.1);
+            float ink = 0.0;
+            for (int k = 0; k < 2; ++k) {
+                const float ang = tp(3) + tp(4 + k);
+                const float per = L.x / max(1.6 * tp(0) * tp(1 + k), 0.01);
+                const float uu = dot(p, vec2(-sin(ang), cos(ang))) / per + wv + tp(19) * 6.0 * (v - 0.5);
+                const float tri = abs(fract(uu) - 0.5) * 2.0;
+                const float dk = k == 0 ? clamp(1.1 - v + tp(9), 0.0, 1.0) : clamp((0.68 - v) * 1.5 + tp(9), 0.0, 1.0);
+                ink = max(ink, clamp((dk - tri) * sh * 0.5 + 0.5, 0.0, 1.0) * step(0.02, dk));
+            }
+            const float e = tx_edge(px, 1.0 + tp(23));
+            ink = max(ink, smoothstep(tp(22), tp(22) + 1.0 / max(tp(24), 0.1), e * tp(21) * 4.0));
+            col = mix(tc(11), tc(14), ink);
+        } else if (kind == 22) { // Sketch: contornos coloridos da imagem sobre um papel cinza, com traços curtos
+            const float r = 1.0 + tp(10) * 25.0;
+            const float e = tx_edge(px, r);
+            const float cell = L.x / max(tp(1), 0.01);
+            const float js = tp(6) > 0.5 ? floor(T * 30.0 / tp(6)) : 0.0;
+            const float ang = mix(6.2831853 * wp_hash(floor(px / cell) + tp(5) * 7.0 + js), 0.7853982, tp(3));
+            const float stroke = 0.5 + 0.5 * sin(6.2831853 * dot(px, vec2(cos(ang), sin(ang))) / max(cell * 0.35, 1.0));
+            const float line = clamp(smoothstep(0.03, 0.22, e) * (0.7 + tp(11) * 1.4), 0.0, 1.0);
+            const vec3 paper = mix(tc(7), f.rgb, 0.14) * (1.0 - 0.1 * stroke * tp(11)) + 0.03;
+            col = mix(paper, f.rgb * 0.9, line);
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

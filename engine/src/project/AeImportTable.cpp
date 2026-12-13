@@ -3046,6 +3046,45 @@ constexpr PRule kALaserBeam[] = {
     P(104, "Atmosphere Speed", "atmosphere_speed"), P(67, "Affect Alpha", "affect_alpha", PConv::Bool),
     E(109, "Combine", "combine", kMinus1), E(68, "Opacity", "output_opacity", kMinus1), I(0, "*"),
 };
+// Lote Estilizar 5 (embaralhar, grão, gravura, esboço): índices medidos de cada parâmetro.
+constexpr PRule kATileScramble[] = {
+    U(1, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Scramble Speed", "scramble_speed"),
+    P(51, "Scramble Rel X", "scramble_rel_x"), P(52, "Scramble Rel Y", "scramble_rel_y"), P(53, "Tiles", "tiles"),
+    P(54, "Tile Rel Width", "tile_rel_width"), P(55, "Tile Rel Height", "tile_rel_height"),
+    P(56, "Tile Shift XY", "tile_shift", PConv::PointRel), P(57, "Rotate Warp Dir", "rotate_warp_dir"),
+    P(58, "Z Dist", "z_dist"), P(59, "Seed", "seed"), P(60, "Wrap", "wrap", PConv::Bool),
+    P(61, "Filter", "filter", PConv::Bool), E(63, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAUltraGrain[] = {
+    U(1, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(51, "Grain Amp", "grain_amp"),
+    P(52, "Grain Size", "grain_size"), P(53, "Grain Blur", "grain_blur"), P(54, "Grain Amp Red", "grain_amp_red"),
+    P(55, "Grain Amp Green", "grain_amp_green"), P(56, "Grain Amp Blue", "grain_amp_blue"),
+    P(57, "Grain Blur Red", "grain_blur_red"), P(58, "Grain Blur Green", "grain_blur_green"),
+    P(59, "Grain Blur Blue", "grain_blur_blue"), P(60, "Grain Amp Darks", "grain_amp_darks"),
+    P(61, "Grain Amp Mids", "grain_amp_mids"), P(62, "Grain Amp Brights", "grain_amp_brights"),
+    P(63, "Midtone Pos Red", "midtone_pos_red"), P(64, "Midtone Pos Green", "midtone_pos_green"),
+    P(65, "Midtone Pos Blue", "midtone_pos_blue"), P(66, "Grain Mono", "grain_mono", PConv::Bool),
+    P(67, "Grain Seed", "grain_seed"), I(0, "*"),
+};
+constexpr PRule kAEtching[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Lines Frequency", "lines_frequency"),
+    P(51, "Lines1 Frequency", "lines1_frequency"), P(52, "Lines2 Frequency", "lines2_frequency"),
+    P(53, "Lines Angle", "lines_angle"), P(54, "Lines1 Angle", "lines1_angle"), P(55, "Lines2 Angle", "lines2_angle"),
+    P(100, "Lines Shift", "lines_shift", PConv::PointRel), P(56, "Lines Sharpness", "lines_sharpness"),
+    P(57, "Lines Add Width", "lines_add_width"), P(58, "Smooth Source", "smooth_source"),
+    P(59, "Color1", "color1", PConv::Color), P(60, "Color0", "color0", PConv::Color), P(61, "Wave Amp", "wave_amp"),
+    P(62, "Wave Frequency", "wave_frequency"), P(63, "Warp Amp", "warp_amp"), P(64, "Warp Smooth", "warp_smooth"),
+    P(65, "Edges Scale", "edges_scale"), P(66, "Edges Threshold", "edges_threshold"),
+    P(67, "Edges Width", "edges_width"), P(68, "Edges Sharpness", "edges_sharpness"),
+    E(69, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kASketch[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Style", "style"), P(51, "Frequency", "frequency"),
+    P(52, "Stroke Length", "stroke_length"), P(53, "Stroke Align", "stroke_align"),
+    P(54, "Smooth Colors", "smooth_colors"), P(55, "Seed", "seed"), P(56, "Jitter Frames", "jitter_frames"),
+    P(57, "Background Color", "background_color", PConv::Color), P(58, "Line Thickness", "line_thickness"),
+    P(59, "Line Strength", "line_strength"), E(60, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3461,6 +3500,10 @@ const ERule kRules[] = {
     RULE("S_TextureNeurons", "S_TextureNeurons", "aurea.generate.texture_neurons", kATextureNeurons),
     RULE("S_Caustics", "S_Caustics", "aurea.generate.caustics", kACaustics),
     RULE("S_LaserBeam", "S_LaserBeam", "aurea.generate.laser_beam", kALaserBeam),
+    RULE("S_TileScramble", "S_TileScramble", "aurea.stylize.tile_scramble", kATileScramble),
+    RULE("S_UltraGrain", "S_UltraGrain", "aurea.stylize.ultra_grain", kAUltraGrain),
+    RULE("S_Etching", "S_Etching", "aurea.stylize.etching", kAEtching),
+    RULE("S_Sketch", "S_Sketch", "aurea.stylize.sketch", kASketch),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,
@@ -3476,7 +3519,7 @@ const ERule kRules[] = {
         SAPPHIRE("S_PixelSort", "aurea.stylize.pixel_sort"),
     SAPPHIRE("S_PixelMosh", "aurea.glitch.datamosh"), SAPPHIRE("S_JpegDamage", "aurea.stylize.jpeg_compression_damage"),
     SAPPHIRE("S_VHSDamage", "aurea.stylize.analog_tape_damage"), SAPPHIRE("S_TVDamage", "aurea.glitch.signal_reference"),
-    SAPPHIRE("S_FilmDamage", "aurea.stylize.photochemical_film_damage"),     SAPPHIRE("S_UltraGrain", "aurea.stylize.film_profile_grain"),                 SAPPHIRE("S_Distort", "aurea.distort.refraction"), SAPPHIRE("S_DistortRGB", "aurea.distort.refraction_rgb"),
+    SAPPHIRE("S_FilmDamage", "aurea.stylize.photochemical_film_damage"),                     SAPPHIRE("S_Distort", "aurea.distort.refraction"), SAPPHIRE("S_DistortRGB", "aurea.distort.refraction_rgb"),
     SAPPHIRE("S_DistortChroma", "aurea.distort.refraction_rgb"),                     SAPPHIRE("S_WarpBubble", "aurea.distort.turbulent_displace_reference"), SAPPHIRE("S_Kaleido", "aurea.distort.kaleidoscope"),
     SAPPHIRE("S_DissolveShake", "aurea.glitch.dissolve_shake"),
         SAPPHIRE("S_WipeFlux", "aurea.transition.wipe_flux"),

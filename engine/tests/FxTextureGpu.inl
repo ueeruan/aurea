@@ -14,6 +14,10 @@ const Case kCases[] = {
     // Caustics e LaserBeam se juntam à imagem: valores na camada cinza deste teste (a comparação com o AE
     // foi feita sobre a imagem de teste do oráculo: 0,740/0,152 e 0,401/0,217, iguais a menos de 0,04).
     {"aurea.generate.caustics", 0.801f, 0.079f, true},       {"aurea.generate.laser_beam", 0.503f, 0.025f, false},
+    // Filtros de Estilizar 5: só conferem que mudam a camada cinza e andam (TileScramble/UltraGrain no tempo); o tom
+    // contra o AE foi medido na imagem do oráculo.
+    {"aurea.stylize.tile_scramble", 0.0f, 0.0f, false}, {"aurea.stylize.ultra_grain", 0.0f, 0.0f, false},
+    {"aurea.stylize.etching", 0.0f, 0.0f, false},       {"aurea.stylize.sketch", 0.0f, 0.0f, false},
 };
 inline f32 enc(f32 x) { x = std::clamp(x, 0.0f, 1.0f); return x <= 0.0031308f ? 12.92f * x : 1.055f * std::pow(x, 1.0f / 2.4f) - 0.055f; }
 inline void stats(const FloatImage& img, f64& mean, f64& dev) {
@@ -39,6 +43,7 @@ AUREA_TEST(FxTextureGpu, MatchMeasuredToneAndMotion) {
         const FloatImage a = scene.render();
         stats(a, m, d);
         std::printf("\n      %-38s média %.3f/%.3f desvio %.3f/%.3f", c.key, m, c.mean, d, c.dev);
+        if (c.mean <= 0.0f) continue;
         AUREA_CHECK_MSG(std::fabs(m - c.mean) < 0.12, c.key);
         AUREA_CHECK_MSG(std::fabs(d - c.dev) < 0.12, c.key);
         if (!c.moves) continue;

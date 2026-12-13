@@ -18,7 +18,7 @@ using namespace fx115;
 using namespace fxblur;
 
 struct TexPar { const char* id; const char* label; char type; const char* en; f32 def[3]; f32 lo, hi; };
-struct TexSpec { const char* key; const char* name; u32 kind; const TexPar* pars; u32 count; };
+struct TexSpec { const char* key; const char* name; const char* category; u32 kind; const TexPar* pars; u32 count; };
 #include "FxTextureSpec.inl"
 
 const char* const kTexCombine[] = {"Só a textura", "Multiplicar", "Somar", "Tela", "Diferença", "Sobrepor"};
@@ -27,7 +27,7 @@ const char* const kTexLoops[] = {"Somar", "Máximo", "Tela", "Multiplicar"};
 
 class Texture final : public FxBlur {
 public:
-    explicit Texture(const TexSpec& s) : FxBlur({s.key, s.name, "Gerar", EffectClass::Neighborhood}), s_(s) {}
+    explicit Texture(const TexSpec& s) : FxBlur({s.key, s.name, s.category, EffectClass::Neighborhood}), s_(s) {}
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         FxBlur::pipelines(out, work);
         out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));

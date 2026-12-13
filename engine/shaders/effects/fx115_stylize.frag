@@ -9,6 +9,7 @@
 //  12 dissoluções por pixel e 13 com deformação (FxDissolve.cpp; u_tex2 = frente já desfocada)
 //  14 gradientes, grade e forma (FxRender.cpp)   15 transições de movimento (FxMotionTransition.cpp)
 //  16 relevo, posterizar, difusão e neblina (FxStylize3.cpp)   17 meio-tom, linhas e grão (FxStylize4.cpp)
+//  18 composição: Layer, MathOps, MatteOps, ZComp, EdgeFlash (FxComposite.cpp; u_tex3 = profundidade de A)
 //
 //  Especificação pelo comportamento medido numa imagem de rampas (cinza, matiz e
 //  blocos de cor) e em imagens de teste no After Effects (LOTE_STYLIZE1.md).
@@ -17,6 +18,7 @@
 
 layout(set = 0, binding = AUREA_TEX1) uniform sampler2D u_tex1;
 layout(set = 0, binding = AUREA_TEX2) uniform sampler2D u_tex2;
+layout(set = 0, binding = AUREA_TEX3) uniform sampler2D u_tex3;
 
 vec3 sty_hsv(vec3 c) { // h em ciclos
     const vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
@@ -294,6 +296,82 @@ vec2 ds_warp(int kind, vec2 px, float k, vec2 L, bool otherIsBg) {
     return px + u.p[3].z * k * wp_rot(g / 8.0, -u.p[2].y);
 }
 
+
+// --- Composição (modo 18, FxComposite.cpp) ----------------------------------------------
+vec3 cp_tone(vec3 c, vec4 t) {
+    c = c * t.x + t.y * (vec3(1.0) - c);
+    return vec3(fx_luma(c)) + t.z * (c - vec3(fx_luma(c)));
+}
+vec3 cp_hue(vec3 c, float a) {
+    if (abs(a) < 1e-6) return c;
+    vec3 h = sty_hsv(clamp(c, 0.0, 1.0));
+    h.x = fract(h.x + a / 6.2831853);
+    return sty_rgb(h);
+}
+float cp_lum(vec3 c) { return dot(c, vec3(0.3125, 0.5, 0.1875)); }
+vec3 cp_setlum(vec3 c, float l) {
+    c += l - cp_lum(c);
+    const float L2 = cp_lum(c), n = min(min(c.r, c.g), c.b), x = max(max(c.r, c.g), c.b);
+    if (n < 0.0) c = L2 + (c - L2) * L2 / max(L2 - n, 1e-6);
+    if (x > 1.0) c = L2 + (c - L2) * (1.0 - L2) / max(x - L2, 1e-6);
+    return c;
+}
+float cp_sat(vec3 c) { return max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b); }
+vec3 cp_setsat(vec3 c, float s) {
+    const float mx = max(max(c.r, c.g), c.b), mn = min(min(c.r, c.g), c.b);
+    return mx - mn > 1e-6 ? (c - mn) * s / (mx - mn) : vec3(0.0);
+}
+/// Modos de mesclagem do Layer (a = frente, b = fundo), medidos (divisões presas em 1/255).
+vec3 cp_blend(int m, vec3 a, vec3 b) {
+    const vec3 one = vec3(1.0);
+    if (m == 2) return a * b;
+    if (m == 3) return one - (one - a) * (one - b);
+    if (m == 4) return mix(2.0 * a * b, one - 2.0 * (one - a) * (one - b), step(0.5, b));
+    if (m == 5) {
+        const vec3 d = mix(((16.0 * b - 12.0) * b + 4.0) * b, sqrt(b), step(0.25, b));
+        return mix(b - (one - 2.0 * a) * b * (one - b), b + (2.0 * a - one) * (d - b), step(0.5, a));
+    }
+    if (m == 6) return mix(2.0 * a * b, one - 2.0 * (one - a) * (one - b), step(0.5, a));
+    if (m == 7) return min(one, b / max(one - a, vec3(1.0 / 255.0)));
+    if (m == 8) return mix(one - min(one, (one - b) / max(a, vec3(1e-6))), one, step(1.0, b));
+    if (m == 9) return min(a, b);
+    if (m == 10) return max(a, b);
+    if (m == 11 || m == 19) return a + b;
+    if (m == 12) return b - a;
+    if (m == 13) return abs(a - b);
+    if (m == 14) return a + b - 2.0 * a * b;
+    if (m == 15) return cp_setlum(cp_setsat(a, cp_sat(b)), cp_lum(b));
+    if (m == 16) return cp_setlum(cp_setsat(b, cp_sat(a)), cp_lum(b));
+    if (m == 17) return cp_setlum(a, cp_lum(b));
+    if (m == 18) return cp_setlum(b, cp_lum(a));
+    if (m == 20) return a + b - one;
+    if (m == 21) return b + 2.0 * a - one;
+    if (m == 22) return mix(one - min(one, (one - b) / max(2.0 * a, vec3(1e-6))), min(one, b / max(2.0 * (one - a), vec3(1e-6))), step(0.5, a));
+    if (m == 23) return mix(min(b, 2.0 * a), max(b, 2.0 * a - one), step(0.5, a));
+    return a;
+}
+/// As 17 operações do MathOps (cor codificada, A e B), medidas.
+vec3 cp_math(int op, vec3 a, vec3 b) {
+    const ivec3 ia = ivec3(round(clamp(a, 0.0, 1.0) * 255.0)), ib = ivec3(round(clamp(b, 0.0, 1.0) * 255.0));
+    if (op == 0) return a + b;
+    if (op == 1) return a - b;
+    if (op == 2) return a * b;
+    if (op == 3) return a / max(b, vec3(1.0 / 255.0));
+    if (op == 4) return vec3(1.0) - (vec3(1.0) - a) * (vec3(1.0) - b);
+    if (op == 5) return 0.5 * (a + b);
+    if (op == 6) return mix(2.0 * a * b, vec3(1.0) - 2.0 * (vec3(1.0) - a) * (vec3(1.0) - b), step(0.5, b));
+    if (op == 7) return min(a, b);
+    if (op == 8) return max(a, b);
+    if (op == 9) return abs(a - b);
+    if (op == 10) return vec3(1.0) - abs(vec3(1.0) - (a + b));
+    if (op == 11) return vec3(ia ^ ib) / 255.0;
+    if (op == 12) return vec3(ia & ib) / 255.0;
+    if (op == 13) return vec3(ia | ib) / 255.0;
+    if (op == 14) return mod(a, max(b, vec3(1.0 / 255.0)));
+    if (op == 15) return a; // arredondar: aproximado (medido igual à frente nos tons puros)
+    return min(a, b); // 16 rebater: aproximado
+}
+
 vec4 wp_background(vec2 px) {
     if (u.p[10].x < 0.5) return vec4(0.0);
     const vec2 ls = ae_layer_size(), os = max(u.p[10].zw, vec2(1.0));
@@ -303,6 +381,83 @@ vec4 wp_background(vec2 px) {
 
 void main() {
     const int mode = int(u.p[0].x + 0.5);
+    if (mode == 18) { // Composição (FxComposite.cpp): p[0].y = efeito; u_tex1 = outra camada
+        const vec2 px = ae_px(), L = ae_layer_size();
+        const int kind = int(u.p[0].y + 0.5);
+        vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0)); // reta codificada
+        if (u.p[0].w < 0.5) f.a = 1.0;
+        vec4 b = vec4(0.0);
+        if (u.p[10].x > 0.5) { const vec2 os = max(u.p[10].zw, vec2(1.0)); b = ae_decode(textureLod(u_tex1, (px - L * 0.5 + os * 0.5) / os, 0.0)); }
+        if (kind == 0) { // MathOps (as 17 operações; no modo Normal valem também para o alfa)
+            if (u.p[1].y > 0.5) { const vec4 t = f; f = b; b = t; }
+            const vec3 A = cp_tone(f.rgb, u.p[2]), B = cp_tone(b.rgb, u.p[3]);
+            const int op = int(u.p[1].x + 0.5);
+            vec3 r = cp_math(op, A, B);
+            const float a = u.p[0].w < 0.5 ? 1.0 : clamp(cp_math(op, vec3(f.a), vec3(b.a)).x, 0.0, 1.0);
+            r = cp_tone(clamp(r, 0.0, 1.0), u.p[4]);
+            o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
+            return;
+        }
+        if (kind == 1) { // Layer: modo de mesclagem com a frente por cima do fundo
+            if (u.p[1].y > 0.5) { const vec4 t = f; f = b; b = t; }
+            const int md = int(u.p[1].x + 0.5);
+            vec3 F = cp_hue(cp_tone(f.rgb, u.p[2]), u.p[2].w), B = cp_hue(cp_tone(b.rgb, u.p[3]), u.p[3].w);
+            float af = f.a * u.p[1].z;
+            if (int(u.p[1].w + 0.5) == 2) af = u.p[1].z;
+            vec3 r;
+            float a;
+            if (md == 1) { const bool take = wp_hash(floor(px) + 0.77) < af; r = take ? F : B; a = take ? 1.0 : b.a; }
+            else {
+                const vec3 m = cp_blend(md, F, B);
+                // Frente por cima: onde o fundo existe, a cor mesclada; onde não, a própria frente.
+                const vec3 top = mix(F, m, b.a);
+                a = af + b.a * (1.0 - af);
+                r = a > 1e-5 ? (top * af + B * b.a * (1.0 - af)) / a : vec3(0.0);
+            }
+            r = cp_hue(cp_tone(clamp(r, 0.0, 1.0), u.p[4]), u.p[4].w);
+            o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
+            return;
+        }
+        if (kind == 2) { // MatteOps: fosco suavizado (u_tex2) com o limiar deslocado para crescer/encolher; ruído na borda
+            const vec4 sp = textureLod(u_tex2, ae_in_uv(), 0.0);
+            float ms = u.p[1].y > 0.5 ? sp.a : fx_luma(fx_straight(sp)) * sp.a;
+            if (u.p[1].z > 0.5) ms = 1.0 - ms;
+            float m = smoothstep(0.0, 1.0, clamp((ms - (0.5 - 0.5 * u.p[1].x)) * 2.0 + 0.5, 0.0, 1.0));
+            if (u.p[2].x > 0.0) {
+                const float edge = clamp(1.0 - abs(ms - 0.5) * 2.0 * max(u.p[3].x, 1.0) / 5.0, 0.0, 1.0);
+                m = clamp(m + u.p[2].x * (ds_fbm(px / max(u.p[2].y, 0.5) * vec2(u.p[3].y, 1.0), u.p[2].z, u.p[2].w + u.p[3].z * 0.37) - 0.5) * 2.0 * edge, 0.0, 1.0);
+            }
+            const int outMode = int(u.p[1].w + 0.5);
+            vec4 r;
+            if (outMode == 0) r = vec4(vec3(m), 1.0);
+            else if (outMode == 3) r = vec4(vec3(m), m);
+            else if (outMode == 4) { const float a = m + b.a * (1.0 - m); r = vec4(a > 1e-5 ? (f.rgb * m + b.rgb * b.a * (1.0 - m)) / a : vec3(0.0), a); }
+            else r = vec4(f.rgb, m);
+            o_color = fx_out(vec4(clamp(r.rgb, 0.0, 1.0) * r.a, r.a));
+            return;
+        }
+        if (kind == 3) { // ZComp: quem está mais perto (menor profundidade, ou maior se invertido) fica por cima
+            const float zb = u.p[1].w > 0.5 ? fx_luma(ae_decode(textureLod(u_tex2, (px - L * 0.5 + u.p[5].xy * 0.5) / max(u.p[5].xy, vec2(1.0)), 0.0)).rgb) : 1.0;
+            const float za = u.p[1].z > 0.5 ? fx_luma(ae_decode(textureLod(u_tex3, (px - L * 0.5 + u.p[5].zw * 0.5) / max(u.p[5].zw, vec2(1.0)), 0.0)).rgb) : 0.0;
+            float d = zb - za;
+            if (u.p[1].y > 0.5) d = -d;
+            const float w = u.p[1].x > 0.0 ? smoothstep(-u.p[1].x, u.p[1].x, d) : step(0.0, d); // 1 = A por cima
+            const vec4 Ap = vec4(f.rgb * f.a, f.a), Bp = vec4(b.rgb * b.a, b.a);
+            const vec4 aOver = Ap + Bp * (1.0 - Ap.a), bOver = Bp + Ap * (1.0 - Bp.a);
+            o_color = fx_out(mix(bOver, aOver, w));
+            return;
+        }
+        // 4 EdgeFlash: o brilho da frente (fosco suavizado) acende o fundo perto da borda; a frente compõe por cima
+        const vec4 sp = textureLod(u_tex2, ae_in_uv(), 0.0);
+        const vec3 F = cp_tone(f.rgb, u.p[2]), B = cp_tone(b.rgb, u.p[3]);
+        const vec3 glowF = fx_straight(sp) * sp.a;
+        const vec3 Bl = clamp(B + u.p[1].y * glowF * (1.0 - f.a), 0.0, 1.0);
+        const vec3 Fl = clamp(F + u.p[1].x * B * (1.0 - sp.a) * f.a, 0.0, 1.0);
+        const int outMode = int(u.p[1].z + 0.5);
+        vec4 r = outMode == 0 ? vec4(Fl, f.a) : outMode == 1 ? vec4(Bl, b.a) : vec4(mix(Bl, Fl, f.a), f.a + b.a * (1.0 - f.a));
+        o_color = fx_out(vec4(clamp(r.rgb, 0.0, 1.0) * r.a, r.a));
+        return;
+    }
     if (mode == 17) { // Estilizar 4 (FxStylize4.cpp): p[0].y = efeito; u_tex2 = fonte suavizada (codificada)
         const vec2 px = ae_px(), L = ae_layer_size();
         const int kind = int(u.p[0].y + 0.5);

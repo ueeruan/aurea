@@ -2488,6 +2488,61 @@ constexpr PRule kAGrainStatic[] = {
     U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Color Scale", "color_scale", PConv::Color),
     P(51, "Color Amplitude", "color_amplitude"), P(52, "Bw Amplitude", "bw_amplitude"), I(0, "*"),
 };
+// Lote Composição (Layer, MathOps, MatteOps, ZComp, EdgeFlash): índices medidos de cada parâmetro.
+constexpr PRule kALayer[] = {
+    U(1, "Background", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0), E(3, "Mode", "mode", kMinus1),
+    P(50, "Swap Inputs", "swap_inputs", PConv::Bool), P(51, "Fg Opacity", "fg_opacity"),
+    P(52, "Fg Lights", "fg_lights"), P(53, "Fg Darks", "fg_darks"), P(54, "Fg Saturation", "fg_saturation"),
+    P(100, "Fg Hue Shift", "fg_hue_shift"), P(101, "Fg Blur", "fg_blur"), U(254, "Background", 0),
+    P(55, "Bg Lights", "bg_lights"), P(56, "Bg Darks", "bg_darks"), P(57, "Bg Saturation", "bg_saturation"),
+    P(102, "Bg Hue Shift", "bg_hue_shift"), P(103, "Bg Blur", "bg_blur"), P(58, "Result Lights", "result_lights"),
+    P(59, "Result Darks", "result_darks"), P(60, "Result Saturation", "result_saturation"),
+    P(104, "Result Hue Shift", "result_hue_shift"), E(61, "Matte Use", "matte_use", kMinus1),
+    P(105, "Blur Subpixel", "blur_subpixel", PConv::Bool), P(106, "Soft Borders", "soft_borders"),
+    P(62, "Comp Premult", "comp_premult", PConv::Bool), E(63, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAMathOps[] = {
+    U(1, "SourceB", 0), U(3, "Mask from Layer", 0), U(235, "Mask from Path", 0),
+    E(2, "Operation", "operation", kMinus1), P(50, "Swap Inputs", "swap_inputs", PConv::Bool),
+    P(51, "A Lights", "a_lights"), P(52, "A Darks", "a_darks"), P(53, "A Saturation", "a_saturation"),
+    P(54, "B Lights", "b_lights"), P(55, "B Darks", "b_darks"), P(56, "B Saturation", "b_saturation"),
+    P(57, "Dest Lights", "dest_lights"), P(58, "Dest Darks", "dest_darks"),
+    P(59, "Dest Saturation", "dest_saturation"), E(60, "Opacity", "opacity", kMinus1),
+    E(540, "Mask Use", "mask_use", kMinus1), P(541, "Blur Mask", "blur_mask"),
+    P(542, "Invert Mask", "invert_mask", PConv::Bool), I(0, "*"),
+};
+constexpr PRule kAMatteOps[] = {
+    P(50, "Shrink- Grow+", "shrink_grow"), P(51, "Edge Softness", "edge_softness"), P(52, "Post Blur", "post_blur"),
+    E(53, "Filter", "filter", kMinus1), E(54, "Matte Use", "matte_use", kMinus1),
+    P(55, "Invert Matte", "invert_matte", PConv::Bool), P(100, "Soft Borders", "soft_borders"),
+    E(56, "Output", "output", kMinus1), P(57, "Noise Amplitude", "noise_amplitude"),
+    P(58, "Noise Width", "noise_width"), P(59, "Frequency", "frequency"), P(60, "Frequency Rel X", "frequency_rel_x"),
+    P(61, "Octaves", "octaves"), P(62, "Seed", "seed"), P(63, "Noise Shift X", "noise_shift_x"),
+    P(64, "Noise Shift Y", "noise_shift_y"), P(65, "Jitter Frames", "jitter_frames", PConv::Bool), I(0, "*"),
+};
+constexpr PRule kAMatteOpsComp[] = {
+    U(1, "Background", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0),
+    P(50, "Shrink- Grow+", "shrink_grow"), P(51, "Edge Softness", "edge_softness"), P(52, "Post Blur", "post_blur"),
+    E(53, "Filter", "filter", kMinus1), E(54, "Matte Use", "matte_use", kMinus1),
+    P(55, "Invert Matte", "invert_matte", PConv::Bool), P(100, "Soft Borders", "soft_borders"),
+    P(56, "Noise Amplitude", "noise_amplitude"), P(57, "Noise Width", "noise_width"), P(58, "Frequency", "frequency"),
+    P(59, "Frequency Rel X", "frequency_rel_x"), P(60, "Octaves", "octaves"), P(61, "Seed", "seed"),
+    P(62, "Noise Shift X", "noise_shift_x"), P(63, "Noise Shift Y", "noise_shift_y"),
+    P(64, "Jitter Frames", "jitter_frames", PConv::Bool), I(0, "*"),
+};
+constexpr PRule kAZComp[] = {
+    U(1, "SourceB", 0), U(2, "DepthA", 0), U(3, "DepthB", 0), P(50, "Anti Alias", "anti_alias"),
+    P(51, "Invert Z", "invert_z", PConv::Bool), E(52, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAEdgeFlash[] = {
+    U(1, "Background", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0),
+    P(50, "Fg Flash Amp", "fg_flash_amp"), P(51, "Bg Flash Amp", "bg_flash_amp"), P(52, "Flash Width", "flash_width"),
+    P(100, "Fg Lights", "fg_lights"), P(101, "Fg Darks", "fg_darks"), P(102, "Fg Saturation", "fg_saturation"),
+    P(103, "Bg Lights", "bg_lights"), P(104, "Bg Darks", "bg_darks"), P(105, "Bg Saturation", "bg_saturation"),
+    E(53, "Output", "output", kMinus1), P(54, "Subpixel Widths", "subpixel_widths", PConv::Bool),
+    P(55, "Comp Premult", "comp_premult", PConv::Bool), E(56, "Matte Use", "matte_use", kMinus1),
+    P(57, "Invert Matte", "invert_matte", PConv::Bool), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -2841,9 +2896,13 @@ const ERule kRules[] = {
     RULE("S_ScanLinesMono", "S_ScanLinesMono", "aurea.stylize.scan_lines_mono", kAScanLinesMono),
     RULE("S_Grain", "S_Grain", "aurea.stylize.grain_film_noise", kAGrain),
     RULE("S_GrainStatic", "S_GrainStatic", "aurea.stylize.grain_static_noise", kAGrainStatic),
-                SAPPHIRE("S_MathOps", "aurea.color.arithmetic"),
-    SAPPHIRE("S_MatteOps", "aurea.key.matte_refine"),
-    SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
+    RULE("S_Layer", "S_Layer", "aurea.composite.layer_blend_modes", kALayer),
+    RULE("S_MathOps", "S_MathOps", "aurea.composite.math_ops_layers", kAMathOps),
+    RULE("S_MatteOps", "S_MatteOps", "aurea.composite.matte_ops_edges", kAMatteOps),
+    RULE("S_MatteOpsComp", "S_MatteOpsComp", "aurea.composite.matte_ops_comp", kAMatteOpsComp),
+    RULE("S_ZComp", "S_ZComp", "aurea.composite.z_comp_depth", kAZComp),
+    RULE("S_EdgeFlash", "S_EdgeFlash", "aurea.composite.edge_flash_light", kAEdgeFlash),
+                        SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
     SAPPHIRE("S_Glow", "aurea.light.chromatic_halo"),
     SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"), SAPPHIRE("S_GlowDarks", "aurea.light.shadow_halo"),

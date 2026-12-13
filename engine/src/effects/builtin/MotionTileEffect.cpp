@@ -715,6 +715,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_stylize3(registry);
     // Lote Estilizar 4 (HalfTone…, ScanLines…, Grain…). Sempre no FIM.
     builtin::register_fx_stylize4(registry);
+    // Lote Composição (Layer, MathOps, MatteOps, MatteOpsComp, ZComp, EdgeFlash). Sempre no FIM.
+    builtin::register_fx_composite(registry);
 }
 
 } // namespace aurea

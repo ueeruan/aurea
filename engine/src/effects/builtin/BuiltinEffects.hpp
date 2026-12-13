@@ -62,6 +62,8 @@ void register_fx_motion_transition(EffectRegistry& r);
 void register_fx_stylize3(EffectRegistry& r);
 /// Lote Estilizar 4 (FxStylize4.cpp): meio-tom, linhas e grão. No fim.
 void register_fx_stylize4(EffectRegistry& r);
+/// Lote Composição (FxComposite.cpp): Layer, MathOps, MatteOps, ZComp, EdgeFlash. No fim.
+void register_fx_composite(EffectRegistry& r);
 /// AE reference batch B (CardReferenceEffects.cpp, ShatterReferenceEffect.cpp). At the end.
 void register_reference_batch_b(EffectRegistry& r);
 /// AE reference batch A2: Detail-preserving Upscale (UpscaleReferenceEffect.cpp). At the end.

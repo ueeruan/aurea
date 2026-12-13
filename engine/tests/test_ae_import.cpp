@@ -2957,6 +2957,7 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_Emboss", "aurea.stylize.emboss_relief_light", 53, "Bumps Scale", "bumps_scale", 2.0f},
         {"S_HalfTone", "aurea.stylize.halftone_dots_mono", 51, "Dots Frequency", "dots_frequency", 30.0f},
         {"S_ScanLinesMono", "aurea.stylize.scan_lines_mono", 60, "Gamma", "gamma", 2.0f},
+        {"S_MathOps", "aurea.composite.math_ops_layers", 51, "A Lights", "a_lights", 1.3f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

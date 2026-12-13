@@ -15856,3 +15856,4 @@ FloatImage render_with_temporal_neighbors(Scene& scene, FrameIndex frame, bool f
 #include "FxMotionTrGpu.inl"
 #include "FxStylize3Gpu.inl"
 #include "FxStylize4Gpu.inl"
+#include "FxCompositeGpu.inl"

@@ -2436,6 +2436,22 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.stylize.mosaic_center", EffectHuman(keywords = "mosaic mosaico pixelar censura blocos pixel", principal = listOf(0, 1, 4)))
     put("aurea.stylize.edge_detect_single", EffectHuman(keywords = "edge detect bordas contorno linhas desenho", principal = listOf(1, 3, 0)))
     put("aurea.stylize.kaleido_polar_mirror", EffectHuman(keywords = "kaleido caleidoscopio espelho disco mandala", principal = listOf(6, 1, 2)))
+    put("aurea.transition.wipe_circle_shape", EffectHuman(keywords = "wipe circle cortina circulo iris transicao", principal = listOf(0, 3, 4)))
+    put("aurea.transition.wipe_rectangle_shape", EffectHuman(keywords = "wipe rectangle cortina retangulo caixa transicao", principal = listOf(0, 3, 5)))
+    put("aurea.transition.wipe_clock_hands", EffectHuman(keywords = "wipe clock cortina relogio radial ponteiro transicao", principal = listOf(0, 3, 5)))
+    put("aurea.transition.wipe_line_edge", EffectHuman(keywords = "wipe line cortina linha reta lateral transicao", principal = listOf(0, 3, 4)))
+    put("aurea.transition.wipe_wedge_point", EffectHuman(keywords = "wipe wedge cortina cunha seta ponta transicao", principal = listOf(0, 3, 6)))
+    put("aurea.transition.wipe_double_wedge", EffectHuman(keywords = "wipe double wedge cortina cunha dupla transicao", principal = listOf(0, 3, 6)))
+    put("aurea.transition.wipe_four_wedges", EffectHuman(keywords = "wipe four wedges cortina quatro cunhas x transicao", principal = listOf(0, 3, 6)))
+    put("aurea.transition.wipe_star_points", EffectHuman(keywords = "wipe star cortina estrela pontas transicao", principal = listOf(0, 3, 5)))
+    put("aurea.transition.wipe_checker_grid", EffectHuman(keywords = "wipe checker cortina xadrez quadrados grade transicao", principal = listOf(0, 3, 6)))
+    put("aurea.transition.wipe_stripes_band", EffectHuman(keywords = "wipe stripes cortina listras faixas persiana transicao", principal = listOf(0, 3, 5)))
+    put("aurea.transition.wipe_dots_grid", EffectHuman(keywords = "wipe dots cortina pontos bolinhas grade transicao", principal = listOf(0, 3, 6)))
+    put("aurea.transition.wipe_rings_band", EffectHuman(keywords = "wipe rings cortina aneis circulos alvo transicao", principal = listOf(0, 3, 4)))
+    put("aurea.transition.wipe_tiles_grid", EffectHuman(keywords = "wipe tiles cortina ladrilhos hexagonos triangulos losangos transicao", principal = listOf(0, 3, 7)))
+    put("aurea.transition.wipe_pixelate_blocks", EffectHuman(keywords = "wipe pixelate cortina pixel blocos aleatorio transicao", principal = listOf(0, 3, 5)))
+    put("aurea.transition.wipe_diffuse_grain", EffectHuman(keywords = "wipe diffuse cortina difusa graos pontos aleatorio transicao", principal = listOf(0, 3, 5)))
+    put("aurea.transition.dissolve_ease", EffectHuman(keywords = "dissolve dissolver fade cruzado mistura transicao", principal = listOf(0, 3, 4)))
 }
 
 /**

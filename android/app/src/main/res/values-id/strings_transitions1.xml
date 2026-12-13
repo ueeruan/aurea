@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr1_transition_dir">Arah transisi</string>
+    <string name="fxl_tr1_off_to_bg">Keluar ke latar</string>
+    <string name="fxl_tr1_on_from_bg">Masuk dari latar</string>
+    <string name="fxl_tr1_wipe_direction">Arah sapuan</string>
+    <string name="fxl_tr1_band_color">Warna pita</string>
+    <string name="fxl_tr1_band_opacity">Opasitas pita</string>
+    <string name="fxl_tr1_band_shift">Geser pita</string>
+    <string name="fxl_tr1_width_red">Lebar merah</string>
+    <string name="fxl_tr1_width_green">Lebar hijau</string>
+    <string name="fxl_tr1_width_blue">Lebar biru</string>
+    <string name="fxl_tr1_direction">Arah</string>
+    <string name="fxl_tr1_clockwise">Searah jarum jam</string>
+    <string name="fxl_tr1_counterclockwise">Berlawanan jarum jam</string>
+    <string name="fxl_tr1_angle_open">Sudut buka</string>
+    <string name="fxl_tr1_angle_close">Sudut tutup</string>
+    <string name="fxl_tr1_pointiness">Ketajaman</string>
+    <string name="fxl_tr1_points">Titik</string>
+    <string name="fxl_tr1_rel_width_pre">Lebar relatif sebelum putar</string>
+    <string name="fxl_tr1_time_gradient">Gradien waktu</string>
+    <string name="fxl_tr1_shift_stripes">Geser garis</string>
+    <string name="fxl_tr1_tile_shapes">Bentuk ubin</string>
+    <string name="fxl_tr1_hexagons">Segi enam</string>
+    <string name="fxl_tr1_diamonds">Belah ketupat</string>
+    <string name="fxl_tr1_stars">Bintang</string>
+    <string name="fxl_tr1_rotate_sides">Putar sisi</string>
+    <string name="fxl_tr1_front_width">Lebar depan</string>
+    <string name="fxl_tr1_chunky">Blok lebih besar</string>
+    <string name="fxl_tr1_wrap_x">Tepi X</string>
+    <string name="fxl_tr1_wrap_y">Tepi Y</string>
+    <string name="fxl_tr1_slow_in">Lambat di awal</string>
+    <string name="fxl_tr1_slow_out">Lambat di akhir</string>
+    <string name="fx_desc_tr1_wipe_circle_shape">Sapuan lingkaran yang membesar atau mengecil, dengan pita dan kilau tepi.</string>
+    <string name="fx_desc_tr1_wipe_rectangle_shape">Sapuan persegi panjang dari titik pusat.</string>
+    <string name="fx_desc_tr1_wipe_clock_hands">Sapuan jam dengan satu atau dua tepi berputar.</string>
+    <string name="fx_desc_tr1_wipe_line_edge">Sapuan lurus melintasi layar pada sudut yang dipilih.</string>
+    <string name="fx_desc_tr1_wipe_wedge_point">Sapuan baji yang maju dengan ujung di depan.</string>
+    <string name="fx_desc_tr1_wipe_double_wedge">Dua baji dari sisi yang bertemu di tengah.</string>
+    <string name="fx_desc_tr1_wipe_four_wedges">Empat baji yang menutup membentuk X.</string>
+    <string name="fx_desc_tr1_wipe_star_points">Sapuan bintang dengan jumlah titik yang bisa diatur.</string>
+    <string name="fx_desc_tr1_wipe_checker_grid">Kotak catur yang membesar atau mengecil.</string>
+    <string name="fx_desc_tr1_wipe_stripes_band">Garis yang menebal hingga menutupi layar.</string>
+    <string name="fx_desc_tr1_wipe_dots_grid">Kisi titik yang membesar atau mengecil.</string>
+    <string name="fx_desc_tr1_wipe_rings_band">Cincin konsentris yang menebal, dengan tonjolan dan gradien radial.</string>
+    <string name="fx_desc_tr1_wipe_tiles_grid">Ubin segi enam, segitiga, belah ketupat, atau bintang.</string>
+    <string name="fx_desc_tr1_wipe_pixelate_blocks">Blok berganti acak dengan bagian depan melintasi layar.</string>
+    <string name="fx_desc_tr1_wipe_diffuse_grain">Piksel tersebar yang berganti sedikit demi sedikit.</string>
+    <string name="fx_desc_tr1_dissolve_ease">Larut silang sederhana dengan awal dan akhir halus.</string>
+</resources>

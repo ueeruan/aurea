@@ -7206,5 +7206,98 @@
  },
  "Deslocar Y dentro": {
   "en": "Inside shift Y", "es": "Desplazar Y dentro", "ru": "Сдвиг Y внутри", "hi": "अंदर Y खिसकाएँ", "id": "Geser Y di dalam", "ar": "إزاحة Y في الداخل", "zh": "内部 Y 偏移"
+ },
+ "Direção da transição": {
+  "en": "Transition direction", "es": "Dirección de la transición", "ru": "Направление перехода", "hi": "ट्रांज़िशन की दिशा", "id": "Arah transisi", "ar": "اتجاه الانتقال", "zh": "转场方向"
+ },
+ "Sair para o fundo": {
+  "en": "Wipe off to background", "es": "Salir hacia el fondo", "ru": "Уход в фон", "hi": "बैकग्राउंड की ओर हटाएँ", "id": "Keluar ke latar", "ar": "الخروج إلى الخلفية", "zh": "擦除到背景"
+ },
+ "Entrar do fundo": {
+  "en": "Wipe on from background", "es": "Entrar desde el fondo", "ru": "Появление из фона", "hi": "बैकग्राउंड से लाएँ", "id": "Masuk dari latar", "ar": "الدخول من الخلفية", "zh": "从背景擦入"
+ },
+ "Sentido da cortina": {
+  "en": "Wipe direction", "es": "Sentido de la cortinilla", "ru": "Направление шторки", "hi": "वाइप की दिशा", "id": "Arah sapuan", "ar": "اتجاه المسح", "zh": "擦除方向"
+ },
+ "Cor da faixa": {
+  "en": "Band color", "es": "Color de la franja", "ru": "Цвет полосы", "hi": "पट्टी का रंग", "id": "Warna pita", "ar": "لون الشريط", "zh": "边框颜色"
+ },
+ "Opacidade da faixa": {
+  "en": "Band opacity", "es": "Opacidad de la franja", "ru": "Непрозрачность полосы", "hi": "पट्टी की अपारदर्शिता", "id": "Opasitas pita", "ar": "عتامة الشريط", "zh": "边框不透明度"
+ },
+ "Deslocar a faixa": {
+  "en": "Shift band", "es": "Desplazar la franja", "ru": "Сдвиг полосы", "hi": "पट्टी खिसकाएँ", "id": "Geser pita", "ar": "إزاحة الشريط", "zh": "边框偏移"
+ },
+ "Largura no vermelho": {
+  "en": "Red width", "es": "Ancho en rojo", "ru": "Ширина в красном", "hi": "लाल में चौड़ाई", "id": "Lebar merah", "ar": "العرض في الأحمر", "zh": "红色宽度"
+ },
+ "Largura no verde": {
+  "en": "Green width", "es": "Ancho en verde", "ru": "Ширина в зелёном", "hi": "हरे में चौड़ाई", "id": "Lebar hijau", "ar": "العرض في الأخضر", "zh": "绿色宽度"
+ },
+ "Largura no azul": {
+  "en": "Blue width", "es": "Ancho en azul", "ru": "Ширина в синем", "hi": "नीले में चौड़ाई", "id": "Lebar biru", "ar": "العرض في الأزرق", "zh": "蓝色宽度"
+ },
+ "Sentido": {
+  "en": "Direction", "es": "Sentido", "ru": "Направление", "hi": "दिशा", "id": "Arah", "ar": "الاتجاه", "zh": "方向"
+ },
+ "Horário": {
+  "en": "Clockwise", "es": "Horario", "ru": "По часовой", "hi": "घड़ी की दिशा में", "id": "Searah jarum jam", "ar": "مع عقارب الساعة", "zh": "顺时针"
+ },
+ "Anti-horário": {
+  "en": "Counterclockwise", "es": "Antihorario", "ru": "Против часовой", "hi": "घड़ी की उलटी दिशा में", "id": "Berlawanan jarum jam", "ar": "عكس عقارب الساعة", "zh": "逆时针"
+ },
+ "Ângulo de abertura": {
+  "en": "Opening angle", "es": "Ángulo de apertura", "ru": "Угол открытия", "hi": "खुलने का कोण", "id": "Sudut buka", "ar": "زاوية الفتح", "zh": "开启角度"
+ },
+ "Ângulo de fechamento": {
+  "en": "Closing angle", "es": "Ángulo de cierre", "ru": "Угол закрытия", "hi": "बंद होने का कोण", "id": "Sudut tutup", "ar": "زاوية الإغلاق", "zh": "关闭角度"
+ },
+ "Ponta": {
+  "en": "Pointiness", "es": "Punta", "ru": "Острота", "hi": "नुकीलापन", "id": "Ketajaman", "ar": "الحدة", "zh": "尖锐度"
+ },
+ "Pontas": {
+  "en": "Points", "es": "Puntas", "ru": "Лучи", "hi": "नोकें", "id": "Titik", "ar": "الرؤوس", "zh": "角数"
+ },
+ "Largura relativa antes do giro": {
+  "en": "Relative width before rotation", "es": "Ancho relativo antes del giro", "ru": "Относительная ширина до поворота", "hi": "घुमाने से पहले सापेक्ष चौड़ाई", "id": "Lebar relatif sebelum putar", "ar": "العرض النسبي قبل الدوران", "zh": "旋转前相对宽度"
+ },
+ "Gradiente de tempo": {
+  "en": "Time gradient", "es": "Degradado de tiempo", "ru": "Градиент времени", "hi": "समय ग्रेडिएंट", "id": "Gradien waktu", "ar": "تدرج زمني", "zh": "时间渐变"
+ },
+ "Deslocar faixas": {
+  "en": "Shift stripes", "es": "Desplazar franjas", "ru": "Сдвиг полос", "hi": "धारियाँ खिसकाएँ", "id": "Geser garis", "ar": "إزاحة الخطوط", "zh": "条纹偏移"
+ },
+ "Forma dos ladrilhos": {
+  "en": "Tile shape", "es": "Forma de los mosaicos", "ru": "Форма плиток", "hi": "टाइल का आकार", "id": "Bentuk ubin", "ar": "شكل البلاطات", "zh": "瓷砖形状"
+ },
+ "Hexágonos": {
+  "en": "Hexagons", "es": "Hexágonos", "ru": "Шестиугольники", "hi": "षट्भुज", "id": "Segi enam", "ar": "سداسيات", "zh": "六边形"
+ },
+ "Losangos": {
+  "en": "Diamonds", "es": "Rombos", "ru": "Ромбы", "hi": "हीरे", "id": "Belah ketupat", "ar": "معينات", "zh": "菱形"
+ },
+ "Estrelas": {
+  "en": "Stars", "es": "Estrellas", "ru": "Звёзды", "hi": "तारे", "id": "Bintang", "ar": "نجوم", "zh": "星形"
+ },
+ "Girar os lados": {
+  "en": "Rotate sides", "es": "Girar los lados", "ru": "Повернуть стороны", "hi": "किनारे घुमाएँ", "id": "Putar sisi", "ar": "تدوير الأضلاع", "zh": "旋转边"
+ },
+ "Largura da frente": {
+  "en": "Front width", "es": "Ancho del frente", "ru": "Ширина фронта", "hi": "अग्र भाग की चौड़ाई", "id": "Lebar depan", "ar": "عرض الجبهة", "zh": "前沿宽度"
+ },
+ "Blocos maiores": {
+  "en": "Chunky", "es": "Bloques mayores", "ru": "Крупные блоки", "hi": "बड़े ब्लॉक", "id": "Blok lebih besar", "ar": "كتل أكبر", "zh": "大块"
+ },
+ "Borda em X": {
+  "en": "Wrap X", "es": "Borde en X", "ru": "Край по X", "hi": "X में किनारा", "id": "Tepi X", "ar": "الحافة في X", "zh": "X 边缘"
+ },
+ "Borda em Y": {
+  "en": "Wrap Y", "es": "Borde en Y", "ru": "Край по Y", "hi": "Y में किनारा", "id": "Tepi Y", "ar": "الحافة في Y", "zh": "Y 边缘"
+ },
+ "Devagar no início": {
+  "en": "Slow in", "es": "Lento al inicio", "ru": "Плавный вход", "hi": "शुरुआत में धीमा", "id": "Lambat di awal", "ar": "بطء في البداية", "zh": "缓入"
+ },
+ "Devagar no fim": {
+  "en": "Slow out", "es": "Lento al final", "ru": "Плавный выход", "hi": "अंत में धीमा", "id": "Lambat di akhir", "ar": "بطء في النهاية", "zh": "缓出"
  }
 }

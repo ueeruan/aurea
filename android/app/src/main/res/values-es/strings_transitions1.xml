@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr1_transition_dir">Dirección de la transición</string>
+    <string name="fxl_tr1_off_to_bg">Salir hacia el fondo</string>
+    <string name="fxl_tr1_on_from_bg">Entrar desde el fondo</string>
+    <string name="fxl_tr1_wipe_direction">Sentido de la cortinilla</string>
+    <string name="fxl_tr1_band_color">Color de la franja</string>
+    <string name="fxl_tr1_band_opacity">Opacidad de la franja</string>
+    <string name="fxl_tr1_band_shift">Desplazar la franja</string>
+    <string name="fxl_tr1_width_red">Ancho en rojo</string>
+    <string name="fxl_tr1_width_green">Ancho en verde</string>
+    <string name="fxl_tr1_width_blue">Ancho en azul</string>
+    <string name="fxl_tr1_direction">Sentido</string>
+    <string name="fxl_tr1_clockwise">Horario</string>
+    <string name="fxl_tr1_counterclockwise">Antihorario</string>
+    <string name="fxl_tr1_angle_open">Ángulo de apertura</string>
+    <string name="fxl_tr1_angle_close">Ángulo de cierre</string>
+    <string name="fxl_tr1_pointiness">Punta</string>
+    <string name="fxl_tr1_points">Puntas</string>
+    <string name="fxl_tr1_rel_width_pre">Ancho relativo antes del giro</string>
+    <string name="fxl_tr1_time_gradient">Degradado de tiempo</string>
+    <string name="fxl_tr1_shift_stripes">Desplazar franjas</string>
+    <string name="fxl_tr1_tile_shapes">Forma de los mosaicos</string>
+    <string name="fxl_tr1_hexagons">Hexágonos</string>
+    <string name="fxl_tr1_diamonds">Rombos</string>
+    <string name="fxl_tr1_stars">Estrellas</string>
+    <string name="fxl_tr1_rotate_sides">Girar los lados</string>
+    <string name="fxl_tr1_front_width">Ancho del frente</string>
+    <string name="fxl_tr1_chunky">Bloques mayores</string>
+    <string name="fxl_tr1_wrap_x">Borde en X</string>
+    <string name="fxl_tr1_wrap_y">Borde en Y</string>
+    <string name="fxl_tr1_slow_in">Lento al inicio</string>
+    <string name="fxl_tr1_slow_out">Lento al final</string>
+    <string name="fx_desc_tr1_wipe_circle_shape">Cortinilla circular que crece o encoge, con franja y brillo en el borde.</string>
+    <string name="fx_desc_tr1_wipe_rectangle_shape">Cortinilla rectangular desde un centro.</string>
+    <string name="fx_desc_tr1_wipe_clock_hands">Cortinilla de reloj con uno o dos bordes que giran.</string>
+    <string name="fx_desc_tr1_wipe_line_edge">Cortinilla recta que cruza la pantalla en el ángulo elegido.</string>
+    <string name="fx_desc_tr1_wipe_wedge_point">Cortinilla en cuña que avanza con la punta delante.</string>
+    <string name="fx_desc_tr1_wipe_double_wedge">Dos cuñas que vienen de los lados y se encuentran en el medio.</string>
+    <string name="fx_desc_tr1_wipe_four_wedges">Cuatro cuñas que cierran en X.</string>
+    <string name="fx_desc_tr1_wipe_star_points">Cortinilla en estrella con número de puntas ajustable.</string>
+    <string name="fx_desc_tr1_wipe_checker_grid">Cuadros de ajedrez que crecen o encogen.</string>
+    <string name="fx_desc_tr1_wipe_stripes_band">Franjas que se ensanchan hasta cubrir la pantalla.</string>
+    <string name="fx_desc_tr1_wipe_dots_grid">Cuadrícula de puntos que crecen o encogen.</string>
+    <string name="fx_desc_tr1_wipe_rings_band">Anillos concéntricos que se ensanchan, con abombado y degradado radial.</string>
+    <string name="fx_desc_tr1_wipe_tiles_grid">Mosaicos de hexágonos, triángulos, rombos o estrellas.</string>
+    <string name="fx_desc_tr1_wipe_pixelate_blocks">Bloques que cambian en orden aleatorio con un frente que cruza la pantalla.</string>
+    <string name="fx_desc_tr1_wipe_diffuse_grain">Píxeles dispersos que cambian poco a poco.</string>
+    <string name="fx_desc_tr1_dissolve_ease">Disolución simple con inicio y final suaves.</string>
+</resources>

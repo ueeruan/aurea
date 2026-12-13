@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr1_transition_dir">转场方向</string>
+    <string name="fxl_tr1_off_to_bg">擦除到背景</string>
+    <string name="fxl_tr1_on_from_bg">从背景擦入</string>
+    <string name="fxl_tr1_wipe_direction">擦除方向</string>
+    <string name="fxl_tr1_band_color">边框颜色</string>
+    <string name="fxl_tr1_band_opacity">边框不透明度</string>
+    <string name="fxl_tr1_band_shift">边框偏移</string>
+    <string name="fxl_tr1_width_red">红色宽度</string>
+    <string name="fxl_tr1_width_green">绿色宽度</string>
+    <string name="fxl_tr1_width_blue">蓝色宽度</string>
+    <string name="fxl_tr1_direction">方向</string>
+    <string name="fxl_tr1_clockwise">顺时针</string>
+    <string name="fxl_tr1_counterclockwise">逆时针</string>
+    <string name="fxl_tr1_angle_open">开启角度</string>
+    <string name="fxl_tr1_angle_close">关闭角度</string>
+    <string name="fxl_tr1_pointiness">尖锐度</string>
+    <string name="fxl_tr1_points">角数</string>
+    <string name="fxl_tr1_rel_width_pre">旋转前相对宽度</string>
+    <string name="fxl_tr1_time_gradient">时间渐变</string>
+    <string name="fxl_tr1_shift_stripes">条纹偏移</string>
+    <string name="fxl_tr1_tile_shapes">瓷砖形状</string>
+    <string name="fxl_tr1_hexagons">六边形</string>
+    <string name="fxl_tr1_diamonds">菱形</string>
+    <string name="fxl_tr1_stars">星形</string>
+    <string name="fxl_tr1_rotate_sides">旋转边</string>
+    <string name="fxl_tr1_front_width">前沿宽度</string>
+    <string name="fxl_tr1_chunky">大块</string>
+    <string name="fxl_tr1_wrap_x">X 边缘</string>
+    <string name="fxl_tr1_wrap_y">Y 边缘</string>
+    <string name="fxl_tr1_slow_in">缓入</string>
+    <string name="fxl_tr1_slow_out">缓出</string>
+    <string name="fx_desc_tr1_wipe_circle_shape">放大或缩小的圆形擦除，边缘带边框和光晕。</string>
+    <string name="fx_desc_tr1_wipe_rectangle_shape">从中心展开的矩形擦除。</string>
+    <string name="fx_desc_tr1_wipe_clock_hands">时钟擦除，一条或两条边旋转。</string>
+    <string name="fx_desc_tr1_wipe_line_edge">按所选角度横穿画面的直线擦除。</string>
+    <string name="fx_desc_tr1_wipe_wedge_point">尖端在前推进的楔形擦除。</string>
+    <string name="fx_desc_tr1_wipe_double_wedge">从两侧而来在中间汇合的双楔形。</string>
+    <string name="fx_desc_tr1_wipe_four_wedges">四个楔形闭合成 X 形。</string>
+    <string name="fx_desc_tr1_wipe_star_points">可调角数的星形擦除。</string>
+    <string name="fx_desc_tr1_wipe_checker_grid">放大或缩小的棋盘格。</string>
+    <string name="fx_desc_tr1_wipe_stripes_band">逐渐变粗直至覆盖画面的条纹。</string>
+    <string name="fx_desc_tr1_wipe_dots_grid">放大或缩小的圆点网格。</string>
+    <string name="fx_desc_tr1_wipe_rings_band">逐渐变粗的同心圆环，可凸起并带径向渐变。</string>
+    <string name="fx_desc_tr1_wipe_tiles_grid">六边形、三角形、菱形或星形瓷砖。</string>
+    <string name="fx_desc_tr1_wipe_pixelate_blocks">随机顺序切换的方块，带横穿画面的前沿。</string>
+    <string name="fx_desc_tr1_wipe_diffuse_grain">逐渐切换的散布像素。</string>
+    <string name="fx_desc_tr1_dissolve_ease">首尾平滑的简单交叉溶解。</string>
+</resources>

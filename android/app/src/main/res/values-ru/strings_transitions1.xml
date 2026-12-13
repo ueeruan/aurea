@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr1_transition_dir">Направление перехода</string>
+    <string name="fxl_tr1_off_to_bg">Уход в фон</string>
+    <string name="fxl_tr1_on_from_bg">Появление из фона</string>
+    <string name="fxl_tr1_wipe_direction">Направление шторки</string>
+    <string name="fxl_tr1_band_color">Цвет полосы</string>
+    <string name="fxl_tr1_band_opacity">Непрозрачность полосы</string>
+    <string name="fxl_tr1_band_shift">Сдвиг полосы</string>
+    <string name="fxl_tr1_width_red">Ширина в красном</string>
+    <string name="fxl_tr1_width_green">Ширина в зелёном</string>
+    <string name="fxl_tr1_width_blue">Ширина в синем</string>
+    <string name="fxl_tr1_direction">Направление</string>
+    <string name="fxl_tr1_clockwise">По часовой</string>
+    <string name="fxl_tr1_counterclockwise">Против часовой</string>
+    <string name="fxl_tr1_angle_open">Угол открытия</string>
+    <string name="fxl_tr1_angle_close">Угол закрытия</string>
+    <string name="fxl_tr1_pointiness">Острота</string>
+    <string name="fxl_tr1_points">Лучи</string>
+    <string name="fxl_tr1_rel_width_pre">Относительная ширина до поворота</string>
+    <string name="fxl_tr1_time_gradient">Градиент времени</string>
+    <string name="fxl_tr1_shift_stripes">Сдвиг полос</string>
+    <string name="fxl_tr1_tile_shapes">Форма плиток</string>
+    <string name="fxl_tr1_hexagons">Шестиугольники</string>
+    <string name="fxl_tr1_diamonds">Ромбы</string>
+    <string name="fxl_tr1_stars">Звёзды</string>
+    <string name="fxl_tr1_rotate_sides">Повернуть стороны</string>
+    <string name="fxl_tr1_front_width">Ширина фронта</string>
+    <string name="fxl_tr1_chunky">Крупные блоки</string>
+    <string name="fxl_tr1_wrap_x">Край по X</string>
+    <string name="fxl_tr1_wrap_y">Край по Y</string>
+    <string name="fxl_tr1_slow_in">Плавный вход</string>
+    <string name="fxl_tr1_slow_out">Плавный выход</string>
+    <string name="fx_desc_tr1_wipe_circle_shape">Круглая шторка, растущая или сжимающаяся, с полосой и свечением.</string>
+    <string name="fx_desc_tr1_wipe_rectangle_shape">Прямоугольная шторка от центра.</string>
+    <string name="fx_desc_tr1_wipe_clock_hands">Шторка-часы с одним или двумя вращающимися краями.</string>
+    <string name="fx_desc_tr1_wipe_line_edge">Прямая шторка через кадр под выбранным углом.</string>
+    <string name="fx_desc_tr1_wipe_wedge_point">Клиновидная шторка, движущаяся остриём вперёд.</string>
+    <string name="fx_desc_tr1_wipe_double_wedge">Два клина с краёв, встречающиеся в центре.</string>
+    <string name="fx_desc_tr1_wipe_four_wedges">Четыре клина, смыкающиеся крестом.</string>
+    <string name="fx_desc_tr1_wipe_star_points">Звёздная шторка с настраиваемым числом лучей.</string>
+    <string name="fx_desc_tr1_wipe_checker_grid">Клетки шахматки, растущие или сжимающиеся.</string>
+    <string name="fx_desc_tr1_wipe_stripes_band">Полосы, утолщающиеся до заполнения кадра.</string>
+    <string name="fx_desc_tr1_wipe_dots_grid">Сетка точек, растущих или сжимающихся.</string>
+    <string name="fx_desc_tr1_wipe_rings_band">Концентрические кольца с выпуклостью и радиальным градиентом.</string>
+    <string name="fx_desc_tr1_wipe_tiles_grid">Плитки: шестиугольники, треугольники, ромбы или звёзды.</string>
+    <string name="fx_desc_tr1_wipe_pixelate_blocks">Блоки сменяются в случайном порядке, фронт проходит через кадр.</string>
+    <string name="fx_desc_tr1_wipe_diffuse_grain">Рассеянные пиксели, сменяющиеся понемногу.</string>
+    <string name="fx_desc_tr1_dissolve_ease">Простое растворение с плавным началом и концом.</string>
+</resources>

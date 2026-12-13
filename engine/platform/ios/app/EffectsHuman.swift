@@ -2075,6 +2075,22 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.stylize.mosaic_center", FxEffectHuman(keywords: "mosaic mosaico pixelar censura blocos pixel", principal: [0, 1, 4])),
     ("aurea.stylize.edge_detect_single", FxEffectHuman(keywords: "edge detect bordas contorno linhas desenho", principal: [1, 3, 0])),
     ("aurea.stylize.kaleido_polar_mirror", FxEffectHuman(keywords: "kaleido caleidoscopio espelho disco mandala", principal: [6, 1, 2])),
+    ("aurea.transition.wipe_circle_shape", FxEffectHuman(keywords: "wipe circle cortina circulo iris transicao", principal: [0, 3, 4])),
+    ("aurea.transition.wipe_rectangle_shape", FxEffectHuman(keywords: "wipe rectangle cortina retangulo caixa transicao", principal: [0, 3, 5])),
+    ("aurea.transition.wipe_clock_hands", FxEffectHuman(keywords: "wipe clock cortina relogio radial ponteiro transicao", principal: [0, 3, 5])),
+    ("aurea.transition.wipe_line_edge", FxEffectHuman(keywords: "wipe line cortina linha reta lateral transicao", principal: [0, 3, 4])),
+    ("aurea.transition.wipe_wedge_point", FxEffectHuman(keywords: "wipe wedge cortina cunha seta ponta transicao", principal: [0, 3, 6])),
+    ("aurea.transition.wipe_double_wedge", FxEffectHuman(keywords: "wipe double wedge cortina cunha dupla transicao", principal: [0, 3, 6])),
+    ("aurea.transition.wipe_four_wedges", FxEffectHuman(keywords: "wipe four wedges cortina quatro cunhas x transicao", principal: [0, 3, 6])),
+    ("aurea.transition.wipe_star_points", FxEffectHuman(keywords: "wipe star cortina estrela pontas transicao", principal: [0, 3, 5])),
+    ("aurea.transition.wipe_checker_grid", FxEffectHuman(keywords: "wipe checker cortina xadrez quadrados grade transicao", principal: [0, 3, 6])),
+    ("aurea.transition.wipe_stripes_band", FxEffectHuman(keywords: "wipe stripes cortina listras faixas persiana transicao", principal: [0, 3, 5])),
+    ("aurea.transition.wipe_dots_grid", FxEffectHuman(keywords: "wipe dots cortina pontos bolinhas grade transicao", principal: [0, 3, 6])),
+    ("aurea.transition.wipe_rings_band", FxEffectHuman(keywords: "wipe rings cortina aneis circulos alvo transicao", principal: [0, 3, 4])),
+    ("aurea.transition.wipe_tiles_grid", FxEffectHuman(keywords: "wipe tiles cortina ladrilhos hexagonos triangulos losangos transicao", principal: [0, 3, 7])),
+    ("aurea.transition.wipe_pixelate_blocks", FxEffectHuman(keywords: "wipe pixelate cortina pixel blocos aleatorio transicao", principal: [0, 3, 5])),
+    ("aurea.transition.wipe_diffuse_grain", FxEffectHuman(keywords: "wipe diffuse cortina difusa graos pontos aleatorio transicao", principal: [0, 3, 5])),
+    ("aurea.transition.dissolve_ease", FxEffectHuman(keywords: "dissolve dissolver fade cruzado mistura transicao", principal: [0, 3, 4])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2792,6 +2808,22 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.stylize.mosaic_center", "fx_desc_sty1_mosaic_center", FxAllTargets, "mosaic mosaico pixelar censura blocos pixel")
     put("aurea.stylize.edge_detect_single", "fx_desc_sty2_edge_detect_single", FxAllTargets, "edge detect bordas contorno linhas desenho")
     put("aurea.stylize.kaleido_polar_mirror", "fx_desc_sty2_kaleido_polar_mirror", FxAllTargets, "kaleido caleidoscopio espelho disco mandala")
+    put("aurea.transition.wipe_circle_shape", "fx_desc_tr1_wipe_circle_shape", FxAllTargets, "wipe circle cortina circulo iris transicao")
+    put("aurea.transition.wipe_rectangle_shape", "fx_desc_tr1_wipe_rectangle_shape", FxAllTargets, "wipe rectangle cortina retangulo caixa transicao")
+    put("aurea.transition.wipe_clock_hands", "fx_desc_tr1_wipe_clock_hands", FxAllTargets, "wipe clock cortina relogio radial ponteiro transicao")
+    put("aurea.transition.wipe_line_edge", "fx_desc_tr1_wipe_line_edge", FxAllTargets, "wipe line cortina linha reta lateral transicao")
+    put("aurea.transition.wipe_wedge_point", "fx_desc_tr1_wipe_wedge_point", FxAllTargets, "wipe wedge cortina cunha seta ponta transicao")
+    put("aurea.transition.wipe_double_wedge", "fx_desc_tr1_wipe_double_wedge", FxAllTargets, "wipe double wedge cortina cunha dupla transicao")
+    put("aurea.transition.wipe_four_wedges", "fx_desc_tr1_wipe_four_wedges", FxAllTargets, "wipe four wedges cortina quatro cunhas x transicao")
+    put("aurea.transition.wipe_star_points", "fx_desc_tr1_wipe_star_points", FxAllTargets, "wipe star cortina estrela pontas transicao")
+    put("aurea.transition.wipe_checker_grid", "fx_desc_tr1_wipe_checker_grid", FxAllTargets, "wipe checker cortina xadrez quadrados grade transicao")
+    put("aurea.transition.wipe_stripes_band", "fx_desc_tr1_wipe_stripes_band", FxAllTargets, "wipe stripes cortina listras faixas persiana transicao")
+    put("aurea.transition.wipe_dots_grid", "fx_desc_tr1_wipe_dots_grid", FxAllTargets, "wipe dots cortina pontos bolinhas grade transicao")
+    put("aurea.transition.wipe_rings_band", "fx_desc_tr1_wipe_rings_band", FxAllTargets, "wipe rings cortina aneis circulos alvo transicao")
+    put("aurea.transition.wipe_tiles_grid", "fx_desc_tr1_wipe_tiles_grid", FxAllTargets, "wipe tiles cortina ladrilhos hexagonos triangulos losangos transicao")
+    put("aurea.transition.wipe_pixelate_blocks", "fx_desc_tr1_wipe_pixelate_blocks", FxAllTargets, "wipe pixelate cortina pixel blocos aleatorio transicao")
+    put("aurea.transition.wipe_diffuse_grain", "fx_desc_tr1_wipe_diffuse_grain", FxAllTargets, "wipe diffuse cortina difusa graos pontos aleatorio transicao")
+    put("aurea.transition.dissolve_ease", "fx_desc_tr1_dissolve_ease", FxAllTargets, "dissolve dissolver fade cruzado mistura transicao")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

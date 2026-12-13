@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr1_transition_dir">Transition direction</string>
+    <string name="fxl_tr1_off_to_bg">Wipe off to background</string>
+    <string name="fxl_tr1_on_from_bg">Wipe on from background</string>
+    <string name="fxl_tr1_wipe_direction">Wipe direction</string>
+    <string name="fxl_tr1_band_color">Band color</string>
+    <string name="fxl_tr1_band_opacity">Band opacity</string>
+    <string name="fxl_tr1_band_shift">Shift band</string>
+    <string name="fxl_tr1_width_red">Red width</string>
+    <string name="fxl_tr1_width_green">Green width</string>
+    <string name="fxl_tr1_width_blue">Blue width</string>
+    <string name="fxl_tr1_direction">Direction</string>
+    <string name="fxl_tr1_clockwise">Clockwise</string>
+    <string name="fxl_tr1_counterclockwise">Counterclockwise</string>
+    <string name="fxl_tr1_angle_open">Opening angle</string>
+    <string name="fxl_tr1_angle_close">Closing angle</string>
+    <string name="fxl_tr1_pointiness">Pointiness</string>
+    <string name="fxl_tr1_points">Points</string>
+    <string name="fxl_tr1_rel_width_pre">Relative width before rotation</string>
+    <string name="fxl_tr1_time_gradient">Time gradient</string>
+    <string name="fxl_tr1_shift_stripes">Shift stripes</string>
+    <string name="fxl_tr1_tile_shapes">Tile shape</string>
+    <string name="fxl_tr1_hexagons">Hexagons</string>
+    <string name="fxl_tr1_diamonds">Diamonds</string>
+    <string name="fxl_tr1_stars">Stars</string>
+    <string name="fxl_tr1_rotate_sides">Rotate sides</string>
+    <string name="fxl_tr1_front_width">Front width</string>
+    <string name="fxl_tr1_chunky">Chunky</string>
+    <string name="fxl_tr1_wrap_x">Wrap X</string>
+    <string name="fxl_tr1_wrap_y">Wrap Y</string>
+    <string name="fxl_tr1_slow_in">Slow in</string>
+    <string name="fxl_tr1_slow_out">Slow out</string>
+    <string name="fx_desc_tr1_wipe_circle_shape">Circle wipe that grows or shrinks, with border band and glow.</string>
+    <string name="fx_desc_tr1_wipe_rectangle_shape">Rectangle wipe from a center point.</string>
+    <string name="fx_desc_tr1_wipe_clock_hands">Clock wipe with one or two rotating edges.</string>
+    <string name="fx_desc_tr1_wipe_line_edge">Straight wipe crossing the frame at the chosen angle.</string>
+    <string name="fx_desc_tr1_wipe_wedge_point">Wedge wipe advancing point first.</string>
+    <string name="fx_desc_tr1_wipe_double_wedge">Two wedges coming from the sides and meeting in the middle.</string>
+    <string name="fx_desc_tr1_wipe_four_wedges">Four wedges closing into an X.</string>
+    <string name="fx_desc_tr1_wipe_star_points">Star wipe with adjustable number of points.</string>
+    <string name="fx_desc_tr1_wipe_checker_grid">Checker squares that grow or shrink.</string>
+    <string name="fx_desc_tr1_wipe_stripes_band">Stripes that thicken until they cover the frame.</string>
+    <string name="fx_desc_tr1_wipe_dots_grid">Grid of dots that grow or shrink.</string>
+    <string name="fx_desc_tr1_wipe_rings_band">Concentric rings that thicken, with bulge and radial gradient.</string>
+    <string name="fx_desc_tr1_wipe_tiles_grid">Tiles of hexagons, triangles, diamonds or stars.</string>
+    <string name="fx_desc_tr1_wipe_pixelate_blocks">Blocks switching in random order with a front crossing the frame.</string>
+    <string name="fx_desc_tr1_wipe_diffuse_grain">Scattered pixels switching little by little.</string>
+    <string name="fx_desc_tr1_dissolve_ease">Simple cross dissolve with smooth start and end.</string>
+</resources>

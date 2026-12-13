@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr1_transition_dir">ट्रांज़िशन की दिशा</string>
+    <string name="fxl_tr1_off_to_bg">बैकग्राउंड की ओर हटाएँ</string>
+    <string name="fxl_tr1_on_from_bg">बैकग्राउंड से लाएँ</string>
+    <string name="fxl_tr1_wipe_direction">वाइप की दिशा</string>
+    <string name="fxl_tr1_band_color">पट्टी का रंग</string>
+    <string name="fxl_tr1_band_opacity">पट्टी की अपारदर्शिता</string>
+    <string name="fxl_tr1_band_shift">पट्टी खिसकाएँ</string>
+    <string name="fxl_tr1_width_red">लाल में चौड़ाई</string>
+    <string name="fxl_tr1_width_green">हरे में चौड़ाई</string>
+    <string name="fxl_tr1_width_blue">नीले में चौड़ाई</string>
+    <string name="fxl_tr1_direction">दिशा</string>
+    <string name="fxl_tr1_clockwise">घड़ी की दिशा में</string>
+    <string name="fxl_tr1_counterclockwise">घड़ी की उलटी दिशा में</string>
+    <string name="fxl_tr1_angle_open">खुलने का कोण</string>
+    <string name="fxl_tr1_angle_close">बंद होने का कोण</string>
+    <string name="fxl_tr1_pointiness">नुकीलापन</string>
+    <string name="fxl_tr1_points">नोकें</string>
+    <string name="fxl_tr1_rel_width_pre">घुमाने से पहले सापेक्ष चौड़ाई</string>
+    <string name="fxl_tr1_time_gradient">समय ग्रेडिएंट</string>
+    <string name="fxl_tr1_shift_stripes">धारियाँ खिसकाएँ</string>
+    <string name="fxl_tr1_tile_shapes">टाइल का आकार</string>
+    <string name="fxl_tr1_hexagons">षट्भुज</string>
+    <string name="fxl_tr1_diamonds">हीरे</string>
+    <string name="fxl_tr1_stars">तारे</string>
+    <string name="fxl_tr1_rotate_sides">किनारे घुमाएँ</string>
+    <string name="fxl_tr1_front_width">अग्र भाग की चौड़ाई</string>
+    <string name="fxl_tr1_chunky">बड़े ब्लॉक</string>
+    <string name="fxl_tr1_wrap_x">X में किनारा</string>
+    <string name="fxl_tr1_wrap_y">Y में किनारा</string>
+    <string name="fxl_tr1_slow_in">शुरुआत में धीमा</string>
+    <string name="fxl_tr1_slow_out">अंत में धीमा</string>
+    <string name="fx_desc_tr1_wipe_circle_shape">बढ़ता या घटता गोल वाइप, किनारे पर पट्टी और चमक के साथ।</string>
+    <string name="fx_desc_tr1_wipe_rectangle_shape">केंद्र से आयताकार वाइप।</string>
+    <string name="fx_desc_tr1_wipe_clock_hands">घड़ी जैसा वाइप, एक या दो घूमते किनारों के साथ।</string>
+    <string name="fx_desc_tr1_wipe_line_edge">चुने गए कोण पर स्क्रीन पार करता सीधा वाइप।</string>
+    <string name="fx_desc_tr1_wipe_wedge_point">नोक आगे करके बढ़ता कील वाइप।</string>
+    <string name="fx_desc_tr1_wipe_double_wedge">दोनों तरफ़ से आकर बीच में मिलती दो कीलें।</string>
+    <string name="fx_desc_tr1_wipe_four_wedges">X आकार में बंद होती चार कीलें।</string>
+    <string name="fx_desc_tr1_wipe_star_points">बदलने योग्य नोकों वाला तारा वाइप।</string>
+    <string name="fx_desc_tr1_wipe_checker_grid">बढ़ते या घटते चेकर वर्ग।</string>
+    <string name="fx_desc_tr1_wipe_stripes_band">स्क्रीन ढकने तक मोटी होती धारियाँ।</string>
+    <string name="fx_desc_tr1_wipe_dots_grid">बढ़ते या घटते बिंदुओं की ग्रिड।</string>
+    <string name="fx_desc_tr1_wipe_rings_band">उभार और रेडियल ग्रेडिएंट के साथ मोटे होते संकेंद्रित छल्ले।</string>
+    <string name="fx_desc_tr1_wipe_tiles_grid">षट्भुज, त्रिभुज, हीरे या तारों की टाइलें।</string>
+    <string name="fx_desc_tr1_wipe_pixelate_blocks">स्क्रीन पार करते अग्र भाग के साथ यादृच्छिक क्रम में बदलते ब्लॉक।</string>
+    <string name="fx_desc_tr1_wipe_diffuse_grain">धीरे-धीरे बदलते बिखरे पिक्सेल।</string>
+    <string name="fx_desc_tr1_dissolve_ease">मुलायम शुरुआत और अंत वाला साधारण डिज़ॉल्व।</string>
+</resources>

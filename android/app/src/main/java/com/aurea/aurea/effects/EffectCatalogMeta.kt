@@ -619,6 +619,22 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.stylize.mosaic_center", EffectMeta(R.string.fx_desc_sty1_mosaic_center, AllTargets, "mosaic mosaico pixelar censura blocos pixel"))
     put("aurea.stylize.edge_detect_single", EffectMeta(R.string.fx_desc_sty2_edge_detect_single, AllTargets, "edge detect bordas contorno linhas desenho"))
     put("aurea.stylize.kaleido_polar_mirror", EffectMeta(R.string.fx_desc_sty2_kaleido_polar_mirror, AllTargets, "kaleido caleidoscopio espelho disco mandala"))
+    put("aurea.transition.wipe_circle_shape", EffectMeta(R.string.fx_desc_tr1_wipe_circle_shape, AllTargets, "wipe circle cortina circulo iris transicao"))
+    put("aurea.transition.wipe_rectangle_shape", EffectMeta(R.string.fx_desc_tr1_wipe_rectangle_shape, AllTargets, "wipe rectangle cortina retangulo caixa transicao"))
+    put("aurea.transition.wipe_clock_hands", EffectMeta(R.string.fx_desc_tr1_wipe_clock_hands, AllTargets, "wipe clock cortina relogio radial ponteiro transicao"))
+    put("aurea.transition.wipe_line_edge", EffectMeta(R.string.fx_desc_tr1_wipe_line_edge, AllTargets, "wipe line cortina linha reta lateral transicao"))
+    put("aurea.transition.wipe_wedge_point", EffectMeta(R.string.fx_desc_tr1_wipe_wedge_point, AllTargets, "wipe wedge cortina cunha seta ponta transicao"))
+    put("aurea.transition.wipe_double_wedge", EffectMeta(R.string.fx_desc_tr1_wipe_double_wedge, AllTargets, "wipe double wedge cortina cunha dupla transicao"))
+    put("aurea.transition.wipe_four_wedges", EffectMeta(R.string.fx_desc_tr1_wipe_four_wedges, AllTargets, "wipe four wedges cortina quatro cunhas x transicao"))
+    put("aurea.transition.wipe_star_points", EffectMeta(R.string.fx_desc_tr1_wipe_star_points, AllTargets, "wipe star cortina estrela pontas transicao"))
+    put("aurea.transition.wipe_checker_grid", EffectMeta(R.string.fx_desc_tr1_wipe_checker_grid, AllTargets, "wipe checker cortina xadrez quadrados grade transicao"))
+    put("aurea.transition.wipe_stripes_band", EffectMeta(R.string.fx_desc_tr1_wipe_stripes_band, AllTargets, "wipe stripes cortina listras faixas persiana transicao"))
+    put("aurea.transition.wipe_dots_grid", EffectMeta(R.string.fx_desc_tr1_wipe_dots_grid, AllTargets, "wipe dots cortina pontos bolinhas grade transicao"))
+    put("aurea.transition.wipe_rings_band", EffectMeta(R.string.fx_desc_tr1_wipe_rings_band, AllTargets, "wipe rings cortina aneis circulos alvo transicao"))
+    put("aurea.transition.wipe_tiles_grid", EffectMeta(R.string.fx_desc_tr1_wipe_tiles_grid, AllTargets, "wipe tiles cortina ladrilhos hexagonos triangulos losangos transicao"))
+    put("aurea.transition.wipe_pixelate_blocks", EffectMeta(R.string.fx_desc_tr1_wipe_pixelate_blocks, AllTargets, "wipe pixelate cortina pixel blocos aleatorio transicao"))
+    put("aurea.transition.wipe_diffuse_grain", EffectMeta(R.string.fx_desc_tr1_wipe_diffuse_grain, AllTargets, "wipe diffuse cortina difusa graos pontos aleatorio transicao"))
+    put("aurea.transition.dissolve_ease", EffectMeta(R.string.fx_desc_tr1_dissolve_ease, AllTargets, "dissolve dissolver fade cruzado mistura transicao"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1021,7 +1037,7 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         "transition" to listOf(
             "aurea.transition.luma_dissolve", "aurea.distort.ripple_dissolve", "aurea.glitch.dissolve_shake",
             "aurea.transition.disintegrate", "aurea.transition.noise_dissolve",
-        ),
+            "aurea.transition.wipe_circle_shape", "aurea.transition.wipe_rectangle_shape", "aurea.transition.wipe_clock_hands", "aurea.transition.wipe_line_edge", "aurea.transition.wipe_wedge_point", "aurea.transition.wipe_double_wedge", "aurea.transition.wipe_four_wedges", "aurea.transition.wipe_star_points", "aurea.transition.wipe_checker_grid", "aurea.transition.wipe_stripes_band", "aurea.transition.wipe_dots_grid", "aurea.transition.wipe_rings_band", "aurea.transition.wipe_tiles_grid", "aurea.transition.wipe_pixelate_blocks", "aurea.transition.wipe_diffuse_grain", "aurea.transition.dissolve_ease"),
         "text" to listOf(EffectTool.Captions.key),
         "mask" to listOf(
             EffectTool.Mask.key, "aurea.key.background_remove", "aurea.key.chroma", "aurea.key.luma", "aurea.key.matte_refine", "aurea.key.rotobrush",

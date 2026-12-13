@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions1: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr1_transition_dir">اتجاه الانتقال</string>
+    <string name="fxl_tr1_off_to_bg">الخروج إلى الخلفية</string>
+    <string name="fxl_tr1_on_from_bg">الدخول من الخلفية</string>
+    <string name="fxl_tr1_wipe_direction">اتجاه المسح</string>
+    <string name="fxl_tr1_band_color">لون الشريط</string>
+    <string name="fxl_tr1_band_opacity">عتامة الشريط</string>
+    <string name="fxl_tr1_band_shift">إزاحة الشريط</string>
+    <string name="fxl_tr1_width_red">العرض في الأحمر</string>
+    <string name="fxl_tr1_width_green">العرض في الأخضر</string>
+    <string name="fxl_tr1_width_blue">العرض في الأزرق</string>
+    <string name="fxl_tr1_direction">الاتجاه</string>
+    <string name="fxl_tr1_clockwise">مع عقارب الساعة</string>
+    <string name="fxl_tr1_counterclockwise">عكس عقارب الساعة</string>
+    <string name="fxl_tr1_angle_open">زاوية الفتح</string>
+    <string name="fxl_tr1_angle_close">زاوية الإغلاق</string>
+    <string name="fxl_tr1_pointiness">الحدة</string>
+    <string name="fxl_tr1_points">الرؤوس</string>
+    <string name="fxl_tr1_rel_width_pre">العرض النسبي قبل الدوران</string>
+    <string name="fxl_tr1_time_gradient">تدرج زمني</string>
+    <string name="fxl_tr1_shift_stripes">إزاحة الخطوط</string>
+    <string name="fxl_tr1_tile_shapes">شكل البلاطات</string>
+    <string name="fxl_tr1_hexagons">سداسيات</string>
+    <string name="fxl_tr1_diamonds">معينات</string>
+    <string name="fxl_tr1_stars">نجوم</string>
+    <string name="fxl_tr1_rotate_sides">تدوير الأضلاع</string>
+    <string name="fxl_tr1_front_width">عرض الجبهة</string>
+    <string name="fxl_tr1_chunky">كتل أكبر</string>
+    <string name="fxl_tr1_wrap_x">الحافة في X</string>
+    <string name="fxl_tr1_wrap_y">الحافة في Y</string>
+    <string name="fxl_tr1_slow_in">بطء في البداية</string>
+    <string name="fxl_tr1_slow_out">بطء في النهاية</string>
+    <string name="fx_desc_tr1_wipe_circle_shape">مسح دائري يكبر أو يصغر مع شريط وتوهج عند الحافة.</string>
+    <string name="fx_desc_tr1_wipe_rectangle_shape">مسح مستطيل من نقطة مركزية.</string>
+    <string name="fx_desc_tr1_wipe_clock_hands">مسح على شكل ساعة بحافة أو حافتين تدوران.</string>
+    <string name="fx_desc_tr1_wipe_line_edge">مسح مستقيم يعبر الإطار بالزاوية المختارة.</string>
+    <string name="fx_desc_tr1_wipe_wedge_point">مسح إسفيني يتقدم برأسه.</string>
+    <string name="fx_desc_tr1_wipe_double_wedge">إسفينان من الجانبين يلتقيان في المنتصف.</string>
+    <string name="fx_desc_tr1_wipe_four_wedges">أربعة أسافين تنغلق على شكل X.</string>
+    <string name="fx_desc_tr1_wipe_star_points">مسح نجمي بعدد رؤوس قابل للتعديل.</string>
+    <string name="fx_desc_tr1_wipe_checker_grid">مربعات شطرنج تكبر أو تصغر.</string>
+    <string name="fx_desc_tr1_wipe_stripes_band">خطوط تتسع حتى تغطي الإطار.</string>
+    <string name="fx_desc_tr1_wipe_dots_grid">شبكة نقاط تكبر أو تصغر.</string>
+    <string name="fx_desc_tr1_wipe_rings_band">حلقات متحدة المركز تتسع مع انتفاخ وتدرج شعاعي.</string>
+    <string name="fx_desc_tr1_wipe_tiles_grid">بلاطات سداسية أو مثلثة أو معينات أو نجوم.</string>
+    <string name="fx_desc_tr1_wipe_pixelate_blocks">كتل تتبدل بترتيب عشوائي مع جبهة تعبر الإطار.</string>
+    <string name="fx_desc_tr1_wipe_diffuse_grain">بكسلات متناثرة تتبدل تدريجيًا.</string>
+    <string name="fx_desc_tr1_dissolve_ease">تلاشٍ بسيط ببداية ونهاية ناعمتين.</string>
+</resources>

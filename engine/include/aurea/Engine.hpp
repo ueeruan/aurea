@@ -3220,8 +3220,11 @@ public:
     [[nodiscard]] Result<u64> add_terrain(u32 preset, const char* name = nullptr) noexcept;
     /// Troca a receita e gera de novo. `continuing` = parte do gesto em curso
     /// (arrasto: um passo de desfazer só, o asset do gesto é reescrito);
-    /// `fastPreview` = reaproveita as texturas assadas (o fim do gesto assa).
-    Status set_terrain(u64 layerId, const scene3d::TerrainSpec& spec, bool continuing = false, bool fastPreview = false) noexcept;
+    /// `fastPreview` = reaproveita as texturas assadas (o fim do gesto assa);
+    /// 1.2.0 `draftTextures` = assa num lado menor (arrasto da pintura de material).
+    /// Aparelho de pouca memória gera a superfície em qualidade Baixa (a receita fica).
+    Status set_terrain(u64 layerId, const scene3d::TerrainSpec& spec, bool continuing = false, bool fastPreview = false,
+                       bool draftTextures = false) noexcept;
     /// Receita da camada (falso = não é terreno).
     bool query_terrain(u64 layerId, scene3d::TerrainSpec& out) noexcept;
     /// Um toque: troca a geração pelo preset (mantém tamanho, escultura, mapas).
@@ -3229,6 +3232,11 @@ public:
     /// Pincel (TerrainSculptOp) com pontos UV (x,y)×count. `phase`: 0 começo
     /// (passo de desfazer), 1 arrasto (prévia rápida), 2 fim (assa as texturas).
     Status terrain_sculpt(u64 layerId, u32 op, const f32* uv, u32 count, f32 radius, f32 strength, u32 phase) noexcept;
+    /// 1.2.0 (F6): pincel de PINTURA de material na camada `slot` (0..3), com
+    /// tamanho (`radius` UV), força e suavidade (0 dura, 1 suave); `erase` apaga.
+    /// `phase` como no terrain_sculpt: uma pincelada = um passo de desfazer.
+    Status terrain_paint(u64 layerId, u32 slot, bool erase, const f32* uv, u32 count, f32 radius, f32 strength,
+                         f32 softness, u32 phase) noexcept;
     /// Importa PNG (8/16 bits)/JPEG/RAW 16 bits como mapa de altura; vazio tira.
     Status set_terrain_heightmap(u64 layerId, const char* path) noexcept;
     /// Grava o mapa de altura final: 0 = PNG 16 bits, 1 = RAW 16 bits LE.
@@ -3236,7 +3244,8 @@ public:
     /// Mapa PBR do usuário na posição `slot` (0 chão, 1 encosta, 2 pico, 3 praia),
     /// `map` na ordem da forma 3D (0 cor base … 5 altura). Vazio tira.
     Status set_terrain_material_map(u64 layerId, u32 slot, u32 map, const char* path) noexcept;
-    /// Limpa: 0 escultura, 1 máscara pintada, 2 mapa importado, 3 mapas PBR do usuário.
+    /// Limpa: 0 escultura, 1 máscara pintada, 2 mapa importado, 3 mapas PBR do usuário,
+    /// 4 (1.2.0) a pintura de todas as camadas de material.
     Status reset_terrain(u64 layerId, u32 what) noexcept;
     /// Prévia de cima (size² RGBA8 sRGB) para o painel de esculpir.
     [[nodiscard]] std::vector<u8> terrain_preview(u64 layerId, u32 size) noexcept;

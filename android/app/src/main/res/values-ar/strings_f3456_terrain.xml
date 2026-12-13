@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f3456_terrain: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="terrain_surface">السطح</string>
+    <string name="terrain_surface_hint">تضاريس حقيقية للمادة وملمس بلا تكرار. كل شيء يبدأ مطفأً.</string>
+    <string name="terrain_quality">الجودة</string>
+    <string name="terrain_quality_low">منخفضة</string>
+    <string name="terrain_quality_medium">متوسطة</string>
+    <string name="terrain_quality_high">عالية</string>
+    <string name="terrain_quality_hint">تنطبق على التضاريس والثلج والماء. الهاتف الضعيف يستخدم المنخفضة تلقائيًا.</string>
+    <string name="terrain_displacement">الإزاحة</string>
+    <string name="terrain_anti_tiling">منع التكرار</string>
+    <string name="terrain_detail_normal">نورمال التفاصيل</string>
+    <string name="terrain_snow">الثلج</string>
+    <string name="terrain_snow_hint">يتراكم على الأرض المستوية وينزلق عن المنحدرات الشديدة.</string>
+    <string name="terrain_snow_amount">الكمية</string>
+    <string name="terrain_snow_depth">السُّمك</string>
+    <string name="terrain_snow_slope">ينزلق فوق</string>
+    <string name="terrain_snow_drift">أكوام بفعل الرياح</string>
+    <string name="terrain_snow_melt">الذوبان</string>
+    <string name="terrain_snow_sparkle">التلألؤ</string>
+    <string name="terrain_snow_subsurface">توهج الثلج الرقيق</string>
+    <string name="terrain_wind">الرياح</string>
+    <string name="terrain_wind_dir">الاتجاه</string>
+    <string name="terrain_wind_strength">القوة</string>
+    <string name="terrain_water_type">النوع</string>
+    <string name="terrain_water_simple">بسيط</string>
+    <string name="terrain_water_ocean">محيط</string>
+    <string name="terrain_water_lake">بحيرة</string>
+    <string name="terrain_water_river">نهر</string>
+    <string name="terrain_water_pond">بركة</string>
+    <string name="terrain_water_waterfall">شلال</string>
+    <string name="terrain_water_swamp">مستنقع</string>
+    <string name="terrain_wave_height">الأمواج</string>
+    <string name="terrain_water_clarity">الشفافية</string>
+    <string name="terrain_foam">الزبد</string>
+    <string name="terrain_caustics">الكاوستكس</string>
+    <string name="terrain_wet_shore">رمل مبلل</string>
+    <string name="terrain_flow_speed">التيار</string>
+    <string name="terrain_paint">طلاء المواد</string>
+    <string name="terrain_paint_hint">اختر الطبقة وارسم فوق المزج التلقائي.</string>
+    <string name="terrain_paint_layer">الطبقة</string>
+    <string name="terrain_paint_brush">طلاء</string>
+    <string name="terrain_paint_erase">مسح</string>
+    <string name="terrain_brush_softness">النعومة</string>
+    <string name="terrain_paint_area">منطقة طلاء التضاريس</string>
+    <string name="terrain_paint_mask">فقط حيث</string>
+    <string name="terrain_mask_none">في كل مكان</string>
+    <string name="terrain_mask_by_height">الارتفاع</string>
+    <string name="terrain_mask_by_slope">الميل</string>
+    <string name="terrain_mask_by_curvature">الانحناء</string>
+    <string name="terrain_paint_min">من</string>
+    <string name="terrain_paint_max">إلى</string>
+    <string name="terrain_clear_paint">مسح الطلاء</string>
+</resources>

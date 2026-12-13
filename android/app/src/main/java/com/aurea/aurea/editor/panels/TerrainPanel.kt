@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +61,12 @@ import com.aurea.aurea.ui.theme.tocavel
  * altura/inclinação/curvatura). A prévia ao vivo é o próprio palco: cada mudança
  * gera o terreno de novo no motor (fora da main thread, TerrainState). Par do iOS:
  * TerrainPanel.swift.
+ *
+ * 1.2.0 (bloco B): Forma ganha tipos de água (oceano, lago, rio, lagoa, cachoeira,
+ * pântano) com ondas/espuma/cáusticas/areia molhada, a seção Neve e o Vento;
+ * Material ganha Superfície (qualidade, deslocamento, anti-repetição, normal de
+ * detalhe) e Pintar materiais (camada, pincel, máscara por altura/inclinação/
+ * curvatura). Tudo novo começa desligado.
  */
 
 internal val TerrainPresetNames = intArrayOf(
@@ -76,6 +83,14 @@ private val MaterialNames = intArrayOf(
     R.string.terrain_mat_sand, R.string.terrain_mat_dirt, R.string.terrain_mat_gravel,
 )
 private val SlotNames = intArrayOf(R.string.terrain_slot_ground, R.string.terrain_slot_slope, R.string.terrain_slot_peak, R.string.terrain_slot_shore)
+private val WaterTypeNames = intArrayOf(
+    R.string.terrain_water_simple, R.string.terrain_water_ocean, R.string.terrain_water_lake, R.string.terrain_water_river,
+    R.string.terrain_water_pond, R.string.terrain_water_waterfall, R.string.terrain_water_swamp,
+)
+private val QualityNames = intArrayOf(R.string.terrain_quality_low, R.string.terrain_quality_medium, R.string.terrain_quality_high)
+private val PaintMaskNames = intArrayOf(
+    R.string.terrain_mask_none, R.string.terrain_mask_by_height, R.string.terrain_mask_by_slope, R.string.terrain_mask_by_curvature,
+)
 private val BrushNames = intArrayOf(
     R.string.terrain_brush_raise, R.string.terrain_brush_lower, R.string.terrain_brush_smooth,
     R.string.terrain_brush_flatten, R.string.terrain_brush_paint, R.string.terrain_brush_erase,
@@ -196,6 +211,37 @@ internal fun TerrainShapeTab(env: PanelEnv, f: FloatArray) {
                     terrain.set(lazy = true) { it[at] = r; it[at + 1] = g; it[at + 2] = b }
                 }, onDone = { terrain.endGesture() }))
             }
+            // 1.2.0 (F5): tipos de água (o motor troca a cor pela do tipo).
+            KitTitle(stringResource(R.string.terrain_water_type))
+            TChips(f, TerrainField.WATER_TYPE, WaterTypeNames, "terrain.waterType")
+            val type = f[TerrainField.WATER_TYPE].toInt()
+            if (type > 0) {
+                TRow(env, stringResource(R.string.terrain_wave_height), f, TerrainField.WAVE_HEIGHT, 0f, 200f, "%", 0, 1f, scale = 100f)
+                TRow(env, stringResource(R.string.terrain_water_clarity), f, TerrainField.WATER_CLARITY, 0f, 100f, "%", 0, 0.5f, scale = 100f)
+                TRow(env, stringResource(R.string.terrain_foam), f, TerrainField.FOAM, 0f, 100f, "%", 0, 0.5f, scale = 100f)
+                TRow(env, stringResource(R.string.terrain_caustics), f, TerrainField.CAUSTICS, 0f, 100f, "%", 0, 0.5f, scale = 100f)
+                TRow(env, stringResource(R.string.terrain_wet_shore), f, TerrainField.WET_SHORE, 0f, 100f, "%", 0, 0.5f, scale = 100f)
+                if (type == 3 || type == 5)
+                    TRow(env, stringResource(R.string.terrain_flow_speed), f, TerrainField.FLOW_SPEED, 0f, 100f, "%", 0, 0.5f, scale = 100f)
+            }
+        }
+        // 1.2.0 (F4): neve que acumula no plano e escorrega das encostas.
+        EnvSection(stringResource(R.string.terrain_snow), stringResource(R.string.terrain_snow_hint), on = f[TerrainField.SNOW] > 0f,
+            onSwitch = { on -> terrain.set { it[TerrainField.SNOW] = if (on) 0.6f else 0f } }) {
+            TRow(env, stringResource(R.string.terrain_snow_amount), f, TerrainField.SNOW, 1f, 100f, "%", 0, 0.6f, scale = 100f)
+            TRow(env, stringResource(R.string.terrain_snow_depth), f, TerrainField.SNOW_DEPTH, 0f, 5f, " m", 2, 0.1f, step = 0.01f)
+            TRow(env, stringResource(R.string.terrain_snow_slope), f, TerrainField.SNOW_SLOPE, 10f, 80f, "°", 0, 40f)
+            TRow(env, stringResource(R.string.terrain_snow_drift), f, TerrainField.SNOW_DRIFT, 0f, 100f, "%", 0, 0f, scale = 100f)
+            TRow(env, stringResource(R.string.terrain_snow_melt), f, TerrainField.SNOW_MELT, 0f, 100f, "%", 0, 0f, scale = 100f)
+            TRow(env, stringResource(R.string.terrain_snow_sparkle), f, TerrainField.SNOW_SPARKLE, 0f, 100f, "%", 0, 0.5f, scale = 100f)
+            TRow(env, stringResource(R.string.terrain_snow_subsurface), f, TerrainField.SNOW_SUBSURFACE, 0f, 100f, "%", 0, 0.5f, scale = 100f)
+        }
+        // Vento: montes de neve e ondas (só aparece com uma das duas ligada).
+        if (f[TerrainField.SNOW] > 0f || (f[TerrainField.WATER] >= 0.5f && f[TerrainField.WATER_TYPE] >= 0.5f)) {
+            EnvSection(stringResource(R.string.terrain_wind), null) {
+                TRow(env, stringResource(R.string.terrain_wind_dir), f, TerrainField.WIND_DIR, 0f, 359f, "°", 0, 45f, step = 1f)
+                TRow(env, stringResource(R.string.terrain_wind_strength), f, TerrainField.WIND_STRENGTH, 0f, 100f, "%", 0, 0.4f, scale = 100f)
+            }
         }
         EnvSection(stringResource(R.string.terrain_blend), null, on = f[TerrainField.BLEND] >= 0.5f,
             onSwitch = { on -> terrain.set { it[TerrainField.BLEND] = if (on) 1f else 0f } }) {
@@ -224,9 +270,6 @@ private fun TerrainSculptPad(env: PanelEnv, f: FloatArray) {
     var brush by rememberSaveable { mutableIntStateOf(0) }
     var radius by rememberSaveable { mutableFloatStateOf(0.08f) }
     var strength by rememberSaveable { mutableFloatStateOf(0.5f) }
-    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var cursor by remember { mutableStateOf<Offset?>(null) }
-    LaunchedEffect(terrain.layer, terrain.revision) { bitmap = terrain.preview(256) ?: bitmap }
     ChipRow {
         BrushNames.forEachIndexed { i, name ->
             KitChip(stringResource(name), on = brush == i, Modifier.testTag("terrain.brush.$i")) { brush = i }
@@ -242,38 +285,59 @@ private fun TerrainSculptPad(env: PanelEnv, f: FloatArray) {
         onStart = {}, onValue = { radius = it / 100f }, onEnd = {}, onCommit = { radius = it / 100f }, keyTag = "terrain.brushSize")
     HumanRow(env, stringResource(R.string.terrain_brush_strength), strength * 100f, 0.5f, 1f, 100f, "%", 0, 50f,
         onStart = {}, onValue = { strength = it / 100f }, onEnd = {}, onCommit = { strength = it / 100f }, keyTag = "terrain.brushStrength")
-    val description = stringResource(R.string.terrain_sculpt_area)
+    TerrainPad(terrain, radius, "terrain.sculptPad", stringResource(R.string.terrain_sculpt_area)) { u, v, phase ->
+        terrain.sculpt(brush, u, v, radius, strength, phase)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (f[TerrainField.HAS_SCULPT] >= 0.5f)
+            Box(Modifier.weight(1f)) { TerrainButton(stringResource(R.string.terrain_clear_sculpt), "terrain.clearSculpt") { terrain.reset(0) } }
+        if (f[TerrainField.HAS_MASK] >= 0.5f)
+            Box(Modifier.weight(1f)) { TerrainButton(stringResource(R.string.terrain_clear_mask), "terrain.clearMask") { terrain.reset(1) } }
+    }
+}
+
+/**
+ * Área do pincel: o terreno visto de cima; arrastar manda os toques em UV com a
+ * fase (0 começo, 1 arrasto, 2 fim). Usada pelo esculpir e pela pintura (1.2.0).
+ *
+ * 1.1.6: a área de pintar tinha a largura toda do painel (quadrada): no celular ela
+ * enchia o painel e o arrasto de pintar (detectDragGestures) pegava todo toque — não
+ * dava mais para rolar de volta. Agora ela tem no máximo SculptPadMaxSide e sempre
+ * sobram faixas dos dois lados (e acima/abaixo) onde o arrasto ROLA o painel.
+ * Dentro dela, um dedo continua pintando. Par do TerrainSculptPad do iOS.
+ */
+@Composable
+private fun TerrainPad(terrain: TerrainState, radius: Float, tag: String, description: String, onStroke: (Float, Float, Int) -> Unit) {
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var cursor by remember { mutableStateOf<Offset?>(null) }
+    val stroke by rememberUpdatedState(onStroke)
+    LaunchedEffect(terrain.layer, terrain.revision) { bitmap = terrain.preview(256) ?: bitmap }
     fun uv(p: Offset, size: IntSize) = if (size.width > 0 && size.height > 0)
         (p.x / size.width).coerceIn(0f, 1f) to (p.y / size.height).coerceIn(0f, 1f) else 0.5f to 0.5f
-    // 1.1.6: a área de pintar tinha a largura toda do painel (quadrada): no celular ela
-    // enchia o painel e o arrasto de pintar (detectDragGestures) pegava todo toque — não
-    // dava mais para rolar de volta. Agora ela tem no máximo SculptPadMaxSide e sempre
-    // sobram faixas dos dois lados (e acima/abaixo) onde o arrasto ROLA o painel.
-    // Dentro dela, um dedo continua pintando. Par do TerrainSculptPad do iOS.
     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = SculptPadGutter), contentAlignment = Alignment.Center) {
     Box(
         Modifier.widthIn(max = SculptPadMaxSide).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp))
             .background(AureaColors.SurfaceHigh)
-            .testTag("terrain.sculptPad")
+            .testTag(tag)
             .semantics { contentDescription = description }
-            .pointerInput(brush, radius, strength, terrain.layer) {
+            .pointerInput(terrain.layer) {
                 detectTapGestures { p ->
                     val (u, v) = uv(p, size)
-                    terrain.sculpt(brush, u, v, radius, strength, 0)
-                    terrain.sculpt(brush, u, v, radius, strength, 2)
+                    stroke(u, v, 0)
+                    stroke(u, v, 2)
                 }
             }
-            .pointerInput(brush, radius, strength, terrain.layer) {
+            .pointerInput(terrain.layer) {
                 var last = Offset.Zero
                 detectDragGestures(
-                    onDragStart = { p -> last = p; cursor = p; val (u, v) = uv(p, size); terrain.sculpt(brush, u, v, radius, strength, 0) },
-                    onDragEnd = { cursor = null; val (u, v) = uv(last, size); terrain.sculpt(brush, u, v, radius, strength, 2) },
-                    onDragCancel = { cursor = null; val (u, v) = uv(last, size); terrain.sculpt(brush, u, v, radius, strength, 2) },
+                    onDragStart = { p -> last = p; cursor = p; val (u, v) = uv(p, size); stroke(u, v, 0) },
+                    onDragEnd = { cursor = null; val (u, v) = uv(last, size); stroke(u, v, 2) },
+                    onDragCancel = { cursor = null; val (u, v) = uv(last, size); stroke(u, v, 2) },
                 ) { change, _ ->
                     last = change.position
                     cursor = change.position
                     val (u, v) = uv(change.position, size)
-                    terrain.sculpt(brush, u, v, radius, strength, 1)
+                    stroke(u, v, 1)
                 }
             },
     ) {
@@ -285,12 +349,45 @@ private fun TerrainSculptPad(env: PanelEnv, f: FloatArray) {
         }
     }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (f[TerrainField.HAS_SCULPT] >= 0.5f)
-            Box(Modifier.weight(1f)) { TerrainButton(stringResource(R.string.terrain_clear_sculpt), "terrain.clearSculpt") { terrain.reset(0) } }
-        if (f[TerrainField.HAS_MASK] >= 0.5f)
-            Box(Modifier.weight(1f)) { TerrainButton(stringResource(R.string.terrain_clear_mask), "terrain.clearMask") { terrain.reset(1) } }
+}
+
+/** 1.2.0 (F6): pintar materiais — camada, pincel (tamanho, força, suavidade) e máscara da camada. */
+@Composable
+private fun TerrainPaintSection(env: PanelEnv, f: FloatArray) {
+    val terrain = env.store.terrain
+    var slot by rememberSaveable { mutableIntStateOf(1) }
+    var erase by rememberSaveable { mutableStateOf(false) }
+    var radius by rememberSaveable { mutableFloatStateOf(0.08f) }
+    var strength by rememberSaveable { mutableFloatStateOf(0.5f) }
+    var softness by rememberSaveable { mutableFloatStateOf(0.5f) }
+    KitTitle(stringResource(R.string.terrain_paint_layer))
+    ChipRow {
+        SlotNames.forEachIndexed { i, name ->
+            KitChip(stringResource(name), on = slot == i, Modifier.testTag("terrain.paintLayer.$i")) { slot = i }
+        }
     }
+    ChipRow {
+        KitChip(stringResource(R.string.terrain_paint_brush), on = !erase, Modifier.testTag("terrain.paintBrush.0")) { erase = false }
+        KitChip(stringResource(R.string.terrain_paint_erase), on = erase, Modifier.testTag("terrain.paintBrush.1")) { erase = true }
+    }
+    HumanRow(env, stringResource(R.string.terrain_brush_size), radius * 100f, 0.2f, 1f, 50f, "%", 0, 8f,
+        onStart = {}, onValue = { radius = it / 100f }, onEnd = {}, onCommit = { radius = it / 100f }, keyTag = "terrain.paintSize")
+    HumanRow(env, stringResource(R.string.terrain_brush_strength), strength * 100f, 0.5f, 1f, 100f, "%", 0, 50f,
+        onStart = {}, onValue = { strength = it / 100f }, onEnd = {}, onCommit = { strength = it / 100f }, keyTag = "terrain.paintStrength")
+    HumanRow(env, stringResource(R.string.terrain_brush_softness), softness * 100f, 0.5f, 0f, 100f, "%", 0, 50f,
+        onStart = {}, onValue = { softness = it / 100f }, onEnd = {}, onCommit = { softness = it / 100f }, keyTag = "terrain.paintSoftness")
+    TerrainPad(terrain, radius, "terrain.paintPad", stringResource(R.string.terrain_paint_area)) { u, v, phase ->
+        terrain.paint(slot, erase, u, v, radius, strength, softness, phase)
+    }
+    // A máscara da camada escolhida: só onde a altura/inclinação/curvatura está na faixa.
+    KitTitle(stringResource(R.string.terrain_paint_mask))
+    TChips(f, TerrainField.PAINT_MASK_BY0 + slot, PaintMaskNames, "terrain.paintMask")
+    if (f[TerrainField.PAINT_MASK_BY0 + slot] >= 0.5f) {
+        TRow(env, stringResource(R.string.terrain_paint_min), f, TerrainField.PAINT_MIN0 + slot, 0f, 100f, "%", 0, 0f, scale = 100f)
+        TRow(env, stringResource(R.string.terrain_paint_max), f, TerrainField.PAINT_MAX0 + slot, 0f, 100f, "%", 0, 1f, scale = 100f)
+    }
+    if (f[TerrainField.HAS_PAINT].toInt() != 0)
+        TerrainButton(stringResource(R.string.terrain_clear_paint), "terrain.clearPaint") { terrain.reset(4) }
 }
 
 @Composable
@@ -331,6 +428,18 @@ internal fun TerrainMaterialTab(env: PanelEnv, f: FloatArray) {
                 TerrainSlotMaps(slot, bits)
             }
         }
+        // 1.2.0 (F3): superfície (relevo do material, anti-repetição, detalhe) e qualidade.
+        EnvSection(stringResource(R.string.terrain_surface), stringResource(R.string.terrain_surface_hint)) {
+            KitTitle(stringResource(R.string.terrain_quality))
+            TChips(f, TerrainField.SURFACE_QUALITY, QualityNames, "terrain.quality")
+            Text(stringResource(R.string.terrain_quality_hint), Modifier.padding(bottom = 4.dp),
+                style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
+            TRow(env, stringResource(R.string.terrain_displacement), f, TerrainField.DISPLACEMENT, 0f, 2f, " m", 2, 0f, step = 0.01f)
+            TRow(env, stringResource(R.string.terrain_anti_tiling), f, TerrainField.ANTI_TILING, 0f, 100f, "%", 0, 0f, scale = 100f)
+            TRow(env, stringResource(R.string.terrain_detail_normal), f, TerrainField.DETAIL_NORMAL, 0f, 100f, "%", 0, 0f, scale = 100f)
+        }
+        // 1.2.0 (F6): pintar materiais em camadas.
+        EnvSection(stringResource(R.string.terrain_paint), stringResource(R.string.terrain_paint_hint)) { TerrainPaintSection(env, f) }
         EnvSection(stringResource(R.string.panel_material), null) {
             if (f[TerrainField.SNOW_LINE] <= 1f)
                 TRow(env, stringResource(R.string.terrain_snow_line), f, TerrainField.SNOW_LINE, 0f, 100f, "%", 0, 0.72f, scale = 100f)

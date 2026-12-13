@@ -1035,12 +1035,15 @@ NS_SWIFT_NAME(AureaEngine)
 /// Pincel: `points` = u,v,u,v… (0..1). op: 0 subir, 1 descer, 2 suavizar, 3 achatar,
 /// 4 pintar máscara, 5 apagar máscara. phase: 0 começo, 1 arrasto, 2 fim.
 - (int32_t)terrainSculpt:(long long)layerId op:(uint32_t)op points:(NSArray<NSNumber*>*)points radius:(float)radius strength:(float)strength phase:(uint32_t)phase NS_SWIFT_NAME(terrainSculpt(_:op:points:radius:strength:phase:));
+/// 1.2.0 (F6): pincel de pintura de material na camada `slot` (0..3); `softness` 0 dura..1 suave;
+/// `erase` apaga. phase: 0 começo, 1 arrasto, 2 fim (uma pincelada = um desfazer).
+- (int32_t)terrainPaint:(long long)layerId slot:(uint32_t)slot erase:(BOOL)erase points:(NSArray<NSNumber*>*)points radius:(float)radius strength:(float)strength softness:(float)softness phase:(uint32_t)phase NS_SWIFT_NAME(terrainPaint(_:slot:erase:points:radius:strength:softness:phase:));
 /// PNG 8/16 bits, JPEG ou RAW 16 bits; caminho vazio tira o mapa.
 - (int32_t)setTerrainHeightmap:(long long)layerId path:(NSString*)path NS_SWIFT_NAME(setTerrainHeightmap(_:path:));
 /// format: 0 PNG 16 bits, 1 RAW 16 bits.
 - (int32_t)exportTerrainHeightmap:(long long)layerId path:(NSString*)path format:(uint32_t)format NS_SWIFT_NAME(exportTerrainHeightmap(_:path:format:));
 - (int32_t)setTerrainMaterialMap:(long long)layerId slot:(uint32_t)slot map:(uint32_t)map path:(NSString*)path NS_SWIFT_NAME(setTerrainMaterialMap(_:slot:map:path:));
-/// what: 0 escultura, 1 máscara, 2 mapa importado, 3 mapas PBR do usuário.
+/// what: 0 escultura, 1 máscara, 2 mapa importado, 3 mapas PBR do usuário, 4 pintura de materiais (1.2.0).
 - (int32_t)resetTerrain:(long long)layerId what:(uint32_t)what NS_SWIFT_NAME(resetTerrain(_:what:));
 /// Prévia de cima size×size em RGBA8 sRGB; nil = não é terreno.
 - (nullable NSData*)terrainPreview:(long long)layerId size:(uint32_t)size NS_SWIFT_NAME(terrainPreview(_:size:));

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f3456_terrain: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="terrain_surface">Permukaan</string>
+    <string name="terrain_surface_hint">Relief material sungguhan dan tekstur tanpa pengulangan. Semua dimulai mati.</string>
+    <string name="terrain_quality">Kualitas</string>
+    <string name="terrain_quality_low">Rendah</string>
+    <string name="terrain_quality_medium">Sedang</string>
+    <string name="terrain_quality_high">Tinggi</string>
+    <string name="terrain_quality_hint">Berlaku untuk relief, salju, dan air. Ponsel lemah otomatis memakai Rendah.</string>
+    <string name="terrain_displacement">Displacement</string>
+    <string name="terrain_anti_tiling">Anti-pengulangan</string>
+    <string name="terrain_detail_normal">Normal detail</string>
+    <string name="terrain_snow">Salju</string>
+    <string name="terrain_snow_hint">Menumpuk di tanah datar dan meluncur dari lereng curam.</string>
+    <string name="terrain_snow_amount">Jumlah</string>
+    <string name="terrain_snow_depth">Ketebalan</string>
+    <string name="terrain_snow_slope">Meluncur di atas</string>
+    <string name="terrain_snow_drift">Timbunan angin</string>
+    <string name="terrain_snow_melt">Pencairan</string>
+    <string name="terrain_snow_sparkle">Kilau</string>
+    <string name="terrain_snow_subsurface">Cahaya di salju tipis</string>
+    <string name="terrain_wind">Angin</string>
+    <string name="terrain_wind_dir">Arah</string>
+    <string name="terrain_wind_strength">Kekuatan</string>
+    <string name="terrain_water_type">Jenis</string>
+    <string name="terrain_water_simple">Sederhana</string>
+    <string name="terrain_water_ocean">Samudra</string>
+    <string name="terrain_water_lake">Danau</string>
+    <string name="terrain_water_river">Sungai</string>
+    <string name="terrain_water_pond">Kolam</string>
+    <string name="terrain_water_waterfall">Air terjun</string>
+    <string name="terrain_water_swamp">Rawa</string>
+    <string name="terrain_wave_height">Ombak</string>
+    <string name="terrain_water_clarity">Kejernihan</string>
+    <string name="terrain_foam">Buih</string>
+    <string name="terrain_caustics">Kaustik</string>
+    <string name="terrain_wet_shore">Pasir basah</string>
+    <string name="terrain_flow_speed">Arus</string>
+    <string name="terrain_paint">Lukis material</string>
+    <string name="terrain_paint_hint">Pilih lapisan dan lukis di atas campuran otomatis.</string>
+    <string name="terrain_paint_layer">Lapisan</string>
+    <string name="terrain_paint_brush">Lukis</string>
+    <string name="terrain_paint_erase">Hapus</string>
+    <string name="terrain_brush_softness">Kelembutan</string>
+    <string name="terrain_paint_area">Area lukis medan</string>
+    <string name="terrain_paint_mask">Hanya di</string>
+    <string name="terrain_mask_none">Di mana saja</string>
+    <string name="terrain_mask_by_height">Ketinggian</string>
+    <string name="terrain_mask_by_slope">Kemiringan</string>
+    <string name="terrain_mask_by_curvature">Kelengkungan</string>
+    <string name="terrain_paint_min">Dari</string>
+    <string name="terrain_paint_max">Sampai</string>
+    <string name="terrain_clear_paint">Hapus lukisan</string>
+</resources>

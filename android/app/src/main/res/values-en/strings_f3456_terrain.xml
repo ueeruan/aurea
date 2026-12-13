@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f3456_terrain: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="terrain_surface">Surface</string>
+    <string name="terrain_surface_hint">Real material relief and texture without repetition. Everything starts off.</string>
+    <string name="terrain_quality">Quality</string>
+    <string name="terrain_quality_low">Low</string>
+    <string name="terrain_quality_medium">Medium</string>
+    <string name="terrain_quality_high">High</string>
+    <string name="terrain_quality_hint">Applies to relief, snow and water. Weak phones use Low on their own.</string>
+    <string name="terrain_displacement">Displacement</string>
+    <string name="terrain_anti_tiling">Anti-tiling</string>
+    <string name="terrain_detail_normal">Detail normal</string>
+    <string name="terrain_snow">Snow</string>
+    <string name="terrain_snow_hint">Piles up on flat ground and slides off steep slopes.</string>
+    <string name="terrain_snow_amount">Amount</string>
+    <string name="terrain_snow_depth">Thickness</string>
+    <string name="terrain_snow_slope">Slides above</string>
+    <string name="terrain_snow_drift">Wind drifts</string>
+    <string name="terrain_snow_melt">Melting</string>
+    <string name="terrain_snow_sparkle">Sparkle</string>
+    <string name="terrain_snow_subsurface">Glow in thin snow</string>
+    <string name="terrain_wind">Wind</string>
+    <string name="terrain_wind_dir">Direction</string>
+    <string name="terrain_wind_strength">Strength</string>
+    <string name="terrain_water_type">Type</string>
+    <string name="terrain_water_simple">Simple</string>
+    <string name="terrain_water_ocean">Ocean</string>
+    <string name="terrain_water_lake">Lake</string>
+    <string name="terrain_water_river">River</string>
+    <string name="terrain_water_pond">Pond</string>
+    <string name="terrain_water_waterfall">Waterfall</string>
+    <string name="terrain_water_swamp">Swamp</string>
+    <string name="terrain_wave_height">Waves</string>
+    <string name="terrain_water_clarity">Clarity</string>
+    <string name="terrain_foam">Foam</string>
+    <string name="terrain_caustics">Caustics</string>
+    <string name="terrain_wet_shore">Wet sand</string>
+    <string name="terrain_flow_speed">Current</string>
+    <string name="terrain_paint">Paint materials</string>
+    <string name="terrain_paint_hint">Pick a layer and paint over the automatic blend.</string>
+    <string name="terrain_paint_layer">Layer</string>
+    <string name="terrain_paint_brush">Paint</string>
+    <string name="terrain_paint_erase">Erase</string>
+    <string name="terrain_brush_softness">Softness</string>
+    <string name="terrain_paint_area">Terrain paint area</string>
+    <string name="terrain_paint_mask">Only where</string>
+    <string name="terrain_mask_none">Everywhere</string>
+    <string name="terrain_mask_by_height">Height</string>
+    <string name="terrain_mask_by_slope">Slope</string>
+    <string name="terrain_mask_by_curvature">Curvature</string>
+    <string name="terrain_paint_min">From</string>
+    <string name="terrain_paint_max">To</string>
+    <string name="terrain_clear_paint">Clear paint</string>
+</resources>

@@ -176,6 +176,26 @@ class TerrainState(
         }
     }
 
+    /**
+     * 1.2.0 (F6) pincel de PINTURA de material na camada `slot` (0..3). Mesma fila do
+     * esculpir: os toques que chegam com o motor ocupado vão juntos no próximo envio.
+     */
+    fun paint(slot: Int, erase: Boolean, u: Float, v: Float, radius: Float, strength: Float, softness: Float, phase: Int) {
+        val id = layer.takeIf { it != 0L } ?: return
+        synchronized(strokeQueue) { strokeQueue.add(u); strokeQueue.add(v) }
+        if (phase == 1 && strokeJob?.isActive == true) return
+        val previous = strokeJob
+        strokeJob = scope.launch {
+            previous?.join()
+            val points = synchronized(strokeQueue) { strokeQueue.toFloatArray().also { strokeQueue.clear() } }
+            if (phase == 0) gestureOpen = true
+            withContext(NonCancellable) {
+                engineCall { withContext(Dispatchers.Default) { engine.terrainPaint(id, slot, erase, points, radius, strength, softness, phase) } }
+            }
+            if (phase == 2) gestureOpen = false
+        }
+    }
+
     /** Prévia de cima (relevo sombreado) para a área do pincel. */
     suspend fun preview(size: Int): Bitmap? {
         val id = layer.takeIf { it != 0L } ?: return null
@@ -246,7 +266,7 @@ class TerrainState(
         }
     }
 
-    /** Limpa: 0 escultura, 1 máscara, 2 mapa importado, 3 mapas PBR do usuário. */
+    /** Limpa: 0 escultura, 1 máscara, 2 mapa importado, 3 mapas PBR do usuário, 4 pintura de materiais. */
     fun reset(what: Int) {
         val id = layer.takeIf { it != 0L } ?: return
         launchWork { engine.resetTerrain(id, what) }
@@ -330,5 +350,33 @@ object TerrainField {
     const val HAS_MASK = 49
     const val CUSTOM_MAPS = 50
     const val MAX_RESOLUTION = 51
-    const val COUNT = 52
+    // 1.2.0 (bloco B): superfície, neve, vento, água e pintura de materiais.
+    const val SURFACE_QUALITY = 52
+    const val DISPLACEMENT = 53
+    const val ANTI_TILING = 54
+    const val DETAIL_NORMAL = 55
+    const val SNOW = 56
+    const val SNOW_DEPTH = 57
+    const val SNOW_SLOPE = 58
+    const val SNOW_DRIFT = 59
+    const val SNOW_MELT = 60
+    const val SNOW_SPARKLE = 61
+    const val SNOW_SUBSURFACE = 62
+    const val WIND_DIR = 63
+    const val WIND_STRENGTH = 64
+    const val WATER_TYPE = 65
+    const val WAVE_HEIGHT = 66
+    const val WATER_CLARITY = 67
+    const val FOAM = 68
+    const val CAUSTICS = 69
+    const val WET_SHORE = 70
+    const val FLOW_SPEED = 71
+    /** 72..75: máscara de cada camada pintada (0 nenhuma, 1 altura, 2 inclinação, 3 curvatura). */
+    const val PAINT_MASK_BY0 = 72
+    /** 76..79 / 80..83: faixa 0..1 da máscara de cada camada. */
+    const val PAINT_MIN0 = 76
+    const val PAINT_MAX0 = 80
+    /** Só leitura: bit por camada pintada. */
+    const val HAS_PAINT = 84
+    const val COUNT = 85
 }

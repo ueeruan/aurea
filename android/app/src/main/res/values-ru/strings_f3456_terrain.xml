@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f3456_terrain: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="terrain_surface">Поверхность</string>
+    <string name="terrain_surface_hint">Настоящий рельеф материала и текстура без повторов. Всё начинается выключенным.</string>
+    <string name="terrain_quality">Качество</string>
+    <string name="terrain_quality_low">Низкое</string>
+    <string name="terrain_quality_medium">Среднее</string>
+    <string name="terrain_quality_high">Высокое</string>
+    <string name="terrain_quality_hint">Для рельефа, снега и воды. Слабый телефон сам переходит на низкое.</string>
+    <string name="terrain_displacement">Смещение</string>
+    <string name="terrain_anti_tiling">Против повторов</string>
+    <string name="terrain_detail_normal">Детальная нормаль</string>
+    <string name="terrain_snow">Снег</string>
+    <string name="terrain_snow_hint">Копится на ровном и сползает с крутых склонов.</string>
+    <string name="terrain_snow_amount">Количество</string>
+    <string name="terrain_snow_depth">Толщина</string>
+    <string name="terrain_snow_slope">Сползает выше</string>
+    <string name="terrain_snow_drift">Сугробы от ветра</string>
+    <string name="terrain_snow_melt">Таяние</string>
+    <string name="terrain_snow_sparkle">Искристость</string>
+    <string name="terrain_snow_subsurface">Свечение тонкого снега</string>
+    <string name="terrain_wind">Ветер</string>
+    <string name="terrain_wind_dir">Направление</string>
+    <string name="terrain_wind_strength">Сила</string>
+    <string name="terrain_water_type">Тип</string>
+    <string name="terrain_water_simple">Простая</string>
+    <string name="terrain_water_ocean">Океан</string>
+    <string name="terrain_water_lake">Озеро</string>
+    <string name="terrain_water_river">Река</string>
+    <string name="terrain_water_pond">Пруд</string>
+    <string name="terrain_water_waterfall">Водопад</string>
+    <string name="terrain_water_swamp">Болото</string>
+    <string name="terrain_wave_height">Волны</string>
+    <string name="terrain_water_clarity">Прозрачность</string>
+    <string name="terrain_foam">Пена</string>
+    <string name="terrain_caustics">Каустика</string>
+    <string name="terrain_wet_shore">Мокрый песок</string>
+    <string name="terrain_flow_speed">Течение</string>
+    <string name="terrain_paint">Рисовать материалы</string>
+    <string name="terrain_paint_hint">Выберите слой и рисуйте поверх автоматики.</string>
+    <string name="terrain_paint_layer">Слой</string>
+    <string name="terrain_paint_brush">Рисовать</string>
+    <string name="terrain_paint_erase">Стереть</string>
+    <string name="terrain_brush_softness">Мягкость</string>
+    <string name="terrain_paint_area">Область рисования рельефа</string>
+    <string name="terrain_paint_mask">Только где</string>
+    <string name="terrain_mask_none">Везде</string>
+    <string name="terrain_mask_by_height">Высота</string>
+    <string name="terrain_mask_by_slope">Уклон</string>
+    <string name="terrain_mask_by_curvature">Кривизна</string>
+    <string name="terrain_paint_min">От</string>
+    <string name="terrain_paint_max">До</string>
+    <string name="terrain_clear_paint">Очистить роспись</string>
+</resources>

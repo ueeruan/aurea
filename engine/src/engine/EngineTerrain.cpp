@@ -39,6 +39,9 @@ AssetId add_terrain_asset(Project& project, const scene3d::SceneAsset& scene, st
     return project.add_asset(std::move(asset));
 }
 
+/// 1.2.0: o clipe "Ondas" da água (alvos de morph) toca sozinho; sem água animada, nenhum.
+i32 terrain_clip(const scene3d::SceneAsset& scene) noexcept { return scene.animations.empty() ? -1 : 0; }
+
 Status terrain_failure(const scene3d::ImportResult& r) noexcept {
     if (r.error == scene3d::ImportError::TooHeavy || r.error == scene3d::ImportError::OutOfMemory)
         return Status{Errc::BudgetExceeded, "terreno grande demais para este aparelho"};
@@ -73,7 +76,10 @@ Result<u64> Engine::add_terrain(u32 preset, const char* name) noexcept {
         room = text3d_room_locked();
         if (room < 4096) return Status{Errc::BudgetExceeded};
     }
-    scene3d::ImportResult r = scene3d::build_terrain(spec, [this](const std::string& p) { return resolve_asset_path(p); },
+    // 1.2.0: pouca memória gera a superfície em qualidade Baixa (a receita guarda a escolhida).
+    scene3d::TerrainSpec buildSpec = spec;
+    if (low_memory_device()) buildSpec.surfaceQuality = 0;
+    scene3d::ImportResult r = scene3d::build_terrain(buildSpec, [this](const std::string& p) { return resolve_asset_path(p); },
                                                      model_texture_cap(), room);
     if (!r.ok()) return terrain_failure(r);
     std::shared_ptr<const scene3d::SceneAsset> scene(std::move(r.asset));
@@ -93,7 +99,7 @@ Result<u64> Engine::add_terrain(u32 preset, const char* name) noexcept {
     if (!l) return Status{Errc::OutOfMemory, "camada nao criada"};
     l->threeD = true;
     l->model.scene = assetId;
-    l->model.animationClip = -1;
+    l->model.animationClip = terrain_clip(*scene);
     l->start = FrameIndex{std::max<i64>(0, playback_.current().value)};
     l->end = FrameIndex{new_layer_end_locked(comp, l, l->start.value)};
     if (l->end.value > comp->duration().value) {
@@ -117,7 +123,7 @@ Result<u64> Engine::add_terrain(u32 preset, const char* name) noexcept {
     return lid.pack();
 }
 
-Status Engine::set_terrain(u64 layerId, const scene3d::TerrainSpec& in, bool continuing, bool fastPreview) noexcept {
+Status Engine::set_terrain(u64 layerId, const scene3d::TerrainSpec& in, bool continuing, bool fastPreview, bool draftTextures) noexcept {
     std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
     scene3d::TerrainSpec spec = in;
     scene3d::sanitize_terrain(spec, terrain_max_resolution());
@@ -144,8 +150,11 @@ Status Engine::set_terrain(u64 layerId, const scene3d::TerrainSpec& in, bool con
         room = text3d_room_locked() + replacedBefore;
         if (room < 4096) return Status{Errc::BudgetExceeded, "memoria de imagens e modelos do projeto esgotada"};
     }
-    scene3d::ImportResult r = scene3d::build_terrain(spec, [this](const std::string& p) { return resolve_asset_path(p); },
-                                                     model_texture_cap(), room, fastPreview ? current.get() : nullptr);
+    scene3d::TerrainSpec buildSpec = spec;
+    if (low_memory_device()) buildSpec.surfaceQuality = 0;   // 1.2.0: fallback do aparelho fraco
+    scene3d::ImportResult r = scene3d::build_terrain(buildSpec, [this](const std::string& p) { return resolve_asset_path(p); },
+                                                     model_texture_cap(), room, fastPreview ? current.get() : nullptr,
+                                                     draftTextures ? 512u : 0u);
     if (!r.ok()) return terrain_failure(r);
     std::shared_ptr<const scene3d::SceneAsset> scene(std::move(r.asset));
     std::lock_guard<std::mutex> lock(modelMutex_);
@@ -171,13 +180,14 @@ Status Engine::set_terrain(u64 layerId, const scene3d::TerrainSpec& in, bool con
         old->model.materialCount = scene->stats.materials;
         old->model.meshCount = scene->stats.meshes;
         models_[previous.pack()] = scene;
+        l->model.animationClip = terrain_clip(*scene);
     } else {
         history_.before_mutation(*comp, project_->timeline().current(), "editar terreno 3D");
         const bool dropReplaced = meshBytes > text3d_room_locked();
         const AssetId assetId = add_terrain_asset(*project_, *scene, old->name, std::move(source));
         models_[assetId.pack()] = scene;
         l->model.scene = assetId;
-        l->model.animationClip = -1;
+        l->model.animationClip = terrain_clip(*scene);
         terrainGestureAsset_ = assetId;
         terrainGestureLayer_ = layerId;
         if (dropReplaced) release_unused_text3d_models_locked();   // o desfazer refaz pela receita
@@ -217,6 +227,18 @@ Status Engine::terrain_sculpt(u64 layerId, u32 op, const f32* uv, u32 count, f32
     // o fim sem mudança ainda assa as texturas que o arrasto adiou.
     if (!changed && phase == 1) return OkStatus;
     return set_terrain(layerId, spec, phase != 0, phase != 2);
+}
+
+Status Engine::terrain_paint(u64 layerId, u32 slot, bool erase, const f32* uv, u32 count, f32 radius, f32 strength,
+                             f32 softness, u32 phase) noexcept {
+    if (slot >= scene3d::kTerrainSlots || phase > 2 || (count && !uv)) return Errc::InvalidArgument;
+    scene3d::TerrainSpec spec;
+    if (!query_terrain(layerId, spec)) return Status{Errc::InvalidArgument, "selecione um terreno 3D"};
+    const bool changed = count && scene3d::terrain_paint(spec, slot, erase, uv, count, radius, strength, softness);
+    // Igual ao esculpir: o começo abre o gesto (desfazer), o arrasto mostra num
+    // assado rápido (lado menor — a tinta aparece enquanto pinta) e o fim assa inteiro.
+    if (!changed && phase == 1) return OkStatus;
+    return set_terrain(layerId, spec, phase != 0, false, phase == 1);
 }
 
 Status Engine::set_terrain_heightmap(u64 layerId, const char* path) noexcept {
@@ -262,6 +284,7 @@ Status Engine::reset_terrain(u64 layerId, u32 what) noexcept {
         case 1: spec.mask.clear(); break;
         case 2: spec.heightmapPath.clear(); break;
         case 3: for (auto& slot : spec.slots) for (auto& m : slot.maps) m.clear(); break;
+        case 4: for (auto& layer : spec.paint) layer.clear(); break;   // 1.2.0 (F6)
         default: return Errc::InvalidArgument;
     }
     return set_terrain(layerId, spec);

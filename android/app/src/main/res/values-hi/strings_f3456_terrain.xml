@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f3456_terrain: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="terrain_surface">सतह</string>
+    <string name="terrain_surface_hint">मटीरियल की असली उभार और बिना दोहराव वाली टेक्सचर। सब बंद से शुरू होता है।</string>
+    <string name="terrain_quality">गुणवत्ता</string>
+    <string name="terrain_quality_low">कम</string>
+    <string name="terrain_quality_medium">मध्यम</string>
+    <string name="terrain_quality_high">उच्च</string>
+    <string name="terrain_quality_hint">उभार, बर्फ़ और पानी पर लागू। कमज़ोर फ़ोन अपने आप कम इस्तेमाल करता है।</string>
+    <string name="terrain_displacement">डिस्प्लेसमेंट</string>
+    <string name="terrain_anti_tiling">दोहराव-रोधी</string>
+    <string name="terrain_detail_normal">डिटेल नॉर्मल</string>
+    <string name="terrain_snow">बर्फ़</string>
+    <string name="terrain_snow_hint">समतल पर जमती है और खड़ी ढलानों से फिसल जाती है।</string>
+    <string name="terrain_snow_amount">मात्रा</string>
+    <string name="terrain_snow_depth">मोटाई</string>
+    <string name="terrain_snow_slope">इससे ऊपर फिसलती है</string>
+    <string name="terrain_snow_drift">हवा से ढेर</string>
+    <string name="terrain_snow_melt">पिघलना</string>
+    <string name="terrain_snow_sparkle">चमक</string>
+    <string name="terrain_snow_subsurface">पतली बर्फ़ में चमक</string>
+    <string name="terrain_wind">हवा</string>
+    <string name="terrain_wind_dir">दिशा</string>
+    <string name="terrain_wind_strength">ताकत</string>
+    <string name="terrain_water_type">प्रकार</string>
+    <string name="terrain_water_simple">सरल</string>
+    <string name="terrain_water_ocean">महासागर</string>
+    <string name="terrain_water_lake">झील</string>
+    <string name="terrain_water_river">नदी</string>
+    <string name="terrain_water_pond">तालाब</string>
+    <string name="terrain_water_waterfall">झरना</string>
+    <string name="terrain_water_swamp">दलदल</string>
+    <string name="terrain_wave_height">लहरें</string>
+    <string name="terrain_water_clarity">पारदर्शिता</string>
+    <string name="terrain_foam">झाग</string>
+    <string name="terrain_caustics">कॉस्टिक्स</string>
+    <string name="terrain_wet_shore">गीली रेत</string>
+    <string name="terrain_flow_speed">धारा</string>
+    <string name="terrain_paint">मटीरियल पेंट करें</string>
+    <string name="terrain_paint_hint">लेयर चुनें और अपने आप वाले मिश्रण के ऊपर पेंट करें।</string>
+    <string name="terrain_paint_layer">लेयर</string>
+    <string name="terrain_paint_brush">पेंट</string>
+    <string name="terrain_paint_erase">मिटाएँ</string>
+    <string name="terrain_brush_softness">कोमलता</string>
+    <string name="terrain_paint_area">टेरेन पेंट क्षेत्र</string>
+    <string name="terrain_paint_mask">केवल जहाँ</string>
+    <string name="terrain_mask_none">हर जगह</string>
+    <string name="terrain_mask_by_height">ऊँचाई</string>
+    <string name="terrain_mask_by_slope">ढलान</string>
+    <string name="terrain_mask_by_curvature">वक्रता</string>
+    <string name="terrain_paint_min">से</string>
+    <string name="terrain_paint_max">तक</string>
+    <string name="terrain_clear_paint">पेंट साफ़ करें</string>
+</resources>

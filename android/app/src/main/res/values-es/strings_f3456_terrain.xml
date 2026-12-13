@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f3456_terrain: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="terrain_surface">Superficie</string>
+    <string name="terrain_surface_hint">Relieve real del material y textura sin repetición. Todo empieza apagado.</string>
+    <string name="terrain_quality">Calidad</string>
+    <string name="terrain_quality_low">Baja</string>
+    <string name="terrain_quality_medium">Media</string>
+    <string name="terrain_quality_high">Alta</string>
+    <string name="terrain_quality_hint">Vale para relieve, nieve y agua. Un móvil débil usa Baja por sí solo.</string>
+    <string name="terrain_displacement">Desplazamiento</string>
+    <string name="terrain_anti_tiling">Antirrepetición</string>
+    <string name="terrain_detail_normal">Normal de detalle</string>
+    <string name="terrain_snow">Nieve</string>
+    <string name="terrain_snow_hint">Se acumula en lo plano y resbala de las laderas empinadas.</string>
+    <string name="terrain_snow_amount">Cantidad</string>
+    <string name="terrain_snow_depth">Espesor</string>
+    <string name="terrain_snow_slope">Resbala por encima de</string>
+    <string name="terrain_snow_drift">Montones por el viento</string>
+    <string name="terrain_snow_melt">Deshielo</string>
+    <string name="terrain_snow_sparkle">Destello</string>
+    <string name="terrain_snow_subsurface">Brillo en nieve fina</string>
+    <string name="terrain_wind">Viento</string>
+    <string name="terrain_wind_dir">Dirección</string>
+    <string name="terrain_wind_strength">Fuerza</string>
+    <string name="terrain_water_type">Tipo</string>
+    <string name="terrain_water_simple">Simple</string>
+    <string name="terrain_water_ocean">Océano</string>
+    <string name="terrain_water_lake">Lago</string>
+    <string name="terrain_water_river">Río</string>
+    <string name="terrain_water_pond">Laguna</string>
+    <string name="terrain_water_waterfall">Cascada</string>
+    <string name="terrain_water_swamp">Pantano</string>
+    <string name="terrain_wave_height">Olas</string>
+    <string name="terrain_water_clarity">Transparencia</string>
+    <string name="terrain_foam">Espuma</string>
+    <string name="terrain_caustics">Cáusticas</string>
+    <string name="terrain_wet_shore">Arena mojada</string>
+    <string name="terrain_flow_speed">Corriente</string>
+    <string name="terrain_paint">Pintar materiales</string>
+    <string name="terrain_paint_hint">Elige la capa y pinta sobre lo automático.</string>
+    <string name="terrain_paint_layer">Capa</string>
+    <string name="terrain_paint_brush">Pintar</string>
+    <string name="terrain_paint_erase">Borrar</string>
+    <string name="terrain_brush_softness">Suavidad</string>
+    <string name="terrain_paint_area">Área de pintura del terreno</string>
+    <string name="terrain_paint_mask">Solo donde</string>
+    <string name="terrain_mask_none">En todas partes</string>
+    <string name="terrain_mask_by_height">Altura</string>
+    <string name="terrain_mask_by_slope">Pendiente</string>
+    <string name="terrain_mask_by_curvature">Curvatura</string>
+    <string name="terrain_paint_min">Desde</string>
+    <string name="terrain_paint_max">Hasta</string>
+    <string name="terrain_clear_paint">Borrar pintura</string>
+</resources>

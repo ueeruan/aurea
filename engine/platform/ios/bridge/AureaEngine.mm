@@ -3831,6 +3831,17 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
                                                   static_cast<aurea::u32>(uv.size() / 2), radius, strength, phase).code());
 }
 
+- (int32_t)terrainPaint:(long long)layerId slot:(uint32_t)slot erase:(BOOL)erase points:(NSArray<NSNumber*>*)points radius:(float)radius strength:(float)strength softness:(float)softness phase:(uint32_t)phase {
+    auto* e = self.engine;
+    if (!e) return static_cast<int32_t>(aurea::Errc::InvalidState);
+    std::vector<aurea::f32> uv;
+    const NSUInteger n = points.count / 2 * 2;
+    uv.reserve(n);
+    for (NSUInteger i = 0; i < n; ++i) uv.push_back(points[i].floatValue);
+    return static_cast<int32_t>(e->terrain_paint(static_cast<aurea::u64>(layerId), slot, erase, uv.empty() ? nullptr : uv.data(),
+                                                 static_cast<aurea::u32>(uv.size() / 2), radius, strength, softness, phase).code());
+}
+
 - (int32_t)setTerrainHeightmap:(long long)layerId path:(NSString*)path {
     auto* e = self.engine;
     if (!e) return static_cast<int32_t>(aurea::Errc::InvalidState);

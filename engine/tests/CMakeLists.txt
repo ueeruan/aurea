@@ -166,6 +166,7 @@ add_executable(aurea_tests
     test_cloud3d.cpp      # 1.1.6 Nuvem 3D: kit de céu
     test_shape3d_split.cpp
     test_terrain.cpp      # 1.1.5 Terreno 3D procedural
+    legacy/terrain_v1_reference.cpp  # 1.2.0: o terreno de antes (projeto antigo idêntico)
     test_plugins.cpp
     test_plugins_v2.cpp   # 0.3.4 plugins
     test_hyper.cpp

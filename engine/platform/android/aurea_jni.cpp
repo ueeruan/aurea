@@ -2765,6 +2765,22 @@ AUREA_JNI jint AUREA_FN(nativeTerrainSculpt)(JNIEnv* env, jclass, jlong handle, 
                                                       static_cast<u32>(uv.size() / 2), radius, strength, static_cast<u32>(phase)).code());
 }
 
+// 1.2.0 (F6): pincel de pintura de material (camada `slot`, suavidade 0 dura..1 suave).
+AUREA_JNI jint AUREA_FN(nativeTerrainPaint)(JNIEnv* env, jclass, jlong handle, jlong layer, jint slot, jboolean erase,
+                                        jfloatArray points, jfloat radius, jfloat strength, jfloat softness, jint phase) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || slot < 0 || phase < 0) return static_cast<jint>(Errc::InvalidArgument);
+    std::vector<f32> uv;
+    if (points) {
+        const jsize n = env->GetArrayLength(points) / 2 * 2;
+        uv.resize(static_cast<usize>(n));
+        if (n) env->GetFloatArrayRegion(points, 0, n, uv.data());
+    }
+    return static_cast<jint>(c->engine.terrain_paint(static_cast<u64>(layer), static_cast<u32>(slot), erase == JNI_TRUE,
+                                                     uv.empty() ? nullptr : uv.data(), static_cast<u32>(uv.size() / 2),
+                                                     radius, strength, softness, static_cast<u32>(phase)).code());
+}
+
 AUREA_JNI jint AUREA_FN(nativeSetTerrainHeightmap)(JNIEnv* env, jclass, jlong handle, jlong layer, jstring path) {
     NativeContext* c = ctx_of(handle);
     if (!c) return static_cast<jint>(Errc::InvalidState);

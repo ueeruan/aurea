@@ -12,6 +12,12 @@ import UniformTypeIdentifiers
 // com espera curta; a primeira chamada do arrasto abre o passo de desfazer e as
 // seguintes vão com `continuing` (um gesto = um desfazer). A prévia ao vivo é o
 // próprio palco.
+//
+// 1.2.0 (bloco B): Forma ganha tipos de água (oceano, lago, rio, lagoa,
+// cachoeira, pântano) com ondas/espuma/cáusticas/areia molhada, a seção Neve e
+// o Vento; Material ganha Superfície (qualidade, deslocamento, anti-repetição,
+// normal de detalhe) e Pintar materiais (camada, pincel, máscara por altura/
+// inclinação/curvatura). Tudo novo começa desligado. Par do TerrainPanel.kt.
 // =============================================================================
 
 /// Índices da receita (scene3d::terrain_field; os mesmos do TerrainField do Android).
@@ -23,7 +29,16 @@ enum TerrainField {
     static let secondPersistence = 29, secondSeed = 30, blendWeight = 31, blendMask = 32, blendMode = 33
     static let snowLine = 34, rockSlope = 35, shoreHeight = 36, curvature = 37, sharpness = 38, tiling = 39
     static let triplanar = 40, textureSize = 41, slot0 = 42, heightmapMix = 46, hasHeightmap = 47, hasSculpt = 48
-    static let hasMask = 49, customMaps = 50, maxResolution = 51, count = 52
+    static let hasMask = 49, customMaps = 50, maxResolution = 51
+    // 1.2.0 (bloco B): superfície, neve, vento, água e pintura de materiais.
+    static let surfaceQuality = 52, displacement = 53, antiTiling = 54, detailNormal = 55
+    static let snow = 56, snowDepth = 57, snowSlope = 58, snowDrift = 59, snowMelt = 60, snowSparkle = 61, snowSubsurface = 62
+    static let windDir = 63, windStrength = 64
+    static let waterType = 65, waveHeight = 66, waterClarity = 67, foam = 68, caustics = 69, wetShore = 70, flowSpeed = 71
+    /// 72..75 máscara de cada camada pintada (0 nenhuma, 1 altura, 2 inclinação, 3 curvatura);
+    /// 76..79 / 80..83 faixa 0..1; 84 só leitura: bit por camada pintada.
+    static let paintMaskBy0 = 72, paintMin0 = 76, paintMax0 = 80, hasPaint = 84
+    static let count = 85
 }
 
 /// Estado do gesto e dos toques do pincel, lido pela fila do terreno (fora da main thread).
@@ -195,6 +210,34 @@ private final class TerrainShared: @unchecked Sendable {
         }
     }
 
+    /// 1.2.0 (F6): pincel de PINTURA de material na camada `slot` (0..3). Mesma fila e mesma
+    /// junção de toques do esculpir; uma pincelada = um desfazer.
+    func paint(slot: Int, erase: Bool, u: Float, v: Float, radius: Float, strength: Float, softness: Float, phase: UInt32) {
+        guard let engine = model?.engine, layer != 0 else { return }
+        let id = layer
+        let state = shared
+        let skip = state.with { () -> Bool in
+            state.strokePoints.append(contentsOf: [u, v])
+            if phase == 1 && state.strokeQueued { return true }
+            state.strokeQueued = true
+            if phase == 0 { state.gestureOpen = true }
+            return false
+        }
+        if skip { return }
+        run {
+            let points = state.with { () -> [NSNumber] in
+                let taken = state.strokePoints.map { NSNumber(value: $0) }
+                state.strokePoints.removeAll()
+                state.strokeQueued = false
+                return taken
+            }
+            let code = engine.terrainPaint(id, slot: UInt32(slot), erase: erase, points: points, radius: radius, strength: strength,
+                                           softness: softness, phase: phase)
+            if phase == 2 { state.with { state.gestureOpen = false } }
+            return code
+        }
+    }
+
     /// Prévia de cima (relevo sombreado) para a área do pincel.
     func preview(size: Int) async -> UIImage? {
         guard let engine = model?.engine, layer != 0 else { return nil }
@@ -262,7 +305,7 @@ private final class TerrainShared: @unchecked Sendable {
         }
     }
 
-    /// Limpa: 0 escultura, 1 máscara, 2 mapa importado, 3 mapas PBR do usuário.
+    /// Limpa: 0 escultura, 1 máscara, 2 mapa importado, 3 mapas PBR do usuário, 4 pintura de materiais.
     func reset(_ what: UInt32) {
         guard let engine = model?.engine, layer != 0 else { return }
         let id = layer
@@ -320,6 +363,10 @@ private let terrainNoiseKeys = ["terrain_noise_perlin", "terrain_noise_ridged", 
 private let terrainMaterialKeys = ["terrain_mat_grass", "terrain_mat_rock", "terrain_mat_snow", "terrain_mat_sand",
                                    "terrain_mat_dirt", "terrain_mat_gravel"]
 private let terrainSlotKeys = ["terrain_slot_ground", "terrain_slot_slope", "terrain_slot_peak", "terrain_slot_shore"]
+private let terrainWaterTypeKeys = ["terrain_water_simple", "terrain_water_ocean", "terrain_water_lake", "terrain_water_river",
+                                    "terrain_water_pond", "terrain_water_waterfall", "terrain_water_swamp"]
+private let terrainQualityKeys = ["terrain_quality_low", "terrain_quality_medium", "terrain_quality_high"]
+private let terrainPaintMaskKeys = ["terrain_mask_none", "terrain_mask_by_height", "terrain_mask_by_slope", "terrain_mask_by_curvature"]
 private let terrainBrushKeys = ["terrain_brush_raise", "terrain_brush_lower", "terrain_brush_smooth", "terrain_brush_flatten",
                                 "terrain_brush_paint", "terrain_brush_erase"]
 
@@ -508,6 +555,41 @@ struct TerrainShapeView: View {
                 TerrainRow(terrain: terrain, key: "terrain_sea_level", field: TerrainField.seaLevel, range: 0...100, unit: "%", reset: 0.3, scale: 100)
                 TerrainRow(terrain: terrain, key: "terrain_water_opacity", field: TerrainField.waterOpacity, range: 5...100, unit: "%", reset: 0.75, scale: 100)
                 waterColorRow
+                // 1.2.0 (F5): tipos de água (o motor troca a cor pela do tipo).
+                TerrainTitle(key: "terrain_water_type")
+                TerrainChips(terrain: terrain, field: TerrainField.waterType, keys: terrainWaterTypeKeys, tag: "terrain.waterType")
+                let type = Int(terrain.value(TerrainField.waterType))
+                if type > 0 {
+                    TerrainRow(terrain: terrain, key: "terrain_wave_height", field: TerrainField.waveHeight, range: 0...200, unit: "%", reset: 1, scale: 100)
+                    TerrainRow(terrain: terrain, key: "terrain_water_clarity", field: TerrainField.waterClarity, range: 0...100, unit: "%", reset: 0.5, scale: 100)
+                    TerrainRow(terrain: terrain, key: "terrain_foam", field: TerrainField.foam, range: 0...100, unit: "%", reset: 0.5, scale: 100)
+                    TerrainRow(terrain: terrain, key: "terrain_caustics", field: TerrainField.caustics, range: 0...100, unit: "%", reset: 0.5, scale: 100)
+                    TerrainRow(terrain: terrain, key: "terrain_wet_shore", field: TerrainField.wetShore, range: 0...100, unit: "%", reset: 0.5, scale: 100)
+                    if type == 3 || type == 5 {
+                        TerrainRow(terrain: terrain, key: "terrain_flow_speed", field: TerrainField.flowSpeed, range: 0...100, unit: "%", reset: 0.5, scale: 100)
+                    }
+                }
+            }
+            // 1.2.0 (F4): neve que acumula no plano e escorrega das encostas. Num Group
+            // (o VStack aceita no máximo 10 filhos diretos).
+            Group {
+            TerrainSection(title: "terrain_snow", hint: "terrain_snow_hint", id: "terrain.snow", on: terrain.value(TerrainField.snow) > 0,
+                           onSwitch: { on in terrain.set { $0[TerrainField.snow] = on ? 0.6 : 0 } }) {
+                TerrainRow(terrain: terrain, key: "terrain_snow_amount", field: TerrainField.snow, range: 1...100, unit: "%", reset: 0.6, scale: 100)
+                TerrainRow(terrain: terrain, key: "terrain_snow_depth", field: TerrainField.snowDepth, range: 0...5, unit: " m", decimals: 2, reset: 0.1, step: 0.01)
+                TerrainRow(terrain: terrain, key: "terrain_snow_slope", field: TerrainField.snowSlope, range: 10...80, unit: "°", reset: 40)
+                TerrainRow(terrain: terrain, key: "terrain_snow_drift", field: TerrainField.snowDrift, range: 0...100, unit: "%", reset: 0, scale: 100)
+                TerrainRow(terrain: terrain, key: "terrain_snow_melt", field: TerrainField.snowMelt, range: 0...100, unit: "%", reset: 0, scale: 100)
+                TerrainRow(terrain: terrain, key: "terrain_snow_sparkle", field: TerrainField.snowSparkle, range: 0...100, unit: "%", reset: 0.5, scale: 100)
+                TerrainRow(terrain: terrain, key: "terrain_snow_subsurface", field: TerrainField.snowSubsurface, range: 0...100, unit: "%", reset: 0.5, scale: 100)
+            }
+            // Vento: montes de neve e ondas (só aparece com uma das duas ligada).
+            if terrain.value(TerrainField.snow) > 0 || (terrain.value(TerrainField.water) >= 0.5 && terrain.value(TerrainField.waterType) >= 0.5) {
+                TerrainSection(title: "terrain_wind", id: "terrain.wind") {
+                    TerrainRow(terrain: terrain, key: "terrain_wind_dir", field: TerrainField.windDir, range: 0...359, unit: "°", reset: 45, step: 1)
+                    TerrainRow(terrain: terrain, key: "terrain_wind_strength", field: TerrainField.windStrength, range: 0...100, unit: "%", reset: 0.4, scale: 100)
+                }
+            }
             }
             TerrainSection(title: "terrain_blend", id: "terrain.blend", on: terrain.value(TerrainField.blend) >= 0.5,
                            onSwitch: { on in terrain.set { $0[TerrainField.blend] = on ? 1 : 0 } }) {
@@ -571,7 +653,9 @@ struct TerrainShapeView: View {
         // todo toque — não dava mais para rolar. Agora ela tem no máximo
         // `TerrainSculptPad.maxSide` e sempre sobram faixas dos dois lados (e acima e
         // abaixo) onde o arrasto ROLA o painel. Dentro dela, um dedo continua pintando.
-        TerrainSculptPad(terrain: terrain, brush: brush, radius: radius, strength: strength)
+        TerrainSculptPad(terrain: terrain, radius: radius, tag: "terrain.sculptPad", labelKey: "terrain_sculpt_area") { u, v, phase in
+            terrain.sculpt(op: brush, u: u, v: v, radius: radius, strength: strength, phase: phase)
+        }
             .frame(maxWidth: TerrainSculptPad.maxSide)
             .padding(.horizontal, TerrainSculptPad.scrollGutter)
             .frame(maxWidth: .infinity)
@@ -601,16 +685,18 @@ struct TerrainShapeView: View {
     }
 }
 
-/// Área do pincel: o terreno visto de cima; arrastar esculpe em UV.
+/// Área do pincel: o terreno visto de cima; arrastar manda os toques em UV com a fase
+/// (0 começo, 1 arrasto, 2 fim). Usada pelo esculpir e pela pintura de materiais (1.2.0).
 private struct TerrainSculptPad: View {
     /// Lado máximo da área (pt) e a faixa mínima livre de cada lado para rolar
     /// (par de `SculptPadMaxSide`/`SculptPadGutter` do TerrainPanel.kt).
     static let maxSide: CGFloat = 220
     static let scrollGutter: CGFloat = 48
     @ObservedObject var terrain: TerrainModel
-    let brush: Int
     let radius: Float
-    let strength: Float
+    var tag = "terrain.sculptPad"
+    var labelKey = "terrain_sculpt_area"
+    let onStroke: (Float, Float, UInt32) -> Void
     @State private var image: UIImage?
     @State private var dragging = false
     @State private var cursor: CGPoint?
@@ -630,13 +716,13 @@ private struct TerrainSculptPad: View {
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { value in
                     let (u, v) = uv(value.location, geo.size)
-                    terrain.sculpt(op: brush, u: u, v: v, radius: radius, strength: strength, phase: dragging ? 1 : 0)
+                    onStroke(u, v, dragging ? 1 : 0)
                     dragging = true
                     cursor = value.location
                 }
                 .onEnded { value in
                     let (u, v) = uv(value.location, geo.size)
-                    terrain.sculpt(op: brush, u: u, v: v, radius: radius, strength: strength, phase: 2)
+                    onStroke(u, v, 2)
                     dragging = false
                     cursor = nil
                 })
@@ -644,8 +730,8 @@ private struct TerrainSculptPad: View {
         .aspectRatio(1, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .accessibilityElement()
-        .accessibilityLabel(AureaText.t("terrain_sculpt_area"))
-        .accessibilityIdentifier("terrain.sculptPad")
+        .accessibilityLabel(AureaText.t(labelKey))
+        .accessibilityIdentifier(tag)
         .task(id: "\(terrain.layer):\(terrain.revision)") {
             if let fresh = await terrain.preview(size: 256) { image = fresh }
         }
@@ -676,6 +762,20 @@ struct TerrainMaterialView: View {
                         slotMaps(slot, bits: bits)
                     }
                 }
+            }
+            // 1.2.0 (F3): superfície (relevo do material, anti-repetição, detalhe) e qualidade.
+            TerrainSection(title: "terrain_surface", hint: "terrain_surface_hint", id: "terrain.surface") {
+                TerrainTitle(key: "terrain_quality")
+                TerrainChips(terrain: terrain, field: TerrainField.surfaceQuality, keys: terrainQualityKeys, tag: "terrain.quality")
+                Text(AureaText.t("terrain_quality_hint")).font(.aurea(size: 12)).foregroundColor(AureaColors.muted)
+                    .fixedSize(horizontal: false, vertical: true).padding(.bottom, 4)
+                TerrainRow(terrain: terrain, key: "terrain_displacement", field: TerrainField.displacement, range: 0...2, unit: " m", decimals: 2, reset: 0, step: 0.01)
+                TerrainRow(terrain: terrain, key: "terrain_anti_tiling", field: TerrainField.antiTiling, range: 0...100, unit: "%", reset: 0, scale: 100)
+                TerrainRow(terrain: terrain, key: "terrain_detail_normal", field: TerrainField.detailNormal, range: 0...100, unit: "%", reset: 0, scale: 100)
+            }
+            // 1.2.0 (F6): pintar materiais em camadas.
+            TerrainSection(title: "terrain_paint", hint: "terrain_paint_hint", id: "terrain.paint") {
+                TerrainPaintSection(terrain: terrain)
             }
             TerrainSection(title: "panel_material", id: "terrain.rules") {
                 if terrain.value(TerrainField.snowLine) <= 1 {
@@ -725,6 +825,65 @@ struct TerrainMaterialView: View {
             }
             // 1.2.0 (F7): o pacote PBR em ZIP inteiro de uma vez (os 6 mapas do slot).
             PbrArchiveButton(tag: "terrain.slot\(slot).zip") { m in terrain.applyPbrMaterial(slot: slot, m) }
+        }
+    }
+}
+
+/// 1.2.0 (F6): pintar materiais — camada, pincel (tamanho, força, suavidade) e a máscara
+/// da camada por altura, inclinação ou curvatura. Par do TerrainPaintSection do Android.
+private struct TerrainPaintSection: View {
+    @ObservedObject var terrain: TerrainModel
+    @State private var slot = 1
+    @State private var erase = false
+    @State private var radius: Float = 0.08
+    @State private var strength: Float = 0.5
+    @State private var softness: Float = 0.5
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TerrainTitle(key: "terrain_paint_layer")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(terrainSlotKeys.indices, id: \.self) { i in
+                        T3DChip(label: AureaText.t(terrainSlotKeys[i]), on: slot == i) { slot = i }
+                            .accessibilityIdentifier("terrain.paintLayer.\(i)")
+                    }
+                }
+            }
+            HStack(spacing: 6) {
+                T3DChip(label: AureaText.t("terrain_paint_brush"), on: !erase) { erase = false }
+                    .accessibilityIdentifier("terrain.paintBrush.0")
+                T3DChip(label: AureaText.t("terrain_paint_erase"), on: erase) { erase = true }
+                    .accessibilityIdentifier("terrain.paintBrush.1")
+            }.padding(.top, 6)
+            T3DRow(label: AureaText.t("terrain_brush_size"), value: radius * 100, step: 0.2, range: 1...50, unit: "%", reset: 8,
+                   onStart: {}, onValue: { radius = $0 / 100 }, onEnd: {}, onCommit: { radius = $0 / 100 })
+                .accessibilityIdentifier("terrain.paintSize")
+            T3DRow(label: AureaText.t("terrain_brush_strength"), value: strength * 100, step: 0.5, range: 1...100, unit: "%", reset: 50,
+                   onStart: {}, onValue: { strength = $0 / 100 }, onEnd: {}, onCommit: { strength = $0 / 100 })
+                .accessibilityIdentifier("terrain.paintStrength")
+            T3DRow(label: AureaText.t("terrain_brush_softness"), value: softness * 100, step: 0.5, range: 0...100, unit: "%", reset: 50,
+                   onStart: {}, onValue: { softness = $0 / 100 }, onEnd: {}, onCommit: { softness = $0 / 100 })
+                .accessibilityIdentifier("terrain.paintSoftness")
+            TerrainSculptPad(terrain: terrain, radius: radius, tag: "terrain.paintPad", labelKey: "terrain_paint_area") { u, v, phase in
+                terrain.paint(slot: slot, erase: erase, u: u, v: v, radius: radius, strength: strength, softness: softness, phase: phase)
+            }
+                .frame(maxWidth: TerrainSculptPad.maxSide)
+                .padding(.horizontal, TerrainSculptPad.scrollGutter)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+            // A máscara da camada escolhida: só onde a altura/inclinação/curvatura está na faixa.
+            Group {
+            TerrainTitle(key: "terrain_paint_mask")
+            TerrainChips(terrain: terrain, field: TerrainField.paintMaskBy0 + slot, keys: terrainPaintMaskKeys, tag: "terrain.paintMask")
+            if terrain.value(TerrainField.paintMaskBy0 + slot) >= 0.5 {
+                TerrainRow(terrain: terrain, key: "terrain_paint_min", field: TerrainField.paintMin0 + slot, range: 0...100, unit: "%", reset: 0, scale: 100)
+                TerrainRow(terrain: terrain, key: "terrain_paint_max", field: TerrainField.paintMax0 + slot, range: 0...100, unit: "%", reset: 1, scale: 100)
+            }
+            if Int(terrain.value(TerrainField.hasPaint)) != 0 {
+                TerrainButton(key: "terrain_clear_paint", tag: "terrain.clearPaint") { terrain.reset(4) }
+            }
+            }
         }
     }
 }

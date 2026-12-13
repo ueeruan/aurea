@@ -2650,6 +2650,7 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
             if (isTerrain) {
                 scene3d::sanitize_terrain(terrain, terrain_max_resolution());
                 if (low_memory_device()) terrain.textureSize = std::min(terrain.textureSize, 1024u);
+                if (low_memory_device()) terrain.surfaceQuality = 0;   // 1.2.0: só para gerar (a receita fica)
             }
             scene3d::ImportResult r = font ? scene3d::build_text3d(*font, spec, [this](const std::string& path) { return resolve_asset_path(path); }, model_texture_cap())
                                     : isShape ? scene3d::build_shape3d(shape, [this](const std::string& s) { return resolve_asset_path(s); },
@@ -14384,6 +14385,7 @@ void Engine::restore_text3d_models_locked() noexcept {
             // Terreno 3D solto para caber outra edição: o desfazer o refaz da receita.
             scene3d::sanitize_terrain(terrain, terrain_max_resolution());
             if (low_memory_device()) terrain.textureSize = std::min(terrain.textureSize, 1024u);
+            if (low_memory_device()) terrain.surfaceQuality = 0;   // 1.2.0: só para gerar (a receita fica)
             if (text3d_room_locked() < 4096) release_unused_text3d_models_locked();
             scene3d::ImportResult r = scene3d::build_terrain(terrain, [this](const std::string& path) { return resolve_asset_path(path); }, model_texture_cap(), text3d_room_locked());
             if (!r.ok()) continue;

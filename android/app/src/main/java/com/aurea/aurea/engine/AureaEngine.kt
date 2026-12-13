@@ -1110,6 +1110,9 @@ class AureaEngine private constructor() {
     fun applyTerrainPreset(layer: Long, preset: Int): Int = nativeWork.run(5) { nativeApplyTerrainPreset(nativeHandle, layer, preset) }
     fun terrainSculpt(layer: Long, op: Int, points: FloatArray, radius: Float, strength: Float, phase: Int): Int =
         nativeWork.run(5) { nativeTerrainSculpt(nativeHandle, layer, op, points, radius, strength, phase) }
+    /** 1.2.0 (F6): pincel de pintura de material na camada `slot` (0..3); `softness` 0 dura..1 suave. */
+    fun terrainPaint(layer: Long, slot: Int, erase: Boolean, points: FloatArray, radius: Float, strength: Float, softness: Float, phase: Int): Int =
+        nativeWork.run(5) { nativeTerrainPaint(nativeHandle, layer, slot, erase, points, radius, strength, softness, phase) }
     fun setTerrainHeightmap(layer: Long, path: String): Int = nativeWork.run(5) { nativeSetTerrainHeightmap(nativeHandle, layer, path) }
     fun exportTerrainHeightmap(layer: Long, path: String, format: Int): Int =
         nativeWork.run(5) { nativeExportTerrainHeightmap(nativeHandle, layer, path, format) }
@@ -2846,6 +2849,7 @@ class AureaEngine private constructor() {
     private external fun nativeSetTerrain(handle: Long, layer: Long, values: FloatArray, continuing: Boolean): Int
     private external fun nativeApplyTerrainPreset(handle: Long, layer: Long, preset: Int): Int
     private external fun nativeTerrainSculpt(handle: Long, layer: Long, op: Int, points: FloatArray, radius: Float, strength: Float, phase: Int): Int
+    private external fun nativeTerrainPaint(handle: Long, layer: Long, slot: Int, erase: Boolean, points: FloatArray, radius: Float, strength: Float, softness: Float, phase: Int): Int
     private external fun nativeSetTerrainHeightmap(handle: Long, layer: Long, path: String): Int
     private external fun nativeExportTerrainHeightmap(handle: Long, layer: Long, path: String, format: Int): Int
     private external fun nativeSetTerrainMaterialMap(handle: Long, layer: Long, slot: Int, map: Int, path: String): Int

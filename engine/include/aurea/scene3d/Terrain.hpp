@@ -32,6 +32,30 @@
 //  Unidades: metros (glTF, Y para cima). O terreno ocupa
 //  [-size/2, size/2] em X e Z; a altura vai de 0 a maxHeight.
 //  Coordenadas UV do terreno: u = X (0 esquerda), v = Z (0 fundo, −Z).
+//
+//  1.2.0 (bloco B) — SUPERFÍCIE, NEVE, ÁGUA e PINTURA. Tudo novo começa
+//  DESLIGADO: uma receita antiga decodifica com os campos novos no padrão e
+//  gera a mesma malha e as mesmas texturas, byte a byte.
+//    F3 superfície: deslocamento de verdade dos vértices pelo mapa de altura
+//       dos materiais (malha de detalhe mais fina conforme a qualidade),
+//       anti-repetição (deslocamento por célula + mistura de escalas + ruído),
+//       normal de detalhe (micro-relevo assado na resolução da textura) e o
+//       triplanar das encostas (já existente) também no deslocamento.
+//    F4 neve: camada própria por inclinação e altitude, espessura que levanta
+//       a malha, montes no lado protegido do vento, bordas derretidas com a
+//       rocha aparecendo, brilho em neve fina, sombras azuladas e cintilação
+//       (pontos lisos que brilham com a câmera/luz) — assados.
+//    F5 água: tipos (oceano, lago, rio, lagoa, cachoeira, pântano) com malha
+//       própria; ondas em camadas pelo vento ANIMADAS por alvos de morph +
+//       um clipe que repete sem emenda (prévia e export avaliam o mesmo
+//       clipe no mesmo tempo); cor e transparência pela profundidade, espuma
+//       na margem e nas cristas, ondulação fina repetida no normal, cáusticas
+//       e névoa submersa no fundo, areia molhada na linha d'água; rio com
+//       fluxo morro abaixo; cachoeira = cortina d'água nas quedas da margem +
+//       névoa na base. "Simples" (tipo 0) é o plano antigo, igual.
+//    F6 pintura: uma máscara pintada por camada de material (kTerrainPaintSize²),
+//       somada por cima dos pesos automáticos; cada camada mascarável por
+//       altura, inclinação ou curvatura.
 // =============================================================================
 #pragma once
 
@@ -70,6 +94,16 @@ enum class TerrainSculptOp : u32 { Raise = 0, Lower, Smooth, Flatten, PaintMask,
 /// da resolução da malha (mudar a resolução não perde a escultura).
 inline constexpr u32 kTerrainDeltaSize = 256;
 inline constexpr u32 kTerrainMaskSize = 128;
+/// 1.2.0 (F6): lado da máscara de pintura de cada camada de material.
+inline constexpr u32 kTerrainPaintSize = 256;
+
+/// 1.2.0 (F5): tipos de água. Simple = o plano antigo (cor e opacidade), igual.
+enum class TerrainWaterType : u32 { Simple = 0, Ocean, Lake, River, Pond, Waterfall, Swamp, Count };
+inline constexpr u32 kTerrainWaterTypeCount = static_cast<u32>(TerrainWaterType::Count);
+/// 1.2.0 (F6): por onde cada camada pintada é mascarada.
+enum class TerrainPaintMask : u32 { None = 0, Height, Slope, Curvature, Count };
+/// 1.2.0 (F3–F5): qualidade das funções pesadas (malha de detalhe, malha e textura da água).
+enum class TerrainQuality : u32 { Low = 0, Medium, High, Count };
 
 /// Resolução da malha (vértices por lado): teto 256 em aparelho de pouca
 /// memória e 512 nos outros.
@@ -150,6 +184,45 @@ struct TerrainSpec {
     /// kTerrainMaskSize² (0..255) onde o segundo terreno entra (blendMask = Painted). Vazio = nada pintado.
     std::vector<u8> mask;
 
+    // --- 1.2.0 (F3) Superfície ------------------------------------------------------
+    /// Qualidade das funções pesadas (TerrainQuality). Aparelho de pouca memória
+    /// gera em Baixa sem mudar a receita salva.
+    u32 surfaceQuality = 1;
+    f32 displacement = 0.0f;   ///< metros (0..2): vértices deslocados pelo mapa de altura dos materiais
+    f32 antiTiling = 0.0f;     ///< 0..1 quebra da repetição da textura
+    f32 detailNormal = 0.0f;   ///< 0..1 micro-relevo de detalhe no normal
+
+    // --- 1.2.0 (F4) Neve --------------------------------------------------------------
+    f32 snow = 0.0f;           ///< 0..1 quantidade (0 = sem camada de neve)
+    f32 snowDepth = 0.1f;      ///< metros (0..5): espessura que levanta a malha
+    f32 snowSlope = 40.0f;     ///< graus (10..80): acima disso a neve escorrega
+    f32 snowDrift = 0.0f;      ///< 0..1 montes levados pelo vento (lado protegido)
+    f32 snowMelt = 0.0f;       ///< 0..1 bordas derretidas, rocha aparecendo
+    f32 snowSparkle = 0.5f;    ///< 0..1 cintilação
+    f32 snowSubsurface = 0.5f; ///< 0..1 brilho em neve fina e sombras azuladas
+
+    // --- 1.2.0 Vento (neve e água) ------------------------------------------------------
+    f32 windDir = 45.0f;       ///< graus (0..360): para onde o vento sopra (0 = +X, 90 = +Z)
+    f32 windStrength = 0.4f;   ///< 0..1
+
+    // --- 1.2.0 (F5) Água ----------------------------------------------------------------
+    TerrainWaterType waterType = TerrainWaterType::Simple;
+    f32 waveHeight = 1.0f;     ///< 0..2 (× a onda do tipo)
+    f32 waterClarity = 0.5f;   ///< 0..1 quanto se vê do fundo
+    f32 foam = 0.5f;           ///< 0..1 espuma na margem e nas cristas
+    f32 caustics = 0.5f;       ///< 0..1 cáusticas no fundo
+    f32 wetShore = 0.5f;       ///< 0..1 areia molhada acima da linha d'água
+    f32 flowSpeed = 0.5f;      ///< 0..1 correnteza (rio e cachoeira)
+
+    // --- 1.2.0 (F6) Pintura de materiais --------------------------------------------------
+    /// kTerrainPaintSize² (0..255) por camada; vazio = nada pintado. Aplicadas
+    /// em ordem (0..3) por cima dos pesos automáticos.
+    std::array<std::vector<u8>, kTerrainSlots> paint;
+    std::array<TerrainPaintMask, kTerrainSlots> paintMaskBy{};
+    /// Faixa 0..1 da máscara (altura 0..1; inclinação 0..90°; curvatura −1..1).
+    std::array<f32, kTerrainSlots> paintMin{};
+    std::array<f32, kTerrainSlots> paintMax{1.0f, 1.0f, 1.0f, 1.0f};
+
     TerrainSpec();
 };
 
@@ -190,9 +263,21 @@ using TerrainPathResolver = std::function<std::string(const std::string&)>;
 /// Gera a malha e as texturas. `reuseTextures` (opcional): durante um arrasto
 /// de pincel reaproveita as texturas já assadas (só a malha muda; o fim do
 /// gesto assa de novo). Imagens ilegíveis não impedem o terreno.
+/// 1.2.0: `draftTextureSize` > 0 = durante a pincelada de PINTURA assa as
+/// texturas num lado menor (o fim do gesto assa no tamanho da receita).
 [[nodiscard]] ImportResult build_terrain(const TerrainSpec& spec, const TerrainPathResolver& resolve = {},
                                          u32 maxTextureSize = 2048, u64 memoryBudget = 256ull << 20,
-                                         const SceneAsset* reuseTextures = nullptr);
+                                         const SceneAsset* reuseTextures = nullptr, u32 draftTextureSize = 0);
+
+/// 1.2.0 (F6): uma pincelada de PINTURA de material na camada `slot`.
+/// `softness` 0 = borda dura, 1 = borda suave. Pintar uma camada tira a tinta
+/// das camadas de cima no mesmo lugar (a camada pintada aparece). `erase` apaga.
+bool terrain_paint(TerrainSpec& spec, u32 slot, bool erase, const f32* uv, u32 count, f32 radius, f32 strength,
+                   f32 softness);
+
+/// 1.2.0 (F5): cor sugerida (sRGB) do tipo de água — trocar o tipo na ponte
+/// leva junto a cor, a menos que a cor também tenha mudado na mesma chamada.
+[[nodiscard]] Vec3 terrain_water_type_color(TerrainWaterType type) noexcept;
 
 /// Uma pincelada (lista de pontos UV 0..1, `count` pontos) na receita: muda
 /// `spec.delta` (Raise/Lower/Smooth/Flatten) ou `spec.mask` (PaintMask/EraseMask).
@@ -232,7 +317,16 @@ inline constexpr u32 Preset = 0, NoiseType = 1, Scale = 2, Octaves = 3, Persiste
     HasMask = 49,       ///< só leitura
     CustomMaps = 50,    ///< só leitura: bit (slot*6 + mapa) = mapa do usuário instalado
     MaxResolution = 51, ///< só leitura: teto do aparelho (a ponte preenche)
-    Count = 52;
+    // 1.2.0 (bloco B)
+    SurfaceQuality = 52, Displacement = 53, AntiTiling = 54, DetailNormal = 55,
+    Snow = 56, SnowDepth = 57, SnowSlope = 58, SnowDrift = 59, SnowMelt = 60, SnowSparkle = 61, SnowSubsurface = 62,
+    WindDir = 63, WindStrength = 64,
+    WaterType = 65, WaveHeight = 66, WaterClarity = 67, Foam = 68, Caustics = 69, WetShore = 70, FlowSpeed = 71,
+    PaintMaskBy0 = 72,  ///< 72..75 (TerrainPaintMask por camada)
+    PaintMin0 = 76,     ///< 76..79
+    PaintMax0 = 80,     ///< 80..83
+    HasPaint = 84,      ///< só leitura: bit por camada pintada
+    Count = 85;
 }
 inline constexpr u32 kTerrainFields = terrain_field::Count;
 void terrain_to_fields(const TerrainSpec& spec, f32* out) noexcept;

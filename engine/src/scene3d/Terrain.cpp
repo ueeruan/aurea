@@ -726,6 +726,7 @@ struct MatSample {
     Vec3 color;      ///< linear
     f32 nx, ny;      ///< tangente (glTF), z implícito
     f32 rough, ao;
+    f32 height = 0.5f;   ///< 1.2.0: canal de altura (deslocamento e mistura do anti-repetição)
 };
 
 const std::array<f32, 256>& srgb_lut() {
@@ -756,7 +757,53 @@ MatSample sample_material(const MaterialTexture& m, f32 s, f32 t) noexcept {
     r.ny = cb(1) * 2.0f - 1.0f;
     r.rough = cb(2);
     r.ao = cb(3);
+    r.height = (m.a[i00 + 3] * w00 + m.a[i10 + 3] * w10 + m.a[i01 + 3] * w01 + m.a[i11 + 3] * w11) * (1.0f / 255.0f);
     return r;
+}
+
+/// 1.2.0 (F3) ANTI-REPETIÇÃO: em vez de uma amostra na mesma posição de cada
+/// repetição, um ruído lento escolhe entre deslocamentos por "célula" e mistura
+/// as duas vizinhas pela altura (a costura some no relevo do material), e uma
+/// segunda escala bem maior modula o tom (macro-variação). Referência de
+/// comportamento: a técnica de "texture repetition" descrita por Inigo Quilez
+/// (índice de deslocamento por ruído + mistura por diferença), código próprio.
+MatSample sample_varied(const MaterialTexture& m, f32 s, f32 t, f32 amount) noexcept {
+    const MatSample base = sample_material(m, s, t);
+    if (!(amount > 0.0f)) return base;
+    // Índice lento (≈ 4 repetições por variação) → dois deslocamentos vizinhos.
+    const f32 k = std::clamp(perlin(s * 0.27f, t * 0.27f, 0x7A11u) * 0.5f + 0.5f, 0.0f, 1.0f) * 8.0f;
+    const f32 fi = std::floor(k), f = k - fi;
+    const i32 ia = static_cast<i32>(fi);
+    auto offset = [](i32 i, u32 salt) {
+        const u32 h = hash3(i, static_cast<i32>(salt), 0x0FF5E7u);
+        return Vec2{static_cast<f32>(h & 0xFFFFu) * (1.0f / 65536.0f), static_cast<f32>(h >> 16) * (1.0f / 65536.0f)};
+    };
+    const Vec2 oa = offset(ia, 1u), ob = offset(ia + 1, 1u);
+    const MatSample a = sample_material(m, s + oa.x, t + oa.y);
+    const MatSample b = sample_material(m, s + ob.x, t + ob.y);
+    // Mistura pela diferença de altura: a transição segue as pedras/folhas.
+    const f32 blend = smoothstep(0.2f, 0.8f, f - 0.6f * (a.height - b.height));
+    MatSample v;
+    v.color = Vec3::lerp(a.color, b.color, blend);
+    v.nx = lerp(a.nx, b.nx, blend);
+    v.ny = lerp(a.ny, b.ny, blend);
+    v.rough = lerp(a.rough, b.rough, blend);
+    v.ao = lerp(a.ao, b.ao, blend);
+    v.height = lerp(a.height, b.height, blend);
+    // Segunda escala (0,19×) só no tom: manchas grandes que não repetem com o ladrilho.
+    const MatSample macro = sample_material(m, s * 0.19f + 0.37f, t * 0.19f + 0.71f);
+    const f32 lumM = macro.color.x * 0.2126f + macro.color.y * 0.7152f + macro.color.z * 0.0722f;
+    const f32 lumB = std::max(1e-3f, m.mean.x * 0.2126f + m.mean.y * 0.7152f + m.mean.z * 0.0722f);
+    const f32 tone = lerp(1.0f, std::clamp(lumM / lumB, 0.6f, 1.45f), 0.45f);
+    v.color = v.color * tone;
+    MatSample out;
+    out.color = Vec3::lerp(base.color, v.color, amount);
+    out.nx = lerp(base.nx, v.nx, amount);
+    out.ny = lerp(base.ny, v.ny, amount);
+    out.rough = lerp(base.rough, v.rough, amount);
+    out.ao = lerp(base.ao, v.ao, amount);
+    out.height = lerp(base.height, v.height, amount);
+    return out;
 }
 
 /// Um material no ponto do mundo com projeção de cima ou triplanar. A normal de
@@ -767,7 +814,8 @@ struct LayerSample {
     f32 rough = 0.8f, ao = 1.0f;
 };
 
-LayerSample sample_layer(const MaterialTexture& m, Vec3 p, Vec3 n, f32 tile, bool triplanar, Vec3 tint) noexcept {
+LayerSample sample_layer(const MaterialTexture& m, Vec3 p, Vec3 n, f32 tile, bool triplanar, Vec3 tint,
+                         f32 antiTiling = 0.0f) noexcept {
     LayerSample out;
     f32 wx = 0, wy = 1, wz = 0;
     if (triplanar) {
@@ -787,9 +835,19 @@ LayerSample sample_layer(const MaterialTexture& m, Vec3 p, Vec3 n, f32 tile, boo
         out.ao += (s.ao - 1.0f) * w;
     };
     // Cima: coluna = X, linha = Z (para cima na imagem = −Z).
-    if (wy > 0) add(sample_material(m, p.x * tile, p.z * tile), wy, Vec3{1, 0, 0}, Vec3{0, 0, -1});
-    if (wz > 0) add(sample_material(m, p.x * tile, -p.y * tile), wz, Vec3{1, 0, 0}, Vec3{0, 1, 0});
-    if (wx > 0) add(sample_material(m, p.z * tile, -p.y * tile), wx, Vec3{0, 0, 1}, Vec3{0, 1, 0});
+    if (antiTiling > 0.0f) {
+        // 1.2.0 (F3): mesmo caminho, amostras variadas (o desligado fica byte a byte igual).
+        if (wy > 0) add(sample_varied(m, p.x * tile, p.z * tile, antiTiling), wy, Vec3{1, 0, 0}, Vec3{0, 0, -1});
+        if (wz > 0) add(sample_varied(m, p.x * tile, -p.y * tile, antiTiling), wz, Vec3{1, 0, 0}, Vec3{0, 1, 0});
+        if (wx > 0) add(sample_varied(m, p.z * tile, -p.y * tile, antiTiling), wx, Vec3{0, 0, 1}, Vec3{0, 1, 0});
+        // Ruído lento de tom no mundo (quebra o "xadrez" que sobra de longe).
+        const f32 nz = perlin(p.x * tile * 0.071f, p.z * tile * 0.071f, 0x70E5u);
+        out.color = out.color * (1.0f + 0.16f * antiTiling * nz);
+    } else {
+        if (wy > 0) add(sample_material(m, p.x * tile, p.z * tile), wy, Vec3{1, 0, 0}, Vec3{0, 0, -1});
+        if (wz > 0) add(sample_material(m, p.x * tile, -p.y * tile), wz, Vec3{1, 0, 0}, Vec3{0, 1, 0});
+        if (wx > 0) add(sample_material(m, p.z * tile, -p.y * tile), wx, Vec3{0, 0, 1}, Vec3{0, 1, 0});
+    }
     out.color = Vec3{out.color.x * tint.x, out.color.y * tint.y, out.color.z * tint.z};
     return out;
 }
@@ -1120,6 +1178,54 @@ void sanitize_terrain(TerrainSpec& s, u32 maxResolution) noexcept {
         if (s.mask.size() != static_cast<usize>(kTerrainMaskSize) * kTerrainMaskSize) s.mask.clear();
         else if (std::all_of(s.mask.begin(), s.mask.end(), [](u8 v) { return v == 0; })) s.mask.clear();
     }
+    // --- 1.2.0 (bloco B): fora da faixa volta ao padrão (= desligado) -----------------
+    s.surfaceQuality = std::min(s.surfaceQuality, static_cast<u32>(TerrainQuality::Count) - 1);
+    s.displacement = std::clamp(finite_or(s.displacement, 0.0f), 0.0f, 2.0f);
+    s.antiTiling = clamp01(finite_or(s.antiTiling, 0.0f));
+    s.detailNormal = clamp01(finite_or(s.detailNormal, 0.0f));
+    s.snow = clamp01(finite_or(s.snow, 0.0f));
+    s.snowDepth = std::clamp(finite_or(s.snowDepth, 0.1f), 0.0f, 5.0f);
+    s.snowSlope = std::clamp(finite_or(s.snowSlope, 40.0f), 10.0f, 80.0f);
+    s.snowDrift = clamp01(finite_or(s.snowDrift, 0.0f));
+    s.snowMelt = clamp01(finite_or(s.snowMelt, 0.0f));
+    s.snowSparkle = clamp01(finite_or(s.snowSparkle, 0.5f));
+    s.snowSubsurface = clamp01(finite_or(s.snowSubsurface, 0.5f));
+    {
+        f32 d = std::fmod(finite_or(s.windDir, 45.0f), 360.0f);
+        if (d < 0.0f) d += 360.0f;
+        s.windDir = d;
+    }
+    s.windStrength = clamp01(finite_or(s.windStrength, 0.4f));
+    if (static_cast<u32>(s.waterType) >= kTerrainWaterTypeCount) s.waterType = TerrainWaterType::Simple;
+    s.waveHeight = std::clamp(finite_or(s.waveHeight, 1.0f), 0.0f, 2.0f);
+    s.waterClarity = clamp01(finite_or(s.waterClarity, 0.5f));
+    s.foam = clamp01(finite_or(s.foam, 0.5f));
+    s.caustics = clamp01(finite_or(s.caustics, 0.5f));
+    s.wetShore = clamp01(finite_or(s.wetShore, 0.5f));
+    s.flowSpeed = clamp01(finite_or(s.flowSpeed, 0.5f));
+    for (u32 i = 0; i < kTerrainSlots; ++i) {
+        auto& layer = s.paint[i];
+        if (!layer.empty()) {
+            if (layer.size() != static_cast<usize>(kTerrainPaintSize) * kTerrainPaintSize) layer.clear();
+            else if (std::all_of(layer.begin(), layer.end(), [](u8 v) { return v == 0; })) layer.clear();
+        }
+        if (static_cast<u32>(s.paintMaskBy[i]) >= static_cast<u32>(TerrainPaintMask::Count)) s.paintMaskBy[i] = TerrainPaintMask::None;
+        s.paintMin[i] = clamp01(finite_or(s.paintMin[i], 0.0f));
+        s.paintMax[i] = clamp01(finite_or(s.paintMax[i], 1.0f));
+        if (s.paintMin[i] > s.paintMax[i]) std::swap(s.paintMin[i], s.paintMax[i]);
+    }
+}
+
+Vec3 terrain_water_type_color(TerrainWaterType type) noexcept {
+    switch (type) {
+        case TerrainWaterType::Ocean:     return Vec3{0.04f, 0.22f, 0.34f};
+        case TerrainWaterType::Lake:      return Vec3{0.08f, 0.27f, 0.31f};
+        case TerrainWaterType::River:     return Vec3{0.15f, 0.31f, 0.27f};
+        case TerrainWaterType::Pond:      return Vec3{0.13f, 0.25f, 0.15f};
+        case TerrainWaterType::Waterfall: return Vec3{0.11f, 0.31f, 0.35f};
+        case TerrainWaterType::Swamp:     return Vec3{0.17f, 0.18f, 0.08f};
+        default:                          return Vec3{0.10f, 0.32f, 0.42f};
+    }
 }
 
 std::string encode_terrain(const TerrainSpec& in) {
@@ -1168,6 +1274,44 @@ std::string encode_terrain(const TerrainSpec& in) {
     if (!s.mask.empty()) {
         std::vector<i32> q(s.mask.begin(), s.mask.end());
         out += "k=" + b64(pack_values(q)) + ";";
+    }
+    // 1.2.0 (bloco B): só os grupos que saíram do padrão — a receita de um
+    // terreno sem nada novo continua IGUAL à de antes (e abre em versões velhas).
+    const TerrainSpec d;
+    if (s.surfaceQuality != d.surfaceQuality || s.displacement != d.displacement || s.antiTiling != d.antiTiling
+        || s.detailNormal != d.detailNormal) {
+        std::snprintf(b, sizeof(b), "sf=%u/%.6g/%.6g/%.6g;", s.surfaceQuality, static_cast<double>(s.displacement),
+                      static_cast<double>(s.antiTiling), static_cast<double>(s.detailNormal));
+        out += b;
+    }
+    if (s.snow != d.snow || s.snowDepth != d.snowDepth || s.snowSlope != d.snowSlope || s.snowDrift != d.snowDrift
+        || s.snowMelt != d.snowMelt || s.snowSparkle != d.snowSparkle || s.snowSubsurface != d.snowSubsurface) {
+        std::snprintf(b, sizeof(b), "sn=%.6g/%.6g/%.6g/%.6g/%.6g/%.6g/%.6g;", static_cast<double>(s.snow),
+                      static_cast<double>(s.snowDepth), static_cast<double>(s.snowSlope), static_cast<double>(s.snowDrift),
+                      static_cast<double>(s.snowMelt), static_cast<double>(s.snowSparkle), static_cast<double>(s.snowSubsurface));
+        out += b;
+    }
+    if (s.windDir != d.windDir || s.windStrength != d.windStrength) {
+        std::snprintf(b, sizeof(b), "wi=%.6g/%.6g;", static_cast<double>(s.windDir), static_cast<double>(s.windStrength));
+        out += b;
+    }
+    if (s.waterType != d.waterType || s.waveHeight != d.waveHeight || s.waterClarity != d.waterClarity || s.foam != d.foam
+        || s.caustics != d.caustics || s.wetShore != d.wetShore || s.flowSpeed != d.flowSpeed) {
+        std::snprintf(b, sizeof(b), "wt=%u/%.6g/%.6g/%.6g/%.6g/%.6g/%.6g;", static_cast<unsigned>(s.waterType),
+                      static_cast<double>(s.waveHeight), static_cast<double>(s.waterClarity), static_cast<double>(s.foam),
+                      static_cast<double>(s.caustics), static_cast<double>(s.wetShore), static_cast<double>(s.flowSpeed));
+        out += b;
+    }
+    for (u32 i = 0; i < kTerrainSlots; ++i) {
+        if (s.paintMaskBy[i] != TerrainPaintMask::None || s.paintMin[i] != 0.0f || s.paintMax[i] != 1.0f) {
+            std::snprintf(b, sizeof(b), "pm%u=%u/%.6g/%.6g;", i, static_cast<unsigned>(s.paintMaskBy[i]),
+                          static_cast<double>(s.paintMin[i]), static_cast<double>(s.paintMax[i]));
+            out += b;
+        }
+        if (!s.paint[i].empty()) {
+            std::vector<i32> q(s.paint[i].begin(), s.paint[i].end());
+            out += "pl" + std::to_string(i) + "=" + b64(pack_values(q)) + ";";
+        }
     }
     return out;
 }
@@ -1254,6 +1398,49 @@ bool decode_terrain(const std::string& src, TerrainSpec& outSpec) {
                 for (usize i = 0; i < n; ++i) s.mask[i] = static_cast<u8>(std::clamp(q[i], 0, 255));
             }
         }
+        else if (key == "sf") {
+            // 1.2.0 (F3) superfície
+            const auto f = split_floats(value);
+            if (f.size() >= 4) {
+                s.surfaceQuality = static_cast<u32>(std::max(0.0f, f[0]));
+                s.displacement = f[1]; s.antiTiling = f[2]; s.detailNormal = f[3];
+            }
+        } else if (key == "sn") {
+            // 1.2.0 (F4) neve
+            const auto f = split_floats(value);
+            if (f.size() >= 7) {
+                s.snow = f[0]; s.snowDepth = f[1]; s.snowSlope = f[2]; s.snowDrift = f[3];
+                s.snowMelt = f[4]; s.snowSparkle = f[5]; s.snowSubsurface = f[6];
+            }
+        } else if (key == "wi") {
+            const auto f = split_floats(value);
+            if (f.size() >= 2) { s.windDir = f[0]; s.windStrength = f[1]; }
+        } else if (key == "wt") {
+            // 1.2.0 (F5) água
+            const auto f = split_floats(value);
+            if (f.size() >= 7) {
+                s.waterType = static_cast<TerrainWaterType>(static_cast<u32>(std::max(0.0f, f[0])));
+                s.waveHeight = f[1]; s.waterClarity = f[2]; s.foam = f[3]; s.caustics = f[4]; s.wetShore = f[5]; s.flowSpeed = f[6];
+            }
+        } else if (key.size() == 3 && key[0] == 'p' && key[1] == 'm' && key[2] >= '0' && key[2] < static_cast<char>('0' + kTerrainSlots)) {
+            // 1.2.0 (F6) máscara da camada pintada
+            const auto f = split_floats(value);
+            const u32 slot = static_cast<u32>(key[2] - '0');
+            if (f.size() >= 3) {
+                s.paintMaskBy[slot] = static_cast<TerrainPaintMask>(static_cast<u32>(std::max(0.0f, f[0])));
+                s.paintMin[slot] = f[1]; s.paintMax[slot] = f[2];
+            }
+        } else if (key.size() == 3 && key[0] == 'p' && key[1] == 'l' && key[2] >= '0' && key[2] < static_cast<char>('0' + kTerrainSlots)) {
+            // 1.2.0 (F6) tinta da camada
+            std::vector<u8> bytes;
+            std::vector<i32> q;
+            constexpr usize n = static_cast<usize>(kTerrainPaintSize) * kTerrainPaintSize;
+            auto& layer = s.paint[static_cast<u32>(key[2] - '0')];
+            if (unb64(value, bytes) && unpack_values(bytes, n, q)) {
+                layer.resize(n);
+                for (usize i = 0; i < n; ++i) layer[i] = static_cast<u8>(std::clamp(q[i], 0, 255));
+            }
+        }
         // Chave desconhecida (versão nova): ignorada, o terreno abre com o resto.
     }
     if (!versioned) return false;
@@ -1296,11 +1483,31 @@ void terrain_to_fields(const TerrainSpec& s, f32* o) noexcept {
             if (!s.slots[i].maps[m].empty()) bits |= 1u << (i * kShapePbrMapsPerSet + m);
     o[CustomMaps] = static_cast<f32>(bits);
     o[MaxResolution] = static_cast<f32>(kTerrainMaxResolution);
+    // 1.2.0 (bloco B)
+    o[SurfaceQuality] = static_cast<f32>(s.surfaceQuality); o[Displacement] = s.displacement;
+    o[AntiTiling] = s.antiTiling; o[DetailNormal] = s.detailNormal;
+    o[Snow] = s.snow; o[SnowDepth] = s.snowDepth; o[SnowSlope] = s.snowSlope; o[SnowDrift] = s.snowDrift;
+    o[SnowMelt] = s.snowMelt; o[SnowSparkle] = s.snowSparkle; o[SnowSubsurface] = s.snowSubsurface;
+    o[WindDir] = s.windDir; o[WindStrength] = s.windStrength;
+    o[WaterType] = static_cast<f32>(s.waterType); o[WaveHeight] = s.waveHeight; o[WaterClarity] = s.waterClarity;
+    o[Foam] = s.foam; o[Caustics] = s.caustics; o[WetShore] = s.wetShore; o[FlowSpeed] = s.flowSpeed;
+    u32 painted = 0;
+    for (u32 i = 0; i < kTerrainSlots; ++i) {
+        o[PaintMaskBy0 + i] = static_cast<f32>(s.paintMaskBy[i]);
+        o[PaintMin0 + i] = s.paintMin[i];
+        o[PaintMax0 + i] = s.paintMax[i];
+        if (!s.paint[i].empty()) painted |= 1u << i;
+    }
+    o[HasPaint] = static_cast<f32>(painted);
 }
 
 void terrain_from_fields(const f32* in, TerrainSpec& s) noexcept {
     using namespace terrain_field;
     auto u = [&](u32 i) { return static_cast<u32>(std::max(0.0f, finite_or(in[i], 0.0f)) + 0.5f); };
+    // 1.2.0 (F5): o tipo de água leva a cor sugerida dele, a menos que a cor
+    // também tenha mudado nesta chamada (a pessoa escolheu outra).
+    const TerrainWaterType previousType = s.waterType;
+    const Vec3 previousColor = s.waterColor;
     s.preset = static_cast<TerrainPreset>(u(Preset));
     s.noise.type = static_cast<TerrainNoise>(u(NoiseType)); s.noise.scale = in[Scale]; s.noise.octaves = u(Octaves);
     s.noise.persistence = in[Persistence]; s.noise.lacunarity = in[Lacunarity]; s.noise.seed = u(Seed); s.noise.warp = in[Warp];
@@ -1318,6 +1525,23 @@ void terrain_from_fields(const f32* in, TerrainSpec& s) noexcept {
     s.sharpness = in[Sharpness]; s.tiling = in[Tiling]; s.triplanar = in[Triplanar] >= 0.5f; s.textureSize = u(TextureSize);
     for (u32 i = 0; i < kTerrainSlots; ++i) s.slots[i].kind = static_cast<TerrainMaterialKind>(u(Slot0 + i));
     s.heightmapMix = in[HeightmapMix];
+    // 1.2.0 (bloco B)
+    s.surfaceQuality = u(SurfaceQuality); s.displacement = in[Displacement];
+    s.antiTiling = in[AntiTiling]; s.detailNormal = in[DetailNormal];
+    s.snow = in[Snow]; s.snowDepth = in[SnowDepth]; s.snowSlope = in[SnowSlope]; s.snowDrift = in[SnowDrift];
+    s.snowMelt = in[SnowMelt]; s.snowSparkle = in[SnowSparkle]; s.snowSubsurface = in[SnowSubsurface];
+    s.windDir = in[WindDir]; s.windStrength = in[WindStrength];
+    s.waterType = static_cast<TerrainWaterType>(u(WaterType)); s.waveHeight = in[WaveHeight]; s.waterClarity = in[WaterClarity];
+    s.foam = in[Foam]; s.caustics = in[Caustics]; s.wetShore = in[WetShore]; s.flowSpeed = in[FlowSpeed];
+    for (u32 i = 0; i < kTerrainSlots; ++i) {
+        s.paintMaskBy[i] = static_cast<TerrainPaintMask>(u(PaintMaskBy0 + i));
+        s.paintMin[i] = in[PaintMin0 + i];
+        s.paintMax[i] = in[PaintMax0 + i];
+    }
+    const bool sameColor = std::fabs(s.waterColor.x - previousColor.x) < 1e-4f && std::fabs(s.waterColor.y - previousColor.y) < 1e-4f
+                        && std::fabs(s.waterColor.z - previousColor.z) < 1e-4f;
+    if (s.waterType != previousType && static_cast<u32>(s.waterType) < kTerrainWaterTypeCount && sameColor)
+        s.waterColor = terrain_water_type_color(s.waterType);
     sanitize_terrain(s);
 }
 
@@ -1470,54 +1694,877 @@ Vec3 relief_normal(const Field& f, f32 u, f32 v, const TerrainSpec& s) noexcept 
     return Vec3{-dhdu * k, 1.0f, -dhdv * k}.normalized();
 }
 
+f32 linear_to_srgb(f32 c) noexcept {
+    c = std::clamp(c, 0.0f, 1.0f);
+    return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
+}
+u8 to_srgb8(f32 c) noexcept { return static_cast<u8>(std::clamp(linear_to_srgb(c), 0.0f, 1.0f) * 255.0f + 0.5f); }
+u8 to_unorm8(f32 c) noexcept { return static_cast<u8>(clamp01(c) * 255.0f + 0.5f); }
+Vec3 srgb_vec(Vec3 c) noexcept { return Vec3{srgb_to_linear(c.x), srgb_to_linear(c.y), srgb_to_linear(c.z)}; }
+
+// -----------------------------------------------------------------------------
+// 1.2.0 (F6) Pintura de materiais
+// -----------------------------------------------------------------------------
+f32 sample_paint(const std::vector<u8>& m, f32 u, f32 v) noexcept {
+    constexpr u32 S = kTerrainPaintSize;
+    if (m.size() != static_cast<usize>(S) * S) return 0.0f;
+    const f32 fx = std::clamp(u, 0.0f, 1.0f) * static_cast<f32>(S - 1);
+    const f32 fy = std::clamp(v, 0.0f, 1.0f) * static_cast<f32>(S - 1);
+    const u32 x0 = std::min(static_cast<u32>(fx), S - 2), y0 = std::min(static_cast<u32>(fy), S - 2);
+    const f32 tx = fx - static_cast<f32>(x0), ty = fy - static_cast<f32>(y0);
+    const usize i = static_cast<usize>(y0) * S + x0;
+    const f32 a = lerp(m[i], m[i + 1], tx), b = lerp(m[i + S], m[i + S + 1], tx);
+    return lerp(a, b, ty) * (1.0f / 255.0f);
+}
+
+/// Tinta da camada no ponto, já mascarada por altura/inclinação/curvatura.
+f32 paint_weight(const TerrainSpec& s, u32 slot, f32 u, f32 v, f32 h, f32 slopeDeg, f32 curv) noexcept {
+    f32 p = sample_paint(s.paint[slot], u, v);
+    if (!(p > 0.0f)) return 0.0f;
+    const TerrainPaintMask by = s.paintMaskBy[slot];
+    if (by == TerrainPaintMask::None) return p;
+    const f32 x = by == TerrainPaintMask::Height ? h : by == TerrainPaintMask::Slope ? slopeDeg / 90.0f : curv * 0.5f + 0.5f;
+    constexpr f32 soft = 0.04f;
+    const f32 lo = s.paintMin[slot], hi = s.paintMax[slot];
+    if (lo > 0.0f) p *= smoothstep(lo - soft, lo + soft, x);
+    if (hi < 1.0f) p *= 1.0f - smoothstep(hi - soft, hi + soft, x);
+    return p;
+}
+
+bool any_paint(const TerrainSpec& s) noexcept {
+    for (const auto& layer : s.paint) if (!layer.empty()) return true;
+    return false;
+}
+
+/// Peso final de cada camada (a mesma ordem das misturas do assado: praia,
+/// encosta, pico, depois as camadas pintadas 0..3). Para o deslocamento.
+std::array<f32, kTerrainSlots> layer_weights(const TerrainSpec& s, f32 u, f32 v, f32 h, f32 slope, f32 cv, f32 jit) noexcept {
+    const SlotWeights sw = slot_weights(s, h, slope, cv, jit);
+    std::array<f32, kTerrainSlots> w{1.0f, 0.0f, 0.0f, 0.0f};
+    auto over = [&](u32 slot, f32 t) {
+        if (t <= 0.002f) return;
+        for (f32& x : w) x *= 1.0f - t;
+        w[slot] += t;
+    };
+    over(3, sw.shore);
+    over(1, sw.rock);
+    over(2, sw.snow);
+    for (u32 i = 0; i < kTerrainSlots; ++i) over(i, paint_weight(s, i, u, v, h, slope, cv));
+    return w;
+}
+
+// -----------------------------------------------------------------------------
+// 1.2.0 (F4) Neve
+// -----------------------------------------------------------------------------
+Vec2 wind_vector(const TerrainSpec& s) noexcept {
+    const f32 a = s.windDir * (kPi / 180.0f);
+    return Vec2{std::cos(a), std::sin(a)};
+}
+
+/// Cobertura de neve (0..1+) na grade N×N: acumula no plano e no alto,
+/// escorrega acima de `snowSlope`, junta no lado protegido do vento (a encosta
+/// cuja normal aponta para onde o vento VAI) em montes alongados no sentido dele.
+std::vector<f32> snow_cover(const TerrainSpec& s, const std::vector<f32>& h, u32 N) {
+    std::vector<f32> c(static_cast<usize>(N) * N, 0.0f);
+    const f32 line = 1.0f - s.snow * 1.15f;
+    const Vec2 wind = wind_vector(s);
+    const f32 cell = s.size / static_cast<f32>(std::max(1u, N - 1));
+    const f32 inv = 1.0f / static_cast<f32>(std::max(1u, N - 1));
+    parallel_rows(N, [&](u32 j) {
+        for (u32 i = 0; i < N; ++i) {
+            const usize k = static_cast<usize>(j) * N + i;
+            const f32 hl = h[static_cast<usize>(j) * N + (i ? i - 1 : i)], hr = h[static_cast<usize>(j) * N + std::min(i + 1, N - 1)];
+            const f32 hu = h[static_cast<usize>(j ? j - 1 : j) * N + i], hd = h[static_cast<usize>(std::min(j + 1, N - 1)) * N + i];
+            const f32 sx = (i == 0 || i == N - 1) ? 1.0f : 2.0f, sz = (j == 0 || j == N - 1) ? 1.0f : 2.0f;
+            const f32 dx = (hr - hl) * s.maxHeight / (sx * cell), dz = (hd - hu) * s.maxHeight / (sz * cell);
+            const Vec3 n = Vec3{-dx, 1.0f, -dz}.normalized();
+            const f32 slope = std::acos(std::clamp(n.y, -1.0f, 1.0f)) * (180.0f / kPi);
+            const f32 flat = 1.0f - smoothstep(s.snowSlope - 6.0f, s.snowSlope + 6.0f, slope);
+            const f32 alt = smoothstep(line - 0.1f, line + 0.1f, h[k]);
+            const f32 lee = std::clamp((n.x * wind.x + n.z * wind.y) * 3.0f, -1.0f, 1.0f);
+            const f32 u = static_cast<f32>(i) * inv, v = static_cast<f32>(j) * inv;
+            const f32 along = u * wind.x + v * wind.y, across = -u * wind.y + v * wind.x;
+            const f32 drift = perlin(along * 4.0f, across * 10.0f, 0xD21Fu);
+            f32 cov = flat * alt + s.snowDrift * (0.45f * lee + 0.35f * drift) * alt;
+            if (s.water) cov *= smoothstep(s.seaLevel + 0.004f, s.seaLevel + 0.03f, h[k]);
+            c[k] = clamp01(cov);
+        }
+    });
+    return c;
+}
+
+/// Espessura: a cobertura suavizada (sem degraus de uma célula, que viravam
+/// espinhos na malha) levanta as alturas — o manto de neve é macio.
+void add_snow_thickness(const TerrainSpec& s, const std::vector<f32>& cover, std::vector<f32>& h, u32 N) {
+    if (cover.size() != h.size() || N < 2) return;
+    std::vector<f32> soft = cover, tmp(cover.size());
+    const i32 r = std::max(1, static_cast<i32>(N) / 96);
+    const i32 n = static_cast<i32>(N);
+    for (u32 pass = 0; pass < 2; ++pass) {
+        for (i32 j = 0; j < n; ++j)
+            for (i32 i = 0; i < n; ++i) {
+                f32 sum = 0.0f;
+                for (i32 d = -r; d <= r; ++d) sum += soft[static_cast<usize>(j) * N + static_cast<usize>(std::clamp(i + d, 0, n - 1))];
+                tmp[static_cast<usize>(j) * N + static_cast<usize>(i)] = sum / static_cast<f32>(2 * r + 1);
+            }
+        for (i32 j = 0; j < n; ++j)
+            for (i32 i = 0; i < n; ++i) {
+                f32 sum = 0.0f;
+                for (i32 d = -r; d <= r; ++d) sum += tmp[static_cast<usize>(std::clamp(j + d, 0, n - 1)) * N + static_cast<usize>(i)];
+                soft[static_cast<usize>(j) * N + static_cast<usize>(i)] = sum / static_cast<f32>(2 * r + 1);
+            }
+    }
+    const f32 k = s.snowDepth / std::max(s.maxHeight, 1e-3f);
+    for (usize i = 0; i < h.size(); ++i) {
+        const f32 t = smoothstep(0.15f, 0.7f, soft[i] - 0.25f * s.snowMelt);
+        h[i] += t * k * (0.6f + 0.8f * soft[i]);
+    }
+}
+
+/// Máscara de neve no assado: a cobertura com bordas rasgadas (derretimento).
+f32 snow_mask_at(const TerrainSpec& s, const std::vector<f32>& cover, u32 N, f32 u, f32 v) noexcept {
+    f32 c = sample_grid(cover.data(), N, u, v);
+    const f32 n = perlin(u * 37.0f, v * 37.0f, 0x5A0Au) * 0.6f + perlin(u * 97.0f, v * 97.0f, 0x5A0Bu) * 0.4f;
+    c += n * (0.07f + 0.35f * s.snowMelt);
+    return smoothstep(0.3f, 0.6f, c - 0.25f * s.snowMelt);
+}
+
+// -----------------------------------------------------------------------------
+// 1.2.0 (F3) Deslocamento pelo mapa de altura dos materiais
+// -----------------------------------------------------------------------------
+/// Alturas do material reduzidas por média em blocos: um texel por célula da
+/// malha (sem serrilhado quando o material repete mais que a malha aguenta).
+struct HeightMip {
+    u32 side = 0;
+    std::vector<f32> h;
+};
+
+HeightMip height_mip(const MaterialTexture& m, f32 texelsPerCell) {
+    HeightMip out;
+    const u32 S = std::max(1u, m.side);
+    u32 f = 1;
+    while (static_cast<f32>(f * 2) <= texelsPerCell && S / (f * 2) >= 4) f *= 2;
+    out.side = std::max(1u, S / f);
+    out.h.assign(static_cast<usize>(out.side) * out.side, 0.5f);
+    const f32 norm = 1.0f / (255.0f * static_cast<f32>(f * f));
+    for (u32 y = 0; y < out.side; ++y)
+        for (u32 x = 0; x < out.side; ++x) {
+            u32 sum = 0;
+            for (u32 dy = 0; dy < f; ++dy)
+                for (u32 dx = 0; dx < f; ++dx) sum += m.a[(static_cast<usize>(y * f + dy) * S + x * f + dx) * 4 + 3];
+            out.h[static_cast<usize>(y) * out.side + x] = static_cast<f32>(sum) * norm;
+        }
+    return out;
+}
+
+f32 mip_at(const HeightMip& m, f32 s, f32 t) noexcept {
+    const u32 S = m.side;
+    if (!S) return 0.5f;
+    const f32 fx = (s - std::floor(s)) * static_cast<f32>(S) - 0.5f, fy = (t - std::floor(t)) * static_cast<f32>(S) - 0.5f;
+    const i32 x0 = static_cast<i32>(std::floor(fx)), y0 = static_cast<i32>(std::floor(fy));
+    const f32 tx = fx - static_cast<f32>(x0), ty = fy - static_cast<f32>(y0);
+    auto wrap = [S](i32 v) { return static_cast<u32>((v % static_cast<i32>(S) + static_cast<i32>(S)) % static_cast<i32>(S)); };
+    const u32 xa = wrap(x0), xb = wrap(x0 + 1), ya = wrap(y0), yb = wrap(y0 + 1);
+    const f32 a = lerp(m.h[static_cast<usize>(ya) * S + xa], m.h[static_cast<usize>(ya) * S + xb], tx);
+    const f32 b = lerp(m.h[static_cast<usize>(yb) * S + xa], m.h[static_cast<usize>(yb) * S + xb], tx);
+    return lerp(a, b, ty);
+}
+
+/// Altura do material no ponto com a mesma projeção (de cima ou triplanar) do assado.
+f32 layer_height(const HeightMip& m, Vec3 p, Vec3 n, f32 tile, bool triplanar) noexcept {
+    f32 wx = 0, wy = 1, wz = 0;
+    if (triplanar) {
+        wx = std::pow(std::fabs(n.x), 4.0f); wy = std::pow(std::fabs(n.y), 4.0f); wz = std::pow(std::fabs(n.z), 4.0f);
+        const f32 sum = wx + wy + wz;
+        wx /= sum; wy /= sum; wz /= sum;
+    }
+    f32 h = 0.0f;
+    if (wy > 0) h += mip_at(m, p.x * tile, p.z * tile) * wy;
+    if (wz > 0) h += mip_at(m, p.x * tile, -p.y * tile) * wz;
+    if (wx > 0) h += mip_at(m, p.z * tile, -p.y * tile) * wx;
+    return h;
+}
+
+/// Lado da malha de detalhe (com deslocamento): Baixa = a própria grade.
+u32 detail_mesh_side(u32 N, u32 quality) noexcept {
+    if (quality == 0) return N;
+    const u32 cap = quality >= 2 ? 768u : 512u;
+    return std::max(N, std::min(cap, N * 2 - 1));
+}
+
+u64 mesh_bytes(u32 n) noexcept {
+    return static_cast<u64>(n) * n * (12 + 12 + 8 + 16) + static_cast<u64>(n - 1) * (n - 1) * 6 * 4;
+}
+
+// -----------------------------------------------------------------------------
+// 1.2.0 (F5) Água
+// -----------------------------------------------------------------------------
+/// Aparência de cada tipo: tom do raso (sRGB), onda maior (fração do lado),
+/// comprimento (fração do lado), período (s), rugosidade, espuma, transparência,
+/// ondulação fina, "choppiness" de Gerstner e se as ondas seguem o FLUXO.
+struct WaterLook {
+    Vec3 shallow;
+    f32 amp, wavelength, period, rough, foam, clarity, ripple, choppy;
+    bool flow;
+};
+
+WaterLook water_look(TerrainWaterType t) noexcept {
+    switch (t) {
+        case TerrainWaterType::Ocean:     return {{0.18f, 0.60f, 0.64f}, 0.0100f, 0.16f, 6.0f, 0.05f, 1.00f, 0.80f, 0.80f, 0.60f, false};
+        case TerrainWaterType::Lake:      return {{0.26f, 0.54f, 0.50f}, 0.0025f, 0.07f, 4.0f, 0.04f, 0.40f, 1.00f, 0.50f, 0.30f, false};
+        case TerrainWaterType::River:     return {{0.34f, 0.52f, 0.42f}, 0.0018f, 0.045f, 2.5f, 0.07f, 0.80f, 0.70f, 0.70f, 0.25f, true};
+        case TerrainWaterType::Pond:      return {{0.28f, 0.44f, 0.28f}, 0.0008f, 0.035f, 4.0f, 0.05f, 0.25f, 0.45f, 0.35f, 0.15f, false};
+        case TerrainWaterType::Waterfall: return {{0.42f, 0.62f, 0.62f}, 0.0022f, 0.045f, 2.0f, 0.08f, 1.00f, 0.80f, 0.90f, 0.30f, true};
+        case TerrainWaterType::Swamp:     return {{0.30f, 0.33f, 0.17f}, 0.0003f, 0.05f, 6.0f, 0.22f, 0.15f, 0.15f, 0.15f, 0.10f, false};
+        default:                          return {{0.20f, 0.50f, 0.55f}, 0.0f, 0.1f, 4.0f, 0.12f, 0.0f, 1.0f, 0.0f, 0.0f, false};
+    }
+}
+
+u32 water_grid_side(u32 quality) noexcept { return quality == 0 ? 48u : quality == 1 ? 96u : 160u; }
+u32 water_texture_side(u32 quality) noexcept { return quality == 0 ? 256u : quality == 1 ? 512u : 1024u; }
+
+/// Direção do FLUXO (rio, cachoeira): morro abaixo no leito suavizado; onde o
+/// leito é plano, o vento.
+Vec2 flow_dir(const Field& f, f32 u, f32 v, Vec2 wind) noexcept {
+    constexpr f32 e = 0.035f;
+    const f32 gx = f.at(u + e, v) - f.at(u - e, v);
+    const f32 gz = f.at(u, v + e) - f.at(u, v - e);
+    Vec2 d{-gx * 40.0f + wind.x * 0.12f, -gz * 40.0f + wind.y * 0.12f};
+    const f32 len = std::sqrt(d.x * d.x + d.y * d.y);
+    return len > 1e-5f ? Vec2{d.x / len, d.y / len} : wind;
+}
+
+/// Cachoeira: um ponto da margem com queda forte logo acima.
+struct FallSite {
+    Vec2 shore;   ///< UV na linha d'água
+    Vec2 top;     ///< UV do alto da queda
+    f32 drop;     ///< metros
+};
+
+std::vector<FallSite> find_waterfalls(const TerrainSpec& s, const Field& f) {
+    std::vector<FallSite> cand;
+    constexpr u32 G = 64;
+    const f32 radius = 0.09f;
+    for (u32 j = 1; j + 1 < G; ++j)
+        for (u32 i = 1; i + 1 < G; ++i) {
+            const f32 u = static_cast<f32>(i) / (G - 1), v = static_cast<f32>(j) / (G - 1);
+            const f32 h = f.at(u, v);
+            if (std::fabs(h - s.seaLevel) > 0.02f) continue;
+            FallSite best{{u, v}, {u, v}, 0.0f};
+            for (u32 k = 0; k < 16; ++k) {
+                const f32 a = static_cast<f32>(k) * (2.0f * kPi / 16.0f);
+                for (u32 r = 1; r <= 4; ++r) {
+                    const f32 d = radius * static_cast<f32>(r) / 4.0f;
+                    const Vec2 p{u + std::cos(a) * d, v + std::sin(a) * d};
+                    if (p.x < 0 || p.y < 0 || p.x > 1 || p.y > 1) continue;
+                    const f32 drop = (f.at(p.x, p.y) - s.seaLevel) * s.maxHeight;
+                    // Íngreme (> ~40°) e mais alta que a já achada.
+                    if (drop > best.drop && drop / (d * s.size) > 0.85f) { best.drop = drop; best.top = p; }
+                }
+            }
+            if (best.drop > 0.12f * s.maxHeight) cand.push_back(best);
+        }
+    std::sort(cand.begin(), cand.end(), [](const FallSite& a, const FallSite& b) {
+        if (a.drop != b.drop) return a.drop > b.drop;
+        return a.shore.x != b.shore.x ? a.shore.x < b.shore.x : a.shore.y < b.shore.y;
+    });
+    std::vector<FallSite> out;
+    for (const auto& c : cand) {
+        bool far = true;
+        for (const auto& o : out) far = far && (c.shore - o.shore).length() > 0.25f;
+        if (far) out.push_back(c);
+        if (out.size() >= 3) break;
+    }
+    return out;
+}
+
+TextureRef push_texture(SceneAsset& a, std::shared_ptr<std::vector<u8>> px, u32 w, u32 h, const char* name, Wrap wrap,
+                        bool alpha = false) {
+    Image im;
+    im.name = name;
+    im.width = w;
+    im.height = h;
+    im.hasAlpha = alpha;
+    im.sharedRgba = std::move(px);
+    a.images.push_back(std::move(im));
+    TextureRef ref;
+    ref.image = static_cast<i32>(a.images.size() - 1);
+    Sampler smp;
+    smp.wrapS = smp.wrapT = wrap;
+    ref.sampler = static_cast<i32>(a.samplers.size());
+    a.samplers.push_back(smp);
+    return ref;
+}
+
+/// Ondulação fina que repete (o normal da água): ruído periódico em tangente.
+std::shared_ptr<std::vector<u8>> ripple_tile(u32 S) {
+    auto px = std::make_shared<std::vector<u8>>(static_cast<usize>(S) * S * 4);
+    std::vector<f32> hgt(static_cast<usize>(S) * S);
+    for (u32 y = 0; y < S; ++y)
+        for (u32 x = 0; x < S; ++x) {
+            const f32 u = static_cast<f32>(x) / S, v = static_cast<f32>(y) / S;
+            hgt[static_cast<usize>(y) * S + x] = tile_fbm(u * 6, v * 6, 0x31F7u, 6, 4, 0.55f);
+        }
+    for (u32 y = 0; y < S; ++y)
+        for (u32 x = 0; x < S; ++x) {
+            const f32 l = hgt[static_cast<usize>(y) * S + (x + S - 1) % S], r = hgt[static_cast<usize>(y) * S + (x + 1) % S];
+            const f32 up = hgt[static_cast<usize>((y + S - 1) % S) * S + x], dn = hgt[static_cast<usize>((y + 1) % S) * S + x];
+            const f32 nx = -(r - l) * 6.0f, ny = (dn - up) * 6.0f;
+            const f32 inv = 1.0f / std::sqrt(nx * nx + ny * ny + 1.0f);
+            u8* p = &(*px)[(static_cast<usize>(y) * S + x) * 4];
+            p[0] = to_unorm8(nx * inv * 0.5f + 0.5f);
+            p[1] = to_unorm8(ny * inv * 0.5f + 0.5f);
+            p[2] = to_unorm8(inv * 0.5f + 0.5f);
+            p[3] = 255;
+        }
+    return px;
+}
+
+/// Água dos tipos novos: malha própria no nível do mar (corta o terreno pelo
+/// depth), ondas por alvos de morph animados por um clipe que repete, textura
+/// de cor/transparência pela profundidade com espuma, rugosidade e o normal
+/// fino repetido. Cachoeira: cortinas nas quedas da margem e névoa na base.
+void add_water_surface(SceneAsset& a, const TerrainSpec& s, const Field& field) {
+    const WaterLook look = water_look(s.waterType);
+    const u32 G = water_grid_side(s.surfaceQuality);
+    const f32 level = s.seaLevel * s.maxHeight;
+    const f32 size = s.size;
+    const Vec2 wind = wind_vector(s);
+    const f32 drive = look.flow ? s.flowSpeed : s.windStrength;
+    const f32 amp0 = look.amp * size * s.waveHeight * (look.flow ? 0.5f + 0.5f * drive : 0.35f + 0.65f * drive);
+    const f32 lambda0 = look.wavelength * size;
+    const f32 period = look.period / (0.6f + 0.8f * drive);
+    const f32 cell = size / static_cast<f32>(G - 1);
+    const Vec3 deep = srgb_vec(s.waterColor);
+    const Vec3 shallow = Vec3::lerp(deep, srgb_vec(look.shallow), 0.75f);
+
+    // --- Componentes de onda: TEMPO em harmônicos (1, 2, 3 × ω0) para o clipe
+    // repetir sem emenda no período; espaço livre (comprimentos 1, 0,62, 0,41).
+    struct Wave { f32 amp, k, omega, phase, turn; };
+    std::vector<Wave> waves;
+    static constexpr f32 kAmp[3] = {1.0f, 0.5f, 0.28f}, kLen[3] = {1.0f, 0.62f, 0.41f}, kTurn[3] = {0.0f, 0.45f, -0.6f};
+    for (u32 i = 0; i < 3; ++i) {
+        f32 lambda = lambda0 * kLen[i];
+        const f32 amp = amp0 * kAmp[i];
+        if (!(amp > size * 1e-6f)) continue;
+        // Menor que a malha aguenta: a primeira onda fica com 4 células (a lagoa
+        // ainda ondula); as outras ficam só para o normal fino.
+        if (lambda < cell * 4.0f) {
+            if (i > 0) continue;
+            lambda = cell * 4.0f;
+        }
+        const u32 h = hash3(static_cast<i32>(i), 7, 0x3A7Eu);
+        waves.push_back(Wave{amp, 2.0f * kPi / lambda, 2.0f * kPi * static_cast<f32>(i + 1) / period,
+                             static_cast<f32>(h & 0xFFFFu) * (2.0f * kPi / 65536.0f), kTurn[i]});
+    }
+    const f32 ampSum = [&] { f32 t = 0; for (const auto& w : waves) t += w.amp; return t; }();
+
+    // --- Materiais ------------------------------------------------------------------
+    const i32 waterMat = static_cast<i32>(a.materials.size());
+    {
+        const u32 T = water_texture_side(s.surfaceQuality);
+        auto color = std::make_shared<std::vector<u8>>(static_cast<usize>(T) * T * 4);
+        auto orm = std::make_shared<std::vector<u8>>(static_cast<usize>(T) * T * 4);
+        const f32 vis = std::max(1e-4f, s.maxHeight * lerp(0.03f, 0.4f, s.waterClarity) * look.clarity);
+        const f32 foamW = s.maxHeight * 0.025f * (0.4f + s.foam);
+        const f32 foamK = s.foam * look.foam;
+        const f32 baseRough = look.rough * (0.7f + 0.6f * drive);
+        const f32 crestK = foamK * std::clamp((drive - 0.25f) * 1.6f, 0.0f, 1.0f) * (look.flow ? 1.4f : 1.0f);
+        const std::vector<FallSite> falls = s.waterType == TerrainWaterType::Waterfall ? find_waterfalls(s, field) : std::vector<FallSite>{};
+        parallel_rows(T, [&](u32 y) {
+            for (u32 x = 0; x < T; ++x) {
+                const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(T), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(T);
+                const f32 depth = level - field.at(u, v) * s.maxHeight;
+                const f32 d = std::max(depth, 0.0f);
+                // Cor e transparência pela profundidade: raso claro e transparente, fundo na cor da água.
+                const f32 sh = std::exp(-d / vis);
+                Vec3 c = Vec3::lerp(deep, shallow, sh);
+                f32 alpha = lerp(s.waterOpacity, s.waterOpacity * 0.18f, sh);
+                f32 rough = baseRough;
+                // Espuma na margem (faixa rasa, quebrada por ruído).
+                const f32 band = 1.0f - smoothstep(0.0f, foamW, d);
+                const f32 pf = perlin(u * 70.0f, v * 70.0f, 0xF0A1u) * 0.5f + 0.5f + 0.3f * perlin(u * 170.0f, v * 170.0f, 0xF0A2u);
+                f32 foamAmt = band * smoothstep(0.45f, 0.7f, pf * 0.8f + band * 0.5f) * foamK;
+                // Cristas: estrias alongadas no sentido do vento (ou do fluxo).
+                if (crestK > 0.0f) {
+                    const Vec2 dir = look.flow ? flow_dir(field, u, v, wind) : wind;
+                    const f32 along = u * dir.x + v * dir.y, across = -u * dir.y + v * dir.x;
+                    const f32 streak = perlin(along * 18.0f, across * 70.0f, 0xC4E5u) * 0.5f + 0.5f;
+                    foamAmt = std::max(foamAmt, smoothstep(0.62f, 0.8f, streak) * crestK * smoothstep(foamW, foamW * 3.0f, d));
+                }
+                // Base da cachoeira: espuma em volta da queda.
+                for (const auto& fs : falls) {
+                    const f32 r = (Vec2{u, v} - fs.shore).length();
+                    foamAmt = std::max(foamAmt, (1.0f - smoothstep(0.01f, 0.07f, r)) * smoothstep(0.35f, 0.6f, pf) * std::max(0.4f, foamK));
+                }
+                // Pântano: manchas de lodo boiando.
+                if (s.waterType == TerrainWaterType::Swamp) {
+                    const f32 patch = smoothstep(0.52f, 0.66f, perlin(u * 13.0f, v * 13.0f, 0x5C0u) * 0.5f + 0.5f
+                                                               + 0.25f * perlin(u * 47.0f, v * 47.0f, 0x5C1u));
+                    c = Vec3::lerp(c, Vec3{0.06f, 0.09f, 0.025f}, patch);
+                    alpha = lerp(alpha, 0.97f, patch);
+                    rough = lerp(rough, 0.85f, patch);
+                }
+                foamAmt = clamp01(foamAmt);
+                c = Vec3::lerp(c, Vec3{0.80f, 0.84f, 0.86f}, foamAmt);
+                alpha = std::max(alpha, 0.92f * foamAmt);
+                rough = lerp(rough, 0.65f, foamAmt);
+                if (depth < 0.0f) alpha = 0.0f;   // embaixo do terreno: escondida mesmo
+                const usize k = (static_cast<usize>(y) * T + x) * 4;
+                (*color)[k] = to_srgb8(c.x);
+                (*color)[k + 1] = to_srgb8(c.y);
+                (*color)[k + 2] = to_srgb8(c.z);
+                (*color)[k + 3] = to_unorm8(alpha);
+                (*orm)[k] = 255;
+                (*orm)[k + 1] = to_unorm8(std::clamp(rough, 0.03f, 1.0f));
+                (*orm)[k + 2] = 0;
+                (*orm)[k + 3] = 255;
+            }
+        });
+        Material water;
+        water.name = "water";
+        water.baseColor = Vec4{1, 1, 1, 1};
+        water.metallic = 0.0f;
+        water.roughness = 1.0f;
+        water.specular = 0.6f;
+        water.ior = 1.33f;
+        water.alphaMode = AlphaMode::Blend;
+        water.authoredBaseColorTexture = true;
+        water.baseColorTex = push_texture(a, color, T, T, "Water Color Depth Foam", Wrap::Clamp, true);
+        water.metallicRoughnessTex = push_texture(a, orm, T, T, "Water Roughness", Wrap::Clamp);
+        constexpr u32 R = 128;
+        water.normalTex = push_texture(a, ripple_tile(R), R, R, "Water Ripples", Wrap::Repeat);
+        const f32 rep = std::clamp(std::round(3.0f / look.wavelength), 8.0f, 160.0f);
+        water.normalTex.scale = Vec2{rep, rep};
+        water.normalScale = look.ripple * (0.4f + 0.6f * drive);
+        a.materials.push_back(std::move(water));
+
+        // --- Cachoeira: cortina d'água e névoa ------------------------------------------
+        if (!falls.empty()) {
+            const i32 curtainMat = static_cast<i32>(a.materials.size());
+            constexpr u32 CW = 64, CH = 256;
+            auto streaks = std::make_shared<std::vector<u8>>(static_cast<usize>(CW) * CH * 4);
+            for (u32 y = 0; y < CH; ++y)
+                for (u32 x = 0; x < CW; ++x) {
+                    const f32 u = static_cast<f32>(x) / CW, v = static_cast<f32>(y) / CH;
+                    const f32 st = perlin(u * 9.0f, v * 1.5f, 0xCA5Cu, 9) * 0.5f + 0.5f + 0.35f * perlin(u * 23.0f, v * 4.0f, 0xCA5Du, 23);
+                    const f32 edge = smoothstep(0.0f, 0.18f, u) * smoothstep(0.0f, 0.18f, 1.0f - u);
+                    const f32 white = smoothstep(0.45f, 0.85f, st);
+                    const Vec3 col = Vec3::lerp(shallow, Vec3{0.85f, 0.9f, 0.92f}, 0.45f + 0.55f * white);
+                    u8* p = &(*streaks)[(static_cast<usize>(y) * CW + x) * 4];
+                    p[0] = to_srgb8(col.x); p[1] = to_srgb8(col.y); p[2] = to_srgb8(col.z);
+                    p[3] = to_unorm8(edge * (0.45f + 0.5f * white) * smoothstep(0.0f, 0.06f, v));
+                }
+            Material curtain;
+            curtain.name = "waterfall";
+            curtain.baseColor = Vec4{1, 1, 1, 1};
+            curtain.metallic = 0.0f;
+            curtain.roughness = 0.25f;
+            curtain.alphaMode = AlphaMode::Blend;
+            curtain.doubleSided = true;
+            curtain.authoredBaseColorTexture = true;
+            curtain.baseColorTex = push_texture(a, streaks, CW, CH, "Waterfall Streaks", Wrap::Clamp, true);
+            a.materials.push_back(std::move(curtain));
+            const i32 mistMat = static_cast<i32>(a.materials.size());
+            constexpr u32 MS = 128;
+            auto puff = std::make_shared<std::vector<u8>>(static_cast<usize>(MS) * MS * 4);
+            for (u32 y = 0; y < MS; ++y)
+                for (u32 x = 0; x < MS; ++x) {
+                    const f32 dx = (static_cast<f32>(x) + 0.5f) / MS * 2.0f - 1.0f, dy = (static_cast<f32>(y) + 0.5f) / MS * 2.0f - 1.0f;
+                    const f32 r2 = std::min(1.0f, dx * dx + dy * dy);
+                    const f32 n = perlin(dx * 3.0f, dy * 3.0f, 0x3157u) * 0.5f + 0.5f;
+                    u8* p = &(*puff)[(static_cast<usize>(y) * MS + x) * 4];
+                    p[0] = p[1] = p[2] = 245;
+                    p[3] = to_unorm8((1.0f - r2) * (1.0f - r2) * (0.55f + 0.45f * n));
+                }
+            Material mist;
+            mist.name = "waterfall mist";
+            mist.baseColor = Vec4{1, 1, 1, 0.35f + 0.45f * s.flowSpeed};
+            mist.metallic = 0.0f;
+            mist.roughness = 1.0f;
+            mist.unlit = true;
+            mist.alphaMode = AlphaMode::Blend;
+            mist.doubleSided = true;
+            mist.authoredBaseColorTexture = true;
+            mist.baseColorTex = push_texture(a, puff, MS, MS, "Waterfall Mist", Wrap::Clamp, true);
+            a.materials.push_back(std::move(mist));
+
+            Mesh mesh;
+            mesh.name = "waterfall";
+            for (const auto& fs : falls) {
+                // Cortina: do alto até a margem, colada na encosta (um pouco para fora).
+                Primitive c;
+                constexpr u32 K = 14;
+                const Vec2 dirUv = (fs.shore - fs.top).length() > 1e-5f ? (fs.shore - fs.top) * (1.0f / (fs.shore - fs.top).length()) : Vec2{1, 0};
+                const Vec3 out{dirUv.x, 0.0f, dirUv.y};
+                const Vec3 side{-dirUv.y, 0.0f, dirUv.x};
+                const f32 width = 0.045f * size, lift = 0.006f * size;
+                for (u32 k = 0; k <= K; ++k) {
+                    const f32 t = static_cast<f32>(k) / K;
+                    const Vec2 p = fs.top + (fs.shore - fs.top) * t;
+                    const f32 yv = std::max(field.at(p.x, p.y) * s.maxHeight, level) + lift * 0.3f;
+                    const Vec3 center{(p.x - 0.5f) * size, yv, (p.y - 0.5f) * size};
+                    const Vec3 base = center + out * lift;
+                    c.positions.push_back(base - side * (width * 0.5f));
+                    c.positions.push_back(base + side * (width * 0.5f));
+                    c.normals.push_back(out);
+                    c.normals.push_back(out);
+                    c.uv0.push_back(Vec2{0.0f, t});
+                    c.uv0.push_back(Vec2{1.0f, t});
+                }
+                for (u32 k = 0; k < K; ++k) {
+                    const u32 i0 = k * 2;
+                    c.indices.insert(c.indices.end(), {i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2});
+                }
+                c.material = curtainMat;
+                for (const Vec3& p : c.positions) c.bounds.add(p);
+                mesh.primitives.push_back(std::move(c));
+                // Névoa: três planos cruzados na base.
+                Primitive m;
+                const Vec3 foot{(fs.shore.x - 0.5f) * size, level, (fs.shore.y - 0.5f) * size};
+                const f32 mw = 0.10f * size, mh = 0.07f * size;
+                for (u32 q = 0; q < 3; ++q) {
+                    const f32 ang = static_cast<f32>(q) * (kPi / 3.0f);
+                    const Vec3 ax{std::cos(ang), 0.0f, std::sin(ang)};
+                    const Vec3 nrm{-ax.z, 0.0f, ax.x};
+                    const u32 b0 = static_cast<u32>(m.positions.size());
+                    m.positions.push_back(foot - ax * (mw * 0.5f) + Vec3{0, -mh * 0.15f, 0});
+                    m.positions.push_back(foot + ax * (mw * 0.5f) + Vec3{0, -mh * 0.15f, 0});
+                    m.positions.push_back(foot - ax * (mw * 0.5f) + Vec3{0, mh * 0.85f, 0});
+                    m.positions.push_back(foot + ax * (mw * 0.5f) + Vec3{0, mh * 0.85f, 0});
+                    for (u32 r = 0; r < 4; ++r) m.normals.push_back(nrm);
+                    m.uv0.insert(m.uv0.end(), {Vec2{0, 1}, Vec2{1, 1}, Vec2{0, 0}, Vec2{1, 0}});
+                    m.indices.insert(m.indices.end(), {b0, b0 + 1, b0 + 2, b0 + 1, b0 + 3, b0 + 2});
+                }
+                m.material = mistMat;
+                for (const Vec3& p : m.positions) m.bounds.add(p);
+                mesh.primitives.push_back(std::move(m));
+            }
+            for (const auto& p : mesh.primitives) {
+                mesh.bounds.add(p.bounds.min);
+                mesh.bounds.add(p.bounds.max);
+            }
+            a.meshes.push_back(std::move(mesh));
+            Node node;
+            node.name = "waterfall";
+            node.mesh = static_cast<i32>(a.meshes.size() - 1);
+            a.nodes.push_back(std::move(node));
+            a.roots.push_back(static_cast<i32>(a.nodes.size() - 1));
+        }
+    }
+
+    // --- Malha da água ------------------------------------------------------------------
+    Primitive w;
+    const usize count = static_cast<usize>(G) * G;
+    w.positions.resize(count);
+    w.normals.assign(count, Vec3{0, 1, 0});
+    w.uv0.resize(count);
+    std::vector<f32> att(count);
+    std::vector<Vec2> dir(count);
+    std::vector<u8> above(count);
+    const f32 inv = 1.0f / static_cast<f32>(G - 1);
+    for (u32 j = 0; j < G; ++j)
+        for (u32 i = 0; i < G; ++i) {
+            const usize k = static_cast<usize>(j) * G + i;
+            const f32 u = static_cast<f32>(i) * inv, v = static_cast<f32>(j) * inv;
+            w.positions[k] = Vec3{(u - 0.5f) * size, level, (v - 0.5f) * size};
+            w.uv0[k] = Vec2{u, v};
+            const f32 ground = field.at(u, v) * s.maxHeight;
+            const f32 depth = level - ground;
+            // A onda morre no raso (não fura a praia).
+            att[k] = 0.15f + 0.85f * smoothstep(0.0f, 0.06f * s.maxHeight, depth);
+            dir[k] = look.flow ? flow_dir(field, u, v, wind) : wind;
+            above[k] = ground > level + 3.0f * ampSum + cell * 0.05f ? 1 : 0;
+        }
+    // Alvos de morph: por onda, A (peso cos ωt) e B (peso sen ωt). Gerstner:
+    // y = a·cos(θ − ωt), xz = −Q·a·d·sen(θ − ωt); normal linearizada.
+    for (const Wave& wave : waves) {
+        MorphTarget A, B;
+        A.positions.resize(count); A.normals.resize(count);
+        B.positions.resize(count); B.normals.resize(count);
+        const f32 ct = std::cos(wave.turn), st = std::sin(wave.turn);
+        for (usize k = 0; k < count; ++k) {
+            const Vec2 d0 = dir[k];
+            const Vec2 d{d0.x * ct - d0.y * st, d0.x * st + d0.y * ct};
+            const Vec3& p = w.positions[k];
+            const f32 th = wave.k * (d.x * p.x + d.y * p.z) + wave.phase;
+            const f32 amp = wave.amp * att[k];
+            const f32 c = std::cos(th), sn = std::sin(th);
+            const f32 q = look.choppy;
+            A.positions[k] = Vec3{-q * amp * d.x * sn, amp * c, -q * amp * d.y * sn};
+            B.positions[k] = Vec3{q * amp * d.x * c, amp * sn, q * amp * d.y * c};
+            const f32 ak = amp * wave.k;
+            A.normals[k] = Vec3{ak * d.x * sn, 0.0f, ak * d.y * sn};
+            B.normals[k] = Vec3{-ak * d.x * c, 0.0f, -ak * d.y * c};
+        }
+        w.morphTargets.push_back(std::move(A));
+        w.morphTargets.push_back(std::move(B));
+    }
+    w.indices.reserve(static_cast<usize>(G - 1) * (G - 1) * 6);
+    for (u32 j = 0; j + 1 < G; ++j)
+        for (u32 i = 0; i + 1 < G; ++i) {
+            const u32 q0 = j * G + i, q1 = q0 + 1, q2 = q0 + G, q3 = q2 + 1;
+            // Terreno bem acima da água nos quatro cantos: sem triângulo (menos pintura escondida).
+            if (above[q0] && above[q1] && above[q2] && above[q3]) continue;
+            w.indices.insert(w.indices.end(), {q0, q2, q1, q1, q2, q3});
+        }
+    if (w.indices.empty()) return;   // nível abaixo do terreno inteiro: sem água
+    w.material = waterMat;
+    for (const Vec3& p : w.positions) {
+        w.bounds.add(p + Vec3{0, ampSum * 1.2f, 0});
+        w.bounds.add(p - Vec3{0, ampSum * 1.2f, 0});
+    }
+    Mesh mesh;
+    mesh.name = "water";
+    mesh.bounds = w.bounds;
+    for (usize i = 0; i < waves.size(); ++i) { mesh.morphWeights.push_back(1.0f); mesh.morphWeights.push_back(0.0f); }
+    mesh.primitives.push_back(std::move(w));
+    a.meshes.push_back(std::move(mesh));
+    Node node;
+    node.name = "water";
+    node.mesh = static_cast<i32>(a.meshes.size() - 1);
+    a.nodes.push_back(std::move(node));
+    const i32 waterNode = static_cast<i32>(a.nodes.size() - 1);
+    a.roots.push_back(waterNode);
+    // Clipe "Ondas": pesos cos/sen por onda num período; repete sem emenda.
+    if (!waves.empty()) {
+        Animation anim;
+        anim.name = "Ondas";
+        anim.duration = period;
+        AnimSampler smp;
+        smp.interpolation = AnimInterp::Linear;
+        smp.components = static_cast<u32>(waves.size() * 2);
+        constexpr u32 K = 60;
+        for (u32 k = 0; k <= K; ++k) {
+            const f32 t = period * static_cast<f32>(k) / static_cast<f32>(K);
+            smp.times.push_back(t);
+            for (const Wave& wave : waves) {
+                smp.values.push_back(std::cos(wave.omega * t));
+                smp.values.push_back(std::sin(wave.omega * t));
+            }
+        }
+        anim.samplers.push_back(std::move(smp));
+        AnimChannel ch;
+        ch.node = waterNode;
+        ch.path = AnimPath::Weights;
+        ch.sampler = 0;
+        anim.channels.push_back(ch);
+        a.animations.push_back(std::move(anim));
+    }
+}
+
+/// Micro-relevo do normal de detalhe (F3): duas oitavas na escala de poucos
+/// texels do assado (o máximo de detalhe que a textura guarda sem serrilhar).
+Vec3 detail_perturb(f32 u, f32 v, u32 T) noexcept {
+    const f32 f1 = static_cast<f32>(T) / 5.0f, f2 = static_cast<f32>(T) / 11.0f;
+    auto grad = [&](f32 f, u32 seed, f32& gx, f32& gz) {
+        constexpr f32 e = 0.3f;
+        gx = (perlin(u * f + e, v * f, seed) - perlin(u * f - e, v * f, seed)) / (2.0f * e);
+        gz = (perlin(u * f, v * f + e, seed) - perlin(u * f, v * f - e, seed)) / (2.0f * e);
+    };
+    f32 ax = 0, az = 0, bx = 0, bz = 0;
+    grad(f1, 0xDE7Au, ax, az);
+    grad(f2, 0xDE7Bu, bx, bz);
+    return Vec3{-(ax * 0.55f + bx * 0.45f), 0.0f, -(az * 0.55f + bz * 0.45f)};
+}
+
+/// Cáusticas (F5): rede de linhas claras de dois ruídos (|a + b| perto de zero).
+f32 caustic_at(f32 x, f32 z) noexcept {
+    const f32 a = perlin(x, z, 0xCA01u), b = perlin(x * 1.31f + 4.1f, z * 1.27f + 2.3f, 0xCA02u);
+    const f32 l = 1.0f - std::min(1.0f, std::fabs(a + b) * 3.2f);
+    return l * l * l * l;
+}
+
 } // namespace
 
+bool terrain_paint(TerrainSpec& s, u32 slot, bool erase, const f32* uv, u32 count, f32 radius, f32 strength, f32 softness) {
+    if (!uv || count == 0 || slot >= kTerrainSlots) return false;
+    radius = std::clamp(finite_or(radius, 0.05f), 0.005f, 0.5f);
+    strength = clamp01(finite_or(strength, 0.5f));
+    softness = clamp01(finite_or(softness, 0.5f));
+    if (strength <= 0.0f) return false;
+    constexpr u32 S = kTerrainPaintSize;
+    constexpr usize cells = static_cast<usize>(S) * S;
+    auto& layer = s.paint[slot];
+    if (layer.size() != cells) {
+        if (erase) return false;   // nada pintado nesta camada
+        layer.assign(cells, 0);
+    }
+    std::vector<Vec2> dabs;
+    for (u32 i = 0; i < count; ++i) {
+        const Vec2 p{finite_or(uv[i * 2], -1.0f), finite_or(uv[i * 2 + 1], -1.0f)};
+        if (!dabs.empty()) {
+            const Vec2 a = dabs.back();
+            const f32 len = (p - a).length();
+            const u32 steps = std::min(256u, static_cast<u32>(len / (radius * 0.25f)));
+            for (u32 k = 1; k < steps; ++k) dabs.push_back(a + (p - a) * (static_cast<f32>(k) / static_cast<f32>(steps)));
+        }
+        dabs.push_back(p);
+    }
+    const f32 inv = 1.0f / static_cast<f32>(S - 1);
+    bool changed = false;
+    for (const Vec2& d : dabs) {
+        if (d.x < -radius || d.y < -radius || d.x > 1.0f + radius || d.y > 1.0f + radius) continue;
+        const i32 x0 = std::max(0, static_cast<i32>(std::floor((d.x - radius) / inv)));
+        const i32 x1 = std::min(static_cast<i32>(S) - 1, static_cast<i32>(std::ceil((d.x + radius) / inv)));
+        const i32 y0 = std::max(0, static_cast<i32>(std::floor((d.y - radius) / inv)));
+        const i32 y1 = std::min(static_cast<i32>(S) - 1, static_cast<i32>(std::ceil((d.y + radius) / inv)));
+        for (i32 y = y0; y <= y1; ++y)
+            for (i32 x = x0; x <= x1; ++x) {
+                const f32 dx = static_cast<f32>(x) * inv - d.x, dy = static_cast<f32>(y) * inv - d.y;
+                const f32 r = std::sqrt(dx * dx + dy * dy) / radius;
+                if (r >= 1.0f) continue;
+                // Suavidade 0 = borda dura (cheio até o raio); 1 = cai desde o centro.
+                const f32 edge = 1.0f - smoothstep(1.0f - softness, 1.0f, r);
+                const f32 amount = edge * strength * 80.0f;
+                if (amount <= 0.0f) continue;
+                const usize k = static_cast<usize>(y) * S + static_cast<usize>(x);
+                const f32 next = std::clamp(static_cast<f32>(layer[k]) + (erase ? -amount : amount), 0.0f, 255.0f);
+                const u8 nv = static_cast<u8>(next + 0.5f);
+                changed = changed || nv != layer[k];
+                layer[k] = nv;
+                if (erase) continue;
+                // As camadas de cima perdem a tinta onde esta foi pintada (a pintada aparece).
+                for (u32 up = slot + 1; up < kTerrainSlots; ++up) {
+                    auto& other = s.paint[up];
+                    if (other.size() != cells || other[k] == 0) continue;
+                    const u8 ov = static_cast<u8>(std::clamp(static_cast<f32>(other[k]) - amount, 0.0f, 255.0f) + 0.5f);
+                    changed = changed || ov != other[k];
+                    other[k] = ov;
+                }
+            }
+    }
+    for (auto& l : s.paint)
+        if (!l.empty() && std::all_of(l.begin(), l.end(), [](u8 v) { return v == 0; })) l.clear();
+    return changed;
+}
+
 ImportResult build_terrain(const TerrainSpec& in, const TerrainPathResolver& resolve, u32 maxTextureSize, u64 memoryBudget,
-                           const SceneAsset* reuseTextures) {
+                           const SceneAsset* reuseTextures, u32 draftTextureSize) {
     TerrainSpec s = in;
     sanitize_terrain(s);
     const u32 N = s.resolution;
+    const bool newWater = s.water && s.waterType != TerrainWaterType::Simple;
+    const bool displace = s.displacement > 0.0f;
     // Orçamento ANTES de alocar: malha (posição, normal, UV, tangente) + índices + texturas.
-    const u64 meshBytes = static_cast<u64>(N) * N * (12 + 12 + 8 + 16) + static_cast<u64>(N - 1) * (N - 1) * 6 * 4;
+    const u64 meshBytes = mesh_bytes(N);
     u32 T = std::min(s.textureSize, maxTextureSize ? std::max(256u, maxTextureSize) : 2048u);
     auto texBytes = [](u32 t) { return static_cast<u64>(t) * t * 4 * 3; };
+    // 1.2.0 (F3): malha de detalhe do deslocamento; sem espaço, cai para a grade (fallback).
+    u32 M = displace ? detail_mesh_side(N, s.surfaceQuality) : N;
+    u64 extraBytes = 0;
+    if (newWater) {
+        const u64 G = water_grid_side(s.surfaceQuality), WT = water_texture_side(s.surfaceQuality);
+        extraBytes = G * G * (48 + 6 * 24) + WT * WT * 8 + 128 * 128 * 4;
+    }
     if (memoryBudget) {
         if (meshBytes * 2 > memoryBudget) return {ImportError::TooHeavy, "terreno grande demais para este aparelho", nullptr};
-        while (T > 256 && meshBytes * 2 + texBytes(T) * 2 > memoryBudget) T /= 2;
+        while (M > N && (mesh_bytes(M) + extraBytes) * 2 > memoryBudget / 2) M = std::max(N, M * 3 / 4);
+        const u64 used = (M == N ? meshBytes : mesh_bytes(M)) + extraBytes;
+        while (T > 256 && used * 2 + texBytes(T) * 2 > memoryBudget) T /= 2;
     }
+    if (draftTextureSize) T = std::min(T, std::max(256u, draftTextureSize));
     std::vector<f32> heights = *base_heights(s, resolve);
     add_delta(s, heights, N);
+    // 1.2.0 (F4): cobertura de neve e a espessura dela nas alturas.
+    std::vector<f32> snowCover;
+    if (s.snow > 0.0f) {
+        snowCover = snow_cover(s, heights, N);
+        if (s.snowDepth > 0.0f) add_snow_thickness(s, snowCover, heights, N);
+    }
     const Field field{&heights, N};
 
     auto asset = std::make_unique<SceneAsset>();
     asset->sourceName = "terrain";
 
+    // Fontes dos materiais: o assado e o deslocamento leem as mesmas.
+    std::array<SlotSource, kTerrainSlots> src;
+    bool haveSources = false;
+    auto load_sources = [&](std::vector<std::string>& missing) {
+        if (haveSources) return;
+        slot_sources(s, resolve, maxTextureSize, memoryBudget, src, missing);
+        haveSources = true;
+    };
+    const f32 tile = s.tiling / s.size;
+
     // --- Malha -------------------------------------------------------------------
     Primitive prim;
-    prim.positions.resize(static_cast<usize>(N) * N);
-    prim.normals.resize(prim.positions.size());
-    prim.uv0.resize(prim.positions.size());
-    const f32 inv = 1.0f / static_cast<f32>(N - 1);
-    const f32 cell = s.size * inv;
-    for (u32 j = 0; j < N; ++j)
-        for (u32 i = 0; i < N; ++i) {
-            const usize k = static_cast<usize>(j) * N + i;
-            const f32 u = static_cast<f32>(i) * inv, v = static_cast<f32>(j) * inv;
-            prim.positions[k] = Vec3{(u - 0.5f) * s.size, heights[k] * s.maxHeight, (v - 0.5f) * s.size};
-            const f32 hl = heights[static_cast<usize>(j) * N + (i ? i - 1 : i)], hr = heights[static_cast<usize>(j) * N + std::min(i + 1, N - 1)];
-            const f32 hu = heights[static_cast<usize>(j ? j - 1 : j) * N + i], hd = heights[static_cast<usize>(std::min(j + 1, N - 1)) * N + i];
-            const f32 sx = (i == 0 || i == N - 1) ? 1.0f : 2.0f, sz = (j == 0 || j == N - 1) ? 1.0f : 2.0f;
-            const f32 dx = (hr - hl) * s.maxHeight / (sx * cell), dz = (hd - hu) * s.maxHeight / (sz * cell);
-            prim.normals[k] = Vec3{-dx, 1.0f, -dz}.normalized();
-            prim.uv0[k] = Vec2{u, v};
-        }
-    prim.indices.reserve(static_cast<usize>(N - 1) * (N - 1) * 6);
-    for (u32 j = 0; j + 1 < N; ++j)
-        for (u32 i = 0; i + 1 < N; ++i) {
-            const u32 a = j * N + i, b = a + 1, c = a + N, d = c + 1;
-            // Frente para +Y (anti-horário visto de cima, convenção glTF).
-            prim.indices.insert(prim.indices.end(), {a, c, b, b, c, d});
-        }
+    if (!displace) {
+        prim.positions.resize(static_cast<usize>(N) * N);
+        prim.normals.resize(prim.positions.size());
+        prim.uv0.resize(prim.positions.size());
+        const f32 inv = 1.0f / static_cast<f32>(N - 1);
+        const f32 cell = s.size * inv;
+        for (u32 j = 0; j < N; ++j)
+            for (u32 i = 0; i < N; ++i) {
+                const usize k = static_cast<usize>(j) * N + i;
+                const f32 u = static_cast<f32>(i) * inv, v = static_cast<f32>(j) * inv;
+                prim.positions[k] = Vec3{(u - 0.5f) * s.size, heights[k] * s.maxHeight, (v - 0.5f) * s.size};
+                const f32 hl = heights[static_cast<usize>(j) * N + (i ? i - 1 : i)], hr = heights[static_cast<usize>(j) * N + std::min(i + 1, N - 1)];
+                const f32 hu = heights[static_cast<usize>(j ? j - 1 : j) * N + i], hd = heights[static_cast<usize>(std::min(j + 1, N - 1)) * N + i];
+                const f32 sx = (i == 0 || i == N - 1) ? 1.0f : 2.0f, sz = (j == 0 || j == N - 1) ? 1.0f : 2.0f;
+                const f32 dx = (hr - hl) * s.maxHeight / (sx * cell), dz = (hd - hu) * s.maxHeight / (sz * cell);
+                prim.normals[k] = Vec3{-dx, 1.0f, -dz}.normalized();
+                prim.uv0[k] = Vec2{u, v};
+            }
+        prim.indices.reserve(static_cast<usize>(N - 1) * (N - 1) * 6);
+        for (u32 j = 0; j + 1 < N; ++j)
+            for (u32 i = 0; i + 1 < N; ++i) {
+                const u32 a = j * N + i, b = a + 1, c = a + N, d = c + 1;
+                // Frente para +Y (anti-horário visto de cima, convenção glTF).
+                prim.indices.insert(prim.indices.end(), {a, c, b, b, c, d});
+            }
+    } else {
+        // 1.2.0 (F3) DESLOCAMENTO DE VERDADE: malha M×M (mais fina que a grade
+        // conforme a qualidade), cada vértice empurrado ao longo da normal do
+        // relevo pela altura dos materiais (mesmos pesos e projeção do assado;
+        // triplanar nas encostas) — penhasco com profundidade, não só normal.
+        load_sources(asset->missingTextures);
+        std::array<HeightMip, kTerrainSlots> mips;
+        const f32 texelsPerCell = s.tiling / static_cast<f32>(M - 1);
+        for (u32 i = 0; i < kTerrainSlots; ++i) mips[i] = height_mip(*src[i].tex, texelsPerCell * static_cast<f32>(src[i].tex->side));
+        const usize count = static_cast<usize>(M) * M;
+        prim.positions.resize(count);
+        prim.normals.resize(count);
+        prim.uv0.resize(count);
+        const f32 inv = 1.0f / static_cast<f32>(M - 1);
+        parallel_rows(M, [&](u32 j) {
+            for (u32 i = 0; i < M; ++i) {
+                const usize k = static_cast<usize>(j) * M + i;
+                const f32 u = static_cast<f32>(i) * inv, v = static_cast<f32>(j) * inv;
+                const f32 h = M == N ? heights[k] : field.at(u, v);
+                Vec3 p{(u - 0.5f) * s.size, h * s.maxHeight, (v - 0.5f) * s.size};
+                const Vec3 n = relief_normal(field, u, v, s);
+                const f32 slope = std::acos(std::clamp(n.y, -1.0f, 1.0f)) * (180.0f / kPi);
+                const auto w = layer_weights(s, u, v, h, slope, curvature_at(field, u, v, h, s), jitter_at(u, v));
+                f32 lh = 0.0f;
+                for (u32 l = 0; l < kTerrainSlots; ++l)
+                    if (w[l] > 0.002f) lh += w[l] * layer_height(mips[l], p, n, tile, s.triplanar);
+                // A neve cobre o relevo do material; embaixo da água a areia assenta.
+                f32 keep = 1.0f;
+                if (!snowCover.empty()) keep *= 1.0f - snow_mask_at(s, snowCover, N, u, v);
+                p += n * ((lh - 0.5f) * 2.0f * s.displacement * keep);
+                prim.positions[k] = p;
+                prim.uv0[k] = Vec2{u, v};
+            }
+        });
+        // Normais da superfície deslocada (diferenças centrais na grade).
+        for (u32 j = 0; j < M; ++j)
+            for (u32 i = 0; i < M; ++i) {
+                const Vec3& l = prim.positions[static_cast<usize>(j) * M + (i ? i - 1 : i)];
+                const Vec3& r = prim.positions[static_cast<usize>(j) * M + std::min(i + 1, M - 1)];
+                const Vec3& up = prim.positions[static_cast<usize>(j ? j - 1 : j) * M + i];
+                const Vec3& dn = prim.positions[static_cast<usize>(std::min(j + 1, M - 1)) * M + i];
+                const Vec3 n = (dn - up).cross(r - l);
+                prim.normals[static_cast<usize>(j) * M + i] = n.length() > 1e-12f ? n.normalized() : Vec3{0, 1, 0};
+            }
+        prim.indices.reserve(static_cast<usize>(M - 1) * (M - 1) * 6);
+        for (u32 j = 0; j + 1 < M; ++j)
+            for (u32 i = 0; i + 1 < M; ++i) {
+                const u32 a = j * M + i, b = a + 1, c = a + M, d = c + 1;
+                prim.indices.insert(prim.indices.end(), {a, c, b, b, c, d});
+            }
+    }
     prim.material = 0;
     for (const Vec3& p : prim.positions) prim.bounds.add(p);
 
@@ -1532,9 +2579,13 @@ ImportResult build_terrain(const TerrainSpec& in, const TerrainPathResolver& res
     bool reused = false;
     if (reuseTextures && reuseTextures->materials.size() >= 1 && reuseTextures->sourceName == "terrain") {
         const Material& old = reuseTextures->materials[0];
-        if (old.baseColorTex.valid() && old.normalTex.valid() && old.metallicRoughnessTex.valid()) {
-            asset->samplers = reuseTextures->samplers;
-            for (const Image& im : reuseTextures->images) {
+        // Só as 3 imagens do terreno (as primeiras): a água é refeita abaixo.
+        if (old.baseColorTex.valid() && old.normalTex.valid() && old.metallicRoughnessTex.valid()
+            && old.baseColorTex.image < 3 && old.normalTex.image < 3 && old.metallicRoughnessTex.image < 3
+            && reuseTextures->images.size() >= 3 && reuseTextures->samplers.size() >= 3) {
+            asset->samplers.assign(reuseTextures->samplers.begin(), reuseTextures->samplers.begin() + 3);
+            for (usize i = 0; i < 3; ++i) {
+                const Image& im = reuseTextures->images[i];
                 Image copy;
                 copy.name = im.name;
                 copy.width = im.width; copy.height = im.height; copy.hasAlpha = im.hasAlpha;
@@ -1549,13 +2600,17 @@ ImportResult build_terrain(const TerrainSpec& in, const TerrainPathResolver& res
         }
     }
     if (!reused) {
-        std::array<SlotSource, kTerrainSlots> src;
-        slot_sources(s, resolve, maxTextureSize, memoryBudget, src, asset->missingTextures);
+        load_sources(asset->missingTextures);
         auto color = std::make_shared<std::vector<u8>>(static_cast<usize>(T) * T * 4);
         auto normal = std::make_shared<std::vector<u8>>(static_cast<usize>(T) * T * 4);
         auto orm = std::make_shared<std::vector<u8>>(static_cast<usize>(T) * T * 4);
-        const f32 tile = s.tiling / s.size;
         const f32 metallic[kTerrainSlots] = {src[0].tex->metallic, src[1].tex->metallic, src[2].tex->metallic, src[3].tex->metallic};
+        const bool painted = any_paint(s);
+        const auto snowTex = s.snow > 0.0f ? builtin_material(TerrainMaterialKind::Snow) : nullptr;
+        const f32 level = s.seaLevel * s.maxHeight;
+        const Vec3 waterDeep = srgb_vec(s.waterColor);
+        const WaterLook look = water_look(s.waterType);
+        const f32 vis = std::max(1e-4f, s.maxHeight * lerp(0.03f, 0.4f, s.waterClarity) * look.clarity);
         parallel_rows(T, [&](u32 y) {
             for (u32 x = 0; x < T; ++x) {
                 const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(T), v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(T);
@@ -1566,11 +2621,11 @@ ImportResult build_terrain(const TerrainSpec& in, const TerrainPathResolver& res
                 const f32 jit = jitter_at(u, v);
                 const SlotWeights w = slot_weights(s, h, slope, cv, jit);
                 const Vec3 p{(u - 0.5f) * s.size, h * s.maxHeight, (v - 0.5f) * s.size};
-                LayerSample acc = sample_layer(*src[0].tex, p, n, tile, s.triplanar, src[0].tint);
+                LayerSample acc = sample_layer(*src[0].tex, p, n, tile, s.triplanar, src[0].tint, s.antiTiling);
                 f32 metal = metallic[0];
                 auto over = [&](u32 slot, f32 t) {
                     if (t <= 0.002f) return;
-                    const LayerSample l = sample_layer(*src[slot].tex, p, n, tile, s.triplanar, src[slot].tint);
+                    const LayerSample l = sample_layer(*src[slot].tex, p, n, tile, s.triplanar, src[slot].tint, s.antiTiling);
                     acc.color = Vec3::lerp(acc.color, l.color, t);
                     acc.perturb = Vec3::lerp(acc.perturb, l.perturb, t);
                     acc.rough = lerp(acc.rough, l.rough, t);
@@ -1580,14 +2635,66 @@ ImportResult build_terrain(const TerrainSpec& in, const TerrainPathResolver& res
                 over(3, w.shore);
                 over(1, w.rock);
                 over(2, w.snow);
+                // 1.2.0 (F6): camadas pintadas, em ordem, por cima dos pesos automáticos.
+                if (painted)
+                    for (u32 slot = 0; slot < kTerrainSlots; ++slot) over(slot, paint_weight(s, slot, u, v, h, slope, cv));
+                // Oclusão grande dos vales (curvatura côncava).
+                const f32 cavity = std::clamp(1.0f + std::min(cv, 0.0f) * 0.45f, 0.55f, 1.0f);
+                // 1.2.0 (F4): camada de neve.
+                f32 snowAmt = 0.0f;
+                if (snowTex) {
+                    snowAmt = snow_mask_at(s, snowCover, N, u, v);
+                    if (snowAmt > 0.002f) {
+                        LayerSample sl = sample_layer(*snowTex, p, n, tile * 1.3f, s.triplanar, Vec3{1, 1, 1}, s.antiTiling);
+                        // Neve fina (borda da máscara): a luz atravessa — mais clara, levemente fria, menos oclusão.
+                        const f32 thin = clamp01(snowAmt * (1.0f - snowAmt) * 4.0f) * s.snowSubsurface;
+                        sl.color = Vec3::lerp(sl.color, Vec3{sl.color.x * 0.94f + 0.03f, sl.color.y * 0.98f + 0.04f, std::min(1.0f, sl.color.z * 1.05f + 0.06f)}, thin);
+                        sl.ao = lerp(sl.ao, 1.0f, 0.5f * s.snowSubsurface);
+                        // Sombras azuladas: onde a neve fica oculta (vales, oclusão) ela puxa o azul do céu.
+                        const f32 shade = clamp01((1.0f - sl.ao * cavity) * 2.2f) * s.snowSubsurface;
+                        sl.color = Vec3{sl.color.x * lerp(1.0f, 0.80f, shade), sl.color.y * lerp(1.0f, 0.88f, shade), sl.color.z * lerp(1.0f, 1.04f, shade)};
+                        // Cintilação: cristais esparsos bem lisos (brilham quando a luz/câmera pega).
+                        const u32 hs = hash3(static_cast<i32>(x), static_cast<i32>(y), 0x5BA2Cu);
+                        const f32 sparkle = static_cast<f32>(hs & 0xFFFFu) * (1.0f / 65536.0f) > 1.0f - 0.035f * s.snowSparkle ? 1.0f : 0.0f;
+                        sl.rough = lerp(sl.rough * (1.0f - 0.25f * s.snowSparkle), 0.06f, sparkle);
+                        sl.color = sl.color * (1.0f + 0.25f * sparkle);
+                        // Borda derretida: anel úmido, mais escuro e liso, a rocha aparecendo.
+                        const f32 edge = clamp01(snowAmt * (1.0f - snowAmt) * 4.0f) * s.snowMelt;
+                        acc.color = acc.color * (1.0f - 0.25f * edge);
+                        acc.rough = lerp(acc.rough, acc.rough * 0.6f, edge);
+                        acc.color = Vec3::lerp(acc.color, sl.color, snowAmt);
+                        acc.perturb = Vec3::lerp(acc.perturb, sl.perturb * 0.6f, snowAmt);
+                        acc.rough = lerp(acc.rough, sl.rough, snowAmt);
+                        acc.ao = lerp(acc.ao, sl.ao, snowAmt);
+                        metal = lerp(metal, 0.0f, snowAmt);
+                    }
+                }
                 // Molhado embaixo da água: mais escuro e mais liso.
                 if (s.water && h < s.seaLevel) {
                     const f32 wet = smoothstep(s.seaLevel, s.seaLevel - 0.03f, h);
                     acc.color = acc.color * (1.0f - 0.35f * wet);
                     acc.rough = lerp(acc.rough, acc.rough * 0.55f, wet);
                 }
-                // Oclusão grande dos vales (curvatura côncava).
-                const f32 cavity = std::clamp(1.0f + std::min(cv, 0.0f) * 0.45f, 0.55f, 1.0f);
+                if (newWater) {
+                    const f32 depth = level - h * s.maxHeight;
+                    if (depth > 0.0f) {
+                        // Cáusticas no fundo raso e névoa submersa (cor da água com a profundidade).
+                        const f32 shallowK = std::exp(-depth / (vis * 0.6f));
+                        const f32 ca = caustic_at(p.x * 6.0f / std::max(0.05f, s.size * look.wavelength), p.z * 6.0f / std::max(0.05f, s.size * look.wavelength));
+                        acc.color = acc.color * (1.0f + 1.2f * s.caustics * ca * shallowK);
+                        const f32 fog = 1.0f - std::exp(-depth / vis);
+                        acc.color = Vec3::lerp(acc.color, waterDeep * 0.55f, fog * 0.85f);
+                    } else if (s.wetShore > 0.0f) {
+                        // Areia molhada logo acima da linha d'água (borda com ruído).
+                        const f32 band = 0.035f * s.wetShore * s.maxHeight;
+                        const f32 jag = perlin(u * 90.0f, v * 90.0f, 0x3E7Au) * 0.35f * band;
+                        const f32 wet = (1.0f - smoothstep(0.0f, band, -depth + jag)) * s.wetShore;
+                        acc.color = acc.color * (1.0f - 0.32f * wet);
+                        acc.rough = lerp(acc.rough, acc.rough * 0.45f, wet);
+                    }
+                }
+                // 1.2.0 (F3) normal de detalhe: micro-relevo somado (menos na neve).
+                if (s.detailNormal > 0.0f) acc.perturb += detail_perturb(u, v, T) * (0.22f * s.detailNormal * (1.0f - 0.7f * snowAmt));
                 // Normal final no mundo → espaço tangente do terreno (T = +X, cima da imagem = −Z).
                 Vec3 pert = acc.perturb - n * acc.perturb.dot(n);
                 const Vec3 nw = (n + pert * 0.9f).normalized();
@@ -1647,7 +2754,10 @@ ImportResult build_terrain(const TerrainSpec& in, const TerrainPathResolver& res
         asset->roots.push_back(0);
     }
     // --- Água ----------------------------------------------------------------------
-    if (s.water) {
+    if (newWater) {
+        // 1.2.0 (F5): os tipos novos.
+        add_water_surface(*asset, s, field);
+    } else if (s.water) {
         Material water;
         water.name = "water";
         water.baseColor = Vec4{srgb_to_linear(s.waterColor.x), srgb_to_linear(s.waterColor.y), srgb_to_linear(s.waterColor.z), s.waterOpacity};
@@ -1694,6 +2804,11 @@ std::vector<u8> terrain_preview(const TerrainSpec& in, u32 size, const TerrainPa
     size = std::clamp(size, 16u, 1024u);
     std::vector<f32> heights = *base_heights(s, resolve);
     add_delta(s, heights, s.resolution);
+    std::vector<f32> snowCover;
+    if (s.snow > 0.0f) {
+        snowCover = snow_cover(s, heights, s.resolution);
+        if (s.snowDepth > 0.0f) add_snow_thickness(s, snowCover, heights, s.resolution);
+    }
     const Field field{&heights, s.resolution};
     std::array<Vec3, kTerrainSlots> mean{};
     for (u32 i = 0; i < kTerrainSlots; ++i) {
@@ -1703,6 +2818,12 @@ std::vector<u8> terrain_preview(const TerrainSpec& in, u32 size, const TerrainPa
     }
     const Vec3 light = Vec3{-0.5f, 0.75f, -0.45f}.normalized();
     const Vec3 water{srgb_to_linear(s.waterColor.x), srgb_to_linear(s.waterColor.y), srgb_to_linear(s.waterColor.z)};
+    const bool painted = any_paint(s);
+    const bool newWater = s.water && s.waterType != TerrainWaterType::Simple;
+    const Vec3 snowMean = builtin_material(TerrainMaterialKind::Snow)->mean;
+    const WaterLook look = water_look(s.waterType);
+    const Vec3 shallow = Vec3::lerp(water, srgb_vec(look.shallow), 0.75f);
+    const f32 vis = std::max(1e-4f, s.maxHeight * lerp(0.03f, 0.4f, s.waterClarity) * look.clarity);
     std::vector<u8> out(static_cast<usize>(size) * size * 4);
     for (u32 y = 0; y < size; ++y)
         for (u32 x = 0; x < size; ++x) {
@@ -1710,13 +2831,25 @@ std::vector<u8> terrain_preview(const TerrainSpec& in, u32 size, const TerrainPa
             const f32 h = field.at(u, v);
             const Vec3 n = relief_normal(field, u, v, s);
             const f32 slope = std::acos(std::clamp(n.y, -1.0f, 1.0f)) * (180.0f / kPi);
-            const SlotWeights w = slot_weights(s, h, slope, curvature_at(field, u, v, h, s), jitter_at(u, v));
+            const f32 cv = curvature_at(field, u, v, h, s);
+            const SlotWeights w = slot_weights(s, h, slope, cv, jitter_at(u, v));
             Vec3 c = mean[0];
             c = Vec3::lerp(c, mean[3], w.shore);
             c = Vec3::lerp(c, mean[1], w.rock);
             c = Vec3::lerp(c, mean[2], w.snow);
+            if (painted)
+                for (u32 slot = 0; slot < kTerrainSlots; ++slot) c = Vec3::lerp(c, mean[slot], paint_weight(s, slot, u, v, h, slope, cv));
+            if (!snowCover.empty()) c = Vec3::lerp(c, snowMean, snow_mask_at(s, snowCover, s.resolution, u, v));
             c = c * (0.35f + 0.85f * std::max(0.0f, n.dot(light)));
-            if (s.water && h < s.seaLevel) c = Vec3::lerp(c, water, std::clamp(s.waterOpacity + (s.seaLevel - h) * 2.0f, 0.0f, 0.95f));
+            if (newWater) {
+                const f32 depth = (s.seaLevel - h) * s.maxHeight;
+                if (depth > 0.0f) {
+                    const f32 sh = std::exp(-depth / vis);
+                    c = Vec3::lerp(c, Vec3::lerp(water, shallow, sh), std::clamp(lerp(s.waterOpacity, s.waterOpacity * 0.18f, sh) + 0.15f, 0.0f, 0.95f));
+                }
+            } else if (s.water && h < s.seaLevel) {
+                c = Vec3::lerp(c, water, std::clamp(s.waterOpacity + (s.seaLevel - h) * 2.0f, 0.0f, 0.95f));
+            }
             if (s.blend && s.blendMask == TerrainBlendMask::Painted) {
                 const f32 m = sample_mask(s.mask, u, v);
                 c = Vec3::lerp(c, Vec3{0.9f, 0.1f, 0.12f}, m * 0.55f);

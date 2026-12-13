@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- render6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_r6_ray_focus">Enfoque de los rayos</string>
+    <string name="fxl_r6_ray_density">Densidad de los rayos</string>
+    <string name="fxl_r6_ray_blur">Desenfoque de los rayos</string>
+    <string name="fxl_r6_bump_blur">Desenfocar el relieve</string>
+    <string name="fxl_r6_balance">Equilibrio de colores</string>
+    <string name="fxl_r6_fade_back">Desvanecer atrás</string>
+    <string name="fxl_r6_fade_front">Desvanecer delante</string>
+    <string name="fxl_r6_start_time">Inicio en el tiempo</string>
+    <string name="fxl_r6_laser_shape">Forma del láser</string>
+    <string name="fxl_r6_use_time">Usar el tiempo</string>
+    <string name="fxl_r6_atm">Atmósfera</string>
+    <string name="fxl_r6_atm_freq">Frecuencia de la atmósfera</string>
+    <string name="fxl_r6_atm_detail">Detalle de la atmósfera</string>
+    <string name="fxl_r6_atm_seed">Semilla de la atmósfera</string>
+    <string name="fxl_r6_atm_speed">Velocidad de la atmósfera</string>
+    <string name="fx_desc_r6_caustics">Red de luz enfocada por el agua sobre la imagen.</string>
+    <string name="fx_desc_r6_laser_beam">Rayo láser entre dos puntos con núcleo y borde de color.</string>
+</resources>

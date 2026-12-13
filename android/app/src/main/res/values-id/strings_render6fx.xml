@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- render6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_r6_ray_focus">Fokus sinar</string>
+    <string name="fxl_r6_ray_density">Kerapatan sinar</string>
+    <string name="fxl_r6_ray_blur">Buram sinar</string>
+    <string name="fxl_r6_bump_blur">Buramkan relief</string>
+    <string name="fxl_r6_balance">Keseimbangan warna</string>
+    <string name="fxl_r6_fade_back">Pudar belakang</string>
+    <string name="fxl_r6_fade_front">Pudar depan</string>
+    <string name="fxl_r6_start_time">Waktu mulai</string>
+    <string name="fxl_r6_laser_shape">Bentuk laser</string>
+    <string name="fxl_r6_use_time">Gunakan waktu</string>
+    <string name="fxl_r6_atm">Atmosfer</string>
+    <string name="fxl_r6_atm_freq">Frekuensi atmosfer</string>
+    <string name="fxl_r6_atm_detail">Detail atmosfer</string>
+    <string name="fxl_r6_atm_seed">Benih atmosfer</string>
+    <string name="fxl_r6_atm_speed">Kecepatan atmosfer</string>
+    <string name="fx_desc_r6_caustics">Jaringan cahaya terfokus air di atas gambar.</string>
+    <string name="fx_desc_r6_laser_beam">Sinar laser antara dua titik dengan inti dan tepi berwarna.</string>
+</resources>

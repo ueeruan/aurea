@@ -7063,6 +7063,52 @@ enum EffectI18nTable {
     aurea.generate.texture_neurons|27|combine|fxl_t3_combine|fxl_tx_only_tex,fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay
     aurea.generate.texture_neurons|28|input_opacity|fxl_input_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
     aurea.generate.texture_neurons|29|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.generate.caustics|0|ray_focus|fxl_r6_ray_focus|
+    aurea.generate.caustics|1|ray_density|fxl_r6_ray_density|
+    aurea.generate.caustics|2|ray_blur|fxl_r6_ray_blur|
+    aurea.generate.caustics|3|frequency|fxl_frequency|
+    aurea.generate.caustics|4|complexity|fx_complexidade|
+    aurea.generate.caustics|5|shift|fxl_tx_shift_xy|
+    aurea.generate.caustics|6|speed|fxl_speed|
+    aurea.generate.caustics|7|seed|fxl_seed|
+    aurea.generate.caustics|8|blur_bump_image|fxl_r6_bump_blur|
+    aurea.generate.caustics|9|brightness1|fxl_adj_color1_at|
+    aurea.generate.caustics|10|color1|fxl_r1_cor_1|
+    aurea.generate.caustics|11|color0|fxl_adj_color_0|
+    aurea.generate.caustics|12|offset0|fxl_cl_offset0|
+    aurea.generate.caustics|13|bg_brightness|fxl_background_brightness|
+    aurea.generate.caustics|14|combine|fxl_t3_combine|fxl_tx_only_tex,fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay
+    aurea.generate.caustics|15|input_opacity|fxl_input_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.generate.caustics|16|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.generate.laser_beam|0|start|fxl_start|
+    aurea.generate.laser_beam|1|stop|fxl_end|
+    aurea.generate.laser_beam|2|shift_x|fxl_shift_x|
+    aurea.generate.laser_beam|3|shift_y|fxl_shift_y|
+    aurea.generate.laser_beam|4|position|fx_posicao|
+    aurea.generate.laser_beam|5|length|fxl_length|
+    aurea.generate.laser_beam|6|width|fxl_width|
+    aurea.generate.laser_beam|7|core_color|fxl_core_color|
+    aurea.generate.laser_beam|8|edge_color|fxl_edge_color|
+    aurea.generate.laser_beam|9|color_balance|fxl_r6_balance|
+    aurea.generate.laser_beam|10|brightness|fxo_tracery_brightness|
+    aurea.generate.laser_beam|11|softness|fxl_softness|
+    aurea.generate.laser_beam|12|fade_back|fxl_r6_fade_back|
+    aurea.generate.laser_beam|13|fade_front|fxl_r6_fade_front|
+    aurea.generate.laser_beam|14|start_time|fxl_r6_start_time|
+    aurea.generate.laser_beam|15|duration|fxl_duration|
+    aurea.generate.laser_beam|16|laser_shape|fxl_r6_laser_shape|
+    aurea.generate.laser_beam|17|perspective|fxl_perspective|
+    aurea.generate.laser_beam|18|use_time|fxl_r6_use_time|
+    aurea.generate.laser_beam|19|breakup|fxl_dropouts|
+    aurea.generate.laser_beam|20|smooth|fxl_tx_smooth|
+    aurea.generate.laser_beam|21|atmosphere_amp|fxl_r6_atm|
+    aurea.generate.laser_beam|22|atmosphere_freq|fxl_r6_atm_freq|
+    aurea.generate.laser_beam|23|atmosphere_detail|fxl_r6_atm_detail|
+    aurea.generate.laser_beam|24|atmosphere_seed|fxl_r6_atm_seed|
+    aurea.generate.laser_beam|25|atmosphere_speed|fxl_r6_atm_speed|
+    aurea.generate.laser_beam|26|affect_alpha|fxl_l1_affect_alpha|
+    aurea.generate.laser_beam|27|combine|fxl_t3_combine|fxl_tx_only_tex,fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay
+    aurea.generate.laser_beam|28|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
     """
 
     /// "typeId#índice" → dica do parâmetro.

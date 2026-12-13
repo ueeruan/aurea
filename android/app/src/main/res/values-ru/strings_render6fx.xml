@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- render6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_r6_ray_focus">Фокус лучей</string>
+    <string name="fxl_r6_ray_density">Плотность лучей</string>
+    <string name="fxl_r6_ray_blur">Размытие лучей</string>
+    <string name="fxl_r6_bump_blur">Размыть рельеф</string>
+    <string name="fxl_r6_balance">Баланс цветов</string>
+    <string name="fxl_r6_fade_back">Затухание сзади</string>
+    <string name="fxl_r6_fade_front">Затухание спереди</string>
+    <string name="fxl_r6_start_time">Время начала</string>
+    <string name="fxl_r6_laser_shape">Форма лазера</string>
+    <string name="fxl_r6_use_time">Использовать время</string>
+    <string name="fxl_r6_atm">Атмосфера</string>
+    <string name="fxl_r6_atm_freq">Частота атмосферы</string>
+    <string name="fxl_r6_atm_detail">Детали атмосферы</string>
+    <string name="fxl_r6_atm_seed">Зерно атмосферы</string>
+    <string name="fxl_r6_atm_speed">Скорость атмосферы</string>
+    <string name="fx_desc_r6_caustics">Сеть света, сфокусированного водой, поверх изображения.</string>
+    <string name="fx_desc_r6_laser_beam">Лазерный луч между двумя точками с цветным ядром и краем.</string>
+</resources>

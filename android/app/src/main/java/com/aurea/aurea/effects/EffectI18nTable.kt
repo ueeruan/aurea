@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(14092).apply {
+        HashMap<Long, IntArray>(14184).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -67,6 +67,7 @@ internal object EffectI18nTable {
             part56(this)
             part57(this)
             part58(this)
+            part59(this)
         }
     }
 
@@ -7291,6 +7292,55 @@ internal object EffectI18nTable {
         m.put("aurea.generate.texture_neurons", 27, /* combine */ intArrayOf(R.string.fxl_t3_combine, R.string.fxl_tx_only_tex, R.string.fxo_multiply, R.string.fxo_add_2, R.string.fxo_screen, R.string.fxo_difference, R.string.fxo_overlay))
         m.put("aurea.generate.texture_neurons", 28, /* input_opacity */ intArrayOf(R.string.fxl_input_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
         m.put("aurea.generate.texture_neurons", 29, /* output_opacity */ intArrayOf(R.string.fxl_r1_output_opacity, R.string.fxo_all_opaque, R.string.fxl_r1_copy_input))
+        m.put("aurea.generate.caustics", 0, /* ray_focus */ intArrayOf(R.string.fxl_r6_ray_focus))
+        m.put("aurea.generate.caustics", 1, /* ray_density */ intArrayOf(R.string.fxl_r6_ray_density))
+        m.put("aurea.generate.caustics", 2, /* ray_blur */ intArrayOf(R.string.fxl_r6_ray_blur))
+        m.put("aurea.generate.caustics", 3, /* frequency */ intArrayOf(R.string.fxl_frequency))
+        m.put("aurea.generate.caustics", 4, /* complexity */ intArrayOf(R.string.fx_complexidade))
+        m.put("aurea.generate.caustics", 5, /* shift */ intArrayOf(R.string.fxl_tx_shift_xy))
+        m.put("aurea.generate.caustics", 6, /* speed */ intArrayOf(R.string.fxl_speed))
+        m.put("aurea.generate.caustics", 7, /* seed */ intArrayOf(R.string.fxl_seed))
+        m.put("aurea.generate.caustics", 8, /* blur_bump_image */ intArrayOf(R.string.fxl_r6_bump_blur))
+        m.put("aurea.generate.caustics", 9, /* brightness1 */ intArrayOf(R.string.fxl_adj_color1_at))
+        m.put("aurea.generate.caustics", 10, /* color1 */ intArrayOf(R.string.fxl_r1_cor_1))
+        m.put("aurea.generate.caustics", 11, /* color0 */ intArrayOf(R.string.fxl_adj_color_0))
+        m.put("aurea.generate.caustics", 12, /* offset0 */ intArrayOf(R.string.fxl_cl_offset0))
+        m.put("aurea.generate.caustics", 13, /* bg_brightness */ intArrayOf(R.string.fxl_background_brightness))
+        m.put("aurea.generate.caustics", 14, /* combine */ intArrayOf(R.string.fxl_t3_combine, R.string.fxl_tx_only_tex, R.string.fxo_multiply, R.string.fxo_add_2, R.string.fxo_screen, R.string.fxo_difference, R.string.fxo_overlay))
+        m.put("aurea.generate.caustics", 15, /* input_opacity */ intArrayOf(R.string.fxl_input_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
+        m.put("aurea.generate.caustics", 16, /* output_opacity */ intArrayOf(R.string.fxl_r1_output_opacity, R.string.fxo_all_opaque, R.string.fxl_r1_copy_input))
+        m.put("aurea.generate.laser_beam", 0, /* start */ intArrayOf(R.string.fxl_start))
+        m.put("aurea.generate.laser_beam", 1, /* stop */ intArrayOf(R.string.fxl_end))
+        m.put("aurea.generate.laser_beam", 2, /* shift_x */ intArrayOf(R.string.fxl_shift_x))
+        m.put("aurea.generate.laser_beam", 3, /* shift_y */ intArrayOf(R.string.fxl_shift_y))
+        m.put("aurea.generate.laser_beam", 4, /* position */ intArrayOf(R.string.fx_posicao))
+        m.put("aurea.generate.laser_beam", 5, /* length */ intArrayOf(R.string.fxl_length))
+        m.put("aurea.generate.laser_beam", 6, /* width */ intArrayOf(R.string.fxl_width))
+        m.put("aurea.generate.laser_beam", 7, /* core_color */ intArrayOf(R.string.fxl_core_color))
+        m.put("aurea.generate.laser_beam", 8, /* edge_color */ intArrayOf(R.string.fxl_edge_color))
+        m.put("aurea.generate.laser_beam", 9, /* color_balance */ intArrayOf(R.string.fxl_r6_balance))
+        m.put("aurea.generate.laser_beam", 10, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
+        m.put("aurea.generate.laser_beam", 11, /* softness */ intArrayOf(R.string.fxl_softness))
+        m.put("aurea.generate.laser_beam", 12, /* fade_back */ intArrayOf(R.string.fxl_r6_fade_back))
+        m.put("aurea.generate.laser_beam", 13, /* fade_front */ intArrayOf(R.string.fxl_r6_fade_front))
+        m.put("aurea.generate.laser_beam", 14, /* start_time */ intArrayOf(R.string.fxl_r6_start_time))
+        m.put("aurea.generate.laser_beam", 15, /* duration */ intArrayOf(R.string.fxl_duration))
+        m.put("aurea.generate.laser_beam", 16, /* laser_shape */ intArrayOf(R.string.fxl_r6_laser_shape))
+    }
+
+    private fun part59(m: HashMap<Long, IntArray>) {
+        m.put("aurea.generate.laser_beam", 17, /* perspective */ intArrayOf(R.string.fxl_perspective))
+        m.put("aurea.generate.laser_beam", 18, /* use_time */ intArrayOf(R.string.fxl_r6_use_time))
+        m.put("aurea.generate.laser_beam", 19, /* breakup */ intArrayOf(R.string.fxl_dropouts))
+        m.put("aurea.generate.laser_beam", 20, /* smooth */ intArrayOf(R.string.fxl_tx_smooth))
+        m.put("aurea.generate.laser_beam", 21, /* atmosphere_amp */ intArrayOf(R.string.fxl_r6_atm))
+        m.put("aurea.generate.laser_beam", 22, /* atmosphere_freq */ intArrayOf(R.string.fxl_r6_atm_freq))
+        m.put("aurea.generate.laser_beam", 23, /* atmosphere_detail */ intArrayOf(R.string.fxl_r6_atm_detail))
+        m.put("aurea.generate.laser_beam", 24, /* atmosphere_seed */ intArrayOf(R.string.fxl_r6_atm_seed))
+        m.put("aurea.generate.laser_beam", 25, /* atmosphere_speed */ intArrayOf(R.string.fxl_r6_atm_speed))
+        m.put("aurea.generate.laser_beam", 26, /* affect_alpha */ intArrayOf(R.string.fxl_l1_affect_alpha))
+        m.put("aurea.generate.laser_beam", 27, /* combine */ intArrayOf(R.string.fxl_t3_combine, R.string.fxl_tx_only_tex, R.string.fxo_multiply, R.string.fxo_add_2, R.string.fxo_screen, R.string.fxo_difference, R.string.fxo_overlay))
+        m.put("aurea.generate.laser_beam", 28, /* output_opacity */ intArrayOf(R.string.fxl_r1_output_opacity, R.string.fxo_all_opaque, R.string.fxl_r1_copy_input))
     }
 
     /** (typeId << 16 | índice do parâmetro) → dica (recurso). */

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- render6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_r6_ray_focus">Ray focus</string>
+    <string name="fxl_r6_ray_density">Ray density</string>
+    <string name="fxl_r6_ray_blur">Ray blur</string>
+    <string name="fxl_r6_bump_blur">Blur bump image</string>
+    <string name="fxl_r6_balance">Color balance</string>
+    <string name="fxl_r6_fade_back">Fade back</string>
+    <string name="fxl_r6_fade_front">Fade front</string>
+    <string name="fxl_r6_start_time">Start time</string>
+    <string name="fxl_r6_laser_shape">Laser shape</string>
+    <string name="fxl_r6_use_time">Use time</string>
+    <string name="fxl_r6_atm">Atmosphere</string>
+    <string name="fxl_r6_atm_freq">Atmosphere frequency</string>
+    <string name="fxl_r6_atm_detail">Atmosphere detail</string>
+    <string name="fxl_r6_atm_seed">Atmosphere seed</string>
+    <string name="fxl_r6_atm_speed">Atmosphere speed</string>
+    <string name="fx_desc_r6_caustics">Water-focused light network over the image.</string>
+    <string name="fx_desc_r6_laser_beam">Laser beam between two points with colored core and edge.</string>
+</resources>

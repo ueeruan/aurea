@@ -2568,6 +2568,8 @@ private fun MutableMap<Int, EffectHuman>.humanPart5() {
     put("aurea.generate.texture_chroma_spiral", EffectHuman(keywords = "texture chroma spiral espiral arco iris raios", principal = listOf(0, 8)))
     put("aurea.generate.texture_noise_paint", EffectHuman(keywords = "texture noise paint pintura pinceladas tinta", principal = listOf(0, 6)))
     put("aurea.generate.texture_neurons", EffectHuman(keywords = "texture neurons neuronios rede fios brilho", principal = listOf(0, 2)))
+    put("aurea.generate.caustics", EffectHuman(keywords = "caustics causticas agua piscina luz rede", principal = listOf(3, 0)))
+    put("aurea.generate.laser_beam", EffectHuman(keywords = "laser beam raio feixe luz sabre", principal = listOf(0, 1)))
 }
 
 /**

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- render6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_r6_ray_focus">किरणों का फोकस</string>
+    <string name="fxl_r6_ray_density">किरणों का घनत्व</string>
+    <string name="fxl_r6_ray_blur">किरणों का धुंधलापन</string>
+    <string name="fxl_r6_bump_blur">उभार धुंधला करें</string>
+    <string name="fxl_r6_balance">रंग संतुलन</string>
+    <string name="fxl_r6_fade_back">पीछे फीका</string>
+    <string name="fxl_r6_fade_front">आगे फीका</string>
+    <string name="fxl_r6_start_time">शुरुआती समय</string>
+    <string name="fxl_r6_laser_shape">लेज़र का आकार</string>
+    <string name="fxl_r6_use_time">समय उपयोग करें</string>
+    <string name="fxl_r6_atm">वायुमंडल</string>
+    <string name="fxl_r6_atm_freq">वायुमंडल की आवृत्ति</string>
+    <string name="fxl_r6_atm_detail">वायुमंडल का विवरण</string>
+    <string name="fxl_r6_atm_seed">वायुमंडल का बीज</string>
+    <string name="fxl_r6_atm_speed">वायुमंडल की गति</string>
+    <string name="fx_desc_r6_caustics">छवि पर पानी से केंद्रित रोशनी का जाल।</string>
+    <string name="fx_desc_r6_laser_beam">दो बिंदुओं के बीच रंगीन कोर और किनारे वाली लेज़र किरण।</string>
+</resources>

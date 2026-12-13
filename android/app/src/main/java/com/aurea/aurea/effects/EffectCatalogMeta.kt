@@ -729,6 +729,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.generate.texture_chroma_spiral", EffectMeta(R.string.fx_desc_tx_texture_chroma_spiral, AllTargets, "texture chroma spiral espiral arco iris raios"))
     put("aurea.generate.texture_noise_paint", EffectMeta(R.string.fx_desc_tx_texture_noise_paint, AllTargets, "texture noise paint pintura pinceladas tinta"))
     put("aurea.generate.texture_neurons", EffectMeta(R.string.fx_desc_tx_texture_neurons, AllTargets, "texture neurons neuronios rede fios brilho"))
+    put("aurea.generate.caustics", EffectMeta(R.string.fx_desc_r6_caustics, AllTargets, "caustics causticas agua piscina luz rede"))
+    put("aurea.generate.laser_beam", EffectMeta(R.string.fx_desc_r6_laser_beam, AllTargets, "laser beam raio feixe luz sabre"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1161,7 +1163,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.generate.gradient_linear_two", "aurea.generate.gradient_radial_ellipse", "aurea.generate.gradient_multi_point",
             "aurea.generate.clouds_noise", "aurea.generate.clouds_color_smooth", "aurea.generate.clouds_mult_color", "aurea.generate.clouds_psyko", "aurea.generate.clouds_vortex", "aurea.generate.clouds_perspective",
             "aurea.generate.texture_cells", "aurea.generate.texture_spots", "aurea.generate.texture_ridges", "aurea.generate.texture_folded", "aurea.generate.texture_flux", "aurea.generate.texture_loops", "aurea.generate.texture_plasma", "aurea.generate.texture_micro", "aurea.generate.texture_noise_emboss", "aurea.generate.texture_weave",
-            "aurea.generate.texture_tiles", "aurea.generate.texture_chroma_spiral", "aurea.generate.texture_noise_paint", "aurea.generate.texture_neurons"),
+            "aurea.generate.texture_tiles", "aurea.generate.texture_chroma_spiral", "aurea.generate.texture_noise_paint", "aurea.generate.texture_neurons",
+            "aurea.generate.caustics", "aurea.generate.laser_beam"),
         "distort" to listOf("aurea.glitch.datamosh", "aurea.distort.displacement_map",
             "aurea.distort.warp_waves2", "aurea.distort.warp_puddle", "aurea.distort.warp_puff", "aurea.distort.warp_chroma", "aurea.distort.stretch_frame_edges",
             "aurea.distort.warp_transform_plane", "aurea.distort.warp_corner_pin", "aurea.distort.warp_polar_disk", "aurea.distort.warp_vortex_twist", "aurea.distort.warp_waves_sine", "aurea.distort.warp_fisheye_lens", "aurea.distort.warp_magnify_glass", "aurea.distort.warp_perspective_plane", "aurea.distort.warp_repeat_average"),

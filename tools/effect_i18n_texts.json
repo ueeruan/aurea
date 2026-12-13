@@ -8403,5 +8403,50 @@
  },
  "Oitavas da ondulação": {
   "en": "Wiggle octaves", "es": "Octavas de la ondulación", "ru": "Октавы волнистости", "hi": "लहराने के ऑक्टेव", "id": "Oktaf goyang", "ar": "أوكتافات التموج", "zh": "摆动倍频"
+ },
+ "Foco dos raios": {
+  "en": "Ray focus", "es": "Enfoque de los rayos", "ru": "Фокус лучей", "hi": "किरणों का फोकस", "id": "Fokus sinar", "ar": "تركيز الأشعة", "zh": "光线聚焦"
+ },
+ "Densidade dos raios": {
+  "en": "Ray density", "es": "Densidad de los rayos", "ru": "Плотность лучей", "hi": "किरणों का घनत्व", "id": "Kerapatan sinar", "ar": "كثافة الأشعة", "zh": "光线密度"
+ },
+ "Desfoque dos raios": {
+  "en": "Ray blur", "es": "Desenfoque de los rayos", "ru": "Размытие лучей", "hi": "किरणों का धुंधलापन", "id": "Buram sinar", "ar": "تمويه الأشعة", "zh": "光线模糊"
+ },
+ "Desfocar o relevo": {
+  "en": "Blur bump image", "es": "Desenfocar el relieve", "ru": "Размыть рельеф", "hi": "उभार धुंधला करें", "id": "Buramkan relief", "ar": "تمويه النقش", "zh": "模糊凹凸图"
+ },
+ "Equilíbrio das cores": {
+  "en": "Color balance", "es": "Equilibrio de colores", "ru": "Баланс цветов", "hi": "रंग संतुलन", "id": "Keseimbangan warna", "ar": "توازن الألوان", "zh": "颜色平衡"
+ },
+ "Sumir atrás": {
+  "en": "Fade back", "es": "Desvanecer atrás", "ru": "Затухание сзади", "hi": "पीछे फीका", "id": "Pudar belakang", "ar": "تلاشي الخلف", "zh": "尾部淡出"
+ },
+ "Sumir na frente": {
+  "en": "Fade front", "es": "Desvanecer delante", "ru": "Затухание спереди", "hi": "आगे फीका", "id": "Pudar depan", "ar": "تلاشي الأمام", "zh": "前端淡出"
+ },
+ "Início no tempo": {
+  "en": "Start time", "es": "Inicio en el tiempo", "ru": "Время начала", "hi": "शुरुआती समय", "id": "Waktu mulai", "ar": "وقت البدء", "zh": "开始时间"
+ },
+ "Forma do laser": {
+  "en": "Laser shape", "es": "Forma del láser", "ru": "Форма лазера", "hi": "लेज़र का आकार", "id": "Bentuk laser", "ar": "شكل الليزر", "zh": "激光形状"
+ },
+ "Usar o tempo": {
+  "en": "Use time", "es": "Usar el tiempo", "ru": "Использовать время", "hi": "समय उपयोग करें", "id": "Gunakan waktu", "ar": "استخدام الوقت", "zh": "使用时间"
+ },
+ "Atmosfera": {
+  "en": "Atmosphere", "es": "Atmósfera", "ru": "Атмосфера", "hi": "वायुमंडल", "id": "Atmosfer", "ar": "الغلاف الجوي", "zh": "大气"
+ },
+ "Frequência da atmosfera": {
+  "en": "Atmosphere frequency", "es": "Frecuencia de la atmósfera", "ru": "Частота атмосферы", "hi": "वायुमंडल की आवृत्ति", "id": "Frekuensi atmosfer", "ar": "تردد الغلاف الجوي", "zh": "大气频率"
+ },
+ "Detalhe da atmosfera": {
+  "en": "Atmosphere detail", "es": "Detalle de la atmósfera", "ru": "Детали атмосферы", "hi": "वायुमंडल का विवरण", "id": "Detail atmosfer", "ar": "تفاصيل الغلاف الجوي", "zh": "大气细节"
+ },
+ "Semente da atmosfera": {
+  "en": "Atmosphere seed", "es": "Semilla de la atmósfera", "ru": "Зерно атмосферы", "hi": "वायुमंडल का बीज", "id": "Benih atmosfer", "ar": "بذرة الغلاف الجوي", "zh": "大气种子"
+ },
+ "Velocidade da atmosfera": {
+  "en": "Atmosphere speed", "es": "Velocidad de la atmósfera", "ru": "Скорость атмосферы", "hi": "वायुमंडल की गति", "id": "Kecepatan atmosfer", "ar": "سرعة الغلاف الجوي", "zh": "大气速度"
  }
 }

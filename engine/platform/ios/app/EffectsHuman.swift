@@ -2185,6 +2185,8 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.generate.texture_chroma_spiral", FxEffectHuman(keywords: "texture chroma spiral espiral arco iris raios", principal: [0, 8])),
     ("aurea.generate.texture_noise_paint", FxEffectHuman(keywords: "texture noise paint pintura pinceladas tinta", principal: [0, 6])),
     ("aurea.generate.texture_neurons", FxEffectHuman(keywords: "texture neurons neuronios rede fios brilho", principal: [0, 2])),
+    ("aurea.generate.caustics", FxEffectHuman(keywords: "caustics causticas agua piscina luz rede", principal: [3, 0])),
+    ("aurea.generate.laser_beam", FxEffectHuman(keywords: "laser beam raio feixe luz sabre", principal: [0, 1])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -3012,6 +3014,8 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.generate.texture_chroma_spiral", "fx_desc_tx_texture_chroma_spiral", FxAllTargets, "texture chroma spiral espiral arco iris raios")
     put("aurea.generate.texture_noise_paint", "fx_desc_tx_texture_noise_paint", FxAllTargets, "texture noise paint pintura pinceladas tinta")
     put("aurea.generate.texture_neurons", "fx_desc_tx_texture_neurons", FxAllTargets, "texture neurons neuronios rede fios brilho")
+    put("aurea.generate.caustics", "fx_desc_r6_caustics", FxAllTargets, "caustics causticas agua piscina luz rede")
+    put("aurea.generate.laser_beam", "fx_desc_r6_laser_beam", FxAllTargets, "laser beam raio feixe luz sabre")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

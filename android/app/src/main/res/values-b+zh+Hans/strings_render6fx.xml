@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- render6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_r6_ray_focus">光线聚焦</string>
+    <string name="fxl_r6_ray_density">光线密度</string>
+    <string name="fxl_r6_ray_blur">光线模糊</string>
+    <string name="fxl_r6_bump_blur">模糊凹凸图</string>
+    <string name="fxl_r6_balance">颜色平衡</string>
+    <string name="fxl_r6_fade_back">尾部淡出</string>
+    <string name="fxl_r6_fade_front">前端淡出</string>
+    <string name="fxl_r6_start_time">开始时间</string>
+    <string name="fxl_r6_laser_shape">激光形状</string>
+    <string name="fxl_r6_use_time">使用时间</string>
+    <string name="fxl_r6_atm">大气</string>
+    <string name="fxl_r6_atm_freq">大气频率</string>
+    <string name="fxl_r6_atm_detail">大气细节</string>
+    <string name="fxl_r6_atm_seed">大气种子</string>
+    <string name="fxl_r6_atm_speed">大气速度</string>
+    <string name="fx_desc_r6_caustics">图像上被水聚焦的光网。</string>
+    <string name="fx_desc_r6_laser_beam">两点之间带彩色核心和边缘的激光束。</string>
+</resources>

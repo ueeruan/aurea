@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- render6fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_r6_ray_focus">تركيز الأشعة</string>
+    <string name="fxl_r6_ray_density">كثافة الأشعة</string>
+    <string name="fxl_r6_ray_blur">تمويه الأشعة</string>
+    <string name="fxl_r6_bump_blur">تمويه النقش</string>
+    <string name="fxl_r6_balance">توازن الألوان</string>
+    <string name="fxl_r6_fade_back">تلاشي الخلف</string>
+    <string name="fxl_r6_fade_front">تلاشي الأمام</string>
+    <string name="fxl_r6_start_time">وقت البدء</string>
+    <string name="fxl_r6_laser_shape">شكل الليزر</string>
+    <string name="fxl_r6_use_time">استخدام الوقت</string>
+    <string name="fxl_r6_atm">الغلاف الجوي</string>
+    <string name="fxl_r6_atm_freq">تردد الغلاف الجوي</string>
+    <string name="fxl_r6_atm_detail">تفاصيل الغلاف الجوي</string>
+    <string name="fxl_r6_atm_seed">بذرة الغلاف الجوي</string>
+    <string name="fxl_r6_atm_speed">سرعة الغلاف الجوي</string>
+    <string name="fx_desc_r6_caustics">شبكة ضوء مركزة بالماء فوق الصورة.</string>
+    <string name="fx_desc_r6_laser_beam">شعاع ليزر بين نقطتين بنواة وحافة ملونتين.</string>
+</resources>

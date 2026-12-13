@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr2_use_luma_of">Usar a luma de</string>
+    <string name="fxl_tr2_foreground">Primeiro plano</string>
+    <string name="fxl_tr2_invert_pattern">Inverter o padrão</string>
+    <string name="fxl_tr2_smooth_pattern">Suavizar o padrão</string>
+    <string name="fxl_tr2_freq_rel_y">Frequência relativa Y</string>
+    <string name="fxl_tr2_max_distance">Distância máxima</string>
+    <string name="fxl_tr2_rel_x">Relativa X</string>
+    <string name="fxl_tr2_rel_y">Relativa Y</string>
+    <string name="fxl_tr2_blur_rel_x">Desfoque relativo X</string>
+    <string name="fxl_tr2_blur_rel_y">Desfoque relativo Y</string>
+    <string name="fxl_tr2_blur_from">Desfoque na saída</string>
+    <string name="fxl_tr2_blur_to">Desfoque na entrada</string>
+    <string name="fxl_tr2_bg_strength">Força relativa do fundo</string>
+    <string name="fxl_tr2_vortex_amount">Giro do vórtice</string>
+    <string name="fxl_tr2_amp_from">Amplitude relativa na saída</string>
+    <string name="fxl_tr2_amp_to">Amplitude relativa na entrada</string>
+    <string name="fxl_tr2_rotate_dir">Girar a direção</string>
+    <string name="fxl_tr2_rotate_puddle">Girar a poça</string>
+    <string name="fx_desc_tr2_dissolve_luma_pattern">Troca as camadas seguindo a luma das duas: uma surge através da outra.</string>
+    <string name="fx_desc_tr2_dissolve_film_gamma">Dissolução de filme: as luzes duram mais.</string>
+    <string name="fx_desc_tr2_dissolve_static_pixels">Troca pixel a pixel como chuvisco de TV.</string>
+    <string name="fx_desc_tr2_dissolve_speckle_noise">Troca em manchas de ruído.</string>
+    <string name="fx_desc_tr2_dissolve_diffuse_scatter">Espalha os pixels de uma camada e junta os da outra.</string>
+    <string name="fx_desc_tr2_dissolve_blur_cross">Dissolução com desfoque: sai desfocando, entra focando.</string>
+    <string name="fx_desc_tr2_dissolve_waves_warp">Dissolução com ondas que entortam as duas camadas.</string>
+    <string name="fx_desc_tr2_dissolve_vortex_warp">Dissolução em redemoinho.</string>
+    <string name="fx_desc_tr2_dissolve_bubble_warp">Dissolução com bolhas que deformam a imagem.</string>
+    <string name="fx_desc_tr2_dissolve_distort_gradient">Cada camada se deforma pelo relevo da outra.</string>
+    <string name="fx_desc_tr2_dissolve_puddle_rings">Dissolução com ondas circulares, como pedra na água.</string>
+</resources>

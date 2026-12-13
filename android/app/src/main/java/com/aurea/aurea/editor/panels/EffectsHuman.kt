@@ -2452,6 +2452,17 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.transition.wipe_pixelate_blocks", EffectHuman(keywords = "wipe pixelate cortina pixel blocos aleatorio transicao", principal = listOf(0, 3, 5)))
     put("aurea.transition.wipe_diffuse_grain", EffectHuman(keywords = "wipe diffuse cortina difusa graos pontos aleatorio transicao", principal = listOf(0, 3, 5)))
     put("aurea.transition.dissolve_ease", EffectHuman(keywords = "dissolve dissolver fade cruzado mistura transicao", principal = listOf(0, 3, 4)))
+    put("aurea.transition.dissolve_luma_pattern", EffectHuman(keywords = "dissolve luma brilho padrao surgir transicao", principal = listOf(0, 3, 4)))
+    put("aurea.transition.dissolve_film_gamma", EffectHuman(keywords = "dissolve film filme gama luzes transicao", principal = listOf(0, 3)))
+    put("aurea.transition.dissolve_static_pixels", EffectHuman(keywords = "dissolve static estatica chuvisco tv pixels transicao", principal = listOf(0)))
+    put("aurea.transition.dissolve_speckle_noise", EffectHuman(keywords = "dissolve speckle salpicos ruido manchas transicao", principal = listOf(0, 3, 8)))
+    put("aurea.transition.dissolve_diffuse_scatter", EffectHuman(keywords = "dissolve diffuse difusa espalhar pixels transicao", principal = listOf(0, 3)))
+    put("aurea.transition.dissolve_blur_cross", EffectHuman(keywords = "dissolve blur desfoque foco transicao", principal = listOf(0, 3, 5)))
+    put("aurea.transition.dissolve_waves_warp", EffectHuman(keywords = "dissolve waves ondas deformar transicao", principal = listOf(0, 3, 4)))
+    put("aurea.transition.dissolve_vortex_warp", EffectHuman(keywords = "dissolve vortex vortice redemoinho giro transicao", principal = listOf(0, 3, 4)))
+    put("aurea.transition.dissolve_bubble_warp", EffectHuman(keywords = "dissolve bubble bolhas deformar transicao", principal = listOf(0, 3, 7)))
+    put("aurea.transition.dissolve_distort_gradient", EffectHuman(keywords = "dissolve distort distorcer relevo transicao", principal = listOf(0, 3, 6)))
+    put("aurea.transition.dissolve_puddle_rings", EffectHuman(keywords = "dissolve puddle poca agua ondas circulares transicao", principal = listOf(0, 3, 4)))
 }
 
 /**

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr2_use_luma_of">इसकी ल्यूमा</string>
+    <string name="fxl_tr2_foreground">अग्रभूमि</string>
+    <string name="fxl_tr2_invert_pattern">पैटर्न उलटें</string>
+    <string name="fxl_tr2_smooth_pattern">पैटर्न मुलायम करें</string>
+    <string name="fxl_tr2_freq_rel_y">सापेक्ष Y आवृत्ति</string>
+    <string name="fxl_tr2_max_distance">अधिकतम दूरी</string>
+    <string name="fxl_tr2_rel_x">सापेक्ष X</string>
+    <string name="fxl_tr2_rel_y">सापेक्ष Y</string>
+    <string name="fxl_tr2_blur_rel_x">सापेक्ष X धुंधलापन</string>
+    <string name="fxl_tr2_blur_rel_y">सापेक्ष Y धुंधलापन</string>
+    <string name="fxl_tr2_blur_from">जाते समय धुंधलापन</string>
+    <string name="fxl_tr2_blur_to">आते समय धुंधलापन</string>
+    <string name="fxl_tr2_bg_strength">बैकग्राउंड की सापेक्ष शक्ति</string>
+    <string name="fxl_tr2_vortex_amount">भंवर का घुमाव</string>
+    <string name="fxl_tr2_amp_from">जाते समय सापेक्ष आयाम</string>
+    <string name="fxl_tr2_amp_to">आते समय सापेक्ष आयाम</string>
+    <string name="fxl_tr2_rotate_dir">दिशा घुमाएँ</string>
+    <string name="fxl_tr2_rotate_puddle">पोखर घुमाएँ</string>
+    <string name="fx_desc_tr2_dissolve_luma_pattern">दोनों की ल्यूमा के अनुसार लेयर बदलता है: एक दूसरे के बीच से उभरती है।</string>
+    <string name="fx_desc_tr2_dissolve_film_gamma">फ़िल्म डिज़ॉल्व: हाइलाइट ज़्यादा देर टिकते हैं।</string>
+    <string name="fx_desc_tr2_dissolve_static_pixels">टीवी स्टैटिक जैसा पिक्सेल-दर-पिक्सेल बदलाव।</string>
+    <string name="fx_desc_tr2_dissolve_speckle_noise">शोर के धब्बों में बदलाव।</string>
+    <string name="fx_desc_tr2_dissolve_diffuse_scatter">एक लेयर के पिक्सेल बिखेरता है और दूसरी के जोड़ता है।</string>
+    <string name="fx_desc_tr2_dissolve_blur_cross">धुंधला डिज़ॉल्व: धुंधला होकर जाता है, फ़ोकस होकर आता है।</string>
+    <string name="fx_desc_tr2_dissolve_waves_warp">दोनों लेयर को मोड़ती लहरों वाला डिज़ॉल्व।</string>
+    <string name="fx_desc_tr2_dissolve_vortex_warp">भंवर डिज़ॉल्व।</string>
+    <string name="fx_desc_tr2_dissolve_bubble_warp">इमेज को मोड़ते बुलबुलों वाला डिज़ॉल्व।</string>
+    <string name="fx_desc_tr2_dissolve_distort_gradient">हर लेयर दूसरी की उभार से मुड़ती है।</string>
+    <string name="fx_desc_tr2_dissolve_puddle_rings">पानी में पत्थर जैसी गोल लहरों वाला डिज़ॉल्व।</string>
+</resources>

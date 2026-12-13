@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr2_use_luma_of">使用亮度来源</string>
+    <string name="fxl_tr2_foreground">前景</string>
+    <string name="fxl_tr2_invert_pattern">反转图案</string>
+    <string name="fxl_tr2_smooth_pattern">平滑图案</string>
+    <string name="fxl_tr2_freq_rel_y">Y 相对频率</string>
+    <string name="fxl_tr2_max_distance">最大距离</string>
+    <string name="fxl_tr2_rel_x">相对 X</string>
+    <string name="fxl_tr2_rel_y">相对 Y</string>
+    <string name="fxl_tr2_blur_rel_x">X 相对模糊</string>
+    <string name="fxl_tr2_blur_rel_y">Y 相对模糊</string>
+    <string name="fxl_tr2_blur_from">出场模糊</string>
+    <string name="fxl_tr2_blur_to">入场模糊</string>
+    <string name="fxl_tr2_bg_strength">背景相对强度</string>
+    <string name="fxl_tr2_vortex_amount">漩涡旋转量</string>
+    <string name="fxl_tr2_amp_from">出场相对幅度</string>
+    <string name="fxl_tr2_amp_to">入场相对幅度</string>
+    <string name="fxl_tr2_rotate_dir">旋转方向</string>
+    <string name="fxl_tr2_rotate_puddle">旋转水洼</string>
+    <string name="fx_desc_tr2_dissolve_luma_pattern">按两层亮度切换：一层透过另一层浮现。</string>
+    <string name="fx_desc_tr2_dissolve_film_gamma">胶片溶解：高光保留更久。</string>
+    <string name="fx_desc_tr2_dissolve_static_pixels">像电视雪花一样逐像素切换。</string>
+    <string name="fx_desc_tr2_dissolve_speckle_noise">以噪点斑块切换。</string>
+    <string name="fx_desc_tr2_dissolve_diffuse_scatter">打散一层的像素并聚合另一层的像素。</string>
+    <string name="fx_desc_tr2_dissolve_blur_cross">模糊溶解：模糊退出，清晰进入。</string>
+    <string name="fx_desc_tr2_dissolve_waves_warp">以波浪扭曲两层的溶解。</string>
+    <string name="fx_desc_tr2_dissolve_vortex_warp">漩涡溶解。</string>
+    <string name="fx_desc_tr2_dissolve_bubble_warp">以气泡扭曲图像的溶解。</string>
+    <string name="fx_desc_tr2_dissolve_distort_gradient">每层按另一层的起伏扭曲。</string>
+    <string name="fx_desc_tr2_dissolve_puddle_rings">如石入水的圆形波纹溶解。</string>
+</resources>

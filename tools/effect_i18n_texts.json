@@ -7299,5 +7299,59 @@
  },
  "Devagar no fim": {
   "en": "Slow out", "es": "Lento al final", "ru": "Плавный выход", "hi": "अंत में धीमा", "id": "Lambat di akhir", "ar": "بطء في النهاية", "zh": "缓出"
+ },
+ "Usar a luma de": {
+  "en": "Use luma of", "es": "Usar la luma de", "ru": "Использовать яркость", "hi": "इसकी ल्यूमा", "id": "Gunakan luma dari", "ar": "استخدام إضاءة", "zh": "使用亮度来源"
+ },
+ "Primeiro plano": {
+  "en": "Foreground", "es": "Primer plano", "ru": "Передний план", "hi": "अग्रभूमि", "id": "Latar depan", "ar": "المقدمة", "zh": "前景"
+ },
+ "Inverter o padrão": {
+  "en": "Invert pattern", "es": "Invertir el patrón", "ru": "Инвертировать узор", "hi": "पैटर्न उलटें", "id": "Balik pola", "ar": "عكس النمط", "zh": "反转图案"
+ },
+ "Suavizar o padrão": {
+  "en": "Smooth pattern", "es": "Suavizar el patrón", "ru": "Сгладить узор", "hi": "पैटर्न मुलायम करें", "id": "Haluskan pola", "ar": "تنعيم النمط", "zh": "平滑图案"
+ },
+ "Frequência relativa Y": {
+  "en": "Relative Y frequency", "es": "Frecuencia relativa Y", "ru": "Относительная частота Y", "hi": "सापेक्ष Y आवृत्ति", "id": "Frekuensi relatif Y", "ar": "تردد Y النسبي", "zh": "Y 相对频率"
+ },
+ "Distância máxima": {
+  "en": "Max distance", "es": "Distancia máxima", "ru": "Макс. расстояние", "hi": "अधिकतम दूरी", "id": "Jarak maksimum", "ar": "أقصى مسافة", "zh": "最大距离"
+ },
+ "Relativa X": {
+  "en": "Relative X", "es": "Relativa X", "ru": "Относительно X", "hi": "सापेक्ष X", "id": "Relatif X", "ar": "نسبي X", "zh": "相对 X"
+ },
+ "Relativa Y": {
+  "en": "Relative Y", "es": "Relativa Y", "ru": "Относительно Y", "hi": "सापेक्ष Y", "id": "Relatif Y", "ar": "نسبي Y", "zh": "相对 Y"
+ },
+ "Desfoque relativo X": {
+  "en": "Relative X blur", "es": "Desenfoque relativo X", "ru": "Относительное размытие X", "hi": "सापेक्ष X धुंधलापन", "id": "Blur relatif X", "ar": "تمويه X النسبي", "zh": "X 相对模糊"
+ },
+ "Desfoque relativo Y": {
+  "en": "Relative Y blur", "es": "Desenfoque relativo Y", "ru": "Относительное размытие Y", "hi": "सापेक्ष Y धुंधलापन", "id": "Blur relatif Y", "ar": "تمويه Y النسبي", "zh": "Y 相对模糊"
+ },
+ "Desfoque na saída": {
+  "en": "Outgoing blur", "es": "Desenfoque al salir", "ru": "Размытие на выходе", "hi": "जाते समय धुंधलापन", "id": "Blur saat keluar", "ar": "التمويه عند الخروج", "zh": "出场模糊"
+ },
+ "Desfoque na entrada": {
+  "en": "Incoming blur", "es": "Desenfoque al entrar", "ru": "Размытие на входе", "hi": "आते समय धुंधलापन", "id": "Blur saat masuk", "ar": "التمويه عند الدخول", "zh": "入场模糊"
+ },
+ "Força relativa do fundo": {
+  "en": "Background relative strength", "es": "Fuerza relativa del fondo", "ru": "Относительная сила фона", "hi": "बैकग्राउंड की सापेक्ष शक्ति", "id": "Kekuatan relatif latar", "ar": "القوة النسبية للخلفية", "zh": "背景相对强度"
+ },
+ "Giro do vórtice": {
+  "en": "Vortex amount", "es": "Giro del vórtice", "ru": "Сила вихря", "hi": "भंवर का घुमाव", "id": "Putaran pusaran", "ar": "دوران الدوامة", "zh": "漩涡旋转量"
+ },
+ "Amplitude relativa na saída": {
+  "en": "Outgoing relative amplitude", "es": "Amplitud relativa al salir", "ru": "Отн. амплитуда на выходе", "hi": "जाते समय सापेक्ष आयाम", "id": "Amplitudo relatif saat keluar", "ar": "السعة النسبية عند الخروج", "zh": "出场相对幅度"
+ },
+ "Amplitude relativa na entrada": {
+  "en": "Incoming relative amplitude", "es": "Amplitud relativa al entrar", "ru": "Отн. амплитуда на входе", "hi": "आते समय सापेक्ष आयाम", "id": "Amplitudo relatif saat masuk", "ar": "السعة النسبية عند الدخول", "zh": "入场相对幅度"
+ },
+ "Girar a direção": {
+  "en": "Rotate direction", "es": "Girar la dirección", "ru": "Повернуть направление", "hi": "दिशा घुमाएँ", "id": "Putar arah", "ar": "تدوير الاتجاه", "zh": "旋转方向"
+ },
+ "Girar a poça": {
+  "en": "Rotate puddle", "es": "Girar el charco", "ru": "Повернуть лужу", "hi": "पोखर घुमाएँ", "id": "Putar genangan", "ar": "تدوير البركة", "zh": "旋转水洼"
  }
 }

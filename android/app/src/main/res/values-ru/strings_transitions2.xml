@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr2_use_luma_of">Использовать яркость</string>
+    <string name="fxl_tr2_foreground">Передний план</string>
+    <string name="fxl_tr2_invert_pattern">Инвертировать узор</string>
+    <string name="fxl_tr2_smooth_pattern">Сгладить узор</string>
+    <string name="fxl_tr2_freq_rel_y">Относительная частота Y</string>
+    <string name="fxl_tr2_max_distance">Макс. расстояние</string>
+    <string name="fxl_tr2_rel_x">Относительно X</string>
+    <string name="fxl_tr2_rel_y">Относительно Y</string>
+    <string name="fxl_tr2_blur_rel_x">Относительное размытие X</string>
+    <string name="fxl_tr2_blur_rel_y">Относительное размытие Y</string>
+    <string name="fxl_tr2_blur_from">Размытие на выходе</string>
+    <string name="fxl_tr2_blur_to">Размытие на входе</string>
+    <string name="fxl_tr2_bg_strength">Относительная сила фона</string>
+    <string name="fxl_tr2_vortex_amount">Сила вихря</string>
+    <string name="fxl_tr2_amp_from">Отн. амплитуда на выходе</string>
+    <string name="fxl_tr2_amp_to">Отн. амплитуда на входе</string>
+    <string name="fxl_tr2_rotate_dir">Повернуть направление</string>
+    <string name="fxl_tr2_rotate_puddle">Повернуть лужу</string>
+    <string name="fx_desc_tr2_dissolve_luma_pattern">Смена слоёв по яркости обоих: один проступает сквозь другой.</string>
+    <string name="fx_desc_tr2_dissolve_film_gamma">Плёночное растворение: светлые участки держатся дольше.</string>
+    <string name="fx_desc_tr2_dissolve_static_pixels">Попиксельная смена, как телевизионный шум.</string>
+    <string name="fx_desc_tr2_dissolve_speckle_noise">Смена пятнами шума.</string>
+    <string name="fx_desc_tr2_dissolve_diffuse_scatter">Рассеивает пиксели одного слоя и собирает пиксели другого.</string>
+    <string name="fx_desc_tr2_dissolve_blur_cross">Растворение с размытием: уходит в размытие, входит в фокус.</string>
+    <string name="fx_desc_tr2_dissolve_waves_warp">Растворение с волнами, искажающими оба слоя.</string>
+    <string name="fx_desc_tr2_dissolve_vortex_warp">Растворение-водоворот.</string>
+    <string name="fx_desc_tr2_dissolve_bubble_warp">Растворение с пузырями, искажающими изображение.</string>
+    <string name="fx_desc_tr2_dissolve_distort_gradient">Каждый слой искажается рельефом другого.</string>
+    <string name="fx_desc_tr2_dissolve_puddle_rings">Растворение с кругами, как от камня в воде.</string>
+</resources>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr2_use_luma_of">Gunakan luma dari</string>
+    <string name="fxl_tr2_foreground">Latar depan</string>
+    <string name="fxl_tr2_invert_pattern">Balik pola</string>
+    <string name="fxl_tr2_smooth_pattern">Haluskan pola</string>
+    <string name="fxl_tr2_freq_rel_y">Frekuensi relatif Y</string>
+    <string name="fxl_tr2_max_distance">Jarak maksimum</string>
+    <string name="fxl_tr2_rel_x">Relatif X</string>
+    <string name="fxl_tr2_rel_y">Relatif Y</string>
+    <string name="fxl_tr2_blur_rel_x">Blur relatif X</string>
+    <string name="fxl_tr2_blur_rel_y">Blur relatif Y</string>
+    <string name="fxl_tr2_blur_from">Blur saat keluar</string>
+    <string name="fxl_tr2_blur_to">Blur saat masuk</string>
+    <string name="fxl_tr2_bg_strength">Kekuatan relatif latar</string>
+    <string name="fxl_tr2_vortex_amount">Putaran pusaran</string>
+    <string name="fxl_tr2_amp_from">Amplitudo relatif saat keluar</string>
+    <string name="fxl_tr2_amp_to">Amplitudo relatif saat masuk</string>
+    <string name="fxl_tr2_rotate_dir">Putar arah</string>
+    <string name="fxl_tr2_rotate_puddle">Putar genangan</string>
+    <string name="fx_desc_tr2_dissolve_luma_pattern">Mengganti lapisan mengikuti luma keduanya: satu muncul menembus yang lain.</string>
+    <string name="fx_desc_tr2_dissolve_film_gamma">Larut film: sorotan bertahan lebih lama.</string>
+    <string name="fx_desc_tr2_dissolve_static_pixels">Pergantian piksel demi piksel seperti semut TV.</string>
+    <string name="fx_desc_tr2_dissolve_speckle_noise">Pergantian dalam bintik derau.</string>
+    <string name="fx_desc_tr2_dissolve_diffuse_scatter">Menyebarkan piksel satu lapisan dan mengumpulkan yang lain.</string>
+    <string name="fx_desc_tr2_dissolve_blur_cross">Larut blur: keluar memburam, masuk menajam.</string>
+    <string name="fx_desc_tr2_dissolve_waves_warp">Larut dengan gelombang yang membengkokkan kedua lapisan.</string>
+    <string name="fx_desc_tr2_dissolve_vortex_warp">Larut pusaran.</string>
+    <string name="fx_desc_tr2_dissolve_bubble_warp">Larut dengan gelembung yang membengkokkan gambar.</string>
+    <string name="fx_desc_tr2_dissolve_distort_gradient">Setiap lapisan melengkung mengikuti relief yang lain.</string>
+    <string name="fx_desc_tr2_dissolve_puddle_rings">Larut dengan gelombang melingkar, seperti batu di air.</string>
+</resources>

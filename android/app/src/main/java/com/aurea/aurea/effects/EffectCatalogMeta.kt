@@ -635,6 +635,17 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.transition.wipe_pixelate_blocks", EffectMeta(R.string.fx_desc_tr1_wipe_pixelate_blocks, AllTargets, "wipe pixelate cortina pixel blocos aleatorio transicao"))
     put("aurea.transition.wipe_diffuse_grain", EffectMeta(R.string.fx_desc_tr1_wipe_diffuse_grain, AllTargets, "wipe diffuse cortina difusa graos pontos aleatorio transicao"))
     put("aurea.transition.dissolve_ease", EffectMeta(R.string.fx_desc_tr1_dissolve_ease, AllTargets, "dissolve dissolver fade cruzado mistura transicao"))
+    put("aurea.transition.dissolve_luma_pattern", EffectMeta(R.string.fx_desc_tr2_dissolve_luma_pattern, AllTargets, "dissolve luma brilho padrao surgir transicao"))
+    put("aurea.transition.dissolve_film_gamma", EffectMeta(R.string.fx_desc_tr2_dissolve_film_gamma, AllTargets, "dissolve film filme gama luzes transicao"))
+    put("aurea.transition.dissolve_static_pixels", EffectMeta(R.string.fx_desc_tr2_dissolve_static_pixels, AllTargets, "dissolve static estatica chuvisco tv pixels transicao"))
+    put("aurea.transition.dissolve_speckle_noise", EffectMeta(R.string.fx_desc_tr2_dissolve_speckle_noise, AllTargets, "dissolve speckle salpicos ruido manchas transicao"))
+    put("aurea.transition.dissolve_diffuse_scatter", EffectMeta(R.string.fx_desc_tr2_dissolve_diffuse_scatter, AllTargets, "dissolve diffuse difusa espalhar pixels transicao"))
+    put("aurea.transition.dissolve_blur_cross", EffectMeta(R.string.fx_desc_tr2_dissolve_blur_cross, AllTargets, "dissolve blur desfoque foco transicao"))
+    put("aurea.transition.dissolve_waves_warp", EffectMeta(R.string.fx_desc_tr2_dissolve_waves_warp, AllTargets, "dissolve waves ondas deformar transicao"))
+    put("aurea.transition.dissolve_vortex_warp", EffectMeta(R.string.fx_desc_tr2_dissolve_vortex_warp, AllTargets, "dissolve vortex vortice redemoinho giro transicao"))
+    put("aurea.transition.dissolve_bubble_warp", EffectMeta(R.string.fx_desc_tr2_dissolve_bubble_warp, AllTargets, "dissolve bubble bolhas deformar transicao"))
+    put("aurea.transition.dissolve_distort_gradient", EffectMeta(R.string.fx_desc_tr2_dissolve_distort_gradient, AllTargets, "dissolve distort distorcer relevo transicao"))
+    put("aurea.transition.dissolve_puddle_rings", EffectMeta(R.string.fx_desc_tr2_dissolve_puddle_rings, AllTargets, "dissolve puddle poca agua ondas circulares transicao"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1037,7 +1048,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         "transition" to listOf(
             "aurea.transition.luma_dissolve", "aurea.distort.ripple_dissolve", "aurea.glitch.dissolve_shake",
             "aurea.transition.disintegrate", "aurea.transition.noise_dissolve",
-            "aurea.transition.wipe_circle_shape", "aurea.transition.wipe_rectangle_shape", "aurea.transition.wipe_clock_hands", "aurea.transition.wipe_line_edge", "aurea.transition.wipe_wedge_point", "aurea.transition.wipe_double_wedge", "aurea.transition.wipe_four_wedges", "aurea.transition.wipe_star_points", "aurea.transition.wipe_checker_grid", "aurea.transition.wipe_stripes_band", "aurea.transition.wipe_dots_grid", "aurea.transition.wipe_rings_band", "aurea.transition.wipe_tiles_grid", "aurea.transition.wipe_pixelate_blocks", "aurea.transition.wipe_diffuse_grain", "aurea.transition.dissolve_ease"),
+            "aurea.transition.wipe_circle_shape", "aurea.transition.wipe_rectangle_shape", "aurea.transition.wipe_clock_hands", "aurea.transition.wipe_line_edge", "aurea.transition.wipe_wedge_point", "aurea.transition.wipe_double_wedge", "aurea.transition.wipe_four_wedges", "aurea.transition.wipe_star_points", "aurea.transition.wipe_checker_grid", "aurea.transition.wipe_stripes_band", "aurea.transition.wipe_dots_grid", "aurea.transition.wipe_rings_band", "aurea.transition.wipe_tiles_grid", "aurea.transition.wipe_pixelate_blocks", "aurea.transition.wipe_diffuse_grain", "aurea.transition.dissolve_ease",
+            "aurea.transition.dissolve_luma_pattern", "aurea.transition.dissolve_film_gamma", "aurea.transition.dissolve_static_pixels", "aurea.transition.dissolve_speckle_noise", "aurea.transition.dissolve_diffuse_scatter", "aurea.transition.dissolve_blur_cross", "aurea.transition.dissolve_waves_warp", "aurea.transition.dissolve_vortex_warp", "aurea.transition.dissolve_bubble_warp", "aurea.transition.dissolve_distort_gradient", "aurea.transition.dissolve_puddle_rings"),
         "text" to listOf(EffectTool.Captions.key),
         "mask" to listOf(
             EffectTool.Mask.key, "aurea.key.background_remove", "aurea.key.chroma", "aurea.key.luma", "aurea.key.matte_refine", "aurea.key.rotobrush",

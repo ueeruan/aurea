@@ -2091,6 +2091,17 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.transition.wipe_pixelate_blocks", FxEffectHuman(keywords: "wipe pixelate cortina pixel blocos aleatorio transicao", principal: [0, 3, 5])),
     ("aurea.transition.wipe_diffuse_grain", FxEffectHuman(keywords: "wipe diffuse cortina difusa graos pontos aleatorio transicao", principal: [0, 3, 5])),
     ("aurea.transition.dissolve_ease", FxEffectHuman(keywords: "dissolve dissolver fade cruzado mistura transicao", principal: [0, 3, 4])),
+    ("aurea.transition.dissolve_luma_pattern", FxEffectHuman(keywords: "dissolve luma brilho padrao surgir transicao", principal: [0, 3, 4])),
+    ("aurea.transition.dissolve_film_gamma", FxEffectHuman(keywords: "dissolve film filme gama luzes transicao", principal: [0, 3])),
+    ("aurea.transition.dissolve_static_pixels", FxEffectHuman(keywords: "dissolve static estatica chuvisco tv pixels transicao", principal: [0])),
+    ("aurea.transition.dissolve_speckle_noise", FxEffectHuman(keywords: "dissolve speckle salpicos ruido manchas transicao", principal: [0, 3, 8])),
+    ("aurea.transition.dissolve_diffuse_scatter", FxEffectHuman(keywords: "dissolve diffuse difusa espalhar pixels transicao", principal: [0, 3])),
+    ("aurea.transition.dissolve_blur_cross", FxEffectHuman(keywords: "dissolve blur desfoque foco transicao", principal: [0, 3, 5])),
+    ("aurea.transition.dissolve_waves_warp", FxEffectHuman(keywords: "dissolve waves ondas deformar transicao", principal: [0, 3, 4])),
+    ("aurea.transition.dissolve_vortex_warp", FxEffectHuman(keywords: "dissolve vortex vortice redemoinho giro transicao", principal: [0, 3, 4])),
+    ("aurea.transition.dissolve_bubble_warp", FxEffectHuman(keywords: "dissolve bubble bolhas deformar transicao", principal: [0, 3, 7])),
+    ("aurea.transition.dissolve_distort_gradient", FxEffectHuman(keywords: "dissolve distort distorcer relevo transicao", principal: [0, 3, 6])),
+    ("aurea.transition.dissolve_puddle_rings", FxEffectHuman(keywords: "dissolve puddle poca agua ondas circulares transicao", principal: [0, 3, 4])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2824,6 +2835,17 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.transition.wipe_pixelate_blocks", "fx_desc_tr1_wipe_pixelate_blocks", FxAllTargets, "wipe pixelate cortina pixel blocos aleatorio transicao")
     put("aurea.transition.wipe_diffuse_grain", "fx_desc_tr1_wipe_diffuse_grain", FxAllTargets, "wipe diffuse cortina difusa graos pontos aleatorio transicao")
     put("aurea.transition.dissolve_ease", "fx_desc_tr1_dissolve_ease", FxAllTargets, "dissolve dissolver fade cruzado mistura transicao")
+    put("aurea.transition.dissolve_luma_pattern", "fx_desc_tr2_dissolve_luma_pattern", FxAllTargets, "dissolve luma brilho padrao surgir transicao")
+    put("aurea.transition.dissolve_film_gamma", "fx_desc_tr2_dissolve_film_gamma", FxAllTargets, "dissolve film filme gama luzes transicao")
+    put("aurea.transition.dissolve_static_pixels", "fx_desc_tr2_dissolve_static_pixels", FxAllTargets, "dissolve static estatica chuvisco tv pixels transicao")
+    put("aurea.transition.dissolve_speckle_noise", "fx_desc_tr2_dissolve_speckle_noise", FxAllTargets, "dissolve speckle salpicos ruido manchas transicao")
+    put("aurea.transition.dissolve_diffuse_scatter", "fx_desc_tr2_dissolve_diffuse_scatter", FxAllTargets, "dissolve diffuse difusa espalhar pixels transicao")
+    put("aurea.transition.dissolve_blur_cross", "fx_desc_tr2_dissolve_blur_cross", FxAllTargets, "dissolve blur desfoque foco transicao")
+    put("aurea.transition.dissolve_waves_warp", "fx_desc_tr2_dissolve_waves_warp", FxAllTargets, "dissolve waves ondas deformar transicao")
+    put("aurea.transition.dissolve_vortex_warp", "fx_desc_tr2_dissolve_vortex_warp", FxAllTargets, "dissolve vortex vortice redemoinho giro transicao")
+    put("aurea.transition.dissolve_bubble_warp", "fx_desc_tr2_dissolve_bubble_warp", FxAllTargets, "dissolve bubble bolhas deformar transicao")
+    put("aurea.transition.dissolve_distort_gradient", "fx_desc_tr2_dissolve_distort_gradient", FxAllTargets, "dissolve distort distorcer relevo transicao")
+    put("aurea.transition.dissolve_puddle_rings", "fx_desc_tr2_dissolve_puddle_rings", FxAllTargets, "dissolve puddle poca agua ondas circulares transicao")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr2_use_luma_of">استخدام إضاءة</string>
+    <string name="fxl_tr2_foreground">المقدمة</string>
+    <string name="fxl_tr2_invert_pattern">عكس النمط</string>
+    <string name="fxl_tr2_smooth_pattern">تنعيم النمط</string>
+    <string name="fxl_tr2_freq_rel_y">تردد Y النسبي</string>
+    <string name="fxl_tr2_max_distance">أقصى مسافة</string>
+    <string name="fxl_tr2_rel_x">نسبي X</string>
+    <string name="fxl_tr2_rel_y">نسبي Y</string>
+    <string name="fxl_tr2_blur_rel_x">تمويه X النسبي</string>
+    <string name="fxl_tr2_blur_rel_y">تمويه Y النسبي</string>
+    <string name="fxl_tr2_blur_from">التمويه عند الخروج</string>
+    <string name="fxl_tr2_blur_to">التمويه عند الدخول</string>
+    <string name="fxl_tr2_bg_strength">القوة النسبية للخلفية</string>
+    <string name="fxl_tr2_vortex_amount">دوران الدوامة</string>
+    <string name="fxl_tr2_amp_from">السعة النسبية عند الخروج</string>
+    <string name="fxl_tr2_amp_to">السعة النسبية عند الدخول</string>
+    <string name="fxl_tr2_rotate_dir">تدوير الاتجاه</string>
+    <string name="fxl_tr2_rotate_puddle">تدوير البركة</string>
+    <string name="fx_desc_tr2_dissolve_luma_pattern">يبدّل الطبقات حسب إضاءة كلتيهما: تظهر إحداهما عبر الأخرى.</string>
+    <string name="fx_desc_tr2_dissolve_film_gamma">تلاشٍ سينمائي: تبقى الإضاءات العالية أطول.</string>
+    <string name="fx_desc_tr2_dissolve_static_pixels">تبديل بكسل ببكسل مثل تشويش التلفاز.</string>
+    <string name="fx_desc_tr2_dissolve_speckle_noise">تبديل على شكل بقع ضوضاء.</string>
+    <string name="fx_desc_tr2_dissolve_diffuse_scatter">ينثر بكسلات طبقة ويجمع بكسلات الأخرى.</string>
+    <string name="fx_desc_tr2_dissolve_blur_cross">تلاشٍ بالتمويه: يخرج مموهًا ويدخل واضحًا.</string>
+    <string name="fx_desc_tr2_dissolve_waves_warp">تلاشٍ مع موجات تشوّه الطبقتين.</string>
+    <string name="fx_desc_tr2_dissolve_vortex_warp">تلاشٍ دوّامي.</string>
+    <string name="fx_desc_tr2_dissolve_bubble_warp">تلاشٍ مع فقاعات تشوّه الصورة.</string>
+    <string name="fx_desc_tr2_dissolve_distort_gradient">تتشوّه كل طبقة حسب تضاريس الأخرى.</string>
+    <string name="fx_desc_tr2_dissolve_puddle_rings">تلاشٍ بموجات دائرية كحجر في الماء.</string>
+</resources>

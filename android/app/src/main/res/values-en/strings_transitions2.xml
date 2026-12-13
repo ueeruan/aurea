@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr2_use_luma_of">Use luma of</string>
+    <string name="fxl_tr2_foreground">Foreground</string>
+    <string name="fxl_tr2_invert_pattern">Invert pattern</string>
+    <string name="fxl_tr2_smooth_pattern">Smooth pattern</string>
+    <string name="fxl_tr2_freq_rel_y">Relative Y frequency</string>
+    <string name="fxl_tr2_max_distance">Max distance</string>
+    <string name="fxl_tr2_rel_x">Relative X</string>
+    <string name="fxl_tr2_rel_y">Relative Y</string>
+    <string name="fxl_tr2_blur_rel_x">Relative X blur</string>
+    <string name="fxl_tr2_blur_rel_y">Relative Y blur</string>
+    <string name="fxl_tr2_blur_from">Outgoing blur</string>
+    <string name="fxl_tr2_blur_to">Incoming blur</string>
+    <string name="fxl_tr2_bg_strength">Background relative strength</string>
+    <string name="fxl_tr2_vortex_amount">Vortex amount</string>
+    <string name="fxl_tr2_amp_from">Outgoing relative amplitude</string>
+    <string name="fxl_tr2_amp_to">Incoming relative amplitude</string>
+    <string name="fxl_tr2_rotate_dir">Rotate direction</string>
+    <string name="fxl_tr2_rotate_puddle">Rotate puddle</string>
+    <string name="fx_desc_tr2_dissolve_luma_pattern">Switches layers following both lumas: one emerges through the other.</string>
+    <string name="fx_desc_tr2_dissolve_film_gamma">Film dissolve: highlights last longer.</string>
+    <string name="fx_desc_tr2_dissolve_static_pixels">Pixel-by-pixel switch like TV static.</string>
+    <string name="fx_desc_tr2_dissolve_speckle_noise">Switch in noise speckles.</string>
+    <string name="fx_desc_tr2_dissolve_diffuse_scatter">Scatters one layer\'s pixels and gathers the other\'s.</string>
+    <string name="fx_desc_tr2_dissolve_blur_cross">Blur dissolve: blurs out, focuses in.</string>
+    <string name="fx_desc_tr2_dissolve_waves_warp">Dissolve with waves warping both layers.</string>
+    <string name="fx_desc_tr2_dissolve_vortex_warp">Swirl dissolve.</string>
+    <string name="fx_desc_tr2_dissolve_bubble_warp">Dissolve with bubbles warping the image.</string>
+    <string name="fx_desc_tr2_dissolve_distort_gradient">Each layer warps by the other\'s relief.</string>
+    <string name="fx_desc_tr2_dissolve_puddle_rings">Dissolve with circular waves, like a stone in water.</string>
+</resources>

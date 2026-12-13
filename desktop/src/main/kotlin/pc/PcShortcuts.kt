@@ -70,6 +70,9 @@ object PcShortcuts {
     }
 
     fun handle(e: KeyEvent, store: EditorStore): Boolean {
+        // Relatório #9: escrevendo em qualquer campo (busca de efeitos/transições, nome, texto,
+        // legenda), nenhuma tecla vira atalho — nem as da Cena 3D, que antes vinham primeiro.
+        if (e.type == KeyEventType.KeyDown && PcTyping.active && !(e.isCtrlPressed && e.key == Key.S) && e.key !in PcTyping.always) return false
         // Cena 3D aberta com o ponteiro na viewport: as teclas são as do Blender (PcScene3DKeys.kt).
         if (!com.aurea.aurea.home.PcSettings.open && com.aurea.aurea.editor.PcScene3DKeys.handle(e, store)) return true
         if (e.type != KeyEventType.KeyDown) return false

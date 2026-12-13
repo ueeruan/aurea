@@ -7305,6 +7305,71 @@ enum EffectI18nTable {
     aurea.light.drop_shadow|6|comp_premult|fxl_l3_premult|
     aurea.light.drop_shadow|7|expand_borders|fxl_l3_expand|
     aurea.light.drop_shadow|8|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.transition.wipe_flux_noise|0|wipe_percent|fx_progresso|
+    aurea.transition.wipe_flux_noise|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
+    aurea.transition.wipe_flux_noise|2|auto_transition|fxl_automatic_transition|
+    aurea.transition.wipe_flux_noise|3|edge_softness|fx_suavidade_borda|
+    aurea.transition.wipe_flux_noise|4|frequency|fxl_frequency|
+    aurea.transition.wipe_flux_noise|5|frequency_rel_x|fxl_wn_freq_rel_x|
+    aurea.transition.wipe_flux_noise|6|seed|fxl_seed|
+    aurea.transition.wipe_flux_noise|7|shift|fxo_displace|
+    aurea.transition.wipe_flux_noise|8|octaves|fx_oitavas|
+    aurea.transition.wipe_flux_noise|9|bubble_amount|fxo_bubbles|
+    aurea.transition.wipe_flux_noise|10|bubble_smooth|fxl_bubble_softness|
+    aurea.transition.wipe_flux_noise|11|rotate|fxl_rotate|
+    aurea.transition.wipe_flux_noise|12|morph_x|fxl_tx_morph_x|
+    aurea.transition.wipe_flux_noise|13|morph_y|fxl_tx_morph_y|
+    aurea.transition.wipe_flux_noise|14|morph_speed|fxl_tx_morph_speed|
+    aurea.transition.wipe_flux_noise|15|grad_add|fxl_tr1_time_gradient|
+    aurea.transition.wipe_flux_noise|16|grad_angle|fxl_gradient_angle|
+    aurea.transition.wipe_flux_noise|17|border_width|fx_largura_faixa|
+    aurea.transition.wipe_flux_noise|18|border_color|fxl_tr1_band_color|
+    aurea.transition.wipe_flux_noise|19|border_opacity|fxl_tr1_band_opacity|
+    aurea.transition.wipe_flux_noise|20|border_softness|fxl_band_softness|
+    aurea.transition.wipe_flux_noise|21|border_shift|fxl_tr1_band_shift|
+    aurea.transition.wipe_flux_noise|22|border_glow|afx_p_edge_glow|
+    aurea.transition.wipe_flux_noise|23|glow_width|fxl_glow_width|
+    aurea.transition.wipe_flux_noise|24|width_red|fxl_tr1_width_red|
+    aurea.transition.wipe_flux_noise|25|width_green|fxl_tr1_width_green|
+    aurea.transition.wipe_flux_noise|26|width_blue|fxl_tr1_width_blue|
+    aurea.transition.wipe_flux_noise|27|glow_color|fxl_scan_color|
+    aurea.transition.wipe_flux_noise|28|noise_amp|fxl_glow_noise|
+    aurea.transition.wipe_flux_noise|29|noise_freq|fxl_noise_frequency|
+    aurea.transition.wipe_flux_noise|30|noise_speed|fxl_noise_speed|
+    aurea.transition.wipe_flux_noise|31|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.transition.wipe_flux_noise|32|background|fxl_background_layer|
+    aurea.transition.wipe_plasma_noise|0|wipe_percent|fx_progresso|
+    aurea.transition.wipe_plasma_noise|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
+    aurea.transition.wipe_plasma_noise|2|auto_transition|fxl_automatic_transition|
+    aurea.transition.wipe_plasma_noise|3|edge_softness|fx_suavidade_borda|
+    aurea.transition.wipe_plasma_noise|4|frequency|fxl_frequency|
+    aurea.transition.wipe_plasma_noise|5|frequency_rel_x|fxl_wn_freq_rel_x|
+    aurea.transition.wipe_plasma_noise|6|octaves|fx_oitavas|
+    aurea.transition.wipe_plasma_noise|7|seed|fxl_seed|
+    aurea.transition.wipe_plasma_noise|8|plasma_grad|fxl_wn2_plasma_grad|
+    aurea.transition.wipe_plasma_noise|9|plasma_grad_angle|fxl_wn2_plasma_grad_angle|
+    aurea.transition.wipe_plasma_noise|10|layers|fxl_tx_layers|
+    aurea.transition.wipe_plasma_noise|11|shift|fxo_displace|
+    aurea.transition.wipe_plasma_noise|12|phase_start|fxl_initial_phase|
+    aurea.transition.wipe_plasma_noise|13|phase_speed|fxl_phase_speed|
+    aurea.transition.wipe_plasma_noise|14|grad_add|fxl_tr1_time_gradient|
+    aurea.transition.wipe_plasma_noise|15|grad_angle|fxl_gradient_angle|
+    aurea.transition.wipe_plasma_noise|16|border_width|fx_largura_faixa|
+    aurea.transition.wipe_plasma_noise|17|border_color|fxl_tr1_band_color|
+    aurea.transition.wipe_plasma_noise|18|border_opacity|fxl_tr1_band_opacity|
+    aurea.transition.wipe_plasma_noise|19|border_softness|fxl_band_softness|
+    aurea.transition.wipe_plasma_noise|20|border_shift|fxl_tr1_band_shift|
+    aurea.transition.wipe_plasma_noise|21|border_glow|afx_p_edge_glow|
+    aurea.transition.wipe_plasma_noise|22|glow_width|fxl_glow_width|
+    aurea.transition.wipe_plasma_noise|23|width_red|fxl_tr1_width_red|
+    aurea.transition.wipe_plasma_noise|24|width_green|fxl_tr1_width_green|
+    aurea.transition.wipe_plasma_noise|25|width_blue|fxl_tr1_width_blue|
+    aurea.transition.wipe_plasma_noise|26|glow_color|fxl_scan_color|
+    aurea.transition.wipe_plasma_noise|27|noise_amp|fxl_glow_noise|
+    aurea.transition.wipe_plasma_noise|28|noise_freq|fxl_noise_frequency|
+    aurea.transition.wipe_plasma_noise|29|noise_speed|fxl_noise_speed|
+    aurea.transition.wipe_plasma_noise|30|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.transition.wipe_plasma_noise|31|background|fxl_background_layer|
     """
 
     /// "typeId#índice" → dica do parâmetro.

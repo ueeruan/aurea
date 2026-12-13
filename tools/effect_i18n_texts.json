@@ -8682,5 +8682,11 @@
  },
  "Expandir as bordas": {
   "en": "Expand borders", "es": "Expandir los bordes", "ru": "Расширить края", "hi": "किनारे फैलाएँ", "id": "Perluas tepi", "ar": "توسيع الحواف", "zh": "扩展边界"
+ },
+ "Degradê do plasma": {
+  "en": "Plasma gradient", "es": "Degradado del plasma", "ru": "Градиент плазмы", "hi": "प्लाज़्मा ग्रेडिएंट", "id": "Gradien plasma", "ar": "تدرج البلازما", "zh": "等离子渐变"
+ },
+ "Ângulo do degradê do plasma": {
+  "en": "Plasma gradient angle", "es": "Ángulo del degradado del plasma", "ru": "Угол градиента плазмы", "hi": "प्लाज़्मा ग्रेडिएंट का कोण", "id": "Sudut gradien plasma", "ar": "زاوية تدرج البلازما", "zh": "等离子渐变角度"
  }
 }

@@ -11825,6 +11825,10 @@ enum AureaText {
         "fxl_l3_expand": "Expandir as bordas",
         "fx_desc_l3_spot_light": "Até dois refletores em cone iluminando a imagem, com luz ambiente.",
         "fx_desc_l3_drop_shadow": "Sombra desfocada e deslocada por baixo da camada.",
+        "fxl_wn2_plasma_grad": "Degradê do plasma",
+        "fxl_wn2_plasma_grad_angle": "Ângulo do degradê do plasma",
+        "fx_desc_wn2_wipe_flux_noise": "Cortina por um ruído torcido em bolhas que anda.",
+        "fx_desc_wn2_wipe_plasma_noise": "Cortina em camadas de plasma que se abrem.",
     ] }
     private static let en: [String: String] = joined([
         enPart0,
@@ -23472,6 +23476,10 @@ enum AureaText {
         "fxl_l3_expand": "Expand borders",
         "fx_desc_l3_spot_light": "Up to two cone spotlights lighting the image, with ambient light.",
         "fx_desc_l3_drop_shadow": "Blurred, offset shadow under the layer.",
+        "fxl_wn2_plasma_grad": "Plasma gradient",
+        "fxl_wn2_plasma_grad_angle": "Plasma gradient angle",
+        "fx_desc_wn2_wipe_flux_noise": "Wipe through a drifting, bubbly warped noise.",
+        "fx_desc_wn2_wipe_plasma_noise": "Wipe through opening plasma layers.",
     ] }
     private static let es: [String: String] = joined([
         esPart0,
@@ -35119,6 +35127,10 @@ enum AureaText {
         "fxl_l3_expand": "Expandir los bordes",
         "fx_desc_l3_spot_light": "Hasta dos focos en cono iluminando la imagen, con luz ambiente.",
         "fx_desc_l3_drop_shadow": "Sombra desenfocada y desplazada bajo la capa.",
+        "fxl_wn2_plasma_grad": "Degradado del plasma",
+        "fxl_wn2_plasma_grad_angle": "Ángulo del degradado del plasma",
+        "fx_desc_wn2_wipe_flux_noise": "Cortinilla con un ruido torcido en burbujas que avanza.",
+        "fx_desc_wn2_wipe_plasma_noise": "Cortinilla con capas de plasma que se abren.",
     ] }
     private static let ru: [String: String] = joined([
         ruPart0,
@@ -46766,6 +46778,10 @@ enum AureaText {
         "fxl_l3_expand": "Расширить края",
         "fx_desc_l3_spot_light": "До двух конусных прожекторов, освещающих изображение, с фоновым светом.",
         "fx_desc_l3_drop_shadow": "Размытая смещённая тень под слоем.",
+        "fxl_wn2_plasma_grad": "Градиент плазмы",
+        "fxl_wn2_plasma_grad_angle": "Угол градиента плазмы",
+        "fx_desc_wn2_wipe_flux_noise": "Шторка из плывущего пузырчатого искажённого шума.",
+        "fx_desc_wn2_wipe_plasma_noise": "Шторка из раскрывающихся слоёв плазмы.",
     ] }
     private static let hi: [String: String] = joined([
         hiPart0,
@@ -58413,6 +58429,10 @@ enum AureaText {
         "fxl_l3_expand": "किनारे फैलाएँ",
         "fx_desc_l3_spot_light": "परिवेश रोशनी के साथ छवि को रोशन करती दो शंकु स्पॉटलाइट तक।",
         "fx_desc_l3_drop_shadow": "परत के नीचे धुंधली, खिसकी परछाईं।",
+        "fxl_wn2_plasma_grad": "प्लाज़्मा ग्रेडिएंट",
+        "fxl_wn2_plasma_grad_angle": "प्लाज़्मा ग्रेडिएंट का कोण",
+        "fx_desc_wn2_wipe_flux_noise": "बहते, बुलबुलेदार मुड़े शोर से वाइप।",
+        "fx_desc_wn2_wipe_plasma_noise": "खुलती प्लाज़्मा परतों से वाइप।",
     ] }
     private static let ar: [String: String] = joined([
         arPart0,
@@ -70060,6 +70080,10 @@ enum AureaText {
         "fxl_l3_expand": "توسيع الحواف",
         "fx_desc_l3_spot_light": "حتى كشافين مخروطيين يضيئان الصورة مع إضاءة محيطة.",
         "fx_desc_l3_drop_shadow": "ظل مموه ومزاح أسفل الطبقة.",
+        "fxl_wn2_plasma_grad": "تدرج البلازما",
+        "fxl_wn2_plasma_grad_angle": "زاوية تدرج البلازما",
+        "fx_desc_wn2_wipe_flux_noise": "مسح عبر ضوضاء ملتوية فقاعية متحركة.",
+        "fx_desc_wn2_wipe_plasma_noise": "مسح عبر طبقات بلازما تنفتح.",
     ] }
     private static let id: [String: String] = joined([
         idPart0,
@@ -81707,6 +81731,10 @@ enum AureaText {
         "fxl_l3_expand": "Perluas tepi",
         "fx_desc_l3_spot_light": "Hingga dua lampu sorot kerucut menerangi gambar, dengan cahaya sekitar.",
         "fx_desc_l3_drop_shadow": "Bayangan buram dan bergeser di bawah lapisan.",
+        "fxl_wn2_plasma_grad": "Gradien plasma",
+        "fxl_wn2_plasma_grad_angle": "Sudut gradien plasma",
+        "fx_desc_wn2_wipe_flux_noise": "Sapuan lewat derau terlengkung bergelembung yang bergerak.",
+        "fx_desc_wn2_wipe_plasma_noise": "Sapuan lewat lapisan plasma yang membuka.",
     ] }
     private static let zh: [String: String] = joined([
         zhPart0,
@@ -93354,6 +93382,10 @@ enum AureaText {
         "fxl_l3_expand": "扩展边界",
         "fx_desc_l3_spot_light": "最多两盏锥形聚光灯照亮图像，带环境光。",
         "fx_desc_l3_drop_shadow": "图层下方模糊偏移的阴影。",
+        "fxl_wn2_plasma_grad": "等离子渐变",
+        "fxl_wn2_plasma_grad_angle": "等离子渐变角度",
+        "fx_desc_wn2_wipe_flux_noise": "通过漂移的气泡扭曲噪点擦除。",
+        "fx_desc_wn2_wipe_plasma_noise": "等离子层展开的擦除。",
     ] }
     private static let plurals: [String: [String: [String: String]]] = [
         "pt-BR": [

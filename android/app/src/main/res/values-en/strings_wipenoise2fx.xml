@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- wipenoise2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_wn2_plasma_grad">Plasma gradient</string>
+    <string name="fxl_wn2_plasma_grad_angle">Plasma gradient angle</string>
+    <string name="fx_desc_wn2_wipe_flux_noise">Wipe through a drifting, bubbly warped noise.</string>
+    <string name="fx_desc_wn2_wipe_plasma_noise">Wipe through opening plasma layers.</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- wipenoise2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_wn2_plasma_grad">Degradado del plasma</string>
+    <string name="fxl_wn2_plasma_grad_angle">Ángulo del degradado del plasma</string>
+    <string name="fx_desc_wn2_wipe_flux_noise">Cortinilla con un ruido torcido en burbujas que avanza.</string>
+    <string name="fx_desc_wn2_wipe_plasma_noise">Cortinilla con capas de plasma que se abren.</string>
+</resources>

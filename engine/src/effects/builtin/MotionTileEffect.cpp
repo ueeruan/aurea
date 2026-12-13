@@ -713,6 +713,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_motion_transition(registry);
     // Lote Estilizar 3 (Emboss…, Posterize, Diffuse, ZFog). Sempre no FIM.
     builtin::register_fx_stylize3(registry);
+    // Lote Estilizar 4 (HalfTone…, ScanLines…, Grain…). Sempre no FIM.
+    builtin::register_fx_stylize4(registry);
 }
 
 } // namespace aurea

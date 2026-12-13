@@ -8,7 +8,7 @@
 //  10 cortinas (FxWipe.cpp; u_tex1 = camada de fundo)   11 dissolver
 //  12 dissoluções por pixel e 13 com deformação (FxDissolve.cpp; u_tex2 = frente já desfocada)
 //  14 gradientes, grade e forma (FxRender.cpp)   15 transições de movimento (FxMotionTransition.cpp)
-//  16 relevo, posterizar, difusão e neblina (FxStylize3.cpp)
+//  16 relevo, posterizar, difusão e neblina (FxStylize3.cpp)   17 meio-tom, linhas e grão (FxStylize4.cpp)
 //
 //  Especificação pelo comportamento medido numa imagem de rampas (cinza, matiz e
 //  blocos de cor) e em imagens de teste no After Effects (LOTE_STYLIZE1.md).
@@ -303,6 +303,72 @@ vec4 wp_background(vec2 px) {
 
 void main() {
     const int mode = int(u.p[0].x + 0.5);
+    if (mode == 17) { // Estilizar 4 (FxStylize4.cpp): p[0].y = efeito; u_tex2 = fonte suavizada (codificada)
+        const vec2 px = ae_px(), L = ae_layer_size();
+        const int kind = int(u.p[0].y + 0.5);
+        vec4 src = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
+        if (u.p[0].w < 0.5) src.a = 1.0;
+        const vec3 v = fx_straight(textureLod(u_tex2, ae_in_uv(), 0.0));
+        vec3 res;
+        if (kind == 0) { // meio-tom: distância ao centro da célula < 1,04(1 − luma) − 0,17
+            vec2 q = wp_rot(px - 0.5 * L, u.p[1].y);
+            q.x /= u.p[1].z;
+            const float K = u.p[1].w;
+            const int var = int(u.p[4].w + 0.5);
+            const bool white = u.p[2].x > 0.5;
+            #define S4_DOT(lum, sh) { \
+                const vec2 f = q / u.p[1].x - u.p[2].zw - (sh); \
+                const float dist = length(f - floor(f + 0.5)); \
+                const float l = clamp((lum) + u.p[2].y, 0.0, 1.0); \
+                float m; \
+                if (var == 2) { const float r = dist * u.p[6].z / 0.70710678 + u.p[6].w; m = clamp(0.5 - K * (2.0 * abs(fract(r) - 0.5) - l), 0.0, 1.0); } \
+                else m = clamp(0.5 + K * (dist - (1.04 * (white ? l : 1.0 - l) - 0.17)), 0.0, 1.0); \
+                dot_ = white ? 1.0 - m : m; }
+            if (var == 1) { // cor: CMY (tinta escura) ou RGB (pontos claros), cada canal com o seu deslocamento
+                vec3 w;
+                float dot_;
+                const vec2 shs[3] = vec2[3](u.p[5].xy, u.p[5].zw, u.p[6].xy);
+                for (int k = 0; k < 3; ++k) {
+                    S4_DOT(v[k], shs[k])
+                    w[k] = dot_;
+                }
+                res = w;
+                res = vec3(fx_luma(res)) + u.p[3].w * (res - vec3(fx_luma(res)));
+            } else {
+                float dot_;
+                S4_DOT(fx_luma(v), vec2(0.0))
+                res = mix(u.p[4].rgb, u.p[3].rgb, dot_);
+            }
+        } else if (kind == 1) { // linhas: média luma^gama, forma 1 + clamp(−nitidez·sen(2π·y/P))
+            const vec2 q = wp_rot(px - 0.5 * L, u.p[1].y);
+            const float P = max(u.p[1].x, 1e-3);
+            // Prévia reduzida: a onda é filtrada pelo texel a mais (média de dois texels), sem serrilhar; resolução cheia fica igual.
+            const float wex = max(ae_texel_px() - 1.0, 0.0) / P;
+            const float filt = max(cos(3.14159265 * min(wex, 0.5)), 0.0);
+            const float lineNoise = (wp_hash(vec2(floor(q.y / P * u.p[5].w), u.p[6].w)) - 0.5) * u.p[5].z;
+            if (u.p[2].w > 0.5) {
+                // Medido: média = luma^gama; a onda vai até onde cabe entre 0 e 1 (amplitude min(m, 1 − m)).
+                const float mm = clamp(pow(max(fx_luma(v), 0.0), u.p[5].x), 0.0, 1.0);
+                const float t = (mm + filt * min(mm, 1.0 - mm) * clamp(-u.p[1].z * sin(6.2831853 * (q.y / P - u.p[1].w)), -1.0, 1.0)) * u.p[3].w + u.p[4].w + lineNoise;
+                res = mix(u.p[4].rgb, u.p[3].rgb, t);
+            } else {
+                for (int k = 0; k < 3; ++k) {
+                    const float mm = clamp(pow(max(v[k], 0.0), u.p[5].x), 0.0, 1.0);
+                    res[k] = (mm + filt * min(mm, 1.0 - mm) * clamp(-u.p[1].z * sin(6.2831853 * (q.y / P - u.p[1].w + u.p[2][k])), -1.0, 1.0)) * u.p[3].w * u.p[3][k]
+                           + u.p[4].w + lineNoise;
+                }
+                res = vec3(fx_luma(res)) + u.p[5].y * (res - vec3(fx_luma(res)));
+            }
+        } else { // grão: ruído próprio (cor por canal e cinza), muda a cada quadro
+            const float seed = u.p[4].x * 37.0 + u.p[4].y * 1.618;
+            vec3 n;
+            for (int k = 0; k < 3; ++k) n[k] = ds_fbm(px / max(u.p[2].x * u.p[2][1 + k], 0.5), u.p[3].x, seed + float(k) * 5.3) - 0.5;
+            const float bw = ds_fbm(px / max(u.p[3].z, 0.5), u.p[3].w, seed + 19.7) - 0.5;
+            res = src.rgb + 2.0 * n * u.p[1].w * u.p[1].xyz + vec3(2.0 * bw * u.p[3].y);
+        }
+        o_color = fx_out(vec4(clamp(res, 0.0, 1.0) * src.a, src.a));
+        return;
+    }
     if (mode == 16) { // Estilizar 3 (FxStylize3.cpp): p[0].y = efeito
         const vec2 px = ae_px(), L = ae_layer_size();
         const int kind = int(u.p[0].y + 0.5);

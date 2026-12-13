@@ -2430,6 +2430,64 @@ constexpr PRule kAZFogExponential[] = {
     U(1, "ZBuffer", 0), P(50, "Fog Density", "fog_density"), P(51, "Fog Color", "fog_color", PConv::Color),
     E(52, "Z Buffer Type", "z_buffer_type", kMinus1), E(53, "Z Buffer Use", "z_buffer_use", kMinus1), I(0, "*"),
 };
+// Lote Estilizar 4 (meio-tom, linhas e grão): índices medidos de cada parâmetro.
+constexpr PRule kAHalfTone[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), E(50, "Dots", "dots", kMinus1),
+    P(51, "Dots Frequency", "dots_frequency"), P(52, "Dots Angle", "dots_angle"),
+    P(53, "Dots Rel Width", "dots_rel_width"), P(54, "Dots Sharpness", "dots_sharpness"),
+    P(55, "Dots Lighten", "dots_lighten"), P(56, "Smooth Source", "smooth_source"),
+    P(57, "Color1", "color1", PConv::Color), P(58, "Color0", "color0", PConv::Color),
+    P(59, "Dots Shift X", "dots_shift_x"), P(60, "Dots Shift Y", "dots_shift_y"),
+    E(61, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAHalfToneColor[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), E(50, "Dots Color", "dots_color", kMinus1),
+    P(51, "Dots Frequency", "dots_frequency"), P(52, "Dots Angle", "dots_angle"),
+    P(53, "Dots Rel Width", "dots_rel_width"), P(54, "Dots Sharpness", "dots_sharpness"),
+    P(55, "Dots Lighten", "dots_lighten"), P(56, "Smooth Source", "smooth_source"), P(57, "Saturation", "saturation"),
+    P(58, "Dots Shift X", "dots_shift_x"), P(59, "Dots Shift Y", "dots_shift_y"), P(60, "Shift Red X", "shift_red_x"),
+    P(61, "Shift Red Y", "shift_red_y"), P(62, "Shift Green X", "shift_green_x"),
+    P(63, "Shift Green Y", "shift_green_y"), P(64, "Shift Blue X", "shift_blue_x"),
+    P(65, "Shift Blue Y", "shift_blue_y"), E(66, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAHalfToneRings[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), E(50, "Center", "center", kMinus1),
+    P(51, "Rings Frequency", "rings_frequency"), P(52, "Rings Angle", "rings_angle"),
+    P(53, "Rings Rel Width", "rings_rel_width"), P(54, "Rings Sharpness", "rings_sharpness"),
+    P(55, "Rings Lighten", "rings_lighten"), P(56, "Ring Number", "ring_number"), P(57, "Ring Phase", "ring_phase"),
+    P(58, "Smooth Source", "smooth_source"), P(59, "Color1", "color1", PConv::Color),
+    P(60, "Color0", "color0", PConv::Color), P(61, "Rings Shift X", "rings_shift_x"),
+    P(62, "Rings Shift Y", "rings_shift_y"), E(63, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAScanLines[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Lines Frequency", "lines_frequency"),
+    P(51, "Lines Sharpness", "lines_sharpness"), P(52, "Lines Angle", "lines_angle"),
+    P(53, "Lines Shift", "lines_shift"), P(54, "Shift Red", "shift_red"), P(55, "Shift Green", "shift_green"),
+    P(56, "Shift Blue", "shift_blue"), P(57, "Add Noise", "add_noise"), P(58, "Noise Freq Rel", "noise_freq_rel"),
+    P(59, "Brightness", "brightness"), P(60, "Scale Color", "scale_color", PConv::Color), P(61, "Offset", "offset"),
+    P(62, "Gamma", "gamma"), P(63, "Saturation", "saturation"), P(64, "Smooth Source", "smooth_source"),
+    E(65, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAScanLinesMono[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Lines Frequency", "lines_frequency"),
+    P(51, "Lines Sharpness", "lines_sharpness"), P(52, "Lines Angle", "lines_angle"),
+    P(53, "Lines Shift", "lines_shift"), P(54, "Add Noise", "add_noise"), P(55, "Noise Freq Rel", "noise_freq_rel"),
+    P(56, "Brightness", "brightness"), P(57, "Color1", "color1", PConv::Color),
+    P(58, "Color0", "color0", PConv::Color), P(59, "Offset", "offset"), P(60, "Gamma", "gamma"),
+    P(61, "Smooth Source", "smooth_source"), E(62, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAGrain[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Color Scale", "color_scale", PConv::Color),
+    P(51, "Color Amplitude", "color_amplitude"), P(52, "Color Frequency", "color_frequency"),
+    P(53, "Red Freq", "red_freq"), P(54, "Green Freq", "green_freq"), P(55, "Blue Freq", "blue_freq"),
+    P(56, "Color Octaves", "color_octaves"), P(57, "Bw Amplitude", "bw_amplitude"),
+    P(58, "Bw Frequency", "bw_frequency"), P(59, "Bw Octaves", "bw_octaves"), P(60, "Seed", "seed"),
+    P(61, "Jitter Frames", "jitter_frames", PConv::Bool), I(0, "*"),
+};
+constexpr PRule kAGrainStatic[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Color Scale", "color_scale", PConv::Color),
+    P(51, "Color Amplitude", "color_amplitude"), P(52, "Bw Amplitude", "bw_amplitude"), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -2776,6 +2834,13 @@ const ERule kRules[] = {
     RULE("S_Diffuse", "S_Diffuse", "aurea.stylize.diffuse_scatter", kADiffuse),
     RULE("S_ZFogLinear", "S_ZFogLinear", "aurea.stylize.zfog_linear_depth", kAZFogLinear),
     RULE("S_ZFogExponential", "S_ZFogExponential", "aurea.stylize.zfog_exponential_depth", kAZFogExponential),
+    RULE("S_HalfTone", "S_HalfTone", "aurea.stylize.halftone_dots_mono", kAHalfTone),
+    RULE("S_HalfToneColor", "S_HalfToneColor", "aurea.stylize.halftone_dots_color", kAHalfToneColor),
+    RULE("S_HalfToneRings", "S_HalfToneRings", "aurea.stylize.halftone_rings", kAHalfToneRings),
+    RULE("S_ScanLines", "S_ScanLines", "aurea.stylize.scan_lines_color", kAScanLines),
+    RULE("S_ScanLinesMono", "S_ScanLinesMono", "aurea.stylize.scan_lines_mono", kAScanLinesMono),
+    RULE("S_Grain", "S_Grain", "aurea.stylize.grain_film_noise", kAGrain),
+    RULE("S_GrainStatic", "S_GrainStatic", "aurea.stylize.grain_static_noise", kAGrainStatic),
                 SAPPHIRE("S_MathOps", "aurea.color.arithmetic"),
     SAPPHIRE("S_MatteOps", "aurea.key.matte_refine"),
     SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
@@ -2798,10 +2863,7 @@ const ERule kRules[] = {
     SAPPHIRE("S_Trails", "aurea.time.echo"), SAPPHIRE("S_PixelSort", "aurea.stylize.pixel_sort"),
     SAPPHIRE("S_PixelMosh", "aurea.glitch.datamosh"), SAPPHIRE("S_JpegDamage", "aurea.stylize.jpeg_compression_damage"),
     SAPPHIRE("S_VHSDamage", "aurea.stylize.analog_tape_damage"), SAPPHIRE("S_TVDamage", "aurea.glitch.signal_reference"),
-    SAPPHIRE("S_FilmDamage", "aurea.stylize.photochemical_film_damage"), SAPPHIRE("S_Grain", "aurea.stylize.photographic_grain"),
-    SAPPHIRE("S_UltraGrain", "aurea.stylize.film_profile_grain"), SAPPHIRE("S_ScanLines", "aurea.stylize.sinusoidal_scanlines"),
-    SAPPHIRE("S_ScanLinesMono", "aurea.stylize.sinusoidal_scanlines_mono"), SAPPHIRE("S_HalfTone", "aurea.stylize.radial_screen"),
-    SAPPHIRE("S_HalfToneColor", "aurea.stylize.radial_screen_color"),         SAPPHIRE("S_Distort", "aurea.distort.refraction"), SAPPHIRE("S_DistortRGB", "aurea.distort.refraction_rgb"),
+    SAPPHIRE("S_FilmDamage", "aurea.stylize.photochemical_film_damage"),     SAPPHIRE("S_UltraGrain", "aurea.stylize.film_profile_grain"),                 SAPPHIRE("S_Distort", "aurea.distort.refraction"), SAPPHIRE("S_DistortRGB", "aurea.distort.refraction_rgb"),
     SAPPHIRE("S_DistortChroma", "aurea.distort.refraction_rgb"),                     SAPPHIRE("S_WarpBubble", "aurea.distort.turbulent_displace_reference"), SAPPHIRE("S_Kaleido", "aurea.distort.kaleidoscope"),
     SAPPHIRE("S_DissolveShake", "aurea.glitch.dissolve_shake"),
         SAPPHIRE("S_WipeFlux", "aurea.transition.wipe_flux"),

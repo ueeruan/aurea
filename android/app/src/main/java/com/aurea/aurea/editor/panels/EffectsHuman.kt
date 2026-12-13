@@ -2590,6 +2590,8 @@ private fun MutableMap<Int, EffectHuman>.humanPart5() {
     put("aurea.stylize.cartoon_paint", EffectHuman(keywords = "cartoon paint desenho pintado contorno pincel", principal = listOf(0, 6)))
     put("aurea.light.flashbulbs", EffectHuman(keywords = "flashbulbs flash camera paparazzi estadio", principal = listOf(0, 2)))
     put("aurea.distort.parallax_strips", EffectHuman(keywords = "parallax strips faixas vidro glitch deslocar", principal = listOf(2, 11)))
+    put("aurea.light.edge_rays", EffectHuman(keywords = "edge rays raios bordas luz feixe god rays", principal = listOf(2, 7)))
+    put("aurea.light.streaks", EffectHuman(keywords = "streaks rastros luz zoom exposicao longa", principal = listOf(10, 5)))
 }
 
 /**

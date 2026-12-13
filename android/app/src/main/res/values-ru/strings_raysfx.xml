@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- raysfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_er_smooth_c">Сгладить трекинг центра</string>
+    <string name="fxl_er_len_r">Длина в красном</string>
+    <string name="fxl_er_len_g">Длина в зелёном</string>
+    <string name="fxl_er_len_b">Длина в синем</string>
+    <string name="fxl_er_reverse">Лучи внутрь</string>
+    <string name="fxl_er_rays_br">Яркость лучей</string>
+    <string name="fxl_er_blur_rays">Размыть лучи</string>
+    <string name="fxl_er_blur_rx">Относительное размытие X</string>
+    <string name="fxl_er_blur_ry">Относительное размытие Y</string>
+    <string name="fxl_er_dark_rays">Тёмные лучи</string>
+    <string name="fxl_er_bias_outer">Ярче снаружи</string>
+    <string name="fxl_er_rays_res">Разрешение лучей</string>
+    <string name="fxl_er_edge_sub">Субпиксельный край</string>
+    <string name="fxl_er_shim_seed">Зерно мерцания</string>
+    <string name="fxl_er_shim_sx">Сдвиг мерцания X</string>
+    <string name="fxl_er_shim_sy">Сдвиг мерцания Y</string>
+    <string name="fxl_er_shim_vx">Скорость мерцания X</string>
+    <string name="fxl_er_shim_vy">Скорость мерцания Y</string>
+    <string name="fxl_er_rays_alpha">Лучи из альфы</string>
+    <string name="fxl_er_rays_under">Лучи под источником</string>
+    <string name="fxl_er_from_sx">Начальный сдвиг X</string>
+    <string name="fxl_er_from_sy">Начальный сдвиг Y</string>
+    <string name="fxl_er_to_sx">Конечный сдвиг X</string>
+    <string name="fxl_er_to_sy">Конечный сдвиг Y</string>
+    <string name="fxl_er_streaks_br">Яркость следов</string>
+    <string name="fxl_er_src_darks">Тёмные источника</string>
+    <string name="fxl_er_src_brights">Светлые источника</string>
+    <string name="fxl_er_result_br">Яркость результата</string>
+    <string name="fxl_er_streaks_res">Разрешение следов</string>
+    <string name="fx_desc_er_edge_rays">Лучи света от краёв изображения из центра.</string>
+    <string name="fx_desc_er_streaks">Светлые части, растянутые в световые следы.</string>
+</resources>

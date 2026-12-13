@@ -751,6 +751,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.stylize.cartoon_paint", EffectMeta(R.string.fx_desc_s7_cartoon_paint, AllTargets, "cartoon paint desenho pintado contorno pincel"))
     put("aurea.light.flashbulbs", EffectMeta(R.string.fx_desc_s7_flashbulbs, AllTargets, "flashbulbs flash camera paparazzi estadio"))
     put("aurea.distort.parallax_strips", EffectMeta(R.string.fx_desc_ps_parallax_strips, AllTargets, "parallax strips faixas vidro glitch deslocar"))
+    put("aurea.light.edge_rays", EffectMeta(R.string.fx_desc_er_edge_rays, AllTargets, "edge rays raios bordas luz feixe god rays"))
+    put("aurea.light.streaks", EffectMeta(R.string.fx_desc_er_streaks, AllTargets, "streaks rastros luz zoom exposicao longa"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1127,7 +1129,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.light.glow_threshold",
             "aurea.light.glow_noise_spread", "aurea.light.glow_darks_spread",
             "aurea.light.glow_rings_color",
-            "aurea.light.spot_light", "aurea.light.drop_shadow"),
+            "aurea.light.spot_light", "aurea.light.drop_shadow",
+            "aurea.light.edge_rays", "aurea.light.streaks"),
         "light" to listOf(
             "aurea.light.spotlight", "aurea.light.lens_flare", "aurea.generate.aurora", "aurea.light.saber",
             "aurea.light.light_burst", "aurea.color.exposure",

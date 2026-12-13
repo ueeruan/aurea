@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- raysfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_er_smooth_c">Smooth center track</string>
+    <string name="fxl_er_len_r">Red length</string>
+    <string name="fxl_er_len_g">Green length</string>
+    <string name="fxl_er_len_b">Blue length</string>
+    <string name="fxl_er_reverse">Reverse rays</string>
+    <string name="fxl_er_rays_br">Rays brightness</string>
+    <string name="fxl_er_blur_rays">Blur rays</string>
+    <string name="fxl_er_blur_rx">Relative X blur</string>
+    <string name="fxl_er_blur_ry">Relative Y blur</string>
+    <string name="fxl_er_dark_rays">Dark rays</string>
+    <string name="fxl_er_bias_outer">Bias outer brightness</string>
+    <string name="fxl_er_rays_res">Rays resolution</string>
+    <string name="fxl_er_edge_sub">Edge subpixel</string>
+    <string name="fxl_er_shim_seed">Shimmer seed</string>
+    <string name="fxl_er_shim_sx">Shimmer shift X</string>
+    <string name="fxl_er_shim_sy">Shimmer shift Y</string>
+    <string name="fxl_er_shim_vx">Shimmer speed X</string>
+    <string name="fxl_er_shim_vy">Shimmer speed Y</string>
+    <string name="fxl_er_rays_alpha">Rays from alpha</string>
+    <string name="fxl_er_rays_under">Rays under source</string>
+    <string name="fxl_er_from_sx">From shift X</string>
+    <string name="fxl_er_from_sy">From shift Y</string>
+    <string name="fxl_er_to_sx">To shift X</string>
+    <string name="fxl_er_to_sy">To shift Y</string>
+    <string name="fxl_er_streaks_br">Streaks brightness</string>
+    <string name="fxl_er_src_darks">Source darks</string>
+    <string name="fxl_er_src_brights">Source brights</string>
+    <string name="fxl_er_result_br">Result brightness</string>
+    <string name="fxl_er_streaks_res">Streaks resolution</string>
+    <string name="fx_desc_er_edge_rays">Light rays leaving the image edges from a center.</string>
+    <string name="fx_desc_er_streaks">The image brights dragged into light streaks.</string>
+</resources>

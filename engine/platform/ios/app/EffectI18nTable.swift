@@ -7450,6 +7450,64 @@ enum EffectI18nTable {
     aurea.distort.parallax_strips|20|seed|fxl_seed|
     aurea.distort.parallax_strips|21|flip_tiles|fxl_ps_flip|
     aurea.distort.parallax_strips|22|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.light.edge_rays|0|center|fxl_center|
+    aurea.light.edge_rays|1|smooth_center_track|fxl_er_smooth_c|
+    aurea.light.edge_rays|2|rays_length|fxl_ray_length|
+    aurea.light.edge_rays|3|length_red|fxl_er_len_r|
+    aurea.light.edge_rays|4|length_green|fxl_er_len_g|
+    aurea.light.edge_rays|5|length_blue|fxl_er_len_b|
+    aurea.light.edge_rays|6|reverse_rays|fxl_er_reverse|
+    aurea.light.edge_rays|7|rays_brightness|fxl_er_rays_br|
+    aurea.light.edge_rays|8|blur_rays|fxl_er_blur_rays|
+    aurea.light.edge_rays|9|blur_rays_rel_x|fxl_er_blur_rx|
+    aurea.light.edge_rays|10|blur_rays_rel_y|fxl_er_blur_ry|
+    aurea.light.edge_rays|11|rays_color|fxl_ray_color|
+    aurea.light.edge_rays|12|enable_dark_rays|fxl_er_dark_rays|
+    aurea.light.edge_rays|13|bias_outer_bright|fxl_er_bias_outer|
+    aurea.light.edge_rays|14|rays_res|fxl_er_rays_res|
+    aurea.light.edge_rays|15|show|fxl_show|fxo_result,fxl_edges,fxl_rays
+    aurea.light.edge_rays|16|edge_thickness|fxl_edge_thickness|
+    aurea.light.edge_rays|17|edge_brightness|afx_p_edge_glow|
+    aurea.light.edge_rays|18|edge_subpixel|fxl_er_edge_sub|
+    aurea.light.edge_rays|19|shimmer_amp|fxl_flicker|
+    aurea.light.edge_rays|20|shimmer_freq|fxl_flicker_frequency|
+    aurea.light.edge_rays|21|shimmer_seed|fxl_er_shim_seed|
+    aurea.light.edge_rays|22|shimmer_shift_x|fxl_er_shim_sx|
+    aurea.light.edge_rays|23|shimmer_shift_y|fxl_er_shim_sy|
+    aurea.light.edge_rays|24|shimmer_speed_x|fxl_er_shim_vx|
+    aurea.light.edge_rays|25|shimmer_speed_y|fxl_er_shim_vy|
+    aurea.light.edge_rays|26|atmosphere_amp|fxl_r6_atm|
+    aurea.light.edge_rays|27|atmosphere_freq|fxl_r6_atm_freq|
+    aurea.light.edge_rays|28|atmosphere_detail|fxl_r6_atm_detail|
+    aurea.light.edge_rays|29|atmosphere_speed|fxl_r6_atm_speed|
+    aurea.light.edge_rays|30|affect_alpha|fxl_l1_affect_alpha|
+    aurea.light.edge_rays|31|rays_from_alpha|fxl_er_rays_alpha|
+    aurea.light.edge_rays|32|rays_under_source|fxl_er_rays_under|
+    aurea.light.edge_rays|33|source_opacity|fxl_source_opacity|
+    aurea.light.edge_rays|34|bg_brightness|fxl_background_brightness|
+    aurea.light.edge_rays|35|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.light.streaks|0|center|fxl_center|
+    aurea.light.streaks|1|from_z_dist|fxl_start_distance|
+    aurea.light.streaks|2|from_rotate|fxl_115_start_rotation|
+    aurea.light.streaks|3|from_shift_x|fxl_er_from_sx|
+    aurea.light.streaks|4|from_shift_y|fxl_er_from_sy|
+    aurea.light.streaks|5|to_z_dist|fxl_end_distance|
+    aurea.light.streaks|6|to_rotate|fxl_115_end_rotation|
+    aurea.light.streaks|7|to_shift_x|fxl_er_to_sx|
+    aurea.light.streaks|8|to_shift_y|fxl_er_to_sy|
+    aurea.light.streaks|9|exposure_bias|fxl_exposure_bias|
+    aurea.light.streaks|10|streaks_brightness|fxl_er_streaks_br|
+    aurea.light.streaks|11|threshold|fx_limiar|
+    aurea.light.streaks|12|threshold_add_color|fxl_l1_threshold_add|
+    aurea.light.streaks|13|mix_source_darks|fxl_er_src_darks|
+    aurea.light.streaks|14|mix_source_brights|fxl_er_src_brights|
+    aurea.light.streaks|15|result_brightness|fxl_er_result_br|
+    aurea.light.streaks|16|combine|fxl_t3_combine|fxo_add_2,fxo_screen
+    aurea.light.streaks|17|wrap|fxl_border|
+    aurea.light.streaks|18|streaks_res|fxl_er_streaks_res|
+    aurea.light.streaks|19|subpixel|fxl_115_subpixel|
+    aurea.light.streaks|20|affect_alpha|fxl_l1_affect_alpha|
+    aurea.light.streaks|21|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
     aurea.transition.wipe_flux_noise|0|wipe_percent|fx_progresso|
     aurea.transition.wipe_flux_noise|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
     aurea.transition.wipe_flux_noise|2|auto_transition|fxl_automatic_transition|

@@ -8883,5 +8883,92 @@
  },
  "Virar as faixas": {
   "en": "Flip tiles", "es": "Voltear las franjas", "ru": "Отражать полосы", "hi": "पट्टियाँ पलटें", "id": "Balik strip", "ar": "قلب الشرائط", "zh": "翻转条带"
+ },
+ "Suavizar o rastreio do centro": {
+  "en": "Smooth center track", "es": "Suavizar el seguimiento del centro", "ru": "Сгладить трекинг центра", "hi": "केंद्र की ट्रैकिंग चिकनी करें", "id": "Haluskan pelacakan pusat", "ar": "تنعيم تتبع المركز", "zh": "平滑中心跟踪"
+ },
+ "Comprimento no vermelho": {
+  "en": "Red length", "es": "Longitud en el rojo", "ru": "Длина в красном", "hi": "लाल में लंबाई", "id": "Panjang merah", "ar": "الطول في الأحمر", "zh": "红色长度"
+ },
+ "Comprimento no verde": {
+  "en": "Green length", "es": "Longitud en el verde", "ru": "Длина в зелёном", "hi": "हरे में लंबाई", "id": "Panjang hijau", "ar": "الطول في الأخضر", "zh": "绿色长度"
+ },
+ "Comprimento no azul": {
+  "en": "Blue length", "es": "Longitud en el azul", "ru": "Длина в синем", "hi": "नीले में लंबाई", "id": "Panjang biru", "ar": "الطول في الأزرق", "zh": "蓝色长度"
+ },
+ "Raios para dentro": {
+  "en": "Reverse rays", "es": "Rayos hacia dentro", "ru": "Лучи внутрь", "hi": "अंदर की ओर किरणें", "id": "Sinar ke dalam", "ar": "أشعة نحو الداخل", "zh": "反向光线"
+ },
+ "Brilho dos raios": {
+  "en": "Rays brightness", "es": "Brillo de los rayos", "ru": "Яркость лучей", "hi": "किरणों की चमक", "id": "Kecerahan sinar", "ar": "سطوع الأشعة", "zh": "光线亮度"
+ },
+ "Desfocar os raios": {
+  "en": "Blur rays", "es": "Desenfocar los rayos", "ru": "Размыть лучи", "hi": "किरणें धुंधली करें", "id": "Buramkan sinar", "ar": "تمويه الأشعة", "zh": "模糊光线"
+ },
+ "Desfoque X relativo": {
+  "en": "Relative X blur", "es": "Desenfoque X relativo", "ru": "Относительное размытие X", "hi": "सापेक्ष X धुंधलापन", "id": "Buram X relatif", "ar": "التمويه X النسبي", "zh": "相对 X 模糊"
+ },
+ "Desfoque Y relativo": {
+  "en": "Relative Y blur", "es": "Desenfoque Y relativo", "ru": "Относительное размытие Y", "hi": "सापेक्ष Y धुंधलापन", "id": "Buram Y relatif", "ar": "التمويه Y النسبي", "zh": "相对 Y 模糊"
+ },
+ "Raios escuros": {
+  "en": "Dark rays", "es": "Rayos oscuros", "ru": "Тёмные лучи", "hi": "गहरी किरणें", "id": "Sinar gelap", "ar": "أشعة داكنة", "zh": "暗光线"
+ },
+ "Mais brilho por fora": {
+  "en": "Bias outer brightness", "es": "Más brillo por fuera", "ru": "Ярче снаружи", "hi": "बाहर ज़्यादा चमक", "id": "Lebih terang di luar", "ar": "سطوع أكبر للخارج", "zh": "外侧更亮"
+ },
+ "Resolução dos raios": {
+  "en": "Rays resolution", "es": "Resolución de los rayos", "ru": "Разрешение лучей", "hi": "किरणों का रिज़ॉल्यूशन", "id": "Resolusi sinar", "ar": "دقة الأشعة", "zh": "光线分辨率"
+ },
+ "Borda subpixel": {
+  "en": "Edge subpixel", "es": "Borde subpíxel", "ru": "Субпиксельный край", "hi": "सबपिक्सेल किनारा", "id": "Tepi subpiksel", "ar": "حافة دون البكسل", "zh": "亚像素边缘"
+ },
+ "Semente da cintilação": {
+  "en": "Shimmer seed", "es": "Semilla del destello", "ru": "Зерно мерцания", "hi": "झिलमिलाहट का बीज", "id": "Benih kilau", "ar": "بذرة اللمعان", "zh": "闪烁种子"
+ },
+ "Deslocar a cintilação X": {
+  "en": "Shimmer shift X", "es": "Desplazar el destello X", "ru": "Сдвиг мерцания X", "hi": "झिलमिलाहट खिसकाएँ X", "id": "Geser kilau X", "ar": "إزاحة اللمعان X", "zh": "闪烁偏移 X"
+ },
+ "Deslocar a cintilação Y": {
+  "en": "Shimmer shift Y", "es": "Desplazar el destello Y", "ru": "Сдвиг мерцания Y", "hi": "झिलमिलाहट खिसकाएँ Y", "id": "Geser kilau Y", "ar": "إزاحة اللمعان Y", "zh": "闪烁偏移 Y"
+ },
+ "Velocidade da cintilação X": {
+  "en": "Shimmer speed X", "es": "Velocidad del destello X", "ru": "Скорость мерцания X", "hi": "झिलमिलाहट की गति X", "id": "Kecepatan kilau X", "ar": "سرعة اللمعان X", "zh": "闪烁速度 X"
+ },
+ "Velocidade da cintilação Y": {
+  "en": "Shimmer speed Y", "es": "Velocidad del destello Y", "ru": "Скорость мерцания Y", "hi": "झिलमिलाहट की गति Y", "id": "Kecepatan kilau Y", "ar": "سرعة اللمعان Y", "zh": "闪烁速度 Y"
+ },
+ "Raios do alfa": {
+  "en": "Rays from alpha", "es": "Rayos del alfa", "ru": "Лучи из альфы", "hi": "अल्फ़ा से किरणें", "id": "Sinar dari alfa", "ar": "أشعة من الألفا", "zh": "来自 Alpha 的光线"
+ },
+ "Raios sob a fonte": {
+  "en": "Rays under source", "es": "Rayos bajo la fuente", "ru": "Лучи под источником", "hi": "स्रोत के नीचे किरणें", "id": "Sinar di bawah sumber", "ar": "أشعة تحت المصدر", "zh": "光线在源下方"
+ },
+ "Deslocamento X inicial": {
+  "en": "From shift X", "es": "Desplazamiento X inicial", "ru": "Начальный сдвиг X", "hi": "शुरुआती खिसकाव X", "id": "Geser awal X", "ar": "الإزاحة X الأولى", "zh": "起始偏移 X"
+ },
+ "Deslocamento Y inicial": {
+  "en": "From shift Y", "es": "Desplazamiento Y inicial", "ru": "Начальный сдвиг Y", "hi": "शुरुआती खिसकाव Y", "id": "Geser awal Y", "ar": "الإزاحة Y الأولى", "zh": "起始偏移 Y"
+ },
+ "Deslocamento X final": {
+  "en": "To shift X", "es": "Desplazamiento X final", "ru": "Конечный сдвиг X", "hi": "अंतिम खिसकाव X", "id": "Geser akhir X", "ar": "الإزاحة X النهائية", "zh": "结束偏移 X"
+ },
+ "Deslocamento Y final": {
+  "en": "To shift Y", "es": "Desplazamiento Y final", "ru": "Конечный сдвиг Y", "hi": "अंतिम खिसकाव Y", "id": "Geser akhir Y", "ar": "الإزاحة Y النهائية", "zh": "结束偏移 Y"
+ },
+ "Brilho dos rastros": {
+  "en": "Streaks brightness", "es": "Brillo de las estelas", "ru": "Яркость следов", "hi": "धारियों की चमक", "id": "Kecerahan jejak", "ar": "سطوع الخطوط", "zh": "光迹亮度"
+ },
+ "Escuros da fonte": {
+  "en": "Source darks", "es": "Sombras de la fuente", "ru": "Тёмные источника", "hi": "स्रोत के गहरे भाग", "id": "Gelap sumber", "ar": "داكن المصدر", "zh": "源暗部"
+ },
+ "Claros da fonte": {
+  "en": "Source brights", "es": "Luces de la fuente", "ru": "Светлые источника", "hi": "स्रोत के हल्के भाग", "id": "Terang sumber", "ar": "فاتح المصدر", "zh": "源亮部"
+ },
+ "Brilho do resultado": {
+  "en": "Result brightness", "es": "Brillo del resultado", "ru": "Яркость результата", "hi": "परिणाम की चमक", "id": "Kecerahan hasil", "ar": "سطوع النتيجة", "zh": "结果亮度"
+ },
+ "Resolução dos rastros": {
+  "en": "Streaks resolution", "es": "Resolución de las estelas", "ru": "Разрешение следов", "hi": "धारियों का रिज़ॉल्यूशन", "id": "Resolusi jejak", "ar": "دقة الخطوط", "zh": "光迹分辨率"
  }
 }

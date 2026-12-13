@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- raysfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_er_smooth_c">Suavizar el seguimiento del centro</string>
+    <string name="fxl_er_len_r">Longitud en el rojo</string>
+    <string name="fxl_er_len_g">Longitud en el verde</string>
+    <string name="fxl_er_len_b">Longitud en el azul</string>
+    <string name="fxl_er_reverse">Rayos hacia dentro</string>
+    <string name="fxl_er_rays_br">Brillo de los rayos</string>
+    <string name="fxl_er_blur_rays">Desenfocar los rayos</string>
+    <string name="fxl_er_blur_rx">Desenfoque X relativo</string>
+    <string name="fxl_er_blur_ry">Desenfoque Y relativo</string>
+    <string name="fxl_er_dark_rays">Rayos oscuros</string>
+    <string name="fxl_er_bias_outer">Más brillo por fuera</string>
+    <string name="fxl_er_rays_res">Resolución de los rayos</string>
+    <string name="fxl_er_edge_sub">Borde subpíxel</string>
+    <string name="fxl_er_shim_seed">Semilla del destello</string>
+    <string name="fxl_er_shim_sx">Desplazar el destello X</string>
+    <string name="fxl_er_shim_sy">Desplazar el destello Y</string>
+    <string name="fxl_er_shim_vx">Velocidad del destello X</string>
+    <string name="fxl_er_shim_vy">Velocidad del destello Y</string>
+    <string name="fxl_er_rays_alpha">Rayos del alfa</string>
+    <string name="fxl_er_rays_under">Rayos bajo la fuente</string>
+    <string name="fxl_er_from_sx">Desplazamiento X inicial</string>
+    <string name="fxl_er_from_sy">Desplazamiento Y inicial</string>
+    <string name="fxl_er_to_sx">Desplazamiento X final</string>
+    <string name="fxl_er_to_sy">Desplazamiento Y final</string>
+    <string name="fxl_er_streaks_br">Brillo de las estelas</string>
+    <string name="fxl_er_src_darks">Sombras de la fuente</string>
+    <string name="fxl_er_src_brights">Luces de la fuente</string>
+    <string name="fxl_er_result_br">Brillo del resultado</string>
+    <string name="fxl_er_streaks_res">Resolución de las estelas</string>
+    <string name="fx_desc_er_edge_rays">Rayos de luz que salen de los bordes de la imagen desde un centro.</string>
+    <string name="fx_desc_er_streaks">Las luces de la imagen arrastradas en estelas.</string>
+</resources>

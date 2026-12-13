@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- raysfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_er_smooth_c">平滑中心跟踪</string>
+    <string name="fxl_er_len_r">红色长度</string>
+    <string name="fxl_er_len_g">绿色长度</string>
+    <string name="fxl_er_len_b">蓝色长度</string>
+    <string name="fxl_er_reverse">反向光线</string>
+    <string name="fxl_er_rays_br">光线亮度</string>
+    <string name="fxl_er_blur_rays">模糊光线</string>
+    <string name="fxl_er_blur_rx">相对 X 模糊</string>
+    <string name="fxl_er_blur_ry">相对 Y 模糊</string>
+    <string name="fxl_er_dark_rays">暗光线</string>
+    <string name="fxl_er_bias_outer">外侧更亮</string>
+    <string name="fxl_er_rays_res">光线分辨率</string>
+    <string name="fxl_er_edge_sub">亚像素边缘</string>
+    <string name="fxl_er_shim_seed">闪烁种子</string>
+    <string name="fxl_er_shim_sx">闪烁偏移 X</string>
+    <string name="fxl_er_shim_sy">闪烁偏移 Y</string>
+    <string name="fxl_er_shim_vx">闪烁速度 X</string>
+    <string name="fxl_er_shim_vy">闪烁速度 Y</string>
+    <string name="fxl_er_rays_alpha">来自 Alpha 的光线</string>
+    <string name="fxl_er_rays_under">光线在源下方</string>
+    <string name="fxl_er_from_sx">起始偏移 X</string>
+    <string name="fxl_er_from_sy">起始偏移 Y</string>
+    <string name="fxl_er_to_sx">结束偏移 X</string>
+    <string name="fxl_er_to_sy">结束偏移 Y</string>
+    <string name="fxl_er_streaks_br">光迹亮度</string>
+    <string name="fxl_er_src_darks">源暗部</string>
+    <string name="fxl_er_src_brights">源亮部</string>
+    <string name="fxl_er_result_br">结果亮度</string>
+    <string name="fxl_er_streaks_res">光迹分辨率</string>
+    <string name="fx_desc_er_edge_rays">从中心自图像边缘射出的光线。</string>
+    <string name="fx_desc_er_streaks">图像亮部拖成光迹。</string>
+</resources>

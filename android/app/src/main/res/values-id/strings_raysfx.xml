@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- raysfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_er_smooth_c">Haluskan pelacakan pusat</string>
+    <string name="fxl_er_len_r">Panjang merah</string>
+    <string name="fxl_er_len_g">Panjang hijau</string>
+    <string name="fxl_er_len_b">Panjang biru</string>
+    <string name="fxl_er_reverse">Sinar ke dalam</string>
+    <string name="fxl_er_rays_br">Kecerahan sinar</string>
+    <string name="fxl_er_blur_rays">Buramkan sinar</string>
+    <string name="fxl_er_blur_rx">Buram X relatif</string>
+    <string name="fxl_er_blur_ry">Buram Y relatif</string>
+    <string name="fxl_er_dark_rays">Sinar gelap</string>
+    <string name="fxl_er_bias_outer">Lebih terang di luar</string>
+    <string name="fxl_er_rays_res">Resolusi sinar</string>
+    <string name="fxl_er_edge_sub">Tepi subpiksel</string>
+    <string name="fxl_er_shim_seed">Benih kilau</string>
+    <string name="fxl_er_shim_sx">Geser kilau X</string>
+    <string name="fxl_er_shim_sy">Geser kilau Y</string>
+    <string name="fxl_er_shim_vx">Kecepatan kilau X</string>
+    <string name="fxl_er_shim_vy">Kecepatan kilau Y</string>
+    <string name="fxl_er_rays_alpha">Sinar dari alfa</string>
+    <string name="fxl_er_rays_under">Sinar di bawah sumber</string>
+    <string name="fxl_er_from_sx">Geser awal X</string>
+    <string name="fxl_er_from_sy">Geser awal Y</string>
+    <string name="fxl_er_to_sx">Geser akhir X</string>
+    <string name="fxl_er_to_sy">Geser akhir Y</string>
+    <string name="fxl_er_streaks_br">Kecerahan jejak</string>
+    <string name="fxl_er_src_darks">Gelap sumber</string>
+    <string name="fxl_er_src_brights">Terang sumber</string>
+    <string name="fxl_er_result_br">Kecerahan hasil</string>
+    <string name="fxl_er_streaks_res">Resolusi jejak</string>
+    <string name="fx_desc_er_edge_rays">Sinar cahaya keluar dari tepi gambar dari satu pusat.</string>
+    <string name="fx_desc_er_streaks">Bagian terang gambar ditarik menjadi jejak cahaya.</string>
+</resources>

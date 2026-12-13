@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- raysfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_er_smooth_c">केंद्र की ट्रैकिंग चिकनी करें</string>
+    <string name="fxl_er_len_r">लाल में लंबाई</string>
+    <string name="fxl_er_len_g">हरे में लंबाई</string>
+    <string name="fxl_er_len_b">नीले में लंबाई</string>
+    <string name="fxl_er_reverse">अंदर की ओर किरणें</string>
+    <string name="fxl_er_rays_br">किरणों की चमक</string>
+    <string name="fxl_er_blur_rays">किरणें धुंधली करें</string>
+    <string name="fxl_er_blur_rx">सापेक्ष X धुंधलापन</string>
+    <string name="fxl_er_blur_ry">सापेक्ष Y धुंधलापन</string>
+    <string name="fxl_er_dark_rays">गहरी किरणें</string>
+    <string name="fxl_er_bias_outer">बाहर ज़्यादा चमक</string>
+    <string name="fxl_er_rays_res">किरणों का रिज़ॉल्यूशन</string>
+    <string name="fxl_er_edge_sub">सबपिक्सेल किनारा</string>
+    <string name="fxl_er_shim_seed">झिलमिलाहट का बीज</string>
+    <string name="fxl_er_shim_sx">झिलमिलाहट खिसकाएँ X</string>
+    <string name="fxl_er_shim_sy">झिलमिलाहट खिसकाएँ Y</string>
+    <string name="fxl_er_shim_vx">झिलमिलाहट की गति X</string>
+    <string name="fxl_er_shim_vy">झिलमिलाहट की गति Y</string>
+    <string name="fxl_er_rays_alpha">अल्फ़ा से किरणें</string>
+    <string name="fxl_er_rays_under">स्रोत के नीचे किरणें</string>
+    <string name="fxl_er_from_sx">शुरुआती खिसकाव X</string>
+    <string name="fxl_er_from_sy">शुरुआती खिसकाव Y</string>
+    <string name="fxl_er_to_sx">अंतिम खिसकाव X</string>
+    <string name="fxl_er_to_sy">अंतिम खिसकाव Y</string>
+    <string name="fxl_er_streaks_br">धारियों की चमक</string>
+    <string name="fxl_er_src_darks">स्रोत के गहरे भाग</string>
+    <string name="fxl_er_src_brights">स्रोत के हल्के भाग</string>
+    <string name="fxl_er_result_br">परिणाम की चमक</string>
+    <string name="fxl_er_streaks_res">धारियों का रिज़ॉल्यूशन</string>
+    <string name="fx_desc_er_edge_rays">एक केंद्र से छवि के किनारों से निकलती रोशनी की किरणें।</string>
+    <string name="fx_desc_er_streaks">छवि के हल्के भाग रोशनी की धारियों में खिंचे।</string>
+</resources>

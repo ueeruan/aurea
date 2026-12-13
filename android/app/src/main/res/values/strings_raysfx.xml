@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- raysfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_er_smooth_c">Suavizar o rastreio do centro</string>
+    <string name="fxl_er_len_r">Comprimento no vermelho</string>
+    <string name="fxl_er_len_g">Comprimento no verde</string>
+    <string name="fxl_er_len_b">Comprimento no azul</string>
+    <string name="fxl_er_reverse">Raios para dentro</string>
+    <string name="fxl_er_rays_br">Brilho dos raios</string>
+    <string name="fxl_er_blur_rays">Desfocar os raios</string>
+    <string name="fxl_er_blur_rx">Desfoque X relativo</string>
+    <string name="fxl_er_blur_ry">Desfoque Y relativo</string>
+    <string name="fxl_er_dark_rays">Raios escuros</string>
+    <string name="fxl_er_bias_outer">Mais brilho por fora</string>
+    <string name="fxl_er_rays_res">Resolução dos raios</string>
+    <string name="fxl_er_edge_sub">Borda subpixel</string>
+    <string name="fxl_er_shim_seed">Semente da cintilação</string>
+    <string name="fxl_er_shim_sx">Deslocar a cintilação X</string>
+    <string name="fxl_er_shim_sy">Deslocar a cintilação Y</string>
+    <string name="fxl_er_shim_vx">Velocidade da cintilação X</string>
+    <string name="fxl_er_shim_vy">Velocidade da cintilação Y</string>
+    <string name="fxl_er_rays_alpha">Raios do alfa</string>
+    <string name="fxl_er_rays_under">Raios sob a fonte</string>
+    <string name="fxl_er_from_sx">Deslocamento X inicial</string>
+    <string name="fxl_er_from_sy">Deslocamento Y inicial</string>
+    <string name="fxl_er_to_sx">Deslocamento X final</string>
+    <string name="fxl_er_to_sy">Deslocamento Y final</string>
+    <string name="fxl_er_streaks_br">Brilho dos rastros</string>
+    <string name="fxl_er_src_darks">Escuros da fonte</string>
+    <string name="fxl_er_src_brights">Claros da fonte</string>
+    <string name="fxl_er_result_br">Brilho do resultado</string>
+    <string name="fxl_er_streaks_res">Resolução dos rastros</string>
+    <string name="fx_desc_er_edge_rays">Raios de luz saindo das bordas da imagem a partir de um centro.</string>
+    <string name="fx_desc_er_streaks">Os claros da imagem arrastados em rastros de luz.</string>
+</resources>

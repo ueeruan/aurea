@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- raysfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_er_smooth_c">تنعيم تتبع المركز</string>
+    <string name="fxl_er_len_r">الطول في الأحمر</string>
+    <string name="fxl_er_len_g">الطول في الأخضر</string>
+    <string name="fxl_er_len_b">الطول في الأزرق</string>
+    <string name="fxl_er_reverse">أشعة نحو الداخل</string>
+    <string name="fxl_er_rays_br">سطوع الأشعة</string>
+    <string name="fxl_er_blur_rays">تمويه الأشعة</string>
+    <string name="fxl_er_blur_rx">التمويه X النسبي</string>
+    <string name="fxl_er_blur_ry">التمويه Y النسبي</string>
+    <string name="fxl_er_dark_rays">أشعة داكنة</string>
+    <string name="fxl_er_bias_outer">سطوع أكبر للخارج</string>
+    <string name="fxl_er_rays_res">دقة الأشعة</string>
+    <string name="fxl_er_edge_sub">حافة دون البكسل</string>
+    <string name="fxl_er_shim_seed">بذرة اللمعان</string>
+    <string name="fxl_er_shim_sx">إزاحة اللمعان X</string>
+    <string name="fxl_er_shim_sy">إزاحة اللمعان Y</string>
+    <string name="fxl_er_shim_vx">سرعة اللمعان X</string>
+    <string name="fxl_er_shim_vy">سرعة اللمعان Y</string>
+    <string name="fxl_er_rays_alpha">أشعة من الألفا</string>
+    <string name="fxl_er_rays_under">أشعة تحت المصدر</string>
+    <string name="fxl_er_from_sx">الإزاحة X الأولى</string>
+    <string name="fxl_er_from_sy">الإزاحة Y الأولى</string>
+    <string name="fxl_er_to_sx">الإزاحة X النهائية</string>
+    <string name="fxl_er_to_sy">الإزاحة Y النهائية</string>
+    <string name="fxl_er_streaks_br">سطوع الخطوط</string>
+    <string name="fxl_er_src_darks">داكن المصدر</string>
+    <string name="fxl_er_src_brights">فاتح المصدر</string>
+    <string name="fxl_er_result_br">سطوع النتيجة</string>
+    <string name="fxl_er_streaks_res">دقة الخطوط</string>
+    <string name="fx_desc_er_edge_rays">أشعة ضوء تخرج من حواف الصورة من مركز.</string>
+    <string name="fx_desc_er_streaks">الأجزاء الفاتحة مسحوبة في خطوط ضوئية.</string>
+</resources>

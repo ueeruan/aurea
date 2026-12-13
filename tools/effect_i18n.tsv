@@ -8038,7 +8038,7 @@ aurea.stylize.vignette_ellipse	10	blur_amount	-1	fxl_blur
 aurea.stylize.vignette_ellipse	11	blur_inside	-1	fxl_sty1_blur_inside
 aurea.stylize.vignette_ellipse	12	source_brightness	-1	fxl_sty1_source_brightness
 aurea.stylize.vignette_ellipse	13	combine	-1	fxl_sty1_combine
-aurea.stylize.vignette_ellipse	13	combine	0	fxo_sty1_composite
+aurea.stylize.vignette_ellipse	13	combine	0	fxo_cb_comp
 aurea.stylize.vignette_ellipse	13	combine	1	fxo_multiply
 aurea.stylize.vignette_ellipse	13	combine	2	fxo_add_2
 aurea.stylize.vignette_ellipse	13	combine	3	fxo_screen
@@ -10351,9 +10351,9 @@ aurea.generate.texture_loops	26	loops3_color	-1	fxl_tx_l3_color
 aurea.generate.texture_loops	27	invert	-1	fx_inverter
 aurea.generate.texture_loops	28	combine_loops	-1	fxl_tx_combine_loops
 aurea.generate.texture_loops	28	combine_loops	0	fxo_add_2
-aurea.generate.texture_loops	28	combine_loops	1	fxo_maximum
-aurea.generate.texture_loops	28	combine_loops	2	fxo_screen
-aurea.generate.texture_loops	28	combine_loops	3	fxo_multiply
+aurea.generate.texture_loops	28	combine_loops	1	fxo_screen
+aurea.generate.texture_loops	28	combine_loops	2	fxo_difference
+aurea.generate.texture_loops	28	combine_loops	3	fxo_cb_comp
 aurea.generate.texture_loops	29	bg_brightness	-1	fxl_background_brightness
 aurea.generate.texture_loops	30	combine	-1	fxl_t3_combine
 aurea.generate.texture_loops	30	combine	0	fxl_tx_only_tex

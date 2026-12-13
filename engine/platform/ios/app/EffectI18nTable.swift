@@ -5309,7 +5309,7 @@ enum EffectI18nTable {
     aurea.stylize.vignette_ellipse|10|blur_amount|fxl_blur|
     aurea.stylize.vignette_ellipse|11|blur_inside|fxl_sty1_blur_inside|
     aurea.stylize.vignette_ellipse|12|source_brightness|fxl_sty1_source_brightness|
-    aurea.stylize.vignette_ellipse|13|combine|fxl_sty1_combine|fxo_sty1_composite,fxo_multiply,fxo_add_2,fxo_screen,fxo_sty1_subtract_inv,fxo_sty1_vignette_only,fxo_sty1_vignette_only_inv
+    aurea.stylize.vignette_ellipse|13|combine|fxl_sty1_combine|fxo_cb_comp,fxo_multiply,fxo_add_2,fxo_screen,fxo_sty1_subtract_inv,fxo_sty1_vignette_only,fxo_sty1_vignette_only_inv
     aurea.stylize.mosaic_center|0|pixel_frequency|fxl_sty1_blocks_width|
     aurea.stylize.mosaic_center|1|pixel_rel_height|fxl_relative_height|
     aurea.stylize.mosaic_center|2|pixel_shift_x|fxl_shift_x|
@@ -6885,7 +6885,7 @@ enum EffectI18nTable {
     aurea.generate.texture_loops|25|loops2_color|fxl_tx_l2_color|
     aurea.generate.texture_loops|26|loops3_color|fxl_tx_l3_color|
     aurea.generate.texture_loops|27|invert|fx_inverter|
-    aurea.generate.texture_loops|28|combine_loops|fxl_tx_combine_loops|fxo_add_2,fxo_maximum,fxo_screen,fxo_multiply
+    aurea.generate.texture_loops|28|combine_loops|fxl_tx_combine_loops|fxo_add_2,fxo_screen,fxo_difference,fxo_cb_comp
     aurea.generate.texture_loops|29|bg_brightness|fxl_background_brightness|
     aurea.generate.texture_loops|30|combine|fxl_t3_combine|fxl_tx_only_tex,fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay
     aurea.generate.texture_loops|31|input_opacity|fxl_input_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied

@@ -678,7 +678,7 @@ void main() {
                         ny = tx_fbm(q0 + vec2(0.0, 1.0 / cell), 2, 0.5, tp(5) * 23.0);
             const float g = max(length(vec2(nx - n, ny - n)), 1e-5);
             const int cl = int(tp(39) + 0.5);
-            vec3 acc = cl == 3 ? vec3(1.0) : vec3(0.0);
+            vec3 acc = vec3(0.0); // Juntar os laços como no AE: Somar, Tela, Diferença, Compor
             for (int k = 0; k < 3; ++k) {
                 const float lf = tp(2) * tp(20 + k);
                 if (lf <= 0.0) continue;
@@ -687,7 +687,7 @@ void main() {
                 const float w = max(tp(6) + tp(23 + k), 0.0) * 10.0, s = tp(7) * 10.0 + 0.5;
                 const float line = (1.0 - smoothstep(w * 0.5, w * 0.5 + 1.0, dpx)) * 0.75 + 0.3 * exp(-dpx / s);
                 const vec3 c = line * tp(26 + k) * tc(29 + 3 * k);
-                if (cl == 0) acc += c; else if (cl == 1) acc = max(acc, c); else if (cl == 2) acc = 1.0 - (1.0 - acc) * (1.0 - clamp(c, 0.0, 1.0)); else acc *= c;
+                if (cl == 0) acc += c; else if (cl == 1) acc = 1.0 - (1.0 - acc) * (1.0 - clamp(c, 0.0, 1.0)); else if (cl == 2) acc = abs(acc - c); else acc = c + acc * (1.0 - clamp(fx_luma(c), 0.0, 1.0));
             }
             float v = clamp(fx_luma(acc), 0.0, 1.0);
             if (tp(38) > 0.5) { acc = 1.0 - acc; v = 1.0 - v; }

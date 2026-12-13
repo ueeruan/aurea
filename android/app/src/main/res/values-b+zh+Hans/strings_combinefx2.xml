@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- combinefx2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxo_cb_comp">合成</string>
+</resources>

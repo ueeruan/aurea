@@ -24,7 +24,7 @@ struct TexSpec { const char* key; const char* name; const char* category; u32 ki
 
 const char* const kTexCombine[] = {"Só a textura", "Multiplicar", "Somar", "Tela", "Diferença", "Sobrepor"};
 const char* const kTexOut[] = {"Tudo opaco", "Copiar da entrada"};
-const char* const kTexLoops[] = {"Somar", "Máximo", "Tela", "Multiplicar"};
+const char* const kTexLoops[] = {"Somar", "Tela", "Diferença", "Compor"};
 const char* const kTexLaser[] = {"Tela", "Somar", "Só o raio"};
 const char* const kTexSpot[] = {"Só as luzes", "Multiplicar", "Somar", "Tela", "Sobrepor"};
 

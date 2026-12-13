@@ -11831,6 +11831,7 @@ enum AureaText {
         "fx_desc_wn2_wipe_plasma_noise": "Cortina em camadas de plasma que se abrem.",
         "fxo_cb_beam_only": "Só o raio",
         "fxo_cb_lights_only": "Só as luzes",
+        "fxo_cb_comp": "Compor",
     ] }
     private static let en: [String: String] = joined([
         enPart0,
@@ -23484,6 +23485,7 @@ enum AureaText {
         "fx_desc_wn2_wipe_plasma_noise": "Wipe through opening plasma layers.",
         "fxo_cb_beam_only": "Beam only",
         "fxo_cb_lights_only": "Lights only",
+        "fxo_cb_comp": "Composite",
     ] }
     private static let es: [String: String] = joined([
         esPart0,
@@ -35137,6 +35139,7 @@ enum AureaText {
         "fx_desc_wn2_wipe_plasma_noise": "Cortinilla con capas de plasma que se abren.",
         "fxo_cb_beam_only": "Solo el rayo",
         "fxo_cb_lights_only": "Solo las luces",
+        "fxo_cb_comp": "Componer",
     ] }
     private static let ru: [String: String] = joined([
         ruPart0,
@@ -46790,6 +46793,7 @@ enum AureaText {
         "fx_desc_wn2_wipe_plasma_noise": "Шторка из раскрывающихся слоёв плазмы.",
         "fxo_cb_beam_only": "Только луч",
         "fxo_cb_lights_only": "Только свет",
+        "fxo_cb_comp": "Наложить",
     ] }
     private static let hi: [String: String] = joined([
         hiPart0,
@@ -58443,6 +58447,7 @@ enum AureaText {
         "fx_desc_wn2_wipe_plasma_noise": "खुलती प्लाज़्मा परतों से वाइप।",
         "fxo_cb_beam_only": "केवल किरण",
         "fxo_cb_lights_only": "केवल रोशनी",
+        "fxo_cb_comp": "संयोजित करें",
     ] }
     private static let ar: [String: String] = joined([
         arPart0,
@@ -70096,6 +70101,7 @@ enum AureaText {
         "fx_desc_wn2_wipe_plasma_noise": "مسح عبر طبقات بلازما تنفتح.",
         "fxo_cb_beam_only": "الشعاع فقط",
         "fxo_cb_lights_only": "الأضواء فقط",
+        "fxo_cb_comp": "تركيب",
     ] }
     private static let id: [String: String] = joined([
         idPart0,
@@ -81749,6 +81755,7 @@ enum AureaText {
         "fx_desc_wn2_wipe_plasma_noise": "Sapuan lewat lapisan plasma yang membuka.",
         "fxo_cb_beam_only": "Hanya sinar",
         "fxo_cb_lights_only": "Hanya lampu",
+        "fxo_cb_comp": "Komposit",
     ] }
     private static let zh: [String: String] = joined([
         zhPart0,
@@ -93402,6 +93409,7 @@ enum AureaText {
         "fx_desc_wn2_wipe_plasma_noise": "等离子层展开的擦除。",
         "fxo_cb_beam_only": "仅光束",
         "fxo_cb_lights_only": "仅灯光",
+        "fxo_cb_comp": "合成",
     ] }
     private static let plurals: [String: [String: [String: String]]] = [
         "pt-BR": [

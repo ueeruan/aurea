@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bokehfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_bk_vary_size">Разброс размера</string>
+    <string name="fxl_bk_drift_dist">Дальность дрейфа</string>
+    <string name="fxl_bk_drift_size_speed">Скорость дрейфа размера</string>
+    <string name="fxl_bk_drift_size">Дрейф размера</string>
+    <string name="fxl_bk_drift_smooth">Плавность дрейфа</string>
+    <string name="fxl_bk_shift_vx">Скорость сдвига X</string>
+    <string name="fxl_bk_shift_vy">Скорость сдвига Y</string>
+    <string name="fxl_bk_use_src">Цвет из изображения</string>
+    <string name="fxl_bk_smooth_src">Сгладить цвет изображения</string>
+    <string name="fxl_bk_flick_amp">Сила мерцания</string>
+    <string name="fxl_bk_flick_rand">Случайность мерцания</string>
+    <string name="fx_desc_bk_bokeh_lights">Размытые огни объектива в форме многоугольника: дрейфуют, мерцают и берут цвет изображения.</string>
+</resources>

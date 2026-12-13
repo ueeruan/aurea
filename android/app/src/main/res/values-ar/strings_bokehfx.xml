@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bokehfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_bk_vary_size">تنويع الحجم</string>
+    <string name="fxl_bk_drift_dist">مسافة الانجراف</string>
+    <string name="fxl_bk_drift_size_speed">سرعة انجراف الحجم</string>
+    <string name="fxl_bk_drift_size">انجراف الحجم</string>
+    <string name="fxl_bk_drift_smooth">نعومة الانجراف</string>
+    <string name="fxl_bk_shift_vx">سرعة الإزاحة X</string>
+    <string name="fxl_bk_shift_vy">سرعة الإزاحة Y</string>
+    <string name="fxl_bk_use_src">استخدام لون الصورة</string>
+    <string name="fxl_bk_smooth_src">تنعيم لون الصورة</string>
+    <string name="fxl_bk_flick_amp">قوة الوميض</string>
+    <string name="fxl_bk_flick_rand">عشوائية الوميض</string>
+    <string name="fx_desc_bk_bokeh_lights">أضواء عدسة ضبابية مضلعة تنجرف وتومض وتأخذ لون الصورة.</string>
+</resources>

@@ -7939,6 +7939,43 @@ enum EffectI18nTable {
     aurea.transition.dissolve_zap|20|auto_transition|fxl_automatic_transition|
     aurea.transition.dissolve_zap|21|dissolve_speed|fxl_dg_speed|
     aurea.transition.dissolve_zap|22|background|fxl_background_layer|
+    aurea.generate.bokeh_lights|0|brightness|fxo_tracery_brightness|
+    aurea.generate.bokeh_lights|1|color|fxl_color|
+    aurea.generate.bokeh_lights|2|vary_hue|fxl_r7_vary_hue|
+    aurea.generate.bokeh_lights|3|vary_saturation|fxl_r7_vary_sat|
+    aurea.generate.bokeh_lights|4|vary_brightness|fxl_s7_vary_br|
+    aurea.generate.bokeh_lights|5|size|fx_tamanho|
+    aurea.generate.bokeh_lights|6|rel_height|fxl_relative_height|
+    aurea.generate.bokeh_lights|7|vary_size|fxl_bk_vary_size|
+    aurea.generate.bokeh_lights|8|softness|fxl_softness|
+    aurea.generate.bokeh_lights|9|lights|fx_luzes|
+    aurea.generate.bokeh_lights|10|drift_speed|fxl_r7_drift_speed|
+    aurea.generate.bokeh_lights|11|drift_distance|fxl_bk_drift_dist|
+    aurea.generate.bokeh_lights|12|drift_size_speed|fxl_bk_drift_size_speed|
+    aurea.generate.bokeh_lights|13|drift_size_distance|fxl_bk_drift_size|
+    aurea.generate.bokeh_lights|14|drift_smoothness|fxl_bk_drift_smooth|
+    aurea.generate.bokeh_lights|15|shift_speed_x|fxl_bk_shift_vx|
+    aurea.generate.bokeh_lights|16|shift_speed_y|fxl_bk_shift_vy|
+    aurea.generate.bokeh_lights|17|shift_start_x|fxl_shift_x|
+    aurea.generate.bokeh_lights|18|shift_start_y|fxl_shift_y|
+    aurea.generate.bokeh_lights|19|use_source_color|fxl_bk_use_src|
+    aurea.generate.bokeh_lights|20|smooth_source_color|fxl_bk_smooth_src|
+    aurea.generate.bokeh_lights|21|shape|fxl_shape|fxo_circle,fxo_bfx2_3_sides,fxo_bfx2_4_sides,fxo_bfx2_5_sides,fxo_bfx2_6_sides,fxo_bfx2_7_sides
+    aurea.generate.bokeh_lights|22|roundness|fxl_round|
+    aurea.generate.bokeh_lights|23|rotate|fxl_rotate|
+    aurea.generate.bokeh_lights|24|bokeh|fxl_bokeh|
+    aurea.generate.bokeh_lights|25|lens_noise|fxl_bfx2_lens_noise|
+    aurea.generate.bokeh_lights|26|noise_freq|fxl_noise_frequency|
+    aurea.generate.bokeh_lights|27|noise_freq_rel_x|fxl_wn_freq_rel_x|
+    aurea.generate.bokeh_lights|28|chroma_distort|fxl_chromatic_distortion|
+    aurea.generate.bokeh_lights|29|color_fringing|fxl_bfx3_color_fringing|
+    aurea.generate.bokeh_lights|30|flicker_amp|fxl_bk_flick_amp|
+    aurea.generate.bokeh_lights|31|flicker_speed|fxl_flicker_speed|
+    aurea.generate.bokeh_lights|32|flicker_randomness|fxl_bk_flick_rand|
+    aurea.generate.bokeh_lights|33|seed|fxl_seed|
+    aurea.generate.bokeh_lights|34|combine|fxl_t3_combine|fxo_screen,fxo_add_2,fxo_cb_beam_only
+    aurea.generate.bokeh_lights|35|affect_alpha|fxl_l1_affect_alpha|
+    aurea.generate.bokeh_lights|36|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
     aurea.transition.wipe_flux_noise|0|wipe_percent|fx_progresso|
     aurea.transition.wipe_flux_noise|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
     aurea.transition.wipe_flux_noise|2|auto_transition|fxl_automatic_transition|

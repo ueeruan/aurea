@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bokehfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_bk_vary_size">Variar el tamaño</string>
+    <string name="fxl_bk_drift_dist">Distancia de la deriva</string>
+    <string name="fxl_bk_drift_size_speed">Velocidad de la deriva del tamaño</string>
+    <string name="fxl_bk_drift_size">Deriva del tamaño</string>
+    <string name="fxl_bk_drift_smooth">Suavidad de la deriva</string>
+    <string name="fxl_bk_shift_vx">Velocidad de desplazamiento X</string>
+    <string name="fxl_bk_shift_vy">Velocidad de desplazamiento Y</string>
+    <string name="fxl_bk_use_src">Usar el color de la imagen</string>
+    <string name="fxl_bk_smooth_src">Suavizar el color de la imagen</string>
+    <string name="fxl_bk_flick_amp">Fuerza del parpadeo</string>
+    <string name="fxl_bk_flick_rand">Aleatoriedad del parpadeo</string>
+    <string name="fx_desc_bk_bokeh_lights">Luces desenfocadas de lente con forma de polígono, que derivan, parpadean y toman el color de la imagen.</string>
+</resources>

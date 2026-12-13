@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bokehfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_bk_vary_size">Variasi ukuran</string>
+    <string name="fxl_bk_drift_dist">Jarak hanyut</string>
+    <string name="fxl_bk_drift_size_speed">Kecepatan hanyut ukuran</string>
+    <string name="fxl_bk_drift_size">Hanyut ukuran</string>
+    <string name="fxl_bk_drift_smooth">Kehalusan hanyut</string>
+    <string name="fxl_bk_shift_vx">Kecepatan geser X</string>
+    <string name="fxl_bk_shift_vy">Kecepatan geser Y</string>
+    <string name="fxl_bk_use_src">Pakai warna gambar</string>
+    <string name="fxl_bk_smooth_src">Haluskan warna gambar</string>
+    <string name="fxl_bk_flick_amp">Kekuatan kedip</string>
+    <string name="fxl_bk_flick_rand">Keacakan kedip</string>
+    <string name="fx_desc_bk_bokeh_lights">Lampu lensa buram berbentuk poligon yang hanyut, berkedip, dan mengambil warna gambar.</string>
+</resources>

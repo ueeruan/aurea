@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bokehfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_bk_vary_size">आकार में बदलाव</string>
+    <string name="fxl_bk_drift_dist">बहाव की दूरी</string>
+    <string name="fxl_bk_drift_size_speed">आकार के बहाव की गति</string>
+    <string name="fxl_bk_drift_size">आकार का बहाव</string>
+    <string name="fxl_bk_drift_smooth">बहाव की कोमलता</string>
+    <string name="fxl_bk_shift_vx">खिसकाने की गति X</string>
+    <string name="fxl_bk_shift_vy">खिसकाने की गति Y</string>
+    <string name="fxl_bk_use_src">छवि का रंग उपयोग करें</string>
+    <string name="fxl_bk_smooth_src">छवि का रंग चिकना करें</string>
+    <string name="fxl_bk_flick_amp">टिमटिमाहट की तीव्रता</string>
+    <string name="fxl_bk_flick_rand">टिमटिमाहट की यादृच्छिकता</string>
+    <string name="fx_desc_bk_bokeh_lights">लेंस की धुंधली बहुभुज रोशनियाँ जो बहती, टिमटिमाती और छवि का रंग लेती हैं।</string>
+</resources>

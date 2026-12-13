@@ -9630,5 +9630,38 @@
  },
  "Largura do clarão": {
   "en": "Flash width", "es": "Anchura del destello", "ru": "Ширина вспышки", "hi": "चमक की चौड़ाई", "id": "Lebar kilatan", "ar": "عرض الوميض", "zh": "闪光宽度"
+ },
+ "Variar o tamanho": {
+  "en": "Vary size", "es": "Variar el tamaño", "ru": "Разброс размера", "hi": "आकार में बदलाव", "id": "Variasi ukuran", "ar": "تنويع الحجم", "zh": "大小变化"
+ },
+ "Distância da deriva": {
+  "en": "Drift distance", "es": "Distancia de la deriva", "ru": "Дальность дрейфа", "hi": "बहाव की दूरी", "id": "Jarak hanyut", "ar": "مسافة الانجراف", "zh": "漂移距离"
+ },
+ "Velocidade da deriva do tamanho": {
+  "en": "Size drift speed", "es": "Velocidad de la deriva del tamaño", "ru": "Скорость дрейфа размера", "hi": "आकार के बहाव की गति", "id": "Kecepatan hanyut ukuran", "ar": "سرعة انجراف الحجم", "zh": "大小漂移速度"
+ },
+ "Deriva do tamanho": {
+  "en": "Size drift", "es": "Deriva del tamaño", "ru": "Дрейф размера", "hi": "आकार का बहाव", "id": "Hanyut ukuran", "ar": "انجراف الحجم", "zh": "大小漂移"
+ },
+ "Suavidade da deriva": {
+  "en": "Drift smoothness", "es": "Suavidad de la deriva", "ru": "Плавность дрейфа", "hi": "बहाव की कोमलता", "id": "Kehalusan hanyut", "ar": "نعومة الانجراف", "zh": "漂移平滑度"
+ },
+ "Velocidade de deslocar X": {
+  "en": "Shift speed X", "es": "Velocidad de desplazamiento X", "ru": "Скорость сдвига X", "hi": "खिसकाने की गति X", "id": "Kecepatan geser X", "ar": "سرعة الإزاحة X", "zh": "平移速度 X"
+ },
+ "Velocidade de deslocar Y": {
+  "en": "Shift speed Y", "es": "Velocidad de desplazamiento Y", "ru": "Скорость сдвига Y", "hi": "खिसकाने की गति Y", "id": "Kecepatan geser Y", "ar": "سرعة الإزاحة Y", "zh": "平移速度 Y"
+ },
+ "Usar a cor da imagem": {
+  "en": "Use image color", "es": "Usar el color de la imagen", "ru": "Цвет из изображения", "hi": "छवि का रंग उपयोग करें", "id": "Pakai warna gambar", "ar": "استخدام لون الصورة", "zh": "使用图像颜色"
+ },
+ "Suavizar a cor da imagem": {
+  "en": "Smooth image color", "es": "Suavizar el color de la imagen", "ru": "Сгладить цвет изображения", "hi": "छवि का रंग चिकना करें", "id": "Haluskan warna gambar", "ar": "تنعيم لون الصورة", "zh": "平滑图像颜色"
+ },
+ "Força da cintilação": {
+  "en": "Flicker amount", "es": "Fuerza del parpadeo", "ru": "Сила мерцания", "hi": "टिमटिमाहट की तीव्रता", "id": "Kekuatan kedip", "ar": "قوة الوميض", "zh": "闪烁强度"
+ },
+ "Acaso da cintilação": {
+  "en": "Flicker randomness", "es": "Aleatoriedad del parpadeo", "ru": "Случайность мерцания", "hi": "टिमटिमाहट की यादृच्छिकता", "id": "Keacakan kedip", "ar": "عشوائية الوميض", "zh": "闪烁随机度"
  }
 }

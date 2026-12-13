@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bokehfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_bk_vary_size">大小变化</string>
+    <string name="fxl_bk_drift_dist">漂移距离</string>
+    <string name="fxl_bk_drift_size_speed">大小漂移速度</string>
+    <string name="fxl_bk_drift_size">大小漂移</string>
+    <string name="fxl_bk_drift_smooth">漂移平滑度</string>
+    <string name="fxl_bk_shift_vx">平移速度 X</string>
+    <string name="fxl_bk_shift_vy">平移速度 Y</string>
+    <string name="fxl_bk_use_src">使用图像颜色</string>
+    <string name="fxl_bk_smooth_src">平滑图像颜色</string>
+    <string name="fxl_bk_flick_amp">闪烁强度</string>
+    <string name="fxl_bk_flick_rand">闪烁随机度</string>
+    <string name="fx_desc_bk_bokeh_lights">多边形光圈的失焦镜头光斑，会漂移、闪烁并取用图像颜色。</string>
+</resources>

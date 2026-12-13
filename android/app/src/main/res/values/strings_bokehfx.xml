@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bokehfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_bk_vary_size">Variar o tamanho</string>
+    <string name="fxl_bk_drift_dist">Distância da deriva</string>
+    <string name="fxl_bk_drift_size_speed">Velocidade da deriva do tamanho</string>
+    <string name="fxl_bk_drift_size">Deriva do tamanho</string>
+    <string name="fxl_bk_drift_smooth">Suavidade da deriva</string>
+    <string name="fxl_bk_shift_vx">Velocidade de deslocar X</string>
+    <string name="fxl_bk_shift_vy">Velocidade de deslocar Y</string>
+    <string name="fxl_bk_use_src">Usar a cor da imagem</string>
+    <string name="fxl_bk_smooth_src">Suavizar a cor da imagem</string>
+    <string name="fxl_bk_flick_amp">Força da cintilação</string>
+    <string name="fxl_bk_flick_rand">Acaso da cintilação</string>
+    <string name="fx_desc_bk_bokeh_lights">Luzes desfocadas de lente em forma de polígono, que derivam, cintilam e pegam a cor da imagem.</string>
+</resources>

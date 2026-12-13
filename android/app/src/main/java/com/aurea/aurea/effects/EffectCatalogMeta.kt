@@ -766,6 +766,7 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.generate.aurora_curtain", EffectMeta(R.string.fx_desc_au_aurora_curtain, AllTargets, "aurora boreal luz norte ceu noturno faixa"))
     put("aurea.generate.zap_bolts", EffectMeta(R.string.fx_desc_zp_zap_bolts, AllTargets, "raio eletrico relampago trovao energia zap"))
     put("aurea.transition.dissolve_zap", EffectMeta(R.string.fx_desc_dz_dissolve_zap, AllTargets, "dissolve zap dissolver raio eletrico relampago transicao"))
+    put("aurea.generate.bokeh_lights", EffectMeta(R.string.fx_desc_bk_bokeh_lights, AllTargets, "bokeh luzes desfocadas lente bolhas de luz brilho"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1210,7 +1211,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.color.ocio_transform",
             "aurea.generate.night_sky", "aurea.generate.dust_particles",
             "aurea.generate.aurora_curtain",
-            "aurea.generate.zap_bolts"),
+            "aurea.generate.zap_bolts",
+            "aurea.generate.bokeh_lights"),
         "distort" to listOf("aurea.glitch.datamosh", "aurea.distort.displacement_map",
             "aurea.distort.warp_waves2", "aurea.distort.warp_puddle", "aurea.distort.warp_puff", "aurea.distort.warp_chroma", "aurea.distort.stretch_frame_edges",
             "aurea.distort.warp_transform_plane", "aurea.distort.warp_corner_pin", "aurea.distort.warp_polar_disk", "aurea.distort.warp_vortex_twist", "aurea.distort.warp_waves_sine", "aurea.distort.warp_fisheye_lens", "aurea.distort.warp_magnify_glass", "aurea.distort.warp_perspective_plane", "aurea.distort.warp_repeat_average",

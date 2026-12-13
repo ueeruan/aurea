@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bokehfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_bk_vary_size">Vary size</string>
+    <string name="fxl_bk_drift_dist">Drift distance</string>
+    <string name="fxl_bk_drift_size_speed">Size drift speed</string>
+    <string name="fxl_bk_drift_size">Size drift</string>
+    <string name="fxl_bk_drift_smooth">Drift smoothness</string>
+    <string name="fxl_bk_shift_vx">Shift speed X</string>
+    <string name="fxl_bk_shift_vy">Shift speed Y</string>
+    <string name="fxl_bk_use_src">Use image color</string>
+    <string name="fxl_bk_smooth_src">Smooth image color</string>
+    <string name="fxl_bk_flick_amp">Flicker amount</string>
+    <string name="fxl_bk_flick_rand">Flicker randomness</string>
+    <string name="fx_desc_bk_bokeh_lights">Defocused lens lights shaped like the iris polygon, drifting, flickering and taking the image\'s color.</string>
+</resources>

@@ -662,6 +662,13 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.stylize.diffuse_scatter", EffectMeta(R.string.fx_desc_s3_diffuse_scatter, AllTargets, "diffuse difusao espalhar vidro fosco granulado"))
     put("aurea.stylize.zfog_linear_depth", EffectMeta(R.string.fx_desc_s3_zfog_linear_depth, AllTargets, "fog neblina profundidade z depth nevoa"))
     put("aurea.stylize.zfog_exponential_depth", EffectMeta(R.string.fx_desc_s3_zfog_exponential_depth, AllTargets, "fog neblina exponencial profundidade z depth"))
+    put("aurea.stylize.halftone_dots_mono", EffectMeta(R.string.fx_desc_s4_halftone_dots_mono, AllTargets, "halftone meio tom pontos retícula quadrinho impressão"))
+    put("aurea.stylize.halftone_dots_color", EffectMeta(R.string.fx_desc_s4_halftone_dots_color, AllTargets, "halftone color meio tom colorido cmy pontos pop art"))
+    put("aurea.stylize.halftone_rings", EffectMeta(R.string.fx_desc_s4_halftone_rings, AllTargets, "halftone rings meio tom aneis circulos"))
+    put("aurea.stylize.scan_lines_color", EffectMeta(R.string.fx_desc_s4_scan_lines_color, AllTargets, "scan lines linhas tv antiga crt varredura"))
+    put("aurea.stylize.scan_lines_mono", EffectMeta(R.string.fx_desc_s4_scan_lines_mono, AllTargets, "scan lines mono linhas tv antiga monitor"))
+    put("aurea.stylize.grain_film_noise", EffectMeta(R.string.fx_desc_s4_grain_film_noise, AllTargets, "grain grao filme ruido pelicula"))
+    put("aurea.stylize.grain_static_noise", EffectMeta(R.string.fx_desc_s4_grain_static_noise, AllTargets, "grain static grao estatico ruido chuvisco"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1031,7 +1038,7 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.stylize.scanlines", "aurea.stylize.jpeg_damage", "aurea.stylize.eight_bit", "aurea.stylize.pix_dither",
             "aurea.time.low_fps", "aurea.stylize.grain", "aurea.stylize.halftone", "aurea.transition.burn_film",
             "aurea.stylize.pixel_encoder", "aurea.time.posterize_reference",
-        ),
+            "aurea.stylize.halftone_dots_mono", "aurea.stylize.halftone_dots_color", "aurea.stylize.halftone_rings", "aurea.stylize.scan_lines_color", "aurea.stylize.scan_lines_mono", "aurea.stylize.grain_film_noise", "aurea.stylize.grain_static_noise"),
         "glow" to listOf(
             "aurea.light.glow", "aurea.light.deep_glow", "aurea.light.glow_scan", "aurea.light.saber",
             "aurea.light.light_burst", "aurea.light.halation", "aurea.light.rays", "aurea.light.sweep",

@@ -2479,6 +2479,13 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.stylize.diffuse_scatter", EffectHuman(keywords = "diffuse difusao espalhar vidro fosco granulado", principal = listOf(0, 1, 2)))
     put("aurea.stylize.zfog_linear_depth", EffectHuman(keywords = "fog neblina profundidade z depth nevoa", principal = listOf(0, 1, 2, 3)))
     put("aurea.stylize.zfog_exponential_depth", EffectHuman(keywords = "fog neblina exponencial profundidade z depth", principal = listOf(0, 1, 2)))
+    put("aurea.stylize.halftone_dots_mono", EffectHuman(keywords = "halftone meio tom pontos retícula quadrinho impressão", principal = listOf(1, 2, 4)))
+    put("aurea.stylize.halftone_dots_color", EffectHuman(keywords = "halftone color meio tom colorido cmy pontos pop art", principal = listOf(0, 1, 2, 4)))
+    put("aurea.stylize.halftone_rings", EffectHuman(keywords = "halftone rings meio tom aneis circulos", principal = listOf(1, 4, 6)))
+    put("aurea.stylize.scan_lines_color", EffectHuman(keywords = "scan lines linhas tv antiga crt varredura", principal = listOf(0, 1, 4, 12)))
+    put("aurea.stylize.scan_lines_mono", EffectHuman(keywords = "scan lines mono linhas tv antiga monitor", principal = listOf(0, 1, 7, 10)))
+    put("aurea.stylize.grain_film_noise", EffectHuman(keywords = "grain grao filme ruido pelicula", principal = listOf(1, 2, 7)))
+    put("aurea.stylize.grain_static_noise", EffectHuman(keywords = "grain static grao estatico ruido chuvisco", principal = listOf(1, 2)))
 }
 
 /**

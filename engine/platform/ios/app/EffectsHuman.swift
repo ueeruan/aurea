@@ -2118,6 +2118,13 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.stylize.diffuse_scatter", FxEffectHuman(keywords: "diffuse difusao espalhar vidro fosco granulado", principal: [0, 1, 2])),
     ("aurea.stylize.zfog_linear_depth", FxEffectHuman(keywords: "fog neblina profundidade z depth nevoa", principal: [0, 1, 2, 3])),
     ("aurea.stylize.zfog_exponential_depth", FxEffectHuman(keywords: "fog neblina exponencial profundidade z depth", principal: [0, 1, 2])),
+    ("aurea.stylize.halftone_dots_mono", FxEffectHuman(keywords: "halftone meio tom pontos retícula quadrinho impressão", principal: [1, 2, 4])),
+    ("aurea.stylize.halftone_dots_color", FxEffectHuman(keywords: "halftone color meio tom colorido cmy pontos pop art", principal: [0, 1, 2, 4])),
+    ("aurea.stylize.halftone_rings", FxEffectHuman(keywords: "halftone rings meio tom aneis circulos", principal: [1, 4, 6])),
+    ("aurea.stylize.scan_lines_color", FxEffectHuman(keywords: "scan lines linhas tv antiga crt varredura", principal: [0, 1, 4, 12])),
+    ("aurea.stylize.scan_lines_mono", FxEffectHuman(keywords: "scan lines mono linhas tv antiga monitor", principal: [0, 1, 7, 10])),
+    ("aurea.stylize.grain_film_noise", FxEffectHuman(keywords: "grain grao filme ruido pelicula", principal: [1, 2, 7])),
+    ("aurea.stylize.grain_static_noise", FxEffectHuman(keywords: "grain static grao estatico ruido chuvisco", principal: [1, 2])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2878,6 +2885,13 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.stylize.diffuse_scatter", "fx_desc_s3_diffuse_scatter", FxAllTargets, "diffuse difusao espalhar vidro fosco granulado")
     put("aurea.stylize.zfog_linear_depth", "fx_desc_s3_zfog_linear_depth", FxAllTargets, "fog neblina profundidade z depth nevoa")
     put("aurea.stylize.zfog_exponential_depth", "fx_desc_s3_zfog_exponential_depth", FxAllTargets, "fog neblina exponencial profundidade z depth")
+    put("aurea.stylize.halftone_dots_mono", "fx_desc_s4_halftone_dots_mono", FxAllTargets, "halftone meio tom pontos retícula quadrinho impressão")
+    put("aurea.stylize.halftone_dots_color", "fx_desc_s4_halftone_dots_color", FxAllTargets, "halftone color meio tom colorido cmy pontos pop art")
+    put("aurea.stylize.halftone_rings", "fx_desc_s4_halftone_rings", FxAllTargets, "halftone rings meio tom aneis circulos")
+    put("aurea.stylize.scan_lines_color", "fx_desc_s4_scan_lines_color", FxAllTargets, "scan lines linhas tv antiga crt varredura")
+    put("aurea.stylize.scan_lines_mono", "fx_desc_s4_scan_lines_mono", FxAllTargets, "scan lines mono linhas tv antiga monitor")
+    put("aurea.stylize.grain_film_noise", "fx_desc_s4_grain_film_noise", FxAllTargets, "grain grao filme ruido pelicula")
+    put("aurea.stylize.grain_static_noise", "fx_desc_s4_grain_static_noise", FxAllTargets, "grain static grao estatico ruido chuvisco")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

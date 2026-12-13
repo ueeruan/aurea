@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize4: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s4_dots_color">Cores dos pontos</string>
+    <string name="fxl_s4_shift_red_x">Deslocar vermelho X</string>
+    <string name="fxl_s4_shift_red_y">Deslocar vermelho Y</string>
+    <string name="fxl_s4_shift_green_x">Deslocar verde X</string>
+    <string name="fxl_s4_shift_green_y">Deslocar verde Y</string>
+    <string name="fxl_s4_shift_blue_x">Deslocar azul X</string>
+    <string name="fxl_s4_shift_blue_y">Deslocar azul Y</string>
+    <string name="fxl_s4_ring_phase">Fase dos anéis</string>
+    <string name="fxl_s4_color_grain">Grão colorido</string>
+    <string name="fxl_s4_color_freq">Frequência do colorido</string>
+    <string name="fxl_s4_color_oct">Oitavas do colorido</string>
+    <string name="fxl_s4_bw_grain">Grão cinza</string>
+    <string name="fxl_s4_bw_freq">Frequência do cinza</string>
+    <string name="fxl_s4_bw_oct">Oitavas do cinza</string>
+    <string name="fxl_s4_jitter">Muda a cada quadro</string>
+    <string name="fx_desc_s4_halftone_dots_mono">Meio-tom de impressão com pontos que crescem no escuro.</string>
+    <string name="fx_desc_s4_halftone_dots_color">Meio-tom colorido em CMY ou RGB, com pontos deslocados por canal.</string>
+    <string name="fx_desc_s4_halftone_rings">Meio-tom de anéis concêntricos.</string>
+    <string name="fx_desc_s4_scan_lines_color">Linhas de TV antiga, com deslocamento por canal.</string>
+    <string name="fx_desc_s4_scan_lines_mono">Linhas de TV antiga em duas cores.</string>
+    <string name="fx_desc_s4_grain_film_noise">Grão de filme colorido e cinza, com frequência e oitavas.</string>
+    <string name="fx_desc_s4_grain_static_noise">Grão de pixel que muda a cada quadro.</string>
+</resources>

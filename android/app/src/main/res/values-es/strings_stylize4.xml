@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize4: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s4_dots_color">Colores de los puntos</string>
+    <string name="fxl_s4_shift_red_x">Desplazar rojo X</string>
+    <string name="fxl_s4_shift_red_y">Desplazar rojo Y</string>
+    <string name="fxl_s4_shift_green_x">Desplazar verde X</string>
+    <string name="fxl_s4_shift_green_y">Desplazar verde Y</string>
+    <string name="fxl_s4_shift_blue_x">Desplazar azul X</string>
+    <string name="fxl_s4_shift_blue_y">Desplazar azul Y</string>
+    <string name="fxl_s4_ring_phase">Fase de los anillos</string>
+    <string name="fxl_s4_color_grain">Grano de color</string>
+    <string name="fxl_s4_color_freq">Frecuencia del color</string>
+    <string name="fxl_s4_color_oct">Octavas del color</string>
+    <string name="fxl_s4_bw_grain">Grano gris</string>
+    <string name="fxl_s4_bw_freq">Frecuencia del gris</string>
+    <string name="fxl_s4_bw_oct">Octavas del gris</string>
+    <string name="fxl_s4_jitter">Cambia en cada cuadro</string>
+    <string name="fx_desc_s4_halftone_dots_mono">Semitono de impresión con puntos que crecen en lo oscuro.</string>
+    <string name="fx_desc_s4_halftone_dots_color">Semitono de color en CMY o RGB, con puntos desplazados por canal.</string>
+    <string name="fx_desc_s4_halftone_rings">Semitono de anillos concéntricos.</string>
+    <string name="fx_desc_s4_scan_lines_color">Líneas de TV antigua, con desplazamiento por canal.</string>
+    <string name="fx_desc_s4_scan_lines_mono">Líneas de TV antigua en dos colores.</string>
+    <string name="fx_desc_s4_grain_film_noise">Grano de película de color y gris, con frecuencia y octavas.</string>
+    <string name="fx_desc_s4_grain_static_noise">Grano de píxel que cambia en cada cuadro.</string>
+</resources>

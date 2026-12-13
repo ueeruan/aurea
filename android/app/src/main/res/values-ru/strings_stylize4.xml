@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize4: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s4_dots_color">Цвета точек</string>
+    <string name="fxl_s4_shift_red_x">Сдвиг красного X</string>
+    <string name="fxl_s4_shift_red_y">Сдвиг красного Y</string>
+    <string name="fxl_s4_shift_green_x">Сдвиг зелёного X</string>
+    <string name="fxl_s4_shift_green_y">Сдвиг зелёного Y</string>
+    <string name="fxl_s4_shift_blue_x">Сдвиг синего X</string>
+    <string name="fxl_s4_shift_blue_y">Сдвиг синего Y</string>
+    <string name="fxl_s4_ring_phase">Фаза колец</string>
+    <string name="fxl_s4_color_grain">Цветное зерно</string>
+    <string name="fxl_s4_color_freq">Частота цвета</string>
+    <string name="fxl_s4_color_oct">Октавы цвета</string>
+    <string name="fxl_s4_bw_grain">Серое зерно</string>
+    <string name="fxl_s4_bw_freq">Частота серого</string>
+    <string name="fxl_s4_bw_oct">Октавы серого</string>
+    <string name="fxl_s4_jitter">Меняется каждый кадр</string>
+    <string name="fx_desc_s4_halftone_dots_mono">Печатный растр с точками, растущими в тёмном.</string>
+    <string name="fx_desc_s4_halftone_dots_color">Цветной растр CMY или RGB со сдвигом точек по каналам.</string>
+    <string name="fx_desc_s4_halftone_rings">Растр из концентрических колец.</string>
+    <string name="fx_desc_s4_scan_lines_color">Строки старого ТВ со сдвигом по каналам.</string>
+    <string name="fx_desc_s4_scan_lines_mono">Двухцветные строки старого ТВ.</string>
+    <string name="fx_desc_s4_grain_film_noise">Цветное и серое плёночное зерно с частотой и октавами.</string>
+    <string name="fx_desc_s4_grain_static_noise">Пиксельное зерно, меняющееся каждый кадр.</string>
+</resources>

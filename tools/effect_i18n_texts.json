@@ -7650,5 +7650,50 @@
  },
  "Usar da profundidade": {
   "en": "Depth use", "es": "Usar de la profundidad", "ru": "Использовать из глубины", "hi": "गहराई से उपयोग", "id": "Gunakan dari kedalaman", "ar": "الاستخدام من العمق", "zh": "深度使用"
+ },
+ "Cores dos pontos": {
+  "en": "Dot colors", "es": "Colores de los puntos", "ru": "Цвета точек", "hi": "बिंदुओं के रंग", "id": "Warna titik", "ar": "ألوان النقاط", "zh": "网点颜色"
+ },
+ "Deslocar vermelho X": {
+  "en": "Shift red X", "es": "Desplazar rojo X", "ru": "Сдвиг красного X", "hi": "लाल खिसकाएँ X", "id": "Geser merah X", "ar": "إزاحة الأحمر X", "zh": "红色偏移 X"
+ },
+ "Deslocar vermelho Y": {
+  "en": "Shift red Y", "es": "Desplazar rojo Y", "ru": "Сдвиг красного Y", "hi": "लाल खिसकाएँ Y", "id": "Geser merah Y", "ar": "إزاحة الأحمر Y", "zh": "红色偏移 Y"
+ },
+ "Deslocar verde X": {
+  "en": "Shift green X", "es": "Desplazar verde X", "ru": "Сдвиг зелёного X", "hi": "हरा खिसकाएँ X", "id": "Geser hijau X", "ar": "إزاحة الأخضر X", "zh": "绿色偏移 X"
+ },
+ "Deslocar verde Y": {
+  "en": "Shift green Y", "es": "Desplazar verde Y", "ru": "Сдвиг зелёного Y", "hi": "हरा खिसकाएँ Y", "id": "Geser hijau Y", "ar": "إزاحة الأخضر Y", "zh": "绿色偏移 Y"
+ },
+ "Deslocar azul X": {
+  "en": "Shift blue X", "es": "Desplazar azul X", "ru": "Сдвиг синего X", "hi": "नीला खिसकाएँ X", "id": "Geser biru X", "ar": "إزاحة الأزرق X", "zh": "蓝色偏移 X"
+ },
+ "Deslocar azul Y": {
+  "en": "Shift blue Y", "es": "Desplazar azul Y", "ru": "Сдвиг синего Y", "hi": "नीला खिसकाएँ Y", "id": "Geser biru Y", "ar": "إزاحة الأزرق Y", "zh": "蓝色偏移 Y"
+ },
+ "Fase dos anéis": {
+  "en": "Ring phase", "es": "Fase de los anillos", "ru": "Фаза колец", "hi": "छल्लों का चरण", "id": "Fase cincin", "ar": "طور الحلقات", "zh": "环相位"
+ },
+ "Grão colorido": {
+  "en": "Color grain", "es": "Grano de color", "ru": "Цветное зерно", "hi": "रंगीन दाना", "id": "Butiran warna", "ar": "حبيبات ملونة", "zh": "彩色颗粒"
+ },
+ "Frequência do colorido": {
+  "en": "Color frequency", "es": "Frecuencia del color", "ru": "Частота цвета", "hi": "रंगीन आवृत्ति", "id": "Frekuensi warna", "ar": "تردد اللون", "zh": "彩色频率"
+ },
+ "Oitavas do colorido": {
+  "en": "Color octaves", "es": "Octavas del color", "ru": "Октавы цвета", "hi": "रंगीन ऑक्टेव", "id": "Oktaf warna", "ar": "أوكتافات اللون", "zh": "彩色倍频"
+ },
+ "Grão cinza": {
+  "en": "Mono grain", "es": "Grano gris", "ru": "Серое зерно", "hi": "धूसर दाना", "id": "Butiran abu-abu", "ar": "حبيبات رمادية", "zh": "灰色颗粒"
+ },
+ "Frequência do cinza": {
+  "en": "Mono frequency", "es": "Frecuencia del gris", "ru": "Частота серого", "hi": "धूसर आवृत्ति", "id": "Frekuensi abu-abu", "ar": "تردد الرمادي", "zh": "灰色频率"
+ },
+ "Oitavas do cinza": {
+  "en": "Mono octaves", "es": "Octavas del gris", "ru": "Октавы серого", "hi": "धूसर ऑक्टेव", "id": "Oktaf abu-abu", "ar": "أوكتافات الرمادي", "zh": "灰色倍频"
+ },
+ "Muda a cada quadro": {
+  "en": "Change every frame", "es": "Cambia en cada cuadro", "ru": "Меняется каждый кадр", "hi": "हर फ्रेम बदले", "id": "Berubah tiap bingkai", "ar": "يتغير كل إطار", "zh": "每帧变化"
  }
 }

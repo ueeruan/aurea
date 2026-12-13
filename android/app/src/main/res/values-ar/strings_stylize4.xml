@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize4: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s4_dots_color">ألوان النقاط</string>
+    <string name="fxl_s4_shift_red_x">إزاحة الأحمر X</string>
+    <string name="fxl_s4_shift_red_y">إزاحة الأحمر Y</string>
+    <string name="fxl_s4_shift_green_x">إزاحة الأخضر X</string>
+    <string name="fxl_s4_shift_green_y">إزاحة الأخضر Y</string>
+    <string name="fxl_s4_shift_blue_x">إزاحة الأزرق X</string>
+    <string name="fxl_s4_shift_blue_y">إزاحة الأزرق Y</string>
+    <string name="fxl_s4_ring_phase">طور الحلقات</string>
+    <string name="fxl_s4_color_grain">حبيبات ملونة</string>
+    <string name="fxl_s4_color_freq">تردد اللون</string>
+    <string name="fxl_s4_color_oct">أوكتافات اللون</string>
+    <string name="fxl_s4_bw_grain">حبيبات رمادية</string>
+    <string name="fxl_s4_bw_freq">تردد الرمادي</string>
+    <string name="fxl_s4_bw_oct">أوكتافات الرمادي</string>
+    <string name="fxl_s4_jitter">يتغير كل إطار</string>
+    <string name="fx_desc_s4_halftone_dots_mono">تدرج طباعي بنقاط تكبر في الظلام.</string>
+    <string name="fx_desc_s4_halftone_dots_color">تدرج ملون CMY أو RGB مع إزاحة النقاط لكل قناة.</string>
+    <string name="fx_desc_s4_halftone_rings">تدرج بحلقات متحدة المركز.</string>
+    <string name="fx_desc_s4_scan_lines_color">خطوط تلفاز قديم مع إزاحة لكل قناة.</string>
+    <string name="fx_desc_s4_scan_lines_mono">خطوط تلفاز قديم بلونين.</string>
+    <string name="fx_desc_s4_grain_film_noise">حبيبات فيلم ملونة ورمادية مع تردد وأوكتافات.</string>
+    <string name="fx_desc_s4_grain_static_noise">حبيبات بكسل تتغير كل إطار.</string>
+</resources>

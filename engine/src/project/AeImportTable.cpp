@@ -3401,6 +3401,11 @@ constexpr PRule kADissolveDefocus[] = {
     P(59, "Hilight Threshold", "hilight_threshold"), P(60, "Brightness", "brightness"),
     P(61, "Edge Mode", "edge_mode"), E(62, "Opacity", "output_opacity", kMinus1), I(0, "*"),
 };
+// Lote Ajuste 2 (espaço de cor): índices medidos de cada parâmetro.
+constexpr PRule kAOCIOTransform[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), E(50, "From", "from_space", kMinus1), E(51, "To", "to_space", kMinus1),
+    P(100, "Switch To And From", "switch_to_and_from", PConv::Bool), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3844,6 +3849,7 @@ const ERule kRules[] = {
     RULE("S_DissolveTiles", "S_DissolveTiles", "aurea.transition.dissolve_tiles", kADissolveTiles),
     RULE("S_DissolveShake", "S_DissolveShake", "aurea.transition.dissolve_shake", kADissolveShake),
     RULE("S_DissolveDefocus", "S_DissolveDefocus", "aurea.transition.dissolve_defocus", kADissolveDefocus),
+    RULE("S_OCIOTransform", "S_OCIOTransform", "aurea.color.ocio_transform", kAOCIOTransform),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

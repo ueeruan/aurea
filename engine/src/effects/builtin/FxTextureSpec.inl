@@ -999,6 +999,12 @@ const TexPar kDissolveDefocus[] = {
     {"auto_transition", "Transição automática", 'b', "", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
     {"background", "Camada de fundo", 'l', "", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
 };
+const TexPar kOCIOTransform[] = {
+    {"from_space", "De", 'e', "ocio", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+    {"to_space", "Para", 'e', "ocio", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+    {"switch_to_and_from", "Trocar de e para", 'b', "", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+    {"config", "Configuração", 'f', "", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+};
 const TexSpec kSpecs[] = {
     {"aurea.generate.texture_cells", "TextureCells", "Gerar", 0, kTextureCells, sizeof(kTextureCells) / sizeof(kTextureCells[0]), 15u, "", 0u},
     {"aurea.generate.texture_spots", "TextureSpots", "Gerar", 1, kTextureSpots, sizeof(kTextureSpots) / sizeof(kTextureSpots[0]), 19u, "", 0u},
@@ -1042,5 +1048,6 @@ const TexSpec kSpecs[] = {
     {"aurea.transition.dissolve_tiles", "DissolveTiles", "Transição", 19, kDissolveTiles, sizeof(kDissolveTiles) / sizeof(kDissolveTiles[0]), 13u, "z_dist", 4u},
     {"aurea.transition.dissolve_shake", "DissolveShake", "Transição", 42, kDissolveShake, sizeof(kDissolveShake) / sizeof(kDissolveShake[0]), 36u, "", 0u},
     {"aurea.transition.dissolve_defocus", "DissolveDefocus", "Transição", 43, kDissolveDefocus, sizeof(kDissolveDefocus) / sizeof(kDissolveDefocus[0]), 18u, "", 0u},
+    {"aurea.color.ocio_transform", "OCIOTransform", "Cor", 44, kOCIOTransform, sizeof(kOCIOTransform) / sizeof(kOCIOTransform[0]), 4u, "", 0u},
 };
 } // namespace tex_spec

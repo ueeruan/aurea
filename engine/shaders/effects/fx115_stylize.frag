@@ -140,6 +140,43 @@ vec3 tx_paint(vec2 px, float freq, float slen, float align, float seed, float ji
     }
     return tx_src(bo).rgb;
 }
+// --- Espaços de cor (OCIOTransform): 0 sRGB, 1 linear sRGB, 2 Rec.709, 3 linear Rec.2020, 4 Display P3, 5 ACEScg, 6 ACES2065-1, 7 ACEScct, 8 Cineon
+// O valor na entrada é sRGB codificado (como o resto do shader); cada espaço diz a transferência e as primárias.
+float oc_srgb_eotf(float v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }
+float oc_srgb_oetf(float v) { return v <= 0.0031308 ? v * 12.92 : 1.055 * pow(max(v, 0.0), 1.0 / 2.4) - 0.055; }
+float oc_709_eotf(float v) { return v < 0.081 ? v / 4.5 : pow((v + 0.099) / 1.099, 1.0 / 0.45); }
+float oc_709_oetf(float v) { return v < 0.018 ? v * 4.5 : 1.099 * pow(max(v, 0.0), 0.45) - 0.099; }
+float oc_cct_dec(float v) { return v <= 0.155251141552511 ? (v - 0.0729055341958355) / 10.5402377416545 : exp2(v * 17.52 - 9.72); }
+float oc_cct_enc(float v) { return v <= 0.0078125 ? 10.5402377416545 * v + 0.0729055341958355 : (log2(max(v, 1e-10)) + 9.72) / 17.52; }
+float oc_cin_dec(float v) { return (pow(10.0, (v * 1023.0 - 685.0) / 300.0) - 0.0108) / (1.0 - 0.0108); }
+float oc_cin_enc(float v) { return (685.0 + 300.0 * log(max(v * (1.0 - 0.0108) + 0.0108, 1e-6)) / log(10.0)) / 1023.0; }
+vec3 oc_decode(vec3 c, int s) {
+    vec3 r;
+    for (int i = 0; i < 3; ++i) {
+        const float v = c[i];
+        r[i] = (s == 0 || s == 4) ? oc_srgb_eotf(v) : s == 2 ? oc_709_eotf(v) : s == 7 ? oc_cct_dec(v) : s == 8 ? oc_cin_dec(v) : v;
+    }
+    return r;
+}
+vec3 oc_encode(vec3 c, int s) {
+    vec3 r;
+    for (int i = 0; i < 3; ++i) {
+        const float v = c[i];
+        r[i] = (s == 0 || s == 4) ? oc_srgb_oetf(v) : s == 2 ? oc_709_oetf(v) : s == 7 ? oc_cct_enc(v) : s == 8 ? oc_cin_enc(v) : v;
+    }
+    return r;
+}
+mat3 oc_rgb2xyz(int s) {
+    if (s == 3) return mat3(0.6369580, 0.2627002, 0.0, 0.1446169, 0.6779981, 0.0280727, 0.1688810, 0.0593017, 1.0609851);
+    if (s == 4) return mat3(0.4865709, 0.2289746, 0.0, 0.2656677, 0.6917385, 0.0451134, 0.1982173, 0.0792869, 1.0439444);
+    if (s == 5 || s == 7) return mat3(0.6624542, 0.2722287, -0.0055746, 0.1340042, 0.6740818, 0.0040607, 0.1561877, 0.0536895, 1.0103391);
+    if (s == 6) return mat3(0.9525524, 0.3439664, 0.0, 0.0, 0.7281661, 0.0, 0.0000937, -0.0721325, 1.0088252);
+    return mat3(0.4123908, 0.2126390, 0.0193308, 0.3575843, 0.7151687, 0.1191948, 0.1804808, 0.0721923, 0.9505322); // sRGB / Rec.709 / Cineon
+}
+// Bradford D65 → D60 (branco do ACES), como o OCIO faz entre sRGB e ACES.
+const mat3 OC_D65_D60 = mat3(1.01303, 0.00769, -0.00284, 0.00610, 0.99816, 0.00468, -0.01497, -0.00503, 0.92450);
+vec3 oc_to_xyz(vec3 c, int s) { const vec3 x = oc_rgb2xyz(s) * c; return (s >= 5 && s <= 7) ? inverse(OC_D65_D60) * x : x; }
+vec3 oc_from_xyz(vec3 c, int s) { const vec3 x = (s >= 5 && s <= 7) ? OC_D65_D60 * c : c; return inverse(oc_rgb2xyz(s)) * x; }
 vec3 tx_two(float v, float b1, vec3 c1, vec3 c0, float off0) { return c0 + off0 + (c1 * b1 - c0 - off0) * v; }
 /// Ladrilhos de hexágono de topo plano (circunraio s): ponto relativo ao centro mais próximo e índice dele.
 vec2 wp_hex_local(vec2 q, float s, out vec2 cell) {
@@ -1287,6 +1324,9 @@ void main() {
             }
             acc /= 96.0;
             col = pow(max(acc.rgb / max(acc.a, 1e-5), vec3(0.0)), vec3(1.0 / gm)) * tp(15); f.a = acc.a;
+        } else if (kind == 44) { // OCIOTransform: de um espaço de cor para outro (transferência → linear → primárias via XYZ → transferência)
+            const int fromS = int(tp(int(tp(2) + 0.5) == 1 ? 1 : 0) + 0.5), toS = int(tp(int(tp(2) + 0.5) == 1 ? 0 : 1) + 0.5);
+            col = oc_encode(oc_from_xyz(oc_to_xyz(oc_decode(f.rgb, fromS), fromS), toS), toS);
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

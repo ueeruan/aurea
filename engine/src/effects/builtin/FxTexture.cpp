@@ -39,6 +39,7 @@ const char* const kTexRaysShow[] = {"Resultado", "Bordas", "Raios"};
 const char* const kTexStreaks[] = {"Somar", "Tela"};
 const char* const kTexTransDir[] = {"Sair para o fundo", "Entrar do fundo"};
 const char* const kTexIris[] = {"Círculo", "3 lados", "4 lados", "5 lados", "6 lados", "7 lados"};
+const char* const kTexOcio[] = {"sRGB", "sRGB linear", "Rec.709", "Rec.2020 linear", "Display P3", "ACEScg", "ACES2065-1", "ACEScct", "Cineon"};
 
 class Texture final : public FxBlur {
 public:
@@ -75,6 +76,7 @@ public:
                 else if (en == "streaks") p.add_enum(t.id, t.label, kTexStreaks, 2, d);
                 else if (en == "transdir") p.add_enum(t.id, t.label, kTexTransDir, 2, d);
                 else if (en == "iris") p.add_enum(t.id, t.label, kTexIris, 6, d);
+                else if (en == "ocio") p.add_enum(t.id, t.label, kTexOcio, 9, d);
                 else p.add_enum(t.id, t.label, kTexLoops, 4, d);
             }
             }
@@ -89,6 +91,7 @@ public:
         return -1;
     }
     bool demo_values(EffectInstance&, std::vector<ParamValue>& v) const noexcept override {
+        if (s_.kind == 44) { const i32 to = find("to_space"); if (to >= 0) v[static_cast<u32>(to)] = ParamValue::scalar(5.0f); return to >= 0; }
         const i32 p = find("dissolve_percent");
         if (p < 0) return false;
         // Flashes saturam o quadro pequeno da prévia logo no começo (como no AE no meio): demonstração em 8 %.

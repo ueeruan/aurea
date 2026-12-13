@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(12898).apply {
+        HashMap<Long, IntArray>(12952).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -1394,7 +1394,7 @@ internal object EffectI18nTable {
         m.put("aurea.text.prism", 19, /* stagger_by */ intArrayOf(R.string.fxl_stagger_by, R.string.fxo_character, R.string.fxo_word, R.string.fxo_line))
         m.put("aurea.text.prism", 20, /* delay */ intArrayOf(R.string.fxl_delay_per_unit))
         m.put("aurea.text.prism", 21, /* offset_step */ intArrayOf(R.string.fxl_offset_per_unit))
-        m.put("aurea.text.prism", 22, /* order */ intArrayOf(R.string.fxl_draw_order, R.string.fxo_forward, R.string.fxo_reverse, R.string.fxo_random_2, R.string.fxo_interleave))
+        m.put("aurea.text.prism", 22, /* order */ intArrayOf(R.string.fxl_st_order, R.string.fxo_forward, R.string.fxo_reverse, R.string.fxo_random_2, R.string.fxo_interleave))
         m.put("aurea.text.prism", 23, /* seed */ intArrayOf(R.string.fxl_seed))
         m.put("aurea.text.prism", 24, /* size_mode */ intArrayOf(R.string.fxl_size_mode, R.string.fxo_auto, R.string.fxo_manual))
         m.put("aurea.text.prism", 25, /* size_px */ intArrayOf(R.string.fxl_fixed_size))
@@ -6674,6 +6674,33 @@ internal object EffectI18nTable {
         m.put("aurea.transition.dissolve_glow_flash", 20, /* rel_to_color */ intArrayOf(R.string.fxl_dg_to_c))
         m.put("aurea.transition.dissolve_glow_flash", 21, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
         m.put("aurea.transition.dissolve_glow_flash", 22, /* background */ intArrayOf(R.string.fxl_background_layer))
+        m.put("aurea.stylize.strip_slide_off", 0, /* background */ intArrayOf(R.string.fxl_background_layer))
+        m.put("aurea.stylize.strip_slide_off", 1, /* amount */ intArrayOf(R.string.fx045g_amount))
+        m.put("aurea.stylize.strip_slide_off", 2, /* motion_blur */ intArrayOf(R.string.fxl_motion_blur_2))
+        m.put("aurea.stylize.strip_slide_off", 3, /* strip_size */ intArrayOf(R.string.fxl_st_strip_size))
+        m.put("aurea.stylize.strip_slide_off", 4, /* randomize_size */ intArrayOf(R.string.fxl_st_randomize))
+        m.put("aurea.stylize.strip_slide_off", 5, /* strip_angle */ intArrayOf(R.string.fxl_st_angle))
+        m.put("aurea.stylize.strip_slide_off", 6, /* strip_shift */ intArrayOf(R.string.fxl_st_shift))
+        m.put("aurea.stylize.strip_slide_off", 7, /* speed */ intArrayOf(R.string.fxl_speed))
+        m.put("aurea.stylize.strip_slide_off", 8, /* slow_start */ intArrayOf(R.string.fxl_st_slow_start))
+        m.put("aurea.stylize.strip_slide_off", 9, /* order */ intArrayOf(R.string.fxl_st_order, R.string.fxl_st_top_down, R.string.fxl_st_bottom_up, R.string.fxl_st_random, R.string.fxl_st_center_out, R.string.fxl_st_edges_in))
+        m.put("aurea.stylize.strip_slide_off", 10, /* seed */ intArrayOf(R.string.fxl_seed))
+        m.put("aurea.stylize.strip_slide_off", 11, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
+        m.put("aurea.transition.strip_slide_reveal", 0, /* amount */ intArrayOf(R.string.fx_progresso))
+        m.put("aurea.transition.strip_slide_reveal", 1, /* transition_dir */ intArrayOf(R.string.fxl_tr1_transition_dir, R.string.fxl_tr1_off_to_bg, R.string.fxl_tr1_on_from_bg))
+        m.put("aurea.transition.strip_slide_reveal", 2, /* auto_transition */ intArrayOf(R.string.fxl_automatic_transition))
+        m.put("aurea.transition.strip_slide_reveal", 3, /* style */ intArrayOf(R.string.fxl_style, R.string.fxl_st_slide_off, R.string.fxl_st_slide_on, R.string.fxl_st_side_by_side))
+        m.put("aurea.transition.strip_slide_reveal", 4, /* motion_blur */ intArrayOf(R.string.fxl_motion_blur_2))
+        m.put("aurea.transition.strip_slide_reveal", 5, /* strip_size */ intArrayOf(R.string.fxl_st_strip_size))
+        m.put("aurea.transition.strip_slide_reveal", 6, /* randomize_size */ intArrayOf(R.string.fxl_st_randomize))
+        m.put("aurea.transition.strip_slide_reveal", 7, /* strip_angle */ intArrayOf(R.string.fxl_st_angle))
+        m.put("aurea.transition.strip_slide_reveal", 8, /* strip_shift */ intArrayOf(R.string.fxl_st_shift))
+        m.put("aurea.transition.strip_slide_reveal", 9, /* speed */ intArrayOf(R.string.fxl_speed))
+        m.put("aurea.transition.strip_slide_reveal", 10, /* slow_start */ intArrayOf(R.string.fxl_st_slow_start))
+        m.put("aurea.transition.strip_slide_reveal", 11, /* order */ intArrayOf(R.string.fxl_st_order, R.string.fxl_st_top_down, R.string.fxl_st_bottom_up, R.string.fxl_st_random, R.string.fxl_st_center_out, R.string.fxl_st_edges_in))
+        m.put("aurea.transition.strip_slide_reveal", 12, /* seed */ intArrayOf(R.string.fxl_seed))
+        m.put("aurea.transition.strip_slide_reveal", 13, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
+        m.put("aurea.transition.strip_slide_reveal", 14, /* to */ intArrayOf(R.string.fxl_st_to))
     }
 
     /** (typeId << 16 | índice do parâmetro) → dica (recurso). */

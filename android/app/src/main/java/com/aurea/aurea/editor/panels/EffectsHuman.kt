@@ -2517,6 +2517,8 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.light.glow_darks_spread", EffectHuman(keywords = "glow darks brilho escuro sombra escurecer", principal = listOf(1, 2, 4)))
     put("aurea.light.glow_rings_color", EffectHuman(keywords = "glow rings aneis brilho halo arco cor", principal = listOf(1, 5, 12)))
     put("aurea.transition.dissolve_glow_flash", EffectHuman(keywords = "dissolve glow dissolver brilho flash clarao transicao", principal = listOf(0, 3, 4)))
+    put("aurea.stylize.strip_slide_off", EffectHuman(keywords = "strip slide faixas deslizar listras fatias", principal = listOf(1, 3, 7)))
+    put("aurea.transition.strip_slide_reveal", EffectHuman(keywords = "strip slide transition faixas deslizar transicao listras", principal = listOf(0, 3, 5)))
 }
 
 /**

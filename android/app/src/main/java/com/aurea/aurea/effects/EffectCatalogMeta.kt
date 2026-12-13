@@ -700,6 +700,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.light.glow_darks_spread", EffectMeta(R.string.fx_desc_l1_glow_darks_spread, AllTargets, "glow darks brilho escuro sombra escurecer"))
     put("aurea.light.glow_rings_color", EffectMeta(R.string.fx_desc_l2_glow_rings_color, AllTargets, "glow rings aneis brilho halo arco cor"))
     put("aurea.transition.dissolve_glow_flash", EffectMeta(R.string.fx_desc_dg_dissolve_glow_flash, AllTargets, "dissolve glow dissolver brilho flash clarao transicao"))
+    put("aurea.stylize.strip_slide_off", EffectMeta(R.string.fx_desc_st_strip_slide_off, AllTargets, "strip slide faixas deslizar listras fatias"))
+    put("aurea.transition.strip_slide_reveal", EffectMeta(R.string.fx_desc_st_strip_slide_reveal, AllTargets, "strip slide transition faixas deslizar transicao listras"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1107,7 +1109,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.transition.wipe_circle_shape", "aurea.transition.wipe_rectangle_shape", "aurea.transition.wipe_clock_hands", "aurea.transition.wipe_line_edge", "aurea.transition.wipe_wedge_point", "aurea.transition.wipe_double_wedge", "aurea.transition.wipe_four_wedges", "aurea.transition.wipe_star_points", "aurea.transition.wipe_checker_grid", "aurea.transition.wipe_stripes_band", "aurea.transition.wipe_dots_grid", "aurea.transition.wipe_rings_band", "aurea.transition.wipe_tiles_grid", "aurea.transition.wipe_pixelate_blocks", "aurea.transition.wipe_diffuse_grain", "aurea.transition.dissolve_ease",
             "aurea.transition.dissolve_luma_pattern", "aurea.transition.dissolve_film_gamma", "aurea.transition.dissolve_static_pixels", "aurea.transition.dissolve_speckle_noise", "aurea.transition.dissolve_diffuse_scatter", "aurea.transition.dissolve_blur_cross", "aurea.transition.dissolve_waves_warp", "aurea.transition.dissolve_vortex_warp", "aurea.transition.dissolve_bubble_warp", "aurea.transition.dissolve_distort_gradient", "aurea.transition.dissolve_puddle_rings",
             "aurea.transition.swish_pan_slide", "aurea.transition.card_flip_spin", "aurea.transition.swish_3d_move",
-            "aurea.transition.dissolve_glow_flash"),
+            "aurea.transition.dissolve_glow_flash",
+            "aurea.stylize.strip_slide_off", "aurea.transition.strip_slide_reveal"),
         "text" to listOf(EffectTool.Captions.key),
         "mask" to listOf(
             EffectTool.Mask.key, "aurea.key.background_remove", "aurea.key.chroma", "aurea.key.luma", "aurea.key.matte_refine", "aurea.key.rotobrush",

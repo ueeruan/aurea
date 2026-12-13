@@ -1315,7 +1315,7 @@ enum EffectI18nTable {
     aurea.text.prism|19|stagger_by|fxl_stagger_by|fxo_character,fxo_word,fxo_line
     aurea.text.prism|20|delay|fxl_delay_per_unit|
     aurea.text.prism|21|offset_step|fxl_offset_per_unit|
-    aurea.text.prism|22|order|fxl_draw_order|fxo_forward,fxo_reverse,fxo_random_2,fxo_interleave
+    aurea.text.prism|22|order|fxl_st_order|fxo_forward,fxo_reverse,fxo_random_2,fxo_interleave
     aurea.text.prism|23|seed|fxl_seed|
     aurea.text.prism|24|size_mode|fxl_size_mode|fxo_auto,fxo_manual
     aurea.text.prism|25|size_px|fxl_fixed_size|
@@ -6466,6 +6466,33 @@ enum EffectI18nTable {
     aurea.transition.dissolve_glow_flash|20|rel_to_color|fxl_dg_to_c|
     aurea.transition.dissolve_glow_flash|21|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
     aurea.transition.dissolve_glow_flash|22|background|fxl_background_layer|
+    aurea.stylize.strip_slide_off|0|background|fxl_background_layer|
+    aurea.stylize.strip_slide_off|1|amount|fx045g_amount|
+    aurea.stylize.strip_slide_off|2|motion_blur|fxl_motion_blur_2|
+    aurea.stylize.strip_slide_off|3|strip_size|fxl_st_strip_size|
+    aurea.stylize.strip_slide_off|4|randomize_size|fxl_st_randomize|
+    aurea.stylize.strip_slide_off|5|strip_angle|fxl_st_angle|
+    aurea.stylize.strip_slide_off|6|strip_shift|fxl_st_shift|
+    aurea.stylize.strip_slide_off|7|speed|fxl_speed|
+    aurea.stylize.strip_slide_off|8|slow_start|fxl_st_slow_start|
+    aurea.stylize.strip_slide_off|9|order|fxl_st_order|fxl_st_top_down,fxl_st_bottom_up,fxl_st_random,fxl_st_center_out,fxl_st_edges_in
+    aurea.stylize.strip_slide_off|10|seed|fxl_seed|
+    aurea.stylize.strip_slide_off|11|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.transition.strip_slide_reveal|0|amount|fx_progresso|
+    aurea.transition.strip_slide_reveal|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
+    aurea.transition.strip_slide_reveal|2|auto_transition|fxl_automatic_transition|
+    aurea.transition.strip_slide_reveal|3|style|fxl_style|fxl_st_slide_off,fxl_st_slide_on,fxl_st_side_by_side
+    aurea.transition.strip_slide_reveal|4|motion_blur|fxl_motion_blur_2|
+    aurea.transition.strip_slide_reveal|5|strip_size|fxl_st_strip_size|
+    aurea.transition.strip_slide_reveal|6|randomize_size|fxl_st_randomize|
+    aurea.transition.strip_slide_reveal|7|strip_angle|fxl_st_angle|
+    aurea.transition.strip_slide_reveal|8|strip_shift|fxl_st_shift|
+    aurea.transition.strip_slide_reveal|9|speed|fxl_speed|
+    aurea.transition.strip_slide_reveal|10|slow_start|fxl_st_slow_start|
+    aurea.transition.strip_slide_reveal|11|order|fxl_st_order|fxl_st_top_down,fxl_st_bottom_up,fxl_st_random,fxl_st_center_out,fxl_st_edges_in
+    aurea.transition.strip_slide_reveal|12|seed|fxl_seed|
+    aurea.transition.strip_slide_reveal|13|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.transition.strip_slide_reveal|14|to|fxl_st_to|
     """
 
     /// "typeId#índice" → dica do parâmetro.

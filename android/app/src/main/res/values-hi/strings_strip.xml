@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- strip: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_st_strip_size">पट्टी की चौड़ाई</string>
+    <string name="fxl_st_randomize">चौड़ाई यादृच्छिक</string>
+    <string name="fxl_st_angle">पट्टियों का कोण</string>
+    <string name="fxl_st_shift">पट्टियाँ खिसकाएँ</string>
+    <string name="fxl_st_slow_start">धीमी शुरुआत</string>
+    <string name="fxl_st_order">क्रम</string>
+    <string name="fxl_st_top_down">ऊपर से</string>
+    <string name="fxl_st_bottom_up">नीचे से</string>
+    <string name="fxl_st_random">यादृच्छिक</string>
+    <string name="fxl_st_center_out">केंद्र से</string>
+    <string name="fxl_st_edges_in">किनारों से</string>
+    <string name="fxl_st_style">शैली</string>
+    <string name="fxl_st_slide_off">बाहर खिसकें</string>
+    <string name="fxl_st_slide_on">अंदर खिसकें</string>
+    <string name="fxl_st_side_by_side">साथ-साथ</string>
+    <string name="fxl_st_to">आने वाली लेयर</string>
+    <string name="fx_desc_st_strip_slide_off">छवि को पट्टियों में काटकर एक-एक कर हटाता है, पीछे का बैकग्राउंड दिखाता है।</string>
+    <string name="fx_desc_st_strip_slide_reveal">पट्टियों वाला ट्रांज़िशन: बाहर, अंदर या साथ-साथ।</string>
+</resources>

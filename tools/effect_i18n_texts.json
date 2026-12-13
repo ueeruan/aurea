@@ -8013,5 +8013,53 @@
  },
  "Cor da entrada": {
   "en": "Incoming color", "es": "Color de entrada", "ru": "Цвет входящего", "hi": "आने वाले का रंग", "id": "Warna masuk", "ar": "لون الداخل", "zh": "入场颜色"
+ },
+ "Largura da faixa": {
+  "en": "Strip size", "es": "Ancho de la franja", "ru": "Ширина полосы", "hi": "पट्टी की चौड़ाई", "id": "Lebar strip", "ar": "عرض الشريط", "zh": "条带宽度"
+ },
+ "Sortear a largura": {
+  "en": "Randomize size", "es": "Ancho aleatorio", "ru": "Случайная ширина", "hi": "चौड़ाई यादृच्छिक", "id": "Acak lebar", "ar": "عرض عشوائي", "zh": "随机宽度"
+ },
+ "Ângulo das faixas": {
+  "en": "Strip angle", "es": "Ángulo de las franjas", "ru": "Угол полос", "hi": "पट्टियों का कोण", "id": "Sudut strip", "ar": "زاوية الأشرطة", "zh": "条带角度"
+ },
+ "Deslocar as faixas": {
+  "en": "Strip shift", "es": "Desplazar las franjas", "ru": "Сдвиг полос", "hi": "पट्टियाँ खिसकाएँ", "id": "Geser strip", "ar": "إزاحة الأشرطة", "zh": "条带偏移"
+ },
+ "Partida lenta": {
+  "en": "Slow start", "es": "Arranque lento", "ru": "Медленный старт", "hi": "धीमी शुरुआत", "id": "Mulai lambat", "ar": "بداية بطيئة", "zh": "慢速起步"
+ },
+ "Ordem": {
+  "en": "Order", "es": "Orden", "ru": "Порядок", "hi": "क्रम", "id": "Urutan", "ar": "الترتيب", "zh": "顺序"
+ },
+ "De cima": {
+  "en": "Top down", "es": "De arriba", "ru": "Сверху", "hi": "ऊपर से", "id": "Dari atas", "ar": "من الأعلى", "zh": "从上到下"
+ },
+ "De baixo": {
+  "en": "Bottom up", "es": "De abajo", "ru": "Снизу", "hi": "नीचे से", "id": "Dari bawah", "ar": "من الأسفل", "zh": "从下到上"
+ },
+ "Sorteada": {
+  "en": "Random", "es": "Aleatoria", "ru": "Случайно", "hi": "यादृच्छिक", "id": "Acak", "ar": "عشوائي", "zh": "随机"
+ },
+ "Do centro": {
+  "en": "Center out", "es": "Desde el centro", "ru": "От центра", "hi": "केंद्र से", "id": "Dari tengah", "ar": "من المركز", "zh": "从中心"
+ },
+ "Das bordas": {
+  "en": "Edges in", "es": "Desde los bordes", "ru": "От краёв", "hi": "किनारों से", "id": "Dari tepi", "ar": "من الحواف", "zh": "从边缘"
+ },
+ "Estilo": {
+  "en": "Style", "es": "Estilo", "ru": "Стиль", "hi": "शैली", "id": "Gaya", "ar": "النمط", "zh": "样式"
+ },
+ "Sair": {
+  "en": "Slide off", "es": "Salir", "ru": "Уезжать", "hi": "बाहर खिसकें", "id": "Geser keluar", "ar": "انزلاق للخارج", "zh": "滑出"
+ },
+ "Entrar": {
+  "en": "Slide on", "es": "Entrar", "ru": "Въезжать", "hi": "अंदर खिसकें", "id": "Geser masuk", "ar": "انزلاق للداخل", "zh": "滑入"
+ },
+ "Lado a lado": {
+  "en": "Side by side", "es": "Lado a lado", "ru": "Бок о бок", "hi": "साथ-साथ", "id": "Berdampingan", "ar": "جنبًا إلى جنب", "zh": "并排"
+ },
+ "Camada que entra": {
+  "en": "Incoming layer", "es": "Capa que entra", "ru": "Входящий слой", "hi": "आने वाली लेयर", "id": "Lapisan masuk", "ar": "الطبقة الداخلة", "zh": "入场图层"
  }
 }

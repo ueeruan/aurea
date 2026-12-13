@@ -2156,6 +2156,8 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.light.glow_darks_spread", FxEffectHuman(keywords: "glow darks brilho escuro sombra escurecer", principal: [1, 2, 4])),
     ("aurea.light.glow_rings_color", FxEffectHuman(keywords: "glow rings aneis brilho halo arco cor", principal: [1, 5, 12])),
     ("aurea.transition.dissolve_glow_flash", FxEffectHuman(keywords: "dissolve glow dissolver brilho flash clarao transicao", principal: [0, 3, 4])),
+    ("aurea.stylize.strip_slide_off", FxEffectHuman(keywords: "strip slide faixas deslizar listras fatias", principal: [1, 3, 7])),
+    ("aurea.transition.strip_slide_reveal", FxEffectHuman(keywords: "strip slide transition faixas deslizar transicao listras", principal: [0, 3, 5])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2954,6 +2956,8 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.light.glow_darks_spread", "fx_desc_l1_glow_darks_spread", FxAllTargets, "glow darks brilho escuro sombra escurecer")
     put("aurea.light.glow_rings_color", "fx_desc_l2_glow_rings_color", FxAllTargets, "glow rings aneis brilho halo arco cor")
     put("aurea.transition.dissolve_glow_flash", "fx_desc_dg_dissolve_glow_flash", FxAllTargets, "dissolve glow dissolver brilho flash clarao transicao")
+    put("aurea.stylize.strip_slide_off", "fx_desc_st_strip_slide_off", FxAllTargets, "strip slide faixas deslizar listras fatias")
+    put("aurea.transition.strip_slide_reveal", "fx_desc_st_strip_slide_reveal", FxAllTargets, "strip slide transition faixas deslizar transicao listras")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

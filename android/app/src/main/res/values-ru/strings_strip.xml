@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- strip: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_st_strip_size">Ширина полосы</string>
+    <string name="fxl_st_randomize">Случайная ширина</string>
+    <string name="fxl_st_angle">Угол полос</string>
+    <string name="fxl_st_shift">Сдвиг полос</string>
+    <string name="fxl_st_slow_start">Медленный старт</string>
+    <string name="fxl_st_order">Порядок</string>
+    <string name="fxl_st_top_down">Сверху</string>
+    <string name="fxl_st_bottom_up">Снизу</string>
+    <string name="fxl_st_random">Случайно</string>
+    <string name="fxl_st_center_out">От центра</string>
+    <string name="fxl_st_edges_in">От краёв</string>
+    <string name="fxl_st_style">Стиль</string>
+    <string name="fxl_st_slide_off">Уезжать</string>
+    <string name="fxl_st_slide_on">Въезжать</string>
+    <string name="fxl_st_side_by_side">Бок о бок</string>
+    <string name="fxl_st_to">Входящий слой</string>
+    <string name="fx_desc_st_strip_slide_off">Режет изображение на полосы, которые уезжают по очереди, открывая фон.</string>
+    <string name="fx_desc_st_strip_slide_reveal">Переход полосами: уезжают, въезжают или бок о бок.</string>
+</resources>

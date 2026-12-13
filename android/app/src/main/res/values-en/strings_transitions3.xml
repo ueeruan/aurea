@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr3_up">Up</string>
+    <string name="fxl_tr3_down">Down</string>
+    <string name="fxl_tr3_swish_auto">Auto swish</string>
+    <string name="fxl_tr3_revolutions">Revolutions</string>
+    <string name="fxl_tr3_spin_dir">Spin direction</string>
+    <string name="fxl_tr3_shift">Shift</string>
+    <string name="fxl_tr3_shift_dir">Shift direction</string>
+    <string name="fxl_tr3_shadow_opacity">Shadow opacity</string>
+    <string name="fxl_tr3_shadow_blur">Shadow blur</string>
+    <string name="fxl_tr3_shadow_x">Shadow X</string>
+    <string name="fxl_tr3_shadow_y">Shadow Y</string>
+    <string name="fxl_tr3_swivel">Swivel</string>
+    <string name="fxl_tr3_scale_rel_x">Relative scale X</string>
+    <string name="fxl_tr3_scale_rel_y">Relative scale Y</string>
+    <string name="fxl_tr3_amp_from">Outgoing strength</string>
+    <string name="fxl_tr3_amp_to">Incoming strength</string>
+    <string name="fxl_tr3_fade_both">Outgoing and incoming</string>
+    <string name="fxl_tr3_fade_out">Outgoing only</string>
+    <string name="fxl_tr3_fade_in">Incoming only</string>
+    <string name="fxl_tr3_fade_mid">Fade midpoint</string>
+    <string name="fxl_tr3_wrap_from_x">Outgoing wrap X</string>
+    <string name="fxl_tr3_wrap_from_y">Outgoing wrap Y</string>
+    <string name="fxl_tr3_wrap_to_x">Incoming wrap X</string>
+    <string name="fxl_tr3_wrap_to_y">Incoming wrap Y</string>
+    <string name="fxl_tr3_mid_bright">Mid brightness</string>
+    <string name="fx_desc_tr3_swish_pan_slide">The layer slides out and the background slides in from the other side.</string>
+    <string name="fx_desc_tr3_card_flip_spin">The layer flips like a card, showing the background on the back.</string>
+    <string name="fx_desc_tr3_swish_3d_move">Dissolve with 3D motion: the layer moves forward and the background comes from afar.</string>
+</resources>

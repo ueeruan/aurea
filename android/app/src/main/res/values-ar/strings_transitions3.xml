@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr3_up">لأعلى</string>
+    <string name="fxl_tr3_down">لأسفل</string>
+    <string name="fxl_tr3_swish_auto">سويش تلقائي</string>
+    <string name="fxl_tr3_revolutions">الدورات</string>
+    <string name="fxl_tr3_spin_dir">اتجاه الدوران</string>
+    <string name="fxl_tr3_shift">إبعاد</string>
+    <string name="fxl_tr3_shift_dir">اتجاه الإبعاد</string>
+    <string name="fxl_tr3_shadow_opacity">عتامة الظل</string>
+    <string name="fxl_tr3_shadow_blur">تمويه الظل</string>
+    <string name="fxl_tr3_shadow_x">الظل X</string>
+    <string name="fxl_tr3_shadow_y">الظل Y</string>
+    <string name="fxl_tr3_swivel">الالتفاف</string>
+    <string name="fxl_tr3_scale_rel_x">المقياس النسبي X</string>
+    <string name="fxl_tr3_scale_rel_y">المقياس النسبي Y</string>
+    <string name="fxl_tr3_amp_from">القوة عند الخروج</string>
+    <string name="fxl_tr3_amp_to">القوة عند الدخول</string>
+    <string name="fxl_tr3_fade_both">الخروج والدخول</string>
+    <string name="fxl_tr3_fade_out">الخروج فقط</string>
+    <string name="fxl_tr3_fade_in">الدخول فقط</string>
+    <string name="fxl_tr3_fade_mid">منتصف التلاشي</string>
+    <string name="fxl_tr3_wrap_from_x">حافة الخروج X</string>
+    <string name="fxl_tr3_wrap_from_y">حافة الخروج Y</string>
+    <string name="fxl_tr3_wrap_to_x">حافة الدخول X</string>
+    <string name="fxl_tr3_wrap_to_y">حافة الدخول Y</string>
+    <string name="fxl_tr3_mid_bright">السطوع في المنتصف</string>
+    <string name="fx_desc_tr3_swish_pan_slide">تنزلق الطبقة للخارج وتدخل الخلفية من الجهة الأخرى.</string>
+    <string name="fx_desc_tr3_card_flip_spin">تنقلب الطبقة كالبطاقة وتظهر الخلفية على ظهرها.</string>
+    <string name="fx_desc_tr3_swish_3d_move">تلاشٍ بحركة ثلاثية الأبعاد: تتقدم الطبقة وتأتي الخلفية من بعيد.</string>
+</resources>

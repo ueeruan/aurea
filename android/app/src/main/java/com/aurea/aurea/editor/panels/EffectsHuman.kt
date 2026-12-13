@@ -2463,6 +2463,14 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.transition.dissolve_bubble_warp", EffectHuman(keywords = "dissolve bubble bolhas deformar transicao", principal = listOf(0, 3, 7)))
     put("aurea.transition.dissolve_distort_gradient", EffectHuman(keywords = "dissolve distort distorcer relevo transicao", principal = listOf(0, 3, 6)))
     put("aurea.transition.dissolve_puddle_rings", EffectHuman(keywords = "dissolve puddle poca agua ondas circulares transicao", principal = listOf(0, 3, 4)))
+    put("aurea.generate.gradient_linear_two", EffectHuman(keywords = "gradient gradiente degrade linear cores fundo", principal = listOf(0, 1, 2, 3)))
+    put("aurea.generate.gradient_radial_ellipse", EffectHuman(keywords = "gradient radial gradiente circular elipse vinheta", principal = listOf(0, 1, 2, 6)))
+    put("aurea.generate.gradient_multi_point", EffectHuman(keywords = "gradient multi gradiente pontos cores mesh", principal = listOf(0, 3, 8)))
+    put("aurea.generate.grid_lines_plane", EffectHuman(keywords = "grid grade linhas quadriculado perspectiva", principal = listOf(0, 1, 2, 6)))
+    put("aurea.generate.shape_star_polygon", EffectHuman(keywords = "shape forma estrela poligono circulo flor", principal = listOf(0, 1, 4, 5, 6)))
+    put("aurea.transition.swish_pan_slide", EffectHuman(keywords = "swish pan deslizar empurrar slide transicao", principal = listOf(2, 3)))
+    put("aurea.transition.card_flip_spin", EffectHuman(keywords = "card flip carta virar girar transicao", principal = listOf(2, 5, 6)))
+    put("aurea.transition.swish_3d_move", EffectHuman(keywords = "swish 3d zoom movimento aproximar transicao", principal = listOf(3, 6, 7)))
 }
 
 /**

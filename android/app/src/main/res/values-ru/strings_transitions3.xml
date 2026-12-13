@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr3_up">Вверх</string>
+    <string name="fxl_tr3_down">Вниз</string>
+    <string name="fxl_tr3_swish_auto">Авто-свиш</string>
+    <string name="fxl_tr3_revolutions">Обороты</string>
+    <string name="fxl_tr3_spin_dir">Направление вращения</string>
+    <string name="fxl_tr3_shift">Сдвиг</string>
+    <string name="fxl_tr3_shift_dir">Направление сдвига</string>
+    <string name="fxl_tr3_shadow_opacity">Непрозрачность тени</string>
+    <string name="fxl_tr3_shadow_blur">Размытие тени</string>
+    <string name="fxl_tr3_shadow_x">Тень X</string>
+    <string name="fxl_tr3_shadow_y">Тень Y</string>
+    <string name="fxl_tr3_swivel">Поворот</string>
+    <string name="fxl_tr3_scale_rel_x">Относительный масштаб X</string>
+    <string name="fxl_tr3_scale_rel_y">Относительный масштаб Y</string>
+    <string name="fxl_tr3_amp_from">Сила на выходе</string>
+    <string name="fxl_tr3_amp_to">Сила на входе</string>
+    <string name="fxl_tr3_fade_both">Выход и вход</string>
+    <string name="fxl_tr3_fade_out">Только выход</string>
+    <string name="fxl_tr3_fade_in">Только вход</string>
+    <string name="fxl_tr3_fade_mid">Середина затухания</string>
+    <string name="fxl_tr3_wrap_from_x">Край выхода X</string>
+    <string name="fxl_tr3_wrap_from_y">Край выхода Y</string>
+    <string name="fxl_tr3_wrap_to_x">Край входа X</string>
+    <string name="fxl_tr3_wrap_to_y">Край входа Y</string>
+    <string name="fxl_tr3_mid_bright">Яркость в середине</string>
+    <string name="fx_desc_tr3_swish_pan_slide">Слой уезжает, а фон въезжает с другой стороны.</string>
+    <string name="fx_desc_tr3_card_flip_spin">Слой переворачивается как карта, на обороте — фон.</string>
+    <string name="fx_desc_tr3_swish_3d_move">Растворение с 3D-движением: слой приближается, фон прилетает издалека.</string>
+</resources>

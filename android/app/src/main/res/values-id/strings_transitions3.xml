@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr3_up">Ke atas</string>
+    <string name="fxl_tr3_down">Ke bawah</string>
+    <string name="fxl_tr3_swish_auto">Swish otomatis</string>
+    <string name="fxl_tr3_revolutions">Putaran</string>
+    <string name="fxl_tr3_spin_dir">Arah putar</string>
+    <string name="fxl_tr3_shift">Geser</string>
+    <string name="fxl_tr3_shift_dir">Arah geser</string>
+    <string name="fxl_tr3_shadow_opacity">Opasitas bayangan</string>
+    <string name="fxl_tr3_shadow_blur">Blur bayangan</string>
+    <string name="fxl_tr3_shadow_x">Bayangan X</string>
+    <string name="fxl_tr3_shadow_y">Bayangan Y</string>
+    <string name="fxl_tr3_swivel">Putar sumbu</string>
+    <string name="fxl_tr3_scale_rel_x">Skala relatif X</string>
+    <string name="fxl_tr3_scale_rel_y">Skala relatif Y</string>
+    <string name="fxl_tr3_amp_from">Kekuatan saat keluar</string>
+    <string name="fxl_tr3_amp_to">Kekuatan saat masuk</string>
+    <string name="fxl_tr3_fade_both">Keluar dan masuk</string>
+    <string name="fxl_tr3_fade_out">Hanya keluar</string>
+    <string name="fxl_tr3_fade_in">Hanya masuk</string>
+    <string name="fxl_tr3_fade_mid">Titik tengah pudar</string>
+    <string name="fxl_tr3_wrap_from_x">Tepi keluar X</string>
+    <string name="fxl_tr3_wrap_from_y">Tepi keluar Y</string>
+    <string name="fxl_tr3_wrap_to_x">Tepi masuk X</string>
+    <string name="fxl_tr3_wrap_to_y">Tepi masuk Y</string>
+    <string name="fxl_tr3_mid_bright">Kecerahan tengah</string>
+    <string name="fx_desc_tr3_swish_pan_slide">Lapisan bergeser keluar dan latar masuk dari sisi lain.</string>
+    <string name="fx_desc_tr3_card_flip_spin">Lapisan berbalik seperti kartu, menampilkan latar di sisi belakang.</string>
+    <string name="fx_desc_tr3_swish_3d_move">Larut dengan gerak 3D: lapisan maju dan latar datang dari jauh.</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr3_up">ऊपर</string>
+    <string name="fxl_tr3_down">नीचे</string>
+    <string name="fxl_tr3_swish_auto">ऑटो स्विश</string>
+    <string name="fxl_tr3_revolutions">चक्कर</string>
+    <string name="fxl_tr3_spin_dir">घुमाव की दिशा</string>
+    <string name="fxl_tr3_shift">हटाएँ</string>
+    <string name="fxl_tr3_shift_dir">हटाने की दिशा</string>
+    <string name="fxl_tr3_shadow_opacity">छाया की अपारदर्शिता</string>
+    <string name="fxl_tr3_shadow_blur">छाया का धुंधलापन</string>
+    <string name="fxl_tr3_shadow_x">छाया X</string>
+    <string name="fxl_tr3_shadow_y">छाया Y</string>
+    <string name="fxl_tr3_swivel">घुमाएँ</string>
+    <string name="fxl_tr3_scale_rel_x">सापेक्ष स्केल X</string>
+    <string name="fxl_tr3_scale_rel_y">सापेक्ष स्केल Y</string>
+    <string name="fxl_tr3_amp_from">जाते समय शक्ति</string>
+    <string name="fxl_tr3_amp_to">आते समय शक्ति</string>
+    <string name="fxl_tr3_fade_both">जाना और आना</string>
+    <string name="fxl_tr3_fade_out">केवल जाना</string>
+    <string name="fxl_tr3_fade_in">केवल आना</string>
+    <string name="fxl_tr3_fade_mid">फ़ेड का मध्य</string>
+    <string name="fxl_tr3_wrap_from_x">जाने वाली किनारी X</string>
+    <string name="fxl_tr3_wrap_from_y">जाने वाली किनारी Y</string>
+    <string name="fxl_tr3_wrap_to_x">आने वाली किनारी X</string>
+    <string name="fxl_tr3_wrap_to_y">आने वाली किनारी Y</string>
+    <string name="fxl_tr3_mid_bright">बीच में चमक</string>
+    <string name="fx_desc_tr3_swish_pan_slide">लेयर खिसककर जाती है और बैकग्राउंड दूसरी ओर से आता है।</string>
+    <string name="fx_desc_tr3_card_flip_spin">लेयर पत्ते की तरह पलटती है और पीछे बैकग्राउंड दिखाती है।</string>
+    <string name="fx_desc_tr3_swish_3d_move">3D गति वाला डिज़ॉल्व: लेयर आगे बढ़ती है और बैकग्राउंड दूर से आता है।</string>
+</resources>

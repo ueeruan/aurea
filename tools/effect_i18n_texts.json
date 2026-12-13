@@ -7353,5 +7353,239 @@
  },
  "Girar a poça": {
   "en": "Rotate puddle", "es": "Girar el charco", "ru": "Повернуть лужу", "hi": "पोखर घुमाएँ", "id": "Putar genangan", "ar": "تدوير البركة", "zh": "旋转水洼"
+ },
+ "Cor do início": {
+  "en": "Start color", "es": "Color inicial", "ru": "Начальный цвет", "hi": "शुरुआती रंग", "id": "Warna awal", "ar": "لون البداية", "zh": "起始颜色"
+ },
+ "Trocar as cores": {
+  "en": "Swap colors", "es": "Intercambiar colores", "ru": "Поменять цвета", "hi": "रंग बदलें", "id": "Tukar warna", "ar": "تبديل الألوان", "zh": "交换颜色"
+ },
+ "Só o gradiente": {
+  "en": "Gradient only", "es": "Solo el degradado", "ru": "Только градиент", "hi": "केवल ग्रेडिएंट", "id": "Hanya gradien", "ar": "التدرج فقط", "zh": "仅渐变"
+ },
+ "Opacidade da saída": {
+  "en": "Output opacity", "es": "Opacidad de salida", "ru": "Непрозрачность выхода", "hi": "आउटपुट अपारदर्शिता", "id": "Opasitas keluaran", "ar": "عتامة الإخراج", "zh": "输出不透明度"
+ },
+ "Copiar da entrada": {
+  "en": "Copy from input", "es": "Copiar de la entrada", "ru": "Копировать из входа", "hi": "इनपुट से कॉपी", "id": "Salin dari masukan", "ar": "نسخ من الإدخال", "zh": "从输入复制"
+ },
+ "Queda da suavidade": {
+  "en": "Softness falloff", "es": "Caída de la suavidad", "ru": "Спад мягкости", "hi": "मुलायमपन की गिरावट", "id": "Penurunan kelembutan", "ar": "تلاشي النعومة", "zh": "柔和衰减"
+ },
+ "Caixas em X": {
+  "en": "Boxes X", "es": "Cajas en X", "ru": "Ячейки по X", "hi": "X में बॉक्स", "id": "Kotak X", "ar": "مربعات X", "zh": "X 方向格数"
+ },
+ "Caixas em Y": {
+  "en": "Boxes Y", "es": "Cajas en Y", "ru": "Ячейки по Y", "hi": "Y में बॉक्स", "id": "Kotak Y", "ar": "مربعات Y", "zh": "Y 方向格数"
+ },
+ "Tamanho da grade": {
+  "en": "Grid size", "es": "Tamaño de la cuadrícula", "ru": "Размер сетки", "hi": "ग्रिड का आकार", "id": "Ukuran kisi", "ar": "حجم الشبكة", "zh": "网格大小"
+ },
+ "Tamanho relativo X": {
+  "en": "Relative size X", "es": "Tamaño relativo X", "ru": "Относительный размер X", "hi": "सापेक्ष आकार X", "id": "Ukuran relatif X", "ar": "الحجم النسبي X", "zh": "相对大小 X"
+ },
+ "Tamanho relativo Y": {
+  "en": "Relative size Y", "es": "Tamaño relativo Y", "ru": "Относительный размер Y", "hi": "सापेक्ष आकार Y", "id": "Ukuran relatif Y", "ar": "الحجم النسبي Y", "zh": "相对大小 Y"
+ },
+ "Largura da linha": {
+  "en": "Line width", "es": "Ancho de línea", "ru": "Толщина линии", "hi": "रेखा की चौड़ाई", "id": "Lebar garis", "ar": "عرض الخط", "zh": "线宽"
+ },
+ "Espaço das linhas principais": {
+  "en": "Major line spacing", "es": "Espacio de líneas principales", "ru": "Шаг основных линий", "hi": "मुख्य रेखाओं की दूरी", "id": "Jarak garis utama", "ar": "تباعد الخطوط الرئيسية", "zh": "主线间距"
+ },
+ "Largura das principais": {
+  "en": "Major line width", "es": "Ancho de las principales", "ru": "Толщина основных", "hi": "मुख्य रेखाओं की चौड़ाई", "id": "Lebar garis utama", "ar": "عرض الخطوط الرئيسية", "zh": "主线宽度"
+ },
+ "Opacidade da grade": {
+  "en": "Grid opacity", "es": "Opacidad de la cuadrícula", "ru": "Непрозрачность сетки", "hi": "ग्रिड की अपारदर्शिता", "id": "Opasitas kisi", "ar": "عتامة الشبكة", "zh": "网格不透明度"
+ },
+ "Lente tele": {
+  "en": "Tele lens", "es": "Lente tele", "ru": "Телеобъектив", "hi": "टेली लेंस", "id": "Lensa tele", "ar": "عدسة مقرّبة", "zh": "长焦镜头"
+ },
+ "Por cima": {
+  "en": "Over", "es": "Encima", "ru": "Поверх", "hi": "ऊपर", "id": "Di atas", "ar": "فوق", "zh": "覆盖"
+ },
+ "Só a grade": {
+  "en": "Grid only", "es": "Solo la cuadrícula", "ru": "Только сетка", "hi": "केवल ग्रिड", "id": "Hanya kisi", "ar": "الشبكة فقط", "zh": "仅网格"
+ },
+ "Pontiagudo": {
+  "en": "Pointiness", "es": "Puntiagudo", "ru": "Заострённость", "hi": "नुकीलापन", "id": "Runcing", "ar": "الحدة", "zh": "尖锐度"
+ },
+ "Redemoinho": {
+  "en": "Swirl", "es": "Remolino", "ru": "Завихрение", "hi": "भंवर", "id": "Pusaran", "ar": "دوامة", "zh": "漩涡"
+ },
+ "Girar antes de esticar": {
+  "en": "Rotate before scaling", "es": "Girar antes de estirar", "ru": "Повернуть до растяжения", "hi": "खींचने से पहले घुमाएँ", "id": "Putar sebelum skala", "ar": "تدوير قبل التمدد", "zh": "缩放前旋转"
+ },
+ "Brilho da forma": {
+  "en": "Shape brightness", "es": "Brillo de la forma", "ru": "Яркость фигуры", "hi": "आकृति की चमक", "id": "Kecerahan bentuk", "ar": "سطوع الشكل", "zh": "形状亮度"
+ },
+ "Cor da forma": {
+  "en": "Shape color", "es": "Color de la forma", "ru": "Цвет фигуры", "hi": "आकृति का रंग", "id": "Warna bentuk", "ar": "لون الشكل", "zh": "形状颜色"
+ },
+ "Deslocar fora": {
+  "en": "Offset outside", "es": "Desplazar fuera", "ru": "Сдвиг снаружи", "hi": "बाहर खिसकाएँ", "id": "Geser luar", "ar": "إزاحة الخارج", "zh": "外部偏移"
+ },
+ "Só a forma": {
+  "en": "Shape only", "es": "Solo la forma", "ru": "Только фигура", "hi": "केवल आकृति", "id": "Hanya bentuk", "ar": "الشكل فقط", "zh": "仅形状"
+ },
+ "Ponto 1": {
+  "en": "Point 1", "es": "Punto 1", "ru": "Точка 1", "hi": "बिंदु 1", "id": "Titik 1", "ar": "النقطة 1", "zh": "点 1"
+ },
+ "Ponto 2": {
+  "en": "Point 2", "es": "Punto 2", "ru": "Точка 2", "hi": "बिंदु 2", "id": "Titik 2", "ar": "النقطة 2", "zh": "点 2"
+ },
+ "Ponto 3": {
+  "en": "Point 3", "es": "Punto 3", "ru": "Точка 3", "hi": "बिंदु 3", "id": "Titik 3", "ar": "النقطة 3", "zh": "点 3"
+ },
+ "Ponto 4": {
+  "en": "Point 4", "es": "Punto 4", "ru": "Точка 4", "hi": "बिंदु 4", "id": "Titik 4", "ar": "النقطة 4", "zh": "点 4"
+ },
+ "Ponto 5": {
+  "en": "Point 5", "es": "Punto 5", "ru": "Точка 5", "hi": "बिंदु 5", "id": "Titik 5", "ar": "النقطة 5", "zh": "点 5"
+ },
+ "Ponto 6": {
+  "en": "Point 6", "es": "Punto 6", "ru": "Точка 6", "hi": "बिंदु 6", "id": "Titik 6", "ar": "النقطة 6", "zh": "点 6"
+ },
+ "Cor 1": {
+  "en": "Color 1", "es": "Color 1", "ru": "Цвет 1", "hi": "रंग 1", "id": "Warna 1", "ar": "اللون 1", "zh": "颜色 1"
+ },
+ "Cor 2": {
+  "en": "Color 2", "es": "Color 2", "ru": "Цвет 2", "hi": "रंग 2", "id": "Warna 2", "ar": "اللون 2", "zh": "颜色 2"
+ },
+ "Cor 3": {
+  "en": "Color 3", "es": "Color 3", "ru": "Цвет 3", "hi": "रंग 3", "id": "Warna 3", "ar": "اللون 3", "zh": "颜色 3"
+ },
+ "Cor 4": {
+  "en": "Color 4", "es": "Color 4", "ru": "Цвет 4", "hi": "रंग 4", "id": "Warna 4", "ar": "اللون 4", "zh": "颜色 4"
+ },
+ "Cor 5": {
+  "en": "Color 5", "es": "Color 5", "ru": "Цвет 5", "hi": "रंग 5", "id": "Warna 5", "ar": "اللون 5", "zh": "颜色 5"
+ },
+ "Cor 6": {
+  "en": "Color 6", "es": "Color 6", "ru": "Цвет 6", "hi": "रंग 6", "id": "Warna 6", "ar": "اللون 6", "zh": "颜色 6"
+ },
+ "Posição 1": {
+  "en": "Position 1", "es": "Posición 1", "ru": "Позиция 1", "hi": "स्थिति 1", "id": "Posisi 1", "ar": "الموضع 1", "zh": "位置 1"
+ },
+ "Posição 2": {
+  "en": "Position 2", "es": "Posición 2", "ru": "Позиция 2", "hi": "स्थिति 2", "id": "Posisi 2", "ar": "الموضع 2", "zh": "位置 2"
+ },
+ "Posição 3": {
+  "en": "Position 3", "es": "Posición 3", "ru": "Позиция 3", "hi": "स्थिति 3", "id": "Posisi 3", "ar": "الموضع 3", "zh": "位置 3"
+ },
+ "Posição 4": {
+  "en": "Position 4", "es": "Posición 4", "ru": "Позиция 4", "hi": "स्थिति 4", "id": "Posisi 4", "ar": "الموضع 4", "zh": "位置 4"
+ },
+ "Posição 5": {
+  "en": "Position 5", "es": "Posición 5", "ru": "Позиция 5", "hi": "स्थिति 5", "id": "Posisi 5", "ar": "الموضع 5", "zh": "位置 5"
+ },
+ "Posição 6": {
+  "en": "Position 6", "es": "Posición 6", "ru": "Позиция 6", "hi": "स्थिति 6", "id": "Posisi 6", "ar": "الموضع 6", "zh": "位置 6"
+ },
+ "Suavidade 3": {
+  "en": "Softness 3", "es": "Suavidad 3", "ru": "Мягкость 3", "hi": "मुलायमपन 3", "id": "Kelembutan 3", "ar": "النعومة 3", "zh": "柔和度 3"
+ },
+ "Suavidade 4": {
+  "en": "Softness 4", "es": "Suavidad 4", "ru": "Мягкость 4", "hi": "मुलायमपन 4", "id": "Kelembutan 4", "ar": "النعومة 4", "zh": "柔和度 4"
+ },
+ "Suavidade 5": {
+  "en": "Softness 5", "es": "Suavidad 5", "ru": "Мягкость 5", "hi": "मुलायमपन 5", "id": "Kelembutan 5", "ar": "النعومة 5", "zh": "柔和度 5"
+ },
+ "Suavidade 6": {
+  "en": "Softness 6", "es": "Suavidad 6", "ru": "Мягкость 6", "hi": "मुलायमपन 6", "id": "Kelembutan 6", "ar": "النعومة 6", "zh": "柔和度 6"
+ },
+ "Tamanho 1": {
+  "en": "Size 1", "es": "Tamaño 1", "ru": "Размер 1", "hi": "आकार 1", "id": "Ukuran 1", "ar": "الحجم 1", "zh": "大小 1"
+ },
+ "Tamanho 2": {
+  "en": "Size 2", "es": "Tamaño 2", "ru": "Размер 2", "hi": "आकार 2", "id": "Ukuran 2", "ar": "الحجم 2", "zh": "大小 2"
+ },
+ "Tamanho 3": {
+  "en": "Size 3", "es": "Tamaño 3", "ru": "Размер 3", "hi": "आकार 3", "id": "Ukuran 3", "ar": "الحجم 3", "zh": "大小 3"
+ },
+ "Tamanho 4": {
+  "en": "Size 4", "es": "Tamaño 4", "ru": "Размер 4", "hi": "आकार 4", "id": "Ukuran 4", "ar": "الحجم 4", "zh": "大小 4"
+ },
+ "Tamanho 5": {
+  "en": "Size 5", "es": "Tamaño 5", "ru": "Размер 5", "hi": "आकार 5", "id": "Ukuran 5", "ar": "الحجم 5", "zh": "大小 5"
+ },
+ "Tamanho 6": {
+  "en": "Size 6", "es": "Tamaño 6", "ru": "Размер 6", "hi": "आकार 6", "id": "Ukuran 6", "ar": "الحجم 6", "zh": "大小 6"
+ },
+ "Para cima": {
+  "en": "Up", "es": "Hacia arriba", "ru": "Вверх", "hi": "ऊपर", "id": "Ke atas", "ar": "لأعلى", "zh": "向上"
+ },
+ "Para baixo": {
+  "en": "Down", "es": "Hacia abajo", "ru": "Вниз", "hi": "नीचे", "id": "Ke bawah", "ar": "لأسفل", "zh": "向下"
+ },
+ "Swish automático": {
+  "en": "Auto swish", "es": "Swish automático", "ru": "Авто-свиш", "hi": "ऑटो स्विश", "id": "Swish otomatis", "ar": "سويش تلقائي", "zh": "自动快摇"
+ },
+ "Voltas": {
+  "en": "Revolutions", "es": "Vueltas", "ru": "Обороты", "hi": "चक्कर", "id": "Putaran", "ar": "الدورات", "zh": "圈数"
+ },
+ "Sentido do giro": {
+  "en": "Spin direction", "es": "Sentido del giro", "ru": "Направление вращения", "hi": "घुमाव की दिशा", "id": "Arah putar", "ar": "اتجاه الدوران", "zh": "旋转方向"
+ },
+ "Afastar": {
+  "en": "Shift", "es": "Separar", "ru": "Сдвиг", "hi": "हटाएँ", "id": "Geser", "ar": "إبعاد", "zh": "分开"
+ },
+ "Direção do afastamento": {
+  "en": "Shift direction", "es": "Dirección de la separación", "ru": "Направление сдвига", "hi": "हटाने की दिशा", "id": "Arah geser", "ar": "اتجاه الإبعاد", "zh": "分开方向"
+ },
+ "Opacidade da sombra": {
+  "en": "Shadow opacity", "es": "Opacidad de la sombra", "ru": "Непрозрачность тени", "hi": "छाया की अपारदर्शिता", "id": "Opasitas bayangan", "ar": "عتامة الظل", "zh": "阴影不透明度"
+ },
+ "Desfoque da sombra": {
+  "en": "Shadow blur", "es": "Desenfoque de la sombra", "ru": "Размытие тени", "hi": "छाया का धुंधलापन", "id": "Blur bayangan", "ar": "تمويه الظل", "zh": "阴影模糊"
+ },
+ "Sombra X": {
+  "en": "Shadow X", "es": "Sombra X", "ru": "Тень X", "hi": "छाया X", "id": "Bayangan X", "ar": "الظل X", "zh": "阴影 X"
+ },
+ "Sombra Y": {
+  "en": "Shadow Y", "es": "Sombra Y", "ru": "Тень Y", "hi": "छाया Y", "id": "Bayangan Y", "ar": "الظل Y", "zh": "阴影 Y"
+ },
+ "Virar": {
+  "en": "Swivel", "es": "Girar en vertical", "ru": "Поворот", "hi": "घुमाएँ", "id": "Putar sumbu", "ar": "الالتفاف", "zh": "转动"
+ },
+ "Escala relativa X": {
+  "en": "Relative scale X", "es": "Escala relativa X", "ru": "Относительный масштаб X", "hi": "सापेक्ष स्केल X", "id": "Skala relatif X", "ar": "المقياس النسبي X", "zh": "相对缩放 X"
+ },
+ "Escala relativa Y": {
+  "en": "Relative scale Y", "es": "Escala relativa Y", "ru": "Относительный масштаб Y", "hi": "सापेक्ष स्केल Y", "id": "Skala relatif Y", "ar": "المقياس النسبي Y", "zh": "相对缩放 Y"
+ },
+ "Força na saída": {
+  "en": "Outgoing strength", "es": "Fuerza al salir", "ru": "Сила на выходе", "hi": "जाते समय शक्ति", "id": "Kekuatan saat keluar", "ar": "القوة عند الخروج", "zh": "出场强度"
+ },
+ "Força na entrada": {
+  "en": "Incoming strength", "es": "Fuerza al entrar", "ru": "Сила на входе", "hi": "आते समय शक्ति", "id": "Kekuatan saat masuk", "ar": "القوة عند الدخول", "zh": "入场强度"
+ },
+ "Saída e entrada": {
+  "en": "Outgoing and incoming", "es": "Salida y entrada", "ru": "Выход и вход", "hi": "जाना और आना", "id": "Keluar dan masuk", "ar": "الخروج والدخول", "zh": "出场和入场"
+ },
+ "Só a saída": {
+  "en": "Outgoing only", "es": "Solo la salida", "ru": "Только выход", "hi": "केवल जाना", "id": "Hanya keluar", "ar": "الخروج فقط", "zh": "仅出场"
+ },
+ "Só a entrada": {
+  "en": "Incoming only", "es": "Solo la entrada", "ru": "Только вход", "hi": "केवल आना", "id": "Hanya masuk", "ar": "الدخول فقط", "zh": "仅入场"
+ },
+ "Meio do esmaecimento": {
+  "en": "Fade midpoint", "es": "Punto medio del fundido", "ru": "Середина затухания", "hi": "फ़ेड का मध्य", "id": "Titik tengah pudar", "ar": "منتصف التلاشي", "zh": "淡化中点"
+ },
+ "Borda da saída X": {
+  "en": "Outgoing wrap X", "es": "Borde de salida X", "ru": "Край выхода X", "hi": "जाने वाली किनारी X", "id": "Tepi keluar X", "ar": "حافة الخروج X", "zh": "出场边缘 X"
+ },
+ "Borda da saída Y": {
+  "en": "Outgoing wrap Y", "es": "Borde de salida Y", "ru": "Край выхода Y", "hi": "जाने वाली किनारी Y", "id": "Tepi keluar Y", "ar": "حافة الخروج Y", "zh": "出场边缘 Y"
+ },
+ "Borda da entrada X": {
+  "en": "Incoming wrap X", "es": "Borde de entrada X", "ru": "Край входа X", "hi": "आने वाली किनारी X", "id": "Tepi masuk X", "ar": "حافة الدخول X", "zh": "入场边缘 X"
+ },
+ "Borda da entrada Y": {
+  "en": "Incoming wrap Y", "es": "Borde de entrada Y", "ru": "Край входа Y", "hi": "आने वाली किनारी Y", "id": "Tepi masuk Y", "ar": "حافة الدخول Y", "zh": "入场边缘 Y"
+ },
+ "Brilho no meio": {
+  "en": "Mid brightness", "es": "Brillo en el medio", "ru": "Яркость в середине", "hi": "बीच में चमक", "id": "Kecerahan tengah", "ar": "السطوع في المنتصف", "zh": "中段亮度"
  }
 }

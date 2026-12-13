@@ -646,6 +646,14 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.transition.dissolve_bubble_warp", EffectMeta(R.string.fx_desc_tr2_dissolve_bubble_warp, AllTargets, "dissolve bubble bolhas deformar transicao"))
     put("aurea.transition.dissolve_distort_gradient", EffectMeta(R.string.fx_desc_tr2_dissolve_distort_gradient, AllTargets, "dissolve distort distorcer relevo transicao"))
     put("aurea.transition.dissolve_puddle_rings", EffectMeta(R.string.fx_desc_tr2_dissolve_puddle_rings, AllTargets, "dissolve puddle poca agua ondas circulares transicao"))
+    put("aurea.generate.gradient_linear_two", EffectMeta(R.string.fx_desc_r1_gradient_linear_two, AllTargets, "gradient gradiente degrade linear cores fundo"))
+    put("aurea.generate.gradient_radial_ellipse", EffectMeta(R.string.fx_desc_r1_gradient_radial_ellipse, AllTargets, "gradient radial gradiente circular elipse vinheta"))
+    put("aurea.generate.gradient_multi_point", EffectMeta(R.string.fx_desc_r1_gradient_multi_point, AllTargets, "gradient multi gradiente pontos cores mesh"))
+    put("aurea.generate.grid_lines_plane", EffectMeta(R.string.fx_desc_r1_grid_lines_plane, AllTargets, "grid grade linhas quadriculado perspectiva"))
+    put("aurea.generate.shape_star_polygon", EffectMeta(R.string.fx_desc_r1_shape_star_polygon, AllTargets, "shape forma estrela poligono circulo flor"))
+    put("aurea.transition.swish_pan_slide", EffectMeta(R.string.fx_desc_tr3_swish_pan_slide, AllTargets, "swish pan deslizar empurrar slide transicao"))
+    put("aurea.transition.card_flip_spin", EffectMeta(R.string.fx_desc_tr3_card_flip_spin, AllTargets, "card flip carta virar girar transicao"))
+    put("aurea.transition.swish_3d_move", EffectMeta(R.string.fx_desc_tr3_swish_3d_move, AllTargets, "swish 3d zoom movimento aproximar transicao"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1049,7 +1057,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.transition.luma_dissolve", "aurea.distort.ripple_dissolve", "aurea.glitch.dissolve_shake",
             "aurea.transition.disintegrate", "aurea.transition.noise_dissolve",
             "aurea.transition.wipe_circle_shape", "aurea.transition.wipe_rectangle_shape", "aurea.transition.wipe_clock_hands", "aurea.transition.wipe_line_edge", "aurea.transition.wipe_wedge_point", "aurea.transition.wipe_double_wedge", "aurea.transition.wipe_four_wedges", "aurea.transition.wipe_star_points", "aurea.transition.wipe_checker_grid", "aurea.transition.wipe_stripes_band", "aurea.transition.wipe_dots_grid", "aurea.transition.wipe_rings_band", "aurea.transition.wipe_tiles_grid", "aurea.transition.wipe_pixelate_blocks", "aurea.transition.wipe_diffuse_grain", "aurea.transition.dissolve_ease",
-            "aurea.transition.dissolve_luma_pattern", "aurea.transition.dissolve_film_gamma", "aurea.transition.dissolve_static_pixels", "aurea.transition.dissolve_speckle_noise", "aurea.transition.dissolve_diffuse_scatter", "aurea.transition.dissolve_blur_cross", "aurea.transition.dissolve_waves_warp", "aurea.transition.dissolve_vortex_warp", "aurea.transition.dissolve_bubble_warp", "aurea.transition.dissolve_distort_gradient", "aurea.transition.dissolve_puddle_rings"),
+            "aurea.transition.dissolve_luma_pattern", "aurea.transition.dissolve_film_gamma", "aurea.transition.dissolve_static_pixels", "aurea.transition.dissolve_speckle_noise", "aurea.transition.dissolve_diffuse_scatter", "aurea.transition.dissolve_blur_cross", "aurea.transition.dissolve_waves_warp", "aurea.transition.dissolve_vortex_warp", "aurea.transition.dissolve_bubble_warp", "aurea.transition.dissolve_distort_gradient", "aurea.transition.dissolve_puddle_rings",
+            "aurea.transition.swish_pan_slide", "aurea.transition.card_flip_spin", "aurea.transition.swish_3d_move"),
         "text" to listOf(EffectTool.Captions.key),
         "mask" to listOf(
             EffectTool.Mask.key, "aurea.key.background_remove", "aurea.key.chroma", "aurea.key.luma", "aurea.key.matte_refine", "aurea.key.rotobrush",
@@ -1061,12 +1070,14 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         ),
         "repeat" to listOf("aurea.pattern.checkerboard", "aurea.pattern.hexagonal", "aurea.stylize.mosaic",
             "aurea.distort.tile_shift", "aurea.distort.hex_tile_rotate", "aurea.distort.hex_tile_shift",
-            "aurea.distort.flys_eye_rect", "aurea.distort.flys_eye_hex", "aurea.distort.flys_eye_circles", "aurea.distort.kaleido_radial"),
+            "aurea.distort.flys_eye_rect", "aurea.distort.flys_eye_hex", "aurea.distort.flys_eye_circles", "aurea.distort.kaleido_radial",
+            "aurea.generate.grid_lines_plane", "aurea.generate.shape_star_polygon"),
         "color" to listOf("aurea.color.studio_grade", "aurea.color.studio_look",
             "aurea.time.warp_rgb", "aurea.color.color_offset", "aurea.color.threshold_rgb", "aurea.color.rgb_split", "aurea.color.grade",
             "aurea.color.shift_channels",
             "aurea.color.dog_vision", "aurea.color.vintage_2strip", "aurea.color.vintage_3strip", "aurea.color.zebrafy", "aurea.color.zebrafy_color", "aurea.distort.warp_chroma",
-            "aurea.color.weighted_mono", "aurea.color.gamma_rgb", "aurea.color.tint_lights_darks", "aurea.color.invert_luma_chroma", "aurea.color.duotone_soft", "aurea.color.tritone", "aurea.color.quadtone_soft", "aurea.color.threshold_soft", "aurea.light.hotspots_threshold", "aurea.color.hue_sat_bright", "aurea.color.clamp_chroma", "aurea.color.channel_switcher", "aurea.color.show_bad_colors"),
+            "aurea.color.weighted_mono", "aurea.color.gamma_rgb", "aurea.color.tint_lights_darks", "aurea.color.invert_luma_chroma", "aurea.color.duotone_soft", "aurea.color.tritone", "aurea.color.quadtone_soft", "aurea.color.threshold_soft", "aurea.light.hotspots_threshold", "aurea.color.hue_sat_bright", "aurea.color.clamp_chroma", "aurea.color.channel_switcher", "aurea.color.show_bad_colors",
+            "aurea.generate.gradient_linear_two", "aurea.generate.gradient_radial_ellipse", "aurea.generate.gradient_multi_point"),
         "distort" to listOf("aurea.glitch.datamosh", "aurea.distort.displacement_map",
             "aurea.distort.warp_waves2", "aurea.distort.warp_puddle", "aurea.distort.warp_puff", "aurea.distort.warp_chroma", "aurea.distort.stretch_frame_edges",
             "aurea.distort.warp_transform_plane", "aurea.distort.warp_corner_pin", "aurea.distort.warp_polar_disk", "aurea.distort.warp_vortex_twist", "aurea.distort.warp_waves_sine", "aurea.distort.warp_fisheye_lens", "aurea.distort.warp_magnify_glass", "aurea.distort.warp_perspective_plane", "aurea.distort.warp_repeat_average"),

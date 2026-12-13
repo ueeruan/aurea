@@ -2102,6 +2102,14 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.transition.dissolve_bubble_warp", FxEffectHuman(keywords: "dissolve bubble bolhas deformar transicao", principal: [0, 3, 7])),
     ("aurea.transition.dissolve_distort_gradient", FxEffectHuman(keywords: "dissolve distort distorcer relevo transicao", principal: [0, 3, 6])),
     ("aurea.transition.dissolve_puddle_rings", FxEffectHuman(keywords: "dissolve puddle poca agua ondas circulares transicao", principal: [0, 3, 4])),
+    ("aurea.generate.gradient_linear_two", FxEffectHuman(keywords: "gradient gradiente degrade linear cores fundo", principal: [0, 1, 2, 3])),
+    ("aurea.generate.gradient_radial_ellipse", FxEffectHuman(keywords: "gradient radial gradiente circular elipse vinheta", principal: [0, 1, 2, 6])),
+    ("aurea.generate.gradient_multi_point", FxEffectHuman(keywords: "gradient multi gradiente pontos cores mesh", principal: [0, 3, 8])),
+    ("aurea.generate.grid_lines_plane", FxEffectHuman(keywords: "grid grade linhas quadriculado perspectiva", principal: [0, 1, 2, 6])),
+    ("aurea.generate.shape_star_polygon", FxEffectHuman(keywords: "shape forma estrela poligono circulo flor", principal: [0, 1, 4, 5, 6])),
+    ("aurea.transition.swish_pan_slide", FxEffectHuman(keywords: "swish pan deslizar empurrar slide transicao", principal: [2, 3])),
+    ("aurea.transition.card_flip_spin", FxEffectHuman(keywords: "card flip carta virar girar transicao", principal: [2, 5, 6])),
+    ("aurea.transition.swish_3d_move", FxEffectHuman(keywords: "swish 3d zoom movimento aproximar transicao", principal: [3, 6, 7])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2846,6 +2854,14 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.transition.dissolve_bubble_warp", "fx_desc_tr2_dissolve_bubble_warp", FxAllTargets, "dissolve bubble bolhas deformar transicao")
     put("aurea.transition.dissolve_distort_gradient", "fx_desc_tr2_dissolve_distort_gradient", FxAllTargets, "dissolve distort distorcer relevo transicao")
     put("aurea.transition.dissolve_puddle_rings", "fx_desc_tr2_dissolve_puddle_rings", FxAllTargets, "dissolve puddle poca agua ondas circulares transicao")
+    put("aurea.generate.gradient_linear_two", "fx_desc_r1_gradient_linear_two", FxAllTargets, "gradient gradiente degrade linear cores fundo")
+    put("aurea.generate.gradient_radial_ellipse", "fx_desc_r1_gradient_radial_ellipse", FxAllTargets, "gradient radial gradiente circular elipse vinheta")
+    put("aurea.generate.gradient_multi_point", "fx_desc_r1_gradient_multi_point", FxAllTargets, "gradient multi gradiente pontos cores mesh")
+    put("aurea.generate.grid_lines_plane", "fx_desc_r1_grid_lines_plane", FxAllTargets, "grid grade linhas quadriculado perspectiva")
+    put("aurea.generate.shape_star_polygon", "fx_desc_r1_shape_star_polygon", FxAllTargets, "shape forma estrela poligono circulo flor")
+    put("aurea.transition.swish_pan_slide", "fx_desc_tr3_swish_pan_slide", FxAllTargets, "swish pan deslizar empurrar slide transicao")
+    put("aurea.transition.card_flip_spin", "fx_desc_tr3_card_flip_spin", FxAllTargets, "card flip carta virar girar transicao")
+    put("aurea.transition.swish_3d_move", "fx_desc_tr3_swish_3d_move", FxAllTargets, "swish 3d zoom movimento aproximar transicao")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr3_up">向上</string>
+    <string name="fxl_tr3_down">向下</string>
+    <string name="fxl_tr3_swish_auto">自动快摇</string>
+    <string name="fxl_tr3_revolutions">圈数</string>
+    <string name="fxl_tr3_spin_dir">旋转方向</string>
+    <string name="fxl_tr3_shift">分开</string>
+    <string name="fxl_tr3_shift_dir">分开方向</string>
+    <string name="fxl_tr3_shadow_opacity">阴影不透明度</string>
+    <string name="fxl_tr3_shadow_blur">阴影模糊</string>
+    <string name="fxl_tr3_shadow_x">阴影 X</string>
+    <string name="fxl_tr3_shadow_y">阴影 Y</string>
+    <string name="fxl_tr3_swivel">转动</string>
+    <string name="fxl_tr3_scale_rel_x">相对缩放 X</string>
+    <string name="fxl_tr3_scale_rel_y">相对缩放 Y</string>
+    <string name="fxl_tr3_amp_from">出场强度</string>
+    <string name="fxl_tr3_amp_to">入场强度</string>
+    <string name="fxl_tr3_fade_both">出场和入场</string>
+    <string name="fxl_tr3_fade_out">仅出场</string>
+    <string name="fxl_tr3_fade_in">仅入场</string>
+    <string name="fxl_tr3_fade_mid">淡化中点</string>
+    <string name="fxl_tr3_wrap_from_x">出场边缘 X</string>
+    <string name="fxl_tr3_wrap_from_y">出场边缘 Y</string>
+    <string name="fxl_tr3_wrap_to_x">入场边缘 X</string>
+    <string name="fxl_tr3_wrap_to_y">入场边缘 Y</string>
+    <string name="fxl_tr3_mid_bright">中段亮度</string>
+    <string name="fx_desc_tr3_swish_pan_slide">图层滑出，背景从另一侧滑入。</string>
+    <string name="fx_desc_tr3_card_flip_spin">图层像卡片一样翻转，背面显示背景。</string>
+    <string name="fx_desc_tr3_swish_3d_move">带 3D 运动的溶解：图层前推，背景从远处飞来。</string>
+</resources>

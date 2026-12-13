@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- transitions3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_tr3_up">Hacia arriba</string>
+    <string name="fxl_tr3_down">Hacia abajo</string>
+    <string name="fxl_tr3_swish_auto">Swish automático</string>
+    <string name="fxl_tr3_revolutions">Vueltas</string>
+    <string name="fxl_tr3_spin_dir">Sentido del giro</string>
+    <string name="fxl_tr3_shift">Separar</string>
+    <string name="fxl_tr3_shift_dir">Dirección de la separación</string>
+    <string name="fxl_tr3_shadow_opacity">Opacidad de la sombra</string>
+    <string name="fxl_tr3_shadow_blur">Desenfoque de la sombra</string>
+    <string name="fxl_tr3_shadow_x">Sombra X</string>
+    <string name="fxl_tr3_shadow_y">Sombra Y</string>
+    <string name="fxl_tr3_swivel">Girar en vertical</string>
+    <string name="fxl_tr3_scale_rel_x">Escala relativa X</string>
+    <string name="fxl_tr3_scale_rel_y">Escala relativa Y</string>
+    <string name="fxl_tr3_amp_from">Fuerza al salir</string>
+    <string name="fxl_tr3_amp_to">Fuerza al entrar</string>
+    <string name="fxl_tr3_fade_both">Salida y entrada</string>
+    <string name="fxl_tr3_fade_out">Solo la salida</string>
+    <string name="fxl_tr3_fade_in">Solo la entrada</string>
+    <string name="fxl_tr3_fade_mid">Punto medio del fundido</string>
+    <string name="fxl_tr3_wrap_from_x">Borde de salida X</string>
+    <string name="fxl_tr3_wrap_from_y">Borde de salida Y</string>
+    <string name="fxl_tr3_wrap_to_x">Borde de entrada X</string>
+    <string name="fxl_tr3_wrap_to_y">Borde de entrada Y</string>
+    <string name="fxl_tr3_mid_bright">Brillo en el medio</string>
+    <string name="fx_desc_tr3_swish_pan_slide">La capa sale deslizando y el fondo entra por el otro lado.</string>
+    <string name="fx_desc_tr3_card_flip_spin">La capa gira como una carta y muestra el fondo en el reverso.</string>
+    <string name="fx_desc_tr3_swish_3d_move">Disolución con movimiento 3D: la capa avanza y el fondo llega desde lejos.</string>
+</resources>

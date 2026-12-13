@@ -510,10 +510,10 @@ enum EffectI18nTable {
     aurea.stylize.omino_diffusion|5|stripe_width|fx_diffusion_stripes|
     aurea.stylize.omino_diffusion|6|palette|fx_diffusion_palette|fxo_black_and_white,fxo_rgb_2,fxo_rgb_3,fxo_rgb_4,fxo_4_colors
     aurea.stylize.omino_diffusion|7|falloff|fx_diffusion_falloff|
-    aurea.stylize.omino_diffusion|8|color_a|fx_cor_1|
-    aurea.stylize.omino_diffusion|9|color_b|fx_cor_2|
-    aurea.stylize.omino_diffusion|10|color_c|fx_cor_3|
-    aurea.stylize.omino_diffusion|11|color_d|fx_cor_4|
+    aurea.stylize.omino_diffusion|8|color_a|fxl_r1_cor_1|
+    aurea.stylize.omino_diffusion|9|color_b|fxl_r1_cor_2|
+    aurea.stylize.omino_diffusion|10|color_c|fxl_r1_cor_3|
+    aurea.stylize.omino_diffusion|11|color_d|fxl_r1_cor_4|
     aurea.color.invert|0|invert_color|fxl_invert_colors|
     aurea.color.invert|1|invert_alpha|fxl_invert_transparency|
     aurea.color.invert|2|channel|fx_canal|fxo_rgb,fx_vermelho_c031,fx_verde_14e6,fx_azul_582d,fxo_hls,fx_matiz,fxl_lightness,fx_saturacao,fxo_yiq,fxo_luminance,fxo_in_phase_chrominance_i,fxo_quadrature_chrominance_q,fxo_alpha_2
@@ -2391,10 +2391,10 @@ enum EffectI18nTable {
     aurea.stylize.eight_bit|3|dither|fxl_dither|fxo_none_2,fxo_ordered,fx_ruido
     aurea.stylize.eight_bit|4|dither_amount|fxl_dither_amount|
     aurea.stylize.eight_bit|5|seed|fxl_seed|
-    aurea.stylize.eight_bit|6|color_a|fx_cor_1|
-    aurea.stylize.eight_bit|7|color_b|fx_cor_2|
-    aurea.stylize.eight_bit|8|color_c|fx_cor_3|
-    aurea.stylize.eight_bit|9|color_d|fx_cor_4|
+    aurea.stylize.eight_bit|6|color_a|fxl_r1_cor_1|
+    aurea.stylize.eight_bit|7|color_b|fxl_r1_cor_2|
+    aurea.stylize.eight_bit|8|color_c|fxl_r1_cor_3|
+    aurea.stylize.eight_bit|9|color_d|fxl_r1_cor_4|
     aurea.stylize.eight_bit|10|mix|fxl_mix|
     aurea.transition.disintegrate|0|completion|fx_conclusao|
     aurea.transition.disintegrate|1|direction|fxl_direction|
@@ -2700,8 +2700,8 @@ enum EffectI18nTable {
     aurea.stylize.pix_dither|0|method|fxl_dither_method|fxl_threshold,fxo_floyd_steinberg,fxo_false_floyd_steinberg,fxo_filter_lite,fxo_zhigang_fan,fxo_shiau_fan,fxo_jarvis_judice_ninke,fxo_stucki,fxo_burkes,fxo_sierra,fxo_two_row_sierra,fxo_atkinson,fxo_bayer_2x2,fxo_bayer_3x3,fxo_bayer_5x3,fxo_bayer_4x4,fxo_bayer_8x8,fxo_cluster_dot_4x4,fxo_cluster_dot_8x8,fxo_horizontal_2x2,fxo_horizontal_8x1,fxo_horizontal_12x4,fxo_vertical_2x2,fxo_vertical_1x8,fxo_vertical_4x12,fxo_diagonal_5x5
     aurea.stylize.pix_dither|1|palette|fx_diffusion_palette|fxo_gray_1_bit,fxo_gray_2_bit,fxo_gray_4_bit,fxo_rgb_3_bit,fxo_rgb_6_bit,fxo_rgb_9_bit,fxo_pico_8,fxo_gameboy,fxo_cga,fxo_zx_spectrum,fxo_web_safe,fxo_two_colors
     aurea.stylize.pix_dither|2|amount|fxl_dither_amount|
-    aurea.stylize.pix_dither|3|color_a|fx_cor_1|
-    aurea.stylize.pix_dither|4|color_b|fx_cor_2|
+    aurea.stylize.pix_dither|3|color_a|fxl_r1_cor_1|
+    aurea.stylize.pix_dither|4|color_b|fxl_r1_cor_2|
     aurea.color.threshold|0|limit|fx_limite|
     aurea.color.threshold|1|softness|fxl_softness|
     aurea.color.threshold|2|dark|fxl_dark_color|
@@ -4738,9 +4738,9 @@ enum EffectI18nTable {
     aurea.distort.warp_chroma|9|to_shift_y|fxl_115_end_shift_y|
     aurea.distort.warp_chroma|10|warp_amount|fxl_amount|
     aurea.distort.warp_chroma|11|brightness|fxo_tracery_brightness|
-    aurea.distort.warp_chroma|12|color1|fx_cor_1|
-    aurea.distort.warp_chroma|13|color2|fx_cor_2|
-    aurea.distort.warp_chroma|14|color3|fx_cor_3|
+    aurea.distort.warp_chroma|12|color1|fxl_r1_cor_1|
+    aurea.distort.warp_chroma|13|color2|fxl_r1_cor_2|
+    aurea.distort.warp_chroma|14|color3|fxl_r1_cor_3|
     aurea.distort.warp_chroma|15|white_balance|fxl_115_white_balance|
     aurea.distort.warp_chroma|16|wrap_x|fxl_115_wrap_x|fxo_none,fxo_repeat,fxo_reflect
     aurea.distort.warp_chroma|17|wrap_y|fxl_115_wrap_y|fxo_none,fxo_repeat,fxo_reflect
@@ -4891,8 +4891,8 @@ enum EffectI18nTable {
     aurea.color.duotone_soft|3|threshold|fx_limiar|
     aurea.color.duotone_soft|4|softness|fxl_softness|
     aurea.color.duotone_soft|5|mix_with_source|fxl_blend_with_original|
-    aurea.color.tritone|0|color2|fx_cor_2|
-    aurea.color.tritone|1|color1|fx_cor_1|
+    aurea.color.tritone|0|color2|fxl_r1_cor_2|
+    aurea.color.tritone|1|color1|fxl_r1_cor_1|
     aurea.color.tritone|2|color0|fxl_adj_color_0|
     aurea.color.tritone|3|softness|fxl_softness|
     aurea.color.tritone|4|softness_12|fxl_adj_softness_12|
@@ -4901,9 +4901,9 @@ enum EffectI18nTable {
     aurea.color.tritone|7|color1_at|fxl_adj_color1_at|
     aurea.color.tritone|8|color0_at|fxl_adj_color0_at|
     aurea.color.tritone|9|mix_with_source|fxl_blend_with_original|
-    aurea.color.quadtone_soft|0|color3|fx_cor_3|
-    aurea.color.quadtone_soft|1|color2|fx_cor_2|
-    aurea.color.quadtone_soft|2|color1|fx_cor_1|
+    aurea.color.quadtone_soft|0|color3|fxl_r1_cor_3|
+    aurea.color.quadtone_soft|1|color2|fxl_r1_cor_2|
+    aurea.color.quadtone_soft|2|color1|fxl_r1_cor_1|
     aurea.color.quadtone_soft|3|color0|fxl_adj_color_0|
     aurea.color.quadtone_soft|4|softness|fxl_softness|
     aurea.color.quadtone_soft|5|softness_23|fxl_adj_softness_23|
@@ -5815,6 +5815,171 @@ enum EffectI18nTable {
     aurea.transition.dissolve_puddle_rings|19|filter|fxl_115_filter|
     aurea.transition.dissolve_puddle_rings|20|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
     aurea.transition.dissolve_puddle_rings|21|background|fxl_background_layer|
+    aurea.generate.gradient_linear_two|0|start|fxl_start|
+    aurea.generate.gradient_linear_two|1|end|fxl_end|
+    aurea.generate.gradient_linear_two|2|start_color|fxl_r1_start_color|
+    aurea.generate.gradient_linear_two|3|end_color|fxl_end_color|
+    aurea.generate.gradient_linear_two|4|swap_colors|fxl_r1_swap_colors|
+    aurea.generate.gradient_linear_two|5|brightness|fxo_tracery_brightness|
+    aurea.generate.gradient_linear_two|6|add_noise|fx_ruido|
+    aurea.generate.gradient_linear_two|7|smooth_curve|fxl_sty1_smooth_curve|
+    aurea.generate.gradient_linear_two|8|bg_brightness|fxl_background_brightness|
+    aurea.generate.gradient_linear_two|9|combine|fxl_sty1_combine|fxl_r1_grad_only,fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay
+    aurea.generate.gradient_linear_two|10|input_opacity|fxl_input_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.generate.gradient_linear_two|11|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.generate.gradient_radial_ellipse|0|center|fxl_center|
+    aurea.generate.gradient_radial_ellipse|1|inner_radius|fxl_inner_radius|
+    aurea.generate.gradient_radial_ellipse|2|outer_radius|fxl_115_outer_radius|
+    aurea.generate.gradient_radial_ellipse|3|rel_height|fxl_relative_height|
+    aurea.generate.gradient_radial_ellipse|4|rel_width|fxl_relative_width|
+    aurea.generate.gradient_radial_ellipse|5|rotate|fxl_rotate|
+    aurea.generate.gradient_radial_ellipse|6|inner_color|afx_p_inside_color|
+    aurea.generate.gradient_radial_ellipse|7|outer_color|afx_p_outside_color|
+    aurea.generate.gradient_radial_ellipse|8|swap_colors|fxl_r1_swap_colors|
+    aurea.generate.gradient_radial_ellipse|9|brightness|fxo_tracery_brightness|
+    aurea.generate.gradient_radial_ellipse|10|add_noise|fx_ruido|
+    aurea.generate.gradient_radial_ellipse|11|smooth_curve|fxl_sty1_smooth_curve|
+    aurea.generate.gradient_radial_ellipse|12|bg_brightness|fxl_background_brightness|
+    aurea.generate.gradient_radial_ellipse|13|combine|fxl_sty1_combine|fxl_r1_grad_only,fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay
+    aurea.generate.gradient_radial_ellipse|14|input_opacity|fxl_input_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.generate.gradient_radial_ellipse|15|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.generate.gradient_multi_point|0|softness|fxl_softness|
+    aurea.generate.gradient_multi_point|1|softness_falloff|fxl_r1_soft_falloff|
+    aurea.generate.gradient_multi_point|2|point1_enable|fxl_r1_ponto_1|
+    aurea.generate.gradient_multi_point|3|color1|fxl_r1_cor_1|
+    aurea.generate.gradient_multi_point|4|point1|fxl_r1_posicao_1|
+    aurea.generate.gradient_multi_point|5|softness1|fxl_softness_1|
+    aurea.generate.gradient_multi_point|6|size1|fxl_r1_tamanho_1|
+    aurea.generate.gradient_multi_point|7|point2_enable|fxl_r1_ponto_2|
+    aurea.generate.gradient_multi_point|8|color2|fxl_r1_cor_2|
+    aurea.generate.gradient_multi_point|9|point2|fxl_r1_posicao_2|
+    aurea.generate.gradient_multi_point|10|softness2|fxl_softness_2|
+    aurea.generate.gradient_multi_point|11|size2|fxl_r1_tamanho_2|
+    aurea.generate.gradient_multi_point|12|point3_enable|fxl_r1_ponto_3|
+    aurea.generate.gradient_multi_point|13|color3|fxl_r1_cor_3|
+    aurea.generate.gradient_multi_point|14|point3|fxl_r1_posicao_3|
+    aurea.generate.gradient_multi_point|15|softness3|fxl_r1_suavidade_3|
+    aurea.generate.gradient_multi_point|16|size3|fxl_r1_tamanho_3|
+    aurea.generate.gradient_multi_point|17|point4_enable|fxl_r1_ponto_4|
+    aurea.generate.gradient_multi_point|18|color4|fxl_r1_cor_4|
+    aurea.generate.gradient_multi_point|19|point4|fxl_r1_posicao_4|
+    aurea.generate.gradient_multi_point|20|softness4|fxl_r1_suavidade_4|
+    aurea.generate.gradient_multi_point|21|size4|fxl_r1_tamanho_4|
+    aurea.generate.gradient_multi_point|22|point5_enable|fxl_r1_ponto_5|
+    aurea.generate.gradient_multi_point|23|color5|fxl_r1_cor_5|
+    aurea.generate.gradient_multi_point|24|point5|fxl_r1_posicao_5|
+    aurea.generate.gradient_multi_point|25|softness5|fxl_r1_suavidade_5|
+    aurea.generate.gradient_multi_point|26|size5|fxl_r1_tamanho_5|
+    aurea.generate.gradient_multi_point|27|point6_enable|fxl_r1_ponto_6|
+    aurea.generate.gradient_multi_point|28|color6|fxl_r1_cor_6|
+    aurea.generate.gradient_multi_point|29|point6|fxl_r1_posicao_6|
+    aurea.generate.gradient_multi_point|30|softness6|fxl_r1_suavidade_6|
+    aurea.generate.gradient_multi_point|31|size6|fxl_r1_tamanho_6|
+    aurea.generate.gradient_multi_point|32|combine|fxl_sty1_combine|fxl_r1_grad_only,fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay
+    aurea.generate.gradient_multi_point|33|bg_brightness|fxl_background_brightness|
+    aurea.generate.gradient_multi_point|34|input_opacity|fxl_input_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.generate.gradient_multi_point|35|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.generate.grid_lines_plane|0|boxes_x|fxl_r1_boxes_x|
+    aurea.generate.grid_lines_plane|1|boxes_y|fxl_r1_boxes_y|
+    aurea.generate.grid_lines_plane|2|grid_size|fxl_r1_grid_size|
+    aurea.generate.grid_lines_plane|3|grid_size_x|fxl_r1_size_rel_x|
+    aurea.generate.grid_lines_plane|4|grid_size_y|fxl_r1_size_rel_y|
+    aurea.generate.grid_lines_plane|5|shift|fxo_displace|
+    aurea.generate.grid_lines_plane|6|line_width|fxl_r1_line_width|
+    aurea.generate.grid_lines_plane|7|h_line_rel_width|fxo_horizontal_lines|
+    aurea.generate.grid_lines_plane|8|v_line_rel_width|fxo_vertical_lines|
+    aurea.generate.grid_lines_plane|9|major_line_spacing|fxl_r1_major_spacing|
+    aurea.generate.grid_lines_plane|10|major_line_width|fxl_r1_major_width|
+    aurea.generate.grid_lines_plane|11|brightness|fxo_tracery_brightness|
+    aurea.generate.grid_lines_plane|12|color|fxl_color|
+    aurea.generate.grid_lines_plane|13|grid_opacity|fxl_r1_grid_opacity|
+    aurea.generate.grid_lines_plane|14|latitude|fxl_dst1_latitude|
+    aurea.generate.grid_lines_plane|15|swing|fxo_sway|
+    aurea.generate.grid_lines_plane|16|roll|fx_rolagem|
+    aurea.generate.grid_lines_plane|17|z_dist|fx_distancia|
+    aurea.generate.grid_lines_plane|18|tele_lens_width|fxl_r1_tele_lens|
+    aurea.generate.grid_lines_plane|19|bg_brightness|fxl_background_brightness|
+    aurea.generate.grid_lines_plane|20|combine|fxl_sty1_combine|fxl_r1_over,fxo_exclusion,fxl_r1_grid_only
+    aurea.generate.grid_lines_plane|21|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.generate.shape_star_polygon|0|center|fxl_center|
+    aurea.generate.shape_star_polygon|1|size|fx_tamanho|
+    aurea.generate.shape_star_polygon|2|rel_width|fxl_relative_width|
+    aurea.generate.shape_star_polygon|3|rel_height|fxl_relative_height|
+    aurea.generate.shape_star_polygon|4|points|fxl_tr1_points|
+    aurea.generate.shape_star_polygon|5|pointiness|fxl_r1_pointy|
+    aurea.generate.shape_star_polygon|6|roundness|fxl_round|
+    aurea.generate.shape_star_polygon|7|swirl|fxl_r1_swirl|
+    aurea.generate.shape_star_polygon|8|rotate|fxl_rotate|
+    aurea.generate.shape_star_polygon|9|rotate_pre_scale|fxl_r1_rotate_pre|
+    aurea.generate.shape_star_polygon|10|blur|fxl_blur|
+    aurea.generate.shape_star_polygon|11|brightness1|fxl_r1_shape_bright|
+    aurea.generate.shape_star_polygon|12|color1|fxl_r1_shape_color|
+    aurea.generate.shape_star_polygon|13|color0|fx_cor_fora|
+    aurea.generate.shape_star_polygon|14|offset0|fxl_r1_offset_out|
+    aurea.generate.shape_star_polygon|15|bg_brightness|fxl_background_brightness|
+    aurea.generate.shape_star_polygon|16|combine|fxl_sty1_combine|fxl_r1_shape_only,fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay,fxl_r1_over
+    aurea.generate.shape_star_polygon|17|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.transition.swish_pan_slide|0|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
+    aurea.transition.swish_pan_slide|1|auto_transition|fxl_automatic_transition|
+    aurea.transition.swish_pan_slide|2|wipe_percent|fx_progresso|
+    aurea.transition.swish_pan_slide|3|direction|fxl_direction|fxl_left,fxl_right,fxl_tr3_up,fxl_tr3_down
+    aurea.transition.swish_pan_slide|4|blur_amount|fxl_blur|
+    aurea.transition.swish_pan_slide|5|overlap|fxl_overlap|
+    aurea.transition.swish_pan_slide|6|slow_in|fxl_tr1_slow_in|
+    aurea.transition.swish_pan_slide|7|slow_out|fxl_tr1_slow_out|
+    aurea.transition.swish_pan_slide|8|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.transition.swish_pan_slide|9|swish_auto_trans|fxl_tr3_swish_auto|
+    aurea.transition.swish_pan_slide|10|background|fxl_background_layer|
+    aurea.transition.card_flip_spin|0|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
+    aurea.transition.card_flip_spin|1|auto_transition|fxl_automatic_transition|
+    aurea.transition.card_flip_spin|2|amount|fx_progresso|
+    aurea.transition.card_flip_spin|3|slow_in|fxl_tr1_slow_in|
+    aurea.transition.card_flip_spin|4|slow_out|fxl_tr1_slow_out|
+    aurea.transition.card_flip_spin|5|revolutions|fxl_tr3_revolutions|
+    aurea.transition.card_flip_spin|6|spin_direction|fxl_tr3_spin_dir|fxl_left,fxl_right,fxl_tr3_up,fxl_tr3_down
+    aurea.transition.card_flip_spin|7|shift|fxl_tr3_shift|
+    aurea.transition.card_flip_spin|8|shift_direction|fxl_tr3_shift_dir|fxl_left,fxl_right,fxl_tr3_up,fxl_tr3_down
+    aurea.transition.card_flip_spin|9|perspective_amount|fxl_perspective|
+    aurea.transition.card_flip_spin|10|shadow_color|fx_cor_sombra|
+    aurea.transition.card_flip_spin|11|shadow_opacity|fxl_tr3_shadow_opacity|
+    aurea.transition.card_flip_spin|12|shadow_blur|fxl_tr3_shadow_blur|
+    aurea.transition.card_flip_spin|13|shadow_shift_x|fxl_tr3_shadow_x|
+    aurea.transition.card_flip_spin|14|shadow_shift_y|fxl_tr3_shadow_y|
+    aurea.transition.card_flip_spin|15|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.transition.card_flip_spin|16|background|fxl_background_layer|
+    aurea.transition.swish_3d_move|0|mode|fxl_mode|fxl_blur,fxo_chroma
+    aurea.transition.swish_3d_move|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
+    aurea.transition.swish_3d_move|2|auto_transition|fxl_automatic_transition|
+    aurea.transition.swish_3d_move|3|wipe_percent|fx_progresso|
+    aurea.transition.swish_3d_move|4|center|fxl_center|
+    aurea.transition.swish_3d_move|5|motion_blur|fxl_motion_blur_2|
+    aurea.transition.swish_3d_move|6|z_dist|fx_distancia|
+    aurea.transition.swish_3d_move|7|rotate|fxl_rotate|
+    aurea.transition.swish_3d_move|8|swivel|fxl_tr3_swivel|
+    aurea.transition.swish_3d_move|9|tilt|fxl_head_tilt|
+    aurea.transition.swish_3d_move|10|perspective_amount|fxl_perspective|
+    aurea.transition.swish_3d_move|11|shift_x|fxl_shift_x|
+    aurea.transition.swish_3d_move|12|shift_y|fxl_shift_y|
+    aurea.transition.swish_3d_move|13|scale|fxl_scale|
+    aurea.transition.swish_3d_move|14|scale_rel_x|fxl_tr3_scale_rel_x|
+    aurea.transition.swish_3d_move|15|scale_rel_y|fxl_tr3_scale_rel_y|
+    aurea.transition.swish_3d_move|16|shear_x|fxl_dst1_shear_x|
+    aurea.transition.swish_3d_move|17|shear_y|fxl_dst1_shear_y|
+    aurea.transition.swish_3d_move|18|rel_amp_from|fxl_tr3_amp_from|
+    aurea.transition.swish_3d_move|19|rel_amp_to|fxl_tr3_amp_to|
+    aurea.transition.swish_3d_move|20|fade|fxl_fade|fxl_tr3_fade_both,fxl_tr3_fade_out,fxl_tr3_fade_in
+    aurea.transition.swish_3d_move|21|fade_mid_time|fxl_tr3_fade_mid|
+    aurea.transition.swish_3d_move|22|slow_in|fxl_tr1_slow_in|
+    aurea.transition.swish_3d_move|23|slow_out|fxl_tr1_slow_out|
+    aurea.transition.swish_3d_move|24|wrap_from_x|fxl_tr3_wrap_from_x|fxo_none,fxo_repeat,fxo_reflect
+    aurea.transition.swish_3d_move|25|wrap_from_y|fxl_tr3_wrap_from_y|fxo_none,fxo_repeat,fxo_reflect
+    aurea.transition.swish_3d_move|26|wrap_to_x|fxl_tr3_wrap_to_x|fxo_none,fxo_repeat,fxo_reflect
+    aurea.transition.swish_3d_move|27|wrap_to_y|fxl_tr3_wrap_to_y|fxo_none,fxo_repeat,fxo_reflect
+    aurea.transition.swish_3d_move|28|filter|fxl_115_filter|
+    aurea.transition.swish_3d_move|29|brightness|fxo_tracery_brightness|
+    aurea.transition.swish_3d_move|30|mid_brightness|fxl_tr3_mid_bright|
+    aurea.transition.swish_3d_move|31|swish_auto_trans|fxl_tr3_swish_auto|
+    aurea.transition.swish_3d_move|32|background|fxl_background_layer|
     """
 
     /// "typeId#índice" → dica do parâmetro.

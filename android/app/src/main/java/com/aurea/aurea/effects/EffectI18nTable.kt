@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(12852).apply {
+        HashMap<Long, IntArray>(12898).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -6651,6 +6651,29 @@ internal object EffectI18nTable {
         m.put("aurea.light.glow_rings_color", 21, /* source_opacity */ intArrayOf(R.string.fxl_source_opacity))
         m.put("aurea.light.glow_rings_color", 22, /* bg_brightness */ intArrayOf(R.string.fxl_background_brightness))
         m.put("aurea.light.glow_rings_color", 23, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
+        m.put("aurea.transition.dissolve_glow_flash", 0, /* dissolve_percent */ intArrayOf(R.string.fx_progresso))
+        m.put("aurea.transition.dissolve_glow_flash", 1, /* transition_dir */ intArrayOf(R.string.fxl_tr1_transition_dir, R.string.fxl_tr1_off_to_bg, R.string.fxl_tr1_on_from_bg))
+        m.put("aurea.transition.dissolve_glow_flash", 2, /* auto_transition */ intArrayOf(R.string.fxl_automatic_transition))
+        m.put("aurea.transition.dissolve_glow_flash", 3, /* dissolve_speed */ intArrayOf(R.string.fxl_dg_speed))
+        m.put("aurea.transition.dissolve_glow_flash", 4, /* glow_brightness */ intArrayOf(R.string.fxo_tracery_brightness))
+        m.put("aurea.transition.dissolve_glow_flash", 5, /* glow_threshold */ intArrayOf(R.string.fx_limiar))
+        m.put("aurea.transition.dissolve_glow_flash", 6, /* glow_color */ intArrayOf(R.string.fxl_scan_color))
+        m.put("aurea.transition.dissolve_glow_flash", 7, /* glow_width */ intArrayOf(R.string.fxl_glow_width))
+        m.put("aurea.transition.dissolve_glow_flash", 8, /* width_x */ intArrayOf(R.string.fxl_width_x))
+        m.put("aurea.transition.dissolve_glow_flash", 9, /* width_y */ intArrayOf(R.string.fxl_width_y))
+        m.put("aurea.transition.dissolve_glow_flash", 10, /* width_red */ intArrayOf(R.string.fxl_red_width))
+        m.put("aurea.transition.dissolve_glow_flash", 11, /* width_green */ intArrayOf(R.string.fxl_green_width))
+        m.put("aurea.transition.dissolve_glow_flash", 12, /* width_blue */ intArrayOf(R.string.fxl_blue_width))
+        m.put("aurea.transition.dissolve_glow_flash", 13, /* rel_from_brightness */ intArrayOf(R.string.fxl_dg_from_b))
+        m.put("aurea.transition.dissolve_glow_flash", 14, /* rel_from_width */ intArrayOf(R.string.fxl_dg_from_w))
+        m.put("aurea.transition.dissolve_glow_flash", 15, /* from_offset_threshold */ intArrayOf(R.string.fxl_dg_from_t))
+        m.put("aurea.transition.dissolve_glow_flash", 16, /* rel_from_color */ intArrayOf(R.string.fxl_dg_from_c))
+        m.put("aurea.transition.dissolve_glow_flash", 17, /* rel_to_brightness */ intArrayOf(R.string.fxl_dg_to_b))
+        m.put("aurea.transition.dissolve_glow_flash", 18, /* rel_to_width */ intArrayOf(R.string.fxl_dg_to_w))
+        m.put("aurea.transition.dissolve_glow_flash", 19, /* to_offset_threshold */ intArrayOf(R.string.fxl_dg_to_t))
+        m.put("aurea.transition.dissolve_glow_flash", 20, /* rel_to_color */ intArrayOf(R.string.fxl_dg_to_c))
+        m.put("aurea.transition.dissolve_glow_flash", 21, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
+        m.put("aurea.transition.dissolve_glow_flash", 22, /* background */ intArrayOf(R.string.fxl_background_layer))
     }
 
     /** (typeId << 16 | índice do parâmetro) → dica (recurso). */

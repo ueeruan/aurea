@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dglow: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dg_speed">Dissolve speed</string>
+    <string name="fxl_dg_glow_color">Glow color</string>
+    <string name="fxl_dg_from_b">Outgoing brightness</string>
+    <string name="fxl_dg_from_w">Outgoing width</string>
+    <string name="fxl_dg_from_t">Outgoing extra threshold</string>
+    <string name="fxl_dg_from_c">Outgoing color</string>
+    <string name="fxl_dg_to_b">Incoming brightness</string>
+    <string name="fxl_dg_to_w">Incoming width</string>
+    <string name="fxl_dg_to_t">Incoming extra threshold</string>
+    <string name="fxl_dg_to_c">Incoming color</string>
+    <string name="fx_desc_dg_dissolve_glow_flash">Dissolve with a flash that rises and fades in the middle.</string>
+</resources>

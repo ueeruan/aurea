@@ -6443,6 +6443,29 @@ enum EffectI18nTable {
     aurea.light.glow_rings_color|21|source_opacity|fxl_source_opacity|
     aurea.light.glow_rings_color|22|bg_brightness|fxl_background_brightness|
     aurea.light.glow_rings_color|23|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.transition.dissolve_glow_flash|0|dissolve_percent|fx_progresso|
+    aurea.transition.dissolve_glow_flash|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
+    aurea.transition.dissolve_glow_flash|2|auto_transition|fxl_automatic_transition|
+    aurea.transition.dissolve_glow_flash|3|dissolve_speed|fxl_dg_speed|
+    aurea.transition.dissolve_glow_flash|4|glow_brightness|fxo_tracery_brightness|
+    aurea.transition.dissolve_glow_flash|5|glow_threshold|fx_limiar|
+    aurea.transition.dissolve_glow_flash|6|glow_color|fxl_scan_color|
+    aurea.transition.dissolve_glow_flash|7|glow_width|fxl_glow_width|
+    aurea.transition.dissolve_glow_flash|8|width_x|fxl_width_x|
+    aurea.transition.dissolve_glow_flash|9|width_y|fxl_width_y|
+    aurea.transition.dissolve_glow_flash|10|width_red|fxl_red_width|
+    aurea.transition.dissolve_glow_flash|11|width_green|fxl_green_width|
+    aurea.transition.dissolve_glow_flash|12|width_blue|fxl_blue_width|
+    aurea.transition.dissolve_glow_flash|13|rel_from_brightness|fxl_dg_from_b|
+    aurea.transition.dissolve_glow_flash|14|rel_from_width|fxl_dg_from_w|
+    aurea.transition.dissolve_glow_flash|15|from_offset_threshold|fxl_dg_from_t|
+    aurea.transition.dissolve_glow_flash|16|rel_from_color|fxl_dg_from_c|
+    aurea.transition.dissolve_glow_flash|17|rel_to_brightness|fxl_dg_to_b|
+    aurea.transition.dissolve_glow_flash|18|rel_to_width|fxl_dg_to_w|
+    aurea.transition.dissolve_glow_flash|19|to_offset_threshold|fxl_dg_to_t|
+    aurea.transition.dissolve_glow_flash|20|rel_to_color|fxl_dg_to_c|
+    aurea.transition.dissolve_glow_flash|21|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.transition.dissolve_glow_flash|22|background|fxl_background_layer|
     """
 
     /// "typeId#índice" → dica do parâmetro.

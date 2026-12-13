@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dglow: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dg_speed">Velocidade da dissolução</string>
+    <string name="fxl_dg_glow_color">Cor do brilho</string>
+    <string name="fxl_dg_from_b">Brilho da saída</string>
+    <string name="fxl_dg_from_w">Largura da saída</string>
+    <string name="fxl_dg_from_t">Limiar extra da saída</string>
+    <string name="fxl_dg_from_c">Cor da saída</string>
+    <string name="fxl_dg_to_b">Brilho da entrada</string>
+    <string name="fxl_dg_to_w">Largura da entrada</string>
+    <string name="fxl_dg_to_t">Limiar extra da entrada</string>
+    <string name="fxl_dg_to_c">Cor da entrada</string>
+    <string name="fx_desc_dg_dissolve_glow_flash">Dissolução com um clarão que acende e apaga no meio.</string>
+</resources>

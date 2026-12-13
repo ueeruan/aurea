@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dglow: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dg_speed">سرعة الذوبان</string>
+    <string name="fxl_dg_glow_color">لون التوهج</string>
+    <string name="fxl_dg_from_b">سطوع الخارج</string>
+    <string name="fxl_dg_from_w">عرض الخارج</string>
+    <string name="fxl_dg_from_t">عتبة إضافية للخارج</string>
+    <string name="fxl_dg_from_c">لون الخارج</string>
+    <string name="fxl_dg_to_b">سطوع الداخل</string>
+    <string name="fxl_dg_to_w">عرض الداخل</string>
+    <string name="fxl_dg_to_t">عتبة إضافية للداخل</string>
+    <string name="fxl_dg_to_c">لون الداخل</string>
+    <string name="fx_desc_dg_dissolve_glow_flash">ذوبان مع وميض يرتفع ويخفت في المنتصف.</string>
+</resources>

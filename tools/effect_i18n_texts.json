@@ -7986,5 +7986,32 @@
  },
  "Velocidade de espalhar Y": {
   "en": "Spread speed Y", "es": "Velocidad de dispersión Y", "ru": "Скорость растекания Y", "hi": "फैलने की गति Y", "id": "Kecepatan sebar Y", "ar": "سرعة الانتشار Y", "zh": "扩散速度 Y"
+ },
+ "Velocidade da dissolução": {
+  "en": "Dissolve speed", "es": "Velocidad de la disolución", "ru": "Скорость растворения", "hi": "डिज़ॉल्व की गति", "id": "Kecepatan larut", "ar": "سرعة الذوبان", "zh": "溶解速度"
+ },
+ "Brilho da saída": {
+  "en": "Outgoing brightness", "es": "Brillo de salida", "ru": "Яркость уходящего", "hi": "जाने वाले की चमक", "id": "Kecerahan keluar", "ar": "سطوع الخارج", "zh": "出场亮度"
+ },
+ "Largura da saída": {
+  "en": "Outgoing width", "es": "Ancho de salida", "ru": "Ширина уходящего", "hi": "जाने वाले की चौड़ाई", "id": "Lebar keluar", "ar": "عرض الخارج", "zh": "出场宽度"
+ },
+ "Limiar extra da saída": {
+  "en": "Outgoing extra threshold", "es": "Umbral extra de salida", "ru": "Доп. порог уходящего", "hi": "जाने वाले की अतिरिक्त सीमा", "id": "Ambang tambahan keluar", "ar": "عتبة إضافية للخارج", "zh": "出场附加阈值"
+ },
+ "Cor da saída": {
+  "en": "Outgoing color", "es": "Color de salida", "ru": "Цвет уходящего", "hi": "जाने वाले का रंग", "id": "Warna keluar", "ar": "لون الخارج", "zh": "出场颜色"
+ },
+ "Brilho da entrada": {
+  "en": "Incoming brightness", "es": "Brillo de entrada", "ru": "Яркость входящего", "hi": "आने वाले की चमक", "id": "Kecerahan masuk", "ar": "سطوع الداخل", "zh": "入场亮度"
+ },
+ "Largura da entrada": {
+  "en": "Incoming width", "es": "Ancho de entrada", "ru": "Ширина входящего", "hi": "आने वाले की चौड़ाई", "id": "Lebar masuk", "ar": "عرض الداخل", "zh": "入场宽度"
+ },
+ "Limiar extra da entrada": {
+  "en": "Incoming extra threshold", "es": "Umbral extra de entrada", "ru": "Доп. порог входящего", "hi": "आने वाले की अतिरिक्त सीमा", "id": "Ambang tambahan masuk", "ar": "عتبة إضافية للداخل", "zh": "入场附加阈值"
+ },
+ "Cor da entrada": {
+  "en": "Incoming color", "es": "Color de entrada", "ru": "Цвет входящего", "hi": "आने वाले का रंग", "id": "Warna masuk", "ar": "لون الداخل", "zh": "入场颜色"
  }
 }

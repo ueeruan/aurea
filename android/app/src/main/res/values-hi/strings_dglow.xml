@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dglow: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dg_speed">डिज़ॉल्व की गति</string>
+    <string name="fxl_dg_glow_color">चमक का रंग</string>
+    <string name="fxl_dg_from_b">जाने वाले की चमक</string>
+    <string name="fxl_dg_from_w">जाने वाले की चौड़ाई</string>
+    <string name="fxl_dg_from_t">जाने वाले की अतिरिक्त सीमा</string>
+    <string name="fxl_dg_from_c">जाने वाले का रंग</string>
+    <string name="fxl_dg_to_b">आने वाले की चमक</string>
+    <string name="fxl_dg_to_w">आने वाले की चौड़ाई</string>
+    <string name="fxl_dg_to_t">आने वाले की अतिरिक्त सीमा</string>
+    <string name="fxl_dg_to_c">आने वाले का रंग</string>
+    <string name="fx_desc_dg_dissolve_glow_flash">बीच में उठती और मिटती चमक के साथ डिज़ॉल्व।</string>
+</resources>

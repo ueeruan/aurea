@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dglow: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dg_speed">Скорость растворения</string>
+    <string name="fxl_dg_glow_color">Цвет свечения</string>
+    <string name="fxl_dg_from_b">Яркость уходящего</string>
+    <string name="fxl_dg_from_w">Ширина уходящего</string>
+    <string name="fxl_dg_from_t">Доп. порог уходящего</string>
+    <string name="fxl_dg_from_c">Цвет уходящего</string>
+    <string name="fxl_dg_to_b">Яркость входящего</string>
+    <string name="fxl_dg_to_w">Ширина входящего</string>
+    <string name="fxl_dg_to_t">Доп. порог входящего</string>
+    <string name="fxl_dg_to_c">Цвет входящего</string>
+    <string name="fx_desc_dg_dissolve_glow_flash">Растворение со вспышкой, нарастающей и гаснущей в середине.</string>
+</resources>

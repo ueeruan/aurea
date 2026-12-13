@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dglow: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dg_speed">溶解速度</string>
+    <string name="fxl_dg_glow_color">光晕颜色</string>
+    <string name="fxl_dg_from_b">出场亮度</string>
+    <string name="fxl_dg_from_w">出场宽度</string>
+    <string name="fxl_dg_from_t">出场附加阈值</string>
+    <string name="fxl_dg_from_c">出场颜色</string>
+    <string name="fxl_dg_to_b">入场亮度</string>
+    <string name="fxl_dg_to_w">入场宽度</string>
+    <string name="fxl_dg_to_t">入场附加阈值</string>
+    <string name="fxl_dg_to_c">入场颜色</string>
+    <string name="fx_desc_dg_dissolve_glow_flash">中间闪光渐亮渐暗的溶解转场。</string>
+</resources>

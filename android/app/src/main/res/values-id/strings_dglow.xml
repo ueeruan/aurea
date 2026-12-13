@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dglow: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_dg_speed">Kecepatan larut</string>
+    <string name="fxl_dg_glow_color">Warna kilau</string>
+    <string name="fxl_dg_from_b">Kecerahan keluar</string>
+    <string name="fxl_dg_from_w">Lebar keluar</string>
+    <string name="fxl_dg_from_t">Ambang tambahan keluar</string>
+    <string name="fxl_dg_from_c">Warna keluar</string>
+    <string name="fxl_dg_to_b">Kecerahan masuk</string>
+    <string name="fxl_dg_to_w">Lebar masuk</string>
+    <string name="fxl_dg_to_t">Ambang tambahan masuk</string>
+    <string name="fxl_dg_to_c">Warna masuk</string>
+    <string name="fx_desc_dg_dissolve_glow_flash">Larut dengan kilatan yang naik dan memudar di tengah.</string>
+</resources>

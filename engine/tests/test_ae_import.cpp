@@ -2781,7 +2781,6 @@ AUREA_TEST(AeImport, PluginAndSapphireEffectsMapToAureaEffects) {
         {"S_GlowRainbow", "S_GlowRainbow", "aurea.light.rainbow_halo"},
         {"S_UltraGlow", "S_UltraGlow", "aurea.light.multiscale_glow"},
         {"S_FilmDamage", "S_FilmDamage", "aurea.stylize.photochemical_film_damage"},
-        {"S_DissolveShake", "S_DissolveShake", "aurea.glitch.dissolve_shake"},
         {"ADBE Lumetri", "Lumetri Color", "aurea.color.grade"},
         {"MB LookSuite3", "Looks", "aurea.color.looks"},
         {"RSMB", "RSMB", "aurea.time.flow_motion_blur"},
@@ -2977,6 +2976,7 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_ParallaxStrips", "aurea.distort.parallax_strips", 52, "N Strips", "n_strips", 20.0f},
         {"S_EdgeRays", "aurea.light.edge_rays", 51, "Rays Length", "rays_length", 0.5f},
         {"S_DissolveTiles", "aurea.transition.dissolve_tiles", 60, "Tiles", "tiles", 20.0f},
+        {"S_DissolveDefocus", "aurea.transition.dissolve_defocus", 53, "Defocus Width", "defocus_width", 50.0f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

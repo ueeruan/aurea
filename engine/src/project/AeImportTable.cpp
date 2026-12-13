@@ -3369,6 +3369,38 @@ constexpr PRule kADissolveTiles[] = {
     P(63, "Dissolve Delay", "dissolve_delay"), P(65, "Rotate Warp Dir", "rotate_warp_dir"), P(66, "Seed", "seed"),
     E(67, "Opacity", "output_opacity", kMinus1), I(0, "*"),
 };
+// Lote Transições 8 (dissolver tremendo e desfocando): índices medidos de cada parâmetro.
+constexpr PRule kADissolveShake[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Dissolve Speed", "dissolve_speed"), P(54, "Amplitude", "amplitude"), P(55, "Frequency", "frequency"),
+    P(56, "Motion Blur", "motion_blur", PConv::Bool), P(57, "Mo Blur Length", "mo_blur_length"),
+    P(58, "Seed", "seed"), P(59, "Wrap X", "wrap_x"), P(60, "Wrap Y", "wrap_y"), P(61, "X Rand Amp", "x_rand_amp"),
+    P(62, "X Rand Freq", "x_rand_freq"), P(63, "X Wave Amp", "x_wave_amp"), P(64, "X Wave Freq", "x_wave_freq"),
+    P(65, "X Phase", "x_phase"), P(66, "Y Rand Amp", "y_rand_amp"), P(67, "Y Rand Freq", "y_rand_freq"),
+    P(68, "Y Wave Amp", "y_wave_amp"), P(69, "Y Wave Freq", "y_wave_freq"), P(70, "Y Phase", "y_phase"),
+    P(71, "Z Rand Amp", "z_rand_amp"), P(72, "Z Rand Freq", "z_rand_freq"), P(73, "Z Wave Amp", "z_wave_amp"),
+    P(74, "Z Wave Freq", "z_wave_freq"), P(75, "Z Phase", "z_phase"), P(76, "Tilt Rand Amp", "tilt_rand_amp"),
+    P(77, "Tilt Rand Freq", "tilt_rand_freq"), P(78, "Tilt Wave Amp", "tilt_wave_amp"),
+    P(79, "Tilt Wave Freq", "tilt_wave_freq"), P(80, "Tilt Phase", "tilt_phase"),
+    P(100, "Red Amplitude", "red_amplitude"), P(101, "Green Amplitude", "green_amplitude"),
+    P(102, "Blue Amplitude", "blue_amplitude"), P(103, "Red Phase", "red_phase"),
+    P(104, "Green Phase", "green_phase"), P(105, "Blue Phase", "blue_phase"),
+    P(106, "RGB Randomness", "rgb_randomness"), P(107, "RGB Frequency", "rgb_frequency"),
+    E(81, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kADissolveDefocus[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Defocus Width", "defocus_width"), P(54, "Defocus Rel From", "defocus_rel_from"),
+    P(55, "Defocus Rel To", "defocus_rel_to"), P(56, "Rel Height", "rel_height"), E(110, "Shape", "shape", kMinus1),
+    P(112, "Roundness", "roundness"), P(113, "Rotate", "rotate"), P(114, "Bokeh", "bokeh"),
+    P(115, "Lens Noise", "lens_noise"), P(116, "Noise Freq", "noise_freq"),
+    P(117, "Noise Freq Rel X", "noise_freq_rel_x"), P(118, "Noise Seed", "noise_seed"),
+    P(57, "Use Gamma", "use_gamma"), P(58, "Boost Highlights", "boost_highlights"),
+    P(59, "Hilight Threshold", "hilight_threshold"), P(60, "Brightness", "brightness"),
+    P(61, "Edge Mode", "edge_mode"), E(62, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3810,6 +3842,8 @@ const ERule kRules[] = {
     RULE("S_DissolveFlashbulbs", "S_DissolveFlashbulbs", "aurea.transition.dissolve_flashbulbs", kADissolveFlashbulbs),
     RULE("S_DissolveAutoPaint", "S_DissolveAutoPaint", "aurea.transition.dissolve_auto_paint", kADissolveAutoPaint),
     RULE("S_DissolveTiles", "S_DissolveTiles", "aurea.transition.dissolve_tiles", kADissolveTiles),
+    RULE("S_DissolveShake", "S_DissolveShake", "aurea.transition.dissolve_shake", kADissolveShake),
+    RULE("S_DissolveDefocus", "S_DissolveDefocus", "aurea.transition.dissolve_defocus", kADissolveDefocus),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,
@@ -3824,8 +3858,7 @@ const ERule kRules[] = {
     SAPPHIRE("S_PixelMosh", "aurea.glitch.datamosh"), SAPPHIRE("S_JpegDamage", "aurea.stylize.jpeg_compression_damage"),
     SAPPHIRE("S_VHSDamage", "aurea.stylize.analog_tape_damage"), SAPPHIRE("S_TVDamage", "aurea.glitch.signal_reference"),
     SAPPHIRE("S_FilmDamage", "aurea.stylize.photochemical_film_damage"),                                             SAPPHIRE("S_Kaleido", "aurea.distort.kaleidoscope"),
-    SAPPHIRE("S_DissolveShake", "aurea.glitch.dissolve_shake"),
-            
+                
     // --- sem equivalente no Aurea (relatados com o motivo) --------------------
     RULE("ADBE Solid Composite", "Solid Composite", "aurea.key.solid_matte", kSolidComposite),
     // Cálculos existe (aurea.color.calculations), mas a importação fica de fora: a segunda camada e

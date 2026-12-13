@@ -1240,6 +1240,53 @@ void main() {
             const vec3 base = dark * tp(16) + br * tp(17);
             col = (int(tp(19) + 0.5) == 1 ? 1.0 - (1.0 - base) * (1.0 - clamp(streak, 0.0, 1.0)) : base + streak) * tp(18);
             if (tp(23) > 0.0) f.a = max(f.a, clamp(max(streak.r, max(streak.g, streak.b)) * tp(23), 0.0, 1.0));
+        } else if (kind == 42) { // DissolveShake: a mistura tremida (deslocamento, zoom e giro por ruído e onda), com rastro de movimento
+            const float env = max(u.c[2].w, 0.0);
+            const float A = tp(0) / 3.0 * env, fq = tp(1) * 0.1;
+            vec4 acc = vec4(0.0);
+            const int ns = tp(2) > 0.5 ? 6 : 1;
+            for (int j = 0; j < 6; ++j) {
+                if (j >= ns) break;
+                const float tt = T - (ns > 1 ? float(j) / float(ns - 1) * tp(3) / 30.0 * 4.0 : 0.0);
+                float g[4];
+                for (int a = 0; a < 4; ++a) {
+                    const int o = 7 + 5 * a;
+                    g[a] = tp(o) * (wp_gnoise(vec3(tt * fq * tp(o + 1) * 3.0 + 0.37 + float(a) * 0.29, float(a) * 7.3 + 0.61, tp(4) * 13.0)) - 0.5) * 2.0
+                         + tp(o + 2) * sin(6.2831853 * (tt * tp(o + 3) + tp(o + 4)));
+                }
+                const vec2 c0 = 0.5 * L;
+                vec3 cj;
+                float aj = 0.0;
+                for (int ch = 0; ch < 3; ++ch) {
+                    const float ca = tp(27 + ch) * (1.0 + tp(33) * (wp_gnoise(vec3(tt * tp(34), float(ch) * 3.1, 5.0)) - 0.5));
+                    const vec2 off = vec2(g[0], g[1]) * A * 1.5 * ca;
+                    const float zz = 1.0 + g[2] * A * 0.002 * ca, rr = g[3] * A * 0.0174533 * ca;
+                    const vec2 q = c0 + wp_rot(px - c0 - off, rr) / zz;
+                    const vec4 s4 = tx_src(tx_wrap(q, vec2(tp(5), tp(6)), L));
+                    cj[ch] = s4[ch] * s4.a;
+                    aj += s4.a / 3.0;
+                }
+                acc += vec4(cj, aj);
+            }
+            acc /= float(ns);
+            col = acc.rgb / max(acc.a, 1e-5); f.a = acc.a;
+        } else if (kind == 43) { // DissolveDefocus: disco de amostras da mistura, raio que cresce até o meio da transição
+            const float env = max(u.c[2].w, 0.0);
+            const float r = tp(0) * env * env * env * env * mix(tp(1), tp(2), u.c[0].y);
+            const float gm = max(tp(12), 0.1);
+            vec4 acc = vec4(0.0);
+            const float jit = 6.2831853 * wp_hash(floor(px) + 0.5); // giro por pixel: o padrão das amostras vira grão fino
+            for (int i = 0; i < 96; ++i) {
+                const float rr = sqrt((float(i) + 0.5) / 96.0) * r;
+                const float th = float(i) * 2.3999632 + tp(6) + jit;
+                const vec2 q = px + vec2(cos(th), sin(th) * tp(3)) * rr;
+                const vec4 s4 = tx_src(tx_wrap(q, vec2(tp(16)), L));
+                vec3 cc = pow(max(s4.rgb, vec3(0.0)), vec3(gm));
+                cc += tp(13) * max(cc - tp(14), vec3(0.0));
+                acc += vec4(cc * s4.a, s4.a);
+            }
+            acc /= 96.0;
+            col = pow(max(acc.rgb / max(acc.a, 1e-5), vec3(0.0)), vec3(1.0 / gm)) * tp(15); f.a = acc.a;
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

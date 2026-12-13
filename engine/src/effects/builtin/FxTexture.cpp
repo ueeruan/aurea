@@ -38,6 +38,7 @@ const char* const kTexPFade[] = {"No início", "No fim"};
 const char* const kTexRaysShow[] = {"Resultado", "Bordas", "Raios"};
 const char* const kTexStreaks[] = {"Somar", "Tela"};
 const char* const kTexTransDir[] = {"Sair para o fundo", "Entrar do fundo"};
+const char* const kTexIris[] = {"Círculo", "3 lados", "4 lados", "5 lados", "6 lados", "7 lados"};
 
 class Texture final : public FxBlur {
 public:
@@ -73,6 +74,7 @@ public:
                 else if (en == "raysshow") p.add_enum(t.id, t.label, kTexRaysShow, 3, d);
                 else if (en == "streaks") p.add_enum(t.id, t.label, kTexStreaks, 2, d);
                 else if (en == "transdir") p.add_enum(t.id, t.label, kTexTransDir, 2, d);
+                else if (en == "iris") p.add_enum(t.id, t.label, kTexIris, 6, d);
                 else p.add_enum(t.id, t.label, kTexLoops, 4, d);
             }
             }

@@ -86,6 +86,16 @@ float tx_edge(vec2 p, float r) {
     const float gy = (l[6] + 2.0 * l[7] + l[8]) - (l[0] + 2.0 * l[1] + l[2]);
     return length(vec2(gx, gy)) * 0.25;
 }
+/// Lente desfocada (u_tex1, uv da entrada × c[1].xy + c[1].zw): luminância no pixel p.
+float tx_lens(vec2 p) { return ae_luma(ae_decode(textureLod(u_tex1, ae_uv_of_px(p) * u.c[1].xy + u.c[1].zw, 0.0)).rgb); }
+/// Borda do AE por eixo: 1 nada (transparente), 2 repetir, 3 refletir, 4 esticar a borda.
+float tx_wrap1(float x, float m, float n) {
+    if (m > 3.5) return clamp(x, 0.0, n - 0.5);
+    if (m > 2.5) { const float t = mod(x, 2.0 * n); return t < n ? t : 2.0 * n - t; }
+    if (m > 1.5) return mod(x, n);
+    return x;
+}
+vec2 tx_wrap(vec2 p, vec2 m, vec2 L) { return vec2(tx_wrap1(p.x, m.x, L.x), tx_wrap1(p.y, m.y, L.y)); }
 vec3 tx_two(float v, float b1, vec3 c1, vec3 c0, float off0) { return c0 + off0 + (c1 * b1 - c0 - off0) * v; }
 /// Ladrilhos de hexágono de topo plano (circunraio s): ponto relativo ao centro mais próximo e índice dele.
 vec2 wp_hex_local(vec2 q, float s, out vec2 cell) {
@@ -905,6 +915,60 @@ void main() {
             const float line = clamp(smoothstep(0.03, 0.22, e) * (0.7 + tp(11) * 1.4), 0.0, 1.0);
             const vec3 paper = mix(tc(7), f.rgb, 0.14) * (1.0 - 0.1 * stroke * tp(11)) + 0.03;
             col = mix(paper, f.rgb * 0.9, line);
+        } else if (kind >= 23 && kind <= 27) { // Distorcer 2: lente da própria imagem desfocada (u_tex1) ou ruído; desloca a amostra
+            const int base = kind == 23 ? 6 : kind == 24 ? 18 : kind == 25 ? 8 : kind == 26 ? 11 : 17; // Wrap X; Wrap Y, Filtrar, Opacidade, cortes vêm depois
+            const vec4 crop = vec4(tp(base + 4), tp(base + 5), tp(base + 6), tp(base + 7));
+            const bool inside = px.x >= crop.x && px.x <= L.x - crop.y && px.y >= crop.z && px.y <= L.y - crop.w;
+            const vec2 wm = vec2(tp(base), tp(base + 1));
+            vec2 d = vec2(0.0);
+            if (kind <= 25) {
+                const float amt = tp(0), blr = tp(kind == 23 ? 2 : 1), rot = tp(kind == 23 ? 3 : 2);
+                const vec2 rel = kind == 23 ? vec2(tp(4), tp(5)) : kind == 24 ? vec2(tp(16), tp(17)) : vec2(tp(6), tp(7));
+                const float s = max(1.0, 0.25 * blr); // passo largo: a lente desfocada é lisa e o passo curto amplifica o arredondamento
+                const vec2 g = vec2(tx_lens(px + vec2(s, 0.0)) - tx_lens(px - vec2(s, 0.0)), tx_lens(px + vec2(0.0, s)) - tx_lens(px - vec2(0.0, s))) / (2.0 * s);
+                // Medido no AE (degradê): desloca Quantidade × 255 × inclinação × (1 + 0,375 × desfoque da lente), no sentido da inclinação.
+                d = wp_rot(g * amt * 255.0 * (1.0 + 0.375 * blr), -rot) * rel;
+            } else {
+                for (int k = 0; k < 2; ++k) {
+                    if (kind == 26 && k == 1) break;
+                    const int o = kind == 26 ? 0 : 8 * k;
+                    const float amp = tp(o), fr = tp(o + 1), zd = tp(kind == 26 ? 10 : 16);
+                    const int oc = int(tp(kind == 26 ? 3 : o + 2) + 0.5);
+                    const float sd = tp(kind == 26 ? 4 : o + 3);
+                    const vec2 sh = kind == 26 ? vec2(tp(6), tp(7)) + vec2(tp(8), tp(9)) * T : vec2(tp(o + 4), tp(o + 5)) + vec2(tp(o + 6), tp(o + 7)) * T;
+                    const float cell = L.x / max(fr * zd * 2.0, 0.01);
+                    vec2 q = (px + sh) / cell;
+                    if (kind == 26) q.x *= tp(2);
+                    const float e = 0.05;
+                    const float nx = tx_fbm(q + vec2(e, 0.0), oc, 0.5, sd * 31.0) - tx_fbm(q - vec2(e, 0.0), oc, 0.5, sd * 31.0);
+                    const float ny = tx_fbm(q + vec2(0.0, e), oc, 0.5, sd * 31.0) - tx_fbm(q - vec2(0.0, e), oc, 0.5, sd * 31.0);
+                    vec2 dk = vec2(nx, ny) / (2.0 * e) * amp * 24.0 * sqrt(cell / 8.0) * (kind == 27 ? 0.6 : 1.0);
+                    if (kind == 26) dk = wp_rot(dk, -tp(5));
+                    d += dk;
+                }
+            }
+            if (!inside) d = vec2(0.0);
+            if (kind == 25) {
+                for (int c = 0; c < 3; ++c) col[c] = tx_src(tx_wrap(px + d * tp(3 + c), wm, L))[c];
+                f.a = tx_src(tx_wrap(px + d * tp(4), wm, L)).a;
+            } else if (kind == 24) {
+                const int N = int(clamp(tp(5), 2.0, 32.0) + 0.5);
+                vec3 acc = vec3(0.0), nw = vec3(0.0);
+                float aa = 0.0;
+                for (int k = 0; k < 32; ++k) {
+                    if (k >= N) break;
+                    const float t = float(k) / float(N - 1);
+                    const vec3 cw = t < 0.5 ? mix(tc(6), tc(9), 2.0 * t) : mix(tc(9), tc(12), 2.0 * t - 1.0);
+                    const vec4 s4 = tx_src(tx_wrap(px + d * mix(tp(3), tp(4), t), wm, L));
+                    acc += s4.rgb * cw; nw += cw; aa += s4.a;
+                }
+                col = acc / max(nw, vec3(1e-4));
+                col = mix(col, col * (fx_luma(f.rgb) / max(fx_luma(col), 1e-4)), tp(15));
+                f.a = aa / float(N);
+            } else {
+                const vec4 s4 = tx_src(tx_wrap(px + d, wm, L));
+                col = s4.rgb; f.a = s4.a;
+            }
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

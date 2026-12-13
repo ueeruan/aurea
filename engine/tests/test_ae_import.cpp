@@ -2969,6 +2969,7 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_TextureTiles", "aurea.generate.texture_tiles", 50, "Size", "size", 0.3f},
         {"S_LaserBeam", "aurea.generate.laser_beam", 54, "Width", "width", 20.0f},
         {"S_TileScramble", "aurea.stylize.tile_scramble", 53, "Tiles", "tiles", 20.0f},
+        {"S_Distort", "aurea.distort.distort_lens", 50, "Amount", "amount", 2.0f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

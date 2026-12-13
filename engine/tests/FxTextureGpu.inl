@@ -18,6 +18,9 @@ const Case kCases[] = {
     // contra o AE foi medido na imagem do oráculo.
     {"aurea.stylize.tile_scramble", 0.0f, 0.0f, false}, {"aurea.stylize.ultra_grain", 0.0f, 0.0f, false},
     {"aurea.stylize.etching", 0.0f, 0.0f, false},       {"aurea.stylize.sketch", 0.0f, 0.0f, false},
+    {"aurea.distort.distort_lens", 0.0f, 0.0f, false}, {"aurea.distort.distort_chroma", 0.0f, 0.0f, false},
+    {"aurea.distort.distort_rgb", 0.0f, 0.0f, false},  {"aurea.distort.warp_bubble", 0.0f, 0.0f, false},
+    {"aurea.distort.warp_bubble2", 0.0f, 0.0f, false},
 };
 inline f32 enc(f32 x) { x = std::clamp(x, 0.0f, 1.0f); return x <= 0.0031308f ? 12.92f * x : 1.055f * std::pow(x, 1.0f / 2.4f) - 0.055f; }
 inline void stats(const FloatImage& img, f64& mean, f64& dev) {

@@ -3085,6 +3085,57 @@ constexpr PRule kASketch[] = {
     P(57, "Background Color", "background_color", PConv::Color), P(58, "Line Thickness", "line_thickness"),
     P(59, "Line Strength", "line_strength"), E(60, "Opacity", "output_opacity", kMinus1), I(0, "*"),
 };
+// Lote Distorcer 2 (lente e bolhas): índices medidos de cada parâmetro.
+constexpr PRule kADistort[] = {
+    U(1, "Lens", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Amount", "amount"),
+    P(51, "Fine", "fine"), P(52, "Blur Lens", "blur_lens"), P(53, "Rotate Warp Dir", "rotate_warp_dir"),
+    P(100, "Amount Rel X", "amount_rel_x"), P(101, "Amount Rel Y", "amount_rel_y"), P(54, "Wrap X", "wrap_x"),
+    P(55, "Wrap Y", "wrap_y"), P(56, "Filter", "filter", PConv::Bool), E(60, "Opacity", "output_opacity", kMinus1),
+    P(502, "Crop Left", "crop_left"), P(503, "Crop Right", "crop_right"), P(504, "Crop Top", "crop_top"),
+    P(505, "Crop Bottom", "crop_bottom"), I(0, "*"),
+};
+constexpr PRule kADistortChroma[] = {
+    U(1, "Lens", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Amount", "amount"),
+    P(51, "Blur Lens", "blur_lens"), P(52, "Rotate Warp Dir", "rotate_warp_dir"), P(53, "Warp Red", "warp_red"),
+    P(54, "Warp Blue", "warp_blue"), P(55, "Steps", "steps"), P(56, "Color1", "color1", PConv::Color),
+    P(57, "Color2", "color2", PConv::Color), P(58, "Color3", "color3", PConv::Color),
+    P(59, "White Balance", "white_balance"), P(100, "Amount Rel X", "amount_rel_x"),
+    P(101, "Amount Rel Y", "amount_rel_y"), P(60, "Wrap X", "wrap_x"), P(61, "Wrap Y", "wrap_y"),
+    P(62, "Filter", "filter", PConv::Bool), E(66, "Opacity", "output_opacity", kMinus1),
+    P(502, "Crop Left", "crop_left"), P(503, "Crop Right", "crop_right"), P(504, "Crop Top", "crop_top"),
+    P(505, "Crop Bottom", "crop_bottom"), I(0, "*"),
+};
+constexpr PRule kADistortRGB[] = {
+    U(1, "Lens", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Amount", "amount"),
+    P(51, "Blur Lens", "blur_lens"), P(52, "Rotate Warp Dir", "rotate_warp_dir"), P(53, "Warp Red", "warp_red"),
+    P(54, "Warp Green", "warp_green"), P(55, "Warp Blue", "warp_blue"), P(100, "Amount Rel X", "amount_rel_x"),
+    P(101, "Amount Rel Y", "amount_rel_y"), P(56, "Wrap X", "wrap_x"), P(57, "Wrap Y", "wrap_y"),
+    P(58, "Filter", "filter", PConv::Bool), E(62, "Opacity", "output_opacity", kMinus1),
+    P(502, "Crop Left", "crop_left"), P(503, "Crop Right", "crop_right"), P(504, "Crop Top", "crop_top"),
+    P(505, "Crop Bottom", "crop_bottom"), I(0, "*"),
+};
+constexpr PRule kAWarpBubble[] = {
+    U(1, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Amplitude", "amplitude"),
+    P(51, "Frequency", "frequency"), P(52, "Frequency Rel X", "frequency_rel_x"), P(53, "Octaves", "octaves"),
+    P(54, "Seed", "seed"), P(55, "Rotate Warp Dir", "rotate_warp_dir"), P(56, "Shift Start X", "shift_start_x"),
+    P(57, "Shift Start Y", "shift_start_y"), P(58, "Shift Speed X", "shift_speed_x"),
+    P(59, "Shift Speed Y", "shift_speed_y"), P(60, "Z Dist", "z_dist"), P(61, "Wrap X", "wrap_x"),
+    P(62, "Wrap Y", "wrap_y"), P(63, "Filter", "filter", PConv::Bool), E(67, "Opacity", "output_opacity", kMinus1),
+    P(502, "Crop Left", "crop_left"), P(503, "Crop Right", "crop_right"), P(504, "Crop Top", "crop_top"),
+    P(505, "Crop Bottom", "crop_bottom"), I(0, "*"),
+};
+constexpr PRule kAWarpBubble2[] = {
+    U(1, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "A Amplitude", "a_amplitude"),
+    P(51, "A Frequency", "a_frequency"), P(52, "A Octaves", "a_octaves"), P(53, "A Seed", "a_seed"),
+    P(54, "A Shift Start X", "a_shift_start_x"), P(55, "A Shift Start Y", "a_shift_start_y"),
+    P(56, "A Speed X", "a_speed_x"), P(57, "A Speed Y", "a_speed_y"), P(58, "B Amplitude", "b_amplitude"),
+    P(59, "B Frequency", "b_frequency"), P(60, "B Octaves", "b_octaves"), P(61, "B Seed", "b_seed"),
+    P(62, "B Shift Start X", "b_shift_start_x"), P(63, "B Shift Start Y", "b_shift_start_y"),
+    P(64, "B Speed X", "b_speed_x"), P(65, "B Speed Y", "b_speed_y"), P(66, "Z Dist", "z_dist"),
+    P(67, "Wrap X", "wrap_x"), P(68, "Wrap Y", "wrap_y"), P(69, "Filter", "filter", PConv::Bool),
+    E(73, "Opacity", "output_opacity", kMinus1), P(502, "Crop Left", "crop_left"), P(503, "Crop Right", "crop_right"),
+    P(504, "Crop Top", "crop_top"), P(505, "Crop Bottom", "crop_bottom"), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3504,6 +3555,11 @@ const ERule kRules[] = {
     RULE("S_UltraGrain", "S_UltraGrain", "aurea.stylize.ultra_grain", kAUltraGrain),
     RULE("S_Etching", "S_Etching", "aurea.stylize.etching", kAEtching),
     RULE("S_Sketch", "S_Sketch", "aurea.stylize.sketch", kASketch),
+    RULE("S_Distort", "S_Distort", "aurea.distort.distort_lens", kADistort),
+    RULE("S_DistortChroma", "S_DistortChroma", "aurea.distort.distort_chroma", kADistortChroma),
+    RULE("S_DistortRGB", "S_DistortRGB", "aurea.distort.distort_rgb", kADistortRGB),
+    RULE("S_WarpBubble", "S_WarpBubble", "aurea.distort.warp_bubble", kAWarpBubble),
+    RULE("S_WarpBubble2", "S_WarpBubble2", "aurea.distort.warp_bubble2", kAWarpBubble2),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,
@@ -3519,8 +3575,7 @@ const ERule kRules[] = {
         SAPPHIRE("S_PixelSort", "aurea.stylize.pixel_sort"),
     SAPPHIRE("S_PixelMosh", "aurea.glitch.datamosh"), SAPPHIRE("S_JpegDamage", "aurea.stylize.jpeg_compression_damage"),
     SAPPHIRE("S_VHSDamage", "aurea.stylize.analog_tape_damage"), SAPPHIRE("S_TVDamage", "aurea.glitch.signal_reference"),
-    SAPPHIRE("S_FilmDamage", "aurea.stylize.photochemical_film_damage"),                     SAPPHIRE("S_Distort", "aurea.distort.refraction"), SAPPHIRE("S_DistortRGB", "aurea.distort.refraction_rgb"),
-    SAPPHIRE("S_DistortChroma", "aurea.distort.refraction_rgb"),                     SAPPHIRE("S_WarpBubble", "aurea.distort.turbulent_displace_reference"), SAPPHIRE("S_Kaleido", "aurea.distort.kaleidoscope"),
+    SAPPHIRE("S_FilmDamage", "aurea.stylize.photochemical_film_damage"),                                             SAPPHIRE("S_Kaleido", "aurea.distort.kaleidoscope"),
     SAPPHIRE("S_DissolveShake", "aurea.glitch.dissolve_shake"),
         SAPPHIRE("S_WipeFlux", "aurea.transition.wipe_flux"),
     SAPPHIRE("S_WipePlasma", "aurea.transition.wipe_plasma"), 

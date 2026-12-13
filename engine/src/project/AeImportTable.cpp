@@ -2723,6 +2723,18 @@ constexpr PRule kAStripSlideTransition[] = {
     P(58, "Strip Shift", "strip_shift"), P(59, "Speed", "speed"), P(60, "Slow Start", "slow_start"),
     E(61, "Order", "order", kMinus1), P(62, "Seed", "seed"), E(64, "Opacity", "opacity", kMinus1), I(0, "*"),
 };
+// Lote Faixas 2 (FlutterCut): índices medidos de cada parâmetro.
+constexpr PRule kAFlutterCut[] = {
+    U(1, "Background", 0), P(50, "From Start Frames", "from_start_frames"),
+    P(100, "From End Frames", "from_end_frames"), P(101, "From Acceleration", "from_acceleration"),
+    P(51, "To Start Frames", "to_start_frames"), P(102, "To End Frames", "to_end_frames"),
+    P(103, "To Acceleration", "to_acceleration"), P(54, "Color1", "color1", PConv::Color),
+    P(52, "Color1 Frames", "color1_frames"), E(53, "Color1 Position", "color1_position", kMinus1),
+    P(104, "Color2", "color2", PConv::Color), P(105, "Color2 Frames", "color2_frames"),
+    E(106, "Color2 Position", "color2_position", kMinus1), E(107, "Invert", "invert", kMinus1),
+    P(55, "Invert Length", "invert_length"), P(56, "Normal Before", "normal_before"),
+    P(57, "Normal After", "normal_after"), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3109,6 +3121,7 @@ const ERule kRules[] = {
     RULE("S_DissolveGlow", "S_DissolveGlow", "aurea.transition.dissolve_glow_flash", kADissolveGlow),
     RULE("S_StripSlide", "S_StripSlide", "aurea.stylize.strip_slide_off", kAStripSlide),
     RULE("S_StripSlideTransition", "S_StripSlideTransition", "aurea.transition.strip_slide_reveal", kAStripSlideTransition),
+    RULE("S_FlutterCut", "S_FlutterCut", "aurea.transition.flutter_cut_frames", kAFlutterCut),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

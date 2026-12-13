@@ -462,6 +462,18 @@ void main() {
         o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
         return;
     }
+    if (mode == 29) { // FlutterCut (FxStrip.cpp): p[1].x = 0 saída, 1 entrada (u_tex1, tamanho p[10].zw), 2/3 cor p[2]; p[1].y = inverter
+        const int what = int(u.p[1].x + 0.5);
+        vec4 r;
+        if (what == 0) r = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
+        else if (what == 1) {
+            const vec2 L = ae_layer_size(), os = max(u.p[10].zw, vec2(1.0));
+            r = u.p[10].x > 0.5 ? ae_decode(textureLod(u_tex1, (ae_px() - L * 0.5 + os * 0.5) / os, 0.0)) : vec4(0.0);
+        } else r = vec4(u.p[2].rgb, 1.0);
+        if (u.p[1].y > 0.5) r.rgb = 1.0 - r.rgb;
+        o_color = fx_out(vec4(clamp(r.rgb, 0.0, 1.0) * r.a, r.a));
+        return;
+    }
     if (mode == 28) { // Faixas que deslizam (FxStrip.cpp): StripSlide e StripSlideTransition
         // p[1] = (ângulo rad, largura da faixa px, deslocamento das fronteiras px, duração de cada faixa = 1/velocidade)
         // p[2] = (progresso, partida lenta, ordem 0..4, semente); p[3] = (estilo 0 sair/1 entrar/2 lado a lado, sortear tamanho, -, -)

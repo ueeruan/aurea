@@ -381,6 +381,53 @@ vec4 wp_background(vec2 px) {
 
 void main() {
     const int mode = int(u.p[0].x + 0.5);
+    if (mode == 19) { // Tempo (FxTime.cpp): Flicker = ganho por canal deste quadro em p[1].xyz (cor codificada reta)
+        vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
+        o_color = fx_out(vec4(clamp(f.rgb * u.p[1].xyz, 0.0, 1.0) * f.a, f.a));
+        return;
+    }
+    if (mode == 20) { // Tempo 2 (FxTime.cpp): média da cor reta num retângulo ou sob um fosco → alvo 1×1 (rgb, luma)
+        // p[0].y = fonte (0 a entrada, 1 a camada de referência em u_tex1); p[1] = retângulo em px da camada;
+        // p[2] = (fosco ligado, usar alfa, inverter); fosco em u_tex2; p[10].zw / p[11].zw = tamanhos das outras camadas.
+        const vec2 L = ae_layer_size();
+        const bool other = u.p[0].y > 0.5, matte = u.p[2].x > 0.5;
+        const vec2 lo = matte ? vec2(0.0) : min(u.p[1].xy, u.p[1].zw), hi = matte ? L : max(u.p[1].xy, u.p[1].zw);
+        vec3 sum = vec3(0.0);
+        float wsum = 0.0;
+        const int N = 48;
+        for (int j = 0; j < N; ++j)
+            for (int i = 0; i < N; ++i) {
+                const vec2 px = mix(lo, hi, (vec2(i, j) + 0.5) / float(N));
+                vec4 c;
+                if (other) { const vec2 os = max(u.p[10].zw, vec2(1.0)); c = ae_decode(textureLod(u_tex1, (px - L * 0.5 + os * 0.5) / os, 0.0)); }
+                else c = ae_decode(textureLod(u_tex0, ae_uv_of_px(px), 0.0));
+                float w = 1.0;
+                if (matte) {
+                    const vec2 ms = max(u.p[11].zw, vec2(1.0));
+                    const vec4 m = ae_decode(textureLod(u_tex2, (px - L * 0.5 + ms * 0.5) / ms, 0.0));
+                    w = u.p[2].y > 0.5 ? m.a : fx_luma(m.rgb) * m.a;
+                    if (u.p[2].z > 0.5) w = 1.0 - w;
+                }
+                sum += c.rgb * w;
+                wsum += w;
+            }
+        const vec3 mean = sum / max(wsum, 1e-6);
+        o_color = vec4(mean, fx_luma(mean));
+        return;
+    }
+    if (mode == 21) { // Tempo 2: ganho pela média (u_tex3, 1×1): p[3].x = 0 manter luma, 1 manter cor, 2 casar luma, 3 casar cor; p[4] = nível/cor
+        vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
+        if (u.p[0].w < 0.5) f.a = 1.0;
+        const vec4 s = texelFetch(u_tex3, ivec2(0), 0);
+        const int k = int(u.p[3].x + 0.5);
+        vec3 g;
+        if (k == 0) g = vec3(u.p[4].w / max(s.w, 1e-4));
+        else if (k == 1) g = u.p[4].xyz / max(s.rgb, vec3(1e-4));
+        else if (k == 2) g = vec3(s.w / max(u.p[4].w, 1e-4));
+        else g = s.rgb / max(u.p[4].xyz, vec3(1e-4));
+        o_color = fx_out(vec4(clamp(f.rgb * g, 0.0, 1.0) * f.a, f.a));
+        return;
+    }
     if (mode == 18) { // Composição (FxComposite.cpp): p[0].y = efeito; u_tex1 = outra camada
         const vec2 px = ae_px(), L = ae_layer_size();
         const int kind = int(u.p[0].y + 0.5);

@@ -2543,6 +2543,95 @@ constexpr PRule kAEdgeFlash[] = {
     P(55, "Comp Premult", "comp_premult", PConv::Bool), E(56, "Matte Use", "matte_use", kMinus1),
     P(57, "Invert Matte", "invert_matte", PConv::Bool), I(0, "*"),
 };
+// Lote Tempo 1 (FreezeFrame, GetFrame, Reverse*, CutToDissolve, TimeAverage, Trails, Flicker): índices medidos de cada parâmetro.
+constexpr PRule kAFreezeFrame[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Freeze Frames", "freeze_frames"),
+    P(51, "Frame Start", "frame_start"), I(0, "*"),
+};
+constexpr PRule kAGetFrame[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Get Frame", "get_frame"),
+    P(51, "Interp Frames", "interp_frames", PConv::Bool), I(0, "*"),
+};
+constexpr PRule kAJitterFrames[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Edit Frame Length", "edit_frame_length"),
+    P(51, "Jitter Frame Dist", "jitter_frame_dist"), P(52, "Seed", "seed"), I(0, "*"),
+};
+constexpr PRule kAReverseEdits[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Edit Frame Length", "edit_frame_length"),
+    P(51, "Edits Start", "edits_start"), P(52, "Reverse All", "reverse_all", PConv::Bool), I(0, "*"),
+};
+constexpr PRule kAReverseClip[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), I(0, "*"),
+};
+constexpr PRule kARepairFrames[] = {
+    P(50, "First Bad Frame", "first_bad_frame"), P(51, "Bad Frame Count", "bad_frame_count"),
+    E(52, "Show", "show", kMinus1), I(0, "*"),
+};
+constexpr PRule kACutToDissolve[] = {
+    P(50, "Cut Point", "cut_point"), P(52, "Dissolve Length", "dissolve_length"), P(53, "Slow In Out", "slow_in_out"),
+    P(54, "Gamma", "gamma"), E(55, "Show", "show", kMinus1), I(0, "*"),
+};
+constexpr PRule kATimeAverage[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Ave Over Frames", "ave_over_frames"),
+    P(51, "Brightness", "brightness"), I(0, "*"),
+};
+constexpr PRule kATimeWarpRGB[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Red Shift Frames", "red_shift_frames"),
+    P(51, "Green Shift Frames", "green_shift_frames"), P(52, "Blue Shift Frames", "blue_shift_frames"),
+    E(55, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kATrails[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(100, "Max Steps", "max_steps"),
+    P(50, "Prev Brightness", "prev_brightness"), P(51, "Prev Color", "prev_color", PConv::Color),
+    E(53, "Combine New", "combine_new", kMinus1), P(54, "New Color", "new_color", PConv::Color),
+    P(55, "New Opacity", "new_opacity"), I(0, "*"),
+};
+constexpr PRule kAFlicker[] = {
+    P(50, "Amplitude", "amplitude"), P(51, "Rand Luma Amp", "rand_luma_amp"),
+    P(52, "Rand Color Amp", "rand_color_amp"), P(53, "Rand Freq", "rand_freq"), P(54, "Wave Amp", "wave_amp"),
+    P(55, "Wave Freq", "wave_freq"), P(56, "Wave R Phase", "wave_r_phase"), P(57, "Wave G Phase", "wave_g_phase"),
+    P(58, "Wave B Phase", "wave_b_phase"), P(59, "Red Amp", "red_amp"), P(60, "Green Amp", "green_amp"),
+    P(61, "Blue Amp", "blue_amp"), P(62, "Brightness", "brightness"), P(63, "Seed", "seed"), I(0, "*"),
+};
+// Lote Tempo 2 (FlickerRemove e FlickerMatch, com cor e fosco): índices medidos de cada parâmetro.
+constexpr PRule kAFlickerRemove[] = {
+    P(50, "Rect Corner1", "rect_corner1", PConv::PointRel), P(51, "Rect Corner2", "rect_corner2", PConv::PointRel),
+    P(52, "Hold Level", "hold_level"), E(54, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAFlickerRemoveColor[] = {
+    P(50, "Rect Corner1", "rect_corner1", PConv::PointRel), P(51, "Rect Corner2", "rect_corner2", PConv::PointRel),
+    P(52, "Hold Color", "hold_color", PConv::Color), E(54, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAFlickerRemoveMatte[] = {
+    U(1, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Hold Level", "hold_level"),
+    E(52, "Matte Use", "matte_use", kMinus1), P(53, "Invert Matte", "invert_matte", PConv::Bool),
+    E(54, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAFlickerRmMatteColor[] = {
+    U(1, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Hold Color", "hold_color", PConv::Color),
+    E(52, "Matte Use", "matte_use", kMinus1), P(53, "Invert Matte", "invert_matte", PConv::Bool),
+    E(54, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAFlickerMatch[] = {
+    U(1, "Match", 0), P(50, "Rect Corner1", "rect_corner1", PConv::PointRel),
+    P(51, "Rect Corner2", "rect_corner2", PConv::PointRel), P(52, "Match Level", "match_level"),
+    E(54, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAFlickerMatchColor[] = {
+    U(1, "Match", 0), P(50, "Rect Corner1", "rect_corner1", PConv::PointRel),
+    P(51, "Rect Corner2", "rect_corner2", PConv::PointRel), P(52, "Match Color", "match_color", PConv::Color),
+    E(54, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAFlickerMatchMatte[] = {
+    U(1, "Match", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Match Level", "match_level"),
+    E(52, "Matte Use", "matte_use", kMinus1), P(53, "Invert Matte", "invert_matte", PConv::Bool),
+    E(54, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAFlickerMchMatteColor[] = {
+    U(1, "Match", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0),
+    P(50, "Match Color", "match_color", PConv::Color), E(52, "Matte Use", "matte_use", kMinus1),
+    P(53, "Invert Matte", "invert_matte", PConv::Bool), E(54, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -2902,6 +2991,25 @@ const ERule kRules[] = {
     RULE("S_MatteOpsComp", "S_MatteOpsComp", "aurea.composite.matte_ops_comp", kAMatteOpsComp),
     RULE("S_ZComp", "S_ZComp", "aurea.composite.z_comp_depth", kAZComp),
     RULE("S_EdgeFlash", "S_EdgeFlash", "aurea.composite.edge_flash_light", kAEdgeFlash),
+    RULE("S_FreezeFrame", "S_FreezeFrame", "aurea.time.freeze_frames", kAFreezeFrame),
+    RULE("S_GetFrame", "S_GetFrame", "aurea.time.get_frame", kAGetFrame),
+    RULE("S_JitterFrames", "S_JitterFrames", "aurea.time.jitter_frames", kAJitterFrames),
+    RULE("S_ReverseEdits", "S_ReverseEdits", "aurea.time.reverse_edits", kAReverseEdits),
+    RULE("S_ReverseClip", "S_ReverseClip", "aurea.time.reverse_clip", kAReverseClip),
+    RULE("S_RepairFrames", "S_RepairFrames", "aurea.time.repair_frames", kARepairFrames),
+    RULE("S_CutToDissolve", "S_CutToDissolve", "aurea.time.cut_to_dissolve", kACutToDissolve),
+    RULE("S_TimeAverage", "S_TimeAverage", "aurea.time.time_average", kATimeAverage),
+    RULE("S_TimeWarpRGB", "S_TimeWarpRGB", "aurea.time.time_warp_channels", kATimeWarpRGB),
+    RULE("S_Trails", "S_Trails", "aurea.time.trails_feedback", kATrails),
+    RULE("S_Flicker", "S_Flicker", "aurea.time.flicker_light", kAFlicker),
+    RULE("S_FlickerRemove", "S_FlickerRemove", "aurea.time.flicker_remove_level", kAFlickerRemove),
+    RULE("S_FlickerRemoveColor", "S_FlickerRemoveColor", "aurea.time.flicker_remove_color", kAFlickerRemoveColor),
+    RULE("S_FlickerRemoveMatte", "S_FlickerRemoveMatte", "aurea.time.flicker_remove_matte", kAFlickerRemoveMatte),
+    RULE("S_FlickerRmMatteColor", "S_FlickerRmMatteColor", "aurea.time.flicker_remove_matte_color", kAFlickerRmMatteColor),
+    RULE("S_FlickerMatch", "S_FlickerMatch", "aurea.time.flicker_match_level", kAFlickerMatch),
+    RULE("S_FlickerMatchColor", "S_FlickerMatchColor", "aurea.time.flicker_match_color", kAFlickerMatchColor),
+    RULE("S_FlickerMatchMatte", "S_FlickerMatchMatte", "aurea.time.flicker_match_matte", kAFlickerMatchMatte),
+    RULE("S_FlickerMchMatteColor", "S_FlickerMchMatteColor", "aurea.time.flicker_match_matte_color", kAFlickerMchMatteColor),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
     SAPPHIRE("S_Glow", "aurea.light.chromatic_halo"),
@@ -2915,11 +3023,9 @@ const ERule kRules[] = {
     SAPPHIRE("S_EdgeRays", "aurea.light.outline_rays"), SAPPHIRE("S_SpotLight", "aurea.light.spotlight"),
     SAPPHIRE("S_Streaks", "aurea.light.exposure_streaks"),
     SAPPHIRE("S_LightLeak", "aurea.light.light_leak"), SAPPHIRE("S_Caustics", "aurea.light.caustics"),
-    SAPPHIRE("S_DropShadow", "aurea.stylize.drop_shadow_reference"), SAPPHIRE("S_Flicker", "aurea.motion.flicker"),
-    SAPPHIRE("S_MotionDetect", "aurea.time.motion_detect"), SAPPHIRE("S_Retime", "aurea.time.flow_retime"),
+    SAPPHIRE("S_DropShadow", "aurea.stylize.drop_shadow_reference"),     SAPPHIRE("S_MotionDetect", "aurea.time.motion_detect"), SAPPHIRE("S_Retime", "aurea.time.flow_retime"),
     SAPPHIRE("S_TimeDisplace", "aurea.time.time_displacement_reference"), SAPPHIRE("S_TimeSlice", "aurea.time.slice"),
-    SAPPHIRE("S_TimeWarpRGB", "aurea.time.warp_rgb"), SAPPHIRE("S_TimeAverage", "aurea.time.wide_time"),
-    SAPPHIRE("S_Trails", "aurea.time.echo"), SAPPHIRE("S_PixelSort", "aurea.stylize.pixel_sort"),
+        SAPPHIRE("S_PixelSort", "aurea.stylize.pixel_sort"),
     SAPPHIRE("S_PixelMosh", "aurea.glitch.datamosh"), SAPPHIRE("S_JpegDamage", "aurea.stylize.jpeg_compression_damage"),
     SAPPHIRE("S_VHSDamage", "aurea.stylize.analog_tape_damage"), SAPPHIRE("S_TVDamage", "aurea.glitch.signal_reference"),
     SAPPHIRE("S_FilmDamage", "aurea.stylize.photochemical_film_damage"),     SAPPHIRE("S_UltraGrain", "aurea.stylize.film_profile_grain"),                 SAPPHIRE("S_Distort", "aurea.distort.refraction"), SAPPHIRE("S_DistortRGB", "aurea.distort.refraction_rgb"),

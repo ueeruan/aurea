@@ -717,6 +717,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_stylize4(registry);
     // Lote Composição (Layer, MathOps, MatteOps, MatteOpsComp, ZComp, EdgeFlash). Sempre no FIM.
     builtin::register_fx_composite(registry);
+    // Lote Tempo 1 (FreezeFrame…, CutToDissolve, TimeAverage, Trails, Flicker). Sempre no FIM.
+    builtin::register_fx_time(registry);
 }
 
 } // namespace aurea

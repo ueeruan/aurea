@@ -7,6 +7,7 @@
 #include "aurea/timeline/ShapeFill.hpp"
 #include "aurea/timeline/PrecompControls.hpp"
 #include "aurea/effects/RandomEdits.hpp"
+#include "aurea/effects/TimeTaps.hpp"
 #include "aurea/render/PreviewCachePolicy.hpp"
 #include "aurea/render/ShutterPlan.hpp"
 #include "aurea/render/MotionBlurBounds.hpp"
@@ -3133,6 +3134,9 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         // então travar o tempo local deixaria o vídeo andando normalmente — e
         // o efeito não seria um efeito, seria um nome no painel.
         FrameIndex layerTime = time;
+        // Efeitos de tempo do pacote do AE (FxTime.cpp / TimeTaps.hpp): os
+        // instantes somados mais abaixo, junto do Tempo amplo.
+        std::vector<time_taps::Tap> packTaps;
         if (effects_ && !l->effects.empty()) {
             const EffectTypeId posterize = posterizeType_;
             const ParameterRegistry* pp = posterize ? effects_->params(posterize) : nullptr;
@@ -3192,6 +3196,28 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     layerTime = FrameIndex{l->start.value + random_edits::frame(elapsed, duration, length, seed)};
                     break;
                 }
+            }
+            // TEMPO DO PACOTE DO AE: congelar, pegar quadro, inverter, reparar,
+            // corte em dissolução, média, RGB no tempo e rastro. Um quadro só
+            // troca o tempo da camada aqui; vários são somados com o conteúdo
+            // de cada instante (vídeo e pré-composição) mais abaixo.
+            for (const EffectInstance& inst : l->effects) {
+                if (!inst.enabled || !time_taps::handles(inst.type)) continue;
+                const ParameterRegistry* tp = effects_->params(inst.type);
+                if (!tp) continue;
+                const FrameIndex lt = l->local_time(layerTime);
+                std::vector<ParamValue> values;
+                values.reserve(tp->count());
+                for (u32 p = 0; p < tp->count(); ++p) values.push_back(evaluate_param(l->tracks, inst, p, tp->at(p), lt));
+                std::vector<time_taps::Tap> taps;
+                const i64 duration = std::max<i64>(1, l->end.value - l->start.value);
+                if (!time_taps::plan(inst.type, values.data(), tp->count(), layerTime.value - l->start.value, duration, taps) || taps.empty()) break;
+                const time_taps::Tap& t0 = taps.front();
+                if (taps.size() == 1 && std::fabs(t0.weight - 1.0f) < 1e-6f && t0.mask.x + t0.mask.y + t0.mask.z == 0.0f)
+                    layerTime = FrameIndex{l->start.value + static_cast<i64>(t0.at)};
+                else
+                    packTaps = std::move(taps);
+                break;   // um efeito de tempo do pacote por camada: o primeiro ligado manda
             }
         }
         const FrameIndex local = l->local_time(layerTime);
@@ -5209,6 +5235,19 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     }
                 }
                 break;   // um Tempo amplo por camada
+            }
+        }
+        // TEMPO DO PACOTE DO AE (vários instantes): a mesma soma do Tempo amplo,
+        // cada instante com o peso e a máscara de canal do efeito (FxTime.cpp).
+        if (!packTaps.empty() && !wants_3d(comp, *l, time)
+            && (rl.source.kind == LayerSource::Kind::Video || rl.source.kind == LayerSource::Kind::Nested)) {
+            rl.temporal.clear();
+            rl.blurMatrices.clear();
+            rgbOn = false;
+            for (const time_taps::Tap& tap : packTaps) {
+                RenderLayer::TemporalSample a{m, tap.weight, tap.mask, static_cast<f64>(l->start.value) + tap.at};
+                a.content = true;
+                rl.temporal.push_back(std::move(a));
             }
         }
         // DETECTAR MOVIMENTO: o atraso (quadros) do primeiro efeito ligado. A
@@ -10278,7 +10317,8 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
                     if (cap.wide) {
                         LayerPush push;
                         push.clipFromLayer = clip * (sample.m * cap.fold);
-                        push.params = Vec4{sample.weight, 0, 0, 0};
+                        // Máscara de canal: os efeitos de tempo do pacote (RGB no tempo, rastro colorido).
+                        push.params = Vec4{sample.weight, sample.mask.x, sample.mask.y, sample.mask.z};
                         push.region = Vec4{cap.region.x, cap.region.y, cap.region.w, cap.region.h};
                         push.uvRect = Vec4{0.0f, 0.0f, 1.0f, 1.0f};
                         pc.cmds.push_constants(&push, sizeof(push));

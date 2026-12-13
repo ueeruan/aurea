@@ -2784,7 +2784,6 @@ AUREA_TEST(AeImport, PluginAndSapphireEffectsMapToAureaEffects) {
         {"S_GlowRainbow", "S_GlowRainbow", "aurea.light.rainbow_halo"},
         {"S_UltraGlow", "S_UltraGlow", "aurea.light.multiscale_glow"},
         {"S_FilmDamage", "S_FilmDamage", "aurea.stylize.photochemical_film_damage"},
-        {"S_Flicker", "S_Flicker", "aurea.motion.flicker"},
         {"S_DissolveShake", "S_DissolveShake", "aurea.glitch.dissolve_shake"},
         {"ADBE Lumetri", "Lumetri Color", "aurea.color.grade"},
         {"MB LookSuite3", "Looks", "aurea.color.looks"},
@@ -2958,6 +2957,8 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_HalfTone", "aurea.stylize.halftone_dots_mono", 51, "Dots Frequency", "dots_frequency", 30.0f},
         {"S_ScanLinesMono", "aurea.stylize.scan_lines_mono", 60, "Gamma", "gamma", 2.0f},
         {"S_MathOps", "aurea.composite.math_ops_layers", 51, "A Lights", "a_lights", 1.3f},
+        {"S_CutToDissolve", "aurea.time.cut_to_dissolve", 52, "Dissolve Length", "dissolve_length", 12.0f},
+        {"S_FlickerRemove", "aurea.time.flicker_remove_level", 52, "Hold Level", "hold_level", 0.6f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

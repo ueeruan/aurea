@@ -2168,6 +2168,93 @@ constexpr PRule kADissolve[] = {
     P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
     P(53, "Dissolve Speed", "dissolve_speed"), P(54, "Slow In", "slow_in"), P(55, "Slow Out", "slow_out"), I(0, "*"),
 };
+// Lote Transições 2 (DissolveLuma a DissolvePuddle): índices medidos de cada parâmetro.
+constexpr PRule kADissolveLuma[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Softness", "softness"), E(54, "Use Luma Of", "use_luma_of", kMinus1),
+    P(55, "Invert Pattern", "invert_pattern", PConv::Bool), P(56, "Smooth Pattern", "smooth_pattern"),
+    E(57, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kADissolveFilm[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Gamma", "gamma"), E(54, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kADissolveStatic[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    I(0, "*"),
+};
+constexpr PRule kADissolveSpeckle[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Frequency", "frequency"), P(54, "Frequency Rel Y", "frequency_rel_y"), P(55, "Octaves", "octaves"),
+    P(56, "Seed", "seed"), E(57, "Opacity", "opacity", kMinus1), P(100, "Edge Softness", "edge_softness"), I(0, "*"),
+};
+constexpr PRule kADissolveDiffuse[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Max Amount", "max_amount"), P(54, "Rel Amount X", "rel_amount_x"), P(55, "Rel Amount Y", "rel_amount_y"),
+    E(56, "Wrap X", "wrap_x", kMinus1), E(57, "Wrap Y", "wrap_y", kMinus1), U(502, "Crop Left", 0),
+    U(503, "Crop Right", 0), U(504, "Crop Top", 0), U(505, "Crop Bottom", 0), I(0, "*"),
+};
+constexpr PRule kADissolveBlur[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Blur Amount", "blur_amount"), P(54, "Blur Rel X", "blur_rel_x"), P(55, "Blur Rel Y", "blur_rel_y"),
+    P(56, "Blur Rel From", "blur_rel_from"), P(57, "Blur Rel To", "blur_rel_to"),
+    E(58, "Blur Filter", "blur_filter", kMinus1), E(59, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kADissolveWaves[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Frequency", "frequency"), P(54, "Amplitude", "amplitude"), P(55, "Rel Amp2", "rel_amp2"),
+    P(56, "Angle", "angle"), P(57, "Displace Angle", "displace_angle"), P(58, "Phase Start", "phase_start"),
+    P(59, "Phase Speed", "phase_speed"), P(60, "Slow In", "slow_in"), P(61, "Slow Out", "slow_out"),
+    E(62, "Wrap X", "wrap_x", kMinus1), E(63, "Wrap Y", "wrap_y", kMinus1), P(64, "Filter", "filter", PConv::Bool),
+    E(65, "Opacity", "opacity", kMinus1), U(502, "Crop Left", 0), U(503, "Crop Right", 0), U(504, "Crop Top", 0),
+    U(505, "Crop Bottom", 0), I(0, "*"),
+};
+constexpr PRule kADissolveVortex[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Center XY", "center", PConv::PointRel), P(54, "Vortex Amount", "vortex_amount"),
+    P(55, "Rel Amount2", "rel_amount2"), P(56, "Rotate Amount", "rotate_amount"),
+    P(57, "Inner Radius", "inner_radius"), P(58, "Slow In", "slow_in"), P(59, "Slow Out", "slow_out"),
+    E(60, "Wrap X", "wrap_x", kMinus1), E(61, "Wrap Y", "wrap_y", kMinus1), P(62, "Filter", "filter", PConv::Bool),
+    E(63, "Opacity", "opacity", kMinus1), U(502, "Crop Left", 0), U(503, "Crop Right", 0), U(504, "Crop Top", 0),
+    U(505, "Crop Bottom", 0), I(0, "*"),
+};
+constexpr PRule kADissolveBubble[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Frequency", "frequency"), P(54, "Frequency Rel Y", "frequency_rel_y"), P(55, "Octaves", "octaves"),
+    P(56, "Seed", "seed"), P(57, "Amplitude", "amplitude"), P(58, "Rel Amp2", "rel_amp2"),
+    P(59, "Slow In", "slow_in"), P(60, "Slow Out", "slow_out"), E(61, "Wrap X", "wrap_x", kMinus1),
+    E(62, "Wrap Y", "wrap_y", kMinus1), P(63, "Filter", "filter", PConv::Bool), E(64, "Opacity", "opacity", kMinus1),
+    U(502, "Crop Left", 0), U(503, "Crop Right", 0), U(504, "Crop Top", 0), U(505, "Crop Bottom", 0), I(0, "*"),
+};
+constexpr PRule kADissolveDistort[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Amplitude", "amplitude"), P(54, "Rel Amp From", "rel_amp_from"), P(55, "Rel Amp To", "rel_amp_to"),
+    P(56, "Smoothness", "smoothness"), P(57, "Rotate Warp Dir", "rotate_warp_dir"), P(58, "Slow In", "slow_in"),
+    P(59, "Slow Out", "slow_out"), E(60, "Wrap X", "wrap_x", kMinus1), E(61, "Wrap Y", "wrap_y", kMinus1),
+    P(62, "Filter", "filter", PConv::Bool), E(63, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kADissolvePuddle[] = {
+    U(1, "Background", 0), E(50, "Transition Dir", "transition_dir", kMinus1),
+    P(51, "Auto Trans", "auto_transition", PConv::Bool, 1, -1), P(52, "Dissolve Percent", "dissolve_percent"),
+    P(53, "Center XY", "center", PConv::PointRel), P(54, "Frequency", "frequency"), P(55, "Rel Height", "rel_height"),
+    P(56, "Amplitude", "amplitude"), P(57, "Rel Amp2", "rel_amp2"), P(58, "Rotate Puddle", "rotate_puddle"),
+    P(59, "Phase Start", "phase_start"), P(60, "Phase Speed", "phase_speed"), P(61, "Inner Radius", "inner_radius"),
+    P(62, "Inner Softness", "inner_softness"), P(63, "Outer Radius", "outer_radius"),
+    P(64, "Outer Softness", "outer_softness"), P(65, "Slow In", "slow_in"), P(66, "Slow Out", "slow_out"),
+    E(67, "Wrap X", "wrap_x", kMinus1), E(68, "Wrap Y", "wrap_y", kMinus1), P(69, "Filter", "filter", PConv::Bool),
+    E(70, "Opacity", "opacity", kMinus1), U(502, "Crop Left", 0), U(503, "Crop Right", 0), U(504, "Crop Top", 0),
+    U(505, "Crop Bottom", 0), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -2487,6 +2574,17 @@ const ERule kRules[] = {
     RULE("S_WipePixelate", "S_WipePixelate", "aurea.transition.wipe_pixelate_blocks", kAWipePixelate),
     RULE("S_WipeDiffuse", "S_WipeDiffuse", "aurea.transition.wipe_diffuse_grain", kAWipeDiffuse),
     RULE("S_Dissolve", "S_Dissolve", "aurea.transition.dissolve_ease", kADissolve),
+    RULE("S_DissolveLuma", "S_DissolveLuma", "aurea.transition.dissolve_luma_pattern", kADissolveLuma),
+    RULE("S_DissolveFilm", "S_DissolveFilm", "aurea.transition.dissolve_film_gamma", kADissolveFilm),
+    RULE("S_DissolveStatic", "S_DissolveStatic", "aurea.transition.dissolve_static_pixels", kADissolveStatic),
+    RULE("S_DissolveSpeckle", "S_DissolveSpeckle", "aurea.transition.dissolve_speckle_noise", kADissolveSpeckle),
+    RULE("S_DissolveDiffuse", "S_DissolveDiffuse", "aurea.transition.dissolve_diffuse_scatter", kADissolveDiffuse),
+    RULE("S_DissolveBlur", "S_DissolveBlur", "aurea.transition.dissolve_blur_cross", kADissolveBlur),
+    RULE("S_DissolveWaves", "S_DissolveWaves", "aurea.transition.dissolve_waves_warp", kADissolveWaves),
+    RULE("S_DissolveVortex", "S_DissolveVortex", "aurea.transition.dissolve_vortex_warp", kADissolveVortex),
+    RULE("S_DissolveBubble", "S_DissolveBubble", "aurea.transition.dissolve_bubble_warp", kADissolveBubble),
+    RULE("S_DissolveDistort", "S_DissolveDistort", "aurea.transition.dissolve_distort_gradient", kADissolveDistort),
+    RULE("S_DissolvePuddle", "S_DissolvePuddle", "aurea.transition.dissolve_puddle_rings", kADissolvePuddle),
         SAPPHIRE("S_Posterize", "aurea.color.luma_posterize"),         SAPPHIRE("S_MathOps", "aurea.color.arithmetic"),
     SAPPHIRE("S_MatteOps", "aurea.key.matte_refine"),
     SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
@@ -2515,8 +2613,7 @@ const ERule kRules[] = {
     SAPPHIRE("S_HalfToneColor", "aurea.stylize.radial_screen_color"),     SAPPHIRE("S_Emboss", "aurea.stylize.emboss"),     SAPPHIRE("S_Distort", "aurea.distort.refraction"), SAPPHIRE("S_DistortRGB", "aurea.distort.refraction_rgb"),
     SAPPHIRE("S_DistortChroma", "aurea.distort.refraction_rgb"),                     SAPPHIRE("S_WarpBubble", "aurea.distort.turbulent_displace_reference"), SAPPHIRE("S_Kaleido", "aurea.distort.kaleidoscope"),
     SAPPHIRE("S_DissolveShake", "aurea.glitch.dissolve_shake"),
-    SAPPHIRE("S_DissolveLuma", "aurea.transition.luma_dissolve"), SAPPHIRE("S_DissolveBlur", "aurea.transition.blur_dissolve"),
-    SAPPHIRE("S_WipeFlux", "aurea.transition.wipe_flux"),
+        SAPPHIRE("S_WipeFlux", "aurea.transition.wipe_flux"),
     SAPPHIRE("S_WipePlasma", "aurea.transition.wipe_plasma"), 
     // --- sem equivalente no Aurea (relatados com o motivo) --------------------
     RULE("ADBE Solid Composite", "Solid Composite", "aurea.key.solid_matte", kSolidComposite),

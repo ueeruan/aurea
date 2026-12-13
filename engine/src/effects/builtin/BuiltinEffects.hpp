@@ -52,6 +52,8 @@ void register_fx_distort(EffectRegistry& r);
 void register_fx_stylize(EffectRegistry& r);
 /// Lote Transições 1 (FxWipe.cpp): cortinas WipeCircle a WipeDiffuse e Dissolve. No fim.
 void register_fx_wipe(EffectRegistry& r);
+/// Lote Transições 2 (FxDissolve.cpp): DissolveLuma a DissolvePuddle. No fim.
+void register_fx_dissolve(EffectRegistry& r);
 /// AE reference batch B (CardReferenceEffects.cpp, ShatterReferenceEffect.cpp). At the end.
 void register_reference_batch_b(EffectRegistry& r);
 /// AE reference batch A2: Detail-preserving Upscale (UpscaleReferenceEffect.cpp). At the end.

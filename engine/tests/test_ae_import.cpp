@@ -2948,6 +2948,8 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_WipeStar", "aurea.transition.wipe_star_points", 55, "Points", "points", 7.0f},
         {"S_WipeRings", "aurea.transition.wipe_rings_band", 58, "Bulge", "bulge", 0.4f},
         {"S_Dissolve", "aurea.transition.dissolve_ease", 54, "Slow In", "slow_in", 0.6f},
+        {"S_DissolveLuma", "aurea.transition.dissolve_luma_pattern", 53, "Softness", "softness", 0.25f},
+        {"S_DissolveVortex", "aurea.transition.dissolve_vortex_warp", 54, "Vortex Amount", "vortex_amount", -40.0f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

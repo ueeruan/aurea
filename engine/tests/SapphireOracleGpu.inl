@@ -3,6 +3,8 @@
 // Opt-in comparison runner. Point AUREA_SAPPHIRE_ORACLE_MATRIX at a JSON file
 // in build/reference/sapphire-107 and run aurea_tests SapphireOracleMatrix.
 // Input is straight sRGB RGBA8. Output is top-down linear premultiplied RGBA32F.
+// Optional "background" (same size RGBA8): a hidden second layer, given to the case's
+// "background_param" (layer reference) — two-input effects such as transitions.
 namespace sapphire_oracle_test {
 
 bool whole_number(const json::Value* value, u32 min, u32 max) {
@@ -69,7 +71,7 @@ std::string apply_parameters(const json::Value& overrides, const ParameterRegist
 }
 
 std::string render_case(const json::Value& item, const ImagePixels& input, f64 fps,
-                        const std::filesystem::path& outputPath) {
+                        const std::filesystem::path& outputPath, const ImagePixels* background = nullptr) {
     const auto* frame = item.get("frame");
     if (frame && !whole_number(frame, 0, std::numeric_limits<u32>::max())) return "invalid frame index";
     const FrameIndex time{frame ? static_cast<i64>(frame->number) : 0};
@@ -95,6 +97,17 @@ std::string render_case(const json::Value& item, const ImagePixels& input, f64 f
         if (overrides) {
             std::string error = apply_parameters(*overrides, *registry, effect);
             if (!error.empty()) return error;
+        }
+        if (const auto* bgParam = item.get("background_param")) {
+            if (!background || !bgParam->is_string()) return "background_param needs a matrix background";
+            const u32 slot = registry->find(bgParam->string);
+            if (slot >= registry->count()) return "unknown background_param " + bgParam->string;
+            const LayerId other = scene.image(*background, input.width * 0.5f, input.height * 0.5f);
+            scene.comp->layer(other)->visible = false;
+            scene.comp->reorder_layer(layer, scene.comp->order().size() - 1);
+            EffectInstance& added = scene.comp->layer(layer)->effects.back();
+            added.params[slot].constant.ref = other.pack();
+            added.params[slot].constant.v[0] = static_cast<f32>(other.index);
         }
     }
 
@@ -240,6 +253,19 @@ AUREA_TEST(Gpu, SapphireOracleMatrix) {
         AUREA_CHECK_MSG(false, "fixture must contain exactly width * height * 4 RGBA8 bytes");
         return;
     }
+    ImagePixels backgroundPixels;
+    const auto* background = root.get("background");
+    if (background) {
+        backgroundPixels.width = input.width;
+        backgroundPixels.height = input.height;
+        backgroundPixels.rgba.resize(input.rgba.size());
+        std::ifstream bgFile(folder / (background->is_string() ? background->string : std::string{}), std::ios::binary);
+        if (!background->is_string() || !bgFile.read(reinterpret_cast<char*>(backgroundPixels.rgba.data()),
+                                                      static_cast<std::streamsize>(backgroundPixels.rgba.size()))) {
+            AUREA_CHECK_MSG(false, "background must contain exactly width * height * 4 RGBA8 bytes");
+            return;
+        }
+    }
     AUREA_CHECK_MSG(gpu().ok, "comparison requires a working GPU backend");
     if (!gpu().ok) return;
 
@@ -254,7 +280,8 @@ AUREA_TEST(Gpu, SapphireOracleMatrix) {
             continue;
         }
         ids.push_back(id->string);
-        error = render_case(item, input, fps ? fps->number : 30, folder / (id->string + ".rgba32f"));
+        error = render_case(item, input, fps ? fps->number : 30, folder / (id->string + ".rgba32f"),
+                            background ? &backgroundPixels : nullptr);
         AUREA_CHECK_MSG(error.empty(), (id->string + ": " + error).c_str());
         if (error.empty()) std::printf("\n    rendered %s.rgba32f", id->string.c_str());
     }

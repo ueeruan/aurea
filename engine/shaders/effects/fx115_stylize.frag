@@ -6,6 +6,7 @@
 //
 //  1 solarizar   2 bleach bypass   3 pseudocor   4 vinheta   5 mosaico   6 bordas
 //  10 cortinas (FxWipe.cpp; u_tex1 = camada de fundo)   11 dissolver
+//  12 dissoluções por pixel e 13 com deformação (FxDissolve.cpp; u_tex2 = frente já desfocada)
 //
 //  Especificação pelo comportamento medido numa imagem de rampas (cinza, matiz e
 //  blocos de cor) e em imagens de teste no After Effects (LOTE_STYLIZE1.md).
@@ -13,6 +14,7 @@
 #include "fx115_common.glsl"
 
 layout(set = 0, binding = AUREA_TEX1) uniform sampler2D u_tex1;
+layout(set = 0, binding = AUREA_TEX2) uniform sampler2D u_tex2;
 
 vec3 sty_hsv(vec3 c) { // h em ciclos
     const vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
@@ -193,6 +195,102 @@ vec2 wp_random_src(int kind, vec2 px, vec2 L, float m, float t) {
     const vec2 j = vec2(wp_hash(floor(px) + 5.3), wp_hash(floor(px) + 9.1)) - 0.5;
     return px + j * u.p[3].w * 2.0 * t;
 }
+
+// --- Dissoluções entre duas camadas (modos 12 e 13, FxDissolve.cpp) -------------------
+/// Borda por eixo (p[11]: 0 nenhuma, 1 repetir, 2 refletir); `outside` = fora sem borda.
+vec2 ds_wrap(vec2 px, vec2 L, out bool outside) {
+    outside = false;
+    vec2 q = px;
+    for (int k = 0; k < 2; ++k) {
+        const float m = k == 0 ? u.p[11].x : u.p[11].y, size = L[k];
+        if (m > 1.5) { const float r = mod(q[k], 2.0 * size); q[k] = r > size ? 2.0 * size - r : r; }
+        else if (m > 0.5) q[k] = mod(q[k], size);
+        else if (q[k] < 0.0 || q[k] > size) outside = true;
+    }
+    return q;
+}
+/// Frente em cor codificada pré-multiplicada (já desfocada em u_tex2 quando p[0].z = 1).
+vec4 ds_fg(vec2 px) {
+    if (u.p[0].z > 0.5) return textureLod(u_tex2, ae_uv_of_px(px), 0.0);
+    vec4 f = ae_decode(textureLod(u_tex0, ae_uv_of_px(px), 0.0));
+    if (u.p[0].w < 0.5) f.a = 1.0;
+    return vec4(f.rgb * f.a, f.a);
+}
+vec4 ds_bg(vec2 px) {
+    if (u.p[10].x < 0.5) return vec4(0.0);
+    const vec2 ls = ae_layer_size(), os = max(u.p[10].zw, vec2(1.0));
+    const vec4 b = textureLod(u_tex1, (px - ls * 0.5 + os * 0.5) / os, 0.0);
+    if (u.p[0].z > 0.5) return b;
+    const vec4 d = ae_decode(b);
+    return vec4(d.rgb * d.a, d.a);
+}
+vec4 ds_fg_at(vec2 px, vec2 L) { bool o; const vec2 q = ds_wrap(px, L, o); return o ? vec4(0.0) : ds_fg(q); }
+vec4 ds_bg_at(vec2 px, vec2 L) { bool o; const vec2 q = ds_wrap(px, L, o); return o ? vec4(0.0) : ds_bg(q); }
+float ds_luma(vec4 c) { return fx_luma(c.a > 1e-5 ? c.rgb / c.a : vec3(0.0)); }
+/// Padrão da luma (medido): diferença, (subtrair + 1)/2, 1 − luma(a·b), 1 − luma(tela), frente, 1 − fundo.
+float ds_pattern(vec2 px) {
+    const vec4 f = ds_fg(px), b = ds_bg(px);
+    const vec3 fs = f.a > 1e-5 ? f.rgb / f.a : vec3(0.0), bs = b.a > 1e-5 ? b.rgb / b.a : vec3(0.0);
+    const float fl = fx_luma(fs), bl = fx_luma(bs);
+    const int use = int(u.p[2].y + 0.5);
+    // Medido: multiplicar e tela usam a luma da cor combinada.
+    const float p = use == 0 ? abs(fl - bl) : use == 1 ? 0.5 * (fl - bl + 1.0) : use == 2 ? 1.0 - fx_luma(fs * bs)
+                  : use == 3 ? 1.0 - fx_luma(vec3(1.0) - (vec3(1.0) - fs) * (vec3(1.0) - bs)) : use == 4 ? fl : 1.0 - bl;
+    return u.p[2].z > 0.5 ? 1.0 - p : p;
+}
+float ds_fbm(vec2 q, float oct, float seed) {
+    float v = 0.0, a = 0.5, n = 0.0;
+    for (int i = 0; i < 8; ++i) {
+        if (float(i) >= oct) break;
+        v += a * wp_noise(vec3(q, seed * 17.0 + float(i) * 3.1));
+        n += a;
+        q *= 2.0;
+        a *= 0.5;
+    }
+    return v / max(n, 1e-4);
+}
+/// De onde vem a amostra de uma camada deformada com força k (otherIsBg: a outra camada, para distorcer).
+vec2 ds_warp(int kind, vec2 px, float k, vec2 L, bool otherIsBg) {
+    if (kind == 6) { // ondas (as da deformação medida: período L/(2 freq))
+        const float w = dot(px - 0.5 * L, u.p[2].xy);
+        return px + u.p[3].z * k * sin(6.2831853 * w / u.p[2].z + u.p[2].w) * u.p[3].xy;
+    }
+    if (kind == 7) { // vórtice: giro = −força 1,009 (L/2)/maxsuave(r, 1,124 raio interno) graus
+        const vec2 C = u.p[2].xy, d = px - C;
+        const float soft = pow(pow(length(d), 4.5) + pow(1.124 * u.p[2].w, 4.5), 1.0 / 4.5);
+        const float a = -u.p[2].z * k * 1.009 * 0.5 * L.x / soft * 0.017453293 + u.p[3].x * k;
+        return C + wp_rot(d, -a);
+    }
+    if (kind == 10) { // poça: ondas circulares numa elipse, entre os raios interno e externo
+        vec2 d = wp_rot(px - u.p[2].xy, u.p[3].x);
+        d.y /= u.p[2].w;
+        const float r = length(d);
+        const float env = smoothstep(u.p[4].x, u.p[4].x + u.p[4].y, r) * (1.0 - smoothstep(u.p[4].z - u.p[4].w, u.p[4].z, r));
+        // Medido: a fase anda com a curva da transição (velocidade da fase × curva).
+        vec2 dd = r > 1e-3 ? d / r * (u.p[3].z * k * env * sin(6.2831853 * r / u.p[2].z + u.p[3].y - u.p[5].x * u.p[1].z)) : vec2(0.0);
+        dd.y *= u.p[2].w;
+        return px + wp_rot(dd, -u.p[3].x);
+    }
+    if (kind == 8) { // bolhas: gradiente de um ruído (padrão do Aurea)
+        const vec2 cs = vec2(u.p[2].x, u.p[2].x / u.p[2].y);
+        const vec2 q = px / cs;
+        const float gx = ds_fbm(q + vec2(0.05, 0.0), u.p[2].z, u.p[2].w) - ds_fbm(q - vec2(0.05, 0.0), u.p[2].z, u.p[2].w);
+        const float gy = ds_fbm(q + vec2(0.0, 0.05), u.p[2].z, u.p[2].w) - ds_fbm(q - vec2(0.0, 0.05), u.p[2].z, u.p[2].w);
+        return px + u.p[3].z * k * vec2(gx, gy) / 0.1;
+    }
+    // 9 distorcer: gradiente da luma da OUTRA camada, médio num anel do tamanho da suavidade, girado
+    const float h = u.p[2].x;
+    vec2 g = vec2(0.0);
+    for (int i = 0; i < 8; ++i) {
+        const vec2 dir = vec2(cos(float(i) * 0.785398), sin(float(i) * 0.785398));
+        for (int j = 1; j <= 2; ++j) {
+            const vec2 q = px + dir * h * float(j);
+            g += dir * (otherIsBg ? ds_luma(ds_bg(q)) : ds_luma(ds_fg(q)));
+        }
+    }
+    return px + u.p[3].z * k * wp_rot(g / 8.0, -u.p[2].y);
+}
+
 vec4 wp_background(vec2 px) {
     if (u.p[10].x < 0.5) return vec4(0.0);
     const vec2 ls = ae_layer_size(), os = max(u.p[10].zw, vec2(1.0));
@@ -202,6 +300,56 @@ vec4 wp_background(vec2 px) {
 
 void main() {
     const int mode = int(u.p[0].x + 0.5);
+    if (mode == 12 || mode == 13) {
+        const vec2 px = ae_px(), L = ae_layer_size();
+        const int kind = int(u.p[1].x + 0.5);
+        const float t = u.p[1].y;
+        if (mode == 13) {
+            const float e = u.p[1].z;
+            const float fromK = kind == 9 ? u.p[2].z : 1.0;
+            const vec4 f = ds_fg_at(ds_warp(kind, px, e * fromK, L, true), L);
+            const vec4 b = ds_bg_at(ds_warp(kind, px, (1.0 - e) * u.p[3].w, L, false), L);
+            o_color = fx_out(mix(f, b, e));
+            return;
+        }
+        const vec4 fg = ds_fg(px), bg = ds_bg(px);
+        vec4 r;
+        if (kind == 0) { // luma: peso = clamp((t(1 + s) − p)/s); suavizar = gaussiano σ = 0,4 × valor
+            float p = ds_pattern(px);
+            const float sg = u.p[2].w;
+            if (sg > 0.3) {
+                float acc = p, wsum = 1.0;
+                for (int i = 0; i < 12; ++i) {
+                    const float ring = i < 8 ? 1.0 : 2.0;
+                    const float ang = i < 8 ? float(i) * 0.785398 : float(i - 8) * 1.570796 + 0.785398;
+                    const float w = exp(-0.5 * ring * ring);
+                    acc += w * ds_pattern(px + ring * sg * vec2(cos(ang), sin(ang)));
+                    wsum += w;
+                }
+                p = acc / wsum;
+            }
+            const float s = u.p[2].x;
+            r = mix(fg, bg, clamp((t * (1.0 + s) - p) / s, 0.0, 1.0));
+        } else if (kind == 1) { // filme
+            const float g = u.p[2].x;
+            r = pow(max(pow(max(fg, vec4(0.0)), vec4(g)) * (1.0 - t) + pow(max(bg, vec4(0.0)), vec4(g)) * t, vec4(0.0)), vec4(1.0 / g));
+            r.a = mix(fg.a, bg.a, t);
+        } else if (kind == 2) { // estática: cada pixel troca num instante aleatório (muda a cada quadro)
+            r = wp_hash(floor(px) + vec2(0.618, 0.414) * u.p[1].w) < t ? bg : fg;
+        } else if (kind == 3) { // salpicos: ruído de célula largura ÷ frequência
+            const vec2 cs = 0.5 * vec2(u.p[2].x, u.p[2].x / u.p[2].y);
+            const float n = ds_fbm(px / cs, u.p[2].z, u.p[2].w);
+            const float s = max(u.p[3].x, 0.002);
+            r = mix(fg, bg, clamp((t * (1.0 + s) - n) / s, 0.0, 1.0));
+        } else if (kind == 4) { // difusa: pixels espalhados até a distância máxima
+            const vec2 j1 = vec2(wp_hash(floor(px) + 1.3), wp_hash(floor(px) + 4.7)) - 0.5;
+            const vec2 j2 = vec2(wp_hash(floor(px) + 8.1), wp_hash(floor(px) + 2.9)) - 0.5;
+            const vec4 f = ds_fg_at(px + 2.0 * j1 * u.p[2].xy * t, L), b = ds_bg_at(px + 2.0 * j2 * u.p[2].xy * (1.0 - t), L);
+            r = wp_hash(floor(px) + 6.6) < t ? b : f;
+        } else r = mix(fg, bg, t); // 5 desfoque (as duas já desfocadas)
+        o_color = fx_out(r);
+        return;
+    }
     if (mode == 10 || mode == 11) {
         const vec2 px = ae_px(), L = ae_layer_size();
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));

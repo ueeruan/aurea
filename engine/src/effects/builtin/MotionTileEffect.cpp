@@ -705,6 +705,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_stylize(registry);
     // Lote Transições 1 (cortinas WipeCircle a WipeDiffuse e Dissolve, medidos no AE). Sempre no FIM.
     builtin::register_fx_wipe(registry);
+    // Lote Transições 2 (DissolveLuma a DissolvePuddle, medidos no AE). Sempre no FIM.
+    builtin::register_fx_dissolve(registry);
 }
 
 } // namespace aurea

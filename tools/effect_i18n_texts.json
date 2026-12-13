@@ -8844,5 +8844,44 @@
  },
  "Virar na vertical": {
   "en": "Flip vertically", "es": "Voltear verticalmente", "ru": "Отразить по вертикали", "hi": "ऊर्ध्वाधर पलटें", "id": "Balik vertikal", "ar": "قلب عمودي", "zh": "垂直翻转"
+ },
+ "Quantidade manual": {
+  "en": "Manual amount", "es": "Cantidad manual", "ru": "Ручная величина", "hi": "मैनुअल मात्रा", "id": "Jumlah manual", "ar": "الكمية اليدوية", "zh": "手动数量"
+ },
+ "Variar o tamanho X": {
+  "en": "Size vary X", "es": "Variar el tamaño X", "ru": "Разброс размера X", "hi": "आकार बदलाव X", "id": "Variasi ukuran X", "ar": "تنويع الحجم X", "zh": "大小变化 X"
+ },
+ "Variar o tamanho Y": {
+  "en": "Size vary Y", "es": "Variar el tamaño Y", "ru": "Разброс размера Y", "hi": "आकार बदलाव Y", "id": "Variasi ukuran Y", "ar": "تنويع الحجم Y", "zh": "大小变化 Y"
+ },
+ "Velocidade das faixas": {
+  "en": "Strip speed", "es": "Velocidad de las franjas", "ru": "Скорость полос", "hi": "पट्टियों की गति", "id": "Kecepatan strip", "ar": "سرعة الشرائط", "zh": "条带速度"
+ },
+ "Variar a velocidade": {
+  "en": "Speed vary", "es": "Variar la velocidad", "ru": "Разброс скорости", "hi": "गति बदलाव", "id": "Variasi kecepatan", "ar": "تنويع السرعة", "zh": "速度变化"
+ },
+ "Variar o deslocamento": {
+  "en": "Shift vary", "es": "Variar el desplazamiento", "ru": "Разброс сдвига", "hi": "खिसकाव बदलाव", "id": "Variasi geser", "ar": "تنويع الإزاحة", "zh": "偏移变化"
+ },
+ "Deslocar todas as faixas X": {
+  "en": "All strips shift X", "es": "Desplazar todas las franjas X", "ru": "Сдвиг всех полос X", "hi": "सभी पट्टियाँ खिसकाएँ X", "id": "Geser semua strip X", "ar": "إزاحة كل الشرائط X", "zh": "全部条带偏移 X"
+ },
+ "Deslocar todas as faixas Y": {
+  "en": "All strips shift Y", "es": "Desplazar todas las franjas Y", "ru": "Сдвиг всех полос Y", "hi": "सभी पट्टियाँ खिसकाएँ Y", "id": "Geser semua strip Y", "ar": "إزاحة كل الشرائط Y", "zh": "全部条带偏移 Y"
+ },
+ "Sumir devagar": {
+  "en": "Slow fade", "es": "Desvanecer lento", "ru": "Медленное затухание", "hi": "धीरे फीका", "id": "Pudar lambat", "ar": "تلاشٍ بطيء", "zh": "缓慢淡出"
+ },
+ "Altura toda": {
+  "en": "Full height", "es": "Altura completa", "ru": "Во всю высоту", "hi": "पूरी ऊँचाई", "id": "Tinggi penuh", "ar": "الارتفاع الكامل", "zh": "全高"
+ },
+ "No início": {
+  "en": "Start", "es": "Al inicio", "ru": "В начале", "hi": "शुरुआत में", "id": "Di awal", "ar": "في البداية", "zh": "开始时"
+ },
+ "No fim": {
+  "en": "End", "es": "Al final", "ru": "В конце", "hi": "अंत में", "id": "Di akhir", "ar": "في النهاية", "zh": "结束时"
+ },
+ "Virar as faixas": {
+  "en": "Flip tiles", "es": "Voltear las franjas", "ru": "Отражать полосы", "hi": "पट्टियाँ पलटें", "id": "Balik strip", "ar": "قلب الشرائط", "zh": "翻转条带"
  }
 }

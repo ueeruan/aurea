@@ -2206,6 +2206,7 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.stylize.auto_paint", FxEffectHuman(keywords: "auto paint pintura pincel oleo van gogh quadro", principal: [0, 1])),
     ("aurea.stylize.cartoon_paint", FxEffectHuman(keywords: "cartoon paint desenho pintado contorno pincel", principal: [0, 6])),
     ("aurea.light.flashbulbs", FxEffectHuman(keywords: "flashbulbs flash camera paparazzi estadio", principal: [0, 2])),
+    ("aurea.distort.parallax_strips", FxEffectHuman(keywords: "parallax strips faixas vidro glitch deslocar", principal: [2, 11])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -3054,6 +3055,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.stylize.auto_paint", "fx_desc_s7_auto_paint", FxAllTargets, "auto paint pintura pincel oleo van gogh quadro")
     put("aurea.stylize.cartoon_paint", "fx_desc_s7_cartoon_paint", FxAllTargets, "cartoon paint desenho pintado contorno pincel")
     put("aurea.light.flashbulbs", "fx_desc_s7_flashbulbs", FxAllTargets, "flashbulbs flash camera paparazzi estadio")
+    put("aurea.distort.parallax_strips", "fx_desc_ps_parallax_strips", FxAllTargets, "parallax strips faixas vidro glitch deslocar")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

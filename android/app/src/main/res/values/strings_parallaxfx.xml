@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- parallaxfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_ps_manual">Quantidade manual</string>
+    <string name="fxl_ps_vary_x">Variar o tamanho X</string>
+    <string name="fxl_ps_vary_y">Variar o tamanho Y</string>
+    <string name="fxl_ps_speed">Velocidade das faixas</string>
+    <string name="fxl_ps_speed_vary">Variar a velocidade</string>
+    <string name="fxl_ps_shift_vary">Variar o deslocamento</string>
+    <string name="fxl_ps_all_x">Deslocar todas as faixas X</string>
+    <string name="fxl_ps_all_y">Deslocar todas as faixas Y</string>
+    <string name="fxl_ps_slow_fade">Sumir devagar</string>
+    <string name="fxl_ps_full_h">Altura toda</string>
+    <string name="fxl_ps_at_start">No início</string>
+    <string name="fxl_ps_at_end">No fim</string>
+    <string name="fxl_ps_flip">Virar as faixas</string>
+    <string name="fx_desc_ps_parallax_strips">Faixas de vidro que deslocam a imagem e andam com o tempo.</string>
+</resources>

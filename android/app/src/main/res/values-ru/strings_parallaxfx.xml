@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- parallaxfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_ps_manual">Ручная величина</string>
+    <string name="fxl_ps_vary_x">Разброс размера X</string>
+    <string name="fxl_ps_vary_y">Разброс размера Y</string>
+    <string name="fxl_ps_speed">Скорость полос</string>
+    <string name="fxl_ps_speed_vary">Разброс скорости</string>
+    <string name="fxl_ps_shift_vary">Разброс сдвига</string>
+    <string name="fxl_ps_all_x">Сдвиг всех полос X</string>
+    <string name="fxl_ps_all_y">Сдвиг всех полос Y</string>
+    <string name="fxl_ps_slow_fade">Медленное затухание</string>
+    <string name="fxl_ps_full_h">Во всю высоту</string>
+    <string name="fxl_ps_at_start">В начале</string>
+    <string name="fxl_ps_at_end">В конце</string>
+    <string name="fxl_ps_flip">Отражать полосы</string>
+    <string name="fx_desc_ps_parallax_strips">Стеклянные полосы, сдвигающие изображение и плывущие со временем.</string>
+</resources>

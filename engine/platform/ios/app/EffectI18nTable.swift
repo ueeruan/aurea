@@ -7427,6 +7427,29 @@ enum EffectI18nTable {
     aurea.light.flashbulbs|13|affect_alpha|fxl_l1_affect_alpha|
     aurea.light.flashbulbs|14|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
     aurea.light.flashbulbs|15|flip_vertically|fxl_s7_flip_v|
+    aurea.distort.parallax_strips|0|mode|fxl_mode|fxo_auto,fxo_manual
+    aurea.distort.parallax_strips|1|manual_amount|fxl_ps_manual|
+    aurea.distort.parallax_strips|2|n_strips|fxl_slice_number|
+    aurea.distort.parallax_strips|3|size|fx_tamanho|
+    aurea.distort.parallax_strips|4|rel_height|fxl_relative_height|
+    aurea.distort.parallax_strips|5|size_vary_x|fxl_ps_vary_x|
+    aurea.distort.parallax_strips|6|size_vary_y|fxl_ps_vary_y|
+    aurea.distort.parallax_strips|7|angle|fxl_angle|
+    aurea.distort.parallax_strips|8|depth|fxo_depth|
+    aurea.distort.parallax_strips|9|strip_speed|fxl_ps_speed|
+    aurea.distort.parallax_strips|10|strip_speed_vary|fxl_ps_speed_vary|
+    aurea.distort.parallax_strips|11|shift_amount|fxl_offset|
+    aurea.distort.parallax_strips|12|shift_vary|fxl_ps_shift_vary|
+    aurea.distort.parallax_strips|13|all_strips_shift_x|fxl_ps_all_x|
+    aurea.distort.parallax_strips|14|all_strips_shift_y|fxl_ps_all_y|
+    aurea.distort.parallax_strips|15|z_dist|fx_distancia|
+    aurea.distort.parallax_strips|16|slow_fade|fxl_ps_slow_fade|
+    aurea.distort.parallax_strips|17|full_height|fxl_ps_full_h|
+    aurea.distort.parallax_strips|18|fade|fxl_fade_out|fxl_ps_at_start,fxl_ps_at_end
+    aurea.distort.parallax_strips|19|wrap|fxl_border|
+    aurea.distort.parallax_strips|20|seed|fxl_seed|
+    aurea.distort.parallax_strips|21|flip_tiles|fxl_ps_flip|
+    aurea.distort.parallax_strips|22|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
     aurea.transition.wipe_flux_noise|0|wipe_percent|fx_progresso|
     aurea.transition.wipe_flux_noise|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
     aurea.transition.wipe_flux_noise|2|auto_transition|fxl_automatic_transition|

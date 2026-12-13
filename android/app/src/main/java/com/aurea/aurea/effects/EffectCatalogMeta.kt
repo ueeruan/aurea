@@ -750,6 +750,7 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.stylize.auto_paint", EffectMeta(R.string.fx_desc_s7_auto_paint, AllTargets, "auto paint pintura pincel oleo van gogh quadro"))
     put("aurea.stylize.cartoon_paint", EffectMeta(R.string.fx_desc_s7_cartoon_paint, AllTargets, "cartoon paint desenho pintado contorno pincel"))
     put("aurea.light.flashbulbs", EffectMeta(R.string.fx_desc_s7_flashbulbs, AllTargets, "flashbulbs flash camera paparazzi estadio"))
+    put("aurea.distort.parallax_strips", EffectMeta(R.string.fx_desc_ps_parallax_strips, AllTargets, "parallax strips faixas vidro glitch deslocar"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1189,7 +1190,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         "distort" to listOf("aurea.glitch.datamosh", "aurea.distort.displacement_map",
             "aurea.distort.warp_waves2", "aurea.distort.warp_puddle", "aurea.distort.warp_puff", "aurea.distort.warp_chroma", "aurea.distort.stretch_frame_edges",
             "aurea.distort.warp_transform_plane", "aurea.distort.warp_corner_pin", "aurea.distort.warp_polar_disk", "aurea.distort.warp_vortex_twist", "aurea.distort.warp_waves_sine", "aurea.distort.warp_fisheye_lens", "aurea.distort.warp_magnify_glass", "aurea.distort.warp_perspective_plane", "aurea.distort.warp_repeat_average",
-            "aurea.distort.distort_lens", "aurea.distort.distort_chroma", "aurea.distort.distort_rgb", "aurea.distort.warp_bubble", "aurea.distort.warp_bubble2"),
+            "aurea.distort.distort_lens", "aurea.distort.distort_chroma", "aurea.distort.distort_rgb", "aurea.distort.warp_bubble", "aurea.distort.warp_bubble2",
+            "aurea.distort.parallax_strips"),
         "glitch" to listOf(
             "aurea.stylize.pixel_sort", "aurea.stylize.jpeg_damage", "aurea.color.rgb_split", "aurea.stylize.pixel_encoder",
             "aurea.glitch.aurea_mosh", "aurea.stylize.pixel_galatic", "aurea.glitch.video_glitch",

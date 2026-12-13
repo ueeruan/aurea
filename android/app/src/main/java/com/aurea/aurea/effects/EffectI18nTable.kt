@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(14950).apply {
+        HashMap<Long, IntArray>(14996).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -7668,6 +7668,29 @@ internal object EffectI18nTable {
         m.put("aurea.light.flashbulbs", 13, /* affect_alpha */ intArrayOf(R.string.fxl_l1_affect_alpha))
         m.put("aurea.light.flashbulbs", 14, /* output_opacity */ intArrayOf(R.string.fxl_r1_output_opacity, R.string.fxo_all_opaque, R.string.fxl_r1_copy_input))
         m.put("aurea.light.flashbulbs", 15, /* flip_vertically */ intArrayOf(R.string.fxl_s7_flip_v))
+        m.put("aurea.distort.parallax_strips", 0, /* mode */ intArrayOf(R.string.fxl_mode, R.string.fxo_auto, R.string.fxo_manual))
+        m.put("aurea.distort.parallax_strips", 1, /* manual_amount */ intArrayOf(R.string.fxl_ps_manual))
+        m.put("aurea.distort.parallax_strips", 2, /* n_strips */ intArrayOf(R.string.fxl_slice_number))
+        m.put("aurea.distort.parallax_strips", 3, /* size */ intArrayOf(R.string.fx_tamanho))
+        m.put("aurea.distort.parallax_strips", 4, /* rel_height */ intArrayOf(R.string.fxl_relative_height))
+        m.put("aurea.distort.parallax_strips", 5, /* size_vary_x */ intArrayOf(R.string.fxl_ps_vary_x))
+        m.put("aurea.distort.parallax_strips", 6, /* size_vary_y */ intArrayOf(R.string.fxl_ps_vary_y))
+        m.put("aurea.distort.parallax_strips", 7, /* angle */ intArrayOf(R.string.fxl_angle))
+        m.put("aurea.distort.parallax_strips", 8, /* depth */ intArrayOf(R.string.fxo_depth))
+        m.put("aurea.distort.parallax_strips", 9, /* strip_speed */ intArrayOf(R.string.fxl_ps_speed))
+        m.put("aurea.distort.parallax_strips", 10, /* strip_speed_vary */ intArrayOf(R.string.fxl_ps_speed_vary))
+        m.put("aurea.distort.parallax_strips", 11, /* shift_amount */ intArrayOf(R.string.fxl_offset))
+        m.put("aurea.distort.parallax_strips", 12, /* shift_vary */ intArrayOf(R.string.fxl_ps_shift_vary))
+        m.put("aurea.distort.parallax_strips", 13, /* all_strips_shift_x */ intArrayOf(R.string.fxl_ps_all_x))
+        m.put("aurea.distort.parallax_strips", 14, /* all_strips_shift_y */ intArrayOf(R.string.fxl_ps_all_y))
+        m.put("aurea.distort.parallax_strips", 15, /* z_dist */ intArrayOf(R.string.fx_distancia))
+        m.put("aurea.distort.parallax_strips", 16, /* slow_fade */ intArrayOf(R.string.fxl_ps_slow_fade))
+        m.put("aurea.distort.parallax_strips", 17, /* full_height */ intArrayOf(R.string.fxl_ps_full_h))
+        m.put("aurea.distort.parallax_strips", 18, /* fade */ intArrayOf(R.string.fxl_fade_out, R.string.fxl_ps_at_start, R.string.fxl_ps_at_end))
+        m.put("aurea.distort.parallax_strips", 19, /* wrap */ intArrayOf(R.string.fxl_border))
+        m.put("aurea.distort.parallax_strips", 20, /* seed */ intArrayOf(R.string.fxl_seed))
+        m.put("aurea.distort.parallax_strips", 21, /* flip_tiles */ intArrayOf(R.string.fxl_ps_flip))
+        m.put("aurea.distort.parallax_strips", 22, /* output_opacity */ intArrayOf(R.string.fxl_r1_output_opacity, R.string.fxo_all_opaque, R.string.fxl_r1_copy_input))
         m.put("aurea.transition.wipe_flux_noise", 0, /* wipe_percent */ intArrayOf(R.string.fx_progresso))
         m.put("aurea.transition.wipe_flux_noise", 1, /* transition_dir */ intArrayOf(R.string.fxl_tr1_transition_dir, R.string.fxl_tr1_off_to_bg, R.string.fxl_tr1_on_from_bg))
         m.put("aurea.transition.wipe_flux_noise", 2, /* auto_transition */ intArrayOf(R.string.fxl_automatic_transition))
@@ -7675,6 +7698,9 @@ internal object EffectI18nTable {
         m.put("aurea.transition.wipe_flux_noise", 4, /* frequency */ intArrayOf(R.string.fxl_frequency))
         m.put("aurea.transition.wipe_flux_noise", 5, /* frequency_rel_x */ intArrayOf(R.string.fxl_wn_freq_rel_x))
         m.put("aurea.transition.wipe_flux_noise", 6, /* seed */ intArrayOf(R.string.fxl_seed))
+    }
+
+    private fun part62(m: HashMap<Long, IntArray>) {
         m.put("aurea.transition.wipe_flux_noise", 7, /* shift */ intArrayOf(R.string.fxo_displace))
         m.put("aurea.transition.wipe_flux_noise", 8, /* octaves */ intArrayOf(R.string.fx_oitavas))
         m.put("aurea.transition.wipe_flux_noise", 9, /* bubble_amount */ intArrayOf(R.string.fxo_bubbles))
@@ -7698,9 +7724,6 @@ internal object EffectI18nTable {
         m.put("aurea.transition.wipe_flux_noise", 27, /* glow_color */ intArrayOf(R.string.fxl_scan_color))
         m.put("aurea.transition.wipe_flux_noise", 28, /* noise_amp */ intArrayOf(R.string.fxl_glow_noise))
         m.put("aurea.transition.wipe_flux_noise", 29, /* noise_freq */ intArrayOf(R.string.fxl_noise_frequency))
-    }
-
-    private fun part62(m: HashMap<Long, IntArray>) {
         m.put("aurea.transition.wipe_flux_noise", 30, /* noise_speed */ intArrayOf(R.string.fxl_noise_speed))
         m.put("aurea.transition.wipe_flux_noise", 31, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
         m.put("aurea.transition.wipe_flux_noise", 32, /* background */ intArrayOf(R.string.fxl_background_layer))

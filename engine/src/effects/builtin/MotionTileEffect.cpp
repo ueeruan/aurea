@@ -703,6 +703,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_distort(registry);
     // Lote Estilizar 1 (Solarize a Mosaic, medidos no AE). Sempre no FIM.
     builtin::register_fx_stylize(registry);
+    // Lote Transições 1 (cortinas WipeCircle a WipeDiffuse e Dissolve, medidos no AE). Sempre no FIM.
+    builtin::register_fx_wipe(registry);
 }
 
 } // namespace aurea

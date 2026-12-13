@@ -29,6 +29,8 @@ const char* const kTexLaser[] = {"Tela", "Somar", "Só o raio"};
 const char* const kTexSpot[] = {"Só as luzes", "Multiplicar", "Somar", "Tela", "Sobrepor"};
 const char* const kTexTileShape[] = {"Quadrado", "Hexágono"};
 const char* const kTexBackStyle[] = {"Origem", "Cor sólida"};
+const char* const kTexPaintStyle[] = {"Van Gogh", "Pelos", "Pontilhar"};
+const char* const kTexFlash[] = {"Tela", "Somar", "Só os flashes"};
 
 class Texture final : public FxBlur {
 public:
@@ -56,6 +58,8 @@ public:
                 else if (en == "spot") p.add_enum(t.id, t.label, kTexSpot, 5, d);
                 else if (en == "tileshape") p.add_enum(t.id, t.label, kTexTileShape, 2, d);
                 else if (en == "backstyle") p.add_enum(t.id, t.label, kTexBackStyle, 2, d);
+                else if (en == "paintstyle") p.add_enum(t.id, t.label, kTexPaintStyle, 3, d);
+                else if (en == "flash") p.add_enum(t.id, t.label, kTexFlash, 3, d);
                 else p.add_enum(t.id, t.label, kTexLoops, 4, d);
             }
             }
@@ -93,7 +97,7 @@ public:
                 // Listas próprias do AE: laser (Tela, Somar, Só o raio) e refletor (… Sobrepor no 4º) → a lista comum do shader.
                 const std::string_view en = t.en;
                 const u32 v = e.e(i);
-                combine = en == "laser" ? (v == 0 ? 3u : v == 1 ? 2u : 0u) : en == "spot" ? (v >= 4 ? 5u : v) : std::min(v, 5u);
+                combine = (en == "laser" || en == "flash") ? (v == 0 ? 3u : v == 1 ? 2u : 0u) : en == "spot" ? (v >= 4 ? 5u : v) : std::min(v, 5u);
             }
             else if (id == "input_opacity") inOp = std::min(e.e(i), 2u);
             else if (id == "output_opacity") copy = e.e(i) == 1u;

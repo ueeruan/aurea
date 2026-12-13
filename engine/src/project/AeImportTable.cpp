@@ -3241,6 +3241,37 @@ constexpr PRule kACrosshatch[] = {
     P(81, "Tint Lights", "tint_lights", PConv::Color), P(83, "Mix With Source", "mix_with_source"),
     P(84, "Seed", "seed"), E(85, "Opacity", "output_opacity", kMinus1), I(0, "*"),
 };
+// Lote Estilizar 7 (pintura e flashes): índices medidos de cada parâmetro.
+constexpr PRule kAAutoPaint[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), E(50, "Style", "style", kMinus1),
+    P(51, "Frequency", "frequency"), P(52, "Stroke Length", "stroke_length"), P(53, "Stroke Align", "stroke_align"),
+    P(54, "Smooth Colors", "smooth_colors"), P(55, "Seed", "seed"), P(56, "Jitter Frames", "jitter_frames"),
+    P(57, "Sharpen", "sharpen"), P(58, "Sharpen Width", "sharpen_width"), E(59, "Opacity", "output_opacity", kMinus1),
+    P(60, "Mix With Source", "mix_with_source"), I(0, "*"),
+};
+constexpr PRule kACartoonPaint[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Edge Width", "edge_width"),
+    P(51, "Edge Strength", "edge_strength"), P(52, "Edge Threshold", "edge_threshold"),
+    P(53, "Edge Color", "edge_color", PConv::Color), P(54, "Suppress Small Edges", "suppress_small_edges"),
+    P(55, "Edge Sharpen", "edge_sharpen"), P(56, "Frequency", "frequency"), P(57, "Stroke Length", "stroke_length"),
+    P(58, "Stroke Align", "stroke_align"), P(59, "Smooth Colors", "smooth_colors"), P(60, "Seed", "seed"),
+    P(61, "Jitter Frames", "jitter_frames"), P(62, "Posterize Amount", "posterize_amount"),
+    P(63, "Posterize Smooth", "posterize_smooth"), P(64, "Posterize Phase", "posterize_phase"),
+    P(65, "Saturation", "saturation"), P(66, "Scale Lights", "scale_lights"), P(67, "Offset Darks", "offset_darks"),
+    P(68, "Tint Lights", "tint_lights", PConv::Color), P(69, "Tint Darks", "tint_darks", PConv::Color),
+    E(70, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAFlashbulbs[] = {
+    U(1, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(51, "Brightness", "brightness"),
+    P(52, "Vary Brightness", "vary_brightness"), P(53, "Flashes", "flashes"),
+    P(54, "Flash Randomness", "flash_randomness"), P(55, "Flash Size", "flash_size"),
+    P(56, "Flash Size Rel X", "flash_size_rel_x"), P(57, "Flash Size Rel Y", "flash_size_rel_y"),
+    P(58, "Flash Gamma", "flash_gamma"), P(59, "Hold Frames", "hold_frames"),
+    P(60, "Flash Decay Rate", "flash_decay_rate"), P(61, "Bg Brightness", "bg_brightness"),
+    E(62, "Combine", "combine", kMinus1), P(63, "Seed", "seed"), P(100, "Affect Alpha", "affect_alpha"),
+    E(101, "Opacity", "output_opacity", kMinus1), P(1101, "Flip Vertically", "flip_vertically", PConv::Bool),
+    I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3672,6 +3703,9 @@ const ERule kRules[] = {
     RULE("S_Cartoon", "S_Cartoon", "aurea.stylize.cartoon", kACartoon),
     RULE("S_RomanTile", "S_RomanTile", "aurea.stylize.roman_tile", kARomanTile),
     RULE("S_Crosshatch", "S_Crosshatch", "aurea.stylize.crosshatch", kACrosshatch),
+    RULE("S_AutoPaint", "S_AutoPaint", "aurea.stylize.auto_paint", kAAutoPaint),
+    RULE("S_CartoonPaint", "S_CartoonPaint", "aurea.stylize.cartoon_paint", kACartoonPaint),
+    RULE("S_Flashbulbs", "S_Flashbulbs", "aurea.light.flashbulbs", kAFlashbulbs),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

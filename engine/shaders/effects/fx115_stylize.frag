@@ -96,6 +96,37 @@ float tx_wrap1(float x, float m, float n) {
     return x;
 }
 vec2 tx_wrap(vec2 p, vec2 m, vec2 L) { return vec2(tx_wrap1(p.x, m.x, L.x), tx_wrap1(p.y, m.y, L.y)); }
+/// Traços de pincel (AutoPaint/CartoonPaint): células de W/freq, cada uma com um traço na cor da origem, alinhado às bordas
+/// conforme align; estilo 0 Van Gogh, 1 pelos (longos e finos), 2 pontilhar (discos). inner = 1 no meio do traço.
+vec3 tx_paint(vec2 px, float freq, float slen, float align, float seed, float jit, int style, out float inner) {
+    const vec2 L = ae_layer_size();
+    const float cs = L.x / max(freq * 1.4, 1.0);
+    const float js = jit > 0.5 ? floor(u.p[0].z * 30.0 / jit) : 0.0;
+    float hl = 0.9 * cs * exp2(slen / 10.0 + 0.5), hw = 0.3 * cs;
+    if (style == 1) { hl *= 1.8; hw *= 0.45; }
+    if (style == 2) { hl = 0.75 * cs; hw = 0.75 * cs; }
+    const vec2 gi = floor(px / cs);
+    float best = -1.0;
+    vec2 bo = px;
+    inner = 0.0;
+    const int R = int(clamp(ceil(hl / cs), 1.0, 4.0));
+    for (int j = -4; j <= 4; ++j) for (int i = -4; i <= 4; ++i) {
+        if (abs(i) > R || abs(j) > R) continue;
+        const vec2 g = gi + vec2(float(i), float(j));
+        const vec2 o = (g + vec2(wp_hash(g + 3.1 * seed + js), wp_hash(g.yx + 7.7 + js))) * cs;
+        const float h4 = wp_hash(g.yx + 41.0 + seed);
+        const float e = max(cs, 1.5);
+        const vec2 gr = vec2(ae_luma(tx_src(o + vec2(e, 0.0)).rgb) - ae_luma(tx_src(o - vec2(e, 0.0)).rgb), ae_luma(tx_src(o + vec2(0.0, e)).rgb) - ae_luma(tx_src(o - vec2(0.0, e)).rgb));
+        const float ga = atan(gr.y, gr.x) + 1.5707963;
+        const float th = mix(ga, 6.2831853 * wp_hash(g + 19.3 + js), (1.0 - align) * 0.35 + 0.65 * (1.0 - clamp(length(gr) * 12.0, 0.0, 1.0)));
+        const vec2 l = wp_rot(px - o, th);
+        const float u2 = l.x / hl;
+        if (abs(u2) >= 1.0) continue;
+        const float wv = style == 1 ? hw * (1.0 - abs(u2)) : hw * sqrt(1.0 - u2 * u2);
+        if (abs(l.y) < wv && h4 > best) { best = h4; bo = o; inner = 1.0 - abs(l.y) / max(wv, 1e-3); }
+    }
+    return tx_src(bo).rgb;
+}
 vec3 tx_two(float v, float b1, vec3 c1, vec3 c0, float off0) { return c0 + off0 + (c1 * b1 - c0 - off0) * v; }
 /// Ladrilhos de hexágono de topo plano (circunraio s): ponto relativo ao centro mais próximo e índice dele.
 vec2 wp_hex_local(vec2 q, float s, out vec2 cell) {
@@ -1080,6 +1111,48 @@ void main() {
             c = vec3(fx_luma(c)) + tp(33) * (c - vec3(fx_luma(c)));
             c = sty_tone(c, tp(34), tp(35)) * tc(36);
             col = mix(c, f.rgb, tp(39));
+        } else if (kind == 36 || kind == 37) { // AutoPaint / CartoonPaint: traços com a cor da origem, alinhados às bordas
+            const int o = kind == 36 ? 1 : 8; // Frequência … Tremer a cada quadros
+            const int style = kind == 36 ? int(tp(0) + 0.5) : 0;
+            float inner;
+            vec3 c = tx_paint(px, tp(o), tp(o + 1), tp(o + 2), tp(o + 4), tp(o + 5), style, inner);
+            c = mix(c, tx_src(px).rgb, 0.0);
+            if (kind == 36) {
+                c *= 1.0 - 0.12 * tp(7) * (1.0 - smoothstep(0.0, max(tp(8), 0.01) * 3.0, inner));
+                col = mix(c, f.rgb, tp(10));
+            } else {
+                if (tp(14) > 0.0) {
+                    const float lv = mix(24.0, 2.0, tp(14));
+                    const vec3 x = c * lv + tp(16);
+                    c = (floor(x) + smoothstep(0.5 - 0.5 * tp(15), 0.5 + 0.5 * tp(15) + 1e-4, fract(x)) - tp(16)) / lv;
+                }
+                c = vec3(fx_luma(c)) + tp(17) * (c - vec3(fx_luma(c)));
+                c = tc(23) + (tc(20) - tc(23)) * sty_tone(c, tp(18), tp(19));
+                const float e = tx_edge(px, max(0.25 * tp(0), 0.5)) * tp(1);
+                col = mix(c, tc(3), smoothstep(tp(2) * 1.2, tp(2) * 1.2 + 0.12 + 0.2 * tp(6), e));
+            }
+        } else if (kind == 38) { // Flashbulbs: flashes redondos sorteados por quadro, que somem em alguns quadros
+            const float fr = floor(T * 30.0 / max(tp(8), 1.0));
+            vec3 acc = vec3(0.0);
+            const int n = int(clamp(tp(2), 0.0, 24.0) + 0.5);
+            for (int age = 0; age < 3; ++age) {
+                const float fa = fr - float(age);
+                const float wa = age == 0 ? 1.0 : pow(clamp(tp(9), 0.0, 1.0), float(age));
+                if (wa < 1e-3) continue;
+                for (int k = 0; k < 24; ++k) {
+                    if (k >= n) break;
+                    const vec2 h = vec2(wp_hash(vec2(fa, float(k)) + tp(12) * 13.0), wp_hash(vec2(float(k), fa) + 7.7 + tp(12) * 5.0));
+                    if (wp_hash(vec2(fa + 3.1, float(k))) < tp(3) * 0.5) continue;
+                    vec2 c = h * L;
+                    if (tp(15) > 0.5) c.y = L.y - c.y;
+                    const vec2 r = max(vec2(tp(4) * tp(5), tp(4) * tp(6)) * (1.0 - 0.5 * tp(3) * wp_hash(vec2(fa, float(k) + 9.0))), vec2(1.0));
+                    const float d = length((px - c) / r);
+                    const float b = tp(0) * (1.0 - tp(1) * wp_hash(vec2(fa + 5.0, float(k))));
+                    acc += vec3(b * wa * pow(max(1.0 - d, 0.0), tp(7)));
+                }
+            }
+            col = acc;
+            if (tp(13) > 0.0) f.a = max(f.a, clamp(max(acc.r, max(acc.g, acc.b)) * tp(13), 0.0, 1.0));
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

@@ -2973,6 +2973,7 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_SpotLight", "aurea.light.spot_light", 56, "Spread Angle1", "spread_angle1", 60.0f},
         {"S_WipePlasma", "aurea.transition.wipe_plasma_noise", 60, "Layers", "layers", 4.0f},
         {"S_Cartoon", "aurea.stylize.cartoon", 50, "Edge Width", "edge_width", 8.0f},
+        {"S_AutoPaint", "aurea.stylize.auto_paint", 51, "Frequency", "frequency", 30.0f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

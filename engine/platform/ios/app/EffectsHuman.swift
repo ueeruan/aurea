@@ -2191,6 +2191,11 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.stylize.ultra_grain", FxEffectHuman(keywords: "ultra grain grao filme ruido pelicula", principal: [0, 1])),
     ("aurea.stylize.etching", FxEffectHuman(keywords: "etching gravura linhas hachura nota dinheiro", principal: [0, 7])),
     ("aurea.stylize.sketch", FxEffectHuman(keywords: "sketch esboco desenho lapis contorno", principal: [1, 9])),
+    ("aurea.distort.distort_lens", FxEffectHuman(keywords: "distort distorcer lente refracao vidro deformar", principal: [0, 2])),
+    ("aurea.distort.distort_chroma", FxEffectHuman(keywords: "distort chroma distorcer cromatico arco iris lente", principal: [0, 1])),
+    ("aurea.distort.distort_rgb", FxEffectHuman(keywords: "distort rgb distorcer canais separar cores lente", principal: [0, 1])),
+    ("aurea.distort.warp_bubble", FxEffectHuman(keywords: "warp bubble bolhas ondular deformar agua", principal: [0, 1])),
+    ("aurea.distort.warp_bubble2", FxEffectHuman(keywords: "warp bubble 2 bolhas duplas ondular deformar", principal: [0, 8])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -3024,6 +3029,11 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.stylize.ultra_grain", "fx_desc_s5_ultra_grain", FxAllTargets, "ultra grain grao filme ruido pelicula")
     put("aurea.stylize.etching", "fx_desc_s5_etching", FxAllTargets, "etching gravura linhas hachura nota dinheiro")
     put("aurea.stylize.sketch", "fx_desc_s5_sketch", FxAllTargets, "sketch esboco desenho lapis contorno")
+    put("aurea.distort.distort_lens", "fx_desc_d2_distort_lens", FxAllTargets, "distort distorcer lente refracao vidro deformar")
+    put("aurea.distort.distort_chroma", "fx_desc_d2_distort_chroma", FxAllTargets, "distort chroma distorcer cromatico arco iris lente")
+    put("aurea.distort.distort_rgb", "fx_desc_d2_distort_rgb", FxAllTargets, "distort rgb distorcer canais separar cores lente")
+    put("aurea.distort.warp_bubble", "fx_desc_d2_warp_bubble", FxAllTargets, "warp bubble bolhas ondular deformar agua")
+    put("aurea.distort.warp_bubble2", "fx_desc_d2_warp_bubble2", FxAllTargets, "warp bubble 2 bolhas duplas ondular deformar")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

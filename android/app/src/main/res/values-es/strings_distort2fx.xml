@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- distort2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d2_fine">Fino</string>
+    <string name="fxl_d2_lens_blur">Desenfocar la lente</string>
+    <string name="fxl_d2_amt_x">Cantidad X relativa</string>
+    <string name="fxl_d2_amt_y">Cantidad Y relativa</string>
+    <string name="fxl_d2_crop_l">Recortar a la izquierda</string>
+    <string name="fxl_d2_crop_r">Recortar a la derecha</string>
+    <string name="fxl_d2_crop_t">Recortar arriba</string>
+    <string name="fxl_d2_crop_b">Recortar abajo</string>
+    <string name="fxl_d2_warp_r">Distorsión del rojo</string>
+    <string name="fxl_d2_warp_b">Distorsión del azul</string>
+    <string name="fxl_d2_white_bal">Balance de blancos</string>
+    <string name="fxl_d2_warp_g">Distorsión del verde</string>
+    <string name="fxl_d2_oct_A">Octavas A</string>
+    <string name="fxl_d2_seed_A">Semilla A</string>
+    <string name="fxl_d2_ssx_A">Inicio del desplazamiento X A</string>
+    <string name="fxl_d2_ssy_A">Inicio del desplazamiento Y A</string>
+    <string name="fxl_d2_vx_A">Velocidad X A</string>
+    <string name="fxl_d2_vy_A">Velocidad Y A</string>
+    <string name="fxl_d2_oct_B">Octavas B</string>
+    <string name="fxl_d2_seed_B">Semilla B</string>
+    <string name="fxl_d2_ssx_B">Inicio del desplazamiento X B</string>
+    <string name="fxl_d2_ssy_B">Inicio del desplazamiento Y B</string>
+    <string name="fxl_d2_vx_B">Velocidad X B</string>
+    <string name="fxl_d2_vy_B">Velocidad Y B</string>
+    <string name="fx_desc_d2_distort_lens">Distorsiona la imagen por la pendiente de su copia desenfocada, como una lente.</string>
+    <string name="fx_desc_d2_distort_chroma">Distorsión de lente que separa los colores en un arcoíris suave.</string>
+    <string name="fx_desc_d2_distort_rgb">Distorsión de lente con fuerza distinta en cada canal.</string>
+    <string name="fx_desc_d2_warp_bubble">Ondula la imagen con burbujas de ruido que avanzan.</string>
+    <string name="fx_desc_d2_warp_bubble2">Dos capas de burbujas que avanzan en sentidos opuestos.</string>
+</resources>

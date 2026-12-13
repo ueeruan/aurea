@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- distort2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d2_fine">精细</string>
+    <string name="fxl_d2_lens_blur">模糊镜头</string>
+    <string name="fxl_d2_amt_x">相对 X 数量</string>
+    <string name="fxl_d2_amt_y">相对 Y 数量</string>
+    <string name="fxl_d2_crop_l">左侧裁剪</string>
+    <string name="fxl_d2_crop_r">右侧裁剪</string>
+    <string name="fxl_d2_crop_t">顶部裁剪</string>
+    <string name="fxl_d2_crop_b">底部裁剪</string>
+    <string name="fxl_d2_warp_r">红色扭曲</string>
+    <string name="fxl_d2_warp_b">蓝色扭曲</string>
+    <string name="fxl_d2_white_bal">白平衡</string>
+    <string name="fxl_d2_warp_g">绿色扭曲</string>
+    <string name="fxl_d2_oct_A">倍频 A</string>
+    <string name="fxl_d2_seed_A">种子 A</string>
+    <string name="fxl_d2_ssx_A">起始偏移 X A</string>
+    <string name="fxl_d2_ssy_A">起始偏移 Y A</string>
+    <string name="fxl_d2_vx_A">速度 X A</string>
+    <string name="fxl_d2_vy_A">速度 Y A</string>
+    <string name="fxl_d2_oct_B">倍频 B</string>
+    <string name="fxl_d2_seed_B">种子 B</string>
+    <string name="fxl_d2_ssx_B">起始偏移 X B</string>
+    <string name="fxl_d2_ssy_B">起始偏移 Y B</string>
+    <string name="fxl_d2_vx_B">速度 X B</string>
+    <string name="fxl_d2_vy_B">速度 Y B</string>
+    <string name="fx_desc_d2_distort_lens">按自身模糊副本的坡度扭曲图像，如透镜。</string>
+    <string name="fx_desc_d2_distort_chroma">将颜色分成柔和彩虹的透镜扭曲。</string>
+    <string name="fx_desc_d2_distort_rgb">各通道强度不同的透镜扭曲。</string>
+    <string name="fx_desc_d2_warp_bubble">用漂移的噪点气泡使图像起伏。</string>
+    <string name="fx_desc_d2_warp_bubble2">两层反向漂移的气泡。</string>
+</resources>

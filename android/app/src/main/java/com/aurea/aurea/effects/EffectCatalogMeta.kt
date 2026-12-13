@@ -735,6 +735,11 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.stylize.ultra_grain", EffectMeta(R.string.fx_desc_s5_ultra_grain, AllTargets, "ultra grain grao filme ruido pelicula"))
     put("aurea.stylize.etching", EffectMeta(R.string.fx_desc_s5_etching, AllTargets, "etching gravura linhas hachura nota dinheiro"))
     put("aurea.stylize.sketch", EffectMeta(R.string.fx_desc_s5_sketch, AllTargets, "sketch esboco desenho lapis contorno"))
+    put("aurea.distort.distort_lens", EffectMeta(R.string.fx_desc_d2_distort_lens, AllTargets, "distort distorcer lente refracao vidro deformar"))
+    put("aurea.distort.distort_chroma", EffectMeta(R.string.fx_desc_d2_distort_chroma, AllTargets, "distort chroma distorcer cromatico arco iris lente"))
+    put("aurea.distort.distort_rgb", EffectMeta(R.string.fx_desc_d2_distort_rgb, AllTargets, "distort rgb distorcer canais separar cores lente"))
+    put("aurea.distort.warp_bubble", EffectMeta(R.string.fx_desc_d2_warp_bubble, AllTargets, "warp bubble bolhas ondular deformar agua"))
+    put("aurea.distort.warp_bubble2", EffectMeta(R.string.fx_desc_d2_warp_bubble2, AllTargets, "warp bubble 2 bolhas duplas ondular deformar"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1171,7 +1176,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.generate.caustics", "aurea.generate.laser_beam"),
         "distort" to listOf("aurea.glitch.datamosh", "aurea.distort.displacement_map",
             "aurea.distort.warp_waves2", "aurea.distort.warp_puddle", "aurea.distort.warp_puff", "aurea.distort.warp_chroma", "aurea.distort.stretch_frame_edges",
-            "aurea.distort.warp_transform_plane", "aurea.distort.warp_corner_pin", "aurea.distort.warp_polar_disk", "aurea.distort.warp_vortex_twist", "aurea.distort.warp_waves_sine", "aurea.distort.warp_fisheye_lens", "aurea.distort.warp_magnify_glass", "aurea.distort.warp_perspective_plane", "aurea.distort.warp_repeat_average"),
+            "aurea.distort.warp_transform_plane", "aurea.distort.warp_corner_pin", "aurea.distort.warp_polar_disk", "aurea.distort.warp_vortex_twist", "aurea.distort.warp_waves_sine", "aurea.distort.warp_fisheye_lens", "aurea.distort.warp_magnify_glass", "aurea.distort.warp_perspective_plane", "aurea.distort.warp_repeat_average",
+            "aurea.distort.distort_lens", "aurea.distort.distort_chroma", "aurea.distort.distort_rgb", "aurea.distort.warp_bubble", "aurea.distort.warp_bubble2"),
         "glitch" to listOf(
             "aurea.stylize.pixel_sort", "aurea.stylize.jpeg_damage", "aurea.color.rgb_split", "aurea.stylize.pixel_encoder",
             "aurea.glitch.aurea_mosh", "aurea.stylize.pixel_galatic", "aurea.glitch.video_glitch",

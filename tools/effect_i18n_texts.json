@@ -8532,5 +8532,77 @@
  },
  "Força da linha": {
   "en": "Line strength", "es": "Fuerza de la línea", "ru": "Сила линии", "hi": "रेखा की तीव्रता", "id": "Kekuatan garis", "ar": "قوة الخط", "zh": "线条强度"
+ },
+ "Fino": {
+  "en": "Fine", "es": "Fino", "ru": "Тонко", "hi": "बारीक", "id": "Halus", "ar": "دقيق", "zh": "精细"
+ },
+ "Desfocar a lente": {
+  "en": "Blur lens", "es": "Desenfocar la lente", "ru": "Размыть линзу", "hi": "लेंस धुंधला करें", "id": "Buramkan lensa", "ar": "تمويه العدسة", "zh": "模糊镜头"
+ },
+ "Quantidade X relativa": {
+  "en": "Relative X amount", "es": "Cantidad X relativa", "ru": "Относительная величина X", "hi": "सापेक्ष X मात्रा", "id": "Jumlah X relatif", "ar": "الكمية X النسبية", "zh": "相对 X 数量"
+ },
+ "Quantidade Y relativa": {
+  "en": "Relative Y amount", "es": "Cantidad Y relativa", "ru": "Относительная величина Y", "hi": "सापेक्ष Y मात्रा", "id": "Jumlah Y relatif", "ar": "الكمية Y النسبية", "zh": "相对 Y 数量"
+ },
+ "Cortar à esquerda": {
+  "en": "Crop left", "es": "Recortar a la izquierda", "ru": "Обрезать слева", "hi": "बाएँ से काटें", "id": "Pangkas kiri", "ar": "قص من اليسار", "zh": "左侧裁剪"
+ },
+ "Cortar à direita": {
+  "en": "Crop right", "es": "Recortar a la derecha", "ru": "Обрезать справа", "hi": "दाएँ से काटें", "id": "Pangkas kanan", "ar": "قص من اليمين", "zh": "右侧裁剪"
+ },
+ "Cortar em cima": {
+  "en": "Crop top", "es": "Recortar arriba", "ru": "Обрезать сверху", "hi": "ऊपर से काटें", "id": "Pangkas atas", "ar": "قص من الأعلى", "zh": "顶部裁剪"
+ },
+ "Cortar embaixo": {
+  "en": "Crop bottom", "es": "Recortar abajo", "ru": "Обрезать снизу", "hi": "नीचे से काटें", "id": "Pangkas bawah", "ar": "قص من الأسفل", "zh": "底部裁剪"
+ },
+ "Distorção do vermelho": {
+  "en": "Red warp", "es": "Distorsión del rojo", "ru": "Искажение красного", "hi": "लाल का विरूपण", "id": "Distorsi merah", "ar": "تشويه الأحمر", "zh": "红色扭曲"
+ },
+ "Distorção do azul": {
+  "en": "Blue warp", "es": "Distorsión del azul", "ru": "Искажение синего", "hi": "नीले का विरूपण", "id": "Distorsi biru", "ar": "تشويه الأزرق", "zh": "蓝色扭曲"
+ },
+ "Equilíbrio de branco": {
+  "en": "White balance", "es": "Balance de blancos", "ru": "Баланс белого", "hi": "श्वेत संतुलन", "id": "Keseimbangan putih", "ar": "توازن الأبيض", "zh": "白平衡"
+ },
+ "Distorção do verde": {
+  "en": "Green warp", "es": "Distorsión del verde", "ru": "Искажение зелёного", "hi": "हरे का विरूपण", "id": "Distorsi hijau", "ar": "تشويه الأخضر", "zh": "绿色扭曲"
+ },
+ "Oitavas A": {
+  "en": "Octaves A", "es": "Octavas A", "ru": "Октавы A", "hi": "ऑक्टेव A", "id": "Oktaf A", "ar": "الأوكتافات A", "zh": "倍频 A"
+ },
+ "Semente A": {
+  "en": "Seed A", "es": "Semilla A", "ru": "Зерно A", "hi": "बीज A", "id": "Benih A", "ar": "البذرة A", "zh": "种子 A"
+ },
+ "Início do deslocamento X A": {
+  "en": "Shift start X A", "es": "Inicio del desplazamiento X A", "ru": "Начальный сдвиг X A", "hi": "शुरुआती खिसकाव X A", "id": "Awal geser X A", "ar": "بداية الإزاحة X A", "zh": "起始偏移 X A"
+ },
+ "Início do deslocamento Y A": {
+  "en": "Shift start Y A", "es": "Inicio del desplazamiento Y A", "ru": "Начальный сдвиг Y A", "hi": "शुरुआती खिसकाव Y A", "id": "Awal geser Y A", "ar": "بداية الإزاحة Y A", "zh": "起始偏移 Y A"
+ },
+ "Velocidade X A": {
+  "en": "Speed X A", "es": "Velocidad X A", "ru": "Скорость X A", "hi": "गति X A", "id": "Kecepatan X A", "ar": "السرعة X A", "zh": "速度 X A"
+ },
+ "Velocidade Y A": {
+  "en": "Speed Y A", "es": "Velocidad Y A", "ru": "Скорость Y A", "hi": "गति Y A", "id": "Kecepatan Y A", "ar": "السرعة Y A", "zh": "速度 Y A"
+ },
+ "Oitavas B": {
+  "en": "Octaves B", "es": "Octavas B", "ru": "Октавы B", "hi": "ऑक्टेव B", "id": "Oktaf B", "ar": "الأوكتافات B", "zh": "倍频 B"
+ },
+ "Semente B": {
+  "en": "Seed B", "es": "Semilla B", "ru": "Зерно B", "hi": "बीज B", "id": "Benih B", "ar": "البذرة B", "zh": "种子 B"
+ },
+ "Início do deslocamento X B": {
+  "en": "Shift start X B", "es": "Inicio del desplazamiento X B", "ru": "Начальный сдвиг X B", "hi": "शुरुआती खिसकाव X B", "id": "Awal geser X B", "ar": "بداية الإزاحة X B", "zh": "起始偏移 X B"
+ },
+ "Início do deslocamento Y B": {
+  "en": "Shift start Y B", "es": "Inicio del desplazamiento Y B", "ru": "Начальный сдвиг Y B", "hi": "शुरुआती खिसकाव Y B", "id": "Awal geser Y B", "ar": "بداية الإزاحة Y B", "zh": "起始偏移 Y B"
+ },
+ "Velocidade X B": {
+  "en": "Speed X B", "es": "Velocidad X B", "ru": "Скорость X B", "hi": "गति X B", "id": "Kecepatan X B", "ar": "السرعة X B", "zh": "速度 X B"
+ },
+ "Velocidade Y B": {
+  "en": "Speed Y B", "es": "Velocidad Y B", "ru": "Скорость Y B", "hi": "गति Y B", "id": "Kecepatan Y B", "ar": "السرعة Y B", "zh": "速度 Y B"
  }
 }

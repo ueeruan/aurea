@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- distort2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d2_fine">دقيق</string>
+    <string name="fxl_d2_lens_blur">تمويه العدسة</string>
+    <string name="fxl_d2_amt_x">الكمية X النسبية</string>
+    <string name="fxl_d2_amt_y">الكمية Y النسبية</string>
+    <string name="fxl_d2_crop_l">قص من اليسار</string>
+    <string name="fxl_d2_crop_r">قص من اليمين</string>
+    <string name="fxl_d2_crop_t">قص من الأعلى</string>
+    <string name="fxl_d2_crop_b">قص من الأسفل</string>
+    <string name="fxl_d2_warp_r">تشويه الأحمر</string>
+    <string name="fxl_d2_warp_b">تشويه الأزرق</string>
+    <string name="fxl_d2_white_bal">توازن الأبيض</string>
+    <string name="fxl_d2_warp_g">تشويه الأخضر</string>
+    <string name="fxl_d2_oct_A">الأوكتافات A</string>
+    <string name="fxl_d2_seed_A">البذرة A</string>
+    <string name="fxl_d2_ssx_A">بداية الإزاحة X A</string>
+    <string name="fxl_d2_ssy_A">بداية الإزاحة Y A</string>
+    <string name="fxl_d2_vx_A">السرعة X A</string>
+    <string name="fxl_d2_vy_A">السرعة Y A</string>
+    <string name="fxl_d2_oct_B">الأوكتافات B</string>
+    <string name="fxl_d2_seed_B">البذرة B</string>
+    <string name="fxl_d2_ssx_B">بداية الإزاحة X B</string>
+    <string name="fxl_d2_ssy_B">بداية الإزاحة Y B</string>
+    <string name="fxl_d2_vx_B">السرعة X B</string>
+    <string name="fxl_d2_vy_B">السرعة Y B</string>
+    <string name="fx_desc_d2_distort_lens">يشوّه الصورة حسب ميل نسختها المموهة كالعدسة.</string>
+    <string name="fx_desc_d2_distort_chroma">تشويه عدسي يفصل الألوان إلى قوس قزح ناعم.</string>
+    <string name="fx_desc_d2_distort_rgb">تشويه عدسي بقوة مختلفة لكل قناة.</string>
+    <string name="fx_desc_d2_warp_bubble">يموّج الصورة بفقاعات ضوضاء متحركة.</string>
+    <string name="fx_desc_d2_warp_bubble2">طبقتان من الفقاعات تتحركان باتجاهين متعاكسين.</string>
+</resources>

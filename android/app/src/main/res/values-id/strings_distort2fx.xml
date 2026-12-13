@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- distort2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d2_fine">Halus</string>
+    <string name="fxl_d2_lens_blur">Buramkan lensa</string>
+    <string name="fxl_d2_amt_x">Jumlah X relatif</string>
+    <string name="fxl_d2_amt_y">Jumlah Y relatif</string>
+    <string name="fxl_d2_crop_l">Pangkas kiri</string>
+    <string name="fxl_d2_crop_r">Pangkas kanan</string>
+    <string name="fxl_d2_crop_t">Pangkas atas</string>
+    <string name="fxl_d2_crop_b">Pangkas bawah</string>
+    <string name="fxl_d2_warp_r">Distorsi merah</string>
+    <string name="fxl_d2_warp_b">Distorsi biru</string>
+    <string name="fxl_d2_white_bal">Keseimbangan putih</string>
+    <string name="fxl_d2_warp_g">Distorsi hijau</string>
+    <string name="fxl_d2_oct_A">Oktaf A</string>
+    <string name="fxl_d2_seed_A">Benih A</string>
+    <string name="fxl_d2_ssx_A">Awal geser X A</string>
+    <string name="fxl_d2_ssy_A">Awal geser Y A</string>
+    <string name="fxl_d2_vx_A">Kecepatan X A</string>
+    <string name="fxl_d2_vy_A">Kecepatan Y A</string>
+    <string name="fxl_d2_oct_B">Oktaf B</string>
+    <string name="fxl_d2_seed_B">Benih B</string>
+    <string name="fxl_d2_ssx_B">Awal geser X B</string>
+    <string name="fxl_d2_ssy_B">Awal geser Y B</string>
+    <string name="fxl_d2_vx_B">Kecepatan X B</string>
+    <string name="fxl_d2_vy_B">Kecepatan Y B</string>
+    <string name="fx_desc_d2_distort_lens">Membengkokkan gambar menurut kemiringan salinannya yang buram, seperti lensa.</string>
+    <string name="fx_desc_d2_distort_chroma">Distorsi lensa yang memisahkan warna menjadi pelangi lembut.</string>
+    <string name="fx_desc_d2_distort_rgb">Distorsi lensa dengan kekuatan berbeda tiap kanal.</string>
+    <string name="fx_desc_d2_warp_bubble">Menggelombangkan gambar dengan gelembung derau yang bergerak.</string>
+    <string name="fx_desc_d2_warp_bubble2">Dua lapis gelembung yang bergerak berlawanan arah.</string>
+</resources>

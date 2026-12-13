@@ -2574,6 +2574,11 @@ private fun MutableMap<Int, EffectHuman>.humanPart5() {
     put("aurea.stylize.ultra_grain", EffectHuman(keywords = "ultra grain grao filme ruido pelicula", principal = listOf(0, 1)))
     put("aurea.stylize.etching", EffectHuman(keywords = "etching gravura linhas hachura nota dinheiro", principal = listOf(0, 7)))
     put("aurea.stylize.sketch", EffectHuman(keywords = "sketch esboco desenho lapis contorno", principal = listOf(1, 9)))
+    put("aurea.distort.distort_lens", EffectHuman(keywords = "distort distorcer lente refracao vidro deformar", principal = listOf(0, 2)))
+    put("aurea.distort.distort_chroma", EffectHuman(keywords = "distort chroma distorcer cromatico arco iris lente", principal = listOf(0, 1)))
+    put("aurea.distort.distort_rgb", EffectHuman(keywords = "distort rgb distorcer canais separar cores lente", principal = listOf(0, 1)))
+    put("aurea.distort.warp_bubble", EffectHuman(keywords = "warp bubble bolhas ondular deformar agua", principal = listOf(0, 1)))
+    put("aurea.distort.warp_bubble2", EffectHuman(keywords = "warp bubble 2 bolhas duplas ondular deformar", principal = listOf(0, 8)))
 }
 
 /**

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- distort2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d2_fine">Fino</string>
+    <string name="fxl_d2_lens_blur">Desfocar a lente</string>
+    <string name="fxl_d2_amt_x">Quantidade X relativa</string>
+    <string name="fxl_d2_amt_y">Quantidade Y relativa</string>
+    <string name="fxl_d2_crop_l">Cortar à esquerda</string>
+    <string name="fxl_d2_crop_r">Cortar à direita</string>
+    <string name="fxl_d2_crop_t">Cortar em cima</string>
+    <string name="fxl_d2_crop_b">Cortar embaixo</string>
+    <string name="fxl_d2_warp_r">Distorção do vermelho</string>
+    <string name="fxl_d2_warp_b">Distorção do azul</string>
+    <string name="fxl_d2_white_bal">Equilíbrio de branco</string>
+    <string name="fxl_d2_warp_g">Distorção do verde</string>
+    <string name="fxl_d2_oct_A">Oitavas A</string>
+    <string name="fxl_d2_seed_A">Semente A</string>
+    <string name="fxl_d2_ssx_A">Início do deslocamento X A</string>
+    <string name="fxl_d2_ssy_A">Início do deslocamento Y A</string>
+    <string name="fxl_d2_vx_A">Velocidade X A</string>
+    <string name="fxl_d2_vy_A">Velocidade Y A</string>
+    <string name="fxl_d2_oct_B">Oitavas B</string>
+    <string name="fxl_d2_seed_B">Semente B</string>
+    <string name="fxl_d2_ssx_B">Início do deslocamento X B</string>
+    <string name="fxl_d2_ssy_B">Início do deslocamento Y B</string>
+    <string name="fxl_d2_vx_B">Velocidade X B</string>
+    <string name="fxl_d2_vy_B">Velocidade Y B</string>
+    <string name="fx_desc_d2_distort_lens">Distorce a imagem pela inclinação da própria imagem desfocada, como uma lente.</string>
+    <string name="fx_desc_d2_distort_chroma">Distorção de lente que separa as cores em um arco-íris suave.</string>
+    <string name="fx_desc_d2_distort_rgb">Distorção de lente com força diferente em cada canal.</string>
+    <string name="fx_desc_d2_warp_bubble">Ondula a imagem com bolhas de ruído que andam.</string>
+    <string name="fx_desc_d2_warp_bubble2">Duas camadas de bolhas que andam em sentidos opostos.</string>
+</resources>

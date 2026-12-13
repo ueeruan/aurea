@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- distort2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d2_fine">बारीक</string>
+    <string name="fxl_d2_lens_blur">लेंस धुंधला करें</string>
+    <string name="fxl_d2_amt_x">सापेक्ष X मात्रा</string>
+    <string name="fxl_d2_amt_y">सापेक्ष Y मात्रा</string>
+    <string name="fxl_d2_crop_l">बाएँ से काटें</string>
+    <string name="fxl_d2_crop_r">दाएँ से काटें</string>
+    <string name="fxl_d2_crop_t">ऊपर से काटें</string>
+    <string name="fxl_d2_crop_b">नीचे से काटें</string>
+    <string name="fxl_d2_warp_r">लाल का विरूपण</string>
+    <string name="fxl_d2_warp_b">नीले का विरूपण</string>
+    <string name="fxl_d2_white_bal">श्वेत संतुलन</string>
+    <string name="fxl_d2_warp_g">हरे का विरूपण</string>
+    <string name="fxl_d2_oct_A">ऑक्टेव A</string>
+    <string name="fxl_d2_seed_A">बीज A</string>
+    <string name="fxl_d2_ssx_A">शुरुआती खिसकाव X A</string>
+    <string name="fxl_d2_ssy_A">शुरुआती खिसकाव Y A</string>
+    <string name="fxl_d2_vx_A">गति X A</string>
+    <string name="fxl_d2_vy_A">गति Y A</string>
+    <string name="fxl_d2_oct_B">ऑक्टेव B</string>
+    <string name="fxl_d2_seed_B">बीज B</string>
+    <string name="fxl_d2_ssx_B">शुरुआती खिसकाव X B</string>
+    <string name="fxl_d2_ssy_B">शुरुआती खिसकाव Y B</string>
+    <string name="fxl_d2_vx_B">गति X B</string>
+    <string name="fxl_d2_vy_B">गति Y B</string>
+    <string name="fx_desc_d2_distort_lens">अपनी धुंधली प्रति के ढलान से छवि को मोड़ता है, लेंस की तरह।</string>
+    <string name="fx_desc_d2_distort_chroma">लेंस विरूपण जो रंगों को मुलायम इंद्रधनुष में बाँटता है।</string>
+    <string name="fx_desc_d2_distort_rgb">हर चैनल में अलग ताकत वाला लेंस विरूपण।</string>
+    <string name="fx_desc_d2_warp_bubble">बहते शोर-बुलबुलों से छवि को लहराता है।</string>
+    <string name="fx_desc_d2_warp_bubble2">विपरीत दिशाओं में बहती बुलबुलों की दो परतें।</string>
+</resources>

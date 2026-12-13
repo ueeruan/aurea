@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- distort2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d2_fine">Тонко</string>
+    <string name="fxl_d2_lens_blur">Размыть линзу</string>
+    <string name="fxl_d2_amt_x">Относительная величина X</string>
+    <string name="fxl_d2_amt_y">Относительная величина Y</string>
+    <string name="fxl_d2_crop_l">Обрезать слева</string>
+    <string name="fxl_d2_crop_r">Обрезать справа</string>
+    <string name="fxl_d2_crop_t">Обрезать сверху</string>
+    <string name="fxl_d2_crop_b">Обрезать снизу</string>
+    <string name="fxl_d2_warp_r">Искажение красного</string>
+    <string name="fxl_d2_warp_b">Искажение синего</string>
+    <string name="fxl_d2_white_bal">Баланс белого</string>
+    <string name="fxl_d2_warp_g">Искажение зелёного</string>
+    <string name="fxl_d2_oct_A">Октавы A</string>
+    <string name="fxl_d2_seed_A">Зерно A</string>
+    <string name="fxl_d2_ssx_A">Начальный сдвиг X A</string>
+    <string name="fxl_d2_ssy_A">Начальный сдвиг Y A</string>
+    <string name="fxl_d2_vx_A">Скорость X A</string>
+    <string name="fxl_d2_vy_A">Скорость Y A</string>
+    <string name="fxl_d2_oct_B">Октавы B</string>
+    <string name="fxl_d2_seed_B">Зерно B</string>
+    <string name="fxl_d2_ssx_B">Начальный сдвиг X B</string>
+    <string name="fxl_d2_ssy_B">Начальный сдвиг Y B</string>
+    <string name="fxl_d2_vx_B">Скорость X B</string>
+    <string name="fxl_d2_vy_B">Скорость Y B</string>
+    <string name="fx_desc_d2_distort_lens">Искажает изображение по наклону его размытой копии, как линза.</string>
+    <string name="fx_desc_d2_distort_chroma">Линзовое искажение, разделяющее цвета в мягкую радугу.</string>
+    <string name="fx_desc_d2_distort_rgb">Линзовое искажение с разной силой в каждом канале.</string>
+    <string name="fx_desc_d2_warp_bubble">Колышет изображение плывущими пузырями шума.</string>
+    <string name="fx_desc_d2_warp_bubble2">Два слоя пузырей, плывущих в разные стороны.</string>
+</resources>

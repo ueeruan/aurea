@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- distort2fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_d2_fine">Fine</string>
+    <string name="fxl_d2_lens_blur">Blur lens</string>
+    <string name="fxl_d2_amt_x">Relative X amount</string>
+    <string name="fxl_d2_amt_y">Relative Y amount</string>
+    <string name="fxl_d2_crop_l">Crop left</string>
+    <string name="fxl_d2_crop_r">Crop right</string>
+    <string name="fxl_d2_crop_t">Crop top</string>
+    <string name="fxl_d2_crop_b">Crop bottom</string>
+    <string name="fxl_d2_warp_r">Red warp</string>
+    <string name="fxl_d2_warp_b">Blue warp</string>
+    <string name="fxl_d2_white_bal">White balance</string>
+    <string name="fxl_d2_warp_g">Green warp</string>
+    <string name="fxl_d2_oct_A">Octaves A</string>
+    <string name="fxl_d2_seed_A">Seed A</string>
+    <string name="fxl_d2_ssx_A">Shift start X A</string>
+    <string name="fxl_d2_ssy_A">Shift start Y A</string>
+    <string name="fxl_d2_vx_A">Speed X A</string>
+    <string name="fxl_d2_vy_A">Speed Y A</string>
+    <string name="fxl_d2_oct_B">Octaves B</string>
+    <string name="fxl_d2_seed_B">Seed B</string>
+    <string name="fxl_d2_ssx_B">Shift start X B</string>
+    <string name="fxl_d2_ssy_B">Shift start Y B</string>
+    <string name="fxl_d2_vx_B">Speed X B</string>
+    <string name="fxl_d2_vy_B">Speed Y B</string>
+    <string name="fx_desc_d2_distort_lens">Warps the image by the slope of its own blurred copy, like a lens.</string>
+    <string name="fx_desc_d2_distort_chroma">Lens warp that splits colors into a soft rainbow.</string>
+    <string name="fx_desc_d2_distort_rgb">Lens warp with a different strength per channel.</string>
+    <string name="fx_desc_d2_warp_bubble">Ripples the image with drifting noise bubbles.</string>
+    <string name="fx_desc_d2_warp_bubble2">Two bubble layers drifting in opposite directions.</string>
+</resources>

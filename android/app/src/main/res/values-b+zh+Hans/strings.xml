@@ -6218,4 +6218,6 @@
     <string name="fxt_each_number_gives_another_cloud_of_the_s">每个数字都会给出同类型的另一朵云。</string>
     <string name="fxt_the_preview_uses_this_quality_the_export">预览使用此质量；导出使用上面的质量。</string>
     <string name="fxl_rotate_original">旋转原始对象</string>
+    <string name="fxl_blur_mode">模糊模式</string>
+    <string name="fxo_subframes">子帧</string>
 </resources>

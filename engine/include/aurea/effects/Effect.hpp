@@ -92,6 +92,18 @@ struct ColorOp {
 /// Onde a layer cai na composição. Efeitos de domínio usam isto para saber
 /// quanto do plano da layer aparece no quadro (Motion Tile cobre a composição
 /// depois da escala e da rotação da layer).
+/// 1.2.0 (F1): um instante do obturador das Partículas 3D no modo Subquadros:
+/// o deslocamento (quadros da composição a partir do quadro) e o espaço 3D da
+/// camada e a câmera NAQUELE instante (camada, pais e câmera reais, não
+/// extrapolados). Só os campos de matriz valem com `particleSpace`.
+struct ParticleShutterSample {
+    f64 offset = 0.0;
+    Mat4 worldFromLayer = Mat4::identity();
+    Mat4 compFromWorld = Mat4::identity();
+    Vec3 camRight{1.0f, 0.0f, 0.0f};
+    Vec3 camUp{0.0f, 1.0f, 0.0f};
+};
+
 struct LayerPlacement {
     Mat4 compFromLayer = Mat4::identity();   ///< px da layer → px da composição
     u32  compWidth = 0;
@@ -143,6 +155,10 @@ struct LayerPlacement {
     /// para o rastro por partícula (a folha em si não se move).
     f32 shutterAngle = 0.0f;
     f32 shutterPhase = 0.0f;
+    /// 1.2.0 (F1): os instantes do obturador das Partículas 3D em Subquadros
+    /// (o renderer escolhe quantos, como nas formas). Nulo ou um só = sem
+    /// desfoque por subquadro neste quadro.
+    std::shared_ptr<const std::vector<ParticleShutterSample>> particleShutter;
     /// Câmera ATIVA da composição (camada de câmera, ou a da composição-mãe
     /// que passa por esta): `cameraView` = vista ← mundo (x direita, y baixo,
     /// z frente) e o campo de visão vertical. Efeitos de ambiente 3D (Aurora)

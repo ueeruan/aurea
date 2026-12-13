@@ -22,7 +22,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <utility>
+#include <vector>
 
 namespace aurea::builtin {
 namespace {
@@ -173,6 +175,22 @@ public:
         p.add_curve("opacity_over_life", "Opacidade ao longo da vida");
         p.add_bool("use_life_gradient", "Gradiente ao longo da vida", false);
         p.add_gradient("life_gradient", "Gradiente de cor");
+        // 1.2.0 (F1): desfoque de movimento como o das formas (subquadros) ou o
+        // esticar de antes. Slot ausente (projeto salvo antes) = Esticar.
+        {
+            static const char* const kBlurModes[] = {"Esticar", "Subquadros"};
+            ParamSpec mode;
+            mode.id = "blur_mode";
+            mode.label = "Modo do desfoque";
+            mode.type = ParamType::Enum;
+            mode.enumLabels = kBlurModes;
+            mode.enumCount = 2;
+            mode.minValue = 0.0f;
+            mode.maxValue = 1.0f;
+            mode.defaultValue = ParamValue::scalar(static_cast<f32>(kBlurSubframes));
+            mode.flags = kParamLegacyZero;
+            p.add(mode);
+        }
         p.set_enabled_by(kPathLayer, kBehavior, 1u << AlongPath);
         for (u32 index : {kGridX, kGridY, kGridZ, kDisperse}) p.set_enabled_by(index, kBehavior, 1u << FormGrid);
         p.set_enabled_by(kLifeGradient, kUseLifeGradient, 1);
@@ -186,7 +204,8 @@ public:
             {kVelocity, kVelocityRandom, kDirectionTilt, kDirectionSpin, kSpread, kOutwards, kGravity,
              kWindX, kWindY, kWindZ, kAirDrag, kTurbulence, kTurbulenceSpeed}, kInvalidIndex, false);
         p.add_section("particle_detail", "Detalhes da partícula",
-            {kStretch, kSpin, kFlutter, kTwinkle, kAddMode, kShowSource, kSeed, kMotionBlur, kShutterAngle}, kInvalidIndex, false);
+            {kStretch, kSpin, kFlutter, kTwinkle, kAddMode, kShowSource, kSeed, kMotionBlur, kShutterAngle, kBlurMode},
+            kInvalidIndex, false);
         p.add_section("particle_connections", "Conexões",
             {kPlexus, kPlexusDistance, kPlexusWidth, kPlexusOpacity, kPlexusPoints,
              kPlexusSurface, kPlexusSurfaceOpacity, kPlexusSurfacePoints}, kInvalidIndex, false);
@@ -267,8 +286,20 @@ public:
         e.pathSamples = std::move(data);
     }
 
-    void make_uniforms(const EffectEval& e, Rect region, Vec2 comp, Vec2 layerSize, f32 texel, ParticularUniforms& u,
-                       u32& slots, u32& plexusVerts, u32& surfaceVerts, bool& draw) const noexcept {
+    /// Modo Subquadros (1.2.0): o obturador vira instantes desenhados à parte.
+    static bool subframes(const EffectEval& e) noexcept {
+        return e.count > kBlurMode && e.e(kBlurMode) == kBlurSubframes;
+    }
+
+    /// Há partículas a desenhar com o relógio `clock` (s, com a pré-rolagem)?
+    static bool draws_at(const ParticularUniforms& u, f32 clock) noexcept {
+        const u32 behavior = static_cast<u32>(u.behavior.x);
+        return clock >= 0.0f && (behavior == FormGrid || u.clock.w > 0.0f)
+            && (behavior != AlongPath || u.options.y >= 2.0f);
+    }
+
+    static void make_uniforms(const EffectEval& e, Rect region, Vec2 comp, Vec2 layerSize, f32 texel, ParticularUniforms& u,
+                              u32& slots, u32& plexusVerts, u32& surfaceVerts, bool& draw) noexcept {
         // --- Grade determinística de nascimentos -----------------------------
         const f32 rate = std::clamp(finite_or(e.f(kRate), 0.0f), 0.0f, kMaxRate);
         const f32 lifeMs = std::clamp(finite_or(e.f(kLife), 2000.0f), 50.0f, 30000.0f);
@@ -329,8 +360,12 @@ public:
         f32 shutterDeg = 0.0f;
         if (e.b(kMotionBlur)) shutterDeg = std::clamp(finite_or(e.f(kShutterAngle), 0.0f), 0.0f, 720.0f);
         else if (e.placement) shutterDeg = std::clamp(finite_or(e.placement->shutterAngle, 0.0f), 0.0f, 2880.0f);
+        // Subquadros: nada de elipse; os instantes do obturador são desenhados
+        // em `build` (ou pelos subquadros do grupo 3D) com o relógio deslocado.
+        const bool sub = subframes(e);
+        if (sub) shutterDeg = 0.0f;
         const f32 halfShutter = shutterDeg / 360.0f / static_cast<f32>(fps) * 0.5f;
-        if (!e.b(kMotionBlur) && e.placement && shutterDeg > 0.f)
+        if (!sub && !e.b(kMotionBlur) && e.placement && shutterDeg > 0.f)
             u.clock.x += (finite_or(e.placement->shutterPhase, -shutterDeg * .5f) + shutterDeg * .5f)
                 / (360.f * static_cast<f32>(fps));
         u.motion = Vec4{pct(e, kAirDrag, 0.0f, 800.0f), std::clamp(finite_or(e.f(kTurbulence), 0.0f), 0.0f, 40000.0f),
@@ -383,6 +418,9 @@ public:
     // px da tela e "Mostrar origem" precisa da camada: esses ficam na folha.
     bool scene_capable(const EffectEval& e) const noexcept override {
         const bool sprite = e.count > kSpriteLayer && samples_sprite(e.e(kShape)) && e.value(kSpriteLayer).ref != 0;
+        // Subquadros com o obturador do PRÓPRIO efeito: a cena 3D só amostra o
+        // obturador da composição. A folha desenha os instantes do efeito.
+        if (subframes(e) && e.b(kMotionBlur)) return false;
         return e.placement && e.placement->particleSpace && !e.b(kPlexus) && !e.b(kShowSource) && !sprite;
     }
 
@@ -407,6 +445,100 @@ public:
         out.uniformBytes = static_cast<u32>(sizeof(u));
         out.additive = e.b(kAddMode);
         return true;
+    }
+
+    /// Modo Subquadros (1.2.0, F1): o borrão das formas. Cada instante do
+    /// obturador é o quadro inteiro das partículas com o relógio deslocado (a
+    /// mesma fórmula fechada: posição, giro e escala daquele instante) e o
+    /// espaço 3D/câmera reais daquele instante; o resultado é a média das N
+    /// imagens. Na mistura aditiva a média é exata somando tudo num passe só,
+    /// cada cópia com peso 1/N. Na normal, "sobre" não é linear: cada instante
+    /// é composto à parte e só então somado com peso 1/N (senão duas folhas
+    /// opacas do mesmo instante se somariam em vez de uma tapar a outra).
+    static Status build_subframes(EffectBuildContext& ctx, const EffectEval& e, const ParticularUniforms& base,
+                                  const std::vector<ParticleShutterSample>& shutter, u32 vertices, bool additive,
+                                  FGTexture spriteTexture, FGTexture target, u32 w, u32 h) noexcept {
+        const u32 n = static_cast<u32>(shutter.size());
+        const f32 weight = 1.0f / static_cast<f32>(n);
+        const f64 fps = e.framesPerSecond > 0.0 ? e.framesPerSecond : 30.0;
+        auto samples = std::make_shared<std::vector<ParticularUniforms>>(n, base);
+        auto counts = std::make_shared<std::vector<u32>>(n, 0u);
+        for (u32 i = 0; i < n; ++i) {
+            ParticularUniforms& ui = (*samples)[i];
+            const ParticleShutterSample& s = shutter[i];
+            ui.clock.x = base.clock.x + static_cast<f32>(s.offset / fps);
+            if (base.camRight.w > 0.5f) {
+                ui.worldFromLayer = s.worldFromLayer;
+                ui.compFromWorld = s.compFromWorld;
+                ui.camRight = Vec4{s.camRight.x, s.camRight.y, s.camRight.z, 1.0f};
+                ui.camUp = Vec4{s.camUp.x, s.camUp.y, s.camUp.z, base.camUp.w};
+            }
+            if (additive) ui.look.y *= weight;
+            (*counts)[i] = draws_at(ui, ui.clock.x) ? vertices : 0u;
+        }
+        const u64 sampler = ctx.shaders().sampler(CommonSampler::LinearBorder).id;
+        if (additive) {
+            auto pipe = ctx.shaders().pipeline(PipelineKey::graphics(
+                ShaderId::effects_particular_vert, ShaderId::effects_particular_frag, ctx.work_format(), true, BlendMode::Add));
+            if (!pipe.ok()) return Errc::PipelineCompileFailed;
+            struct Capture {
+                PipelineHandle pipeline;
+                FGTexture sprite;
+                u64 sampler;
+                std::shared_ptr<std::vector<ParticularUniforms>> uniforms;
+                std::shared_ptr<std::vector<u32>> counts;
+            } cap{*pipe, spriteTexture, sampler, samples, counts};
+            const u32 pass = ctx.graph().add_raster_pass("particular-subquadros", PassStage::Effects, target, LoadOp::Clear,
+                Vec4{0, 0, 0, 0}, [cap](PassContext& pc) {
+                    pc.cmds.bind_pipeline(cap.pipeline);
+                    if (cap.sprite.valid()) pc.cmds.bind_texture(0, pc.texture(cap.sprite), SamplerHandle{cap.sampler});
+                    for (usize i = 0; i < cap.uniforms->size(); ++i) {
+                        if (!(*cap.counts)[i]) continue;
+                        pc.cmds.set_uniforms(&(*cap.uniforms)[i], sizeof(ParticularUniforms));
+                        pc.cmds.draw((*cap.counts)[i]);
+                    }
+                });
+            if (pass == kInvalidIndex) return Errc::PipelineCompileFailed;
+            if (spriteTexture.valid()) ctx.graph().read(pass, spriteTexture);
+            return OkStatus;
+        }
+        PipelineKey accumulateKey = PipelineKey::fullscreen(ShaderId::effects_particular_compose_frag, ctx.work_format());
+        accumulateKey.blendEnabled = true;
+        accumulateKey.blend = BlendMode::Add;
+        auto accumulate = ctx.shaders().pipeline(accumulateKey);
+        if (!accumulate.ok()) return Errc::PipelineCompileFailed;
+        const FGTexture instant = ctx.texture("particular-instante", w, h);
+        const u64 clampSampler = ctx.shaders().sampler(CommonSampler::LinearClamp).id;
+        for (u32 i = 0; i < n; ++i) {
+            if (ctx.geometry_pass("particular-subquadro", PassStage::Effects, instant, ShaderId::effects_particular_vert,
+                                  ShaderId::effects_particular_frag,
+                                  spriteTexture.valid()
+                                      ? std::initializer_list<PassTexture>{{spriteTexture, {}, CommonSampler::LinearBorder}}
+                                      : std::initializer_list<PassTexture>{},
+                                  &(*samples)[i], sizeof(ParticularUniforms), (*counts)[i], false, true,
+                                  BlendMode::Normal) == kInvalidIndex) {
+                return Errc::PipelineCompileFailed;
+            }
+            // particular_compose.frag com mode.z > 0: a imagem do instante x peso.
+            struct Capture {
+                PipelineHandle pipeline;
+                FGTexture instant;
+                u64 sampler;
+                Vec4 uniforms[2];
+            } cap{*accumulate, instant, clampSampler, {Vec4{1, 1, 0, 0}, Vec4{0, 0, weight, 0}}};
+            const u32 pass = ctx.graph().add_raster_pass("particular-soma", PassStage::Effects, target,
+                i == 0 ? LoadOp::Clear : LoadOp::Load, Vec4{0, 0, 0, 0}, [cap](PassContext& pc) {
+                    pc.cmds.bind_pipeline(cap.pipeline);
+                    const TextureHandle tex = pc.texture(cap.instant);
+                    pc.cmds.bind_texture(0, tex, SamplerHandle{cap.sampler});
+                    pc.cmds.bind_texture(1, tex, SamplerHandle{cap.sampler});
+                    pc.cmds.set_uniforms(cap.uniforms, sizeof(cap.uniforms));
+                    pc.cmds.draw(3);
+                });
+            if (pass == kInvalidIndex) return Errc::PipelineCompileFailed;
+            ctx.graph().read(pass, instant);
+        }
+        return OkStatus;
     }
 
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32 margin,
@@ -444,13 +576,20 @@ public:
         const u64 spriteRef = e.count > kSpriteLayer && samples_sprite(e.e(kShape)) ? e.value(kSpriteLayer).ref : 0;
         const LayerImage* sprite = spriteRef ? ctx.layer_input(spriteRef) : nullptr;
         u.options.w = sprite && sprite->valid() ? 1.0f : 0.0f;
-        if (ctx.geometry_pass("particular", PassStage::Effects, sprites, ShaderId::effects_particular_vert,
-                              ShaderId::effects_particular_frag,
-                              u.options.w > 0.5f
-                                  ? std::initializer_list<PassTexture>{{sprite->texture, {}, CommonSampler::LinearBorder}}
-                                  : std::initializer_list<PassTexture>{},
-                              &u, sizeof(u), draw ? slots * 6u + plexusVerts + surfaceVerts : 0u, false,
-                              true, additive ? BlendMode::Add : BlendMode::Normal) == kInvalidIndex) {
+        const std::vector<ParticleShutterSample>* shutter =
+            subframes(e) && e.placement && e.placement->particleShutter && e.placement->particleShutter->size() > 1
+                ? e.placement->particleShutter.get() : nullptr;
+        if (shutter) {
+            const Status st = build_subframes(ctx, e, u, *shutter, slots * 6u + plexusVerts + surfaceVerts, additive,
+                                              u.options.w > 0.5f ? sprite->texture : FGTexture{}, sprites, w, h);
+            if (!st.ok()) return st;
+        } else if (ctx.geometry_pass("particular", PassStage::Effects, sprites, ShaderId::effects_particular_vert,
+                                     ShaderId::effects_particular_frag,
+                                     u.options.w > 0.5f
+                                         ? std::initializer_list<PassTexture>{{sprite->texture, {}, CommonSampler::LinearBorder}}
+                                         : std::initializer_list<PassTexture>{},
+                                     &u, sizeof(u), draw ? slots * 6u + plexusVerts + surfaceVerts : 0u, false,
+                                     true, additive ? BlendMode::Add : BlendMode::Normal) == kInvalidIndex) {
             return Errc::PipelineCompileFailed;
         }
 
@@ -610,6 +749,63 @@ void register_particular_effect(EffectRegistry& r) {
 } // namespace aurea::builtin
 
 namespace aurea::particular {
+
+bool subframe_shutter(const EffectEval& e, SubframeShutter& out) noexcept {
+    using builtin::finite_or;
+    using builtin::pct;
+    out = SubframeShutter{};
+    if (e.count < kParamCount || !builtin::Particular::subframes(e)) return false;
+    // A janela: a do efeito (centrada no quadro, como o rastro de antes) ou a
+    // da composição quando a chave de desfoque da camada está ligada.
+    if (e.b(kMotionBlur)) {
+        out.durationFrames = std::clamp(finite_or(e.f(kShutterAngle), 0.0f), 0.0f, 720.0f) / 360.0;
+        out.beginFrames = -0.5 * out.durationFrames;
+    } else if (e.placement && e.placement->shutterAngle > 0.0f) {
+        const f32 angle = std::clamp(finite_or(e.placement->shutterAngle, 0.0f), 0.0f, 2880.0f);
+        out.durationFrames = angle / 360.0;
+        out.beginFrames = finite_or(e.placement->shutterPhase, -angle * 0.5f) / 360.0;
+    }
+    if (!(out.durationFrames > 0.0)) return false;
+
+    // Teto da velocidade de uma partícula (px/s): lançamento com a variação,
+    // vento, gravidade no fim da vida mais longa, turbulência (derivada da soma
+    // de senos e da entrada dela) e o canto do quadrado girando. Só decide
+    // QUANTAS amostras (a mesma regra de trajeto das formas), não onde.
+    const u32 behavior = e.e(kBehavior);
+    const bool form = behavior == builtin::FormGrid;
+    const f32 lifeMs = std::clamp(finite_or(e.f(kLife), 2000.0f), 50.0f, 30000.0f);
+    const f32 lifeMax = lifeMs * 0.001f * (1.0f + pct(e, kLifeRandom, 0.0f, 100.0f));
+    f64 speed = 0.0;
+    if (!form) {
+        speed += std::clamp(finite_or(e.f(kVelocity), 0.0f), 0.0f, 60000.0f) * (1.0f + pct(e, kVelocityRandom, 0.0f, 100.0f));
+        const f32 wx = finite_or(e.f(kWindX), 0.0f), wy = finite_or(e.f(kWindY), 0.0f), wz = finite_or(e.f(kWindZ), 0.0f);
+        speed += std::sqrt(wx * wx + wy * wy + wz * wz);
+        speed += std::fabs(finite_or(e.f(kGravity), 0.0f)) * lifeMax;
+    }
+    const f32 turbulence = std::clamp(finite_or(e.f(kTurbulence), 0.0f), 0.0f, 40000.0f);
+    if (turbulence > 0.0f)
+        speed += turbulence * (pct(e, kTurbulenceSpeed, 0.0f, 1000.0f) * 2.6f + 2.0f / std::max(lifeMax, 0.05f)) * 1.8f;
+    const f32 size = std::clamp(finite_or(e.f(kSize), 0.0f), 0.0f, 20000.0f) * (1.0f + pct(e, kSizeRandom, 0.0f, 100.0f))
+                   * std::max(1.0f, pct(e, kSizeEnd, 0.0f, 800.0f));
+    const f32 spin = std::clamp(finite_or(e.f(kSpin), 0.0f), 0.0f, 1440.0f) * 0.01745329252f * 1.4f;
+    const f32 flutter = pct(e, kFlutter, 0.0f, 100.0f) * (e.e(kShape) == kShapeButterfly ? 16.0f : 4.0f);
+    speed += (spin + flutter) * size * 0.71f;
+    out.pixelsPerSecond = std::isfinite(speed) ? speed : 0.0;
+    const f32 rate = std::clamp(finite_or(e.f(kRate), 0.0f), 0.0f, 1000.0f);
+    // Nascimentos e mortes dentro da janela e o cintilar também mudam a imagem.
+    out.changing = out.pixelsPerSecond > 0.0 || pct(e, kTwinkle, 0.0f, 100.0f) > 0.0f || (!form && rate > 0.0f);
+
+    builtin::ParticularUniforms u{};
+    u32 slots = 0, plexusVerts = 0, surfaceVerts = 0;
+    bool draw = false;
+    Vec2 comp{1920.0f, 1080.0f};
+    if (e.placement && e.placement->compWidth && e.placement->compHeight)
+        comp = Vec2{static_cast<f32>(e.placement->compWidth), static_cast<f32>(e.placement->compHeight)};
+    builtin::Particular::make_uniforms(e, Rect{0.0f, 0.0f, comp.x, comp.y}, comp, comp, 1.0f, u, slots, plexusVerts,
+                                       surfaceVerts, draw);
+    out.verticesPerSample = slots * 6u + plexusVerts + surfaceVerts;
+    return true;
+}
 
 bool apply_preset(EffectInstance& instance, const ParameterRegistry& params, u32 preset) noexcept {
     if (preset >= kPresetCount || params.count() < kParamCount) return false;

@@ -17,10 +17,16 @@ layout(set = 0, binding = AUREA_TEX1) uniform sampler2D u_tex1;   // a camada
 
 layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     vec4 uvMap;   // uv da saída -> uv da camada
-    vec4 mode;    // x = aditiva, y = mostrar a camada
+    vec4 mode;    // x = aditiva, y = mostrar a camada, z = peso da soma (1.2.0)
 } p;
 
 void main() {
+    // Subquadros na mistura normal (ParticularEffect.cpp, build_subframes): a
+    // imagem de UM instante do obturador, × 1/N, somada no alvo (blend Add).
+    if (p.mode.z > 0.0) {
+        o_color = texture(u_tex0, v_uv) * p.mode.z;
+        return;
+    }
     const vec4 s = clamp(texture(u_tex0, v_uv), 0.0, 1.0);
     if (p.mode.y < 0.5) {
         o_color = s;

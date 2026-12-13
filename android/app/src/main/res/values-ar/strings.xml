@@ -6227,4 +6227,6 @@
     <string name="fxt_each_number_gives_another_cloud_of_the_s">كل رقم يعطي سحابة أخرى من النوع نفسه.</string>
     <string name="fxt_the_preview_uses_this_quality_the_export">المعاينة تستخدم هذه الجودة؛ والتصدير يستخدم الجودة أعلاه.</string>
     <string name="fxl_rotate_original">تدوير الأصل</string>
+    <string name="fxl_blur_mode">وضع الضبابية</string>
+    <string name="fxo_subframes">إطارات فرعية</string>
 </resources>

@@ -10,6 +10,7 @@
 #include "aurea/effects/TimeTaps.hpp"
 #include "aurea/render/PreviewCachePolicy.hpp"
 #include "aurea/render/ShutterPlan.hpp"
+#include "aurea/effects/Particular.hpp"
 #include "aurea/render/MotionBlurBounds.hpp"
 #include "aurea/media/P010Upload.hpp"
 #include "aurea/ai/RotoMatte.hpp"
@@ -5471,6 +5472,71 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             if (wireframe || mediaOnly) out.plans[used].clear();
             else EffectGraph::plan_f(*l, *effects_, localF, rl.texelScale, placement, this, out.plans[used], fps, &comp,
                                    0u, copyBgAt, draftQuality);
+            // 1.2.0 (F1): Partículas 3D no modo Subquadros — o obturador das
+            // formas. Quantas amostras: a mesma regra de trajeto das camadas
+            // (velocidade das partículas + movimento da camada/pais/câmera);
+            // cada instante leva o espaço 3D e a câmera reais dele.
+            if (!wireframe && !mediaOnly) {
+                EffectPlan& fxPlan = out.plans[used];
+                const EffectTypeId particularType = effect_type_id(effect_keys::kParticular);
+                for (const EffectEval& fx : fxPlan.evals) {
+                    if (!fx.effect || fx.effect->type_id() != particularType) continue;
+                    EffectEval probe = fx;
+                    probe.placement = &fxPlan.placement;
+                    particular::SubframeShutter need;
+                    if (!particular::subframe_shutter(probe, need)) continue;
+                    ShutterPlan window;
+                    window.begin = need.beginFrames;
+                    window.duration = need.durationFrames;
+                    const bool editorCamera = settings.sceneEditor.enabled && !settings.finalQuality;
+                    const LayerPlacement& base = fxPlan.placement;
+                    const auto worldAt = [&](f64 offset) {
+                        const Mat4 world = world_3d_frac(comp, *l, compositionTime + offset);
+                        return particularSheet ? world : world * shiftM;
+                    };
+                    const auto cameraAt = [&](f64 offset) {
+                        return camera_for_frac(comp, compositionTime + offset, out.compWidth, out.compHeight);
+                    };
+                    const auto compFromWorldAt = [&](const scene3d::SceneCamera& cam) {
+                        return compFromClip * cam.imageTransform
+                             * scene3d::camera_projection(cam, static_cast<f32>(out.compWidth)
+                                                              / static_cast<f32>(std::max(1u, out.compHeight)))
+                             * cam.view;
+                    };
+                    f64 travel = need.pixelsPerSecond * window.duration / fps * previewFactor;
+                    if (base.particleSpace) {
+                        travel += shutter_projected_path(window, static_cast<f32>(rl.source.width),
+                            static_cast<f32>(rl.source.height), [&](f64 offset) {
+                                const Mat4 camera = editorCamera ? base.compFromWorld : compFromWorldAt(cameraAt(offset));
+                                return camera * worldAt(offset);
+                            }, previewFactor);
+                    }
+                    const u32 limit = std::clamp<u32>(particular::kSubframeVertexBudget
+                        / std::max(1u, need.verticesPerSample), 1u, ShutterPlan::kHardLimit);
+                    window.count = shutter_sample_count(comp.motion_blur(), settings.finalQuality,
+                        effective_quality(settings).motionBlurSamples, travel, need.changing || travel >= .01, limit);
+                    if (window.count < 2) break;
+                    auto samples = std::make_shared<std::vector<ParticleShutterSample>>(window.count);
+                    for (u32 si = 0; si < window.count; ++si) {
+                        ParticleShutterSample& sample = (*samples)[si];
+                        sample.offset = window.offset(si);
+                        if (!base.particleSpace) continue;
+                        sample.worldFromLayer = worldAt(sample.offset);
+                        if (editorCamera) {
+                            sample.compFromWorld = base.compFromWorld;
+                            sample.camRight = base.camRight;
+                            sample.camUp = base.camUp;
+                        } else {
+                            const scene3d::SceneCamera cam = cameraAt(sample.offset);
+                            sample.compFromWorld = compFromWorldAt(cam);
+                            sample.camRight = Vec3{cam.view.col[0].x, cam.view.col[1].x, cam.view.col[2].x};
+                            sample.camUp = Vec3{cam.view.col[0].y, cam.view.col[1].y, cam.view.col[2].y};
+                        }
+                    }
+                    fxPlan.placement.particleShutter = std::move(samples);
+                    break;   // um obturador por camada (o do primeiro Particular em Subquadros)
+                }
+            }
             // Integrate the actual parameter curves; interpolating matrices
             // shrinks rotating objects and incorrectly anticipates Hold keys.
             const u32 foldIndex = out.plans[used].foldEffectIndex;
@@ -6341,6 +6407,16 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             if (only.effect->scene_capable(only) && (neighbor3d(-1) || neighbor3d(1))) {
                 rl.effectInScene = true;
                 rl.particle.inScene = true;
+                // 1.2.0 (F1): Subquadros dentro da cena — o grupo amostra o
+                // obturador (o `changing` dele) e cada subquadro desloca o
+                // tempo do efeito (scene_particle_draws). A folha não desenha.
+                if (only.effect->type_id() == effect_type_id(effect_keys::kParticular)
+                    && only.count > particular::kBlurMode && only.e(particular::kBlurMode) == particular::kBlurSubframes
+                    && l->motionBlur && comp.motion_blur().enabled && only.placement->shutterAngle > 0.0f) {
+                    rl.particle.blur = true;
+                    rl.particle.blurAmount = motion_blur_amount(l->transform.motionBlurAmount);
+                    rl.particle.fps = static_cast<f32>(fps);
+                }
             }
         }
         const bool asPlane = (inScene3d || rl.effectInScene) && rl.temporal.empty() && rl.blend == BlendMode::Normal

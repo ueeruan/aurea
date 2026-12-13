@@ -14192,7 +14192,7 @@ AUREA_TEST(Gpu, ParticularPlexusSurfaceFillsBetweenConnectedPoints) {
 AUREA_TEST(Gpu, ParticularPerParticleMotionBlurStreaks) {
     AUREA_REQUIRE_GPU();
     enum class Mode { Off, Effect, LayerSwitch, LayerShifted };
-    auto shot = [](Mode mode) {
+    auto shot = [](Mode mode, u32 blurMode = particular::kBlurStretch) {
         Scene3DRig rig(320, 180);
         auto id = rig.e.add_particles(particular::kPresetBase + 4);   // faíscas
         AUREA_CHECK(id.ok());
@@ -14203,6 +14203,8 @@ AUREA_TEST(Gpu, ParticularPerParticleMotionBlurStreaks) {
         if (l->effects.empty() || l->effects[0].params.size() <= particular::kShutterAngle) return Image8{};
         EffectInstance& fx = l->effects[0];
         fx.params[particular::kStretch].constant = ParamValue::scalar(0.0f);   // só o rastro do obturador
+        // 1.2.0: o rastro esticado é o modo Esticar (o de projetos antigos).
+        fx.params[particular::kBlurMode].constant = ParamValue::scalar(static_cast<f32>(blurMode));
         if (mode == Mode::Effect) {
             fx.params[particular::kMotionBlur].constant = ParamValue::boolean(true);
             fx.params[particular::kShutterAngle].constant = ParamValue::scalar(360.0f);
@@ -14227,10 +14229,219 @@ AUREA_TEST(Gpu, ParticularPerParticleMotionBlurStreaks) {
     AUREA_CHECK(shifted.rgba != sw.rgba); // independent phase shifts the exposure
     AUREA_CHECK(shot(Mode::LayerShifted).rgba == shifted.rgba);
     AUREA_CHECK(shot(Mode::Effect).rgba == fx.rgba);   // determinístico
+    // Subquadros: o mesmo contrato de obturador (efeito = chave da camada com a
+    // mesma janela; a fase desloca), sem a elipse.
+    const Image8 subFx = shot(Mode::Effect, particular::kBlurSubframes);
+    const Image8 subSw = shot(Mode::LayerSwitch, particular::kBlurSubframes);
+    std::printf("    particular subquadros: cobertura efeito %.4f, chave %.4f\n", coverage(subFx), coverage(subSw));
+    AUREA_CHECK(coverage(subFx) > c0 * 1.3f);
+    AUREA_CHECK(subFx.rgba != fx.rgba);
+    AUREA_CHECK(subFx.rgba == subSw.rgba);
+    AUREA_CHECK(shot(Mode::LayerShifted, particular::kBlurSubframes).rgba != subSw.rgba);
     if (const char* dir = std::getenv("AUREA_FX_DUMP"); dir && *dir) {
         (void)write_png(std::string(dir) + "/particular_mb_off.png", off);
         (void)write_png(std::string(dir) + "/particular_mb_on.png", fx);
+        (void)write_png(std::string(dir) + "/particular_mb_subquadros.png", subFx);
     }
+}
+
+// 1.2.0 (F1): o desfoque de movimento das Partículas 3D em Subquadros é o das
+// formas — N cópias da partícula ao longo do trajeto, uma por instante do
+// obturador, cada uma com peso 1/N — e não mais um quadrado esticado.
+namespace {
+/// Uma partícula só (rajada de 1, sem sorteio de velocidade, tamanho ou
+/// direção) voando para +x a `velocity` px/s, saindo de x = 32, y = 90.
+EffectInstance& particular_single(Scene& sc, f32 velocity, f32 size, bool additive, LayerId* out = nullptr) {
+    const LayerId id = sc.comp->add_layer(LayerKind::ParticleSystem, "particulas 3d");
+    sc.comp->layer(id)->particles.emitterType = static_cast<u32>(ParticleEmitter::Particular);
+    if (out) *out = id;
+    EffectInstance& fx = sc.add_effect(id, effect_keys::kParticular);
+    auto set = [&](u32 p, f32 v) { fx.params[p].constant = ParamValue::scalar(v); };
+    for (u32 p : {particular::kVelocityRandom, particular::kGravity, particular::kWindX, particular::kWindY,
+                  particular::kWindZ, particular::kAirDrag, particular::kTurbulence, particular::kEmitterW,
+                  particular::kEmitterH, particular::kEmitterD, particular::kFadeIn, particular::kFadeOut,
+                  particular::kSizeRandom, particular::kStretch, particular::kLifeRandom, particular::kSpread,
+                  particular::kColorRandom, particular::kPreRoll, particular::kFeather})
+        set(p, 0.0f);
+    set(particular::kBehavior, 2.0f);           // rajada
+    set(particular::kRate, 1.0f);               // uma partícula
+    set(particular::kLife, 10000.0f);
+    set(particular::kDirectionTilt, 90.0f);     // mira (1, 0, 0)
+    set(particular::kDirectionSpin, 90.0f);
+    set(particular::kVelocity, velocity);
+    set(particular::kSize, size);
+    set(particular::kSizeEnd, 100.0f);
+    set(particular::kPositionX, -40.0f);        // x = 160 - 128 = 32
+    fx.params[particular::kAddMode].constant = ParamValue::boolean(additive);
+    fx.params[particular::kColor].constant = ParamValue::color(1, 1, 1, 1);
+    fx.params[particular::kColorEnd].constant = ParamValue::color(1, 1, 1, 1);
+    return fx;
+}
+
+/// Trechos acesos (vermelho > limiar) da linha `y`: centro de cada um.
+std::vector<f32> lit_runs(const FloatImage& img, u32 y, f32 threshold = 0.03f) {
+    std::vector<f32> centers;
+    f64 sum = 0, weight = 0;
+    for (u32 x = 0; x <= img.width; ++x) {
+        const f32 v = x < img.width ? img.at(x, y)[0] : 0.0f;
+        if (v > threshold) { sum += (x + 0.5) * v; weight += v; continue; }
+        if (weight > 0) centers.push_back(static_cast<f32>(sum / weight));
+        sum = weight = 0;
+    }
+    return centers;
+}
+
+f32 particular_diff(const FloatImage& a, const FloatImage& b) {
+    f32 d = a.px.size() == b.px.size() ? 0.0f : 1e9f;
+    for (usize i = 0; i < a.px.size() && i < b.px.size(); ++i) d = std::max(d, std::fabs(a.px[i] - b.px[i]));
+    return d;
+}
+} // namespace
+
+// Subquadros = a média de N quadros sem desfoque com o relógio deslocado aos
+// instantes do obturador (aqui deslocado pela pré-rolagem, que só soma tempo).
+// Vale na mistura aditiva (um passe só, peso 1/N) e na normal (cada instante
+// composto à parte), na prévia em qualidade cheia e no export.
+AUREA_TEST(Gpu, ParticularSubframesEqualAverageOfShiftedFrames) {
+    AUREA_REQUIRE_GPU();
+    constexpr u32 kSamples = 8;
+    constexpr f64 kFps = 30.0;
+    for (bool additive : {true, false}) {
+        auto render = [&](bool blur, f32 preRollMs, bool finalQuality) {
+            Scene sc(320, 180, kFps);
+            MotionBlurSettings& mb = sc.comp->motion_blur();
+            mb.samples = kSamples; mb.previewSamples = kSamples; mb.adaptiveLimit = kSamples;
+            EffectInstance& fx = particular_single(sc, 600.0f, 12.0f, additive);
+            fx.params[particular::kFeather].constant = ParamValue::scalar(60.0f);
+            fx.params[particular::kPreRoll].constant = ParamValue::scalar(preRollMs);
+            fx.params[particular::kMotionBlur].constant = ParamValue::boolean(blur);
+            fx.params[particular::kShutterAngle].constant = ParamValue::scalar(180.0f);
+            return sc.render(FrameIndex{6}, 1, finalQuality);
+        };
+        // Pré-rolagem de base 100 ms: os instantes antes do quadro cabem nela.
+        constexpr f32 kBase = 100.0f;
+        const FloatImage blurred = render(true, kBase, true);
+        // Obturador do efeito: 180° centrado no quadro, 8 instantes.
+        FloatImage average = render(false, kBase, true);
+        std::fill(average.px.begin(), average.px.end(), 0.0f);
+        for (u32 i = 0; i < kSamples; ++i) {
+            const f64 offset = -0.25 + (i + 0.5) * 0.5 / kSamples;
+            const FloatImage shot = render(false, kBase + static_cast<f32>(offset / kFps * 1000.0), true);
+            for (usize k = 0; k < average.px.size() && k < shot.px.size(); ++k) average.px[k] += shot.px[k] / kSamples;
+        }
+        const FloatImage sharp = render(false, kBase, true);
+        const FloatImage preview = render(true, kBase, false);
+        const auto runsSharp = lit_runs(sharp, 90, 0.02f);
+        const f32 dAverage = particular_diff(blurred, average), dSharp = particular_diff(blurred, sharp);
+        const f32 dPreview = particular_diff(blurred, preview);
+        std::printf("    particular subquadros (%s): |borrao - media| %.4f, |borrao - sem| %.4f, |previa - export| %.4f\n",
+                    additive ? "aditiva" : "normal", dAverage, dSharp, dPreview);
+        AUREA_CHECK(!runsSharp.empty());
+        AUREA_CHECK(dSharp > 0.1f);         // o desfoque mudou o quadro
+        AUREA_CHECK(dAverage < 0.01f);      // e é a média dos instantes
+        AUREA_CHECK(dPreview < 0.002f);     // prévia em qualidade cheia = export
+        AUREA_CHECK(particular_diff(render(true, kBase, true), blurred) == 0.0f);   // determinístico
+    }
+}
+
+// O aceite do F1: a mesma cena com uma forma e uma partícula, com os mesmos
+// parâmetros de desfoque (composição: amostras, ângulo e fase), dá o MESMO
+// borrão — N cópias nos mesmos lugares do trajeto. O modo Esticar (o de antes)
+// continua dando um rastro contínuo só.
+AUREA_TEST(Gpu, ParticularSubframesBlurMatchesShapeBlur) {
+    AUREA_REQUIRE_GPU();
+    constexpr u32 kSamples = 8;
+    auto setup = [&](Scene& sc) {
+        MotionBlurSettings& mb = sc.comp->motion_blur();
+        mb.enabled = true; mb.shutterAngle = 180.0f; mb.shutterPhase = -90.0f;
+        mb.samples = kSamples; mb.previewSamples = kSamples; mb.adaptiveLimit = kSamples;
+    };
+    // Forma 4×4 indo de x = 32 (quadro 0) a x = 232 (quadro 2): 100 px/quadro.
+    Scene shapeScene(320, 180);
+    setup(shapeScene);
+    const LayerId shapeId = shapeScene.solid(4, 4, {1, 1, 1, 1}, 32, 90);
+    Layer* shape = shapeScene.comp->layer(shapeId);
+    shape->motionBlur = true;
+    auto& track = shape->tracks.get_or_create(TrackProperty::PositionX);
+    track.set(FrameIndex{0}, 32.0f, Interpolation::Linear);
+    track.set(FrameIndex{2}, 232.0f, Interpolation::Linear);
+    const FloatImage shapeBlur = shapeScene.render(FrameIndex{1}, 1, true);
+    // Partícula de 4 px a 3000 px/s = 100 px/quadro, saindo de x = 32 no quadro 0.
+    auto particle = [&](u32 mode) {
+        Scene sc(320, 180);
+        setup(sc);
+        LayerId id;
+        EffectInstance& fx = particular_single(sc, 3000.0f, 4.0f, true, &id);
+        fx.params[particular::kBlurMode].constant = ParamValue::scalar(static_cast<f32>(mode));
+        sc.comp->layer(id)->motionBlur = true;
+        return sc.render(FrameIndex{1}, 1, true);
+    };
+    const FloatImage particleBlur = particle(particular::kBlurSubframes);
+    const FloatImage stretched = particle(particular::kBlurStretch);
+    const auto shapeRuns = lit_runs(shapeBlur, 90), particleRuns = lit_runs(particleBlur, 90);
+    const auto stretchRuns = lit_runs(stretched, 90);
+    std::printf("    forma x particula: copias %zu x %zu (esticar: %zu)\n", shapeRuns.size(), particleRuns.size(),
+                stretchRuns.size());
+    for (usize i = 0; i < shapeRuns.size() && i < particleRuns.size(); ++i)
+        std::printf("      copia %zu: forma x=%.2f particula x=%.2f\n", i, shapeRuns[i], particleRuns[i]);
+    AUREA_CHECK_EQ(shapeRuns.size(), static_cast<usize>(kSamples));
+    AUREA_CHECK_EQ(particleRuns.size(), shapeRuns.size());
+    for (usize i = 0; i < shapeRuns.size() && i < particleRuns.size(); ++i)
+        AUREA_CHECK(std::fabs(shapeRuns[i] - particleRuns[i]) < 0.75f);
+    AUREA_CHECK_EQ(stretchRuns.size(), static_cast<usize>(1));   // Esticar: um rastro contínuo
+}
+
+// Projeto antigo: a instância sem o slot novo (salva antes de 1.2.0) fica em
+// Esticar — o mesmo quadro de antes —; o efeito novo nasce em Subquadros.
+// Salvar e reabrir completa o slot com 0 e não muda nada.
+AUREA_TEST(Gpu, ParticularLegacyInstanceKeepsStretchBlur) {
+    AUREA_REQUIRE_GPU();
+    auto render = [&](int mode) {   // -1 = sem o slot (projeto antigo)
+        Scene sc(320, 180);
+        EffectInstance& fx = particular_single(sc, 900.0f, 10.0f, true);
+        fx.params[particular::kMotionBlur].constant = ParamValue::boolean(true);
+        fx.params[particular::kShutterAngle].constant = ParamValue::scalar(270.0f);
+        AUREA_CHECK_EQ(fx.params[particular::kBlurMode].constant.as_enum(), static_cast<u32>(particular::kBlurSubframes));
+        if (mode < 0) fx.params.resize(particular::kBlurMode);
+        else fx.params[particular::kBlurMode].constant = ParamValue::scalar(static_cast<f32>(mode));
+        return sc.render(FrameIndex{4}, 1, true);
+    };
+    const FloatImage legacy = render(-1), stretch = render(particular::kBlurStretch);
+    const FloatImage subframes = render(particular::kBlurSubframes);
+    std::printf("    particular antigo: |sem slot - esticar| %.4f, |sem slot - subquadros| %.4f\n",
+                particular_diff(legacy, stretch), particular_diff(legacy, subframes));
+    AUREA_CHECK(particular_diff(legacy, stretch) == 0.0f);
+    AUREA_CHECK(particular_diff(legacy, subframes) > 0.05f);
+
+    // Salvar/reabrir pelo motor: o slot que falta volta como 0 (Esticar).
+    Scene3DRig rig(320, 180);
+    auto id = rig.e.add_particles(particular::kPresetBase + 4);   // faíscas
+    AUREA_CHECK(id.ok());
+    if (!id.ok()) return;
+    auto effect = [&]() -> EffectInstance& { return current_comp(rig.e)->layer(LayerId::unpack(*id))->effects[0]; };
+    AUREA_CHECK_EQ(effect().params[particular::kBlurMode].constant.as_enum(), static_cast<u32>(particular::kBlurSubframes));
+    effect().params[particular::kMotionBlur].constant = ParamValue::boolean(true);
+    effect().params[particular::kShutterAngle].constant = ParamValue::scalar(360.0f);
+    effect().params.resize(particular::kBlurMode);
+    seek_frame(rig.e, 30);
+    const Image8 before = rig.capture(320);
+    effect().params.push_back(ParamSlot{});
+    effect().params[particular::kBlurMode].constant = ParamValue::scalar(0.0f);
+    AUREA_CHECK(rig.capture(320).rgba == before.rgba);   // sem o slot = Esticar
+    effect().params.resize(particular::kBlurMode);
+    const std::string path = (std::filesystem::temp_directory_path() / "aurea-particular-legado.aurea").string();
+    AUREA_CHECK(rig.e.save_project(path.c_str()).ok());
+    AUREA_CHECK(rig.e.load_project(path.c_str()).ok());
+    Layer* reopened = current_comp(rig.e)->layer(LayerId::unpack(*id));
+    AUREA_CHECK(reopened && !reopened->effects.empty());
+    if (!reopened || reopened->effects.empty()) return;
+    AUREA_CHECK_EQ(reopened->effects[0].params.size(), static_cast<usize>(particular::kParamCount));
+    if (reopened->effects[0].params.size() > particular::kBlurMode)
+        AUREA_CHECK_EQ(reopened->effects[0].params[particular::kBlurMode].constant.as_enum(), 0u);
+    seek_frame(rig.e, 30);
+    AUREA_CHECK(rig.capture(320).rgba == before.rgba);
+    std::remove(path.c_str());
+    std::remove((path + ".bak").c_str());
 }
 
 #if defined(AUREA_TEST_VULKAN)
@@ -14770,7 +14981,7 @@ AUREA_TEST(Regression2135Gpu, ParticleBlurAmountChangesTrailIn2DAnd3D) {
 
 AUREA_TEST(Regression2135Gpu, ParticularBlurIncludesMovingLayerParentAndCamera) {
     AUREA_REQUIRE_GPU();
-    auto shot=[](int moving,bool blur){
+    auto shot=[](int moving,bool blur,u32 blurMode){
         Scene3DRig rig(320,180); const auto id=rig.e.add_particles(particular::kPresetBase);
         AUREA_CHECK(id.ok()); if(!id.ok())return Box8{};
         auto* comp=current_comp(rig.e); auto* l=comp->layer(LayerId::unpack(*id));
@@ -14779,6 +14990,7 @@ AUREA_TEST(Regression2135Gpu, ParticularBlurIncludesMovingLayerParentAndCamera) 
                    particular::kTurbulence,particular::kEmitterW,particular::kEmitterH,particular::kEmitterD,
                    particular::kFadeIn,particular::kFadeOut,particular::kSizeRandom,particular::kStretch})set(p,0);
         set(particular::kSize,5);set(particular::kSizeEnd,100);set(particular::kPreRoll,1000);set(particular::kRate,30);
+        set(particular::kBlurMode,static_cast<f32>(blurMode));
         l->motionBlur=blur; comp->motion_blur().enabled=true; comp->motion_blur().shutterAngle=360;
         Layer* animated=l;
         if(moving==1) {
@@ -14793,9 +15005,9 @@ AUREA_TEST(Regression2135Gpu, ParticularBlurIncludesMovingLayerParentAndCamera) 
         track.set(FrameIndex{0},at-100,Interpolation::Linear);track.set(FrameIndex{20},at+100,Interpolation::Linear);
         seek_frame(rig.e,10);return lit_box(rig.capture(320));
     };
-    for(int moving:{0,1,2}) {
-        const auto off=shot(moving,false),on=shot(moving,true);
-        std::printf(" particular moving %d widths %u -> %u\n",moving,off.w(),on.w());
+    for(u32 blurMode:{0u,1u}) for(int moving:{0,1,2}) {
+        const auto off=shot(moving,false,blurMode),on=shot(moving,true,blurMode);
+        std::printf(" particular mode %u moving %d widths %u -> %u\n",blurMode,moving,off.w(),on.w());
         AUREA_CHECK(off.w()>0);AUREA_CHECK(on.w()>=off.w()+5);AUREA_CHECK(on.h()<=off.h()+2);
     }
 }

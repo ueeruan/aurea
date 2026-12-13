@@ -364,6 +364,9 @@ u32 Renderer::scene_particle_draws(const scene3d::SceneFrame& group, const scene
             EffectEval e = plan.evals.front();
             e.placement = &plan.placement;
             e.values = plan.values.data() + e.valueOffset;
+            // 1.2.0 (F1): Partículas 3D em Subquadros: o subquadro do grupo
+            // é um instante do obturador da camada; as partículas andam nele.
+            if (ps.blur && frame.subFrame != 0.0) e.fractionalTime = e.time_frames() + frame.subFrame * ps.blurAmount;
             void* uniforms = arena_.alloc_array<Vec4>(kEffectSceneUniformBytes / sizeof(Vec4));
             EffectSceneDraw fx;
             if (!uniforms || !e.effect->scene_draw(e, clip, layer.opacity, uniforms, fx) || !fx.vertices) continue;

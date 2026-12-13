@@ -2115,6 +2115,7 @@ enum EffectI18nTable {
     aurea.generate.particular|60|opacity_over_life|particle_opacity_curve|
     aurea.generate.particular|61|use_life_gradient|particle_use_life_gradient|
     aurea.generate.particular|62|life_gradient|particle_life_gradient|
+    aurea.generate.particular|63|blur_mode|fxl_blur_mode|fxo_stretch,fxo_subframes
     aurea.shape3d.layout|0|rotation_x|fxl_part_rotation_x|
     aurea.shape3d.layout|1|rotation_y|fxl_part_rotation_y|
     aurea.shape3d.layout|2|rotation_z|fxl_part_rotation_z|

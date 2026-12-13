@@ -9711,5 +9711,11 @@
  },
  "Trocar as diagonais": {
   "en": "Swap diagonals", "es": "Intercambiar diagonales", "ru": "Поменять диагонали", "hi": "विकर्ण बदलें", "id": "Tukar diagonal", "ar": "تبديل القطرين", "zh": "交换对角线"
+ },
+ "Modo do desfoque": {
+  "en": "Blur mode", "es": "Modo de desenfoque", "ru": "Режим размытия", "hi": "ब्लर मोड", "id": "Mode blur", "ar": "وضع الضبابية", "zh": "模糊模式"
+ },
+ "Subquadros": {
+  "en": "Subframes", "es": "Subfotogramas", "ru": "Подкадры", "hi": "सबफ़्रेम", "id": "Subframe", "ar": "إطارات فرعية", "zh": "子帧"
  }
 }

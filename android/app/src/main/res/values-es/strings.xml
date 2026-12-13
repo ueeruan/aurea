@@ -6228,4 +6228,6 @@ para editar la curva.</string>
     <string name="fxt_each_number_gives_another_cloud_of_the_s">Cada número da otra nube del mismo tipo.</string>
     <string name="fxt_the_preview_uses_this_quality_the_export">La vista previa usa esta calidad; la exportación usa la Calidad de arriba.</string>
     <string name="fxl_rotate_original">Girar el original</string>
+    <string name="fxl_blur_mode">Modo de desenfoque</string>
+    <string name="fxo_subframes">Subfotogramas</string>
 </resources>

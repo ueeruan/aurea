@@ -2973,6 +2973,9 @@ aurea.generate.particular	59	size_over_life	-1	particle_size_curve
 aurea.generate.particular	60	opacity_over_life	-1	particle_opacity_curve
 aurea.generate.particular	61	use_life_gradient	-1	particle_use_life_gradient
 aurea.generate.particular	62	life_gradient	-1	particle_life_gradient
+aurea.generate.particular	63	blur_mode	-1	fxl_blur_mode
+aurea.generate.particular	63	blur_mode	0	fxo_stretch
+aurea.generate.particular	63	blur_mode	1	fxo_subframes
 aurea.generate.particular	1	particle_emission	-3	fxs_emission
 aurea.generate.particular	2	particle_life	-3	fxs_lifetime_and_appearance
 aurea.generate.particular	3	particle_air	-3	fxs_air_physics

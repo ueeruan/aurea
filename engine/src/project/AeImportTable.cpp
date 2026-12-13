@@ -2680,6 +2680,20 @@ constexpr PRule kAGlowDarks[] = {
     P(59, "Source Opacity", "source_opacity"), P(60, "Bg Brightness", "bg_brightness"),
     E(100, "Show", "show", kMinus1), E(62, "Opacity", "opacity", kMinus1), I(0, "*"),
 };
+// Lote Iluminação 2 (GlowRings): índices medidos de cada parâmetro.
+constexpr PRule kAGlowRings[] = {
+    U(1, "Background", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0),
+    P(50, "Brightness", "brightness"), P(51, "Color", "color", PConv::Color), P(52, "Threshold", "threshold"),
+    P(53, "Threshold Add Color", "threshold_add_color", PConv::Color), P(54, "Glow Width", "glow_width"),
+    P(55, "Width X", "width_x"), P(56, "Width Y", "width_y"), P(57, "Width Red", "width_red"),
+    P(58, "Width Green", "width_green"), P(59, "Width Blue", "width_blue"),
+    P(60, "Subpixel", "subpixel", PConv::Bool), P(61, "Thickness Red", "thickness_red"),
+    P(62, "Thickness Green", "thickness_green"), P(63, "Thickness Blue", "thickness_blue"),
+    E(100, "Show", "show", kMinus1), E(101, "Combine", "combine", kMinus1), P(64, "Affect Alpha", "affect_alpha"),
+    P(65, "Glow From Alpha", "glow_from_alpha"), P(66, "Glow Under Source", "glow_under_source"),
+    P(67, "Light Background", "light_background"), P(68, "Source Opacity", "source_opacity"),
+    P(69, "Bg Brightness", "bg_brightness"), E(72, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3062,12 +3076,13 @@ const ERule kRules[] = {
     RULE("S_Glow", "S_Glow", "aurea.light.glow_threshold", kAGlow),
     RULE("S_GlowNoise", "S_GlowNoise", "aurea.light.glow_noise_spread", kAGlowNoise),
     RULE("S_GlowDarks", "S_GlowDarks", "aurea.light.glow_darks_spread", kAGlowDarks),
+    RULE("S_GlowRings", "S_GlowRings", "aurea.light.glow_rings_color", kAGlowRings),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,
                "halo por distância do Aurea; máscaras e composição avançada do plugin podem diferir", nullptr, 0),
     SAPPHIRE("S_GlowEdges", "aurea.light.outline_halo"), SAPPHIRE("S_GlowRainbow", "aurea.light.rainbow_halo"),
-    SAPPHIRE("S_GlowRings", "aurea.light.glow_rings"), SAPPHIRE("S_UltraGlow", "aurea.light.multiscale_glow"),
+    SAPPHIRE("S_UltraGlow", "aurea.light.multiscale_glow"),
     SAPPHIRE("S_Glare", "aurea.light.diffraction_glare"), SAPPHIRE("S_Glint", "aurea.light.spectral_glint"),
     SAPPHIRE("S_GlintRainbow", "aurea.light.prismatic_glints"), SAPPHIRE("S_LensFlare", "aurea.light.lens_flare"),
     SAPPHIRE("S_EdgeRays", "aurea.light.outline_rays"), SAPPHIRE("S_SpotLight", "aurea.light.spotlight"),

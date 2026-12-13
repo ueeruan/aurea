@@ -462,6 +462,15 @@ void main() {
         o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
         return;
     }
+    if (mode == 26) { // Iluminação (GlowRings): canal p[1].x do anel = max(desfoque externo − interno, 0) (u_tex1, u_tex2), sobre o acumulado (u_tex3)
+        const vec2 uv = ae_in_uv() * u.p[5].xy + u.p[5].zw;
+        vec4 acc = u.p[1].y > 0.5 ? textureLod(u_tex3, ae_in_uv(), 0.0) : vec4(0.0);
+        const int c = int(u.p[1].x + 0.5);
+        acc[c] = max(textureLod(u_tex1, uv, 0.0)[c] - textureLod(u_tex2, uv, 0.0)[c], 0.0);
+        acc.a = 1.0;
+        o_color = acc;
+        return;
+    }
     if (mode == 25) { // Iluminação: a fonte (× opacidade p[2].z) sobre o fundo (u_tex1 × p[2].w; tamanho p[10].zw)
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) f.a = 1.0;

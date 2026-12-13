@@ -1,4 +1,4 @@
-// Lote Iluminação 1 (Glow, GlowNoise, GlowDarks): cada efeito contra a referência medida no After
+// Lote Iluminação 1 e 2 (Glow, GlowNoise, GlowDarks, GlowRings): cada efeito contra a referência medida no After
 // Effects, na mesma imagem do lote 1.1.5 (fx115_test::fixture). Dez pontos por caso,
 // longe da borda, cor codificada x 10000; padrão e vários controles mexidos. Erro em
 // níveis 0..255. Limite por caso: este lote ainda não bate o AE em tudo; o teste guarda o nível medido contra regressão.
@@ -37,6 +37,14 @@ const Case kCases[] = {
      R"j(:30.0}])j",
      {{283,74,2118,7765,5569}, {49,132,5059,2941,4902}, {120,150,8510,9765,6196}, {190,163,7255,9294,8902}, {56,48,10000,7176,9137},
       {300,152,9412,5922,9059}, {308,121,8078,9020,8902}, {308,20,3294,3373,5216}, {251,43,9216,3412,6078}, {20,40,7216,3020,8745}}, 2.18f},
+    {"aurea.light.glow_rings_color", R"j([{"param":"glow_width","type":"Float","value":50.0}])j",
+     {{69,22,9843,4000,2627}, {132,119,4863,4980,7843}, {213,59,9686,8824,7843}, {150,120,7059,7882,7843}, {232,23,9098,6510,2510},
+      {215,149,3020,9922,7843}, {62,121,3216,4784,7843}, {86,135,2353,5961,7843}, {92,107,2314,4510,7843}, {91,83,2784,8196,7843}}, 1.84f},
+    {"aurea.light.glow_rings_color", R"j([{"param":"glow_width","type":"Float","value":30.0},{"param":"thickness_red","type":"Float","value":)j"
+     R"j(1.0},{"param":"thickness_green","type":"Float","value":0.2},{"param":"combine","type":"Enum","value")j"
+     R"j(:1}])j",
+     {{229,40,9922,6314,7843}, {62,160,2549,7451,7843}, {248,33,8235,2863,7059}, {180,93,8471,8314,7843}, {142,29,1333,6824,1882},
+      {191,121,8039,4000,7843}, {158,152,9490,3608,7843}, {225,83,7020,3451,7922}, {286,137,4392,8510,7843}, {70,147,2314,4471,5765}}, 1.92f},
 };
 
 } // namespace fx_light1_test

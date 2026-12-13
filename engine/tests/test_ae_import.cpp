@@ -2777,7 +2777,6 @@ AUREA_TEST(AeImport, PluginAndSapphireEffectsMapToAureaEffects) {
     struct Case { const char* match; const char* name; const char* key; };
     const Case cases[] = {
         {"S_GlowAura", "S_GlowAura", "aurea.light.spectral_aura"},
-        {"S_GlowRings", "S_GlowRings", "aurea.light.glow_rings"},
         {"S_GlowEdges", "S_GlowEdges", "aurea.light.outline_halo"},
         {"S_GlowRainbow", "S_GlowRainbow", "aurea.light.rainbow_halo"},
         {"S_UltraGlow", "S_UltraGlow", "aurea.light.multiscale_glow"},
@@ -2960,6 +2959,7 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_MotionDetect", "aurea.time.motion_detect_frames", 51, "Brightness", "brightness", 2.5f},
         {"S_Glow", "aurea.light.glow_threshold", 54, "Glow Width", "glow_width", 40.0f},
         {"S_GlowDarks", "aurea.light.glow_darks_spread", 50, "Darkness", "darkness", 0.8f},
+        {"S_GlowRings", "aurea.light.glow_rings_color", 61, "Thickness Red", "thickness_red", 0.3f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

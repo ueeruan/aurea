@@ -322,6 +322,57 @@ private:
     bool match_, color_, matte_;
 };
 
+// --- Tempo 3: MotionDetect (modo 22) -------------------------------------------------
+// Medido: d = |atual − anterior| (ou só o que clareou/escureceu), d·brilho +
+// clarear·(1 − d), saturação em volta da luma 5/8/3; juntar com a fonte por
+// multiplicar, somar, tela, diferença, sobrepor ou subtrair.
+const char* const kMotionItems[] = {"Tudo", "Mais claro", "Mais escuro"};
+const char* const kMotionCombine[] = {"Só o movimento", "Multiplicar", "Somar", "Tela", "Diferença", "Sobrepor", "Subtrair"};
+
+class MotionDetectFx final : public FxBlur {
+public:
+    enum : u32 { kDelay = 0, kBright, kOffset, kSat, kMotion, kCombine, kInOpacity, kOutOpacityParam };
+    MotionDetectFx() : FxBlur({"aurea.time.motion_detect_frames", "MotionDetect", "Tempo", EffectClass::Neighborhood}) {}
+    void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
+        FxBlur::pipelines(out, work);
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+    }
+    void declare_parameters(ParameterRegistry& p) const override {
+        p.add_float("delay_frames", "Quadros de atraso", 1.0f, 1.0f, 30.0f, kAnim);
+        p.typed_range(1.0f, 1200.0f);
+        p.add_float("brightness", "Brilho", 1.0f, 0.0f, 10.0f, kAnim);
+        p.typed_range(0.0f, 32767.0f);
+        p.add_float("offset_darks", "Clarear escuros", 0.0f, -1.0f, 1.0f, kAnim);
+        p.typed_range(-8.0f, 2.0f);
+        p.add_float("saturation", "Saturação", 1.0f, 0.0f, 4.0f, kAnim);
+        p.typed_range(-2.0f, 10.0f);
+        p.add_enum("motion", "Movimento", kMotionItems, 3, 0);
+        p.add_enum("combine", "Juntar", kMotionCombine, 7, 0);
+        p.add_enum("input_opacity", "Opacidade da entrada", kOpacityItems, 3, 1);
+        p.add_enum("output_opacity", "Opacidade da saída", kOutOpacity, 2, 0);
+    }
+    bool demo_values(EffectInstance&, std::vector<ParamValue>& v) const noexcept override {
+        v[kBright] = ParamValue::scalar(4.0f);
+        return true;
+    }
+    bool wants_history() const noexcept override { return true; }
+    f64 history_delay_frames(const EffectEval& e) const noexcept override {
+        return std::clamp(std::round(static_cast<f64>(fin(e.f(kDelay), 1.0f))), 1.0, 1200.0);
+    }
+    Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, f32, LayerImage& out) const override {
+        const LayerImage& past = ctx.history();
+        const bool has = past.valid();
+        AeUniforms u = ae_uniforms(e, in);
+        u.p[0] = Vec4{22.0f, 0.0f, 0.0f, static_cast<f32>(std::min(e.e(kInOpacity), 2u))};
+        u.p[1] = Vec4{std::max(fin(e.f(kBright), 1.0f), 0.0f), std::clamp(fin(e.f(kOffset), 0.0f), -8.0f, 2.0f),
+                      fin(e.f(kSat), 1.0f), static_cast<f32>(std::min(e.e(kMotion), 2u))};
+        u.p[2] = Vec4{static_cast<f32>(std::min(e.e(kCombine), 6u)), flag(has), flag(e.e(kOutOpacityParam) == 1u), 0};
+        u.p[5] = has ? EffectBuildContext::uv_map(in.region, past.region) : Vec4{1, 1, 0, 0};
+        const PassTexture tex[1] = {PassTexture{has ? past.texture : in.texture, {}, CommonSampler::LinearBorder}};
+        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "motion-detect", CommonSampler::LinearClamp, out, tex, 1);
+    }
+};
+
 // --- O plano dos instantes (TimeTaps.hpp) -------------------------------------------
 f32 vf(const ParamValue* v, u32 n, u32 i, f32 def) noexcept {
     return i < n && std::isfinite(v[i].v[0]) ? v[i].v[0] : def;
@@ -490,6 +541,7 @@ void register_fx_time(EffectRegistry& r) {
     (void)r.add(std::make_unique<FlickerFix>("aurea.time.flicker_match_color", "FlickerMatchColor", true, true, false));
     (void)r.add(std::make_unique<FlickerFix>("aurea.time.flicker_match_matte", "FlickerMatchMatte", true, false, true));
     (void)r.add(std::make_unique<FlickerFix>("aurea.time.flicker_match_matte_color", "FlickerMchMatteColor", true, true, true));
+    (void)r.add(std::make_unique<MotionDetectFx>());
 }
 
 } // namespace aurea::builtin

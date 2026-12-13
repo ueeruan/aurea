@@ -162,3 +162,36 @@ AUREA_TEST(FxTimeGpu, FlickerFixUsesTheMeasuredRectangleMean) {
     }
     std::printf("\n      ");
 }
+
+// Tempo 3: MotionDetect com o modelo medido no AE (|atual − anterior|, brilho e
+// clarear escuros, juntar com a fonte), no vídeo FrameGray.
+AUREA_TEST(FxTimeGpu, MotionDetectFollowsTheMeasuredModel) {
+    if (!gpu().ok) return;
+    Scene scene(64, 36, 30.0);
+    SyntheticConfig source;
+    source.width = 64;
+    source.height = 36;
+    source.pattern = SyntheticPattern::FrameGray;
+    source.frameCount = 120;
+    const LayerId video = scene.video(source, 32, 18);
+    const auto enc_at = [&](i64 f) { return Color::linear_to_srgb(std::clamp(scene.render(FrameIndex{f}, 1, true).at(32, 18)[1], 0.0f, 1.0f)); };
+    const f32 cur = enc_at(40), prev = enc_at(38);
+    struct C { u32 combine; f32 bright, offset; };
+    const C cases[] = {{0, 2.0f, 0.1f}, {2, 1.0f, 0.0f}, {3, 3.0f, 0.0f}};
+    for (const C& c : cases) {
+        scene.comp->layer(video)->effects.clear();
+        EffectInstance& fx = scene.add_effect(video, "aurea.time.motion_detect_frames");
+        const ParameterRegistry* r = gpu().effects.params(fx.type);
+        fx.params[r->find("delay_frames")].constant = ParamValue::scalar(2.0f);
+        fx.params[r->find("brightness")].constant = ParamValue::scalar(c.bright);
+        fx.params[r->find("offset_darks")].constant = ParamValue::scalar(c.offset);
+        fx.params[r->find("combine")].constant = ParamValue::scalar(static_cast<f32>(c.combine));
+        const f32 d0 = std::fabs(cur - prev), d = d0 * c.bright + c.offset * (1.0f - d0);
+        const f32 want = std::clamp(c.combine == 0 ? d : c.combine == 2 ? cur + d : 1.0f - (1.0f - cur) * (1.0f - d), 0.0f, 1.0f);
+        const FloatImage img = render_with_temporal_neighbors(scene, FrameIndex{40}, true);
+        const f32 got = Color::linear_to_srgb(std::clamp(img.at(32, 18)[1], 0.0f, 1.0f));
+        std::printf("\n      juntar %u: %.4f esperado %.4f", c.combine, got, want);
+        AUREA_CHECK(std::fabs(got - want) * 255.0f < 1.0f);
+    }
+    std::printf("\n      ");
+}

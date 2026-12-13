@@ -2959,6 +2959,7 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_MathOps", "aurea.composite.math_ops_layers", 51, "A Lights", "a_lights", 1.3f},
         {"S_CutToDissolve", "aurea.time.cut_to_dissolve", 52, "Dissolve Length", "dissolve_length", 12.0f},
         {"S_FlickerRemove", "aurea.time.flicker_remove_level", 52, "Hold Level", "hold_level", 0.6f},
+        {"S_MotionDetect", "aurea.time.motion_detect_frames", 51, "Brightness", "brightness", 2.5f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

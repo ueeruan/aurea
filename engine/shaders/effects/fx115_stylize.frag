@@ -415,6 +415,27 @@ void main() {
         o_color = vec4(mean, fx_luma(mean));
         return;
     }
+    if (mode == 22) { // Tempo 3 (FxTime.cpp): MotionDetect — u_tex1 = a camada N quadros antes (uv = uv·p[5].xy + p[5].zw)
+        // p[1] = (brilho, clarear escuros, saturação, movimento 0 tudo/1 mais claro/2 mais escuro); p[2].x = juntar (0..6), y = 1 há passado
+        vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
+        if (u.p[0].w < 0.5) f.a = 1.0;
+        const vec4 q = u.p[2].y > 0.5 ? ae_decode(textureLod(u_tex1, ae_in_uv() * u.p[5].xy + u.p[5].zw, 0.0)) : f;
+        const int mv = int(u.p[1].w + 0.5);
+        vec3 d = mv == 1 ? max(f.rgb - q.rgb, 0.0) : mv == 2 ? max(q.rgb - f.rgb, 0.0) : abs(f.rgb - q.rgb);
+        d = d * u.p[1].x + u.p[1].y * (1.0 - d);
+        d = vec3(fx_luma(d)) + u.p[1].z * (d - vec3(fx_luma(d)));
+        const int cb = int(u.p[2].x + 0.5);
+        vec3 r = d;
+        if (cb == 1) r = f.rgb * d;
+        else if (cb == 2) r = f.rgb + d;
+        else if (cb == 3) r = 1.0 - (1.0 - f.rgb) * (1.0 - d);
+        else if (cb == 4) r = abs(f.rgb - d);
+        else if (cb == 5) r = cp_blend(4, d, f.rgb);
+        else if (cb == 6) r = f.rgb - d;
+        const float a = u.p[2].z > 0.5 ? f.a : 1.0;
+        o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
+        return;
+    }
     if (mode == 21) { // Tempo 2: ganho pela média (u_tex3, 1×1): p[3].x = 0 manter luma, 1 manter cor, 2 casar luma, 3 casar cor; p[4] = nível/cor
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) f.a = 1.0;

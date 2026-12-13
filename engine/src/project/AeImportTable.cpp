@@ -2632,6 +2632,13 @@ constexpr PRule kAFlickerMchMatteColor[] = {
     P(50, "Match Color", "match_color", PConv::Color), E(52, "Matte Use", "matte_use", kMinus1),
     P(53, "Invert Matte", "invert_matte", PConv::Bool), E(54, "Opacity", "opacity", kMinus1), I(0, "*"),
 };
+// Lote Tempo 3 (MotionDetect): índices medidos de cada parâmetro.
+constexpr PRule kAMotionDetect[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Delay Frames", "delay_frames"),
+    P(51, "Brightness", "brightness"), P(100, "Offset Darks", "offset_darks"), P(52, "Saturation", "saturation"),
+    E(53, "Motion", "motion", kMinus1), E(101, "Combine", "combine", kMinus1),
+    E(54, "Input Opacity", "input_opacity", kMinus1), E(55, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3010,6 +3017,7 @@ const ERule kRules[] = {
     RULE("S_FlickerMatchColor", "S_FlickerMatchColor", "aurea.time.flicker_match_color", kAFlickerMatchColor),
     RULE("S_FlickerMatchMatte", "S_FlickerMatchMatte", "aurea.time.flicker_match_matte", kAFlickerMatchMatte),
     RULE("S_FlickerMchMatteColor", "S_FlickerMchMatteColor", "aurea.time.flicker_match_matte_color", kAFlickerMchMatteColor),
+    RULE("S_MotionDetect", "S_MotionDetect", "aurea.time.motion_detect_frames", kAMotionDetect),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
     SAPPHIRE("S_Glow", "aurea.light.chromatic_halo"),
@@ -3023,7 +3031,7 @@ const ERule kRules[] = {
     SAPPHIRE("S_EdgeRays", "aurea.light.outline_rays"), SAPPHIRE("S_SpotLight", "aurea.light.spotlight"),
     SAPPHIRE("S_Streaks", "aurea.light.exposure_streaks"),
     SAPPHIRE("S_LightLeak", "aurea.light.light_leak"), SAPPHIRE("S_Caustics", "aurea.light.caustics"),
-    SAPPHIRE("S_DropShadow", "aurea.stylize.drop_shadow_reference"),     SAPPHIRE("S_MotionDetect", "aurea.time.motion_detect"), SAPPHIRE("S_Retime", "aurea.time.flow_retime"),
+    SAPPHIRE("S_DropShadow", "aurea.stylize.drop_shadow_reference"),     SAPPHIRE("S_Retime", "aurea.time.flow_retime"),
     SAPPHIRE("S_TimeDisplace", "aurea.time.time_displacement_reference"), SAPPHIRE("S_TimeSlice", "aurea.time.slice"),
         SAPPHIRE("S_PixelSort", "aurea.stylize.pixel_sort"),
     SAPPHIRE("S_PixelMosh", "aurea.glitch.datamosh"), SAPPHIRE("S_JpegDamage", "aurea.stylize.jpeg_compression_damage"),

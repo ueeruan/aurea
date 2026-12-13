@@ -31,6 +31,8 @@ const char* const kTexTileShape[] = {"Quadrado", "Hexágono"};
 const char* const kTexBackStyle[] = {"Origem", "Cor sólida"};
 const char* const kTexPaintStyle[] = {"Van Gogh", "Pelos", "Pontilhar"};
 const char* const kTexFlash[] = {"Tela", "Somar", "Só os flashes"};
+const char* const kTexPMode[] = {"Automático", "Manual"};
+const char* const kTexPFade[] = {"No início", "No fim"};
 
 class Texture final : public FxBlur {
 public:
@@ -60,6 +62,8 @@ public:
                 else if (en == "backstyle") p.add_enum(t.id, t.label, kTexBackStyle, 2, d);
                 else if (en == "paintstyle") p.add_enum(t.id, t.label, kTexPaintStyle, 3, d);
                 else if (en == "flash") p.add_enum(t.id, t.label, kTexFlash, 3, d);
+                else if (en == "pmode") p.add_enum(t.id, t.label, kTexPMode, 2, d);
+                else if (en == "pfade") p.add_enum(t.id, t.label, kTexPFade, 2, d);
                 else p.add_enum(t.id, t.label, kTexLoops, 4, d);
             }
             }

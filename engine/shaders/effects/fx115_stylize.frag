@@ -1153,6 +1153,30 @@ void main() {
             }
             col = acc;
             if (tp(13) > 0.0) f.a = max(f.a, clamp(max(acc.r, max(acc.g, acc.b)) * tp(13), 0.0, 1.0));
+        } else if (kind == 39) { // ParallaxStrips: faixas de vidro sorteadas que deslocam a imagem dentro delas e andam com o tempo
+            const vec2 c0 = 0.5 * L;
+            const vec2 pr = wp_rot(px - c0, tp(7)) + c0;
+            const float amt = int(tp(0) + 0.5) == 1 ? tp(1) : 1.0;
+            vec2 sp = px;
+            const int n = int(clamp(tp(2), 1.0, 64.0) + 0.5);
+            for (int k = 0; k < 64; ++k) {
+                if (k >= n) break;
+                const float fk = float(k) + tp(20) * 17.0;
+                const float w = tp(3) * L.x * (1.0 + tp(5) * (2.0 * wp_hash(vec2(fk, 1.3)) - 1.0)) / max(tp(15), 0.05);
+                const float h = tp(17) > 0.5 ? 2.0 * L.y : w * tp(4) * (1.0 + tp(6) * (2.0 * wp_hash(vec2(fk, 2.7)) - 1.0));
+                const float spd = tp(9) * (1.0 + tp(10) * (2.0 * wp_hash(vec2(fk, 4.1)) - 1.0)) * (0.5 + wp_hash(vec2(fk, 5.9)));
+                vec2 c = vec2(wp_hash(vec2(fk, 7.7)), wp_hash(vec2(fk, 9.3))) * (L + vec2(w, h)) - 0.5 * vec2(w, h);
+                c.x = mod(c.x + spd * T * L.x * 0.25 + tp(13), L.x + w) - 0.5 * w;
+                c.y += tp(14);
+                const vec2 d = pr - c;
+                if (abs(d.x) > 0.5 * w || abs(d.y) > 0.5 * h) continue;
+                const float sh = tp(11) * (1.0 + tp(12) * (2.0 * wp_hash(vec2(fk, 11.1)) - 1.0)) * (wp_hash(vec2(fk, 13.3)) - 0.5) * 2.0;
+                vec2 off = wp_rot(vec2(sh * w * 1.25 + d.x * (tp(8) * 0.08), 0.0), -tp(7));
+                if (tp(21) > 0.5 && wp_hash(vec2(fk, 15.0)) > 0.5) off.x += -2.0 * d.x;
+                sp = px + off * amt;
+            }
+            const vec4 s4 = tx_src(tx_wrap(sp, vec2(tp(19)), L));
+            col = s4.rgb; f.a = s4.a;
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

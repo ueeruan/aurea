@@ -730,6 +730,31 @@ const TexPar kFlashbulbs[] = {
     {"output_opacity", "Opacidade da saída", 'e', "out", {1.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
     {"flip_vertically", "Virar na vertical", 'b', "", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
 };
+const TexPar kParallaxStrips[] = {
+    {"mode", "Modo", 'e', "pmode", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+    {"manual_amount", "Quantidade manual", 'f', "", {1.0f, 0.0f, 0.0f}, 0.0f, 1.0f},
+    {"n_strips", "Número de faixas", 'f', "", {50.0f, 0.0f, 0.0f}, 1.0f, 64.0f},
+    {"size", "Tamanho", 'f', "", {0.35f, 0.0f, 0.0f}, 0.0f, 4.0f},
+    {"rel_height", "Altura relativa", 'f', "", {0.3f, 0.0f, 0.0f}, 0.0f, 4.0f},
+    {"size_vary_x", "Variar o tamanho X", 'f', "", {0.1f, 0.0f, 0.0f}, 0.0f, 1.0f},
+    {"size_vary_y", "Variar o tamanho Y", 'f', "", {0.1f, 0.0f, 0.0f}, 0.0f, 1.0f},
+    {"angle", "Ângulo", 'a', "", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+    {"depth", "Profundidade", 'f', "", {2.0f, 0.0f, 0.0f}, 0.0f, 10.0f},
+    {"strip_speed", "Velocidade das faixas", 'f', "", {0.4f, 0.0f, 0.0f}, -10.0f, 10.0f},
+    {"strip_speed_vary", "Variar a velocidade", 'f', "", {0.0f, 0.0f, 0.0f}, 0.0f, 1.0f},
+    {"shift_amount", "Deslocamento", 'f', "", {0.6f, 0.0f, 0.0f}, -4.0f, 4.0f},
+    {"shift_vary", "Variar o deslocamento", 'f', "", {0.0f, 0.0f, 0.0f}, 0.0f, 1.0f},
+    {"all_strips_shift_x", "Deslocar todas as faixas X", 'f', "", {0.0f, 0.0f, 0.0f}, -4000.0f, 4000.0f},
+    {"all_strips_shift_y", "Deslocar todas as faixas Y", 'f', "", {0.0f, 0.0f, 0.0f}, -4000.0f, 4000.0f},
+    {"z_dist", "Distância", 'f', "", {1.0f, 0.0f, 0.0f}, 0.05f, 10.0f},
+    {"slow_fade", "Sumir devagar", 'f', "", {0.9f, 0.0f, 0.0f}, 0.0f, 1.0f},
+    {"full_height", "Altura toda", 'b', "", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+    {"fade", "Sumir", 'e', "pfade", {1.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+    {"wrap", "Borda", 'f', "", {3.0f, 0.0f, 0.0f}, 1.0f, 3.0f},
+    {"seed", "Semente", 'f', "", {0.123f, 0.0f, 0.0f}, 0.0f, 1.0f},
+    {"flip_tiles", "Virar as faixas", 'b', "", {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+    {"output_opacity", "Opacidade da saída", 'e', "out", {1.0f, 0.0f, 0.0f}, 0.0f, 0.0f},
+};
 const TexSpec kSpecs[] = {
     {"aurea.generate.texture_cells", "TextureCells", "Gerar", 0, kTextureCells, sizeof(kTextureCells) / sizeof(kTextureCells[0])},
     {"aurea.generate.texture_spots", "TextureSpots", "Gerar", 1, kTextureSpots, sizeof(kTextureSpots) / sizeof(kTextureSpots[0])},
@@ -764,5 +789,6 @@ const TexSpec kSpecs[] = {
     {"aurea.stylize.auto_paint", "AutoPaint", "Estilizar", 36, kAutoPaint, sizeof(kAutoPaint) / sizeof(kAutoPaint[0])},
     {"aurea.stylize.cartoon_paint", "CartoonPaint", "Estilizar", 37, kCartoonPaint, sizeof(kCartoonPaint) / sizeof(kCartoonPaint[0])},
     {"aurea.light.flashbulbs", "Flashbulbs", "Luz", 38, kFlashbulbs, sizeof(kFlashbulbs) / sizeof(kFlashbulbs[0])},
+    {"aurea.distort.parallax_strips", "ParallaxStrips", "Distorcer", 39, kParallaxStrips, sizeof(kParallaxStrips) / sizeof(kParallaxStrips[0])},
 };
 } // namespace tex_spec

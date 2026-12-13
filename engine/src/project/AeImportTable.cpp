@@ -3272,6 +3272,18 @@ constexpr PRule kAFlashbulbs[] = {
     E(101, "Opacity", "output_opacity", kMinus1), P(1101, "Flip Vertically", "flip_vertically", PConv::Bool),
     I(0, "*"),
 };
+// Lote Distorcer 3 (faixas de vidro): índices medidos de cada parâmetro.
+constexpr PRule kAParallaxStrips[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), E(50, "Mode", "mode", kMinus1),
+    P(51, "Manual Amount", "manual_amount"), P(52, "N Strips", "n_strips"), P(53, "Size", "size"),
+    P(54, "Rel Height", "rel_height"), P(55, "Size Vary X", "size_vary_x"), P(56, "Size Vary Y", "size_vary_y"),
+    P(57, "Angle", "angle"), P(58, "Depth", "depth"), P(59, "Strip Speed", "strip_speed"),
+    P(60, "Strip Speed Vary", "strip_speed_vary"), P(61, "Shift Amount", "shift_amount"),
+    P(62, "Shift Vary", "shift_vary"), P(63, "All Strips Shift X", "all_strips_shift_x"),
+    P(64, "All Strips Shift Y", "all_strips_shift_y"), P(65, "Z Dist", "z_dist"), P(67, "Slow Fade", "slow_fade"),
+    P(68, "Full Height", "full_height", PConv::Bool), E(69, "Fade", "fade", kMinus1), P(70, "Wrap", "wrap"),
+    P(71, "Seed", "seed"), P(101, "Flip Tiles", "flip_tiles", PConv::Bool), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3706,6 +3718,7 @@ const ERule kRules[] = {
     RULE("S_AutoPaint", "S_AutoPaint", "aurea.stylize.auto_paint", kAAutoPaint),
     RULE("S_CartoonPaint", "S_CartoonPaint", "aurea.stylize.cartoon_paint", kACartoonPaint),
     RULE("S_Flashbulbs", "S_Flashbulbs", "aurea.light.flashbulbs", kAFlashbulbs),
+    RULE("S_ParallaxStrips", "S_ParallaxStrips", "aurea.distort.parallax_strips", kAParallaxStrips),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

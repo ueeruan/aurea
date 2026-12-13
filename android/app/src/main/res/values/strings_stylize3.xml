@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s3_bumps_layer">Camada de relevo</string>
+    <string name="fxl_s3_bumps_scale">Escala do relevo</string>
+    <string name="fxl_s3_bumps_threshold">Limiar do relevo</string>
+    <string name="fxl_s3_bumps_smooth">Suavizar o relevo</string>
+    <string name="fxl_s3_blur_matte">Desfocar o fosco</string>
+    <string name="fxl_s3_invert_matte">Inverter o fosco</string>
+    <string name="fxl_s3_matte_use">Usar do fosco</string>
+    <string name="fxl_s3_hilight_bright">Brilho do reflexo</string>
+    <string name="fxl_s3_hilight_size">Tamanho do reflexo</string>
+    <string name="fxl_s3_warp_red">Deformar o vermelho</string>
+    <string name="fxl_s3_warp_blue">Deformar o azul</string>
+    <string name="fxl_s3_preserve_chroma">Preservar a croma</string>
+    <string name="fxl_s3_smooth_edges">Suavizar as bordas</string>
+    <string name="fxl_s3_smooth_source">Suavizar a fonte</string>
+    <string name="fxl_s3_zbuffer">Camada de profundidade</string>
+    <string name="fxl_s3_near">Perto</string>
+    <string name="fxl_s3_far">Longe</string>
+    <string name="fxl_s3_z_type">Tipo de profundidade</string>
+    <string name="fxl_s3_near_black">Perto = preto</string>
+    <string name="fxl_s3_near_white">Perto = branco</string>
+    <string name="fxl_s3_z_use">Usar da profundidade</string>
+    <string name="fx_desc_s3_emboss_relief_light">Relevo iluminado a partir do brilho da imagem.</string>
+    <string name="fx_desc_s3_emboss_shiny_relief">Relevo brilhante com reflexos de luz.</string>
+    <string name="fx_desc_s3_emboss_distort_relief">Relevo que também entorta a imagem como uma lente.</string>
+    <string name="fx_desc_s3_emboss_glass_relief">Relevo de vidro, com as cores separadas na deformação.</string>
+    <string name="fx_desc_s3_posterize_levels">Reduz as cores a degraus, com opção de manter a croma.</string>
+    <string name="fx_desc_s3_diffuse_scatter">Espalha os pixels numa área, como vidro fosco.</string>
+    <string name="fx_desc_s3_zfog_linear_depth">Neblina pela profundidade de outra camada, entre perto e longe.</string>
+    <string name="fx_desc_s3_zfog_exponential_depth">Neblina que engrossa exponencialmente com a profundidade.</string>
+</resources>

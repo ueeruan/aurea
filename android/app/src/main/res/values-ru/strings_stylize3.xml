@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s3_bumps_layer">Слой рельефа</string>
+    <string name="fxl_s3_bumps_scale">Масштаб рельефа</string>
+    <string name="fxl_s3_bumps_threshold">Порог рельефа</string>
+    <string name="fxl_s3_bumps_smooth">Сгладить рельеф</string>
+    <string name="fxl_s3_blur_matte">Размыть маску</string>
+    <string name="fxl_s3_invert_matte">Инвертировать маску</string>
+    <string name="fxl_s3_matte_use">Использовать из маски</string>
+    <string name="fxl_s3_hilight_bright">Яркость блика</string>
+    <string name="fxl_s3_hilight_size">Размер блика</string>
+    <string name="fxl_s3_warp_red">Искажать красный</string>
+    <string name="fxl_s3_warp_blue">Искажать синий</string>
+    <string name="fxl_s3_preserve_chroma">Сохранить цветность</string>
+    <string name="fxl_s3_smooth_edges">Сгладить края</string>
+    <string name="fxl_s3_smooth_source">Сгладить источник</string>
+    <string name="fxl_s3_zbuffer">Слой глубины</string>
+    <string name="fxl_s3_near">Близко</string>
+    <string name="fxl_s3_far">Далеко</string>
+    <string name="fxl_s3_z_type">Тип глубины</string>
+    <string name="fxl_s3_near_black">Близко = чёрный</string>
+    <string name="fxl_s3_near_white">Близко = белый</string>
+    <string name="fxl_s3_z_use">Использовать из глубины</string>
+    <string name="fx_desc_s3_emboss_relief_light">Освещённый рельеф по яркости изображения.</string>
+    <string name="fx_desc_s3_emboss_shiny_relief">Блестящий рельеф с бликами.</string>
+    <string name="fx_desc_s3_emboss_distort_relief">Рельеф, искажающий изображение как линза.</string>
+    <string name="fx_desc_s3_emboss_glass_relief">Стеклянный рельеф с разделением цветов.</string>
+    <string name="fx_desc_s3_posterize_levels">Сводит цвета к ступеням, по желанию сохраняя цветность.</string>
+    <string name="fx_desc_s3_diffuse_scatter">Рассеивает пиксели в области, как матовое стекло.</string>
+    <string name="fx_desc_s3_zfog_linear_depth">Туман по глубине другого слоя, от близкого к дальнему.</string>
+    <string name="fx_desc_s3_zfog_exponential_depth">Туман, экспоненциально густеющий с глубиной.</string>
+</resources>

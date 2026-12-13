@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s3_bumps_layer">凹凸图层</string>
+    <string name="fxl_s3_bumps_scale">凹凸比例</string>
+    <string name="fxl_s3_bumps_threshold">凹凸阈值</string>
+    <string name="fxl_s3_bumps_smooth">平滑凹凸</string>
+    <string name="fxl_s3_blur_matte">模糊遮罩</string>
+    <string name="fxl_s3_invert_matte">反转遮罩</string>
+    <string name="fxl_s3_matte_use">遮罩使用</string>
+    <string name="fxl_s3_hilight_bright">高光亮度</string>
+    <string name="fxl_s3_hilight_size">高光大小</string>
+    <string name="fxl_s3_warp_red">扭曲红色</string>
+    <string name="fxl_s3_warp_blue">扭曲蓝色</string>
+    <string name="fxl_s3_preserve_chroma">保留色度</string>
+    <string name="fxl_s3_smooth_edges">平滑边缘</string>
+    <string name="fxl_s3_smooth_source">平滑源</string>
+    <string name="fxl_s3_zbuffer">深度图层</string>
+    <string name="fxl_s3_near">近</string>
+    <string name="fxl_s3_far">远</string>
+    <string name="fxl_s3_z_type">深度类型</string>
+    <string name="fxl_s3_near_black">近 = 黑</string>
+    <string name="fxl_s3_near_white">近 = 白</string>
+    <string name="fxl_s3_z_use">深度使用</string>
+    <string name="fx_desc_s3_emboss_relief_light">根据图像亮度生成受光浮雕。</string>
+    <string name="fx_desc_s3_emboss_shiny_relief">带高光的光亮浮雕。</string>
+    <string name="fx_desc_s3_emboss_distort_relief">像透镜一样扭曲图像的浮雕。</string>
+    <string name="fx_desc_s3_emboss_glass_relief">玻璃浮雕，扭曲时分离颜色。</string>
+    <string name="fx_desc_s3_posterize_levels">将颜色减为色阶，可保留色度。</string>
+    <string name="fx_desc_s3_diffuse_scatter">在区域内打散像素，像磨砂玻璃。</string>
+    <string name="fx_desc_s3_zfog_linear_depth">根据另一图层深度在近远之间加雾。</string>
+    <string name="fx_desc_s3_zfog_exponential_depth">随深度指数增浓的雾。</string>
+</resources>

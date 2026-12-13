@@ -7587,5 +7587,68 @@
  },
  "Brilho no meio": {
   "en": "Mid brightness", "es": "Brillo en el medio", "ru": "Яркость в середине", "hi": "बीच में चमक", "id": "Kecerahan tengah", "ar": "السطوع في المنتصف", "zh": "中段亮度"
+ },
+ "Camada de relevo": {
+  "en": "Bumps layer", "es": "Capa de relieve", "ru": "Слой рельефа", "hi": "उभार लेयर", "id": "Lapisan relief", "ar": "طبقة التضاريس", "zh": "凹凸图层"
+ },
+ "Escala do relevo": {
+  "en": "Bumps scale", "es": "Escala del relieve", "ru": "Масштаб рельефа", "hi": "उभार का स्केल", "id": "Skala relief", "ar": "مقياس التضاريس", "zh": "凹凸比例"
+ },
+ "Limiar do relevo": {
+  "en": "Bumps threshold", "es": "Umbral del relieve", "ru": "Порог рельефа", "hi": "उभार की सीमा", "id": "Ambang relief", "ar": "عتبة التضاريس", "zh": "凹凸阈值"
+ },
+ "Suavizar o relevo": {
+  "en": "Bumps smooth", "es": "Suavizar el relieve", "ru": "Сгладить рельеф", "hi": "उभार मुलायम करें", "id": "Haluskan relief", "ar": "تنعيم التضاريس", "zh": "平滑凹凸"
+ },
+ "Desfocar o fosco": {
+  "en": "Blur matte", "es": "Desenfocar el mate", "ru": "Размыть маску", "hi": "मैट धुंधला करें", "id": "Blur matte", "ar": "تمويه القناع", "zh": "模糊遮罩"
+ },
+ "Inverter o fosco": {
+  "en": "Invert matte", "es": "Invertir el mate", "ru": "Инвертировать маску", "hi": "मैट उलटें", "id": "Balik matte", "ar": "عكس القناع", "zh": "反转遮罩"
+ },
+ "Usar do fosco": {
+  "en": "Matte use", "es": "Usar del mate", "ru": "Использовать из маски", "hi": "मैट से उपयोग", "id": "Gunakan dari matte", "ar": "الاستخدام من القناع", "zh": "遮罩使用"
+ },
+ "Brilho do reflexo": {
+  "en": "Highlight brightness", "es": "Brillo del reflejo", "ru": "Яркость блика", "hi": "चमक की तीव्रता", "id": "Kecerahan sorotan", "ar": "سطوع الانعكاس", "zh": "高光亮度"
+ },
+ "Tamanho do reflexo": {
+  "en": "Highlight size", "es": "Tamaño del reflejo", "ru": "Размер блика", "hi": "चमक का आकार", "id": "Ukuran sorotan", "ar": "حجم الانعكاس", "zh": "高光大小"
+ },
+ "Deformar o vermelho": {
+  "en": "Warp red", "es": "Deformar el rojo", "ru": "Искажать красный", "hi": "लाल मोड़ें", "id": "Lengkungkan merah", "ar": "تشويه الأحمر", "zh": "扭曲红色"
+ },
+ "Deformar o azul": {
+  "en": "Warp blue", "es": "Deformar el azul", "ru": "Искажать синий", "hi": "नीला मोड़ें", "id": "Lengkungkan biru", "ar": "تشويه الأزرق", "zh": "扭曲蓝色"
+ },
+ "Preservar a croma": {
+  "en": "Preserve chroma", "es": "Conservar la croma", "ru": "Сохранить цветность", "hi": "क्रोमा बचाएँ", "id": "Pertahankan kroma", "ar": "الحفاظ على الكروما", "zh": "保留色度"
+ },
+ "Suavizar as bordas": {
+  "en": "Smooth edges", "es": "Suavizar los bordes", "ru": "Сгладить края", "hi": "किनारे मुलायम करें", "id": "Haluskan tepi", "ar": "تنعيم الحواف", "zh": "平滑边缘"
+ },
+ "Suavizar a fonte": {
+  "en": "Smooth source", "es": "Suavizar la fuente", "ru": "Сгладить источник", "hi": "स्रोत मुलायम करें", "id": "Haluskan sumber", "ar": "تنعيم المصدر", "zh": "平滑源"
+ },
+ "Camada de profundidade": {
+  "en": "Depth layer", "es": "Capa de profundidad", "ru": "Слой глубины", "hi": "गहराई लेयर", "id": "Lapisan kedalaman", "ar": "طبقة العمق", "zh": "深度图层"
+ },
+ "Perto": {
+  "en": "Near", "es": "Cerca", "ru": "Близко", "hi": "पास", "id": "Dekat", "ar": "قريب", "zh": "近"
+ },
+ "Longe": {
+  "en": "Far", "es": "Lejos", "ru": "Далеко", "hi": "दूर", "id": "Jauh", "ar": "بعيد", "zh": "远"
+ },
+ "Tipo de profundidade": {
+  "en": "Depth type", "es": "Tipo de profundidad", "ru": "Тип глубины", "hi": "गहराई का प्रकार", "id": "Jenis kedalaman", "ar": "نوع العمق", "zh": "深度类型"
+ },
+ "Perto = preto": {
+  "en": "Near = black", "es": "Cerca = negro", "ru": "Близко = чёрный", "hi": "पास = काला", "id": "Dekat = hitam", "ar": "قريب = أسود", "zh": "近 = 黑"
+ },
+ "Perto = branco": {
+  "en": "Near = white", "es": "Cerca = blanco", "ru": "Близко = белый", "hi": "पास = सफ़ेद", "id": "Dekat = putih", "ar": "قريب = أبيض", "zh": "近 = 白"
+ },
+ "Usar da profundidade": {
+  "en": "Depth use", "es": "Usar de la profundidad", "ru": "Использовать из глубины", "hi": "गहराई से उपयोग", "id": "Gunakan dari kedalaman", "ar": "الاستخدام من العمق", "zh": "深度使用"
  }
 }

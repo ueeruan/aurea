@@ -2110,6 +2110,14 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.transition.swish_pan_slide", FxEffectHuman(keywords: "swish pan deslizar empurrar slide transicao", principal: [2, 3])),
     ("aurea.transition.card_flip_spin", FxEffectHuman(keywords: "card flip carta virar girar transicao", principal: [2, 5, 6])),
     ("aurea.transition.swish_3d_move", FxEffectHuman(keywords: "swish 3d zoom movimento aproximar transicao", principal: [3, 6, 7])),
+    ("aurea.stylize.emboss_relief_light", FxEffectHuman(keywords: "emboss relevo luz alto relevo bump", principal: [1, 2, 4, 6])),
+    ("aurea.stylize.emboss_shiny_relief", FxEffectHuman(keywords: "emboss shiny relevo brilhante reflexo metal", principal: [1, 4, 6, 8])),
+    ("aurea.stylize.emboss_distort_relief", FxEffectHuman(keywords: "emboss distort relevo lente deformar", principal: [1, 6, 10])),
+    ("aurea.stylize.emboss_glass_relief", FxEffectHuman(keywords: "emboss glass relevo vidro cristal arco iris", principal: [1, 6, 10, 14])),
+    ("aurea.stylize.posterize_levels", FxEffectHuman(keywords: "posterize posterizar degraus cores cartaz", principal: [0, 1, 3])),
+    ("aurea.stylize.diffuse_scatter", FxEffectHuman(keywords: "diffuse difusao espalhar vidro fosco granulado", principal: [0, 1, 2])),
+    ("aurea.stylize.zfog_linear_depth", FxEffectHuman(keywords: "fog neblina profundidade z depth nevoa", principal: [0, 1, 2, 3])),
+    ("aurea.stylize.zfog_exponential_depth", FxEffectHuman(keywords: "fog neblina exponencial profundidade z depth", principal: [0, 1, 2])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2862,6 +2870,14 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.transition.swish_pan_slide", "fx_desc_tr3_swish_pan_slide", FxAllTargets, "swish pan deslizar empurrar slide transicao")
     put("aurea.transition.card_flip_spin", "fx_desc_tr3_card_flip_spin", FxAllTargets, "card flip carta virar girar transicao")
     put("aurea.transition.swish_3d_move", "fx_desc_tr3_swish_3d_move", FxAllTargets, "swish 3d zoom movimento aproximar transicao")
+    put("aurea.stylize.emboss_relief_light", "fx_desc_s3_emboss_relief_light", FxAllTargets, "emboss relevo luz alto relevo bump")
+    put("aurea.stylize.emboss_shiny_relief", "fx_desc_s3_emboss_shiny_relief", FxAllTargets, "emboss shiny relevo brilhante reflexo metal")
+    put("aurea.stylize.emboss_distort_relief", "fx_desc_s3_emboss_distort_relief", FxAllTargets, "emboss distort relevo lente deformar")
+    put("aurea.stylize.emboss_glass_relief", "fx_desc_s3_emboss_glass_relief", FxAllTargets, "emboss glass relevo vidro cristal arco iris")
+    put("aurea.stylize.posterize_levels", "fx_desc_s3_posterize_levels", FxAllTargets, "posterize posterizar degraus cores cartaz")
+    put("aurea.stylize.diffuse_scatter", "fx_desc_s3_diffuse_scatter", FxAllTargets, "diffuse difusao espalhar vidro fosco granulado")
+    put("aurea.stylize.zfog_linear_depth", "fx_desc_s3_zfog_linear_depth", FxAllTargets, "fog neblina profundidade z depth nevoa")
+    put("aurea.stylize.zfog_exponential_depth", "fx_desc_s3_zfog_exponential_depth", FxAllTargets, "fog neblina exponencial profundidade z depth")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

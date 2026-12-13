@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s3_bumps_layer">Lapisan relief</string>
+    <string name="fxl_s3_bumps_scale">Skala relief</string>
+    <string name="fxl_s3_bumps_threshold">Ambang relief</string>
+    <string name="fxl_s3_bumps_smooth">Haluskan relief</string>
+    <string name="fxl_s3_blur_matte">Blur matte</string>
+    <string name="fxl_s3_invert_matte">Balik matte</string>
+    <string name="fxl_s3_matte_use">Gunakan dari matte</string>
+    <string name="fxl_s3_hilight_bright">Kecerahan sorotan</string>
+    <string name="fxl_s3_hilight_size">Ukuran sorotan</string>
+    <string name="fxl_s3_warp_red">Lengkungkan merah</string>
+    <string name="fxl_s3_warp_blue">Lengkungkan biru</string>
+    <string name="fxl_s3_preserve_chroma">Pertahankan kroma</string>
+    <string name="fxl_s3_smooth_edges">Haluskan tepi</string>
+    <string name="fxl_s3_smooth_source">Haluskan sumber</string>
+    <string name="fxl_s3_zbuffer">Lapisan kedalaman</string>
+    <string name="fxl_s3_near">Dekat</string>
+    <string name="fxl_s3_far">Jauh</string>
+    <string name="fxl_s3_z_type">Jenis kedalaman</string>
+    <string name="fxl_s3_near_black">Dekat = hitam</string>
+    <string name="fxl_s3_near_white">Dekat = putih</string>
+    <string name="fxl_s3_z_use">Gunakan dari kedalaman</string>
+    <string name="fx_desc_s3_emboss_relief_light">Relief bercahaya dari kecerahan gambar.</string>
+    <string name="fx_desc_s3_emboss_shiny_relief">Relief mengilap dengan sorotan cahaya.</string>
+    <string name="fx_desc_s3_emboss_distort_relief">Relief yang juga membengkokkan gambar seperti lensa.</string>
+    <string name="fx_desc_s3_emboss_glass_relief">Relief kaca dengan warna terpisah saat melengkung.</string>
+    <string name="fx_desc_s3_posterize_levels">Mengurangi warna menjadi tingkatan, opsional mempertahankan kroma.</string>
+    <string name="fx_desc_s3_diffuse_scatter">Menyebarkan piksel dalam area, seperti kaca buram.</string>
+    <string name="fx_desc_s3_zfog_linear_depth">Kabut dari kedalaman lapisan lain, antara dekat dan jauh.</string>
+    <string name="fx_desc_s3_zfog_exponential_depth">Kabut yang menebal secara eksponensial dengan kedalaman.</string>
+</resources>

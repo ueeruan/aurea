@@ -2471,6 +2471,14 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.transition.swish_pan_slide", EffectHuman(keywords = "swish pan deslizar empurrar slide transicao", principal = listOf(2, 3)))
     put("aurea.transition.card_flip_spin", EffectHuman(keywords = "card flip carta virar girar transicao", principal = listOf(2, 5, 6)))
     put("aurea.transition.swish_3d_move", EffectHuman(keywords = "swish 3d zoom movimento aproximar transicao", principal = listOf(3, 6, 7)))
+    put("aurea.stylize.emboss_relief_light", EffectHuman(keywords = "emboss relevo luz alto relevo bump", principal = listOf(1, 2, 4, 6)))
+    put("aurea.stylize.emboss_shiny_relief", EffectHuman(keywords = "emboss shiny relevo brilhante reflexo metal", principal = listOf(1, 4, 6, 8)))
+    put("aurea.stylize.emboss_distort_relief", EffectHuman(keywords = "emboss distort relevo lente deformar", principal = listOf(1, 6, 10)))
+    put("aurea.stylize.emboss_glass_relief", EffectHuman(keywords = "emboss glass relevo vidro cristal arco iris", principal = listOf(1, 6, 10, 14)))
+    put("aurea.stylize.posterize_levels", EffectHuman(keywords = "posterize posterizar degraus cores cartaz", principal = listOf(0, 1, 3)))
+    put("aurea.stylize.diffuse_scatter", EffectHuman(keywords = "diffuse difusao espalhar vidro fosco granulado", principal = listOf(0, 1, 2)))
+    put("aurea.stylize.zfog_linear_depth", EffectHuman(keywords = "fog neblina profundidade z depth nevoa", principal = listOf(0, 1, 2, 3)))
+    put("aurea.stylize.zfog_exponential_depth", EffectHuman(keywords = "fog neblina exponencial profundidade z depth", principal = listOf(0, 1, 2)))
 }
 
 /**

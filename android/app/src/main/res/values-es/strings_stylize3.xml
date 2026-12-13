@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s3_bumps_layer">Capa de relieve</string>
+    <string name="fxl_s3_bumps_scale">Escala del relieve</string>
+    <string name="fxl_s3_bumps_threshold">Umbral del relieve</string>
+    <string name="fxl_s3_bumps_smooth">Suavizar el relieve</string>
+    <string name="fxl_s3_blur_matte">Desenfocar el mate</string>
+    <string name="fxl_s3_invert_matte">Invertir el mate</string>
+    <string name="fxl_s3_matte_use">Usar del mate</string>
+    <string name="fxl_s3_hilight_bright">Brillo del reflejo</string>
+    <string name="fxl_s3_hilight_size">Tamaño del reflejo</string>
+    <string name="fxl_s3_warp_red">Deformar el rojo</string>
+    <string name="fxl_s3_warp_blue">Deformar el azul</string>
+    <string name="fxl_s3_preserve_chroma">Conservar la croma</string>
+    <string name="fxl_s3_smooth_edges">Suavizar los bordes</string>
+    <string name="fxl_s3_smooth_source">Suavizar la fuente</string>
+    <string name="fxl_s3_zbuffer">Capa de profundidad</string>
+    <string name="fxl_s3_near">Cerca</string>
+    <string name="fxl_s3_far">Lejos</string>
+    <string name="fxl_s3_z_type">Tipo de profundidad</string>
+    <string name="fxl_s3_near_black">Cerca = negro</string>
+    <string name="fxl_s3_near_white">Cerca = blanco</string>
+    <string name="fxl_s3_z_use">Usar de la profundidad</string>
+    <string name="fx_desc_s3_emboss_relief_light">Relieve iluminado a partir del brillo de la imagen.</string>
+    <string name="fx_desc_s3_emboss_shiny_relief">Relieve brillante con reflejos de luz.</string>
+    <string name="fx_desc_s3_emboss_distort_relief">Relieve que también deforma la imagen como una lente.</string>
+    <string name="fx_desc_s3_emboss_glass_relief">Relieve de vidrio con los colores separados al deformar.</string>
+    <string name="fx_desc_s3_posterize_levels">Reduce los colores a escalones, con opción de mantener la croma.</string>
+    <string name="fx_desc_s3_diffuse_scatter">Dispersa los píxeles en un área, como vidrio esmerilado.</string>
+    <string name="fx_desc_s3_zfog_linear_depth">Niebla según la profundidad de otra capa, entre cerca y lejos.</string>
+    <string name="fx_desc_s3_zfog_exponential_depth">Niebla que se espesa exponencialmente con la profundidad.</string>
+</resources>

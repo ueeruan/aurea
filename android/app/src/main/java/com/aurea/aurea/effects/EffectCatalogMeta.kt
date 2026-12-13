@@ -654,6 +654,14 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.transition.swish_pan_slide", EffectMeta(R.string.fx_desc_tr3_swish_pan_slide, AllTargets, "swish pan deslizar empurrar slide transicao"))
     put("aurea.transition.card_flip_spin", EffectMeta(R.string.fx_desc_tr3_card_flip_spin, AllTargets, "card flip carta virar girar transicao"))
     put("aurea.transition.swish_3d_move", EffectMeta(R.string.fx_desc_tr3_swish_3d_move, AllTargets, "swish 3d zoom movimento aproximar transicao"))
+    put("aurea.stylize.emboss_relief_light", EffectMeta(R.string.fx_desc_s3_emboss_relief_light, AllTargets, "emboss relevo luz alto relevo bump"))
+    put("aurea.stylize.emboss_shiny_relief", EffectMeta(R.string.fx_desc_s3_emboss_shiny_relief, AllTargets, "emboss shiny relevo brilhante reflexo metal"))
+    put("aurea.stylize.emboss_distort_relief", EffectMeta(R.string.fx_desc_s3_emboss_distort_relief, AllTargets, "emboss distort relevo lente deformar"))
+    put("aurea.stylize.emboss_glass_relief", EffectMeta(R.string.fx_desc_s3_emboss_glass_relief, AllTargets, "emboss glass relevo vidro cristal arco iris"))
+    put("aurea.stylize.posterize_levels", EffectMeta(R.string.fx_desc_s3_posterize_levels, AllTargets, "posterize posterizar degraus cores cartaz"))
+    put("aurea.stylize.diffuse_scatter", EffectMeta(R.string.fx_desc_s3_diffuse_scatter, AllTargets, "diffuse difusao espalhar vidro fosco granulado"))
+    put("aurea.stylize.zfog_linear_depth", EffectMeta(R.string.fx_desc_s3_zfog_linear_depth, AllTargets, "fog neblina profundidade z depth nevoa"))
+    put("aurea.stylize.zfog_exponential_depth", EffectMeta(R.string.fx_desc_s3_zfog_exponential_depth, AllTargets, "fog neblina exponencial profundidade z depth"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1098,7 +1106,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         "stylize" to listOf("aurea.stylize.holomatrix", "aurea.stylize.vignette", "aurea.stylize.band_pass",
             "aurea.light.glow_orthicon",
             "aurea.stylize.solarize_fold", "aurea.stylize.bleach_bypass_luma", "aurea.stylize.pseudo_color_hue", "aurea.stylize.vignette_ellipse", "aurea.stylize.mosaic_center",
-            "aurea.stylize.edge_detect_single", "aurea.stylize.kaleido_polar_mirror"),
+            "aurea.stylize.edge_detect_single", "aurea.stylize.kaleido_polar_mirror",
+            "aurea.stylize.emboss_relief_light", "aurea.stylize.emboss_shiny_relief", "aurea.stylize.emboss_distort_relief", "aurea.stylize.emboss_glass_relief", "aurea.stylize.posterize_levels", "aurea.stylize.diffuse_scatter", "aurea.stylize.zfog_linear_depth", "aurea.stylize.zfog_exponential_depth"),
     )
     val out = HashMap<Int, MutableList<String>>()
     table.forEach { (tag, keys) -> keys.forEach { out.getOrPut(effectTypeId(it)) { ArrayList() } += tag } }

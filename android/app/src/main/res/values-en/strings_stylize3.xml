@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s3_bumps_layer">Bumps layer</string>
+    <string name="fxl_s3_bumps_scale">Bumps scale</string>
+    <string name="fxl_s3_bumps_threshold">Bumps threshold</string>
+    <string name="fxl_s3_bumps_smooth">Bumps smooth</string>
+    <string name="fxl_s3_blur_matte">Blur matte</string>
+    <string name="fxl_s3_invert_matte">Invert matte</string>
+    <string name="fxl_s3_matte_use">Matte use</string>
+    <string name="fxl_s3_hilight_bright">Highlight brightness</string>
+    <string name="fxl_s3_hilight_size">Highlight size</string>
+    <string name="fxl_s3_warp_red">Warp red</string>
+    <string name="fxl_s3_warp_blue">Warp blue</string>
+    <string name="fxl_s3_preserve_chroma">Preserve chroma</string>
+    <string name="fxl_s3_smooth_edges">Smooth edges</string>
+    <string name="fxl_s3_smooth_source">Smooth source</string>
+    <string name="fxl_s3_zbuffer">Depth layer</string>
+    <string name="fxl_s3_near">Near</string>
+    <string name="fxl_s3_far">Far</string>
+    <string name="fxl_s3_z_type">Depth type</string>
+    <string name="fxl_s3_near_black">Near = black</string>
+    <string name="fxl_s3_near_white">Near = white</string>
+    <string name="fxl_s3_z_use">Depth use</string>
+    <string name="fx_desc_s3_emboss_relief_light">Lit relief from the image brightness.</string>
+    <string name="fx_desc_s3_emboss_shiny_relief">Shiny relief with light highlights.</string>
+    <string name="fx_desc_s3_emboss_distort_relief">Relief that also warps the image like a lens.</string>
+    <string name="fx_desc_s3_emboss_glass_relief">Glass relief with colors split in the warp.</string>
+    <string name="fx_desc_s3_posterize_levels">Reduces colors to steps, optionally keeping chroma.</string>
+    <string name="fx_desc_s3_diffuse_scatter">Scatters pixels within an area, like frosted glass.</string>
+    <string name="fx_desc_s3_zfog_linear_depth">Fog from another layer\'s depth, between near and far.</string>
+    <string name="fx_desc_s3_zfog_exponential_depth">Fog that thickens exponentially with depth.</string>
+</resources>

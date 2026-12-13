@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s3_bumps_layer">उभार लेयर</string>
+    <string name="fxl_s3_bumps_scale">उभार का स्केल</string>
+    <string name="fxl_s3_bumps_threshold">उभार की सीमा</string>
+    <string name="fxl_s3_bumps_smooth">उभार मुलायम करें</string>
+    <string name="fxl_s3_blur_matte">मैट धुंधला करें</string>
+    <string name="fxl_s3_invert_matte">मैट उलटें</string>
+    <string name="fxl_s3_matte_use">मैट से उपयोग</string>
+    <string name="fxl_s3_hilight_bright">चमक की तीव्रता</string>
+    <string name="fxl_s3_hilight_size">चमक का आकार</string>
+    <string name="fxl_s3_warp_red">लाल मोड़ें</string>
+    <string name="fxl_s3_warp_blue">नीला मोड़ें</string>
+    <string name="fxl_s3_preserve_chroma">क्रोमा बचाएँ</string>
+    <string name="fxl_s3_smooth_edges">किनारे मुलायम करें</string>
+    <string name="fxl_s3_smooth_source">स्रोत मुलायम करें</string>
+    <string name="fxl_s3_zbuffer">गहराई लेयर</string>
+    <string name="fxl_s3_near">पास</string>
+    <string name="fxl_s3_far">दूर</string>
+    <string name="fxl_s3_z_type">गहराई का प्रकार</string>
+    <string name="fxl_s3_near_black">पास = काला</string>
+    <string name="fxl_s3_near_white">पास = सफ़ेद</string>
+    <string name="fxl_s3_z_use">गहराई से उपयोग</string>
+    <string name="fx_desc_s3_emboss_relief_light">इमेज की चमक से रोशन उभार।</string>
+    <string name="fx_desc_s3_emboss_shiny_relief">रोशनी की चमक वाला चमकदार उभार।</string>
+    <string name="fx_desc_s3_emboss_distort_relief">उभार जो इमेज को लेंस की तरह भी मोड़ता है।</string>
+    <string name="fx_desc_s3_emboss_glass_relief">कांच जैसा उभार, मोड़ में रंग अलग।</string>
+    <string name="fx_desc_s3_posterize_levels">रंगों को सीढ़ियों में घटाता है, क्रोमा रखने का विकल्प।</string>
+    <string name="fx_desc_s3_diffuse_scatter">पिक्सेल को एक क्षेत्र में बिखेरता है, धुंधले कांच जैसा।</string>
+    <string name="fx_desc_s3_zfog_linear_depth">दूसरी लेयर की गहराई से कोहरा, पास से दूर तक।</string>
+    <string name="fx_desc_s3_zfog_exponential_depth">गहराई के साथ घातीय रूप से गाढ़ा होता कोहरा।</string>
+</resources>

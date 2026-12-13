@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s3_bumps_layer">طبقة التضاريس</string>
+    <string name="fxl_s3_bumps_scale">مقياس التضاريس</string>
+    <string name="fxl_s3_bumps_threshold">عتبة التضاريس</string>
+    <string name="fxl_s3_bumps_smooth">تنعيم التضاريس</string>
+    <string name="fxl_s3_blur_matte">تمويه القناع</string>
+    <string name="fxl_s3_invert_matte">عكس القناع</string>
+    <string name="fxl_s3_matte_use">الاستخدام من القناع</string>
+    <string name="fxl_s3_hilight_bright">سطوع الانعكاس</string>
+    <string name="fxl_s3_hilight_size">حجم الانعكاس</string>
+    <string name="fxl_s3_warp_red">تشويه الأحمر</string>
+    <string name="fxl_s3_warp_blue">تشويه الأزرق</string>
+    <string name="fxl_s3_preserve_chroma">الحفاظ على الكروما</string>
+    <string name="fxl_s3_smooth_edges">تنعيم الحواف</string>
+    <string name="fxl_s3_smooth_source">تنعيم المصدر</string>
+    <string name="fxl_s3_zbuffer">طبقة العمق</string>
+    <string name="fxl_s3_near">قريب</string>
+    <string name="fxl_s3_far">بعيد</string>
+    <string name="fxl_s3_z_type">نوع العمق</string>
+    <string name="fxl_s3_near_black">قريب = أسود</string>
+    <string name="fxl_s3_near_white">قريب = أبيض</string>
+    <string name="fxl_s3_z_use">الاستخدام من العمق</string>
+    <string name="fx_desc_s3_emboss_relief_light">تضاريس مضاءة من سطوع الصورة.</string>
+    <string name="fx_desc_s3_emboss_shiny_relief">تضاريس لامعة مع انعكاسات ضوء.</string>
+    <string name="fx_desc_s3_emboss_distort_relief">تضاريس تشوّه الصورة كالعدسة.</string>
+    <string name="fx_desc_s3_emboss_glass_relief">تضاريس زجاجية مع فصل الألوان في التشويه.</string>
+    <string name="fx_desc_s3_posterize_levels">يختزل الألوان إلى درجات مع خيار الحفاظ على الكروما.</string>
+    <string name="fx_desc_s3_diffuse_scatter">ينثر البكسلات في مساحة كالزجاج المصنفر.</string>
+    <string name="fx_desc_s3_zfog_linear_depth">ضباب حسب عمق طبقة أخرى بين القريب والبعيد.</string>
+    <string name="fx_desc_s3_zfog_exponential_depth">ضباب يزداد كثافة أُسّيًا مع العمق.</string>
+</resources>

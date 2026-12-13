@@ -58,6 +58,8 @@ void register_fx_dissolve(EffectRegistry& r);
 void register_fx_render(EffectRegistry& r);
 /// Lote Transições 3 (FxMotionTransition.cpp): SwishPan, CardFlip, Swish3D. No fim.
 void register_fx_motion_transition(EffectRegistry& r);
+/// Lote Estilizar 3 (FxStylize3.cpp): relevo, posterizar, difusão e neblina. No fim.
+void register_fx_stylize3(EffectRegistry& r);
 /// AE reference batch B (CardReferenceEffects.cpp, ShatterReferenceEffect.cpp). At the end.
 void register_reference_batch_b(EffectRegistry& r);
 /// AE reference batch A2: Detail-preserving Upscale (UpscaleReferenceEffect.cpp). At the end.

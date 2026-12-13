@@ -711,6 +711,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_render(registry);
     // Lote Transições 3 (SwishPan, CardFlip, Swish3D). Sempre no FIM.
     builtin::register_fx_motion_transition(registry);
+    // Lote Estilizar 3 (Emboss…, Posterize, Diffuse, ZFog). Sempre no FIM.
+    builtin::register_fx_stylize3(registry);
 }
 
 } // namespace aurea

@@ -2359,6 +2359,77 @@ constexpr PRule kASwish3D[] = {
     U(102, "Color2", 0), U(103, "Color3", 0), U(104, "White Balance", 0), U(80, "Opacity", 0),
     I(0, "*"),
 };
+// Lote Estilizar 3 (relevo, posterizar, difusão e neblina): índices medidos de cada parâmetro.
+constexpr PRule kAEmboss[] = {
+    U(1, "Bumps", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0),
+    P(50, "Light Dir XY", "light_dir", PConv::PointRel), P(51, "Brightness", "brightness"),
+    P(52, "Light Color", "light_color", PConv::Color), P(53, "Bumps Scale", "bumps_scale"),
+    P(54, "Bumps Threshold", "bumps_threshold"), P(55, "Bumps Smooth", "bumps_smooth"),
+    P(56, "Subpixel Smooth", "subpixel_smooth", PConv::Bool), P(57, "Blur Matte", "blur_matte"),
+    P(58, "Invert Matte", "invert_matte", PConv::Bool), E(59, "Matte Use", "matte_use", kMinus1),
+    E(60, "Opacity", "opacity", kMinus1), U(502, "Crop Left", 0), U(503, "Crop Right", 0), U(504, "Crop Top", 0),
+    U(505, "Crop Bottom", 0), I(0, "*"),
+};
+constexpr PRule kAEmbossShiny[] = {
+    U(1, "Bumps", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0),
+    P(50, "Light Dir XY", "light_dir", PConv::PointRel), P(51, "Brightness", "brightness"),
+    P(52, "Light Color", "light_color", PConv::Color), P(53, "Bumps Scale", "bumps_scale"),
+    P(54, "Bumps Threshold", "bumps_threshold"), P(55, "Bumps Smooth", "bumps_smooth"),
+    P(56, "Subpixel Smooth", "subpixel_smooth", PConv::Bool), P(57, "Hilight Brightness", "hilight_brightness"),
+    P(58, "Hilight Size", "hilight_size"), P(59, "Blur Matte", "blur_matte"),
+    P(60, "Invert Matte", "invert_matte", PConv::Bool), E(61, "Matte Use", "matte_use", kMinus1),
+    E(62, "Opacity", "opacity", kMinus1), U(502, "Crop Left", 0), U(503, "Crop Right", 0), U(504, "Crop Top", 0),
+    U(505, "Crop Bottom", 0), I(0, "*"),
+};
+constexpr PRule kAEmbossDistort[] = {
+    U(1, "Bumps", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0),
+    P(50, "Light Dir XY", "light_dir", PConv::PointRel), P(51, "Brightness", "brightness"),
+    P(52, "Light Color", "light_color", PConv::Color), P(53, "Bumps Scale", "bumps_scale"),
+    P(54, "Bumps Threshold", "bumps_threshold"), P(55, "Bumps Smooth", "bumps_smooth"),
+    P(56, "Subpixel Smooth", "subpixel_smooth", PConv::Bool), P(57, "Hilight Brightness", "hilight_brightness"),
+    P(58, "Hilight Size", "hilight_size"), P(59, "Distort Amount", "distort_amount"),
+    P(60, "Filter", "filter", PConv::Bool), E(100, "Wrap X", "wrap_x", kMinus1), E(101, "Wrap Y", "wrap_y", kMinus1),
+    P(61, "Blur Matte", "blur_matte"), P(62, "Invert Matte", "invert_matte", PConv::Bool),
+    E(63, "Matte Use", "matte_use", kMinus1), E(64, "Opacity", "opacity", kMinus1), U(502, "Crop Left", 0),
+    U(503, "Crop Right", 0), U(504, "Crop Top", 0), U(505, "Crop Bottom", 0), I(0, "*"),
+};
+constexpr PRule kAEmbossGlass[] = {
+    U(1, "Bumps", 0), U(2, "Matte from Layer", 0), U(235, "Matte from Path", 0),
+    P(50, "Light Dir XY", "light_dir", PConv::PointRel), P(51, "Brightness", "brightness"),
+    P(52, "Light Color", "light_color", PConv::Color), P(53, "Bumps Scale", "bumps_scale"),
+    P(54, "Bumps Threshold", "bumps_threshold"), P(55, "Bumps Smooth", "bumps_smooth"),
+    P(56, "Subpixel Smooth", "subpixel_smooth", PConv::Bool), P(57, "Hilight Brightness", "hilight_brightness"),
+    P(58, "Hilight Size", "hilight_size"), P(59, "Distort Amount", "distort_amount"),
+    P(60, "Filter", "filter", PConv::Bool), E(100, "Wrap X", "wrap_x", kMinus1), E(101, "Wrap Y", "wrap_y", kMinus1),
+    P(61, "Warp Red", "warp_red"), P(62, "Warp Blue", "warp_blue"), P(63, "Steps", "steps"),
+    P(64, "Blur Matte", "blur_matte"), P(65, "Invert Matte", "invert_matte", PConv::Bool),
+    E(66, "Matte Use", "matte_use", kMinus1), E(67, "Opacity", "opacity", kMinus1), U(502, "Crop Left", 0),
+    U(503, "Crop Right", 0), U(504, "Crop Top", 0), U(505, "Crop Bottom", 0), I(0, "*"),
+};
+constexpr PRule kAPosterize[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Amount", "amount"),
+    P(51, "Preserve Chroma", "preserve_chroma", PConv::Bool), P(52, "Smooth Edges", "smooth_edges"),
+    P(53, "Smooth Source", "smooth_source"), P(54, "Color Phase", "color_phase"), P(55, "Phase Red", "phase_red"),
+    P(56, "Phase Green", "phase_green"), P(57, "Phase Blue", "phase_blue"), P(58, "Scale Lights", "scale_lights"),
+    P(59, "Offset Darks", "offset_darks"), P(60, "Saturation", "saturation"), E(61, "Opacity", "opacity", kMinus1),
+    I(0, "*"),
+};
+constexpr PRule kADiffuse[] = {
+    U(1, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Diffuse Amount", "diffuse_amount"),
+    P(51, "Rel Amount X", "rel_amount_x"), P(52, "Rel Amount Y", "rel_amount_y"), E(53, "Wrap X", "wrap_x", kMinus1),
+    E(54, "Wrap Y", "wrap_y", kMinus1), P(55, "Blur Matte", "blur_matte"),
+    P(56, "Invert Matte", "invert_matte", PConv::Bool), E(57, "Matte Use", "matte_use", kMinus1),
+    U(502, "Crop Left", 0), U(503, "Crop Right", 0), U(504, "Crop Top", 0), U(505, "Crop Bottom", 0), I(0, "*"),
+};
+constexpr PRule kAZFogLinear[] = {
+    U(1, "ZBuffer", 0), P(50, "Fog Near", "fog_near"), P(51, "Fog Far", "fog_far"),
+    P(52, "Fog Color", "fog_color", PConv::Color), E(53, "Z Buffer Type", "z_buffer_type", kMinus1),
+    E(54, "Z Buffer Use", "z_buffer_use", kMinus1), E(55, "Opacity", "opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kAZFogExponential[] = {
+    U(1, "ZBuffer", 0), P(50, "Fog Density", "fog_density"), P(51, "Fog Color", "fog_color", PConv::Color),
+    E(52, "Z Buffer Type", "z_buffer_type", kMinus1), E(53, "Z Buffer Use", "z_buffer_use", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -2697,7 +2768,15 @@ const ERule kRules[] = {
     RULE("S_SwishPan", "S_SwishPan", "aurea.transition.swish_pan_slide", kASwishPan),
     RULE("S_CardFlip", "S_CardFlip", "aurea.transition.card_flip_spin", kACardFlip),
     RULE("S_Swish3D", "S_Swish3D", "aurea.transition.swish_3d_move", kASwish3D),
-        SAPPHIRE("S_Posterize", "aurea.color.luma_posterize"),         SAPPHIRE("S_MathOps", "aurea.color.arithmetic"),
+    RULE("S_Emboss", "S_Emboss", "aurea.stylize.emboss_relief_light", kAEmboss),
+    RULE("S_EmbossShiny", "S_EmbossShiny", "aurea.stylize.emboss_shiny_relief", kAEmbossShiny),
+    RULE("S_EmbossDistort", "S_EmbossDistort", "aurea.stylize.emboss_distort_relief", kAEmbossDistort),
+    RULE("S_EmbossGlass", "S_EmbossGlass", "aurea.stylize.emboss_glass_relief", kAEmbossGlass),
+    RULE("S_Posterize", "S_Posterize", "aurea.stylize.posterize_levels", kAPosterize),
+    RULE("S_Diffuse", "S_Diffuse", "aurea.stylize.diffuse_scatter", kADiffuse),
+    RULE("S_ZFogLinear", "S_ZFogLinear", "aurea.stylize.zfog_linear_depth", kAZFogLinear),
+    RULE("S_ZFogExponential", "S_ZFogExponential", "aurea.stylize.zfog_exponential_depth", kAZFogExponential),
+                SAPPHIRE("S_MathOps", "aurea.color.arithmetic"),
     SAPPHIRE("S_MatteOps", "aurea.key.matte_refine"),
     SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
@@ -2722,7 +2801,7 @@ const ERule kRules[] = {
     SAPPHIRE("S_FilmDamage", "aurea.stylize.photochemical_film_damage"), SAPPHIRE("S_Grain", "aurea.stylize.photographic_grain"),
     SAPPHIRE("S_UltraGrain", "aurea.stylize.film_profile_grain"), SAPPHIRE("S_ScanLines", "aurea.stylize.sinusoidal_scanlines"),
     SAPPHIRE("S_ScanLinesMono", "aurea.stylize.sinusoidal_scanlines_mono"), SAPPHIRE("S_HalfTone", "aurea.stylize.radial_screen"),
-    SAPPHIRE("S_HalfToneColor", "aurea.stylize.radial_screen_color"),     SAPPHIRE("S_Emboss", "aurea.stylize.emboss"),     SAPPHIRE("S_Distort", "aurea.distort.refraction"), SAPPHIRE("S_DistortRGB", "aurea.distort.refraction_rgb"),
+    SAPPHIRE("S_HalfToneColor", "aurea.stylize.radial_screen_color"),         SAPPHIRE("S_Distort", "aurea.distort.refraction"), SAPPHIRE("S_DistortRGB", "aurea.distort.refraction_rgb"),
     SAPPHIRE("S_DistortChroma", "aurea.distort.refraction_rgb"),                     SAPPHIRE("S_WarpBubble", "aurea.distort.turbulent_displace_reference"), SAPPHIRE("S_Kaleido", "aurea.distort.kaleidoscope"),
     SAPPHIRE("S_DissolveShake", "aurea.glitch.dissolve_shake"),
         SAPPHIRE("S_WipeFlux", "aurea.transition.wipe_flux"),

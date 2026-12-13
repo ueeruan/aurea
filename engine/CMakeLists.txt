@@ -242,6 +242,7 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/FxDissolve.cpp
     src/effects/builtin/FxRender.cpp
     src/effects/builtin/FxMotionTransition.cpp
+    src/effects/builtin/FxStylize3.cpp
     src/effects/builtin/SmearReference.cpp
     src/effects/builtin/GlitchifyReference.cpp
     src/effects/builtin/CardReferenceEffects.cpp

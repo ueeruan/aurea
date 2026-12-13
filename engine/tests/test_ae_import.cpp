@@ -2953,6 +2953,8 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_Gradient", "aurea.generate.gradient_linear_two", 54, "Brightness", "brightness", 0.7f},
         {"S_Shape", "aurea.generate.shape_star_polygon", 54, "Points", "points", 6.0f},
         {"S_CardFlip", "aurea.transition.card_flip_spin", 55, "Revolutions", "revolutions", 2.0f},
+        {"S_Posterize", "aurea.stylize.posterize_levels", 50, "Amount", "amount", 0.25f},
+        {"S_Emboss", "aurea.stylize.emboss_relief_light", 53, "Bumps Scale", "bumps_scale", 2.0f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

@@ -8,6 +8,7 @@
 //  10 cortinas (FxWipe.cpp; u_tex1 = camada de fundo)   11 dissolver
 //  12 dissoluções por pixel e 13 com deformação (FxDissolve.cpp; u_tex2 = frente já desfocada)
 //  14 gradientes, grade e forma (FxRender.cpp)   15 transições de movimento (FxMotionTransition.cpp)
+//  16 relevo, posterizar, difusão e neblina (FxStylize3.cpp)
 //
 //  Especificação pelo comportamento medido numa imagem de rampas (cinza, matiz e
 //  blocos de cor) e em imagens de teste no After Effects (LOTE_STYLIZE1.md).
@@ -302,6 +303,83 @@ vec4 wp_background(vec2 px) {
 
 void main() {
     const int mode = int(u.p[0].x + 0.5);
+    if (mode == 16) { // Estilizar 3 (FxStylize3.cpp): p[0].y = efeito
+        const vec2 px = ae_px(), L = ae_layer_size();
+        const int kind = int(u.p[0].y + 0.5);
+        vec4 src = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
+        if (u.p[0].w < 0.5) src.a = 1.0;
+        if (kind == 0) { // relevo: Lambert com a luma suavizada (u_tex2); variações com reflexo e distorção
+            const vec2 h = vec2(ae_texel_px());
+            vec2 os = max(u.p[10].zw, vec2(1.0));
+            #define S3_LUMA(q) fx_luma(fx_straight(textureLod(u_tex2, u.p[10].x > 0.5 ? ((q) - L * 0.5 + os * 0.5) / os : ae_uv_of_px(q), 0.0)))
+            const float thr = u.p[3].w;
+            const float lx1 = max(S3_LUMA(px + vec2(h.x, 0.0)) - thr, 0.0), lx0 = max(S3_LUMA(px - vec2(h.x, 0.0)) - thr, 0.0);
+            const float ly1 = max(S3_LUMA(px + vec2(0.0, h.y)) - thr, 0.0), ly0 = max(S3_LUMA(px - vec2(0.0, h.y)) - thr, 0.0);
+            const vec2 g = vec2(lx1 - lx0, ly1 - ly0) / (2.0 * h);
+            const vec3 n = normalize(vec3(-u.p[1].w * g, 1.0));
+            const vec3 Ld = u.p[1].xyz;
+            const float sh = max(dot(n, Ld), 0.0);
+            const int v = int(u.p[4].z + 0.5);
+            vec3 base = src.rgb;
+            float a = src.a;
+            if (v >= 2) { // distorcer: amostra deslocada pela inclinação; vidro separa os canais
+                const vec2 off = u.p[3].z * g * 80.0;
+                const vec4 s0 = ae_decode(textureLod(u_tex0, ae_uv_of_px(px + off), 0.0));
+                base = s0.rgb;
+                a = s0.a;
+                if (v == 3) {
+                    base.r = ae_decode(textureLod(u_tex0, ae_uv_of_px(px + off * (1.0 + u.p[4].x)), 0.0)).r;
+                    base.b = ae_decode(textureLod(u_tex0, ae_uv_of_px(px + off * (1.0 + u.p[4].y)), 0.0)).b;
+                }
+            }
+            // As variações com reflexo normalizam a luz: o plano fica com o brilho da fonte.
+            vec3 c = base * u.p[2].rgb * u.p[2].w * (v >= 1 ? sqrt(sh) : sh); // medido: no plano 0,66 = √(altura da luz)
+            if (v >= 1) { // reflexo especular
+                const vec3 H = normalize(Ld + vec3(0.0, 0.0, 1.0));
+                c += u.p[2].rgb * u.p[3].x * pow(max(dot(n, H), 0.0), 20.0 / (u.p[3].y * u.p[3].y));
+            }
+            o_color = fx_out(vec4(clamp(c, 0.0, 1.0) * a, a));
+            return;
+        }
+        if (kind == 1) { // posterizar: múltiplo do passo mais próximo (por canal, ou só a luma com a croma por cima)
+            vec4 sm = textureLod(u_tex2, ae_in_uv(), 0.0);
+            const vec3 v = fx_straight(sm);
+            const float st = u.p[1].x, w = 0.5 * u.p[1].z;
+            vec3 q;
+            if (u.p[1].y > 0.5) {
+                const float l = fx_luma(v), x = l / st + u.p[2].x;
+                const float ql = (floor(x) + smoothstep(0.5 - w, 0.5 + w + 1e-4, fract(x)) - u.p[2].x) * st;
+                q = v - vec3(l) + vec3(ql);
+            } else {
+                const vec3 x = v / st + u.p[2].xyz;
+                q = (floor(x) + smoothstep(vec3(0.5 - w), vec3(0.5 + w + 1e-4), fract(x)) - u.p[2].xyz) * st;
+            }
+            q = q * u.p[3].x + u.p[3].y * (vec3(1.0) - q);
+            q = vec3(fx_luma(q)) + u.p[3].z * (q - vec3(fx_luma(q)));
+            o_color = fx_out(vec4(clamp(q, 0.0, 1.0) * src.a, src.a));
+            return;
+        }
+        if (kind == 2) { // difusão: cada pixel vem de um ponto aleatório até a distância pedida
+            const vec2 j = vec2(wp_hash(floor(px) + 3.7 + u.p[1].z * 0.13), wp_hash(floor(px) + 9.2 + u.p[1].z * 0.29)) - 0.5;
+            bool o;
+            const vec2 q = ds_wrap(px + 2.0 * j * u.p[1].xy, L, o);
+            const vec4 s = o ? vec4(0.0) : ae_decode(textureLod(u_tex0, ae_uv_of_px(q), 0.0));
+            o_color = fx_out(vec4(s.rgb * s.a, s.a));
+            return;
+        }
+        // 3 neblina pela profundidade (luma ou alfa da outra camada)
+        float z = 0.0;
+        if (u.p[10].x > 0.5) {
+            const vec2 os = max(u.p[10].zw, vec2(1.0));
+            const vec4 zb = ae_decode(textureLod(u_tex1, (px - L * 0.5 + os * 0.5) / os, 0.0));
+            z = u.p[2].w > 0.5 ? zb.a : fx_luma(zb.rgb);
+        }
+        if (u.p[1].w > 0.5) z = 1.0 - z; // perto = branco
+        const float fog = u.p[1].z > 0.5 ? clamp((z - u.p[1].x) / max(u.p[1].y - u.p[1].x, 1e-4), 0.0, 1.0) : 1.0 - exp(-u.p[1].y * z * 4.0);
+        const vec3 c = mix(src.rgb, u.p[2].rgb, fog);
+        o_color = fx_out(vec4(clamp(c, 0.0, 1.0) * src.a, src.a));
+        return;
+    }
     if (mode == 15) { // transições de movimento (FxMotionTransition.cpp): p[0].y = efeito
         const vec2 px = ae_px(), L = ae_layer_size();
         const int kind = int(u.p[0].y + 0.5);

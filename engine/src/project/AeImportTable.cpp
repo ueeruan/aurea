@@ -3022,6 +3022,30 @@ constexpr PRule kATextureNeurons[] = {
     P(76, "Bg Brightness", "bg_brightness"), E(77, "Combine", "combine", kMinus1),
     E(78, "Input Opacity", "input_opacity", kMinus1), E(79, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
 };
+// Lote Renderizar 6 (cáusticas e laser): índices medidos de cada parâmetro.
+constexpr PRule kACaustics[] = {
+    U(2, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Ray Focus", "ray_focus"),
+    P(51, "Ray Density", "ray_density"), P(52, "Ray Blur", "ray_blur"), P(53, "Frequency", "frequency"),
+    P(54, "Complexity", "complexity"), P(55, "Shift XY", "shift", PConv::PointRel), P(56, "Speed", "speed"),
+    P(57, "Seed", "seed"), P(58, "Blur Bump Image", "blur_bump_image"), P(59, "Brightness1", "brightness1"),
+    P(60, "Color1", "color1", PConv::Color), P(61, "Color0", "color0", PConv::Color), P(62, "Offset0", "offset0"),
+    P(63, "Bg Brightness", "bg_brightness"), E(64, "Bg Combine", "combine", kMinus1),
+    E(65, "Input Opacity", "input_opacity", kMinus1), E(66, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kALaserBeam[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Start XY", "start", PConv::PointRel),
+    P(51, "Stop XY", "stop", PConv::PointRel), P(105, "Shift X", "shift_x"), P(106, "Shift Y", "shift_y"),
+    P(52, "Position", "position"), P(53, "Length", "length"), P(54, "Width", "width"),
+    P(55, "Core Color", "core_color", PConv::Color), P(56, "Edge Color", "edge_color", PConv::Color),
+    P(57, "Color Balance", "color_balance"), P(58, "Brightness", "brightness"), P(59, "Softness", "softness"),
+    P(107, "Fade Back", "fade_back"), P(108, "Fade Front", "fade_front"), P(60, "Start Time", "start_time"),
+    P(61, "Duration", "duration"), P(62, "Laser Shape", "laser_shape"), P(63, "Perspective", "perspective"),
+    P(64, "Use Time", "use_time", PConv::Bool), P(65, "Breakup", "breakup"), P(66, "Smooth", "smooth"),
+    P(100, "Atmosphere Amp", "atmosphere_amp"), P(101, "Atmosphere Freq", "atmosphere_freq"),
+    P(102, "Atmosphere Detail", "atmosphere_detail"), P(103, "Atmosphere Seed", "atmosphere_seed"),
+    P(104, "Atmosphere Speed", "atmosphere_speed"), P(67, "Affect Alpha", "affect_alpha", PConv::Bool),
+    E(109, "Combine", "combine", kMinus1), E(68, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3435,6 +3459,8 @@ const ERule kRules[] = {
     RULE("S_TextureChromaSpiral", "S_TextureChromaSpiral", "aurea.generate.texture_chroma_spiral", kATextureChromaSpiral),
     RULE("S_TextureNoisePaint", "S_TextureNoisePaint", "aurea.generate.texture_noise_paint", kATextureNoisePaint),
     RULE("S_TextureNeurons", "S_TextureNeurons", "aurea.generate.texture_neurons", kATextureNeurons),
+    RULE("S_Caustics", "S_Caustics", "aurea.generate.caustics", kACaustics),
+    RULE("S_LaserBeam", "S_LaserBeam", "aurea.generate.laser_beam", kALaserBeam),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,
@@ -3445,8 +3471,7 @@ const ERule kRules[] = {
     SAPPHIRE("S_GlintRainbow", "aurea.light.prismatic_glints"), SAPPHIRE("S_LensFlare", "aurea.light.lens_flare"),
     SAPPHIRE("S_EdgeRays", "aurea.light.outline_rays"), SAPPHIRE("S_SpotLight", "aurea.light.spotlight"),
     SAPPHIRE("S_Streaks", "aurea.light.exposure_streaks"),
-    SAPPHIRE("S_LightLeak", "aurea.light.light_leak"), SAPPHIRE("S_Caustics", "aurea.light.caustics"),
-    SAPPHIRE("S_DropShadow", "aurea.stylize.drop_shadow_reference"),     SAPPHIRE("S_Retime", "aurea.time.flow_retime"),
+    SAPPHIRE("S_LightLeak", "aurea.light.light_leak"),     SAPPHIRE("S_DropShadow", "aurea.stylize.drop_shadow_reference"),     SAPPHIRE("S_Retime", "aurea.time.flow_retime"),
     SAPPHIRE("S_TimeDisplace", "aurea.time.time_displacement_reference"), SAPPHIRE("S_TimeSlice", "aurea.time.slice"),
         SAPPHIRE("S_PixelSort", "aurea.stylize.pixel_sort"),
     SAPPHIRE("S_PixelMosh", "aurea.glitch.datamosh"), SAPPHIRE("S_JpegDamage", "aurea.stylize.jpeg_compression_damage"),

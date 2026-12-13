@@ -11,6 +11,9 @@ const Case kCases[] = {
     {"aurea.generate.texture_noise_emboss", 0.457f, 0.258f, false}, {"aurea.generate.texture_weave", 0.598f, 0.141f, false},
     {"aurea.generate.texture_tiles", 0.495f, 0.233f, false}, {"aurea.generate.texture_chroma_spiral", 0.487f, 0.123f, false},
     {"aurea.generate.texture_noise_paint", 0.470f, 0.111f, false}, {"aurea.generate.texture_neurons", 0.188f, 0.204f, true},
+    // Caustics e LaserBeam se juntam à imagem: valores na camada cinza deste teste (a comparação com o AE
+    // foi feita sobre a imagem de teste do oráculo: 0,740/0,152 e 0,401/0,217, iguais a menos de 0,04).
+    {"aurea.generate.caustics", 0.801f, 0.079f, true},       {"aurea.generate.laser_beam", 0.503f, 0.025f, false},
 };
 inline f32 enc(f32 x) { x = std::clamp(x, 0.0f, 1.0f); return x <= 0.0031308f ? 12.92f * x : 1.055f * std::pow(x, 1.0f / 2.4f) - 0.055f; }
 inline void stats(const FloatImage& img, f64& mean, f64& dev) {

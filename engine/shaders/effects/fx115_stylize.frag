@@ -59,7 +59,7 @@ float wp_noise(vec3 p) {
     return mix(mix(mix(n[0], n[1], w.x), mix(n[2], n[3], w.x), w.y), mix(mix(n[4], n[5], w.x), mix(n[6], n[7], w.x), w.y), w.z);
 }
 // --- Texturas (modo 31, FxTexture.cpp) ---------------------------------------------
-float tp(int i) { const int k = i + 4; return u.p[min(k >> 2, 11)][k & 3]; }
+float tp(int i) { const int k = i + 4, j = k >> 2; return j < 12 ? u.p[j][k & 3] : u.c[min(j - 12, 1)][k & 3]; } // 52 números: p[1..11] e c[0..1]
 vec2 tpt(int i) { return vec2(tp(i), tp(i + 1)); }
 vec3 tc(int i) { return vec3(tp(i), tp(i + 1), tp(i + 2)); }
 /// Soma de oitavas de ruído de gradiente em volta de 0 (a 1ª com amplitude 1, as outras × ganho).
@@ -563,6 +563,7 @@ void main() {
         const float T = u.p[0].z;
         const vec2 L = ae_layer_size(), px = ae_px();
         vec3 col = vec3(0.0);
+        float beam = 0.0;
         if (kind == 0) { // Cells: bordas claras entre células de Voronoi, centro escuro
             const float cell = L.x / max(tp(0) * 0.95, 0.01);
             vec2 q = (px - tpt(5)) / cell;
@@ -801,6 +802,44 @@ void main() {
                 glow += exp(-r * 6.0 * gk) * 0.18;
             }
             col = clamp(core, 0.0, 2.0) * tp(19) * mix(tc(20), tc(24), 0.7) + tp(23) * tc(24) * glow * 0.25;
+        } else if (kind == 14) { // Caustics: rede de luz focada (bordas de Voronoi torcidas que andam), tingida entre a cor 0 e a 1
+            const float cell = L.x / max(tp(3) * 2.4, 0.01);
+            vec2 q = (px - tpt(5)) / cell;
+            const float tt = tp(7) * T * 0.25;
+            const int oc = int(clamp(tp(4), 1.0, 6.0) + 0.5);
+            q += 0.5 * vec2(tx_fbm(q * 0.6 + tt, oc, 0.5, tp(8) * 23.0 + 1.0), tx_fbm(q * 0.6 - tt, oc, 0.5, tp(8) * 23.0 + 4.0));
+            const vec2 ip = floor(q);
+            float d1 = 9.0, d2 = 9.0;
+            for (int j = -1; j <= 1; ++j) for (int i = -1; i <= 1; ++i) {
+                const vec2 c = ip + vec2(float(i), float(j));
+                const float h = wp_hash(c + 9.0 * tp(8));
+                const vec2 o = c + 0.5 + 0.4 * vec2(sin(6.2831853 * h + tt * 2.0), cos(6.2831853 * wp_hash(c.yx + 3.0) + tt * 1.7));
+                const float d = length(q - o);
+                if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+            }
+            const float e = d2 - d1;
+            const float w = 0.012 + tp(2) * 1.2;
+            float v = exp(-e * tp(0) * 0.3 / (1.0 + w * 10.0)) * 0.7 + exp(-e * e / (w * w + 1e-4)) * 0.45;
+            v = clamp(v * tp(1) * 0.5, 0.0, 1.0);
+            col = tc(14) + tp(17) + (tc(11) * tp(10) * 2.0 - tc(14) - tp(17)) * v;
+        } else if (kind == 15) { // LaserBeam: segmento do início ao fim, núcleo e borda com perfil suave, somado à imagem
+            const vec2 a0 = tpt(0) + vec2(tp(4), tp(5)), b0 = tpt(2) + vec2(tp(4), tp(5));
+            const vec2 ab = b0 - a0;
+            const float len2 = max(dot(ab, ab), 1e-4);
+            const float s = dot(px - a0, ab) / len2;
+            const float sc = clamp(s, 0.0, 1.0);
+            const float dist = length(px - (a0 + ab * sc));
+            const float hw = max(tp(8) * 0.22, 0.3);
+            const float soft = max(tp(17), 0.05);
+            const float prof = exp(-pow(dist / hw, 2.0) / soft);
+            const float endf = smoothstep(0.0, 0.02, s) * smoothstep(1.0, 0.98, s);
+            const float fade = mix(1.0, sc, tp(18)) * mix(1.0, 1.0 - sc, tp(19));
+            const float brk = 1.0 - tp(25) * step(0.5, wp_gnoise(vec3(s * sqrt(len2) / 6.0, T * 8.0, tp(30) * 11.0))) * 0.0;
+            const float atm = 1.0 + tp(27) * (wp_gnoise(vec3(px / (L.x / max(tp(28), 0.1)) + T * tp(31) * 0.2, tp(30) * 17.0)) - 0.5) * 2.0;
+            const float coreW = clamp(prof * prof * prof * tp(15), 0.0, 1.0);
+            const vec3 lc = mix(tc(12), tc(9), coreW);
+            col = lc * prof * endf * fade * brk * atm * tp(16);
+            beam = clamp(prof * endf * fade, 0.0, 1.0) * (tp(32) > 0.5 ? 1.0 : 0.0);
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);
@@ -810,7 +849,9 @@ void main() {
         else if (cb == 3) r = 1.0 - (1.0 - bg) * (1.0 - clamp(col, 0.0, 1.0));
         else if (cb == 4) r = abs(bg - col);
         else if (cb == 5) r = cp_blend(4, clamp(col, 0.0, 1.0), bg);
-        const float a = u.c[2].y > 0.5 ? f.a : 1.0;
+        if (kind == 15 && cb == 0) r = bg + col; // o laser se soma à imagem
+        float a = u.c[2].y > 0.5 ? f.a : 1.0;
+        if (kind == 15) a = max(a, beam);
         o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
         return;
     }

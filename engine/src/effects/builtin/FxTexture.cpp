@@ -1,9 +1,10 @@
 // =============================================================================
-//  Lote "Renderizar 4": texturas procedurais (Cells, Spots, Ridges, Folded, Flux,
-//  Loops, Plasma, Micro, NoiseEmboss, Weave) no shader de estilizar (modo 31).
+//  Lotes "Renderizar 4–6": texturas procedurais (Cells, Spots, Ridges, Folded, Flux,
+//  Loops, Plasma, Micro, NoiseEmboss, Weave, Tiles, ChromaSpiral, NoisePaint, Neurons)
+//  e geradores (Caustics, LaserBeam) no shader de estilizar (modo 31).
 //
 //  A tabela de parâmetros vem de build/agents/tex_spec.py (FxTextureSpec.inl): os
-//  valores vão em ordem para p[1..11] (cor = 3 números, ponto = 2 em px, ângulo em
+//  valores vão em ordem para p[1..11] e c[0..1] (cor = 3 números, ponto = 2 em px, ângulo em
 //  radianos) e o shader lê pelo índice; c[2] leva o jeito de juntar com a entrada.
 //  Ruído e formas são próprios do Aurea, calibrados pelo que o After Effects mostra
 //  (LOTE_RENDER4.md). A ordem dos parâmetros é um contrato (projetos e importação).
@@ -57,7 +58,7 @@ public:
         u32 k = 0, inOp = 1, combine = 0;
         f32 bg = 1.0f;
         bool copy = true;
-        for (u32 i = 0; i < s_.count && k < 44; ++i) {
+        for (u32 i = 0; i < s_.count && k < 52; ++i) {
             const TexPar& t = s_.pars[i];
             const std::string_view id = t.id;
             switch (t.type) {
@@ -75,6 +76,8 @@ public:
         }
         u.p[0] = Vec4{31.0f, static_cast<f32>(s_.kind), static_cast<f32>(seconds(e)), static_cast<f32>(inOp)};
         for (u32 j = 0; j < 11; ++j) u.p[1 + j] = Vec4{v[4 * j], v[4 * j + 1], v[4 * j + 2], v[4 * j + 3]};
+        u.c[0] = Vec4{v[44], v[45], v[46], v[47]};
+        u.c[1] = Vec4{v[48], v[49], v[50], v[51]};
         u.c[2] = Vec4{static_cast<f32>(combine), copy ? 1.0f : 0.0f, bg, 0.0f};
         return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "texture", CommonSampler::LinearClamp, out);
     }

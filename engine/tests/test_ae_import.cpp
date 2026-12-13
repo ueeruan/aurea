@@ -2967,6 +2967,7 @@ AUREA_TEST(AeImport, BlurLot2ImportsExactlyWithItsParameters) {
         {"S_Clouds", "aurea.generate.clouds_noise", 52, "Octaves", "octaves", 3.0f},
         {"S_TextureCells", "aurea.generate.texture_cells", 50, "Frequency", "frequency", 9.0f},
         {"S_TextureTiles", "aurea.generate.texture_tiles", 50, "Size", "size", 0.3f},
+        {"S_LaserBeam", "aurea.generate.laser_beam", 54, "Width", "width", 20.0f},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {

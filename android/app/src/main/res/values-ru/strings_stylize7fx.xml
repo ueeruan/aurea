@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize7fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s7_vangogh">Ван Гог</string>
+    <string name="fxl_s7_hairy">Ворсистая краска</string>
+    <string name="fxl_s7_pointalize">Пуантилизм</string>
+    <string name="fxl_s7_vary_br">Варьировать яркость</string>
+    <string name="fxl_s7_flashes">Вспышки</string>
+    <string name="fxl_s7_flash_rand">Случайность вспышек</string>
+    <string name="fxl_s7_flash_size">Размер вспышки</string>
+    <string name="fxl_s7_size_rx">Относительный размер X</string>
+    <string name="fxl_s7_size_ry">Относительный размер Y</string>
+    <string name="fxl_s7_flash_gamma">Гамма вспышки</string>
+    <string name="fxl_s7_hold">Кадры удержания</string>
+    <string name="fxl_s7_decay">Затухание вспышки</string>
+    <string name="fxl_s7_flashes_only">Только вспышки</string>
+    <string name="fxl_s7_flip_v">Отразить по вертикали</string>
+    <string name="fx_desc_s7_auto_paint">Рисует изображение мазками вдоль краёв.</string>
+    <string name="fx_desc_s7_cartoon_paint">Мазки с мультяшными контурами.</string>
+    <string name="fx_desc_s7_flashbulbs">Вспышки фотокамер, срабатывающие случайно.</string>
+</resources>

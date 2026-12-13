@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize7fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s7_vangogh">فان غوخ</string>
+    <string name="fxl_s7_hairy">طلاء شعري</string>
+    <string name="fxl_s7_pointalize">التنقيط</string>
+    <string name="fxl_s7_vary_br">تنويع السطوع</string>
+    <string name="fxl_s7_flashes">الومضات</string>
+    <string name="fxl_s7_flash_rand">عشوائية الومضات</string>
+    <string name="fxl_s7_flash_size">حجم الومضة</string>
+    <string name="fxl_s7_size_rx">الحجم X النسبي</string>
+    <string name="fxl_s7_size_ry">الحجم Y النسبي</string>
+    <string name="fxl_s7_flash_gamma">جاما الومضة</string>
+    <string name="fxl_s7_hold">إطارات الثبات</string>
+    <string name="fxl_s7_decay">تلاشي الومضة</string>
+    <string name="fxl_s7_flashes_only">الومضات فقط</string>
+    <string name="fxl_s7_flip_v">قلب عمودي</string>
+    <string name="fx_desc_s7_auto_paint">يرسم الصورة بضربات فرشاة تتبع الحواف.</string>
+    <string name="fx_desc_s7_cartoon_paint">ضربات فرشاة بحدود كرتونية.</string>
+    <string name="fx_desc_s7_flashbulbs">ومضات كاميرا تنطلق عشوائيًا فوق الصورة.</string>
+</resources>

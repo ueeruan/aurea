@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize7fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s7_vangogh">梵高</string>
+    <string name="fxl_s7_hairy">毛刷</string>
+    <string name="fxl_s7_pointalize">点彩</string>
+    <string name="fxl_s7_vary_br">亮度变化</string>
+    <string name="fxl_s7_flashes">闪光数</string>
+    <string name="fxl_s7_flash_rand">闪光随机度</string>
+    <string name="fxl_s7_flash_size">闪光大小</string>
+    <string name="fxl_s7_size_rx">相对 X 大小</string>
+    <string name="fxl_s7_size_ry">相对 Y 大小</string>
+    <string name="fxl_s7_flash_gamma">闪光伽马</string>
+    <string name="fxl_s7_hold">保持帧数</string>
+    <string name="fxl_s7_decay">闪光衰减</string>
+    <string name="fxl_s7_flashes_only">仅闪光</string>
+    <string name="fxl_s7_flip_v">垂直翻转</string>
+    <string name="fx_desc_s7_auto_paint">用沿边缘的笔触绘制图像。</string>
+    <string name="fx_desc_s7_cartoon_paint">带卡通描线的笔触。</string>
+    <string name="fx_desc_s7_flashbulbs">在图像上随机闪烁的相机闪光灯。</string>
+</resources>

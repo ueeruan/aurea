@@ -747,6 +747,9 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.stylize.cartoon", EffectMeta(R.string.fx_desc_s6_cartoon, AllTargets, "cartoon desenho animado contorno quadrinhos"))
     put("aurea.stylize.roman_tile", EffectMeta(R.string.fx_desc_s6_roman_tile, AllTargets, "roman tile mosaico romano azulejo pastilha"))
     put("aurea.stylize.crosshatch", EffectMeta(R.string.fx_desc_s6_crosshatch, AllTargets, "crosshatch hachura caneta desenho rabisco"))
+    put("aurea.stylize.auto_paint", EffectMeta(R.string.fx_desc_s7_auto_paint, AllTargets, "auto paint pintura pincel oleo van gogh quadro"))
+    put("aurea.stylize.cartoon_paint", EffectMeta(R.string.fx_desc_s7_cartoon_paint, AllTargets, "cartoon paint desenho pintado contorno pincel"))
+    put("aurea.light.flashbulbs", EffectMeta(R.string.fx_desc_s7_flashbulbs, AllTargets, "flashbulbs flash camera paparazzi estadio"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1210,7 +1213,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.stylize.edge_detect_single", "aurea.stylize.kaleido_polar_mirror",
             "aurea.stylize.emboss_relief_light", "aurea.stylize.emboss_shiny_relief", "aurea.stylize.emboss_distort_relief", "aurea.stylize.emboss_glass_relief", "aurea.stylize.posterize_levels", "aurea.stylize.diffuse_scatter", "aurea.stylize.zfog_linear_depth", "aurea.stylize.zfog_exponential_depth",
             "aurea.stylize.tile_scramble", "aurea.stylize.ultra_grain", "aurea.stylize.etching", "aurea.stylize.sketch",
-            "aurea.stylize.cartoon", "aurea.stylize.roman_tile", "aurea.stylize.crosshatch"),
+            "aurea.stylize.cartoon", "aurea.stylize.roman_tile", "aurea.stylize.crosshatch",
+            "aurea.stylize.auto_paint", "aurea.stylize.cartoon_paint", "aurea.light.flashbulbs"),
     )
     val out = HashMap<Int, MutableList<String>>()
     table.forEach { (tag, keys) -> keys.forEach { out.getOrPut(effectTypeId(it)) { ArrayList() } += tag } }

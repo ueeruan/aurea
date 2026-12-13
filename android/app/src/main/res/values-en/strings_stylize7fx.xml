@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize7fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s7_vangogh">Van Gogh</string>
+    <string name="fxl_s7_hairy">Hairy paint</string>
+    <string name="fxl_s7_pointalize">Pointalize</string>
+    <string name="fxl_s7_vary_br">Vary brightness</string>
+    <string name="fxl_s7_flashes">Flashes</string>
+    <string name="fxl_s7_flash_rand">Flash randomness</string>
+    <string name="fxl_s7_flash_size">Flash size</string>
+    <string name="fxl_s7_size_rx">Relative X size</string>
+    <string name="fxl_s7_size_ry">Relative Y size</string>
+    <string name="fxl_s7_flash_gamma">Flash gamma</string>
+    <string name="fxl_s7_hold">Hold frames</string>
+    <string name="fxl_s7_decay">Flash decay rate</string>
+    <string name="fxl_s7_flashes_only">Flashes only</string>
+    <string name="fxl_s7_flip_v">Flip vertically</string>
+    <string name="fx_desc_s7_auto_paint">Paints the image with brush strokes following the edges.</string>
+    <string name="fx_desc_s7_cartoon_paint">Brush strokes with cartoon outlines.</string>
+    <string name="fx_desc_s7_flashbulbs">Camera flashbulbs firing at random over the image.</string>
+</resources>

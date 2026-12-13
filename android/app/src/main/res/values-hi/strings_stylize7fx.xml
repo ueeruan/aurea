@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize7fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s7_vangogh">वैन गॉग</string>
+    <string name="fxl_s7_hairy">रोएँदार पेंट</string>
+    <string name="fxl_s7_pointalize">बिंदुवाद</string>
+    <string name="fxl_s7_vary_br">चमक बदलें</string>
+    <string name="fxl_s7_flashes">फ्लैश</string>
+    <string name="fxl_s7_flash_rand">फ्लैश की यादृच्छिकता</string>
+    <string name="fxl_s7_flash_size">फ्लैश का आकार</string>
+    <string name="fxl_s7_size_rx">सापेक्ष X आकार</string>
+    <string name="fxl_s7_size_ry">सापेक्ष Y आकार</string>
+    <string name="fxl_s7_flash_gamma">फ्लैश गामा</string>
+    <string name="fxl_s7_hold">होल्ड फ्रेम</string>
+    <string name="fxl_s7_decay">फ्लैश का क्षय</string>
+    <string name="fxl_s7_flashes_only">केवल फ्लैश</string>
+    <string name="fxl_s7_flip_v">ऊर्ध्वाधर पलटें</string>
+    <string name="fx_desc_s7_auto_paint">किनारों के साथ ब्रश स्ट्रोक से छवि रंगता है।</string>
+    <string name="fx_desc_s7_cartoon_paint">कार्टून रूपरेखा के साथ ब्रश स्ट्रोक।</string>
+    <string name="fx_desc_s7_flashbulbs">छवि पर बेतरतीब चमकते कैमरा फ्लैश।</string>
+</resources>

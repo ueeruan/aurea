@@ -7379,6 +7379,54 @@ enum EffectI18nTable {
     aurea.stylize.crosshatch|28|mix_with_source|fxl_s6_mix_src|
     aurea.stylize.crosshatch|29|seed|fxl_seed|
     aurea.stylize.crosshatch|30|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.stylize.auto_paint|0|style|fxl_style|fxl_s7_vangogh,fxl_s7_hairy,fxl_s7_pointalize
+    aurea.stylize.auto_paint|1|frequency|fxl_frequency|
+    aurea.stylize.auto_paint|2|stroke_length|fxl_stroke_length|
+    aurea.stylize.auto_paint|3|stroke_align|fxl_wn_stroke_align|
+    aurea.stylize.auto_paint|4|smooth_colors|fxl_s5_smooth_colors|
+    aurea.stylize.auto_paint|5|seed|fxl_seed|
+    aurea.stylize.auto_paint|6|jitter_frames|fxl_tx2_jitter|
+    aurea.stylize.auto_paint|7|sharpen|fxl_sharpen|
+    aurea.stylize.auto_paint|8|sharpen_width|fxl_sharpen_width|
+    aurea.stylize.auto_paint|9|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.stylize.auto_paint|10|mix_with_source|fxl_s6_mix_src|
+    aurea.stylize.cartoon_paint|0|edge_width|fxl_edge_width|
+    aurea.stylize.cartoon_paint|1|edge_strength|fxl_bfx3_edge_strength|
+    aurea.stylize.cartoon_paint|2|edge_threshold|fxl_bfx3_edge_threshold|
+    aurea.stylize.cartoon_paint|3|edge_color|fxl_edge_color|
+    aurea.stylize.cartoon_paint|4|suppress_small_edges|fxl_s6_suppress|
+    aurea.stylize.cartoon_paint|5|edge_sharpen|fxl_s6_edge_sharpen|
+    aurea.stylize.cartoon_paint|6|frequency|fxl_frequency|
+    aurea.stylize.cartoon_paint|7|stroke_length|fxl_stroke_length|
+    aurea.stylize.cartoon_paint|8|stroke_align|fxl_wn_stroke_align|
+    aurea.stylize.cartoon_paint|9|smooth_colors|fxl_s5_smooth_colors|
+    aurea.stylize.cartoon_paint|10|seed|fxl_seed|
+    aurea.stylize.cartoon_paint|11|jitter_frames|fxl_tx2_jitter|
+    aurea.stylize.cartoon_paint|12|posterize_amount|fxl_s6_post|
+    aurea.stylize.cartoon_paint|13|posterize_smooth|fxl_s6_post_smooth|
+    aurea.stylize.cartoon_paint|14|posterize_phase|fxl_s6_post_phase|
+    aurea.stylize.cartoon_paint|15|saturation|fx_saturacao|
+    aurea.stylize.cartoon_paint|16|scale_lights|fxl_tx_scale_lights|
+    aurea.stylize.cartoon_paint|17|offset_darks|fxl_tx_offset_darks|
+    aurea.stylize.cartoon_paint|18|tint_lights|fxl_s6_tint_l|
+    aurea.stylize.cartoon_paint|19|tint_darks|fxl_s6_tint_d|
+    aurea.stylize.cartoon_paint|20|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.light.flashbulbs|0|brightness|fxo_tracery_brightness|
+    aurea.light.flashbulbs|1|vary_brightness|fxl_s7_vary_br|
+    aurea.light.flashbulbs|2|flashes|fxl_s7_flashes|
+    aurea.light.flashbulbs|3|flash_randomness|fxl_s7_flash_rand|
+    aurea.light.flashbulbs|4|flash_size|fxl_s7_flash_size|
+    aurea.light.flashbulbs|5|flash_size_rel_x|fxl_s7_size_rx|
+    aurea.light.flashbulbs|6|flash_size_rel_y|fxl_s7_size_ry|
+    aurea.light.flashbulbs|7|flash_gamma|fxl_s7_flash_gamma|
+    aurea.light.flashbulbs|8|hold_frames|fxl_s7_hold|
+    aurea.light.flashbulbs|9|flash_decay_rate|fxl_s7_decay|
+    aurea.light.flashbulbs|10|bg_brightness|fxl_background_brightness|
+    aurea.light.flashbulbs|11|combine|fxl_t3_combine|fxo_screen,fxo_add_2,fxl_s7_flashes_only
+    aurea.light.flashbulbs|12|seed|fxl_seed|
+    aurea.light.flashbulbs|13|affect_alpha|fxl_l1_affect_alpha|
+    aurea.light.flashbulbs|14|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
+    aurea.light.flashbulbs|15|flip_vertically|fxl_s7_flip_v|
     aurea.transition.wipe_flux_noise|0|wipe_percent|fx_progresso|
     aurea.transition.wipe_flux_noise|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
     aurea.transition.wipe_flux_noise|2|auto_transition|fxl_automatic_transition|

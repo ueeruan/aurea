@@ -2203,6 +2203,9 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.stylize.cartoon", FxEffectHuman(keywords: "cartoon desenho animado contorno quadrinhos", principal: [0, 6])),
     ("aurea.stylize.roman_tile", FxEffectHuman(keywords: "roman tile mosaico romano azulejo pastilha", principal: [0, 12])),
     ("aurea.stylize.crosshatch", FxEffectHuman(keywords: "crosshatch hachura caneta desenho rabisco", principal: [0, 2])),
+    ("aurea.stylize.auto_paint", FxEffectHuman(keywords: "auto paint pintura pincel oleo van gogh quadro", principal: [0, 1])),
+    ("aurea.stylize.cartoon_paint", FxEffectHuman(keywords: "cartoon paint desenho pintado contorno pincel", principal: [0, 6])),
+    ("aurea.light.flashbulbs", FxEffectHuman(keywords: "flashbulbs flash camera paparazzi estadio", principal: [0, 2])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -3048,6 +3051,9 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.stylize.cartoon", "fx_desc_s6_cartoon", FxAllTargets, "cartoon desenho animado contorno quadrinhos")
     put("aurea.stylize.roman_tile", "fx_desc_s6_roman_tile", FxAllTargets, "roman tile mosaico romano azulejo pastilha")
     put("aurea.stylize.crosshatch", "fx_desc_s6_crosshatch", FxAllTargets, "crosshatch hachura caneta desenho rabisco")
+    put("aurea.stylize.auto_paint", "fx_desc_s7_auto_paint", FxAllTargets, "auto paint pintura pincel oleo van gogh quadro")
+    put("aurea.stylize.cartoon_paint", "fx_desc_s7_cartoon_paint", FxAllTargets, "cartoon paint desenho pintado contorno pincel")
+    put("aurea.light.flashbulbs", "fx_desc_s7_flashbulbs", FxAllTargets, "flashbulbs flash camera paparazzi estadio")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

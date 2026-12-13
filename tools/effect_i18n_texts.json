@@ -8802,5 +8802,47 @@
  },
  "Cor sólida": {
   "en": "Solid color", "es": "Color sólido", "ru": "Сплошной цвет", "hi": "ठोस रंग", "id": "Warna solid", "ar": "لون صلب", "zh": "纯色"
+ },
+ "Van Gogh": {
+  "en": "Van Gogh", "es": "Van Gogh", "ru": "Ван Гог", "hi": "वैन गॉग", "id": "Van Gogh", "ar": "فان غوخ", "zh": "梵高"
+ },
+ "Pelos": {
+  "en": "Hairy paint", "es": "Pelos", "ru": "Ворсистая краска", "hi": "रोएँदार पेंट", "id": "Cat berbulu", "ar": "طلاء شعري", "zh": "毛刷"
+ },
+ "Pontilhar": {
+  "en": "Pointalize", "es": "Puntillismo", "ru": "Пуантилизм", "hi": "बिंदुवाद", "id": "Pointilis", "ar": "التنقيط", "zh": "点彩"
+ },
+ "Variar o brilho": {
+  "en": "Vary brightness", "es": "Variar el brillo", "ru": "Варьировать яркость", "hi": "चमक बदलें", "id": "Variasikan kecerahan", "ar": "تنويع السطوع", "zh": "亮度变化"
+ },
+ "Flashes": {
+  "en": "Flashes", "es": "Destellos", "ru": "Вспышки", "hi": "फ्लैश", "id": "Kilatan", "ar": "الومضات", "zh": "闪光数"
+ },
+ "Acaso dos flashes": {
+  "en": "Flash randomness", "es": "Aleatoriedad de los destellos", "ru": "Случайность вспышек", "hi": "फ्लैश की यादृच्छिकता", "id": "Keacakan kilatan", "ar": "عشوائية الومضات", "zh": "闪光随机度"
+ },
+ "Tamanho do flash": {
+  "en": "Flash size", "es": "Tamaño del destello", "ru": "Размер вспышки", "hi": "फ्लैश का आकार", "id": "Ukuran kilatan", "ar": "حجم الومضة", "zh": "闪光大小"
+ },
+ "Tamanho X relativo": {
+  "en": "Relative X size", "es": "Tamaño X relativo", "ru": "Относительный размер X", "hi": "सापेक्ष X आकार", "id": "Ukuran X relatif", "ar": "الحجم X النسبي", "zh": "相对 X 大小"
+ },
+ "Tamanho Y relativo": {
+  "en": "Relative Y size", "es": "Tamaño Y relativo", "ru": "Относительный размер Y", "hi": "सापेक्ष Y आकार", "id": "Ukuran Y relatif", "ar": "الحجم Y النسبي", "zh": "相对 Y 大小"
+ },
+ "Gama do flash": {
+  "en": "Flash gamma", "es": "Gamma del destello", "ru": "Гамма вспышки", "hi": "फ्लैश गामा", "id": "Gamma kilatan", "ar": "جاما الومضة", "zh": "闪光伽马"
+ },
+ "Quadros acesos": {
+  "en": "Hold frames", "es": "Cuadros encendidos", "ru": "Кадры удержания", "hi": "होल्ड फ्रेम", "id": "Bingkai tahan", "ar": "إطارات الثبات", "zh": "保持帧数"
+ },
+ "Queda do flash": {
+  "en": "Flash decay rate", "es": "Caída del destello", "ru": "Затухание вспышки", "hi": "फ्लैश का क्षय", "id": "Peluruhan kilatan", "ar": "تلاشي الومضة", "zh": "闪光衰减"
+ },
+ "Só os flashes": {
+  "en": "Flashes only", "es": "Solo los destellos", "ru": "Только вспышки", "hi": "केवल फ्लैश", "id": "Hanya kilatan", "ar": "الومضات فقط", "zh": "仅闪光"
+ },
+ "Virar na vertical": {
+  "en": "Flip vertically", "es": "Voltear verticalmente", "ru": "Отразить по вертикали", "hi": "ऊर्ध्वाधर पलटें", "id": "Balik vertikal", "ar": "قلب عمودي", "zh": "垂直翻转"
  }
 }

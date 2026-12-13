@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stylize7fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_s7_vangogh">Van Gogh</string>
+    <string name="fxl_s7_hairy">Cat berbulu</string>
+    <string name="fxl_s7_pointalize">Pointilis</string>
+    <string name="fxl_s7_vary_br">Variasikan kecerahan</string>
+    <string name="fxl_s7_flashes">Kilatan</string>
+    <string name="fxl_s7_flash_rand">Keacakan kilatan</string>
+    <string name="fxl_s7_flash_size">Ukuran kilatan</string>
+    <string name="fxl_s7_size_rx">Ukuran X relatif</string>
+    <string name="fxl_s7_size_ry">Ukuran Y relatif</string>
+    <string name="fxl_s7_flash_gamma">Gamma kilatan</string>
+    <string name="fxl_s7_hold">Bingkai tahan</string>
+    <string name="fxl_s7_decay">Peluruhan kilatan</string>
+    <string name="fxl_s7_flashes_only">Hanya kilatan</string>
+    <string name="fxl_s7_flip_v">Balik vertikal</string>
+    <string name="fx_desc_s7_auto_paint">Melukis gambar dengan sapuan kuas mengikuti tepi.</string>
+    <string name="fx_desc_s7_cartoon_paint">Sapuan kuas dengan garis tepi kartun.</string>
+    <string name="fx_desc_s7_flashbulbs">Lampu kilat kamera menyala acak di atas gambar.</string>
+</resources>

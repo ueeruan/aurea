@@ -7678,6 +7678,10 @@ enum EffectI18nTable {
     aurea.transition.dissolve_defocus|19|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
     aurea.transition.dissolve_defocus|20|auto_transition|fxl_automatic_transition|
     aurea.transition.dissolve_defocus|21|background|fxl_background_layer|
+    aurea.color.ocio_transform|0|from_space|fxl_from_2|fxo_srgb,fxo_oc_srgb_lin,fxo_oc_rec709,fxo_oc_rec2020_lin,fxo_display_p3,fxo_acescg,fxo_aces2065_1,fxo_acescct,fxo_cineon
+    aurea.color.ocio_transform|1|to_space|fxl_to_3|fxo_srgb,fxo_oc_srgb_lin,fxo_oc_rec709,fxo_oc_rec2020_lin,fxo_display_p3,fxo_acescg,fxo_aces2065_1,fxo_acescct,fxo_cineon
+    aurea.color.ocio_transform|2|switch_to_and_from|fxl_oc_switch|
+    aurea.color.ocio_transform|3|config|fxl_oc_config|
     aurea.transition.wipe_flux_noise|0|wipe_percent|fx_progresso|
     aurea.transition.wipe_flux_noise|1|transition_dir|fxl_tr1_transition_dir|fxl_tr1_off_to_bg,fxl_tr1_on_from_bg
     aurea.transition.wipe_flux_noise|2|auto_transition|fxl_automatic_transition|

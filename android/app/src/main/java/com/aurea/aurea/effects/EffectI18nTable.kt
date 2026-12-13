@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(15452).apply {
+        HashMap<Long, IntArray>(15460).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -7927,6 +7927,10 @@ internal object EffectI18nTable {
         m.put("aurea.transition.dissolve_defocus", 19, /* transition_dir */ intArrayOf(R.string.fxl_tr1_transition_dir, R.string.fxl_tr1_off_to_bg, R.string.fxl_tr1_on_from_bg))
         m.put("aurea.transition.dissolve_defocus", 20, /* auto_transition */ intArrayOf(R.string.fxl_automatic_transition))
         m.put("aurea.transition.dissolve_defocus", 21, /* background */ intArrayOf(R.string.fxl_background_layer))
+        m.put("aurea.color.ocio_transform", 0, /* from_space */ intArrayOf(R.string.fxl_from_2, R.string.fxo_srgb, R.string.fxo_oc_srgb_lin, R.string.fxo_oc_rec709, R.string.fxo_oc_rec2020_lin, R.string.fxo_display_p3, R.string.fxo_acescg, R.string.fxo_aces2065_1, R.string.fxo_acescct, R.string.fxo_cineon))
+        m.put("aurea.color.ocio_transform", 1, /* to_space */ intArrayOf(R.string.fxl_to_3, R.string.fxo_srgb, R.string.fxo_oc_srgb_lin, R.string.fxo_oc_rec709, R.string.fxo_oc_rec2020_lin, R.string.fxo_display_p3, R.string.fxo_acescg, R.string.fxo_aces2065_1, R.string.fxo_acescct, R.string.fxo_cineon))
+        m.put("aurea.color.ocio_transform", 2, /* switch_to_and_from */ intArrayOf(R.string.fxl_oc_switch))
+        m.put("aurea.color.ocio_transform", 3, /* config */ intArrayOf(R.string.fxl_oc_config))
         m.put("aurea.transition.wipe_flux_noise", 0, /* wipe_percent */ intArrayOf(R.string.fx_progresso))
         m.put("aurea.transition.wipe_flux_noise", 1, /* transition_dir */ intArrayOf(R.string.fxl_tr1_transition_dir, R.string.fxl_tr1_off_to_bg, R.string.fxl_tr1_on_from_bg))
         m.put("aurea.transition.wipe_flux_noise", 2, /* auto_transition */ intArrayOf(R.string.fxl_automatic_transition))
@@ -7942,13 +7946,13 @@ internal object EffectI18nTable {
         m.put("aurea.transition.wipe_flux_noise", 12, /* morph_x */ intArrayOf(R.string.fxl_tx_morph_x))
         m.put("aurea.transition.wipe_flux_noise", 13, /* morph_y */ intArrayOf(R.string.fxl_tx_morph_y))
         m.put("aurea.transition.wipe_flux_noise", 14, /* morph_speed */ intArrayOf(R.string.fxl_tx_morph_speed))
+    }
+
+    private fun part64(m: HashMap<Long, IntArray>) {
         m.put("aurea.transition.wipe_flux_noise", 15, /* grad_add */ intArrayOf(R.string.fxl_tr1_time_gradient))
         m.put("aurea.transition.wipe_flux_noise", 16, /* grad_angle */ intArrayOf(R.string.fxl_gradient_angle))
         m.put("aurea.transition.wipe_flux_noise", 17, /* border_width */ intArrayOf(R.string.fx_largura_faixa))
         m.put("aurea.transition.wipe_flux_noise", 18, /* border_color */ intArrayOf(R.string.fxl_tr1_band_color))
-    }
-
-    private fun part64(m: HashMap<Long, IntArray>) {
         m.put("aurea.transition.wipe_flux_noise", 19, /* border_opacity */ intArrayOf(R.string.fxl_tr1_band_opacity))
         m.put("aurea.transition.wipe_flux_noise", 20, /* border_softness */ intArrayOf(R.string.fxl_band_softness))
         m.put("aurea.transition.wipe_flux_noise", 21, /* border_shift */ intArrayOf(R.string.fxl_tr1_band_shift))

@@ -9093,5 +9093,20 @@
  },
  "Realçar os claros": {
   "en": "Boost highlights", "es": "Realzar las luces", "ru": "Усилить блики", "hi": "हल्के भाग बढ़ाएँ", "id": "Tingkatkan sorotan", "ar": "تعزيز الإضاءات", "zh": "增强高光"
+ },
+ "sRGB linear": {
+  "en": "Linear sRGB", "es": "sRGB lineal", "ru": "Линейный sRGB", "hi": "रैखिक sRGB", "id": "sRGB linear", "ar": "sRGB خطي", "zh": "线性 sRGB"
+ },
+ "Rec.709": {
+  "en": "Rec.709", "es": "Rec.709", "ru": "Rec.709", "hi": "Rec.709", "id": "Rec.709", "ar": "Rec.709", "zh": "Rec.709"
+ },
+ "Rec.2020 linear": {
+  "en": "Linear Rec.2020", "es": "Rec.2020 lineal", "ru": "Линейный Rec.2020", "hi": "रैखिक Rec.2020", "id": "Rec.2020 linear", "ar": "Rec.2020 خطي", "zh": "线性 Rec.2020"
+ },
+ "Trocar de e para": {
+  "en": "Switch to and from", "es": "Intercambiar de y a", "ru": "Поменять «из» и «в»", "hi": "से और तक बदलें", "id": "Tukar dari dan ke", "ar": "تبديل من وإلى", "zh": "互换源和目标"
+ },
+ "Configuração": {
+  "en": "Config", "es": "Configuración", "ru": "Конфигурация", "hi": "कॉन्फ़िगरेशन", "id": "Konfigurasi", "ar": "الإعداد", "zh": "配置"
  }
 }

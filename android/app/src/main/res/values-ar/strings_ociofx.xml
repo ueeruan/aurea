@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ociofx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxo_oc_srgb_lin">sRGB خطي</string>
+    <string name="fxo_oc_rec709">Rec.709</string>
+    <string name="fxo_oc_rec2020_lin">Rec.2020 خطي</string>
+    <string name="fxl_oc_switch">تبديل من وإلى</string>
+    <string name="fxl_oc_config">الإعداد</string>
+    <string name="fx_desc_oc_ocio_transform">يحوّل الصورة بين فضاءات الألوان (sRGB وخطي وRec.709 وRec.2020 وP3 وACES وCineon).</string>
+</resources>

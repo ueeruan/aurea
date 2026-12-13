@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ociofx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxo_oc_srgb_lin">Linear sRGB</string>
+    <string name="fxo_oc_rec709">Rec.709</string>
+    <string name="fxo_oc_rec2020_lin">Linear Rec.2020</string>
+    <string name="fxl_oc_switch">Switch to and from</string>
+    <string name="fxl_oc_config">Config</string>
+    <string name="fx_desc_oc_ocio_transform">Converts the image between color spaces (sRGB, linear, Rec.709, Rec.2020, P3, ACES, Cineon).</string>
+</resources>

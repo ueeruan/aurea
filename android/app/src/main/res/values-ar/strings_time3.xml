@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- time3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_t3_delay_frames">إطارات التأخير</string>
+    <string name="fxl_t3_combine">دمج</string>
+    <string name="fxl_t3_motion_only">الحركة فقط</string>
+    <string name="fx_desc_t3_motion_detect_frames">يعرض ما تغيّر فقط منذ إطارات سابقة.</string>
+</resources>

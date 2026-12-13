@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- time3: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_t3_delay_frames">Fotogramas de retraso</string>
+    <string name="fxl_t3_combine">Combinar</string>
+    <string name="fxl_t3_motion_only">Solo el movimiento</string>
+    <string name="fx_desc_t3_motion_detect_frames">Muestra solo lo que cambió desde fotogramas atrás.</string>
+</resources>

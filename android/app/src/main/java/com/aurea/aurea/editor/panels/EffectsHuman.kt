@@ -2511,6 +2511,7 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.time.flicker_match_color", EffectHuman(keywords = "flicker match color casar piscar cor", principal = listOf(0, 1, 3)))
     put("aurea.time.flicker_match_matte", EffectHuman(keywords = "flicker match matte casar piscar fosco", principal = listOf(0, 1, 2)))
     put("aurea.time.flicker_match_matte_color", EffectHuman(keywords = "flicker match matte color casar piscar fosco cor", principal = listOf(0, 1, 2)))
+    put("aurea.time.motion_detect_frames", EffectHuman(keywords = "motion detect detectar movimento diferenca quadros", principal = listOf(0, 1, 5)))
 }
 
 /**

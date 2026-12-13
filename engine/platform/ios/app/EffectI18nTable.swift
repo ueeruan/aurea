@@ -6343,6 +6343,14 @@ enum EffectI18nTable {
     aurea.time.flicker_match_matte_color|3|matte_use|fxl_s3_matte_use|fx045g_opt_luma,fxo_alpha_2
     aurea.time.flicker_match_matte_color|4|invert_matte|fxl_s3_invert_matte|
     aurea.time.flicker_match_matte_color|5|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.time.motion_detect_frames|0|delay_frames|fxl_t3_delay_frames|
+    aurea.time.motion_detect_frames|1|brightness|fxo_tracery_brightness|
+    aurea.time.motion_detect_frames|2|offset_darks|fxl_115_offset_darks|
+    aurea.time.motion_detect_frames|3|saturation|fx_saturacao|
+    aurea.time.motion_detect_frames|4|motion|core2_fx_motion_mode|fxo_all_2,fxo_brighter,fxo_darker_2
+    aurea.time.motion_detect_frames|5|combine|fxl_t3_combine|fxl_t3_motion_only,fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay,fxo_subtract
+    aurea.time.motion_detect_frames|6|input_opacity|fxl_input_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.time.motion_detect_frames|7|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
     """
 
     /// "typeId#índice" → dica do parâmetro.

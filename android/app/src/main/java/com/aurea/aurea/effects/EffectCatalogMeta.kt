@@ -694,6 +694,7 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.time.flicker_match_color", EffectMeta(R.string.fx_desc_t2_flicker_match_color, AllTargets, "flicker match color casar piscar cor"))
     put("aurea.time.flicker_match_matte", EffectMeta(R.string.fx_desc_t2_flicker_match_matte, AllTargets, "flicker match matte casar piscar fosco"))
     put("aurea.time.flicker_match_matte_color", EffectMeta(R.string.fx_desc_t2_flicker_match_matte_color, AllTargets, "flicker match matte color casar piscar fosco cor"))
+    put("aurea.time.motion_detect_frames", EffectMeta(R.string.fx_desc_t3_motion_detect_frames, AllTargets, "motion detect detectar movimento diferenca quadros"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1128,7 +1129,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         ),
         "time" to listOf("aurea.time.echo", "aurea.time.wide_time", "aurea.enhance.video", "aurea.time.time_displacement_reference",
             "aurea.time.freeze_frames", "aurea.time.get_frame", "aurea.time.jitter_frames", "aurea.time.reverse_edits", "aurea.time.reverse_clip", "aurea.time.repair_frames", "aurea.time.cut_to_dissolve", "aurea.time.time_average", "aurea.time.time_warp_channels", "aurea.time.trails_feedback", "aurea.time.flicker_light",
-            "aurea.time.flicker_remove_level", "aurea.time.flicker_remove_color", "aurea.time.flicker_remove_matte", "aurea.time.flicker_remove_matte_color", "aurea.time.flicker_match_level", "aurea.time.flicker_match_color", "aurea.time.flicker_match_matte", "aurea.time.flicker_match_matte_color"),
+            "aurea.time.flicker_remove_level", "aurea.time.flicker_remove_color", "aurea.time.flicker_remove_matte", "aurea.time.flicker_remove_matte_color", "aurea.time.flicker_match_level", "aurea.time.flicker_match_color", "aurea.time.flicker_match_matte", "aurea.time.flicker_match_matte_color",
+            "aurea.time.motion_detect_frames"),
         "audio" to listOf(
             "aurea.generate.audio_spectrum", "aurea.generate.audio_waveform", "aurea.generate.spectrum_analyzer",
             AudioFxKeys.Tone,

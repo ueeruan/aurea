@@ -11532,6 +11532,10 @@ enum AureaText {
         "fx_desc_t2_flicker_match_color": "Copia o pisca colorido de outra camada para esta.",
         "fx_desc_t2_flicker_match_matte": "Copia o pisca de outra camada medido sob um fosco.",
         "fx_desc_t2_flicker_match_matte_color": "Copia o pisca colorido de outra camada medido sob um fosco.",
+        "fxl_t3_delay_frames": "Quadros de atraso",
+        "fxl_t3_combine": "Juntar",
+        "fxl_t3_motion_only": "Só o movimento",
+        "fx_desc_t3_motion_detect_frames": "Mostra só o que mudou desde quadros atrás.",
     ] }
     private static let en: [String: String] = joined([
         enPart0,
@@ -22886,6 +22890,10 @@ enum AureaText {
         "fx_desc_t2_flicker_match_color": "Copies another layer's colored flicker into this one.",
         "fx_desc_t2_flicker_match_matte": "Copies another layer's flicker, measured under a matte.",
         "fx_desc_t2_flicker_match_matte_color": "Copies another layer's colored flicker, measured under a matte.",
+        "fxl_t3_delay_frames": "Delay frames",
+        "fxl_t3_combine": "Combine",
+        "fxl_t3_motion_only": "Motion only",
+        "fx_desc_t3_motion_detect_frames": "Shows only what changed since earlier frames.",
     ] }
     private static let es: [String: String] = joined([
         esPart0,
@@ -34240,6 +34248,10 @@ enum AureaText {
         "fx_desc_t2_flicker_match_color": "Copia el parpadeo de color de otra capa a esta.",
         "fx_desc_t2_flicker_match_matte": "Copia el parpadeo de otra capa medido bajo un mate.",
         "fx_desc_t2_flicker_match_matte_color": "Copia el parpadeo de color de otra capa medido bajo un mate.",
+        "fxl_t3_delay_frames": "Fotogramas de retraso",
+        "fxl_t3_combine": "Combinar",
+        "fxl_t3_motion_only": "Solo el movimiento",
+        "fx_desc_t3_motion_detect_frames": "Muestra solo lo que cambió desde fotogramas atrás.",
     ] }
     private static let ru: [String: String] = joined([
         ruPart0,
@@ -45594,6 +45606,10 @@ enum AureaText {
         "fx_desc_t2_flicker_match_color": "Переносит цветное мерцание другого слоя на этот.",
         "fx_desc_t2_flicker_match_matte": "Переносит мерцание другого слоя, измеренное по маске.",
         "fx_desc_t2_flicker_match_matte_color": "Переносит цветное мерцание другого слоя по маске.",
+        "fxl_t3_delay_frames": "Кадры задержки",
+        "fxl_t3_combine": "Сочетание",
+        "fxl_t3_motion_only": "Только движение",
+        "fx_desc_t3_motion_detect_frames": "Показывает только изменения с прошлых кадров.",
     ] }
     private static let hi: [String: String] = joined([
         hiPart0,
@@ -56948,6 +56964,10 @@ enum AureaText {
         "fx_desc_t2_flicker_match_color": "दूसरी लेयर की रंगीन टिमटिमाहट इसमें लाता है।",
         "fx_desc_t2_flicker_match_matte": "मैट के नीचे मापी दूसरी लेयर की टिमटिमाहट लाता है।",
         "fx_desc_t2_flicker_match_matte_color": "मैट के नीचे मापी रंगीन टिमटिमाहट लाता है।",
+        "fxl_t3_delay_frames": "देरी के फ़्रेम",
+        "fxl_t3_combine": "जोड़ें",
+        "fxl_t3_motion_only": "केवल गति",
+        "fx_desc_t3_motion_detect_frames": "पिछले फ़्रेमों से बदला हुआ हिस्सा ही दिखाता है।",
     ] }
     private static let ar: [String: String] = joined([
         arPart0,
@@ -68302,6 +68322,10 @@ enum AureaText {
         "fx_desc_t2_flicker_match_color": "ينقل الوميض الملون لطبقة أخرى إلى هذه.",
         "fx_desc_t2_flicker_match_matte": "ينقل وميض طبقة أخرى مقيسًا داخل قناع.",
         "fx_desc_t2_flicker_match_matte_color": "ينقل الوميض الملون لطبقة أخرى مقيسًا داخل قناع.",
+        "fxl_t3_delay_frames": "إطارات التأخير",
+        "fxl_t3_combine": "دمج",
+        "fxl_t3_motion_only": "الحركة فقط",
+        "fx_desc_t3_motion_detect_frames": "يعرض ما تغيّر فقط منذ إطارات سابقة.",
     ] }
     private static let id: [String: String] = joined([
         idPart0,
@@ -79656,6 +79680,10 @@ enum AureaText {
         "fx_desc_t2_flicker_match_color": "Menyalin kedipan warna lapisan lain ke lapisan ini.",
         "fx_desc_t2_flicker_match_matte": "Menyalin kedipan lapisan lain, diukur di bawah matte.",
         "fx_desc_t2_flicker_match_matte_color": "Menyalin kedipan warna lapisan lain, diukur di bawah matte.",
+        "fxl_t3_delay_frames": "Bingkai tunda",
+        "fxl_t3_combine": "Gabung",
+        "fxl_t3_motion_only": "Hanya gerakan",
+        "fx_desc_t3_motion_detect_frames": "Hanya menampilkan yang berubah sejak bingkai sebelumnya.",
     ] }
     private static let zh: [String: String] = joined([
         zhPart0,
@@ -91010,6 +91038,10 @@ enum AureaText {
         "fx_desc_t2_flicker_match_color": "把另一图层的彩色闪烁复制到本层。",
         "fx_desc_t2_flicker_match_matte": "按遮罩测量并复制另一图层的闪烁。",
         "fx_desc_t2_flicker_match_matte_color": "按遮罩测量并复制另一图层的彩色闪烁。",
+        "fxl_t3_delay_frames": "延迟帧数",
+        "fxl_t3_combine": "合成",
+        "fxl_t3_motion_only": "仅运动",
+        "fx_desc_t3_motion_detect_frames": "只显示与之前帧相比变化的部分。",
     ] }
     private static let plurals: [String: [String: [String: String]]] = [
         "pt-BR": [

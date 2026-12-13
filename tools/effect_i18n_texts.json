@@ -7950,5 +7950,14 @@
  },
  "Nível mantido": {
   "en": "Held level", "es": "Nivel mantenido", "ru": "Удерживаемый уровень", "hi": "स्थिर स्तर", "id": "Level ditahan", "ar": "المستوى الثابت", "zh": "保持亮度"
+ },
+ "Quadros de atraso": {
+  "en": "Delay frames", "es": "Fotogramas de retraso", "ru": "Кадры задержки", "hi": "देरी के फ़्रेम", "id": "Bingkai tunda", "ar": "إطارات التأخير", "zh": "延迟帧数"
+ },
+ "Juntar": {
+  "en": "Combine", "es": "Combinar", "ru": "Сочетание", "hi": "जोड़ें", "id": "Gabung", "ar": "دمج", "zh": "合成"
+ },
+ "Só o movimento": {
+  "en": "Motion only", "es": "Solo el movimiento", "ru": "Только движение", "hi": "केवल गति", "id": "Hanya gerakan", "ar": "الحركة فقط", "zh": "仅运动"
  }
 }

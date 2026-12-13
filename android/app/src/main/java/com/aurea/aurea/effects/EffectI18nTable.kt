@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(12652).apply {
+        HashMap<Long, IntArray>(12668).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -6547,6 +6547,14 @@ internal object EffectI18nTable {
         m.put("aurea.time.flicker_match_matte_color", 3, /* matte_use */ intArrayOf(R.string.fxl_s3_matte_use, R.string.fx045g_opt_luma, R.string.fxo_alpha_2))
         m.put("aurea.time.flicker_match_matte_color", 4, /* invert_matte */ intArrayOf(R.string.fxl_s3_invert_matte))
         m.put("aurea.time.flicker_match_matte_color", 5, /* opacity */ intArrayOf(R.string.fxl_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
+        m.put("aurea.time.motion_detect_frames", 0, /* delay_frames */ intArrayOf(R.string.fxl_t3_delay_frames))
+        m.put("aurea.time.motion_detect_frames", 1, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
+        m.put("aurea.time.motion_detect_frames", 2, /* offset_darks */ intArrayOf(R.string.fxl_115_offset_darks))
+        m.put("aurea.time.motion_detect_frames", 3, /* saturation */ intArrayOf(R.string.fx_saturacao))
+        m.put("aurea.time.motion_detect_frames", 4, /* motion */ intArrayOf(R.string.core2_fx_motion_mode, R.string.fxo_all_2, R.string.fxo_brighter, R.string.fxo_darker_2))
+        m.put("aurea.time.motion_detect_frames", 5, /* combine */ intArrayOf(R.string.fxl_t3_combine, R.string.fxl_t3_motion_only, R.string.fxo_multiply, R.string.fxo_add_2, R.string.fxo_screen, R.string.fxo_difference, R.string.fxo_overlay, R.string.fxo_subtract))
+        m.put("aurea.time.motion_detect_frames", 6, /* input_opacity */ intArrayOf(R.string.fxl_input_opacity, R.string.fxo_all_opaque, R.string.fxo_normal, R.string.fxo_adj_as_premultiplied))
+        m.put("aurea.time.motion_detect_frames", 7, /* output_opacity */ intArrayOf(R.string.fxl_r1_output_opacity, R.string.fxo_all_opaque, R.string.fxl_r1_copy_input))
     }
 
     /** (typeId << 16 | índice do parâmetro) → dica (recurso). */

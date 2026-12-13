@@ -725,6 +725,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_strip(registry);
     // Lote Transições 5 (cortinas de ruído: Blobs, Clouds, Cells, Weave, Pointalize, Bubble). Sempre no FIM.
     builtin::register_fx_wipe_noise(registry);
+    // Lote Renderizar 3 (Clouds…). Sempre no FIM.
+    builtin::register_fx_clouds(registry);
 }
 
 } // namespace aurea

@@ -2801,6 +2801,60 @@ constexpr PRule kAWipeBubble[] = {
     P(56, "Frequency", "frequency"), P(57, "Frequency Rel X", "frequency_rel_x"), P(58, "Octaves", "octaves"),
     P(59, "Seed", "seed"), E(100, "Wrap X", "wrap_x", kMinus1), E(101, "Wrap Y", "wrap_y", kMinus1), I(0, "*"),
 };
+// Lote Renderizar 3 (nuvens): índices medidos de cada parâmetro.
+constexpr PRule kAClouds[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Frequency", "frequency"),
+    P(51, "Frequency Rel X", "frequency_rel_x"), P(52, "Octaves", "octaves"), P(53, "Seed", "seed"),
+    P(57, "Brightness1", "brightness1"), P(58, "Color1", "color1", PConv::Color),
+    P(59, "Color0", "color0", PConv::Color), P(60, "Offset0", "offset0"), P(61, "Bg Brightness", "bg_brightness"),
+    E(62, "Combine", "combine", kMinus1), E(63, "Input Opacity", "input_opacity", kMinus1),
+    E(64, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kACloudsColorSmooth[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Frequency", "frequency"),
+    P(51, "Frequency Rel X", "frequency_rel_x"), P(52, "Octaves", "octaves"), P(53, "Seed", "seed"),
+    P(57, "Brightness", "brightness"), P(58, "Scale Colors", "scale_colors", PConv::Color),
+    P(59, "Saturation", "saturation"), P(60, "Offset", "offset"), P(61, "Bg Brightness", "bg_brightness"),
+    E(62, "Combine", "combine", kMinus1), E(63, "Input Opacity", "input_opacity", kMinus1),
+    E(64, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kACloudsMultColor[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Frequency", "frequency"),
+    P(51, "Frequency Rel X", "frequency_rel_x"), P(52, "Octaves", "octaves"), P(53, "Seed", "seed"),
+    P(54, "Color Amount", "color_amount"), P(55, "Color Freq", "color_freq"),
+    P(56, "Color Freq Relx", "color_freq_relx"), P(58, "Color Seed", "color_seed"), P(62, "Brightness", "brightness"),
+    P(63, "Color", "color", PConv::Color), P(100, "Color Noise Color", "color_noise_color", PConv::Color),
+    P(64, "Offset", "offset"), P(65, "Bg Brightness", "bg_brightness"), E(66, "Combine", "combine", kMinus1),
+    E(67, "Input Opacity", "input_opacity", kMinus1), E(68, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kACloudsPsyko[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Frequency", "frequency"),
+    P(51, "Frequency Rel X", "frequency_rel_x"), P(52, "Octaves", "octaves"), P(53, "Seed", "seed"),
+    P(54, "Color Freq", "color_freq"), P(55, "Freq Red", "freq_red"), P(56, "Freq Green", "freq_green"),
+    P(57, "Freq Blue", "freq_blue"), P(61, "Phase Start", "phase_start"), P(62, "Phase Speed", "phase_speed"),
+    P(63, "Brightness", "brightness"), P(64, "Scale Color", "scale_colors", PConv::Color),
+    P(65, "Saturation", "saturation"), P(66, "Offset", "offset"), P(67, "Bg Brightness", "bg_brightness"),
+    E(68, "Combine", "combine", kMinus1), E(69, "Input Opacity", "input_opacity", kMinus1),
+    E(70, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kACloudsVortex[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Frequency", "frequency"),
+    P(51, "Frequency Rel X", "frequency_rel_x"), P(52, "Octaves", "octaves"), P(53, "Seed", "seed"),
+    P(55, "Z Dist", "z_dist"), P(56, "Latitude", "latitude"), P(57, "Vortex Start", "vortex_start"),
+    P(58, "Vortex Speed", "vortex_speed"), P(59, "Angle Offset", "angle_offset"),
+    P(60, "Inner Radius", "inner_radius"), P(61, "Brightness1", "brightness1"),
+    P(62, "Color1", "color1", PConv::Color), P(63, "Color0", "color0", PConv::Color), P(64, "Offset0", "offset0"),
+    P(65, "Bg Brightness", "bg_brightness"), E(66, "Combine", "combine", kMinus1),
+    E(67, "Input Opacity", "input_opacity", kMinus1), E(68, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kACloudsPerspective[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Frequency", "frequency"),
+    P(51, "Frequency Rel X", "frequency_rel_x"), P(52, "Octaves", "octaves"), P(53, "Seed", "seed"),
+    P(54, "Z Dist", "z_dist"), P(55, "Latitude", "latitude"), P(62, "Brightness1", "brightness1"),
+    P(63, "Color1", "color1", PConv::Color), P(64, "Color0", "color0", PConv::Color), P(65, "Offset0", "offset0"),
+    P(66, "Bg Brightness", "bg_brightness"), E(67, "Combine", "combine", kMinus1),
+    E(68, "Input Opacity", "input_opacity", kMinus1), E(69, "Output Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3194,6 +3248,12 @@ const ERule kRules[] = {
     RULE("S_WipeWeave", "S_WipeWeave", "aurea.transition.wipe_weave_strands", kAWipeWeave),
     RULE("S_WipePointalize", "S_WipePointalize", "aurea.transition.wipe_pointalize_cells", kAWipePointalize),
     RULE("S_WipeBubble", "S_WipeBubble", "aurea.transition.wipe_bubble_front", kAWipeBubble),
+    RULE("S_Clouds", "S_Clouds", "aurea.generate.clouds_noise", kAClouds),
+    RULE("S_CloudsColorSmooth", "S_CloudsColorSmooth", "aurea.generate.clouds_color_smooth", kACloudsColorSmooth),
+    RULE("S_CloudsMultColor", "S_CloudsMultColor", "aurea.generate.clouds_mult_color", kACloudsMultColor),
+    RULE("S_CloudsPsyko", "S_CloudsPsyko", "aurea.generate.clouds_psyko", kACloudsPsyko),
+    RULE("S_CloudsVortex", "S_CloudsVortex", "aurea.generate.clouds_vortex", kACloudsVortex),
+    RULE("S_CloudsPerspective", "S_CloudsPerspective", "aurea.generate.clouds_perspective", kACloudsPerspective),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

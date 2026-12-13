@@ -536,6 +536,78 @@ void main() {
         o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
         return;
     }
+    if (mode == 30) { // Renderizar 3 (FxClouds.cpp): nuvens — p[0].y = variante 0 Clouds, 1 ColorSmooth, 2 MultColor, 3 Psyko, 4 Vortex, 5 Perspective
+        // p[1] = (célula px, esticar X, oitavas, semente); p[2] = deslocamento px (xy), centro (zw); p[3..8] = cores e variante
+        vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
+        if (u.p[0].w < 0.5) f.a = 1.0;
+        const int v = int(u.p[0].y + 0.5);
+        const vec2 L = ae_layer_size(), px = ae_px();
+        vec2 q = px - u.p[2].zw;
+        float fade = 1.0;
+        if (v == 4) { // vórtice: giro que cai com a distância, plano inclinado pela latitude
+            q.y /= max(cos(u.p[6].y), 0.05);
+            const float r = length(q) / L.x;
+            const float ang = u.p[6].x / (r + max(u.p[6].z, 1e-3)) * 0.45 + u.p[6].w;
+            q = wp_rot(q, ang);
+        } else if (v == 5) { // plano visto por uma câmera: latitude 0 = de frente; negativa põe o horizonte embaixo
+            // Medido no AE: com −60° o horizonte cai 58 px abaixo do centro num quadro de 256 → foco ≈ 0,39 × largura.
+            const float lat = u.p[6].y, fo = 0.39 * L.x;
+            const vec2 nv = (px - 0.5 * L) / fo;
+            float den = cos(lat) + nv.y * sin(lat);
+            den = sign(den + 1e-6) * max(abs(den), 1e-3); // além do horizonte o plano se repete espelhado, denso como no AE
+            const float t = cos(lat) / den, zd = max(u.p[6].x, 0.01) * fo;
+            q = vec2(nv.x * t, nv.y * t * cos(lat) - (t - 1.0) * sin(lat)) * zd;
+        }
+        q = (q + u.p[2].xy) / max(u.p[1].x, 1e-3);
+        vec3 n3;
+        const int oct = int(u.p[1].z + 0.5);
+        for (int c = 0; c < 3; ++c) {
+            if (c > 0 && v != 1) { n3[c] = n3[0]; continue; }
+            float n = 0.0, a = 1.0;
+            for (int o = 0; o < 10; ++o) {
+                if (o >= oct) break;
+                const float s = exp2(float(o));
+                // Medido: todas as oitavas esticadas em X (riscos finos horizontais).
+                const vec2 qo = vec2(q.x / max(u.p[1].y, 1e-3), q.y);
+                n += a * (wp_gnoise(vec3(qo * s, u.p[1].w * 17.0 + float(o) + 41.0 * float(c))) - 0.5);
+                a *= 0.5;
+            }
+            // Medido: soma sem normalizar, desvio 0,121·√(Σ 0,25^o) (0,121 com uma oitava, 0,141 com quatro ou mais).
+            n3[c] = 0.5 + u.p[3].w * (v == 5 ? 1.18 : 1.0) * n; // a perspectiva sai 18 % mais contrastada no AE
+        }
+        vec3 col;
+        if (v == 1) { // cores lisas: um ruído por canal
+            col = n3 * u.p[4].rgb * u.p[4].w + vec3(u.p[5].w);
+            col = vec3(fx_luma(col)) + u.p[5].x * (col - vec3(fx_luma(col)));
+        } else if (v == 3) { // psico: bandas de cor pela fase
+            col = 0.5 + 0.5 * cos(6.2831853 * (u.p[5].xyz * u.p[5].w * 1.0 * (n3.x - 0.5) + u.p[6].x));
+            col = col * u.p[4].rgb * u.p[4].w + vec3(u.p[7].x);
+            col = vec3(fx_luma(col)) + u.p[7].y * (col - vec3(fx_luma(col)));
+        } else {
+            col = u.p[5].rgb + (u.p[4].rgb * u.p[4].w - u.p[5].rgb) * n3;
+            if (v == 2) { // cor multiplicada por um segundo ruído de cor
+                vec3 cn;
+                for (int c = 0; c < 3; ++c) {
+                    const vec2 qc = (px + u.p[2].xy) / max(u.p[7].x, 1e-3) * vec2(u.p[7].y, 1.0);
+                    cn[c] = wp_gnoise(vec3(qc, u.p[7].w * 19.0 + 7.0 * float(c)));
+                }
+                // Medido: com Quantidade 0,5 a média cai de 0,54 para 0,42 (multiplica por ~0,75).
+                col *= mix(vec3(1.0), clamp(0.5 + 1.2 * (cn - 0.5), 0.0, 1.0) * u.p[8].rgb, u.p[7].z);
+            }
+        }
+        col *= fade;
+        const vec3 bg = f.rgb * u.p[8].w;
+        const int cb = int(u.p[3].x + 0.5);
+        vec3 r = col;
+        if (cb == 1) r = bg * col;
+        else if (cb == 2) r = bg + col;
+        else if (cb == 3) r = 1.0 - (1.0 - bg) * (1.0 - clamp(col, 0.0, 1.0));
+        else if (cb == 4) r = abs(bg - col);
+        else if (cb == 5) r = cp_blend(4, clamp(col, 0.0, 1.0), bg);
+        const float a = u.p[3].y > 0.5 ? f.a : 1.0;
+        o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
+        return;
+    }
     if (mode == 29) { // FlutterCut (FxStrip.cpp): p[1].x = 0 saída, 1 entrada (u_tex1, tamanho p[10].zw), 2/3 cor p[2]; p[1].y = inverter
         const int what = int(u.p[1].x + 0.5);
         vec4 r;

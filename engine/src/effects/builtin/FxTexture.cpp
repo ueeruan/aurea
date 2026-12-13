@@ -45,6 +45,7 @@ const char* const kTexCity[] = {"Anchorage", "Astana", "Pequim", "Boston", "Cair
 const char* const kTexLeak[] = {"Tela", "Somar", "Só a luz"};
 const char* const kTexAurora[] = {"Tela", "Somar", "Só a aurora"};
 const char* const kTexAuroraMode[] = {"Aurora", "Seguir o caminho"};
+const char* const kTexBokehShape[] = {"Círculo", "3 lados", "4 lados", "5 lados", "6 lados", "7 lados"};
 const char* const kTexOcio[] = {"sRGB", "sRGB linear", "Rec.709", "Rec.2020 linear", "Display P3", "ACEScg", "ACES2065-1", "ACEScct", "Cineon"};
 
 class Texture final : public FxBlur {
@@ -87,6 +88,7 @@ public:
                 else if (en == "leak") p.add_enum(t.id, t.label, kTexLeak, 3, d);
                 else if (en == "aurora") p.add_enum(t.id, t.label, kTexAurora, 3, d);
                 else if (en == "auroramode") p.add_enum(t.id, t.label, kTexAuroraMode, 2, d);
+                else if (en == "bokehshape") p.add_enum(t.id, t.label, kTexBokehShape, 6, d);
                 else p.add_enum(t.id, t.label, kTexLoops, 4, d);
             }
             }
@@ -203,7 +205,7 @@ public:
             else if (id == "input_opacity") inOp = std::min(e.e(i), 2u);
             else if (id == "output_opacity") copy = e.e(i) == 1u;
             else if (id == "bg_brightness") bg = fin(e.f(i), 1.0f);
-            else if (id == "blur_lens" || id == "shadow_blur" || id == "cartoon_smooth" || (id == "glow_width" && s_.kind == 47) || id == "bg_glow_width") blurLens = static_cast<i32>(i);
+            else if (id == "blur_lens" || id == "shadow_blur" || id == "cartoon_smooth" || (id == "glow_width" && s_.kind == 47) || id == "bg_glow_width" || id == "smooth_source_color") blurLens = static_cast<i32>(i);
         }
         u.p[0] = Vec4{31.0f, static_cast<f32>(s_.kind), static_cast<f32>(seconds(e)), static_cast<f32>(inOp)};
         for (u32 j = 0; j < 11; ++j) u.p[1 + j] = Vec4{v[4 * j], v[4 * j + 1], v[4 * j + 2], v[4 * j + 3]};

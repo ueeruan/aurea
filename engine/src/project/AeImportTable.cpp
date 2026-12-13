@@ -3546,6 +3546,26 @@ constexpr PRule kADissolveZap[] = {
     P(68, "Start Offset", "start_offset"), P(69, "Length", "length"), P(70, "Rand Seed", "rand_seed"),
     P(71, "Affect Alpha", "affect_alpha"), I(0, "*"),
 };
+// Lote Renderizar 10 (luzes desfocadas): índices medidos de cada parâmetro.
+constexpr PRule kABokehLights[] = {
+    U(1, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Brightness", "brightness"),
+    P(51, "Color", "color", PConv::Color), P(52, "Vary Hue", "vary_hue"), P(53, "Vary Saturation", "vary_saturation"),
+    P(54, "Vary Brightness", "vary_brightness"), P(55, "Size", "size"), P(56, "Rel Height", "rel_height"),
+    P(57, "Vary Size", "vary_size"), P(58, "Softness", "softness"), P(59, "Lights", "lights"),
+    P(60, "Drift Speed", "drift_speed"), P(61, "Drift Distance", "drift_distance"),
+    P(62, "Drift Size Speed", "drift_size_speed"), P(63, "Drift Size Distance", "drift_size_distance"),
+    P(64, "Drift Smoothness", "drift_smoothness"), P(65, "Shift Speed X", "shift_speed_x"),
+    P(66, "Shift Speed Y", "shift_speed_y"), P(67, "Shift Start X", "shift_start_x"),
+    P(68, "Shift Start Y", "shift_start_y"), P(69, "Use Source Color", "use_source_color"),
+    P(70, "Smooth Source Color", "smooth_source_color"), E(71, "Shape", "shape", kMinus1),
+    P(72, "Roundness", "roundness"), P(73, "Rotate", "rotate"), P(74, "Bokeh", "bokeh"),
+    P(75, "Lens Noise", "lens_noise"), P(76, "Noise Freq", "noise_freq"),
+    P(77, "Noise Freq Rel X", "noise_freq_rel_x"), P(78, "Chroma Distort", "chroma_distort"),
+    P(79, "Color Fringing", "color_fringing"), P(80, "Flicker Amp", "flicker_amp"),
+    P(81, "Flicker Speed", "flicker_speed"), P(82, "Flicker Randomness", "flicker_randomness"), P(83, "Seed", "seed"),
+    E(84, "Combine", "combine", kMinus1), P(85, "Affect Alpha", "affect_alpha"),
+    E(89, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3996,6 +4016,7 @@ const ERule kRules[] = {
     RULE("S_LightLeak", "S_LightLeak", "aurea.light.light_leak_elements", kALightLeak),
     RULE("S_Aurora", "S_Aurora", "aurea.generate.aurora_curtain", kAAurora),
     RULE("S_Zap", "S_Zap", "aurea.generate.zap_bolts", kAZap),
+    RULE("S_BokehLights", "S_BokehLights", "aurea.generate.bokeh_lights", kABokehLights),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

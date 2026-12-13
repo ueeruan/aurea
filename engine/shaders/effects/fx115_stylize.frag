@@ -1632,6 +1632,55 @@ void main() {
             col = mix(s4.rgb, tp(8) * tc(9), core) + zg + tp(17) * pulse * tc(18) * gsrc;
             f.a = s4.a;
             if (tp(25) > 0.0) f.a = max(f.a, clamp(max(core, max(zg.r, max(zg.g, zg.b))) * tp(25), 0.0, 1.0));
+        } else if (kind == 51) { // BokehLights: luzes desfocadas (polígono de raio = Size com vértice para cima, borda 1 − bokeh·(r/R)^1,5), em cor codificada
+            const int n = int(clamp(tp(11), 0.0, 200.0) + 0.5);
+            const int sh = int(tp(23) + 0.5);
+            const float nsd = sh == 0 ? 0.0 : float(sh + 2);
+            const vec2 shift = (vec2(tp(19), tp(20)) + vec2(tp(17), tp(18)) * T) * L;
+            const float sw = tp(10) * 1.2 + 0.5;
+            vec3 acc = vec3(0.0);
+            for (int i = 0; i < 200; ++i) {
+                if (i >= n) break;
+                const float sd = tp(35) * 97.0 + float(i) * 1.618;
+                float R = tp(7) * (1.0 + tp(9) * (wp_hash(vec2(sd, 7.3)) - 0.5) * 2.0);
+                R *= 1.0 + tp(15) * (wp_gnoise(vec3(T * tp(14), 8.3, sd)) - 0.5) * 2.0;
+                R = max(R, 0.5);
+                vec2 c = vec2(wp_hash(vec2(sd, 3.1)), wp_hash(vec2(sd, 5.7))) * L;
+                const float dt = T * tp(12);
+                const float dsm = mix(1.0, 0.5, tp(16));
+                c += tp(13) * R * (vec2(wp_gnoise(vec3(dt * dsm, 0.37, sd)), wp_gnoise(vec3(dt * dsm, 4.1, sd))) - 0.5) * 2.0;
+                c = mod(c + shift, L);
+                vec2 q = px - c;
+                q.y /= max(tp(8), 0.05);
+                const float reach = R + sw * 2.0 + 1.0;
+                if (dot(q, q) > reach * reach) continue;
+                q = wp_rot(q, tp(25));
+                const float rr = length(q);
+                float edge = R;
+                if (nsd > 0.0) {
+                    const float seg = 6.2831853 / nsd, th = atan(q.x, q.y); // y do shader cresce para cima: vértice no alto
+                    edge = mix(R * cos(3.14159265 / nsd) / cos(mod(th, seg) - seg * 0.5), R, tp(24));
+                }
+                const float cov = clamp((edge - rr) / sw + 0.5, 0.0, 1.0);
+                const float rn = pow(clamp(rr / max(edge, 1e-3), 0.0, 1.0), 1.5);
+                float prof = tp(26) >= 0.0 ? 1.0 - tp(26) * rn : 1.0 + tp(26) * (1.0 - rn);
+                prof *= 1.0 - tp(27) * 0.08 * wp_gnoise(vec3(q.x / R * tp(28) * 0.5 * tp(29), q.y / R * tp(28) * 0.5, sd + 2.0));
+                float b = tp(0) * 0.15 * max(1.0 + tp(6) * (wp_hash(vec2(sd, 9.1)) - 0.5), 0.0); // a média não muda com Vary Brightness (medido)
+                const float fl = mix(sin(6.2831853 * (T * tp(33) + wp_hash(vec2(sd, 11.0)))), (wp_gnoise(vec3(T * tp(33) * 2.0, 6.1, sd)) - 0.5) * 2.0, tp(34));
+                b *= max(1.0 + tp(32) * fl, 0.0);
+                vec3 cc = tc(1);
+                if (tp(4) > 0.0 || tp(5) > 0.0) {
+                    vec3 h = sty_hsv(cc);
+                    h.x = fract(h.x + tp(4) * (wp_hash(vec2(sd, 13.0)) - 0.5));
+                    h.y *= 1.0 - tp(5) * wp_hash(vec2(sd, 15.0));
+                    cc = sty_rgb(h);
+                }
+                acc += cov * prof * b * cc;
+            }
+            // a cor da imagem (desfocada por Smooth Source Color) multiplica a das luzes (medido com Use Source Color 1)
+            acc *= mix(vec3(1.0), ae_decode(textureLod(u_tex1, ae_uv_of_px(px) * u.c[1].xy + u.c[1].zw, 0.0)).rgb, tp(21));
+            col = acc;
+            if (tp(37) > 0.0) f.a = max(f.a, clamp(max(acc.r, max(acc.g, acc.b)) * tp(37), 0.0, 1.0));
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

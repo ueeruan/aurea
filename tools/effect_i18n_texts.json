@@ -7695,5 +7695,149 @@
  },
  "Muda a cada quadro": {
   "en": "Change every frame", "es": "Cambia en cada cuadro", "ru": "Меняется каждый кадр", "hi": "हर फ्रेम बदले", "id": "Berubah tiap bingkai", "ar": "يتغير كل إطار", "zh": "每帧变化"
+ },
+ "Luz forte": {
+  "en": "Hard light", "es": "Luz fuerte", "ru": "Жёсткий свет", "hi": "तेज़ रोशनी", "id": "Cahaya keras", "ar": "ضوء قوي", "zh": "强光"
+ },
+ "Subexpor cor": {
+  "en": "Color dodge", "es": "Sobreexponer color", "ru": "Осветление основы", "hi": "रंग डॉज", "id": "Color dodge", "ar": "تفتيح اللون", "zh": "颜色减淡"
+ },
+ "Superexpor cor": {
+  "en": "Color burn", "es": "Subexponer color", "ru": "Затемнение основы", "hi": "रंग बर्न", "id": "Color burn", "ar": "تغميق اللون", "zh": "颜色加深"
+ },
+ "Luz intensa": {
+  "en": "Vivid light", "es": "Luz intensa", "ru": "Яркий свет", "hi": "जीवंत रोशनी", "id": "Cahaya cerah", "ar": "ضوء ساطع", "zh": "亮光"
+ },
+ "Luz pontual": {
+  "en": "Pin light", "es": "Luz puntual", "ru": "Точечный свет", "hi": "पिन रोशनी", "id": "Cahaya titik", "ar": "ضوء نقطي", "zh": "点光"
+ },
+ "Trocar as entradas": {
+  "en": "Swap inputs", "es": "Intercambiar entradas", "ru": "Поменять входы", "hi": "इनपुट बदलें", "id": "Tukar masukan", "ar": "تبديل المدخلات", "zh": "交换输入"
+ },
+ "Opacidade da frente": {
+  "en": "Foreground opacity", "es": "Opacidad del frente", "ru": "Непрозрачность переднего плана", "hi": "अग्रभूमि की अपारदर्शिता", "id": "Opasitas depan", "ar": "عتامة المقدمة", "zh": "前景不透明度"
+ },
+ "Compor pré-multiplicado": {
+  "en": "Composite premultiplied", "es": "Componer premultiplicado", "ru": "Композитинг с премультипликацией", "hi": "प्रीमल्टीप्लाइड कंपोज़", "id": "Komposit premultiplied", "ar": "تركيب مضروب مسبقًا", "zh": "预乘合成"
+ },
+ "Camada B": {
+  "en": "Layer B", "es": "Capa B", "ru": "Слой B", "hi": "लेयर B", "id": "Lapisan B", "ar": "الطبقة B", "zh": "图层 B"
+ },
+ "Xor": {
+  "en": "Xor", "es": "Xor", "ru": "Xor", "hi": "Xor", "id": "Xor", "ar": "Xor", "zh": "异或"
+ },
+ "Xor de bits": {
+  "en": "Bitwise xor", "es": "Xor de bits", "ru": "Побитовое xor", "hi": "बिट xor", "id": "Xor bit", "ar": "Xor البتات", "zh": "按位异或"
+ },
+ "E de bits": {
+  "en": "Bitwise and", "es": "Y de bits", "ru": "Побитовое и", "hi": "बिट and", "id": "And bit", "ar": "And البتات", "zh": "按位与"
+ },
+ "Ou de bits": {
+  "en": "Bitwise or", "es": "O de bits", "ru": "Побитовое или", "hi": "बिट or", "id": "Or bit", "ar": "Or البتات", "zh": "按位或"
+ },
+ "Resto": {
+  "en": "Modulo", "es": "Resto", "ru": "Остаток", "hi": "शेषफल", "id": "Sisa bagi", "ar": "باقي القسمة", "zh": "取模"
+ },
+ "Desfocar a máscara": {
+  "en": "Blur mask", "es": "Desenfocar la máscara", "ru": "Размыть маску", "hi": "मास्क धुंधला करें", "id": "Blur mask", "ar": "تمويه القناع", "zh": "模糊遮罩"
+ },
+ "Inverter a máscara": {
+  "en": "Invert mask", "es": "Invertir la máscara", "ru": "Инвертировать маску", "hi": "मास्क उलटें", "id": "Balik mask", "ar": "عكس القناع", "zh": "反转遮罩"
+ },
+ "Encolher/crescer": {
+  "en": "Shrink/grow", "es": "Encoger/crecer", "ru": "Сжать/расширить", "hi": "सिकोड़ें/बढ़ाएँ", "id": "Susut/tumbuh", "ar": "تقليص/تكبير", "zh": "收缩/扩展"
+ },
+ "Fosco": {
+  "en": "Matte", "es": "Mate", "ru": "Маска", "hi": "मैट", "id": "Matte", "ar": "القناع", "zh": "遮罩"
+ },
+ "RGBA pré-multiplicado": {
+  "en": "RGBA premultiplied", "es": "RGBA premultiplicado", "ru": "RGBA с премультипликацией", "hi": "प्रीमल्टीप्लाइड RGBA", "id": "RGBA premultiplied", "ar": "RGBA مضروب مسبقًا", "zh": "预乘 RGBA"
+ },
+ "Fosco pré-multiplicado": {
+  "en": "Matte premultiplied", "es": "Mate premultiplicado", "ru": "Маска с премультипликацией", "hi": "प्रीमल्टीप्लाइड मैट", "id": "Matte premultiplied", "ar": "قناع مضروب مسبقًا", "zh": "预乘遮罩"
+ },
+ "Largura do ruído": {
+  "en": "Noise width", "es": "Ancho del ruido", "ru": "Ширина шума", "hi": "शोर की चौड़ाई", "id": "Lebar derau", "ar": "عرض الضوضاء", "zh": "噪点宽度"
+ },
+ "Deslocar ruído X": {
+  "en": "Noise shift X", "es": "Desplazar ruido X", "ru": "Сдвиг шума X", "hi": "शोर खिसकाएँ X", "id": "Geser derau X", "ar": "إزاحة الضوضاء X", "zh": "噪点偏移 X"
+ },
+ "Deslocar ruído Y": {
+  "en": "Noise shift Y", "es": "Desplazar ruido Y", "ru": "Сдвиг шума Y", "hi": "शोर खिसकाएँ Y", "id": "Geser derau Y", "ar": "إزاحة الضوضاء Y", "zh": "噪点偏移 Y"
+ },
+ "Profundidade de A": {
+  "en": "Depth of A", "es": "Profundidad de A", "ru": "Глубина A", "hi": "A की गहराई", "id": "Kedalaman A", "ar": "عمق A", "zh": "A 的深度"
+ },
+ "Profundidade de B": {
+  "en": "Depth of B", "es": "Profundidad de B", "ru": "Глубина B", "hi": "B की गहराई", "id": "Kedalaman B", "ar": "عمق B", "zh": "B 的深度"
+ },
+ "Inverter a profundidade": {
+  "en": "Invert depth", "es": "Invertir la profundidad", "ru": "Инвертировать глубину", "hi": "गहराई उलटें", "id": "Balik kedalaman", "ar": "عكس العمق", "zh": "反转深度"
+ },
+ "Brilho na frente": {
+  "en": "Foreground flash", "es": "Brillo en el frente", "ru": "Вспышка переднего плана", "hi": "अग्रभूमि पर चमक", "id": "Kilau depan", "ar": "وميض المقدمة", "zh": "前景闪光"
+ },
+ "Brilho no fundo": {
+  "en": "Background flash", "es": "Brillo en el fondo", "ru": "Вспышка фона", "hi": "बैकग्राउंड पर चमक", "id": "Kilau latar", "ar": "وميض الخلفية", "zh": "背景闪光"
+ },
+ "Luzes da frente": {
+  "en": "Lights of foreground", "es": "Luces del frente", "ru": "Света переднего плана", "hi": "रोशनी अग्रभूमि की", "id": "Terang depan", "ar": "إضاءات المقدمة", "zh": "前景亮部"
+ },
+ "Escuros da frente": {
+  "en": "Darks of foreground", "es": "Oscuros del frente", "ru": "Тени переднего плана", "hi": "अँधेरे अग्रभूमि की", "id": "Gelap depan", "ar": "ظلال المقدمة", "zh": "前景暗部"
+ },
+ "Saturação da frente": {
+  "en": "Saturation of foreground", "es": "Saturación del frente", "ru": "Насыщенность переднего плана", "hi": "संतृप्ति अग्रभूमि की", "id": "Saturasi depan", "ar": "التشبع المقدمة", "zh": "前景饱和度"
+ },
+ "Matiz da frente": {
+  "en": "Hue of foreground", "es": "Tono del frente", "ru": "Оттенок переднего плана", "hi": "ह्यू अग्रभूमि की", "id": "Rona depan", "ar": "تدرج اللون المقدمة", "zh": "前景色相"
+ },
+ "Desfoque da frente": {
+  "en": "Blur of foreground", "es": "Desenfoque del frente", "ru": "Размытие переднего плана", "hi": "धुंधलापन अग्रभूमि की", "id": "Blur depan", "ar": "تمويه المقدمة", "zh": "前景模糊"
+ },
+ "Luzes do fundo": {
+  "en": "Lights of background", "es": "Luces del fondo", "ru": "Света фона", "hi": "रोशनी बैकग्राउंड की", "id": "Terang latar", "ar": "إضاءات الخلفية", "zh": "背景亮部"
+ },
+ "Escuros do fundo": {
+  "en": "Darks of background", "es": "Oscuros del fondo", "ru": "Тени фона", "hi": "अँधेरे बैकग्राउंड की", "id": "Gelap latar", "ar": "ظلال الخلفية", "zh": "背景暗部"
+ },
+ "Saturação do fundo": {
+  "en": "Saturation of background", "es": "Saturación del fondo", "ru": "Насыщенность фона", "hi": "संतृप्ति बैकग्राउंड की", "id": "Saturasi latar", "ar": "التشبع الخلفية", "zh": "背景饱和度"
+ },
+ "Matiz do fundo": {
+  "en": "Hue of background", "es": "Tono del fondo", "ru": "Оттенок фона", "hi": "ह्यू बैकग्राउंड की", "id": "Rona latar", "ar": "تدرج اللون الخلفية", "zh": "背景色相"
+ },
+ "Desfoque do fundo": {
+  "en": "Blur of background", "es": "Desenfoque del fondo", "ru": "Размытие фона", "hi": "धुंधलापन बैकग्राउंड की", "id": "Blur latar", "ar": "تمويه الخلفية", "zh": "背景模糊"
+ },
+ "Luzes do resultado": {
+  "en": "Lights of result", "es": "Luces del resultado", "ru": "Света результата", "hi": "रोशनी परिणाम की", "id": "Terang hasil", "ar": "إضاءات النتيجة", "zh": "结果亮部"
+ },
+ "Escuros do resultado": {
+  "en": "Darks of result", "es": "Oscuros del resultado", "ru": "Тени результата", "hi": "अँधेरे परिणाम की", "id": "Gelap hasil", "ar": "ظلال النتيجة", "zh": "结果暗部"
+ },
+ "Saturação do resultado": {
+  "en": "Saturation of result", "es": "Saturación del resultado", "ru": "Насыщенность результата", "hi": "संतृप्ति परिणाम की", "id": "Saturasi hasil", "ar": "التشبع النتيجة", "zh": "结果饱和度"
+ },
+ "Matiz do resultado": {
+  "en": "Hue of result", "es": "Tono del resultado", "ru": "Оттенок результата", "hi": "ह्यू परिणाम की", "id": "Rona hasil", "ar": "تدرج اللون النتيجة", "zh": "结果色相"
+ },
+ "Luzes de A": {
+  "en": "Lights of A", "es": "Luces de A", "ru": "Света A", "hi": "रोशनी A की", "id": "Terang A", "ar": "إضاءات A", "zh": "A亮部"
+ },
+ "Escuros de A": {
+  "en": "Darks of A", "es": "Oscuros de A", "ru": "Тени A", "hi": "अँधेरे A की", "id": "Gelap A", "ar": "ظلال A", "zh": "A暗部"
+ },
+ "Saturação de A": {
+  "en": "Saturation of A", "es": "Saturación de A", "ru": "Насыщенность A", "hi": "संतृप्ति A की", "id": "Saturasi A", "ar": "التشبع A", "zh": "A饱和度"
+ },
+ "Luzes de B": {
+  "en": "Lights of B", "es": "Luces de B", "ru": "Света B", "hi": "रोशनी B की", "id": "Terang B", "ar": "إضاءات B", "zh": "B亮部"
+ },
+ "Escuros de B": {
+  "en": "Darks of B", "es": "Oscuros de B", "ru": "Тени B", "hi": "अँधेरे B की", "id": "Gelap B", "ar": "ظلال B", "zh": "B暗部"
+ },
+ "Saturação de B": {
+  "en": "Saturation of B", "es": "Saturación de B", "ru": "Насыщенность B", "hi": "संतृप्ति B की", "id": "Saturasi B", "ar": "التشبع B", "zh": "B饱和度"
  }
 }

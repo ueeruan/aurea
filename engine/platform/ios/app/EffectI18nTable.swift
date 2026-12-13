@@ -3599,7 +3599,7 @@ enum EffectI18nTable {
     aurea.light.light_wrap|1|width|fxl_width|
     aurea.light.light_wrap|2|intensity|fx_intensidade|
     aurea.light.light_wrap|3|blend|fxl_blend_mode|fxo_screen,fxo_add,fxo_normal,fxo_overlay,fxo_multiply
-    aurea.light.light_wrap|4|background_blur|fxl_background_blur|
+    aurea.light.light_wrap|4|background_blur|fxl_cp_tone_10|
     aurea.light.light_wrap|5|color|fxl_light_color|
     aurea.light.light_wrap|6|wrap_only|fxl_wrap_only|
     aurea.transition.ballpoint|0|progress|fx_progresso|
@@ -6164,6 +6164,100 @@ enum EffectI18nTable {
     aurea.stylize.grain_static_noise|0|color_scale|fxl_bfx2_scale_color|
     aurea.stylize.grain_static_noise|1|color_amplitude|fxl_s4_color_grain|
     aurea.stylize.grain_static_noise|2|bw_amplitude|fxl_s4_bw_grain|
+    aurea.composite.layer_blend_modes|0|background|fxl_background_layer|
+    aurea.composite.layer_blend_modes|1|mode|fxl_mode|fxo_normal,fx_name_noise_dissolve,fxo_multiply,fxo_screen,fxo_overlay,fxo_soft_light,fxl_cp_hard_light,fxl_cp_color_dodge,fxl_cp_color_burn,fxo_darker,fxo_lighter,fxo_add_2,fxo_subtract,fxo_difference,fxo_exclusion,fx_matiz,fx_saturacao,fxo_chroma,fxl_lightness,fxo_linear_dodge,fxo_linear_burn,fxo_linear_light,fxl_cp_vivid_light,fxl_cp_pin_light
+    aurea.composite.layer_blend_modes|2|swap_inputs|fxl_cp_swap_inputs|
+    aurea.composite.layer_blend_modes|3|fg_opacity|fxl_cp_fg_opacity|
+    aurea.composite.layer_blend_modes|4|fg_lights|fxl_cp_tone_1|
+    aurea.composite.layer_blend_modes|5|fg_darks|fxl_cp_tone_2|
+    aurea.composite.layer_blend_modes|6|fg_saturation|fxl_cp_tone_3|
+    aurea.composite.layer_blend_modes|7|fg_hue_shift|fxl_cp_tone_4|
+    aurea.composite.layer_blend_modes|8|fg_blur|fxl_cp_tone_5|
+    aurea.composite.layer_blend_modes|9|bg_lights|fxl_cp_tone_6|
+    aurea.composite.layer_blend_modes|10|bg_darks|fxl_cp_tone_7|
+    aurea.composite.layer_blend_modes|11|bg_saturation|fxl_cp_tone_8|
+    aurea.composite.layer_blend_modes|12|bg_hue_shift|fxl_cp_tone_9|
+    aurea.composite.layer_blend_modes|13|bg_blur|fxl_cp_tone_10|
+    aurea.composite.layer_blend_modes|14|result_lights|fxl_cp_tone_11|
+    aurea.composite.layer_blend_modes|15|result_darks|fxl_cp_tone_12|
+    aurea.composite.layer_blend_modes|16|result_saturation|fxl_cp_tone_13|
+    aurea.composite.layer_blend_modes|17|result_hue_shift|fxl_cp_tone_14|
+    aurea.composite.layer_blend_modes|18|matte_use|fxl_s3_matte_use|fx045g_opt_luma,fxo_alpha_2,fxo_all_opaque
+    aurea.composite.layer_blend_modes|19|blur_subpixel|fxl_115_subpixel|
+    aurea.composite.layer_blend_modes|20|soft_borders|fxl_soft_edges|
+    aurea.composite.layer_blend_modes|21|comp_premult|fxl_cp_comp_premult|
+    aurea.composite.layer_blend_modes|22|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.composite.math_ops_layers|0|source_b|fxl_cp_layer_b|
+    aurea.composite.math_ops_layers|1|operation|fx_operacao|fxo_add_2,fxo_subtract,fxo_multiply,fxo_divide,fxo_screen,fxo_cloud_q_medium,fxo_overlay,fxo_min,fxo_maximum,fxo_difference,fxl_cp_xor,fxl_cp_xor_bits,fxl_cp_and_bits,fxl_cp_or_bits,fxl_cp_mod,fxl_round,fxo_wrap_back
+    aurea.composite.math_ops_layers|2|swap_inputs|fxl_cp_swap_inputs|
+    aurea.composite.math_ops_layers|3|a_lights|fxl_cp_tone_15|
+    aurea.composite.math_ops_layers|4|a_darks|fxl_cp_tone_16|
+    aurea.composite.math_ops_layers|5|a_saturation|fxl_cp_tone_17|
+    aurea.composite.math_ops_layers|6|b_lights|fxl_cp_tone_18|
+    aurea.composite.math_ops_layers|7|b_darks|fxl_cp_tone_19|
+    aurea.composite.math_ops_layers|8|b_saturation|fxl_cp_tone_20|
+    aurea.composite.math_ops_layers|9|dest_lights|fxl_cp_tone_11|
+    aurea.composite.math_ops_layers|10|dest_darks|fxl_cp_tone_12|
+    aurea.composite.math_ops_layers|11|dest_saturation|fxl_cp_tone_13|
+    aurea.composite.math_ops_layers|12|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.composite.math_ops_layers|13|mask_use|fxl_bfx3_matte_use|fx045g_opt_luma,fxo_alpha_2
+    aurea.composite.math_ops_layers|14|blur_mask|fxl_cp_blur_mask|
+    aurea.composite.math_ops_layers|15|invert_mask|fxl_cp_invert_mask|
+    aurea.composite.matte_ops_edges|0|shrink_grow|fxl_cp_shrink_grow|
+    aurea.composite.matte_ops_edges|1|edge_softness|fx_suavidade_borda|
+    aurea.composite.matte_ops_edges|2|post_blur|fxl_bfx2_post_blur|
+    aurea.composite.matte_ops_edges|3|filter|fxl_filter|fx_name_box_wipe,fxo_triangle,fxo_bfx_gauss
+    aurea.composite.matte_ops_edges|4|matte_use|fxl_s3_matte_use|fx045g_opt_luma,fxo_alpha_2
+    aurea.composite.matte_ops_edges|5|invert_matte|fxl_s3_invert_matte|
+    aurea.composite.matte_ops_edges|6|soft_borders|fxl_soft_edges|
+    aurea.composite.matte_ops_edges|7|output|deep_light_output|fxl_cp_matte,fxo_rgba,fxl_cp_rgba_premult,fxl_cp_matte_premult
+    aurea.composite.matte_ops_edges|8|noise_amplitude|fx_ruido|
+    aurea.composite.matte_ops_edges|9|noise_width|fxl_cp_noise_width|
+    aurea.composite.matte_ops_edges|10|frequency|fxl_frequency|
+    aurea.composite.matte_ops_edges|11|frequency_rel_x|fxl_relative_x_frequency|
+    aurea.composite.matte_ops_edges|12|octaves|fx_oitavas|
+    aurea.composite.matte_ops_edges|13|seed|fxl_seed|
+    aurea.composite.matte_ops_edges|14|noise_shift_x|fxl_cp_noise_shift_x|
+    aurea.composite.matte_ops_edges|15|noise_shift_y|fxl_cp_noise_shift_y|
+    aurea.composite.matte_ops_edges|16|jitter_frames|fxl_s4_jitter|
+    aurea.composite.matte_ops_comp|0|background|fxl_background_layer|
+    aurea.composite.matte_ops_comp|1|shrink_grow|fxl_cp_shrink_grow|
+    aurea.composite.matte_ops_comp|2|edge_softness|fx_suavidade_borda|
+    aurea.composite.matte_ops_comp|3|post_blur|fxl_bfx2_post_blur|
+    aurea.composite.matte_ops_comp|4|filter|fxl_filter|fx_name_box_wipe,fxo_triangle,fxo_bfx_gauss
+    aurea.composite.matte_ops_comp|5|matte_use|fxl_s3_matte_use|fx045g_opt_luma,fxo_alpha_2
+    aurea.composite.matte_ops_comp|6|invert_matte|fxl_s3_invert_matte|
+    aurea.composite.matte_ops_comp|7|soft_borders|fxl_soft_edges|
+    aurea.composite.matte_ops_comp|8|noise_amplitude|fx_ruido|
+    aurea.composite.matte_ops_comp|9|noise_width|fxl_cp_noise_width|
+    aurea.composite.matte_ops_comp|10|frequency|fxl_frequency|
+    aurea.composite.matte_ops_comp|11|frequency_rel_x|fxl_relative_x_frequency|
+    aurea.composite.matte_ops_comp|12|octaves|fx_oitavas|
+    aurea.composite.matte_ops_comp|13|seed|fxl_seed|
+    aurea.composite.matte_ops_comp|14|noise_shift_x|fxl_cp_noise_shift_x|
+    aurea.composite.matte_ops_comp|15|noise_shift_y|fxl_cp_noise_shift_y|
+    aurea.composite.matte_ops_comp|16|jitter_frames|fxl_s4_jitter|
+    aurea.composite.z_comp_depth|0|source_b|fxl_cp_layer_b|
+    aurea.composite.z_comp_depth|1|depth_a|fxl_cp_depth_a|
+    aurea.composite.z_comp_depth|2|depth_b|fxl_cp_depth_b|
+    aurea.composite.z_comp_depth|3|anti_alias|fxl_roto_smooth|
+    aurea.composite.z_comp_depth|4|invert_z|fxl_cp_invert_z|
+    aurea.composite.z_comp_depth|5|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
+    aurea.composite.edge_flash_light|0|background|fxl_background_layer|
+    aurea.composite.edge_flash_light|1|fg_flash_amp|fxl_cp_fg_flash|
+    aurea.composite.edge_flash_light|2|bg_flash_amp|fxl_cp_bg_flash|
+    aurea.composite.edge_flash_light|3|flash_width|fxl_glow_width|
+    aurea.composite.edge_flash_light|4|fg_lights|fxl_cp_tone_1|
+    aurea.composite.edge_flash_light|5|fg_darks|fxl_cp_tone_2|
+    aurea.composite.edge_flash_light|6|fg_saturation|fxl_cp_tone_3|
+    aurea.composite.edge_flash_light|7|bg_lights|fxl_cp_tone_6|
+    aurea.composite.edge_flash_light|8|bg_darks|fxl_cp_tone_7|
+    aurea.composite.edge_flash_light|9|bg_saturation|fxl_cp_tone_8|
+    aurea.composite.edge_flash_light|10|output|deep_light_output|fxl_tr2_foreground,fxo_background,fxo_composite
+    aurea.composite.edge_flash_light|11|subpixel_widths|fxl_115_subpixel|
+    aurea.composite.edge_flash_light|12|comp_premult|fxl_cp_comp_premult|
+    aurea.composite.edge_flash_light|13|matte_use|fxl_s3_matte_use|fx045g_opt_luma,fxo_alpha_2
+    aurea.composite.edge_flash_light|14|invert_matte|fxl_s3_invert_matte|
     """
 
     /// "typeId#índice" → dica do parâmetro.

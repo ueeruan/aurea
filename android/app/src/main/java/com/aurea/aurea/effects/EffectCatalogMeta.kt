@@ -669,6 +669,12 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.stylize.scan_lines_mono", EffectMeta(R.string.fx_desc_s4_scan_lines_mono, AllTargets, "scan lines mono linhas tv antiga monitor"))
     put("aurea.stylize.grain_film_noise", EffectMeta(R.string.fx_desc_s4_grain_film_noise, AllTargets, "grain grao filme ruido pelicula"))
     put("aurea.stylize.grain_static_noise", EffectMeta(R.string.fx_desc_s4_grain_static_noise, AllTargets, "grain static grao estatico ruido chuvisco"))
+    put("aurea.composite.layer_blend_modes", EffectMeta(R.string.fx_desc_cp_layer_blend_modes, AllTargets, "layer blend mesclar modo camada multiplicar tela sobrepor"))
+    put("aurea.composite.math_ops_layers", EffectMeta(R.string.fx_desc_cp_math_ops_layers, AllTargets, "math ops matematica somar subtrair camadas"))
+    put("aurea.composite.matte_ops_edges", EffectMeta(R.string.fx_desc_cp_matte_ops_edges, AllTargets, "matte ops fosco alfa borda crescer encolher chroma"))
+    put("aurea.composite.matte_ops_comp", EffectMeta(R.string.fx_desc_cp_matte_ops_comp, AllTargets, "matte ops comp fosco compor fundo chroma"))
+    put("aurea.composite.z_comp_depth", EffectMeta(R.string.fx_desc_cp_z_comp_depth, AllTargets, "z comp profundidade compor depth 3d"))
+    put("aurea.composite.edge_flash_light", EffectMeta(R.string.fx_desc_cp_edge_flash_light, AllTargets, "edge flash luz borda vazamento compor"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1078,7 +1084,7 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         "mask" to listOf(
             EffectTool.Mask.key, "aurea.key.background_remove", "aurea.key.chroma", "aurea.key.luma", "aurea.key.matte_refine", "aurea.key.rotobrush",
             "aurea.utility.copy_background", "aurea.transform.crop", "aurea.ai.depth_map",
-        ),
+            "aurea.composite.layer_blend_modes", "aurea.composite.math_ops_layers", "aurea.composite.matte_ops_edges", "aurea.composite.matte_ops_comp", "aurea.composite.z_comp_depth", "aurea.composite.edge_flash_light"),
         "motion" to listOf(
             "aurea.distort.shake", "aurea.time.flow_motion_blur", "aurea.blur.directional", EffectTool.CameraTrack.key,
             "aurea.motion.swing", "aurea.motion.wiggle", "aurea.motion.twitch", "aurea.motion.oscillate.cycles",

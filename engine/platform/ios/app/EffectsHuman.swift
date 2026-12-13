@@ -2125,6 +2125,12 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.stylize.scan_lines_mono", FxEffectHuman(keywords: "scan lines mono linhas tv antiga monitor", principal: [0, 1, 7, 10])),
     ("aurea.stylize.grain_film_noise", FxEffectHuman(keywords: "grain grao filme ruido pelicula", principal: [1, 2, 7])),
     ("aurea.stylize.grain_static_noise", FxEffectHuman(keywords: "grain static grao estatico ruido chuvisco", principal: [1, 2])),
+    ("aurea.composite.layer_blend_modes", FxEffectHuman(keywords: "layer blend mesclar modo camada multiplicar tela sobrepor", principal: [0, 1, 3])),
+    ("aurea.composite.math_ops_layers", FxEffectHuman(keywords: "math ops matematica somar subtrair camadas", principal: [0, 1])),
+    ("aurea.composite.matte_ops_edges", FxEffectHuman(keywords: "matte ops fosco alfa borda crescer encolher chroma", principal: [0, 1, 7])),
+    ("aurea.composite.matte_ops_comp", FxEffectHuman(keywords: "matte ops comp fosco compor fundo chroma", principal: [0, 1, 2])),
+    ("aurea.composite.z_comp_depth", FxEffectHuman(keywords: "z comp profundidade compor depth 3d", principal: [0, 1, 2, 3])),
+    ("aurea.composite.edge_flash_light", FxEffectHuman(keywords: "edge flash luz borda vazamento compor", principal: [0, 1, 2, 3])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2892,6 +2898,12 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.stylize.scan_lines_mono", "fx_desc_s4_scan_lines_mono", FxAllTargets, "scan lines mono linhas tv antiga monitor")
     put("aurea.stylize.grain_film_noise", "fx_desc_s4_grain_film_noise", FxAllTargets, "grain grao filme ruido pelicula")
     put("aurea.stylize.grain_static_noise", "fx_desc_s4_grain_static_noise", FxAllTargets, "grain static grao estatico ruido chuvisco")
+    put("aurea.composite.layer_blend_modes", "fx_desc_cp_layer_blend_modes", FxAllTargets, "layer blend mesclar modo camada multiplicar tela sobrepor")
+    put("aurea.composite.math_ops_layers", "fx_desc_cp_math_ops_layers", FxAllTargets, "math ops matematica somar subtrair camadas")
+    put("aurea.composite.matte_ops_edges", "fx_desc_cp_matte_ops_edges", FxAllTargets, "matte ops fosco alfa borda crescer encolher chroma")
+    put("aurea.composite.matte_ops_comp", "fx_desc_cp_matte_ops_comp", FxAllTargets, "matte ops comp fosco compor fundo chroma")
+    put("aurea.composite.z_comp_depth", "fx_desc_cp_z_comp_depth", FxAllTargets, "z comp profundidade compor depth 3d")
+    put("aurea.composite.edge_flash_light", "fx_desc_cp_edge_flash_light", FxAllTargets, "edge flash luz borda vazamento compor")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

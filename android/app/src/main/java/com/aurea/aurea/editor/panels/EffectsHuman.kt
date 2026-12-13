@@ -2486,6 +2486,12 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.stylize.scan_lines_mono", EffectHuman(keywords = "scan lines mono linhas tv antiga monitor", principal = listOf(0, 1, 7, 10)))
     put("aurea.stylize.grain_film_noise", EffectHuman(keywords = "grain grao filme ruido pelicula", principal = listOf(1, 2, 7)))
     put("aurea.stylize.grain_static_noise", EffectHuman(keywords = "grain static grao estatico ruido chuvisco", principal = listOf(1, 2)))
+    put("aurea.composite.layer_blend_modes", EffectHuman(keywords = "layer blend mesclar modo camada multiplicar tela sobrepor", principal = listOf(0, 1, 3)))
+    put("aurea.composite.math_ops_layers", EffectHuman(keywords = "math ops matematica somar subtrair camadas", principal = listOf(0, 1)))
+    put("aurea.composite.matte_ops_edges", EffectHuman(keywords = "matte ops fosco alfa borda crescer encolher chroma", principal = listOf(0, 1, 7)))
+    put("aurea.composite.matte_ops_comp", EffectHuman(keywords = "matte ops comp fosco compor fundo chroma", principal = listOf(0, 1, 2)))
+    put("aurea.composite.z_comp_depth", EffectHuman(keywords = "z comp profundidade compor depth 3d", principal = listOf(0, 1, 2, 3)))
+    put("aurea.composite.edge_flash_light", EffectHuman(keywords = "edge flash luz borda vazamento compor", principal = listOf(0, 1, 2, 3)))
 }
 
 /**

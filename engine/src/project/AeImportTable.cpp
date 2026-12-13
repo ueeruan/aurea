@@ -3195,6 +3195,52 @@ constexpr PRule kAWipePlasma[] = {
     P(157, "Noise Freq", "noise_freq"), P(158, "Noise Speed", "noise_speed"), E(71, "Opacity", "opacity", kMinus1),
     I(0, "*"),
 };
+// Lote Estilizar 6 (desenho, mosaico, hachura): índices medidos de cada parâmetro.
+constexpr PRule kACartoon[] = {
+    U(1, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Edge Width", "edge_width"),
+    P(51, "Edge Strength", "edge_strength"), P(52, "Edge Threshold", "edge_threshold"),
+    P(53, "Edge Color", "edge_color", PConv::Color), P(54, "Suppress Small Edges", "suppress_small_edges"),
+    P(55, "Edge Sharpen", "edge_sharpen"), P(56, "Smooth", "cartoon_smooth"),
+    P(57, "Posterize Amount", "posterize_amount"), P(58, "Posterize Smooth", "posterize_smooth"),
+    P(59, "Posterize Phase", "posterize_phase"), P(60, "Saturation", "saturation"),
+    P(61, "Scale Lights", "scale_lights"), P(62, "Tint Lights", "tint_lights", PConv::Color),
+    P(63, "Tint Darks", "tint_darks", PConv::Color), P(64, "Offset Darks", "offset_darks"),
+    P(100, "Mix With Source", "mix_with_source"), E(65, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
+constexpr PRule kARomanTile[] = {
+    U(1, "Matte from Layer", 0), U(235, "Matte from Path", 0), P(50, "Tile Size", "tile_size"),
+    E(51, "Tile Shape", "tile_shape", kMinus1), P(52, "Vary Shape", "vary_shape"),
+    P(53, "Tile Shift XY", "tile_shift", PConv::PointRel), P(54, "Tile Edge Sharpness", "tile_edge_sharpness"),
+    P(55, "Tile Texture Freq", "tile_texture_freq"), P(56, "Tile Roughness", "tile_roughness"),
+    P(57, "Tile Height", "tile_height"), P(58, "Tile Opacity", "tile_opacity"),
+    P(59, "Cracked Tiles", "cracked_tiles"), P(60, "Smooth Colors", "smooth_colors"),
+    P(61, "Edge Attract", "edge_attract"), P(62, "Grout Color", "grout_color", PConv::Color),
+    P(63, "Grout Width", "grout_width"), P(64, "Grout Texture Freq", "grout_texture_freq"),
+    P(65, "Grout Roughness", "grout_roughness"), P(66, "Grout Octaves", "grout_octaves"),
+    P(67, "Grout Opacity", "grout_opacity"), P(68, "Light Position", "light_position", PConv::PointRel),
+    P(69, "Light Brightness", "light_brightness"), P(70, "Light Color", "light_color", PConv::Color),
+    P(71, "Light Z", "light_z"), P(72, "Crop To Alpha", "crop_to_alpha", PConv::Bool),
+    P(73, "Bg Brightness", "bg_brightness"), P(76, "Seed", "seed"), E(77, "Opacity", "output_opacity", kMinus1),
+    I(0, "*"),
+};
+constexpr PRule kACrosshatch[] = {
+    U(2, "Mask from Layer", 0), U(235, "Mask from Path", 0), P(50, "Stroke Frequency", "stroke_frequency"),
+    P(51, "Stroke Length", "stroke_length"), P(52, "Stroke Strength", "stroke_strength"),
+    P(53, "Stroke Softness", "stroke_softness"), P(54, "Stroke Angle", "stroke_angle"),
+    P(100, "Stroke Shift", "stroke_shift", PConv::PointRel), P(55, "Animate Speed", "animate_speed"),
+    P(56, "Threshold Darks", "threshold_darks"), P(57, "Threshold Mids", "threshold_mids"),
+    P(58, "Threshold Brights", "threshold_brights"), P(59, "Thresholds Add", "thresholds_add"),
+    P(60, "Mix Threshold", "mix_threshold"), P(61, "Strokes Use Source", "strokes_use_source"),
+    P(62, "Stroke Color", "stroke_color", PConv::Color), P(63, "Stroke  Color", "stroke_color2", PConv::Color),
+    P(64, "Posterize Amount", "posterize_amount"), P(65, "Posterize Smooth", "posterize_smooth"),
+    P(66, "Posterize Phase", "posterize_phase"), P(67, "Edge Strength", "edge_strength"),
+    P(68, "Edge Width", "edge_width"), P(69, "Edge Threshold", "edge_threshold"),
+    P(70, "Edge Color", "edge_color", PConv::Color), E(73, "Back Style", "back_style", kMinus1),
+    P(74, "Solid Color", "solid_color", PConv::Color), P(78, "Saturation", "saturation"),
+    P(79, "Scale Lights", "scale_lights"), P(80, "Offset Darks", "offset_darks"),
+    P(81, "Tint Lights", "tint_lights", PConv::Color), P(83, "Mix With Source", "mix_with_source"),
+    P(84, "Seed", "seed"), E(85, "Opacity", "output_opacity", kMinus1), I(0, "*"),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -3623,6 +3669,9 @@ const ERule kRules[] = {
     RULE("S_DropShadow", "S_DropShadow", "aurea.light.drop_shadow", kADropShadow),
     RULE("S_WipeFlux", "S_WipeFlux", "aurea.transition.wipe_flux_noise", kAWipeFlux),
     RULE("S_WipePlasma", "S_WipePlasma", "aurea.transition.wipe_plasma_noise", kAWipePlasma),
+    RULE("S_Cartoon", "S_Cartoon", "aurea.stylize.cartoon", kACartoon),
+    RULE("S_RomanTile", "S_RomanTile", "aurea.stylize.roman_tile", kARomanTile),
+    RULE("S_Crosshatch", "S_Crosshatch", "aurea.stylize.crosshatch", kACrosshatch),
                         SAPPHIRE("S_BlurMoCurves", "aurea.blur.motion_curves"),
     SAPPHIRE("S_AdvancedDefocus", "aurea.blur.lens"),
         SAPPHIRE("S_GlowAura", "aurea.light.spectral_aura"),     NAMED_RULE("S_GlowDist", "GlowDist", "aurea.light.displaced_halo", kSapphireGlowDist,

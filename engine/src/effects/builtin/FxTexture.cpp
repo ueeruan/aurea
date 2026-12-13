@@ -27,6 +27,8 @@ const char* const kTexOut[] = {"Tudo opaco", "Copiar da entrada"};
 const char* const kTexLoops[] = {"Somar", "Tela", "Diferença", "Compor"};
 const char* const kTexLaser[] = {"Tela", "Somar", "Só o raio"};
 const char* const kTexSpot[] = {"Só as luzes", "Multiplicar", "Somar", "Tela", "Sobrepor"};
+const char* const kTexTileShape[] = {"Quadrado", "Hexágono"};
+const char* const kTexBackStyle[] = {"Origem", "Cor sólida"};
 
 class Texture final : public FxBlur {
 public:
@@ -52,6 +54,8 @@ public:
                 else if (en == "out") p.add_enum(t.id, t.label, kTexOut, 2, d);
                 else if (en == "laser") p.add_enum(t.id, t.label, kTexLaser, 3, d);
                 else if (en == "spot") p.add_enum(t.id, t.label, kTexSpot, 5, d);
+                else if (en == "tileshape") p.add_enum(t.id, t.label, kTexTileShape, 2, d);
+                else if (en == "backstyle") p.add_enum(t.id, t.label, kTexBackStyle, 2, d);
                 else p.add_enum(t.id, t.label, kTexLoops, 4, d);
             }
             }
@@ -94,7 +98,7 @@ public:
             else if (id == "input_opacity") inOp = std::min(e.e(i), 2u);
             else if (id == "output_opacity") copy = e.e(i) == 1u;
             else if (id == "bg_brightness") bg = fin(e.f(i), 1.0f);
-            else if (id == "blur_lens" || id == "shadow_blur") blurLens = static_cast<i32>(i);
+            else if (id == "blur_lens" || id == "shadow_blur" || id == "cartoon_smooth") blurLens = static_cast<i32>(i);
         }
         u.p[0] = Vec4{31.0f, static_cast<f32>(s_.kind), static_cast<f32>(seconds(e)), static_cast<f32>(inOp)};
         for (u32 j = 0; j < 11; ++j) u.p[1 + j] = Vec4{v[4 * j], v[4 * j + 1], v[4 * j + 2], v[4 * j + 3]};

@@ -1012,6 +1012,74 @@ void main() {
             const float fa = f.a * tp(7);
             col = (f.rgb * fa + tc(0) * sa * (1.0 - fa)) / max(fa + sa * (1.0 - fa), 1e-4);
             f.a = fa + sa * (1.0 - fa);
+        } else if (kind == 33) { // Cartoon: cores alisadas (entrada desfocada em u_tex1), posterização opcional e contornos nas bordas
+            vec3 c = ae_decode(textureLod(u_tex1, ae_uv_of_px(px) * u.c[1].xy + u.c[1].zw, 0.0)).rgb;
+            if (tp(9) > 0.0) {
+                const float lv = mix(24.0, 2.0, tp(9));
+                const vec3 x = c * lv + tp(11);
+                const vec3 fl = floor(x), fr = fract(x);
+                c = (fl + smoothstep(0.5 - 0.5 * tp(10), 0.5 + 0.5 * tp(10) + 1e-4, fr) - tp(11)) / lv;
+            }
+            c = vec3(fx_luma(c)) + tp(12) * (c - vec3(fx_luma(c)));
+            c = tc(17) + (tc(14) - tc(17)) * sty_tone(c, tp(13), tp(20));
+            const float e = tx_edge(px, max(0.25 * tp(0), 0.5)) * tp(1);
+            const float ink = smoothstep(tp(2) * 1.2, tp(2) * 1.2 + 0.12 + 0.2 * tp(6), e);
+            col = mix(mix(c, tc(3), ink), f.rgb, tp(21));
+        } else if (kind == 34) { // RomanTile: Voronoi de ladrilhos com a cor da origem no centro, rejunte texturizado e relevo iluminado
+            const float cs = max(tp(0) * 0.9, 2.0);
+            const vec2 q = (px - tpt(3)) / cs;
+            const vec2 ip = floor(q);
+            float d1 = 9.0, d2 = 9.0;
+            vec2 best = ip;
+            for (int j = -1; j <= 1; ++j) for (int i = -1; i <= 1; ++i) {
+                vec2 c = ip + vec2(float(i), float(j));
+                if (int(tp(1) + 0.5) == 1) c.x += 0.5 * mod(c.y, 2.0);
+                const vec2 o = c + 0.5 + tp(2) * (vec2(wp_hash(c + tp(30) * 9.0), wp_hash(c.yx + 3.7 + tp(30) * 5.0)) - 0.5);
+                const float d = length(q - o);
+                if (d < d1) { d2 = d1; d1 = d; best = o; } else if (d < d2) d2 = d;
+            }
+            const float edge = d2 - d1; // 0 na junta
+            vec3 avg = vec3(0.0); // a cor do ladrilho é a média da origem sobre ele (medido: cores apagadas, ladrilho liso)
+            for (int b = -1; b <= 1; ++b) for (int a = -1; a <= 1; ++a) avg += tx_src((best + vec2(float(a), float(b)) * 0.3) * cs + tpt(3)).rgb;
+            const vec3 tileC = mix(tx_src(px).rgb, avg / 9.0, 0.8 + 0.2 * tp(11));
+            const float tex = 1.0 + tp(7) * 0.12 * (wp_gnoise(vec3(px / max(L.x / max(tp(6), 0.1), 0.5), tp(30) * 11.0)) - 0.5);
+            const float gw = max(tp(16) * 0.9, 0.01);
+            const float h = smoothstep(gw * 0.5, gw * 0.5 + (1.0 - tp(5)) * 0.4 + 0.02, edge);
+            const vec2 ld = normalize(tpt(21) - px + vec2(1e-3));
+            const float slope = (1.0 - smoothstep(0.0, 0.25 + gw, edge)) * tp(8);
+            const vec2 nd = normalize(q - best + vec2(1e-4));
+            const float lit = clamp(1.0 + 0.5 * slope * dot(nd, ld) * tp(23), 0.0, 2.0);
+            const vec3 tile = mix(f.rgb, 0.9 * tileC * tex * mix(vec3(1.0), 2.0 * tc(24) * lit, 0.5), tp(9));
+            const float gn = 1.0 + tp(18) * 0.3 * tx_fbm(px / max(L.x / max(tp(17), 0.1), 0.5), int(tp(19) + 0.5), 0.5, tp(30) * 7.0);
+            const vec3 grout = mix(f.rgb * tp(29), tc(13) * gn, tp(20));
+            col = mix(grout, tile, h);
+        } else if (kind == 35) { // Crosshatch: quatro faixas de luminância, cada uma com mais direções de traços curtos
+            const float v = ae_luma(f.rgb) - tp(11);
+            const float per = L.x / max(tp(0), 1.0);
+            const float mt = max(tp(12), 1e-3);
+            float ink = 0.0;
+            for (int k = 0; k < 3; ++k) {
+                const float thr = k == 0 ? tp(10) : k == 1 ? tp(9) : tp(8);
+                const float on = 1.0 - smoothstep(thr - mt, thr + mt, v);
+                if (on <= 0.0) continue;
+                const float ang = tp(4) + float(k) * 1.0471976;
+                const vec2 r = wp_rot(px - tpt(5), ang);
+                const float row = floor(r.y / per);
+                const float seg = max(tp(1), 0.5);
+                const float off = wp_hash(vec2(row, float(k) + tp(40) * 7.0)) * seg + tp(7) * T * 10.0 * wp_hash(vec2(row + 3.0, float(k)));
+                const float along = fract((r.x + off) / seg);
+                const float dash = smoothstep(0.0, 0.08, along) * smoothstep(1.0, 0.85, along);
+                const float sw = 0.05 + 0.3 * tp(3);
+                const float line = 1.0 - smoothstep(0.5 - sw, 0.5 + sw, abs(fract(r.y / per) - 0.5) * 2.0);
+                ink = max(ink, on * dash * line);
+            }
+            ink = clamp(ink * tp(2) * 1.6, 0.0, 1.0);
+            const vec3 back = int(tp(29) + 0.5) == 1 ? tc(30) : f.rgb;
+            const vec3 sc = mix(tc(14), f.rgb * tc(14), tp(13));
+            vec3 c = mix(back, sc, ink);
+            c = vec3(fx_luma(c)) + tp(33) * (c - vec3(fx_luma(c)));
+            c = sty_tone(c, tp(34), tp(35)) * tc(36);
+            col = mix(c, f.rgb, tp(39));
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

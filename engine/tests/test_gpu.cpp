@@ -12455,10 +12455,15 @@ AUREA_TEST(Gpu, EditableLightsAndMaterialOverridesRenderAndReload) {
     Command light; light.type = CommandType::LayerSetLightParam; light.shape_param = ShapeParamPayload{LayerId::unpack(*lightId), 1, 12};
     AUREA_CHECK(rig.e.apply_command(light).ok());
     AUREA_CHECK(rig.e.query_light(*lightId, values)); AUREA_CHECK_EQ(values[1], 12.0f);
+    // 1.2.0 (relatório #21): com luz na cena, o material "sem iluminação" do arquivo passa a
+    // recebê-la — a luz muda o objeto. O projeto reaberto dá os mesmos quadros iluminados.
+    seek_frame(rig.e, 30); const auto yellowLit = rig.capture(320);
+    seek_frame(rig.e, 0); const auto greenLit = rig.capture(320);
+    AUREA_CHECK(max_diff(yellow, yellowLit) > 0 || max_diff(green, greenLit) > 0);
     const std::string path = std::string(std::getenv("TEMP") ? std::getenv("TEMP") : ".") + "/aurea_material_override_render.aurea";
     AUREA_CHECK(rig.e.save_project(path.c_str()).ok()); AUREA_CHECK(rig.e.load_project(path.c_str()).ok());
-    seek_frame(rig.e, 30); AUREA_CHECK(max_diff(yellow, rig.capture(320)) == 0);
-    seek_frame(rig.e, 0); AUREA_CHECK(max_diff(green, rig.capture(320)) == 0);
+    seek_frame(rig.e, 30); AUREA_CHECK(max_diff(yellowLit, rig.capture(320)) == 0);
+    seek_frame(rig.e, 0); AUREA_CHECK(max_diff(greenLit, rig.capture(320)) == 0);
     AUREA_CHECK(rig.e.query_light(*lightId, values)); AUREA_CHECK_EQ(values[1], 12.0f);
     std::remove(path.c_str());
 }

@@ -447,8 +447,23 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
                                 static_cast<long long>(time.value), waitFile ? waitFile : "?", waitLine,
                                 in_flight() ? "recurso ainda a caminho" : "sem ponto");
             }
-            return Status{exact ? Errc::Timeout : Errc::DecodeFailed,
-                exact ? failure_ : "a fonte nao entregou o quadro exato; exportacao interrompida"};
+            if (!exact) {
+                // Relatório #2: a falha nomeia a mídia, a camada e o instante (as telas
+                // montam a frase; antes era "verifique se o vídeo ainda está no aparelho").
+                const char* media = "";
+                const char* layerName = "";
+                for (const FrameSnapshot::VideoSourceWait& w : snapshot_.videoSourceWaits) {
+                    if (w.opening || (!w.missing && !w.stale && !w.failed)) continue;
+                    if (const Asset* a = project.asset(w.asset)) media = !a->originalFilename.empty() ? a->originalFilename.c_str() : a->name.c_str();
+                    if (comp) if (const Layer* l = comp->layer(w.layer)) layerName = l->name.c_str();
+                    break;
+                }
+                std::snprintf(failure_, sizeof(failure_), "media=%.48s;layer=%.32s;at=%.2f",
+                              media, layerName, comp ? static_cast<f64>(time.value) / std::max(1.0, comp->fps()) : 0.0);
+                AUREA_LOG_ERROR("export: quadro %lld sem o quadro exato do video (%s); exportacao interrompida",
+                                static_cast<long long>(time.value), failure_);
+            }
+            return Status{exact ? Errc::Timeout : Errc::DecodeFailed, failure_};
         }
         std::unique_lock lock(wakeMutex_);
         const u64 sleepBegin = monotonic_ns();

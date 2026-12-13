@@ -234,6 +234,11 @@ private:
     i64 decoderSeekUs_ = 0;
     bool decoderValid_ = false;
     bool eos_ = false;
+    /// Relatório #2: as pontas reais do arquivo, vistas pelo decoder. O 1º quadro do
+    /// fluxo (PTS > 0 em MP4 com B-frames sem edit list) e o último antes do fim
+    /// (duração declarada maior que o último quadro). -1 = ainda não visto.
+    std::atomic<i64> firstPtsUs_{-1};
+    std::atomic<i64> eosLastPtsUs_{-1};
     /// Para trás (reverso, scrub descendo): quantos frames ANTES do alvo são
     /// entregues ao cache quando o seek já vai decodificá-los de qualquer
     /// jeito (§16). Cabe no cache junto com o atual.

@@ -3856,6 +3856,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 inst.motionBlur = l->motionBlur;
                 inst.castShadows = l->model.castShadows;
                 inst.unlitColors = l->model.unlitColors;
+                inst.sceneLightsFileUnlit = l->model.sceneLightsFileUnlit;
                 inst.doubleSided = model_interior_visible(l->model.interior, asset->shapeParts) || explodeHollow;
                 inst.assetKey = modelKey;
                 inst.asset = std::move(asset);
@@ -7045,6 +7046,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 base.layerKey = pose->layerKey; base.motionBlur = pose->motionBlur; base.castShadows = pose->castShadows;
                 base.doubleSided = pose->doubleSided;
                 base.unlitColors = pose->unlitColors;
+                base.sceneLightsFileUnlit = pose->sceneLightsFileUnlit;
                 base.replicaIndex = pose->replicaIndex;
                 base.replicaOpacity = pose->replicaOpacity;
                 base.replicaTint = pose->replicaTint;
@@ -7114,6 +7116,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     in.layerKey = base.layerKey; in.motionBlur = base.motionBlur; in.castShadows = base.castShadows;
                     in.doubleSided = base.doubleSided;
                     in.unlitColors = base.unlitColors;
+                    in.sceneLightsFileUnlit = base.sceneLightsFileUnlit;
                     in.replicaIndex = base.replicaIndex;
                     in.replicaOpacity = base.replicaOpacity;
                     in.replicaTint = base.replicaTint;
@@ -12026,8 +12029,22 @@ Status Renderer::finish_render(FrameSnapshot& snap, const RenderSettings& settin
     pool_.end_frame();
 
     const u64 tRecorded = monotonic_ns();
-    const bool discardPresentation = !result.ok() && !completion.offscreen
+    // Relatório #5 ("metade dos quadros sai preta tocando"): um quadro que deixou
+    // camada de fora (vídeo sem quadro, 3D ou efeito a caminho) ia para a tela assim
+    // mesmo. Tocando, com um quadro completo já na tela, ele é descartado e a tela
+    // repete o último bom — até 12 seguidos, para nunca congelar.
+    const bool incompleteNow = incomplete_ || scene3d_.incomplete() || snap.missingVideoFrames > 0
+        || EffectGraph::bypassed_total() != completion.effectsBefore;
+    const bool holdLast = result.ok() && settings.previewPlaying && incompleteNow && presentedComplete_
+        && heldIncomplete_ < 12;
+    const bool discardPresentation = (!result.ok() || holdLast) && !completion.offscreen
         && completion.frame.backbuffer.valid() && backend_->can_discard_frame();
+    if (!completion.offscreen && completion.frame.backbuffer.valid()) {
+        if (discardPresentation && holdLast) ++heldIncomplete_;
+        else if (result.ok()) { heldIncomplete_ = 0; presentedComplete_ = presentedComplete_ || !incompleteNow; }
+        if (result.ok() && !incompleteNow) presentedComplete_ = true;
+        if (!settings.previewPlaying) heldIncomplete_ = 0;
+    }
     const Status endStatus = frameOpen ? (discardPresentation ? backend_->discard_frame() : backend_->end_frame()) : OkStatus;
     if (frameOpen && endStatus.ok() && completion.offscreen && settings.offscreenFenceSubmitted)
         settings.offscreenFenceSubmitted(settings.offscreenFenceContext, completion.frame.frameNumber);

@@ -203,6 +203,27 @@ AUREA_TEST(EditorReference, UngroupMaskRejectsExtraVisualTargetsOnlyDuringTheMas
     }
 }
 
+// Relatório #31: clipe cortado com só uma das duas chaves à vista — a curva entre a
+// chave visível e a escondida pelo corte abre (antes: "precisa de 2 keyframes").
+AUREA_TEST(EditorReference, CurveBetweenVisibleKeyAndKeyHiddenByTrimIsEditable) {
+    EditorReferenceRig rig;
+    const u64 id = rig.add("circle");
+    Layer* layer = rig.layer(id);
+    layer->start = FrameIndex{0}; layer->end = FrameIndex{30}; layer->offset = FrameIndex{0};
+    Track& track = layer->tracks.get_or_create(TrackProperty::PositionX);
+    (void)track.set(FrameIndex{10}, 0.f);
+    (void)track.set(FrameIndex{50}, 100.f);   // depois do corte (fim do clipe em 30)
+    Engine::KeyframeNavigation nav;
+    AUREA_CHECK(rig.engine.query_keyframe_navigation(id, static_cast<u32>(TrackProperty::PositionX), kInvalidIndex, 0, 20, nav));
+    AUREA_CHECK_EQ(nav.visibleCount, 1u);
+    AUREA_CHECK(nav.flags & 8u);
+    AUREA_CHECK(nav.flags & 32u);
+    AUREA_CHECK_EQ(nav.segmentStart, i64{10});
+    AUREA_CHECK_EQ(nav.segmentEnd, i64{50});
+    AUREA_CHECK(rig.engine.query_keyframe_navigation(id, static_cast<u32>(TrackProperty::PositionX), kInvalidIndex, 0, 10, nav));
+    AUREA_CHECK((nav.flags & 9u) == 9u);   // em cima da chave visível: a curva dela
+}
+
 AUREA_TEST(EditorReference, KeyNavigationUsesCompositionFramesAndVisibleClipEndpoints) {
     EditorReferenceRig rig;
     const u64 id = rig.add("trimmed");
@@ -215,18 +236,21 @@ AUREA_TEST(EditorReference, KeyNavigationUsesCompositionFramesAndVisibleClipEndp
     const u32 property = static_cast<u32>(TrackProperty::PositionX);
     auto query = [&](i64 frame) { return rig.engine.query_keyframe_navigation(id, property, kInvalidIndex, 0, frame, nav); };
     AUREA_CHECK(query(130));
-    AUREA_CHECK_EQ(nav.visibleCount, 4u); AUREA_CHECK_EQ(nav.flags, 14u);
+    // 16/32: chaves 10 e 90 escondidas antes/depois do corte (relatório #31).
+    AUREA_CHECK_EQ(nav.visibleCount, 4u); AUREA_CHECK_EQ(nav.flags, 14u | 48u);
     AUREA_CHECK_EQ(nav.localFrame, i64{50}); AUREA_CHECK_EQ(nav.previousFrame, i64{115});
     AUREA_CHECK_EQ(nav.nextFrame, i64{140}); AUREA_CHECK_EQ(nav.segmentStart, i64{35});
     AUREA_CHECK_EQ(nav.segmentEnd, i64{60});
-    AUREA_CHECK(query(100)); AUREA_CHECK_EQ(nav.flags, 13u); AUREA_CHECK_EQ(nav.nextFrame, i64{115});
+    AUREA_CHECK(query(100)); AUREA_CHECK_EQ(nav.flags, 13u | 48u); AUREA_CHECK_EQ(nav.nextFrame, i64{115});
     AUREA_CHECK_EQ(nav.segmentStart, i64{20});
-    AUREA_CHECK(query(160)); AUREA_CHECK_EQ(nav.flags, 11u); AUREA_CHECK_EQ(nav.previousFrame, i64{140});
+    AUREA_CHECK(query(160)); AUREA_CHECK_EQ(nav.flags, 11u | 48u); AUREA_CHECK_EQ(nav.previousFrame, i64{140});
     AUREA_CHECK_EQ(nav.segmentStart, i64{60}); AUREA_CHECK_EQ(nav.segmentEnd, i64{80});
-    AUREA_CHECK(query(115)); AUREA_CHECK_EQ(nav.flags, 15u);
+    AUREA_CHECK(query(115)); AUREA_CHECK_EQ(nav.flags, 15u | 48u);
     AUREA_CHECK_EQ(nav.segmentStart, i64{35}); AUREA_CHECK_EQ(nav.segmentEnd, i64{60});
-    AUREA_CHECK(query(95)); AUREA_CHECK_EQ(nav.flags, 4u); AUREA_CHECK_EQ(nav.nextFrame, i64{100});
-    AUREA_CHECK(query(180)); AUREA_CHECK_EQ(nav.flags, 2u); AUREA_CHECK_EQ(nav.previousFrame, i64{160});
+    // Antes do clipe, entre a chave escondida 10 e a visível 20: a curva existe (#31).
+    AUREA_CHECK(query(95)); AUREA_CHECK_EQ(nav.flags, 4u | 8u | 48u); AUREA_CHECK_EQ(nav.nextFrame, i64{100});
+    AUREA_CHECK_EQ(nav.segmentStart, i64{10}); AUREA_CHECK_EQ(nav.segmentEnd, i64{20});
+    AUREA_CHECK(query(180)); AUREA_CHECK_EQ(nav.flags, 2u | 48u); AUREA_CHECK_EQ(nav.previousFrame, i64{160});
     AUREA_CHECK(rig.engine.query_keyframe_navigation(id, static_cast<u32>(TrackProperty::Opacity), kInvalidIndex, 0, 130, nav));
     AUREA_CHECK_EQ(nav.visibleCount, 0u); AUREA_CHECK_EQ(nav.flags, 0u);
     AUREA_CHECK(!rig.engine.query_keyframe_navigation(0xffffffffffffffffull, property, kInvalidIndex, 0, 130, nav));

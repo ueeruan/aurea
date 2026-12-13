@@ -111,6 +111,15 @@ endif()
 # CMAKE_SYSTEM_NAME e já desliga o backend Vulkan e os testes do host.
 # -----------------------------------------------------------------------------
 set(AUREA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+# Relatório #1 (13/12/2026): std::pmr só existe na libc++ do iOS 17+; o app roda desde o
+# ${CMAKE_OSX_DEPLOYMENT_TARGET}. Barra no configure qualquer volta de <memory_resource> no motor.
+file(GLOB_RECURSE _aurea_pmr_scan "${AUREA_ROOT}/src/*.cpp" "${AUREA_ROOT}/src/*.hpp" "${AUREA_ROOT}/include/*.hpp")
+foreach(_f IN LISTS _aurea_pmr_scan)
+    file(STRINGS "${_f}" _hits REGEX "#include <memory_resource>|std::pmr::")
+    if(_hits)
+        message(FATAL_ERROR "std::pmr não existe no iOS 16 (piso ${CMAKE_OSX_DEPLOYMENT_TARGET}): ${_f}")
+    endif()
+endforeach()
 add_subdirectory("${AUREA_ROOT}" "${CMAKE_BINARY_DIR}/aurea-engine")
 
 # Xcode links -lncnn in both configurations. Upstream adds a Debug-only "d"

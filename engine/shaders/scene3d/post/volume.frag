@@ -31,6 +31,10 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     vec4 fog;             // rgb cor da neblina (luz ambiente espalhada); w = densidade (por px do mundo)
     vec4 cfg;             // x = anisotropia g, y = viés da sombra, z = 1/tamanho do mapa, w = passos
     vec4 height;          // x = Y da base; y = inverso da escala vertical (0 = uniforme); z = câmera paralela
+    // Relatório #20: até 4 luzes de ponto/spot espalhadas na neblina (sem sombra).
+    vec4 localPos[4];     // xyz posição no mundo; w = alcance (0 = sem janela)
+    vec4 localColor[4];   // rgb cor × intensidade (mesma escala do PBR, queda 1/d² em px)
+    vec4 localInfo;       // x = quantas; y = força dos raios
 } p;
 
 const float PI = 3.14159265359;
@@ -87,8 +91,9 @@ void main() {
     float ph = phase_hg(dot(dir, p.sun.xyz), p.cfg.x);
     vec3 sunLight = p.sunColor.rgb * ph * 4.0 * PI * p.sunColor.w;   // 4π: a fase integra a 1
     vec3 ambient = p.fog.rgb;
+    const int nLocal = clamp(int(p.localInfo.x + 0.5), 0, 4);
     // Se a luz não varia ao longo do segmento, a integral não precisa de amostras de sombra.
-    if (heightFog && (p.sunColor.w <= 0.0 || p.sun.w < 0.5)) {
+    if (heightFog && nLocal == 0 && (p.sunColor.w <= 0.0 || p.sun.w < 0.5)) {
         float T = exp(-density * fog_length(L, C.y, C.y + dir.y * L));
         o_vol = vec4((ambient + sunLight) * (1.0 - T), T);
         return;
@@ -105,6 +110,19 @@ void main() {
         float t = start + noise * dt;
         vec3 x = C + dir * t;
         vec3 lum = ambient + sunLight * sun_visible(x);
+        for (int j = 0; j < 4; ++j) {
+            if (j >= nLocal) break;
+            vec3 Lv = p.localPos[j].xyz - x;
+            float d2 = max(dot(Lv, Lv), 1.0);
+            float win = 1.0;
+            if (p.localPos[j].w > 0.0) {
+                float q = d2 / (p.localPos[j].w * p.localPos[j].w);
+                win = clamp(1.0 - q * q, 0.0, 1.0); win *= win;
+            }
+            // Núcleo de 64 px: perto da lâmpada o brilho satura em vez de explodir.
+            lum += p.localColor[j].rgb * phase_hg(dot(dir, Lv * inversesqrt(d2)), p.cfg.x) * 4.0 * PI
+                 * p.localInfo.y * win / max(d2, 4096.0);
+        }
         float transmittance = stepT;
         if (heightFog) {
             float startY = C.y + dir.y * start;

@@ -2380,6 +2380,12 @@ public:
     bool query_scene3d_ao(f32* out3) noexcept;
     /// {ligada (0/1), densidade, raios, r, g, b}.
     bool query_scene3d_fog(f32* out6) noexcept;
+    /// 1.2.0 (relatório #22): um componente do ambiente por vez, sem passar por preset.
+    /// 0..2 cor do chão (RGB linear 0..1), 3 rugosidade do chão, 4 refletividade,
+    /// 5 sombra de contato (0..1), 6 desbotamento (1..100 raios), 7..9 cor da neblina
+    /// (RGB linear 0..4). Mantém o resto do chão e da neblina; um passo de desfazer
+    /// (o gesto da interface junta os três canais de uma cor).
+    bool set_scene_environment_component(u32 parameter, f32 value) noexcept;
     /// VFX 3D: 0 sombra de contato, 1 modo neblina baixa, 2 altura de queda
     /// da neblina (m), 3 altura da base acima do centro da composição (m).
     bool set_scene3d_vfx_setting(u32 parameter, f32 value) noexcept;
@@ -3547,7 +3553,7 @@ public:
     u32 query_keyframes(u64 layerId, bridge::KeyframeRow* out, u32 capacity) noexcept;
     struct KeyframeNavigation {
         u32 visibleCount = 0;
-        u32 flags = 0;           // 1 key here, 2 previous, 4 next, 8 easing segment
+        u32 flags = 0;           // 1 key here, 2 previous, 4 next, 8 easing segment, 16/32 key hidden before/after the clip
         i64 localFrame = 0;
         i64 previousFrame = 0;   // composition frame; valid only with flag 2
         i64 nextFrame = 0;       // composition frame; valid only with flag 4
@@ -3555,8 +3561,9 @@ public:
         i64 segmentEnd = 0;      // local frame; valid only with flag 8
     };
     /// Visible keys on one track, with the same inclusive clip-end anchor rule
-    /// as query_keyframes. Previous/next are strict. A segment exists only
-    /// inside the visible key span; its last endpoint selects the prior segment.
+    /// as query_keyframes. Previous/next are strict. A segment uses every key of
+    /// the property and exists when at least one endpoint is inside the clip
+    /// (relatório #31: one key hidden by a trim still has an editable curve).
     bool query_keyframe_navigation(u64 layerId, u32 property, u32 effectIndex, u32 paramIndex,
                                    i64 compositionFrame, KeyframeNavigation& out) noexcept;
     /// Transport arrows choose the strict nearest event in composition time.
@@ -4243,7 +4250,9 @@ private:
     /// projeto na largada do export estourava o orçamento ("erro 9") em
     /// projetos com muitas imagens.
     std::unordered_map<u64, std::shared_ptr<const ImagePixels>> images_;
-    std::atomic<bool> importTrimTransparent_{false};
+    // 1.2.0 (relatório #14): ligado em toda importação, não só pelo AureaMCP — um rig de
+    // PNGs do tamanho da tela parava na ~34ª peça também importado à mão.
+    std::atomic<bool> importTrimTransparent_{true};
     std::atomic<u32> importsTrimmed_{0};
     /// Modelos 3D carregados, por AssetId. Um por asset, qualquer número de
     /// layers (ModelInstance) apontando para ele.

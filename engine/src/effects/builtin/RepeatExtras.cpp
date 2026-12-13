@@ -169,7 +169,7 @@ public:
             {repeat_layout::kToonKey, "Material Toon", "3D", EffectClass::Domain},
         };return infos[kind_];
     }
-    enum :u32{Count,Spacing,Angle,Scale,Opacity,Columns,Radius,Arc,Seed,Orient,Phase};
+    enum :u32{Count,Spacing,Angle,Scale,Opacity,Columns,Radius,Arc,Seed,Orient,Phase,RotateOriginal};
     void declare_parameters(ParameterRegistry& p) const override {
         if (kind_ == Toon3D) { repeat_layout::toon_parameters(p); return; }
         if (kind_ == Arrange || kind_ == Replicate3D) {
@@ -188,6 +188,10 @@ public:
         p.add_int("seed","Semente",1,0,999999,kind_==Scatter?kParamAnimatable:kParamHidden);
         p.add_bool("orient","Orientar as cópias",true,kind_==Radial||kind_==Path?kParamAnimatable:kParamHidden);
         p.add_float("phase","Deslocamento no caminho",0,-1,1,kind_==Path?kParamAnimatable:kParamHidden);
+        // Relatório #32: no Radial a cópia 0 é o original e recebia 0 × "Rotação por
+        // cópia" — girava tudo menos ele. Ligado, a contagem anda uma casa (o Offset 1
+        // do Repeater do AE). Projeto salvo sem o slot abre com ele desligado (igual).
+        p.add_bool("rotate_original","Girar o original",true,(kind_==Radial?kParamAnimatable:kParamHidden)|kParamLegacyZero);
     }
     bool is_identity(const EffectEval&) const noexcept override {
         return kind_ == Replicate3D || kind_ == Toon3D;
@@ -238,7 +242,8 @@ public:
                 opacity = copy.opacity;
                 u.tints[i] = copy.tint;
             } else {
-                angle = e.f(Angle) * i * kDeg2Rad;
+                const float turns = float(i) + (kind_ == Radial && e.b(RotateOriginal) ? 1.f : 0.f);
+                angle = e.f(Angle) * turns * kDeg2Rad;
                 scale = std::clamp(std::pow(std::clamp(e.f(Scale) * .01f, .1f, 2.f), float(i)), .001f, 1000.f);
                 opacity = 1 + (e.f(Opacity) * .01f - 1) * fraction;
             }

@@ -21,7 +21,6 @@
 #include <atomic>
 #include <cmath>
 #include <new>
-#include <memory_resource>
 #include <unordered_map>
 #include <vector>
 
@@ -363,9 +362,57 @@ struct WorldCacheHash {
         return h;
     }
 };
+// Tabela aberta (sondagem linear) que mora na thread de render e é reaproveitada
+// entre quadros: limpar só troca a geração, sem alocar nem liberar nada. Antes era
+// um std::pmr::unordered_map, mas a libc++ do iOS só tem std::pmr a partir do iOS 17
+// e o app roda desde o 16.3: o dyld abortava na abertura ou, com link fraco, o
+// get_default_resource() nulo derrubava a thread aurea-render (relatório #1).
 struct WorldCache {
-    std::pmr::unsynchronized_pool_resource storage;
-    std::pmr::unordered_map<WorldCacheKey, Mat4, WorldCacheHash> worlds{&storage};
+    struct Slot {
+        WorldCacheKey key{};
+        Mat4 world{};
+        u32 gen = 0;
+    };
+    std::vector<Slot> slots;
+    u32 gen = 1;
+    usize used = 0;
+
+    const Mat4* find(const WorldCacheKey& k) const noexcept {
+        if (slots.empty()) return nullptr;
+        const usize mask = slots.size() - 1;
+        for (usize i = WorldCacheHash{}(k) & mask;; i = (i + 1) & mask) {
+            const Slot& s = slots[i];
+            if (s.gen != gen) return nullptr;
+            if (s.key == k) return &s.world;
+        }
+    }
+    void put(const WorldCacheKey& k, const Mat4& m) {
+        if ((used + 1) * 2 > slots.size()) grow();
+        const usize mask = slots.size() - 1;
+        for (usize i = WorldCacheHash{}(k) & mask;; i = (i + 1) & mask) {
+            Slot& s = slots[i];
+            if (s.gen != gen) { s.key = k; s.world = m; s.gen = gen; ++used; return; }
+            if (s.key == k) { s.world = m; return; }
+        }
+    }
+    void clear() noexcept {
+        used = 0;
+        if (++gen == 0) { // a geração deu a volta: zera as vagas uma vez
+            for (Slot& s : slots) s.gen = 0;
+            gen = 1;
+        }
+    }
+
+private:
+    void grow() {
+        std::vector<Slot> old;
+        old.swap(slots);
+        slots.assign(old.empty() ? 64 : old.size() * 2, Slot{});
+        const u32 live = gen;
+        gen = 1;
+        used = 0;
+        for (const Slot& s : old) if (s.gen == live) put(s.key, s.world);
+    }
 };
 thread_local WorldCache* tWorldCache = nullptr;
 thread_local WorldCache tWorldCacheStorage;
@@ -402,7 +449,7 @@ WorldMatrixCacheScope::WorldMatrixCacheScope() noexcept {
 WorldMatrixCacheScope::~WorldMatrixCacheScope() {
     if (!owned_) return;
     tWorldCache = nullptr;
-    static_cast<WorldCache*>(owned_)->worlds.clear();
+    static_cast<WorldCache*>(owned_)->clear();
 }
 
 bool valid_camera_target(const Composition& comp, const Layer& target, FrameIndex time) noexcept {
@@ -499,8 +546,7 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
     for (const Layer* p = &l; p; p = parentOf(p)) {
         if (chain.n > limit) { cyclic = true; break; }
         if (cache && chain.n > 0) {
-            const auto it = cache->worlds.find(WorldCacheKey{&comp, p, parentTime, threeD});
-            if (it != cache->worlds.end()) { top = &it->second; break; }
+            if (const Mat4* hit = cache->find(WorldCacheKey{&comp, p, parentTime, threeD})) { top = hit; break; }
         }
         chain.push(p);
     }
@@ -514,7 +560,7 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
         Mat4 world = top ? *top : Mat4::identity();
         for (u32 i = chain.n; i-- > 1;) {   // os pais, da raiz para baixo
             world = aimCamera(*chain[i], world * ownMatrix(*chain[i], world));
-            if (cache) cache->worlds.emplace(WorldCacheKey{&comp, chain[i], parentTime, threeD}, world);
+            if (cache) cache->put(WorldCacheKey{&comp, chain[i], parentTime, threeD}, world);
         }
         return aimCamera(l, world * ownMatrix(l, world));
     }

@@ -440,6 +440,39 @@ AUREA_TEST(Scene3DFloor, LeavingReflectiveFloorRestoresTheDefaultLook) {
     AUREA_CHECK(std::fabs(f[1] - .3f) < 1e-6f);
 }
 
+// 1.2.0 (relatório #22): o ambiente monta peça por peça, sem preset — cada componente
+// do chão e a cor da neblina mudam sozinhos, o resto fica, e cada um é um desfazer.
+AUREA_TEST(Scene3DFloor, EnvironmentComponentsEditOneAtATime120) {
+    LensRig rig;
+    AUREA_CHECK(rig.ok);
+    if (!rig.ok) return;
+    f32 f[8]{}, fog[6]{};
+    AUREA_CHECK(rig.e.set_scene_floor(1u, .3f, .2f, .1f, .4f, .6f, .7f, 9.0f));
+    AUREA_CHECK(rig.e.set_scene3d_fog(true, 0.002f, 1.5f, .8f, .8f, .85f));
+    const f32 want[7]{.5f, .25f, .75f, .15f, .35f, .45f, 30.0f};
+    for (u32 i = 0; i < 7; ++i) AUREA_CHECK(rig.e.set_scene_environment_component(i, want[i]));
+    AUREA_CHECK(rig.e.query_scene_floor(f));
+    AUREA_CHECK_EQ(f[0], 1.0f);
+    for (u32 i = 0; i < 7; ++i) AUREA_CHECK(std::fabs(f[i + 1] - want[i]) < 1e-6f);
+    AUREA_CHECK(rig.e.set_scene_environment_component(7, .2f));
+    AUREA_CHECK(rig.e.set_scene_environment_component(8, .4f));
+    AUREA_CHECK(rig.e.set_scene_environment_component(9, .6f));
+    AUREA_CHECK(rig.e.query_scene3d_fog(fog));
+    AUREA_CHECK(fog[0] > .5f && std::fabs(fog[1] - 0.002f) < 1e-7f && std::fabs(fog[2] - 1.5f) < 1e-6f);
+    AUREA_CHECK(std::fabs(fog[3] - .2f) < 1e-6f && std::fabs(fog[4] - .4f) < 1e-6f && std::fabs(fog[5] - .6f) < 1e-6f);
+    // Fora da faixa é aparado; parâmetro desconhecido e NaN são recusados.
+    AUREA_CHECK(rig.e.set_scene_environment_component(6, 500.0f));
+    AUREA_CHECK(rig.e.query_scene_floor(f));
+    AUREA_CHECK_EQ(f[7], 100.0f);
+    AUREA_CHECK(!rig.e.set_scene_environment_component(10, .5f));
+    AUREA_CHECK(!rig.e.set_scene_environment_component(0, std::nanf("")));
+    // Um desfazer volta só o último componente.
+    Command undo; undo.type = CommandType::Undo;
+    AUREA_CHECK(rig.e.apply_command(undo).ok());
+    AUREA_CHECK(rig.e.query_scene_floor(f));
+    AUREA_CHECK(std::fabs(f[7] - 30.0f) < 1e-6f && std::fabs(f[1] - .5f) < 1e-6f);
+}
+
 // 0.4.6: câmera PARALELA (ortográfica). O plano das camadas 2D fica com o mesmo
 // enquadramento; um ponto mais fundo não encolhe para o centro (sem perspectiva);
 // o modo grava e volta pelo desfazer.

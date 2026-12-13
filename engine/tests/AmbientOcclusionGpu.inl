@@ -100,6 +100,37 @@ AUREA_TEST(Scene3DAmbientOcclusionGpu, VolumetricFogVeilsTheSceneWhenOn) {
     AUREA_CHECK_MSG(std::fabs(lOn - lOff) > 2.0, "a neblina muda o objeto visto atraves dela");
 }
 
+// 1.2.0 (relatório #20): a luz de ponto também acende a neblina em volta dela
+// (antes só o sol entrava no volume). Mesma cena, a luz acesa e apagada.
+AUREA_TEST(Scene3DAmbientOcclusionGpu, PointLightGlowsInTheFog120) {
+    AUREA_REQUIRE_GPU();
+    using namespace ao_test;
+    auto shot = [](f32 intensity) {
+        using aurea::scene3d::Shape3DKind;
+        Scene3DRig rig(320, 180);
+        const Result<u64> cube = rig.e.add_shape3d(static_cast<u32>(Shape3DKind::Cube), "Cubo");
+        const Result<u64> light = rig.e.add_light(1);
+        AUREA_CHECK(cube.ok() && light.ok());
+        if (!cube.ok() || !light.ok()) return Image8{};
+        AUREA_CHECK(rig.e.set_scene3d_fog(true, 0.004f, 1.0f, 0.8f, 0.8f, 0.85f));
+        Layer* l = current_comp(rig.e)->layer(LayerId::unpack(*light));
+        l->transform.position = Vec3{50, 90, 0};
+        l->light.intensity = intensity;
+        if (Track* t = l->tracks.find(TrackProperty::LightIntensity)) t->staticValue = intensity;
+        seek_frame(rig.e, 0);
+        Image8 img = rig.capture(320);
+        (void)write_png(std::string("tests/build/neblina_ponto_") + (intensity > 0 ? "on" : "off") + ".png", img);
+        return img;
+    };
+    const Image8 off = shot(0.0f), on = shot(4.0f);
+    AUREA_CHECK(off.width == 320 && on.width == 320);
+    if (off.width != 320 || on.width != 320) return;
+    // Entre a luz e o cubo, sem geometria: só a neblina pode clarear.
+    const f64 gOff = mean_luma(off, 80, 70, 105, 110), gOn = mean_luma(on, 80, 70, 105, 110);
+    std::printf("\n    neblina perto da luz: apagada %.2f, acesa %.2f", gOff, gOn);
+    AUREA_CHECK_MSG(gOn > gOff + 8.0, "a luz de ponto acende a neblina em volta dela");
+}
+
 // 0.4.6: sombra das luzes LOCAIS (atlas de faces). Luz pontual à esquerda do
 // cubo pequeno, parede atrás: com "projeta sombra", a parede à direita do
 // cubo escurece; sem, não.

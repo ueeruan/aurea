@@ -3061,7 +3061,9 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
     // (ligada, densidade, raios, cor RGB). Par do Android (nativeSceneSettings).
     return @[@(e->studio_environment()), @(floor[0]), @(post[0]), @(post[1]), @(post[2]), @(post[3]), @(post[4]), @(post[5]),
              @(aurea::Engine::is_reflective_floor(floor) ? 1.f : 0.f),
-             @(fog[0]), @(fog[1]), @(fog[2]), @(fog[3]), @(fog[4]), @(fog[5]), @(ao[0]), @(ao[1]), @(ao[2]), @(wet[0]), @(wet[1])];
+             @(fog[0]), @(fog[1]), @(fog[2]), @(fog[3]), @(fog[4]), @(fog[5]), @(ao[0]), @(ao[1]), @(ao[2]), @(wet[0]), @(wet[1]),
+             // [20..26] (1.2.0, relatório #22): o chão {r, g, b, rugosidade, refletividade, contato, fade}.
+             @(floor[1]), @(floor[2]), @(floor[3]), @(floor[4]), @(floor[5]), @(floor[6]), @(floor[7])];
 }
 - (BOOL)setSceneSetting:(uint32_t)parameter value:(float)value {
     if (!self.engine || !std::isfinite(value)) return NO;
@@ -3114,6 +3116,9 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
         float wet[2]{0.f, 260.f}; e.query_scene_floor_wetness(wet);
         return e.set_scene_floor_wetness(parameter == 16 ? value : wet[0], parameter == 17 ? value : wet[1]) ? YES : NO;
     }
+    // 1.2.0 (relatório #22): chão e neblina componente a componente (Engine::set_scene_environment_component).
+    case 18: case 19: case 20: case 21: case 22: case 23: case 24: case 25: case 26: case 27:
+        return e.set_scene_environment_component(parameter - 18, value) ? YES : NO;
     default: return false;
     }
 }

@@ -1670,6 +1670,10 @@ private:
     [[nodiscard]] TextureHandle cache_data_texture(u64 key, const Vec4* texels, u32 width, u32 height, bool uploadNow) noexcept;
     std::unordered_map<u64, u64> textKeys_;   ///< chave sintética da camada de texto → chave dos pixels
     bool incomplete_ = false;   ///< o último quadro deixou camada de fora (recurso pendente)
+    /// Relatório #5: a tela já mostrou um quadro completo da prévia (o que segurar) e
+    /// quantos incompletos seguidos ficaram retidos no lugar dele (teto: não congela).
+    bool presentedComplete_ = false;
+    u32 heldIncomplete_ = 0;
     std::unique_ptr<plugins::SimulationCache> simulations_;
     bool simulationPending_ = false;
     [[nodiscard]] Status prepare_simulations(FrameSnapshot& snapshot, const RenderSettings& settings) noexcept;

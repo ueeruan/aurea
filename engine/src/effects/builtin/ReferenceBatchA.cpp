@@ -72,7 +72,10 @@ f64 posterize_held_frames(f64 nowFrames, f64 fps, f32 rate) noexcept {
     if (!(fps > 0.0) || !std::isfinite(nowFrames)) return nowFrames;
     const f64 r = std::clamp(finite_value(rate, 24.0), 0.01, 999.0);
     f64 ticks = 1000.0;
-    for (const f64 q : {1.0, 100.0, 1000.0}) {
+    // Relatório #30 (13/12/2026, quadros do AE: comp 24 qps, Posterize 15, fonte 30 qps):
+    // o AE segura frações de quadro também nas taxas inteiras — a escala é 1/100 de
+    // quadro (antes 1 tick = 1 quadro, suposto sem conferir; trocava 12 de 302 quadros).
+    for (const f64 q : {100.0, 1000.0}) {
         if (std::fabs(fps * q - std::round(fps * q)) < 1e-6 * q) { ticks = q; break; }
     }
     const f64 scale = std::round(fps * ticks);

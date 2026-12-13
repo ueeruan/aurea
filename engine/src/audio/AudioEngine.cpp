@@ -380,6 +380,14 @@ void AudioEngine::mixer_main() {
     // só nesta thread. Pedidos repetidos e sobrepostos saem do que já foi
     // processado; salto no tempo recomeça com pré-rolagem.
     MixState fx;
+    // Relatório #4 (Honor 22/200, Android 16): um decoder de áudio preso nunca entrega
+    // nem falha; o mixer tentava a MESMA posição para sempre e o relógio da prévia,
+    // que segue o som, ficava em 00:00 — sem vídeo andando e sem som nenhum. Depois de
+    // kStarveNs no mesmo ponto, o trecho sai com a fonte que falta em silêncio.
+    constexpr u64 kStarveNs = 400'000'000ull;
+    i64 starvedPos = -1;
+    u64 starvedGen = 0, starvedSince = 0;
+    bool starvedLogged = false;
     std::unique_lock<std::mutex> lock(mutex_);
     while (!quit_) {
         if (service_output(lock)) continue;
@@ -428,10 +436,28 @@ void AudioEngine::mixer_main() {
             std::memset(c.pcm, 0, sizeof(c.pcm));
         }
         if (ms.missingBlocks) {
-            missing_.fetch_add(ms.missingBlocks, std::memory_order_relaxed);
-            cache_->wait_for_data(dataRevision);
-            lock.lock();
-            continue; // Retry the SAME position. Never publish fabricated PCM.
+            const u64 now = monotonic_ns();
+            if (starvedPos != pos || starvedGen != g) { starvedPos = pos; starvedGen = g; starvedSince = now; }
+            if (now - starvedSince < kStarveNs) {
+                missing_.fetch_add(ms.missingBlocks, std::memory_order_relaxed);
+                cache_->wait_for_data(dataRevision);
+                lock.lock();
+                continue; // Retry the SAME position. Never publish fabricated PCM.
+            }
+            // Passou do prazo: as fontes presentes tocam; a que falta fica em silêncio.
+            if (!starvedLogged) {
+                starvedLogged = true;
+                AUREA_LOG_WARN("audio: %u bloco(s) sem dado ha %llu ms; o trecho sai com essa fonte muda",
+                               ms.missingBlocks, static_cast<unsigned long long>((now - starvedSince) / 1'000'000ull));
+            }
+            if (snap && rate != 1.0) {
+                const i64 margin = resample_half_width(rate) + 1;
+                const u32 count = static_cast<u32>(std::ceil(kChunkFrames * rate)) + 2 * static_cast<u32>(margin) + 2;
+                resample_to_mix(ratePcm.data(), count, margin + position - pos, rate, c.pcm, kChunkFrames);
+            }
+        } else {
+            starvedPos = -1;
+            starvedLogged = false;
         }
         lock.lock();
         if (quit_ || !playing_.load(std::memory_order_acquire) || g != mixGen_) continue;

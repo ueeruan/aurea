@@ -650,6 +650,12 @@ struct Model3DData {
     bool    castShadows = true;
     bool    receiveShadows = true;
     bool    unlitColors = false;
+    /// Relatório #21 (v86): a luz da cena vale mesmo nos materiais que o ARQUIVO marca
+    /// como sem iluminação (KHR_materials_unlit, FBX unlit). Falso = o de antes (o
+    /// arquivo manda; projeto antigo abre igual). Ligado em toda importação nova e ao
+    /// editar uma luz da mesma composição — antes só mexer no metálico/rugosidade
+    /// fazia a luz aparecer no objeto.
+    bool    sceneLightsFileUnlit = false;
     /// Mostrar interior (dupla face) — ver ModelInterior.
     ModelInterior interior = ModelInterior::Auto;
     /// Índices de LOD forçado, ou -1 para automático por tamanho na tela.

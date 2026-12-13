@@ -262,7 +262,15 @@ AUREA_TEST(PhotoImport, McpTrimsTransparentRigPartsAndKeepsPlacement116) {
     const u32 px0 = 1500, py0 = 700, pw = 300, ph = 200;   // a peça desenhada
     for (u32 y = py0; y < py0 + ph; ++y)
         for (u32 x = px0; x < px0 + pw; ++x) { u8* p = part.data() + (static_cast<usize>(y) * w + x) * 4; p[0] = 200; p[3] = 255; }
-    // Sem o recorte (import normal), o PNG entra inteiro (âncoras em px do PNG valem).
+    // 1.2.0 (relatório #14): o recorte vem ligado em toda importação.
+    {
+        const u32 before = e.imports_trimmed();
+        const auto padrao = e.import_image(part.data(), w, h, "padrao", partPath.c_str());
+        AUREA_CHECK(padrao.ok() && e.imports_trimmed() == before + 1);
+    }
+    // Sem o recorte, o PNG entra inteiro (âncoras em px do PNG valem).
+    e.set_import_trim_transparent(false);
+    const u32 trimmedBase = e.imports_trimmed();
     const auto plain = e.import_image(part.data(), w, h, "inteira", partPath.c_str());
     AUREA_CHECK(plain.ok());
     const LayerId plainId = plain.ok() ? LayerId::unpack(*plain) : LayerId{};
@@ -275,7 +283,7 @@ AUREA_TEST(PhotoImport, McpTrimsTransparentRigPartsAndKeepsPlacement116) {
     for (u32 i = 0; i < 80; ++i) entered += e.import_image(part.data(), w, h, "peca", partPath.c_str()).ok();
     e.set_import_trim_transparent(false);
     AUREA_CHECK(entered == 80);
-    AUREA_CHECK(e.imports_trimmed() == 80);
+    AUREA_CHECK(e.imports_trimmed() == trimmedBase + 80);
     // A última peça: recortada e no mesmo lugar em que a inteira mostraria o desenho.
     // As 80 importações realocam as camadas: os ponteiros são lidos agora.
     const Layer* lp = plainLayer();

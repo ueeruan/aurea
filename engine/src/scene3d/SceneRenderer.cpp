@@ -1737,7 +1737,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             return &mat;
         }
         // The common unedited model needs neither a copy nor a per-node lookup.
-        if (inst.pose().materials.empty() && !inst.doubleSided && !inst.unlitColors) return source;
+        if (inst.pose().materials.empty() && !inst.doubleSided && !inst.unlitColors
+            && !(inst.sceneLightsFileUnlit && source->factors.unlit)) return source;
         const auto cacheKey = std::make_pair(&inst, index);
         if (auto found = materialCopies.find(cacheKey)) return *found;
         bool hasOverride = false;
@@ -1766,6 +1767,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             hasOverride = true;
             break;
         }
+        // Relatório #21: com a luz da cena valendo, o "sem iluminação" do arquivo sai.
+        if (inst.sceneLightsFileUnlit && values.unlit) { values.unlit = false; hasOverride = true; }
         if (hasOverride || inst.unlitColors) {
             values.unlit = values.unlit || inst.unlitColors;
             values.doubleSided = values.doubleSided || inst.doubleSided;
@@ -3651,7 +3654,20 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             i32 sunIndex = shadowLight;
             for (u32 i = 0; sunIndex < 0 && i < frame.lights.size() && i < 4; ++i)
                 if (frame.lights[i].kind == LightKindGpu::Directional) sunIndex = static_cast<i32>(i);
-            struct VolParams { Mat4 worldFromClip; Mat4 shadowMatrix; Vec4 camera, sun, sunColor, fog, cfg, height; } vp{};
+            struct VolParams { Mat4 worldFromClip; Mat4 shadowMatrix; Vec4 camera, sun, sunColor, fog, cfg, height;
+                               Vec4 localPos[4]; Vec4 localColor[4]; Vec4 localInfo; } vp{};
+            // Relatório #20: as luzes de ponto/spot também iluminam a neblina (antes só o sol).
+            {
+                u32 n = 0;
+                for (u32 i = 0; i < frame.lights.size() && n < 4; ++i) {
+                    const SceneLight& ll = frame.lights[i];
+                    if (ll.kind != LightKindGpu::Point && ll.kind != LightKindGpu::Spot) continue;
+                    vp.localPos[n] = Vec4{ll.position, std::max(0.0f, ll.range)};
+                    vp.localColor[n] = Vec4{ll.color * ll.intensity, 0.0f};
+                    ++n;
+                }
+                vp.localInfo = Vec4{static_cast<f32>(n), std::max(frame.post.fogRays, 1.0f), 0.0f, 0.0f};
+            }
             vp.worldFromClip = worldFromClip;
             vp.shadowMatrix = shadowMatrix;
             vp.camera = Vec4{frame.camera.position, std::max(2000.0f, farthest * 2.5f)};

@@ -230,6 +230,7 @@ struct SceneInstance {
     /// shader (pbr.frag), a mesma textura. Copiado nos sub-quadros do desfoque.
     bool doubleSided = false;
     bool unlitColors = false;
+    bool sceneLightsFileUnlit = false;   ///< Layer::model.sceneLightsFileUnlit (relatório #21)
     u64  layerKey = 0;                 ///< camada de origem (sub-quadros do desfoque)
     u32 replicaIndex = 0;              ///< 0 = sem repetidor, demais = cópia + 1
     u32 celBands = 0;

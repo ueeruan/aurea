@@ -96,6 +96,27 @@ namespace aurea {
 
 namespace {
 
+/// Relatório #21: o material "sem iluminação" do arquivo passa a receber a luz da cena
+/// quando a composição tem luz (importar com luz na cena, adicionar ou editar uma luz).
+/// Sem luz nenhuma o modelo fica como no arquivo (toon, iluminação embutida).
+template <class Models>
+void light_file_unlit_models(Composition& comp, const Models& models) {
+    comp.layers().for_each([&](LayerId, Layer& o) {
+        if (o.kind != LayerKind::Model3D || o.model.sceneLightsFileUnlit) return;
+        const auto m = models.find(o.model.scene.pack());
+        if (m != models.end() && m->second &&
+            std::any_of(m->second->materials.begin(), m->second->materials.end(),
+                        [](const scene3d::Material& x) { return x.unlit; }))
+            o.model.sceneLightsFileUnlit = true;
+    });
+}
+
+bool composition_has_light(Composition& comp) {
+    bool found = false;
+    comp.layers().for_each([&](LayerId, Layer& o) { found = found || o.kind == LayerKind::Light; });
+    return found;
+}
+
 // Adjustment layers may retain their original kind in saved projects.
 LayerKind effect_target_kind(const Layer& layer) noexcept {
     return layer.adjustment ? LayerKind::Adjustment : layer.kind;
@@ -3502,6 +3523,9 @@ Result<u64> Engine::add_light(u32 kind) noexcept {
         initialize_instance(effect, *flareParams);
         layer->effects.push_back(std::move(effect));
     }
+    // Relatório #21: com luz na cena, os materiais "sem iluminação" dos modelos passam a
+    // recebê-la (mover ou girar a luz é transformação: não passa pelo parâmetro da luz).
+    light_file_unlit_models(*comp, models_);
     bump_model_revision_locked();
     project_->mark_dirty(); request_render(); return id.pack();
 }
@@ -8909,6 +8933,23 @@ bool Engine::query_scene3d_fog(f32* out) noexcept {
     return true;
 }
 
+bool Engine::set_scene_environment_component(u32 parameter, f32 value) noexcept {
+    if (!std::isfinite(value) || parameter > 9u) return false;
+    if (parameter >= 7u) {
+        f32 fog[6]{};
+        if (!query_scene3d_fog(fog)) return false;
+        fog[3u + (parameter - 7u)] = std::clamp(value, 0.0f, 4.0f);
+        return set_scene3d_fog(fog[0] > 0.5f, fog[1], fog[2], fog[3], fog[4], fog[5]);
+    }
+    f32 floor[8]{};
+    if (!query_scene_floor(floor)) return false;
+    // Índices do query_scene_floor: {modo, r, g, b, rugosidade, refletividade, contato, fade}.
+    const u32 slot = parameter + 1u;
+    floor[slot] = slot == 7u ? std::clamp(value, 1.0f, 100.0f) : std::clamp(value, 0.0f, 1.0f);
+    const u32 mode = floor[0] > 1.5f ? 2u : floor[0] > 0.5f ? 1u : 0u;
+    return set_scene_floor(mode, floor[1], floor[2], floor[3], floor[4], floor[5], floor[6], floor[7]);
+}
+
 bool Engine::set_scene3d_vfx_setting(u32 parameter, f32 value) noexcept {
     if (parameter > 3 || !std::isfinite(value)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
@@ -12019,8 +12060,8 @@ Result<u64> Engine::import_image(const u8* rgba, u32 width, u32 height, const ch
     drain_commands_locked();
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
-    // 1.1.6: recorte das bordas transparentes (só com o AureaMCP ligando; ver
-    // set_import_trim_transparent). A foto fica com a caixa do que tem alfa.
+    // 1.1.6: recorte das bordas transparentes (desde a 1.2.0 em toda importação;
+    // ver set_import_trim_transparent). A foto fica com a caixa do que tem alfa.
     const u32 fullW = width, fullH = height;
     u32 trimX = 0, trimY = 0, cutW = 0, cutH = 0;
     std::vector<u8> trimmed;
@@ -12595,6 +12636,11 @@ Result<u64> Engine::import_model(const ModelImport& request, scene3d::ImportProg
     if (!l) return Status{Errc::OutOfMemory, "camada nao criada"};
     l->threeD = true;
     l->model.scene = assetId;
+    // Relatório #21: material "sem iluminação" do arquivo recebe a luz da cena quando a
+    // composição já tem luz (só nesse caso o campo é gravado: modelo comum sai com os
+    // bytes de antes; sem luz o modelo fica como no arquivo).
+    l->model.sceneLightsFileUnlit = composition_has_light(*comp) &&
+        std::any_of(scene->materials.begin(), scene->materials.end(), [](const scene3d::Material& m) { return m.unlit; });
     l->start = FrameIndex{std::max<i64>(0, playback_.current().value)};
     l->end = FrameIndex{new_layer_end_locked(comp, l, l->start.value)};
     if (l->end.value > comp->duration().value) {
@@ -17185,16 +17231,31 @@ bool Engine::query_keyframe_navigation(u64 layerId, u32 property, u32 effectInde
     if (!layer) return false;
     out.localFrame = layer->local_time(FrameIndex{compositionFrame}).value;
     i64 priorLocal = 0;
+    bool havePrior = false, priorInClip = false, segmentFull = false;
     auto visible = [&](i64 local) {
         const i64 frame = local + layer->start.value - layer->offset.value;
-        if (frame < layer->start.value || frame > layer->end.value) return;
-        if (out.visibleCount && out.localFrame >= priorLocal && out.localFrame <= local) {
-            out.flags |= 8u;
-            out.segmentStart = priorLocal;
-            out.segmentEnd = local;
+        const bool inClip = frame >= layer->start.value && frame <= layer->end.value;
+        // Relatório #31: a curva usa as chaves da propriedade inteira. O trecho entre
+        // uma chave à vista e outra escondida pelo corte do clipe é editável (antes
+        // só contavam as do trecho visível: "precisa de pelo menos 2 keyframes").
+        if (havePrior && (priorInClip || inClip) && out.localFrame >= priorLocal && out.localFrame <= local) {
+            // Um trecho todo à vista continua tendo a preferência (o de antes).
+            const bool full = priorInClip && inClip;
+            if (!(out.flags & 8u) || full || !segmentFull) {
+                out.flags |= 8u;
+                out.segmentStart = priorLocal;
+                out.segmentEnd = local;
+                segmentFull = full;
+            }
+        }
+        havePrior = true;
+        priorLocal = local;
+        priorInClip = inClip;
+        if (!inClip) {   // escondida pelo corte: 16 antes do clipe, 32 depois
+            out.flags |= frame < layer->start.value ? 16u : 32u;
+            return;
         }
         ++out.visibleCount;
-        priorLocal = local;
         if (local == out.localFrame) out.flags |= 1u;
         if (local < out.localFrame) {
             out.flags |= 2u;
@@ -19229,17 +19290,19 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
         ctx->diagnostic_stage(ExportDiagnostics::Lane::Session, ExportDiagnostics::Stage::CheckpointScan);
         namespace ckpt = export_checkpoint;
         u64 key = ckpt::mix(ckpt::build_identity(), requestKey);
+        // Relatório #28 ("o progresso volta a 0% a cada tentativa"): a chave leva só o
+        // que define o vídeo gerado. O degrau, a entrada do encoder (Surface/buffer) e o
+        // decoder da fonte ficam de fora: os degraus 0, 1 e 3 usam o mesmo encoder e
+        // continuam do último GOP íntegro. Encoder em software (outro SPS), tamanho e
+        // os alívios de qualidade seguem na chave; um SPS diferente recomeça sozinho.
         const u64 effective[] = {
-            settings.safeMode, static_cast<u64>(vc.codec), vc.width, vc.height, std::bit_cast<u64>(vc.fps),
+            static_cast<u64>(vc.codec), vc.width, vc.height, std::bit_cast<u64>(vc.fps),
             vc.bitrateBps, vc.profile, vc.preferSoftware ? 1u : 0u, vc.rateMode, vc.keyframeIntervalFrames,
-            vc.directSurface ? 1u : 0u, vc.portableFrames ? 1u : 0u, ctx->width, ctx->height, ctx->frames, std::bit_cast<u64>(ctx->compFps),
+            ctx->width, ctx->height, ctx->frames, std::bit_cast<u64>(ctx->compFps),
             withAudio ? 1u : 0u, ac.sampleRate, ac.channels, ac.bitrateBps, ctx->dither ? 1u : 0u,
             ctx->attemptBlurCap, ctx->attemptGpuStep, ctx->recovery.dependencies.size(), ctx->recovery.uriSources.size(),
         };
         key = ckpt::mix_bytes(key, effective, sizeof(effective));
-        // The hardware buffer route can use either source decoder. Keep
-        // their rendered packets in separate checkpoints.
-        if (settings.softwareDecode && !vc.preferSoftware) key = ckpt::mix(key, kExportCompatibleDecodeAttempt);
         for (usize i = 0; i < ctx->recovery.dependencies.size(); ++i) {
             const std::string& path = ctx->recovery.dependencies[i].path;
             key = ckpt::mix_identity(ckpt::mix_bytes(key, path.data(), path.size()), fileIdentities[i]);
@@ -23389,6 +23452,10 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
             const u32 p = cmd.shape_param.param;
             const f32 v = cmd.shape_param.value;
             if (p > 10 || !std::isfinite(v)) return Errc::InvalidArgument;
+            // Relatório #21: quem mexe numa luz quer ver o objeto mudar. Os objetos da
+            // composição passam a receber a luz da cena também nos materiais "sem
+            // iluminação" do arquivo (antes só editar metálico/rugosidade destravava).
+            if (Composition* c = current_composition()) light_file_unlit_models(*c, models_);
             if (p == 10) {
                 if (v < 0 || v > 1) return Errc::InvalidArgument;
                 l->light.shadowStrength = v;

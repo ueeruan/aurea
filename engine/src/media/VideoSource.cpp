@@ -135,8 +135,23 @@ usize VideoSource::reclaim_idle_prefetch() noexcept {
     return result.freed;
 }
 
+/// Relatório #2 (E5-14-3): antes do 1º quadro do fluxo ou depois do último, nenhum
+/// decoder entrega um quadro que "cubra" o instante — a exportação, que exige o
+/// quadro exato, esperava até o prazo e falhava como "mídia ilegível". Nessas pontas
+/// o quadro real da borda É o exato.
+static void accept_stream_edge(const FrameRef& frame, i64 targetUs, i64 firstPts, i64 lastPts, bool* exact) noexcept {
+    if (!exact || *exact || !frame) return;
+    if (firstPts > 0 && targetUs < firstPts && frame->ptsUs == firstPts) *exact = true;
+    else if (lastPts >= 0 && targetUs > lastPts && frame->ptsUs == lastPts) *exact = true;
+}
+
 FrameRef VideoSource::frame_for(i64 targetUs, bool* exact, i32 playbackDirection) noexcept {
-    if (playbackDirection >= 0) return cache_.find(targetUs, frameUs_ / 2, exact);
+    if (playbackDirection >= 0) {
+        FrameRef frame = cache_.find(targetUs, frameUs_ / 2, exact);
+        accept_stream_edge(frame, targetUs, firstPtsUs_.load(std::memory_order_acquire),
+                           eosLastPtsUs_.load(std::memory_order_acquire), exact);
+        return frame;
+    }
     std::lock_guard<std::mutex> lock(mutex_);
     bool found = false;
     FrameRef frame = cache_.find(targetUs, frameUs_ / 2, &found, true);
@@ -400,6 +415,9 @@ void VideoSource::thread_main() noexcept {
         if (applyResume) {
             if (const Status s = backend_->resume(); !s.ok()) {
                 AUREA_LOG_ERROR("decoder nao voltou do segundo plano: %s", s.message().data());
+                // Relatório #7 (clipes pretos ao voltar): conta já como falha — o
+                // MediaManager troca a fonte em vez de esperar mais falhas de seek.
+                note_failure();
             }
             decoderValid_ = false;
             eos_ = false;
@@ -577,6 +595,17 @@ void VideoSource::thread_main() noexcept {
                     schedule_retry(gen, true);
                     break;
                 }
+                if (s.code() == Errc::Busy) {
+                    // Relatório #2: o sistema tirou o decoder do aparelho por um instante
+                    // (iOS: AVErrorDecoderTemporarilyUnavailable, serviços de mídia
+                    // reiniciados). Não é arquivo ruim: remonta e tenta de novo sem contar
+                    // falha — 3 falhas trocavam a fonte pelo decode em software, lento
+                    // demais em iPhones abaixo do A15 ("esperando o decodificador" e E5).
+                    AUREA_LOG_WARN("decoder ocupado (alvo %lld us): tenta de novo", static_cast<long long>(need));
+                    decoderValid_ = false;
+                    schedule_retry(gen);
+                    break;
+                }
                 AUREA_LOG_ERROR("decode falhou (%s, alvo %lld us): %s — %.*s",
                     priority_ == MediaPriority::Thumbnail ? "thumbnail" : "video",
                     static_cast<long long>(need), s.message().data(),
@@ -589,6 +618,11 @@ void VideoSource::thread_main() noexcept {
                 break;
             }
             if (decoderPosUs_ < 0 && seekTarget > pts) gopSeenUs_ = std::max(gopSeenUs_, seekTarget - pts);
+            // 1º quadro depois de ir ao começo do arquivo: a ponta inicial real.
+            if (decoderPosUs_ < 0 && frame && decoderSeekUs_ <= frameUs_ / 2 && pts > 0) {
+                const i64 known = firstPtsUs_.load(std::memory_order_relaxed);
+                if (known < 0 || pts < known) firstPtsUs_.store(pts, std::memory_order_release);
+            }
             decoderPosUs_ = pts;
             // Batida de trabalho: entregue OU descartado a caminho do alvo.
             if (workCounter_) workCounter_->fetch_add(1, std::memory_order_acq_rel);
@@ -624,7 +658,12 @@ void VideoSource::thread_main() noexcept {
                 limit = req.targetUs + frameUs_ * preview_buffer_frames(frameUs_, req.speed, cache_.prefetch_capacity());
             }
             const bool coversLimit = deliveredEnd > limit;
-            if (eos) { eos_ = true; break; }
+            if (eos) {
+                eos_ = true;
+                // A ponta final real: o último quadro que saiu antes do fim do fluxo.
+                if (decoderPosUs_ >= 0) eosLastPtsUs_.store(decoderPosUs_, std::memory_order_release);
+                break;
+            }
             // 0.4.6: adiantando (o alvo já saiu) sem lugar para o próximo no
             // cache: para aqui. Decodificar e perder obrigava um seek ao
             // keyframe quando o quadro fosse pedido.

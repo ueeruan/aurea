@@ -198,8 +198,11 @@ constexpr u32 kSceneVfxTimelineVersion = 84;
 /// projeto sem isso sai com os mesmos bytes de antes. As trilhas
 /// TrackProperty::ObjectLight (luz do objeto com keyframe) vão com as outras.
 constexpr u32 kObjectLightTimelineVersion = 85;
+/// v86 (1.2.0, relatório #21): Layer::model.sceneLightsFileUnlit no fim do registro.
+/// Só grava v86 quando alguma camada o liga; ler um v85 deixa falso (o de antes).
+constexpr u32 kSceneLightsUnlitTimelineVersion = 86;
 /// A versão mais nova da seção Timeline que esta versão lê.
-constexpr u32 kLatestTimelineVersion = kObjectLightTimelineVersion;
+constexpr u32 kLatestTimelineVersion = kSceneLightsUnlitTimelineVersion;
 /// Teto de leitura de trilhas, efeitos e máscaras por camada. NÃO é o limite do
 /// editor (kMaxTrackCount...): nem todo caminho que grava respeita aquele, e uma
 /// camada muito animada que passava dele tornava o projeto inteiro ilegível.
@@ -1201,6 +1204,8 @@ void write_layer(ByteWriter& w, const Layer& l, u32 timelineVersion) {
     }
     // v85: altura da luz do objeto.
     if (timelineVersion >= kObjectLightTimelineVersion) w.f32v(l.environmentElevation);
+    // v86: a luz da cena vale nos materiais "sem iluminação" do arquivo.
+    if (timelineVersion >= kSceneLightsUnlitTimelineVersion) w.boolv(l.model.sceneLightsFileUnlit);
 }
 
 /// Versão da seção Timeline. v2: layer de modelo 3D guarda escala de unidade
@@ -2076,6 +2081,7 @@ void read_layer(ByteReader& r, Layer& l) {
         const f32 elevation = r.f32v();
         l.environmentElevation = std::isfinite(elevation) ? std::clamp(elevation, -90.0f, 90.0f) : 0.0f;
     }
+    if (g_readingTimelineVersion >= kSceneLightsUnlitTimelineVersion) l.model.sceneLightsFileUnlit = r.boolv();
     // Um bloco de legenda fora da regra (ordem, palavra vazia, id repetido) perdia o
     // projeto INTEIRO: a camada recusada derrubava a timeline e o .bak tinha o mesmo.
     if (!text::valid_caption_track(l.captions)) {
@@ -4261,7 +4267,8 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
     // v85 só quando alguma camada inclina a luz própria (o resto grava como antes).
     project.timeline().for_each_composition([&](CompositionId, const Composition& comp) {
         comp.layers().for_each([&](LayerId, const Layer& layer) {
-            if (layer.environmentElevation != 0.0f) timelineVersion = kObjectLightTimelineVersion;
+            if (layer.environmentElevation != 0.0f) timelineVersion = std::max(timelineVersion, kObjectLightTimelineVersion);
+            if (layer.model.sceneLightsFileUnlit) timelineVersion = kSceneLightsUnlitTimelineVersion;
         });
     });
     sections.push_back(PendingSection{SectionKind::Timeline, timelineVersion,

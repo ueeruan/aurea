@@ -679,7 +679,7 @@ Status AVFoundationVideoDecoder::next_frame(i64 deliverFromUs, FrameRef& out, i6
                              reader_.error);
             teardown();
             endOfStream = true;
-            return Status{Errc::DecodeFailed, transient ? "decoder de video ocupado" : "leitura do arquivo falhou"};
+            return Status{transient ? Errc::Busy : Errc::DecodeFailed, transient ? "decoder de video ocupado" : "leitura do arquivo falhou"};
         }
         CMSampleBufferRef sample = pendingSample_;
         pendingSample_ = nullptr;
@@ -696,7 +696,7 @@ Status AVFoundationVideoDecoder::next_frame(i64 deliverFromUs, FrameRef& out, i6
                                      reader_.error);
                 teardown();
                 endOfStream = true;
-                return Status{Errc::DecodeFailed, transient ? "decoder de video ocupado" : "leitura do arquivo terminou mal"};
+                return Status{transient ? Errc::Busy : Errc::DecodeFailed, transient ? "decoder de video ocupado" : "leitura do arquivo terminou mal"};
             }
             return Status{Errc::DecodeFailed, "reader sem amostra antes do fim"};
         }

@@ -286,6 +286,20 @@ jobs:
           PY
       - name: Validate compiled app with Foundation
         run: swift engine/platform/ios/verify/check_bundle.swift build/ios/Build/Products/Release-iphoneos/Aurea.app
+      - name: Refuse libc++ imports missing from the oldest supported iOS
+        # Relatório #1 (13/12/2026): std::pmr só existe na libc++ do iOS 17+, e o app
+        # roda desde o 16.3 — o dyld abortava na abertura. Qualquer import da libc++
+        # desta lista quebra o iOS 16 e para o build aqui.
+        run: |
+          app="build/ios/Build/Products/Release-iphoneos/Aurea.app/Aurea"
+          xcrun nm -u -m "$app" | grep "from libc++" > build/libcxx-imports.txt || true
+          echo "imports da libc++: $(wc -l < build/libcxx-imports.txt)"
+          novos="$(grep -E "pmr|tzdb|time_zone|__hash_memory|syncstream" build/libcxx-imports.txt || true)"
+          if [ -n "$novos" ]; then
+            echo "$novos" | c++filt
+            echo "::error title=iOS 16::o executável importa símbolos da libc++ que não existem no iOS 16 (ver acima)"
+            exit 1
+          fi
       - name: Preserve symbols matching the packaged executable
         run: |
           app="build/ios/Build/Products/Release-iphoneos/Aurea.app"

@@ -1991,6 +1991,29 @@ AUREA_TEST(Serialization, MaterialFinishProfilesRoundTripAndLegacyDefaultsToZero
     }
 }
 
+// 1.2.0 (relatório #21): a luz da cena nos materiais "sem iluminação" do arquivo.
+// Sem o campo o projeto grava os bytes de antes; com ele, v86 e o valor volta.
+AUREA_TEST(Serialization, SceneLightsOnFileUnlitMaterialsRoundTrip120) {
+    Project original = make_project();
+    auto& timeline = original.timeline();
+    auto* comp = timeline.composition(timeline.root());
+    const LayerId id = comp->add_layer(LayerKind::Model3D, "Object");
+    AUREA_CHECK(comp->layer(id) && !comp->layer(id)->model.sceneLightsFileUnlit);
+    for (const bool on : {false, true}) {
+        comp->layer(id)->model.sceneLightsFileUnlit = on;
+        std::vector<u8> bytes;
+        AUREA_CHECK(ProjectSerializer::encode(original, SaveOptions{}, bytes).ok());
+        Project restored;
+        LoadReport report;
+        AUREA_CHECK(ProjectSerializer::load_bytes(restored, bytes.data(), bytes.size(), LoadOptions{}, &report).ok());
+        AUREA_CHECK(report.clean());
+        AUREA_CHECK_EQ(report.timelineVersion > kTimelineSectionVersion, on);
+        const auto* saved = restored.timeline().composition(restored.timeline().root());
+        const Layer* l = saved && saved->order().size() == 1 ? saved->layer(saved->order().at(0)) : nullptr;
+        AUREA_CHECK(l && l->model.sceneLightsFileUnlit == on);
+    }
+}
+
 AUREA_TEST(Serialization, SceneVfxSettingsRoundTripPerComposition) {
     Project original = make_project();
     auto& timeline = original.timeline();

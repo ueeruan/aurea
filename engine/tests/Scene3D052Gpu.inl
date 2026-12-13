@@ -119,3 +119,41 @@ AUREA_TEST(Scene3DWetFloorGpu, PuddlesChangeTheFloorAndDryIsUnchanged) {
     AUREA_CHECK_MSG(wetDiff > 2.0, "as pocas mudam o chao");
     AUREA_CHECK_MSG(dryDiff <= 1, "sem pocas o chao volta a ser o seco");
 }
+
+// 1.2.0 (relatório #21): material "sem iluminação" do arquivo. Sem luz na cena o modelo
+// fica como no arquivo; com uma luz (adicionada ou já lá na importação) a luz da cena o
+// ilumina — mudar a força dela muda o objeto sem mexer no material.
+AUREA_TEST(Scene3DAmbientLightGpu, SceneLightLightsUnlitFileMaterials120) {
+    AUREA_REQUIRE_GPU();
+    Scene3DRig rig(320, 180);
+    ModelImport mi;
+    mi.path = write_triangle_gltf(true, 0.8f, 0.8f, 0.8f);
+    const Result<u64> imported = rig.e.import_model(mi);
+    AUREA_CHECK(imported.ok());
+    if (!imported.ok()) return;
+    Layer* model = current_comp(rig.e)->layer(LayerId::unpack(*imported));
+    AUREA_CHECK(model && !model->model.sceneLightsFileUnlit);
+    const f64 asFile = ao_test::mean_luma(rig.capture(320), 150, 90, 170, 110);
+    const Result<u64> light = rig.e.add_light(0);
+    AUREA_CHECK(light.ok());
+    if (!light.ok() || !model) return;
+    AUREA_CHECK(model->model.sceneLightsFileUnlit);
+    Layer* l = current_comp(rig.e)->layer(LayerId::unpack(*light));
+    auto lumaAt = [&](f32 intensity) {
+        l->light.intensity = intensity;
+        if (Track* t = l->tracks.find(TrackProperty::LightIntensity)) t->staticValue = intensity;
+        seek_frame(rig.e, 0);
+        return ao_test::mean_luma(rig.capture(320), 150, 90, 170, 110);
+    };
+    const f64 dim = lumaAt(0.2f), bright = lumaAt(3.0f);
+    std::printf("\n    unlit do arquivo: sem luz %.1f | luz 0,2 %.1f | luz 3 %.1f", asFile, dim, bright);
+    AUREA_CHECK_MSG(bright > dim + 15.0, "a luz da cena ilumina o material sem iluminacao do arquivo");
+    // Importar com luz já na cena: o modelo novo já entra iluminado.
+    mi.path = write_triangle_gltf(true, 0.2f, 0.6f, 0.9f);
+    const Result<u64> second = rig.e.import_model(mi);
+    AUREA_CHECK(second.ok());
+    if (second.ok()) {
+        const Layer* m2 = current_comp(rig.e)->layer(LayerId::unpack(*second));
+        AUREA_CHECK(m2 && m2->model.sceneLightsFileUnlit);
+    }
+}

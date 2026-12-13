@@ -85,8 +85,11 @@ void main() {
     // Scene depth alone makes smooth curved silhouettes look as reliable as
     // broad planes and leaves sparse reflection patches at half resolution.
     float footprint = sqrt(max(min(dot(dx, dx), dot(dy, dy)), 1e-8));
-    float angularStability = 1.0 - smoothstep(0.005, 0.02, bend / footprint);
-    float stability = angularStability * (1.0 - smoothstep(0.002 * abs(P.z), 0.004 * abs(P.z), bend));
+    // Relatório #17: o limiar antigo (0,005–0,02) descartava toda superfície curva (esferas,
+    // carros, garrafas) e só sobrava o HDRI, sem os objetos vizinhos. Mais largo, e o peso
+    // cai suave com a curvatura em vez de cortar.
+    float angularStability = 1.0 - smoothstep(0.03, 0.15, bend / footprint);
+    float stability = angularStability * (1.0 - smoothstep(0.01 * abs(P.z), 0.03 * abs(P.z), bend));
     if (stability <= 0.0) return;
     vec3 R = reflect(-V, N);
     // Raio que volta para a câmera quase nunca acha nada na tela.

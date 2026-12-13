@@ -54,6 +54,10 @@ void register_fx_stylize(EffectRegistry& r);
 void register_fx_wipe(EffectRegistry& r);
 /// Lote Transições 2 (FxDissolve.cpp): DissolveLuma a DissolvePuddle. No fim.
 void register_fx_dissolve(EffectRegistry& r);
+/// Lote Renderizar 1 (FxRender.cpp): gradientes, grade e forma. No fim.
+void register_fx_render(EffectRegistry& r);
+/// Lote Transições 3 (FxMotionTransition.cpp): SwishPan, CardFlip, Swish3D. No fim.
+void register_fx_motion_transition(EffectRegistry& r);
 /// AE reference batch B (CardReferenceEffects.cpp, ShatterReferenceEffect.cpp). At the end.
 void register_reference_batch_b(EffectRegistry& r);
 /// AE reference batch A2: Detail-preserving Upscale (UpscaleReferenceEffect.cpp). At the end.

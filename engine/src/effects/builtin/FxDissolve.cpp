@@ -78,16 +78,15 @@ const char* const kTransitionDir[] = {"Sair para o fundo", "Entrar do fundo"};
 const char* const kUseLuma[] = {"Diferença", "Subtrair", "Multiplicar", "Tela", "Primeiro plano", "Fundo"};
 const char* const kWrap[] = {"Nenhuma", "Repetir", "Refletir"};
 
-/// Curva de entrada/saída lenta medida (Bézier com alças 0,6 × o valor), a mesma da Dissolve.
+/// Curva de entrada/saída lenta medida: aceleração constante até devagar-no-início ÷ 2,
+/// velocidade constante, e desaceleração a partir de 1 − devagar-no-fim ÷ 2.
 f32 slow_curve(f32 t, f32 slowIn, f32 slowOut) noexcept {
-    const f32 a = 0.6f * std::clamp(slowIn, 0.0f, 1.0f), b = 1.0f - 0.6f * std::clamp(slowOut, 0.0f, 1.0f);
-    f32 lo = 0.0f, hi = 1.0f, s = t;
-    for (int i = 0; i < 40; ++i) {
-        s = 0.5f * (lo + hi);
-        const f32 x = 3 * s * (1 - s) * (1 - s) * a + 3 * s * s * (1 - s) * b + s * s * s;
-        (x < t ? lo : hi) = s;
-    }
-    return 3 * s * s * (1 - s) + s * s * s;
+    const f32 a = 0.5f * std::clamp(slowIn, 0.0f, 1.0f), b = 0.5f * std::clamp(slowOut, 0.0f, 1.0f);
+    const f32 v = 1.0f / (1.0f - 0.5f * a - 0.5f * b);
+    t = std::clamp(t, 0.0f, 1.0f);
+    if (t < a) return v * t * t / (2.0f * a);
+    if (t > 1.0f - b) return 1.0f - v * (1.0f - t) * (1.0f - t) / (2.0f * b);
+    return v * (0.5f * a + t - a);
 }
 
 class Dissolve2 final : public FxBlur {

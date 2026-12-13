@@ -707,6 +707,10 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_wipe(registry);
     // Lote Transições 2 (DissolveLuma a DissolvePuddle, medidos no AE). Sempre no FIM.
     builtin::register_fx_dissolve(registry);
+    // Lote Renderizar 1 (Gradient, GradientRadial, GradientMulti, Grid, Shape). Sempre no FIM.
+    builtin::register_fx_render(registry);
+    // Lote Transições 3 (SwishPan, CardFlip, Swish3D). Sempre no FIM.
+    builtin::register_fx_motion_transition(registry);
 }
 
 } // namespace aurea

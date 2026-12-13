@@ -7,6 +7,7 @@
 //  1 solarizar   2 bleach bypass   3 pseudocor   4 vinheta   5 mosaico   6 bordas
 //  10 cortinas (FxWipe.cpp; u_tex1 = camada de fundo)   11 dissolver
 //  12 dissoluções por pixel e 13 com deformação (FxDissolve.cpp; u_tex2 = frente já desfocada)
+//  14 gradientes, grade e forma (FxRender.cpp)   15 transições de movimento (FxMotionTransition.cpp)
 //
 //  Especificação pelo comportamento medido numa imagem de rampas (cinza, matiz e
 //  blocos de cor) e em imagens de teste no After Effects (LOTE_STYLIZE1.md).
@@ -206,6 +207,7 @@ vec2 ds_wrap(vec2 px, vec2 L, out bool outside) {
         if (m > 1.5) { const float r = mod(q[k], 2.0 * size); q[k] = r > size ? 2.0 * size - r : r; }
         else if (m > 0.5) q[k] = mod(q[k], size);
         else if (q[k] < 0.0 || q[k] > size) outside = true;
+        if (m > 0.5) q[k] = clamp(q[k], 0.5, size - 0.5); // sem amostrar a borda transparente do sampler
     }
     return q;
 }
@@ -300,6 +302,147 @@ vec4 wp_background(vec2 px) {
 
 void main() {
     const int mode = int(u.p[0].x + 0.5);
+    if (mode == 15) { // transições de movimento (FxMotionTransition.cpp): p[0].y = efeito
+        const vec2 px = ae_px(), L = ae_layer_size();
+        const int kind = int(u.p[0].y + 0.5);
+        if (kind == 0) { // SwishPan: a camada sai deslizando L × curva, o fundo entra do outro lado
+            const float c = u.p[1].x, ov = u.p[1].w;
+            const vec2 dir = u.p[1].yz, span = dir * L;
+            const vec4 f = ds_fg_at(px + span * c, L);
+            const vec4 b = ds_bg_at(px - span * (1.0 - c) * (1.0 - ov), L);
+            // Onde as duas se sobrepõem, somam em tela.
+            o_color = fx_out(f + b - f * b);
+            return;
+        }
+        if (kind == 1) { // CardFlip: carta girando; frente = camada, verso = fundo (espelhado)
+            const float th = u.p[1].x, f = u.p[1].z;
+            vec2 d = px - 0.5 * L - u.p[2].xy;
+            if (u.p[1].y > 0.5) d = d.yx;
+            const float cs = cos(th), sn = sin(th);
+            const float den = f * cs + d.x * sn;
+            vec4 r = vec4(0.0);
+            if (abs(den) > 1e-4) {
+                const float x = d.x * f / den;
+                const float y = d.y * (f - x * sn) / f;
+                if (f - x * sn > 0.0) {
+                    vec2 q = u.p[1].y > 0.5 ? vec2(y, x) : vec2(x, y);
+                    const bool front = cos(th) >= 0.0;
+                    if (!front) { if (u.p[1].y > 0.5) q.y = -q.y; else q.x = -q.x; }
+                    const vec2 sp = q + 0.5 * L;
+                    if (all(greaterThanEqual(sp, vec2(0.0))) && all(lessThanEqual(sp, L))) r = front ? ds_fg(sp) : ds_bg(sp);
+                }
+            }
+            o_color = fx_out(r);
+            return;
+        }
+        // Swish3D: cada camada com giro, escala, cisalhamento, deslocamento e aproximação (p[2..5]); virar/inclinar em perspectiva
+        vec4 res[2];
+        for (int side = 0; side < 2; ++side) {
+            const vec4 a = u.p[2 + 2 * side], s = u.p[3 + 2 * side];
+            const float amt = side == 0 ? u.p[7].x : u.p[7].y;
+            vec2 d = px - u.p[6].xy - a.zw;
+            // Virar (eixo vertical) e inclinar (eixo horizontal) em perspectiva, foco = L/(2·perspectiva).
+            const float F = u.p[7].z, sw = u.p[6].z * amt, tl = u.p[6].w * amt;
+            if (abs(sw) > 1e-5) { const float den = F * cos(sw) + d.x * sin(sw); d = vec2(d.x * F / den, d.y * (F - d.x * F / den * sin(sw)) / F); }
+            if (abs(tl) > 1e-5) { const float den = F * cos(tl) + d.y * sin(tl); d = vec2(d.x * (F - d.y * F / den * sin(tl)) / F, d.y * F / den); }
+            d = wp_rot(d, -a.y);
+            d = vec2(d.x - s.z * d.y, d.y - s.w * d.x) / s.xy;
+            d *= a.x;
+            const vec2 q = u.p[6].xy + d;
+            res[side] = side == 0 ? ds_fg_at(q, L) : ds_bg_at(q, L);
+        }
+        const float w = u.p[1].x;
+        const int fade = int(u.p[1].z + 0.5);
+        vec4 r = fade == 0 ? mix(res[0], res[1], w) : fade == 1 ? res[0] * (1.0 - w) + res[1] * (1.0 - res[0].a * (1.0 - w))
+                           : res[1] * w + res[0] * (1.0 - res[1].a * w);
+        r.rgb *= u.p[1].y;
+        o_color = fx_out(r);
+        return;
+    }
+    if (mode == 14) { // Renderizar 1 (FxRender.cpp): p[0].y = efeito, z = combinar, w = opacidade da entrada; p[11].x = opacidade da saída
+        const vec2 px = ae_px(), L = ae_layer_size();
+        const int kind = int(u.p[0].y + 0.5), comb = int(u.p[0].z + 0.5);
+        vec4 src = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
+        if (u.p[0].w < 0.5) src.a = 1.0;
+        vec3 res;
+        float alpha = u.p[11].x > 0.5 ? src.a : 1.0;
+        if (kind <= 2) {
+            vec3 g;
+            float bgB;
+            if (kind == 2) { // vários pontos: média ponderada 1/(d² + raio²)
+                vec3 acc = vec3(0.0);
+                float ws = 0.0;
+                for (int i = 0; i < 6; ++i) {
+                    const vec4 pt = u.p[1 + i];
+                    const vec4 col = i < 3 ? u.c[i] : u.p[7 + (i - 3)];
+                    if (col.a < 0.5) continue;
+                    const vec2 d = px - pt.xy;
+                    const float w = pt.w * pt.w / (dot(d, d) + u.p[10].y * u.p[10].y) * pt.z * pt.z;
+                    acc += w * col.rgb;
+                    ws += w;
+                }
+                g = ws > 0.0 ? acc / ws : vec3(0.0);
+                bgB = u.p[10].x;
+            } else {
+                float t;
+                if (kind == 0) {
+                    const vec2 a = u.p[1].xy, d = u.p[1].zw - a;
+                    t = clamp(dot(px - a, d) / max(dot(d, d), 1e-6), 0.0, 1.0);
+                } else {
+                    vec2 q = wp_rot(px - u.p[1].xy, u.p[5].z);
+                    q /= u.p[5].xy;
+                    t = clamp((length(q) - u.p[1].z) / max(u.p[1].w - u.p[1].z, 1e-4), 0.0, 1.0);
+                }
+                t = mix(t, 0.5 - 0.5 * cos(3.14159265 * t), u.p[4].z); // curva suave medida = cosseno
+                g = mix(u.p[2].rgb, u.p[3].rgb, t) * u.p[4].x + (wp_hash(floor(px)) - 0.5) * u.p[4].y * 0.1;
+                bgB = u.p[4].w;
+            }
+            const vec3 b = src.rgb * bgB;
+            res = comb == 0 ? g : comb == 1 ? b * g : comb == 2 ? b + g : comb == 3 ? vec3(1.0) - (vec3(1.0) - b) * (vec3(1.0) - g)
+                : comb == 4 ? abs(b - g) : mix(2.0 * b * g, vec3(1.0) - 2.0 * (vec3(1.0) - b) * (vec3(1.0) - g), step(0.5, b));
+        } else if (kind == 3) { // grade num plano, com linhas principais a cada N
+            vec2 q = px;
+            if (abs(u.p[4].x) + abs(u.p[4].y) + abs(u.p[4].z) > 1e-6) {
+                const float F = u.p[4].w, D = u.p[5].x;
+                vec3 v = vec3(px - 0.5 * L, F);
+                v.xy = wp_rot(v.xy, u.p[4].z);
+                const float cl = cos(u.p[4].x), sl = sin(u.p[4].x);
+                v = vec3(v.x, cl * v.y - sl * v.z, sl * v.y + cl * v.z);
+                v.xy = wp_rot(v.xy, u.p[4].y);
+                q = v.z > 1e-4 ? v.xy * (D / v.z) + 0.5 * L : vec2(-1e6);
+            } else q = (px - 0.5 * L) * (u.p[5].x / u.p[4].w) + 0.5 * L;
+            const vec2 cell = u.p[1].zw, g = (q - u.p[1].xy) / cell;
+            const vec2 fr = abs(g - floor(g + 0.5)) * cell; // distância (px do plano) até a linha mais próxima
+            // Medido: as linhas principais contam a partir da borda da grade (índice + caixas/2).
+            const vec2 major = mod(floor(g + 0.5) + 0.5 * u.p[5].zw, u.p[2].z);
+            const float wx = u.p[2].x * (abs(major.x) < 0.5 ? u.p[2].w : 1.0), wy = u.p[2].y * (abs(major.y) < 0.5 ? u.p[2].w : 1.0);
+            const float m = q.x < -1e5 ? 0.0 : max(clamp(0.5 * wx - fr.x + 0.5, 0.0, 1.0), clamp(0.5 * wy - fr.y + 0.5, 0.0, 1.0)) * u.p[3].w;
+            const vec3 b = src.rgb * u.p[5].y, c = u.p[3].rgb;
+            if (comb == 0) res = mix(b, c, clamp(m, 0.0, 1.0));
+            else if (comb == 1) res = b + c * m - 2.0 * b * c * m;
+            else { res = c; alpha = clamp(m, 0.0, 1.0); }
+        } else { // forma: 2n vértices (interno = p[2].z), arredondar mistura com a elipse, redemoinho gira com o raio
+            vec2 q = wp_rot(px - u.p[1].xy, u.p[3].y);
+            q /= u.p[2].xy;
+            q = wp_rot(q, u.p[3].z);
+            const float r = length(q), n = u.p[1].w, h = 3.14159265 / n;
+            float th = atan(q.x, -q.y) + u.p[3].x * 3.14159265 * r / max(u.p[1].z, 1e-3);
+            th = mod(th, 2.0 * h);
+            const float ph = min(th, 2.0 * h - th), k = u.p[2].z;
+            const float rho = k * sin(h) / (sin(ph) + k * sin(h - ph));
+            const float f = mix(r / rho, r, u.p[2].w);
+            // Medido: o desfoque é uma rampa suave de ± desfoque em volta da borda.
+            const float bw = max(u.p[3].w, 0.5);
+            const float m = smoothstep(u.p[1].z + bw, u.p[1].z - bw, f);
+            const vec3 b = src.rgb * u.p[6].x, c1 = u.p[4].rgb * u.p[4].w, c0 = u.p[5].rgb + vec3(u.p[5].w);
+            const vec3 sh = mix(c0, c1, m);
+            if (comb == 6) res = mix(b, c1, m);
+            else res = comb == 0 ? sh : comb == 1 ? b * sh : comb == 2 ? b + sh : comb == 3 ? vec3(1.0) - (vec3(1.0) - b) * (vec3(1.0) - sh)
+                     : comb == 4 ? abs(b - sh) : mix(2.0 * b * sh, vec3(1.0) - 2.0 * (vec3(1.0) - b) * (vec3(1.0) - sh), step(0.5, b));
+        }
+        o_color = fx_out(vec4(clamp(res, 0.0, 1.0) * alpha, alpha));
+        return;
+    }
     if (mode == 12 || mode == 13) {
         const vec2 px = ae_px(), L = ae_layer_size();
         const int kind = int(u.p[1].x + 0.5);

@@ -388,7 +388,7 @@ private:
 
 // --- Dissolve ---------------------------------------------------------------------
 // Medido: mistura linear com velocidade em torno do meio e entrada/saída lentas
-// numa curva de Bézier (alças "devagar no início/fim").
+// (aceleração constante nas pontas).
 class Dissolve final : public Effect {
 public:
     enum : u32 { kPercent = 0, kDirT, kAuto, kSpeed, kSlowIn, kSlowOut, kBackground };
@@ -417,15 +417,12 @@ public:
     static f32 eased(const EffectEval& e) noexcept {
         f32 t = std::clamp(e.b(kAuto) ? fin(e.clipProgress, 0.0f) : fin(e.f(kPercent), 0.0f) * 0.01f, 0.0f, 1.0f);
         t = std::clamp(0.5f + (t - 0.5f) * std::max(fin(e.f(kSpeed), 1.0f), 1.0f), 0.0f, 1.0f);
-        // Alças medidas: 0,6 × o valor de "devagar" (erro ≤ 3/255 nos casos medidos).
-        const f32 a = 0.6f * std::clamp(fin(e.f(kSlowIn), 0.2f), 0.0f, 1.0f), b = 1.0f - 0.6f * std::clamp(fin(e.f(kSlowOut), 0.2f), 0.0f, 1.0f);
-        f32 lo = 0.0f, hi = 1.0f, s = t;
-        for (int i = 0; i < 40; ++i) { // x(s) = t, curva (0,0) (a,0) (b,1) (1,1)
-            s = 0.5f * (lo + hi);
-            const f32 x = 3 * s * (1 - s) * (1 - s) * a + 3 * s * s * (1 - s) * b + s * s * s;
-            (x < t ? lo : hi) = s;
-        }
-        return 3 * s * s * (1 - s) + s * s * s;
+        // Medido: aceleração constante até devagar-no-início ÷ 2, velocidade constante, desaceleração no fim.
+        const f32 a = 0.5f * std::clamp(fin(e.f(kSlowIn), 0.2f), 0.0f, 1.0f), b = 0.5f * std::clamp(fin(e.f(kSlowOut), 0.2f), 0.0f, 1.0f);
+        const f32 v = 1.0f / (1.0f - 0.5f * a - 0.5f * b);
+        if (t < a) return v * t * t / (2.0f * a);
+        if (t > 1.0f - b) return 1.0f - v * (1.0f - t) * (1.0f - t) / (2.0f * b);
+        return v * (0.5f * a + t - a);
     }
     bool is_identity(const EffectEval& e) const noexcept override {
         const f32 k = eased(e);

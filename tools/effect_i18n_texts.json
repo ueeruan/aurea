@@ -8124,5 +8124,38 @@
  },
  "Normais depois": {
   "en": "Normal after", "es": "Normales después", "ru": "Обычных после", "hi": "बाद में सामान्य", "id": "Normal sesudah", "ar": "عادية بعد", "zh": "之后正常帧"
+ },
+ "Frequência X relativa": {
+  "en": "Relative X frequency", "es": "Frecuencia X relativa", "ru": "Относительная частота X", "hi": "सापेक्ष X आवृत्ति", "id": "Frekuensi X relatif", "ar": "تردد X النسبي", "zh": "相对 X 频率"
+ },
+ "Início do deslocamento X": {
+  "en": "Shift start X", "es": "Inicio del desplazamiento X", "ru": "Начальный сдвиг X", "hi": "शुरुआती खिसकाव X", "id": "Awal geser X", "ar": "بداية الإزاحة X", "zh": "起始偏移 X"
+ },
+ "Início do deslocamento Y": {
+  "en": "Shift start Y", "es": "Inicio del desplazamiento Y", "ru": "Начальный сдвиг Y", "hi": "शुरुआती खिसकाव Y", "id": "Awal geser Y", "ar": "بداية الإزاحة Y", "zh": "起始偏移 Y"
+ },
+ "Velocidade X": {
+  "en": "Speed X", "es": "Velocidad X", "ru": "Скорость X", "hi": "गति X", "id": "Kecepatan X", "ar": "السرعة X", "zh": "速度 X"
+ },
+ "Velocidade Y": {
+  "en": "Speed Y", "es": "Velocidad Y", "ru": "Скорость Y", "hi": "गति Y", "id": "Kecepatan Y", "ar": "السرعة Y", "zh": "速度 Y"
+ },
+ "Células": {
+  "en": "Cells", "es": "Células", "ru": "Ячейки", "hi": "सेल", "id": "Sel", "ar": "الخلايا", "zh": "单元"
+ },
+ "Tramas": {
+  "en": "Strands", "es": "Hebras", "ru": "Нити", "hi": "धागे", "id": "Untaian", "ar": "الخيوط", "zh": "股线"
+ },
+ "Comprimento relativo": {
+  "en": "Relative length", "es": "Longitud relativa", "ru": "Относительная длина", "hi": "सापेक्ष लंबाई", "id": "Panjang relatif", "ar": "الطول النسبي", "zh": "相对长度"
+ },
+ "Velocidade das tramas H": {
+  "en": "Horizontal strands speed", "es": "Velocidad de las hebras H", "ru": "Скорость нитей H", "hi": "क्षैतिज धागों की गति", "id": "Kecepatan untaian H", "ar": "سرعة الخيوط الأفقية", "zh": "横向股线速度"
+ },
+ "Velocidade das tramas V": {
+  "en": "Vertical strands speed", "es": "Velocidad de las hebras V", "ru": "Скорость нитей V", "hi": "ऊर्ध्वाधर धागों की गति", "id": "Kecepatan untaian V", "ar": "سرعة الخيوط العمودية", "zh": "纵向股线速度"
+ },
+ "Alinhar o traço": {
+  "en": "Stroke align", "es": "Alinear el trazo", "ru": "Выравнивание штриха", "hi": "स्ट्रोक संरेखण", "id": "Rata goresan", "ar": "محاذاة الضربة", "zh": "笔触对齐"
  }
 }

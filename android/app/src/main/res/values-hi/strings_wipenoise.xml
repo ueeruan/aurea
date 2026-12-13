@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- wipenoise: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_wn_freq_rel_x">सापेक्ष X आवृत्ति</string>
+    <string name="fxl_wn_shift_start_x">शुरुआती खिसकाव X</string>
+    <string name="fxl_wn_shift_start_y">शुरुआती खिसकाव Y</string>
+    <string name="fxl_wn_speed_x">गति X</string>
+    <string name="fxl_wn_speed_y">गति Y</string>
+    <string name="fxl_wn_cells">सेल</string>
+    <string name="fxl_wn_strands">धागे</string>
+    <string name="fxl_wn_rel_length">सापेक्ष लंबाई</string>
+    <string name="fxl_wn_h_speed">क्षैतिज धागों की गति</string>
+    <string name="fxl_wn_v_speed">ऊर्ध्वाधर धागों की गति</string>
+    <string name="fxl_wn_stroke_align">स्ट्रोक संरेखण</string>
+    <string name="fx_desc_wn_wipe_blobs_noise">खुलते शोर-धब्बों वाला वाइप।</string>
+    <string name="fx_desc_wn_wipe_clouds_noise">बहते बादलों से मुलायम बदलाव।</string>
+    <string name="fx_desc_wn_wipe_cells_grow">बढ़ती डिस्क जो बैकग्राउंड दिखाती हैं।</string>
+    <string name="fx_desc_wn_wipe_weave_strands">क्षैतिज और ऊर्ध्वाधर धागों वाला वाइप।</string>
+    <string name="fx_desc_wn_wipe_pointalize_cells">बहुभुज सेल वाला वाइप जो यादृच्छिक बदलता है।</string>
+    <string name="fx_desc_wn_wipe_bubble_front">बुलबुलों जैसा चौड़ा लहराता किनारा।</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- wipenoise: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_wn_freq_rel_x">Frekuensi X relatif</string>
+    <string name="fxl_wn_shift_start_x">Awal geser X</string>
+    <string name="fxl_wn_shift_start_y">Awal geser Y</string>
+    <string name="fxl_wn_speed_x">Kecepatan X</string>
+    <string name="fxl_wn_speed_y">Kecepatan Y</string>
+    <string name="fxl_wn_cells">Sel</string>
+    <string name="fxl_wn_strands">Untaian</string>
+    <string name="fxl_wn_rel_length">Panjang relatif</string>
+    <string name="fxl_wn_h_speed">Kecepatan untaian H</string>
+    <string name="fxl_wn_v_speed">Kecepatan untaian V</string>
+    <string name="fxl_wn_stroke_align">Rata goresan</string>
+    <string name="fx_desc_wn_wipe_blobs_noise">Sapuan bercak derau yang membuka.</string>
+    <string name="fx_desc_wn_wipe_clouds_noise">Pergantian lembut lewat awan yang bergerak.</string>
+    <string name="fx_desc_wn_wipe_cells_grow">Cakram yang tumbuh menampilkan latar.</string>
+    <string name="fx_desc_wn_wipe_weave_strands">Sapuan untaian horizontal dan vertikal.</string>
+    <string name="fx_desc_wn_wipe_pointalize_cells">Sapuan sel poligon yang berganti acak.</string>
+    <string name="fx_desc_wn_wipe_bubble_front">Bagian depan lebar bergelombang seperti gelembung.</string>
+</resources>

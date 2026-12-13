@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- wipenoise: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_wn_freq_rel_x">Frequência X relativa</string>
+    <string name="fxl_wn_shift_start_x">Início do deslocamento X</string>
+    <string name="fxl_wn_shift_start_y">Início do deslocamento Y</string>
+    <string name="fxl_wn_speed_x">Velocidade X</string>
+    <string name="fxl_wn_speed_y">Velocidade Y</string>
+    <string name="fxl_wn_cells">Células</string>
+    <string name="fxl_wn_strands">Tramas</string>
+    <string name="fxl_wn_rel_length">Comprimento relativo</string>
+    <string name="fxl_wn_h_speed">Velocidade das tramas H</string>
+    <string name="fxl_wn_v_speed">Velocidade das tramas V</string>
+    <string name="fxl_wn_stroke_align">Alinhar o traço</string>
+    <string name="fx_desc_wn_wipe_blobs_noise">Cortina em manchas de ruído que se abrem.</string>
+    <string name="fx_desc_wn_wipe_clouds_noise">Troca suave por nuvens que andam.</string>
+    <string name="fx_desc_wn_wipe_cells_grow">Discos que crescem e mostram o fundo.</string>
+    <string name="fx_desc_wn_wipe_weave_strands">Cortina em tramas horizontais e verticais.</string>
+    <string name="fx_desc_wn_wipe_pointalize_cells">Cortina em células poligonais que trocam ao acaso.</string>
+    <string name="fx_desc_wn_wipe_bubble_front">Frente larga e ondulada como bolhas.</string>
+</resources>

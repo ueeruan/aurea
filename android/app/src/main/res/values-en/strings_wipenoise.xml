@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- wipenoise: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_wn_freq_rel_x">Relative X frequency</string>
+    <string name="fxl_wn_shift_start_x">Shift start X</string>
+    <string name="fxl_wn_shift_start_y">Shift start Y</string>
+    <string name="fxl_wn_speed_x">Speed X</string>
+    <string name="fxl_wn_speed_y">Speed Y</string>
+    <string name="fxl_wn_cells">Cells</string>
+    <string name="fxl_wn_strands">Strands</string>
+    <string name="fxl_wn_rel_length">Relative length</string>
+    <string name="fxl_wn_h_speed">Horizontal strands speed</string>
+    <string name="fxl_wn_v_speed">Vertical strands speed</string>
+    <string name="fxl_wn_stroke_align">Stroke align</string>
+    <string name="fx_desc_wn_wipe_blobs_noise">Wipe through opening noise blobs.</string>
+    <string name="fx_desc_wn_wipe_clouds_noise">Soft change through drifting clouds.</string>
+    <string name="fx_desc_wn_wipe_cells_grow">Growing discs that reveal the background.</string>
+    <string name="fx_desc_wn_wipe_weave_strands">Wipe through horizontal and vertical strands.</string>
+    <string name="fx_desc_wn_wipe_pointalize_cells">Wipe of polygon cells switching at random.</string>
+    <string name="fx_desc_wn_wipe_bubble_front">Wide front warped like bubbles.</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- wipenoise: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_wn_freq_rel_x">Frecuencia X relativa</string>
+    <string name="fxl_wn_shift_start_x">Inicio del desplazamiento X</string>
+    <string name="fxl_wn_shift_start_y">Inicio del desplazamiento Y</string>
+    <string name="fxl_wn_speed_x">Velocidad X</string>
+    <string name="fxl_wn_speed_y">Velocidad Y</string>
+    <string name="fxl_wn_cells">Células</string>
+    <string name="fxl_wn_strands">Hebras</string>
+    <string name="fxl_wn_rel_length">Longitud relativa</string>
+    <string name="fxl_wn_h_speed">Velocidad de las hebras H</string>
+    <string name="fxl_wn_v_speed">Velocidad de las hebras V</string>
+    <string name="fxl_wn_stroke_align">Alinear el trazo</string>
+    <string name="fx_desc_wn_wipe_blobs_noise">Cortinilla con manchas de ruido que se abren.</string>
+    <string name="fx_desc_wn_wipe_clouds_noise">Cambio suave con nubes que avanzan.</string>
+    <string name="fx_desc_wn_wipe_cells_grow">Discos que crecen y muestran el fondo.</string>
+    <string name="fx_desc_wn_wipe_weave_strands">Cortinilla con hebras horizontales y verticales.</string>
+    <string name="fx_desc_wn_wipe_pointalize_cells">Cortinilla de celdas poligonales que cambian al azar.</string>
+    <string name="fx_desc_wn_wipe_bubble_front">Frente ancho y ondulado como burbujas.</string>
+</resources>

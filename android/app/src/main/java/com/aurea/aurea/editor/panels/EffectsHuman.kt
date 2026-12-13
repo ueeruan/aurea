@@ -2520,6 +2520,12 @@ private val Table: Map<Int, EffectHuman> = buildMap {
     put("aurea.stylize.strip_slide_off", EffectHuman(keywords = "strip slide faixas deslizar listras fatias", principal = listOf(1, 3, 7)))
     put("aurea.transition.strip_slide_reveal", EffectHuman(keywords = "strip slide transition faixas deslizar transicao listras", principal = listOf(0, 3, 5)))
     put("aurea.transition.flutter_cut_frames", EffectHuman(keywords = "flutter cut cortes rapidos piscar flash estrobo transicao", principal = listOf(0, 3, 12)))
+    put("aurea.transition.wipe_blobs_noise", EffectHuman(keywords = "wipe blobs cortina manchas ruido transicao", principal = listOf(0, 4)))
+    put("aurea.transition.wipe_clouds_noise", EffectHuman(keywords = "wipe clouds cortina nuvens fumaca transicao", principal = listOf(0, 4)))
+    put("aurea.transition.wipe_cells_grow", EffectHuman(keywords = "wipe cells cortina celulas bolinhas discos transicao", principal = listOf(0, 5)))
+    put("aurea.transition.wipe_weave_strands", EffectHuman(keywords = "wipe weave cortina tramas tecido transicao", principal = listOf(0, 5)))
+    put("aurea.transition.wipe_pointalize_cells", EffectHuman(keywords = "wipe pointalize cortina pontilhar celulas mosaico transicao", principal = listOf(0, 3, 5)))
+    put("aurea.transition.wipe_bubble_front", EffectHuman(keywords = "wipe bubble cortina bolhas ondulada transicao", principal = listOf(0, 3, 5)))
 }
 
 /**

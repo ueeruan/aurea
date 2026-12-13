@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- wipenoise: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_wn_freq_rel_x">تردد X النسبي</string>
+    <string name="fxl_wn_shift_start_x">بداية الإزاحة X</string>
+    <string name="fxl_wn_shift_start_y">بداية الإزاحة Y</string>
+    <string name="fxl_wn_speed_x">السرعة X</string>
+    <string name="fxl_wn_speed_y">السرعة Y</string>
+    <string name="fxl_wn_cells">الخلايا</string>
+    <string name="fxl_wn_strands">الخيوط</string>
+    <string name="fxl_wn_rel_length">الطول النسبي</string>
+    <string name="fxl_wn_h_speed">سرعة الخيوط الأفقية</string>
+    <string name="fxl_wn_v_speed">سرعة الخيوط العمودية</string>
+    <string name="fxl_wn_stroke_align">محاذاة الضربة</string>
+    <string name="fx_desc_wn_wipe_blobs_noise">مسح عبر بقع ضوضاء تنفتح.</string>
+    <string name="fx_desc_wn_wipe_clouds_noise">تبديل ناعم عبر غيوم متحركة.</string>
+    <string name="fx_desc_wn_wipe_cells_grow">أقراص تكبر وتكشف الخلفية.</string>
+    <string name="fx_desc_wn_wipe_weave_strands">مسح عبر خيوط أفقية وعمودية.</string>
+    <string name="fx_desc_wn_wipe_pointalize_cells">مسح بخلايا مضلعة تتبدل عشوائيًا.</string>
+    <string name="fx_desc_wn_wipe_bubble_front">حافة عريضة متموجة كالفقاعات.</string>
+</resources>

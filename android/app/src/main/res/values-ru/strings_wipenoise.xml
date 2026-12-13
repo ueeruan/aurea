@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- wipenoise: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_wn_freq_rel_x">Относительная частота X</string>
+    <string name="fxl_wn_shift_start_x">Начальный сдвиг X</string>
+    <string name="fxl_wn_shift_start_y">Начальный сдвиг Y</string>
+    <string name="fxl_wn_speed_x">Скорость X</string>
+    <string name="fxl_wn_speed_y">Скорость Y</string>
+    <string name="fxl_wn_cells">Ячейки</string>
+    <string name="fxl_wn_strands">Нити</string>
+    <string name="fxl_wn_rel_length">Относительная длина</string>
+    <string name="fxl_wn_h_speed">Скорость нитей H</string>
+    <string name="fxl_wn_v_speed">Скорость нитей V</string>
+    <string name="fxl_wn_stroke_align">Выравнивание штриха</string>
+    <string name="fx_desc_wn_wipe_blobs_noise">Шторка из раскрывающихся пятен шума.</string>
+    <string name="fx_desc_wn_wipe_clouds_noise">Мягкая смена через плывущие облака.</string>
+    <string name="fx_desc_wn_wipe_cells_grow">Растущие диски открывают фон.</string>
+    <string name="fx_desc_wn_wipe_weave_strands">Шторка из горизонтальных и вертикальных нитей.</string>
+    <string name="fx_desc_wn_wipe_pointalize_cells">Шторка из многоугольных ячеек, меняющихся случайно.</string>
+    <string name="fx_desc_wn_wipe_bubble_front">Широкий фронт, волнистый как пузыри.</string>
+</resources>

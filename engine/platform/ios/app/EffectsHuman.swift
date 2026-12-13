@@ -2159,6 +2159,12 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.stylize.strip_slide_off", FxEffectHuman(keywords: "strip slide faixas deslizar listras fatias", principal: [1, 3, 7])),
     ("aurea.transition.strip_slide_reveal", FxEffectHuman(keywords: "strip slide transition faixas deslizar transicao listras", principal: [0, 3, 5])),
     ("aurea.transition.flutter_cut_frames", FxEffectHuman(keywords: "flutter cut cortes rapidos piscar flash estrobo transicao", principal: [0, 3, 12])),
+    ("aurea.transition.wipe_blobs_noise", FxEffectHuman(keywords: "wipe blobs cortina manchas ruido transicao", principal: [0, 4])),
+    ("aurea.transition.wipe_clouds_noise", FxEffectHuman(keywords: "wipe clouds cortina nuvens fumaca transicao", principal: [0, 4])),
+    ("aurea.transition.wipe_cells_grow", FxEffectHuman(keywords: "wipe cells cortina celulas bolinhas discos transicao", principal: [0, 5])),
+    ("aurea.transition.wipe_weave_strands", FxEffectHuman(keywords: "wipe weave cortina tramas tecido transicao", principal: [0, 5])),
+    ("aurea.transition.wipe_pointalize_cells", FxEffectHuman(keywords: "wipe pointalize cortina pontilhar celulas mosaico transicao", principal: [0, 3, 5])),
+    ("aurea.transition.wipe_bubble_front", FxEffectHuman(keywords: "wipe bubble cortina bolhas ondulada transicao", principal: [0, 3, 5])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2960,6 +2966,12 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.stylize.strip_slide_off", "fx_desc_st_strip_slide_off", FxAllTargets, "strip slide faixas deslizar listras fatias")
     put("aurea.transition.strip_slide_reveal", "fx_desc_st_strip_slide_reveal", FxAllTargets, "strip slide transition faixas deslizar transicao listras")
     put("aurea.transition.flutter_cut_frames", "fx_desc_fc_flutter_cut_frames", FxAllTargets, "flutter cut cortes rapidos piscar flash estrobo transicao")
+    put("aurea.transition.wipe_blobs_noise", "fx_desc_wn_wipe_blobs_noise", FxAllTargets, "wipe blobs cortina manchas ruido transicao")
+    put("aurea.transition.wipe_clouds_noise", "fx_desc_wn_wipe_clouds_noise", FxAllTargets, "wipe clouds cortina nuvens fumaca transicao")
+    put("aurea.transition.wipe_cells_grow", "fx_desc_wn_wipe_cells_grow", FxAllTargets, "wipe cells cortina celulas bolinhas discos transicao")
+    put("aurea.transition.wipe_weave_strands", "fx_desc_wn_wipe_weave_strands", FxAllTargets, "wipe weave cortina tramas tecido transicao")
+    put("aurea.transition.wipe_pointalize_cells", "fx_desc_wn_wipe_pointalize_cells", FxAllTargets, "wipe pointalize cortina pontilhar celulas mosaico transicao")
+    put("aurea.transition.wipe_bubble_front", "fx_desc_wn_wipe_bubble_front", FxAllTargets, "wipe bubble cortina bolhas ondulada transicao")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

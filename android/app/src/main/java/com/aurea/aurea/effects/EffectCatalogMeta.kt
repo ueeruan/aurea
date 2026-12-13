@@ -703,6 +703,12 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.stylize.strip_slide_off", EffectMeta(R.string.fx_desc_st_strip_slide_off, AllTargets, "strip slide faixas deslizar listras fatias"))
     put("aurea.transition.strip_slide_reveal", EffectMeta(R.string.fx_desc_st_strip_slide_reveal, AllTargets, "strip slide transition faixas deslizar transicao listras"))
     put("aurea.transition.flutter_cut_frames", EffectMeta(R.string.fx_desc_fc_flutter_cut_frames, AllTargets, "flutter cut cortes rapidos piscar flash estrobo transicao"))
+    put("aurea.transition.wipe_blobs_noise", EffectMeta(R.string.fx_desc_wn_wipe_blobs_noise, AllTargets, "wipe blobs cortina manchas ruido transicao"))
+    put("aurea.transition.wipe_clouds_noise", EffectMeta(R.string.fx_desc_wn_wipe_clouds_noise, AllTargets, "wipe clouds cortina nuvens fumaca transicao"))
+    put("aurea.transition.wipe_cells_grow", EffectMeta(R.string.fx_desc_wn_wipe_cells_grow, AllTargets, "wipe cells cortina celulas bolinhas discos transicao"))
+    put("aurea.transition.wipe_weave_strands", EffectMeta(R.string.fx_desc_wn_wipe_weave_strands, AllTargets, "wipe weave cortina tramas tecido transicao"))
+    put("aurea.transition.wipe_pointalize_cells", EffectMeta(R.string.fx_desc_wn_wipe_pointalize_cells, AllTargets, "wipe pointalize cortina pontilhar celulas mosaico transicao"))
+    put("aurea.transition.wipe_bubble_front", EffectMeta(R.string.fx_desc_wn_wipe_bubble_front, AllTargets, "wipe bubble cortina bolhas ondulada transicao"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1112,7 +1118,8 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.transition.swish_pan_slide", "aurea.transition.card_flip_spin", "aurea.transition.swish_3d_move",
             "aurea.transition.dissolve_glow_flash",
             "aurea.stylize.strip_slide_off", "aurea.transition.strip_slide_reveal",
-            "aurea.transition.flutter_cut_frames"),
+            "aurea.transition.flutter_cut_frames",
+            "aurea.transition.wipe_blobs_noise", "aurea.transition.wipe_clouds_noise", "aurea.transition.wipe_cells_grow", "aurea.transition.wipe_weave_strands", "aurea.transition.wipe_pointalize_cells", "aurea.transition.wipe_bubble_front"),
         "text" to listOf(EffectTool.Captions.key),
         "mask" to listOf(
             EffectTool.Mask.key, "aurea.key.background_remove", "aurea.key.chroma", "aurea.key.luma", "aurea.key.matte_refine", "aurea.key.rotobrush",

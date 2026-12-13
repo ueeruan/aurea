@@ -59,8 +59,9 @@ float wp_noise(vec3 p) {
     return mix(mix(mix(n[0], n[1], w.x), mix(n[2], n[3], w.x), w.y), mix(mix(n[4], n[5], w.x), mix(n[6], n[7], w.x), w.y), w.z);
 }
 // --- Texturas (modo 31, FxTexture.cpp) ---------------------------------------------
-float tp(int i) { // 52 números em p[1..11] e c[0..1]; os seguintes na textura de dados u_tex3 (efeitos grandes)
-    if (i >= 52) { const int d = i - 52; return texelFetch(u_tex3, ivec2(d >> 2, 0), 0)[d & 3]; }
+float tp(int i) { // 52 números em p[1..11] e c[0..1]; nos efeitos grandes (p[0].x = 31,25) a partir do 48º na textura u_tex3
+    const int d0 = fract(u.p[0].x) > 0.1 ? 48 : 52;
+    if (i >= d0) { const int d = i - d0; return texelFetch(u_tex3, ivec2(d >> 2, 0), 0)[d & 3]; }
     const int k = i + 4, j = k >> 2; return j < 12 ? u.p[j][k & 3] : u.c[min(j - 12, 1)][k & 3];
 }
 vec2 tpt(int i) { return vec2(tp(i), tp(i + 1)); }
@@ -1395,6 +1396,42 @@ void main() {
                 acc += hc * br * (1.0 - smoothstep(1.0 - soft, 1.0 + soft, d));
             }
             col = acc;
+        } else if (kind == 47) { // LightLeak: até 3 elementos (elipses com gradiente centro→meio→fora, borda logística, torcidas por ruído)
+            // Medido no AE: o elemento fica em Center − direção·W/2 e anda ao longo do ângulo; raio = Size·W/2; Rel Height estica no eixo
+            // perpendicular; borda 1/(1 + exp((d − 1,08)/(0,3·Suavidade))).
+            vec3 leak = vec3(0.0);
+            const vec2 rm = tp(13) * 0.05 * L * (vec2(wp_gnoise(vec3(T * tp(14) * 0.3 + 0.37, 1.0, tp(15) * 9.0)), wp_gnoise(vec3(T * tp(14) * 0.3 + 0.61, 2.0, tp(15) * 9.0))) - 0.5) * 2.0;
+            for (int k = 0; k < 3; ++k) {
+                const int b = 22 + 24 * k;
+                if (tp(b) < 0.5) continue;
+                const vec2 ctr = (b + 6 >= 52 ? tpt(b + 6) * L : tpt(b + 6)) + vec2(tp(9), tp(10)) + rm;
+                const vec2 dir = vec2(cos(tp(b + 5)), sin(tp(b + 5)));
+                const vec2 pos = ctr - dir * 0.5 * L.x + dir * tp(b + 4) * tp(8) * T * 0.1 * L.x;
+                const float r = max(tp(b + 1) * 0.5 * L.x, 1.0);
+                vec2 l = (px - pos) / vec2(r, r * max(tp(b + 2), 0.01)); // medido: a altura relativa estica no eixo Y da tela
+                const vec2 nq = l * tp(b + 20) * vec2(1.0, tp(b + 21)) + vec2(0.0, T * tp(b + 23) * 0.3);
+                const int oc = 1 + int(tp(b + 22) * 4.0);
+                l += tp(b + 19) * 1.6 * vec2(tx_fbm(nq, oc, 0.5, tp(15) * 11.0 + float(k) * 3.0), tx_fbm(nq + 7.3, oc, 0.5, tp(15) * 11.0 + float(k) * 3.0 + 1.0));
+                const float d = length(l);
+                const float mp = clamp(tp(b + 17), 0.01, 0.99);
+                const vec3 cIn = mix(tc(b + 14), tc(b + 11), clamp((d + 0.3) / (mp + 0.3), 0.0, 1.0));
+                const vec3 cc = d < mp ? cIn : mix(tc(b + 11), tc(b + 8), clamp((d - mp) / (1.0 - mp), 0.0, 1.0));
+                const float edge = 1.0 / (1.0 + exp((d - 1.08) / max(0.3 * tp(b + 18), 0.01)));
+                leak += cc * edge * tp(b + 3);
+            }
+            const float fl = 1.0 + tp(11) * (wp_gnoise(vec3(T * tp(12) * 0.5 + 0.37, 3.0, tp(15) * 5.0)) - 0.5) * 2.0;
+            leak *= fl;
+            // brilho: os claros da imagem desfocada (u_tex1, raio = largura do brilho) acima do limiar se somam à luz
+            const vec3 gsrc = ae_decode(textureLod(u_tex1, ae_uv_of_px(px) * u.c[1].xy + u.c[1].zw, 0.0)).rgb;
+            leak += tp(19) * 0.5 * max(gsrc - tp(21), vec3(0.0)) / max(1.0 - tp(21), 0.05) * fl;
+            vec3 hsv = sty_hsv(clamp(leak, 0.0, 1.0));
+            hsv.x = fract(hsv.x + tp(5)); hsv.y = clamp(hsv.y * tp(6), 0.0, 1.0);
+            leak = mix(leak, sty_rgb(hsv) * max(max(leak.r, max(leak.g, leak.b)), 1.0), step(0.001, abs(tp(5)) + abs(tp(6) - 1.0)));
+            leak = pow(max(sty_tone(leak, tp(0), tp(1)), vec3(0.0)), vec3(1.0 / max(tp(7), 0.1))) * tc(2);
+            // medido: sobre a imagem o AE soma mais luz que a tela do "só a luz" (≈ +0,06 por igual) — o brilho geral do vazamento
+            if (int(u.c[2].x + 0.5) != 0) leak = leak * 1.6 + 0.04 * tp(19);
+            col = leak;
+            if (tp(18) > 0.0) f.a = max(f.a, clamp(max(leak.r, max(leak.g, leak.b)) * tp(18), 0.0, 1.0));
         }
         const vec3 bg = f.rgb * u.c[2].z;
         const int cb = int(u.c[2].x + 0.5);

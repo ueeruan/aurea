@@ -42,6 +42,7 @@ const char* const kTexStreaks[] = {"Somar", "Tela"};
 const char* const kTexTransDir[] = {"Sair para o fundo", "Entrar do fundo"};
 const char* const kTexIris[] = {"Círculo", "3 lados", "4 lados", "5 lados", "6 lados", "7 lados"};
 const char* const kTexCity[] = {"Anchorage", "Astana", "Pequim", "Boston", "Cairo", "Caracas", "Chicago", "Hong Kong", "Istambul", "Joanesburgo", "Lagos", "Lima", "Londres", "Los Angeles", "Madri", "Cidade do México", "Moscou", "Mumbai", "Nairóbi", "Nova York", "Nuuk", "Perth", "Punta Arenas", "Rio de Janeiro", "Sibéria Central", "Estocolmo", "Sydney", "Tóquio", "Vancouver", "Yellowknife", "Varsóvia"};
+const char* const kTexLeak[] = {"Tela", "Somar", "Só a luz"};
 const char* const kTexOcio[] = {"sRGB", "sRGB linear", "Rec.709", "Rec.2020 linear", "Display P3", "ACEScg", "ACES2065-1", "ACEScct", "Cineon"};
 
 class Texture final : public FxBlur {
@@ -81,6 +82,7 @@ public:
                 else if (en == "iris") p.add_enum(t.id, t.label, kTexIris, 6, d);
                 else if (en == "ocio") p.add_enum(t.id, t.label, kTexOcio, 9, d);
                 else if (en == "city") p.add_enum(t.id, t.label, kTexCity, 31, d);
+                else if (en == "leak") p.add_enum(t.id, t.label, kTexLeak, 3, d);
                 else p.add_enum(t.id, t.label, kTexLoops, 4, d);
             }
             }
@@ -132,10 +134,10 @@ public:
         }
         if (k <= 52) return;
         Vec4 texels[36]{};
-        const u32 n = (k - 52 + 3) / 4;
+        const u32 n = (k - 48 + 3) / 4; // a partir do 48º: c[1] fica livre para o mapa da entrada desfocada
         u64 h = 0xcbf29ce484222325ull ^ (static_cast<u64>(s_.kind) << 32);
         for (u32 j = 0; j < n * 4; ++j) {
-            const f32 x = v[52 + j];
+            const f32 x = v[48 + j];
             u32 bits; std::memcpy(&bits, &x, 4);
             h = (h ^ bits) * 0x100000001b3ull;
             (&texels[j / 4].x)[j % 4] = x;
@@ -192,12 +194,12 @@ public:
                 // Listas próprias do AE: laser (Tela, Somar, Só o raio) e refletor (… Sobrepor no 4º) → a lista comum do shader.
                 const std::string_view en = t.en;
                 const u32 v = e.e(i);
-                combine = (en == "laser" || en == "flash") ? (v == 0 ? 3u : v == 1 ? 2u : 0u) : en == "spot" ? (v >= 4 ? 5u : v) : std::min(v, 5u);
+                combine = (en == "laser" || en == "flash" || en == "leak") ? (v == 0 ? 3u : v == 1 ? 2u : 0u) : en == "spot" ? (v >= 4 ? 5u : v) : std::min(v, 5u);
             }
             else if (id == "input_opacity") inOp = std::min(e.e(i), 2u);
             else if (id == "output_opacity") copy = e.e(i) == 1u;
             else if (id == "bg_brightness") bg = fin(e.f(i), 1.0f);
-            else if (id == "blur_lens" || id == "shadow_blur" || id == "cartoon_smooth") blurLens = static_cast<i32>(i);
+            else if (id == "blur_lens" || id == "shadow_blur" || id == "cartoon_smooth" || (id == "glow_width" && s_.kind == 47)) blurLens = static_cast<i32>(i);
         }
         u.p[0] = Vec4{31.0f, static_cast<f32>(s_.kind), static_cast<f32>(seconds(e)), static_cast<f32>(inOp)};
         for (u32 j = 0; j < 11; ++j) u.p[1 + j] = Vec4{v[4 * j], v[4 * j + 1], v[4 * j + 2], v[4 * j + 3]};
@@ -214,7 +216,9 @@ public:
                                         PassTexture{bgImage ? bgImage->texture : in.texture, {}, CommonSampler::LinearBorder}};
             return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "texture-dissolve", CommonSampler::LinearClamp, out, tex, 2);
         }
-        if (e.aux.valid() && dPct < 0) { // efeito grande: u_tex1 = entrada (ou desfocada), u_tex2 = entrada, u_tex3 = números extras
+        if (e.aux.valid() && dPct < 0) { // efeito grande: u_tex1 = entrada (ou desfocada), u_tex2 = entrada, u_tex3 = números do 48º em diante
+            u.p[0].x = 31.25f;
+            u.c[1] = Vec4{1, 1, 0, 0};
             LayerImage bl = in;
             if (blurLens >= 0) {
                 const f32 r = std::max(fin(e.f(static_cast<u32>(blurLens)), 96.0f), 0.0f);

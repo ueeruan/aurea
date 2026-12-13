@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light3fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l3_en1">开启灯光 1</string>
+    <string name="fxl_l3_sl1">平滑灯光 1 跟踪</string>
+    <string name="fxl_l3_br1">灯光 1 亮度</string>
+    <string name="fxl_l3_co1">灯光 1 颜色</string>
+    <string name="fxl_l3_xy1">灯光 1 位置</string>
+    <string name="fxl_l3_z1">灯光 1 高度</string>
+    <string name="fxl_l3_aim1">灯光 1 瞄准点</string>
+    <string name="fxl_l3_sa1">平滑瞄准点 1 跟踪</string>
+    <string name="fxl_l3_fo1">距离衰减 1</string>
+    <string name="fxl_l3_en2">开启灯光 2</string>
+    <string name="fxl_l3_sl2">平滑灯光 2 跟踪</string>
+    <string name="fxl_l3_br2">灯光 2 亮度</string>
+    <string name="fxl_l3_co2">灯光 2 颜色</string>
+    <string name="fxl_l3_xy2">灯光 2 位置</string>
+    <string name="fxl_l3_z2">灯光 2 高度</string>
+    <string name="fxl_l3_aim2">灯光 2 瞄准点</string>
+    <string name="fxl_l3_sa2">平滑瞄准点 2 跟踪</string>
+    <string name="fxl_l3_fo2">距离衰减 2</string>
+    <string name="fxl_l3_all_br">全部灯光亮度</string>
+    <string name="fxl_l3_all_co">全部灯光颜色</string>
+    <string name="fxl_l3_aims_x">瞄准点偏移 X</string>
+    <string name="fxl_l3_aims_y">瞄准点偏移 Y</string>
+    <string name="fxl_l3_all_x">整体偏移 X</string>
+    <string name="fxl_l3_all_y">整体偏移 Y</string>
+    <string name="fxl_l3_premult">预乘合成</string>
+    <string name="fxl_l3_expand">扩展边界</string>
+    <string name="fx_desc_l3_spot_light">最多两盏锥形聚光灯照亮图像，带环境光。</string>
+    <string name="fx_desc_l3_drop_shadow">图层下方模糊偏移的阴影。</string>
+</resources>

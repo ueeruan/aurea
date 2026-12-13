@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light3fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l3_en1">تشغيل الضوء 1</string>
+    <string name="fxl_l3_sl1">تنعيم تتبع الضوء 1</string>
+    <string name="fxl_l3_br1">سطوع الضوء 1</string>
+    <string name="fxl_l3_co1">لون الضوء 1</string>
+    <string name="fxl_l3_xy1">موضع الضوء 1</string>
+    <string name="fxl_l3_z1">ارتفاع الضوء 1</string>
+    <string name="fxl_l3_aim1">تصويب الضوء 1</string>
+    <string name="fxl_l3_sa1">تنعيم تتبع التصويب 1</string>
+    <string name="fxl_l3_fo1">الخفوت مع المسافة 1</string>
+    <string name="fxl_l3_en2">تشغيل الضوء 2</string>
+    <string name="fxl_l3_sl2">تنعيم تتبع الضوء 2</string>
+    <string name="fxl_l3_br2">سطوع الضوء 2</string>
+    <string name="fxl_l3_co2">لون الضوء 2</string>
+    <string name="fxl_l3_xy2">موضع الضوء 2</string>
+    <string name="fxl_l3_z2">ارتفاع الضوء 2</string>
+    <string name="fxl_l3_aim2">تصويب الضوء 2</string>
+    <string name="fxl_l3_sa2">تنعيم تتبع التصويب 2</string>
+    <string name="fxl_l3_fo2">الخفوت مع المسافة 2</string>
+    <string name="fxl_l3_all_br">سطوع كل الأضواء</string>
+    <string name="fxl_l3_all_co">لون كل الأضواء</string>
+    <string name="fxl_l3_aims_x">إزاحة التصويبات X</string>
+    <string name="fxl_l3_aims_y">إزاحة التصويبات Y</string>
+    <string name="fxl_l3_all_x">إزاحة الكل X</string>
+    <string name="fxl_l3_all_y">إزاحة الكل Y</string>
+    <string name="fxl_l3_premult">دمج مضروب مسبقًا</string>
+    <string name="fxl_l3_expand">توسيع الحواف</string>
+    <string name="fx_desc_l3_spot_light">حتى كشافين مخروطيين يضيئان الصورة مع إضاءة محيطة.</string>
+    <string name="fx_desc_l3_drop_shadow">ظل مموه ومزاح أسفل الطبقة.</string>
+</resources>

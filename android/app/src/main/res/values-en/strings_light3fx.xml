@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light3fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l3_en1">Light 1 on</string>
+    <string name="fxl_l3_sl1">Smooth light 1 track</string>
+    <string name="fxl_l3_br1">Light 1 brightness</string>
+    <string name="fxl_l3_co1">Light 1 color</string>
+    <string name="fxl_l3_xy1">Light 1 position</string>
+    <string name="fxl_l3_z1">Light 1 height</string>
+    <string name="fxl_l3_aim1">Light 1 aim</string>
+    <string name="fxl_l3_sa1">Smooth aim 1 track</string>
+    <string name="fxl_l3_fo1">Distance falloff 1</string>
+    <string name="fxl_l3_en2">Light 2 on</string>
+    <string name="fxl_l3_sl2">Smooth light 2 track</string>
+    <string name="fxl_l3_br2">Light 2 brightness</string>
+    <string name="fxl_l3_co2">Light 2 color</string>
+    <string name="fxl_l3_xy2">Light 2 position</string>
+    <string name="fxl_l3_z2">Light 2 height</string>
+    <string name="fxl_l3_aim2">Light 2 aim</string>
+    <string name="fxl_l3_sa2">Smooth aim 2 track</string>
+    <string name="fxl_l3_fo2">Distance falloff 2</string>
+    <string name="fxl_l3_all_br">All lights brightness</string>
+    <string name="fxl_l3_all_co">All lights color</string>
+    <string name="fxl_l3_aims_x">Shift aims X</string>
+    <string name="fxl_l3_aims_y">Shift aims Y</string>
+    <string name="fxl_l3_all_x">Shift all X</string>
+    <string name="fxl_l3_all_y">Shift all Y</string>
+    <string name="fxl_l3_premult">Premultiplied composite</string>
+    <string name="fxl_l3_expand">Expand borders</string>
+    <string name="fx_desc_l3_spot_light">Up to two cone spotlights lighting the image, with ambient light.</string>
+    <string name="fx_desc_l3_drop_shadow">Blurred, offset shadow under the layer.</string>
+</resources>

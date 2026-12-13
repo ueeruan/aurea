@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light3fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l3_en1">Nyalakan lampu 1</string>
+    <string name="fxl_l3_sl1">Haluskan pelacakan lampu 1</string>
+    <string name="fxl_l3_br1">Kecerahan lampu 1</string>
+    <string name="fxl_l3_co1">Warna lampu 1</string>
+    <string name="fxl_l3_xy1">Posisi lampu 1</string>
+    <string name="fxl_l3_z1">Tinggi lampu 1</string>
+    <string name="fxl_l3_aim1">Arah lampu 1</string>
+    <string name="fxl_l3_sa1">Haluskan pelacakan arah 1</string>
+    <string name="fxl_l3_fo1">Peluruhan jarak 1</string>
+    <string name="fxl_l3_en2">Nyalakan lampu 2</string>
+    <string name="fxl_l3_sl2">Haluskan pelacakan lampu 2</string>
+    <string name="fxl_l3_br2">Kecerahan lampu 2</string>
+    <string name="fxl_l3_co2">Warna lampu 2</string>
+    <string name="fxl_l3_xy2">Posisi lampu 2</string>
+    <string name="fxl_l3_z2">Tinggi lampu 2</string>
+    <string name="fxl_l3_aim2">Arah lampu 2</string>
+    <string name="fxl_l3_sa2">Haluskan pelacakan arah 2</string>
+    <string name="fxl_l3_fo2">Peluruhan jarak 2</string>
+    <string name="fxl_l3_all_br">Kecerahan semua lampu</string>
+    <string name="fxl_l3_all_co">Warna semua lampu</string>
+    <string name="fxl_l3_aims_x">Geser arah X</string>
+    <string name="fxl_l3_aims_y">Geser arah Y</string>
+    <string name="fxl_l3_all_x">Geser semua X</string>
+    <string name="fxl_l3_all_y">Geser semua Y</string>
+    <string name="fxl_l3_premult">Gabung pra-perkalian</string>
+    <string name="fxl_l3_expand">Perluas tepi</string>
+    <string name="fx_desc_l3_spot_light">Hingga dua lampu sorot kerucut menerangi gambar, dengan cahaya sekitar.</string>
+    <string name="fx_desc_l3_drop_shadow">Bayangan buram dan bergeser di bawah lapisan.</string>
+</resources>

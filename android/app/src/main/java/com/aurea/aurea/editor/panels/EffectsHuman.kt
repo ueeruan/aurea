@@ -2579,6 +2579,8 @@ private fun MutableMap<Int, EffectHuman>.humanPart5() {
     put("aurea.distort.distort_rgb", EffectHuman(keywords = "distort rgb distorcer canais separar cores lente", principal = listOf(0, 1)))
     put("aurea.distort.warp_bubble", EffectHuman(keywords = "warp bubble bolhas ondular deformar agua", principal = listOf(0, 1)))
     put("aurea.distort.warp_bubble2", EffectHuman(keywords = "warp bubble 2 bolhas duplas ondular deformar", principal = listOf(0, 8)))
+    put("aurea.light.spot_light", EffectHuman(keywords = "spot light refletor holofote luz cone palco", principal = listOf(2, 8)))
+    put("aurea.light.drop_shadow", EffectHuman(keywords = "drop shadow sombra projetada texto", principal = listOf(2, 3)))
 }
 
 /**

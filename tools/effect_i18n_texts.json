@@ -8604,5 +8604,83 @@
  },
  "Velocidade Y B": {
   "en": "Speed Y B", "es": "Velocidad Y B", "ru": "Скорость Y B", "hi": "गति Y B", "id": "Kecepatan Y B", "ar": "السرعة Y B", "zh": "速度 Y B"
+ },
+ "Ligar a luz 1": {
+  "en": "Light 1 on", "es": "Encender la luz 1", "ru": "Включить свет 1", "hi": "रोशनी 1 चालू", "id": "Nyalakan lampu 1", "ar": "تشغيل الضوء 1", "zh": "开启灯光 1"
+ },
+ "Suavizar o rastreio da luz 1": {
+  "en": "Smooth light 1 track", "es": "Suavizar el seguimiento de la luz 1", "ru": "Сгладить трекинг света 1", "hi": "रोशनी 1 की ट्रैकिंग चिकनी करें", "id": "Haluskan pelacakan lampu 1", "ar": "تنعيم تتبع الضوء 1", "zh": "平滑灯光 1 跟踪"
+ },
+ "Brilho da luz 1": {
+  "en": "Light 1 brightness", "es": "Brillo de la luz 1", "ru": "Яркость света 1", "hi": "रोशनी 1 की चमक", "id": "Kecerahan lampu 1", "ar": "سطوع الضوء 1", "zh": "灯光 1 亮度"
+ },
+ "Cor da luz 1": {
+  "en": "Light 1 color", "es": "Color de la luz 1", "ru": "Цвет света 1", "hi": "रोशनी 1 का रंग", "id": "Warna lampu 1", "ar": "لون الضوء 1", "zh": "灯光 1 颜色"
+ },
+ "Posição da luz 1": {
+  "en": "Light 1 position", "es": "Posición de la luz 1", "ru": "Положение света 1", "hi": "रोशनी 1 की स्थिति", "id": "Posisi lampu 1", "ar": "موضع الضوء 1", "zh": "灯光 1 位置"
+ },
+ "Altura da luz 1": {
+  "en": "Light 1 height", "es": "Altura de la luz 1", "ru": "Высота света 1", "hi": "रोशनी 1 की ऊँचाई", "id": "Tinggi lampu 1", "ar": "ارتفاع الضوء 1", "zh": "灯光 1 高度"
+ },
+ "Mira da luz 1": {
+  "en": "Light 1 aim", "es": "Mira de la luz 1", "ru": "Цель света 1", "hi": "रोशनी 1 का निशाना", "id": "Arah lampu 1", "ar": "تصويب الضوء 1", "zh": "灯光 1 瞄准点"
+ },
+ "Suavizar o rastreio da mira 1": {
+  "en": "Smooth aim 1 track", "es": "Suavizar el seguimiento de la mira 1", "ru": "Сгладить трекинг цели 1", "hi": "निशाने 1 की ट्रैकिंग चिकनी करें", "id": "Haluskan pelacakan arah 1", "ar": "تنعيم تتبع التصويب 1", "zh": "平滑瞄准点 1 跟踪"
+ },
+ "Queda com a distância 1": {
+  "en": "Distance falloff 1", "es": "Caída con la distancia 1", "ru": "Затухание с расстоянием 1", "hi": "दूरी के साथ गिरावट 1", "id": "Peluruhan jarak 1", "ar": "الخفوت مع المسافة 1", "zh": "距离衰减 1"
+ },
+ "Ligar a luz 2": {
+  "en": "Light 2 on", "es": "Encender la luz 2", "ru": "Включить свет 2", "hi": "रोशनी 2 चालू", "id": "Nyalakan lampu 2", "ar": "تشغيل الضوء 2", "zh": "开启灯光 2"
+ },
+ "Suavizar o rastreio da luz 2": {
+  "en": "Smooth light 2 track", "es": "Suavizar el seguimiento de la luz 2", "ru": "Сгладить трекинг света 2", "hi": "रोशनी 2 की ट्रैकिंग चिकनी करें", "id": "Haluskan pelacakan lampu 2", "ar": "تنعيم تتبع الضوء 2", "zh": "平滑灯光 2 跟踪"
+ },
+ "Brilho da luz 2": {
+  "en": "Light 2 brightness", "es": "Brillo de la luz 2", "ru": "Яркость света 2", "hi": "रोशनी 2 की चमक", "id": "Kecerahan lampu 2", "ar": "سطوع الضوء 2", "zh": "灯光 2 亮度"
+ },
+ "Cor da luz 2": {
+  "en": "Light 2 color", "es": "Color de la luz 2", "ru": "Цвет света 2", "hi": "रोशनी 2 का रंग", "id": "Warna lampu 2", "ar": "لون الضوء 2", "zh": "灯光 2 颜色"
+ },
+ "Posição da luz 2": {
+  "en": "Light 2 position", "es": "Posición de la luz 2", "ru": "Положение света 2", "hi": "रोशनी 2 की स्थिति", "id": "Posisi lampu 2", "ar": "موضع الضوء 2", "zh": "灯光 2 位置"
+ },
+ "Altura da luz 2": {
+  "en": "Light 2 height", "es": "Altura de la luz 2", "ru": "Высота света 2", "hi": "रोशनी 2 की ऊँचाई", "id": "Tinggi lampu 2", "ar": "ارتفاع الضوء 2", "zh": "灯光 2 高度"
+ },
+ "Mira da luz 2": {
+  "en": "Light 2 aim", "es": "Mira de la luz 2", "ru": "Цель света 2", "hi": "रोशनी 2 का निशाना", "id": "Arah lampu 2", "ar": "تصويب الضوء 2", "zh": "灯光 2 瞄准点"
+ },
+ "Suavizar o rastreio da mira 2": {
+  "en": "Smooth aim 2 track", "es": "Suavizar el seguimiento de la mira 2", "ru": "Сгладить трекинг цели 2", "hi": "निशाने 2 की ट्रैकिंग चिकनी करें", "id": "Haluskan pelacakan arah 2", "ar": "تنعيم تتبع التصويب 2", "zh": "平滑瞄准点 2 跟踪"
+ },
+ "Queda com a distância 2": {
+  "en": "Distance falloff 2", "es": "Caída con la distancia 2", "ru": "Затухание с расстоянием 2", "hi": "दूरी के साथ गिरावट 2", "id": "Peluruhan jarak 2", "ar": "الخفوت مع المسافة 2", "zh": "距离衰减 2"
+ },
+ "Brilho de todas as luzes": {
+  "en": "All lights brightness", "es": "Brillo de todas las luces", "ru": "Яркость всех источников", "hi": "सभी रोशनियों की चमक", "id": "Kecerahan semua lampu", "ar": "سطوع كل الأضواء", "zh": "全部灯光亮度"
+ },
+ "Cor de todas as luzes": {
+  "en": "All lights color", "es": "Color de todas las luces", "ru": "Цвет всех источников", "hi": "सभी रोशनियों का रंग", "id": "Warna semua lampu", "ar": "لون كل الأضواء", "zh": "全部灯光颜色"
+ },
+ "Deslocar as miras X": {
+  "en": "Shift aims X", "es": "Desplazar las miras X", "ru": "Сдвиг целей X", "hi": "निशाने खिसकाएँ X", "id": "Geser arah X", "ar": "إزاحة التصويبات X", "zh": "瞄准点偏移 X"
+ },
+ "Deslocar as miras Y": {
+  "en": "Shift aims Y", "es": "Desplazar las miras Y", "ru": "Сдвиг целей Y", "hi": "निशाने खिसकाएँ Y", "id": "Geser arah Y", "ar": "إزاحة التصويبات Y", "zh": "瞄准点偏移 Y"
+ },
+ "Deslocar tudo X": {
+  "en": "Shift all X", "es": "Desplazar todo X", "ru": "Сдвиг всего X", "hi": "सब खिसकाएँ X", "id": "Geser semua X", "ar": "إزاحة الكل X", "zh": "整体偏移 X"
+ },
+ "Deslocar tudo Y": {
+  "en": "Shift all Y", "es": "Desplazar todo Y", "ru": "Сдвиг всего Y", "hi": "सब खिसकाएँ Y", "id": "Geser semua Y", "ar": "إزاحة الكل Y", "zh": "整体偏移 Y"
+ },
+ "Juntar pré-multiplicado": {
+  "en": "Premultiplied composite", "es": "Combinar premultiplicado", "ru": "Премультиплицированное наложение", "hi": "प्री-मल्टीप्लाइड मिलान", "id": "Gabung pra-perkalian", "ar": "دمج مضروب مسبقًا", "zh": "预乘合成"
+ },
+ "Expandir as bordas": {
+  "en": "Expand borders", "es": "Expandir los bordes", "ru": "Расширить края", "hi": "किनारे फैलाएँ", "id": "Perluas tepi", "ar": "توسيع الحواف", "zh": "扩展边界"
  }
 }

@@ -7265,6 +7265,46 @@ enum EffectI18nTable {
     aurea.distort.warp_bubble2|22|crop_right|fxl_d2_crop_r|
     aurea.distort.warp_bubble2|23|crop_top|fxl_d2_crop_t|
     aurea.distort.warp_bubble2|24|crop_bottom|fxl_d2_crop_b|
+    aurea.light.spot_light|0|light1_enable|fxl_l3_en1|
+    aurea.light.spot_light|1|smooth_light1_track|fxl_l3_sl1|
+    aurea.light.spot_light|2|light1_bright|fxl_l3_br1|
+    aurea.light.spot_light|3|light1_color|fxl_l3_co1|
+    aurea.light.spot_light|4|light1_xy|fxl_l3_xy1|
+    aurea.light.spot_light|5|light1_z|fxl_l3_z1|
+    aurea.light.spot_light|6|aim1_xy|fxl_l3_aim1|
+    aurea.light.spot_light|7|smooth_aim1_track|fxl_l3_sa1|
+    aurea.light.spot_light|8|spread_angle1|fxl_split_1|
+    aurea.light.spot_light|9|softness1|fxl_softness_1|
+    aurea.light.spot_light|10|falloff_power1|fxl_l3_fo1|
+    aurea.light.spot_light|11|light2_enable|fxl_l3_en2|
+    aurea.light.spot_light|12|smooth_light2_track|fxl_l3_sl2|
+    aurea.light.spot_light|13|light2_bright|fxl_l3_br2|
+    aurea.light.spot_light|14|light2_color|fxl_l3_co2|
+    aurea.light.spot_light|15|light2_xy|fxl_l3_xy2|
+    aurea.light.spot_light|16|light2_z|fxl_l3_z2|
+    aurea.light.spot_light|17|aim2_xy|fxl_l3_aim2|
+    aurea.light.spot_light|18|smooth_aim2_track|fxl_l3_sa2|
+    aurea.light.spot_light|19|spread_angle2|fxl_split_2|
+    aurea.light.spot_light|20|softness2|fxl_softness_2|
+    aurea.light.spot_light|21|falloff_power2|fxl_l3_fo2|
+    aurea.light.spot_light|22|ambient_bright|fxl_ambient_light|
+    aurea.light.spot_light|23|ambient_color|fxl_ambient_color|
+    aurea.light.spot_light|24|all_lights_bright|fxl_l3_all_br|
+    aurea.light.spot_light|25|all_lights_color|fxl_l3_all_co|
+    aurea.light.spot_light|26|all_aims_shift_x|fxl_l3_aims_x|
+    aurea.light.spot_light|27|all_aims_shift_y|fxl_l3_aims_y|
+    aurea.light.spot_light|28|all_shift_x|fxl_l3_all_x|
+    aurea.light.spot_light|29|all_shift_y|fxl_l3_all_y|
+    aurea.light.spot_light|30|combine|fxl_t3_combine|fxl_tx_only_tex,fxo_multiply,fxo_add_2,fxo_screen,fxo_difference,fxo_overlay
+    aurea.light.drop_shadow|0|shadow_color|fx_cor_sombra|
+    aurea.light.drop_shadow|1|shadow_opacity|fxl_tr3_shadow_opacity|
+    aurea.light.drop_shadow|2|shadow_blur|fxl_tr3_shadow_blur|
+    aurea.light.drop_shadow|3|shift_x|fxl_shift_x|
+    aurea.light.drop_shadow|4|shift_y|fxl_shift_y|
+    aurea.light.drop_shadow|5|fg_opacity|fxl_cp_fg_opacity|
+    aurea.light.drop_shadow|6|comp_premult|fxl_l3_premult|
+    aurea.light.drop_shadow|7|expand_borders|fxl_l3_expand|
+    aurea.light.drop_shadow|8|output_opacity|fxl_r1_output_opacity|fxo_all_opaque,fxl_r1_copy_input
     """
 
     /// "typeId#índice" → dica do parâmetro.

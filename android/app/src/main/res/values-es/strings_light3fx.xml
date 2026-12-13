@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light3fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l3_en1">Encender la luz 1</string>
+    <string name="fxl_l3_sl1">Suavizar el seguimiento de la luz 1</string>
+    <string name="fxl_l3_br1">Brillo de la luz 1</string>
+    <string name="fxl_l3_co1">Color de la luz 1</string>
+    <string name="fxl_l3_xy1">Posición de la luz 1</string>
+    <string name="fxl_l3_z1">Altura de la luz 1</string>
+    <string name="fxl_l3_aim1">Mira de la luz 1</string>
+    <string name="fxl_l3_sa1">Suavizar el seguimiento de la mira 1</string>
+    <string name="fxl_l3_fo1">Caída con la distancia 1</string>
+    <string name="fxl_l3_en2">Encender la luz 2</string>
+    <string name="fxl_l3_sl2">Suavizar el seguimiento de la luz 2</string>
+    <string name="fxl_l3_br2">Brillo de la luz 2</string>
+    <string name="fxl_l3_co2">Color de la luz 2</string>
+    <string name="fxl_l3_xy2">Posición de la luz 2</string>
+    <string name="fxl_l3_z2">Altura de la luz 2</string>
+    <string name="fxl_l3_aim2">Mira de la luz 2</string>
+    <string name="fxl_l3_sa2">Suavizar el seguimiento de la mira 2</string>
+    <string name="fxl_l3_fo2">Caída con la distancia 2</string>
+    <string name="fxl_l3_all_br">Brillo de todas las luces</string>
+    <string name="fxl_l3_all_co">Color de todas las luces</string>
+    <string name="fxl_l3_aims_x">Desplazar las miras X</string>
+    <string name="fxl_l3_aims_y">Desplazar las miras Y</string>
+    <string name="fxl_l3_all_x">Desplazar todo X</string>
+    <string name="fxl_l3_all_y">Desplazar todo Y</string>
+    <string name="fxl_l3_premult">Combinar premultiplicado</string>
+    <string name="fxl_l3_expand">Expandir los bordes</string>
+    <string name="fx_desc_l3_spot_light">Hasta dos focos en cono iluminando la imagen, con luz ambiente.</string>
+    <string name="fx_desc_l3_drop_shadow">Sombra desenfocada y desplazada bajo la capa.</string>
+</resources>

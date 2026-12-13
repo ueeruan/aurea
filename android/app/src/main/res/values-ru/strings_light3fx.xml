@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light3fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l3_en1">Включить свет 1</string>
+    <string name="fxl_l3_sl1">Сгладить трекинг света 1</string>
+    <string name="fxl_l3_br1">Яркость света 1</string>
+    <string name="fxl_l3_co1">Цвет света 1</string>
+    <string name="fxl_l3_xy1">Положение света 1</string>
+    <string name="fxl_l3_z1">Высота света 1</string>
+    <string name="fxl_l3_aim1">Цель света 1</string>
+    <string name="fxl_l3_sa1">Сгладить трекинг цели 1</string>
+    <string name="fxl_l3_fo1">Затухание с расстоянием 1</string>
+    <string name="fxl_l3_en2">Включить свет 2</string>
+    <string name="fxl_l3_sl2">Сгладить трекинг света 2</string>
+    <string name="fxl_l3_br2">Яркость света 2</string>
+    <string name="fxl_l3_co2">Цвет света 2</string>
+    <string name="fxl_l3_xy2">Положение света 2</string>
+    <string name="fxl_l3_z2">Высота света 2</string>
+    <string name="fxl_l3_aim2">Цель света 2</string>
+    <string name="fxl_l3_sa2">Сгладить трекинг цели 2</string>
+    <string name="fxl_l3_fo2">Затухание с расстоянием 2</string>
+    <string name="fxl_l3_all_br">Яркость всех источников</string>
+    <string name="fxl_l3_all_co">Цвет всех источников</string>
+    <string name="fxl_l3_aims_x">Сдвиг целей X</string>
+    <string name="fxl_l3_aims_y">Сдвиг целей Y</string>
+    <string name="fxl_l3_all_x">Сдвиг всего X</string>
+    <string name="fxl_l3_all_y">Сдвиг всего Y</string>
+    <string name="fxl_l3_premult">Премультиплицированное наложение</string>
+    <string name="fxl_l3_expand">Расширить края</string>
+    <string name="fx_desc_l3_spot_light">До двух конусных прожекторов, освещающих изображение, с фоновым светом.</string>
+    <string name="fx_desc_l3_drop_shadow">Размытая смещённая тень под слоем.</string>
+</resources>

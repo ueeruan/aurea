@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- light3fx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_l3_en1">रोशनी 1 चालू</string>
+    <string name="fxl_l3_sl1">रोशनी 1 की ट्रैकिंग चिकनी करें</string>
+    <string name="fxl_l3_br1">रोशनी 1 की चमक</string>
+    <string name="fxl_l3_co1">रोशनी 1 का रंग</string>
+    <string name="fxl_l3_xy1">रोशनी 1 की स्थिति</string>
+    <string name="fxl_l3_z1">रोशनी 1 की ऊँचाई</string>
+    <string name="fxl_l3_aim1">रोशनी 1 का निशाना</string>
+    <string name="fxl_l3_sa1">निशाने 1 की ट्रैकिंग चिकनी करें</string>
+    <string name="fxl_l3_fo1">दूरी के साथ गिरावट 1</string>
+    <string name="fxl_l3_en2">रोशनी 2 चालू</string>
+    <string name="fxl_l3_sl2">रोशनी 2 की ट्रैकिंग चिकनी करें</string>
+    <string name="fxl_l3_br2">रोशनी 2 की चमक</string>
+    <string name="fxl_l3_co2">रोशनी 2 का रंग</string>
+    <string name="fxl_l3_xy2">रोशनी 2 की स्थिति</string>
+    <string name="fxl_l3_z2">रोशनी 2 की ऊँचाई</string>
+    <string name="fxl_l3_aim2">रोशनी 2 का निशाना</string>
+    <string name="fxl_l3_sa2">निशाने 2 की ट्रैकिंग चिकनी करें</string>
+    <string name="fxl_l3_fo2">दूरी के साथ गिरावट 2</string>
+    <string name="fxl_l3_all_br">सभी रोशनियों की चमक</string>
+    <string name="fxl_l3_all_co">सभी रोशनियों का रंग</string>
+    <string name="fxl_l3_aims_x">निशाने खिसकाएँ X</string>
+    <string name="fxl_l3_aims_y">निशाने खिसकाएँ Y</string>
+    <string name="fxl_l3_all_x">सब खिसकाएँ X</string>
+    <string name="fxl_l3_all_y">सब खिसकाएँ Y</string>
+    <string name="fxl_l3_premult">प्री-मल्टीप्लाइड मिलान</string>
+    <string name="fxl_l3_expand">किनारे फैलाएँ</string>
+    <string name="fx_desc_l3_spot_light">परिवेश रोशनी के साथ छवि को रोशन करती दो शंकु स्पॉटलाइट तक।</string>
+    <string name="fx_desc_l3_drop_shadow">परत के नीचे धुंधली, खिसकी परछाईं।</string>
+</resources>

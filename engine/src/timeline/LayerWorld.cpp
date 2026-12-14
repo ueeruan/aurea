@@ -364,7 +364,7 @@ struct WorldCacheHash {
 };
 // Tabela aberta (sondagem linear) que mora na thread de render e é reaproveitada
 // entre quadros: limpar só troca a geração, sem alocar nem liberar nada. Antes era
-// um std::pmr::unordered_map, mas a libc++ do iOS só tem std::pmr a partir do iOS 17
+// um unordered_map do namespace pmr, mas a libc++ do iOS só tem std::pmr a partir do iOS 17
 // e o app roda desde o 16.3: o dyld abortava na abertura ou, com link fraco, o
 // get_default_resource() nulo derrubava a thread aurea-render (relatório #1).
 struct WorldCache {

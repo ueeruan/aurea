@@ -380,7 +380,8 @@ struct HomeView: View {
         }
         .onChange(of: model.projects) { _ in library.refresh() }
         .onChange(of: scenePhase) { phase in
-            if phase != .active { drawerOpen = false }
+            // 1.2.0: a tela de temas abre seletores do sistema; com ela aberta a gaveta fica.
+            if phase != .active && HomeDrawerHold.count == 0 { drawerOpen = false }
         }
         .onDisappear { drawerOpen = false }
         .onAppear {

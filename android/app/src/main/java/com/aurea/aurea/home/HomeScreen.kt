@@ -60,6 +60,11 @@ import kotlinx.coroutines.launch
  *
  * Clara no Omega (D6): pinta só com os papéis claros e os da Home.
  */
+/** 1.2.0: telas da gaveta de Ajustes que precisam dela aberta enquanto um seletor do sistema roda. */
+internal object HomeDrawerHold {
+    var count by androidx.compose.runtime.mutableIntStateOf(0)
+}
+
 @Composable
 fun HomeScreen(store: EditorStore) {
     val vm: HomeViewModel = viewModel()
@@ -85,7 +90,9 @@ fun HomeScreen(store: EditorStore) {
     val dialogs = remember { ProjectDialogState() }
     var drawer by remember { mutableStateOf(DrawerState(DrawerValue.Closed)) }
     // Replace the state so even an in-progress gesture cannot keep its offset on resume.
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { drawer = DrawerState(DrawerValue.Closed) }
+    // 1.2.0: uma tela da gaveta que abre um seletor do sistema (imagem do tema, importar
+    // tema) segura a gaveta aberta: fechar no ON_PAUSE descartava a tela e a resposta.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (HomeDrawerHold.count == 0) drawer = DrawerState(DrawerValue.Closed) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.createFromMedia(store, uri)
     }

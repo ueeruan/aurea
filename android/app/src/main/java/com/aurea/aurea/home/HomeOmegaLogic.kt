@@ -129,8 +129,18 @@ internal fun projectColumns(widthDp: Float): Int =
  * se passar do fim da área útil, abre ACIMA do item). Devolve o topo do cartão
  * (dp, mesma origem de [rowTop]).
  */
-internal fun quickMenuTop(rowTop: Float, rowHeight: Float, options: Int, areaBottom: Float, gap: Float = 8f, optionHeight: Float = 48f): Float {
+internal fun quickMenuTop(
+    rowTop: Float, rowHeight: Float, options: Int, areaBottom: Float, gap: Float = 8f, optionHeight: Float = 48f,
+    areaTop: Float = 32f,
+): Float {
     val menu = optionHeight * options
     val below = rowTop + rowHeight + gap
-    return if (below + menu <= areaBottom) below else rowTop - gap - menu
+    val above = rowTop - gap - menu
+    return when {
+        below + menu <= areaBottom -> below
+        above >= areaTop -> above
+        // 1.2.0: com 8 opções (fixar, favoritar, tags…) o cartão às vezes não cabe nem
+        // embaixo nem em cima do item: fica inteiro na tela, por cima do item.
+        else -> (areaBottom - menu).coerceAtLeast(areaTop)
+    }
 }

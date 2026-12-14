@@ -119,6 +119,11 @@ internal fun CustomThemesScreen(store: EditorStore, vm: HomeViewModel, onDismiss
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { CustomThemeStore.load(context) }
+    // A gaveta de Ajustes fica aberta enquanto esta tela existe (o seletor de imagem pausa o app).
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        HomeDrawerHold.count += 1
+        onDispose { HomeDrawerHold.count -= 1 }
+    }
     val themes = CustomThemeStore.themes
     val current = AureaColors.palette.id
     var editing by remember { mutableStateOf<CustomTheme?>(null) }

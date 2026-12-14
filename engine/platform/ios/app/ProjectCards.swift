@@ -562,10 +562,15 @@ func omegaProjectColumns(width: CGFloat) -> Int {
 /// Topo do cartão do menu rápido: embaixo se couber até o fim da área, senão
 /// ACIMA do item (referência: `104 + 48 n`, sobe `−(104 + 48n) − 8`).
 func omegaQuickMenuTop(rowTop: CGFloat, rowHeight: CGFloat, options: Int, areaBottom: CGFloat,
-                       gap: CGFloat = 8, optionHeight: CGFloat = 48) -> CGFloat {
+                       gap: CGFloat = 8, optionHeight: CGFloat = 48, areaTop: CGFloat = 32) -> CGFloat {
     let menu = optionHeight * CGFloat(options)
     let below = rowTop + rowHeight + gap
-    return below + menu <= areaBottom ? below : rowTop - gap - menu
+    let above = rowTop - gap - menu
+    if below + menu <= areaBottom { return below }
+    if above >= areaTop { return above }
+    // 1.2.0: com 8 opções o cartão às vezes não cabe nem embaixo nem em cima do item:
+    // fica inteiro na tela, por cima do item (par do Android).
+    return max(areaTop, areaBottom - menu)
 }
 
 /// Nome sugerido: o primeiro "Projeto N" ainda não usado.

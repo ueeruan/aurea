@@ -96,6 +96,12 @@ private func themeNotice(_ text: String?) -> some View {
 
 // MARK: - Lista
 
+/// 1.2.0: telas da gaveta de Ajustes que precisam dela aberta enquanto um seletor do
+/// sistema roda (par do `HomeDrawerHold` do Android).
+enum HomeDrawerHold {
+    static var count = 0
+}
+
 struct CustomThemesView: View {
     @ObservedObject var model: AureaModel
     let onClose: () -> Void
@@ -109,6 +115,12 @@ struct CustomThemesView: View {
     @State private var notice: String?
 
     var body: some View {
+        content
+            .onAppear { HomeDrawerHold.count += 1 }
+            .onDisappear { HomeDrawerHold.count = max(0, HomeDrawerHold.count - 1) }
+    }
+
+    @ViewBuilder private var content: some View {
         VStack(spacing: 0) {
             themeHeader("theme_custom_title", tag: "settings.theme.custom.header", onBack: onClose)
             ScrollView {

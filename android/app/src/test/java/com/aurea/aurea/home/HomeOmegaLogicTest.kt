@@ -89,7 +89,11 @@ class HomeOmegaLogicTest {
     @Test fun `menu rapido abre embaixo se couber e acima do item se nao`() {
         // 5 opções de 48 dp: 240 dp de cartão, 8 dp de folga.
         assertEquals(204f, quickMenuTop(rowTop = 100f, rowHeight = 96f, options = 5, areaBottom = 1000f), 0.01f)
-        assertEquals(100f - 8f - 240f, quickMenuTop(rowTop = 100f, rowHeight = 96f, options = 5, areaBottom = 300f), 0.01f)
+        // Acima do item quando cabe acima.
+        assertEquals(500f - 8f - 240f, quickMenuTop(rowTop = 500f, rowHeight = 96f, options = 5, areaBottom = 700f), 0.01f)
+        // 1.2.0: não cabe nem embaixo nem em cima (8 opções no item do topo): inteiro na tela.
+        assertEquals(300f - 240f, quickMenuTop(rowTop = 100f, rowHeight = 96f, options = 5, areaBottom = 300f), 0.01f)
+        assertEquals(32f, quickMenuTop(rowTop = 100f, rowHeight = 96f, options = 8, areaBottom = 300f), 0.01f)
         // Exatamente no limite ainda cabe embaixo.
         assertEquals(204f, quickMenuTop(100f, 96f, 5, 204f + 240f), 0.01f)
     }

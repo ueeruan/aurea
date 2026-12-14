@@ -1681,7 +1681,9 @@ void main() {
             acc *= mix(vec3(1.0), ae_decode(textureLod(u_tex1, ae_uv_of_px(px) * u.c[1].xy + u.c[1].zw, 0.0)).rgb, tp(21));
             col = acc;
             if (tp(37) > 0.0) f.a = max(f.a, clamp(max(acc.r, max(acc.g, acc.b)) * tp(37), 0.0, 1.0));
-        } else if (kind == 52) { // Sparkles: pontos de ruído acima de 1 − Density viram estrelas de 4 raios que se apagam em linha reta (medido)
+        } else if (kind == 52 || kind == 53) { // Sparkles: pontos de ruído acima de 1 − Density viram estrelas de 4 raios que se apagam em linha reta (medido)
+            // 53 = SparklesColor: as mesmas faíscas com 0,52× de brilho e um tom sorteado por faísca (Color Variation, medido)
+            const float cvar = kind == 53 ? tp(29) : 0.0;
             const float cs = L.x / max(tp(0), 0.5);
             const vec2 q0 = px - (tpt(19) - 0.5 * L) - vec2(tp(21), tp(22)) * T;
             const float tk = length(vec2(tp(23), tp(24))) * T / cs * 0.15, tk0 = floor(tk), tkf = tp(27) > 0.5 ? smoothstep(0.0, 1.0, fract(tk)) : step(0.5, fract(tk));
@@ -1689,8 +1691,7 @@ void main() {
             const vec3 sch = vec3(tp(16), tp(17), tp(18));
             const bool swp = tp(28) > 0.5;
             const float ig = 1.0 / (2.0 * pow(0.15 * cs, 2.0)), ca = pow(cs / 10.24, 2.0); // espessura e energia crescem com a célula (medido em Frequency 8)
-            vec3 acc = vec3(0.0);
-            float core = 0.0;
+            vec3 acc = vec3(0.0), core = vec3(0.0);
             for (int dI = 0; dI < 4; ++dI) {
                 vec2 dir = vec2(1.0, 0.0);
                 float sz = tp(12), br = tp(7);
@@ -1717,13 +1718,14 @@ void main() {
                         const vec2 pp = (cid + vec2(wp_hash(hs + 9.1), wp_hash(hs.yx + 3.1))) * cs;
                         const vec2 dv = pp - q0;
                         const float t = dot(dv, dir), pe = dv.x * dir.y - dv.y * dir.x;
-                        const float a5 = a;
+                        // tom da faísca: soma dos canais mantida (o brilho médio não muda com a variação); a força cresce com Variation² (medido: 0,5 dá ~¼ do espalhamento de 1)
+                        const vec3 a5 = a * (cvar > 0.0 ? max(1.0 + cvar * cvar * 0.23 * cos(6.2831853 * wp_hash(hs + 17.3) - vec3(0.0, 2.0943951, 4.1887902)), vec3(0.0)) : vec3(1.0));
                         acc += br * a5 * exp(-pe * pe * ig) * max(1.0 - abs(t) / lam, 0.0) * 2.0 / lam; // energia do raio conservada: as diagonais (mais curtas) saem mais fortes
                         if (dI == 0) core += a5 * exp(-dot(dv, dv) * ig);
                     }
                 }
             }
-            const vec3 spk = max(tp(3) * ca * tc(4) * (43.0 * acc + 0.15 * core), vec3(0.0));
+            const vec3 spk = max(tp(3) * ca * tc(4) * (kind == 53 ? 0.52 : 1.0) * (43.0 * acc + 0.15 * core), vec3(0.0));
             col = 1.0 - (1.0 - f.rgb * u.c[2].z) * (1.0 - clamp(spk, 0.0, 1.0));
             if (tp(25) > 0.0) f.a = max(f.a, clamp(max(spk.r, max(spk.g, spk.b)) * tp(25), 0.0, 1.0));
         }

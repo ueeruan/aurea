@@ -505,6 +505,8 @@ final class CrashReporter {
         # 0.4.5: as falhas depois da escada levam "também tentamos…" + código.
         "FAILURE": "\n".join([
             block("static func exportFailureReason("),
+            # 1.2.0 (#2): o motivo 5 diz qual mídia falhou.
+            block("static func namedMediaFailure("),
             block("nonisolated static func exportAfterLadder("),
         ]),
         # 0.5.2: a etapa do diagnóstico no resumo do "Relatar um problema".

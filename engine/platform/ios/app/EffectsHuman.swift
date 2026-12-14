@@ -1233,7 +1233,8 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
         principal: [1, 2, 3, 4, 5, 6, 8, 11],
         params: [
             8: FxParamHuman(decimals: 0),
-            11: FxParamHuman(decimals: 2),
+            // Fração de obturador como nos plugins (0,5 = 180°), nunca "50%".
+            11: FxParamHuman(scale: 1, suffix: "", decimals: 2),
             13: FxParamHuman(suffix: "fps", decimals: 2),
             15: FxParamHuman(suffix: "%", decimals: 0),
         ])),
@@ -1277,7 +1278,7 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
         name: "fx_name_vector_motion_blur",
         keywords: "motion blur por vetores vector motion blur rsmb reelsmart desfoque de movimento borrao vetores optical flow obturador shutter flow motion blur",
         principal: [4, 5, 1, 6],
-        params: [4: FxParamHuman(decimals: 2), 5: FxParamHuman(decimals: 0)])),
+        params: [4: FxParamHuman(scale: 1, suffix: "", decimals: 2), 5: FxParamHuman(decimals: 0)])),
     ("aurea.time.remap", FxEffectHuman(
         name: "fx_name_time_remap",
         // O parâmetro Tempo É a curva de remapeamento da camada. O "Manter o tom

@@ -1352,7 +1352,8 @@ private fun MutableMap<Int, EffectHuman>.humanPart3() {
         principal = listOf(1, 2, 3, 4, 5, 6, 8, 11),
         params = mapOf(
             8 to ParamHuman(decimals = 0),
-            11 to ParamHuman(decimals = 2),
+            // Fração de obturador como nos plugins (0,5 = 180°), nunca "50%".
+            11 to ParamHuman(scale = 1f, suffix = "", decimals = 2),
             13 to ParamHuman(suffix = "fps", decimals = 2),
             15 to ParamHuman(suffix = "%", decimals = 0),
         )))
@@ -1396,7 +1397,7 @@ private fun MutableMap<Int, EffectHuman>.humanPart3() {
         name = R.string.fx_name_vector_motion_blur,
         keywords = "motion blur por vetores vector motion blur rsmb reelsmart desfoque de movimento borrao vetores optical flow obturador shutter flow motion blur",
         principal = listOf(4, 5, 1, 6),
-        params = mapOf(4 to ParamHuman(decimals = 2), 5 to ParamHuman(decimals = 0))))
+        params = mapOf(4 to ParamHuman(scale = 1f, suffix = "", decimals = 2), 5 to ParamHuman(decimals = 0))))
     put(
         "aurea.time.remap",
         EffectHuman(

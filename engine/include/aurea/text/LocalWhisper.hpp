@@ -9,7 +9,15 @@ namespace aurea::text {
 Result<std::vector<CaptionWord>> transcribe_local(
     VideoSourceFactory& factory, const std::string& source, const std::string& model,
     const std::string& language, std::atomic<bool>& cancelled,
-    const std::function<void(int)>& progress, double start = 0, double end = 0, bool translateEnglish = false) noexcept;
+    const std::function<void(int)>& progress, double start = 0, double end = 0, bool translateEnglish = false,
+    bool lyrics = false, const std::string& lyricsHint = {}) noexcept;
+// 1.2.0 (biblioteca de edits) `lyrics`: letra cantada por cima de instrumentos.
+// Lê a música inteira em janelas de 28 s (sem procurar trechos de "fala" pela
+// energia), não descarta segmentos por "não é fala" e não apaga repetições (o
+// refrão repete de verdade). As legendas continuam no modo de fala.
+// `lyricsHint`: a letra que o usuário colou; vai como contexto (prompt) de cada
+// janela e puxa o modelo para as palavras certas (o Whisper pequeno sozinho mal
+// ouve voz cantada por cima de instrumentos).
 
 /// 0.4.1 (legendas na nuvem): um trecho de fala gravado em WAV 16 kHz mono 16 bits.
 struct SpeechChunk { std::string path; double start = 0, end = 0; };

@@ -81,6 +81,7 @@ add_executable(aurea_tests
     test_audio_transport.cpp
     test_captions.cpp
     test_autoedit.cpp         # 1.0.8 Edição automática
+    test_lyric_edit.cpp       # 1.2.0 Biblioteca de edits (edit de letra)
     test_captions_quality.cpp
     test_cliptime.cpp
     test_omega_timeline.cpp

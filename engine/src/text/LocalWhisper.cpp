@@ -185,7 +185,8 @@ Result<std::vector<f32>> decode_mono16k(VideoSourceFactory& factory, const std::
 
 Result<std::vector<CaptionWord>> transcribe_local(VideoSourceFactory& factory,
     const std::string& source, const std::string& model, const std::string& language,
-    std::atomic<bool>& cancelled, const std::function<void(int)>& progress, double start, double end, bool translateEnglish) noexcept {
+    std::atomic<bool>& cancelled, const std::function<void(int)>& progress, double start, double end, bool translateEnglish,
+    bool lyrics, const std::string& lyricsHint) noexcept {
     // One model across the process. Do not accumulate multiple 200+ MB contexts.
     static std::mutex inference;
     std::unique_lock lock(inference, std::try_to_lock);
@@ -263,7 +264,21 @@ Result<std::vector<CaptionWord>> transcribe_local(VideoSourceFactory& factory,
             const f64 limit = std::min(stop, static_cast<f64>(bufferEnd) / kRate);
             const SpeechActivity activity = analyze_speech(buffer.data(), buffer.size(), static_cast<u32>(kRate),
                                                            static_cast<f64>(bufferStart) / kRate);
-            const WhisperWindow window = plan_whisper_window(activity, cursor, own, limit, final);
+            WhisperWindow window;
+            if (lyrics) {
+                // Música: janelas seguidas de 28 s com 1 s de sobreposição (a palavra
+                // do corte pertence a quem tem o meio dela).
+                const f64 endAt = std::min(limit, cursor + kWhisperWindowSec);
+                const bool last = final && endAt >= limit - 1e-3;
+                window.spans = {{cursor, endAt}};
+                window.ownBegin = own;
+                window.ownEnd = last ? endAt : endAt - 0.5;
+                window.next = last ? endAt : std::max(cursor + 1.0, endAt - 1.0);
+                window.nextOwn = window.ownEnd;
+                if (endAt <= cursor + 0.05) window.spans.clear();
+            } else {
+                window = plan_whisper_window(activity, cursor, own, limit, final);
+            }
             if (window.spans.empty()) {
                 if (final && window.next >= limit - 1e-3) break;
                 // Silêncio pulado (ou à espera de mais áudio): nenhuma chamada ao modelo.
@@ -289,13 +304,21 @@ Result<std::vector<CaptionWord>> transcribe_local(VideoSourceFactory& factory,
             p.n_threads = threads; p.translate = translateEnglish; p.no_context = true;
             const std::string& speech = locked.empty() ? language : locked;
             p.language = !multilingual ? "en" : (speech.empty() ? "auto" : speech.c_str());
-            p.initial_prompt = prompt.empty() ? nullptr : prompt.c_str();
+            // Letra colada: o contexto de toda janela (até ~200 tokens), mais o fim do que já saiu.
+            std::string hinted;
+            if (lyrics && !lyricsHint.empty()) {
+                hinted = lyricsHint.substr(0, std::min<usize>(lyricsHint.size(), 700));
+                while (!hinted.empty() && (static_cast<unsigned char>(hinted.back()) & 0xC0) == 0x80) hinted.pop_back();
+                if (!hinted.empty() && (static_cast<unsigned char>(hinted.back()) & 0x80)) hinted.pop_back();
+            }
+            const std::string& context = hinted.empty() ? prompt : hinted;
+            p.initial_prompt = context.empty() ? nullptr : context.c_str();
             p.print_progress = p.print_realtime = p.print_timestamps = p.print_special = false;
             p.token_timestamps = true; p.max_len = 0; p.split_on_word = false;
             p.suppress_blank = true;
             p.suppress_nst = true;   // "♪", "[", "(" e afins não são fala
             p.temperature = 0.0f; p.temperature_inc = 0.2f;
-            p.entropy_thold = 2.4f; p.logprob_thold = -1.0f; p.no_speech_thold = 0.6f;
+            p.entropy_thold = 2.4f; p.logprob_thold = -1.0f; p.no_speech_thold = lyrics ? 1.0f : 0.6f;
             p.abort_callback = [](void* state) { return static_cast<std::atomic<bool>*>(state)->load(); };
             p.abort_callback_user_data = &cancelled;
             struct Progress { const std::function<void(int)>* callback; double from, to, start, stop; }
@@ -336,8 +359,11 @@ Result<std::vector<CaptionWord>> transcribe_local(VideoSourceFactory& factory,
                 const double voiced = activity.voiced_ratio(s0, std::max(s0 + 0.01, s1));
                 const WhisperPhrase phrase = classify_whisper_phrase(said);
                 const bool weak = voiced < 0.5 || noSpeech > 0.3 || average < -0.7;
-                if (phrase == WhisperPhrase::NonSpeech || phrase == WhisperPhrase::Credit || (phrase == WhisperPhrase::Closing && weak) ||
-                    (noSpeech > 0.6 && average < -0.6) || average < -1.6 || (voiced < 0.15 && (noSpeech > 0.2 || average < -0.5))) {
+                const bool rejected = lyrics
+                    ? (phrase == WhisperPhrase::NonSpeech || phrase == WhisperPhrase::Credit || average < -1.6)
+                    : (phrase == WhisperPhrase::NonSpeech || phrase == WhisperPhrase::Credit || (phrase == WhisperPhrase::Closing && weak) ||
+                       (noSpeech > 0.6 && average < -0.6) || average < -1.6 || (voiced < 0.15 && (noSpeech > 0.2 || average < -0.5)));
+                if (rejected) {
                     suspicious = true;
                     continue;
                 }
@@ -366,8 +392,23 @@ Result<std::vector<CaptionWord>> transcribe_local(VideoSourceFactory& factory,
                 builder.flush();
             }
             std::erase_if(words, [](const CaptionWord& w) { return classify_whisper_phrase(w.text) == WhisperPhrase::NonSpeech; });
-            refine_word_timing(words, activity);
+            // Na letra o tempo fica o do modelo (a música nunca fica em silêncio), mas o
+            // laço sai: sem isso "I love you" saía 12 vezes no mesmo instante (música real).
+            if (!lyrics) refine_word_timing(words, activity);
             if (drop_repeated_ngrams(words) > 0) suspicious = true;
+            if (lyrics) {
+                // Eco do contexto: 4+ palavras seguidas no MESMO instante não foram cantadas
+                // (medido: a frase da janela anterior inteira em 31,61 s).
+                std::vector<CaptionWord> kept;
+                for (usize a0 = 0; a0 < words.size();) {
+                    usize b0 = a0 + 1;
+                    while (b0 < words.size() && words[b0].start - words[a0].start < 0.06) ++b0;
+                    if (b0 - a0 < 4) kept.insert(kept.end(), words.begin() + static_cast<std::ptrdiff_t>(a0), words.begin() + static_cast<std::ptrdiff_t>(b0));
+                    else suspicious = true;
+                    a0 = b0;
+                }
+                words.swap(kept);
+            }
             // Eco do prompt: o começo da janela repete o fim da anterior (não
             // vale no corte sem pausa, em que a sobreposição repete de verdade).
             if (!prompt.empty() && window.ownBegin <= window.spans.front().first + 1e-3 && drop_prompt_echo(words, result) > 0)

@@ -1432,7 +1432,10 @@ public:
     /// Arquivo de mídia da camada de vídeo/áudio (caminho ou content://), para
     /// o provedor de transcrição ler o áudio. Vazio = não tem mídia.
     [[nodiscard]] std::string layer_media_path(u64 layerId) noexcept;
-    [[nodiscard]] Result<std::vector<text::CaptionWord>> transcribe_local(u64 layerId, const std::string& model, const std::string& language, bool translateEnglish = false) noexcept;
+    /// `lyrics` (1.2.0, biblioteca de edits): letra cantada (text::transcribe_local).
+    [[nodiscard]] Result<std::vector<text::CaptionWord>> transcribe_local(u64 layerId, const std::string& model, const std::string& language,
+                                                                          bool translateEnglish = false, bool lyrics = false,
+                                                                          const std::string& lyricsHint = {}) noexcept;
     /// 0.4.1 (legendas na nuvem): o áudio da camada em trechos WAV 16 kHz mono
     /// cortados nas pausas, em `dir`. Uma linha por trecho: "início<TAB>fim<TAB>caminho"
     /// (segundos da mídia). Usa o mesmo progresso/cancelar da transcrição local.
@@ -1484,6 +1487,15 @@ public:
     /// Devolve o relatório em JSON ({"ok":true,"layer":…} ou {"ok":false,
     /// "error":…}). Demora (decodifica o áudio): chamar fora da thread da UI.
     [[nodiscard]] std::string auto_edit(u64 sourceLayer, const std::string& requestJson) noexcept;
+    /// 1.2.0 Biblioteca de edits: o edit de LETRA sobre a música `audioLayer`
+    /// (camada de áudio ou vídeo). `requestJson`: {"edit":"tipografia",
+    /// "words":[{text,start,end}] (segundos da mídia, da transcrição),
+    /// "language","seed","label","lyrics"} ("lyrics": a letra ou a tradução colada,
+    /// mostrada no lugar das palavras ouvidas, no tempo delas). Cria a composição "<música> — <edit>"
+    /// por cima de tudo, no tempo da música (autoedit/LyricEdit.hpp). Um passo
+    /// de desfazer. Devolve {"ok":true,"layer","states","phrases",...} ou
+    /// {"ok":false,"error","message"}.
+    [[nodiscard]] std::string lyric_edit(u64 audioLayer, const std::string& requestJson) noexcept;
     /// Split a media layer, or the visible scene at the playhead when sourceLayer is zero.
     [[nodiscard]] std::string area_deep_light(u64 sourceLayer, const std::string& requestJson) noexcept;
     /// 1.1.6 "Cena 3D (IA)": a imagem/PNG/vídeo vira relevo 3D pelo mapa de

@@ -341,7 +341,9 @@ set(AUREA_CORE_SOURCES
     src/autoedit/AutoEditMotion.cpp
     src/autoedit/AutoEditSounds.cpp
     src/autoedit/AutoEditStyle.cpp     # 1.1.4 Estilo 1 (legenda cinética)
+    src/autoedit/LyricEdit.cpp         # 1.2.0 Biblioteca de edits (edit de letra)
     src/engine/EngineAutoEdit.cpp
+    src/engine/EngineLyricEdit.cpp      # 1.2.0 Biblioteca de edits
     src/engine/EngineAssistant.cpp
     src/engine/EngineMcpTools.cpp
     src/engine/EnginePluginTools.cpp

@@ -1,0 +1,14 @@
+{
+  "source": "Google Fonts (OFL): Great Vibes, Barlow Semi Condensed, Nunito SemiBold (subconjunto latino), Anton, Cinzel, Libre Caslon Text Italic",
+  "license": "OFL-1.1",
+  "licenseFile": "LICENSE-EditsTipografia.txt",
+  "sha256": {
+    "GreatVibes-Regular.ttf": "1fc4c8f2adcfb48533197f906522d38a9bfcd7096708fe083bebc97b0cf49332",
+    "BarlowSemiCondensed-Regular.ttf": "e8c7242f612b13d026e18a94b63b0fd079e91a3faf009d1b6981dbb5f16d1153",
+    "Nunito-SemiBold.ttf": "66f4983a5750b856ff0453ca30ad83b80b2464a23182be6135431cbd08445259",
+    "Anton-Regular.ttf": "97aae409210d255fb3b92f18c8af2ed14941e10a1ee134a35bb91f52086de1d0",
+    "Cinzel-Regular.ttf": "f4d83d34d1f6c741193e4acf4b3dff9531e5a67b6aa65228d00a7db72a4e0f34",
+    "LibreCaslonText-Italic.ttf": "243e424e6c611a313fee08dc520ed6d4875f5e8503c23ee2494129757ac82395"
+  },
+  "use": "Fontes do edit Tipografia da biblioteca de edits (camadas de texto do motor); nao registradas em UIAppFonts"
+}

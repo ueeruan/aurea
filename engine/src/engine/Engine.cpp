@@ -943,7 +943,9 @@ Status Engine::initialize(const EngineConfig& config) noexcept {
     // achada pela família "Montserrat" nos dois sistemas.
     if (const auto slash = config.defaultFontPath.find_last_of("/\\"); slash != std::string::npos) {
         const std::string dir = config.defaultFontPath.substr(0, slash + 1);
-        for (const char* name : {"Montserrat-SemiBold.ttf", "Montserrat-Bold.ttf"}) {
+        // 1.2.0: as fontes (OFL) do edit "Tipografia" da biblioteca de edits.
+        for (const char* name : {"Montserrat-SemiBold.ttf", "Montserrat-Bold.ttf", "GreatVibes-Regular.ttf", "BarlowSemiCondensed-Regular.ttf",
+                                 "Nunito-SemiBold.ttf", "Anton-Regular.ttf", "Cinzel-Regular.ttf", "LibreCaslonText-Italic.ttf"}) {
             std::error_code ec;
             const std::string path = dir + name;
             if (std::filesystem::exists(std::filesystem::u8path(path), ec)) (void)text::FontManager::instance().add_file(path, false);
@@ -13903,7 +13905,8 @@ u32 drop_captions(Composition& comp, u64 src) {
 }
 } // namespace
 
-Result<std::vector<text::CaptionWord>> Engine::transcribe_local(u64 layerId, const std::string& model, const std::string& language, bool translateEnglish) noexcept {
+Result<std::vector<text::CaptionWord>> Engine::transcribe_local(u64 layerId, const std::string& model, const std::string& language,
+                                                               bool translateEnglish, bool lyrics, const std::string& lyricsHint) noexcept {
     // Acquire before resetting the shared cancellation flag. A rejected second
     // request must not resurrect a transcription that the user just cancelled.
     static std::mutex transcription;
@@ -13935,7 +13938,7 @@ Result<std::vector<text::CaptionWord>> Engine::transcribe_local(u64 layerId, con
             std::lock_guard<std::mutex> lock(modelMutex_);
             if (current()) captionProgress.store(value);
             else captionCancelled.store(true);
-        }, 0, 0, translateEnglish);
+        }, 0, 0, translateEnglish, lyrics, lyricsHint);
     std::lock_guard<std::mutex> lock(modelMutex_);
     if (!current() || captionCancelled.load()) return Status{Errc::Cancelled, "transcricao cancelada"};
     return result;

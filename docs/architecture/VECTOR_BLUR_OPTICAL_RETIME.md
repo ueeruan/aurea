@@ -180,3 +180,34 @@ PSNR/SSIM por quadro e por parâmetro.
 ### Aparelho
 
 Ver o registro da validação no emulador abaixo (quando feita).
+
+### Aparelho (emulator-5554, APK Beta x86_64, 14/12)
+
+Instalado com `adb install -r`, projeto novo com um vídeo do próprio aparelho.
+A busca "twixtor" acha o Retime óptico (em inglês "Optical Retime") e "rsmb" acha
+o Motion Blur por vetores ("Vector Motion Blur"), com descrição, dicas e
+controles; "Número do quadro" fica desativado no modo Velocidade; a reprodução
+com os dois efeitos rodou sem travar e sem crash no logcat. Defeito achado e
+corrigido (dd4a60f2f): a quantidade aparecia "50,00%"; agora 0,50 como nos
+plugins. Prints: `build/reference/revision-rsmb-twixtor-20261214/emu_*.png`.
+
+### Bateria do oráculo (pronta; espera os plugins no AE)
+
+`build/reference/revision-rsmb-twixtor-20261214/oracle/`:
+
+1. `make_clips.py` — 6 clipes cinza 640×360×48 a 30 qps (panorâmica, objeto
+   rápido, rotação, oclusão, corte de cena, fundo parado com HUD), PNG para o
+   AE e `.raw` com os mesmos pixels para o Aurea.
+2. `cases.py` → `matrix.json` — 132 casos / 399 quadros: cada parâmetro dos
+   dois efeitos em vários valores, um de cada vez a partir do padrão, nos 6 clipes.
+3. Aurea: `AUREA_VECTOR_ORACLE=<matrix.json> aurea_tests VectorOracleMatrix`
+   (`tests/VectorOracleGpu.inl`) → `aurea/<caso>_<quadro>.png`.
+4. AE: `ae_oracle.jsx` (VO.setup, VO.findEffects, VO.dump, VO.runBatch) →
+   `ae/`; `resolve_ae.py` liga as chaves semânticas aos índices reais do dump.
+5. `compare.py` → `results.tsv` e `results.md` (PSNR/SSIM por parâmetro, valor e
+   clipe; tolerância padrão PSNR ≥ 35 dB em todo quadro).
+
+Sem o AE, contra a verdade física (média de 64 instantes no obturador,
+`truth_blur.py`, quadro 20, PSNR do quadro inteiro): Motion Blur por vetores
+44,3–56,6 dB (objeto rápido 0,5: 48,5 dB contra 41,4 dB sem desfoque; oclusão 1,0:
+45,2 contra 36,3).

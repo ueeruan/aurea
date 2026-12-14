@@ -78,6 +78,7 @@ import kotlin.math.sin
 // =============================================================================
 
 private const val HeroPages = 2
+private const val WelcomeVideo = "home/boasvindas.mp4"
 private const val HeroAutoMs = 7000L
 private const val MonthMs = 30L * 24 * 60 * 60 * 1000
 
@@ -95,7 +96,8 @@ internal fun HomeHero(
     LaunchedEffect(pager, reduceMotion) {
         if (reduceMotion) return@LaunchedEffect
         while (true) {
-            delay(HeroAutoMs)
+            // A boas-vindas fica um ciclo inteiro da animação (15 s); os melhores do mês, 7 s.
+            delay(if (pager.currentPage == 0) WelcomeLoopMs.toLong() else HeroAutoMs)
             if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % HeroPages)
         }
     }
@@ -107,7 +109,7 @@ internal fun HomeHero(
     ) {
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
             when (page) {
-                0 -> WelcomeMotion(reduceMotion, onWhatsNew)
+                0 -> WelcomePage(reduceMotion, onWhatsNew)
                 else -> BestOfMonth(communityToken, onCommunity)
             }
         }
@@ -130,50 +132,28 @@ internal fun HomeHero(
     }
 }
 
-/** Página 1: o Aurea dá as boas-vindas — gradiente que respira, o logo flutuando e as frases entrando. */
+/** Página 1: a animação de boas-vindas (WelcomeMotion.kt) com o título e "Novidades" embaixo, à esquerda. */
 @Composable
-private fun WelcomeMotion(reduceMotion: Boolean, onWhatsNew: () -> Unit) {
-    val loop = rememberInfiniteTransition(label = "boasVindas")
-    val t by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Restart), label = "t")
-    val phase = if (reduceMotion) 0.25f else t
-    val wave = sin(phase * 2f * PI.toFloat())
-    var entered by remember { mutableStateOf(reduceMotion) }
-    LaunchedEffect(Unit) { entered = true }
-    val accent = AureaColors.Accent
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.linearGradient(
-                listOf(accent, Color(0xFF7A1FD6), Color(0xFF14121C)),
-                start = androidx.compose.ui.geometry.Offset(0f + 220f * wave, 0f),
-                end = androidx.compose.ui.geometry.Offset(900f - 160f * wave, 700f),
-            ),
-        ),
-    ) {
-        // Brilho que passa devagar por trás do logo.
-        Box(Modifier.align(Alignment.CenterEnd).padding(end = 22.dp).size(150.dp)
-            .graphicsLayer { translationY = 10f * wave; alpha = 0.22f + 0.08f * wave }
-            .clip(CircleShape).background(Color.White))
-        Box(Modifier.align(Alignment.CenterEnd).padding(end = 44.dp)
-            .graphicsLayer {
-                val s = if (entered) 1f else 0.6f
-                scaleX = s * (1f + 0.04f * wave); scaleY = s * (1f + 0.04f * wave)
-                translationY = -8f * wave
-                rotationZ = 4f * wave
-            }) { AureaLogo(78.dp) }
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 20.dp, end = 150.dp)) {
+private fun WelcomePage(reduceMotion: Boolean, onWhatsNew: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // A animação feita no AureaOS (assets/home/boasvindas.mp4); sem ela, a desenhada no app.
+    val video = remember { assetExists(context, WelcomeVideo) }
+    Box(Modifier.fillMaxSize()) {
+        if (video && !reduceMotion) LoopingAssetVideo(WelcomeVideo, Modifier.fillMaxSize()) else WelcomeMotion(reduceMotion)
+        // O vídeo começa e termina no fundo claro: sombra suave embaixo para o título branco ler sempre.
+        if (video && !reduceMotion) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 90.dp, bottom = 12.dp)) {
             Text(stringResource(R.string.home_hero_welcome), Modifier.semantics { heading() },
-                style = AureaType.of(24f, FontWeight.Bold, color = Color.White), maxLines = 2)
+                style = AureaType.of(18f, FontWeight.Bold, color = Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.home_hero_welcome_sub), style = AureaType.of(13f, color = Color.White.copy(alpha = 0.86f)),
-                maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(12.dp))
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f))
-                    .testTag("home.releaseNotes").tocavel(onClick = onWhatsNew).padding(horizontal = 12.dp, vertical = 7.dp),
+                Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.22f))
+                    .testTag("home.releaseNotes").tocavel(onClick = onWhatsNew).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                CupertinoIcon(CupertinoGlyph.Sparkles, 13.dp, Color.White)
+                CupertinoIcon(CupertinoGlyph.Sparkles, 12.dp, Color.White)
                 Text(stringResource(R.string.home_hero_news), style = AureaType.of(12f, FontWeight.SemiBold, color = Color.White))
             }
         }

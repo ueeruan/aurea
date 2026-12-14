@@ -18,6 +18,7 @@ import SwiftUI
 import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
+import AVFoundation
 import CoreImage.CIFilterBuiltins
 
 private enum AureaDonations {
@@ -3139,6 +3140,40 @@ private struct HomeHeroWelcome: View {
     @State private var start = Date()
 
     var body: some View {
+        // A animação feita no AureaOS (Assets.xcassets › boasvindas); sem ela, o degradê desenhado.
+        if !reduceMotion, let url = HomeWelcomeVideo.url {
+            ZStack(alignment: .bottomLeading) {
+                HomeLoopingVideo(url: url)
+                // O vídeo começa e termina no fundo claro: sombra suave embaixo para o título branco ler sempre.
+                LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .black.opacity(0.45), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .allowsHitTesting(false)
+                welcomeText
+            }
+        } else {
+            drawnWelcome
+        }
+    }
+
+    private var welcomeText: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(AureaText.t("home_hero_welcome")).font(.aurea(size: 18, weight: .bold)).foregroundStyle(.white)
+                .lineLimit(1).accessibilityAddTraits(.isHeader)
+            Button(action: onWhatsNew) {
+                HStack(spacing: 6) {
+                    CupertinoGlyph.text(CupertinoGlyph.Sparkles, size: 12, color: .white).accessibilityHidden(true)
+                    Text(AureaText.t("home_hero_news")).font(.aurea(size: 12, weight: .semibold)).foregroundStyle(.white)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Color.black.opacity(0.22), in: Capsule())
+            }
+            .buttonStyle(AureaPressStyle())
+            .accessibilityIdentifier("home.releaseNotes")
+        }
+        .padding(.leading, 16).padding(.trailing, 90).padding(.bottom, 12)
+    }
+
+    private var drawnWelcome: some View {
         SwiftUI.TimelineView(.animation(paused: reduceMotion)) { context in
             let t = reduceMotion ? 0.25 : context.date.timeIntervalSince(start).truncatingRemainder(dividingBy: 6) / 6
             let wave = sin(t * 2 * .pi)
@@ -3233,3 +3268,39 @@ private struct HomeHeroBest: View {
     }
 }
 
+/// 1.2.0: a animação de boas-vindas feita no AureaOS, num data asset do catálogo
+/// (`Assets.xcassets/boasvindas.dataset`), copiada uma vez para um arquivo que o AVPlayer abre.
+enum HomeWelcomeVideo {
+    static let url: URL? = {
+        guard let data = NSDataAsset(name: "boasvindas")?.data else { return nil }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("aurea-boasvindas.mp4")
+        if (try? Data(contentsOf: file)) != data { try? data.write(to: file, options: .atomic) }
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }()
+}
+
+/// Vídeo em laço, mudo, preenchendo o espaço (corta as bordas).
+struct HomeLoopingVideo: UIViewRepresentable {
+    let url: URL
+    final class PlayerView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+        var looper: AVPlayerLooper?
+    }
+    func makeUIView(context: Context) -> PlayerView {
+        let view = PlayerView()
+        let player = AVQueuePlayer()
+        player.isMuted = true
+        player.preventsDisplaySleepDuringVideoPlayback = false
+        view.looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+        view.playerLayer.player = player
+        view.playerLayer.videoGravity = .resizeAspectFill
+        player.play()
+        return view
+    }
+    func updateUIView(_ uiView: PlayerView, context: Context) {}
+    static func dismantleUIView(_ uiView: PlayerView, coordinator: ()) {
+        uiView.playerLayer.player?.pause()
+        uiView.looper = nil
+    }
+}

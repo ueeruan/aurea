@@ -55,6 +55,39 @@ fun AureaLogo(size: Dp, modifier: Modifier = Modifier, withBackground: Boolean =
     )
 }
 
+/**
+ * 1.2.0: a marca numa cor só (o tubo e a esfera), para ficar por cima de fundo
+ * colorido — a animação de boas-vindas da Home (HomeHero.kt).
+ */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAureaLogoMono(center: Offset, side: Float, color: Color, alpha: Float = 1f) {
+    if (alpha <= 0f) return
+    val s = side / BASE
+    translate(center.x - side / 2f, center.y - side / 2f) {
+        scale(s, s, pivot = Offset.Zero) {
+            drawPath(TUBE, color, alpha = alpha, style = TUBE_STROKE)
+            drawCircle(color, radius = 8f, center = SPHERE_CENTER, alpha = alpha)
+        }
+    }
+}
+
+/** 1.2.0: a marca colorida (sem fundo) desenhada direto num DrawScope. */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAureaLogo(center: Offset, side: Float, alpha: Float = 1f) {
+    if (alpha <= 0f) return
+    val s = side / BASE
+    translate(center.x - side / 2f, center.y - side / 2f) {
+        scale(s, s, pivot = Offset.Zero) {
+            drawPath(TUBE, BORDER_COLOR, alpha = alpha, style = BORDER_STROKE)
+            drawPath(TUBE, TUBE_BRUSH, alpha = alpha, style = TUBE_STROKE)
+            translate(-0.75f, -0.75f) {
+                drawPath(TUBE, LIGHT_COLOR, alpha = alpha, style = LIGHT_STROKE)
+                translate(-0.85f, -0.85f) { drawPath(TUBE, SHINE_COLOR, alpha = alpha, style = SHINE_STROKE) }
+            }
+            drawCircle(SPHERE_BRUSH, radius = 8f, center = SPHERE_CENTER, alpha = alpha)
+            drawCircle(SPARK_COLOR, radius = 1.6f, center = SPARK_CENTER, alpha = alpha)
+        }
+    }
+}
+
 // Geometria e cores da marca (arte, não tokens de UI): as MESMAS do SVG
 // original e do ícone do app. Se a marca mudar, muda aqui e no ícone juntos.
 private const val BASE = 108f

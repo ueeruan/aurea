@@ -188,7 +188,10 @@ struct TerrainSpec {
     /// Qualidade das funções pesadas (TerrainQuality). Aparelho de pouca memória
     /// gera em Baixa sem mudar a receita salva.
     u32 surfaceQuality = 1;
-    f32 displacement = 0.0f;   ///< metros (0..2): vértices deslocados pelo mapa de altura dos materiais
+    /// Força (0..1) do deslocamento pelo mapa de altura dos materiais. Em metros vale
+    /// `terrain_displacement_meters`: proporcional ao ladrilho do material e à altura do
+    /// terreno (antes, 0..2 m absolutos estraçalhavam o terreno padrão de 10 m × 2,5 m).
+    f32 displacement = 0.0f;
     f32 antiTiling = 0.0f;     ///< 0..1 quebra da repetição da textura
     f32 detailNormal = 0.0f;   ///< 0..1 micro-relevo de detalhe no normal
 
@@ -299,6 +302,10 @@ enum class TerrainHeightmapFormat : u32 { Png16 = 0, Raw16 = 1 };
                                             std::vector<u8>& out);
 /// Lê PNG (8 ou 16 bits, cinza ou cor → luminância), JPEG ou RAW 16 bits
 /// quadrado (.raw/.r16, pelo tamanho do arquivo). Alturas 0..1.
+/// 1.2.0 (F3): a amplitude do deslocamento em metros para a força `s.displacement`:
+/// 100% = meio ladrilho do material (lado / repetições), no máximo ¼ da altura máxima.
+[[nodiscard]] f32 terrain_displacement_meters(const TerrainSpec& s) noexcept;
+
 [[nodiscard]] bool decode_terrain_heightmap(const std::vector<u8>& bytes, std::vector<f32>& heights, u32& side);
 [[nodiscard]] bool load_terrain_heightmap(const std::string& path, std::vector<f32>& heights, u32& side);
 

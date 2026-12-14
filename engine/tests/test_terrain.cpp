@@ -553,7 +553,16 @@ AUREA_TEST(Terrain, SurfaceDisplacementAntiTilingAndDetailNormal) {
     AUREA_CHECK_EQ(ref->meshes[0].primitives[0].positions.size(), N2);
     // F3.1 deslocamento: Média = malha de detalhe (2N−1)², relevo do material de verdade.
     TerrainSpec d = base;
-    d.displacement = 0.4f;
+    d.displacement = 0.4f;   // força 40%
+    const f32 amp = terrain_displacement_meters(d);
+    // A força vira metros pelo ladrilho do material e pela altura (o padrão estraçalhava).
+    AUREA_CHECK(amp > 0.0f && amp <= 0.4f * 0.5f * d.size / d.tiling + 1e-6f && amp <= 0.4f * 0.25f * d.maxHeight + 1e-6f);
+    TerrainSpec full = d;
+    full.displacement = 5.0f;   // fora da faixa: 100%
+    AUREA_CHECK(std::fabs(terrain_displacement_meters(full) - amp / 0.4f) < 1e-5f);
+    TerrainSpec wide = d;
+    wide.size = 100.0f; wide.maxHeight = 40.0f;   // terreno grande: o relevo cresce junto
+    AUREA_CHECK(terrain_displacement_meters(wide) > amp * 5.0f);
     const auto disp = built(d);
     AUREA_CHECK(disp && disp->meshes[0].primitives[0].positions.size() == static_cast<usize>(127) * 127);
     // Baixa (aparelho fraco): a própria grade, ainda deslocada.
@@ -565,8 +574,8 @@ AUREA_TEST(Terrain, SurfaceDisplacementAntiTilingAndDetailNormal) {
         const auto& p0 = ref->meshes[0].primitives[0].positions;
         const auto& p1 = low->meshes[0].primitives[0].positions;
         for (usize i = 0; i < N2; ++i) moved = std::max(moved, (p1[i] - p0[i]).length());
-        std::printf("\n    deslocamento 0,4 m: maior deslocamento %.3f m", static_cast<double>(moved));
-        AUREA_CHECK(moved > 0.05f && moved < 0.45f);
+        std::printf("\n    deslocamento 40%% (%.3f m): maior deslocamento %.3f m", static_cast<double>(amp), static_cast<double>(moved));
+        AUREA_CHECK(moved > 0.1f * amp && moved <= amp * 1.05f + 1e-4f);
     }
     // Sem espaço: a malha de detalhe cai para a grade em vez de falhar (fallback).
     TerrainSpec big = d;

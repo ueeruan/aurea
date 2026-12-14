@@ -1180,7 +1180,7 @@ void sanitize_terrain(TerrainSpec& s, u32 maxResolution) noexcept {
     }
     // --- 1.2.0 (bloco B): fora da faixa volta ao padrão (= desligado) -----------------
     s.surfaceQuality = std::min(s.surfaceQuality, static_cast<u32>(TerrainQuality::Count) - 1);
-    s.displacement = std::clamp(finite_or(s.displacement, 0.0f), 0.0f, 2.0f);
+    s.displacement = std::clamp(finite_or(s.displacement, 0.0f), 0.0f, 1.0f);
     s.antiTiling = clamp01(finite_or(s.antiTiling, 0.0f));
     s.detailNormal = clamp01(finite_or(s.detailNormal, 0.0f));
     s.snow = clamp01(finite_or(s.snow, 0.0f));
@@ -2439,6 +2439,15 @@ bool terrain_paint(TerrainSpec& s, u32 slot, bool erase, const f32* uv, u32 coun
     return changed;
 }
 
+f32 terrain_displacement_meters(const TerrainSpec& in) noexcept {
+    TerrainSpec s = in;
+    sanitize_terrain(s);
+    // O relevo do material é do tamanho do material: metade de um ladrilho no máximo
+    // (pedra de 60 cm não sobe 2 m), e nunca mais que ¼ da altura do terreno.
+    const f32 tileMeters = s.size / std::max(s.tiling, 1e-3f);
+    return s.displacement * std::min(0.5f * tileMeters, 0.25f * s.maxHeight);
+}
+
 ImportResult build_terrain(const TerrainSpec& in, const TerrainPathResolver& resolve, u32 maxTextureSize, u64 memoryBudget,
                            const SceneAsset* reuseTextures, u32 draftTextureSize) {
     TerrainSpec s = in;
@@ -2528,6 +2537,7 @@ ImportResult build_terrain(const TerrainSpec& in, const TerrainPathResolver& res
         prim.normals.resize(count);
         prim.uv0.resize(count);
         const f32 inv = 1.0f / static_cast<f32>(M - 1);
+        const f32 amplitude = terrain_displacement_meters(s);
         parallel_rows(M, [&](u32 j) {
             for (u32 i = 0; i < M; ++i) {
                 const usize k = static_cast<usize>(j) * M + i;
@@ -2543,7 +2553,7 @@ ImportResult build_terrain(const TerrainSpec& in, const TerrainPathResolver& res
                 // A neve cobre o relevo do material; embaixo da água a areia assenta.
                 f32 keep = 1.0f;
                 if (!snowCover.empty()) keep *= 1.0f - snow_mask_at(s, snowCover, N, u, v);
-                p += n * ((lh - 0.5f) * 2.0f * s.displacement * keep);
+                p += n * ((lh - 0.5f) * 2.0f * amplitude * keep);
                 prim.positions[k] = p;
                 prim.uv0[k] = Vec2{u, v};
             }

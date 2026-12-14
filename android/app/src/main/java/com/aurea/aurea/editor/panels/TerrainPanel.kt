@@ -434,7 +434,7 @@ internal fun TerrainMaterialTab(env: PanelEnv, f: FloatArray) {
             TChips(f, TerrainField.SURFACE_QUALITY, QualityNames, "terrain.quality")
             Text(stringResource(R.string.terrain_quality_hint), Modifier.padding(bottom = 4.dp),
                 style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
-            TRow(env, stringResource(R.string.terrain_displacement), f, TerrainField.DISPLACEMENT, 0f, 2f, " m", 2, 0f, step = 0.01f)
+            TRow(env, stringResource(R.string.terrain_displacement), f, TerrainField.DISPLACEMENT, 0f, 100f, "%", 0, 0f, scale = 100f, step = 1f)
             TRow(env, stringResource(R.string.terrain_anti_tiling), f, TerrainField.ANTI_TILING, 0f, 100f, "%", 0, 0f, scale = 100f)
             TRow(env, stringResource(R.string.terrain_detail_normal), f, TerrainField.DETAIL_NORMAL, 0f, 100f, "%", 0, 0f, scale = 100f)
         }

@@ -769,7 +769,7 @@ struct TerrainMaterialView: View {
                 TerrainChips(terrain: terrain, field: TerrainField.surfaceQuality, keys: terrainQualityKeys, tag: "terrain.quality")
                 Text(AureaText.t("terrain_quality_hint")).font(.aurea(size: 12)).foregroundColor(AureaColors.muted)
                     .fixedSize(horizontal: false, vertical: true).padding(.bottom, 4)
-                TerrainRow(terrain: terrain, key: "terrain_displacement", field: TerrainField.displacement, range: 0...2, unit: " m", decimals: 2, reset: 0, step: 0.01)
+                TerrainRow(terrain: terrain, key: "terrain_displacement", field: TerrainField.displacement, range: 0...100, unit: "%", decimals: 0, reset: 0, scale: 100, step: 1)
                 TerrainRow(terrain: terrain, key: "terrain_anti_tiling", field: TerrainField.antiTiling, range: 0...100, unit: "%", reset: 0, scale: 100)
                 TerrainRow(terrain: terrain, key: "terrain_detail_normal", field: TerrainField.detailNormal, range: 0...100, unit: "%", reset: 0, scale: 100)
             }

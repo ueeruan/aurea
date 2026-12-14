@@ -4605,6 +4605,7 @@ final class AureaModel: ObservableObject {
         if kind == .model { importModelFiles(urls: [url]); return }
         operationMessage = AureaText.t("ios_importing_media")
         importingMedia = true
+        beginImportBackgroundTask()
         if status.playing != 0 { engine.run { $0.pause() }; status.playing = 0 }
         let scoped = url.startAccessingSecurityScopedResource()
         let name = url.deletingPathExtension().lastPathComponent
@@ -4636,14 +4637,12 @@ final class AureaModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.importingMedia = false
-                if !importFailure.isEmpty { self.toast = importFailure; return }
+                if !importFailure.isEmpty { self.toast = importFailure; self.endImportBackgroundTask(); return }
                 if kind == .hdri { self.toast = AureaText.t("eng_environment_imported") }
                 else { self.engine.selectLayers([NSNumber(value: importedId)]); self.selection = [importedId] }
                 self.refreshModel(force: true)
                 if atPlayhead && kind != .hdri { self.moveToPlayhead(importedId) }
-                self.saveImportedMedia()
-            } else {
-                self.endImportBackgroundTask()
+                self.saveImportedMedia()   // termina a tarefa de fundo depois de gravar
             }
         }
     }

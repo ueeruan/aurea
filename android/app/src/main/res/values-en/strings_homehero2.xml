@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- homehero2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="home_hero_discord">Aurea Discord</string>
+    <string name="home_hero_discord_hint">Opens the Aurea server on Discord</string>
+</resources>

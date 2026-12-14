@@ -3096,7 +3096,10 @@ private struct HomeHero: View {
         ZStack(alignment: .topTrailing) {
             TabView(selection: $page) {
                 HomeHeroWelcome(reduceMotion: reduceMotion, onWhatsNew: onWhatsNew).tag(0)
-                HomeHeroBest(token: communityToken, onCommunity: onCommunity).tag(1)
+                Group {
+                    if let url = HomeBestVideo.url, !reduceMotion { HomeHeroBestVideo(url: url) }
+                    else { HomeHeroBest(token: communityToken, onCommunity: onCommunity) }
+                }.tag(1)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             Button { withAnimation(.easeInOut(duration: 0.35)) { page = (page + 1) % pages } } label: {
@@ -3112,8 +3115,9 @@ private struct HomeHero: View {
                     Capsule().fill(Color.white.opacity(page == i ? 0.95 : 0.45)).frame(width: page == i ? 18 : 7, height: 7)
                 }
             }
-            .padding(.trailing, 16).padding(.bottom, 14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            // Embaixo, no centro: o canto direito é do botão do Discord nos melhores do mês.
+            .padding(.bottom, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .accessibilityHidden(true)
         }
         .frame(height: 196)
@@ -3125,7 +3129,9 @@ private struct HomeHero: View {
         .task(id: reduceMotion) {
             guard !reduceMotion else { return }
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 7_000_000_000)
+                // A boas-vindas fica um ciclo inteiro (15 s); os melhores do mês, o vídeo inteiro (ou 7 s sem ele).
+                let millis: UInt64 = page == 0 ? 15_000 : (HomeBestVideo.url != nil ? 12_500 : 7_000)   // os melhores: a duração do vídeo
+                try? await Task.sleep(nanoseconds: millis * 1_000_000)
                 if Task.isCancelled { break }
                 withAnimation(.easeInOut(duration: 0.5)) { page = (page + 1) % pages }
             }
@@ -3302,5 +3308,42 @@ struct HomeLoopingVideo: UIViewRepresentable {
     static func dismantleUIView(_ uiView: PlayerView, coordinator: ()) {
         uiView.playerLayer.player?.pause()
         uiView.looper = nil
+    }
+}
+
+/// 1.2.0: os melhores do mês (os criadores em destaque), feito no AureaOS (data asset `melhores`).
+enum HomeBestVideo {
+    static let url: URL? = {
+        guard let data = NSDataAsset(name: "melhores")?.data else { return nil }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("aurea-melhores.mp4")
+        if (try? Data(contentsOf: file)) != data { try? data.write(to: file, options: .atomic) }
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }()
+    static let discord = URL(string: "https://discord.gg/Q5Ax2W6nfK")!
+}
+
+/// Página 2 com o vídeo do AureaOS e o botão do Discord do app no canto inferior direito.
+private struct HomeHeroBestVideo: View {
+    let url: URL
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Color(hex: 0x14121C)
+            HomeLoopingVideo(url: url)
+            Button { openURL(HomeBestVideo.discord) } label: {
+                HStack(spacing: 6) {
+                    CupertinoGlyph.text(CupertinoGlyph.CaptionsBubble, size: 13, color: .white).accessibilityHidden(true)
+                    Text(AureaText.t("home_hero_discord")).font(.aurea(size: 12, weight: .semibold)).foregroundStyle(.white)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(Color(hex: 0x5865F2), in: Capsule())
+            }
+            .buttonStyle(AureaPressStyle())
+            .padding(.trailing, 12).padding(.bottom, 10)
+            .accessibilityLabel(AureaText.t("home_hero_discord"))
+            .accessibilityHint(AureaText.t("home_hero_discord_hint"))
+            .accessibilityIdentifier("home.hero.discord")
+        }
     }
 }

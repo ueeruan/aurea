@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- homehero2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="home_hero_discord">Aurea Discord</string>
+    <string name="home_hero_discord_hint">打开 Aurea 的 Discord 服务器</string>
+</resources>

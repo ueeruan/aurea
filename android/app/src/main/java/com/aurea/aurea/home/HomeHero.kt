@@ -79,6 +79,10 @@ import kotlin.math.sin
 
 private const val HeroPages = 2
 private const val WelcomeVideo = "home/boasvindas.mp4"
+/** 1.2.0: os melhores do mês (os criadores em destaque), feito no AureaOS. */
+private const val BestVideo = "home/melhores.mp4"
+internal const val BestLoopMs = 12500L   // a duração do vídeo (12,5 s)
+private const val DiscordUrl = "https://discord.gg/Q5Ax2W6nfK"
 private const val HeroAutoMs = 7000L
 private const val MonthMs = 30L * 24 * 60 * 60 * 1000
 
@@ -90,6 +94,8 @@ internal fun HomeHero(
     modifier: Modifier = Modifier,
 ) {
     val pager = rememberPagerState { HeroPages }
+    val heroContext = androidx.compose.ui.platform.LocalContext.current
+    val bestVideo = remember { assetExists(heroContext, BestVideo) }
     val scope = rememberCoroutineScope()
     val reduceMotion = rememberReduceMotion()
     // Passa sozinho; parado com "reduzir movimento" ou enquanto o dedo arrasta.
@@ -97,7 +103,7 @@ internal fun HomeHero(
         if (reduceMotion) return@LaunchedEffect
         while (true) {
             // A boas-vindas fica um ciclo inteiro da animação (15 s); os melhores do mês, 7 s.
-            delay(if (pager.currentPage == 0) WelcomeLoopMs.toLong() else HeroAutoMs)
+            delay(if (pager.currentPage == 0) WelcomeLoopMs.toLong() else if (bestVideo) BestLoopMs else HeroAutoMs)
             if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % HeroPages)
         }
     }
@@ -110,7 +116,7 @@ internal fun HomeHero(
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
             when (page) {
                 0 -> WelcomePage(reduceMotion, onWhatsNew)
-                else -> BestOfMonth(communityToken, onCommunity)
+                else -> if (bestVideo) BestVideoPage(reduceMotion) else BestOfMonth(communityToken, onCommunity)
             }
         }
         // A seta de avançar (no alto, à direita) e os pontinhos (embaixo, à direita).
@@ -122,7 +128,8 @@ internal fun HomeHero(
                 .tocavel { scope.launch { pager.animateScrollToPage((pager.currentPage + 1) % HeroPages) } },
             contentAlignment = Alignment.Center,
         ) { CupertinoIcon(CupertinoGlyph.ChevronRight, 16.dp, Color.White) }
-        Row(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Embaixo, no centro: o canto direito é do botão do Discord nos melhores do mês.
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(HeroPages) { i ->
                 val on = pager.currentPage == i
                 Box(Modifier.size(width = if (on) 18.dp else 7.dp, height = 7.dp).clip(CircleShape)
@@ -156,6 +163,29 @@ private fun WelcomePage(reduceMotion: Boolean, onWhatsNew: () -> Unit) {
                 CupertinoIcon(CupertinoGlyph.Sparkles, 12.dp, Color.White)
                 Text(stringResource(R.string.home_hero_news), style = AureaType.of(12f, FontWeight.SemiBold, color = Color.White))
             }
+        }
+    }
+}
+
+/** Página 2 (com o vídeo do AureaOS): os criadores em destaque e o botão do Discord do app no canto inferior direito. */
+@Composable
+private fun BestVideoPage(reduceMotion: Boolean) {
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val label = stringResource(R.string.home_hero_discord)
+    val hint = stringResource(R.string.home_hero_discord_hint)
+    Box(Modifier.fillMaxSize().background(Color(0xFF14121C))) {
+        if (!reduceMotion) LoopingAssetVideo(BestVideo, Modifier.fillMaxSize())
+        Row(
+            Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 10.dp).clip(RoundedCornerShape(50))
+                .background(Color(0xFF5865F2)).testTag("home.hero.discord")
+                .semantics { role = Role.Button; contentDescription = "$label. $hint" }
+                .tocavel { runCatching { uriHandler.openUri(DiscordUrl) } }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CupertinoIcon(CupertinoGlyph.CaptionsBubble, 13.dp, Color.White)
+            Text(label, style = AureaType.of(12f, FontWeight.SemiBold, color = Color.White))
         }
     }
 }

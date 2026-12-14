@@ -451,10 +451,12 @@ struct HomeView: View {
                 switch tab {
                 case .mural: MuralView(onBack: { select(.start) })
                 case .start:
-                    HomeWorkspace(notices: notices, recent: Array(library.all.prefix(3)), loaded: library.loaded,
+                    // 1.2.0 (rascunho do dono): o destaque no topo e TODOS os projetos embaixo.
+                    HomeWorkspace(notices: notices, recent: library.all, loaded: library.loaded,
                                   onCreate: { showNewProject = true }, onProjects: { select(.projects) },
                                   onOpen: openProject, onMural: { select(.mural) },
-                                  onReleaseNotes: { showReleaseNotes = true })
+                                  onReleaseNotes: { showReleaseNotes = true },
+                                  communityToken: conta.sessao()?.token ?? "", onCommunity: { select(.community) })
                 case .community: CommunityView(profileMode: false, onSignIn: communitySignIn)
                 case .profile: CommunityView(profileMode: true)
                 case .projects:
@@ -783,12 +785,15 @@ private struct HomeWorkspace: View {
     let onOpen: (HomeProjectEntry) -> Void
     let onMural: () -> Void
     let onReleaseNotes: () -> Void
+    /// 1.2.0: o token da conta (vazio = fora) e a aba da Comunidade, para os melhores do mês.
+    var communityToken: String = ""
+    var onCommunity: () -> Void = {}
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
-                action("home_new_project", CupertinoGlyph.Plus, tag: "home.workspace.create", primary: true, run: onCreate)
+                HomeHero(communityToken: communityToken, onCommunity: onCommunity, onWhatsNew: onReleaseNotes)
                 ForEach(notices.visible) { notice in
                     card(stripe: notice.level == "problema" ? Color(hex: 0xE5484D) : notice.level == "atencao" ? Color(hex: 0xF5A524) : AureaColors.accent) {
                         Text(notice.text).font(.aurea(size: 15)).foregroundStyle(AureaColors.lightText).fixedSize(horizontal: false, vertical: true)
@@ -804,7 +809,7 @@ private struct HomeWorkspace: View {
                     .accessibilityIdentifier("home.news.notice")
                 }
                 HStack(spacing: 8) {
-                    Text(AureaText.t("om_home_my_projects")).font(.aurea(size: 20, weight: .bold))
+                    Text(AureaText.t("home_tab_projects")).font(.aurea(size: 20, weight: .bold))
                         .foregroundStyle(AureaColors.lightText).accessibilityAddTraits(.isHeader)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button(action: onProjects) {
@@ -843,8 +848,6 @@ private struct HomeWorkspace: View {
                         .font(.aurea(size: 14)).foregroundStyle(AureaColors.lightTextMuted)
                         .padding(.horizontal, 4).padding(.vertical, 8)
                 }
-                action("mural_title", CupertinoGlyph.RectangleStack, tag: "home.mural", run: onMural)
-                action("home_news_version", CupertinoGlyph.Sparkles, tag: "home.releaseNotes", run: onReleaseNotes)
             }
             .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 24)
         }
@@ -920,7 +923,8 @@ struct OmegaHomeDock: View {
     var onPlugin: () -> Void = {}
     var body: some View {
         GeometryReader { geometry in
-            let width = geometry.size.width / (pluginTab == nil ? 4 : 5)
+            // 1.2.0 (rascunho do dono): 2 abas de cada lado do "+": Início · Comunidade · + · Projetos · Perfil.
+            let width = geometry.size.width / (pluginTab == nil ? 5 : 6)
             HStack(spacing: 0) {
                 logoTab.frame(width: width)
                 tab(.community, CupertinoGlyph.Person3, CupertinoGlyph.Person3Fill, "social_community", "home.community")
@@ -936,6 +940,8 @@ struct OmegaHomeDock: View {
                 .accessibilityIdentifier("home.create")
                 .frame(width: width)
                 tab(.projects, CupertinoGlyph.RectangleStack, CupertinoGlyph.RectangleStack, "home_tab_projects", "home.projects")
+                    .frame(width: width)
+                tab(.profile, CupertinoGlyph.PersonCropCircle, CupertinoGlyph.PersonCropCircle, "social_profile", "home.profile")
                     .frame(width: width)
                 if let plugin = pluginTab {
                     let ink = pluginSelected ? AureaColors.lightText : AureaColors.lightTextMuted
@@ -3070,3 +3076,160 @@ enum ProjectFileTypes {
     /// O seletor mostra também zip e qualquer arquivo: o motor reconhece pelo conteúdo.
     static let picker: [UTType] = [package, project, legacyPackage, .zip, .data, .item]
 }
+
+// =============================================================================
+// 1.2.0 Home nova (rascunho do dono): no topo um destaque que passa sozinho —
+// 1) a animação de boas-vindas, 2) os melhores do mês da comunidade (os posts
+// mais populares dos últimos 30 dias) — com os pontinhos e a seta de avançar.
+// Par do Android: home/HomeHero.kt.
+// =============================================================================
+private struct HomeHero: View {
+    let communityToken: String
+    let onCommunity: () -> Void
+    let onWhatsNew: () -> Void
+    @State private var page = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let pages = 2
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            TabView(selection: $page) {
+                HomeHeroWelcome(reduceMotion: reduceMotion, onWhatsNew: onWhatsNew).tag(0)
+                HomeHeroBest(token: communityToken, onCommunity: onCommunity).tag(1)
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            Button { withAnimation(.easeInOut(duration: 0.35)) { page = (page + 1) % pages } } label: {
+                CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 16, color: .white)
+                    .frame(width: 36, height: 36).background(Color.black.opacity(0.28), in: Circle())
+            }
+            .buttonStyle(AureaPressStyle())
+            .padding(10)
+            .accessibilityLabel(AureaText.t("home_hero_next"))
+            .accessibilityIdentifier("home.hero.next")
+            HStack(spacing: 6) {
+                ForEach(0..<pages, id: \.self) { i in
+                    Capsule().fill(Color.white.opacity(page == i ? 0.95 : 0.45)).frame(width: page == i ? 18 : 7, height: 7)
+                }
+            }
+            .padding(.trailing, 16).padding(.bottom, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .accessibilityHidden(true)
+        }
+        .frame(height: 196)
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(AureaText.t("home_hero_page", page + 1, pages))
+        .accessibilityIdentifier("home.hero")
+        // Passa sozinho a cada 7 s; parado com "reduzir movimento".
+        .task(id: reduceMotion) {
+            guard !reduceMotion else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 7_000_000_000)
+                if Task.isCancelled { break }
+                withAnimation(.easeInOut(duration: 0.5)) { page = (page + 1) % pages }
+            }
+        }
+    }
+}
+
+/// Página 1: o Aurea dá as boas-vindas — gradiente que respira, o logo flutuando e as frases.
+private struct HomeHeroWelcome: View {
+    let reduceMotion: Bool
+    let onWhatsNew: () -> Void
+    @State private var start = Date()
+
+    var body: some View {
+        SwiftUI.TimelineView(.animation(paused: reduceMotion)) { context in
+            let t = reduceMotion ? 0.25 : context.date.timeIntervalSince(start).truncatingRemainder(dividingBy: 6) / 6
+            let wave = sin(t * 2 * .pi)
+            ZStack(alignment: .leading) {
+                LinearGradient(colors: [AureaColors.accent, Color(hex: 0x7A1FD6), Color(hex: 0x14121C)],
+                               startPoint: UnitPoint(x: 0 + 0.25 * wave, y: 0), endPoint: UnitPoint(x: 1 - 0.18 * wave, y: 1))
+                Circle().fill(Color.white.opacity(0.22 + 0.08 * wave)).frame(width: 150, height: 150)
+                    .offset(y: 5 * wave)
+                    .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 22)
+                HomeBrandLogo().frame(width: 78, height: 78).clipShape(RoundedRectangle(cornerRadius: 18))
+                    .scaleEffect(1 + 0.04 * wave).rotationEffect(.degrees(4 * wave)).offset(y: -4 * wave)
+                    .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 58)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(AureaText.t("home_hero_welcome")).font(.aurea(size: 24, weight: .bold)).foregroundStyle(.white)
+                        .lineLimit(2).accessibilityAddTraits(.isHeader)
+                    Text(AureaText.t("home_hero_welcome_sub")).font(.aurea(size: 13)).foregroundStyle(.white.opacity(0.86)).lineLimit(3)
+                    Button(action: onWhatsNew) {
+                        HStack(spacing: 6) {
+                            CupertinoGlyph.text(CupertinoGlyph.Sparkles, size: 13, color: .white).accessibilityHidden(true)
+                            Text(AureaText.t("home_hero_news")).font(.aurea(size: 12, weight: .semibold)).foregroundStyle(.white)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Color.white.opacity(0.18), in: Capsule())
+                    }
+                    .buttonStyle(AureaPressStyle())
+                    .padding(.top, 6)
+                    .accessibilityIdentifier("home.releaseNotes")
+                }
+                .padding(.leading, 20).padding(.trailing, 150)
+            }
+        }
+    }
+}
+
+/// Página 2: os posts mais populares da comunidade nos últimos 30 dias (a ordenação "popular" do servidor).
+private struct HomeHeroBest: View {
+    let token: String
+    let onCommunity: () -> Void
+    @State private var posts: [SocialPost]?
+
+    var body: some View {
+        Button(action: onCommunity) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(AureaText.t("home_hero_best")).font(.aurea(size: 20, weight: .bold)).foregroundStyle(.white)
+                    .accessibilityAddTraits(.isHeader)
+                Text(AureaText.t("home_hero_best_sub")).font(.aurea(size: 12)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                Spacer(minLength: 10)
+                if let posts, !posts.isEmpty, !token.isEmpty {
+                    let api = SocialAPI(token: token)
+                    HStack(spacing: 8) {
+                        ForEach(posts) { post in
+                            if let asset = post.media ?? post.asset {
+                                ZStack(alignment: .bottomLeading) {
+                                    SocialPostMedia(asset: asset, api: api, small: true)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+                                    HStack(spacing: 3) {
+                                        Text(verbatim: "♥ \(post.likes)").font(.aurea(size: 10, weight: .semibold)).foregroundStyle(.white)
+                                    }
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(Color.black.opacity(0.45), in: Capsule()).padding(6)
+                                }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(AureaColors.homeThumb)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .allowsHitTesting(false)
+                            }
+                        }
+                        ForEach(0..<max(0, 4 - posts.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity) }
+                    }
+                } else if posts != nil {
+                    Text(AureaText.t("home_hero_best_empty")).font(.aurea(size: 13)).foregroundStyle(.white.opacity(0.85))
+                    Text(AureaText.t("home_hero_best_open")).font(.aurea(size: 13, weight: .semibold)).foregroundStyle(AureaColors.accent)
+                        .padding(.top, 8)
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(.leading, 16).padding(.top, 14).padding(.trailing, 56).padding(.bottom, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(LinearGradient(colors: [Color(hex: 0x1C1C24), Color(hex: 0x2A1630)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home.hero.best")
+        .task(id: token) {
+            guard !token.isEmpty else { posts = []; return }
+            let since = Date().timeIntervalSince1970 * 1000 - 30 * 24 * 3600 * 1000
+            let page = try? await SocialAPI(token: token).call("/posts?following=0&compact=1&sort=popular", as: SocialPage<SocialPost>.self)
+            posts = Array((page?.items ?? []).filter { $0.createdAt >= since && ($0.media ?? $0.asset) != nil }
+                .sorted { $0.likes > $1.likes }.prefix(4))
+        }
+    }
+}
+

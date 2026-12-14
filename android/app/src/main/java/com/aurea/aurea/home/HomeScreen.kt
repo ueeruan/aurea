@@ -248,6 +248,8 @@ fun HomeScreen(store: EditorStore) {
                         onProjects = { vm.selectTab(HomeViewModel.PROJECTS_TAB) },
                         onOpen = openProject,
                         onMural = { vm.selectTab(HomeViewModel.MURAL_TAB) },
+                        communityToken = conta.sessao()?.token.orEmpty(),
+                        onCommunity = { vm.selectTab(HomeViewModel.COMMUNITY_TAB) },
                     )
                     HomeViewModel.COMMUNITY_TAB -> com.aurea.aurea.community.CommunityScreen(store, conta, false, onSignIn = ::signIn)
                     HomeViewModel.MURAL_TAB -> com.aurea.aurea.community.MuralScreen(store, conta) { vm.selectTab(HomeViewModel.HOME_TAB) }
@@ -435,6 +437,9 @@ internal fun HomeDock(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Un
             }
             DockTab(CupertinoGlyph.RectangleStack, CupertinoGlyph.RectangleStack, stringResource(R.string.home_tab_projects),
                 selected == HomeViewModel.PROJECTS_TAB, "home.projects") { onSelect(HomeViewModel.PROJECTS_TAB) }
+            // 1.2.0 (rascunho do dono): 2 abas de cada lado do "+": Início · Comunidade · + · Projetos · Perfil.
+            DockTab(CupertinoGlyph.PersonCropCircle, CupertinoGlyph.PersonCropCircle, stringResource(R.string.social_profile),
+                selected == HomeViewModel.PROFILE_TAB, "home.profile") { onSelect(HomeViewModel.PROFILE_TAB) }
             pluginTab?.let { (label, glyph) ->
                 DockTab(glyph, glyph, label, selected == com.aurea.aurea.effects.PLUGIN_HOME_TAB, "home.pluginsTab") {
                     onSelect(com.aurea.aurea.effects.PLUGIN_HOME_TAB)

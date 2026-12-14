@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- homehero: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="home_hero_welcome">Добро пожаловать в Aurea</string>
+    <string name="home_hero_welcome_sub">Создавайте, анимируйте и экспортируйте. Ваш следующий эдит начинается здесь.</string>
+    <string name="home_hero_news">Что нового</string>
+    <string name="home_hero_best">Лучшее за месяц</string>
+    <string name="home_hero_best_sub">Самые популярные посты сообщества за 30 дней</string>
+    <string name="home_hero_best_empty">Войдите в сообщество, чтобы увидеть лучшее за месяц.</string>
+    <string name="home_hero_best_open">Открыть сообщество</string>
+    <string name="home_hero_next">Следующее</string>
+    <string name="home_hero_page">Блок %1$d из %2$d</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- homehero: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="home_hero_welcome">مرحبًا بك في Aurea</string>
+    <string name="home_hero_welcome_sub">أنشئ وحرّك وصدّر. تعديلك القادم يبدأ هنا.</string>
+    <string name="home_hero_news">ما الجديد</string>
+    <string name="home_hero_best">الأفضل هذا الشهر</string>
+    <string name="home_hero_best_sub">أكثر منشورات المجتمع إعجابًا خلال آخر 30 يومًا</string>
+    <string name="home_hero_best_empty">انضم إلى المجتمع لترى الأفضل هذا الشهر.</string>
+    <string name="home_hero_best_open">افتح المجتمع</string>
+    <string name="home_hero_next">التالي</string>
+    <string name="home_hero_page">التمييز %1$d من %2$d</string>
+</resources>

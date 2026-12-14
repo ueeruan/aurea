@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- homehero: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="home_hero_welcome">Selamat datang di Aurea</string>
+    <string name="home_hero_welcome_sub">Buat, animasikan, dan ekspor. Edit berikutnya dimulai di sini.</string>
+    <string name="home_hero_news">Yang baru</string>
+    <string name="home_hero_best">Terbaik bulan ini</string>
+    <string name="home_hero_best_sub">Postingan komunitas yang paling disukai dalam 30 hari terakhir</string>
+    <string name="home_hero_best_empty">Masuk ke komunitas untuk melihat yang terbaik bulan ini.</string>
+    <string name="home_hero_best_open">Buka komunitas</string>
+    <string name="home_hero_next">Sorotan berikutnya</string>
+    <string name="home_hero_page">Sorotan %1$d dari %2$d</string>
+</resources>

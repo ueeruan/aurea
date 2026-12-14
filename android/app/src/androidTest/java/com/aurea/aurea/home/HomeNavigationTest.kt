@@ -128,7 +128,8 @@ class HomeNavigationTest {
             AureaTheme { HomeScreen(store) }
         }
         compose.onNodeWithTag("home.start").assertIsSelected()
-        compose.onNodeWithTag("home.workspace.create").assertIsDisplayed()
+        compose.onNodeWithTag("home.hero").assertIsDisplayed()   // 1.2.0: o destaque no topo (o "+" do dock cria)
+        compose.onNodeWithTag("home.profile").assertExists()
         compose.onNodeWithTag("home.workspace.projects").performClick()
         compose.onNodeWithTag("home.projects").assertIsSelected()
         compose.runOnIdle {

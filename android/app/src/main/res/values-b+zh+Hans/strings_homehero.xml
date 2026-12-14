@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- homehero: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="home_hero_welcome">欢迎使用 Aurea</string>
+    <string name="home_hero_welcome_sub">创作、动画、导出。你的下一个剪辑从这里开始。</string>
+    <string name="home_hero_news">新版本内容</string>
+    <string name="home_hero_best">本月最佳</string>
+    <string name="home_hero_best_sub">社区近 30 天最受欢迎的帖子</string>
+    <string name="home_hero_best_empty">加入社区，查看本月最佳。</string>
+    <string name="home_hero_best_open">打开社区</string>
+    <string name="home_hero_next">下一个</string>
+    <string name="home_hero_page">第 %1$d / %2$d 项</string>
+</resources>

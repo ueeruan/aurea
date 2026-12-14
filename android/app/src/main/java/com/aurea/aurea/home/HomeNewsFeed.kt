@@ -56,18 +56,21 @@ internal fun HomeWorkspace(
     onProjects: () -> Unit,
     onOpen: (ProjectEntry) -> Unit,
     onMural: () -> Unit,
+    /** 1.2.0: o token da conta (vazio = fora) e a aba da Comunidade, para os melhores do mês. */
+    communityToken: String = "",
+    onCommunity: () -> Unit = onMural,
 ) {
     val uriHandler = LocalUriHandler.current
     var notesOpen by rememberSaveable { mutableStateOf(false) }
-    val recent = remember(projects) { projects.take(3) }
+    // 1.2.0 (rascunho do dono): no topo o destaque; no meio, TODOS os projetos.
+    val recent = projects
     LazyColumn(
         Modifier.fillMaxSize().testTag("home.news"),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item(key = "create") {
-            HomeWorkspaceAction(CupertinoGlyph.Plus, stringResource(R.string.home_new_project),
-                "home.workspace.create", primary = true, onClick = onCreate)
+        item(key = "hero") {
+            HomeHero(communityToken, onCommunity = onCommunity, onWhatsNew = { notesOpen = true })
         }
         items(service.visible, key = { it.id }) { notice ->
             val stripe = when (notice.level) {
@@ -92,7 +95,7 @@ internal fun HomeWorkspace(
                 Modifier.fillMaxWidth().padding(top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.om_home_my_projects), Modifier.weight(1f).semantics { heading() },
+                Text(stringResource(R.string.home_tab_projects), Modifier.weight(1f).semantics { heading() },
                     style = AureaType.of(20f, FontWeight.Bold, color = AureaColors.LightText))
                 Row(
                     Modifier.heightIn(min = 48.dp).testTag("home.workspace.projects").tocavel(onClick = onProjects)
@@ -111,14 +114,6 @@ internal fun HomeWorkspace(
         if (projectsLoaded && recent.isEmpty()) item(key = "empty") {
             Text(stringResource(R.string.om_home_empty_body, stringResource(R.string.home_new_project)),
                 Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = AureaType.of(14f, color = AureaColors.LightTextMuted))
-        }
-        item(key = "mural") {
-            HomeWorkspaceAction(CupertinoGlyph.RectangleStack, stringResource(R.string.mural_title),
-                "home.mural", onClick = onMural)
-        }
-        item(key = "version") {
-            HomeWorkspaceAction(CupertinoGlyph.Sparkles, stringResource(R.string.home_news_version),
-                "home.releaseNotes", onClick = { notesOpen = true })
         }
     }
     // 1.2.0: as notas da versão atual (as mesmas da abertura e do iOS); release_notes_body parou na 1.0.9.

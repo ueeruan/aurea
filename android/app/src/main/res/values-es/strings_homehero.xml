@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- homehero: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="home_hero_welcome">Bienvenido a Aurea</string>
+    <string name="home_hero_welcome_sub">Crea, anima y exporta. Tu próximo edit empieza aquí.</string>
+    <string name="home_hero_news">Novedades de la versión</string>
+    <string name="home_hero_best">Lo mejor del mes</string>
+    <string name="home_hero_best_sub">Las publicaciones más gustadas de la comunidad en los últimos 30 días</string>
+    <string name="home_hero_best_empty">Entra en la comunidad para ver lo mejor del mes.</string>
+    <string name="home_hero_best_open">Abrir la comunidad</string>
+    <string name="home_hero_next">Siguiente destacado</string>
+    <string name="home_hero_page">Destacado %1$d de %2$d</string>
+</resources>

@@ -3555,6 +3555,7 @@ para editar la curva.</string>
     <string name="pn_blend_mask_desc">Recorta las capas de abajo con la forma de esta capa</string>
     <string name="pn_blend_exclude_desc">Abre un hueco con la forma de esta capa en las capas de abajo</string>
     <string name="gizmo_trackball_hint">Trackball: arrastra la esfera para girar libremente; los anillos rojo, verde y azul giran solo en X, Y o Z; el anillo gris gira alrededor de la vista</string>
+    <string name="gizmo_axes_hint">Flechas en el escenario: X rojo, Y verde, Z azul; arrastra la punta de un eje para cambiar solo ese eje</string>
     <string name="fx_name_mesh_warp">Malla de deformación</string>
     <string name="mesh_warp_reset">Restablecer malla</string>
     <string name="mesh_warp_hint">Arrastra los puntos de la malla en el vídeo. Toca un punto para ver sus manijas.</string>

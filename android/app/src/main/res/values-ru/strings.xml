@@ -3563,6 +3563,7 @@
     <string name="pn_blend_mask_desc">Обрезает нижние слои по форме этого слоя</string>
     <string name="pn_blend_exclude_desc">Вырезает форму этого слоя из нижних слоёв</string>
     <string name="gizmo_trackball_hint">Трекбол: перетащите сферу для свободного вращения; красное, зелёное и синее кольца вращают только вокруг X, Y или Z; серое кольцо вращает вокруг оси обзора</string>
+    <string name="gizmo_axes_hint">Стрелки на сцене: X красная, Y зелёная, Z синяя; перетащите конец оси, чтобы менять только её</string>
     <string name="fx_name_mesh_warp">Деформация сеткой</string>
     <string name="mesh_warp_reset">Сбросить сетку</string>
     <string name="mesh_warp_hint">Перетаскивайте точки сетки на видео. Коснитесь точки, чтобы увидеть её рычаги.</string>

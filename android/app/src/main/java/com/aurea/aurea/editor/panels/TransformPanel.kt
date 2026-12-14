@@ -180,6 +180,15 @@ internal fun TransformPanel(env: PanelEnv, tab: TransformTab, onTab: (TransformT
     }
     val isCamera = store.detail?.kind == LayerType.Camera.kind
     val face = visibleTransformFace(tab, isCamera)
+    // 1.2.0 (pedido do dono): o gizmo 3D do palco segue a aba — Mover = setas,
+    // Girar = trackball, Escalar = cubos (o resto deixa as setas de mover).
+    LaunchedEffect(face) {
+        store.followTransformTab(when (face) {
+            TransformTab.Girar -> com.aurea.aurea.state.GIZMO_ROTATE
+            TransformTab.Escalar -> com.aurea.aurea.state.GIZMO_SCALE
+            else -> com.aurea.aurea.state.GIZMO_MOVE
+        })
+    }
     LaunchedEffect(tab, isCamera) {
         if (face != tab) {
             onTab(face)

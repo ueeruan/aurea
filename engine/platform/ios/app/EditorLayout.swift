@@ -51,10 +51,16 @@ enum StageInk {
     /// Rastreio de câmera (`Stage.kt`): amarelo entrou no solve, vermelho não.
     static let trackSolved    = Color(hex: 0xFFFFD34D)
     static let trackRejected  = Color(hex: 0xFFFF5A5A)
-    /// Gizmo 3D: X vermelho, Y verde, Z azul.
-    static let gizmoX         = Color(hex: 0xFFFF5A5A)
-    static let gizmoY         = Color(hex: 0xFF5AD27A)
-    static let gizmoZ         = Color(hex: 0xFF5AA8FF)
+    /// Gizmo 3D (GizmoStage.kt GizmoInk): X vermelho, Y verde, Z azul; "Hot" = eixo em uso.
+    static let gizmoX         = Color(hex: 0xFFFF4D5E)
+    static let gizmoY         = Color(hex: 0xFF7BD957)
+    static let gizmoZ         = Color(hex: 0xFF3D9BFF)
+    static let gizmoXHot      = Color(hex: 0xFFFF8893)
+    static let gizmoYHot      = Color(hex: 0xFFA7E58E)
+    static let gizmoZHot      = Color(hex: 0xFF7DBCFF)
+    /// Contorno (65 %) e fundo da plaquinha da letra do eixo.
+    static let gizmoHalo      = Color(hex: 0xA60A0E13)
+    static let gizmoBadge     = Color(hex: 0xE00A0E13)
     /// Caminho da máscara: a editada em âmbar, as outras em branco 70 %.
     static let maskEdit       = Color(hex: 0xFFFFD34D)
     static let maskOther      = Color(hex: 0xB3FFFFFF)

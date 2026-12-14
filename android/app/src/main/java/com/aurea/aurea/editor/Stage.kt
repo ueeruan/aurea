@@ -190,7 +190,7 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
                         GIZMO_SCALE -> R.string.gizmo_tool_scale
                         else -> R.string.gizmo_tool_move
                     })
-                    val trackballHint = trackballHint(store)
+                    val trackballHint = gizmoToolHint(store, store.gizmoTool)
                     androidx.compose.material3.TextButton(
                         onClick = store::cycleGizmoTool,
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
@@ -768,10 +768,11 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
 
 /**
  * Setas X/Y/Z do gizmo, ferramenta Mover/Girar/Escala, botão Mundo/Local e
- * trackball: só no editor de cena 3D. No resto o palco é o do app antigo,
- * POSIÇÃO e PIVÔ (pedido do dono na 0.2.7); a profundidade (Z) fica no painel.
+ * trackball. Na 0.2.7 ficaram só no editor de cena 3D; na 1.2.0 o dono pediu
+ * de volta no palco comum para camada 3D (como no iOS) — a aba do Transformar
+ * escolhe a ferramenta. Camada 2D não tem gizmo (o motor devolve vazio).
  */
-internal val EditorStore.gizmoAxes: Boolean get() = ((sceneEditor && !sceneSelectOnly) || gizmoAxesForTests) && gizmo != null
+internal val EditorStore.gizmoAxes: Boolean get() = (!sceneEditor || !sceneSelectOnly || gizmoAxesForTests) && gizmo != null
 
 /** A face Pivô do Transformar manda no palco (fora da cena 3D solta). */
 internal fun pivotMode(store: EditorStore, ui: EditorUi): Boolean =
@@ -862,10 +863,6 @@ private fun DrawScope.drawMotionPin(anchor: Offset, color: Color) {
 }
 private val TrackRejected = Color(0xFFFF5A5A)
 
-private val GizmoX = Color(0xFFFF5A5A)
-private val GizmoY = Color(0xFF5AD27A)
-private val GizmoZ = Color(0xFF5AA8FF)
-
 /** Ponta de cada eixo na tela (Z colapsado vira uma alça ao lado da origem). */
 private fun gizmoTips(m: StageMapper, g: FloatArray, zOffset: Float): FloatArray {
     val t = FloatArray(8)
@@ -876,39 +873,11 @@ private fun gizmoTips(m: StageMapper, g: FloatArray, zOffset: Float): FloatArray
 
 /**
  * Gizmo 3D: eixos X (vermelho), Y (verde) e Z (azul) na origem da camada.
- * A ponta diz a ferramenta: bola = mover, anel = girar, quadrado = escala
- * (com o quadrado branco do centro para escala uniforme).
+ * A ponta diz a ferramenta: cone = mover, anel = girar, cubo = escala (com o
+ * cubo branco do centro para escala uniforme). Desenho em GizmoStage.kt.
  */
 private fun DrawScope.drawGizmo(m: StageMapper, g: FloatArray, tool: Int) {
-    val t = gizmoTips(m, g, 44.dp.toPx())
-    if (t.size != 8) return
-    val o = Offset(t[0], t[1])
-    val colors = arrayOf(GizmoX, GizmoY, GizmoZ)
-    for (i in 1..3) {
-        val tip = Offset(t[i * 2], t[i * 2 + 1])
-        drawLine(ShellColors.OutlineUnder, o, tip, 5.dp.toPx())
-        drawLine(colors[i - 1], o, tip, 2.5.dp.toPx())
-        when (tool) {
-            GIZMO_ROTATE -> {
-                drawCircle(ShellColors.OutlineUnder, 10.dp.toPx(), tip, style = Stroke(5.dp.toPx()))
-                drawCircle(colors[i - 1], 10.dp.toPx(), tip, style = Stroke(3.dp.toPx()))
-            }
-            GIZMO_SCALE -> {
-                val h = 8.dp.toPx()
-                drawRect(ShellColors.OutlineUnder, tip - Offset(h + 1.5f, h + 1.5f), Size(2 * h + 3f, 2 * h + 3f))
-                drawRect(colors[i - 1], tip - Offset(h, h), Size(2 * h, 2 * h))
-            }
-            else -> {
-                drawCircle(ShellColors.OutlineUnder, 9.dp.toPx(), tip)
-                drawCircle(colors[i - 1], 7.5.dp.toPx(), tip)
-            }
-        }
-    }
-    if (tool == GIZMO_SCALE) {
-        val h = 7.dp.toPx()
-        drawRect(ShellColors.OutlineUnder, o - Offset(h + 1.5f, h + 1.5f), Size(2 * h + 3f, 2 * h + 3f))
-        drawRect(Color.White, o - Offset(h, h), Size(2 * h, 2 * h))
-    } else drawCircle(Color.White, 4.dp.toPx(), o)
+    drawGizmoHandles(gizmoTips(m, g, 44.dp.toPx()), tool)
 }
 
 /**
@@ -972,6 +941,7 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.giz
     var moved = false
     var upTime = down.uptimeMillis
     var pinch: PointerEvent? = null
+    GizmoDrag.axis = axis   // o eixo agarrado acende (GizmoStage.kt)
     try {
         while (true) {
             val e = awaitPointerEvent()
@@ -1046,6 +1016,7 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.giz
         // Always close history grouping so later edits and autosave
         // do not remain part of this interrupted drag.
         if (began) store.endGesture()
+        GizmoDrag.axis = -1
     }
     pinch?.let {
         scenePinchGesture(store, m, it)

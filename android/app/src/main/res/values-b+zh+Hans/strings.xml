@@ -3527,6 +3527,7 @@
     <string name="pn_blend_mask_desc">翻转下层到此层的形状</string>
     <string name="pn_blend_exclude_desc">将这一层的形状从下面的层切开</string>
     <string name="gizmo_trackball_hint">轨道球: 拖动球以自由旋转; 红色、 绿色和蓝色环仅围绕 X、 Y 或 Z 旋转; 灰色环围绕视图旋转</string>
+    <string name="gizmo_axes_hint">舞台箭头: X 红色、 Y 绿色、 Z 蓝色; 拖动轴的末端只改变该轴</string>
     <string name="fx_name_mesh_warp">网格扭曲</string>
     <string name="mesh_warp_reset">重置网格</string>
     <string name="mesh_warp_hint">拖动视频上的网格点。拍一个点来显示它的把手。</string>

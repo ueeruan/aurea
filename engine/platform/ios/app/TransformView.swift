@@ -280,6 +280,9 @@ struct TransformView: View {
         model.pivotStageEdit = tab == 4
         let path = tab == 0
         if model.showMotionPath != path { model.showMotionPath = path }
+        // 1.2.0 (pedido do dono): o gizmo 3D do palco segue a aba — Mover = setas,
+        // Girar = trackball, Escala = cubos (o resto deixa as setas de mover).
+        model.followTransformTab(tab)
     }
 
     private var rail: PanelRail {

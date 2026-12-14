@@ -3593,6 +3593,7 @@
     <string name="pn_blend_mask_desc">يقص الطبقات السفلية بشكل هذه الطبقة</string>
     <string name="pn_blend_exclude_desc">يقطع شكل هذه الطبقة من الطبقات السفلية</string>
     <string name="gizmo_trackball_hint">كرة التتبع: اسحب الكرة للتدوير بحرية؛ الحلقات الحمراء والخضراء والزرقاء تدور حول X أو Y أو Z فقط؛ الحلقة الرمادية تدور حول محور العرض</string>
+    <string name="gizmo_axes_hint">أسهم المسرح: X أحمر، Y أخضر، Z أزرق؛ اسحب طرف محور لتغيير ذلك المحور فقط</string>
     <string name="fx_name_mesh_warp">تشويه الشبكة</string>
     <string name="mesh_warp_reset">إعادة ضبط الشبكة</string>
     <string name="mesh_warp_hint">اسحب نقاط الشبكة على الفيديو. اضغط على نقطة لإظهار مقابضها.</string>

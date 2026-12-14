@@ -3,7 +3,7 @@ import UIKit
 import simd
 
 /// Trackball do gizmo 3D de girar (ferramenta Girar) — par do TrackballStage.kt.
-/// Esfera branca no pivô, anéis vermelho/verde/azul = grandes círculos
+/// Anéis vermelho/verde/azul (com a letra do eixo) = grandes círculos
 /// perpendiculares aos eixos LOCAIS X/Y/Z, anel cinza de fora = giro em volta
 /// da vista. Toda a conta (orientação na vista, toque, arrasto e Euler sem
 /// salto em ±180°) é do motor (core/Trackball.hpp); aqui só se desenha e se
@@ -38,16 +38,19 @@ import simd
         // Sem esfera pintada (o dono pediu só o gizmo): os anéis desenham a bola;
         // o miolo continua sendo a área do giro livre e só aparece, leve, no arrasto.
         if activePart == 4 { context.fill(sphere, with: .color(.white.opacity(0.12))) }
-        // Anel cinza de fora: girar em volta da vista.
+        // Anel cinza de fora: girar em volta da vista (fino, para não brigar com os eixos).
         let rv = r * viewRingScale
         let outer = Path(ellipseIn: CGRect(x: c.x - rv, y: c.y - rv, width: rv * 2, height: rv * 2))
-        context.stroke(outer, with: .color(StageInk.outlineUnder), lineWidth: 5)
-        context.stroke(outer, with: .color(activePart == 3 ? .white : Color(red: 0.77, green: 0.77, blue: 0.8)),
-                       lineWidth: activePart == 3 ? 3.5 : 2.5)
+        let halo = StageInk.gizmoHalo
+        context.stroke(outer, with: .color(halo), lineWidth: activePart == 3 ? 6 : 4.5)
+        context.stroke(outer, with: .color(activePart == 3 ? .white : Color(hex: 0xD5D7DE).opacity((0...2).contains(activePart) ? 0.4 : 0.85)),
+                       lineWidth: activePart == 3 ? 3 : 1.5)
         // Anéis: a metade de trás bem fraca por baixo, a da frente por cima.
-        let colors = [StageInk.gizmoX, StageInk.gizmoY, StageInk.gizmoZ]
+        let colors = GizmoOverlay.axes
         var front = [Path(), Path(), Path()], back = [Path(), Path(), Path()]
         let n = 96
+        // Pontos de cada anel (posição e profundidade) para escolher onde vai a letra.
+        var samples = [[(CGPoint, Float)]](repeating: [], count: 3)
         for ring in 0..<3 {
             let u = 2 + ((ring + 1) % 3) * 3, v = 2 + ((ring + 2) % 3) * 3
             var prev = CGPoint.zero
@@ -61,18 +64,138 @@ import simd
                     if (z + pz) * 0.5 <= 0 { front[ring].move(to: prev); front[ring].addLine(to: p) }
                     else { back[ring].move(to: prev); back[ring].addLine(to: p) }
                 }
+                samples[ring].append((p, z))
                 prev = p; pz = z
             }
         }
-        for ring in 0..<3 { context.stroke(back[ring], with: .color(colors[ring].opacity(0.28)), lineWidth: 1.5) }
         for ring in 0..<3 {
-            let hot = activePart == ring
-            context.stroke(front[ring], with: .color(StageInk.outlineUnder), style: StrokeStyle(lineWidth: hot ? 7 : 5.5, lineCap: .round))
-            context.stroke(front[ring], with: .color(colors[ring]), style: StrokeStyle(lineWidth: hot ? 4.5 : 3, lineCap: .round))
+            let dim = (0...2).contains(activePart) && activePart != ring
+            context.stroke(back[ring], with: .color(colors[ring].opacity(dim ? 0.10 : 0.22)), lineWidth: 1.2)
         }
-        context.fill(Path(ellipseIn: CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8)), with: .color(StageInk.outlineUnder))
-        context.fill(Path(ellipseIn: CGRect(x: c.x - 3, y: c.y - 3, width: 6, height: 6)), with: .color(.white))
+        for ring in [0, 1, 2].sorted(by: { ($0 == activePart ? 1 : 0) < ($1 == activePart ? 1 : 0) }) {
+            let hot = activePart == ring
+            let dim = (0...2).contains(activePart) && !hot
+            let color = hot ? GizmoOverlay.hot[ring] : colors[ring].opacity(dim ? 0.35 : 1)
+            context.stroke(front[ring], with: .color(halo.opacity(dim ? 0.4 : 1)), style: StrokeStyle(lineWidth: hot ? 7 : 5.5, lineCap: .round))
+            context.stroke(front[ring], with: .color(color), style: StrokeStyle(lineWidth: hot ? 4 : 2.5, lineCap: .round))
+        }
+        // Letras EM CIMA do anel (tocar nela pega o anel): na metade da frente, o
+        // ponto mais longe do centro, sem encostar na letra de outro anel; no
+        // empate (anel de frente para a câmera), o lado de cima à direita.
+        var placed: [CGPoint] = []
+        for ring in 0..<3 {
+            var best = -CGFloat.greatestFiniteMagnitude
+            var at = CGPoint(x: c.x, y: c.y - r)
+            for (p, z) in samples[ring].dropLast() where z <= 0.05 {
+                let qx = p.x - c.x, qy = p.y - c.y
+                var score = hypot(qx, qy) + 0.05 * (qx - qy) / 1.414
+                if placed.contains(where: { hypot($0.x - p.x, $0.y - p.y) < 22 }) { score -= 10_000 }
+                if score > best { best = score; at = p }
+            }
+            placed.append(at)
+            let dim = (0...2).contains(activePart) && activePart != ring
+            GizmoOverlay.badge(&context, at, ring, color: activePart == ring ? GizmoOverlay.hot[ring] : colors[ring], alpha: dim ? 0.45 : 1)
+        }
+        context.fill(Path(ellipseIn: CGRect(x: c.x - 5, y: c.y - 5, width: 10, height: 10)), with: .color(halo))
+        context.fill(Path(ellipseIn: CGRect(x: c.x - 3.5, y: c.y - 3.5, width: 7, height: 7)), with: .color(.white))
         return true
+    }
+}
+
+/// Desenho do gizmo 3D — par do GizmoStage.kt (1.2.0, pedido do dono: "novo
+/// design pra esses negócios do 3D"). Só a aparência: as pontas continuam em
+/// ShellStageGeometry.gizmoTips e o toque em PreviewMetalView.startGizmo (24 pt
+/// na ponta, 20 pt no cubo do centro). Cores fixas por eixo, contorno escuro
+/// para ler sobre palco claro ou escuro, ponta pela ferramenta (cone = mover,
+/// anel = girar, cubo = escala) e a letra do eixo numa plaquinha escura além
+/// da ponta. O eixo arrastado acende e os outros esmaecem.
+@MainActor enum GizmoOverlay {
+    /// Eixo agarrado agora (−1 = nenhum, 3 = o cubo do centro na escala).
+    static var activeAxis = -1
+    static let axes = [StageInk.gizmoX, StageInk.gizmoY, StageInk.gizmoZ]
+    static let hot = [StageInk.gizmoXHot, StageInk.gizmoYHot, StageInk.gizmoZHot]
+
+    /// Dica do VoiceOver da ferramenta [tool] escolhida (o gizmo é desenho, não
+    /// tem elemento próprio): o trackball no Girar, as setas coloridas no Mover/Escala.
+    static func hint(_ model: AureaModel, tool: Int) -> String {
+        guard model.gizmoTool == tool, let id = model.primarySelection,
+              !model.engine.gizmo(id, length: ShellStageGeometry.gizmoLength).isEmpty else { return "" }
+        return AureaText.t(TrackballOverlay.active(model) ? "gizmo_trackball_hint" : "gizmo_axes_hint")
+    }
+
+    /// [tips]: origem + pontas X, Y, Z na tela. [tool]: 0 mover, 1 girar, 2 escala.
+    static func draw(_ context: inout GraphicsContext, tips: [CGPoint], tool: Int) {
+        guard tips.count == 4 else { return }
+        let o = tips[0], active = activeAxis, halo = StageInk.gizmoHalo
+        // O eixo agarrado por cima dos outros.
+        for k in [0, 1, 2].sorted(by: { ($0 == active ? 1 : 0) < ($1 == active ? 1 : 0) }) {
+            let tip = tips[k + 1]
+            let len = hypot(tip.x - o.x, tip.y - o.y)
+            guard len >= 1 else { continue }
+            let d = CGPoint(x: (tip.x - o.x) / len, y: (tip.y - o.y) / len)
+            func along(_ p: CGPoint, _ s: CGFloat) -> CGPoint { CGPoint(x: p.x + d.x * s, y: p.y + d.y * s) }
+            let lit = active == k || active == 3
+            let dim = (0...2).contains(active) && active != k
+            let a: Double = dim ? 0.35 : 1
+            let base = lit ? hot[k] : axes[k]
+            let color = base.opacity(a), haloColor = halo.opacity(a)
+            let w: CGFloat = active == k ? 3.5 : 2.5
+            let start = along(o, 7)
+            switch tool {
+            case 2:
+                let h: CGFloat = lit ? 7.5 : 6.5
+                shaft(&context, start, along(tip, -h), color, haloColor, w)
+                cube(&context, tip, h, color, haloColor)
+            case 1:
+                let r: CGFloat = 8
+                shaft(&context, start, along(tip, -r), color, haloColor, w)
+                let ring = Path(ellipseIn: CGRect(x: tip.x - r, y: tip.y - r, width: r * 2, height: r * 2))
+                context.stroke(ring, with: .color(haloColor), lineWidth: w + 3)
+                context.stroke(ring, with: .color(color), lineWidth: w)
+            default:
+                // Cone: base 7 pt antes da ponta, bico 9 pt depois (o centro do toque fica no corpo dele).
+                let half: CGFloat = active == k ? 7.5 : 6.5
+                let baseC = along(tip, -7), apex = along(tip, 9)
+                shaft(&context, start, baseC, color, haloColor, w)
+                var cone = Path()
+                cone.move(to: apex)
+                cone.addLine(to: CGPoint(x: baseC.x - d.y * half, y: baseC.y + d.x * half))
+                cone.addLine(to: CGPoint(x: baseC.x + d.y * half, y: baseC.y - d.x * half))
+                cone.closeSubpath()
+                context.stroke(cone, with: .color(haloColor), style: StrokeStyle(lineWidth: 3, lineJoin: .round))
+                context.fill(cone, with: .color(color))
+            }
+            badge(&context, along(tip, 22), k, color: base, alpha: dim ? 0.45 : 1)
+        }
+        // Centro: cubo branco na escala (escala uniforme), ponto branco nas outras.
+        if tool == 2 {
+            cube(&context, o, active == 3 ? 7.5 : 6.5, .white, halo)
+        } else {
+            context.fill(Path(ellipseIn: CGRect(x: o.x - 5.5, y: o.y - 5.5, width: 11, height: 11)), with: .color(halo))
+            context.fill(Path(ellipseIn: CGRect(x: o.x - 3.5, y: o.y - 3.5, width: 7, height: 7)), with: .color(.white))
+        }
+    }
+
+    /// Letra do eixo numa plaquinha escura redonda (lê sobre qualquer fundo).
+    static func badge(_ context: inout GraphicsContext, _ c: CGPoint, _ axis: Int, color: Color, alpha: Double) {
+        let r: CGFloat = 8.5
+        let circle = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+        context.fill(circle, with: .color(StageInk.gizmoBadge.opacity(alpha)))
+        context.stroke(circle, with: .color(color.opacity(0.55 * alpha)), lineWidth: 1)
+        context.draw(Text(["X", "Y", "Z"][axis]).font(.system(size: 11, weight: .bold)).foregroundColor(color.opacity(alpha)), at: c)
+    }
+
+    private static func shaft(_ context: inout GraphicsContext, _ a: CGPoint, _ b: CGPoint, _ color: Color, _ halo: Color, _ w: CGFloat) {
+        guard hypot(b.x - a.x, b.y - a.y) >= 1 else { return }
+        var line = Path(); line.move(to: a); line.addLine(to: b)
+        context.stroke(line, with: .color(halo), style: StrokeStyle(lineWidth: w + 3, lineCap: .round))
+        context.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: w, lineCap: .round))
+    }
+
+    private static func cube(_ context: inout GraphicsContext, _ c: CGPoint, _ h: CGFloat, _ color: Color, _ halo: Color) {
+        let e: CGFloat = 1.5
+        context.fill(Path(roundedRect: CGRect(x: c.x - h - e, y: c.y - h - e, width: 2 * (h + e), height: 2 * (h + e)), cornerRadius: 3), with: .color(halo))
+        context.fill(Path(roundedRect: CGRect(x: c.x - h, y: c.y - h, width: 2 * h, height: 2 * h), cornerRadius: 2), with: .color(color))
     }
 }
 

@@ -7193,8 +7193,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     var sceneEditor by mutableStateOf(false)
         private set
-    /** Só testes: as setas X/Y/Z no palco comum (a geometria do gizmo é a mesma
-     *  do editor de cena 3D, que é onde elas aparecem para a pessoa — 0.2.7). */
+    /** Só testes: as setas X/Y/Z no palco comum. Desde a 1.2.0 elas aparecem
+     *  ali para a pessoa também (camada 3D); o nome ficou pelos testes antigos. */
     @androidx.annotation.VisibleForTesting
     var gizmoAxesForTests by mutableStateOf(false)
     var sceneYaw by mutableFloatStateOf(-30f)
@@ -7534,6 +7534,13 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         private set
     fun cycleGizmoTool() {
         gizmoTool = (gizmoTool + 1) % 3
+        refreshNow()
+    }
+
+    /** 1.2.0: no palco comum a aba do Transformar escolhe a ferramenta do gizmo (Mover/Girar/Escala). */
+    fun followTransformTab(tool: Int) {
+        if (sceneEditor || tool == gizmoTool) return
+        gizmoTool = tool
         refreshNow()
     }
 

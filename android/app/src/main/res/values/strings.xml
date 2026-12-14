@@ -3629,6 +3629,7 @@
     <string name="pn_blend_mask_desc">Recorta as camadas abaixo pela forma desta camada</string>
     <string name="pn_blend_exclude_desc">Abre um furo com a forma desta camada nas camadas abaixo</string>
     <string name="gizmo_trackball_hint">Trackball: arraste a esfera para girar livremente; os anéis vermelho, verde e azul giram só em X, Y ou Z; o anel cinza gira em volta da vista</string>
+    <string name="gizmo_axes_hint">Setas no palco: X vermelho, Y verde, Z azul; arraste a ponta de um eixo para mexer só nele</string>
     <string name="fx_name_mesh_warp">Malha de deformação</string>
     <string name="mesh_warp_reset">Redefinir malha</string>
     <string name="mesh_warp_hint">Arraste os pontos da malha no vídeo. Toque num ponto para ver as alças.</string>

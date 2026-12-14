@@ -3545,6 +3545,7 @@ untuk mengedit kurvanya.</string>
     <string name="pn_blend_mask_desc">Memotong lapisan di bawah sesuai bentuk lapisan ini</string>
     <string name="pn_blend_exclude_desc">Melubangi lapisan di bawah dengan bentuk lapisan ini</string>
     <string name="gizmo_trackball_hint">Trackball: seret bola untuk memutar bebas; cincin merah, hijau, dan biru hanya memutar pada X, Y, atau Z; cincin abu-abu memutar di sekitar tampilan</string>
+    <string name="gizmo_axes_hint">Panah di panggung: X merah, Y hijau, Z biru; seret ujung sumbu untuk mengubah sumbu itu saja</string>
     <string name="fx_name_mesh_warp">Deformasi Mesh</string>
     <string name="mesh_warp_reset">Atur ulang mesh</string>
     <string name="mesh_warp_hint">Seret titik mesh di video. Ketuk titik untuk melihat pegangannya.</string>

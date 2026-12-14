@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
@@ -460,11 +461,11 @@ private fun SceneMobileDock(store: EditorStore, ui: EditorUi, height: Dp,
                     SceneDockAction(CupertinoGlyph.Scribble, stringResource(R.string.camera_sculpt_title),
                         "scene.camera.sculpt", onClick = onCameraSculpt)
                 SceneDockAction(CupertinoGlyph.Move, stringResource(R.string.gizmo_tool_move), "scene.tool.move",
-                    store.gizmoTool == com.aurea.aurea.state.GIZMO_MOVE) { onTransform(com.aurea.aurea.state.GIZMO_MOVE) }
+                    store.gizmoTool == com.aurea.aurea.state.GIZMO_MOVE, hint = gizmoToolHint(store, com.aurea.aurea.state.GIZMO_MOVE)) { onTransform(com.aurea.aurea.state.GIZMO_MOVE) }
                 SceneDockAction(CupertinoGlyph.ArrowCounterclockwise, stringResource(R.string.gizmo_tool_rotate), "scene.tool.rotate",
-                    store.gizmoTool == com.aurea.aurea.state.GIZMO_ROTATE) { onTransform(com.aurea.aurea.state.GIZMO_ROTATE) }
+                    store.gizmoTool == com.aurea.aurea.state.GIZMO_ROTATE, hint = gizmoToolHint(store, com.aurea.aurea.state.GIZMO_ROTATE)) { onTransform(com.aurea.aurea.state.GIZMO_ROTATE) }
                 if (!rigPoseActive(store)) SceneDockAction(CupertinoGlyph.ArrowDownRightSquare, stringResource(R.string.gizmo_tool_scale), "scene.tool.scale",
-                    store.gizmoTool == com.aurea.aurea.state.GIZMO_SCALE) { onTransform(com.aurea.aurea.state.GIZMO_SCALE) }
+                    store.gizmoTool == com.aurea.aurea.state.GIZMO_SCALE, hint = gizmoToolHint(store, com.aurea.aurea.state.GIZMO_SCALE)) { onTransform(com.aurea.aurea.state.GIZMO_SCALE) }
                 if (selected.kind == LayerType.Model3D.kind || store.shape3d != null || store.text3d != null || store.image3d != null)
                     SceneDockAction(CupertinoGlyph.CubeFill, stringResource(R.string.scene_material), "scene.material", onClick = onMaterial)
                 if (selected.kind == LayerType.Light.kind)
@@ -497,13 +498,14 @@ private fun SceneMobileDock(store: EditorStore, ui: EditorUi, height: Dp,
 }
 
 @Composable
-private fun SceneDockAction(glyph: Char, label: String, tag: String, selected: Boolean = false, locked: Boolean = false, onClick: () -> Unit) {
+private fun SceneDockAction(glyph: Char, label: String, tag: String, selected: Boolean = false, locked: Boolean = false, hint: String? = null, onClick: () -> Unit) {
     Column(Modifier.widthIn(min = 68.dp).fillMaxHeight().testTag(tag)
         .clip(RoundedCornerShape(12.dp)).background(if (selected) AureaColors.AccentDim else AureaColors.EditorGlyphBox)
         .semantics(mergeDescendants = true) {
             contentDescription = label
             role = androidx.compose.ui.semantics.Role.Button
             if (selected) this.selected = true
+            hint?.let { stateDescription = it }
         }
         .tocavel(haptic = true, onClick = onClick).padding(horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {

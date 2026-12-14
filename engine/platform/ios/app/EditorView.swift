@@ -586,7 +586,7 @@ private struct ModelOptimizePrompt: ViewModifier {
                                 .background(AureaColors.editorPanelHigh, in: RoundedRectangle(cornerRadius: 8))
                         }.accessibilityLabel(AureaText.t("gizmo_tool_label"))
                             .accessibilityValue(AureaText.t(model.gizmoTool == 1 ? "gizmo_tool_rotate" : model.gizmoTool == 2 ? "gizmo_tool_scale" : "gizmo_tool_move"))
-                            .accessibilityHint(TrackballOverlay.active(model) ? AureaText.t("gizmo_trackball_hint") : "")
+                            .accessibilityHint(GizmoOverlay.hint(model, tool: model.gizmoTool))
                             .accessibilityIdentifier("stage.gizmo.tool")
                     }
                     // Mundo/Local vale para mover; girar e escala usam os eixos da camada.
@@ -920,13 +920,9 @@ private struct ShellStageBanner: View {
                 } else if let selected = model.selectedLayer {
                     let g = model.engine.gizmo(selected.id, length: ShellStageGeometry.gizmoLength, localSpace: model.gizmoAxesLocal).map(\.floatValue)
                     if g.count == 8 {
+                        // Mesmo desenho do palco comum (GizmoOverlay em TrackballOverlay.swift).
                         let tips = ShellStageGeometry.gizmoTips(stride(from: 0, to: 8, by: 2).map { screen(g[$0], g[$0 + 1]) })
-                        for i in 1...3 {
-                            var line = Path(); line.move(to: tips[0]); line.addLine(to: tips[i])
-                            let color = [StageInk.gizmoX, StageInk.gizmoY, StageInk.gizmoZ][i - 1]
-                            context.stroke(line, with: .color(color), lineWidth: 2.5)
-                            circle(&context, tips[i], 7.5, color)
-                        }
+                        GizmoOverlay.draw(&context, tips: tips, tool: model.gizmoTool)
                     }
                 }
                 return
@@ -1007,27 +1003,9 @@ private struct ShellStageBanner: View {
             guard model.selection.count == 1, !selected.locked, !(model.panel == .mask && model.editingMask != nil), points.count == 4 else { return }
             if ShapeStageGeometry.enabled(model) { return }
             if gizmo.count == 8 && !(model.sceneEditor && model.sceneSelectOnly) && !TrackballOverlay.draw(&context, model: model, screen: screen) {
-                // Ponta = ferramenta (Stage.kt drawGizmo): bola mover, anel girar, quadrado escala.
+                // Ponta = ferramenta (GizmoStage.kt): cone mover, anel girar, cubo escala.
                 let tips = ShellStageGeometry.gizmoTips(stride(from: 0, to: 8, by: 2).map { screen(gizmo[$0], gizmo[$0 + 1]) })
-                let tool = model.gizmoTool
-                for i in 1...3 {
-                    var line = Path(); line.move(to: tips[0]); line.addLine(to: tips[i])
-                    let color = [StageInk.gizmoX, StageInk.gizmoY, StageInk.gizmoZ][i - 1]
-                    context.stroke(line, with: .color(StageInk.outlineUnder), lineWidth: 5); context.stroke(line, with: .color(color), lineWidth: 2.5)
-                    if tool == 1 {
-                        let ring = Path(ellipseIn: CGRect(x: tips[i].x - 10, y: tips[i].y - 10, width: 20, height: 20))
-                        context.stroke(ring, with: .color(StageInk.outlineUnder), lineWidth: 5); context.stroke(ring, with: .color(color), lineWidth: 3)
-                    } else if tool == 2 {
-                        context.fill(Path(CGRect(x: tips[i].x - 9.5, y: tips[i].y - 9.5, width: 19, height: 19)), with: .color(StageInk.outlineUnder))
-                        context.fill(Path(CGRect(x: tips[i].x - 8, y: tips[i].y - 8, width: 16, height: 16)), with: .color(color))
-                    } else {
-                        circle(&context, tips[i], 9, StageInk.outlineUnder); circle(&context, tips[i], 7.5, color)
-                    }
-                }
-                if tool == 2 {
-                    context.fill(Path(CGRect(x: tips[0].x - 8.5, y: tips[0].y - 8.5, width: 17, height: 17)), with: .color(StageInk.outlineUnder))
-                    context.fill(Path(CGRect(x: tips[0].x - 7, y: tips[0].y - 7, width: 14, height: 14)), with: .color(.white))
-                } else { circle(&context, tips[0], 4, .white) }
+                GizmoOverlay.draw(&context, tips: tips, tool: model.gizmoTool)
             }
 
         }
@@ -2636,14 +2614,14 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
                                 dockLabel(CupertinoGlyph.CameraViewfinder, "camera_target_title")
                             }
                         }
-                        dockAction(CupertinoGlyph.Move, "gizmo_tool_move", "scene.tool.move", selected: model.gizmoTool == 0) {
+                        dockAction(CupertinoGlyph.Move, "gizmo_tool_move", "scene.tool.move", selected: model.gizmoTool == 0, hint: GizmoOverlay.hint(model, tool: 0)) {
                             if model.rigPoseActive { model.choosePoseTool(AureaModel.poseToolMove) } else { model.chooseSceneTool(0) }; transformOpen = true
                         }
-                        dockAction(CupertinoGlyph.ArrowCounterclockwise, "gizmo_tool_rotate", "scene.tool.rotate", selected: model.gizmoTool == 1) {
+                        dockAction(CupertinoGlyph.ArrowCounterclockwise, "gizmo_tool_rotate", "scene.tool.rotate", selected: model.gizmoTool == 1, hint: GizmoOverlay.hint(model, tool: 1)) {
                             if model.rigPoseActive { model.choosePoseTool(AureaModel.poseToolRotate) } else { model.chooseSceneTool(1) }; transformOpen = true
                         }
                         if !model.rigPoseActive {
-                            dockAction(CupertinoGlyph.ArrowDownRightSquare, "gizmo_tool_scale", "scene.tool.scale", selected: model.gizmoTool == 2) { model.chooseSceneTool(2); transformOpen = true }
+                            dockAction(CupertinoGlyph.ArrowDownRightSquare, "gizmo_tool_scale", "scene.tool.scale", selected: model.gizmoTool == 2, hint: GizmoOverlay.hint(model, tool: 2)) { model.chooseSceneTool(2); transformOpen = true }
                         }
                         dockAction(CupertinoGlyph.CircleLefthalfFill, "scene_material", "scene.material", openMaterial)
                             .disabled(!isModel && !(model.selectedLayer?.kind == 4 && model.selectedLayer?.threeD == true))
@@ -2681,10 +2659,11 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
         }.padding(.horizontal, 10).frame(minWidth: 68).frame(height: dockHeight - 12)
             .background(selected ? AureaColors.accentDim : AureaColors.editorGlyphBox, in: RoundedRectangle(cornerRadius: 12))
     }
-    private func dockAction(_ glyph: Character, _ key: String, _ id: String, selected: Bool = false, _ action: @escaping () -> Void) -> some View {
+    private func dockAction(_ glyph: Character, _ key: String, _ id: String, selected: Bool = false, hint: String = "", _ action: @escaping () -> Void) -> some View {
         Button(action: action) { dockLabel(glyph, key, selected: selected) }.buttonStyle(.plain)
             .accessibilityElement(children: .ignore).accessibilityLabel(AureaText.t(key)).accessibilityIdentifier(id)
             .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityHint(hint)
     }
     private var transformValues: some View {
         let tool = model.gizmoTool

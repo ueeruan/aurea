@@ -37,10 +37,7 @@ import kotlin.math.sin
 internal val TrackballRadius = 62.dp
 private const val ViewRingScale = 1.25f   // trackball::kViewRingScale
 
-private val RingX = Color(0xFFFF5A5A)
-private val RingY = Color(0xFF5AD27A)
-private val RingZ = Color(0xFF5AA8FF)
-private val RingView = Color(0xFFC4C4CC)
+private val RingView = Color(0xFFD5D7DE)
 
 /** Parte agarrada agora (−1 = nenhuma): o anel em destaque enquanto o dedo arrasta. */
 internal object TrackballDrag {
@@ -68,15 +65,19 @@ internal fun DrawScope.drawTrackball(store: EditorStore, m: StageMapper): Boolea
     // Sem esfera pintada (o dono pediu só o gizmo): os anéis desenham a bola;
     // o miolo continua sendo a área do giro livre e só aparece, leve, no arrasto.
     if (active == 4) drawCircle(Color.White.copy(alpha = .12f), r, c)
-    // Anel cinza de fora: girar em volta da vista.
+    // Anel cinza de fora: girar em volta da vista (fino, para não brigar com os eixos).
     val rv = r * ViewRingScale
-    drawCircle(ShellColors.OutlineUnder, rv, c, style = Stroke(5.dp.toPx()))
-    drawCircle(if (active == 3) Color.White else RingView, rv, c, style = Stroke(if (active == 3) 3.5.dp.toPx() else 2.5.dp.toPx()))
+    val halo = GizmoInk.Halo
+    drawCircle(halo, rv, c, style = Stroke(if (active == 3) 6.dp.toPx() else 4.5.dp.toPx()))
+    drawCircle(if (active == 3) Color.White else RingView.copy(alpha = if (active in 0..2) .4f else .85f), rv, c,
+        style = Stroke(if (active == 3) 3.dp.toPx() else 1.5.dp.toPx()))
     // Anéis: a metade de trás bem fraca por baixo, a da frente por cima.
-    val colors = arrayOf(RingX, RingY, RingZ)
+    val colors = GizmoInk.Axes
     val back = Array(3) { Path() }
     val front = Array(3) { Path() }
     val n = 96
+    // Pontos de cada anel (x, y, z) para escolher onde vai a letra.
+    val samples = FloatArray(3 * (n + 1) * 3)
     for (ring in 0..2) {
         val u = ((ring + 1) % 3) * 3
         val v = ((ring + 2) % 3) * 3
@@ -91,20 +92,47 @@ internal fun DrawScope.drawTrackball(store: EditorStore, m: StageMapper): Boolea
                 val p = if ((z + pz) * .5f <= 0f) front[ring] else back[ring]
                 p.moveTo(px, py); p.lineTo(x, y)
             }
+            val si = (ring * (n + 1) + i) * 3
+            samples[si] = x; samples[si + 1] = y; samples[si + 2] = z
             px = x; py = y; pz = z
         }
     }
-    for (ring in 0..2) drawPath(back[ring], colors[ring].copy(alpha = .28f), style = Stroke(1.5.dp.toPx()))
-    val under = Stroke(5.5.dp.toPx(), cap = StrokeCap.Round)
     for (ring in 0..2) {
-        val hot = active == ring
-        drawPath(front[ring], ShellColors.OutlineUnder, style = if (hot) Stroke(7.dp.toPx(), cap = StrokeCap.Round) else under)
-        drawPath(front[ring], if (hot) colors[ring].copy(red = minOf(1f, colors[ring].red + .15f), green = minOf(1f, colors[ring].green + .15f),
-            blue = minOf(1f, colors[ring].blue + .15f)) else colors[ring],
-            style = Stroke(if (hot) 4.5.dp.toPx() else 3.dp.toPx(), cap = StrokeCap.Round))
+        val dim = active in 0..2 && active != ring
+        drawPath(back[ring], colors[ring].copy(alpha = if (dim) .10f else .22f), style = Stroke(1.2.dp.toPx()))
     }
-    drawCircle(ShellColors.OutlineUnder, 4.dp.toPx(), c)
-    drawCircle(Color.White, 3.dp.toPx(), c)
+    val order = (0..2).sortedBy { if (it == active) 1 else 0 }
+    for (ring in order) {
+        val hot = active == ring
+        val dim = active in 0..2 && !hot
+        val color = if (hot) GizmoInk.Hot[ring] else colors[ring].copy(alpha = if (dim) .35f else 1f)
+        drawPath(front[ring], halo.copy(alpha = halo.alpha * (if (dim) .4f else 1f)),
+            style = Stroke(if (hot) 7.dp.toPx() else 5.5.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(front[ring], color, style = Stroke(if (hot) 4.dp.toPx() else 2.5.dp.toPx(), cap = StrokeCap.Round))
+    }
+    // Letras EM CIMA do anel (tocar nela pega o anel): na metade da frente, o
+    // ponto mais longe do centro, sem encostar na letra de outro anel; no
+    // empate (anel de frente para a câmera), o lado de cima à direita.
+    val placed = ArrayList<Offset>(3)
+    val minGap = 22.dp.toPx()
+    for (ring in 0..2) {
+        var best = -Float.MAX_VALUE
+        var at = c + Offset(0f, -r)
+        for (i in 0 until n) {
+            val si = (ring * (n + 1) + i) * 3
+            if (samples[si + 2] > .05f) continue
+            val p = Offset(samples[si], samples[si + 1])
+            val q = p - c
+            var score = q.getDistance() + .05f * (q.x - q.y) / 1.414f
+            if (placed.any { (it - p).getDistance() < minGap }) score -= 10_000f
+            if (score > best) { best = score; at = p }
+        }
+        placed += at
+        val dim = active in 0..2 && active != ring
+        drawAxisBadge(at, "XYZ"[ring].toString(), if (active == ring) GizmoInk.Hot[ring] else colors[ring], if (dim) .45f else 1f)
+    }
+    drawCircle(halo, 5.dp.toPx(), c)
+    drawCircle(Color.White, 3.5.dp.toPx(), c)
     return true
 }
 

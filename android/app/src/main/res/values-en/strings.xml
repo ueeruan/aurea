@@ -3596,6 +3596,7 @@ to edit the curve.</string>
     <string name="pn_blend_mask_desc">Clips the layers below to this layer\'s shape</string>
     <string name="pn_blend_exclude_desc">Cuts this layer\'s shape out of the layers below</string>
     <string name="gizmo_trackball_hint">Trackball: drag the sphere to rotate freely; the red, green and blue rings rotate only around X, Y or Z; the grey ring rotates around the view</string>
+    <string name="gizmo_axes_hint">Stage arrows: X red, Y green, Z blue; drag an axis tip to change only that axis</string>
     <string name="fx_name_mesh_warp">Mesh Warp</string>
     <string name="mesh_warp_reset">Reset mesh</string>
     <string name="mesh_warp_hint">Drag the mesh points on the video. Tap a point to show its handles.</string>

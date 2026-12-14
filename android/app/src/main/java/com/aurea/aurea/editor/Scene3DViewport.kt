@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.aurea.aurea.R
 import com.aurea.aurea.state.EditorStore
@@ -88,13 +89,13 @@ internal fun SceneToolbar(store: EditorStore, modifier: Modifier) {
             ToolButton(CupertinoGlyph.HandRaised, stringResource(R.string.s3d_tool_hand), tool == com.aurea.aurea.state.SCENE_TOOL_HAND, "scene.tool.hand") {
                 store.chooseSceneTool(com.aurea.aurea.state.SCENE_TOOL_HAND)
             }
-            ToolButton(CupertinoGlyph.Move, stringResource(R.string.gizmo_tool_move), tool == GIZMO_MOVE, "scene.tool.move") {
+            ToolButton(CupertinoGlyph.Move, stringResource(R.string.gizmo_tool_move), tool == GIZMO_MOVE, "scene.tool.move", hint = gizmoToolHint(store, GIZMO_MOVE)) {
                 store.chooseSceneTool(GIZMO_MOVE)
             }
-            ToolButton(CupertinoGlyph.ArrowCounterclockwise, stringResource(R.string.gizmo_tool_rotate), tool == GIZMO_ROTATE, "scene.tool.rotate") {
+            ToolButton(CupertinoGlyph.ArrowCounterclockwise, stringResource(R.string.gizmo_tool_rotate), tool == GIZMO_ROTATE, "scene.tool.rotate", hint = gizmoToolHint(store, GIZMO_ROTATE)) {
                 store.chooseSceneTool(GIZMO_ROTATE)
             }
-            ToolButton(CupertinoGlyph.ArrowDownRightSquare, stringResource(R.string.gizmo_tool_scale), tool == GIZMO_SCALE, "scene.tool.scale") {
+            ToolButton(CupertinoGlyph.ArrowDownRightSquare, stringResource(R.string.gizmo_tool_scale), tool == GIZMO_SCALE, "scene.tool.scale", hint = gizmoToolHint(store, GIZMO_SCALE)) {
                 store.chooseSceneTool(GIZMO_SCALE)
             }
         }
@@ -109,9 +110,9 @@ internal fun SceneToolbar(store: EditorStore, modifier: Modifier) {
 }
 
 @Composable
-private fun ToolButton(glyph: Char, label: String, on: Boolean, tag: String, tint: Color = AureaColors.Text, enabled: Boolean = true, onClick: () -> Unit) {
+private fun ToolButton(glyph: Char, label: String, on: Boolean, tag: String, tint: Color = AureaColors.Text, enabled: Boolean = true, hint: String? = null, onClick: () -> Unit) {
     Box(Modifier.size(ToolSize).clip(RoundedCornerShape(9.dp)).background(if (on) AureaColors.Brand else Color.Transparent)
-        .semantics { contentDescription = label; role = Role.RadioButton; selected = on }.testTag(tag)
+        .semantics { contentDescription = label; role = Role.RadioButton; selected = on; hint?.let { stateDescription = it } }.testTag(tag)
         .tocavel(enabled = enabled, haptic = true, shrink = 1f, onClick = onClick), contentAlignment = Alignment.Center) {
         CupertinoIcon(glyph, 21.dp, if (on) AureaColors.OnAction else tint)
     }

@@ -3551,6 +3551,7 @@
     <string name="pn_blend_mask_desc">नीचे की लेयर्स को इस लेयर के आकार में काटता है</string>
     <string name="pn_blend_exclude_desc">नीचे की लेयर्स से इस लेयर का आकार काट देता है</string>
     <string name="gizmo_trackball_hint">ट्रैकबॉल: स्वतंत्र रूप से घुमाने के लिए गोले को खींचें; लाल, हरा और नीला छल्ला केवल X, Y या Z पर घुमाते हैं; ग्रे छल्ला दृश्य के चारों ओर घुमाता है</string>
+    <string name="gizmo_axes_hint">स्टेज के तीर: X लाल, Y हरा, Z नीला; केवल उसी अक्ष को बदलने के लिए अक्ष का सिरा खींचें</string>
     <string name="fx_name_mesh_warp">मेश वार्प</string>
     <string name="mesh_warp_reset">मेश रीसेट करें</string>
     <string name="mesh_warp_hint">वीडियो पर मेश के बिंदु खींचें। हैंडल देखने के लिए किसी बिंदु पर टैप करें।</string>

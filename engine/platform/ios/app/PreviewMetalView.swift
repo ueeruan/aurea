@@ -486,6 +486,7 @@ struct PreviewMetalView: UIViewRepresentable {
         }
         func finishStageEdit() {
             trackball?.end(); trackball = nil
+            GizmoOverlay.activeAxis = -1
             markerHold?.cancel(); markerHold = nil
             markerAnchorLayer = nil
             if editBegan { model.endGesture() }
@@ -1259,6 +1260,7 @@ struct PreviewMetalView: UIViewRepresentable {
             // Escala: o quadrado do centro escala X, Y e Z juntos.
             if gizmoAxis < 0 && tool == 2 && hypot(point.x - tips[0].x, point.y - tips[0].y) < 20 { gizmoAxis = 3 }
             guard gizmoAxis >= 0 else { return false }
+            GizmoOverlay.activeAxis = gizmoAxis   // o eixo agarrado acende
             gizmoTool = tool
             gizmoOrigin = tips[0]
             if gizmoAxis < 3 {

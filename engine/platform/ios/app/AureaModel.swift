@@ -1028,6 +1028,13 @@ final class AureaModel: ObservableObject {
     /// Girar/escala editam os eixos da PRÓPRIA camada: o gizmo mostra os locais.
     var gizmoAxesLocal: Bool { gizmoLocalSpace || gizmoTool != 0 }
     func cycleGizmoTool() { gizmoTool = (gizmoTool + 1) % 3 }
+    /// 1.2.0: no palco comum a aba do Transformar (`transformTab`: 1 Escala, 2 Girar)
+    /// escolhe a ferramenta do gizmo 3D. Par do EditorStore.followTransformTab.
+    func followTransformTab(_ tab: Int) {
+        guard !sceneEditor else { return }
+        let tool = tab == 2 ? 1 : tab == 1 ? 2 : 0
+        if gizmoTool != tool { gizmoTool = tool }
+    }
     /// Efeitos que o painel já mostrou, por camada (EffectsView revela o novo).
     var seenEffectIds: [Int64: Set<UInt32>] = [:]
     @Published var toast: String?

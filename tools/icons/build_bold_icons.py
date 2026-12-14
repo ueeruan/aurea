@@ -34,6 +34,13 @@ GLYPH_SOURCES = [
 bold_app.finish()
 
 
+def without_tone(parts):
+    """1.2.0 (pedido do dono, opção B): sem o meio-tom cinza dentro do contorno; fica
+    só a linha. Ícone feito só de meio-tom continua como era (não some)."""
+    kept = [(s, p) for s, p in parts if s != "tone"]
+    return kept if kept else parts
+
+
 def glyph_map() -> list[tuple[int, str, str]]:
     """(codepoint, nome do glifo, ícone novo) de todo glifo da fonte usado pelo app."""
     seen: dict[int, tuple[str, str]] = {}
@@ -506,6 +513,10 @@ def preview(out: Path):
 
 
 def main(argv):
+    for name in list(ICONS):
+        # A sombra e os pixels cinza SÃO o desenho desses dois: ficam.
+        if name not in ("BorderShadow", "PixelGrid"):
+            ICONS[name] = without_tone(ICONS[name])
     KT_OUT.write_text(kotlin(), encoding="utf-8", newline="\n")
     SWIFT_OUT.write_text(swift(), encoding="utf-8", newline="\n")
     print(f"{len(ICONS)} ícones -> {KT_OUT.relative_to(ROOT)} e {SWIFT_OUT.relative_to(ROOT)}")

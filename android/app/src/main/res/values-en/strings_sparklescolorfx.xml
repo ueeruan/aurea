@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklescolorfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_skc_cvar">Color variation</string>
+    <string name="fx_desc_skc_sparkles_color">Four-ray sparkles like Sparkles, each with its own random hue; color variation sets how far the hues move away from white.</string>
+</resources>

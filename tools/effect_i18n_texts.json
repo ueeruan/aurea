@@ -9717,5 +9717,8 @@
  },
  "Subquadros": {
   "en": "Subframes", "es": "Subfotogramas", "ru": "Подкадры", "hi": "सबफ़्रेम", "id": "Subframe", "ar": "إطارات فرعية", "zh": "子帧"
+ },
+ "Variação da cor": {
+  "en": "Color variation", "es": "Variación de color", "ru": "Разброс цвета", "hi": "रंग में भिन्नता", "id": "Variasi warna", "ar": "تفاوت اللون", "zh": "颜色变化"
  }
 }

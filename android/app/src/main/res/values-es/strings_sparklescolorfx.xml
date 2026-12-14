@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklescolorfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_skc_cvar">Variación de color</string>
+    <string name="fx_desc_skc_sparkles_color">Destellos de cuatro rayos como en Sparkles, cada uno con un tono al azar; la variación de color define cuánto se alejan del blanco.</string>
+</resources>

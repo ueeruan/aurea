@@ -7,7 +7,7 @@ import com.aurea.aurea.R
 internal object EffectI18nTable {
     /** (typeId << 16 | índice do parâmetro) → [rótulo, opção 0, opção 1, ...] (recursos). */
     val entries: Map<Long, IntArray> by lazy {
-        HashMap<Long, IntArray>(16106).apply {
+        HashMap<Long, IntArray>(16162).apply {
             part0(this)
             part1(this)
             part2(this)
@@ -8266,6 +8266,34 @@ internal object EffectI18nTable {
         m.put("aurea.generate.sparkles", 24, /* smooth_anim */ intArrayOf(R.string.fxl_sk_smooth))
         m.put("aurea.generate.sparkles", 25, /* swap_diagonals */ intArrayOf(R.string.fxl_sk_swap))
         m.put("aurea.generate.sparkles", 26, /* output_opacity */ intArrayOf(R.string.fxl_r1_output_opacity, R.string.fxo_all_opaque, R.string.fxl_r1_copy_input))
+        m.put("aurea.generate.sparkles_color", 0, /* frequency */ intArrayOf(R.string.fxl_frequency))
+        m.put("aurea.generate.sparkles_color", 1, /* density */ intArrayOf(R.string.fxl_density))
+        m.put("aurea.generate.sparkles_color", 2, /* seed */ intArrayOf(R.string.fxl_seed))
+        m.put("aurea.generate.sparkles_color", 3, /* brightness */ intArrayOf(R.string.fxo_tracery_brightness))
+        m.put("aurea.generate.sparkles_color", 4, /* color */ intArrayOf(R.string.fxl_color))
+        m.put("aurea.generate.sparkles_color", 5, /* brightness_x */ intArrayOf(R.string.fxl_sk_bx))
+        m.put("aurea.generate.sparkles_color", 6, /* brightness_y */ intArrayOf(R.string.fxl_sk_by))
+        m.put("aurea.generate.sparkles_color", 7, /* brightness_diag1 */ intArrayOf(R.string.fxl_sk_bd1))
+        m.put("aurea.generate.sparkles_color", 8, /* brightness_diag2 */ intArrayOf(R.string.fxl_sk_bd2))
+        m.put("aurea.generate.sparkles_color", 9, /* size */ intArrayOf(R.string.fx_tamanho))
+        m.put("aurea.generate.sparkles_color", 10, /* size_x */ intArrayOf(R.string.fxl_sk_sx))
+        m.put("aurea.generate.sparkles_color", 11, /* size_y */ intArrayOf(R.string.fxl_sk_sy))
+        m.put("aurea.generate.sparkles_color", 12, /* size_diag1 */ intArrayOf(R.string.fxl_sk_sd1))
+        m.put("aurea.generate.sparkles_color", 13, /* size_diag2 */ intArrayOf(R.string.fxl_sk_sd2))
+        m.put("aurea.generate.sparkles_color", 14, /* size_red */ intArrayOf(R.string.fxl_sk_sr))
+        m.put("aurea.generate.sparkles_color", 15, /* size_green */ intArrayOf(R.string.fxl_sk_sg))
+        m.put("aurea.generate.sparkles_color", 16, /* size_blue */ intArrayOf(R.string.fxl_sk_sb))
+        m.put("aurea.generate.sparkles_color", 17, /* shift_start */ intArrayOf(R.string.fxo_displace))
+        m.put("aurea.generate.sparkles_color", 18, /* shift_speed_x */ intArrayOf(R.string.fxl_bk_shift_vx))
+        m.put("aurea.generate.sparkles_color", 19, /* shift_speed_y */ intArrayOf(R.string.fxl_bk_shift_vy))
+        m.put("aurea.generate.sparkles_color", 20, /* sparkle_speed_x */ intArrayOf(R.string.fxl_sk_vx))
+        m.put("aurea.generate.sparkles_color", 21, /* sparkle_speed_y */ intArrayOf(R.string.fxl_sk_vy))
+        m.put("aurea.generate.sparkles_color", 22, /* affect_alpha */ intArrayOf(R.string.fxl_l1_affect_alpha))
+        m.put("aurea.generate.sparkles_color", 23, /* bg_brightness */ intArrayOf(R.string.fxl_background_brightness))
+        m.put("aurea.generate.sparkles_color", 24, /* smooth_anim */ intArrayOf(R.string.fxl_sk_smooth))
+        m.put("aurea.generate.sparkles_color", 25, /* swap_diagonals */ intArrayOf(R.string.fxl_sk_swap))
+        m.put("aurea.generate.sparkles_color", 26, /* color_variation */ intArrayOf(R.string.fxl_skc_cvar))
+        m.put("aurea.generate.sparkles_color", 27, /* output_opacity */ intArrayOf(R.string.fxl_r1_output_opacity, R.string.fxo_all_opaque, R.string.fxl_r1_copy_input))
         m.put("aurea.transition.wipe_flux_noise", 0, /* wipe_percent */ intArrayOf(R.string.fx_progresso))
         m.put("aurea.transition.wipe_flux_noise", 1, /* transition_dir */ intArrayOf(R.string.fxl_tr1_transition_dir, R.string.fxl_tr1_off_to_bg, R.string.fxl_tr1_on_from_bg))
         m.put("aurea.transition.wipe_flux_noise", 2, /* auto_transition */ intArrayOf(R.string.fxl_automatic_transition))
@@ -8290,6 +8318,9 @@ internal object EffectI18nTable {
         m.put("aurea.transition.wipe_flux_noise", 21, /* border_shift */ intArrayOf(R.string.fxl_tr1_band_shift))
         m.put("aurea.transition.wipe_flux_noise", 22, /* border_glow */ intArrayOf(R.string.afx_p_edge_glow))
         m.put("aurea.transition.wipe_flux_noise", 23, /* glow_width */ intArrayOf(R.string.fxl_glow_width))
+    }
+
+    private fun part67(m: HashMap<Long, IntArray>) {
         m.put("aurea.transition.wipe_flux_noise", 24, /* width_red */ intArrayOf(R.string.fxl_tr1_width_red))
         m.put("aurea.transition.wipe_flux_noise", 25, /* width_green */ intArrayOf(R.string.fxl_tr1_width_green))
         m.put("aurea.transition.wipe_flux_noise", 26, /* width_blue */ intArrayOf(R.string.fxl_tr1_width_blue))
@@ -8318,9 +8349,6 @@ internal object EffectI18nTable {
         m.put("aurea.transition.wipe_plasma_noise", 16, /* border_width */ intArrayOf(R.string.fx_largura_faixa))
         m.put("aurea.transition.wipe_plasma_noise", 17, /* border_color */ intArrayOf(R.string.fxl_tr1_band_color))
         m.put("aurea.transition.wipe_plasma_noise", 18, /* border_opacity */ intArrayOf(R.string.fxl_tr1_band_opacity))
-    }
-
-    private fun part67(m: HashMap<Long, IntArray>) {
         m.put("aurea.transition.wipe_plasma_noise", 19, /* border_softness */ intArrayOf(R.string.fxl_band_softness))
         m.put("aurea.transition.wipe_plasma_noise", 20, /* border_shift */ intArrayOf(R.string.fxl_tr1_band_shift))
         m.put("aurea.transition.wipe_plasma_noise", 21, /* border_glow */ intArrayOf(R.string.afx_p_edge_glow))

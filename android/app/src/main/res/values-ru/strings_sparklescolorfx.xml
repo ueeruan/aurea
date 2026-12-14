@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklescolorfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_skc_cvar">Разброс цвета</string>
+    <string name="fx_desc_skc_sparkles_color">Четырёхлучевые искры, как в Sparkles, у каждой свой случайный оттенок; разброс цвета задаёт, насколько оттенки отходят от белого.</string>
+</resources>

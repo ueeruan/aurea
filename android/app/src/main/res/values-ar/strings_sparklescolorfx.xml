@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklescolorfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_skc_cvar">تفاوت اللون</string>
+    <string name="fx_desc_skc_sparkles_color">بريق بأربعة أشعة مثل Sparkles، لكل منها لون عشوائي؛ ويحدد تفاوت اللون مدى ابتعاد الألوان عن الأبيض.</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklescolorfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_skc_cvar">Variasi warna</string>
+    <string name="fx_desc_skc_sparkles_color">Kilau empat sinar seperti Sparkles, masing-masing dengan rona acak; variasi warna mengatur seberapa jauh rona menjauh dari putih.</string>
+</resources>

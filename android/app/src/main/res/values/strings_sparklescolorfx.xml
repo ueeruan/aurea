@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklescolorfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_skc_cvar">Variação da cor</string>
+    <string name="fx_desc_skc_sparkles_color">Faíscas de quatro raios como no Faíscas, cada uma com um tom sorteado; a variação da cor controla o quanto os tons se afastam do branco.</string>
+</resources>

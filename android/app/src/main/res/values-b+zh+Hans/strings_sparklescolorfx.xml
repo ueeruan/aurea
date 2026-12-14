@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklescolorfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_skc_cvar">颜色变化</string>
+    <string name="fx_desc_skc_sparkles_color">与 Sparkles 一样的四芒星光，每颗带有随机色调；颜色变化决定色调偏离白色的程度。</string>
+</resources>

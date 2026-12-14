@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sparklescolorfx: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_skc_cvar">रंग में भिन्नता</string>
+    <string name="fx_desc_skc_sparkles_color">Sparkles जैसी चार किरणों वाली चिंगारियाँ, हर एक का अपना यादृच्छिक रंग; रंग में भिन्नता तय करती है कि रंग सफ़ेद से कितने दूर जाएँ।</string>
+</resources>

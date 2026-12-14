@@ -100,6 +100,10 @@ fun HomeScreen(store: EditorStore) {
     val autoEditPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) { store.autoEdit.armForProject(store.projectGeneration + 1); vm.createFromMedia(store, uri) }
     }
+    // 1.2.0 Biblioteca de edits: uma música vira projeto 16:9 e a folha dos edits abre nela.
+    val musicEditPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { store.lyricEdits.armForProject(store.projectGeneration + 1); vm.createFromMusic(store, uri) }
+    }
     // "Importar arquivo do projeto": qualquer tipo (o .aureaproj não tem MIME
     // registrado); o motor diz se é projeto do Aurea.
     val projectFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -284,6 +288,9 @@ fun HomeScreen(store: EditorStore) {
     if (newProject) NewProjectSheetFor(store, vm, store.projects, onAutoEdit = {
         newProject = false
         autoEditPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+    }, onMusicEdit = {
+        newProject = false
+        musicEditPicker.launch(arrayOf("audio/*"))
     }) { newProject = false }
     if (showAccount) androidx.compose.ui.window.Dialog(
         onDismissRequest = { showAccount = false },

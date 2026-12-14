@@ -282,6 +282,23 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
 
+    /** 1.2.0 Biblioteca de edits: a música vira um projeto 16:9 (o formato da referência) com ela importada. */
+    internal fun createFromMusic(store: EditorStore, uri: Uri) {
+        val request = ++mediaCreation
+        val destination = store.projectGeneration
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val name = withContext(Dispatchers.IO) {
+                runCatching {
+                    app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                }.getOrNull()?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+            } ?: com.aurea.aurea.ui.i18n.AppText.get(app, R.string.edits_home)
+            if (!openMediaProject(store, name, 16f / 9f, request, destination)) return@launch
+            store.importAudio(uri)
+        }
+    }
+
     private suspend fun openMediaProject(store: EditorStore, name: String, ratio: Float, request: Long, destination: Long): Boolean {
         if (!awaitEngine(store) || request != mediaCreation || destination != store.projectGeneration) return false
         val previousPath = store.project.path

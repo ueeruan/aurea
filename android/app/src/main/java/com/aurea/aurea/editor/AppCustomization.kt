@@ -126,7 +126,7 @@ internal data class AppCustomization(
          */
         val LAYER_TOOLS_DEFAULT = listOf(
             "colorFill", "ungroup", "borderShadow", "blendOpacity", "mask", "moveTransform", "motionSculpt",
-            "edit", "presets", "cutTransition", "effects", "cameraSculpt",
+            "edit", "presets", "cutTransition", "effects", "lyricEdits", "cameraSculpt",
         )
 
         /** A barra de reprodução de hoje. */

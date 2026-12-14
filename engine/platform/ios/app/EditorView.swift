@@ -237,6 +237,8 @@ struct EditorView: View {
         .modifier(EditorPresentations102(model: model))
         // 1.0.8: Edição automática (AutoEditView.swift).
         .modifier(AutoEditPresentation(model: model))
+        // 1.2.0: Biblioteca de edits (AutoEditView.swift).
+        .modifier(LyricEditsPresentation(model: model))
         .modifier(AreaDeepLightPresentation(model: model))
         // 1.1.6: Cena 3D (IA) (DepthSceneView.swift).
         .modifier(DepthScenePresentation(model: model))

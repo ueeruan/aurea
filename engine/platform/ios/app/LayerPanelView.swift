@@ -45,6 +45,8 @@ enum LayerSlot: String, CaseIterable {
     case motionSculpt
     /// 1.1.5: "Desfazer pré-composição" — as camadas do grupo voltam para cá (par do `LayerSlot.Ungroup`).
     case ungroup
+    /// 1.2.0: Biblioteca de edits — o edit de letra sobre esta música (par do `LayerSlot.LyricEdits`).
+    case lyricEdits
 }
 
 /// O que a vaga "Editar…" é em cada tipo (uma por vez, como na referência).
@@ -136,7 +138,7 @@ struct LayerPanelSpec: Equatable {
         case 11:
             return LayerPanelSpec(row2: [nil, nil, .blendOpacity, .mask], row3: std, edit: .particles, tallRow3: false, speedArrow: false, speed: .constant)
         case 3:
-            return LayerPanelSpec(row2: none, row3: [.effects], edit: nil, tallRow3: true, speedArrow: false, speed: .panel)
+            return LayerPanelSpec(row2: none, row3: [.effects, .lyricEdits], edit: nil, tallRow3: true, speedArrow: false, speed: .panel)
         case 8:
             return LayerPanelSpec(row2: none, row3: [.moveTransform, .edit, .presets], edit: .camera, tallRow3: true, speedArrow: false, speed: .constant)
         case 9:
@@ -440,6 +442,7 @@ struct LayerPanelView: View {
         case .mask: return ShellGlyph.SquareSplit2x2
         case .motionSculpt: return CupertinoGlyph.Scribble
         case .ungroup: return CupertinoGlyph.SquareGrid2x2
+        case .lyricEdits: return CupertinoGlyph.MusicNote
         }
     }
 
@@ -468,6 +471,7 @@ struct LayerPanelView: View {
         case .mask: return .mask
         case .motionSculpt: return .motionSculpt
         case .ungroup: return .ungroup
+        case .lyricEdits: return .musicNotes
         }
     }
 
@@ -484,6 +488,7 @@ struct LayerPanelView: View {
         case .mask: return "sh_dock_mask"
         case .motionSculpt: return "sculpt_title"
         case .ungroup: return "lp_undo_precomp"
+        case .lyricEdits: return "edits_tool"
         }
     }
 
@@ -529,6 +534,9 @@ struct LayerPanelView: View {
         case .ungroup:
             if l.locked { model.toast = AureaText.t("editor_camada_bloqueada_desbloqueie_editar"); return }
             model.ungroup(l.id)
+        case .lyricEdits:
+            model.pause()
+            model.lyricEdits.open(l.id, model: model)
         }
     }
 

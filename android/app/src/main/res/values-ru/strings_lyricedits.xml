@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lyricedits: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="edits_title">Библиотека эдитов</string>
+    <string name="edits_subtitle">Выберите эдит: текст песни появляется в такт, слово за словом.</string>
+    <string name="edits_home">Эдит под музыку</string>
+    <string name="edits_home_hint">Выберите песню и примените эдит с текстом</string>
+    <string name="edits_tool">Эдиты</string>
+    <string name="edits_tipografia">Типографика</string>
+    <string name="edits_tipografia_desc">Текст слово за словом, мигающий чёрно-белый фон и акценты рукописным шрифтом.</string>
+    <string name="edits_preview_small">был декабрь</string>
+    <string name="edits_preview_hero">Прошлый</string>
+    <string name="edits_language">Язык текста</string>
+    <string name="edits_apply">Применить к песне</string>
+    <string name="edits_listening">Слушаем текст</string>
+    <string name="edits_building">Собираем эдит</string>
+    <string name="edits_done">Эдит готов: текст на таймлайне, каждое слово можно изменить.</string>
+    <string name="edits_no_words">Не удалось распознать текст песни. Попробуйте другой язык или фрагмент с вокалом.</string>
+    <string name="edits_need_music">Выберите песню (аудиослой или видео со звуком).</string>
+    <string name="edits_failed">Не удалось собрать эдит.</string>
+</resources>

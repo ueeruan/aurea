@@ -1498,6 +1498,10 @@ class AureaEngine private constructor() {
     /** Etapa × 100 + porcentagem (1000 = pronto); [cancel] pede para parar. */
     fun autoEditProgress(cancel: Boolean = false): Int = nativeWork.run(0) { nativeAutoEditProgress(nativeHandle, cancel) }
     private external fun nativeAutoEdit(handle: Long, layer: Long, request: ByteArray): ByteArray
+    /** 1.2.0 Biblioteca de edits: o edit de letra sobre a música [layer]; relatório JSON (`{"ok":…}`). */
+    fun lyricEdit(layer: Long, request: String): String =
+        nativeWork.run("{\"ok\":false,\"error\":\"engine\"}") { nativeLyricEdit(nativeHandle, layer, request.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8) }
+    private external fun nativeLyricEdit(handle: Long, layer: Long, request: ByteArray): ByteArray
     private external fun nativeAutoEditProgress(handle: Long, cancel: Boolean): Int
 
     fun areaDeepLight(layer: Long, request: String): String =
@@ -1550,6 +1554,11 @@ class AureaEngine private constructor() {
     private external fun nativeEditCaptionTrack(handle: Long, layer: Long, command: ByteArray): Boolean
     private external fun nativeExportSpeechChunks(handle: Long, layer: Long, dir: ByteArray): ByteArray
     private external fun nativeTranscribeLocal(handle: Long, layer: Long, model: ByteArray, language: ByteArray, translateEnglish: Boolean): ByteArray
+    /** 1.2.0 Biblioteca de edits: a letra cantada da música (linhas início\tfim\tpalavra, segundos da mídia). */
+    fun transcribeLyrics(layer: Long, model: String, language: String, hint: String = ""): String =
+        nativeWork.run("") { nativeTranscribeLyrics(nativeHandle, layer, model.toByteArray(Charsets.UTF_8), language.toByteArray(Charsets.UTF_8),
+            hint.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8) }
+    private external fun nativeTranscribeLyrics(handle: Long, layer: Long, model: ByteArray, language: ByteArray, hint: ByteArray): ByteArray
     private external fun nativeCaptionProgress(handle: Long, cancel: Boolean): Int
     fun isFillerWord(word: String): Boolean = nativeIsFillerWord(word)
     fun addTextAnimator(layer: Long, props: Int): Int = nativeAddTextAnimator(nativeHandle, layer, props)

@@ -86,7 +86,8 @@ class MainActivity : ComponentActivity(), ViewModelStoreOwner, androidx.lifecycl
         // O EditorStore copia as fontes embarcadas para o cache com renameTo, que
         // no Windows não substitui um arquivo existente: as cópias da sessão
         // anterior saem antes (no Android o rename já substitui).
-        for (f in listOf("Roboto-Regular.ttf", "NotoNaskhArabic-Regular.ttf", "NotoSansJP-Regular.otf", "NotoSansKR-Hangul.otf", "Montserrat-SemiBold.ttf", "Montserrat-Bold.ttf"))
+        for (f in listOf("Roboto-Regular.ttf", "NotoNaskhArabic-Regular.ttf", "NotoSansJP-Regular.otf", "NotoSansKR-Hangul.otf", "Montserrat-SemiBold.ttf", "Montserrat-Bold.ttf",
+                       "GreatVibes-Regular.ttf", "BarlowSemiCondensed-Regular.ttf", "Nunito-SemiBold.ttf", "Anton-Regular.ttf", "Cinzel-Regular.ttf", "LibreCaslonText-Italic.ttf"))
             java.io.File(java.io.File(cacheDir, "motor"), f).delete()
         CrashReporter.instalar(this)
         opcional("tema") { com.aurea.aurea.home.HomeViewModel.loadTheme(this) }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lyricedits2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="edits_lyrics">Lirik (opsional)</string>
+    <string name="edits_lyrics_hint">Tempel lirik atau terjemahan: muncul di layar mengikuti lagu. Satu baris = satu frasa.</string>
+</resources>

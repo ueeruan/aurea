@@ -1379,6 +1379,8 @@ NS_SWIFT_NAME(AureaEngine)
 - (NSString*)createCaptions:(long long)layerId words:(NSArray<NSDictionary<NSString*, id>*>*)words options:(NSDictionary<NSString*, NSNumber*>*)options;
 - (uint32_t)captionCount:(long long)layerId;
 - (NSArray<NSDictionary<NSString*, id>*>* _Nullable)transcribeLocal:(long long)layerId model:(NSString*)model language:(NSString*)language translateEnglish:(BOOL)translateEnglish error:(NSError* _Nullable * _Nullable)error;
+/// 1.2.0 Biblioteca de edits: a letra cantada da música (o modo de letra do Whisper local).
+- (NSArray<NSDictionary<NSString*, id>*>* _Nullable)transcribeLyrics:(long long)layerId model:(NSString*)model language:(NSString*)language hint:(NSString*)hint error:(NSError* _Nullable * _Nullable)error;
 /// 0.4.1 (legendas na nuvem): trechos WAV 16 kHz mono da camada em `dir`; linhas "início	fim	caminho".
 - (NSString* _Nullable)exportSpeechChunks:(long long)layerId dir:(NSString*)dir error:(NSError* _Nullable * _Nullable)error;
 - (int)captionProgress:(BOOL)cancel;
@@ -1386,6 +1388,8 @@ NS_SWIFT_NAME(AureaEngine)
 - (NSString*)autoEdit:(long long)layer request:(NSString*)request;
 /// Etapa × 100 + porcentagem (1000 = pronto); `cancel` pede para parar.
 - (int)autoEditProgress:(BOOL)cancel;
+/// 1.2.0 Biblioteca de edits (Engine::lyric_edit): o edit de letra sobre a música; relatório JSON ({"ok":…}).
+- (NSString*)lyricEdit:(long long)layer request:(NSString*)request;
 /// Área Deep Light analisa uma mídia ou o quadro da composição (layer = 0).
 - (NSString*)areaDeepLight:(long long)layer request:(NSString*)request;
 - (int)areaDeepLightProgress:(BOOL)cancel;

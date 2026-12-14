@@ -2824,6 +2824,7 @@ private fun layerToolEntries(store: EditorStore, ui: EditorUi, row: LayerRow, mu
             LayerSlot.MotionSculpt -> R.string.sculpt_title
             LayerSlot.CameraSculpt -> R.string.camera_sculpt_title
             LayerSlot.Ungroup -> R.string.lp_undo_precomp
+            LayerSlot.LyricEdits -> R.string.edits_tool
         }
         val glyph = when (slot) {
             LayerSlot.ColorFill -> CupertinoGlyph.Paintbrush
@@ -2837,6 +2838,7 @@ private fun layerToolEntries(store: EditorStore, ui: EditorUi, row: LayerRow, mu
             LayerSlot.Mask -> ShellGlyph.SquareSplit2x2
             LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> CupertinoGlyph.Scribble
             LayerSlot.Ungroup -> CupertinoGlyph.SquareGrid2x2
+            LayerSlot.LyricEdits -> CupertinoGlyph.MusicNote
         }
         if (slot == LayerSlot.Edit && edit == null) return@forEach
         out += MenuEntry.Item(stringResource(label), glyph = glyph) {
@@ -2850,6 +2852,7 @@ private fun layerToolEntries(store: EditorStore, ui: EditorUi, row: LayerRow, mu
                 LayerSlot.BlendOpacity -> open(com.aurea.aurea.editor.panels.EditorPanel.Appearance)
                 LayerSlot.MoveTransform -> open(com.aurea.aurea.editor.panels.EditorPanel.Transform)
                 LayerSlot.Ungroup -> store.ungroupPrecomp(id)
+                LayerSlot.LyricEdits -> store.lyricEdits.open(id)
                 LayerSlot.Edit -> when (edit) {
                     LayerEdit.Text -> { select(); if (store.text3d != null) store.openTextContentEditor() else pcOpenPanel(store, ui, com.aurea.aurea.editor.panels.EditorPanel.Text) }
                     LayerEdit.Group -> store.openPrecomp(id)

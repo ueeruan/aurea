@@ -4490,6 +4490,15 @@ AUREA_JNI jbyteArray AUREA_FN(nativeTranscribeLocal)(JNIEnv* env, jclass, jlong 
     for (const auto& word : *result) output += std::to_string(word.start) + "\t" + std::to_string(word.end) + "\t" + word.text + "\n";
     return bytes_of(env, output);
 }
+// 1.2.0 Biblioteca de edits: a letra cantada da música (linhas inicio\tfim\tpalavra).
+AUREA_JNI jbyteArray AUREA_FN(nativeTranscribeLyrics)(JNIEnv* env, jclass, jlong handle, jlong layer, jbyteArray model, jbyteArray language, jbyteArray hint) {
+    auto* c = ctx_of(handle); if (!c) return nullptr;
+    auto result = c->engine.transcribe_local(static_cast<u64>(layer), utf8_of(env, model), utf8_of(env, language), false, true, utf8_of(env, hint));
+    if (!result) { env->ThrowNew(env->FindClass("java/io/IOException"), std::string(result.status().detail()).c_str()); return nullptr; }
+    std::string output;
+    for (const auto& word : *result) output += std::to_string(word.start) + "\t" + std::to_string(word.end) + "\t" + word.text + "\n";
+    return bytes_of(env, output);
+}
 // 0.4.1: o audio da camada em trechos WAV para as legendas na nuvem (linhas inicio\tfim\tcaminho).
 AUREA_JNI jbyteArray AUREA_FN(nativeExportSpeechChunks)(JNIEnv* env, jclass, jlong handle, jlong layer, jbyteArray dir) {
     auto* c = ctx_of(handle); if (!c) return nullptr;
@@ -4506,6 +4515,11 @@ AUREA_JNI jint AUREA_FN(nativeCaptionProgress)(JNIEnv*, jclass, jlong handle, jb
 AUREA_JNI jbyteArray AUREA_FN(nativeAutoEdit)(JNIEnv* env, jclass, jlong handle, jlong layer, jbyteArray request) {
     auto* c = ctx_of(handle);
     return bytes_of(env, c ? c->engine.auto_edit(static_cast<u64>(layer), utf8_of(env, request)) : std::string("{\"ok\":false,\"error\":\"engine\"}"));
+}
+// 1.2.0 Biblioteca de edits: o edit de letra sobre a música (relatório JSON).
+AUREA_JNI jbyteArray AUREA_FN(nativeLyricEdit)(JNIEnv* env, jclass, jlong handle, jlong layer, jbyteArray request) {
+    auto* c = ctx_of(handle);
+    return bytes_of(env, c ? c->engine.lyric_edit(static_cast<u64>(layer), utf8_of(env, request)) : std::string("{\"ok\":false,\"error\":\"engine\"}"));
 }
 AUREA_JNI jint AUREA_FN(nativeAutoEditProgress)(JNIEnv*, jclass, jlong handle, jboolean cancel) {
     auto* c = ctx_of(handle); if (!c) return 0;

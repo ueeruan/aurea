@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lyricedits: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="edits_title">Edits library</string>
+    <string name="edits_subtitle">Pick an edit: the song\'s lyrics come in on time, word by word.</string>
+    <string name="edits_home">Music edit</string>
+    <string name="edits_home_hint">Pick a song and apply a lyric edit</string>
+    <string name="edits_tool">Edits</string>
+    <string name="edits_tipografia">Typography</string>
+    <string name="edits_tipografia_desc">Lyrics word by word, a black-and-white flashing background and highlights in script lettering.</string>
+    <string name="edits_preview_small">it was december</string>
+    <string name="edits_preview_hero">Past</string>
+    <string name="edits_language">Lyrics language</string>
+    <string name="edits_apply">Apply to the song</string>
+    <string name="edits_listening">Listening to the lyrics</string>
+    <string name="edits_building">Building the edit</string>
+    <string name="edits_done">Edit ready: the lyrics are on the timeline and every word can be edited.</string>
+    <string name="edits_no_words">Couldn\'t hear the lyrics of this song. Try another language or a part with vocals.</string>
+    <string name="edits_need_music">Pick a song (an audio layer or a video with sound).</string>
+    <string name="edits_failed">Couldn\'t build the edit.</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lyricedits: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="edits_title">एडिट लाइब्रेरी</string>
+    <string name="edits_subtitle">एक एडिट चुनें: गाने के बोल समय पर, शब्द-दर-शब्द आते हैं।</string>
+    <string name="edits_home">म्यूज़िक एडिट</string>
+    <string name="edits_home_hint">एक गाना चुनें और बोलों वाला एडिट लगाएँ</string>
+    <string name="edits_tool">एडिट</string>
+    <string name="edits_tipografia">टाइपोग्राफ़ी</string>
+    <string name="edits_tipografia_desc">शब्द-दर-शब्द बोल, काले-सफ़ेद में चमकती पृष्ठभूमि और कर्सिव अक्षरों में मुख्य शब्द।</string>
+    <string name="edits_preview_small">दिसंबर था</string>
+    <string name="edits_preview_hero">बीता</string>
+    <string name="edits_language">बोलों की भाषा</string>
+    <string name="edits_apply">गाने पर लगाएँ</string>
+    <string name="edits_listening">बोल सुने जा रहे हैं</string>
+    <string name="edits_building">एडिट बनाया जा रहा है</string>
+    <string name="edits_done">एडिट तैयार: बोल टाइमलाइन पर हैं और हर शब्द बदला जा सकता है।</string>
+    <string name="edits_no_words">इस गाने के बोल सुनाई नहीं दिए। दूसरी भाषा या आवाज़ वाला हिस्सा आज़माएँ।</string>
+    <string name="edits_need_music">एक गाना चुनें (ऑडियो लेयर या आवाज़ वाला वीडियो)।</string>
+    <string name="edits_failed">एडिट नहीं बन सका।</string>
+</resources>

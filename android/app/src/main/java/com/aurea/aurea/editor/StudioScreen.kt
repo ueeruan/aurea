@@ -687,6 +687,9 @@ private fun rememberStudioActions(store: EditorStore, ui: EditorUi): StudioActio
                 // Daqui para a frente, o que só o AUREA tem.
                 // Na ordem: cor (toda camada com imagem), depois o que é de vídeo e de corte.
                 if (layer.kind == LayerType.Video.kind) add(StudioTool("autoEdit", EditIcon.Sequence, R.string.autoedit_title) { pause(); store.autoEdit.open(layer.id) })
+                // 1.2.0: Biblioteca de edits — o edit de letra sobre esta música.
+                if (layer.kind == LayerType.Audio.kind || layer.kind == LayerType.Video.kind)
+                    add(StudioTool("edits", EditIcon.TextMotion, R.string.edits_tool) { pause(); store.lyricEdits.open(layer.id) })
                 if (!layer.cutAdjustment && (layer.adjustment || layer.kind in intArrayOf(1, 2, 4, 5, 7, 10, 12))) {
                     add(StudioTool("filters", EditIcon.Filters, R.string.edit_dock_filters) { open(EditorPanel.Filters) })
                     add(StudioTool("adjust", EditIcon.Adjust, R.string.edit_dock_adjust) { open(EditorPanel.Adjust) })

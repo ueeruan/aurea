@@ -297,6 +297,20 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 showToast(message)
             })
     }
+    /**
+     * 1.2.0 Biblioteca de edits: o edit de letra sobre a música (a letra vem do
+     * Whisper do aparelho; a montagem é do motor, Engine::lyric_edit).
+     */
+    val lyricEdits by lazy {
+        com.aurea.aurea.autoedit.LyricEditState(app, engine, viewModelScope,
+            whisperQuality = { captions.quality },
+            onDone = { id, message ->
+                if (playing) pause()
+                refreshNow()
+                if (id != 0L) select(id, openOptions = false)
+                showToast(message)
+            })
+    }
     internal val areaDeepLight by lazy {
         com.aurea.aurea.editor.AreaDeepLightState(app, engine, viewModelScope) { target ->
             screen == Screen.Editor && projectGeneration == target.project && composition?.id == target.composition
@@ -1340,7 +1354,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 }.onFailure { android.util.Log.w("AureaFonts", "Bundled Japanese fallback unavailable; using system fonts", it) }
                 // 1.1.4: Montserrat (OFL), a fonte do Estilo 1 da edição automática.
                 // O motor a registra ao lado da fonte padrão (Engine::initialize).
-                for (name in listOf("Montserrat-SemiBold.ttf", "Montserrat-Bold.ttf")) {
+                // 1.2.0: as fontes (OFL) do edit Tipografia da biblioteca de edits.
+                for (name in listOf("Montserrat-SemiBold.ttf", "Montserrat-Bold.ttf", "GreatVibes-Regular.ttf", "BarlowSemiCondensed-Regular.ttf",
+                        "Nunito-SemiBold.ttf", "Anton-Regular.ttf", "Cinzel-Regular.ttf", "LibreCaslonText-Italic.ttf")) {
                     runCatching { installBundledFont(dirs.cache, name, fontStamp) }
                         .onFailure { android.util.Log.w("AureaFonts", "Bundled $name unavailable", it) }
                 }

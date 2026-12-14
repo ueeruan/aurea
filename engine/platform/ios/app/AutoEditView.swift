@@ -471,3 +471,333 @@ private struct Style1Preview: View {
         .accessibilityHidden(true)
     }
 }
+
+// =============================================================================
+// 1.2.0 Biblioteca de edits: edits de LETRA aplicados à música que o usuário
+// escolhe. A letra vem do Whisper do aparelho (nada sai do aparelho); a
+// montagem é do motor (Engine::lyric_edit). Par do Android: autoedit/LyricEdits.kt.
+// =============================================================================
+
+/// Um edit da biblioteca (o id é o do motor, autoedit/LyricEdit.hpp).
+struct LyricEditTemplate: Identifiable { let id: String; let title: String; let description: String }
+let lyricEditTemplates = [LyricEditTemplate(id: "tipografia", title: "edits_tipografia", description: "edits_tipografia_desc")]
+
+final class LyricEditState: ObservableObject {
+    private static let languageKey = "aurea.edits.lyricLanguage"
+    @Published var edit = lyricEditTemplates[0].id
+    @Published private(set) var language = LyricEditState.initialLanguage()
+    /// Letra colada (a letra ou a tradução); vazia = as palavras ouvidas.
+    @Published var lyrics = ""
+    @Published private(set) var running = false
+    /// true ouvindo a letra; false montando.
+    @Published private(set) var listening = false
+    @Published private(set) var percent = 0
+    @Published private(set) var error: String?
+    private var task: Task<Void, Never>?
+    /// Home › Edit de música: abre a folha na 1ª música do projeto criado agora.
+    private var armedAt: Date?
+
+    /// Música: idioma automático por padrão (a música costuma ser de outro idioma que o do aparelho).
+    private static func initialLanguage() -> String {
+        guard let saved = UserDefaults.standard.string(forKey: languageKey) else { return "" }
+        return CaptionLanguages.canonicalCode(saved) ?? ""
+    }
+
+    func selectLanguage(_ code: String) {
+        language = CaptionLanguages.canonicalCode(code) ?? ""
+        UserDefaults.standard.set(language, forKey: Self.languageKey)
+    }
+
+    func open(_ layer: Int64, model: AureaModel) {
+        guard !running else { return }
+        error = nil; percent = 0
+        model.lyricEditTarget = layer
+    }
+
+    func close(model: AureaModel) {
+        if running { cancel(model: model) }
+        model.lyricEditTarget = nil
+    }
+
+    func arm() { armedAt = Date() }
+
+    /// Chamado quando as camadas mudam: a música importada pela Home abre a folha.
+    func onLayers(model: AureaModel) {
+        guard let at = armedAt else { return }
+        if Date().timeIntervalSince(at) > 180 { armedAt = nil; return }
+        if let music = model.layers.first(where: { $0.kind == 3 }) { armedAt = nil; open(music.id, model: model) }
+    }
+
+    func cancel(model: AureaModel) {
+        task?.cancel()
+        _ = model.engine.captionProgress(true)
+    }
+
+    func start(model: AureaModel) {
+        guard let layer = model.lyricEditTarget, !running else { return }
+        running = true; listening = true; error = nil; percent = 0
+        let lang = language, editId = edit, engine = model.engine
+        let pasted = lyrics.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = AureaText.t(lyricEditTemplates.first(where: { $0.id == editId })?.title ?? "edits_tipografia")
+        task = Task { @MainActor in
+            defer { running = false; listening = false }
+            do {
+                let words = try await transcribe(layer: layer, language: lang, engine: engine)
+                try Task.checkCancellation()
+                guard !words.isEmpty else { error = AureaText.t("edits_no_words"); return }
+                listening = false
+                var body: [String: Any] = [
+                    "edit": editId, "language": lang.isEmpty ? "pt" : lang, "label": label,
+                    "seed": Int(Date().timeIntervalSince1970) & 0x7fffffff,
+                    "words": words.map { w -> [String: Any] in ["text": w.word, "start": w.start, "end": w.end] },
+                ]
+                if !pasted.isEmpty { body["lyrics"] = pasted }
+                guard let data = try? JSONSerialization.data(withJSONObject: body), let request = String(data: data, encoding: .utf8) else {
+                    error = AureaText.t("edits_failed"); return
+                }
+                let raw = await Task.detached(priority: .userInitiated) { engine.lyricEdit(layer, request: request) }.value
+                let result = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any]
+                if let result, (result["ok"] as? Bool) == true {
+                    running = false
+                    model.lyricEditTarget = nil
+                    if model.status.playing != 0 { model.pause() }
+                    model.refreshModel(force: true)
+                    let id = (result["layer"] as? NSNumber)?.int64Value ?? 0
+                    if id != 0 { model.select(layerId: id, openOptions: false) }
+                    model.toast = AureaText.t("edits_done")
+                } else {
+                    switch result?["error"] as? String ?? "" {
+                    case "words": error = AureaText.t("edits_no_words")
+                    case "layer": error = AureaText.t("edits_need_music")
+                    default: error = AureaText.t("edits_failed")
+                    }
+                }
+            } catch is CancellationError {
+                error = AureaText.t("autoedit_cancelled")
+            } catch {
+                self.error = AureaText.t("edits_failed")
+            }
+        }
+    }
+
+    /// Whisper local (o mesmo modelo das legendas), em segundos da mídia.
+    private func transcribe(layer: Int64, language: String, engine: AureaEngine) async throws -> [CaptionWord] {
+        let quality = WhisperQuality.initial().usable()
+        let modelFile = try await CaptionTranscriber.prepareModel(quality) { _ in }
+        try Task.checkCancellation()
+        let ticker = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                percent = max(0, min(99, Int(engine.captionProgress(false))))
+            }
+        }
+        defer { ticker.cancel() }
+        return try await withTaskCancellationHandler {
+            try await Task.detached(priority: .utility) {
+                try engine.transcribeLyrics(layer, model: modelFile.path, language: language).compactMap(CaptionWord.init)
+            }.value
+        } onCancel: { _ = engine.captionProgress(true) }
+    }
+}
+
+/// A apresentação da folha no editor (e a música que a Home acabou de importar).
+struct LyricEditsPresentation: ViewModifier {
+    @ObservedObject var model: AureaModel
+    func body(content: Content) -> some View {
+        content
+            .background(Color.clear.sheet(isPresented: Binding(get: { model.lyricEditTarget != nil },
+                                                               set: { if !$0 { model.lyricEdits.close(model: model) } })) {
+                LyricEditsSheet(state: model.lyricEdits).environmentObject(model).presentationDetents([.large])
+            })
+            .onChange(of: model.layers.first(where: { $0.kind == 3 })?.id) { _ in model.lyricEdits.onLayers(model: model) }
+    }
+}
+
+struct LyricEditsSheet: View {
+    @EnvironmentObject private var model: AureaModel
+    @ObservedObject var state: LyricEditState
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(AureaText.t("edits_title"))
+                    .font(.system(size: 17, weight: .semibold)).foregroundColor(AureaColors.text)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 20).padding(.top, 14)
+                Text(AureaText.t("edits_subtitle"))
+                    .font(.system(size: 12)).foregroundColor(AureaColors.muted)
+                    .padding(.horizontal, 20).padding(.vertical, 4)
+                HStack(spacing: 12) {
+                    ForEach(lyricEditTemplates) { template in
+                        templateCard(template)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                CaptionSpeechLanguagePicker(language: state.language, enabled: !state.running,
+                                            label: AureaText.t("edits_language"), onPick: state.selectLanguage)
+                    .padding(.horizontal, 20)
+                    .accessibilityIdentifier("edits.language")
+                lyricsField
+                status.padding(.top, 10)
+                buttons
+            }
+            .padding(.bottom, 16)
+        }
+        .background(AureaColors.editorPanel.ignoresSafeArea())
+        .accessibilityIdentifier("edits.sheet")
+    }
+
+    private var lyricsField: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(AureaText.t("edits_lyrics")).font(.system(size: 12, weight: .semibold)).foregroundColor(AureaColors.muted)
+            ZStack(alignment: .topLeading) {
+                if state.lyrics.isEmpty {
+                    Text(AureaText.t("edits_lyrics_hint")).font(.system(size: 12)).foregroundColor(AureaColors.muted)
+                        .padding(.horizontal, 5).padding(.vertical, 8)
+                }
+                TextEditor(text: Binding(get: { state.lyrics }, set: { state.lyrics = String($0.prefix(20000)) }))
+                    .font(.system(size: 14)).foregroundColor(AureaColors.text)
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 72, maxHeight: 140)
+                    .disabled(state.running)
+            }
+            .padding(6)
+            .background(RoundedRectangle(cornerRadius: 10).stroke(AureaColors.muted.opacity(0.5), lineWidth: 1))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(AureaText.t("edits_lyrics"))
+            .accessibilityIdentifier("edits.lyrics")
+        }
+        .padding(.horizontal, 20).padding(.top, 12)
+    }
+
+    private func templateCard(_ template: LyricEditTemplate) -> some View {
+        let active = template.id == state.edit
+        return Button { state.edit = template.id } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                TipografiaPreview(active: active, enabled: !state.running)
+                Text(AureaText.t(template.title)).font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(active ? AureaColors.text : AureaColors.muted)
+                Text(AureaText.t(template.description)).font(.system(size: 11)).foregroundColor(AureaColors.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(width: 176, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle(shrink: 0.97))
+        .disabled(state.running)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(AureaText.t(template.title)). \(AureaText.t(template.description))")
+        .accessibilityAddTraits(active ? [.isSelected] : [])
+        .accessibilityIdentifier("edits.template.\(template.id)")
+    }
+
+    @ViewBuilder private var status: some View {
+        if state.running {
+            let label = AureaText.t(state.listening ? "edits_listening" : "edits_building")
+            VStack(alignment: .leading, spacing: 6) {
+                Text(state.listening ? "\(label) · \(state.percent)%" : label).font(.system(size: 13)).foregroundColor(AureaColors.text)
+                if state.listening { ProgressView(value: Double(state.percent), total: 100).tint(AureaColors.accent) }
+                else { ProgressView().progressViewStyle(.linear).tint(AureaColors.accent) }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("edits.progress")
+        }
+        if let error = state.error {
+            Text(error).font(.system(size: 13)).foregroundColor(AureaColors.warning)
+                .padding(.horizontal, 20).padding(.vertical, 6)
+                .accessibilityIdentifier("edits.error")
+        }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 10) {
+            if state.running {
+                actionButton("autoedit_cancel", "edits.cancel", primary: false) { state.cancel(model: model) }
+            } else {
+                actionButton("autoedit_close", "edits.close", primary: false) { state.close(model: model) }
+                actionButton("edits_apply", "edits.start", primary: true) { state.start(model: model) }
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    private func actionButton(_ key: String, _ id: String, primary: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(AureaText.t(key)).font(.system(size: 15, weight: .semibold))
+                .foregroundColor(primary ? AureaColors.onAccent : AureaColors.text)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .background(RoundedRectangle(cornerRadius: 12).fill(primary ? AureaColors.accent : AureaColors.chip))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle(shrink: 1))
+        .accessibilityLabel(AureaText.t(key))
+        .accessibilityIdentifier(id)
+    }
+}
+
+/// Fontes do edit Tipografia (Fonts/, OFL) registradas para a miniatura.
+private enum LyricFonts {
+    static let ready: Bool = {
+        for name in ["BarlowSemiCondensed-Regular", "GreatVibes-Regular"] {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts") else { continue }
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+        return true
+    }()
+    static func font(_ name: String, _ size: CGFloat) -> Font {
+        _ = ready
+        return UIFont(name: name, size: size) != nil ? .custom(name, size: size) : .system(size: size)
+    }
+}
+
+/// Miniatura viva da Tipografia (16:9), no tempo da referência: "era" no claro,
+/// "dezembro" no preto, o destaque digitado letra a letra com o fundo trocando a
+/// cada letra e o zoom de entrada quando completa; o claro tremula.
+private struct TipografiaPreview: View {
+    let active: Bool
+    let enabled: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var start = Date()
+
+    var body: some View {
+        SwiftUI.TimelineView(.animation(paused: reduceMotion || !enabled)) { context in
+            TipografiaFrame(t: (reduceMotion || !enabled) ? 3.2 : context.date.timeIntervalSince(start).truncatingRemainder(dividingBy: 3.2))
+        }
+        .frame(width: 176, height: 99)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(active ? AureaColors.accent : Color.clear, lineWidth: 2))
+        .accessibilityHidden(true)
+    }
+}
+
+private struct TipografiaFrame: View {
+    let t: Double
+
+    var body: some View {
+        let small = AureaText.t("edits_preview_small")
+        let hero = AureaText.t("edits_preview_hero")
+        let shownSmall = t < 0.3 ? "" : (t < 0.6 ? String(small.split(separator: " ").first ?? "") : small)
+        let letters = hero.count
+        let typed = t < 0.9 ? 0 : max(1, min(letters, Int((t - 0.9) / 0.6 * Double(letters))))
+        let shownHero = String(hero.prefix(typed))
+        let step = t < 0.3 ? 0 : (t < 0.6 ? 1 : 2 + typed)
+        let light = step % 2 == 1
+        let frameIndex = Int(t * 30)
+        let gray: Double = light ? 0.62 + 0.3 * Double((frameIndex * 7919) % 97) / 97.0 : 0
+        let ink = light ? Color(white: 0.04) : Color(white: 0.8)
+        let punch: Double = t >= 1.5 ? max(1, 4 - (t - 1.5) / 0.1 * 3) : 1
+        return ZStack {
+            Color(white: gray)
+            if !shownHero.isEmpty {
+                Text(shownHero).font(LyricFonts.font("GreatVibes-Regular", 34)).foregroundColor(ink).lineLimit(1)
+                    .scaleEffect(punch).offset(y: 6)
+            }
+            if !shownSmall.isEmpty {
+                Text(shownSmall).font(LyricFonts.font("BarlowSemiCondensed-Regular", 11)).foregroundColor(ink).lineLimit(1)
+                    .offset(y: shownHero.isEmpty ? 0 : -6)
+            }
+        }
+    }
+}

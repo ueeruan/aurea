@@ -388,6 +388,8 @@ struct StudioView: View {
         var out: [StudioTool] = []
         // Na ordem: cor (toda camada com imagem), depois o que é de vídeo e de corte.
         if video { out.append(tool("autoEdit", .sequence, "autoedit_title") { model.pause(); model.autoEdit.open(id, model: model) }) }
+        // 1.2.0: Biblioteca de edits — o edit de letra sobre esta música.
+        if video || layer.kind == 3 { out.append(tool("edits", .textMotion, "edits_tool") { model.pause(); model.lyricEdits.open(id, model: model) }) }
         if !layer.cutAdjustment && (layer.adjustment || colored.contains(layer.kind)) {
             out.append(tool("filters", .filters, "edit_dock_filters") { model.openPanel(.filters) })
             out.append(tool("adjust", .adjust, "edit_dock_adjust") { model.openPanel(.adjust) })

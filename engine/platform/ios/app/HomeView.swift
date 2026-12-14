@@ -274,6 +274,8 @@ struct HomeView: View {
     @State private var importing = false
     /// 1.0.8: o seletor de vídeo da Edição automática (o vídeo vira projeto e a folha abre nele).
     @State private var autoEditPicking = false
+    /// 1.2.0: o seletor de música da biblioteca de edits (a música vira projeto 16:9 e a folha abre nela).
+    @State private var musicEditPicking = false
     @State private var backupFile: SharedProjectFile?
     /// "Relatar um problema" (ProjectTransfer.swift). "Importar arquivo do
     /// projeto" não tem estado aqui: abre pelo UIKit (`pickProjectFile`).
@@ -309,6 +311,7 @@ struct HomeView: View {
                                 suggestedName: omegaSuggestedName(library.all.map(\.title)) { AureaText.t("project_new", $0) },
                                 device: model.deviceReport,
                                 onAutoEdit: { showNewProject = false; autoEditPicking = true },
+                                onMusicEdit: { showNewProject = false; musicEditPicking = true },
                                 onDismiss: { showNewProject = false }) { draft in
                     pendingProject = draft
                     showNewProject = false
@@ -363,6 +366,11 @@ struct HomeView: View {
                 guard project == model.projectGeneration, kind == .video else { autoEditPicking = false; return }
                 autoEditPicking = false; model.autoEdit.arm(); model.createFromMedia(url: url, kind: kind)
             }, onError: { error in autoEditPicking = false; model.toast = error }, videosOnly: true)
+        })
+        .background(Color.clear.fileImporter(isPresented: $musicEditPicking, allowedContentTypes: [.audio]) { result in
+            guard case .success(let url) = result else { return }
+            model.lyricEdits.arm()
+            model.createFromMedia(url: url, kind: .audio, ratio: 16.0 / 9.0)
         })
         .fullScreenCover(isPresented: $showAbout) { HomeAboutView { showAbout = false } }
         #if DEBUG
@@ -1699,6 +1707,8 @@ struct NewProjectSheet: View {
     let device: [String: NSNumber]
     /// 1.0.8: "Edição automática" — escolher um vídeo e o Aurea edita sozinho (nil = sem o botão).
     var onAutoEdit: (() -> Void)? = nil
+    /// 1.2.0: "Edit de música" — escolher uma música e aplicar um edit da biblioteca (nil = sem o botão).
+    var onMusicEdit: (() -> Void)? = nil
     let onDismiss: () -> Void
     let onCreate: (NewProjectDraft) -> Void
     @State private var aspectKey = "16:9"
@@ -1796,9 +1806,31 @@ struct NewProjectSheet: View {
         }
     }
 
+    /// 1.2.0: "Edit de música" (escolhe uma música; a biblioteca de edits abre no editor).
+    @ViewBuilder private var musicEditButton: some View {
+        if let onMusicEdit {
+            Button { onMusicEdit() } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(AureaText.t("edits_home")).font(.aurea(size: 16, weight: .bold)).foregroundStyle(AureaColors.text)
+                    Text(AureaText.t("edits_home_hint")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 14).fill(AureaColors.chip))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(AureaPressStyle(shrink: 1))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(AureaText.t("edits_home")). \(AureaText.t("edits_home_hint"))")
+            .accessibilityIdentifier("newProject.musicEdit")
+            .padding(.bottom, 18)
+        }
+    }
+
     private var content: some View {
         VStack(spacing: 0) {
             autoEditButton
+            musicEditButton
             uiModeToggle
             Text(AureaText.t(uiMode == AureaUiMode.edit ? "ui_mode_edit_hint" : "ui_mode_composition_hint"))
                 .font(.aurea(size: 12)).foregroundStyle(AureaColors.lightTextMuted).multilineTextAlignment(.center)

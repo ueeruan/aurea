@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lyricedits2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="edits_lyrics">Letra (opcional)</string>
+    <string name="edits_lyrics_hint">Cole a letra ou a tradução: ela aparece na tela no tempo da música. Uma linha = uma frase.</string>
+</resources>

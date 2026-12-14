@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lyricedits: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="edits_title">مكتبة التعديلات</string>
+    <string name="edits_subtitle">اختر تعديلًا: تظهر كلمات الأغنية في وقتها، كلمة بكلمة.</string>
+    <string name="edits_home">تعديل موسيقي</string>
+    <string name="edits_home_hint">اختر أغنية وطبّق تعديل الكلمات</string>
+    <string name="edits_tool">تعديلات</string>
+    <string name="edits_tipografia">طباعة</string>
+    <string name="edits_tipografia_desc">كلمات كلمة بكلمة، وخلفية تومض بالأبيض والأسود، وإبراز بخط مائل متصل.</string>
+    <string name="edits_preview_small">كان ديسمبر</string>
+    <string name="edits_preview_hero">الماضي</string>
+    <string name="edits_language">لغة الكلمات</string>
+    <string name="edits_apply">طبّق على الأغنية</string>
+    <string name="edits_listening">جارٍ الاستماع إلى الكلمات</string>
+    <string name="edits_building">جارٍ تجهيز التعديل</string>
+    <string name="edits_done">التعديل جاهز: الكلمات على المخطط الزمني ويمكن تعديل كل كلمة.</string>
+    <string name="edits_no_words">تعذّر سماع كلمات هذه الأغنية. جرّب لغة أخرى أو جزءًا فيه غناء.</string>
+    <string name="edits_need_music">اختر أغنية (طبقة صوت أو فيديو بصوت).</string>
+    <string name="edits_failed">تعذّر تجهيز التعديل.</string>
+</resources>

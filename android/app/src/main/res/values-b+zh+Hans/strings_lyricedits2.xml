@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lyricedits2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="edits_lyrics">歌词（可选）</string>
+    <string name="edits_lyrics_hint">粘贴歌词或译文：它会随歌曲节奏出现在画面上。一行 = 一句。</string>
+</resources>

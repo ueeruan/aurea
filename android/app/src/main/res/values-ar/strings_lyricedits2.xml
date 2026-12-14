@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lyricedits2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="edits_lyrics">الكلمات (اختياري)</string>
+    <string name="edits_lyrics_hint">الصق الكلمات أو الترجمة: تظهر على الشاشة في توقيت الأغنية. كل سطر = عبارة.</string>
+</resources>

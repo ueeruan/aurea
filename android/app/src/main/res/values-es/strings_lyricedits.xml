@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lyricedits: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="edits_title">Biblioteca de edits</string>
+    <string name="edits_subtitle">Elige un edit: la letra de la canción entra a tiempo, palabra por palabra.</string>
+    <string name="edits_home">Edit de música</string>
+    <string name="edits_home_hint">Elige una canción y aplica un edit de letra</string>
+    <string name="edits_tool">Edits</string>
+    <string name="edits_tipografia">Tipografía</string>
+    <string name="edits_tipografia_desc">Letra palabra por palabra, fondo que parpadea en blanco y negro y destacados en letra cursiva.</string>
+    <string name="edits_preview_small">era diciembre</string>
+    <string name="edits_preview_hero">Pasado</string>
+    <string name="edits_language">Idioma de la letra</string>
+    <string name="edits_apply">Aplicar a la canción</string>
+    <string name="edits_listening">Escuchando la letra</string>
+    <string name="edits_building">Armando el edit</string>
+    <string name="edits_done">Edit listo: la letra está en la línea de tiempo y cada palabra se puede editar.</string>
+    <string name="edits_no_words">No se pudo oír la letra de esta canción. Prueba otro idioma o una parte con voz.</string>
+    <string name="edits_need_music">Elige una canción (capa de audio o video con sonido).</string>
+    <string name="edits_failed">No se pudo armar el edit.</string>
+</resources>

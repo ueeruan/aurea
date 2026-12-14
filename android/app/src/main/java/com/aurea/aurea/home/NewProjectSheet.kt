@@ -166,6 +166,8 @@ internal fun NewProjectSheet(
     device: com.aurea.aurea.engine.DeviceReport? = null,
     /** 1.0.8: "Edição automática" — escolher um vídeo e o Aurea edita sozinho (nulo = sem o botão). */
     onAutoEdit: (() -> Unit)? = null,
+    /** 1.2.0: "Edit de música" — escolher uma música e aplicar um edit da biblioteca (nulo = sem o botão). */
+    onMusicEdit: (() -> Unit)? = null,
 ) {
     var aspectKey by rememberSaveable { mutableStateOf(ProjectPresets.aspectByKey(defaults.aspectKey).key) }
     var free by rememberSaveable { mutableStateOf(defaults.free) }
@@ -267,6 +269,24 @@ internal fun NewProjectSheet(
                         ) {
                             Text(autoLabel, style = AureaType.of(16f, FontWeight.W700, 0f, AureaColors.OnAccent))
                             Text(autoHint, style = AureaType.of(12f, color = AureaColors.OnAccent.copy(alpha = 0.85f)))
+                        }
+                        Spacer(Modifier.height(if (onMusicEdit != null) 10.dp else 18.dp))
+                    }
+                    if (onMusicEdit != null) {
+                        val musicLabel = stringResource(R.string.edits_home)
+                        val musicHint = stringResource(R.string.edits_home_hint)
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(AureaColors.Chip)
+                                .testTag("newProject.musicEdit")
+                                .semantics(mergeDescendants = true) { contentDescription = "$musicLabel. $musicHint" }
+                                .tocavel(shrink = 1f) { open = false; onMusicEdit() }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Text(musicLabel, style = AureaType.of(16f, FontWeight.W700, 0f, AureaColors.Text))
+                            Text(musicHint, style = AureaType.of(12f, color = AureaColors.Muted))
                         }
                         Spacer(Modifier.height(18.dp))
                     }

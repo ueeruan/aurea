@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lyricedits: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="edits_title">剪辑库</string>
+    <string name="edits_subtitle">选择一个剪辑：歌词按节奏逐字出现。</string>
+    <string name="edits_home">音乐剪辑</string>
+    <string name="edits_home_hint">选一首歌，套用歌词剪辑</string>
+    <string name="edits_tool">剪辑</string>
+    <string name="edits_tipografia">字体排印</string>
+    <string name="edits_tipografia_desc">逐字歌词、黑白闪烁的背景，以及手写体的重点词。</string>
+    <string name="edits_preview_small">那是十二月</string>
+    <string name="edits_preview_hero">过去</string>
+    <string name="edits_language">歌词语言</string>
+    <string name="edits_apply">套用到歌曲</string>
+    <string name="edits_listening">正在识别歌词</string>
+    <string name="edits_building">正在生成剪辑</string>
+    <string name="edits_done">剪辑完成：歌词已在时间线上，每个词都能编辑。</string>
+    <string name="edits_no_words">无法识别这首歌的歌词。请换一种语言或选择有人声的片段。</string>
+    <string name="edits_need_music">请选择一首歌（音频图层或有声视频）。</string>
+    <string name="edits_failed">无法生成剪辑。</string>
+</resources>

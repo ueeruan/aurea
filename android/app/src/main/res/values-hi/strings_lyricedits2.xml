@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lyricedits2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="edits_lyrics">बोल (वैकल्पिक)</string>
+    <string name="edits_lyrics_hint">बोल या अनुवाद चिपकाएँ: यह गाने के समय पर स्क्रीन पर दिखेगा। एक पंक्ति = एक वाक्यांश।</string>
+</resources>

@@ -5306,6 +5306,17 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
     for (const auto& word : *result) [output addObject:@{@"word":to_ns(word.text), @"start":@(word.start), @"end":@(word.end)}];
     return output;
 }
+- (NSArray<NSDictionary<NSString*, id>*>*)transcribeLyrics:(long long)layerId model:(NSString*)model language:(NSString*)language hint:(NSString*)hint error:(NSError**)error {
+    auto* e = self.engine; if (!e) return nil;
+    auto result = e->transcribe_local(layerId, to_std(model), to_std(language), false, true, to_std(hint));
+    if (!result) {
+        if (error) *error = [NSError errorWithDomain:@"AureaWhisper" code:(NSInteger)result.code() userInfo:@{NSLocalizedDescriptionKey: to_ns(std::string(result.status().detail()))}];
+        return nil;
+    }
+    NSMutableArray* output = [NSMutableArray array];
+    for (const auto& word : *result) [output addObject:@{@"word":to_ns(word.text), @"start":@(word.start), @"end":@(word.end)}];
+    return output;
+}
 // 0.4.1: o áudio da camada em trechos WAV para as legendas na nuvem.
 - (NSString*)exportSpeechChunks:(long long)layerId dir:(NSString*)dir error:(NSError**)error {
     auto* e = self.engine; if (!e) return nil;
@@ -5322,6 +5333,10 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
     return e ? to_ns(e->auto_edit(static_cast<aurea::u64>(layer), to_std(request))) : @"{\"ok\":false,\"error\":\"engine\"}";
 }
 - (int)autoEditProgress:(BOOL)cancel { auto* e = self.engine; if (!e) return 0; if (cancel) e->autoEditCancelled.store(true); return e->autoEditProgress.load(); }
+- (NSString*)lyricEdit:(long long)layer request:(NSString*)request {
+    auto* e = self.engine;
+    return e ? to_ns(e->lyric_edit(static_cast<aurea::u64>(layer), to_std(request))) : @"{\"ok\":false,\"error\":\"engine\"}";
+}
 - (NSString*)areaDeepLight:(long long)layer request:(NSString*)request {
     auto* e = self.engine;
     return e ? to_ns(e->area_deep_light(static_cast<aurea::u64>(layer), to_std(request))) : @"{\"ok\":false,\"error\":\"engine\"}";

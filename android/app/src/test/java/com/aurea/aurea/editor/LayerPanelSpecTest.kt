@@ -77,7 +77,7 @@ class LayerPanelSpecTest {
     @Test fun rowTwoCollapsesIntoTallButtons() {
         val audio = spec(LayerType.Audio)
         assertTrue(audio.tallRow3)
-        assertEquals(listOf(LayerSlot.Effects), audio.row3)
+        assertEquals(listOf(LayerSlot.Effects, LayerSlot.LyricEdits), audio.row3)
         assertEquals(SpeedRoute.Panel, audio.speed)
 
         val camera = spec(LayerType.Camera)
@@ -162,7 +162,7 @@ class LayerPanelSpecTest {
     @Test fun idsAreTheSameOnBothPlatforms() {
         assertEquals(
             listOf("colorFill", "borderShadow", "blendOpacity", "moveTransform", "edit", "presets", "effects", "cutTransition", "mask",
-                "motionSculpt", "cameraSculpt", "ungroup"),
+                "motionSculpt", "cameraSculpt", "ungroup", "lyricEdits"),
             LayerSlot.entries.map { it.tag },
         )
         // Os bits são os de Engine::query_layer_panel (EngineOmegaLayer.cpp).

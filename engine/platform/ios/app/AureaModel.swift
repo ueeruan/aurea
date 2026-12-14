@@ -1190,6 +1190,10 @@ final class AureaModel: ObservableObject {
     var depthSceneAfterCatalog: LayerRef?
     /// Opções, transcrição e progresso da edição automática (o par do AutoEditState do Android).
     let autoEdit = AutoEditState()
+    /// 1.2.0 Biblioteca de edits (AutoEditView.swift, motor: Engine::lyric_edit): a
+    /// música com a folha aberta (nil = fechada) e o estado (par de EditorStore.lyricEdits).
+    @Published var lyricEditTarget: Int64?
+    let lyricEdits = LyricEditState()
     @Published private(set) var preRenderRange = PreRenderRangeState()
     /// 1 Inteira, 2, 4, 8 (divisor da composição).
     @Published private(set) var preRenderQuality = 2
@@ -4288,7 +4292,8 @@ final class AureaModel: ObservableObject {
     func endProjectOperation(_ token: UUID) { projectOperations.remove(token) }
     /// Atalho da Home: primeiro cria a composição na proporção da mídia e só
     /// depois a importa. O importador do editor pressupõe um projeto aberto.
-    func createFromMedia(url: URL, kind: ImportKind) {
+    /// `ratio`: o formato do projeto quando a mídia não tem imagem (1.2.0: música de um edit = 16:9).
+    func createFromMedia(url: URL, kind: ImportKind, ratio preferredRatio: Double? = nil) {
         guard canChangeProject() else { return }
         let request = UUID()
         mediaCreationRequest = request
@@ -4317,7 +4322,7 @@ final class AureaModel: ObservableObject {
             }
             guard !Task.isCancelled, mediaCreationRequest == request, canChangeProject() else { return }
             let ratio = mediaWidth.isFinite && mediaHeight.isFinite && mediaWidth > 0 && mediaHeight > 0
-                ? min(5.0, max(0.2, Double(mediaWidth / mediaHeight))) : 9.0 / 16.0
+                ? min(5.0, max(0.2, Double(mediaWidth / mediaHeight))) : (preferredRatio ?? 9.0 / 16.0)
             let width = UInt32((ratio >= 1 ? 1080.0 * ratio : 1080.0).rounded()) & ~UInt32(1)
             let height = UInt32((ratio >= 1 ? 1080.0 : 1080.0 / ratio).rounded()) & ~UInt32(1)
             let name = url.deletingPathExtension().lastPathComponent

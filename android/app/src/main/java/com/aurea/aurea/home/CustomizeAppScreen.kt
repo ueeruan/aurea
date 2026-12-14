@@ -206,6 +206,7 @@ private fun layerToolItems(): List<CustomItem> = LayerSlot.entries.mapNotNull { 
         LayerSlot.MotionSculpt -> R.string.sculpt_title
         LayerSlot.CameraSculpt -> R.string.camera_sculpt_title
         LayerSlot.Ungroup -> R.string.lp_undo_precomp
+        LayerSlot.LyricEdits -> R.string.edits_tool
     })
     val glyph = slotGlyph(slot, null)
     CustomItem(slot.tag, label) { c -> CupertinoIcon(glyph, 20.dp, c) }

@@ -102,7 +102,7 @@ struct AppCustomization: Equatable {
     static let addBarDefault = ["Shape", "Media", "Audio", "Text", "Element", "Captions", "TextPresets", "Model3D", "Draw", "Vector"]
     /// A grade da camada (`LayerSlot.rawValue`) numa ordem que contém a de todos os tipos de `LayerPanelSpec.of`.
     static let layerToolsDefault = ["colorFill", "ungroup", "borderShadow", "blendOpacity", "mask", "moveTransform", "motionSculpt",
-                                    "edit", "presets", "cutTransition", "effects"]
+                                    "edit", "presets", "cutTransition", "effects", "lyricEdits"]
     /// A barra de reprodução de hoje.
     static let transportDefault = ["undo", "redo", "previous", "play", "next", "marker", "copyPaste", "viewModes"]
     /// O ▶ fica sempre à vista.

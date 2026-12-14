@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lyricedits2: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="edits_lyrics">Lyrics (optional)</string>
+    <string name="edits_lyrics_hint">Paste the lyrics or a translation: it shows on screen in time with the song. One line = one phrase.</string>
+</resources>

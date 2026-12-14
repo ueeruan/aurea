@@ -150,6 +150,8 @@ internal enum class LayerSlot(val tag: String) {
     CameraSculpt("cameraSculpt"),
     /** 1.1.5: "Desfazer pré-composição" — as camadas do grupo voltam para cá (Engine::ungroup_precomps). */
     Ungroup("ungroup"),
+    /** 1.2.0: Biblioteca de edits — o edit de letra sobre esta música. */
+    LyricEdits("lyricEdits"),
 }
 
 /** O que a vaga "Editar…" é em cada tipo (uma por vez, como na referência). */
@@ -234,7 +236,8 @@ internal fun layerPanelSpec(l: PanelLayer): LayerPanelSpec {
         LayerType.Group -> LayerPanelSpec(listOf(LayerSlot.Ungroup, b, m, k), std, LayerEdit.Group, false, true, SpeedRoute.Group)
         LayerType.Particles -> LayerPanelSpec(listOf(null, null, m, k), std, LayerEdit.Particles, false, false, SpeedRoute.Constant)
         // Áudio: os efeitos de áudio na largura toda e altos (colapso "c").
-        LayerType.Audio -> LayerPanelSpec(listOf(null, null, null), listOf(LayerSlot.Effects), null, true, false, SpeedRoute.Panel)
+        // 1.2.0: e a Biblioteca de edits (o edit de letra sobre a música).
+        LayerType.Audio -> LayerPanelSpec(listOf(null, null, null), listOf(LayerSlot.Effects, LayerSlot.LyricEdits), null, true, false, SpeedRoute.Panel)
         LayerType.Camera -> LayerPanelSpec(
             listOf(null, null, null), buildList {
                 add(LayerSlot.MoveTransform); add(LayerSlot.Edit); add(LayerSlot.Presets)
@@ -662,6 +665,7 @@ internal fun slotGlyph(slot: LayerSlot, edit: LayerEdit?): Char = when (slot) {
     LayerSlot.Mask -> ShellGlyph.SquareSplit2x2
     LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> CupertinoGlyph.Scribble
     LayerSlot.Ungroup -> CupertinoGlyph.SquareGrid2x2
+    LayerSlot.LyricEdits -> CupertinoGlyph.MusicNote
 }
 
 /** UI v2: o ícone encorpado de cada botão da grade (AureaBoldIcons). */
@@ -687,6 +691,7 @@ internal fun slotBold(slot: LayerSlot, edit: LayerEdit?): BoldGlyph = when (slot
     LayerSlot.Mask -> BoldGlyph.Mask
     LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> BoldGlyph.MotionSculpt
     LayerSlot.Ungroup -> BoldGlyph.Ungroup
+    LayerSlot.LyricEdits -> BoldGlyph.MusicNotes
 }
 
 @StringRes
@@ -703,6 +708,7 @@ private fun slotLabel(slot: LayerSlot, edit: LayerEdit?): Int = when (slot) {
     LayerSlot.MotionSculpt -> R.string.sculpt_title
     LayerSlot.CameraSculpt -> R.string.camera_sculpt_title
     LayerSlot.Ungroup -> R.string.lp_undo_precomp
+    LayerSlot.LyricEdits -> R.string.edits_tool
 }
 
 /**
@@ -752,6 +758,7 @@ private fun onSlot(store: EditorStore, ui: EditorUi, l: PanelLayer, slot: LayerS
         LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> openPanel(store, ui, EditorPanel.MotionSculpt)
         LayerSlot.Ungroup -> if (l.locked) store.toastText(R.string.editor_camada_bloqueada_desbloqueie_editar)
             else store.ungroupPrecomp(l.id)
+        LayerSlot.LyricEdits -> { if (store.playing) store.pause(); store.lyricEdits.open(l.id) }
     }
 }
 

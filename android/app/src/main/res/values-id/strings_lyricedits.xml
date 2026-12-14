@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lyricedits: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="edits_title">Pustaka edit</string>
+    <string name="edits_subtitle">Pilih edit: lirik lagu muncul tepat waktu, kata demi kata.</string>
+    <string name="edits_home">Edit musik</string>
+    <string name="edits_home_hint">Pilih lagu dan terapkan edit lirik</string>
+    <string name="edits_tool">Edit</string>
+    <string name="edits_tipografia">Tipografi</string>
+    <string name="edits_tipografia_desc">Lirik kata demi kata, latar hitam-putih yang berkedip, dan sorotan dengan huruf sambung.</string>
+    <string name="edits_preview_small">saat desember</string>
+    <string name="edits_preview_hero">Lalu</string>
+    <string name="edits_language">Bahasa lirik</string>
+    <string name="edits_apply">Terapkan ke lagu</string>
+    <string name="edits_listening">Mendengarkan lirik</string>
+    <string name="edits_building">Menyusun edit</string>
+    <string name="edits_done">Edit siap: lirik ada di timeline dan setiap kata bisa diedit.</string>
+    <string name="edits_no_words">Lirik lagu ini tidak terdengar. Coba bahasa lain atau bagian yang ada vokalnya.</string>
+    <string name="edits_need_music">Pilih lagu (layer audio atau video bersuara).</string>
+    <string name="edits_failed">Edit tidak dapat disusun.</string>
+</resources>

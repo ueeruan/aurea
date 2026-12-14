@@ -7435,6 +7435,9 @@ void Renderer::fill_scene_context(const Composition& comp, FrameIndex time, Fram
     post.aoRadius = std::isfinite(pp.aoRadius) ? std::clamp(pp.aoRadius, 0.02f, 0.2f) : 0.07f;
     post.contactShadowStrength = std::isfinite(pp.contactShadowStrength)
         ? std::clamp(pp.contactShadowStrength, 0.0f, 2.0f) : 1.0f;
+    // 1.2.0 F2: traçado de raios (beta). Desligado = o renderizador de sempre.
+    post.rayTracing = std::min(pp.rayTracing, kRayTracingModeCount - 1u);
+    post.rayTracingGi = std::isfinite(pp.rayTracingGi) ? std::clamp(pp.rayTracingGi, 0.0f, 2.0f) : 1.0f;
     const f32 groupExposure = std::isfinite(pp.exposure) ? std::clamp(pp.exposure, 0.01f, 64.0f) : 1.0f;
     // Sombra da composição (ShadowSettings): só pisos e viés — o nível de
     // qualidade escolhe mapa e amostras.

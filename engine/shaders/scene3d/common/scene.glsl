@@ -74,6 +74,19 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform SceneBlock {
     vec4 localShadowDir[2];   // xyz = frente do spot, w = viés de profundidade
     vec4 localAtlas;          // x = colunas, y = linhas, z = 1/lado do tile (px), w = ligado
     vec4 metalFinish;         // x = anisotropia, y = direção (rad), z = textura, w = 0 original / 1 + padrão
+    // 1.2.0 F2: TRAÇADO DE RAIOS (beta). Só o pbr_rt.frag lê; nos outros
+    // desenhos fica zero e nada muda (o fim do bloco é só acréscimo).
+    vec4 rtProbe;             // xyz = centro da sonda (mundo), w = 1 ligada
+    vec4 rtBoxMin;            // xyz = caixa da cena (mundo), w = níveis de desfoque da sonda
+    vec4 rtBoxMax;            // xyz, w = lado da face do nível 0 (px)
+    vec4 rtParams;            // x = força do GI, y = passos do reflexo, z = direções difusas, w = passos difusos
+    vec4 rtParams2;           // x = busca de bloqueadores (luz local), y = PCF local, z = raio da luz local (mundo), w = espessura do vidro (mundo)
+    vec4 rtLocalShadow[2];    // 3ª e 4ª sombras locais (formato de localShadow)
+    vec4 rtLocalShadowPos[2];
+    vec4 rtLocalShadowDir[2];
+    vec4 rtParams3;           // x = emissivos da cena como luzes de área (0..4)
+    vec4 rtEmitPos[4];        // xyz = centro do emissivo (mundo), w = raio
+    vec4 rtEmitColor[4];      // rgb = radiância (cor × força da emissão)
 } u;
 
 const float PI = 3.14159265359;

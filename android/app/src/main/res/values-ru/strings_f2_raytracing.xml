@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f2_raytracing: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f2_rt_title">Трассировка лучей (бета)</string>
+    <string name="f2_rt_hint">Отражения объектов за кадром, преломление в стекле и воде, отражённый свет и мягкие тени от всех источников. Работает на любом устройстве, но требует больше ресурсов: на телефоне лучше «Средне».</string>
+    <string name="f2_rt_off">Выкл.</string>
+    <string name="f2_rt_medium">Средне</string>
+    <string name="f2_rt_high">Высоко</string>
+    <string name="f2_rt_gi">Отражённый свет</string>
+    <string name="f2_rt_gi_hint">Сильнее — цвет поверхностей окрашивает то, что рядом (красная стена делает пол красноватым). Ноль — только свет неба.</string>
+    <string name="f2_rt_mode_a11y">Трассировка лучей: %1$s</string>
+</resources>

@@ -394,7 +394,37 @@ struct ScenePost {
     f32  aoStrength = 1.0f;             ///< 0..3
     f32  aoRadius = 0.07f;              ///< fração da altura da tela
     f32  contactShadowStrength = 1.0f;  ///< 0 desliga a marcha curta, 1 = padrão
+    /// 1.2.0 F2: traçado de raios (beta) por software — 0 desligado (o
+    /// renderizador de sempre), 1 Médio, 2 Alto (PostProcessSettings::rayTracing).
+    u32  rayTracing = 0;
+    f32  rayTracingGi = 1.0f;           ///< força da luz que rebate, 0..2
 };
+
+/// 1.2.0 F2 — TRAÇADO DE RAIOS (beta), por software, em todo aparelho:
+/// uma SONDA DINÂMICA da cena (6 faces de cubo num atlas 2D, renderizadas da
+/// posição da câmera com o PBR de sempre: objetos — também os fora da tela —,
+/// luzes, sombras e o céu), com a distância de cada texel até o centro. O pbr_rt.frag marcha
+/// raios contra essa profundidade (reflexo, refração e a luz difusa que
+/// rebate) e lê a cor no nível de desfoque da rugosidade. Os níveis ficam
+/// EMPILHADOS numa textura só (3F × 4F; o nível k começa em v = 1 − 2^−k) e
+/// a irradiância do céu estático (para a força do GI) mora em (0,5; 0,5).
+/// Os emissivos (até 4) entram também como luzes de área esféricas, sem sombra.
+/// Custo por nível: Médio = faces de 128 px, 12 passos de reflexo, 4 direções
+/// difusas, até 4 sombras locais com PCSS 8+12; Alto = 256 px, 24 passos, 6
+/// direções, PCSS 12+24. Prévia e exportação usam os MESMOS números.
+struct RayTracingTier {
+    u32 faceSize = 0;          ///< lado de cada face do nível 0 (px); 0 = desligado
+    u32 reflectionSteps = 0;
+    u32 diffuseDirections = 0;
+    u32 diffuseSteps = 0;
+    u32 localBlockerTaps = 0;  ///< PCSS das luzes locais (busca de bloqueadores)
+    u32 localPcfTaps = 0;
+    u32 sunPcfTaps = 0;        ///< piso do PCF da direcional (PCSS sempre ligado)
+    u32 sunBlockerTaps = 0;
+    u32 aoDirections = 0;      ///< piso do GTAO
+    u32 aoSteps = 0;
+};
+[[nodiscard]] RayTracingTier ray_tracing_tier(u32 mode) noexcept;
 
 /// Chão do grupo 3D (FloorSettings da composição; ver Ground.cpp). Plano
 /// horizontal no ponto mais baixo dos modelos ("para cima" = −Y).
@@ -490,6 +520,9 @@ struct SceneStats {
     bool ambientOcclusion = false;   ///< 0.4.6: a GTAO rodou neste quadro
     bool volumetricFog = false;      ///< 0.4.6: a neblina volumétrica rodou neste quadro
     bool screenReflections = false;  ///< 0.4.6: os reflexos de tela (SSR) rodaram neste quadro
+    u32 rayTracingProbe = 0;         ///< 1.2.0 F2: lado da face da sonda usada (0 = traçado não rodou)
+    u32 rayTracingDraws = 0;         ///< desenhos da sonda (6 faces somadas)
+    u32 rayTracingFallbacks = 0;     ///< grupos que pediram o traçado e caíram no renderizador de sempre
     u64 geometryBytes = 0;
     u64 textureBytes = 0;
     u32 morphUploads = 0;       ///< unique deformed primitive streams built this frame
@@ -729,6 +762,13 @@ public:
         volumetricSteps_ = std::clamp(volumetricSteps, 8u, 40u);
     }
     [[nodiscard]] bool screen_reflections() const noexcept { return screenReflections_; }
+    /// 1.2.0 F2: teto do traçado de raios neste aparelho/quadro (0 = nunca,
+    /// 1 = no máximo Médio — pouca memória —, 2 = Alto). O Renderer decide.
+    void set_ray_tracing_cap(u32 cap) noexcept { rayTracingCap_ = std::min(cap, 2u); }
+    [[nodiscard]] u32 ray_tracing_cap() const noexcept { return std::min(rayTracingCap_, rayTracingLimit_); }
+    /// Limite fixo por cima do teto do Renderer (a plataforma num aparelho que
+    /// não aguenta, ou o teste do fallback): 0 = sempre o renderizador de sempre.
+    void set_ray_tracing_limit(u32 limit) noexcept { rayTracingLimit_ = std::min(limit, 2u); }
     void set_quality(u32 shadowMapSize, u32 shadowFilter, f32 lodBias, bool lodHysteresis = true) noexcept {
         lodHysteresis_ = lodHysteresis;
         shadowSize_ = std::clamp(shadowMapSize, 256u, 4096u);
@@ -791,6 +831,8 @@ private:
     u32 aoDirections_ = 2, aoSteps_ = 4;   ///< custo do GTAO neste quadro (HeavyQuality)
     bool screenReflections_ = true;  ///< 0.4.6: SSR (set_screen_reflections)
     u32 screenEffectDiv_ = 2, reflectionSteps_ = 24, volumetricSteps_ = 20;
+    u32 rayTracingCap_ = 2;          ///< 1.2.0 F2 (set_ray_tracing_cap)
+    u32 rayTracingLimit_ = 2;        ///< 1.2.0 F2 (set_ray_tracing_limit)
     f32 lodBias_ = 1.0f;
     bool lodHysteresis_ = true;
     bool instancing_ = true;

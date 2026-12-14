@@ -2439,6 +2439,13 @@ public:
     /// da neblina (m), 3 altura da base acima do centro da composição (m).
     bool set_scene3d_vfx_setting(u32 parameter, f32 value) noexcept;
     bool query_scene3d_vfx(f32* out4) noexcept;
+    /// 1.2.0 F2: traçado de raios (beta) do grupo 3D — modo 0 desligado (padrão:
+    /// o renderizador de sempre), 1 Médio, 2 Alto — e a força da luz que rebate
+    /// (0..2). Regra no motor: valores fora da faixa são presos; mudar = um passo
+    /// de desfazer; igual ao atual não muta nada.
+    bool set_scene3d_raytracing(u32 mode, f32 giStrength) noexcept;
+    /// {modo, força do GI}.
+    bool query_scene3d_raytracing(f32* out2) noexcept;
 
     /// Ambiente POR OBJETO (v22): um modelo 3D escolhe entre o ambiente do
     /// projeto (0) e o dele (1), com HDRI, intensidade, giro e exposição

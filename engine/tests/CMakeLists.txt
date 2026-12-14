@@ -61,6 +61,7 @@ add_executable(aurea_tests
     test_text3d_anim.cpp
     test_text3d_shared.cpp
     test_text3d_cartoon.cpp
+    test_raytracing.cpp
     test_object_light_keys.cpp
     test_hdri.cpp
     test_cube_lut.cpp

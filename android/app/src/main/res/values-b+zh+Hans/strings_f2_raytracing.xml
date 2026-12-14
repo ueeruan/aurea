@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f2_raytracing: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f2_rt_title">光线追踪（测试版）</string>
+    <string name="f2_rt_hint">反射屏幕外的物体、玻璃和水的折射、反弹光，以及所有光源的柔和阴影。可在任何设备上运行，但更耗性能：手机上建议选“中”。</string>
+    <string name="f2_rt_off">关闭</string>
+    <string name="f2_rt_medium">中</string>
+    <string name="f2_rt_high">高</string>
+    <string name="f2_rt_gi">反弹光</string>
+    <string name="f2_rt_gi_hint">越强 = 表面颜色越会染到附近的物体（红墙会让地面泛红）。零 = 仅天空光。</string>
+    <string name="f2_rt_mode_a11y">光线追踪：%1$s</string>
+</resources>

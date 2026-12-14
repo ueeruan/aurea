@@ -8397,10 +8397,12 @@ AUREA_JNI jfloatArray AUREA_FN(nativeSceneSettings)(JNIEnv* env, jclass, jlong h
     // [18..19] (0.5.2): chão molhado {molhado 0..1, tamanho das poças px}.
     float wet[2]{0.f, 260.f}; c->engine.query_scene_floor_wetness(wet);
     // [20..26] (1.2.0, relatório #22): o chão {r, g, b, rugosidade, refletividade, contato, fade}.
-    float values[27]{static_cast<float>(c->engine.studio_environment()), floor[0], post[0], post[1], post[2], post[3], post[4], post[5],
+    // [27..28] (1.2.0 F2): traçado de raios {modo 0/1/2, força do GI 0..2}.
+    float rt[2]{0.f, 1.f}; c->engine.query_scene3d_raytracing(rt);
+    float values[29]{static_cast<float>(c->engine.studio_environment()), floor[0], post[0], post[1], post[2], post[3], post[4], post[5],
                      aurea::Engine::is_reflective_floor(floor) ? 1.f : 0.f, fog[0], fog[1], fog[2], fog[3], fog[4], fog[5], ao[0], ao[1], ao[2],
-                     wet[0], wet[1], floor[1], floor[2], floor[3], floor[4], floor[5], floor[6], floor[7]};
-    auto out = env->NewFloatArray(27); if (out) env->SetFloatArrayRegion(out, 0, 27, values); return out;
+                     wet[0], wet[1], floor[1], floor[2], floor[3], floor[4], floor[5], floor[6], floor[7], rt[0], rt[1]};
+    auto out = env->NewFloatArray(29); if (out) env->SetFloatArrayRegion(out, 0, 29, values); return out;
 }
 AUREA_JNI jfloatArray AUREA_FN(nativeScene3dVfxSettings)(JNIEnv* env, jclass, jlong handle) {
     auto* c = ctx_of(handle);
@@ -8469,6 +8471,12 @@ AUREA_JNI jboolean AUREA_FN(nativeSetSceneSetting)(JNIEnv*, jclass, jlong handle
     // 1.2.0 (relatório #22): chão e neblina componente a componente (Engine::set_scene_environment_component).
     case 18: case 19: case 20: case 21: case 22: case 23: case 24: case 25: case 26: case 27:
         return e.set_scene_environment_component(static_cast<aurea::u32>(parameter - 18), value);
+    // 1.2.0 F2: traçado de raios — modo (28: 0 desligado, 1 Médio, 2 Alto) e força do GI (29).
+    case 28: case 29: {
+        float rt[2]{0.f, 1.f}; e.query_scene3d_raytracing(rt);
+        const auto mode = static_cast<aurea::u32>(std::clamp(parameter == 28 ? value : rt[0], 0.f, 2.f) + 0.5f);
+        return e.set_scene3d_raytracing(mode, parameter == 29 ? value : rt[1]);
+    }
     default: return false;
     }
 }

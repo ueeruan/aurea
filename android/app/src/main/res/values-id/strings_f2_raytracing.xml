@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f2_raytracing: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f2_rt_title">Ray tracing (beta)</string>
+    <string name="f2_rt_hint">Pantulan objek di luar layar, pembiasan kaca dan air, cahaya pantul, dan bayangan lembut dari setiap lampu. Berjalan di perangkat apa pun tetapi lebih berat: di ponsel, pilih Sedang.</string>
+    <string name="f2_rt_off">Mati</string>
+    <string name="f2_rt_medium">Sedang</string>
+    <string name="f2_rt_high">Tinggi</string>
+    <string name="f2_rt_gi">Cahaya pantul</string>
+    <string name="f2_rt_gi_hint">Lebih kuat = warna permukaan mewarnai yang ada di dekatnya (dinding merah membuat lantai kemerahan). Nol = hanya cahaya langit.</string>
+    <string name="f2_rt_mode_a11y">Ray tracing: %1$s</string>
+</resources>

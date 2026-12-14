@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f2_raytracing: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f2_rt_title">تتبع الأشعة (تجريبي)</string>
+    <string name="f2_rt_hint">انعكاسات الأجسام خارج الشاشة، وانكسار الضوء في الزجاج والماء، والضوء المرتد، وظلال ناعمة من كل مصدر ضوء. يعمل على أي جهاز لكنه أثقل: على الهاتف، اختر متوسط.</string>
+    <string name="f2_rt_off">إيقاف</string>
+    <string name="f2_rt_medium">متوسط</string>
+    <string name="f2_rt_high">عالٍ</string>
+    <string name="f2_rt_gi">الضوء المرتد</string>
+    <string name="f2_rt_gi_hint">أقوى = لون الأسطح يصبغ ما حولها (الجدار الأحمر يجعل الأرضية حمراء). صفر = ضوء السماء فقط.</string>
+    <string name="f2_rt_mode_a11y">تتبع الأشعة: %1$s</string>
+</resources>

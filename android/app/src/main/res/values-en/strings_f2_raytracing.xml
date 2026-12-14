@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f2_raytracing: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f2_rt_title">Ray tracing (beta)</string>
+    <string name="f2_rt_hint">Reflections of off-screen objects, refraction through glass and water, bounced light and soft shadows from every light. Works on any device but is heavier: on phones, prefer Medium.</string>
+    <string name="f2_rt_off">Off</string>
+    <string name="f2_rt_medium">Medium</string>
+    <string name="f2_rt_high">High</string>
+    <string name="f2_rt_gi">Bounced light</string>
+    <string name="f2_rt_gi_hint">Stronger = surface colors tint what is near them (a red wall reddens the floor). Zero = sky light only.</string>
+    <string name="f2_rt_mode_a11y">Ray tracing: %1$s</string>
+</resources>

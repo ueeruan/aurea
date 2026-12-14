@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f2_raytracing: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f2_rt_title">रे ट्रेसिंग (बीटा)</string>
+    <string name="f2_rt_hint">स्क्रीन से बाहर की चीज़ों के प्रतिबिंब, कांच और पानी में अपवर्तन, उछली हुई रोशनी और हर लाइट की नरम छाया। हर डिवाइस पर चलता है, पर भारी है: फ़ोन पर मध्यम चुनें।</string>
+    <string name="f2_rt_off">बंद</string>
+    <string name="f2_rt_medium">मध्यम</string>
+    <string name="f2_rt_high">उच्च</string>
+    <string name="f2_rt_gi">उछली हुई रोशनी</string>
+    <string name="f2_rt_gi_hint">ज़्यादा = सतहों का रंग पास की चीज़ों पर पड़ता है (लाल दीवार फ़र्श को लाल करती है)। शून्य = सिर्फ़ आसमान की रोशनी।</string>
+    <string name="f2_rt_mode_a11y">रे ट्रेसिंग: %1$s</string>
+</resources>

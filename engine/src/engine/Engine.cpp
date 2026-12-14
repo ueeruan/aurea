@@ -9000,6 +9000,36 @@ bool Engine::query_scene3d_vfx(f32* out) noexcept {
     return true;
 }
 
+bool Engine::set_scene3d_raytracing(u32 mode, f32 giStrength) noexcept {
+    if (!std::isfinite(giStrength)) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    Composition* comp = project_ ? current_composition() : nullptr;
+    if (!comp) return false;
+    auto& pp = comp->post_process();
+    const u32 m = std::min(mode, kRayTracingModeCount - 1u);
+    const f32 gi = std::clamp(giStrength, 0.0f, 2.0f);
+    if (pp.rayTracing == m && pp.rayTracingGi == gi) return true;
+    history_.before_mutation(*comp, project_->timeline().current(), "tracado de raios 3D");
+    pp.rayTracing = m;
+    pp.rayTracingGi = gi;
+    bump_model_revision_locked();
+    comp->touch();
+    project_->mark_dirty();
+    request_render();
+    return true;
+}
+
+bool Engine::query_scene3d_raytracing(f32* out) noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    if (!comp || !out) return false;
+    const auto& pp = comp->post_process();
+    out[0] = static_cast<f32>(pp.rayTracing);
+    out[1] = pp.rayTracingGi;
+    return true;
+}
+
 bool Engine::set_scene3d_ao(bool on, f32 strength, f32 radius) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     Composition* comp = project_ ? current_composition() : nullptr;

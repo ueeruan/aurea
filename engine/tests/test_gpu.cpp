@@ -15894,6 +15894,7 @@ AUREA_TEST(Gpu, Scene3DTexturedModelsKeepTexturesOnPhoneBudget) {
 #include "Scene3DImageBlurGpu.inl"
 #include "AmbientOcclusionGpu.inl"
 #include "Scene3D052Gpu.inl"   // 0.5.2: luz ambiente nos modelos PBR e chão molhado
+#include "RayTracingGpu.inl"   // 1.2.0 F2: traçado de raios (beta) por software
 #include "Image3DGpu.inl"
 // Aurea PC, Cena 3D: render padrão igual ao de antes + vista, contorno, AE 3D.
 #include "Scene3DViewportGpu.inl"

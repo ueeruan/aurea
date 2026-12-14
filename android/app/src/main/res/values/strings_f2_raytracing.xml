@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f2_raytracing: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f2_rt_title">Traçado de raios (beta)</string>
+    <string name="f2_rt_hint">Reflexos de objetos fora da tela, refração do vidro e da água, luz que rebate e sombras suaves em todas as luzes. Funciona em qualquer aparelho, mas pesa mais: no celular, prefira o Médio.</string>
+    <string name="f2_rt_off">Desligado</string>
+    <string name="f2_rt_medium">Médio</string>
+    <string name="f2_rt_high">Alto</string>
+    <string name="f2_rt_gi">Luz que rebate</string>
+    <string name="f2_rt_gi_hint">Mais forte = a cor das superfícies tinge o que está perto delas (parede vermelha avermelha o chão). Zero = só a luz do céu.</string>
+    <string name="f2_rt_mode_a11y">Traçado de raios: %1$s</string>
+</resources>

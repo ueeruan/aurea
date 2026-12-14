@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- f2_raytracing: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="f2_rt_title">Trazado de rayos (beta)</string>
+    <string name="f2_rt_hint">Reflejos de objetos fuera de pantalla, refracción del vidrio y del agua, luz rebotada y sombras suaves en todas las luces. Funciona en cualquier dispositivo, pero pesa más: en el móvil, mejor Medio.</string>
+    <string name="f2_rt_off">Desactivado</string>
+    <string name="f2_rt_medium">Medio</string>
+    <string name="f2_rt_high">Alto</string>
+    <string name="f2_rt_gi">Luz rebotada</string>
+    <string name="f2_rt_gi_hint">Más fuerte = el color de las superficies tiñe lo que está cerca (una pared roja enrojece el suelo). Cero = solo la luz del cielo.</string>
+    <string name="f2_rt_mode_a11y">Trazado de rayos: %1$s</string>
+</resources>

@@ -202,8 +202,12 @@ constexpr u32 kObjectLightTimelineVersion = 85;
 /// v86 (1.2.0, relatório #21): Layer::model.sceneLightsFileUnlit no fim do registro.
 /// Só grava v86 quando alguma camada o liga; ler um v85 deixa falso (o de antes).
 constexpr u32 kSceneLightsUnlitTimelineVersion = 86;
+/// v87 (1.2.0 F2): traçado de raios do grupo 3D (PostProcessSettings::rayTracing
+/// e a força do GI) no registro da composição, logo depois dos campos v84. Só
+/// grava v87 quando alguma composição liga o modo: o resto sai como antes.
+constexpr u32 kRayTracingTimelineVersion = 87;
 /// A versão mais nova da seção Timeline que esta versão lê.
-constexpr u32 kLatestTimelineVersion = kSceneLightsUnlitTimelineVersion;
+constexpr u32 kLatestTimelineVersion = kRayTracingTimelineVersion;
 /// Teto de leitura de trilhas, efeitos e máscaras por camada. NÃO é o limite do
 /// editor (kMaxTrackCount...): nem todo caminho que grava respeita aquele, e uma
 /// camada muito animada que passava dele tornava o projeto inteiro ilegível.
@@ -2438,6 +2442,11 @@ std::vector<u8> build_timeline_section(const Project& p, u32 timelineVersion) {
             w.f32v(pp.fogHeightMeters);
             w.f32v(pp.fogBaseHeightMeters);
         }
+        // v87: traçado de raios (beta) do grupo 3D.
+        if (timelineVersion >= kRayTracingTimelineVersion) {
+            w.u32v(pp.rayTracing);
+            w.f32v(pp.rayTracingGi);
+        }
         // v63: faixas e marcas da Edição antiga (vazias desde a 1.1.5) e o áudio separado.
         w.u32v(0);
         w.i64v(-1);
@@ -2931,6 +2940,11 @@ bool apply_timeline_section(const u8* data, usize size, Project& p, bool salvage
             pp.contactShadowStrength = std::isfinite(contact) ? std::clamp(contact, 0.f, 2.f) : 1.f;
             pp.fogHeightMeters = std::isfinite(height) ? std::clamp(height, .1f, 50.f) : 3.f;
             pp.fogBaseHeightMeters = std::isfinite(base) ? std::clamp(base, -50.f, 50.f) : 0.f;
+        }
+        if (g_readingTimelineVersion >= kRayTracingTimelineVersion) {
+            pp.rayTracing = std::min<u32>(r.u32v(), kRayTracingModeCount - 1u);
+            const f32 gi = r.f32v();
+            pp.rayTracingGi = std::isfinite(gi) ? std::clamp(gi, 0.f, 2.f) : 1.f;
         }
         if (g_readingTimelineVersion >= 63) {
             const u32 trackCount = r.u32v();
@@ -4403,8 +4417,10 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
     project.timeline().for_each_composition([&](CompositionId, const Composition& comp) {
         comp.layers().for_each([&](LayerId, const Layer& layer) {
             if (layer.environmentElevation != 0.0f) timelineVersion = std::max(timelineVersion, kObjectLightTimelineVersion);
-            if (layer.model.sceneLightsFileUnlit) timelineVersion = kSceneLightsUnlitTimelineVersion;
+            if (layer.model.sceneLightsFileUnlit) timelineVersion = std::max(timelineVersion, kSceneLightsUnlitTimelineVersion);
         });
+        // v87 só quando alguma composição liga o traçado de raios (F2).
+        if (comp.post_process().rayTracing != 0) timelineVersion = kRayTracingTimelineVersion;
     });
     sections.push_back(PendingSection{SectionKind::Timeline, timelineVersion,
         build_timeline_section(project, timelineVersion)});

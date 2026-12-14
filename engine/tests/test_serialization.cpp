@@ -2043,6 +2043,45 @@ AUREA_TEST(Serialization, SceneVfxSettingsRoundTripPerComposition) {
     }
 }
 
+// 1.2.0 F2: traçado de raios por composição. Desligado = os mesmos bytes de
+// sempre; ligado = v87, e o modo e a força do GI voltam. Valor de arquivo fora
+// da faixa é preso.
+AUREA_TEST(Serialization, RayTracingRoundTripsAndOffKeepsTheOldBytes120) {
+    Project original = make_project();
+    auto& timeline = original.timeline();
+    auto* comp = timeline.composition(timeline.root());
+    comp->add_layer(LayerKind::Model3D, "Object");
+    std::vector<u8> before;
+    AUREA_CHECK(ProjectSerializer::encode(original, SaveOptions{}, before).ok());
+    for (const u32 mode : {2u, 1u, 9u}) {
+        comp->post_process().rayTracing = mode;
+        comp->post_process().rayTracingGi = mode == 2 ? 1.6f : mode == 1 ? 0.4f : 5.0f;
+        std::vector<u8> bytes;
+        AUREA_CHECK(ProjectSerializer::encode(original, SaveOptions{}, bytes).ok());
+        Project restored;
+        LoadReport report;
+        AUREA_CHECK(ProjectSerializer::load_bytes(restored, bytes.data(), bytes.size(), LoadOptions{}, &report).ok());
+        AUREA_CHECK(report.clean());
+        AUREA_CHECK_EQ(report.timelineVersion, 87u);
+        const auto* saved = restored.timeline().composition(restored.timeline().root());
+        AUREA_CHECK(saved != nullptr);
+        if (!saved) return;
+        AUREA_CHECK_EQ(saved->post_process().rayTracing, std::min(mode, 2u));
+        AUREA_CHECK_EQ(saved->post_process().rayTracingGi, mode == 2 ? 1.6f : mode == 1 ? 0.4f : 2.0f);
+    }
+    comp->post_process().rayTracing = 0;
+    comp->post_process().rayTracingGi = 1.0f;
+    std::vector<u8> after;
+    AUREA_CHECK(ProjectSerializer::encode(original, SaveOptions{}, after).ok());
+    AUREA_CHECK_MSG(after == before, "desligado de novo: o arquivo sai byte a byte como antes");
+    Project reopened;
+    LoadReport report;
+    AUREA_CHECK(ProjectSerializer::load_bytes(reopened, after.data(), after.size(), LoadOptions{}, &report).ok());
+    AUREA_CHECK(report.timelineVersion < 87u);
+    const auto* saved = reopened.timeline().composition(reopened.timeline().root());
+    AUREA_CHECK(saved && saved->post_process().rayTracing == 0 && saved->post_process().rayTracingGi == 1.0f);
+}
+
 AUREA_TEST(Serialization, InvalidMaterialOverridesAreRepairedOnLoad) {
     const std::string path=temp_path("invalid_materials");
     for (u32 invalid=0; invalid<5; ++invalid) {

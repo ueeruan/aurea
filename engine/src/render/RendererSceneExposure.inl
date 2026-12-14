@@ -11,6 +11,9 @@ void Renderer::configure_scene_quality(const scene3d::SceneFrame& group) noexcep
     scene3d_.set_post_quality(msaa, q.fxaa, q.bloomStartDiv, q.bloomLevels);
     scene3d_.set_ao_quality(q.aoDirections, q.aoSteps);
     scene3d_.set_screen_effect_quality(q.screenEffectDiv, q.reflectionSteps, q.volumetricSteps);
+    // 1.2.0 F2: traçado de raios. Aparelho com pouca memória fica no Médio;
+    // export sem memória nem em etapas volta ao renderizador de sempre.
+    scene3d_.set_ray_tracing_cap(heavyQ_.exportFrame && exportSceneMemoryReduced_ ? 0u : lowMemoryDevice_ ? 1u : 2u);
     scene3d_.set_dof_quality(heavyQ_.exportFrame ? 96u
         : static_cast<Scene3DQuality>(group.post.quality) == Scene3DQuality::Low ? 16u : 32u);
     const auto tier = static_cast<Scene3DQuality>(group.post.quality);

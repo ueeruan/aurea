@@ -114,7 +114,17 @@ struct PostProcessSettings {
     bool fogHeightEnabled = false;
     f32  fogHeightMeters = 3.0f;
     f32  fogBaseHeightMeters = 0.0f;
+    // v87 (1.2.0 F2): TRAÇADO DE RAIOS (beta) do grupo 3D, por software:
+    // sonda dinâmica da cena (reflexo, refração e luz que rebate), sombras
+    // suaves em todas as luzes e AO alta. 0 = desligado (o renderizador de
+    // sempre, padrão de todo projeto), 1 = Médio, 2 = Alto. Gravado só quando
+    // alguma composição liga (projeto antigo sai com os mesmos bytes).
+    u32  rayTracing = 0;
+    /// Força da luz que rebate (GI de 1 rebatimento): 0 = só o céu, 1 = física, até 2.
+    f32  rayTracingGi = 1.0f;
 };
+/// Teto do modo de traçado de raios (PostProcessSettings::rayTracing).
+inline constexpr u32 kRayTracingModeCount = 3;
 
 /// Motion blur da composição (o global; cada layer multiplica por seu próprio).
 struct MotionBlurSettings {

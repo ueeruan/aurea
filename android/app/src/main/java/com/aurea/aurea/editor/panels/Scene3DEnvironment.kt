@@ -223,6 +223,7 @@ internal fun Environment3DTab(env: PanelEnv) {
 internal fun Render3DTab(env: PanelEnv) {
     val (settings, change) = rememberSceneSettings(env.store)
     if (settings.size < 8) return
+    if (settings.size >= 29) SceneRayTracingSection(env, settings, change)
     EnvSection(stringResource(R.string.scene3d_vfx), null, Modifier.testTag("env3d.vfx")) {
         if (settings.size >= 18) SceneOcclusionSection(env, settings, change)
         SceneFogSection(env)
@@ -256,6 +257,35 @@ internal fun Render3DTab(env: PanelEnv) {
         }
     }
     Spacer(Modifier.height(16.dp))
+}
+
+private val EnvRayTracingModes = listOf(R.string.f2_rt_off, R.string.f2_rt_medium, R.string.f2_rt_high)
+
+/**
+ * 1.2.0 F2: TRAÇADO DE RAIOS (beta) da cena — Desligado (padrão, o renderizador
+ * de sempre) / Médio / Alto e a força da luz que rebate. A regra mora no motor
+ * (Engine::set_scene3d_raytracing: faixa, desfazer, aparelho com pouca memória
+ * fica no Médio); aqui só o controle. Par do iOS (Panel3DView.renderTab).
+ */
+@Composable
+private fun SceneRayTracingSection(env: PanelEnv, settings: FloatArray, change: (Int, Float) -> Unit) {
+    val mode = settings[27].toInt().coerceIn(0, 2)
+    EnvSection(stringResource(R.string.f2_rt_title), stringResource(R.string.f2_rt_hint), Modifier.testTag("env3d.rt")) {
+        EnvChoices {
+            EnvRayTracingModes.forEachIndexed { i, label ->
+                val on = mode == i
+                val name = stringResource(label)
+                val spoken = stringResource(R.string.f2_rt_mode_a11y, name)
+                EnvChoice(name, on, "env3d.rt.$i", description = spoken) { if (!on) change(28, i.toFloat()) }
+            }
+        }
+        if (mode > 0) {
+            EnvValueRow(env, stringResource(R.string.f2_rt_gi), settings[28] * 100f, 5f, 0f, 200f, "%", 100f, "tracado de raios 3D") {
+                change(29, it / 100f)
+            }
+            EnvHint(stringResource(R.string.f2_rt_gi_hint))
+        }
+    }
 }
 
 @Composable
@@ -541,10 +571,13 @@ private fun EnvChoices(content: @Composable () -> Unit) {
 
 /** Ficha de escolha: 36 de desenho, 44 de toque; "selecionado" para o leitor de tela. */
 @Composable
-private fun EnvChoice(label: String, on: Boolean, tag: String, onClick: () -> Unit) {
+private fun EnvChoice(label: String, on: Boolean, tag: String, description: String? = null, onClick: () -> Unit) {
     Box(
         Modifier.heightIn(min = PanelMetrics.Touch).testTag(tag)
-            .semantics(mergeDescendants = true) { selected = on }
+            .semantics(mergeDescendants = true) {
+                selected = on
+                if (description != null) contentDescription = description
+            }
             .tocavel(shrink = 1f, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -563,7 +596,7 @@ private fun EnvChoice(label: String, on: Boolean, tag: String, onClick: () -> Un
 /** Botão de ação da seção (mesma ficha, sem estado de escolha salvo o [on]). */
 @Composable
 private fun EnvButton(label: String, tag: String, on: Boolean = false, onClick: () -> Unit) =
-    EnvChoice(label, on, tag, onClick)
+    EnvChoice(label, on, tag, onClick = onClick)
 
 /** Linha "rótulo · interruptor" de 44 dp (a linha toda toca). */
 @Composable

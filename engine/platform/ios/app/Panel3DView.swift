@@ -857,6 +857,7 @@ struct Panel3DView: View {
     @ViewBuilder private var renderTab: some View {
         if sceneSettings.count >= 8 {
             VStack(alignment: .leading, spacing: 0) {
+                if sceneSettings.count >= 29 { rayTracingSection }
                 envSection("scene_quality", hint: "env3d_render_hint", id: "env3d.quality") {
                     AureaFlowLayout(hGap: 4, vGap: 0) {
                         ForEach(Array(["scene_auto", "scene_low", "scene_medium", "scene_high", "scene_ultra"].enumerated()), id: \.offset) { i, key in
@@ -924,6 +925,30 @@ struct Panel3DView: View {
                     }
                 }
                 gap(16)
+            }
+        }
+    }
+
+    /// 1.2.0 F2: TRAÇADO DE RAIOS (beta) da cena — Desligado (padrão, o
+    /// renderizador de sempre) / Médio / Alto e a força da luz que rebate. A
+    /// regra mora no motor (Engine::set_scene3d_raytracing); aqui só o controle.
+    /// Par do Android: `SceneRayTracingSection` (Scene3DEnvironment.kt).
+    @ViewBuilder private var rayTracingSection: some View {
+        let mode = min(max(Int(sceneSettings[27]), 0), 2)
+        envSection("f2_rt_title", hint: "f2_rt_hint", id: "env3d.rt") {
+            AureaFlowLayout(hGap: 4, vGap: 0) {
+                ForEach(Array(["f2_rt_off", "f2_rt_medium", "f2_rt_high"].enumerated()), id: \.offset) { i, key in
+                    let on = mode == i
+                    envChoice(AureaText.t(key), on: on, id: "env3d.rt.\(i)") { if !on { finishEditing(); setScene(28, Float(i)) } }
+                        .accessibilityLabel(String(format: AureaText.t("f2_rt_mode_a11y"), AureaText.t(key)))
+                }
+            }
+            if mode > 0 {
+                sceneRow("f2_rt_gi", value: sceneSettings[28] * 100, range: 0...200, unit: "%", reset: 100, gesture: "tracado de raios 3D") { value in
+                    setScene(29, value / 100)
+                }
+                .accessibilityIdentifier("env3d.rt.gi")
+                note("f2_rt_gi_hint").padding(.bottom, 4)
             }
         }
     }

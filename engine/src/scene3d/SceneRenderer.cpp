@@ -85,11 +85,24 @@ struct alignas(16) SceneBlock {
     Vec4 localShadowDir[2]; ///< xyz = frente do spot, w = viés
     Vec4 localAtlas;        ///< x = colunas, y = linhas, z = 1/lado do tile, w = ligado
     Vec4 metalFinish;       ///< anisotropia, direção (rad), intensidade, padrão + 1 (0 = desligado)
+    // 1.2.0 F2: traçado de raios (beta) — só o pbr_rt.frag lê. Zero = desligado.
+    Vec4 rtProbe;           ///< xyz = centro da sonda, w = 1 ligada
+    Vec4 rtBoxMin;          ///< xyz = caixa da cena, w = níveis de desfoque
+    Vec4 rtBoxMax;          ///< xyz, w = lado da face do nível 0 (px)
+    Vec4 rtParams;          ///< força do GI, passos do reflexo, direções e passos difusos
+    Vec4 rtParams2;         ///< bloqueadores e PCF locais, raio da luz local, espessura do vidro
+    Vec4 rtLocalShadow[2];  ///< 3ª e 4ª sombras locais (formato de localShadow)
+    Vec4 rtLocalShadowPos[2];
+    Vec4 rtLocalShadowDir[2];
+    Vec4 rtParams3;         ///< x = emissivos como luzes de área (0..4)
+    Vec4 rtEmitPos[4];      ///< xyz = centro, w = raio (mundo)
+    Vec4 rtEmitColor[4];    ///< rgb = radiância da emissão
 };
 static_assert(sizeof(SceneBlock) <= binding::kMaxUniformBytes, "bloco da cena 3D maior que o limite de uniform");
-// A nuvem 3D (common/cloud_block.glsl) usa os bytes de `alpha` até o fim.
-static_assert(sizeof(SceneBlock) - offsetof(SceneBlock, alpha) == sizeof(Vec4) * cloud3d::kBlockVec4,
-              "o bloco da nuvem 3D tem de caber exatamente no fim do SceneBlock");
+// A nuvem 3D (common/cloud_block.glsl) usa os bytes de `alpha` em diante, até
+// `metalFinish`; os campos do traçado de raios (F2) vêm depois e ela não lê.
+static_assert(offsetof(SceneBlock, rtProbe) - offsetof(SceneBlock, alpha) == sizeof(Vec4) * cloud3d::kBlockVec4,
+              "o bloco da nuvem 3D tem de caber exatamente entre alpha e o traçado de raios");
 
 struct MeshPush {
     Mat4 model;
@@ -243,6 +256,16 @@ DofLens dof_lens(const SceneCamera& c, u32 imageHeight) noexcept {
     lens.maxRadius = std::min(0.02f * H * std::max(1.0f, c.blurAmount), 0.05f * H);
     if (!std::isfinite(lens.cocScale) || !std::isfinite(lens.focusOverNear)) return DofLens{};
     return lens;
+}
+
+RayTracingTier ray_tracing_tier(u32 mode) noexcept {
+    RayTracingTier t;
+    if (mode == 1) {        // Médio: o que cabe num celular de entrada com folga
+        t = RayTracingTier{128, 12, 4, 6, 8, 12, 24, 12, 3, 6};
+    } else if (mode >= 2) { // Alto
+        t = RayTracingTier{256, 24, 6, 8, 12, 24, 32, 16, 4, 8};
+    }
+    return t;
 }
 
 SceneCamera default_camera(u32 compWidth, u32 compHeight) noexcept {
@@ -1438,6 +1461,20 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                       && !(particles && particleCount);
     passSamples_ = skyOnly ? 1u : pass_samples();
     passMrt_ = wants_hdr(frame) && !skyOnly;
+    // ===== 1.2.0 F2: TRAÇADO DE RAIOS (beta) ====================================
+    // Pedido pela composição e permitido pelo aparelho (set_ray_tracing_cap). A
+    // sonda usa os mapas do ambiente do grupo: enquanto eles não chegam, e em
+    // qualquer falha mais abaixo, o grupo sai pelo renderizador de sempre.
+    RayTracingTier rt{};
+    if (frame.post.rayTracing && passMrt_ && !skyOnly && !frame.instances.empty()) {
+        const u32 mode = std::min(frame.post.rayTracing, ray_tracing_cap());
+        if (mode && ibl) rt = ray_tracing_tier(mode);
+        // O atlas empilhado (3F × 4F) tem de caber no aparelho.
+        while (rt.faceSize >= 64 && rt.faceSize * 4u > gpu_->capabilities().maxTexture2D) rt.faceSize /= 2;
+        if (rt.faceSize < 64) rt = RayTracingTier{};
+        if (!rt.faceSize) ++stats_.rayTracingFallbacks;
+    }
+    const bool rtOn = rt.faceSize > 0;
     // Profundidade de campo da lente: precisa da profundidade de 1 amostra.
     // Com MSAA ela sai do resolve da amostra 0; aparelho SEM resolve de
     // profundidade desenha este quadro sem MSAA (o FXAA cobre as bordas, e o
@@ -1515,6 +1552,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     // (todos copiam o cabeçalho). Sem a textura no fim (pipeline faltando), o
     // slot recebe branco = sem AO.
     const bool aoOn = ambientOcclusion_ && frame.post.ao && passMrt_;
+    // 1.2.0 F2: AO precisa em frestas e cantos — o traçado sobe o piso do GTAO.
+    const u32 aoDirs = std::max(aoDirections_, rt.aoDirections), aoStepCount = std::max(aoSteps_, rt.aoSteps);
     // 0.4.6 SSR: só com algum opaco liso (decidido de novo no pré-passe).
     bool ssrOn = screenReflections_ && frame.post.quality != 1u && passMrt_;
     header.aoParams = Vec4{aoOn ? 1.0f : 0.0f, 0.0f, 1.0f / static_cast<f32>(width), 1.0f / static_cast<f32>(height)};
@@ -1549,12 +1588,14 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     header.aoParams.y = aoOn && contactSun >= 0 ? static_cast<f32>(contactSun + 1) : 0.0f;
     // 0.4.6: sombra das luzes LOCAIS (ponto e spot com "projeta sombra"), até 2,
     // num atlas de faces (ponto: 6 de cubo; spot: 1). O BAIXO não tem.
+    // 1.2.0 F2: com o traçado de raios, até 4 (todas as luzes da cena), também no BAIXO.
     struct LocalShadow { u32 firstTile; bool spot; f32 nearZ, farZ, tanHalf; Vec3 pos, fwd; };
-    LocalShadow localShadows[2]{};
+    LocalShadow localShadows[4]{};
     u32 localCount = 0, localTiles = 0;
-    const u32 localTile = lodHysteresis_ ? 512u : 1024u;   // prévia / export
-    if (frame.post.quality != 1u && passMrt_) {
-        for (u32 i = 0; i < lights && localCount < 2; ++i) {
+    u32 localTile = lodHysteresis_ ? 512u : 1024u;   // prévia / export
+    const u32 maxLocalShadows = rtOn ? 4u : 2u;
+    if ((frame.post.quality != 1u || rtOn) && passMrt_) {
+        for (u32 i = 0; i < lights && localCount < maxLocalShadows; ++i) {
             const SceneLight& l = frame.lights[i];
             if (!l.castShadows || l.kind == LightKindGpu::Directional) continue;
             LocalShadow ls{};
@@ -1567,15 +1608,102 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             ls.fwd = l.direction.normalized();
             localTiles += ls.spot ? 1u : 6u;
             header.lightSpot2[i].z = static_cast<f32>(localCount + 1);
-            header.localShadow[localCount] = Vec4{static_cast<f32>(ls.firstTile), ls.spot ? 1.0f : 0.0f, ls.nearZ, ls.farZ};
-            header.localShadowPos[localCount] = Vec4{ls.pos, ls.tanHalf};
-            header.localShadowDir[localCount] = Vec4{ls.fwd, 2e-5f};
+            const Vec4 info{static_cast<f32>(ls.firstTile), ls.spot ? 1.0f : 0.0f, ls.nearZ, ls.farZ};
+            if (localCount < 2) {
+                header.localShadow[localCount] = info;
+                header.localShadowPos[localCount] = Vec4{ls.pos, ls.tanHalf};
+                header.localShadowDir[localCount] = Vec4{ls.fwd, 2e-5f};
+            } else {   // 3ª e 4ª: só o pbr_rt.frag lê (fim do bloco)
+                header.rtLocalShadow[localCount - 2] = info;
+                header.rtLocalShadowPos[localCount - 2] = Vec4{ls.pos, ls.tanHalf};
+                header.rtLocalShadowDir[localCount - 2] = Vec4{ls.fwd, 2e-5f};
+            }
             localShadows[localCount++] = ls;
         }
     }
     const u32 localCols = 4u, localRows = std::max(1u, (localTiles + localCols - 1) / localCols);
+    // Quatro luzes de ponto = 24 faces: o atlas desce o tile para caber na GPU.
+    if (rtOn) {
+        const u32 maxSide = std::max(256u, gpu_->capabilities().maxTexture2D);
+        while (localTile > 128u && std::max(localCols, localRows) * localTile > maxSide) localTile /= 2;
+    }
     header.localAtlas = Vec4{static_cast<f32>(localCols), static_cast<f32>(localRows), 1.0f / static_cast<f32>(localTile),
                              localTiles ? 1.0f : 0.0f};
+    // 1.2.0 F2: a sonda e a caixa da cena. A sonda fica NA CÂMERA: ela vê, em
+    // todas as direções, o que a câmera veria (a tela inteira e o que está
+    // fora dela), então o raio que acha uma superfície da tela acha a mesma
+    // superfície na sonda — e um centro "da caixa" cairia dentro do objeto do
+    // meio. A caixa cobre os modelos (inclusive os fora da tela) e a câmera.
+    // Os blocos de material copiam o cabeçalho logo abaixo: os parâmetros do
+    // traçado entram aqui, antes deles.
+    Vec3 rtCenter{}, rtMin{}, rtMax{};
+    f32 rtNear = 1.0f;
+    u32 rtLevels = 0;
+    if (rtOn) {
+        Aabb box;
+        struct Emitter { Vec3 center; f32 radius; Vec3 color; f32 power; };
+        std::vector<Emitter> emitters;
+        for (const SceneInstance& inst : frame.instances) {
+            if (!inst.asset || inst.holdout || inst.asset->volumetricCloud || !inst.asset->bounds.valid()) continue;
+            const Aabb worldBox = inst.asset->bounds.transformed(inst.world);
+            box.add(worldBox);
+            // Emissivos (cor × força, com o ajuste de material da camada) viram
+            // luzes de área esféricas: o vizinho recebe a luz mesmo onde a sonda
+            // não vê a face acesa. Sem sombra (aproximação documentada).
+            Vec3 best{};
+            f32 bestLuma = 0.0f;
+            for (usize m = 0; m < inst.asset->materials.size(); ++m) {
+                const Material& src = inst.asset->materials[m];
+                if (src.unlit || src.holdout) continue;
+                Vec3 e = src.emissive;
+                f32 strength = src.emissiveStrength;
+                for (const MaterialOverride& over : inst.pose().materials) {
+                    if (over.materialIndex != static_cast<u32>(m)) continue;
+                    if (over.mask & 64) e.x = over.emissive.x;
+                    if (over.mask & 128) e.y = over.emissive.y;
+                    if (over.mask & 256) e.z = over.emissive.z;
+                    if (over.mask & 512) strength = over.emissiveStrength;
+                    break;
+                }
+                const Vec3 radiance = e * (std::isfinite(strength) ? std::max(strength, 0.0f) : 0.0f);
+                const f32 luma = 0.2126f * radiance.x + 0.7152f * radiance.y + 0.0722f * radiance.z;
+                if (std::isfinite(luma) && luma > bestLuma) { bestLuma = luma; best = radiance; }
+            }
+            if (bestLuma > 0.05f) {
+                const Vec3 ext = worldBox.extent();
+                const f32 radius = std::max(1.0f, (ext.x + ext.y + ext.z) / 6.0f);
+                emitters.push_back(Emitter{worldBox.center(), radius, best, bestLuma * radius * radius});
+            }
+        }
+        const Vec3 camera = frame.camera.position;
+        const bool cameraOk = std::isfinite(camera.x) && std::isfinite(camera.y) && std::isfinite(camera.z);
+        if (cameraOk) box.add(camera);
+        if (!box.valid()) box.add(Vec3{});
+        const Vec3 pad = Vec3{1, 1, 1} * std::max(4.0f, 0.05f * box.extent().length());
+        rtMin = box.min - pad;
+        rtMax = box.max + pad;
+        rtCenter = cameraOk ? camera : (rtMin + rtMax) * 0.5f;
+        std::sort(emitters.begin(), emitters.end(), [](const Emitter& a, const Emitter& b) { return a.power > b.power; });
+        const u32 emitCount = static_cast<u32>(std::min<usize>(emitters.size(), 4));
+        for (u32 i = 0; i < emitCount; ++i) {
+            header.rtEmitPos[i] = Vec4{emitters[i].center, emitters[i].radius};
+            header.rtEmitColor[i] = Vec4{emitters[i].color, 0.0f};
+        }
+        header.rtParams3 = Vec4{static_cast<f32>(emitCount), 0.0f, 0.0f, 0.0f};
+        const f32 diag = (rtMax - rtMin).length();
+        rtNear = std::max(0.25f, 0.0005f * diag);
+        for (u32 side = rt.faceSize; side >= 8u; side /= 2) ++rtLevels;   // até faces de 8 px
+        const f32 ppm = std::max(1.0f, frame.camera.pixelsPerMeter);
+        header.rtProbe = Vec4{rtCenter, 1.0f};
+        header.rtBoxMin = Vec4{rtMin, static_cast<f32>(rtLevels)};
+        header.rtBoxMax = Vec4{rtMax, static_cast<f32>(rt.faceSize)};
+        header.rtParams = Vec4{std::clamp(frame.post.rayTracingGi, 0.0f, 2.0f), static_cast<f32>(rt.reflectionSteps),
+                               static_cast<f32>(rt.diffuseDirections), static_cast<f32>(rt.diffuseSteps)};
+        // Raio das luzes locais (12 cm, a lâmpada de estúdio) e espessura do vidro
+        // (20 cm, no máximo 3% da cena) no mundo.
+        header.rtParams2 = Vec4{static_cast<f32>(rt.localBlockerTaps), static_cast<f32>(rt.localPcfTaps),
+                                0.12f * ppm, std::min(0.2f * ppm, 0.03f * diag)};
+    }
 
     // --- Lista de desenho ------------------------------------------------------
     struct EnvSlot {
@@ -1600,6 +1728,10 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         u32 firstIndex, indexCount;   ///< o nível de detalhe escolhido
         u32 instanceCount;            ///< > 1 = instanciado (instBase no SSBO)
         const EnvSlot* env = nullptr; ///< ambiente deste objeto (v22)
+        /// 1.2.0 F2: desenha com o pbr_rt.frag (slots 5/6 = sonda). `basePipeline`
+        /// é o mesmo desenho no pbr.frag — a volta quando a sonda não sai.
+        bool rt = false;
+        PipelineHandle basePipeline{};
     };
     // Nível de detalhe pelo tamanho na tela: diâmetro projetado da caixa.
     const f32 pxPerUnit = static_cast<f32>(height) * 0.5f / std::tan(frame.camera.fovY * 0.5f);
@@ -2190,8 +2322,11 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     static constexpr u32 kPcfTaps[4] = {8, 16, 24, 32};
     static constexpr u32 kBlockerTaps[4] = {0, 0, 12, 16};
     const u32 shadowTier = std::min(shadowFilter_, 3u);
-    const u32 pcfTaps = std::clamp(std::max(kPcfTaps[shadowTier], frame.shadow.pcfSamples), 1u, 32u);
-    const u32 blockerTaps = kBlockerTaps[shadowTier] ? kBlockerTaps[shadowTier] : (frame.shadow.softShadows ? 8u : 0u);
+    // 1.2.0 F2: com o traçado de raios a direcional tem PCSS sempre (sombra
+    // nítida no contato que abre com a distância), com o piso de amostras do nível.
+    const u32 pcfTaps = std::clamp(std::max({kPcfTaps[shadowTier], frame.shadow.pcfSamples, rt.sunPcfTaps}), 1u, 32u);
+    const u32 blockerTaps = std::max(kBlockerTaps[shadowTier] ? kBlockerTaps[shadowTier] : (frame.shadow.softShadows ? 8u : 0u),
+                                     rt.sunBlockerTaps);
     // O export pede 4096; a GPU manda no teto (maxImageDimension2D) — um
     // mapa maior que ela não é criado e o quadro do export sairia sem 3D.
     const u32 mapCap = std::min(std::clamp(gpu_->capabilities().maxTexture2D, 256u, 4096u), shadowCap_);
@@ -2381,6 +2516,11 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     const SamplerHandle velocitySampler = shaders_->sampler(CommonSampler::LinearRepeat);
     PipelineKey lastColorKey{};
     PipelineHandle lastColorPipeline{};
+    // 1.2.0 F2: variante do traçado e os objetos fora da tela que só a sonda vê.
+    PipelineKey lastRtKey{};
+    PipelineHandle lastRtPipeline{};
+    bool lastRtTried = false;
+    std::vector<Draw> rtOffscreen;
 
     for (usize instIndex = 0; instIndex < frame.instances.size(); ++instIndex) {
         const SceneInstance& inst = frame.instances[instIndex];
@@ -2418,9 +2558,14 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 // A nuvem com o kit de céu desenha caixas maiores que o cubo
                 // (largura, banco): o recorte fica com o shader.
                 const bool cloudKit = inst.asset->volumetricCloud && inst.cloud;
-                if (!(skinnedNode && p.skinned) && !cloudKit && outside_frustum(clipFromLocal, drawBounds, frame.camera.nearZ)) {
+                // 1.2.0 F2: fora da tela, mas com traçado de raios, o objeto ainda
+                // entra na SONDA (aparece no reflexo, na refração e na luz que
+                // rebate); no passe principal ele continua de fora.
+                const bool offscreen = !(skinnedNode && p.skinned) && !cloudKit
+                                     && outside_frustum(clipFromLocal, drawBounds, frame.camera.nearZ);
+                if (offscreen) {
                     ++stats_.culledPrimitives;
-                    continue;
+                    if (!rtOn || inst.asset->volumetricCloud || inst.holdout) continue;
                 }
                 const auto& primitive = inst.asset->meshes[mi].primitives[primIndex];
                 const i32 materialIndex = nodes[n].material_for(primitive);
@@ -2528,6 +2673,28 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 }
                 d.viewDepth = viewFromLocal.transform_point(p.bounds.center()).z;
                 d.materialIndex = materialIndex;
+                // 1.2.0 F2: fora da tela = só a sonda (lista à parte, só opacos).
+                if (offscreen) {
+                    if (drawMode != AlphaMode::Blend && !mat->factors.holdout) rtOffscreen.push_back(d);
+                    continue;
+                }
+                // 1.2.0 F2: o mesmo desenho no pbr_rt.frag. Objeto com ambiente
+                // PRÓPRIO (v22) fica no de sempre: a sonda é do ambiente do grupo.
+                if (rtOn && !cloud && !inst.ownEnvironment) {
+                    PipelineKey rkey = key;
+                    rkey.fragment = ShaderId::scene3d_pbr_pbr_rt_frag;
+                    if (!lastRtTried || !(rkey == lastRtKey)) {
+                        const auto pipe = shaders_->pipeline(rkey);
+                        lastRtKey = rkey;
+                        lastRtTried = true;
+                        lastRtPipeline = pipe.ok() ? *pipe : PipelineHandle{};
+                    }
+                    if (lastRtPipeline.valid()) {
+                        d.basePipeline = d.pipeline;
+                        d.pipeline = lastRtPipeline;
+                        d.rt = true;
+                    }
+                }
                 if (velocityOn && drawMode != AlphaMode::Blend && mat->factors.toon != 2) {
                     PipelineKey vkey = velocity_key(skinDraw, mat->factors.doubleSided, key.frontFaceCCW);
                     auto vpipe = shaders_->pipeline(vkey);
@@ -2861,7 +3028,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     f32 farthest = 0.0f;
     for (const Draw& d : depthPrepass) farthest = std::max(farthest, std::fabs(d.viewDepth));
     if ((aoOn || fogOn || ssrOn) && !depthPrepass.empty()) {
-        const u32 divisor = lodHysteresis_ ? screenEffectDiv_ : 2u;
+        // 1.2.0 F2: com o traçado, a AO de frestas e cantos sempre em meia resolução.
+        const u32 divisor = lodHysteresis_ && !rtOn ? screenEffectDiv_ : 2u;
         const u32 aw = std::max(1u, width / divisor), ah = std::max(1u, height / divisor);
         auto depthStatic = shaders_->pipeline(ao_depth_key(false));
         auto depthSkinned = shaders_->pipeline(ao_depth_key(true));
@@ -2969,13 +3137,13 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 ap.invProj = invProj;
                 ap.texel = Vec4{1.0f / static_cast<f32>(aw), 1.0f / static_cast<f32>(ah), static_cast<f32>(aw), static_cast<f32>(ah)};
                 // Raio e força vêm da composição (padrão 7% da altura, expoente 1,6).
-                ap.cfg = Vec4{frame.post.aoRadius, 1.6f * frame.post.aoStrength, static_cast<f32>(aoDirections_), static_cast<f32>(aoSteps_)};
+                ap.cfg = Vec4{frame.post.aoRadius, 1.6f * frame.post.aoStrength, static_cast<f32>(aoDirs), static_cast<f32>(aoStepCount)};
                 ap.extra = Vec4{0.5f, 0.0f, frame.post.contactShadowStrength, 0.0f};
                 ap.proj = proj;
                 if (contactSun >= 0) {
                     const Vec4 d = header.lightPos[static_cast<u32>(contactSun)];
                     const Vec4 toSun = frame.camera.view * Vec4{d.x, d.y, d.z, 0.0f};
-                    ap.sun = Vec4{toSun.x, toSun.y, toSun.z, aoDirections_ >= 4 ? 10.0f : (aoDirections_ >= 2 ? 6.0f : 4.0f)};
+                    ap.sun = Vec4{toSun.x, toSun.y, toSun.z, aoDirs >= 4 ? 10.0f : (aoDirs >= 2 ? 6.0f : 4.0f)};
                 }
                 const u64 nearest = shaders_->sampler(CommonSampler::NearestClamp).id;
                 const u64 linear = shaders_->sampler(CommonSampler::LinearClamp).id;
@@ -3128,11 +3296,13 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         FGTexture ao;                 ///< 0.4.6 GTAO (inválida = branco, sem AO)
         FGTexture localShadow;        ///< 0.4.6 atlas das luzes locais
         PipelineHandle reliefPipe, reliefBlendPipe;   ///< 1.1.6 Relevo 3D (IA)
+        FGTexture probe;              ///< 1.2.0 F2: a sonda do traçado (desenhos `rt`)
     } cap{list, total, white_, flatNormal_, ibl ? irradiance_ : envCube_, ibl ? prefiltered_ : envCube_,
           ibl ? iblLut_ : brdfLut_, cubeSampler_, shaders_->sampler(CommonSampler::LinearRepeat).id,
           shaders_->sampler(CommonSampler::LinearClamp).id, joints, shadowTex,
           shaders_->sampler(CommonSampler::NearestClamp).id, shaders_->sampler(CommonSampler::ShadowCompare).id, morphBuf, instBuf, planeList, planeCount, opaqueCount, planePipe, planeBlendPipe, tilePlanePipe, tilePlaneBlendPipe,
-          volumePipe,volumeBlendPipe,partList, partList ? particleCount : 0u, envSlots[0], shatterPipe, shatterBlendPipe, aoTex, localAtlas, reliefPipe, reliefBlendPipe};
+          volumePipe,volumeBlendPipe,partList, partList ? particleCount : 0u, envSlots[0], shatterPipe, shatterBlendPipe, aoTex, localAtlas, reliefPipe, reliefBlendPipe,
+          FGTexture{}};
 
     // ===== CHÃO DO GRUPO 3D (Ground.cpp) =========================================
     // Reflexo planar (os opacos espelhados, 1 amostra) e sombra de contato
@@ -3188,6 +3358,352 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         groundDraw = build_ground(graph, arena, *shaders_, gi, list, opaqueCount, groundKey);
     }
     // ===== fim do chão ==========================================================
+
+    // ===== 1.2.0 F2: A SONDA DINÂMICA DO TRAÇADO DE RAIOS =========================
+    // 6 faces de cubo da posição da câmera num atlas 3×2, com o PBR de
+    // sempre (luzes, sombras, céu do grupo) e também os objetos FORA DA TELA;
+    // depois os níveis de desfoque (por direção, sem costura entre faces) e a
+    // montagem empilhada que o pbr_rt.frag lê no slot 6 (layout em
+    // SceneRenderer.hpp, RayTracingTier). Em qualquer falha os desenhos `rt`
+    // voltam ao pbr.frag: o grupo sai pelo renderizador de sempre, sem erro.
+    if (rtOn) {
+        auto build_probe = [&]() -> FGTexture {
+            const u32 F = rt.faceSize, Fs = std::max(4u, rt.faceSize / 4u);
+            auto skyKey = PipelineKey::graphics(ShaderId::common_fullscreen_vert, ShaderId::scene3d_environment_frag,
+                                                SurfaceFormat::RGBA16F);
+            skyKey.sampleCount = 1;
+            skyKey.hasColor1 = true;
+            const auto skyFlat = shaders_->pipeline(skyKey);
+            skyKey.hasDepth = true;
+            skyKey.depthFormat = SurfaceFormat::Depth32F;
+            const auto skyDepth = shaders_->pipeline(skyKey);
+            const auto levelPipe = shaders_->pipeline(PipelineKey::fullscreen(ShaderId::scene3d_post_rt_probe_frag,
+                                                                              SurfaceFormat::RGBA16F));
+            if (!skyFlat.ok() || !skyDepth.ok() || !levelPipe.ok() || !ibl || rtLevels < 2) return FGTexture{};
+
+            // --- O que a sonda vê: opacos PBR (na tela e fora dela) ---------------
+            std::vector<const Draw*> sources;
+            sources.reserve(opaqueCount + rtOffscreen.size());
+            auto lit = [](const Draw& d) { return d.material && d.block && d.block->alpha.z == 0.0f; };
+            for (u32 i = 0; i < opaqueCount; ++i) if (lit(list[i])) sources.push_back(&list[i]);
+            for (const Draw& d : rtOffscreen) if (lit(d)) sources.push_back(&d);
+            const u32 n = static_cast<u32>(sources.size());
+
+            // Faces: mesma convenção de local_face (pbr_body.glsl), Z reverso de far infinito.
+            static const Vec3 kF[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+            static const Vec3 kR[6] = {{0, 0, -1}, {0, 0, 1}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {-1, 0, 0}};
+            static const Vec3 kU[6] = {{0, 1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {0, 1, 0}, {0, 1, 0}};
+            const Mat4 faceProj = reverse_z_perspective(1.57079633f, 1.0f, rtNear);
+            struct ProbeSky { Mat4 view; Vec4 projection; Vec4 light; Vec4 post; Vec4 unframeX; Vec4 unframeY; };
+            struct ProbeCap {
+                Draw* draws = nullptr;
+                u32 count = 0, side = 0, skySide = 0;
+                PipelineHandle sky{}, skyFlat{};
+                ProbeSky skyU[6]{}, skyIrrU[6]{};
+                TextureHandle skyTex{}, irradiance{}, white{}, flatNormal{};
+                SamplerHandle cubeSampler{};
+                u64 linearSampler = 0, clampSampler = 0, nearestSampler = 0, compareSampler = 0;
+                FGTexture shadow{}, localShadow{};
+                BufferHandle joints{}, morph{}, inst{};
+                EnvSlot sceneEnv{};
+            };
+            auto* pcap = static_cast<ProbeCap*>(arena.alloc(sizeof(ProbeCap), alignof(ProbeCap)));
+            Draw* faceDraws = n ? arena.alloc_array<Draw>(static_cast<usize>(n) * 6u) : nullptr;
+            if (!pcap || (n && !faceDraws)) return FGTexture{};
+            new (pcap) ProbeCap{};
+            Mat4 faceVP[6];
+            for (u32 f = 0; f < 6; ++f) {
+                const Vec3 R = kR[f], U = kU[f], Fw = kF[f];
+                Mat4 view;
+                view.col[0] = Vec4{R.x, U.x, Fw.x, 0};
+                view.col[1] = Vec4{R.y, U.y, Fw.y, 0};
+                view.col[2] = Vec4{R.z, U.z, Fw.z, 0};
+                view.col[3] = Vec4{-R.dot(rtCenter), -U.dot(rtCenter), -Fw.dot(rtCenter), 1};
+                faceVP[f] = faceProj * view;
+                // O céu do grupo (o especular nítido, com giro e intensidade) atrás
+                // dos objetos; e a irradiância estática para a força do GI.
+                pcap->skyU[f] = ProbeSky{view, Vec4{1.0f, 1.0f, 1.0f, 0.0f},
+                                         Vec4{frame.environment.rotation, frame.environment.intensity, 1.0f, 0.0f}, Vec4{},
+                                         Vec4{1, 0, 0, 0}, Vec4{0, 1, 0, 0}};
+                pcap->skyIrrU[f] = pcap->skyU[f];
+                pcap->skyIrrU[f].projection.z = 0.0f;   // LOD 0 da irradiância
+            }
+            // Blocos por face: a câmera vira o centro da sonda; sem AO de tela
+            // (é da câmera) e o recorte por cobertura vira descarte (1 amostra).
+            std::unordered_map<const SceneBlock*, SceneBlock*> faceBlocks;
+            std::vector<std::pair<PipelineKey, PipelineHandle>> probePipes;
+            for (u32 i = 0; i < n; ++i) {
+                const Draw& src = *sources[i];
+                SceneBlock*& faces = faceBlocks[src.block];
+                if (!faces) {
+                    faces = arena.alloc_array<SceneBlock>(6);
+                    if (!faces) return FGTexture{};
+                    for (u32 f = 0; f < 6; ++f) {
+                        faces[f] = *src.block;
+                        faces[f].viewProj = faceVP[f];
+                        faces[f].cameraPos = Vec4{rtCenter, src.block->cameraPos.w};
+                        faces[f].aoParams.x = 0.0f;
+                        if (faces[f].alpha.y > 2.5f) faces[f].alpha.y = 1.0f;
+                        faces[f].rtProbe = Vec4{};
+                    }
+                }
+                // O pipeline do reflexo do chão (1 amostra, MRT) sem o espelho.
+                PipelineKey key = ground_reflection_key(groundKey(src));
+                key.frontFaceCCW = !key.frontFaceCCW;
+                PipelineHandle pipe{};
+                for (const auto& kv : probePipes) if (kv.first == key) { pipe = kv.second; break; }
+                if (!pipe.valid()) {
+                    const auto found = shaders_->pipeline(key);
+                    if (!found.ok()) return FGTexture{};
+                    pipe = *found;
+                    probePipes.emplace_back(key, pipe);
+                }
+                for (u32 f = 0; f < 6; ++f) {
+                    Draw d = src;
+                    d.block = &faces[f];
+                    d.pipeline = pipe;
+                    d.rt = false;
+                    faceDraws[f * n + i] = d;
+                }
+            }
+            pcap->draws = faceDraws;
+            pcap->count = n;
+            pcap->side = F;
+            pcap->skySide = Fs;
+            pcap->sky = *skyDepth;
+            pcap->skyFlat = *skyFlat;
+            pcap->skyTex = cap.prefiltered;
+            pcap->irradiance = cap.irradiance;
+            pcap->white = white_;
+            pcap->flatNormal = flatNormal_;
+            pcap->cubeSampler = cubeSampler_;
+            pcap->linearSampler = cap.linearSampler;
+            pcap->clampSampler = cap.clampSampler;
+            pcap->nearestSampler = cap.nearestSampler;
+            pcap->compareSampler = cap.compareSampler;
+            pcap->shadow = shadowTex;
+            pcap->localShadow = localAtlas;
+            pcap->joints = joints;
+            pcap->morph = morphBuf;
+            pcap->inst = instBuf;
+            pcap->sceneEnv = envSlots[0];
+
+            TextureDesc td;
+            td.format = SurfaceFormat::RGBA16F;
+            td.sampled = true;
+            td.renderTarget = true;
+            // --- Irradiância estática do céu (a força 0 do GI) --------------------
+            TextureDesc skyD = td;
+            skyD.width = 3 * Fs;
+            skyD.height = 2 * Fs;
+            TextureDesc skyScratchD = skyD;
+            skyScratchD.sampled = false;
+            const FGTexture skyScratch = graph.create_texture("3d-rt-ceu-exibicao", skyScratchD);
+            const FGTexture skyIrr = graph.create_texture("3d-rt-ceu", skyD);
+            const ProbeCap* cp = pcap;
+            const u32 skyPass = graph.add_raster_pass("3d-rt-ceu", PassStage::Scene3D, skyScratch, LoadOp::Clear, Vec4{},
+                                                      [cp](PassContext& pc) {
+                CommandList& c = pc.cmds;
+                for (u32 f = 0; f < 6; ++f) {
+                    c.set_viewport(static_cast<f32>((f % 3) * cp->skySide), static_cast<f32>((f / 3) * cp->skySide),
+                                   static_cast<f32>(cp->skySide), static_cast<f32>(cp->skySide));
+                    c.bind_pipeline(cp->skyFlat);
+                    c.set_uniforms(&cp->skyIrrU[f], sizeof(ProbeSky));
+                    c.bind_texture(0, cp->irradiance, cp->cubeSampler);
+                    c.bind_texture(1, cp->irradiance, cp->cubeSampler);
+                    c.draw(3);
+                }
+            });
+            if (skyPass == kInvalidIndex) return FGTexture{};
+            graph.set_color1(skyPass, skyIrr);
+
+            // --- As 6 faces ------------------------------------------------------
+            TextureDesc faceD = td;
+            faceD.width = 3 * F;
+            faceD.height = 2 * F;
+            TextureDesc faceScratchD = faceD;
+            faceScratchD.sampled = false;
+            TextureDesc faceDepthD = faceD;
+            faceDepthD.format = SurfaceFormat::Depth32F;
+            const FGTexture faceScratch = graph.create_texture("3d-rt-sonda-exibicao", faceScratchD);
+            const FGTexture faceHdr = graph.create_texture("3d-rt-sonda", faceD);
+            const FGTexture faceDepth = graph.create_texture("3d-rt-sonda-prof", faceDepthD);
+            const u32 probePass = graph.add_raster_pass_depth("3d-rt-sonda", PassStage::Scene3D, faceScratch, LoadOp::Clear,
+                Vec4{0, 0, 0, 0}, faceDepth, LoadOp::Clear, true, 0.0f, [cp, overriddenMaterials](PassContext& pc) {
+                CommandList& c = pc.cmds;
+                for (u32 f = 0; f < 6; ++f) {
+                    c.set_viewport(static_cast<f32>((f % 3) * cp->side), static_cast<f32>((f / 3) * cp->side),
+                                   static_cast<f32>(cp->side), static_cast<f32>(cp->side));
+                    c.bind_pipeline(cp->sky);
+                    c.set_uniforms(&cp->skyU[f], sizeof(ProbeSky));
+                    c.bind_texture(0, cp->skyTex, cp->cubeSampler);
+                    c.bind_texture(1, cp->skyTex, cp->cubeSampler);
+                    c.draw(3);
+                    PipelineHandle bound{};
+                    const GpuModel* boundModel = nullptr;
+                    const GpuMaterial* boundMat = nullptr;
+                    const EnvSlot* boundEnv = nullptr;
+                    const SceneBlock* boundBlock = nullptr;
+                    BufferHandle boundStorage{};
+                    for (u32 i = 0; i < cp->count; ++i) {
+                        const Draw& d = cp->draws[f * cp->count + i];
+                        if (!(d.pipeline == bound)) {
+                            c.bind_pipeline(d.pipeline);
+                            bound = d.pipeline;
+                            boundMat = nullptr;
+                            boundEnv = nullptr;
+                            boundBlock = nullptr;
+                            boundStorage = {};
+                            boundModel = nullptr;
+                            c.bind_texture(8, pc.texture(cp->shadow), SamplerHandle{cp->compareSampler});
+                            c.bind_texture(9, pc.texture(cp->localShadow), SamplerHandle{cp->compareSampler});
+                            c.bind_texture(10, cp->white, SamplerHandle{cp->clampSampler});
+                            c.bind_texture(11, pc.texture(cp->shadow), SamplerHandle{cp->nearestSampler});
+                        }
+                        if (d.material != boundMat) {
+                            const TextureHandle fallback[5] = {cp->white, cp->white, cp->flatNormal, cp->white, cp->white};
+                            for (u32 k = 0; k < 5; ++k) {
+                                const bool has = d.material->tex[k].valid();
+                                c.bind_texture(k, has ? d.material->tex[k] : fallback[k],
+                                               has && d.material->samp[k].valid() ? d.material->samp[k] : SamplerHandle{cp->linearSampler});
+                            }
+                            if (d.material->graphBase.valid())
+                                c.bind_texture(0, pc.texture(d.material->graphBase),
+                                               d.material->samp[0].valid() ? d.material->samp[0] : SamplerHandle{cp->linearSampler});
+                            boundMat = d.material;
+                        }
+                        const EnvSlot* e = d.env ? d.env : &cp->sceneEnv;
+                        if (e != boundEnv) {
+                            c.bind_texture(5, e->irradiance, cp->cubeSampler);
+                            c.bind_texture(6, e->prefiltered, cp->cubeSampler);
+                            c.bind_texture(7, e->brdf, SamplerHandle{cp->clampSampler});
+                            boundEnv = e;
+                        }
+                        const BufferHandle storage = d.skinned ? cp->joints : d.instanceCount > 1 ? cp->inst : BufferHandle{};
+                        if (storage.valid() && storage != boundStorage) {
+                            c.bind_storage_buffer(storage);
+                            boundStorage = storage;
+                        }
+                        if (d.block != boundBlock) {
+                            c.set_uniforms(d.block, sizeof(SceneBlock));
+                            boundBlock = d.block;
+                        }
+                        if (d.morph) {
+                            c.bind_vertex_buffer(0, cp->morph, d.morphPos);
+                            c.bind_vertex_buffer(1, cp->morph, d.morphShade);
+                            if (d.model->skin.valid())
+                                c.bind_vertex_buffer(2, d.model->skin, static_cast<u64>(d.prim->vertexOffset) * sizeof(SkinVertex));
+                            c.bind_index_buffer(d.model->indices, 0, d.model->indexType);
+                            boundModel = nullptr;
+                            c.push_constants(&d.push, sizeof(MeshPush));
+                            c.draw_indexed(d.indexCount, std::max(1u, d.instanceCount), d.firstIndex, 0, 0);
+                            continue;
+                        }
+                        if (d.model != boundModel || d.skinned) {
+                            c.bind_vertex_buffer(0, d.model->positions, 0);
+                            c.bind_vertex_buffer(1, d.model->shading, 0);
+                            if (d.model->skin.valid()) c.bind_vertex_buffer(2, d.model->skin, 0);
+                            c.bind_index_buffer(d.model->indices, 0, d.model->indexType);
+                            boundModel = d.model;
+                        }
+                        c.push_constants(&d.push, sizeof(MeshPush));
+                        c.draw_indexed(d.indexCount, std::max(1u, d.instanceCount), d.firstIndex, d.prim->vertexOffset, 0);
+                    }
+                }
+            });
+            if (probePass == kInvalidIndex) return FGTexture{};
+            graph.set_color1(probePass, faceHdr);
+            if (shadowTex.valid()) graph.read(probePass, shadowTex);
+            if (localAtlas.valid() && localAtlas != shadowTex) graph.read(probePass, localAtlas);
+            {
+                std::vector<FGTexture> layerReads;
+                for (u32 i = 0; i < n; ++i) {
+                    const FGTexture t = sources[i]->material->graphBase;
+                    if (t.valid() && std::find(layerReads.begin(), layerReads.end(), t) == layerReads.end()) {
+                        layerReads.push_back(t);
+                        graph.read(probePass, t);
+                    }
+                }
+            }
+
+            // --- Níveis: 0 = radiância + distância; k = desfoque por direção ------
+            struct LevelParams { Vec4 cfg; };
+            const u64 nearest = cap.nearestSampler, linear = cap.clampSampler;
+            FGTexture levels[8]{};
+            for (u32 k = 0; k < rtLevels && k < 8; ++k) {
+                const u32 side = F >> k;
+                TextureDesc ld = td;
+                ld.width = 3 * side;
+                ld.height = 2 * side;
+                levels[k] = graph.create_texture("3d-rt-nivel", ld);
+                const FGTexture src = k == 0 ? faceHdr : levels[k - 1];
+                const FGTexture depthSrc = k == 0 ? faceDepth : levels[k - 1];
+                struct LCap { PipelineHandle p; FGTexture src, depth; u64 sampler; LevelParams u; } lcap{
+                    *levelPipe, src, depthSrc, k == 0 ? nearest : linear,
+                    LevelParams{Vec4{k == 0 ? 0.0f : 1.0f, static_cast<f32>(side), rtNear, static_cast<f32>(k == 0 ? side : side * 2)}}};
+                const u32 lp = graph.add_raster_pass("3d-rt-nivel", PassStage::Scene3D, levels[k], LoadOp::DontCare, Vec4{},
+                                                     [lcap](PassContext& pc) {
+                    pc.cmds.bind_pipeline(lcap.p);
+                    pc.cmds.bind_texture(0, pc.texture(lcap.src), SamplerHandle{lcap.sampler});
+                    pc.cmds.bind_texture(1, pc.texture(lcap.depth), SamplerHandle{lcap.sampler});
+                    pc.cmds.set_uniforms(&lcap.u, sizeof(lcap.u));
+                    pc.cmds.draw(3);
+                });
+                if (lp == kInvalidIndex) return FGTexture{};
+                graph.read(lp, src);
+                if (depthSrc != src) graph.read(lp, depthSrc);
+            }
+
+            // --- Montagem: níveis empilhados + a irradiância do céu ---------------
+            TextureDesc packD = td;
+            packD.width = 3 * F;
+            packD.height = 4 * F;
+            const FGTexture pack = graph.create_texture("3d-rt-sonda-niveis", packD);
+            struct PCap { PipelineHandle p; FGTexture levels[8]; FGTexture sky; u32 count, side, skySide; u64 sampler; } pk{};
+            pk.p = *levelPipe;
+            for (u32 k = 0; k < 8; ++k) pk.levels[k] = levels[k];
+            pk.sky = skyIrr;
+            pk.count = std::min(rtLevels, 8u);
+            pk.side = F;
+            pk.skySide = Fs;
+            pk.sampler = nearest;
+            const u32 packPass = graph.add_raster_pass("3d-rt-sonda-niveis", PassStage::Scene3D, pack, LoadOp::Clear, Vec4{},
+                                                       [pk](PassContext& pc) {
+                CommandList& c = pc.cmds;
+                const LevelParams copy{Vec4{2.0f, 0.0f, 0.0f, 0.0f}};
+                c.bind_pipeline(pk.p);
+                c.set_uniforms(&copy, sizeof(copy));
+                for (u32 k = 0; k <= pk.count; ++k) {
+                    const bool sky = k == pk.count;
+                    const u32 side = sky ? pk.skySide : pk.side >> k;
+                    // Nível k em (0, 4F − 4·lado); o céu em (1,5F; 2F) — ver pbr_body.glsl.
+                    const f32 x = sky ? 1.5f * static_cast<f32>(pk.side) : 0.0f;
+                    const f32 y = sky ? 2.0f * static_cast<f32>(pk.side) : static_cast<f32>(4 * pk.side - 4 * side);
+                    c.set_viewport(x, y, static_cast<f32>(3 * side), static_cast<f32>(2 * side));
+                    const FGTexture src = sky ? pk.sky : pk.levels[k];
+                    c.bind_texture(0, pc.texture(src), SamplerHandle{pk.sampler});
+                    c.bind_texture(1, pc.texture(src), SamplerHandle{pk.sampler});
+                    c.draw(3);
+                }
+            });
+            if (packPass == kInvalidIndex) return FGTexture{};
+            for (u32 k = 0; k < pk.count; ++k) graph.read(packPass, levels[k]);
+            graph.read(packPass, skyIrr);
+            stats_.rayTracingProbe = std::max(stats_.rayTracingProbe, F);
+            stats_.rayTracingDraws += n * 6u;
+            return pack;
+        };
+        cap.probe = build_probe();
+        if (!cap.probe.valid()) {
+            // Sem sonda: o renderizador de sempre (pbr.frag), sem erro.
+            for (u32 i = 0; i < total; ++i) {
+                if (!list[i].rt) continue;
+                list[i].pipeline = list[i].basePipeline;
+                list[i].rt = false;
+            }
+            ++stats_.rayTracingFallbacks;
+        }
+    }
     PipelineHandle skyPipe{};
     const bool skyReady = frame.environment.showBackground && background_.valid() && envKey_ == key_of(frame.environment);
     if (frame.environment.showBackground && !skyReady) mark_incomplete(__FILE__, __LINE__);
@@ -3281,7 +3797,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
         PipelineHandle bound{};
         const GpuModel* boundModel = nullptr;
         const GpuMaterial* boundMat = nullptr;
-        const EnvSlot* boundEnv = nullptr;
+        const void* boundEnv = nullptr;
         const SceneBlock* boundBlock = nullptr;
         BufferHandle boundStorage{};
         if (chunk.first && skyPipe.valid()) {
@@ -3398,11 +3914,19 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 boundMat = d.material;
             }
             const EnvSlot* e = d.env ? d.env : &cap.sceneEnv;
-            if (e != boundEnv) {
-                c.bind_texture(5, e->irradiance, cap.cubeSampler);
-                c.bind_texture(6, e->prefiltered, cap.cubeSampler);
+            // 1.2.0 F2: no pbr_rt.frag os slots 5/6 são a profundidade crua do
+            // atlas das luzes locais e a sonda (chave própria no cache de ligação).
+            const void* envKey = d.rt ? static_cast<const void*>(&cap.probe) : static_cast<const void*>(e);
+            if (envKey != boundEnv) {
+                if (d.rt) {
+                    c.bind_texture(5, pc.texture(cap.localShadow), SamplerHandle{cap.nearestSampler});
+                    c.bind_texture(6, pc.texture(cap.probe), SamplerHandle{cap.clampSampler});
+                } else {
+                    c.bind_texture(5, e->irradiance, cap.cubeSampler);
+                    c.bind_texture(6, e->prefiltered, cap.cubeSampler);
+                }
                 c.bind_texture(7, e->brdf, SamplerHandle{cap.clampSampler});
-                boundEnv = e;
+                boundEnv = envKey;
             }
             const BufferHandle storage = d.skinned ? cap.joints : d.instanceCount > 1 ? cap.inst : BufferHandle{};
             if (storage.valid() && storage != boundStorage) {
@@ -3478,6 +4002,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
     if (shadowTex.valid()) graph.read(pbrPass, shadowTex);
     if (aoTex.valid()) graph.read(pbrPass, aoTex);
     if (localAtlas != shadowTex) graph.read(pbrPass, localAtlas);
+    if (cap.probe.valid()) graph.read(pbrPass, cap.probe);   // 1.2.0 F2
     // 0.3.6: as camadas que cobrem materiais (desenhadas antes, neste grafo).
     {
         std::vector<FGTexture> layerReads;

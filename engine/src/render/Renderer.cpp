@@ -1211,9 +1211,9 @@ void Renderer::scan_for_warmup(const Project& project) noexcept {
     // de nenhum Effect::pipelines(): os 12 pipelines eram compilados no meio do
     // primeiro quadro que usava o fluxo (10 de uma vez, medido nos logs do PC).
     // Quem pode pedir fluxo: "movimento de pixels" (frameBlend 2), desfoque vetorial
-    // e os efeitos Flow Retime / Flow Motion Blur (video_flow_fx).
-    const EffectTypeId flowRetimeType = effect_type_id(effect_keys::kFlowRetime);
-    const EffectTypeId flowBlurType = effect_type_id(effect_keys::kFlowMotionBlur);
+    // e os efeitos Retime óptico / Motion Blur por vetores (video_flow_fx).
+    const EffectTypeId flowRetimeType = effect_type_id(effect_keys::kOpticalRetime);
+    const EffectTypeId flowBlurType = effect_type_id(effect_keys::kVectorMotionBlur);
     bool wantFlow = false;
     project.timeline().for_each_composition([&](CompositionId, const Composition& c) {
         bool want3d = c.floor().mode != 0 || (c.environment().showBackground
@@ -1445,7 +1445,7 @@ void Renderer::release_project_resources_impl(bool gpuDone) noexcept {
     for (auto& [k, f] : flowCache_) for (TextureHandle& t : f.tex) if (t.valid()) backend_->destroy_texture(t);
     flowCache_.clear();
     heavyStats_.flowCacheBytes = 0;
-    // Flow Retime Neural: as texturas do campo e a rede (o projeto fechou).
+    // Retime óptico Neural: as texturas do campo e a rede (o projeto fechou).
     if (neuralTex_.flow.valid()) backend_->destroy_texture(neuralTex_.flow);
     if (neuralTex_.mask.valid()) backend_->destroy_texture(neuralTex_.mask);
     neuralTex_ = NeuralTextures{};
@@ -2213,7 +2213,7 @@ f32 flow_fx_param(const Layer& l, const EffectInstance& e, u32 i, f64 local, f32
     return std::isfinite(v) ? v : fallback;
 }
 
-/// Flow Retime: o instante da timeline cuja FONTE toca em `timelineTime`. A
+/// Retime óptico: o instante da timeline cuja FONTE toca em `timelineTime`. A
 /// velocidade (%) anda dentro da camada desde a entrada: ∫ velocidade dτ.
 /// Hyper Motion (0.3.2): a câmera lenta xN anda dentro da camada (1, 2, 4, 8).
 f64 hyper_motion_slow(const Layer& l, const EffectInstance& e, f64 local) noexcept {
@@ -2221,16 +2221,45 @@ f64 hyper_motion_slow(const Layer& l, const EffectInstance& e, f64 local) noexce
     return kSlow[std::clamp(static_cast<i32>(std::lround(flow_fx_param(l, e, 0, local, 0.0f, true))), 0, 3)];
 }
 
-f64 flow_retime_timeline(const Layer& l, const EffectInstance& e, f64 timelineTime) noexcept {
+/// Retime óptico (1.2.0), índices fixos dos parâmetros (FlowTimeEffects.cpp).
+namespace retime_param {
+inline constexpr u32 kDisplay = 0, kMode = 1, kSpeed = 2, kFrame = 3, kTracking = 4, kInterp = 5, kWarping = 6, kSmart = 7,
+                     kSensitivity = 8, kPrep = 9, kRgba = 10, kBlurComp = 11, kMarks = 12, kInputFps = 13, kDuplicates = 14,
+                     kDuplicateSensitivity = 15;
+}
+/// Motion Blur por vetores (1.2.0).
+namespace vblur_param {
+inline constexpr u32 kDisplay = 0, kTrack = 1, kPrep = 2, kRgba = 3, kAmount = 4, kSensitivity = 5, kQuality = 6;
+}
+
+/// Sensibilidade ao movimento (0..100) → alcance máximo do vetor em px do
+/// nível base. 70 (o padrão) = 32 px, o teto de antes; 100 = sem limite útil.
+f32 flow_reach(f32 sensitivity) noexcept {
+    const f32 s = std::clamp(sensitivity, 0.0f, 100.0f) / 100.0f;
+    return s >= 0.999f ? 0.0f : 0.5f + 54.0f * std::pow(s, 1.5f);
+}
+
+f64 flow_retime_timeline(const Layer& l, const EffectInstance& e, f64 timelineTime, f64 compFps = 0.0) noexcept {
     const f64 elapsed = std::max(0.0, timelineTime - static_cast<f64>(l.start.value));
     const f64 l0 = static_cast<f64>(l.offset.value);
     if (e.type == effect_type_id(hyper::effect_keys::kHyperMotion))
         return static_cast<f64>(l.start.value) + elapsed / hyper_motion_slow(l, e, l0);
+    // Exibir › Fonte: o clipe como está (é onde se marcam os trechos).
+    if (flow_fx_param(l, e, retime_param::kDisplay, l0 + elapsed, 0.0f, true) >= 0.5f) return timelineTime;
+    // Número do quadro: o quadro da fonte pedido (na taxa da entrada, se dada).
+    if (flow_fx_param(l, e, retime_param::kMode, l0 + elapsed, 0.0f, true) >= 0.5f) {
+        f64 frame = std::max(0.0, static_cast<f64>(flow_fx_param(l, e, retime_param::kFrame, l0 + elapsed, 0.0f, false)));
+        const f64 inputFps = flow_fx_param(l, e, retime_param::kInputFps, l0 + elapsed, 0.0f, true);
+        if (inputFps > 0.5 && compFps > 0.0) frame *= compFps / inputFps;
+        return static_cast<f64>(l.start.value - l.offset.value) + frame;
+    }
     auto speed = [&](f64 local) {
-        return std::clamp(static_cast<f64>(flow_fx_param(l, e, 0, local, 50.0f, false)), 1.0, 1000.0) / 100.0;
+        return std::clamp(static_cast<f64>(flow_fx_param(l, e, retime_param::kSpeed, local, 50.0f, false)), -10000.0, 10000.0) / 100.0;
     };
-    const Track* t = l.tracks.find(TrackProperty::EffectParam, e.id, param_track_key(0, 0));
-    if (!t || t->keys.empty()) return static_cast<f64>(l.start.value) + elapsed * speed(l0);
+    // Negativo volta no tempo a partir de onde está, nunca antes do quadro 0 da fonte.
+    const f64 earliest = static_cast<f64>(l.start.value - l.offset.value);
+    const Track* t = l.tracks.find(TrackProperty::EffectParam, e.id, param_track_key(retime_param::kSpeed, 0));
+    if (!t || t->keys.empty()) return std::max(earliest, static_cast<f64>(l.start.value) + elapsed * speed(l0));
     // Integrate between keyframes. The number of evaluations depends on the
     // curve, even if a single segment spans hours of footage.
     const f64 end = l0 + elapsed;
@@ -2250,7 +2279,7 @@ f64 flow_retime_timeline(const Layer& l, const EffectInstance& e, f64 timelineTi
         cursor = boundary;
     }
     if (cursor < end) distance += (end - cursor) * speed(cursor);
-    return static_cast<f64>(l.start.value) + distance;
+    return std::max(earliest, static_cast<f64>(l.start.value) + distance);
 }
 
 /// Os efeitos de tempo por optical flow da camada de vídeo no instante.
@@ -2264,9 +2293,19 @@ struct VideoFlowFx {
     f32 flowBias = 0.5f;     ///< Fantasma (0) ↔ Deformação (1)
     f32 vectorAmount = 0.0f; ///< desfoque vetorial (0 = não)
     f64 shutter = 0.5;       ///< obturador em fração de quadro
-    /// Flow Retime "Substituir quadros duplicados" (0.3.0) e a sensibilidade (0..100).
+    /// Retime óptico "Substituir quadros duplicados" (0.3.0) e a sensibilidade (0..100).
     bool replaceDuplicates = false;
     f32 duplicateSensitivity = 10.0f;
+    /// 1.2.0: rastreio e quadro intermediário (Retime óptico / Motion Blur por vetores).
+    FlowControls ctl{};
+    /// Motion Blur por vetores › Rastrear: quadro anterior (o par é anterior → atual).
+    bool trackPrevious = false;
+    /// Retime óptico › Compensar desfoque (0 = não): a fração de obturador por
+    /// quadro de saída; o desfoque acrescentado é o que a velocidade muda.
+    f32 blurCompensation = 0.0f;
+    /// Retime óptico › Fonte: marcar trechos — os dois quadros da fonte em
+    /// trechos diferentes não se misturam (o mais próximo); 3/4 = sem vetores.
+    u8 markA = 0, markB = 0;
 };
 
 /// 1.0.2 — ajuste do optical flow por qualidade (Rápida, Boa, Melhor, Neural).
@@ -2359,7 +2398,7 @@ bool flow_has_wide_gap(i64 first, i64 second) noexcept {
 /// ou uma trajetória comum em intervalos mais longos. `bias` controla a mistura.
 bool flow_interpolate(EffectBuildContext& ctx, PassStage stage, FGTexture target, FGTexture a, FGTexture b, FGTexture flow,
                       u32 baseW, u32 baseH, u32 w, u32 h, f32 t, f32 bias, const FlowTuning& tune,
-                      bool wideSourceGap = false) noexcept {
+                      bool wideSourceGap = false, const FlowControls& ctl = {}) noexcept {
     const bool coherent = wideSourceGap && !tune.legacyWarp;
     FGTexture tile[2]{flow, flow};
     if (tune.hyp2 && !tune.legacyWarp && !coherent) {
@@ -2380,9 +2419,11 @@ bool flow_interpolate(EffectBuildContext& ctx, PassStage stage, FGTexture target
                 return false;
         }
     }
-    struct { Vec4 blend; Vec4 image; } wp{Vec4{t, 1.0f / static_cast<f32>(baseW), 1.0f / static_cast<f32>(baseH), std::clamp(bias, 0.0f, 1.0f)},
-                                          Vec4{1.0f / static_cast<f32>(std::max(w, 1u)), 1.0f / static_cast<f32>(std::max(h, 1u)),
-                                               tune.hyp2 ? 2.0f : 1.0f, tune.legacyWarp ? 0.0f : (coherent ? 2.0f : 1.0f)}};
+    struct { Vec4 blend; Vec4 image; Vec4 ctl; } wp{
+        Vec4{t, 1.0f / static_cast<f32>(baseW), 1.0f / static_cast<f32>(baseH), std::clamp(bias, 0.0f, 1.0f)},
+        Vec4{1.0f / static_cast<f32>(std::max(w, 1u)), 1.0f / static_cast<f32>(std::max(h, 1u)),
+             tune.hyp2 ? 2.0f : 1.0f, tune.legacyWarp ? 0.0f : (coherent ? 2.0f : 1.0f)},
+        Vec4{static_cast<f32>(std::min<u8>(ctl.interp, 2)), std::max(0.0f, ctl.reach), ctl.smart ? 1.0f : 0.0f, 0.0f}};
     const PassTexture wt[5] = {PassTexture{a}, PassTexture{b}, PassTexture{flow},
                                PassTexture{tile[0], {}, CommonSampler::NearestClamp}, PassTexture{tile[1], {}, CommonSampler::NearestClamp}};
     return ctx.fullscreen_pass("flow-deforma", stage, target, ShaderId::video_flow_warp_frag, wt, 5, &wp, sizeof(wp)) != kInvalidIndex;
@@ -2390,16 +2431,22 @@ bool flow_interpolate(EffectBuildContext& ctx, PassStage stage, FGTexture target
 
 // Twixtor/RSMB: acha o maior vetor de cada bloco e da vizinhança (dois passes
 // minúsculos) e borra por rastro. Devolve false se algum passe não gravou.
+// 1.2.0: `amount` negativo tira desfoque; `reach` (Sensibilidade, px do nível
+// base; 0 = o máximo) limita o rastro; `backward` = o quadro mostrado é o B do
+// par (Rastrear › Quadro anterior) e o campo lido é o BA.
 bool flow_vector_blur(EffectBuildContext& ctx, PassStage stage, FGTexture target, FGTexture image, FGTexture flow, u32 baseW, u32 baseH,
-                      f32 amount, u32 samples, f32 time) noexcept {
-    constexpr u32 kTile = 16;             // px do nível base por bloco
-    constexpr f32 kMaxLength = 32.0f;     // rastro máximo: alcançado pela vizinhança de um bloco
+                      f32 amount, u32 samples, f32 time, f32 reach = 32.0f, bool backward = false) noexcept {
+    // Rastro máximo: alcançado pela vizinhança 3×3 de um bloco (1,5 bloco para
+    // cada lado). Além de 32 px o bloco cresce para a vizinhança alcançar.
+    const f32 kMaxLength = reach > 0.0f ? std::clamp(reach, 0.5f, 48.0f) : 48.0f;
+    const u32 kTile = kMaxLength > 32.0f ? 24u : 16u;   // px do nível base por bloco
     constexpr f32 kDeadZone = 0.12f;      // abaixo disto o vetor é ruído do fluxo
+    const f32 magnitude = std::fabs(amount);
     const u32 tileW = std::max(1u, baseW / kTile), tileH = std::max(1u, baseH / kTile);
     const FGTexture tiles = ctx.texture("flow-blocos", tileW, tileH);
     const FGTexture nearby = ctx.texture("flow-vizinhos", tileW, tileH);
     struct { Vec4 grid; Vec4 scale; } tp{Vec4{1.0f / static_cast<f32>(tileW), 1.0f / static_cast<f32>(tileH), 8.0f, 0},
-                                         Vec4{amount, kMaxLength, 0, 0}};
+                                         Vec4{magnitude, kMaxLength, backward ? 1.0f : 0.0f, 0}};
     if (ctx.fullscreen_pass("flow-blocos", stage, tiles, ShaderId::video_flow_tile_frag, {PassTexture{flow}}, &tp, sizeof(tp)) == kInvalidIndex)
         return false;
     struct { Vec4 grid; Vec4 scale; } np{Vec4{3.0f / static_cast<f32>(tileW), 3.0f / static_cast<f32>(tileH), 3.0f, 0},
@@ -2409,60 +2456,116 @@ bool flow_vector_blur(EffectBuildContext& ctx, PassStage stage, FGTexture target
         return false;
     struct { Vec4 blur; Vec4 limits; } vp{Vec4{amount, 1.0f / static_cast<f32>(baseW), 1.0f / static_cast<f32>(baseH),
                                                static_cast<f32>(std::clamp<u32>(samples, 8u, 64u))},
-                                          Vec4{kMaxLength, kDeadZone, time, 0}};
+                                          Vec4{kMaxLength, kDeadZone, time, backward ? 1.0f : 0.0f}};
     return ctx.fullscreen_pass("desfoque-vetorial", stage, target, ShaderId::video_flow_vblur_frag,
                                {PassTexture{image}, PassTexture{flow}, PassTexture{nearby, {}, CommonSampler::NearestClamp}}, &vp, sizeof(vp)) != kInvalidIndex;
 }
 
-VideoFlowFx video_flow_fx(const Layer& l, f64 timelineTime, f64 compShutter) noexcept {
+VideoFlowFx video_flow_fx(const Layer& l, f64 timelineTime, f64 compShutter, f64 compFps = 0.0) noexcept {
     VideoFlowFx fx;
     fx.srcTimeline = timelineTime;
     fx.frameBlend = l.frameBlend;
     fx.vectorAmount = l.vectorBlur;
     fx.shutter = compShutter;
-    const EffectTypeId retimeType = effect_type_id(effect_keys::kFlowRetime);
-    const EffectTypeId blurType = effect_type_id(effect_keys::kFlowMotionBlur);
+    const EffectTypeId retimeType = effect_type_id(effect_keys::kOpticalRetime);
+    const EffectTypeId blurType = effect_type_id(effect_keys::kVectorMotionBlur);
     const EffectTypeId hyperType = effect_type_id(hyper::effect_keys::kHyperMotion);
-    // 1.0.2: com o DIS, Melhor fica na base de 384 (blocos mais densos e mais
-    // iterações). Base 576/768 foi medida e perdeu em filmagem real (ver
-    // flow_tuning). Neural usa a mesma base quando a GPU precisa do fluxo
-    // (prévia tocando, desfoque vetorial).
-    static constexpr f32 kBase[4] = {256.0f, 384.0f, 384.0f, 384.0f};
+    // 1.2.0 — Qualidade do rastreio do Retime óptico → qualidade interna do
+    // fluxo e base da pirâmide (lado maior, px). Médio/Alto/Melhor/Neural são
+    // os Rápida/Boa/Melhor/Neural de antes (projeto antigo converte igual);
+    // Rascunho é o mais leve (base 192). Com o DIS, base 576/768 foi medida
+    // e perdeu em filmagem real (ver flow_tuning): Melhor fica em 384 com
+    // blocos mais densos e mais iterações.
+    static constexpr u8 kRetimeQ[6] = {0, 0, 0, 1, 2, 3};
+    static constexpr f32 kRetimeBase[6] = {0.0f, 192.0f, 256.0f, 384.0f, 384.0f, 384.0f};
+    // Motion Blur por vetores: Rascunho / Normal / Alta (= Rápida/Boa/Melhor de antes).
+    static constexpr f32 kBlurBase[3] = {256.0f, 384.0f, 384.0f};
     const f64 local = timelineTime - static_cast<f64>(l.start.value) + static_cast<f64>(l.offset.value);
+    auto param = [&](const EffectInstance& e, u32 i, f32 fallback, bool stepped) {
+        return flow_fx_param(l, e, i, local, fallback, stepped);
+    };
+    auto choice = [&](const EffectInstance& e, u32 i, i32 fallback, i32 last) {
+        return std::clamp(static_cast<i32>(std::lround(param(e, i, static_cast<f32>(fallback), true))), 0, last);
+    };
     for (const EffectInstance& e : l.effects) {
         if (!e.enabled) continue;
         if (e.type == hyperType && !fx.retime) {
-            // Hyper Motion: o mesmo caminho do Flow Retime (instante da fonte,
+            // Hyper Motion: o mesmo caminho do Retime óptico (instante da fonte,
             // quadros duplicados, direção do decoder), com os vetores de bloco
             // do Hyper no lugar do optical flow (frameBlend 3).
             fx.retime = &e;
             fx.srcTimeline = flow_retime_timeline(l, e, timelineTime);
             fx.rate = 1.0 / hyper_motion_slow(l, e, local);
             fx.frameBlend = 3;
-            fx.replaceDuplicates = flow_fx_param(l, e, 1, local, 1.0f, true) >= 0.5f;
+            fx.replaceDuplicates = param(e, 1, 1.0f, true) >= 0.5f;
             fx.duplicateSensitivity = 10.0f;
             continue;
         }
         if (e.type == retimeType && !fx.retime) {
+            using namespace retime_param;
+            // Exibir › Fonte: o clipe sem retime (onde se marcam os trechos).
+            if (param(e, kDisplay, 0.0f, true) >= 0.5f) continue;
             fx.retime = &e;
-            fx.srcTimeline = flow_retime_timeline(l, e, timelineTime);
-            fx.rate = std::clamp(static_cast<f64>(flow_fx_param(l, e, 0, local, 50.0f, false)), 1.0, 1000.0) / 100.0;
-            fx.frameBlend = static_cast<u8>(std::clamp(static_cast<i32>(std::lround(flow_fx_param(l, e, 1, local, 2.0f, true))), 0, 2));
-            fx.flowQuality = static_cast<u8>(std::clamp(static_cast<i32>(std::lround(flow_fx_param(l, e, 2, local, 1.0f, true))), 0, 3));
-            fx.flowBase = kBase[fx.flowQuality];
-            fx.flowBias = std::clamp(flow_fx_param(l, e, 6, local, 50.0f, false), 0.0f, 100.0f) / 100.0f;
-            const f32 blur = std::clamp(flow_fx_param(l, e, 3, local, 0.0f, false), 0.0f, 400.0f) / 100.0f;
-            if (blur > 0.0f) fx.vectorAmount = std::max(fx.vectorAmount, blur);
-            fx.replaceDuplicates = flow_fx_param(l, e, 4, local, 0.0f, true) >= 0.5f;
-            fx.duplicateSensitivity = std::clamp(flow_fx_param(l, e, 5, local, 10.0f, true), 0.0f, 100.0f);
+            fx.srcTimeline = flow_retime_timeline(l, e, timelineTime, compFps);
+            const bool byFrame = param(e, kMode, 0.0f, true) >= 0.5f;
+            fx.rate = byFrame ? 1.0 : std::clamp(std::fabs(static_cast<f64>(param(e, kSpeed, 50.0f, false))), 1.0, 10000.0) / 100.0;
+            const i32 tracking = choice(e, kTracking, 4, 5);
+            const i32 interp = choice(e, kInterp, 1, 2);
+            // Sem vetores: Mais próximo repete o quadro; Mistura e Ponderada dissolvem.
+            fx.frameBlend = tracking == 0 ? static_cast<u8>(interp == 0 ? 0 : 1) : u8{2};
+            if (tracking > 0) {
+                fx.flowQuality = kRetimeQ[tracking];
+                fx.flowBase = kRetimeBase[tracking];
+            }
+            const bool forward = param(e, kWarping, 0.0f, true) >= 0.5f;
+            // Direto: confia nos vetores (menos fantasma), com a mistura inteligente.
+            fx.flowBias = forward ? 1.0f : 0.5f;
+            // Lista do efeito: 0 Mais próximo, 1 Mistura, 2 Ponderada; no shader
+            // (FlowControls::interp): 0 mistura, 1 mais próximo, 2 ponderada.
+            static constexpr u8 kInterpMode[3] = {1, 0, 2};
+            fx.ctl.interp = tracking == 0 ? u8{0} : kInterpMode[interp];
+            fx.ctl.smart = forward || param(e, kSmart, 0.0f, true) >= 0.5f;
+            fx.ctl.reach = flow_reach(param(e, kSensitivity, 70.0f, false));
+            fx.ctl.prep = static_cast<u8>(choice(e, kPrep, 0, 2));
+            fx.ctl.rgba = param(e, kRgba, 0.0f, true) >= 0.5f;
+            fx.blurCompensation = std::clamp(param(e, kBlurComp, 0.0f, false), 0.0f, 4.0f);
+            if (fx.blurCompensation > 1e-4f && std::fabs(fx.rate - 1.0) > 1e-3) {
+                // O obturador cobre `comp` de um quadro de saída; o retime já
+                // traz o desfoque de 1× da fonte — acrescenta (ou tira) o resto.
+                fx.vectorAmount = static_cast<f32>(std::clamp((fx.rate - 1.0) / fx.rate, -4.0, 4.0));
+                fx.shutter = fx.blurCompensation;
+            }
+            fx.replaceDuplicates = param(e, kDuplicates, 0.0f, true) >= 0.5f;
+            fx.duplicateSensitivity = std::clamp(param(e, kDuplicateSensitivity, 10.0f, true), 0.0f, 100.0f);
+            // Trechos marcados: a marca de cada quadro da fonte em volta da
+            // posição mostrada (as marcas se animam com Exibir › Fonte, onde o
+            // instante local É o quadro da fonte).
+            const f64 srcLocal = fx.srcTimeline - static_cast<f64>(l.start.value) + static_cast<f64>(l.offset.value);
+            const f64 f0 = std::floor(srcLocal + 1e-6);
+            fx.markA = static_cast<u8>(std::clamp(static_cast<i32>(std::lround(flow_fx_param(l, e, kMarks, f0, 0.0f, true))), 0, 4));
+            fx.markB = static_cast<u8>(std::clamp(static_cast<i32>(std::lround(flow_fx_param(l, e, kMarks, f0 + 1.0, 0.0f, true))), 0, 4));
+            if (fx.markA != fx.markB) fx.frameBlend = 0;             // corte: nunca mistura dois trechos
+            else if (fx.markA == 3) fx.frameBlend = 0;               // sem vetores, o mais próximo
+            else if (fx.markA == 4) fx.frameBlend = 1;               // sem vetores, mistura
         } else if (e.type == blurType) {
-            const f32 amount = std::clamp(flow_fx_param(l, e, 0, local, 100.0f, false), 0.0f, 400.0f) / 100.0f;
-            if (amount <= 0.0f) continue;
-            fx.vectorAmount = amount;
-            fx.shutter = std::clamp(static_cast<f64>(flow_fx_param(l, e, 1, local, 180.0f, false)), 0.0, 720.0) / 360.0;
+            using namespace vblur_param;
+            if (param(e, kDisplay, 0.0f, true) >= 0.5f) continue;   // Fonte sem desfoque
+            const f32 amount = std::clamp(param(e, kAmount, 0.5f, false), -1.0f, 4.0f);
+            if (std::fabs(amount) < 1e-4f) continue;
+            // Quantidade = fração do quadro que o obturador cobre (0,5 = 180°);
+            // negativa tira desfoque (o sinal vai junto até o shader).
+            fx.vectorAmount = amount < 0.0f ? -1.0f : 1.0f;
+            fx.shutter = std::fabs(amount);
+            fx.blurCompensation = 0.0f;
+            fx.trackPrevious = !fx.retime && param(e, kTrack, 0.0f, true) < 0.5f;
+            if (!fx.retime) {
+                fx.ctl.reach = flow_reach(param(e, kSensitivity, 70.0f, false));
+                fx.ctl.prep = param(e, kPrep, 0.0f, true) >= 0.5f ? u8{2} : u8{0};
+                fx.ctl.rgba = param(e, kRgba, 0.0f, true) >= 0.5f;
+            }
             if (fx.flowBase <= 0.0f) {
-                fx.flowQuality = static_cast<u8>(std::clamp(static_cast<i32>(std::lround(flow_fx_param(l, e, 2, local, 1.0f, true))), 0, 2));
-                fx.flowBase = kBase[fx.flowQuality];
+                fx.flowQuality = static_cast<u8>(choice(e, kQuality, 1, 2));
+                fx.flowBase = kBlurBase[fx.flowQuality];
             }
         }
     }
@@ -2520,7 +2623,8 @@ struct AdjustTimeAsk {
     f32 flowBase = 0.0f;
     u8 flowQuality = 1;
     f32 flowBias = 0.5f;
-    f32 vector = 0.0f;        ///< Flow Motion Blur (quantidade)
+    f32 vector = 0.0f;        ///< Motion Blur por vetores (quantidade; negativa tira desfoque)
+    FlowControls flowCtl{};
     f64 travel = 0.0;         ///< quadros do fundo que o obturador cobre
     bool rgb = false;
     f64 rgbAt[3]{};
@@ -2531,7 +2635,7 @@ struct AdjustTimeAsk {
     bool bare = false;        ///< efeito que lê o alfa: a pilha sem a cor de fundo
     std::vector<i32> neighbors;   ///< Aprimorar: a composição abaixo em t ± k
     [[nodiscard]] bool any() const noexcept {
-        return replaced || rgb || historyDelay > 0 || !echo.empty() || bare || vector > 0.0f || frameBlend > 0
+        return replaced || rgb || historyDelay > 0 || !echo.empty() || bare || vector != 0.0f || frameBlend > 0
             || !neighbors.empty() || !slices.empty();
     }
 };
@@ -2632,15 +2736,15 @@ AdjustTimeAsk adjust_time_ask(const Layer& l, const EffectRegistry& registry, co
     const EffectTypeId remapType = effect_type_id(effect_keys::kTimeRemap);
     const bool remap = l.timeRemapEnabled && !l.timeRemap.keys.empty()
         && std::any_of(effects.begin(), effects.end(), [&](const EffectInstance& e) { return e.enabled && e.type == remapType; });
-    const EffectTypeId retimeType = effect_type_id(effect_keys::kFlowRetime);
-    const EffectTypeId flowBlurType = effect_type_id(effect_keys::kFlowMotionBlur);
+    const EffectTypeId retimeType = effect_type_id(effect_keys::kOpticalRetime);
+    const EffectTypeId flowBlurType = effect_type_id(effect_keys::kVectorMotionBlur);
     const EffectTypeId hyperMotionType = effect_type_id(hyper::effect_keys::kHyperMotion);
     const bool flowFx = std::any_of(effects.begin(), effects.end(), [&](const EffectInstance& e) {
         return e.enabled && (e.type == retimeType || e.type == flowBlurType || e.type == hyperMotionType);
     });
-    const VideoFlowFx flow = flowFx ? video_flow_fx(l, ask.shown, compShutter) : VideoFlowFx{};
+    const VideoFlowFx flow = flowFx ? video_flow_fx(l, ask.shown, compShutter, fps) : VideoFlowFx{};
     auto shown_at = [&](f64 timeline) {
-        f64 t = flow.retime ? flow_retime_timeline(l, *flow.retime, timeline) : timeline;
+        f64 t = flow.retime ? flow_retime_timeline(l, *flow.retime, timeline, fps) : timeline;
         if (remap) t = static_cast<f64>(l.start.value - l.offset.value) + l.source_frame_f(t);
         return t;
     };
@@ -2653,7 +2757,8 @@ AdjustTimeAsk adjust_time_ask(const Layer& l, const EffectRegistry& registry, co
         ask.flowBase = flow.flowBase;
         ask.flowQuality = flow.flowQuality;
         ask.flowBias = flow.flowBias;
-        if (flow.vectorAmount > 0.0f) {
+        ask.flowCtl = flow.ctl;
+        if (flow.vectorAmount != 0.0f) {
             const f64 h = flow.shutter * 0.5, t0 = static_cast<f64>(layerTime.value);
             const f64 c = shown_at(t0);
             ask.travel = std::fabs(c - shown_at(t0 - h)) + std::fabs(shown_at(t0 + h) - c);
@@ -3502,13 +3607,14 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                         at.blendMode = (ask.frameBlend == 2 && !settings.finalQuality && settings.flowPolicyScale <= 0.25f)
                             ? u8{1} : ask.frameBlend;
                     }
-                    if (ask.vector > 0.0f && ask.travel > 1e-8) {
+                    if (ask.vector != 0.0f && ask.travel > 1e-8) {
                         if (at.next == ~0u) at.next = backdropAt(base + 1.0, 1, false);
-                        at.vectorBlur = static_cast<f32>(std::clamp(ask.vector, 0.0f, 4.0f) * ask.travel);
+                        at.vectorBlur = static_cast<f32>(std::clamp(ask.vector, -4.0f, 4.0f) * ask.travel);
                     }
                     at.flowBase = ask.flowBase;
                     at.flowQuality = ask.flowQuality;
                     at.flowBias = ask.flowBias;
+                    at.flowCtl = ask.flowCtl;
                     if (ask.rgb) {
                         at.rgb = true;
                         for (u32 c = 0; c < 3; ++c) at.channel[c] = backdropAt(ask.rgbAt[c], 2 + c, false);
@@ -5626,7 +5732,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         if (rl.source.kind == LayerSource::Kind::Video && media) {
             const Asset* asset = project.asset(l->source);
             const VideoFlowFx flowFx = video_flow_fx(*l,layerTimeF,
-                static_cast<f64>(comp.motion_blur().shutterAngle)/360.0);
+                static_cast<f64>(comp.motion_blur().shutterAngle)/360.0, fps);
             LayerId decoderId=rid;
             const bool areaView = !l->effects.empty() &&
                 l->effects.back().type == effect_type_id(effect_keys::kAreaDeepLight) &&
@@ -5702,7 +5808,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             if (src) {
                 src->set_epoch(settings.mediaGeneration);
                 streamInfo = src->info();
-                // Flow Retime / Flow Motion Blur (0.1.8): o instante da fonte, o
+                // Retime óptico / Motion Blur por vetores (0.1.8): o instante da fonte, o
                 // modo dos quadros e o desfoque vetorial vêm dos efeitos, se houver.
 
                 const f64 srcFrameF = l->source_frame_f(flowFx.srcTimeline);
@@ -5716,18 +5822,21 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 i64 nextUs = -1;
                 f32 blendT = 0.0f;
                 f64 shutterTravel = 0.0;
-                if (flowFx.vectorAmount > 0.0f) {
+                if (flowFx.vectorAmount != 0.0f) {
                     if (flowFx.retime) {
                         // Retime: o obturador cobre o tempo da fonte que o retime anda.
                         const f64 h = flowFx.shutter * 0.5, t0 = layerTimeF;
-                        const f64 before = l->source_frame_f(flow_retime_timeline(*l, *flowFx.retime, t0 - h));
-                        const f64 after = l->source_frame_f(flow_retime_timeline(*l, *flowFx.retime, t0 + h));
+                        const f64 before = l->source_frame_f(flow_retime_timeline(*l, *flowFx.retime, t0 - h, fps));
+                        const f64 after = l->source_frame_f(flow_retime_timeline(*l, *flowFx.retime, t0 + h, fps));
                         shutterTravel = std::fabs(srcFrameF - before) + std::fabs(after - srcFrameF);
                     } else {
                         shutterTravel = l->source_shutter_travel(layerTimeF, flowFx.shutter);
                     }
                 }
-                const bool wantVector = flowFx.vectorAmount > 0.0f && shutterTravel > 1e-8;
+                const bool wantVector = flowFx.vectorAmount != 0.0f && shutterTravel > 1e-8;
+                // Motion Blur por vetores › Rastrear: quadro anterior — o par é
+                // anterior → atual (no primeiro quadro do clipe, o próximo).
+                bool backward = false;
                 const bool nearest = flowFx.retime && frameBlend == 0 && !wantVector;
                 if (streamInfo.preciseFrameTiming && (frameBlend >= 1 || wantVector || nearest)) {
                     bool currentReady = false;
@@ -5736,7 +5845,13 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                         const i64 next = current->ptsUs + current->durationUs;
                         const f64 fraction = static_cast<f64>(mediaUs - current->ptsUs) / current->durationUs;
                         const bool between = frameBlend >= 1 && fraction > 0.01 && fraction < 0.99;
-                        if (dur <= 0 || next < dur) {
+                        const i64 previous = current->ptsUs - current->durationUs;
+                        if (wantVector && !between && flowFx.trackPrevious && previous >= 0) {
+                            mediaUs = previous;
+                            nextUs = current->ptsUs;
+                            blendT = 0.0f;
+                            backward = true;
+                        } else if (dur <= 0 || next < dur) {
                             if (nearest && fraction >= 0.5) {
                                 mediaUs = next;
                             } else if (between || wantVector) {
@@ -5753,7 +5868,12 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                         const i64 us = static_cast<i64>(std::llround((idx + 1.0) * 1e6 / srcFps));
                         const bool inside = streamInfo.durationUs <= 0 || us < streamInfo.durationUs;
                         const bool between = frameBlend >= 1 && frac > 0.01 && frac < 0.99;
-                        if (inside && (between || wantVector)) {
+                        if (wantVector && !between && flowFx.trackPrevious && idx >= 1.0) {
+                            mediaUs = static_cast<i64>(std::llround((idx - 1.0) * 1e6 / srcFps));
+                            nextUs = static_cast<i64>(std::llround(idx * 1e6 / srcFps));
+                            blendT = 0.0f;
+                            backward = true;
+                        } else if (inside && (between || wantVector)) {
                             nextUs = us;
                             blendT = between ? static_cast<f32>(frac) : 0.0f;
                         }
@@ -5907,9 +6027,9 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 req.direction = (l->speed == 0.0f || l->timeRemapEnabled) ? 0 : (l->reversed ? -playDirection : playDirection);
                 f32 remapSlope = -1.0f;
                 if (flowFx.retime && playDirection != 0) {
-                    // Flow Retime: a direção é a do tempo da fonte no próximo quadro.
+                    // Retime óptico: a direção é a do tempo da fonte no próximo quadro.
                     const f64 b = l->source_frame_f(flow_retime_timeline(*l, *flowFx.retime,
-                                                                        layerTimeF + playDirection));
+                                                                        layerTimeF + playDirection, fps));
                     req.direction = b > srcFrameF + 1e-6 ? 1 : (b < srcFrameF - 1e-6 ? -1 : 0);
                     remapSlope = static_cast<f32>(std::abs(b - srcFrameF));
                 } else if (l->timeRemapEnabled && playDirection != 0) {
@@ -5988,12 +6108,14 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                         rl.source.flowBase = flowFx.flowBase;
                         rl.source.flowQuality = flowFx.flowQuality;
                         rl.source.flowBias = flowFx.flowBias;
+                        rl.source.flowCtl = flowFx.ctl;
+                        rl.source.flowCtl.backward = backward;
                         // Flow spans this actual source pair, not one timeline
                         // frame. Normalize the remapped shutter by its PTS span
                         // so VFR, different frame rates, ramps and freezes agree.
                         const i64 pairUs = rl.source.frameB->ptsUs - rl.source.frame->ptsUs;
                         rl.source.vectorBlur = wantVector && pairUs > 0 && fps > 0.0
-                            ? static_cast<f32>(std::clamp(flowFx.vectorAmount, 0.0f, 4.0f) * shutterTravel * 1e6 / (fps * pairUs))
+                            ? static_cast<f32>(std::clamp(flowFx.vectorAmount, -4.0f, 4.0f) * shutterTravel * 1e6 / (fps * std::llabs(pairUs)))
                             : 0.0f;
                         // Hyper Motion: tela parada (os dois quadros iguais pela
                         // assinatura de luma) = cópia, sem estimar movimento.
@@ -6012,6 +6134,9 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     } else if (exact && settings.previewPlaying && !settings.finalQuality) {
                         // A is current. Present it while B arrives, but do not
                         // store this temporary image as a completed pre-render.
+                        // Rastrear anterior: o A é o quadro ANTERIOR; o atual,
+                        // mesmo sem o par, é o que a tela mostra.
+                        if (backward && b) rl.source.frame = std::move(b);
                         mark_incomplete(__FILE__, __LINE__);
                     } else {
                         exact = false;
@@ -7872,10 +7997,12 @@ bool Renderer::build_video_source(const RenderLayer& layer, u32 layerIndex, u32 
 }
 
 FGTexture Renderer::video_flow(u64 layerKey, u64 pairKey, FGTexture a, FGTexture b, u32 w, u32 h, f32 baseSide, u32& baseW, u32& baseH,
-                               u64 frameNumber, u8 quality, i64 ptsA, i64 ptsB) noexcept {
+                               u64 frameNumber, u8 quality, i64 ptsA, i64 ptsB, const FlowControls& ctl) noexcept {
     const FlowTuning tune = flow_tuning(quality);
+    // 1.2.0: preparo da imagem do rastreio e RGB+A (flow_luma.frag, z).
+    const f32 lumaMode = 1.0f + static_cast<f32>(std::min<u8>(ctl.prep, 2)) + (ctl.rgba ? 4.0f : 0.0f);
     // Base da pirâmide com o lado maior ≤ 384 (o flow não precisa de 4K); o
-    // Flow Retime/Flow Motion Blur pedem 256 (rápido) ou 768 (melhor).
+    // Retime óptico / Motion Blur por vetores pedem 256 (rápido) ou 768 (melhor).
     // legacyBase (só medida): a base de antes da 1.0.2 (Melhor = 576).
     const f32 asked = tune.baseOverride > 0.0f && baseSide > 0.0f ? tune.baseOverride
                     : (tune.legacyBase && quality == 2 && baseSide > 0.0f ? 576.0f : baseSide);
@@ -7951,7 +8078,7 @@ FGTexture Renderer::video_flow(u64 layerKey, u64 pairKey, FGTexture a, FGTexture
     levels[0] = ctx.texture("flow-nivel", lw, lh);
     sizes[0][0] = lw;
     sizes[0][1] = lh;
-    const Vec4 lumaParams{1.0f / static_cast<f32>(lw), 1.0f / static_cast<f32>(lh), 1.0f, 0};
+    const Vec4 lumaParams{1.0f / static_cast<f32>(lw), 1.0f / static_cast<f32>(lh), lumaMode, 0};
     recorded &= ctx.fullscreen_pass("flow-luma", PassStage::Decode, levels[0], ShaderId::video_flow_luma_frag,
                                     {PassTexture{a}, PassTexture{b}}, &lumaParams, sizeof(lumaParams)) != kInvalidIndex;
     // 1.0.2: a guia de cor (CbCr dos dois quadros) na mesma pirâmide.
@@ -8125,7 +8252,7 @@ FGTexture Renderer::video_flow(u64 layerKey, u64 pairKey, FGTexture a, FGTexture
                                                  PassTexture{cut, {}, CommonSampler::NearestClamp}}, nullptr, 0) != kInvalidIndex;
     if (refine && recorded) {
         const FGTexture fineLuma = ctx.texture("flow-luma-fina", fineW, fineH);
-        const Vec4 fineLumaParams{1.0f / static_cast<f32>(fineW), 1.0f / static_cast<f32>(fineH), 1.0f, 0};
+        const Vec4 fineLumaParams{1.0f / static_cast<f32>(fineW), 1.0f / static_cast<f32>(fineH), lumaMode, 0};
         recorded &= ctx.fullscreen_pass("flow-luma-fina", PassStage::Decode, fineLuma, ShaderId::video_flow_luma_frag,
                                         {PassTexture{a}, PassTexture{b}}, &fineLumaParams, sizeof(fineLumaParams)) != kInvalidIndex;
         FGTexture fineChroma = fineLuma;
@@ -8715,7 +8842,8 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
                     // Sem campo (passe não compilou, textura não criou): a mistura.
                     mark_incomplete(__FILE__, __LINE__);
                 }
-                const bool needFlow = (layer.source.blendMode == 2 && layer.source.blendT > 0.0f) || layer.source.vectorBlur > 0.0f;
+                const bool needFlow = (layer.source.blendMode == 2 && layer.source.blendT > 0.0f) || layer.source.vectorBlur != 0.0f;
+                const FlowControls& flowCtl = layer.source.flowCtl;
                 FGTexture flow{}, neuralFrame{};
                 u32 baseW = 0, baseH = 0;
                 bool wideSourceGap = false;
@@ -8743,16 +8871,18 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
                     pair ^= static_cast<u64>(std::lround(flowBase)) << 20;
                     // A qualidade muda o fluxo com a mesma base (Boa e Melhor).
                     pair ^= static_cast<u64>(layer.source.flowQuality) * 0xD6E8FEB86659FD93ull;
+                    // O preparo da imagem muda os vetores (1.2.0).
+                    pair ^= (static_cast<u64>(flowCtl.prep) + (flowCtl.rgba ? 4ull : 0ull)) * 0xA24BAED4963EE407ull;
                     // Neural: com o quadro da rede pronto, o fluxo da GPU só
                     // roda se o desfoque vetorial precisar dele.
                     if (layer.source.flowQuality == 3 && layer.source.blendMode == 2 && layer.source.blendT > 0.0f) {
                         const FGTexture moved = graph_.create_texture("layer-video-neural", d);
                         if (neural_interpolate(layer, pair, out.texture, b, moved)) neuralFrame = moved;
                     }
-                    if (!neuralFrame.valid() || layer.source.vectorBlur > 0.0f) {
+                    if (!neuralFrame.valid() || layer.source.vectorBlur != 0.0f) {
                         flow = video_flow(layer.id.pack(), pair, out.texture, b, w, h, flowBase, baseW, baseH, frameNumber,
-                                          layer.source.flowQuality, ptsA, ptsB);
-                        if (!flow.valid() && layer.source.vectorBlur > 0.0f) mark_incomplete(__FILE__, __LINE__);
+                                          layer.source.flowQuality, ptsA, ptsB, flowCtl);
+                        if (!flow.valid() && layer.source.vectorBlur != 0.0f) mark_incomplete(__FILE__, __LINE__);
                     }
                 }
                 // Smooth Motion sem fluxo válido (passe não compilou, textura do
@@ -8764,7 +8894,7 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
                 } else if (layer.source.blendT > 0.0f && layer.source.blendMode == 2 && flow.valid()) {
                     const FGTexture moved = graph_.create_texture("layer-video-movimento", d);
                     if (flow_interpolate(ctx, PassStage::Decode, moved, out.texture, b, flow, baseW, baseH, w, h, layer.source.blendT,
-                                         layer.source.flowBias, flow_tuning(layer.source.flowQuality), wideSourceGap)) {
+                                         layer.source.flowBias, flow_tuning(layer.source.flowQuality), wideSourceGap, flowCtl)) {
                         out.texture = moved;
                         warped = true;
                     }
@@ -8799,12 +8929,15 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
                         out.texture = mix;
                     }
                 }
-                if (layer.source.vectorBlur > 0.0f && flow.valid()) {
+                // Rastrear › Quadro anterior: o par é anterior → atual e o quadro mostrado é o B.
+                if (flowCtl.backward && !warped && layer.source.blendT <= 0.0f) out.texture = b;
+                if (layer.source.vectorBlur != 0.0f && flow.valid()) {
                     // Borrão ao longo do vetor de cada pixel, obturador centrado no quadro.
                     const FGTexture blurred = graph_.create_texture("layer-video-desfoque-vetorial", d);
                     // Export uses 64 samples; preview follows its adaptive budget.
                     if (flow_vector_blur(ctx, PassStage::Decode, blurred, out.texture, flow, baseW, baseH, layer.source.vectorBlur,
-                                         heavyQ_.flowBlurSamples, warped ? layer.source.blendT : 0.0f))
+                                         heavyQ_.flowBlurSamples, warped ? layer.source.blendT : 0.0f, flowCtl.reach,
+                                         flowCtl.backward && !warped))
                         out.texture = blurred;
                     else mark_incomplete(__FILE__, __LINE__); // Retain valid preview pixels; export retries the requested blur.
                 }
@@ -9570,7 +9703,7 @@ void Renderer::adjust_time_input(const FrameSnapshot& snap, const RenderLayer& l
         ShaderId::composite_layer_vert, ShaderId::composite_layer_frag, kWorkFormat, true, BlendMode::Add));
     // 0. Sem a cor de fundo (efeitos que leem o alfa da pilha).
     if (at.bare != ~0u) in.texture = backdrop(at.bare, in.texture);
-    // 1. O instante mostrado (Posterizar, Low FPS, Remapear tempo, Flow Retime).
+    // 1. O instante mostrado (Posterizar, Low FPS, Remapear tempo, Retime óptico).
     const FGTexture present = in.texture;
     if (at.now != ~0u) in.texture = backdrop(at.now, present);
     // 1b. O quadro seguinte: mistura, movimento de pixels, desfoque vetorial.
@@ -9579,22 +9712,23 @@ void Renderer::adjust_time_input(const FrameSnapshot& snap, const RenderLayer& l
         if (b.valid()) {
             FGTexture flow{};
             u32 baseW = 0, baseH = 0;
-            if ((at.blendMode == 2 && at.blendT > 0.0f) || at.vectorBlur > 0.0f) {
+            if ((at.blendMode == 2 && at.blendT > 0.0f) || at.vectorBlur != 0.0f) {
                 // O fundo muda com qualquer edição: o fluxo é deste quadro
                 // (a chave leva o número do quadro; nada velho sai do cache).
                 u64 pair = frameNumber * 0x9E3779B97F4A7C15ull ^ (static_cast<u64>(at.now) << 32) ^ at.next;
                 pair ^= static_cast<u64>(std::lround(at.flowBase)) << 20;
                 pair ^= static_cast<u64>(at.flowQuality) * 0xD6E8FEB86659FD93ull;
+                pair ^= (static_cast<u64>(at.flowCtl.prep) + (at.flowCtl.rgba ? 4ull : 0ull)) * 0xA24BAED4963EE407ull;
                 const u64 key = layer.id.pack() ^ (0xAD7ull << 52) ^ (static_cast<u64>(target) << 44);
                 flow = video_flow(key, pair, in.texture, b, in.width, in.height, at.flowBase, baseW, baseH, frameNumber,
-                                  std::min<u8>(at.flowQuality, 2));
+                                  std::min<u8>(at.flowQuality, 2), -1, -1, at.flowCtl);
                 if (!flow.valid()) mark_incomplete(__FILE__, __LINE__);
             }
             bool warped = false;
             if (at.blendT > 0.0f && at.blendMode == 2 && flow.valid()) {
                 const FGTexture moved = graph_.create_texture("ajuste-movimento", d);
                 if (flow_interpolate(ctx, PassStage::Effects, moved, in.texture, b, flow, baseW, baseH, in.width, in.height, at.blendT,
-                                     at.flowBias, flow_tuning(std::min<u8>(at.flowQuality, 2)))) {
+                                     at.flowBias, flow_tuning(std::min<u8>(at.flowQuality, 2)), false, at.flowCtl)) {
                     in.texture = moved;
                     warped = true;
                 }
@@ -9623,10 +9757,10 @@ void Renderer::adjust_time_input(const FrameSnapshot& snap, const RenderLayer& l
                 graph_.read(pass, b);
                 in.texture = mix;
             }
-            if (at.vectorBlur > 0.0f && flow.valid()) {
+            if (at.vectorBlur != 0.0f && flow.valid()) {
                 const FGTexture blurred = graph_.create_texture("ajuste-desfoque-vetorial", d);
                 if (flow_vector_blur(ctx, PassStage::Effects, blurred, in.texture, flow, baseW, baseH, at.vectorBlur,
-                                     heavyQ_.flowBlurSamples, warped ? at.blendT : 0.0f))
+                                     heavyQ_.flowBlurSamples, warped ? at.blendT : 0.0f, at.flowCtl.reach))
                     in.texture = blurred;
                 else mark_incomplete(__FILE__, __LINE__);
             }

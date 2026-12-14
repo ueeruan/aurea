@@ -3338,11 +3338,12 @@ AUREA_TEST(VideoPreview, PlaybackPresentsTheCurrentFrameWhileInterpolationWaitsF
     Layer& layer = *f.comp->layer(id);
     layer.source = aid;
     layer.end = FrameIndex{30};
-    auto flow = make_effect(f.effects, effect_keys::kFlowRetime, 0);
-    AUREA_CHECK(flow.params.size() >= 2);
-    if (flow.params.size() < 2) return;
-    flow.params[0].constant = ParamValue::scalar(50.0f);
-    flow.params[1].constant = ParamValue::scalar(1.0f);
+    auto flow = make_effect(f.effects, effect_keys::kOpticalRetime, 0);
+    AUREA_CHECK(flow.params.size() >= 6);
+    if (flow.params.size() < 6) return;
+    flow.params[2].constant = ParamValue::scalar(50.0f);
+    flow.params[4].constant = ParamValue::scalar(0.0f);   // sem vetores
+    flow.params[5].constant = ParamValue::scalar(1.0f);   // mistura
     layer.effects.push_back(std::move(flow));
     VideoSource* source = nullptr;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);

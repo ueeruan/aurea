@@ -111,7 +111,7 @@ f64 hero_shutter_truth(f64 x, f64 y, f64 center, f64 half, const HeroScene& scen
 
 FlowScore twixtor_scene(const HeroScene& scene, const char* tag) {
     FlowTimeRig rig(hero_clip(scene));
-    EffectInstance* fx = rig.add(effect_keys::kFlowRetime);
+    EffectInstance* fx = rig.add(effect_keys::kOpticalRetime);
     AUREA_CHECK(fx != nullptr);
     if (!fx) return {};
     rig.render(9);
@@ -120,9 +120,10 @@ FlowScore twixtor_scene(const HeroScene& scene, const char* tag) {
 
 FlowScore rsmb_scene(const HeroScene& scene, const char* tag) {
     FlowTimeRig rig(hero_clip(scene));
-    EffectInstance* fx = rig.add(effect_keys::kFlowMotionBlur);
+    EffectInstance* fx = rig.add(effect_keys::kVectorMotionBlur);
     AUREA_CHECK(fx != nullptr);
     if (!fx) return {};
+    fx->params[1].constant = ParamValue::scalar(1.0f);   // o par 4 → 5, como a verdade centrada em 4
     rig.render(4);
     return score_hero(rig, scene, 4.0, tag, [&](f64 x, f64 y) { return hero_shutter_truth(x, y, 4.0, 0.25, scene); });
 }
@@ -159,17 +160,19 @@ AUREA_TEST(FlowQualityGpu, RsmbScenes) {
     AUREA_CHECK(rsmb_scene(tracked_subject(), "rsmb-sujeito-seguido").ring < 2.0);
 }
 
-// Câmera lenta com desfoque: o campo é do quadro A e a imagem está no instante t.
-AUREA_TEST(FlowQualityGpu, TwixtorWithMotionBlurStaysOnTheObject) {
+// Retime acelerado com Compensar desfoque: 200% e 0,5 acrescentam meio quadro
+// da fonte de obturador (0,5 × (2 − 1)), sem sair do objeto.
+AUREA_TEST(FlowQualityGpu, TwixtorSpeedUpCompensationBlursOnTheObject) {
     AUREA_REQUIRE_GPU();
     const HeroScene scene;
     FlowTimeRig rig(hero_clip(scene));
-    EffectInstance* fx = rig.add(effect_keys::kFlowRetime);
+    EffectInstance* fx = rig.add(effect_keys::kOpticalRetime);
     AUREA_CHECK(fx != nullptr);
     if (!fx) return;
-    fx->params[3].constant = ParamValue::scalar(100.0f);
-    rig.render(15);
-    const FlowScore s = score_hero(rig, scene, 7.5, "twixtor-com-desfoque", [&](f64 x, f64 y) { return hero_shutter_truth(x, y, 7.5, 0.125, scene); });
+    fx->params[2].constant = ParamValue::scalar(200.0f);
+    fx->params[11].constant = ParamValue::scalar(0.5f);
+    rig.render(4);
+    const FlowScore s = score_hero(rig, scene, 8.0, "twixtor-com-desfoque", [&](f64 x, f64 y) { return hero_shutter_truth(x, y, 8.0, 0.25, scene); });
     AUREA_CHECK(s.ring < 6.0);
 }
 
@@ -192,7 +195,7 @@ AUREA_TEST(FlowQualityGpu, SceneCutUsesNoVectors) {
     };
     {
         FlowTimeRig rig(cfg);
-        AUREA_CHECK(rig.add(effect_keys::kFlowRetime) != nullptr);
+        AUREA_CHECK(rig.add(effect_keys::kOpticalRetime) != nullptr);
         rig.render(15);   // fonte 7,5: entre o último quadro antes do corte e o primeiro depois
         const f64 before = meanError(rig, 7.0, false), after = meanError(rig, 8.0, true);
         std::printf("    corte no twixtor: erro para o quadro anterior %.2f, para o seguinte %.2f\n", before, after);
@@ -200,7 +203,9 @@ AUREA_TEST(FlowQualityGpu, SceneCutUsesNoVectors) {
     }
     {
         FlowTimeRig rig(cfg);
-        AUREA_CHECK(rig.add(effect_keys::kFlowMotionBlur) != nullptr);
+        EffectInstance* fx = rig.add(effect_keys::kVectorMotionBlur);
+        AUREA_CHECK(fx != nullptr);
+        if (fx) fx->params[1].constant = ParamValue::scalar(1.0f);   // o par 7 → 8 atravessa o corte
         rig.render(7);
         const f64 sharp = meanError(rig, 7.0, false);
         std::printf("    corte no rsmb: erro para o quadro nitido %.2f\n", sharp);

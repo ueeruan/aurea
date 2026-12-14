@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- vector_time: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_vt_display">Tampilkan</string>
+    <string name="fxl_vt_retimed_output">Hasil retime</string>
+    <string name="fxl_vt_source">Sumber</string>
+    <string name="fxl_vt_remap_mode">Mode pemetaan waktu</string>
+    <string name="fxl_vt_speed">Kecepatan</string>
+    <string name="fxl_vt_frame_number">Nomor frame</string>
+    <string name="fxl_vt_tracking_quality">Kualitas pelacakan</string>
+    <string name="fxl_vt_no_vectors">Tanpa vektor</string>
+    <string name="fxl_vt_draft">Draf</string>
+    <string name="fxl_vt_medium">Sedang</string>
+    <string name="fxl_vt_high">Tinggi</string>
+    <string name="fxl_vt_best">Terbaik</string>
+    <string name="fxl_vt_neural">Neural (AI)</string>
+    <string name="fxl_vt_frame_interp">Interpolasi frame</string>
+    <string name="fxl_vt_nearest">Terdekat</string>
+    <string name="fxl_vt_blend">Campuran</string>
+    <string name="fxl_vt_motion_weighted">Campuran berbobot gerak</string>
+    <string name="fxl_vt_warping">Warping</string>
+    <string name="fxl_vt_inverse">Terbalik</string>
+    <string name="fxl_vt_forward">Maju</string>
+    <string name="fxl_vt_smart_blend">Campuran cerdas</string>
+    <string name="fxl_vt_motion_sensitivity">Sensitivitas gerak</string>
+    <string name="fxl_vt_image_prep">Persiapan gambar</string>
+    <string name="fxl_vt_none">Tidak ada</string>
+    <string name="fxl_vt_contrast_edge">Tingkatkan kontras/tepi</string>
+    <string name="fxl_vt_gamma_enhance">Tingkatkan gamma (sumber linear)</string>
+    <string name="fxl_vt_track_rgba">Lacak RGB+A</string>
+    <string name="fxl_vt_blur_comp">Kompensasi motion blur</string>
+    <string name="fxl_vt_mark_segments">Sumber: tandai segmen</string>
+    <string name="fxl_vt_cut_a">Potongan A</string>
+    <string name="fxl_vt_cut_b">Potongan B</string>
+    <string name="fxl_vt_cut_c">Potongan C</string>
+    <string name="fxl_vt_no_vectors_nearest">Tanpa vektor: terdekat</string>
+    <string name="fxl_vt_no_vectors_blend">Tanpa vektor: campuran</string>
+    <string name="fxl_vt_input_fps">Frame rate masukan</string>
+    <string name="fxl_vt_replace_duplicates">Ganti frame duplikat</string>
+    <string name="fxl_vt_sensitivity">Sensitivitas</string>
+    <string name="fxl_vt_section_tracking">Pelacakan</string>
+    <string name="fxl_vt_section_created">Frame yang dibuat</string>
+    <string name="fxl_vt_blurred">Sumber diburamkan</string>
+    <string name="fxl_vt_unblurred">Sumber tanpa buram</string>
+    <string name="fxl_vt_track">Lacak</string>
+    <string name="fxl_vt_previous_frame">Frame sebelumnya</string>
+    <string name="fxl_vt_next_frame">Frame berikutnya</string>
+    <string name="fxl_vt_blur_amount">Jumlah buram</string>
+    <string name="fxl_vt_vector_quality">Kualitas vektor</string>
+    <string name="fxl_vt_normal">Normal</string>
+    <string name="fxl_vt_high_f">Tinggi</string>
+    <string name="fxt_vt_speed">50% = setengah kecepatan (dua kali lebih panjang); 200% = dua kali lipat. Negatif mundur dari posisi saat ini.</string>
+    <string name="fxt_vt_frame">Frame sumber yang ditampilkan sekarang (pecahan = frame yang dibuat di antara dua). Animasikan dari 0 di awal hingga frame terakhir di akhir.</string>
+    <string name="fxt_vt_tracking">Tanpa vektor: mencampur atau mengulang frame. Draf dan Sedang: cepat, untuk menyusun animasi. Tinggi dan Terbaik: vektor lebih halus. Neural (AI): jaringan AI membuat frame saat ekspor dan pratinjau berhenti; saat diputar pratinjau memakai vektor GPU.</string>
+    <string name="fxt_vt_warping">Terbalik: lebih cepat. Maju: lebih sedikit bayangan pada gerak sangat lambat, campuran cerdas selalu aktif.</string>
+    <string name="fxt_vt_smart">Untuk pan dan zoom: yang masuk atau keluar di tepi frame tidak meregang.</string>
+    <string name="fxt_vt_sensitivity">Seberapa jauh piksel bisa bergerak. Lebih rendah: objek yang menempel jadi campuran biasa. Lebih tinggi: mengikuti gerak besar.</string>
+    <string name="fxt_vt_rgba">Alfa ikut dalam pelacakan: lebih baik untuk potongan, chroma key, dan CG bermasker.</string>
+    <string name="fxt_vt_blur_comp">Saat dipercepat, menambah buram rana (0,5 = 180°); saat diperlambat, menguranginya. 0 = mati.</string>
+    <string name="fxt_vt_marks">Animasikan dengan Tampilkan › Sumber: frame dari potongan berbeda tidak pernah dicampur; mode \"Tanpa vektor\" untuk bagian seperti dissolve.</string>
+    <string name="fxt_vt_input_fps">0 = laju klip itu sendiri. Dengan nilai lain, Nomor frame menghitung frame pada laju itu.</string>
+    <string name="fxt_vt_dup_sens">Lebih tinggi: frame yang hanya mirip juga dihitung berulang.</string>
+    <string name="fxt_vt_track">Dari frame tetangga mana gerak diambil. Di frame pertama klip selalu memakai yang berikutnya.</string>
+    <string name="fxt_vt_amount">0,5 = rana 180°; 1 = gerak satu frame penuh. Negatif mengurangi buram.</string>
+    <string name="fxt_vt_blur_sens">Seberapa jauh piksel bisa bergerak. Turunkan saat latar ikut terbawa gerak objek di depannya.</string>
+    <string name="fxt_vt_quality">Draf: paling ringan (ponsel lemah, pratinjau). Tinggi: vektor lebih halus.</string>
+    <string name="fx_name_optical_retime">Retime Optik</string>
+    <string name="fx_name_vector_motion_blur">Motion Blur Vektor</string>
+    <string name="fx_desc_time_optical_retime">Gerak lambat atau cepat dengan frame yang dibuat dari vektor gerak tiap piksel: kecepatan atau nomor frame, kualitas pelacakan, interpolasi, warping, dan segmen bertanda.</string>
+    <string name="fx_desc_time_vector_motion_blur">Motion blur alami yang dihitung dari rekaman itu sendiri: tiap piksel buram mengikuti vektor geraknya, dengan jumlah (0,5 = 180°), sensitivitas, dan frame sebelumnya atau berikutnya.</string>
+</resources>

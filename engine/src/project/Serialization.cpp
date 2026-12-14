@@ -10,6 +10,7 @@
 #include "aurea/media/SourceWindow.hpp"
 #include "aurea/expr/Expression.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
+#include "aurea/effects/FlowTimeMigrate.hpp"
 #include "aurea/effects/Deformers.hpp"
 #include "aurea/tracking/CameraTrackData.hpp"
 #include "aurea/tracking/MotionTrackData.hpp"
@@ -2021,6 +2022,8 @@ void read_layer(ByteReader& r, Layer& l) {
     for (TextAnimator& a : l.text.animators) a.aeModel = g_readingTimelineVersion >= 60 ? static_cast<u8>(r.u32v() != 0 ? 1 : 0) : 0;
     // Efeitos antigos de texto viram animadores (projetos até v58 e colagens).
     text::migrate_text_effects(l);
+    // 1.2.0: Flow Retime / Flow Motion Blur viram Retime óptico / Motion Blur por vetores.
+    migrate_flow_time_effects(l);
     // v58 (0.5.0): keyframe por ponto das máscaras.
     if (g_readingTimelineVersion >= 58) {
         if (r.u32v() != l.masks.size()) { r.fail(); return; }

@@ -2029,7 +2029,7 @@ NS_SWIFT_NAME(AureaEngine)
 + (NSArray<NSNumber*>*)hyperFaceStatus;
 /// Classificação de acesso do catálogo comum às duas plataformas.
 + (BOOL)effectRequiresHyper:(uint32_t)typeId NS_SWIFT_NAME(effectRequiresHyper(_:));
-/// 1.0.2: uma opção paga de um efeito grátis (Flow Retime › Neural (IA)); só o AureaHyper libera.
+/// 1.0.2: uma opção paga de um efeito grátis (Retime óptico › Neural (IA)); só o AureaHyper libera.
 + (BOOL)effectOptionRequiresHyper:(uint32_t)typeId param:(uint32_t)paramIndex value:(float)value NS_SWIFT_NAME(effectOptionRequiresHyper(_:param:value:));
 /// 0.5.4: criar texto 3D pede o mesmo acesso (hyper::text3d_requires_access).
 + (BOOL)text3DRequiresHyper NS_SWIFT_NAME(text3DRequiresHyper());

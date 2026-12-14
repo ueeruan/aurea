@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- vector_time: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_vt_display">显示</string>
+    <string name="fxl_vt_retimed_output">变速输出</string>
+    <string name="fxl_vt_source">源</string>
+    <string name="fxl_vt_remap_mode">时间重映射模式</string>
+    <string name="fxl_vt_speed">速度</string>
+    <string name="fxl_vt_frame_number">帧编号</string>
+    <string name="fxl_vt_tracking_quality">跟踪质量</string>
+    <string name="fxl_vt_no_vectors">无矢量</string>
+    <string name="fxl_vt_draft">草稿</string>
+    <string name="fxl_vt_medium">中</string>
+    <string name="fxl_vt_high">高</string>
+    <string name="fxl_vt_best">最佳</string>
+    <string name="fxl_vt_neural">神经网络 (AI)</string>
+    <string name="fxl_vt_frame_interp">帧插值</string>
+    <string name="fxl_vt_nearest">最近</string>
+    <string name="fxl_vt_blend">混合</string>
+    <string name="fxl_vt_motion_weighted">运动加权混合</string>
+    <string name="fxl_vt_warping">变形</string>
+    <string name="fxl_vt_inverse">反向</string>
+    <string name="fxl_vt_forward">正向</string>
+    <string name="fxl_vt_smart_blend">智能混合</string>
+    <string name="fxl_vt_motion_sensitivity">运动灵敏度</string>
+    <string name="fxl_vt_image_prep">图像预处理</string>
+    <string name="fxl_vt_none">无</string>
+    <string name="fxl_vt_contrast_edge">增强对比度/边缘</string>
+    <string name="fxl_vt_gamma_enhance">增强伽马 (线性源)</string>
+    <string name="fxl_vt_track_rgba">跟踪 RGB+A</string>
+    <string name="fxl_vt_blur_comp">运动模糊补偿</string>
+    <string name="fxl_vt_mark_segments">源:标记片段</string>
+    <string name="fxl_vt_cut_a">剪切 A</string>
+    <string name="fxl_vt_cut_b">剪切 B</string>
+    <string name="fxl_vt_cut_c">剪切 C</string>
+    <string name="fxl_vt_no_vectors_nearest">无矢量:最近</string>
+    <string name="fxl_vt_no_vectors_blend">无矢量:混合</string>
+    <string name="fxl_vt_input_fps">输入帧率</string>
+    <string name="fxl_vt_replace_duplicates">替换重复帧</string>
+    <string name="fxl_vt_sensitivity">灵敏度</string>
+    <string name="fxl_vt_section_tracking">跟踪</string>
+    <string name="fxl_vt_section_created">生成的帧</string>
+    <string name="fxl_vt_blurred">模糊的源</string>
+    <string name="fxl_vt_unblurred">未模糊的源</string>
+    <string name="fxl_vt_track">跟踪</string>
+    <string name="fxl_vt_previous_frame">上一帧</string>
+    <string name="fxl_vt_next_frame">下一帧</string>
+    <string name="fxl_vt_blur_amount">模糊量</string>
+    <string name="fxl_vt_vector_quality">矢量质量</string>
+    <string name="fxl_vt_normal">普通</string>
+    <string name="fxl_vt_high_f">高</string>
+    <string name="fxt_vt_speed">50% = 半速 (时长加倍);200% = 两倍速。负值从当前位置倒放。</string>
+    <string name="fxt_vt_frame">当前显示的源帧 (小数 = 在两帧之间生成的帧)。从开头的 0 动画到结尾的最后一帧。</string>
+    <string name="fxt_vt_tracking">无矢量:混合或重复帧。草稿和中:快速,用于搭建动画。高和最佳:更精细的矢量。神经网络 (AI):导出和暂停预览时由 AI 网络生成帧;播放时预览使用 GPU 矢量。</string>
+    <string name="fxt_vt_warping">反向:更快。正向:超慢动作下重影更少,并始终开启智能混合。</string>
+    <string name="fxt_vt_smart">用于平移和缩放:从画面边缘进出的内容不会被拉伸。</string>
+    <string name="fxt_vt_sensitivity">像素能移动多远。较低:粘连的物体变成普通混合。较高:跟随大幅运动。</string>
+    <string name="fxt_vt_rgba">跟踪时使用 Alpha:更适合抠像、绿幕和带遮罩的 CG。</string>
+    <string name="fxt_vt_blur_comp">加速时加入快门模糊 (0.5 = 180°);减速时去除。0 = 关闭。</string>
+    <string name="fxt_vt_marks">在 显示 › 源 下制作动画:不同剪切的帧永不混合;\"无矢量\"模式用于叠化等片段。</string>
+    <string name="fxt_vt_input_fps">0 = 片段自身的帧率。设为其他值时,帧编号按该帧率计数。</string>
+    <string name="fxt_vt_dup_sens">更高:仅相似的帧也算作重复。</string>
+    <string name="fxt_vt_track">运动取自哪个相邻帧。片段第一帧总是使用下一帧。</string>
+    <string name="fxt_vt_amount">0.5 = 180° 快门;1 = 整帧的运动。负值去除模糊。</string>
+    <string name="fxt_vt_blur_sens">像素能移动多远。当背景沾上前方经过物体的运动时调低。</string>
+    <string name="fxt_vt_quality">草稿:最轻量 (低端手机、预览)。高:更精细的矢量。</string>
+    <string name="fx_name_optical_retime">光流变速</string>
+    <string name="fx_name_vector_motion_blur">矢量运动模糊</string>
+    <string name="fx_desc_time_optical_retime">用每个像素的运动矢量生成帧的慢动作或快动作:速度或帧编号、跟踪质量、插值、变形和标记片段。</string>
+    <string name="fx_desc_time_vector_motion_blur">从素材本身计算的自然运动模糊:每个像素沿其运动矢量模糊,可调模糊量 (0.5 = 180°)、灵敏度以及上一帧或下一帧。</string>
+</resources>

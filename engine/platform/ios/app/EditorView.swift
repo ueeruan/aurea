@@ -4185,7 +4185,7 @@ private struct EditorPresentations102: ViewModifier {
             .background(Color.clear.sheet(item: $model.hyperEffectPrompt) { item in
                 PaywallSheet(item: item) { model.hyperEffectPrompt = nil }
             })
-            // Neural (IA) do Flow Retime sem o AureaHyper (EffectsView.choiceRow).
+            // Neural (IA) do Retime óptico sem o AureaHyper (EffectsView.choiceRow).
             .background(Color.clear.sheet(isPresented: $model.hyperOptionPrompt) {
                 PaywallSheet(item: model.hyperOptionSubscriptionOnly ? .subscriptionTools : .hyperTools) { model.hyperOptionPrompt = false }
             })

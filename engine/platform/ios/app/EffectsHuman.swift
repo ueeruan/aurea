@@ -1225,11 +1225,18 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
             7: FxParamHuman(label: "fx3_expandir_saida"),
             8: FxParamHuman(label: "fx_mistura", decimals: 0),
         ])),
-    // Câmera lenta por vetores e desfoque calculado da filmagem (0.1.8).
-    ("aurea.time.flow_retime", FxEffectHuman(
-        keywords: "twixtor kee flow retime camera lenta slow motion slowmo super slow optical flow vetores interpolar interpolacao quadros frame interpolation velocidade remapear tempo time remap timewarp suave duplicados repetidos duplicate frames chronos topaz camara lenta rife neural ia ai fantasma ghosting deformacao warping замедленная съемка замедление स्लो मोशन धीमी गति حركة بطيئة gerak lambat",
-        principal: [0, 1, 2, 6, 3, 4],
-        params: [5: FxParamHuman(suffix: "%", decimals: 0), 6: FxParamHuman(suffix: "%", decimals: 0)])),
+    // Câmera lenta por vetores e desfoque calculado da filmagem (1.2.0: os
+    // controles dos plugins de retime e de desfoque por vetores). Par do EffectsHuman.kt.
+    ("aurea.time.optical_retime", FxEffectHuman(
+        name: "fx_name_optical_retime",
+        keywords: "retime optico optical retime twixtor kee flow retime camera lenta slow motion slowmo super slow optical flow vetores interpolar interpolacao quadros frame interpolation velocidade numero do quadro frame number remapear tempo time remap timewarp suave duplicados repetidos duplicate frames chronos topaz camara lenta rife neural ia ai fantasma ghosting deformacao warping inverse forward smart blend motion weighted blend замедленная съемка замедление स्लो मोशन धीमी गति حركة بطيئة gerak lambat",
+        principal: [1, 2, 3, 4, 5, 6, 8, 11],
+        params: [
+            8: FxParamHuman(decimals: 0),
+            11: FxParamHuman(decimals: 2),
+            13: FxParamHuman(suffix: "fps", decimals: 2),
+            15: FxParamHuman(suffix: "%", decimals: 0),
+        ])),
     // Aprimorar (0.3.0): a restauração do Topaz (Proteus) com nome próprio.
     ("aurea.hyper.upscale", FxEffectHuman(
         keywords: "aurea detail melhorar qualidade upscale nitidez sharpen enhance anime resolução",
@@ -1266,9 +1273,11 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
             0: FxParamHuman(label: "fx030k_window"),
             1: FxParamHuman(label: "fx030k_layer_mix", suffix: "%", decimals: 0),
         ])),
-    ("aurea.time.flow_motion_blur", FxEffectHuman(
-        keywords: "rsmb reelsmart motion blur desfoque de movimento borrao vetores optical flow obturador shutter",
-        principal: [0, 1, 2])),
+    ("aurea.time.vector_motion_blur", FxEffectHuman(
+        name: "fx_name_vector_motion_blur",
+        keywords: "motion blur por vetores vector motion blur rsmb reelsmart desfoque de movimento borrao vetores optical flow obturador shutter flow motion blur",
+        principal: [4, 5, 1, 6],
+        params: [4: FxParamHuman(decimals: 2), 5: FxParamHuman(decimals: 0)])),
     ("aurea.time.remap", FxEffectHuman(
         name: "fx_name_time_remap",
         // O parâmetro Tempo É a curva de remapeamento da camada. O "Manter o tom
@@ -2730,8 +2739,8 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.3d.card_dance_reference", "fx_ref_card_dance_desc", FxAllTargets, "card dance cartoes cartas gradiente 3d grade after effects")
     put("aurea.time.posterize_reference", "fx_desc_time_posterize", FxTimeTargets, "stop motion quadros taxa travada after effects")
     put("aurea.time.time_displacement_reference", "fx045d_desc_time_displacement", [.video, .preComposicao], "time displacement deslocamento no tempo slit scan mapa luminancia after effects")
-    put("aurea.time.flow_retime", "fx_desc_time_flow_retime", [.video], "twixtor camera lenta slow motion slowmo optical flow quadros inventados interpolacao duplicados repetidos camara lenta")
-    put("aurea.time.flow_motion_blur", "fx_desc_time_flow_motion_blur", [.video], "rsmb reelsmart desfoque de movimento vetores borrao")
+    put("aurea.time.optical_retime", "fx_desc_time_optical_retime", [.video], "retime optico twixtor camera lenta slow motion slowmo optical flow quadros inventados interpolacao duplicados repetidos camara lenta")
+    put("aurea.time.vector_motion_blur", "fx_desc_time_vector_motion_blur", [.video], "motion blur por vetores rsmb reelsmart desfoque de movimento vetores borrao")
     put("aurea.time.warp_rgb", "fx_desc_time_warp_rgb", [.video, .preComposicao, .imagem], "rgb no tempo canais separados atraso de cor")
     put("aurea.time.slice", "fx_desc_time_slice", [.video, .preComposicao], "timeslice fatias faixas tempo slit scan helice")
     put("aurea.time.wide_time", "fx030_desc_wide_time", FxAllTargets, "wide time cc tempo amplo rastro eco borrao quadros frente tras trail")

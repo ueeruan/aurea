@@ -313,11 +313,19 @@ namespace effect_keys {
     inline constexpr const char* kExplode3D             = "aurea.3d.explode";
     inline constexpr const char* kSpacing3D             = "aurea.3d.spacing";
 
-    // --- Tempo por optical flow (0.1.8; FlowTimeEffects.cpp) ----------------
+    // --- Tempo por optical flow (1.2.0; FlowTimeEffects.cpp) ----------------
     // Declarativos: o renderer lê os parâmetros onde escolhe os quadros da
     // fonte (o mesmo optical flow do Movimento suave). Só o vídeo; o som não muda.
-    inline constexpr const char* kFlowRetime            = "aurea.time.flow_retime";
-    inline constexpr const char* kFlowMotionBlur        = "aurea.time.flow_motion_blur";
+    // Retime óptico e Motion Blur por vetores: os mesmos controles dos plugins
+    // de retime por vetores e de desfoque por vetores (especificação clean-room
+    // em docs/architecture/VECTOR_BLUR_OPTICAL_RETIME.md).
+    inline constexpr const char* kOpticalRetime         = "aurea.time.optical_retime";
+    inline constexpr const char* kVectorMotionBlur      = "aurea.time.vector_motion_blur";
+    // Os de 0.1.8–1.1.x (Flow Retime e Flow Motion Blur) saíram do catálogo em
+    // 1.2.0: só a chave fica, para abrir projeto antigo convertido
+    // (effects/FlowTimeMigrate.cpp) e importar colagem antiga.
+    inline constexpr const char* kFlowRetimeLegacy      = "aurea.time.flow_retime";
+    inline constexpr const char* kFlowMotionBlurLegacy  = "aurea.time.flow_motion_blur";
     // --- Pacote CC (comportamento dos efeitos "CC" dos editores de movimento) ---
     // CCEffects.cpp, CCStylizeEffects.cpp e CCTransitions.cpp. Nomes exibidos
     // genéricos; o nome "CC" fica só nas palavras de busca.

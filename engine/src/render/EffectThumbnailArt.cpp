@@ -555,7 +555,7 @@ constexpr Art kArt[]{
     {"aurea.text.spacing", kArt53},
     {"aurea.text.transform", kArt54},
     {"aurea.text3d.layout", kArt55},
-    {"aurea.time.flow_retime", kArt36},
+    {"aurea.time.optical_retime", kArt36},
     {"aurea.time.low_fps", kArt56},
     {"aurea.time.posterize", kArt56},
     {"aurea.time.posterize_reference", kArt56},

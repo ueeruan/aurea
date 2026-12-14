@@ -4149,8 +4149,6 @@
     <string name="speed_preset_flash_out">闪耀出来</string>
     <string name="speed_preset_jump">跳动剪切</string>
     <string name="speed_ramp_freeze_all">全部不许动</string>
-    <string name="fx_desc_time_flow_retime">平滑的慢动作: 缺失的框由像素运动(光流) 以可想象的速度创建。</string>
-    <string name="fx_desc_time_flow_motion_blur">自然运动从镜头本身计算为模糊:每个像素在其移动的方向上模糊。</string>
     <string name="model3d_cameras_added">文件的%1$d相机添加到时间轴上——层的眼线打开和关闭。</string>
     <string name="rig_pose">波丝</string>
     <string name="rig_pose_hint">抽根大麻来摘骨头在空空空间上拖车环绕着场景</string>

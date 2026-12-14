@@ -199,6 +199,29 @@ struct GlyphInstance {
 };
 static_assert(sizeof(GlyphInstance) == 160, "layout std430 do glifo");
 
+/// 1.2.0 — controles do Retime óptico e do Motion Blur por vetores (os
+/// efeitos com os mesmos controles dos plugins de retime e de desfoque por
+/// vetores). Padrão = o comportamento de antes deles.
+struct FlowControls {
+    /// Quadro intermediário: 0 mistura, 1 o mais próximo deformado, 2 mistura
+    /// ponderada pelo movimento (menos "pulsação" de foco entre os quadros reais).
+    u8  interp = 0;
+    /// Alcance máximo do vetor (Sensibilidade): px do nível base; 0 = sem limite.
+    f32 reach = 0.0f;
+    /// Mistura inteligente: a origem que sai do quadro (panorâmica, zoom) usa só
+    /// o outro lado, sem esticar a borda.
+    bool smart = false;
+    /// Preparo da imagem do rastreio: 0 nenhum (curva perceptual, a de sempre),
+    /// 1 realçar contraste/borda, 2 realçar gama (fonte linear).
+    u8  prep = 0;
+    /// Rastrear RGB+A: o alfa entra no rastreio (recortes, CG com máscara).
+    bool rgba = false;
+    /// Motion Blur por vetores › Rastrear: quadro anterior. O par da fonte é
+    /// anterior → atual: o quadro mostrado é o B e o desfoque lê o campo BA.
+    bool backward = false;
+    [[nodiscard]] bool operator==(const FlowControls&) const noexcept = default;
+};
+
 struct LayerSource {
     /// Adjustment: camada de ajuste — sem fonte; os efeitos dela (plano no
     /// mesmo índice) leem a composição acumulada abaixo dela.
@@ -237,13 +260,16 @@ struct LayerSource {
     u8       blendMode = 0;   ///< 1 mistura, 2 optical flow
     /// Desfoque vetorial: fração do quadro que o obturador cobre (0 = não).
     f32      vectorBlur = 0.0f;
-    /// Lado maior da base do optical flow (px; 0 = o padrão). O Flow Retime e
-    /// o Flow Motion Blur pedem mais (ou menos) detalhe nos vetores.
+    /// Lado maior da base do optical flow (px; 0 = o padrão). O Retime óptico e
+    /// o Motion Blur por vetores pedem mais (ou menos) detalhe nos vetores.
     f32      flowBase = 0.0f;
     /// 1.0.3: qualidade dos vetores (0 rápida, 1 boa, 2 melhor, 3 neural) e
     /// o controle Fantasma (0) ↔ Deformação (1) do quadro intermediário.
     u8       flowQuality = 1;
     f32      flowBias = 0.5f;
+    /// 1.2.0 (Retime óptico / Motion Blur por vetores): os controles do
+    /// rastreio e do quadro intermediário (FlowControls, padrão = antes).
+    FlowControls flowCtl{};
 
     // Imagem
     AssetId  image{};
@@ -449,7 +475,7 @@ struct RenderLayer {
     std::vector<u64> adjustTargets;   ///< escopo 2: ids (com sal) das camadas escolhidas
     cut_transition::Sample cutTransition{};  ///< optical cut over the accumulated backdrop
     /// Camada de ajuste com efeito de TEMPO (Eco, RGB no tempo, Posterizar,
-    /// Low FPS, Remapear tempo, Flow Retime/Motion Blur, Detectar movimento,
+    /// Low FPS, Remapear tempo, Retime óptico / Motion Blur por vetores, Detectar movimento,
     /// Datamosh...): a entrada dela é a composição abaixo, e o passado dessa
     /// composição só existe renderizando-a de novo NAQUELE instante. Índices
     /// em `FrameSnapshot::nested` (~0u = a composição de agora, a de sempre).
@@ -459,10 +485,11 @@ struct RenderLayer {
         u32 next = ~0u;                ///< o quadro seguinte (mistura, optical flow)
         f32 blendT = 0.0f;             ///< peso do seguinte (0 = só `now`)
         u8  blendMode = 0;             ///< 1 mistura, 2 movimento (optical flow)
-        f32 vectorBlur = 0.0f;         ///< Flow Motion Blur: fração do par que o obturador cobre
+        f32 vectorBlur = 0.0f;         ///< Motion Blur por vetores: fração do par que o obturador cobre
         f32 flowBase = 0.0f;
         u8 flowQuality = 1;            ///< 0 rápida, 1 boa, 2 melhor, 3 neural (aqui: melhor)
         f32 flowBias = 0.5f;           ///< Fantasma (0) ↔ Deformação (1)
+        FlowControls flowCtl{};        ///< 1.2.0: rastreio e quadro intermediário
         u32 channel[3] = {~0u, ~0u, ~0u};   ///< RGB no tempo (~0u = agora)
         bool rgb = false;
         u32 history = ~0u;             ///< o passado (Detectar movimento, Datamosh...)
@@ -474,7 +501,7 @@ struct RenderLayer {
         /// Aprimorar: a composição abaixo em t ± k (os vizinhos do efeito).
         std::vector<NeighborSample> neighbors;
         [[nodiscard]] bool active() const noexcept {
-            return now != ~0u || rgb || hasHistory || bare != ~0u || !echo.empty() || vectorBlur > 0.0f
+            return now != ~0u || rgb || hasHistory || bare != ~0u || !echo.empty() || vectorBlur != 0.0f
                 || !neighbors.empty();
         }
     };
@@ -1357,7 +1384,7 @@ private:
     [[nodiscard]] FGTexture neighbor_video_texture(const RenderLayer& layer, u32 layerIndex,
                                                    const RenderLayer::NeighborSample& n, u32 slot, u32 w, u32 h,
                                                    u64 frameNumber) noexcept;
-    /// Flow Retime "Substituir quadros duplicados": a assinatura de luma 32×18
+    /// Retime óptico "Substituir quadros duplicados": a assinatura de luma 32×18
     /// de cada quadro da fonte (soma de 2×2 amostras do plano Y por célula, em
     /// quartos de código), calculada uma vez por quadro e guardada por asset +
     /// instante.
@@ -1376,7 +1403,7 @@ private:
     /// o quadro não tem pixels legíveis na CPU.
     [[nodiscard]] const FrameSignature* frame_signature(u64 asset, i64 pts, DecodedFrame* frame) noexcept;
     [[nodiscard]] const FrameSignature* find_signature(u64 asset, i64 pts) noexcept;
-    /// Dois quadros iguais para a sensibilidade (0..100) do Flow Retime.
+    /// Dois quadros iguais para a sensibilidade (0..100) do Retime óptico.
     [[nodiscard]] static bool signatures_match(const FrameSignature& a, const FrameSignature& b, f32 sensitivity) noexcept;
     ShaderLibrary shaders_;
     scene3d::SceneRenderer scene3d_;
@@ -1531,8 +1558,9 @@ private:
     bool motionBlurCropEnabled_ = true;
     bool boundedTextSurfaceEnabled_ = true;
     [[nodiscard]] FGTexture video_flow(u64 layerKey, u64 pairKey, FGTexture a, FGTexture b, u32 w, u32 h, f32 baseSide, u32& baseW, u32& baseH,
-                                       u64 frameNumber, u8 quality = 1, i64 ptsA = -1, i64 ptsB = -1) noexcept;
-    /// Flow Retime "Neural (IA)": o quadro do meio pela rede (RIFE), montado
+                                       u64 frameNumber, u8 quality = 1, i64 ptsA = -1, i64 ptsB = -1,
+                                       const FlowControls& ctl = {}) noexcept;
+    /// Retime óptico "Neural (IA)": o quadro do meio pela rede (RIFE), montado
     /// na GPU. Falso = sem rede para este par agora (o chamador usa a GPU).
     [[nodiscard]] bool neural_interpolate(const RenderLayer& layer, u64 pairKey, FGTexture a, FGTexture b, FGTexture target) noexcept;
     std::unique_ptr<NeuralRetime> neural_;
@@ -1544,7 +1572,7 @@ public:
     void flow_cache_stats(u32& hits, u32& misses) const noexcept { hits = flowHits_; misses = flowMisses_; }
     /// Benchmark: sem cache, todo quadro calcula o fluxo.
     void set_flow_cache_enabled(bool on) noexcept { flowCacheEnabled_ = on; }
-    /// Flow Retime Neural na prévia parada: chamado (na thread da rede) quando
+    /// Retime óptico Neural na prévia parada: chamado (na thread da rede) quando
     /// um quadro da rede fica pronto — a tela pede um novo quadro.
     void set_neural_ready_callback(void (*fn)(void*), void* ctx) noexcept;
     /// Optimization toggle for pixel-equivalence tests and memory benchmarks.

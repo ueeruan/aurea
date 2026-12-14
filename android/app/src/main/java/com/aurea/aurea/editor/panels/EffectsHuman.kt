@@ -1343,12 +1343,19 @@ private fun MutableMap<Int, EffectHuman>.humanPart3() {
             ),
         ),
     )
-    // Câmera lenta por vetores e desfoque calculado da filmagem (0.1.8). Nomes
+    // Câmera lenta por vetores e desfoque calculado da filmagem (1.2.0: os
+    // controles dos plugins de retime e de desfoque por vetores). Nomes
     // próprios; a busca acha pelos nomes dos plugins de mesmo propósito.
-    put("aurea.time.flow_retime", EffectHuman(
-        keywords = "twixtor kee flow retime camera lenta slow motion slowmo super slow optical flow vetores interpolar interpolacao quadros frame interpolation velocidade remapear tempo time remap timewarp suave duplicados repetidos duplicate frames chronos topaz camara lenta rife neural ia ai fantasma ghosting deformacao warping замедленная съемка замедление स्लो मोशन धीमी गति حركة بطيئة gerak lambat",
-        principal = listOf(0, 1, 2, 6, 3, 4),
-        params = mapOf(5 to ParamHuman(suffix = "%", decimals = 0), 6 to ParamHuman(suffix = "%", decimals = 0))))
+    put("aurea.time.optical_retime", EffectHuman(
+        name = R.string.fx_name_optical_retime,
+        keywords = "retime optico optical retime twixtor kee flow retime camera lenta slow motion slowmo super slow optical flow vetores interpolar interpolacao quadros frame interpolation velocidade numero do quadro frame number remapear tempo time remap timewarp suave duplicados repetidos duplicate frames chronos topaz camara lenta rife neural ia ai fantasma ghosting deformacao warping inverse forward smart blend motion weighted blend замедленная съемка замедление स्लो मोशन धीमी गति حركة بطيئة gerak lambat",
+        principal = listOf(1, 2, 3, 4, 5, 6, 8, 11),
+        params = mapOf(
+            8 to ParamHuman(decimals = 0),
+            11 to ParamHuman(decimals = 2),
+            13 to ParamHuman(suffix = "fps", decimals = 2),
+            15 to ParamHuman(suffix = "%", decimals = 0),
+        )))
     // Aprimorar (0.3.0): a restauração do Topaz (Proteus) com nome próprio.
     put("aurea.hyper.upscale", EffectHuman(
         keywords = "aurea detail melhorar qualidade upscale nitidez sharpen enhance anime resolução",
@@ -1385,9 +1392,11 @@ private fun MutableMap<Int, EffectHuman>.humanPart3() {
             0 to ParamHuman(label = R.string.fx030k_window),
             1 to ParamHuman(label = R.string.fx030k_layer_mix, suffix = "%", decimals = 0),
         )))
-    put("aurea.time.flow_motion_blur", EffectHuman(
-        keywords = "rsmb reelsmart motion blur desfoque de movimento borrao vetores optical flow obturador shutter",
-        principal = listOf(0, 1, 2)))
+    put("aurea.time.vector_motion_blur", EffectHuman(
+        name = R.string.fx_name_vector_motion_blur,
+        keywords = "motion blur por vetores vector motion blur rsmb reelsmart desfoque de movimento borrao vetores optical flow obturador shutter flow motion blur",
+        principal = listOf(4, 5, 1, 6),
+        params = mapOf(4 to ParamHuman(decimals = 2), 5 to ParamHuman(decimals = 0))))
     put(
         "aurea.time.remap",
         EffectHuman(

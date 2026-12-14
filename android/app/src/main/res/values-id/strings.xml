@@ -4162,8 +4162,6 @@ untuk mengedit kurvanya.</string>
     <string name="speed_preset_flash_out">Keluar cepat</string>
     <string name="speed_preset_jump">Lompat</string>
     <string name="speed_ramp_freeze_all">Bekukan semua</string>
-    <string name="fx_desc_time_flow_retime">Gerak lambat mulus: frame yang hilang dibuat dari gerakan piksel (optical flow), dengan kecepatan yang bisa dianimasikan.</string>
-    <string name="fx_desc_time_flow_motion_blur">Motion blur alami yang dihitung dari rekamannya sendiri: setiap piksel buram ke arah geraknya.</string>
     <string name="model3d_cameras_added">%1$d kamera dari file ada di timeline — ikon mata layer menyalakan dan mematikannya.</string>
     <string name="rig_pose">Pose</string>
     <string name="rig_pose_hint">Ketuk sendi untuk memilih tulang. Menyeret di area kosong memutar adegan.</string>

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- vector_time: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_vt_display">दिखाएँ</string>
+    <string name="fxl_vt_retimed_output">रीटाइम आउटपुट</string>
+    <string name="fxl_vt_source">स्रोत</string>
+    <string name="fxl_vt_remap_mode">टाइम रीमैप मोड</string>
+    <string name="fxl_vt_speed">गति</string>
+    <string name="fxl_vt_frame_number">फ़्रेम संख्या</string>
+    <string name="fxl_vt_tracking_quality">ट्रैकिंग गुणवत्ता</string>
+    <string name="fxl_vt_no_vectors">बिना वेक्टर</string>
+    <string name="fxl_vt_draft">ड्राफ़्ट</string>
+    <string name="fxl_vt_medium">मध्यम</string>
+    <string name="fxl_vt_high">उच्च</string>
+    <string name="fxl_vt_best">सर्वश्रेष्ठ</string>
+    <string name="fxl_vt_neural">न्यूरल (AI)</string>
+    <string name="fxl_vt_frame_interp">फ़्रेम इंटरपोलेशन</string>
+    <string name="fxl_vt_nearest">निकटतम</string>
+    <string name="fxl_vt_blend">ब्लेंड</string>
+    <string name="fxl_vt_motion_weighted">गति-भारित ब्लेंड</string>
+    <string name="fxl_vt_warping">वार्पिंग</string>
+    <string name="fxl_vt_inverse">इनवर्स</string>
+    <string name="fxl_vt_forward">फ़ॉरवर्ड</string>
+    <string name="fxl_vt_smart_blend">स्मार्ट ब्लेंड</string>
+    <string name="fxl_vt_motion_sensitivity">गति संवेदनशीलता</string>
+    <string name="fxl_vt_image_prep">इमेज तैयारी</string>
+    <string name="fxl_vt_none">कोई नहीं</string>
+    <string name="fxl_vt_contrast_edge">कंट्रास्ट/किनारा बढ़ाएँ</string>
+    <string name="fxl_vt_gamma_enhance">गामा बढ़ाएँ (लीनियर स्रोत)</string>
+    <string name="fxl_vt_track_rgba">RGB+A ट्रैक करें</string>
+    <string name="fxl_vt_blur_comp">मोशन ब्लर क्षतिपूर्ति</string>
+    <string name="fxl_vt_mark_segments">स्रोत: खंड चिह्नित करें</string>
+    <string name="fxl_vt_cut_a">कट A</string>
+    <string name="fxl_vt_cut_b">कट B</string>
+    <string name="fxl_vt_cut_c">कट C</string>
+    <string name="fxl_vt_no_vectors_nearest">बिना वेक्टर: निकटतम</string>
+    <string name="fxl_vt_no_vectors_blend">बिना वेक्टर: ब्लेंड</string>
+    <string name="fxl_vt_input_fps">इनपुट फ़्रेम दर</string>
+    <string name="fxl_vt_replace_duplicates">डुप्लिकेट फ़्रेम बदलें</string>
+    <string name="fxl_vt_sensitivity">संवेदनशीलता</string>
+    <string name="fxl_vt_section_tracking">ट्रैकिंग</string>
+    <string name="fxl_vt_section_created">बनाया गया फ़्रेम</string>
+    <string name="fxl_vt_blurred">धुंधला स्रोत</string>
+    <string name="fxl_vt_unblurred">बिना धुंध का स्रोत</string>
+    <string name="fxl_vt_track">ट्रैक</string>
+    <string name="fxl_vt_previous_frame">पिछला फ़्रेम</string>
+    <string name="fxl_vt_next_frame">अगला फ़्रेम</string>
+    <string name="fxl_vt_blur_amount">ब्लर मात्रा</string>
+    <string name="fxl_vt_vector_quality">वेक्टर गुणवत्ता</string>
+    <string name="fxl_vt_normal">सामान्य</string>
+    <string name="fxl_vt_high_f">उच्च</string>
+    <string name="fxt_vt_speed">50% = आधी गति (दोगुना लंबा); 200% = दोगुनी। ऋणात्मक मान जहाँ है वहीं से पीछे चलता है।</string>
+    <string name="fxt_vt_frame">अभी दिखाया गया स्रोत फ़्रेम (भिन्न = दो के बीच बना फ़्रेम)। शुरू में 0 से अंत में आखिरी फ़्रेम तक एनिमेट करें।</string>
+    <string name="fxt_vt_tracking">बिना वेक्टर: फ़्रेम मिलाता या दोहराता है। ड्राफ़्ट और मध्यम: तेज़, एनिमेशन सेट करने के लिए। उच्च और सर्वश्रेष्ठ: बारीक वेक्टर। न्यूरल (AI): AI नेटवर्क एक्सपोर्ट और रुके प्रीव्यू में फ़्रेम बनाता है; चलाते समय प्रीव्यू GPU वेक्टर इस्तेमाल करता है।</string>
+    <string name="fxt_vt_warping">इनवर्स: तेज़। फ़ॉरवर्ड: बहुत धीमी गति में कम घोस्टिंग, स्मार्ट ब्लेंड हमेशा चालू।</string>
+    <string name="fxt_vt_smart">पैन और ज़ूम के लिए: फ़्रेम के किनारे से आने-जाने वाली चीज़ें खिंचती नहीं।</string>
+    <string name="fxt_vt_sensitivity">पिक्सेल कितना हिल सकता है। कम: चिपकने वाली चीज़ें साधारण ब्लेंड बनती हैं। ज़्यादा: बड़ी हलचल का पीछा करता है।</string>
+    <string name="fxt_vt_rgba">ट्रैकिंग में अल्फ़ा भी शामिल: कटआउट, क्रोमा की और मास्क वाले CG के लिए बेहतर।</string>
+    <string name="fxt_vt_blur_comp">तेज़ करने पर शटर का ब्लर जोड़ता है (0.5 = 180°); धीमा करने पर हटाता है। 0 = बंद।</string>
+    <string name="fxt_vt_marks">दिखाएँ › स्रोत के साथ एनिमेट करें: अलग कट के फ़्रेम कभी नहीं मिलते; \"बिना वेक्टर\" मोड डिज़ॉल्व जैसे हिस्सों के लिए हैं।</string>
+    <string name="fxt_vt_input_fps">0 = क्लिप की अपनी दर। दूसरे मान पर फ़्रेम संख्या उसी दर में गिनी जाती है।</string>
+    <string name="fxt_vt_dup_sens">ज़्यादा: केवल मिलते-जुलते फ़्रेम भी दोहराए गए माने जाते हैं।</string>
+    <string name="fxt_vt_track">गति किस पड़ोसी फ़्रेम से आती है। क्लिप के पहले फ़्रेम पर हमेशा अगला इस्तेमाल होता है।</string>
+    <string name="fxt_vt_amount">0.5 = 180° शटर; 1 = एक पूरे फ़्रेम की गति। ऋणात्मक ब्लर हटाता है।</string>
+    <string name="fxt_vt_blur_sens">पिक्सेल कितना हिल सकता है। जब पृष्ठभूमि सामने से गुज़रने वाली चीज़ की गति ले ले, तो कम करें।</string>
+    <string name="fxt_vt_quality">ड्राफ़्ट: सबसे हल्का (कमज़ोर फ़ोन, प्रीव्यू)। उच्च: बारीक वेक्टर।</string>
+    <string name="fx_name_optical_retime">ऑप्टिकल रीटाइम</string>
+    <string name="fx_name_vector_motion_blur">वेक्टर मोशन ब्लर</string>
+    <string name="fx_desc_time_optical_retime">हर पिक्सेल के मोशन वेक्टर से बने फ़्रेम के साथ धीमी या तेज़ गति: गति या फ़्रेम संख्या, ट्रैकिंग गुणवत्ता, इंटरपोलेशन, वार्पिंग और चिह्नित खंड।</string>
+    <string name="fx_desc_time_vector_motion_blur">फ़ुटेज से ही गणना किया गया प्राकृतिक मोशन ब्लर: हर पिक्सेल अपने मोशन वेक्टर के साथ धुंधला होता है; मात्रा (0.5 = 180°), संवेदनशीलता और पिछला या अगला फ़्रेम।</string>
+</resources>

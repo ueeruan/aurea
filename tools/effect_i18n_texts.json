@@ -9720,5 +9720,155 @@
  },
  "Variação da cor": {
   "en": "Color variation", "es": "Variación de color", "ru": "Разброс цвета", "hi": "रंग में भिन्नता", "id": "Variasi warna", "ar": "تفاوت اللون", "zh": "颜色变化"
+ },
+ "Exibir": {
+  "en": "Display", "es": "Mostrar", "ru": "Показать", "hi": "दिखाएँ", "id": "Tampilkan", "ar": "العرض", "zh": "显示"
+ },
+ "Saída com retime": {
+  "en": "Retimed output", "es": "Salida con retime", "ru": "Результат ретайма", "hi": "रीटाइम आउटपुट", "id": "Hasil retime", "ar": "المخرج المعاد توقيته", "zh": "变速输出"
+ },
+ "Fonte": {
+  "en": "Source", "es": "Fuente", "ru": "Источник", "hi": "स्रोत", "id": "Sumber", "ar": "المصدر", "zh": "源"
+ },
+ "Modo de remapear tempo": {
+  "en": "Time remap mode", "es": "Modo de remapeo de tiempo", "ru": "Режим переназначения времени", "hi": "टाइम रीमैप मोड", "id": "Mode pemetaan waktu", "ar": "وضع إعادة تعيين الوقت", "zh": "时间重映射模式"
+ },
+ "Número do quadro": {
+  "en": "Frame number", "es": "Número de fotograma", "ru": "Номер кадра", "hi": "फ़्रेम संख्या", "id": "Nomor frame", "ar": "رقم الإطار", "zh": "帧编号"
+ },
+ "Qualidade do rastreio": {
+  "en": "Tracking quality", "es": "Calidad del rastreo", "ru": "Качество трекинга", "hi": "ट्रैकिंग गुणवत्ता", "id": "Kualitas pelacakan", "ar": "جودة التتبع", "zh": "跟踪质量"
+ },
+ "Sem vetores": {
+  "en": "No vectors", "es": "Sin vectores", "ru": "Без векторов", "hi": "बिना वेक्टर", "id": "Tanpa vektor", "ar": "بلا متجهات", "zh": "无矢量"
+ },
+ "Interpolação de quadros": {
+  "en": "Frame interpolation", "es": "Interpolación de fotogramas", "ru": "Интерполяция кадров", "hi": "फ़्रेम इंटरपोलेशन", "id": "Interpolasi frame", "ar": "استيفاء الإطارات", "zh": "帧插值"
+ },
+ "Mistura ponderada pelo movimento": {
+  "en": "Motion weighted blend", "es": "Mezcla ponderada por movimiento", "ru": "Смешивание с весом по движению", "hi": "गति-भारित ब्लेंड", "id": "Campuran berbobot gerak", "ar": "مزج مرجّح بالحركة", "zh": "运动加权混合"
+ },
+ "Deformação": {
+  "en": "Warping", "es": "Deformación", "ru": "Деформация", "hi": "वार्पिंग", "id": "Warping", "ar": "التشويه", "zh": "变形"
+ },
+ "Inverso": {
+  "en": "Inverse", "es": "Inverso", "ru": "Обратная", "hi": "इनवर्स", "id": "Terbalik", "ar": "عكسي", "zh": "反向"
+ },
+ "Direto": {
+  "en": "Forward", "es": "Directo", "ru": "Прямая", "hi": "फ़ॉरवर्ड", "id": "Maju", "ar": "أمامي", "zh": "正向"
+ },
+ "Mistura inteligente": {
+  "en": "Smart blend", "es": "Mezcla inteligente", "ru": "Умное смешивание", "hi": "स्मार्ट ब्लेंड", "id": "Campuran cerdas", "ar": "مزج ذكي", "zh": "智能混合"
+ },
+ "Sensibilidade ao movimento": {
+  "en": "Motion sensitivity", "es": "Sensibilidad al movimiento", "ru": "Чувствительность к движению", "hi": "गति संवेदनशीलता", "id": "Sensitivitas gerak", "ar": "حساسية الحركة", "zh": "运动灵敏度"
+ },
+ "Preparo da imagem": {
+  "en": "Image prep", "es": "Preparación de imagen", "ru": "Подготовка изображения", "hi": "इमेज तैयारी", "id": "Persiapan gambar", "ar": "تحضير الصورة", "zh": "图像预处理"
+ },
+ "Nenhum": {
+  "en": "None", "es": "Ninguno", "ru": "Нет", "hi": "कोई नहीं", "id": "Tidak ada", "ar": "لا شيء", "zh": "无"
+ },
+ "Realçar contraste/borda": {
+  "en": "Contrast/edge enhance", "es": "Realzar contraste/borde", "ru": "Усилить контраст/края", "hi": "कंट्रास्ट/किनारा बढ़ाएँ", "id": "Tingkatkan kontras/tepi", "ar": "تعزيز التباين/الحواف", "zh": "增强对比度/边缘"
+ },
+ "Realçar gama (fonte linear)": {
+  "en": "Gamma enhance (linear source)", "es": "Realzar gamma (fuente lineal)", "ru": "Усилить гамму (линейный источник)", "hi": "गामा बढ़ाएँ (लीनियर स्रोत)", "id": "Tingkatkan gamma (sumber linear)", "ar": "تعزيز جاما (مصدر خطي)", "zh": "增强伽马 (线性源)"
+ },
+ "Rastrear RGB+A": {
+  "en": "Track RGB+A", "es": "Rastrear RGB+A", "ru": "Трекинг RGB+A", "hi": "RGB+A ट्रैक करें", "id": "Lacak RGB+A", "ar": "تتبع RGB+A", "zh": "跟踪 RGB+A"
+ },
+ "Compensar desfoque de movimento": {
+  "en": "Motion blur compensation", "es": "Compensar desenfoque de movimiento", "ru": "Компенсация размытия движения", "hi": "मोशन ब्लर क्षतिपूर्ति", "id": "Kompensasi motion blur", "ar": "تعويض ضبابية الحركة", "zh": "运动模糊补偿"
+ },
+ "Fonte: marcar trechos": {
+  "en": "Source: mark segments", "es": "Fuente: marcar tramos", "ru": "Источник: отметить отрезки", "hi": "स्रोत: खंड चिह्नित करें", "id": "Sumber: tandai segmen", "ar": "المصدر: تمييز المقاطع", "zh": "源:标记片段"
+ },
+ "Corte A": {
+  "en": "Cut A", "es": "Corte A", "ru": "Склейка A", "hi": "कट A", "id": "Potongan A", "ar": "قطع A", "zh": "剪切 A"
+ },
+ "Corte B": {
+  "en": "Cut B", "es": "Corte B", "ru": "Склейка B", "hi": "कट B", "id": "Potongan B", "ar": "قطع B", "zh": "剪切 B"
+ },
+ "Corte C": {
+  "en": "Cut C", "es": "Corte C", "ru": "Склейка C", "hi": "कट C", "id": "Potongan C", "ar": "قطع C", "zh": "剪切 C"
+ },
+ "Sem vetores: mais próximo": {
+  "en": "No vectors: nearest", "es": "Sin vectores: más cercano", "ru": "Без векторов: ближайший", "hi": "बिना वेक्टर: निकटतम", "id": "Tanpa vektor: terdekat", "ar": "بلا متجهات: الأقرب", "zh": "无矢量:最近"
+ },
+ "Sem vetores: mistura": {
+  "en": "No vectors: blend", "es": "Sin vectores: mezcla", "ru": "Без векторов: смешивание", "hi": "बिना वेक्टर: ब्लेंड", "id": "Tanpa vektor: campuran", "ar": "بلا متجهات: مزج", "zh": "无矢量:混合"
+ },
+ "Quadros por segundo da entrada": {
+  "en": "Input frame rate", "es": "Fotogramas por segundo de entrada", "ru": "Частота кадров источника", "hi": "इनपुट फ़्रेम दर", "id": "Frame rate masukan", "ar": "معدل إطارات الدخل", "zh": "输入帧率"
+ },
+ "Sensibilidade": {
+  "en": "Sensitivity", "es": "Sensibilidad", "ru": "Чувствительность", "hi": "संवेदनशीलता", "id": "Sensitivitas", "ar": "الحساسية", "zh": "灵敏度"
+ },
+ "Rastreio": {
+  "en": "Tracking", "es": "Rastreo", "ru": "Трекинг", "hi": "ट्रैकिंग", "id": "Pelacakan", "ar": "التتبع", "zh": "跟踪"
+ },
+ "Quadro criado": {
+  "en": "Created frame", "es": "Fotograma creado", "ru": "Созданный кадр", "hi": "बनाया गया फ़्रेम", "id": "Frame yang dibuat", "ar": "الإطار المُنشأ", "zh": "生成的帧"
+ },
+ "Fonte com desfoque": {
+  "en": "Source blurred", "es": "Fuente con desenfoque", "ru": "Источник с размытием", "hi": "धुंधला स्रोत", "id": "Sumber diburamkan", "ar": "المصدر مع الضبابية", "zh": "模糊的源"
+ },
+ "Fonte sem desfoque": {
+  "en": "Source unblurred", "es": "Fuente sin desenfoque", "ru": "Источник без размытия", "hi": "बिना धुंध का स्रोत", "id": "Sumber tanpa buram", "ar": "المصدر بلا ضبابية", "zh": "未模糊的源"
+ },
+ "Rastrear": {
+  "en": "Track", "es": "Rastrear", "ru": "Трекинг", "hi": "ट्रैक", "id": "Lacak", "ar": "تتبع", "zh": "跟踪"
+ },
+ "Quadro anterior": {
+  "en": "Previous frame", "es": "Fotograma anterior", "ru": "Предыдущий кадр", "hi": "पिछला फ़्रेम", "id": "Frame sebelumnya", "ar": "الإطار السابق", "zh": "上一帧"
+ },
+ "Próximo quadro": {
+  "en": "Next frame", "es": "Siguiente fotograma", "ru": "Следующий кадр", "hi": "अगला फ़्रेम", "id": "Frame berikutnya", "ar": "الإطار التالي", "zh": "下一帧"
+ },
+ "Quantidade de desfoque": {
+  "en": "Blur amount", "es": "Cantidad de desenfoque", "ru": "Сила размытия", "hi": "ब्लर मात्रा", "id": "Jumlah buram", "ar": "مقدار الضبابية", "zh": "模糊量"
+ },
+ "50% = metade da velocidade (duas vezes mais longo); 200% = o dobro. Negativo volta no tempo a partir de onde está.": {
+  "en": "50% = half speed (twice as long); 200% = double. Negative plays backwards from where it is.", "es": "50% = mitad de velocidad (el doble de largo); 200% = el doble. Negativo retrocede desde donde está.", "ru": "50% = половина скорости (вдвое дольше); 200% = вдвое быстрее. Отрицательное значение идёт назад с текущего места.", "hi": "50% = आधी गति (दोगुना लंबा); 200% = दोगुनी। ऋणात्मक मान जहाँ है वहीं से पीछे चलता है।", "id": "50% = setengah kecepatan (dua kali lebih panjang); 200% = dua kali lipat. Negatif mundur dari posisi saat ini.", "ar": "50% = نصف السرعة (ضعف المدة)؛ 200% = الضعف. القيمة السالبة تعود للخلف من الموضع الحالي.", "zh": "50% = 半速 (时长加倍);200% = 两倍速。负值从当前位置倒放。"
+ },
+ "O quadro da fonte mostrado agora (fração = quadro criado entre dois). Anime de 0 no começo até o último quadro no fim.": {
+  "en": "The source frame shown now (a fraction = a frame created between two). Animate from 0 at the start to the last frame at the end.", "es": "El fotograma de la fuente mostrado ahora (fracción = fotograma creado entre dos). Anima de 0 al inicio hasta el último al final.", "ru": "Кадр источника, показанный сейчас (дробь = кадр, созданный между двумя). Анимируйте от 0 в начале до последнего кадра в конце.", "hi": "अभी दिखाया गया स्रोत फ़्रेम (भिन्न = दो के बीच बना फ़्रेम)। शुरू में 0 से अंत में आखिरी फ़्रेम तक एनिमेट करें।", "id": "Frame sumber yang ditampilkan sekarang (pecahan = frame yang dibuat di antara dua). Animasikan dari 0 di awal hingga frame terakhir di akhir.", "ar": "إطار المصدر المعروض الآن (الكسر = إطار يُنشأ بين إطارين). حرّكه من 0 في البداية حتى آخر إطار في النهاية.", "zh": "当前显示的源帧 (小数 = 在两帧之间生成的帧)。从开头的 0 动画到结尾的最后一帧。"
+ },
+ "Sem vetores: mistura ou repete quadros. Rascunho e Médio: rápidos, para montar a animação. Alto e Melhor: vetores mais finos. Neural (IA): a rede de IA monta o quadro na exportação e na prévia parada; durante a reprodução a prévia usa os vetores da GPU.": {
+  "en": "No vectors: blends or repeats frames. Draft and Medium: fast, for setting up the animation. High and Best: finer vectors. Neural (AI): the AI network builds the frame on export and on the paused preview; during playback the preview uses the GPU vectors.", "es": "Sin vectores: mezcla o repite fotogramas. Borrador y Medio: rápidos, para montar la animación. Alto y Mejor: vectores más finos. Neural (IA): la red de IA crea el fotograma al exportar y en la vista previa pausada; al reproducir, la vista previa usa los vectores de la GPU.", "ru": "Без векторов: смешивает или повторяет кадры. Черновик и Среднее: быстро, для настройки анимации. Высокое и Лучшее: более точные векторы. Нейросеть (ИИ): сеть ИИ создаёт кадр при экспорте и на паузе; при воспроизведении превью использует векторы GPU.", "hi": "बिना वेक्टर: फ़्रेम मिलाता या दोहराता है। ड्राफ़्ट और मध्यम: तेज़, एनिमेशन सेट करने के लिए। उच्च और सर्वश्रेष्ठ: बारीक वेक्टर। न्यूरल (AI): AI नेटवर्क एक्सपोर्ट और रुके प्रीव्यू में फ़्रेम बनाता है; चलाते समय प्रीव्यू GPU वेक्टर इस्तेमाल करता है।", "id": "Tanpa vektor: mencampur atau mengulang frame. Draf dan Sedang: cepat, untuk menyusun animasi. Tinggi dan Terbaik: vektor lebih halus. Neural (AI): jaringan AI membuat frame saat ekspor dan pratinjau berhenti; saat diputar pratinjau memakai vektor GPU.", "ar": "بلا متجهات: يمزج الإطارات أو يكررها. مسودة ومتوسط: سريعان لتجهيز الحركة. عالية والأفضل: متجهات أدق. عصبي (ذكاء اصطناعي): تبني الشبكة الإطار عند التصدير وفي المعاينة المتوقفة؛ أثناء التشغيل تستخدم المعاينة متجهات وحدة GPU.", "zh": "无矢量:混合或重复帧。草稿和中:快速,用于搭建动画。高和最佳:更精细的矢量。神经网络 (AI):导出和暂停预览时由 AI 网络生成帧;播放时预览使用 GPU 矢量。"
+ },
+ "Inverso: mais rápido. Direto: menos fantasma em câmera muito lenta, com a mistura inteligente sempre ligada.": {
+  "en": "Inverse: faster. Forward: less ghosting in very slow motion, with smart blend always on.", "es": "Inverso: más rápido. Directo: menos fantasmas en cámara muy lenta, con la mezcla inteligente siempre activa.", "ru": "Обратная: быстрее. Прямая: меньше двоения при сильном замедлении, умное смешивание всегда включено.", "hi": "इनवर्स: तेज़। फ़ॉरवर्ड: बहुत धीमी गति में कम घोस्टिंग, स्मार्ट ब्लेंड हमेशा चालू।", "id": "Terbalik: lebih cepat. Maju: lebih sedikit bayangan pada gerak sangat lambat, campuran cerdas selalu aktif.", "ar": "عكسي: أسرع. أمامي: ظلال أقل في الحركة البطيئة جدًا، مع تشغيل المزج الذكي دائمًا.", "zh": "反向:更快。正向:超慢动作下重影更少,并始终开启智能混合。"
+ },
+ "Para panorâmica e zoom: o que entra ou sai pela borda do quadro não estica.": {
+  "en": "For pans and zooms: what enters or leaves at the frame edge does not stretch.", "es": "Para paneos y zoom: lo que entra o sale por el borde del cuadro no se estira.", "ru": "Для панорам и зума: то, что входит в кадр или выходит за край, не растягивается.", "hi": "पैन और ज़ूम के लिए: फ़्रेम के किनारे से आने-जाने वाली चीज़ें खिंचती नहीं।", "id": "Untuk pan dan zoom: yang masuk atau keluar di tepi frame tidak meregang.", "ar": "للتحريك الأفقي والتكبير: ما يدخل أو يخرج عند حافة الإطار لا يتمدد.", "zh": "用于平移和缩放:从画面边缘进出的内容不会被拉伸。"
+ },
+ "Quanto um pixel pode se mover. Mais baixo: objetos que se grudam viram mistura comum. Mais alto: segue movimentos grandes.": {
+  "en": "How far a pixel can move. Lower: objects that stick together become a plain blend. Higher: follows large motion.", "es": "Cuánto puede moverse un píxel. Más bajo: los objetos que se pegan se vuelven una mezcla común. Más alto: sigue movimientos grandes.", "ru": "Насколько может сдвинуться пиксель. Ниже: слипающиеся объекты становятся обычным смешиванием. Выше: следует за крупным движением.", "hi": "पिक्सेल कितना हिल सकता है। कम: चिपकने वाली चीज़ें साधारण ब्लेंड बनती हैं। ज़्यादा: बड़ी हलचल का पीछा करता है।", "id": "Seberapa jauh piksel bisa bergerak. Lebih rendah: objek yang menempel jadi campuran biasa. Lebih tinggi: mengikuti gerak besar.", "ar": "مدى ما يمكن أن يتحرك البكسل. أقل: تصبح الأجسام الملتصقة مزجًا عاديًا. أعلى: يتبع الحركات الكبيرة.", "zh": "像素能移动多远。较低:粘连的物体变成普通混合。较高:跟随大幅运动。"
+ },
+ "O alfa entra no rastreio: melhor em recortes, chroma key e CG com máscara.": {
+  "en": "Alpha is used in tracking: better for cutouts, chroma key and masked CG.", "es": "El alfa entra en el rastreo: mejor en recortes, chroma key y CG con máscara.", "ru": "Альфа учитывается при трекинге: лучше для вырезок, хромакея и CG с маской.", "hi": "ट्रैकिंग में अल्फ़ा भी शामिल: कटआउट, क्रोमा की और मास्क वाले CG के लिए बेहतर।", "id": "Alfa ikut dalam pelacakan: lebih baik untuk potongan, chroma key, dan CG bermasker.", "ar": "يدخل الألفا في التتبع: أفضل للقص والكروما كي والرسوم المقنّعة.", "zh": "跟踪时使用 Alpha:更适合抠像、绿幕和带遮罩的 CG。"
+ },
+ "Ao acelerar, acrescenta o desfoque de um obturador (0,5 = 180°); ao desacelerar, tira. 0 = desligado.": {
+  "en": "When speeding up, adds the blur of a shutter (0.5 = 180°); when slowing down, removes it. 0 = off.", "es": "Al acelerar, añade el desenfoque de un obturador (0,5 = 180°); al ralentizar, lo quita. 0 = desactivado.", "ru": "При ускорении добавляет размытие затвора (0,5 = 180°); при замедлении убирает. 0 = выключено.", "hi": "तेज़ करने पर शटर का ब्लर जोड़ता है (0.5 = 180°); धीमा करने पर हटाता है। 0 = बंद।", "id": "Saat dipercepat, menambah buram rana (0,5 = 180°); saat diperlambat, menguranginya. 0 = mati.", "ar": "عند التسريع يضيف ضبابية الغالق (0.5 = 180°)؛ وعند الإبطاء يزيلها. 0 = متوقف.", "zh": "加速时加入快门模糊 (0.5 = 180°);减速时去除。0 = 关闭。"
+ },
+ "Anime com Exibir › Fonte: quadros de cortes diferentes nunca se misturam; os modos \"Sem vetores\" valem para trechos como uma fusão.": {
+  "en": "Animate with Display › Source: frames from different cuts never blend; the \"No vectors\" modes are for sections such as a dissolve.", "es": "Anima con Mostrar › Fuente: los fotogramas de cortes distintos nunca se mezclan; los modos \"Sin vectores\" sirven para tramos como un fundido.", "ru": "Анимируйте при Показать › Источник: кадры разных склеек не смешиваются; режимы «Без векторов» — для отрезков вроде наплыва.", "hi": "दिखाएँ › स्रोत के साथ एनिमेट करें: अलग कट के फ़्रेम कभी नहीं मिलते; \"बिना वेक्टर\" मोड डिज़ॉल्व जैसे हिस्सों के लिए हैं।", "id": "Animasikan dengan Tampilkan › Sumber: frame dari potongan berbeda tidak pernah dicampur; mode \"Tanpa vektor\" untuk bagian seperti dissolve.", "ar": "حرّكه مع العرض › المصدر: لا تمتزج إطارات القطعات المختلفة أبدًا؛ أوضاع \"بلا متجهات\" للمقاطع مثل التلاشي.", "zh": "在 显示 › 源 下制作动画:不同剪切的帧永不混合;\"无矢量\"模式用于叠化等片段。"
+ },
+ "0 = a taxa do próprio clipe. Com outro valor, o Número do quadro conta quadros nessa taxa.": {
+  "en": "0 = the clip's own rate. With another value, Frame number counts frames at that rate.", "es": "0 = la tasa del propio clip. Con otro valor, el Número de fotograma cuenta fotogramas a esa tasa.", "ru": "0 = частота самого клипа. При другом значении номер кадра считается в этой частоте.", "hi": "0 = क्लिप की अपनी दर। दूसरे मान पर फ़्रेम संख्या उसी दर में गिनी जाती है।", "id": "0 = laju klip itu sendiri. Dengan nilai lain, Nomor frame menghitung frame pada laju itu.", "ar": "0 = معدل المقطع نفسه. مع قيمة أخرى يُحسب رقم الإطار بهذا المعدل.", "zh": "0 = 片段自身的帧率。设为其他值时,帧编号按该帧率计数。"
+ },
+ "De qual vizinho vem o movimento. No primeiro quadro do clipe vale sempre o próximo.": {
+  "en": "Which neighbor the motion comes from. On the clip's first frame the next one is always used.", "es": "De qué vecino viene el movimiento. En el primer fotograma del clip siempre vale el siguiente.", "ru": "От какого соседнего кадра берётся движение. На первом кадре клипа всегда используется следующий.", "hi": "गति किस पड़ोसी फ़्रेम से आती है। क्लिप के पहले फ़्रेम पर हमेशा अगला इस्तेमाल होता है।", "id": "Dari frame tetangga mana gerak diambil. Di frame pertama klip selalu memakai yang berikutnya.", "ar": "من أي إطار مجاور تأتي الحركة. في أول إطار من المقطع يُستخدم التالي دائمًا.", "zh": "运动取自哪个相邻帧。片段第一帧总是使用下一帧。"
+ },
+ "0,5 = obturador de 180°; 1 = o movimento inteiro de um quadro. Negativo tira desfoque.": {
+  "en": "0.5 = 180° shutter; 1 = a whole frame of motion. Negative removes blur.", "es": "0,5 = obturador de 180°; 1 = el movimiento entero de un fotograma. Negativo quita desenfoque.", "ru": "0,5 = затвор 180°; 1 = движение за целый кадр. Отрицательное убирает размытие.", "hi": "0.5 = 180° शटर; 1 = एक पूरे फ़्रेम की गति। ऋणात्मक ब्लर हटाता है।", "id": "0,5 = rana 180°; 1 = gerak satu frame penuh. Negatif mengurangi buram.", "ar": "0.5 = غالق 180°؛ 1 = حركة إطار كامل. القيمة السالبة تزيل الضبابية.", "zh": "0.5 = 180° 快门;1 = 整帧的运动。负值去除模糊。"
+ },
+ "Quanto um pixel pode se mover. Mais baixo quando o fundo pega o movimento de quem passa na frente.": {
+  "en": "How far a pixel can move. Lower it when the background picks up the motion of what passes in front.", "es": "Cuánto puede moverse un píxel. Bájala cuando el fondo toma el movimiento de lo que pasa delante.", "ru": "Насколько может сдвинуться пиксель. Уменьшите, если фон перенимает движение того, что проходит перед ним.", "hi": "पिक्सेल कितना हिल सकता है। जब पृष्ठभूमि सामने से गुज़रने वाली चीज़ की गति ले ले, तो कम करें।", "id": "Seberapa jauh piksel bisa bergerak. Turunkan saat latar ikut terbawa gerak objek di depannya.", "ar": "مدى ما يمكن أن يتحرك البكسل. قلّلها عندما تأخذ الخلفية حركة ما يمر أمامها.", "zh": "像素能移动多远。当背景沾上前方经过物体的运动时调低。"
+ },
+ "Rascunho: o mais leve (celular fraco, prévia). Alta: vetores mais finos.": {
+  "en": "Draft: the lightest (low-end phones, preview). High: finer vectors.", "es": "Borrador: el más ligero (móvil modesto, vista previa). Alta: vectores más finos.", "ru": "Черновик: самое лёгкое (слабый телефон, превью). Высокое: более точные векторы.", "hi": "ड्राफ़्ट: सबसे हल्का (कमज़ोर फ़ोन, प्रीव्यू)। उच्च: बारीक वेक्टर।", "id": "Draf: paling ringan (ponsel lemah, pratinjau). Tinggi: vektor lebih halus.", "ar": "مسودة: الأخف (هاتف ضعيف، معاينة). عالية: متجهات أدق.", "zh": "草稿:最轻量 (低端手机、预览)。高:更精细的矢量。"
  }
 }

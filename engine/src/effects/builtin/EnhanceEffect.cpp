@@ -20,7 +20,7 @@
 //                ladrilho (enhance_reduce)
 //   pesos 2×1    (enhance_solve) — modelo + sliders (+ estimativa)
 //   [temporal]   por vizinho: optical flow atual → vizinho (o Lucas-Kanade em
-//                pirâmide do Flow Retime: video/flow_luma, flow_lk,
+//                pirâmide do Retime óptico: video/flow_luma, flow_lk,
 //                flow_smooth) e a média compensada (enhance_temporal)
 //   [compressão] desbloqueio horizontal e vertical (enhance_deblock)
 //   meia resol.  (enhance_down) → [ruído] bilateral (enhance_bilateral)
@@ -76,7 +76,7 @@ struct PairUniforms { Vec4 texel; Vec4 flags; };
 struct FinishUniforms { Vec4 texel; Vec4 flags; Vec4 grain; Vec4 region; };
 
 /// Optical flow do quadro atual para um vizinho (só esse sentido), na base
-/// reduzida: as MESMAS etapas do Movimento suave / Flow Retime (luminância
+/// reduzida: as MESMAS etapas do Movimento suave / Retime óptico (luminância
 /// dos dois, pirâmide, Lucas-Kanade do grosso para o fino, regularização).
 /// RG = deslocamento em px da base. Inválida se um passe não montou.
 FGTexture motion_flow(EffectBuildContext& ctx, FGTexture cur, FGTexture nbr, u32 w, u32 h, const QualityPlan& q,

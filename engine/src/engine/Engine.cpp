@@ -19,6 +19,7 @@
 #include "aurea/scene3d/Cloud3D.hpp"
 #include "aurea/text/LocalWhisper.hpp"
 #include "aurea/audio/Beats.hpp"
+#include "aurea/effects/FlowTimeMigrate.hpp"
 #include "aurea/effects/Headbop.hpp"
 #include "aurea/effects/TwitchMotion.hpp"
 #include "aurea/tracking/PointTracker.hpp"
@@ -1012,7 +1013,7 @@ Status Engine::initialize(const EngineConfig& config) noexcept {
     // Pronto → redesenha já (mesmo parado): o quadro seguinte abre o proxy, e
     // o play e o arrasto seguintes já decodificam a versão leve.
     media_.proxies().set_ready_callback([](void* self) { static_cast<Engine*>(self)->request_render(); }, this);
-    // Flow Retime Neural (1.0.2): o quadro da rede ficou pronto na prévia parada.
+    // Retime óptico Neural (1.0.2): o quadro da rede ficou pronto na prévia parada.
     renderer_.set_neural_ready_callback([](void* self) { static_cast<Engine*>(self)->request_render(); }, this);
     media_.proxies().set_reduced_preview(config.initialPreviewScale == PreviewScale::Half
         || config.initialPreviewScale == PreviewScale::Quarter || config.initialPreviewScale == PreviewScale::Eighth);
@@ -10237,6 +10238,7 @@ u32 Engine::paste_effects(const u64* ids, u32 count) noexcept {
             }
         }
         text::migrate_text_effects(*d);
+        migrate_flow_time_effects(*d);
         ++done;
     }
     if (done) { project_->mark_dirty(); request_render(); }
@@ -18135,7 +18137,7 @@ u32 Engine::query_effect_catalog(bridge::EffectCatalogRow* out, u32 capacity, ch
             effect_type_id("aurea.distort.lens_gradient"), effect_type_id("aurea.stylize.pixel_encoder"),
             effect_type_id("aurea.glitch.video_glitch"), effect_type_id("aurea.stylize.pix_dither"),
             effect_type_id("aurea.distort.displace_transform"), effect_type_id("aurea.light.starglow"),
-            effect_type_id(effect_keys::kFlowRetime), effect_type_id(effect_keys::kFlowMotionBlur),
+            effect_type_id(effect_keys::kOpticalRetime), effect_type_id(effect_keys::kVectorMotionBlur),
             effect_type_id(effect_keys::kKaleidoscope), effect_type_id(effect_keys::kSphereWrap),
             effect_type_id(effect_keys::kCylinderWrap), effect_type_id(effect_keys::kTwister),
             effect_type_id(effect_keys::kGlass), effect_type_id(effect_keys::kLightBurst),
@@ -23888,7 +23890,11 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
         case CommandType::EffectAdd: {
             Layer* l = need_layer(cmd.effect_add.layer);
             if (!l) return Errc::NotFound;
-            const EffectTypeId type = cmd.effect_add.effectType;
+            // 1.2.0: pedido antigo (colagem, script, AureaOS) com o Retime óptico /
+            // Flow Motion Blur cria o sucessor (os parâmetros novos, no padrão).
+            const EffectTypeId asked = cmd.effect_add.effectType;
+            const EffectTypeId type = asked == effect_type_id(effect_keys::kFlowRetimeLegacy) ? effect_type_id(effect_keys::kOpticalRetime)
+                : asked == effect_type_id(effect_keys::kFlowMotionBlurLegacy) ? effect_type_id(effect_keys::kVectorMotionBlur) : asked;
             const u32 allowedKinds = effect_catalog_layer_flags(type) >> bridge::kEffectCatalogLayerShift;
             if (allowedKinds && !(allowedKinds & effect_layer_bit(effect_target_kind(*l)))) return Errc::InvalidArgument;
             if (is_tracker_effect(type) && std::any_of(l->effects.begin(), l->effects.end(),

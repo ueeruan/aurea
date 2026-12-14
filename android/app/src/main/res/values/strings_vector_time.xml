@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- vector_time: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_vt_display">Exibir</string>
+    <string name="fxl_vt_retimed_output">Saída com retime</string>
+    <string name="fxl_vt_source">Fonte</string>
+    <string name="fxl_vt_remap_mode">Modo de remapear tempo</string>
+    <string name="fxl_vt_speed">Velocidade</string>
+    <string name="fxl_vt_frame_number">Número do quadro</string>
+    <string name="fxl_vt_tracking_quality">Qualidade do rastreio</string>
+    <string name="fxl_vt_no_vectors">Sem vetores</string>
+    <string name="fxl_vt_draft">Rascunho</string>
+    <string name="fxl_vt_medium">Médio</string>
+    <string name="fxl_vt_high">Alto</string>
+    <string name="fxl_vt_best">Melhor</string>
+    <string name="fxl_vt_neural">Neural (IA)</string>
+    <string name="fxl_vt_frame_interp">Interpolação de quadros</string>
+    <string name="fxl_vt_nearest">Mais próximo</string>
+    <string name="fxl_vt_blend">Mistura</string>
+    <string name="fxl_vt_motion_weighted">Mistura ponderada pelo movimento</string>
+    <string name="fxl_vt_warping">Deformação</string>
+    <string name="fxl_vt_inverse">Inverso</string>
+    <string name="fxl_vt_forward">Direto</string>
+    <string name="fxl_vt_smart_blend">Mistura inteligente</string>
+    <string name="fxl_vt_motion_sensitivity">Sensibilidade ao movimento</string>
+    <string name="fxl_vt_image_prep">Preparo da imagem</string>
+    <string name="fxl_vt_none">Nenhum</string>
+    <string name="fxl_vt_contrast_edge">Realçar contraste/borda</string>
+    <string name="fxl_vt_gamma_enhance">Realçar gama (fonte linear)</string>
+    <string name="fxl_vt_track_rgba">Rastrear RGB+A</string>
+    <string name="fxl_vt_blur_comp">Compensar desfoque de movimento</string>
+    <string name="fxl_vt_mark_segments">Fonte: marcar trechos</string>
+    <string name="fxl_vt_cut_a">Corte A</string>
+    <string name="fxl_vt_cut_b">Corte B</string>
+    <string name="fxl_vt_cut_c">Corte C</string>
+    <string name="fxl_vt_no_vectors_nearest">Sem vetores: mais próximo</string>
+    <string name="fxl_vt_no_vectors_blend">Sem vetores: mistura</string>
+    <string name="fxl_vt_input_fps">Quadros por segundo da entrada</string>
+    <string name="fxl_vt_replace_duplicates">Substituir quadros duplicados</string>
+    <string name="fxl_vt_sensitivity">Sensibilidade</string>
+    <string name="fxl_vt_section_tracking">Rastreio</string>
+    <string name="fxl_vt_section_created">Quadro criado</string>
+    <string name="fxl_vt_blurred">Fonte com desfoque</string>
+    <string name="fxl_vt_unblurred">Fonte sem desfoque</string>
+    <string name="fxl_vt_track">Rastrear</string>
+    <string name="fxl_vt_previous_frame">Quadro anterior</string>
+    <string name="fxl_vt_next_frame">Próximo quadro</string>
+    <string name="fxl_vt_blur_amount">Quantidade de desfoque</string>
+    <string name="fxl_vt_vector_quality">Qualidade dos vetores</string>
+    <string name="fxl_vt_normal">Normal</string>
+    <string name="fxl_vt_high_f">Alta</string>
+    <string name="fxt_vt_speed">50% = metade da velocidade (duas vezes mais longo); 200% = o dobro. Negativo volta no tempo a partir de onde está.</string>
+    <string name="fxt_vt_frame">O quadro da fonte mostrado agora (fração = quadro criado entre dois). Anime de 0 no começo até o último quadro no fim.</string>
+    <string name="fxt_vt_tracking">Sem vetores: mistura ou repete quadros. Rascunho e Médio: rápidos, para montar a animação. Alto e Melhor: vetores mais finos. Neural (IA): a rede de IA monta o quadro na exportação e na prévia parada; durante a reprodução a prévia usa os vetores da GPU.</string>
+    <string name="fxt_vt_warping">Inverso: mais rápido. Direto: menos fantasma em câmera muito lenta, com a mistura inteligente sempre ligada.</string>
+    <string name="fxt_vt_smart">Para panorâmica e zoom: o que entra ou sai pela borda do quadro não estica.</string>
+    <string name="fxt_vt_sensitivity">Quanto um pixel pode se mover. Mais baixo: objetos que se grudam viram mistura comum. Mais alto: segue movimentos grandes.</string>
+    <string name="fxt_vt_rgba">O alfa entra no rastreio: melhor em recortes, chroma key e CG com máscara.</string>
+    <string name="fxt_vt_blur_comp">Ao acelerar, acrescenta o desfoque de um obturador (0,5 = 180°); ao desacelerar, tira. 0 = desligado.</string>
+    <string name="fxt_vt_marks">Anime com Exibir › Fonte: quadros de cortes diferentes nunca se misturam; os modos \"Sem vetores\" valem para trechos como uma fusão.</string>
+    <string name="fxt_vt_input_fps">0 = a taxa do próprio clipe. Com outro valor, o Número do quadro conta quadros nessa taxa.</string>
+    <string name="fxt_vt_dup_sens">Mais alta: quadros só parecidos também contam como repetidos.</string>
+    <string name="fxt_vt_track">De qual vizinho vem o movimento. No primeiro quadro do clipe vale sempre o próximo.</string>
+    <string name="fxt_vt_amount">0,5 = obturador de 180°; 1 = o movimento inteiro de um quadro. Negativo tira desfoque.</string>
+    <string name="fxt_vt_blur_sens">Quanto um pixel pode se mover. Mais baixo quando o fundo pega o movimento de quem passa na frente.</string>
+    <string name="fxt_vt_quality">Rascunho: o mais leve (celular fraco, prévia). Alta: vetores mais finos.</string>
+    <string name="fx_name_optical_retime">Retime óptico</string>
+    <string name="fx_name_vector_motion_blur">Motion Blur por vetores</string>
+    <string name="fx_desc_time_optical_retime">Câmera lenta ou rápida com quadros criados pelos vetores de movimento de cada pixel: velocidade ou número do quadro, qualidade do rastreio, interpolação, deformação e trechos marcados.</string>
+    <string name="fx_desc_time_vector_motion_blur">Desfoque de movimento natural calculado da própria filmagem: cada pixel borra ao longo do seu vetor de movimento, com quantidade (0,5 = 180°), sensibilidade e quadro anterior ou próximo.</string>
+</resources>

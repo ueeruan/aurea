@@ -1,5 +1,5 @@
 // =============================================================================
-//  Flow Retime em FILMAGEM REAL (gente, jogo, cena de filme), não só anime.
+//  Retime óptico (antes Flow Retime) em FILMAGEM REAL (gente, jogo, cena de filme), não só anime.
 //
 //  As cenas de SyntheticVideo.hpp (LiveKind) são não rígidas e em cor: braço
 //  em dois segmentos, rosto que gira e cresce, corredor com borrão de
@@ -378,18 +378,23 @@ std::vector<LiveRow> run_scene(LiveKind kind) {
     LiveRig rig(cfg);
     AUREA_CHECK(rig.ok);
     if (!rig.ok) return rows;
-    EffectInstance* fx = rig.add(effect_keys::kFlowRetime);
+    EffectInstance* fx = rig.add(effect_keys::kOpticalRetime);
     AUREA_CHECK(fx != nullptr);
     if (!fx) return rows;
-    fx->params[0].constant = ParamValue::scalar(25.0f);
-    // "Fantasma ↔ Deformação" (0..100; padrão 50).
-    if (const char* bias = std::getenv("AUREA_FLOW_LIVE_BIAS"); bias && fx->params.size() > 6)
-        fx->params[6].constant = ParamValue::scalar(static_cast<f32>(std::atof(bias)));
+    // Retime óptico (1.2.0): 2 velocidade, 4 qualidade do rastreio, 5 interpolação, 6 deformação.
+    fx->params[2].constant = ParamValue::scalar(25.0f);
+    // Deformação Direto (confia nos vetores) em vez de Inverso.
+    if (const char* fwd = std::getenv("AUREA_FLOW_LIVE_FORWARD"); fwd && std::atoi(fwd) != 0)
+        fx->params[6].constant = ParamValue::scalar(1.0f);
+    auto mode = [&](f32 tracking, f32 interp) {
+        fx->params[4].constant = ParamValue::scalar(tracking);
+        fx->params[5].constant = ParamValue::scalar(interp);
+    };
     {
         // Referência: o quadro 4 da fonte sem interpolar (timeline 16 a 25%):
         // a perda do 4:2:0 e do ruído. O quadro inventado pode passar dela —
         // a média de dois quadros também tira ruído.
-        fx->params[1].constant = ParamValue::scalar(0.0f);
+        mode(0.0f, 0.0f);
         (void)rig.render(16);
         LiveRow row;
         row.scene = name;
@@ -399,17 +404,44 @@ std::vector<LiveRow> run_scene(LiveKind kind) {
         rows.push_back(row);
     }
     average(rig, "mais-proximo", 0.0);
-    fx->params[1].constant = ParamValue::scalar(1.0f);
+    mode(0.0f, 1.0f);
     average(rig, "mistura", 0.0);
-    fx->params[1].constant = ParamValue::scalar(2.0f);
-    static const char* const kQuality[] = {"fluxo-rapida", "fluxo-boa", "fluxo-melhor", "fluxo-neural"};
-    u32 qualities = 3;
-    if (const char* q = std::getenv("AUREA_FLOW_LIVE_QUALITIES")) qualities = static_cast<u32>(std::clamp(std::atoi(q), 1, 4));
-    const ParameterRegistry* specs = rig.e.effects().params(effect_type_id(effect_keys::kFlowRetime));
+    // Rascunho, Médio (a Rápida de antes), Alto (Boa), Melhor e Neural.
+    static const char* const kQuality[] = {"rastreio-rascunho", "rastreio-medio", "rastreio-alto", "rastreio-melhor", "rastreio-neural"};
+    u32 qualities = 4;
+    if (const char* q = std::getenv("AUREA_FLOW_LIVE_QUALITIES")) qualities = static_cast<u32>(std::clamp(std::atoi(q), 1, 5));
     for (u32 q = 0; q < qualities; ++q) {
-        if (specs && specs->count() > 2 && q >= specs->at(2).enumCount) break;
-        fx->params[2].constant = ParamValue::scalar(static_cast<f32>(q));
+        mode(static_cast<f32>(q + 1), 1.0f);
         average(rig, kQuality[q], 0.0);
+    }
+    // As interpolações com os vetores do Melhor.
+    mode(4.0f, 0.0f);
+    average(rig, "melhor-proximo", 0.0);
+    mode(4.0f, 2.0f);
+    average(rig, "melhor-ponderada", 0.0);
+    // Motion Blur por vetores (1.2.0): só o custo (a verdade aqui é o quadro
+    // nítido). Sem o cache do fluxo: cada quadro calcula os vetores do par e o
+    // desfoque, o pior caso; o menor de 9 por qualidade.
+    fx->enabled = false;
+    if (EffectInstance* blur = rig.add(effect_keys::kVectorMotionBlur)) {
+        static const char* const kBlurQ[3] = {"vetores-rascunho", "vetores-normal", "vetores-alta"};
+        rig.e.set_flow_cache_enabled(false);
+        for (u32 q = 0; q < 3; ++q) {
+            blur->params[6].constant = ParamValue::scalar(static_cast<f32>(q));
+            for (int k = 0; k < 4; ++k) (void)rig.render(16 + k % 3);
+            f64 best = 1e9;
+            for (int k = 0; k < 9; ++k) {
+                const f64 ms = rig.render(16 + k % 3);
+                if (ms > 0.0) best = std::min(best, ms);
+            }
+            LiveRow row;
+            row.scene = name;
+            row.method = kBlurQ[q];
+            row.gpuMs = best < 1e9 ? best : 0.0;
+            std::printf("    %-20s %-14s quadro %6.2f ms (vetores + desfoque, sem cache)\n", name, kBlurQ[q], row.gpuMs);
+            rows.push_back(row);
+        }
+        rig.e.set_flow_cache_enabled(true);
     }
     return rows;
 }
@@ -438,11 +470,13 @@ AUREA_TEST(FlowLiveActionGpu, NonRigidScenesPsnrSsim) {
         // de antes da 1.0.3 (23,1 / 35,7 / 29,0 / 23,7 / 38,0 dB); a 1.0.3
         // mediu 25,7 / 36,4 / 29,5 / 25,8 / 38,1. Só sem os desvios de medida.
         static constexpr f64 kGoodFloor[static_cast<u32>(LiveKind::Count)] = {25.0, 36.0, 29.1, 25.0, 37.7};
-        const bool tuned = std::getenv("AUREA_FLOW_ABLATE") || std::getenv("AUREA_FLOW_TUNE") || std::getenv("AUREA_FLOW_LIVE_BIAS");
+        const bool tuned = std::getenv("AUREA_FLOW_ABLATE") || std::getenv("AUREA_FLOW_TUNE") || std::getenv("AUREA_FLOW_LIVE_FORWARD");
         for (const LiveRow& r : rows) {
-            if (!tuned && r.method == "fluxo-boa") AUREA_CHECK(r.score.psnrMoving > kGoodFloor[k]);
+            // "Alto" é a Boa de antes (mesma base e mesmos passes).
+            if (!tuned && r.method == "rastreio-alto") AUREA_CHECK(r.score.psnrMoving > kGoodFloor[k]);
             AUREA_CHECK(std::isfinite(r.score.psnr) && std::isfinite(r.score.ssim));
-            if (mix && r.method.rfind("fluxo-", 0) == 0) AUREA_CHECK(r.score.psnrMoving > mix->score.psnrMoving - 0.5);
+            const bool vectors = r.method.rfind("rastreio-", 0) == 0 && r.method != "rastreio-rascunho";
+            if (mix && vectors) AUREA_CHECK(r.score.psnrMoving > mix->score.psnrMoving - 0.5);
         }
         all.insert(all.end(), rows.begin(), rows.end());
     }

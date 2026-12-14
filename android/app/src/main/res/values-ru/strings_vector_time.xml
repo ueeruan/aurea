@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- vector_time: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_vt_display">Показать</string>
+    <string name="fxl_vt_retimed_output">Результат ретайма</string>
+    <string name="fxl_vt_source">Источник</string>
+    <string name="fxl_vt_remap_mode">Режим переназначения времени</string>
+    <string name="fxl_vt_speed">Скорость</string>
+    <string name="fxl_vt_frame_number">Номер кадра</string>
+    <string name="fxl_vt_tracking_quality">Качество трекинга</string>
+    <string name="fxl_vt_no_vectors">Без векторов</string>
+    <string name="fxl_vt_draft">Черновик</string>
+    <string name="fxl_vt_medium">Среднее</string>
+    <string name="fxl_vt_high">Высокое</string>
+    <string name="fxl_vt_best">Лучшее</string>
+    <string name="fxl_vt_neural">Нейросеть (ИИ)</string>
+    <string name="fxl_vt_frame_interp">Интерполяция кадров</string>
+    <string name="fxl_vt_nearest">Ближайший</string>
+    <string name="fxl_vt_blend">Смешивание</string>
+    <string name="fxl_vt_motion_weighted">Смешивание с весом по движению</string>
+    <string name="fxl_vt_warping">Деформация</string>
+    <string name="fxl_vt_inverse">Обратная</string>
+    <string name="fxl_vt_forward">Прямая</string>
+    <string name="fxl_vt_smart_blend">Умное смешивание</string>
+    <string name="fxl_vt_motion_sensitivity">Чувствительность к движению</string>
+    <string name="fxl_vt_image_prep">Подготовка изображения</string>
+    <string name="fxl_vt_none">Нет</string>
+    <string name="fxl_vt_contrast_edge">Усилить контраст/края</string>
+    <string name="fxl_vt_gamma_enhance">Усилить гамму (линейный источник)</string>
+    <string name="fxl_vt_track_rgba">Трекинг RGB+A</string>
+    <string name="fxl_vt_blur_comp">Компенсация размытия движения</string>
+    <string name="fxl_vt_mark_segments">Источник: отметить отрезки</string>
+    <string name="fxl_vt_cut_a">Склейка A</string>
+    <string name="fxl_vt_cut_b">Склейка B</string>
+    <string name="fxl_vt_cut_c">Склейка C</string>
+    <string name="fxl_vt_no_vectors_nearest">Без векторов: ближайший</string>
+    <string name="fxl_vt_no_vectors_blend">Без векторов: смешивание</string>
+    <string name="fxl_vt_input_fps">Частота кадров источника</string>
+    <string name="fxl_vt_replace_duplicates">Заменять повторяющиеся кадры</string>
+    <string name="fxl_vt_sensitivity">Чувствительность</string>
+    <string name="fxl_vt_section_tracking">Трекинг</string>
+    <string name="fxl_vt_section_created">Созданный кадр</string>
+    <string name="fxl_vt_blurred">Источник с размытием</string>
+    <string name="fxl_vt_unblurred">Источник без размытия</string>
+    <string name="fxl_vt_track">Трекинг</string>
+    <string name="fxl_vt_previous_frame">Предыдущий кадр</string>
+    <string name="fxl_vt_next_frame">Следующий кадр</string>
+    <string name="fxl_vt_blur_amount">Сила размытия</string>
+    <string name="fxl_vt_vector_quality">Качество векторов</string>
+    <string name="fxl_vt_normal">Обычное</string>
+    <string name="fxl_vt_high_f">Высокое</string>
+    <string name="fxt_vt_speed">50% = половина скорости (вдвое дольше); 200% = вдвое быстрее. Отрицательное значение идёт назад с текущего места.</string>
+    <string name="fxt_vt_frame">Кадр источника, показанный сейчас (дробь = кадр, созданный между двумя). Анимируйте от 0 в начале до последнего кадра в конце.</string>
+    <string name="fxt_vt_tracking">Без векторов: смешивает или повторяет кадры. Черновик и Среднее: быстро, для настройки анимации. Высокое и Лучшее: более точные векторы. Нейросеть (ИИ): сеть ИИ создаёт кадр при экспорте и на паузе; при воспроизведении превью использует векторы GPU.</string>
+    <string name="fxt_vt_warping">Обратная: быстрее. Прямая: меньше двоения при сильном замедлении, умное смешивание всегда включено.</string>
+    <string name="fxt_vt_smart">Для панорам и зума: то, что входит в кадр или выходит за край, не растягивается.</string>
+    <string name="fxt_vt_sensitivity">Насколько может сдвинуться пиксель. Ниже: слипающиеся объекты становятся обычным смешиванием. Выше: следует за крупным движением.</string>
+    <string name="fxt_vt_rgba">Альфа учитывается при трекинге: лучше для вырезок, хромакея и CG с маской.</string>
+    <string name="fxt_vt_blur_comp">При ускорении добавляет размытие затвора (0,5 = 180°); при замедлении убирает. 0 = выключено.</string>
+    <string name="fxt_vt_marks">Анимируйте при Показать › Источник: кадры разных склеек не смешиваются; режимы «Без векторов» — для отрезков вроде наплыва.</string>
+    <string name="fxt_vt_input_fps">0 = частота самого клипа. При другом значении номер кадра считается в этой частоте.</string>
+    <string name="fxt_vt_dup_sens">Выше: похожие кадры тоже считаются повторами.</string>
+    <string name="fxt_vt_track">От какого соседнего кадра берётся движение. На первом кадре клипа всегда используется следующий.</string>
+    <string name="fxt_vt_amount">0,5 = затвор 180°; 1 = движение за целый кадр. Отрицательное убирает размытие.</string>
+    <string name="fxt_vt_blur_sens">Насколько может сдвинуться пиксель. Уменьшите, если фон перенимает движение того, что проходит перед ним.</string>
+    <string name="fxt_vt_quality">Черновик: самое лёгкое (слабый телефон, превью). Высокое: более точные векторы.</string>
+    <string name="fx_name_optical_retime">Оптический ретайм</string>
+    <string name="fx_name_vector_motion_blur">Размытие движения по векторам</string>
+    <string name="fx_desc_time_optical_retime">Замедление или ускорение с кадрами, созданными по векторам движения каждого пикселя: скорость или номер кадра, качество трекинга, интерполяция, деформация и отмеченные отрезки.</string>
+    <string name="fx_desc_time_vector_motion_blur">Естественное размытие движения по самому видео: каждый пиксель размывается вдоль своего вектора движения; сила (0,5 = 180°), чувствительность, предыдущий или следующий кадр.</string>
+</resources>

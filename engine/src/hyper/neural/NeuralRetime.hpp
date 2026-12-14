@@ -1,7 +1,7 @@
 // =============================================================================
 //  Aurea / hyper / neural / NeuralRetime.hpp
 //
-//  Flow Retime "Neural (IA)" na timeline (1.0.2). A rede RIFE v4.6 (MIT, já
+//  Retime óptico "Neural (IA)" na timeline (1.0.2). A rede RIFE v4.6 (MIT, já
 //  embutida para o Hyper Motion) calcula, numa grade reduzida, os dois fluxos
 //  do instante t para os quadros de origem e a máscara de visibilidade; o
 //  quadro em resolução cheia é montado na GPU (video/flow_neural_warp.frag).

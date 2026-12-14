@@ -541,7 +541,7 @@ fun EditorScreen(store: EditorStore) {
         com.aurea.aurea.hyper.PaywallDialog(com.aurea.aurea.hyper.PaidItem.effect(store.hyperEffectPrompt),
             androidx.compose.ui.res.stringResource(R.string.deep_light_title)) { store.hyperEffectPrompt = 0 }
     }
-    // 1.0.2: Neural (IA) do Flow Retime sem o AureaHyper (EditorStore.setEffectParam).
+    // 1.0.2: Neural (IA) do Retime óptico sem o AureaHyper (EditorStore.setEffectParam).
     if (store.hyperOptionPrompt) {
         val item = if (store.hyperOptionSubscriptionOnly) com.aurea.aurea.hyper.PaidItem.subscriptionTools
             else com.aurea.aurea.hyper.PaidItem.hyperTools

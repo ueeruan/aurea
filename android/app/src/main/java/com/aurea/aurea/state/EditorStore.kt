@@ -630,7 +630,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /**
      * 1.0.2 (pedido do dono, 18/11/2026): uma OPÇÃO paga de um efeito grátis
-     * (Flow Retime › Qualidade dos vetores › Neural (IA)) pedida sem o AureaHyper:
+     * (Retime óptico › Qualidade do rastreio › Neural (IA)) pedida sem o AureaHyper:
      * o valor não muda e o editor abre o paywall do AureaHyper. Quem já tem a
      * opção no projeto segue igual (regra de [com.aurea.aurea.effects.PaidGate]).
      */

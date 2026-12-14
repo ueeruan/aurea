@@ -284,22 +284,23 @@ AUREA_TEST(EnhanceGpu, DeclaresParametersSectionsPresetsAndFlowRetimeTools) {
     for (const EffectPreset& preset : fx->presets())
         for (const EffectPresetValue& v : preset.values) AUREA_CHECK(v.param < p->count());
     AUREA_CHECK(fx->wants_neighbors());
-    // Flow Retime: as duas ferramentas novas no FIM (índices 4 e 5) e a seção.
-    const ParameterRegistry* r = gpu().effects.params(effect_type_id(effect_keys::kFlowRetime));
+    // Retime óptico (1.2.0): os 14 controles dos plugins de retime e, no fim, o
+    // "Substituir quadros duplicados" (14, 15) numa seção.
+    const ParameterRegistry* r = gpu().effects.params(effect_type_id(effect_keys::kOpticalRetime));
     AUREA_CHECK(r != nullptr);
     if (!r) return;
-    // 1.0.3: "Fantasma ↔ Deformação" no fim (índice 6) e a opção Neural (IA).
-    AUREA_CHECK_EQ(r->count(), 7u);
-    AUREA_CHECK_EQ(r->find("ghost_warp"), 6u);
-    AUREA_CHECK_EQ(r->at(2).enumCount, 4u);
-    // 1.0.2: a opção Neural (IA) é paga; a regra do motor aponta para este parâmetro.
-    AUREA_CHECK_EQ(r->find("vectors"), hyper::kFlowRetimeVectorsParam);
-    AUREA_CHECK(hyper::kFlowRetimeNeuralValue + 1 == r->at(2).enumCount);
-    AUREA_CHECK_EQ(r->find("replace_duplicates"), 4u);
-    AUREA_CHECK_EQ(r->find("duplicate_sensitivity"), 5u);
-    AUREA_CHECK(r->at(4).type == ParamType::Bool && r->at(4).defaultValue.v[0] == 0.0f);
-    AUREA_CHECK_NEAR(r->at(5).defaultValue.v[0], 10.0f, 1e-6f);
-    AUREA_CHECK_EQ(r->section_count(), 1u);
+    AUREA_CHECK_EQ(r->count(), 16u);
+    AUREA_CHECK_EQ(r->at(4).enumCount, 6u);
+    // A opção Neural (IA) é paga; a regra do motor aponta para este parâmetro.
+    AUREA_CHECK_EQ(r->find("tracking"), hyper::kFlowRetimeVectorsParam);
+    AUREA_CHECK(hyper::kFlowRetimeNeuralValue + 1 == r->at(4).enumCount);
+    AUREA_CHECK_EQ(r->find("replace_duplicates"), 14u);
+    AUREA_CHECK_EQ(r->find("duplicate_sensitivity"), 15u);
+    AUREA_CHECK(r->at(14).type == ParamType::Bool && r->at(14).defaultValue.v[0] == 0.0f);
+    AUREA_CHECK_NEAR(r->at(15).defaultValue.v[0], 10.0f, 1e-6f);
+    // Rastreio, Quadro criado, Fonte e Substituir quadros duplicados (com o interruptor).
+    AUREA_CHECK_EQ(r->section_count(), 4u);
+    if (const ParamSection* dup = r->section(4)) AUREA_CHECK_EQ(dup->toggle, 14u);
 }
 
 AUREA_TEST(EnhanceGpu, ManualAtZeroIsABitExactPassthrough) {
@@ -705,8 +706,8 @@ AUREA_TEST(FlowRetimeGpu, ReplaceDuplicateFramesRebuildsTheMissingMidpoints) {
     });
     Scene s(W, H);
     const LayerId id = enh::add_video(s, s.comp, video, W, H, N);
-    EffectInstance& fx = s.add_effect(id, effect_keys::kFlowRetime);
-    fx.params[0].constant = ParamValue::scalar(100.0f);   // velocidade normal: só o reparo
+    EffectInstance& fx = s.add_effect(id, effect_keys::kOpticalRetime);
+    fx.params[2].constant = ParamValue::scalar(100.0f);   // velocidade normal: só o reparo
     auto error = [&](const FloatImage& img, f64 truth) {
         f64 sum = 0.0;
         u32 n = 0;
@@ -718,7 +719,7 @@ AUREA_TEST(FlowRetimeGpu, ReplaceDuplicateFramesRebuildsTheMissingMidpoints) {
         return sum / std::max(1u, n);
     };
     const FloatImage off21 = s.render(FrameIndex{21}, 1, true);
-    fx.params[4].constant = ParamValue::scalar(1.0f);
+    fx.params[14].constant = ParamValue::scalar(1.0f);
     const FloatImage f20 = s.render(FrameIndex{20}, 1, true);
     const FloatImage f21 = s.render(FrameIndex{21}, 1, true);
     const FloatImage f22 = s.render(FrameIndex{22}, 1, true);

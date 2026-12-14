@@ -200,10 +200,10 @@ private val Table: Map<Int, EffectMeta> = buildMap {
         listOf(EffectTarget.Video, EffectTarget.PreComposicao, EffectTarget.Imagem, EffectTarget.Ajuste),
         "stop motion quadros taxa travada after effects",
     ))
-    put("aurea.time.flow_retime", EffectMeta(
-        R.string.fx_desc_time_flow_retime,
+    put("aurea.time.optical_retime", EffectMeta(
+        R.string.fx_desc_time_optical_retime,
         listOf(EffectTarget.Video),
-        "twixtor camera lenta slow motion slowmo optical flow quadros inventados interpolacao duplicados repetidos camara lenta",
+        "retime optico twixtor camera lenta slow motion slowmo optical flow quadros inventados interpolacao duplicados repetidos camara lenta",
     ))
     // Aprimorar (0.3.0): vídeo, pré-composição e camada de ajuste usam os quadros vizinhos; foto, só o quadro.
     put("aurea.enhance.video", EffectMeta(R.string.fx030e_desc,
@@ -214,10 +214,10 @@ private val Table: Map<Int, EffectMeta> = buildMap {
         listOf(EffectTarget.Forma, EffectTarget.Vetor, EffectTarget.Imagem, EffectTarget.Video,
                EffectTarget.Texto, EffectTarget.PreComposicao),
         "copiar fundo janela ajustar parte do video forma mascara camada de ajuste"))
-    put("aurea.time.flow_motion_blur", EffectMeta(
-        R.string.fx_desc_time_flow_motion_blur,
+    put("aurea.time.vector_motion_blur", EffectMeta(
+        R.string.fx_desc_time_vector_motion_blur,
         listOf(EffectTarget.Video),
-        "rsmb reelsmart desfoque de movimento vetores borrao",
+        "motion blur por vetores rsmb reelsmart desfoque de movimento vetores borrao",
     ))
     put("aurea.time.warp_rgb", EffectMeta(
         R.string.fx_desc_time_warp_rgb,
@@ -1195,7 +1195,7 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.utility.copy_background", "aurea.transform.crop", "aurea.ai.depth_map",
             "aurea.composite.layer_blend_modes", "aurea.composite.math_ops_layers", "aurea.composite.matte_ops_edges", "aurea.composite.matte_ops_comp", "aurea.composite.z_comp_depth", "aurea.composite.edge_flash_light"),
         "motion" to listOf(
-            "aurea.distort.shake", "aurea.time.flow_motion_blur", "aurea.blur.directional", EffectTool.CameraTrack.key,
+            "aurea.distort.shake", "aurea.time.vector_motion_blur", "aurea.blur.directional", EffectTool.CameraTrack.key,
             "aurea.motion.swing", "aurea.motion.wiggle", "aurea.motion.twitch", "aurea.motion.oscillate.cycles",
         ),
         "repeat" to listOf("aurea.pattern.checkerboard", "aurea.pattern.hexagonal", "aurea.stylize.mosaic",
@@ -1237,7 +1237,7 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.generate.audio_spectrum", "aurea.generate.audio_waveform", "aurea.generate.spectrum_analyzer",
             AudioFxKeys.Tone,
         ),
-        "blur" to listOf("aurea.time.flow_motion_blur", "aurea.blur.vector_blur", "aurea.blur.distort_blur",
+        "blur" to listOf("aurea.time.vector_motion_blur", "aurea.blur.vector_blur", "aurea.blur.distort_blur",
             "aurea.blur.filter_box_gauss", "aurea.blur.channel_amounts", "aurea.blur.chroma_split", "aurea.blur.line_direction", "aurea.blur.soft_focus_glow", "aurea.blur.median_window",
             "aurea.blur.sharpen_detail_bands", "aurea.blur.edge_aware_domain", "aurea.blur.grain_remove_edges", "aurea.blur.deband_diffuse", "aurea.blur.transform_motion_shutter", "aurea.blur.defocus_prism_rings",
             "aurea.blur.rack_defocus_iris", "aurea.blur.edge_soften"),

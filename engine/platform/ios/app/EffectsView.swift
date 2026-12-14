@@ -1552,7 +1552,7 @@ struct EffectsView: View {
         let d = display(param, effectId: effect)
         let enabled = rowEnabled(param)
         let ok = writeGuard(effect)
-        // 1.0.2: opção paga sem o AureaHyper (Flow Retime › Neural (IA)) leva o cadeado.
+        // 1.0.2: opção paga sem o AureaHyper (Retime óptico › Neural (IA)) leva o cadeado.
         let type = typeOf(effect)
         let rawOptions: [String] = {
             if type == fxEffectTypeId("aurea.generate.particular") && param.index == 52 {

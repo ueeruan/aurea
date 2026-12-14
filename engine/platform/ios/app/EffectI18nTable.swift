@@ -2931,16 +2931,29 @@ enum EffectI18nTable {
     aurea.3d.explode|20|glow_color|fxl_scan_color|
     aurea.3d.explode|21|glow|fx_brilho_bordas|
     aurea.3d.explode|22|interior_dark|fxl_dark_interior|
-    aurea.time.flow_retime|0|speed|fxl_speed|
-    aurea.time.flow_retime|1|frames|fxo_frames|fxo_nearest,fxl_mix,core2_fx_motion_mode
-    aurea.time.flow_retime|2|vectors|fxl_vector_quality|fxo_fast,fxo_good,fxo_best,fxo_neural_ai
-    aurea.time.flow_retime|3|motion_blur|fxl_motion_blur_2|
-    aurea.time.flow_retime|4|replace_duplicates|fxl_replace_duplicate_frames|
-    aurea.time.flow_retime|5|duplicate_sensitivity|fx_sensibilidade|
-    aurea.time.flow_retime|6|ghost_warp|fxl_ghost_warp|
-    aurea.time.flow_motion_blur|0|amount|fx045g_amount|
-    aurea.time.flow_motion_blur|1|shutter|fxl_shutter|
-    aurea.time.flow_motion_blur|2|vectors|fxl_vector_quality|fxo_fast,fxo_good,fxo_best
+    aurea.time.optical_retime|0|display|fxl_vt_display|fxl_vt_retimed_output,fxl_vt_source
+    aurea.time.optical_retime|1|time_remap_mode|fxl_vt_remap_mode|fxl_speed,fxl_vt_frame_number
+    aurea.time.optical_retime|2|speed|fxl_speed|
+    aurea.time.optical_retime|3|frame|fxl_vt_frame_number|
+    aurea.time.optical_retime|4|tracking|fxl_vt_tracking_quality|fxl_vt_no_vectors,fxo_draft,fxo_medium,fxo_high_2,fxo_best,fxl_vt_neural
+    aurea.time.optical_retime|5|frame_interp|fxl_vt_frame_interp|fxo_nearest,fxl_mix,fxl_vt_motion_weighted
+    aurea.time.optical_retime|6|warping|fxl_vt_warping|fxl_vt_inverse,fxl_vt_forward
+    aurea.time.optical_retime|7|smart_blend|fxl_vt_smart_blend|
+    aurea.time.optical_retime|8|motion_sensitivity|fxl_vt_motion_sensitivity|
+    aurea.time.optical_retime|9|image_prep|fxl_vt_image_prep|fxo_none_2,fxl_vt_contrast_edge,fxl_vt_gamma_enhance
+    aurea.time.optical_retime|10|track_rgba|fxl_vt_track_rgba|
+    aurea.time.optical_retime|11|motion_blur_comp|fxl_vt_blur_comp|
+    aurea.time.optical_retime|12|mark_segments|fxl_vt_mark_segments|fxl_vt_cut_a,fxl_vt_cut_b,fxl_vt_cut_c,fxl_vt_no_vectors_nearest,fxl_vt_no_vectors_blend
+    aurea.time.optical_retime|13|input_fps|fxl_vt_input_fps|
+    aurea.time.optical_retime|14|replace_duplicates|fxl_vt_replace_duplicates|
+    aurea.time.optical_retime|15|duplicate_sensitivity|fxl_vt_sensitivity|
+    aurea.time.vector_motion_blur|0|display|fxl_vt_display|fxl_vt_blurred,fxl_vt_unblurred
+    aurea.time.vector_motion_blur|1|track_frame|fxl_vt_track|fxl_vt_previous_frame,fxl_vt_next_frame
+    aurea.time.vector_motion_blur|2|image_prep|fxl_vt_image_prep|fxo_none_2,fxl_vt_gamma_enhance
+    aurea.time.vector_motion_blur|3|track_rgba|fxl_vt_track_rgba|
+    aurea.time.vector_motion_blur|4|blur_amount|fxl_vt_blur_amount|
+    aurea.time.vector_motion_blur|5|sensitivity|fxl_vt_sensitivity|
+    aurea.time.vector_motion_blur|6|quality|fxl_vector_quality|fxo_draft,fxo_normal,fxo_high
     aurea.distort.kaleidoscope|0|center|fxl_center|
     aurea.distort.kaleidoscope|1|size|fx_tamanho|
     aurea.distort.kaleidoscope|2|mirroring|fxl_mirroring|fxo_flower,fxo_wheel,fxo_unfold,fxl_triangles
@@ -8120,9 +8133,22 @@ enum EffectI18nTable {
     aurea.distort.mirror|4|mode|fxt_overlay_copy_the_layer_stays_whole_and_t
     aurea.generate.raster_extrude|4|reflection|fxt_the_reflection_uses_the_3d_scene_s_hdri
     aurea.3d.shatter|4|center|fxt_tap_the_point_s_name_then_drag_it_on_the
-    aurea.time.flow_retime|2|vectors|fxt_vector_quality_neural
-    aurea.time.flow_retime|5|duplicate_sensitivity|fxt_higher_frames_that_are_only_similar_also
-    aurea.time.flow_retime|6|ghost_warp|fxt_ghost_warp_tip
+    aurea.time.optical_retime|2|speed|fxt_vt_speed
+    aurea.time.optical_retime|3|frame|fxt_vt_frame
+    aurea.time.optical_retime|4|tracking|fxt_vt_tracking
+    aurea.time.optical_retime|6|warping|fxt_vt_warping
+    aurea.time.optical_retime|7|smart_blend|fxt_vt_smart
+    aurea.time.optical_retime|8|motion_sensitivity|fxt_vt_sensitivity
+    aurea.time.optical_retime|10|track_rgba|fxt_vt_rgba
+    aurea.time.optical_retime|11|motion_blur_comp|fxt_vt_blur_comp
+    aurea.time.optical_retime|12|mark_segments|fxt_vt_marks
+    aurea.time.optical_retime|13|input_fps|fxt_vt_input_fps
+    aurea.time.optical_retime|15|duplicate_sensitivity|fxt_higher_frames_that_are_only_similar_also
+    aurea.time.vector_motion_blur|1|track_frame|fxt_vt_track
+    aurea.time.vector_motion_blur|3|track_rgba|fxt_vt_rgba
+    aurea.time.vector_motion_blur|4|blur_amount|fxt_vt_amount
+    aurea.time.vector_motion_blur|5|sensitivity|fxt_vt_blur_sens
+    aurea.time.vector_motion_blur|6|quality|fxt_vt_quality
     aurea.light.saber|9|core_layer|fxt_used_when_the_core_is_layer_text
     aurea.light.saber|22|mask_evolution|fxt_applies_to_the_layer_masks_core
     aurea.enhance.video|0|model|fxt_automatic_estimates_compression_noise_an
@@ -8253,7 +8279,10 @@ enum EffectI18nTable {
     aurea.3d.explode|2|pieces|fxl_pieces
     aurea.3d.explode|3|physics|fxs_physics
     aurea.3d.explode|4|look|fxs_appearance
-    aurea.time.flow_retime|1|duplicates|fxl_replace_duplicate_frames
+    aurea.time.optical_retime|1|tracking|fxl_vt_section_tracking
+    aurea.time.optical_retime|2|interpolation|fxl_vt_section_created
+    aurea.time.optical_retime|3|source|fxl_vt_source
+    aurea.time.optical_retime|4|duplicates|fxl_vt_replace_duplicates
     aurea.light.saber|1|glow|fxl_outer_glow
     aurea.light.saber|2|core|fxs_core
     aurea.light.saber|3|core_shape|fxs_core_shape

@@ -21,7 +21,7 @@
 //  tempo, então os instantes são gerados aqui e somados com as MESMAS regras
 //  de peso do renderer (soma aditiva com queda no eco, um canal por instante
 //  no RGB). Isto é uma reprodução da regra para a prévia, não o caminho do
-//  projeto: Flow Retime e Flow Motion Blur são mostrados pela fonte amostrada
+//  projeto: Retime óptico e Motion Blur por vetores são mostrados pela fonte amostrada
 //  no instante fracionário (a cena é contínua, não há vetor a estimar). Quem
 //  compara com o passado pela cadeia de efeitos (Detectar movimento, Datamosh,
 //  Video Glitch) roda o efeito real com o quadro passado como histórico.
@@ -231,8 +231,8 @@ TemporalKind temporal_kind(std::string_view key) noexcept {
     if (key == "aurea.time.posterize_reference") return TemporalKind::Posterize;
     if (key == effect_keys::kTimeSlice) return TemporalKind::Slice;
     if (key == effect_keys::kTimeRemap) return TemporalKind::Remap;
-    if (key == effect_keys::kFlowRetime) return TemporalKind::Retime;
-    if (key == effect_keys::kFlowMotionBlur) return TemporalKind::FlowBlur;
+    if (key == effect_keys::kOpticalRetime) return TemporalKind::Retime;
+    if (key == effect_keys::kVectorMotionBlur) return TemporalKind::FlowBlur;
     if (key == effect_keys::kRandomEdits) return TemporalKind::RandomEdits;
     if (key == effect_keys::kWideTime) return TemporalKind::WideTime;
     if (key == hyper::effect_keys::kHyperMotion) return TemporalKind::HyperMotion;
@@ -450,7 +450,9 @@ bool compose_temporal(TemporalKind kind, const std::vector<ParamValue>& v, Scene
             add(scene.at(static_cast<f64>(kSequenceStartFrame) + (t - kSequenceStartFrame) * 0.5), 1.0f, 1, 1, 1);
             break;
         case TemporalKind::Retime: {
-            const f64 speed = std::clamp(static_cast<f64>(val(v, 0, 50.0f)) / 100.0, 0.05, 4.0);
+            // Retime óptico: a velocidade (índice 2); Número do quadro e Exibir › Fonte, a cena como está.
+            const bool byFrame = val(v, 1, 0.0f) >= 0.5f || val(v, 0, 0.0f) >= 0.5f;
+            const f64 speed = byFrame ? 1.0 : std::clamp(static_cast<f64>(val(v, 2, 50.0f)) / 100.0, 0.05, 4.0);
             add(scene.at(static_cast<f64>(kSequenceStartFrame) + (t - kSequenceStartFrame) * speed), 1.0f, 1, 1, 1);
             break;
         }
@@ -463,8 +465,8 @@ bool compose_temporal(TemporalKind kind, const std::vector<ParamValue>& v, Scene
         }
         case TemporalKind::FlowBlur: {
             // Obturador: média de 8 instantes na janela aberta antes do quadro.
-            const f64 amount = std::clamp(static_cast<f64>(val(v, 0, 100.0f)) / 100.0, 0.0, 4.0);
-            const f64 window = std::clamp(static_cast<f64>(val(v, 1, 180.0f)), 0.0, 720.0) / 360.0 * amount;
+            // Motion Blur por vetores: a quantidade (índice 4) é a fração do quadro (0,5 = 180°).
+            const f64 window = val(v, 0, 0.0f) >= 0.5f ? 0.0 : std::clamp(static_cast<f64>(val(v, 4, 0.5f)), 0.0, 4.0);
             constexpr u32 K = 8;
             for (u32 k = 0; k < K; ++k)
                 add(scene.at(t - window * static_cast<f64>(k) / static_cast<f64>(K - 1)), 1.0f / K, 1, 1, 1);

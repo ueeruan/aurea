@@ -2783,12 +2783,12 @@ AUREA_TEST(AeImport, PluginAndSapphireEffectsMapToAureaEffects) {
         {"S_FilmDamage", "S_FilmDamage", "aurea.stylize.photochemical_film_damage"},
         {"ADBE Lumetri", "Lumetri Color", "aurea.color.grade"},
         {"MB LookSuite3", "Looks", "aurea.color.looks"},
-        {"RSMB", "RSMB", "aurea.time.flow_motion_blur"},
+        {"RSMB", "RSMB", "aurea.time.vector_motion_blur"},
         {"CROSSPHERE_Bokeh", "Bokeh", "aurea.blur.lens"},
         {"FilmConvert Nitrate", "FilmConvert Nitrate", "aurea.stylize.film_profile_grain"},
         {"ADBE CurvesCustom", "Curves", "aurea.color.curves"},
         // matchName desconhecido de outra versão: o nome no painel decide.
-        {"REVisionEffects Twixtor Pro 8", "Twixtor Pro", "aurea.time.flow_retime"},
+        {"REVisionEffects Twixtor Pro 8", "Twixtor Pro", "aurea.time.optical_retime"},
     };
     const u32 ts = 24000;
     for (const Case& c : cases) {
@@ -2803,7 +2803,7 @@ AUREA_TEST(AeImport, PluginAndSapphireEffectsMapToAureaEffects) {
         if (!mapped) { std::printf("\n      %s -> %s", c.match, c.key); dump(r); }
         AUREA_CHECK(mapped);
         AUREA_CHECK(!r.notes.empty());
-        if (std::string_view(c.key) == "aurea.time.flow_retime" && mapped)
+        if (std::string_view(c.key) == "aurea.time.optical_retime" && mapped)
             AUREA_CHECK_NEAR(l->effects[0].params[param_index(rig.e, c.key, "speed")].constant.v[0], 100.0, 1e-4);
     }
     // Unsharp Mask do AE: limiar em níveis (0..255) vira % do Aurea.

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- vector_time: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_vt_display">العرض</string>
+    <string name="fxl_vt_retimed_output">المخرج المعاد توقيته</string>
+    <string name="fxl_vt_source">المصدر</string>
+    <string name="fxl_vt_remap_mode">وضع إعادة تعيين الوقت</string>
+    <string name="fxl_vt_speed">السرعة</string>
+    <string name="fxl_vt_frame_number">رقم الإطار</string>
+    <string name="fxl_vt_tracking_quality">جودة التتبع</string>
+    <string name="fxl_vt_no_vectors">بلا متجهات</string>
+    <string name="fxl_vt_draft">مسودة</string>
+    <string name="fxl_vt_medium">متوسط</string>
+    <string name="fxl_vt_high">عالية</string>
+    <string name="fxl_vt_best">الأفضل</string>
+    <string name="fxl_vt_neural">عصبي (ذكاء اصطناعي)</string>
+    <string name="fxl_vt_frame_interp">استيفاء الإطارات</string>
+    <string name="fxl_vt_nearest">الأقرب</string>
+    <string name="fxl_vt_blend">مزج</string>
+    <string name="fxl_vt_motion_weighted">مزج مرجّح بالحركة</string>
+    <string name="fxl_vt_warping">التشويه</string>
+    <string name="fxl_vt_inverse">عكسي</string>
+    <string name="fxl_vt_forward">أمامي</string>
+    <string name="fxl_vt_smart_blend">مزج ذكي</string>
+    <string name="fxl_vt_motion_sensitivity">حساسية الحركة</string>
+    <string name="fxl_vt_image_prep">تحضير الصورة</string>
+    <string name="fxl_vt_none">لا شيء</string>
+    <string name="fxl_vt_contrast_edge">تعزيز التباين/الحواف</string>
+    <string name="fxl_vt_gamma_enhance">تعزيز جاما (مصدر خطي)</string>
+    <string name="fxl_vt_track_rgba">تتبع RGB+A</string>
+    <string name="fxl_vt_blur_comp">تعويض ضبابية الحركة</string>
+    <string name="fxl_vt_mark_segments">المصدر: تمييز المقاطع</string>
+    <string name="fxl_vt_cut_a">قطع A</string>
+    <string name="fxl_vt_cut_b">قطع B</string>
+    <string name="fxl_vt_cut_c">قطع C</string>
+    <string name="fxl_vt_no_vectors_nearest">بلا متجهات: الأقرب</string>
+    <string name="fxl_vt_no_vectors_blend">بلا متجهات: مزج</string>
+    <string name="fxl_vt_input_fps">معدل إطارات الدخل</string>
+    <string name="fxl_vt_replace_duplicates">استبدال الإطارات المكررة</string>
+    <string name="fxl_vt_sensitivity">الحساسية</string>
+    <string name="fxl_vt_section_tracking">التتبع</string>
+    <string name="fxl_vt_section_created">الإطار المُنشأ</string>
+    <string name="fxl_vt_blurred">المصدر مع الضبابية</string>
+    <string name="fxl_vt_unblurred">المصدر بلا ضبابية</string>
+    <string name="fxl_vt_track">تتبع</string>
+    <string name="fxl_vt_previous_frame">الإطار السابق</string>
+    <string name="fxl_vt_next_frame">الإطار التالي</string>
+    <string name="fxl_vt_blur_amount">مقدار الضبابية</string>
+    <string name="fxl_vt_vector_quality">جودة المتجهات</string>
+    <string name="fxl_vt_normal">عادية</string>
+    <string name="fxl_vt_high_f">عالية</string>
+    <string name="fxt_vt_speed">50% = نصف السرعة (ضعف المدة)؛ 200% = الضعف. القيمة السالبة تعود للخلف من الموضع الحالي.</string>
+    <string name="fxt_vt_frame">إطار المصدر المعروض الآن (الكسر = إطار يُنشأ بين إطارين). حرّكه من 0 في البداية حتى آخر إطار في النهاية.</string>
+    <string name="fxt_vt_tracking">بلا متجهات: يمزج الإطارات أو يكررها. مسودة ومتوسط: سريعان لتجهيز الحركة. عالية والأفضل: متجهات أدق. عصبي (ذكاء اصطناعي): تبني الشبكة الإطار عند التصدير وفي المعاينة المتوقفة؛ أثناء التشغيل تستخدم المعاينة متجهات وحدة GPU.</string>
+    <string name="fxt_vt_warping">عكسي: أسرع. أمامي: ظلال أقل في الحركة البطيئة جدًا، مع تشغيل المزج الذكي دائمًا.</string>
+    <string name="fxt_vt_smart">للتحريك الأفقي والتكبير: ما يدخل أو يخرج عند حافة الإطار لا يتمدد.</string>
+    <string name="fxt_vt_sensitivity">مدى ما يمكن أن يتحرك البكسل. أقل: تصبح الأجسام الملتصقة مزجًا عاديًا. أعلى: يتبع الحركات الكبيرة.</string>
+    <string name="fxt_vt_rgba">يدخل الألفا في التتبع: أفضل للقص والكروما كي والرسوم المقنّعة.</string>
+    <string name="fxt_vt_blur_comp">عند التسريع يضيف ضبابية الغالق (0.5 = 180°)؛ وعند الإبطاء يزيلها. 0 = متوقف.</string>
+    <string name="fxt_vt_marks">حرّكه مع العرض › المصدر: لا تمتزج إطارات القطعات المختلفة أبدًا؛ أوضاع \"بلا متجهات\" للمقاطع مثل التلاشي.</string>
+    <string name="fxt_vt_input_fps">0 = معدل المقطع نفسه. مع قيمة أخرى يُحسب رقم الإطار بهذا المعدل.</string>
+    <string name="fxt_vt_dup_sens">أعلى: الإطارات المتشابهة فقط تُحتسب مكررة أيضًا.</string>
+    <string name="fxt_vt_track">من أي إطار مجاور تأتي الحركة. في أول إطار من المقطع يُستخدم التالي دائمًا.</string>
+    <string name="fxt_vt_amount">0.5 = غالق 180°؛ 1 = حركة إطار كامل. القيمة السالبة تزيل الضبابية.</string>
+    <string name="fxt_vt_blur_sens">مدى ما يمكن أن يتحرك البكسل. قلّلها عندما تأخذ الخلفية حركة ما يمر أمامها.</string>
+    <string name="fxt_vt_quality">مسودة: الأخف (هاتف ضعيف، معاينة). عالية: متجهات أدق.</string>
+    <string name="fx_name_optical_retime">إعادة توقيت بصرية</string>
+    <string name="fx_name_vector_motion_blur">ضبابية الحركة بالمتجهات</string>
+    <string name="fx_desc_time_optical_retime">حركة بطيئة أو سريعة بإطارات تُنشأ من متجهات حركة كل بكسل: السرعة أو رقم الإطار، جودة التتبع، الاستيفاء، التشويه والمقاطع المميزة.</string>
+    <string name="fx_desc_time_vector_motion_blur">ضبابية حركة طبيعية محسوبة من اللقطات نفسها: يتموّه كل بكسل على امتداد متجه حركته، مع المقدار (0.5 = 180°) والحساسية والإطار السابق أو التالي.</string>
+</resources>

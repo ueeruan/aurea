@@ -7715,7 +7715,7 @@ AUREA_JNI jboolean AUREA_FN(nativeEffectRequiresHyper)(JNIEnv*, jclass, jint typ
     return hyper::effect_requires_access(static_cast<u32>(typeId)) ? JNI_TRUE : JNI_FALSE;
 }
 
-/// 1.0.2: uma opção paga de um efeito grátis (Flow Retime › Neural (IA): AureaHyper).
+/// 1.0.2: uma opção paga de um efeito grátis (Retime óptico › Neural (IA): AureaHyper).
 AUREA_JNI jboolean AUREA_FN(nativeEffectOptionRequiresHyper)(JNIEnv*, jclass, jint typeId, jint paramIndex, jfloat value) {
     return hyper::effect_option_requires_access(static_cast<u32>(typeId), static_cast<u32>(paramIndex), value) ? JNI_TRUE : JNI_FALSE;
 }

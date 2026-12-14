@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- vector_time: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_vt_display">Display</string>
+    <string name="fxl_vt_retimed_output">Retimed output</string>
+    <string name="fxl_vt_source">Source</string>
+    <string name="fxl_vt_remap_mode">Time remap mode</string>
+    <string name="fxl_vt_speed">Speed</string>
+    <string name="fxl_vt_frame_number">Frame number</string>
+    <string name="fxl_vt_tracking_quality">Tracking quality</string>
+    <string name="fxl_vt_no_vectors">No vectors</string>
+    <string name="fxl_vt_draft">Draft</string>
+    <string name="fxl_vt_medium">Medium</string>
+    <string name="fxl_vt_high">High</string>
+    <string name="fxl_vt_best">Best</string>
+    <string name="fxl_vt_neural">Neural (AI)</string>
+    <string name="fxl_vt_frame_interp">Frame interpolation</string>
+    <string name="fxl_vt_nearest">Nearest</string>
+    <string name="fxl_vt_blend">Blend</string>
+    <string name="fxl_vt_motion_weighted">Motion weighted blend</string>
+    <string name="fxl_vt_warping">Warping</string>
+    <string name="fxl_vt_inverse">Inverse</string>
+    <string name="fxl_vt_forward">Forward</string>
+    <string name="fxl_vt_smart_blend">Smart blend</string>
+    <string name="fxl_vt_motion_sensitivity">Motion sensitivity</string>
+    <string name="fxl_vt_image_prep">Image prep</string>
+    <string name="fxl_vt_none">None</string>
+    <string name="fxl_vt_contrast_edge">Contrast/edge enhance</string>
+    <string name="fxl_vt_gamma_enhance">Gamma enhance (linear source)</string>
+    <string name="fxl_vt_track_rgba">Track RGB+A</string>
+    <string name="fxl_vt_blur_comp">Motion blur compensation</string>
+    <string name="fxl_vt_mark_segments">Source: mark segments</string>
+    <string name="fxl_vt_cut_a">Cut A</string>
+    <string name="fxl_vt_cut_b">Cut B</string>
+    <string name="fxl_vt_cut_c">Cut C</string>
+    <string name="fxl_vt_no_vectors_nearest">No vectors: nearest</string>
+    <string name="fxl_vt_no_vectors_blend">No vectors: blend</string>
+    <string name="fxl_vt_input_fps">Input frame rate</string>
+    <string name="fxl_vt_replace_duplicates">Replace duplicate frames</string>
+    <string name="fxl_vt_sensitivity">Sensitivity</string>
+    <string name="fxl_vt_section_tracking">Tracking</string>
+    <string name="fxl_vt_section_created">Created frame</string>
+    <string name="fxl_vt_blurred">Source blurred</string>
+    <string name="fxl_vt_unblurred">Source unblurred</string>
+    <string name="fxl_vt_track">Track</string>
+    <string name="fxl_vt_previous_frame">Previous frame</string>
+    <string name="fxl_vt_next_frame">Next frame</string>
+    <string name="fxl_vt_blur_amount">Blur amount</string>
+    <string name="fxl_vt_vector_quality">Vector quality</string>
+    <string name="fxl_vt_normal">Normal</string>
+    <string name="fxl_vt_high_f">High</string>
+    <string name="fxt_vt_speed">50% = half speed (twice as long); 200% = double. Negative plays backwards from where it is.</string>
+    <string name="fxt_vt_frame">The source frame shown now (a fraction = a frame created between two). Animate from 0 at the start to the last frame at the end.</string>
+    <string name="fxt_vt_tracking">No vectors: blends or repeats frames. Draft and Medium: fast, for setting up the animation. High and Best: finer vectors. Neural (AI): the AI network builds the frame on export and on the paused preview; during playback the preview uses the GPU vectors.</string>
+    <string name="fxt_vt_warping">Inverse: faster. Forward: less ghosting in very slow motion, with smart blend always on.</string>
+    <string name="fxt_vt_smart">For pans and zooms: what enters or leaves at the frame edge does not stretch.</string>
+    <string name="fxt_vt_sensitivity">How far a pixel can move. Lower: objects that stick together become a plain blend. Higher: follows large motion.</string>
+    <string name="fxt_vt_rgba">Alpha is used in tracking: better for cutouts, chroma key and masked CG.</string>
+    <string name="fxt_vt_blur_comp">When speeding up, adds the blur of a shutter (0.5 = 180°); when slowing down, removes it. 0 = off.</string>
+    <string name="fxt_vt_marks">Animate with Display › Source: frames from different cuts never blend; the \"No vectors\" modes are for sections such as a dissolve.</string>
+    <string name="fxt_vt_input_fps">0 = the clip\'s own rate. With another value, Frame number counts frames at that rate.</string>
+    <string name="fxt_vt_dup_sens">Higher: frames that are only similar also count as repeated.</string>
+    <string name="fxt_vt_track">Which neighbor the motion comes from. On the clip\'s first frame the next one is always used.</string>
+    <string name="fxt_vt_amount">0.5 = 180° shutter; 1 = a whole frame of motion. Negative removes blur.</string>
+    <string name="fxt_vt_blur_sens">How far a pixel can move. Lower it when the background picks up the motion of what passes in front.</string>
+    <string name="fxt_vt_quality">Draft: the lightest (low-end phones, preview). High: finer vectors.</string>
+    <string name="fx_name_optical_retime">Optical Retime</string>
+    <string name="fx_name_vector_motion_blur">Vector Motion Blur</string>
+    <string name="fx_desc_time_optical_retime">Slow or fast motion with frames created from each pixel\'s motion vectors: speed or frame number, tracking quality, interpolation, warping and marked segments.</string>
+    <string name="fx_desc_time_vector_motion_blur">Natural motion blur computed from the footage itself: each pixel blurs along its motion vector, with amount (0.5 = 180°), sensitivity and previous or next frame.</string>
+</resources>

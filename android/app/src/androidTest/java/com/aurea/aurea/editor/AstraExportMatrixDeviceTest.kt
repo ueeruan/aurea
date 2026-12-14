@@ -115,14 +115,14 @@ class AstraExportMatrixDeviceTest {
             compose.waitUntil(20000) { store.layers.isNotEmpty() && store.busyMessage == null }
             val primary = store.layers.first().id
             if (case == "optical-flow") {
-                val flow = effectTypeId("aurea.time.flow_retime")
+                val flow = effectTypeId("aurea.time.optical_retime")
                 compose.runOnIdle { store.select(primary); store.addEffect(flow, listOf(primary)) }
                 compose.waitUntil(10000) { store.effects.any { it.typeId == flow } }
                 val effect = store.effects.single { it.typeId == flow }.effectId
                 compose.runOnIdle {
                     val engine = store.engineForStress
                     engine.beginCommandBatch()
-                    CommandBatch(engine).setEffectParam(primary, effect, 0, 37.5f)
+                    CommandBatch(engine).setEffectParam(primary, effect, 2, 37.5f)   // Retime óptico › Velocidade
                     assertTrue(engine.submitCommands() > 0)
                 }
             }

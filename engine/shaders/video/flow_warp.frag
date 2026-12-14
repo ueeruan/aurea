@@ -33,6 +33,15 @@
 //     quando os vetores falham), β = 1 confia nos vetores até o fim.
 //
 //  image.w = 0 roda o algoritmo de antes (comparação nos testes).
+//
+//  1.2.0 (Retime óptico), em ctl:
+//    x = interpolação: 0 mistura (peso pela distância no tempo), 1 o quadro
+//        mais próximo deformado (o outro lado só entra onde ele falha), 2
+//        mistura ponderada pelo movimento (pesos t²: o quadro criado fica mais
+//        perto do real mais próximo e não "pulsa" de foco entre os reais);
+//    y = alcance máximo do vetor (Sensibilidade), px do nível base (0 = sem limite);
+//    z = mistura inteligente: a origem a menos de 2 px da borda não vale (o
+//        que entra ou sai do quadro numa panorâmica não estica a borda).
 // =============================================================================
 #include "../common/bindings.glsl"
 #include "flow_common.glsl"
@@ -49,17 +58,33 @@ layout(set = 0, binding = AUREA_TEX4) uniform sampler2D u_tileG;   // RG = maior
 layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     vec4 blend;   // x = t, yz = uv por pixel do nível base, w = β (0 fantasma … 1 deformação)
     vec4 image;   // xy = uv por pixel, z = hipóteses por lado, w = legado (0), local (1), compartilhado (2)
+    vec4 ctl;     // x = interpolação, y = alcance (px do nível base), z = mistura inteligente (1.2.0)
 } p;
 
 float inside(vec2 uv) {
-    return (uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0) ? 1.0 : 0.0;
+    const vec2 m = p.ctl.z > 0.5 ? 2.0 * p.image.xy : vec2(0.0);
+    return (uv.x >= m.x && uv.y >= m.y && uv.x <= 1.0 - m.x && uv.y <= 1.0 - m.y) ? 1.0 : 0.0;
+}
+
+// Sensibilidade: o vetor não passa do alcance (o resto vira mistura comum).
+vec2 reach(vec2 v) {
+    if (p.ctl.y <= 0.0 || v.x > 5000.0) return v;
+    const float len = length(v);
+    return len > p.ctl.y ? v * (p.ctl.y / len) : v;
+}
+
+// O peso do quadro B no instante t, pela interpolação escolhida.
+float side_weight(float t) {
+    if (p.ctl.x > 1.5) return t * t / max((1.0 - t) * (1.0 - t) + t * t, 1e-6);
+    if (p.ctl.x > 0.5) return t < 0.5 ? 0.0 : 1.0;
+    return t;
 }
 
 float tone(vec3 c) { return sqrt(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0)); }
 
 vec4 img(int side, vec2 uv) { return side == 0 ? textureLod(u_a, uv, 0.0) : textureLod(u_b, uv, 0.0); }
-vec2 own_flow(int side, vec2 uv) { const vec4 f = textureLod(u_flow, uv, 0.0); return side == 0 ? f.rg : f.ba; }
-vec2 back_flow(int side, vec2 uv) { const vec4 f = textureLod(u_flow, uv, 0.0); return side == 0 ? f.ba : f.rg; }
+vec2 own_flow(int side, vec2 uv) { const vec4 f = textureLod(u_flow, uv, 0.0); return reach(side == 0 ? f.rg : f.ba); }
+vec2 back_flow(int side, vec2 uv) { const vec4 f = textureLod(u_flow, uv, 0.0); return reach(side == 0 ? f.ba : f.rg); }
 
 // O algoritmo de antes (0.1.8), para comparação.
 vec4 legacy() {
@@ -147,15 +172,22 @@ vec4 coherent_warp(vec4 localFlow, float t, vec4 fallback) {
     }
     const vec2 a = v_uv - t * motion * scale;
     const vec2 b = v_uv + (1.0 - t) * motion * scale;
-    const float wa = (1.0 - t) * inside(a);
-    const float wb = t * inside(b);
+    const float tw = side_weight(t);
+    const float wa = (1.0 - tw) * inside(a);
+    const float wb = tw * inside(b);
     if (wa + wb < 1e-5) return fallback;
     return (img(0, a) * wa + img(1, b) * wb) / (wa + wb);
 }
 
 void main() {
     const float t = p.blend.x;
-    const vec4 localFlow = textureLod(u_flow, v_uv, 0.0);
+    const float tw = side_weight(t);
+    vec4 localFlow = textureLod(u_flow, v_uv, 0.0);
+    // Sensibilidade: onde o movimento passa do alcance, o quadro vira a
+    // mistura comum (sem vetor inventado), como o rastreio "tímido" pede.
+    const float rawSpeed = localFlow.r <= 5000.0 ? max(length(localFlow.rg), length(localFlow.ba)) : 0.0;
+    const float beyond = p.ctl.y > 0.0 ? smoothstep(p.ctl.y, p.ctl.y * 1.5 + 0.5, rawSpeed) : 0.0;
+    if (localFlow.r <= 5000.0) localFlow = vec4(reach(localFlow.rg), reach(localFlow.ba));
     // Corte de cena (flow_pack.frag): não existe quadro intermediário.
     if (localFlow.r > 5000.0) {
         o_color = t < 0.5 ? textureLod(u_a, v_uv, 0.0) : textureLod(u_b, v_uv, 0.0);
@@ -168,7 +200,7 @@ void main() {
     const float beta = clamp(p.blend.w, 0.0, 1.0);
     const bool twoHypotheses = p.image.z > 1.5;
     const vec4 source[2] = vec4[2](img(0, v_uv), img(1, v_uv));
-    const vec4 still = mix(source[0], source[1], t);
+    const vec4 still = mix(source[0], source[1], tw);
     if (p.image.w > 1.5) {
         o_color = mix(still, coherent_warp(localFlow, t, still), smoothstep(0.0, 0.45, beta));
         return;
@@ -185,7 +217,7 @@ void main() {
         float c = hypothesis(side, seed, s, 1.0, acc, wsum);
         if (twoHypotheses) {
             // O maior vetor da vizinhança: o objeto que chega a p vindo de longe.
-            const vec2 far = side == 0 ? textureLod(u_tileF, v_uv, 0.0).rg : textureLod(u_tileG, v_uv, 0.0).rg;
+            const vec2 far = reach(side == 0 ? textureLod(u_tileF, v_uv, 0.0).rg : textureLod(u_tileG, v_uv, 0.0).rg);
             const float separation = length(far - seed) * s;
             if (separation > 0.45) {
                 const float secondWeight = smoothstep(0.45, 1.1, separation);
@@ -196,8 +228,8 @@ void main() {
         conf[side] = c;
     }
     // Mistura pela confiança e pela distância no tempo.
-    const float wa = (1.0 - t) * conf[0] + 1e-5;
-    const float wb = t * conf[1] + 1e-5;
+    const float wa = (1.0 - tw) * conf[0] + 1e-5;
+    const float wb = tw * conf[1] + 1e-5;
     // Os dois lados afirmam ter o pixel mas trazem cores diferentes: um deles
     // está errado. Em vez de somar (fantasma), o mais confiável domina — tanto
     // mais quanto mais perto de "Deformação".
@@ -213,8 +245,8 @@ void main() {
     // In an occluded or rotating region both correspondences may be poor.
     // Keep that transition coherent in time instead of promoting small
     // confidence variations into a pixel-by-pixel hard switch.
-    const float near0 = (1.0 - t) * (1.0 - t) * (conf[0] + 0.14);
-    const float near1 = t * t * (conf[1] + 0.14);
+    const float near0 = (1.0 - tw) * (1.0 - tw) * (conf[0] + 0.14);
+    const float near1 = tw * tw * (conf[1] + 0.14);
     const float rn = near0 / (near0 + near1);
     const float pn = pow(rn, 4.0) / (pow(rn, 4.0) + pow(1.0 - rn, 4.0));
     const float lost = 1.0 - smoothstep(mix(0.12, 0.0, beta), mix(0.40, 0.09, beta), trust);
@@ -271,5 +303,5 @@ void main() {
     const float overlayEdge = smoothstep(0.0016, 0.0144, stationaryContrast);
     const float staticness = exp(-(d2 / 5.0) / (2.0 * 0.02 * 0.02)) *
         (1.0 - exp(-unexplained / (2.0 * 0.04 * 0.04))) * (1.0 - entering * (1.0 - overlayEdge));
-    o_color = mix(result, still, staticness);
+    o_color = mix(mix(result, still, staticness), still, beyond);
 }

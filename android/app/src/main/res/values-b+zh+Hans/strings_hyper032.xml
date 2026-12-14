@@ -40,7 +40,7 @@
     <string name="hyper_creating_project">正在创建项目...</string>
     <string name="hyper_effect_locked">已付功能: 订阅使用</string>
     <string name="text3d_locked">支付 3D 文本: 订阅 3D 文本或 AureaHyper 创建</string>
-    <string name="hyper_option_locked">神经(AI) 是 AureaHyper 的一部分 : 订阅使用 AI 进行流动时间</string>
+    <string name="hyper_option_locked">神经(AI) 是 AureaHyper 的一部分 : 订阅后即可在光流变速中使用 AI</string>
     <string name="text3d_locked_existing">3D 文本(已支付):该文本保留在项目中,通常导出;创建新文本需要订阅</string>
     <string name="hyper_error_project">视频已完成, 但无法创建此项目。再试一次</string>
     <string name="hyper_error_result">视频完成, 但无法读取。再试一次</string>

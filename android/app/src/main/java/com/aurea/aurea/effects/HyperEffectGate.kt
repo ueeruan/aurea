@@ -43,7 +43,7 @@ internal object HyperEffectGate {
     }
 
     /**
-     * 1.0.2: a opção [value] do parâmetro [paramIndex] é paga (Flow Retime › Neural (IA),
+     * 1.0.2: a opção [value] do parâmetro [paramIndex] é paga (Retime óptico › Neural (IA),
      * hyper::effect_option_requires_access) e a conta não tem o AureaHyper?
      */
     fun optionLocked(typeId: Int, paramIndex: Int, value: Float): Boolean {

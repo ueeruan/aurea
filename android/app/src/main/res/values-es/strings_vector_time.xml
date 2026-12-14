@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- vector_time: rótulos, opções e descrições dos efeitos do lote. -->
+<resources>
+    <string name="fxl_vt_display">Mostrar</string>
+    <string name="fxl_vt_retimed_output">Salida con retime</string>
+    <string name="fxl_vt_source">Fuente</string>
+    <string name="fxl_vt_remap_mode">Modo de remapeo de tiempo</string>
+    <string name="fxl_vt_speed">Velocidad</string>
+    <string name="fxl_vt_frame_number">Número de fotograma</string>
+    <string name="fxl_vt_tracking_quality">Calidad del rastreo</string>
+    <string name="fxl_vt_no_vectors">Sin vectores</string>
+    <string name="fxl_vt_draft">Borrador</string>
+    <string name="fxl_vt_medium">Medio</string>
+    <string name="fxl_vt_high">Alto</string>
+    <string name="fxl_vt_best">Mejor</string>
+    <string name="fxl_vt_neural">Neural (IA)</string>
+    <string name="fxl_vt_frame_interp">Interpolación de fotogramas</string>
+    <string name="fxl_vt_nearest">Más cercano</string>
+    <string name="fxl_vt_blend">Mezcla</string>
+    <string name="fxl_vt_motion_weighted">Mezcla ponderada por movimiento</string>
+    <string name="fxl_vt_warping">Deformación</string>
+    <string name="fxl_vt_inverse">Inverso</string>
+    <string name="fxl_vt_forward">Directo</string>
+    <string name="fxl_vt_smart_blend">Mezcla inteligente</string>
+    <string name="fxl_vt_motion_sensitivity">Sensibilidad al movimiento</string>
+    <string name="fxl_vt_image_prep">Preparación de imagen</string>
+    <string name="fxl_vt_none">Ninguno</string>
+    <string name="fxl_vt_contrast_edge">Realzar contraste/borde</string>
+    <string name="fxl_vt_gamma_enhance">Realzar gamma (fuente lineal)</string>
+    <string name="fxl_vt_track_rgba">Rastrear RGB+A</string>
+    <string name="fxl_vt_blur_comp">Compensar desenfoque de movimiento</string>
+    <string name="fxl_vt_mark_segments">Fuente: marcar tramos</string>
+    <string name="fxl_vt_cut_a">Corte A</string>
+    <string name="fxl_vt_cut_b">Corte B</string>
+    <string name="fxl_vt_cut_c">Corte C</string>
+    <string name="fxl_vt_no_vectors_nearest">Sin vectores: más cercano</string>
+    <string name="fxl_vt_no_vectors_blend">Sin vectores: mezcla</string>
+    <string name="fxl_vt_input_fps">Fotogramas por segundo de entrada</string>
+    <string name="fxl_vt_replace_duplicates">Sustituir fotogramas duplicados</string>
+    <string name="fxl_vt_sensitivity">Sensibilidad</string>
+    <string name="fxl_vt_section_tracking">Rastreo</string>
+    <string name="fxl_vt_section_created">Fotograma creado</string>
+    <string name="fxl_vt_blurred">Fuente con desenfoque</string>
+    <string name="fxl_vt_unblurred">Fuente sin desenfoque</string>
+    <string name="fxl_vt_track">Rastrear</string>
+    <string name="fxl_vt_previous_frame">Fotograma anterior</string>
+    <string name="fxl_vt_next_frame">Siguiente fotograma</string>
+    <string name="fxl_vt_blur_amount">Cantidad de desenfoque</string>
+    <string name="fxl_vt_vector_quality">Calidad de los vectores</string>
+    <string name="fxl_vt_normal">Normal</string>
+    <string name="fxl_vt_high_f">Alta</string>
+    <string name="fxt_vt_speed">50% = mitad de velocidad (el doble de largo); 200% = el doble. Negativo retrocede desde donde está.</string>
+    <string name="fxt_vt_frame">El fotograma de la fuente mostrado ahora (fracción = fotograma creado entre dos). Anima de 0 al inicio hasta el último al final.</string>
+    <string name="fxt_vt_tracking">Sin vectores: mezcla o repite fotogramas. Borrador y Medio: rápidos, para montar la animación. Alto y Mejor: vectores más finos. Neural (IA): la red de IA crea el fotograma al exportar y en la vista previa pausada; al reproducir, la vista previa usa los vectores de la GPU.</string>
+    <string name="fxt_vt_warping">Inverso: más rápido. Directo: menos fantasmas en cámara muy lenta, con la mezcla inteligente siempre activa.</string>
+    <string name="fxt_vt_smart">Para paneos y zoom: lo que entra o sale por el borde del cuadro no se estira.</string>
+    <string name="fxt_vt_sensitivity">Cuánto puede moverse un píxel. Más bajo: los objetos que se pegan se vuelven una mezcla común. Más alto: sigue movimientos grandes.</string>
+    <string name="fxt_vt_rgba">El alfa entra en el rastreo: mejor en recortes, chroma key y CG con máscara.</string>
+    <string name="fxt_vt_blur_comp">Al acelerar, añade el desenfoque de un obturador (0,5 = 180°); al ralentizar, lo quita. 0 = desactivado.</string>
+    <string name="fxt_vt_marks">Anima con Mostrar › Fuente: los fotogramas de cortes distintos nunca se mezclan; los modos \"Sin vectores\" sirven para tramos como un fundido.</string>
+    <string name="fxt_vt_input_fps">0 = la tasa del propio clip. Con otro valor, el Número de fotograma cuenta fotogramas a esa tasa.</string>
+    <string name="fxt_vt_dup_sens">Más alta: los fotogramas solo parecidos también cuentan como repetidos.</string>
+    <string name="fxt_vt_track">De qué vecino viene el movimiento. En el primer fotograma del clip siempre vale el siguiente.</string>
+    <string name="fxt_vt_amount">0,5 = obturador de 180°; 1 = el movimiento entero de un fotograma. Negativo quita desenfoque.</string>
+    <string name="fxt_vt_blur_sens">Cuánto puede moverse un píxel. Bájala cuando el fondo toma el movimiento de lo que pasa delante.</string>
+    <string name="fxt_vt_quality">Borrador: el más ligero (móvil modesto, vista previa). Alta: vectores más finos.</string>
+    <string name="fx_name_optical_retime">Retime óptico</string>
+    <string name="fx_name_vector_motion_blur">Motion Blur por vectores</string>
+    <string name="fx_desc_time_optical_retime">Cámara lenta o rápida con fotogramas creados por los vectores de movimiento de cada píxel: velocidad o número de fotograma, calidad del rastreo, interpolación, deformación y tramos marcados.</string>
+    <string name="fx_desc_time_vector_motion_blur">Desenfoque de movimiento natural calculado del propio metraje: cada píxel se desenfoca a lo largo de su vector de movimiento, con cantidad (0,5 = 180°), sensibilidad y fotograma anterior o siguiente.</string>
+</resources>

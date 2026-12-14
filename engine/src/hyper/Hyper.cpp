@@ -112,8 +112,8 @@ bool owns(const std::vector<std::string>& owned, std::string_view product) noexc
 bool effect_requires_access(u32 effectTypeId) noexcept { return find_paid(effectTypeId) != nullptr; }
 
 bool effect_option_requires_access(u32 effectTypeId, u32 paramIndex, f32 value) noexcept {
-    // Neural (IA) do Flow Retime: só no AureaHyper (o produto é o do Hyper Motion).
-    return effectTypeId == effect_type_id(aurea::effect_keys::kFlowRetime) && paramIndex == kFlowRetimeVectorsParam
+    // Neural (IA) do Retime óptico: só no AureaHyper (o produto é o do Hyper Motion).
+    return effectTypeId == effect_type_id(aurea::effect_keys::kOpticalRetime) && paramIndex == kFlowRetimeVectorsParam
         && std::isfinite(value) && std::lround(value) == static_cast<long>(kFlowRetimeNeuralValue);
 }
 

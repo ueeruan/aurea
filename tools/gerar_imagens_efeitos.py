@@ -639,7 +639,7 @@ def _():
     return im
 
 
-@arte("aurea.time.flow_retime", "aurea.hyper.motion")
+@arte("aurea.time.optical_retime", "aurea.hyper.motion")
 def _():
     im = fundo()
     bolas(im, 74, [0, .5, 1], CINZA, 3)

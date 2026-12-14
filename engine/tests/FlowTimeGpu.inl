@@ -1,6 +1,7 @@
-// Flow Retime e Flow Motion Blur (0.1.8, FlowTimeEffects.cpp): o tempo da
-// fonte segue a velocidade do efeito (com keyframes), os quadros do meio saem
-// do optical flow e o desfoque borra ao longo do movimento da filmagem.
+// Retime óptico e Motion Blur por vetores (1.2.0, FlowTimeEffects.cpp; antes
+// Flow Retime e Flow Motion Blur): o tempo da fonte segue a velocidade (com
+// keyframes) ou o número do quadro, os quadros do meio saem do optical flow e
+// o desfoque borra ao longo do movimento da filmagem.
 namespace {
 struct FlowTimeRig {
     SyntheticFactory factory;
@@ -79,24 +80,44 @@ struct FlowTimeRig {
 AUREA_TEST(FlowTimeGpu, RetimeHalfSpeedShowsHalfTheSourceAndKeyframesIntegrate) {
     AUREA_REQUIRE_GPU();
     FlowTimeRig rig(SyntheticPattern::FrameGray, 64, 36);
-    EffectInstance* fx = rig.add(effect_keys::kFlowRetime);
+    EffectInstance* fx = rig.add(effect_keys::kOpticalRetime);
     AUREA_CHECK(fx != nullptr);
     if (!fx) return;
-    fx->params[1].constant = ParamValue::scalar(0.0f);   // quadro mais próximo: o tempo exato
+    fx->params[4].constant = ParamValue::scalar(0.0f);   // sem vetores
+    fx->params[5].constant = ParamValue::scalar(0.0f);   // quadro mais próximo: o tempo exato
     auto shown = [&](i64 frame) { rig.render(frame); return rig.luma(32, 18); };
     // 50% (o padrão): o quadro 100 da camada mostra o 50 da fonte.
     AUREA_CHECK_NEAR(shown(100), frame_gray_code(50), 0.5);
     AUREA_CHECK_NEAR(shown(40), frame_gray_code(20), 0.5);
     AUREA_CHECK_NEAR(shown(41), frame_gray_code(21), 0.5);
     // 200%: o dobro.
-    fx->params[0].constant = ParamValue::scalar(200.0f);
+    fx->params[2].constant = ParamValue::scalar(200.0f);
     AUREA_CHECK_NEAR(shown(40), frame_gray_code(80), 0.5);
     // Keyframes segurados: 100% até o quadro 30, depois 25%. No 70: 30 + 40 × 0,25 = 40.
     Layer* l = rig.model();
-    Track& t = l->tracks.get_or_create(TrackProperty::EffectParam, fx->id, param_track_key(0, 0));
+    Track& t = l->tracks.get_or_create(TrackProperty::EffectParam, fx->id, param_track_key(2, 0));
     t.set(FrameIndex{0}, 100.0f, Interpolation::Hold);
     t.set(FrameIndex{30}, 25.0f, Interpolation::Hold);
     AUREA_CHECK_NEAR(shown(70), frame_gray_code(40), 0.5);
+    // Negativo volta no tempo a partir de onde está: 100% até 30, −50% depois.
+    // No 50: 30 − 20 × 0,5 = 20; nunca antes do quadro 0 da fonte.
+    t.keys.back().value = -50.0f;
+    AUREA_CHECK_NEAR(shown(50), frame_gray_code(20), 0.5);
+    AUREA_CHECK_NEAR(shown(150), frame_gray_code(0), 0.5);
+    l->tracks.remove_if([&](const Track& tr) { return tr.property == TrackProperty::EffectParam && tr.effectIndex == fx->id; });
+    // Número do quadro: o quadro da fonte pedido, em qualquer instante.
+    fx->params[1].constant = ParamValue::scalar(1.0f);
+    fx->params[3].constant = ParamValue::scalar(123.0f);
+    AUREA_CHECK_NEAR(shown(10), frame_gray_code(123), 0.5);
+    AUREA_CHECK_NEAR(shown(90), frame_gray_code(123), 0.5);
+    // Quadros por segundo da entrada: 60 → o quadro 120 da entrada é o 60 da composição (30 qps).
+    fx->params[13].constant = ParamValue::scalar(60.0f);
+    fx->params[3].constant = ParamValue::scalar(120.0f);
+    AUREA_CHECK_NEAR(shown(10), frame_gray_code(60), 0.5);
+    // Exibir › Fonte: o clipe como está.
+    fx->params[0].constant = ParamValue::scalar(1.0f);
+    AUREA_CHECK_NEAR(shown(70), frame_gray_code(70), 0.5);
+    fx->params[0].constant = ParamValue::scalar(0.0f);
     // Desligado: o tempo normal.
     fx->enabled = false;
     AUREA_CHECK_NEAR(shown(70), frame_gray_code(70), 0.5);
@@ -106,10 +127,10 @@ AUREA_TEST(FlowTimeGpu, RetimeMidFramesComeFromOpticalFlow) {
     AUREA_REQUIRE_GPU();
     constexpr u32 W = 192, H = 108;
     FlowTimeRig rig(SyntheticPattern::PanTexture, W, H);
-    EffectInstance* fx = rig.add(effect_keys::kFlowRetime);
+    EffectInstance* fx = rig.add(effect_keys::kOpticalRetime);
     AUREA_CHECK(fx != nullptr);
     if (!fx) return;
-    fx->params[0].constant = ParamValue::scalar(25.0f);  // 4× mais lento
+    fx->params[2].constant = ParamValue::scalar(25.0f);  // 4× mais lento
     auto error_at = [&](i64 frame, f64 truth) {
         rig.render(frame);
         f64 sum = 0;
@@ -120,14 +141,43 @@ AUREA_TEST(FlowTimeGpu, RetimeMidFramesComeFromOpticalFlow) {
     };
     // Quadro 82 → fonte 20,5; 85 → 21,25 (frações diferentes do mesmo par).
     const f64 mid = error_at(82, 20.5), quarter = error_at(85, 21.25);
-    fx->params[1].constant = ParamValue::scalar(1.0f);   // mistura, para comparar
+    // Mais próximo (com vetores) e ponderada pelo movimento também acertam o movimento.
+    fx->params[5].constant = ParamValue::scalar(0.0f);
+    const f64 nearestMid = error_at(82, 20.5), nearestQuarter = error_at(85, 21.25);
+    fx->params[5].constant = ParamValue::scalar(2.0f);
+    const f64 weightedMid = error_at(82, 20.5);
+    // Mistura inteligente e deformação Direto: nada piora no meio do quadro.
+    fx->params[5].constant = ParamValue::scalar(1.0f);
+    fx->params[7].constant = ParamValue::boolean(true);
+    const f64 smartMid = error_at(82, 20.5);
+    fx->params[6].constant = ParamValue::scalar(1.0f);
+    const f64 forwardMid = error_at(82, 20.5);
+    fx->params[6].constant = ParamValue::scalar(0.0f);
+    fx->params[7].constant = ParamValue::boolean(false);
+    // Sensibilidade 0: os pixels quase não andam — vira mistura.
+    fx->params[8].constant = ParamValue::scalar(0.0f);
+    const f64 still = error_at(82, 20.5);
+    fx->params[8].constant = ParamValue::scalar(70.0f);
+    // Trechos marcados: corte entre os quadros 20 e 21 da fonte — o mais próximo, sem mistura.
+    Track& marks = rig.model()->tracks.get_or_create(TrackProperty::EffectParam, fx->id, param_track_key(12, 0));
+    marks.set(FrameIndex{0}, 0.0f, Interpolation::Hold);
+    marks.set(FrameIndex{21}, 1.0f, Interpolation::Hold);
+    const f64 cut = error_at(82, 21.0);                    // fonte 20,5 → o quadro 21 (o mais próximo)
+    rig.model()->tracks.remove_if([&](const Track& tr) { return tr.property == TrackProperty::EffectParam && tr.effectIndex == fx->id; });
+    fx->params[4].constant = ParamValue::scalar(0.0f);   // sem vetores + mistura, para comparar
     const f64 blend = error_at(82, 20.5);
-    std::printf("    flow retime 25%%: erro meio %.2f, quarto %.2f; mistura %.2f\n", mid, quarter, blend);
+    std::printf("    retime óptico 25%%: erro meio %.2f, quarto %.2f; mais próximo %.2f/%.2f; ponderada %.2f; "
+                "inteligente %.2f; direto %.2f; sensibilidade 0 %.2f; corte %.2f; mistura %.2f\n",
+                mid, quarter, nearestMid, nearestQuarter, weightedMid, smartMid, forwardMid, still, cut, blend);
     AUREA_CHECK(mid < blend * 0.5);
     AUREA_CHECK(mid < 3.0 && quarter < 3.0);
+    AUREA_CHECK(nearestMid < blend * 0.6 && nearestQuarter < 3.5);
+    AUREA_CHECK(weightedMid < 3.0 && smartMid < 3.0 && forwardMid < 3.0);
+    AUREA_CHECK(still > mid * 1.5);
+    AUREA_CHECK(cut < 0.5);
 }
 
-AUREA_TEST(FlowTimeGpu, FlowMotionBlurSmearsAlongTheFootageMotion) {
+AUREA_TEST(FlowTimeGpu, VectorMotionBlurSmearsAlongTheFootageMotion) {
     AUREA_REQUIRE_GPU();
     constexpr u32 W = 192, H = 108;
     FlowTimeRig rig(SyntheticPattern::PanTexture, W, H);
@@ -143,21 +193,38 @@ AUREA_TEST(FlowTimeGpu, FlowMotionBlurSmearsAlongTheFootageMotion) {
         return std::pair<f64, f64>{dx, dy};
     };
     const auto sharp = detail(60);
-    EffectInstance* fx = rig.add(effect_keys::kFlowMotionBlur);
+    EffectInstance* fx = rig.add(effect_keys::kVectorMotionBlur);
     AUREA_CHECK(fx != nullptr);
     if (!fx) return;
-    const auto natural = detail(60);                        // 100%, 180°: borrão de câmera (2,6 px)
-    fx->params[0].constant = ParamValue::scalar(400.0f);
-    fx->params[1].constant = ParamValue::scalar(360.0f);    // 4 × um quadro inteiro: ~21 px em x
+    const auto natural = detail(60);                        // 0,5 = 180°, quadro anterior: borrão de câmera (2,6 px)
+    fx->params[1].constant = ParamValue::scalar(1.0f);      // próximo quadro: o mesmo movimento constante
+    const auto nextFrame = detail(60);
+    fx->params[1].constant = ParamValue::scalar(0.0f);
+    fx->params[4].constant = ParamValue::scalar(4.0f);      // 4 × um quadro inteiro: ~21 px em x
     const auto blurred = detail(60);
+    fx->params[5].constant = ParamValue::scalar(0.0f);      // sensibilidade 0: o rastro quase não anda
+    const auto timid = detail(60);
+    fx->params[5].constant = ParamValue::scalar(70.0f);
+    fx->params[4].constant = ParamValue::scalar(-0.5f);     // negativa: tira desfoque (realça ao longo do movimento)
+    const auto sharpened = detail(60);
+    fx->params[4].constant = ParamValue::scalar(0.5f);
+    fx->params[0].constant = ParamValue::scalar(1.0f);      // Exibir › Fonte sem desfoque
+    const auto shownSource = detail(60);
     fx->params[0].constant = ParamValue::scalar(0.0f);
+    fx->params[4].constant = ParamValue::scalar(0.0f);
     const auto off = detail(60);
-    std::printf("    flow motion blur: detalhe x %.0f -> natural %.0f -> forte %.0f (y %.0f -> %.0f); quantidade 0: %.0f\n",
-                sharp.first, natural.first, blurred.first, sharp.second, blurred.second, off.first);
+    std::printf("    motion blur por vetores: detalhe x %.0f -> natural %.0f (próximo %.0f) -> forte %.0f (y %.0f -> %.0f); "
+                "sensibilidade 0 %.0f; negativo %.0f; fonte %.0f; quantidade 0: %.0f\n",
+                sharp.first, natural.first, nextFrame.first, blurred.first, sharp.second, blurred.second,
+                timid.first, sharpened.first, shownSource.first, off.first);
     AUREA_CHECK(natural.first < sharp.first);
+    AUREA_CHECK_NEAR(nextFrame.first, natural.first, natural.first * 0.05);
     // O movimento é sobretudo em x (5,25 px vs 1,75): o x perde muito mais.
     AUREA_CHECK(blurred.first < sharp.first * 0.8);
     AUREA_CHECK(blurred.first / sharp.first < blurred.second / sharp.second);
+    AUREA_CHECK(timid.first > blurred.first * 1.1);
+    AUREA_CHECK(sharpened.first > sharp.first);
+    AUREA_CHECK_NEAR(shownSource.first, sharp.first, sharp.first * 0.01);
     AUREA_CHECK_NEAR(off.first, sharp.first, sharp.first * 0.01);
 }
 

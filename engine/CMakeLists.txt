@@ -267,6 +267,7 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/Object3DEffects.cpp
     src/effects/builtin/Explode3DEffect.cpp
     src/effects/builtin/FlowTimeEffects.cpp
+    src/effects/builtin/FlowTimeMigrate.cpp
     src/effects/builtin/CCEffects.cpp
     src/effects/builtin/CCStylizeEffects.cpp
     src/effects/builtin/CCTransitions.cpp

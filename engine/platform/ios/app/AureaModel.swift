@@ -1040,7 +1040,7 @@ final class AureaModel: ObservableObject {
     @Published var toast: String?
     /// 0.5.4: um recurso pago (texto 3D) pedido sem o acesso: o editor mostra HyperLockedSheet.
     @Published var hyperLockedPrompt = false
-    /// 1.0.2: opção paga (Flow Retime › Neural (IA)) pedida sem o AureaHyper: o paywall do AureaHyper.
+    /// 1.0.2: opção paga (Retime óptico › Neural (IA)) pedida sem o AureaHyper: o paywall do AureaHyper.
     /// Par de EditorStore.hyperOptionPrompt.
     @Published var hyperOptionPrompt = false
     /// 1.1.1: o efeito pago pedido sem o acesso (Area Deep Light). Par de EditorStore.hyperEffectPrompt.

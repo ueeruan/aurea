@@ -76,10 +76,10 @@ AUREA_TEST(Distort045, NewEffectsAndNewParametersKeepStableIndices) {
         AUREA_CHECK(std::strcmp(turb->at(11).id, "pinning") == 0 && turb->at(11).enumCount == 11);
         AUREA_CHECK(std::strcmp(turb->at(3).id, "evolution") == 0 && std::strcmp(turb->at(4).id, "offset_x") == 0);
     }
-    // Twixtor: velocidade e modo de quadros (mais próximo / mistura / movimento).
-    const ParameterRegistry* retime = gpu().effects.params(effect_type_id(effect_keys::kFlowRetime));
-    AUREA_CHECK(retime && std::strcmp(retime->at(0).id, "speed") == 0 && std::strcmp(retime->at(1).id, "frames") == 0
-                && retime->at(1).enumCount == 3);
+    // Retime óptico: velocidade e interpolação (mais próximo / mistura / ponderada pelo movimento).
+    const ParameterRegistry* retime = gpu().effects.params(effect_type_id(effect_keys::kOpticalRetime));
+    AUREA_CHECK(retime && std::strcmp(retime->at(2).id, "speed") == 0 && std::strcmp(retime->at(5).id, "frame_interp") == 0
+                && retime->at(5).enumCount == 3);
 }
 
 // Tile Shift: deslocar exatamente UMA célula com "Repetir dentro da célula"

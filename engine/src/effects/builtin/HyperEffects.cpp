@@ -13,7 +13,7 @@
 //  Hyper Clean — desentrelaçar (pente + direção de borda, detecção
 //    automática), desbloquear (grade 8x8) e reduzir ruído no tempo (3 a 5
 //    quadros alinhados por blocos 16x16, pesos de semelhança) + bilateral.
-//  Hyper Motion — DECLARATIVO como o Flow Retime: o renderer interpola na
+//  Hyper Motion — DECLARATIVO como o Retime óptico: o renderer interpola na
 //    FONTE (Renderer.cpp, frameBlend 3) entre os quadros vizinhos quando a
 //    composição pede um instante entre eles (60 fps de um vídeo 30, câmera
 //    lenta xN dentro da camada). O som da camada não muda (como no Flow

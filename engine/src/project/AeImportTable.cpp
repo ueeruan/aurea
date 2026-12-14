@@ -637,7 +637,7 @@ constexpr PRule kReverb[] = {
 
 constexpr PRule kPixelMotionBlur[] = {
     I(1, "Shutter Control"),
-    P(2, "Shutter Angle", "shutter"),
+    P(2, "Shutter Angle", "blur_amount", PConv::Same, 1.0 / 360.0),   // 180° = 0,5
     I(3, "Shutter Samples"),
     I(4, "Vector Detail"),
 };
@@ -1654,7 +1654,7 @@ constexpr PRule kColorista[] = {
 constexpr PRule kBccBrightnessContrast[] = {
     P(2, "Brightness", "brightness"), P(3, "Contrast", "contrast"), I(0, "*"),
 };
-// O padrão do Flow Retime é 50 %; sem a velocidade do plugin, fica 100 %.
+// O padrão do Retime óptico é 50 %; sem a velocidade do plugin, fica 100 %.
 constexpr FixedValue kRetimeFixed[] = {{"speed", {100, 0, 0, 0}}};
 
 // --- a tabela ----------------------------------------------------------------
@@ -3701,7 +3701,7 @@ const ERule kRules[] = {
     RULE("ADBE Echo", "Echo", effect_keys::kEchoTrail, kEcho),
     RULEX("S_RandomEdits", "Random Edits", effect_keys::kRandomEdits, kSapphireRandomEdits,
           "duração dos cortes arredondada em quadros; a ordem sorteada pelo Aurea difere", nullptr, 0, nullptr),
-    RULEX("ADBE OFMotionBlur", "Pixel Motion Blur", effect_keys::kFlowMotionBlur, kPixelMotionBlur,
+    RULEX("ADBE OFMotionBlur", "Pixel Motion Blur", effect_keys::kVectorMotionBlur, kPixelMotionBlur,
           "desfoque pelo movimento dos pixels do Aurea (fluxo óptico próprio)", nullptr, 0, nullptr),
     // Chave
     RULEX("Keylight 906", "Keylight (1.2)", effect_keys::kChromaKey, kKeylight,
@@ -3815,8 +3815,8 @@ const ERule kRules[] = {
     ERule{"MB LookSuite3", "Looks", effect_keys::kLookStudio, nullptr, 0, nullptr, nullptr, 0, nullptr},
     NAMED_RULE("RG MB COLORISTA IV", "Colorista", effect_keys::kColorStudio, kColorista,
                "ajustes Colorista convertidos pelo nome publicado dos controles; a resposta tonal pode variar", nullptr, 0),
-    RULEX("Twixtor Pro", "Twixtor Pro", effect_keys::kFlowRetime, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", kRetimeFixed, 1, nullptr),
-    RULEX("RSMB", "RSMB", effect_keys::kFlowMotionBlur, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
+    RULEX("Twixtor Pro", "Twixtor Pro", effect_keys::kOpticalRetime, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", kRetimeFixed, 1, nullptr),
+    RULEX("RSMB", "RSMB", effect_keys::kVectorMotionBlur, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
     RULEX("CROSSPHERE_Bokeh", "Bokeh", effect_keys::kLensBlur, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
     RULEX("Universe_Blur_Box_Bokeh", "uni.Bokeh", effect_keys::kLensBlur, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
     RULEX("DRFL Depth of Field", "FL Depth Of Field", effect_keys::kLensBlur, kApprox, "parâmetros aproximados: o que o Aurea não lê do plugin ficou no padrão do Aurea", nullptr, 0, nullptr),
@@ -4058,7 +4058,7 @@ const ERule kRules[] = {
     SAPPHIRE("S_UltraGlow", "aurea.light.multiscale_glow"),
     SAPPHIRE("S_Glare", "aurea.light.diffraction_glare"), SAPPHIRE("S_Glint", "aurea.light.spectral_glint"),
     SAPPHIRE("S_GlintRainbow", "aurea.light.prismatic_glints"), SAPPHIRE("S_LensFlare", "aurea.light.lens_flare"),
-                    SAPPHIRE("S_Retime", "aurea.time.flow_retime"),
+                    SAPPHIRE("S_Retime", "aurea.time.optical_retime"),
     SAPPHIRE("S_TimeDisplace", "aurea.time.time_displacement_reference"), SAPPHIRE("S_TimeSlice", "aurea.time.slice"),
         SAPPHIRE("S_PixelSort", "aurea.stylize.pixel_sort"),
     SAPPHIRE("S_PixelMosh", "aurea.glitch.datamosh"), SAPPHIRE("S_JpegDamage", "aurea.stylize.jpeg_compression_damage"),

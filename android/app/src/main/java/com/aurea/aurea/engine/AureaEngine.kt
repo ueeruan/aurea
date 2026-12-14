@@ -120,7 +120,7 @@ class AureaEngine private constructor() {
         ): FloatArray?
         /** Classificação de acesso dos efeitos, compartilhada com o iOS no motor. */
         @JvmStatic external fun nativeEffectRequiresHyper(typeId: Int): Boolean
-        /** 1.0.2: opção paga de um efeito grátis (Flow Retime › Neural (IA)); só o AureaHyper libera. */
+        /** 1.0.2: opção paga de um efeito grátis (Retime óptico › Neural (IA)); só o AureaHyper libera. */
         @JvmStatic external fun nativeEffectOptionRequiresHyper(typeId: Int, paramIndex: Int, value: Float): Boolean
         /** Política compartilhada de acesso ao Texto 3D (hyper::text3d_requires_access). */
         @JvmStatic external fun nativeText3dRequiresHyper(): Boolean

@@ -103,3 +103,158 @@ AUREA_TEST(Gpu, VectorOracleMatrix) {
     }
     std::printf("    oráculo de vetores: %u quadros em %s\n", written, outDir.string().c_str());
 }
+
+// -----------------------------------------------------------------------------
+//  Demonstração em vídeo real (opt-in): AUREA_VECTOR_DEMO=<pasta> com
+//  clip.nv12 (ffmpeg -pix_fmt nv12 -f rawvideo) e clip.txt ("largura altura
+//  quadros fps"). Grava em <pasta>/out/<variante>/NNNN.png: original, desfoque
+//  por vetores (0,5 e 1,0), retime 25 % pelos vetores (Melhor) e 25 % sem
+//  vetores (quadro repetido), para montar o vídeo lado a lado.
+// -----------------------------------------------------------------------------
+namespace vector_demo_test {
+
+class RawDecoder final : public VideoDecoderBackend {
+public:
+    RawDecoder(const std::vector<u8>* data, u32 w, u32 h, u32 frames, f64 fps)
+        : data_(data), w_(w), h_(h), frames_(frames), fps_(fps) {
+        info_.codedWidth = w;
+        info_.codedHeight = h;
+        info_.fps = fps;
+        info_.durationUs = static_cast<i64>(std::llround(frames * 1e6 / fps));
+        std::snprintf(info_.codec, sizeof(info_.codec), "%s", "video/raw");
+        std::snprintf(info_.decoderName, sizeof(info_.decoderName), "%s", "raw");
+    }
+    const VideoStreamInfo& info() const noexcept override { return info_; }
+    Status seek_to_keyframe(i64 targetUs) noexcept override {
+        pos_ = (frame_of(targetUs) / 10u) * 10u;
+        return OkStatus;
+    }
+    Status next_frame(i64 deliverFromUs, FrameRef& out, i64& outPtsUs, bool& eos) noexcept override {
+        eos = false;
+        if (pos_ >= frames_) { eos = true; outPtsUs = pts_of(frames_ - 1); return OkStatus; }
+        const u32 index = pos_++;
+        outPtsUs = pts_of(index);
+        eos = pos_ >= frames_;
+        if (outPtsUs < deliverFromUs) return OkStatus;
+        auto* f = new enh::FnFrame();
+        f->ptsUs = outPtsUs;
+        f->width = w_; f->height = h_; f->visibleWidth = w_; f->visibleHeight = h_;
+        f->format = PixelFormat::NV12;
+        f->bufferId = index;
+        const usize ySize = static_cast<usize>(w_) * h_, uvSize = ySize / 2;
+        const u8* src = data_->data() + index * (ySize + uvSize);
+        f->y.assign(src, src + ySize);
+        f->uv.assign(src + ySize, src + ySize + uvSize);
+        f->planes[0] = f->y.data();
+        f->planes[1] = f->uv.data();
+        f->strides[0] = w_;
+        f->strides[1] = w_;
+        f->planeCount = 2;
+        out = FrameRef::adopt(f);
+        return OkStatus;
+    }
+    u32 max_live_frames() const noexcept override { return 12; }
+    i64 keyframe_interval_us() const noexcept override { return static_cast<i64>(std::llround(10 * 1e6 / fps_)); }
+
+private:
+    i64 pts_of(u32 i) const { return static_cast<i64>(std::llround(i * 1e6 / fps_)); }
+    u32 frame_of(i64 us) const {
+        const f64 f = static_cast<f64>(us) * fps_ / 1e6 + 0.5;
+        const u32 i = f <= 0.0 ? 0u : static_cast<u32>(f);
+        return std::min(i, frames_ - 1);
+    }
+    const std::vector<u8>* data_;
+    u32 w_, h_, frames_;
+    f64 fps_;
+    VideoStreamInfo info_{};
+    u32 pos_ = 0;
+};
+
+class RawFactory final : public VideoSourceFactory {
+public:
+    RawFactory(const std::vector<u8>* data, u32 w, u32 h, u32 frames, f64 fps) : data_(data), w_(w), h_(h), n_(frames), fps_(fps) {}
+    bool probe(const char*, MediaProbe& out) override {
+        RawDecoder d(data_, w_, h_, n_, fps_);
+        out.video = d.info();
+        out.video.color.fromStream = true;
+        out.hasVideo = true;
+        return true;
+    }
+    std::unique_ptr<VideoDecoderBackend> open_video(const Asset&, MediaPriority) override {
+        return std::make_unique<RawDecoder>(data_, w_, h_, n_, fps_);
+    }
+
+private:
+    const std::vector<u8>* data_;
+    u32 w_, h_, n_;
+    f64 fps_;
+};
+
+} // namespace vector_demo_test
+
+AUREA_TEST(Gpu, VectorDemoRealFootage) {
+    using namespace vector_demo_test;
+    const char* configured = std::getenv("AUREA_VECTOR_DEMO");
+    if (!configured || !*configured) return;
+    AUREA_REQUIRE_GPU();
+    const std::filesystem::path dir(configured);
+    u32 w = 0, h = 0, n = 0;
+    f64 fps = 0;
+    {
+        std::ifstream meta(dir / "clip.txt");
+        meta >> w >> h >> n >> fps;
+    }
+    AUREA_CHECK(w > 0 && h > 0 && n > 0 && fps > 0);
+    if (!(w > 0 && h > 0 && n > 0 && fps > 0)) return;
+    std::vector<u8> data(static_cast<usize>(w) * h * 3 / 2 * n);
+    {
+        std::ifstream raw(dir / "clip.nv12", std::ios::binary);
+        raw.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size()));
+        AUREA_CHECK(static_cast<usize>(raw.gcount()) == data.size());
+    }
+    RawFactory factory(&data, w, h, n, fps);
+    struct Variant { const char* name; const char* key; std::vector<std::pair<const char*, f32>> params; u32 frames; };
+    const std::vector<Variant> variants = {
+        {"original", nullptr, {}, n},
+        {"rsmb_05", effect_keys::kVectorMotionBlur, {}, n},
+        {"rsmb_10", effect_keys::kVectorMotionBlur, {{"blur_amount", 1.0f}}, n},
+        {"twixtor_25", effect_keys::kOpticalRetime, {{"speed", 25.0f}}, n * 4},
+        {"twixtor_25_dup", effect_keys::kOpticalRetime, {{"speed", 25.0f}, {"replace_duplicates", 1.0f}}, n * 4},
+        {"repetido_25", effect_keys::kOpticalRetime, {{"speed", 25.0f}, {"tracking", 0.0f}, {"frame_interp", 0.0f}}, n * 4},
+    };
+    const char* only = std::getenv("AUREA_VECTOR_DEMO_ONLY");
+    for (const Variant& v : variants) {
+        if (only && std::strstr(v.name, only) == nullptr) continue;
+        Scene s(w, h, fps);
+        s.media.set_factory(&factory);
+        Asset a;
+        a.kind = AssetKind::Video;
+        a.video.width = w;
+        a.video.height = h;
+        a.video.fps = fps;
+        const AssetId aid = s.project.add_asset(std::move(a));
+        const LayerId id = s.comp->add_layer(LayerKind::Video, "anime");
+        Layer* l = s.comp->layer(id);
+        l->source = aid;
+        l->end = FrameIndex{static_cast<i64>(v.frames)};
+        l->transform.anchor = Vec3{w * 0.5f, h * 0.5f, 0};
+        l->transform.position = Vec3{w * 0.5f, h * 0.5f, 0};
+        s.comp->set_duration(FrameIndex{static_cast<i64>(v.frames)});
+        if (v.key) {
+            EffectInstance& fx = s.add_effect(id, v.key);
+            const ParameterRegistry* reg = gpu().effects.params(fx.type);
+            for (const auto& [pid, value] : v.params) fx.params[reg->find(pid)].constant = ParamValue::scalar(value);
+        }
+        const auto out = dir / "out" / v.name;
+        std::filesystem::create_directories(out);
+        const auto t0 = std::chrono::steady_clock::now();
+        for (u32 f = 0; f < v.frames; ++f) {
+            const FloatImage img = s.render(FrameIndex{static_cast<i64>(f)}, 1, true);
+            char name[32];
+            std::snprintf(name, sizeof(name), "%04u.png", f);
+            AUREA_CHECK(write_png((out / name).string(), img.encoded()));
+        }
+        const f64 ms = std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("    %-12s %u quadros, %.1f ms/quadro (render + leitura + PNG)\n", v.name, v.frames, ms / v.frames);
+    }
+}

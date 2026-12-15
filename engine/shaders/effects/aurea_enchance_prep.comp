@@ -1,7 +1,14 @@
 #version 450
-// AureaEnchance (network): one strip of the layer as the network was trained
-// on it - straight sRGB in 0..1 - in channel group 0. Alpha rides in .a (the
-// convolutions give it zero weight); pixels that are not opaque SDR get
+// AureaEnchance v3 (network): one strip of the layer as the network was
+// trained on it - straight sRGB in 0..1 - in two forms, one invocation per
+// 2x2 block of source pixels:
+//   prepared: the strip at full size, straight sRGB + alpha (the base picture
+//             and the matte of the last pass);
+//   features: the network input at half size (pixel unshuffle 2): channel
+//             group c = colour c of the block's 4 pixels, in the order
+//             (x0,y0), (x1,y0), (x0,y1), (x1,y1) - PyTorch's pixel_unshuffle.
+// Reads past the right/bottom edge (odd sizes) repeat the last pixel, as the
+// trainer pads. Alpha rides in prepared.a; pixels that are not opaque SDR get
 // alpha < 1 and keep the original in the last pass.
 //
 // Fully transparent pixels take the colour of the nearest opaque pixel found
@@ -13,17 +20,15 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = AUREA_TEX0) uniform sampler2D source;
 layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
-    ivec4 region;   // first source row of the strip, strip height
+    ivec4 region;   // first half-size row of the strip, strip height (half rows), feature grid columns, half width
 } p;
-layout(set = 0, binding = AUREA_IMG0, rgba16f) writeonly uniform image2D target;
+layout(set = 0, binding = AUREA_IMG0, rgba16f) writeonly uniform image2D prepared;
+layout(set = 0, binding = AUREA_IMG1, rgba16f) writeonly uniform image2D features;
 
 vec4 fetch(ivec2 at, ivec2 size) { return texelFetch(source, clamp(at, ivec2(0), size - 1), 0); }
 
-void main() {
-    ivec2 size = textureSize(source, 0);
-    ivec2 pos = ivec2(gl_GlobalInvocationID.xy);
-    if (pos.x >= size.x || pos.y >= p.region.y) return;
-    ivec2 at = pos + ivec2(0, p.region.x);
+vec4 pixel(ivec2 at, ivec2 size) {
+    at = min(at, size - 1);
     vec4 c = fetch(at, size);
     vec3 straight = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);
     if (c.a <= 0.0) {
@@ -40,6 +45,23 @@ void main() {
         if (found > 0.0) straight = sum / found;
     }
     bool sdr = all(greaterThanEqual(straight, vec3(0.0))) && all(lessThanEqual(straight, vec3(1.0 + 1e-4)));
-    vec3 srgb = linear_to_srgb(clamp(straight, 0.0, 1.0));
-    imageStore(target, pos, vec4(srgb, sdr ? c.a : min(c.a, 0.5)));
+    return vec4(linear_to_srgb(clamp(straight, 0.0, 1.0)), sdr ? c.a : min(c.a, 0.5));
+}
+
+void main() {
+    ivec2 size = textureSize(source, 0);
+    ivec2 half_ = ivec2(gl_GlobalInvocationID.xy);
+    if (half_.x >= p.region.w || half_.y >= p.region.y) return;
+    ivec2 at = (half_ + ivec2(0, p.region.x)) * 2;
+    vec4 q[4];
+    for (int i = 0; i < 4; ++i) {
+        ivec2 d = ivec2(i & 1, i >> 1);
+        q[i] = pixel(at + d, size);
+        imageStore(prepared, half_ * 2 + d, q[i]);
+    }
+    ivec2 cells = ivec2(p.region.w, p.region.y);
+    for (int c = 0; c < 3; ++c) {
+        ivec2 cell = ivec2(c % p.region.z, c / p.region.z) * cells;
+        imageStore(features, cell + half_, vec4(q[0][c], q[1][c], q[2][c], q[3][c]));
+    }
 }

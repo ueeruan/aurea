@@ -284,12 +284,14 @@ public:
     }
 };
 
-// AureaEnchance: a small convolutional network (a student of Real-ESRGAN
-// general-x4v3, tools/detail_reconstruction/distill_train.py) run as compute
-// passes: prepare -> one pass per 3x3 layer -> picture (2x or 1x). Feature maps
-// are rgba16f, 4 channels per tile of one packed texture. Tall frames go in
-// horizontal strips with a margin of one row per layer, so the intermediate
-// memory stays bounded; the frame graph reuses the strip textures.
+// AureaEnchance v3: a small convolutional network trained on real pairs
+// (high-quality frames against phone-quality copies of them,
+// tools/detail_reconstruction/enchance3_train.py), run as compute passes at
+// HALF size: prepare (pixel unshuffle 2) -> one pass per 3x3 layer -> picture
+// (pixel shuffle, 2x or 1x) with the optional finish (detail, edit colour,
+// grain). Feature maps are rgba16f, 4 channels per tile of one packed texture.
+// Tall frames go in horizontal strips with a margin of one half row per layer,
+// so the intermediate memory stays bounded; the frame graph reuses the strips.
 struct EnchanceLayer {
     u32 gin, gout, first;   ///< input/output channel groups, first weight row (vec4)
     bool prelu;
@@ -300,14 +302,25 @@ constexpr u64 kEnchanceStripBytes = 48ull << 20;   // two feature textures per s
 
 class AureaEnchance final : public Effect {
 public:
+    enum : u32 { kAmount = 0, kDetail, kLook, kGrain, kCount };
+
     const EffectInfo& info() const noexcept override {
         static const EffectInfo i{hyper::effect_keys::kHyperEnchance, "AureaEnchance", "Hyper", EffectClass::Neighborhood};
         return i;
     }
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_float("amount", "Intensidade", 100.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
+        p.add_float("detail", "Detalhe", 0.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
+        p.add_float("look", "Cor de edit", 0.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
+        p.add_float("grain", "Grão de filme", 0.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
     }
-    bool is_identity(const EffectEval& e) const noexcept override { return e.f(0) <= 0.0f; }
+    /// A parameter as 0..1; projects saved before a parameter existed read its default.
+    static f32 pct(const EffectEval& e, u32 i, f32 fallback) noexcept {
+        return std::clamp((e.count > i ? finite_or(e.f(i), fallback) : fallback) * 0.01f, 0.0f, 1.0f);
+    }
+    bool is_identity(const EffectEval& e) const noexcept override {
+        return pct(e, kAmount, 100.0f) <= 0.0f && pct(e, kLook, 0.0f) <= 0.0f && pct(e, kGrain, 0.0f) <= 0.0f;
+    }
     f32 input_margin(const EffectEval&) const noexcept override { return 2.0f; }
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         out.push_back(PipelineKey::fullscreen(ShaderId::effects_adaptive_detail_frag, work));
@@ -318,13 +331,14 @@ public:
     void resolve_resources(EffectEval& e) const noexcept override {
         if (!e.resources) return;
         static_assert(sizeof(kEnchanceWeights) == 256 * kEnchanceWeightRows * sizeof(Vec4));
-        e.aux = e.resources->data_texture(0x41454e4348410003ull, kEnchanceWeights, 256, kEnchanceWeightRows);
+        e.aux = e.resources->data_texture(0x41454e4348410004ull, kEnchanceWeights, 256, kEnchanceWeightRows);
     }
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32, LayerImage& out) const override {
         if (!input.valid() || e.count == 0) return Errc::InvalidArgument;
-        const f32 amount = std::clamp(finite_or(e.f(0), 100.0f) * 0.01f, 0.0f, 1.0f);
+        const f32 amount = pct(e, kAmount, 100.0f);
+        const Vec4 settings{amount, 1.0f + pct(e, kDetail, 0.0f), pct(e, kLook, 0.0f), pct(e, kGrain, 0.0f)};
         out = input;
-        if (amount == 0.0f) return OkStatus;
+        if (is_identity(e)) return OkStatus;
         const auto prep = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_prep_comp));
         const auto conv = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_conv_comp));
         const auto pict = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_out_comp));
@@ -338,21 +352,22 @@ public:
         const EnchanceLayer* layers = enlarge ? kEnchance2x : kEnchance1x;
         const u32 count = enlarge ? static_cast<u32>(std::size(kEnchance2x)) : static_cast<u32>(std::size(kEnchance1x));
         const u32 W = input.width, H = input.height;
-        u32 groups = 1;
+        const u32 W2 = (W + 1) / 2, H2 = (H + 1) / 2;   // the network's half size (odd sides repeat the edge)
+        u32 groups = 3;
         for (u32 i = 0; i < count; ++i) groups = std::max(groups, layers[i].gout);
         const u32 maxTex = std::max(1u, ctx.max_texture_size());
-        if (W > maxTex) return render_spatial_detail(ctx, e, input, 2, false, amount * 0.7f, out);
-        const u32 columns = std::clamp(maxTex / W, 1u, groups);
+        if (2 * W2 > maxTex) return render_spatial_detail(ctx, e, input, 2, false, amount * 0.7f, out);
+        const u32 columns = std::clamp(maxTex / W2, 1u, groups);
         const u32 rows = (groups + columns - 1) / columns;
-        // Strip height: the memory budget and the texture limit. A margin of one
-        // row per layer on each side keeps every kept row exact.
+        // Strip height (half rows): the memory budget and the texture limit. A
+        // margin of one half row per layer on each side keeps every kept row exact.
         const u32 margin = count + 1;
-        const u64 rowBytes = static_cast<u64>(W) * columns * rows * 8 * 2;
-        u32 stripRows = static_cast<u32>(std::min<u64>(std::max<u64>(kEnchanceStripBytes / std::max<u64>(rowBytes, 1), 64), H));
-        stripRows = std::min(stripRows, maxTex / rows);
-        if (stripRows < H && stripRows <= 2 * margin + 8)
+        const u64 rowBytes = static_cast<u64>(W2) * columns * rows * 8 * 2 + static_cast<u64>(W2) * 4 * 8;
+        u32 stripRows = static_cast<u32>(std::min<u64>(std::max<u64>(kEnchanceStripBytes / std::max<u64>(rowBytes, 1), 64), H2));
+        stripRows = std::min({stripRows, maxTex / rows, maxTex / 2});
+        if (stripRows < H2 && stripRows <= 2 * margin + 8)
             return render_spatial_detail(ctx, e, input, 2, false, amount * 0.7f, out);
-        const u32 keep = stripRows < H ? stripRows - 2 * margin : H;
+        const u32 keep = stripRows < H2 ? stripRows - 2 * margin : H2;
 
         TextureDesc desc;
         desc.width = W * scale;
@@ -364,43 +379,47 @@ public:
         const auto border = ctx.shaders().sampler(CommonSampler::LinearBorder);
         const auto nearest = ctx.shaders().sampler(CommonSampler::NearestClamp);
         const TextureHandle table = e.aux;
+        const i32 seed = static_cast<i32>(e.localTime.value & 0x7fffffff);
 
-        for (u32 y0 = 0; y0 < H; y0 += keep) {
+        for (u32 y0 = 0; y0 < H2; y0 += keep) {
             const u32 top = y0 > margin ? y0 - margin : 0;
-            const u32 bottom = std::min(H, y0 + keep + margin);
+            const u32 bottom = std::min(H2, y0 + keep + margin);
             const u32 sh = bottom - top;
-            const u32 gx = (W + 7) / 8, gy = (sh + 7) / 8;
-            TextureDesc fd;
-            fd.width = W;
-            fd.height = sh;
-            fd.format = SurfaceFormat::RGBA16F;
-            fd.sampled = true;
-            fd.storage = true;
-            const FGTexture prepared = ctx.graph().create_texture("aurea-enchance-prep", fd);
+            const u32 gx = (W2 + 7) / 8, gy = (sh + 7) / 8;
+            TextureDesc pd;
+            pd.width = 2 * W2;
+            pd.height = 2 * sh;
+            pd.format = SurfaceFormat::RGBA16F;
+            pd.sampled = true;
+            pd.storage = true;
+            const FGTexture prepared = ctx.graph().create_texture("aurea-enchance-prep", pd);
+            TextureDesc md = pd;
+            md.width = W2 * columns;
+            md.height = sh * rows;
+            const FGTexture packed = ctx.graph().create_texture("aurea-enchance-camada", md);
             {
-                struct { i32 region[4]; } u{{static_cast<i32>(top), static_cast<i32>(sh), 0, 0}};
+                struct { i32 region[4]; } u{{static_cast<i32>(top), static_cast<i32>(sh), static_cast<i32>(columns),
+                                              static_cast<i32>(W2)}};
                 const u32 pass = ctx.graph().add_compute_pass("aurea-enchance-prep", PassStage::Effects,
-                    [pipe = *prep, source = input.texture, prepared, border, u, gx, gy](PassContext& pc) {
+                    [pipe = *prep, source = input.texture, prepared, packed, border, u, gx, gy](PassContext& pc) {
                         pc.cmds.bind_pipeline(pipe);
                         pc.cmds.bind_texture(0, pc.texture(source), border);
                         pc.cmds.bind_storage_image(0, pc.texture(prepared));
+                        pc.cmds.bind_storage_image(1, pc.texture(packed));
                         pc.cmds.set_uniforms(&u, sizeof(u));
                         pc.cmds.dispatch(gx, gy, 1);
                     });
                 ctx.graph().read(pass, input.texture);
                 ctx.graph().write_storage(pass, prepared);
+                ctx.graph().write_storage(pass, packed);
             }
-            TextureDesc md = fd;
-            md.width = W * columns;
-            md.height = sh * rows;
-            FGTexture current = prepared;
-            u32 currentColumns = 1;
+            FGTexture current = packed;
             for (u32 li = 0; li < count; ++li) {
                 const EnchanceLayer& L = layers[li];
                 const FGTexture next = ctx.graph().create_texture("aurea-enchance-camada", md);
                 struct { i32 dims[4]; i32 grid[4]; } u{
-                    {static_cast<i32>(W), static_cast<i32>(sh), static_cast<i32>(L.gin), static_cast<i32>(L.gout)},
-                    {static_cast<i32>(currentColumns), static_cast<i32>(columns), static_cast<i32>(L.first), L.prelu ? 1 : 0}};
+                    {static_cast<i32>(W2), static_cast<i32>(sh), static_cast<i32>(L.gin), static_cast<i32>(L.gout)},
+                    {static_cast<i32>(columns), static_cast<i32>(columns), static_cast<i32>(L.first), L.prelu ? 1 : 0}};
                 const u32 pass = ctx.graph().add_compute_pass("aurea-enchance-camada", PassStage::Effects,
                     [pipe = *conv, current, next, table, nearest, u, gx, gy, groupsZ = L.gout](PassContext& pc) {
                         pc.cmds.bind_pipeline(pipe);
@@ -413,13 +432,13 @@ public:
                 ctx.graph().read(pass, current);
                 ctx.graph().write_storage(pass, next);
                 current = next;
-                currentColumns = columns;
             }
-            struct { i32 dims[4]; i32 region[4]; Vec4 settings; } u{
-                {static_cast<i32>(W), static_cast<i32>(sh), static_cast<i32>(columns), static_cast<i32>(scale)},
-                {static_cast<i32>(top), static_cast<i32>(y0 - top), static_cast<i32>(std::min(H, y0 + keep) - top),
+            struct { i32 dims[4]; i32 region[4]; i32 size[4]; Vec4 settings; } u{
+                {static_cast<i32>(W2), static_cast<i32>(sh), static_cast<i32>(columns), static_cast<i32>(scale)},
+                {static_cast<i32>(top), static_cast<i32>(y0 - top), static_cast<i32>(std::min(H2, y0 + keep) - top),
                  static_cast<i32>(H)},
-                Vec4{amount, 0, 0, 0}};
+                {static_cast<i32>(W), seed, 0, 0},
+                settings};
             const u32 pass = ctx.graph().add_compute_pass("aurea-enchance-imagem", PassStage::Effects,
                 [pipe = *pict, current, prepared, source = input.texture, result, nearest, border, u, gx, gy](PassContext& pc) {
                     pc.cmds.bind_pipeline(pipe);

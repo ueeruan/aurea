@@ -6230,4 +6230,5 @@
     <string name="fxl_rotate_original">मूल को घुमाएँ</string>
     <string name="fxl_blur_mode">ब्लर मोड</string>
     <string name="fxo_subframes">सबफ़्रेम</string>
+    <string name="fxl_edit_color">एडिट कलर</string>
 </resources>

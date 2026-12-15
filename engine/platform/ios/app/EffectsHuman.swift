@@ -1244,9 +1244,13 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
         principal: [2, 1, 0])),
     ("aurea.hyper.enchance", FxEffectHuman(
         name: "hyper_preset_enchance",
-        keywords: "aurea enhance enchance reconstrução upscale 2x super resolution detalhes imagem vídeo nitidez qualidade melhorar compressão restaurar sharpen",
-        principal: [0],
-        params: [0: FxParamHuman(label: "fxl_amount", suffix: "%", decimals: 0)])),
+        keywords: "aurea enhance enchance reconstrução upscale 2x super resolution detalhes imagem vídeo nitidez qualidade melhorar compressão restaurar sharpen edit cor look grão grain",
+        principal: [0, 1, 2, 3],
+        params: [
+            0: FxParamHuman(label: "fxl_amount", suffix: "%", decimals: 0),
+            1: FxParamHuman(suffix: "%", decimals: 0),
+            2: FxParamHuman(suffix: "%", decimals: 0),
+            3: FxParamHuman(suffix: "%", decimals: 0)])),
     ("aurea.enhance.video", FxEffectHuman(
         name: "fx030e_name",
         keywords: "aprimorar enhance topaz proteus restaurar melhorar qualidade upscale ruido denoise compressao deblock nitidez sharpen halo grao grain detalhe",

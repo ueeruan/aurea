@@ -1715,6 +1715,9 @@
  "Brilho da borda": {
   "en": "Rim light", "es": "Brillo del borde", "ru": "Свечение края", "hi": "किनारे की चमक", "id": "Kilau tepi", "ar": "لمعان الحافة"
  },
+ "Cor de edit": {
+  "en": "Edit color", "es": "Color de edit", "ru": "Цвет эдита", "hi": "एडिट कलर", "id": "Warna edit", "ar": "لون المونتاج"
+ },
  "Detalhe": {
   "en": "Detail", "es": "Detalle", "ru": "Детализация", "hi": "विवरण", "id": "Detail", "ar": "التفاصيل"
  },

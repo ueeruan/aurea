@@ -6305,4 +6305,5 @@
     <string name="fxl_rotate_original">Girar o original</string>
     <string name="fxl_blur_mode">Modo do desfoque</string>
     <string name="fxo_subframes">Subquadros</string>
+    <string name="fxl_edit_color">Cor de edit</string>
 </resources>

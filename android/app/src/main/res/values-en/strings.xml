@@ -6272,4 +6272,5 @@ to edit the curve.</string>
     <string name="fxl_rotate_original">Rotate original</string>
     <string name="fxl_blur_mode">Blur mode</string>
     <string name="fxo_subframes">Subframes</string>
+    <string name="fxl_edit_color">Edit color</string>
 </resources>

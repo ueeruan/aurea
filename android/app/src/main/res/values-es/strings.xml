@@ -6229,4 +6229,5 @@ para editar la curva.</string>
     <string name="fxl_rotate_original">Girar el original</string>
     <string name="fxl_blur_mode">Modo de desenfoque</string>
     <string name="fxo_subframes">Subfotogramas</string>
+    <string name="fxl_edit_color">Color de edit</string>
 </resources>

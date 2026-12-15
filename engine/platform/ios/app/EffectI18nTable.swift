@@ -3579,6 +3579,9 @@ enum EffectI18nTable {
     aurea.hyper.upscale|1|mode|fxl_content|fxo_general,fxo_anime
     aurea.hyper.upscale|2|sharpness|fxl_sea_sharpness|
     aurea.hyper.enchance|0|amount|fxl_amount|
+    aurea.hyper.enchance|1|detail|fxl_detail|
+    aurea.hyper.enchance|2|look|fxl_edit_color|
+    aurea.hyper.enchance|3|grain|fxo_film_grain|
     aurea.hyper.clean|0|denoise|fxl_reduce_noise|
     aurea.hyper.clean|1|deblock|fxl_remove_compression_blocks|
     aurea.hyper.clean|2|deinterlace|fxl_deinterlace|fxo_off,fxo_auto,fxo_always

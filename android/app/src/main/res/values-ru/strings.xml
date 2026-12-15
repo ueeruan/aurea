@@ -6198,4 +6198,5 @@
     <string name="fxl_rotate_original">Вращать оригинал</string>
     <string name="fxl_blur_mode">Режим размытия</string>
     <string name="fxo_subframes">Подкадры</string>
+    <string name="fxl_edit_color">Цвет эдита</string>
 </resources>

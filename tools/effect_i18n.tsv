@@ -5005,6 +5005,9 @@ aurea.hyper.upscale	1	mode	0	fxo_general
 aurea.hyper.upscale	1	mode	1	fxo_anime
 aurea.hyper.upscale	2	sharpness	-1	fxl_sea_sharpness
 aurea.hyper.enchance	0	amount	-1	fxl_amount
+aurea.hyper.enchance	1	detail	-1	fxl_detail
+aurea.hyper.enchance	2	look	-1	fxl_edit_color
+aurea.hyper.enchance	3	grain	-1	fxo_film_grain
 aurea.hyper.clean	0	denoise	-1	fxl_reduce_noise
 aurea.hyper.clean	1	deblock	-1	fxl_remove_compression_blocks
 aurea.hyper.clean	2	deinterlace	-1	fxl_deinterlace

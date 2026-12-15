@@ -1363,9 +1363,13 @@ private fun MutableMap<Int, EffectHuman>.humanPart3() {
         principal = listOf(2, 1, 0)))
     put("aurea.hyper.enchance", EffectHuman(
         name = R.string.hyper_preset_enchance,
-        keywords = "aurea enhance enchance reconstrução upscale 2x super resolution detalhes imagem vídeo nitidez qualidade melhorar compressão restaurar sharpen",
-        principal = listOf(0),
-        params = mapOf(0 to ParamHuman(label = R.string.fxl_amount, suffix = "%", decimals = 0))))
+        keywords = "aurea enhance enchance reconstrução upscale 2x super resolution detalhes imagem vídeo nitidez qualidade melhorar compressão restaurar sharpen edit cor look grão grain",
+        principal = listOf(0, 1, 2, 3),
+        params = mapOf(
+            0 to ParamHuman(label = R.string.fxl_amount, suffix = "%", decimals = 0),
+            1 to ParamHuman(suffix = "%", decimals = 0),
+            2 to ParamHuman(suffix = "%", decimals = 0),
+            3 to ParamHuman(suffix = "%", decimals = 0))))
     put("aurea.enhance.video", EffectHuman(
         name = R.string.fx030e_name,
         keywords = "aprimorar enhance topaz proteus restaurar melhorar qualidade upscale ruido denoise compressao deblock nitidez sharpen halo grao grain detalhe",

@@ -508,13 +508,13 @@ final class LyricEditState: ObservableObject {
         UserDefaults.standard.set(language, forKey: Self.languageKey)
     }
 
-    func open(_ layer: Int64, model: AureaModel) {
+    @MainActor func open(_ layer: Int64, model: AureaModel) {
         guard !running else { return }
         error = nil; percent = 0
         model.lyricEditTarget = layer
     }
 
-    func close(model: AureaModel) {
+    @MainActor func close(model: AureaModel) {
         if running { cancel(model: model) }
         model.lyricEditTarget = nil
     }
@@ -522,18 +522,18 @@ final class LyricEditState: ObservableObject {
     func arm() { armedAt = Date() }
 
     /// Chamado quando as camadas mudam: a música importada pela Home abre a folha.
-    func onLayers(model: AureaModel) {
+    @MainActor func onLayers(model: AureaModel) {
         guard let at = armedAt else { return }
         if Date().timeIntervalSince(at) > 180 { armedAt = nil; return }
         if let music = model.layers.first(where: { $0.kind == 3 }) { armedAt = nil; open(music.id, model: model) }
     }
 
-    func cancel(model: AureaModel) {
+    @MainActor func cancel(model: AureaModel) {
         task?.cancel()
         _ = model.engine.captionProgress(true)
     }
 
-    func start(model: AureaModel) {
+    @MainActor func start(model: AureaModel) {
         guard let layer = model.lyricEditTarget, !running else { return }
         running = true; listening = true; error = nil; percent = 0
         let lang = language, editId = edit, engine = model.engine
@@ -594,7 +594,7 @@ final class LyricEditState: ObservableObject {
         defer { ticker.cancel() }
         return try await withTaskCancellationHandler {
             try await Task.detached(priority: .utility) {
-                try engine.transcribeLyrics(layer, model: modelFile.path, language: language).compactMap(CaptionWord.init)
+                try engine.transcribeLyrics(layer, model: modelFile.path, language: language, hint: "").compactMap(CaptionWord.init)
             }.value
         } onCancel: { _ = engine.captionProgress(true) }
     }

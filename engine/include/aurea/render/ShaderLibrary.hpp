@@ -34,9 +34,11 @@
 #include "aurea/shaders/ShaderIds.hpp"
 
 #include <atomic>
+#include <deque>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace aurea {
@@ -188,6 +190,20 @@ public:
     [[nodiscard]] u32 pipeline_count() const noexcept { return static_cast<u32>(pipelines_.size()); }
     [[nodiscard]] bool has_pipeline(const PipelineKey& key) const noexcept { return pipelines_.contains(key); }
 
+    /// 1.2.0.1: prévias do navegador de efeitos. Entre `begin_transient` e
+    /// `end_transient`, todo pipeline (e, no GLES, todo módulo adiado) criado
+    /// aqui é da prévia: rolar o catálogo inteiro (~1000 efeitos) criava um
+    /// pipeline por passe de cada efeito e nunca soltava — no Mali o driver
+    /// guardava centenas de MB e o app morria sem memória (Scudo, 2245).
+    /// `end_transient` destrói os mais antigos até sobrarem `keep`. Um pipeline
+    /// que o render normal pedir depois (o efeito foi para a timeline) deixa de
+    /// ser da prévia e nunca é destruído por aqui.
+    void begin_transient() noexcept { transient_ = true; }
+    void end_transient(u32 keep) noexcept;
+    [[nodiscard]] u32 transient_pipeline_count() const noexcept {
+        return static_cast<u32>(transientKeys_.size());
+    }
+
     /// Optional test/diagnostic timing around the actual backend creation.
     /// Null in normal rendering; no clock reads or log output without a probe.
     using PipelineCreationProbe = void (*)(void*, const PipelineKey&, u64 elapsedNs, bool ok) noexcept;
@@ -276,6 +292,12 @@ private:
     };
     std::unordered_map<u16, RuntimeShader> runtime_;
     u64 runtimeGeneration_ = 0;
+
+    // begin_transient / end_transient
+    bool transient_ = false;
+    std::deque<PipelineKey> transientOrder_;   ///< ordem de criação (pode ter chaves já adotadas)
+    std::unordered_set<PipelineKey, PipelineKeyHash> transientKeys_;
+    std::vector<ShaderId> transientShaders_;   ///< módulos adiados criados pela prévia
 };
 
 } // namespace aurea

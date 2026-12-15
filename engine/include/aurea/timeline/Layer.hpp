@@ -157,7 +157,9 @@ struct TextSelector {
     u8   type = 0;          ///< TextSelectorType
     u8   shape = 0;         ///< 0 quadrado, 1 rampa sobe, 2 rampa desce, 3 triângulo, 4 redondo, 5 suave
     bool randomOrder = false;
-    u32  seed = 1;
+    /// Semente (inteira). 1.2.0.1: f32 para ser o valor parado da trilha
+    /// kSelSeed (animável); no arquivo continua u32. Use text::selector_seed.
+    f32  seed = 1.0f;
     f32  start = 0.0f, end = 100.0f, offset = 0.0f;   ///< %
     f32  amount = 100.0f, easeHigh = 0.0f, easeLow = 0.0f;
     f32  wiggleRate = 2.0f;                           ///< variações por segundo

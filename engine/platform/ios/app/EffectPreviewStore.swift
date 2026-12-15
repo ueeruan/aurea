@@ -142,6 +142,10 @@ final class EffectPreviewStore {
         cache(image, key: key)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         if let png = image.pngData() { try? png.write(to: file, options: .atomic) }
+        // 1.2.0.1: cada prévia segura o mutex de render do motor; uma pausa na
+        // fila deixa o preview do editor pegar a GPU entre uma e outra
+        // (paridade com EFFECT_PREVIEW_GPU_BREATH_MS no Android).
+        Thread.sleep(forTimeInterval: 0.04)
         return image
     }
 

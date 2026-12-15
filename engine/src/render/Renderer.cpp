@@ -1241,7 +1241,11 @@ void Renderer::scan_for_warmup(const Project& project) noexcept {
                                   ShaderId::video_flow_smooth_frag, ShaderId::video_flow_fill_frag,
                                   ShaderId::video_flow_cut_frag, ShaderId::video_flow_pack_frag,
                                   ShaderId::video_flow_refine_frag, ShaderId::video_flow_warp_frag,
-                                  ShaderId::video_flow_tile_frag, ShaderId::video_flow_vblur_frag})
+                                  ShaderId::video_flow_tile_frag, ShaderId::video_flow_vblur_frag,
+                                  // 1.2.0.1: o DIS roda em toda qualidade; antes compilava no
+                                  // primeiro quadro com o Retime óptico, no thread de render.
+                                  ShaderId::video_flow_dis_patch_frag, ShaderId::video_flow_dis_dense_frag,
+                                  ShaderId::video_flow_var_frag})
             warmPending_.push_back(PipelineKey::fullscreen(id, kWorkFormat));
     }
 }
@@ -2407,7 +2411,7 @@ f32 flow_pure(const FlowControls& ctl) noexcept {
         return e && *e ? std::strtof(e, nullptr) : -1.0f;
     }();
     constexpr f32 kPureRadius = 4.0f;
-    return forced >= 0.0f ? forced : (ctl.pure ? 100.0f + kPureRadius : 0.0f);
+    return forced >= 0.0f ? forced : (ctl.pure ? 100.0f + (ctl.draft ? 0.0f : kPureRadius) : 0.0f);
 }
 
 bool flow_interpolate(EffectBuildContext& ctx, PassStage stage, FGTexture target, FGTexture a, FGTexture b, FGTexture flow,
@@ -3628,7 +3632,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     if (ask.frameBlend >= 1 && frac > 0.01 && frac < 0.99) {
                         at.next = backdropAt(base + 1.0, 1, false);
                         at.blendT = static_cast<f32>(frac);
-                        at.blendMode = (ask.frameBlend == 2 && !settings.finalQuality && settings.flowPolicyScale <= 0.25f)
+                        at.blendMode = (ask.frameBlend == 2 && !settings.finalQuality && std::min(settings.flowPolicyScale, settings.heavyScale) <= 0.25f)
                             ? u8{1} : ask.frameBlend;
                     }
                     if (ask.vector != 0.0f && ask.travel > 1e-8) {
@@ -6128,7 +6132,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                         rl.source.blendT = blendT;
                         // Aparelho em estado crítico: o preview mistura em vez de
                         // calcular o movimento de pixels (o export mantém o modo).
-                        rl.source.blendMode = (frameBlend == 2 && !settings.finalQuality && settings.flowPolicyScale <= 0.25f) ? 1 : frameBlend;
+                        rl.source.blendMode = (frameBlend == 2 && !settings.finalQuality && std::min(settings.flowPolicyScale, settings.heavyScale) <= 0.25f) ? 1 : frameBlend;
                         rl.source.flowBase = flowFx.flowBase;
                         rl.source.flowQuality = flowFx.flowQuality;
                         rl.source.flowBias = flowFx.flowBias;
@@ -8022,6 +8026,13 @@ bool Renderer::build_video_source(const RenderLayer& layer, u32 layerIndex, u32 
 
 FGTexture Renderer::video_flow(u64 layerKey, u64 pairKey, FGTexture a, FGTexture b, u32 w, u32 h, f32 baseSide, u32& baseW, u32& baseH,
                                u64 frameNumber, u8 quality, i64 ptsA, i64 ptsB, const FlowControls& ctl) noexcept {
+    // 1.2.0.1: na prévia o rastreio é o "Bom" (parada) ou o "Rápido" (tocando),
+    // com a base da pirâmide ≤ 384/256 e, tocando, sem o refinamento 2,5×. O
+    // "Melhor" (base 768, 12+8 iterações, ~140 passes por par) passava de
+    // 300 ms por quadro num celular comum e a prévia congelava. O export não muda.
+    const bool previewFlow = !heavyQ_.exportFrame;
+    const bool playingFlow = previewFlow && planPlayback_;
+    if (previewFlow) quality = std::min<u8>(quality, playingFlow ? 0 : 1);
     const FlowTuning tune = flow_tuning(quality);
     // 1.2.0: preparo da imagem do rastreio e RGB+A (flow_luma.frag, z).
     const f32 lumaMode = 1.0f + static_cast<f32>(std::min<u8>(ctl.prep, 2)) + (ctl.rgba ? 4.0f : 0.0f);
@@ -8030,7 +8041,8 @@ FGTexture Renderer::video_flow(u64 layerKey, u64 pairKey, FGTexture a, FGTexture
     // legacyBase (só medida): a base de antes da 1.0.2 (Melhor = 576).
     const f32 asked = tune.baseOverride > 0.0f && baseSide > 0.0f ? tune.baseOverride
                     : (tune.legacyBase && quality == 2 && baseSide > 0.0f ? 576.0f : baseSide);
-    const f32 side = asked > 0.0f ? std::clamp(asked, 128.0f, 1024.0f) : 384.0f;
+    f32 side = asked > 0.0f ? std::clamp(asked, 128.0f, 1024.0f) : 384.0f;
+    if (previewFlow) side = std::min(side, playingFlow ? 256.0f : 384.0f);
     const f32 base = std::max(96.0f, side * std::clamp(heavyQ_.flow, 0.25f, 1.0f));
     const f32 s = std::min(1.0f, base / static_cast<f32>(std::max(w, h)));
     u32 lw = std::max(8u, static_cast<u32>(std::lround(static_cast<f32>(w) * s)));
@@ -8042,7 +8054,7 @@ FGTexture Renderer::video_flow(u64 layerKey, u64 pairKey, FGTexture a, FGTexture
     // Keep one smooth, low-resolution field for wide gaps. The fine pass
     // selects different motion candidates on opposite sides of an occlusion
     // and can split a moving contour when source endpoints are far apart.
-    const f32 fineScale = flow_has_wide_gap(ptsA, ptsB) && !tune.legacyWarp
+    const f32 fineScale = (flow_has_wide_gap(ptsA, ptsB) && !tune.legacyWarp) || playingFlow
         ? s : std::min(1.0f, base * 2.5f / static_cast<f32>(std::max(w, h)));
     const u32 fineW = std::max(lw, static_cast<u32>(std::lround(static_cast<f32>(w) * fineScale)));
     const u32 fineH = std::max(lh, static_cast<u32>(std::lround(static_cast<f32>(h) * fineScale)));
@@ -8917,8 +8929,10 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
                     warped = true;
                 } else if (layer.source.blendT > 0.0f && layer.source.blendMode == 2 && flow.valid()) {
                     const FGTexture moved = graph_.create_texture("layer-video-movimento", d);
+                    FlowControls warpCtl = flowCtl;
+                    warpCtl.draft = !heavyQ_.exportFrame && planPlayback_;
                     if (flow_interpolate(ctx, PassStage::Decode, moved, out.texture, b, flow, baseW, baseH, w, h, layer.source.blendT,
-                                         layer.source.flowBias, flow_tuning(layer.source.flowQuality), wideSourceGap, flowCtl)) {
+                                         layer.source.flowBias, flow_tuning(layer.source.flowQuality), wideSourceGap, warpCtl)) {
                         out.texture = moved;
                         warped = true;
                     }
@@ -9751,8 +9765,10 @@ void Renderer::adjust_time_input(const FrameSnapshot& snap, const RenderLayer& l
             bool warped = false;
             if (at.blendT > 0.0f && at.blendMode == 2 && flow.valid()) {
                 const FGTexture moved = graph_.create_texture("ajuste-movimento", d);
+                FlowControls warpCtl = at.flowCtl;
+                warpCtl.draft = !heavyQ_.exportFrame && planPlayback_;
                 if (flow_interpolate(ctx, PassStage::Effects, moved, in.texture, b, flow, baseW, baseH, in.width, in.height, at.blendT,
-                                     at.flowBias, flow_tuning(std::min<u8>(at.flowQuality, 2)), false, at.flowCtl)) {
+                                     at.flowBias, flow_tuning(std::min<u8>(at.flowQuality, 2)), false, warpCtl)) {
                     in.texture = moved;
                     warped = true;
                 }

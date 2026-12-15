@@ -3026,6 +3026,59 @@ AUREA_TEST(EffectPreview, NeverTouchesTheSwapchain) {
     AUREA_CHECK_EQ(f.backend.presents, static_cast<u32>(0));
 }
 
+AUREA_TEST(EffectPreview, BrowsingTheCatalogKeepsPipelinesBounded1201) {
+    // 1.2.0.1: rolar o navegador de efeitos criava um pipeline por passe de
+    // cada efeito e nunca soltava (2245: Mali sem memória). Com o escopo
+    // transitório, o que as prévias compilam fica limitado a `keep`; o que o
+    // render normal usa (o efeito foi para a timeline) nunca sai por aqui.
+    RenderFixture f;
+    ShaderLibrary& lib = f.renderer.shaders();
+    const u32 base = lib.pipeline_count();
+    constexpr u32 kKeep = 6;
+    u32 rendered = 0;
+    std::vector<u8> rgba;
+    for (u32 i = 0; i < f.effects.count(); ++i) {
+        if (f.effects.retired_at(i)) continue;
+        lib.begin_transient();
+        (void)f.renderer.render_effect_thumbnail(f.effects, effect_type_id(f.effects.at(i).info().key), 64, 64, rgba);
+        lib.end_transient(kKeep);
+        ++rendered;
+        AUREA_CHECK(lib.transient_pipeline_count() <= kKeep);
+    }
+    AUREA_CHECK(rendered > 50u);
+    AUREA_CHECK(f.backend.pipelinesCreated > base + 4 * kKeep);   // as prévias compilaram de verdade
+    AUREA_CHECK(lib.pipeline_count() <= base + kKeep);
+
+    // A prévia do Gaussian Blur e depois o mesmo efeito na timeline: o render
+    // normal adota o pipeline e mais prévias não o derrubam.
+    const EffectTypeId blur = effect_type_id(effect_keys::kGaussianBlur);
+    lib.begin_transient();
+    (void)f.renderer.render_effect_thumbnail(f.effects, blur, 64, 64, rgba);
+    lib.end_transient(kKeep);
+    const LayerId layer = f.solid("A", Vec4{1, 0, 0, 1});
+    EffectInstance fx = make_effect(f.effects, effect_keys::kGaussianBlur, 0);
+    fx.params[0].constant.v[0] = 20.0f;
+    f.comp->layer(layer)->effects.push_back(fx);
+    RenderSettings rs;
+    FrameStats stats;
+    RenderTimings timings;
+    FrameSnapshot snap;
+    f.prepare(snap);
+    AUREA_CHECK(f.renderer.render(snap, rs, nullptr, stats, timings).ok());
+    const u32 live = lib.pipeline_count();
+    for (u32 i = 0; i < f.effects.count(); ++i) {
+        if (f.effects.retired_at(i)) continue;
+        lib.begin_transient();
+        (void)f.renderer.render_effect_thumbnail(f.effects, effect_type_id(f.effects.at(i).info().key), 64, 64, rgba);
+        lib.end_transient(0);
+    }
+    const u32 createdBefore = f.backend.pipelinesCreated;
+    f.prepare(snap, FrameIndex{0}, 2);
+    AUREA_CHECK(f.renderer.render(snap, rs, nullptr, stats, timings).ok());
+    AUREA_CHECK_EQ(f.backend.pipelinesCreated, createdBefore);   // nada da timeline foi recompilado
+    AUREA_CHECK(lib.pipeline_count() <= live);
+}
+
 AUREA_TEST(Compositor, CompositionOrderIsTheCoreOrder) {
     // duplicate_layer já teve bug de ordem. A ordem de desenho TEM que ser a
     // do Core: fundo → frente, com a cópia logo acima do original.

@@ -2151,7 +2151,8 @@ private struct FxAfterThumb: View {
             guard image == nil, thumbnailWork else { return }
             // Briefly visible cells during a fast scroll may disappear before
             // they ever enqueue disk or GPU work.
-            try? await Task.sleep(nanoseconds: 150_000_000)
+            // 1.2.0.1: com a lista parada (150 ms deixava a rolagem rápida pedir dezenas).
+            try? await Task.sleep(nanoseconds: 300_000_000)
             guard !Task.isCancelled else { return }
             let loaded = await store.image(for: entry.typeId, generate: generate)
             if !Task.isCancelled { image = loaded }

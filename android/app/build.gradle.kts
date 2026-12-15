@@ -135,8 +135,8 @@ android {
         // duas — trocar de piso é consequência da arquitetura nova.
         minSdk = 26
         targetSdk = 36
-        versionCode = 2245
-        versionName = "1.2.0"
+        versionCode = 2246
+        versionName = "1.2.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

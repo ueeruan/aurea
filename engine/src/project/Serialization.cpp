@@ -846,7 +846,7 @@ void write_layer(ByteWriter& w, const Layer& l, u32 timelineVersion) {
         w.str(a.name);
         w.boolv(a.enabled);
         const TextSelector& s = a.selector;
-        w.u32v(s.basedOn); w.u32v(s.type); w.u32v(s.shape); w.boolv(s.randomOrder); w.u32v(s.seed);
+        w.u32v(s.basedOn); w.u32v(s.type); w.u32v(s.shape); w.boolv(s.randomOrder); w.u32v(static_cast<u32>(s.seed));
         w.f32v(s.start); w.f32v(s.end); w.f32v(s.offset); w.f32v(s.amount); w.f32v(s.easeHigh); w.f32v(s.easeLow); w.f32v(s.wiggleRate);
         w.u32v(a.props);
         w.f32v(a.position.x); w.f32v(a.position.y); w.f32v(a.position.z);
@@ -1159,7 +1159,7 @@ void write_layer(ByteWriter& w, const Layer& l, u32 timelineVersion) {
         write_selector(a.selector);
         w.u32v(static_cast<u32>(a.moreSelectors.size()));
         for (const TextSelector& s : a.moreSelectors) {
-            w.u32v(s.basedOn); w.u32v(s.type); w.u32v(s.shape); w.boolv(s.randomOrder); w.u32v(s.seed);
+            w.u32v(s.basedOn); w.u32v(s.type); w.u32v(s.shape); w.boolv(s.randomOrder); w.u32v(static_cast<u32>(s.seed));
             for (const f32 v : {s.start, s.end, s.offset, s.amount, s.easeHigh, s.easeLow, s.wiggleRate}) w.f32v(v);
             write_selector(s);
         }
@@ -1502,7 +1502,7 @@ void read_layer(ByteReader& r, Layer& l) {
             a.enabled = r.boolv();
             TextSelector& s = a.selector;
             s.basedOn = static_cast<u8>(r.u32v()); s.type = static_cast<u8>(r.u32v()); s.shape = static_cast<u8>(r.u32v());
-            s.randomOrder = r.boolv(); s.seed = r.u32v();
+            s.randomOrder = r.boolv(); s.seed = static_cast<f32>(r.u32v());
             s.start = r.f32v(); s.end = r.f32v(); s.offset = r.f32v(); s.amount = r.f32v(); s.easeHigh = r.f32v(); s.easeLow = r.f32v();
             s.wiggleRate = r.f32v();
             a.props = r.u32v();
@@ -2008,7 +2008,7 @@ void read_layer(ByteReader& r, Layer& l) {
             a.moreSelectors.resize(more);
             for (TextSelector& s : a.moreSelectors) {
                 s.basedOn = static_cast<u8>(r.u32v()); s.type = static_cast<u8>(r.u32v()); s.shape = static_cast<u8>(r.u32v());
-                s.randomOrder = r.boolv(); s.seed = r.u32v();
+                s.randomOrder = r.boolv(); s.seed = static_cast<f32>(r.u32v());
                 for (f32* v : {&s.start, &s.end, &s.offset, &s.amount, &s.easeHigh, &s.easeLow, &s.wiggleRate}) *v = r.f32v();
                 read_selector(s);
             }

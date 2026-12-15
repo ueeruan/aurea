@@ -55,8 +55,8 @@ import com.aurea.aurea.ui.ds.FxParamLabel
 import com.aurea.aurea.ui.ds.FxRow
 import com.aurea.aurea.ui.ds.FxRuler
 import com.aurea.aurea.ui.ds.FxValueBox
+import com.aurea.aurea.ui.ds.KeyframeLook
 import com.aurea.aurea.ui.ds.KeypadRequest
-import com.aurea.aurea.ui.ds.ValueBox
 import com.aurea.aurea.ui.ds.numeroPtBr
 import com.aurea.aurea.ui.ds.rememberFxRulerState
 import com.aurea.aurea.ui.theme.AureaColors
@@ -130,7 +130,6 @@ private const val SEL_UNITS = 3
 private const val SEL_MODE = 4
 private const val SEL_SHAPE = 5
 private const val SEL_RANDOM = 6
-private const val SEL_SEED = 7
 private const val SEL_LOCK = 8
 private const val TYPE_LEGACY_RANGE = 0
 private const val TYPE_RANGE = 2
@@ -139,6 +138,8 @@ private const val TYPE_EXPRESSION = 3
 private const val TYPE_SWEEP = 4
 private const val TYPE_WIGGLY = 5
 private const val MAX_SELECTOR_SEED = 1_000_000
+/** 1.2.0.1: chave da semente aleatória no bloco do seletor (kSelSeed do motor): animável. */
+private const val KEY_SEL_SEED = 9
 private fun selectorField(selector: Int, field: Int) = 16 * (selector + 1) + field
 
 /** Um valor animável do animador. */
@@ -322,7 +323,7 @@ private fun AnimatorEditor(env: PanelEnv, index: Int, v: FloatArray, onClose: ()
                 KeyRow(env, index, KeyParam(15, R.string.edt_rotation_x, "°", 1f, -3600f, 3600f))
                 KeyRow(env, index, KeyParam(16, R.string.edt_rotation_y, "°", 1f, -3600f, 3600f))
                 KeyRow(env, index, KeyParam(18, R.string.panel_opacidade, "%", 0.5f, 0f, 100f))
-                if (seedUnderOpacity) OpacitySeed(env, fields, setField, "$tag.opacity")
+                if (seedUnderOpacity) OpacitySeed(env, index, fields, setField, "$tag.opacity")
                 val extras = listOf(
                     Triple(PROP_BLUR, R.string.panel_desfoque, KeyParam(20, R.string.panel_desfoque, "px", 0.2f, 0f, 200f)),
                     Triple(PROP_TRACKING, R.string.edt_prop_spacing, KeyParam(19, R.string.edt_prop_spacing, "px", 0.5f, -500f, 500f)),
@@ -427,42 +428,86 @@ private fun AnimatorEditor(env: PanelEnv, index: Int, v: FloatArray, onClose: ()
         }
         if (!seedUnderOpacity) PanelSection(stringResource(R.string.fxl_random_order), CupertinoGlyph.Arrow2Squarepath, "$tag.sec.random", startOpen = false, stacked = false) {
             ToggleLine(stringResource(R.string.fxl_random_order), fields[selectorField(0, SEL_RANDOM)] > 0.5f) { setField(selectorField(0, SEL_RANDOM), if (it) 1f else 0f) }
-            Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.fxl_seed), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)))
-                ValueBox("${fields[selectorField(0, SEL_SEED)].toLong()}", onTap = null)
-                Spacer(Modifier.width(8.dp))
-                AnimChip(stringResource(R.string.la_reroll), false) { setField(selectorField(0, SEL_SEED), (1..999_999).random().toFloat()) }
-            }
+            SeedKeyRow(env, index, 0, "$tag.random")
         }
         if (!rig) SelectorsSection(env, index, fields, tag)
     }
 }
 
 @Composable
-private fun OpacitySeed(env: PanelEnv, fields: FloatArray, setField: (Int, Float) -> Unit, tag: String) {
+private fun OpacitySeed(env: PanelEnv, index: Int, fields: FloatArray, setField: (Int, Float) -> Unit, tag: String) {
     val randomField = selectorField(0, SEL_RANDOM)
-    val seedField = selectorField(0, SEL_SEED)
     val enabled = fields[randomField] > 0.5f
     ToggleLine(stringResource(R.string.fxl_random_order), enabled, Modifier.testTag("$tag.random")) {
         setField(randomField, if (it) 1f else 0f)
     }
-    if (enabled) {
-        val seed = fields[seedField].toInt()
-        val label = stringResource(R.string.fxl_random_seed)
-        Row(Modifier.fillMaxWidth().height(48.dp).testTag("$tag.seed"), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)))
-            ValueBox(seed.toString(), Modifier.testTag("$tag.seed.value").semantics { contentDescription = label }, onTap = {
-                env.openKeypad(KeypadRequest(label, seed.toFloat(), "", 0f, MAX_SELECTOR_SEED.toFloat(), 0) {
-                    setField(seedField, it.roundToInt().toFloat())
-                })
-            })
-            Spacer(Modifier.width(8.dp))
-            AnimChip(stringResource(R.string.la_reroll), false, Modifier.testTag("$tag.seed.reroll")) {
-                val next = (0 until MAX_SELECTOR_SEED).random()
-                setField(seedField, (if (next < seed) next else next + 1).toFloat())
-            }
+    if (enabled) SeedKeyRow(env, index, 0, tag)
+}
+
+/**
+ * 1.2.0.1: a semente aleatória do seletor `selector` (Random Seed do AE) como propriedade
+ * animável, igual às outras do animador: tocar no nome escolhe a trilha (o ◆ da coluna põe ou
+ * tira o keyframe no cabeçote; segurar abre a expressão) e o ◆ do nome mostra o estado. O valor
+ * e o "Sortear" passam pelo motor, que grava keyframe no cabeçote quando a semente já anima.
+ * Par de `seedRow` no LayerPanels.swift.
+ */
+@Composable
+private fun SeedKeyRow(env: PanelEnv, index: Int, selector: Int, tag: String) {
+    val store = env.store
+    val key = KEY_BLOCK * selector + KEY_SEL_SEED
+    val state = store.textAnimValue(index, key)
+    val seed = if (state[0].isFinite()) state[0].roundToInt().coerceIn(0, MAX_SELECTOR_SEED) else 0
+    val look = keyLook(state[1].toInt())
+    val track = TrackKey(TrackProperty.TEXT_ANIM_PARAM, index, key)
+    val exprKeys = listOf(track)
+    val exprLook by remember(store, index, key) { derivedStateOf { store.expressionLook(exprKeys) } }
+    val label = stringResource(R.string.fxl_random_seed)
+    val lookText = keyLookText(look)
+    val select = { store.timelineFocus = exprKeys }
+    val write = { next: Int ->
+        select()
+        store.beginGesture(label)
+        store.setTextAnimParam(index, key, next.coerceIn(0, MAX_SELECTOR_SEED).toFloat())
+        store.endGesture()
+    }
+    Row(Modifier.fillMaxWidth().height(48.dp).testTag("$tag.seed"), verticalAlignment = Alignment.CenterVertically) {
+        FxParamLabel(
+            label, 45.dp, Modifier.padding(FxRow.Margin).testTag("$tag.seed.label").semantics { if (lookText != null) stateDescription = lookText },
+            active = store.timelineFocus?.singleOrNull() == track,
+            keyframe = look,
+            expression = exprLook,
+            onClick = select,
+            onLongClick = { select(); store.openExpression(label, exprKeys, 1f, "") },
+        )
+        Spacer(Modifier.weight(1f))
+        FxValueBox(seed.toString(), 45.dp, Modifier.padding(FxRow.Margin).testTag("$tag.seed.value").semantics {
+            contentDescription = label
+            stateDescription = if (lookText != null) "$seed, $lookText" else seed.toString()
+        }, onClick = {
+            select()
+            env.openKeypad(KeypadRequest(label, seed.toFloat(), "", 0f, MAX_SELECTOR_SEED.toFloat(), 0) { write(it.roundToInt()) })
+        })
+        Spacer(Modifier.width(8.dp))
+        AnimChip(stringResource(R.string.la_reroll), false, Modifier.testTag("$tag.seed.reroll")) {
+            val next = (0 until MAX_SELECTOR_SEED).random()
+            write(if (next < seed) next else next + 1)
         }
     }
+}
+
+/** O ◆ do nome a partir das flags de `textAnimValue` (1 animado, 2 keyframe aqui). */
+private fun keyLook(flags: Int): KeyframeLook = when {
+    flags and 2 != 0 -> KeyframeLook.KeyHere
+    flags and 1 != 0 -> KeyframeLook.Animated
+    else -> KeyframeLook.None
+}
+
+/** O estado do ◆ para o leitor de tela (nulo sem keyframe). */
+@Composable
+private fun keyLookText(look: KeyframeLook): String? = when (look) {
+    KeyframeLook.KeyHere -> stringResource(R.string.skeleton_keyed)
+    KeyframeLook.Animated -> stringResource(R.string.fx_animado)
+    KeyframeLook.None -> null
 }
 
 /** Faixa, oscilação e expressão combináveis: o nível do After Effects, recolhido por padrão. */
@@ -552,14 +597,7 @@ private fun RangeSelectorShape(env: PanelEnv, index: Int, fields: FloatArray, s:
     ToggleLine(stringResource(R.string.fxl_random_order), fields[selectorField(s, SEL_RANDOM)] > 0.5f) {
         setField(selectorField(s, SEL_RANDOM), if (it) 1f else 0f)
     }
-    if (fields[selectorField(s, SEL_RANDOM)] > 0.5f) {
-        Row(Modifier.fillMaxWidth().height(44.dp).testTag("$tag.seed"), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.fxl_seed), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)))
-            ValueBox("${fields[selectorField(s, SEL_SEED)].toLong()}", onTap = null)
-            Spacer(Modifier.width(8.dp))
-            AnimChip(stringResource(R.string.la_reroll), false) { setField(selectorField(s, SEL_SEED), (1..999_999).random().toFloat()) }
-        }
-    }
+    if (fields[selectorField(s, SEL_RANDOM)] > 0.5f) SeedKeyRow(env, index, s, tag)
 }
 
 /**
@@ -591,14 +629,7 @@ private fun SweepSelector(env: PanelEnv, index: Int, fields: FloatArray, s: Int,
         ToggleLine(stringResource(R.string.fxl_random_order), fields[selectorField(s, SEL_RANDOM)] > 0.5f) {
             setField(selectorField(s, SEL_RANDOM), if (it) 1f else 0f)
         }
-        if (fields[selectorField(s, SEL_RANDOM)] > 0.5f) {
-            Row(Modifier.fillMaxWidth().height(44.dp).testTag("$tag.seed"), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.fxl_seed), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)))
-                ValueBox("${fields[selectorField(s, SEL_SEED)].toLong()}", onTap = null)
-                Spacer(Modifier.width(8.dp))
-                AnimChip(stringResource(R.string.la_reroll), false) { setField(selectorField(s, SEL_SEED), (1..999_999).random().toFloat()) }
-            }
-        }
+        if (fields[selectorField(s, SEL_RANDOM)] > 0.5f) SeedKeyRow(env, index, s, tag)
     }
 }
 
@@ -632,7 +663,11 @@ private fun AnimatorColor(env: PanelEnv, index: Int, label: String, base: Int, v
 @Composable
 private fun KeyRow(env: PanelEnv, index: Int, p: KeyParam) {
     val store = env.store
-    val value = store.textAnimValue(index, p.key)[0]
+    val state = store.textAnimValue(index, p.key)
+    val value = state[0]
+    // 1.2.0.1: o ◆ do nome (animada / keyframe no cabeçote), como nos efeitos.
+    val look = keyLook(state[1].toInt())
+    val lookText = keyLookText(look)
     val track = TrackKey(TrackProperty.TEXT_ANIM_PARAM, index, p.key)
     val exprKeys = listOf(track)
     val exprLook by remember(store, index, p.key) { derivedStateOf { store.expressionLook(exprKeys) } }
@@ -651,8 +686,9 @@ private fun KeyRow(env: PanelEnv, index: Int, p: KeyParam) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FxParamLabel(
-            label, 45.dp, Modifier.padding(FxRow.Margin).testTag("$tag.label"),
+            label, 45.dp, Modifier.padding(FxRow.Margin).testTag("$tag.label").semantics { if (lookText != null) stateDescription = lookText },
             active = store.timelineFocus?.singleOrNull() == track,
+            keyframe = look,
             expression = exprLook,
             onClick = select,
             onLongClick = { select(); store.openExpression(label, exprKeys, 1f, p.unit) },

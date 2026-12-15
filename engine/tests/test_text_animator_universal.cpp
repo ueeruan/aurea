@@ -3,6 +3,7 @@
 #include "TestFramework.hpp"
 
 #include "aurea/Engine.hpp"
+#include "aurea/command/Command.hpp"
 #include "aurea/expr/Expression.hpp"
 #include "aurea/text/Text.hpp"
 #include "aurea/text/TextAnimator.hpp"
@@ -238,6 +239,134 @@ AUREA_TEST(TextAnimatorUniversal, OpacitySeedChangesRevealOrderAndSurvivesReopen
     AUREA_CHECK_EQ(r.e.query_text_animator_fields(r.id, 0, fields, kTextAnimatorFieldCount), kTextAnimatorFieldCount);
     AUREA_CHECK_EQ(fields[seedField], 2.f);
     AUREA_CHECK(opacities(0) == reversed);
+}
+
+// 1.2.0.1 · a semente aleatória do seletor aceita keyframes (Random Seed do AE),
+// por seletor; sem trilha vale a semente parada (projetos antigos iguais).
+AUREA_TEST(TextAnimatorUniversal, RandomSeedTakesKeyframesPerSelector) {
+    Rig r;
+    if (!r.id) return;
+    constexpr u32 randomOrderField = 16 + 6;
+    constexpr u32 seedField = 16 + 7;
+    const auto seek = [&](i64 frame) {
+        Command c;
+        c.type = CommandType::PlaybackSeek;
+        c.seek.time = tick_at(FrameIndex{frame}, 30.0);
+        AUREA_CHECK(r.e.apply_command(c).ok());
+    };
+    const auto opacities = [&](f64 frame) {
+        const Layer* layer = r.layer();
+        std::vector<GlyphAnim> glyphs;
+        evaluate_text_animators(layer->text, layer->tracks, frame, 30, kUnits, 4, 1, 1, glyphs);
+        std::vector<f32> values;
+        for (const auto& glyph : glyphs) values.push_back(glyph.opacity);
+        return values;
+    };
+    const std::vector<f32> original{1, 1, 0, 0};   // semente 1
+    const std::vector<f32> reversed{0, 0, 1, 1};   // semente 2
+    AUREA_CHECK_EQ(r.e.add_text_animator(r.id, kTextPropOpacity), 0);
+    // Sem a revelação pronta do Início (0 -> 100 no primeiro segundo): Início parado em 50.
+    r.layer()->tracks.remove_if([](const Track& t) { return t.property == TrackProperty::TextAnimParam && t.effectParamIndex == kSelStart; });
+    AUREA_CHECK(r.e.set_text_anim_param(r.id, 0, kSelStart, 50));
+    AUREA_CHECK(r.e.set_text_animator_field(r.id, 0, randomOrderField, 1));
+    AUREA_CHECK(r.e.set_text_animator_field(r.id, 0, seedField, 2));
+
+    // Projeto sem trilha: a semente fixa, salva e reaberta igual.
+    std::filesystem::create_directories("build/reference/text-universal");
+    const char* still = "build/reference/text-universal/seed-still.aurea";
+    AUREA_CHECK(r.e.save_project(still).ok());
+    AUREA_CHECK(r.e.load_project(still).ok());
+    AUREA_CHECK(r.layer()->tracks.find(TrackProperty::TextAnimParam, 0, kSelSeed) == nullptr);
+    AUREA_CHECK(opacities(0) == reversed);
+    AUREA_CHECK(opacities(10) == reversed);
+
+    // ◆ no quadro 0 (vale a semente parada, 2) e um valor novo no 10 vira keyframe.
+    seek(0);
+    AUREA_CHECK(r.e.toggle_text_anim_key(r.id, 0, kSelSeed));
+    seek(10);
+    AUREA_CHECK(r.e.set_text_anim_param(r.id, 0, kSelSeed, 1.4f));   // arredonda para 1
+    const Track* tr = r.layer()->tracks.find(TrackProperty::TextAnimParam, 0, kSelSeed);
+    AUREA_CHECK(tr != nullptr);
+    if (!tr) return;
+    AUREA_CHECK_EQ(tr->keys.size(), usize{2});
+    AUREA_CHECK(opacities(0) == reversed);
+    AUREA_CHECK(opacities(10) == original);
+    const u32 seedKey = kSelSeed;
+    f32 values[2]{};
+    AUREA_CHECK_EQ(r.e.query_text_anim_values(r.id, 0, &seedKey, 1, values), 1u);
+    AUREA_CHECK_NEAR(values[0], 1.0f, 1e-6f);
+    AUREA_CHECK_EQ(static_cast<u32>(values[1]) & 3u, 3u);   // animada e com chave aqui
+    // O campo 7 continua sendo a semente parada; com trilha, a trilha manda.
+    f32 fields[kTextAnimatorFieldCount]{};
+    AUREA_CHECK_EQ(r.e.query_text_animator_fields(r.id, 0, fields, kTextAnimatorFieldCount), kTextAnimatorFieldCount);
+    AUREA_CHECK_NEAR(fields[seedField], 2.0f, 1e-6f);
+    AUREA_CHECK(r.e.set_text_animator_field(r.id, 0, seedField, 7));
+    AUREA_CHECK(opacities(0) == reversed);
+    AUREA_CHECK(r.e.set_text_animator_field(r.id, 0, seedField, 2));
+
+    // Ida e volta pelo arquivo: as duas chaves e a ordem em cada instante.
+    const char* keyed = "build/reference/text-universal/seed-keyed.aurea";
+    AUREA_CHECK(r.e.save_project(keyed).ok());
+    AUREA_CHECK(r.e.load_project(keyed).ok());
+    tr = r.layer()->tracks.find(TrackProperty::TextAnimParam, 0, kSelSeed);
+    AUREA_CHECK(tr != nullptr && tr->keys.size() == 2);
+    AUREA_CHECK(opacities(0) == reversed);
+    AUREA_CHECK(opacities(10) == original);
+    AUREA_CHECK_EQ(r.e.query_text_animator_fields(r.id, 0, fields, kTextAnimatorFieldCount), kTextAnimatorFieldCount);
+    AUREA_CHECK_NEAR(fields[seedField], 2.0f, 1e-6f);
+
+    // Por seletor: a trilha do seletor 1 não mexe na semente do 0.
+    TextAnimator a;
+    a.moreSelectors.push_back(make_text_selector(kTextSelectorRange));
+    a.selector.seed = 5;
+    a.moreSelectors[0].seed = 8;
+    AUREA_CHECK(animator_param_ref(a, selector_key(1, kSelSeed)) == &a.moreSelectors[0].seed);
+    AUREA_CHECK(animator_param_ref(a, kSelSeed) == &a.selector.seed);
+    AUREA_CHECK_NEAR(clamp_animator_param(a, selector_key(1, kSelSeed), 3.6f), 4.0f, 1e-6f);
+    AUREA_CHECK_NEAR(clamp_animator_param(a, kSelSeed, -3.0f), 0.0f, 1e-6f);
+    TrackSet tracks;
+    tracks.get_or_create(TrackProperty::TextAnimParam, 0, selector_key(1, kSelSeed)).set(FrameIndex{0}, 11.0f, Interpolation::Hold);
+    tracks.get_or_create(TrackProperty::TextAnimParam, 0, selector_key(1, kSelSeed)).set(FrameIndex{10}, 42.0f, Interpolation::Hold);
+    AUREA_CHECK_EQ(selector_seed(a.moreSelectors[0], tracks, 0, 1, 0), 11u);
+    AUREA_CHECK_EQ(selector_seed(a.moreSelectors[0], tracks, 0, 1, 12), 42u);
+    AUREA_CHECK_EQ(selector_seed(a.selector, tracks, 0, 0, 12), 5u);
+    AUREA_CHECK_EQ(selector_seed(a.moreSelectors[0], TrackSet{}, 0, 1, 12), 8u);
+}
+
+// 1.2.0.1 · a Opacidade do animador aceita keyframes pela API do painel (◆ e valor).
+AUREA_TEST(TextAnimatorUniversal, OpacityTakesKeyframesThroughTheApi) {
+    Rig r;
+    if (!r.id) return;
+    const auto seek = [&](i64 frame) {
+        Command c;
+        c.type = CommandType::PlaybackSeek;
+        c.seek.time = tick_at(FrameIndex{frame}, 30.0);
+        AUREA_CHECK(r.e.apply_command(c).ok());
+    };
+    const auto opacity = [&](f64 frame) {
+        const Layer* layer = r.layer();
+        std::vector<GlyphAnim> glyphs;
+        evaluate_text_animators(layer->text, layer->tracks, frame, 30, kUnits, 4, 1, 1, glyphs);
+        return glyphs.empty() ? -1.0f : glyphs[0].opacity;
+    };
+    AUREA_CHECK_EQ(r.e.add_text_animator(r.id, kTextPropOpacity), 0);
+    // Sem a revelação pronta do Início: todas as letras dentro, só a Opacidade anima.
+    r.layer()->tracks.remove_if([](const Track& t) { return t.property == TrackProperty::TextAnimParam && t.effectParamIndex == kSelStart; });
+    AUREA_CHECK(r.e.set_text_anim_param(r.id, 0, kOpacity, 0));
+    seek(0);
+    AUREA_CHECK(r.e.toggle_text_anim_key(r.id, 0, kOpacity));
+    seek(10);
+    AUREA_CHECK(r.e.set_text_anim_param(r.id, 0, kOpacity, 100));
+    const Track* tr = r.layer()->tracks.find(TrackProperty::TextAnimParam, 0, kOpacity);
+    AUREA_CHECK(tr != nullptr && tr->keys.size() == 2);
+    AUREA_CHECK_NEAR(opacity(0), 0.0f, 1e-4f);
+    AUREA_CHECK_NEAR(opacity(10), 1.0f, 1e-4f);
+    const f32 middle = opacity(5);
+    AUREA_CHECK(middle > 0.05f && middle < 0.95f);
+    // ◆ de novo no quadro da chave: ela sai.
+    AUREA_CHECK(r.e.toggle_text_anim_key(r.id, 0, kOpacity));
+    tr = r.layer()->tracks.find(TrackProperty::TextAnimParam, 0, kOpacity);
+    AUREA_CHECK(tr != nullptr && tr->keys.size() == 1);
 }
 
 // v70 · o restante do animador do After Effects: HSB e opacidade do traço.

@@ -86,6 +86,11 @@ void declare_animator_pro_params(ParameterRegistry& params);
 enum TextAnimParam : u32 {
     kSelStart = 0, kSelEnd, kSelOffset, kSelAmount, kSelEaseHigh, kSelEaseLow,
     kFillR = 6, kFillG, kFillB,
+    /// 1.2.0.1: semente aleatória do seletor (Random Seed do AE), animável por
+    /// seletor (bloco de 64 como as outras chaves de seletor). Sem trilha vale o
+    /// valor parado de sempre (TextSelector::seed, campo 7); com trilha, o valor
+    /// no instante, arredondado para inteiro (0..1 000 000).
+    kSelSeed = 9,
     kPosX = 10, kPosY, kPosZ, kScaleX, kScaleY, kRotX, kRotY, kRotZ, kOpacity, kTracking, kBlur, kSkew, kStrokeWidth, kCharOffset,
     kFillMix, kWiggleRate, kSkewAxis, kTrackingEm, kAnchorGrouping,
     kStrokeR = 29, kStrokeG, kStrokeB,
@@ -135,6 +140,10 @@ struct GlyphAnim {
 
 /// Valor de um parâmetro no instante (fracionário: sub-quadro do desfoque).
 [[nodiscard]] f32 anim_param(const TrackSet& tracks, u32 animator, u32 param, f64 local, f32 fallback) noexcept;
+
+/// Semente do seletor `selector` do animador `animator` no instante: a trilha
+/// kSelSeed (arredondada, 0..1 000 000) ou, sem trilha, a semente parada.
+[[nodiscard]] u32 selector_seed(const TextSelector& s, const TrackSet& tracks, u32 animator, u32 selector, f64 local) noexcept;
 
 /// Quanto a unidade `unit` (de `count`) está selecionada no instante: 0..1
 /// (intervalo) ou −1..1 (wiggly). `timeSec` = tempo da camada em segundos.

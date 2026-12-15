@@ -9500,8 +9500,15 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
     }
     /** Valor no cabeçote e estado (1 animado, 2 keyframe aqui, 4 expressão). */
+    /**
+     * O valor da propriedade do animador no cabeçote e as flags do ◆. 1.2.0.1:
+     * lê a revisão dos animadores e o cabeçote como estado do Compose — sem
+     * isso a linha da semente (sem régua própria) mostrava o valor velho depois
+     * de gravar ou sortear, e o ◆ não acompanhava o cabeçote.
+     */
     fun textAnimValue(index: Int, key: Int): FloatArray =
-        primary?.let { engine.textAnimValues(it, index, intArrayOf(key)) }?.takeIf { it.size == 2 } ?: floatArrayOf(0f, 0f)
+        primary?.takeIf { textAnimatorFieldsRevision >= 0 && playhead >= Int.MIN_VALUE }
+            ?.let { engine.textAnimValues(it, index, intArrayOf(key)) }?.takeIf { it.size == 2 } ?: floatArrayOf(0f, 0f)
     fun addTextSelector(index: Int, type: Int) {
         val id = primary ?: return
         if (engine.addTextSelector(id, index, type) >= 0) refreshNow()

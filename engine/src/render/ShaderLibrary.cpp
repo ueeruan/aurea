@@ -236,6 +236,7 @@ bool ShaderLibrary::ensure_shader(ShaderId id) noexcept {
     shaders_[i] = *created;
     shaderRetryRequests_[i] = 0;
     if (rejectedShaders_[i]) { rejectedShaders_[i] = false; --missingShaders_; }
+    if (transient_ && deferredShaders_) transientShaders_.push_back(id);
     return true;
 }
 
@@ -261,6 +262,10 @@ void ShaderLibrary::forget_device() noexcept {
     pipelineProbeContext_ = nullptr;
     pipelines_.clear();
     failedKeys_.clear();
+    transient_ = false;
+    transientOrder_.clear();
+    transientKeys_.clear();
+    transientShaders_.clear();
     missingShaders_ = 0;
     deferredShaders_ = false;
     std::fill(std::begin(shaderRetryRequests_), std::end(shaderRetryRequests_), 0u);
@@ -297,7 +302,11 @@ Result<PipelineHandle> ShaderLibrary::pipeline(const PipelineKey& key) noexcept 
                          || is_runtime_shader(key.compute);
     // Um plugin entrou ou saiu do registro: solta o que dele ficou aqui.
     if (!runtime_.empty() && runtimeGeneration_ != runtime_shaders::generation()) sweep_runtime_shaders();
-    if (const auto it = pipelines_.find(key); it != pipelines_.end()) return it->second;
+    if (const auto it = pipelines_.find(key); it != pipelines_.end()) {
+        // O render normal pediu um pipeline que a prévia criou: agora é dele.
+        if (!transient_ && !transientKeys_.empty()) transientKeys_.erase(key);
+        return it->second;
+    }
     if (deferredShaders_ || runtimeKey) {
         // Requested shaders only: unrelated effects never enter a GLES driver
         // compiler during renderer startup. prewarm uses this same path.
@@ -377,12 +386,52 @@ Result<PipelineHandle> ShaderLibrary::pipeline(const PipelineKey& key) noexcept 
         failedKeys_[key] = kRetryAfter;
         return created.status();
     }
-    if (steady_) {
+    if (steady_ && !transient_) {   // a prévia do navegador não é o playback
         ++compilesSinceMark_;
         AUREA_LOG_WARN("pipeline '%s' criado durante o playback", desc.debugName ? desc.debugName : "?");
     }
     pipelines_.emplace(key, *created);
+    if (transient_) {
+        if (transientKeys_.insert(key).second) transientOrder_.push_back(key);
+    } else if (!transientKeys_.empty()) {
+        transientKeys_.erase(key);
+    }
     return *created;
+}
+
+void ShaderLibrary::end_transient(u32 keep) noexcept {
+    transient_ = false;
+    if (!backend_) return;
+    while (transientKeys_.size() > keep && !transientOrder_.empty()) {
+        const PipelineKey k = transientOrder_.front();
+        transientOrder_.pop_front();
+        if (transientKeys_.erase(k) == 0) continue;   // adotado pelo render normal
+        if (const auto it = pipelines_.find(k); it != pipelines_.end()) {
+            // A GPU já devolveu a prévia (leitura síncrona); o backend ainda
+            // adia a destruição até os quadros em voo terminarem.
+            backend_->destroy_pipeline(it->second);
+            pipelines_.erase(it);
+        }
+    }
+    // Chaves adotadas ficam para trás na fila; sem prévias vivas, zera.
+    if (transientKeys_.empty()) transientOrder_.clear();
+    // GLES: o módulo adiado que a prévia compilou e nenhum pipeline usa mais
+    // também sai (é o programa compilado do driver). Recompila no próximo uso.
+    if (transientShaders_.size() > keep) {
+        std::vector<ShaderId> stay;
+        for (const ShaderId id : transientShaders_) {
+            const u32 i = static_cast<u32>(id);
+            if (i >= kShaderCount || !shaders_[i].valid()) continue;
+            bool used = false;
+            for (const auto& [k, h] : pipelines_) {
+                if (k.vertex == id || k.fragment == id || k.compute == id) { used = true; break; }
+            }
+            if (used) { stay.push_back(id); continue; }
+            backend_->destroy_shader(shaders_[i]);
+            shaders_[i] = ShaderHandle{};
+        }
+        transientShaders_ = std::move(stay);
+    }
 }
 
 u32 ShaderLibrary::prewarm(const PipelineKey* keys, u32 count, u32* processed) noexcept {

@@ -109,7 +109,7 @@ void evaluate_text_rigs(const Layer& layer, f64 time, const TextLayout& layout, 
         std::vector<u32> ranks(count);
         std::iota(ranks.begin(), ranks.end(), 0);
         if (s.randomOrder) {
-            u32 seed = s.seed + 0x9e3779b9u;
+            u32 seed = selector_seed(s, layer.tracks, ai, 0, time) + 0x9e3779b9u;
             for (u32 i = count; i > 1; --i) std::swap(ranks[i - 1], ranks[random(seed) % i]);
         }
         std::vector<Vec4> bounds(count, Vec4{1e30f, 1e30f, -1e30f, -1e30f});

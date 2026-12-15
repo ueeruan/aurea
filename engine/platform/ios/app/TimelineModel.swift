@@ -1038,7 +1038,7 @@ private func timelineTrackName(_ track: TimelineTrack, _ effects: [EffectItem]) 
         return param >= 0 && param < names.count ? AureaText.t(names[param]) : AureaText.t("m3d_obj_light")
     case 32: return AureaText.t("tl_audio", param + 1)
     case 33:
-        let names: [Int: String] = [0: "panel_inicio", 1: "panel_fim", 2: "ios_anim_delay_between", 3: "panel_intensidade", 10: "panel_posicao_x",
+        let names: [Int: String] = [0: "panel_inicio", 1: "panel_fim", 2: "ios_anim_delay_between", 3: "panel_intensidade", 9: "fxl_random_seed", 10: "panel_posicao_x",
                                     11: "panel_posicao_y", 12: "pn_depth", 13: "fx_escala_x", 14: "fx_escala_y", 15: "edt_rotation_x", 16: "edt_rotation_y",
                                     17: "edt_rotation_z", 18: "panel_opacidade", 19: "ios_spacing", 20: "panel_desfoque", 21: "ios_skew",
                                     22: "panel_contorno", 23: "ios_scramble_letter"]

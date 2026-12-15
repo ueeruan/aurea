@@ -73,7 +73,7 @@ TextAnimator from_transform(Layer& layer, const EffectInstance& fx, u32 index) {
     s.basedOn = static_cast<u8>(v[kComponent].as_enum());
     s.shape = static_cast<u8>(v[kShape].as_enum());
     s.randomOrder = v[kRandomOrder].as_bool();
-    s.seed = static_cast<u32>(std::lround(v[kSeed].v[0] * 10000));
+    s.seed = static_cast<f32>(static_cast<u32>(std::lround(v[kSeed].v[0] * 10000)));
     s.start = v[kRangeStart].v[0]; s.end = v[kRangeEnd].v[0]; s.offset = v[kPhase].v[0];
     s.easeHigh = v[kEaseIn].v[0]; s.easeLow = v[kEaseOut].v[0]; s.overlap = v[kOverlap].v[0];
     a.position = Vec3{v[kOffset].v[0], v[kOffset].v[1], 0};
@@ -138,7 +138,7 @@ TextAnimator from_animator_effect(Layer& layer, const EffectInstance& fx, u32 in
     s.start = v[aeStart].v[0]; s.end = v[aeEnd].v[0]; s.offset = v[aeOffset].v[0]; s.amount = v[aeAmount].v[0];
     s.basedOn = static_cast<u8>(v[aeUnit].as_enum()); s.shape = static_cast<u8>(v[aeShape].as_enum());
     s.easeHigh = v[aeEaseHigh].v[0]; s.easeLow = v[aeEaseLow].v[0];
-    s.randomOrder = v[aeRandom].as_bool(); s.seed = static_cast<u32>(v[aeSeed].v[0]);
+    s.randomOrder = v[aeRandom].as_bool(); s.seed = static_cast<f32>(static_cast<u32>(v[aeSeed].v[0]));
     s.type = static_cast<u8>(v[aeSelector].as_enum()); s.wiggleRate = v[aeWiggleRate].v[0];
     a.props = kTextPropPosition | kTextPropScale | kTextPropRotation | kTextPropOpacity | kTextPropBlur | kTextPropTracking | kTextPropSkew | kTextPropStrokeWidth;
     a.position = v[aePosition].as_vec3(); a.scale = v[aeScale].as_vec2(); a.rotation = v[aeRotation].as_vec3();
@@ -167,7 +167,7 @@ TextAnimator from_animator_pro(Layer& layer, const EffectInstance& fx, u32 index
     TextSelector& s = a.selector;
     s.type = kTextSelectorRange;
     s.basedOn = unit; s.units = static_cast<u8>(v[apUnits].as_enum()); s.mode = static_cast<u8>(v[apMode].as_enum());
-    s.shape = static_cast<u8>(v[apShape].as_enum()); s.randomOrder = v[apRandom].as_bool(); s.seed = static_cast<u32>(v[apSeed].v[0]) + 1u;
+    s.shape = static_cast<u8>(v[apShape].as_enum()); s.randomOrder = v[apRandom].as_bool(); s.seed = static_cast<f32>(static_cast<u32>(v[apSeed].v[0]) + 1u);
     s.start = v[apStart].v[0]; s.end = v[apEnd].v[0]; s.offset = v[apOffset].v[0]; s.amount = v[apAmount].v[0];
     s.smoothness = v[apSmoothness].v[0]; s.easeHigh = v[apEaseHigh].v[0]; s.easeLow = v[apEaseLow].v[0];
     std::vector<Mapping> map = {
@@ -200,7 +200,7 @@ TextAnimator from_animator_pro(Layer& layer, const EffectInstance& fx, u32 index
         w.wiggleMax = v[apWigglyMax].v[0]; w.wiggleMin = v[apWigglyMin].v[0]; w.wiggleRate = v[apWigglyRate].v[0];
         w.correlation = v[apCorrelation].v[0]; w.temporalPhase = v[apTemporalPhase].v[0]; w.spatialPhase = v[apSpatialPhase].v[0];
         w.lockDimensions = v[apLockDims].as_bool();
-        w.seed = static_cast<u32>(v[apWigglySeed].v[0]);
+        w.seed = static_cast<f32>(static_cast<u32>(v[apWigglySeed].v[0]));
         a.moreSelectors.push_back(w);
         for (const Mapping& m : std::initializer_list<Mapping>{{apWigglyMax, 0, kAnimWigglyMax}, {apWigglyMin, 0, kAnimWigglyMin}, {apWigglyRate, 0, kWiggleRate},
                                                                 {apCorrelation, 0, kAnimCorrelation}, {apTemporalPhase, 0, kAnimTemporalPhase}, {apSpatialPhase, 0, kAnimSpatialPhase}})

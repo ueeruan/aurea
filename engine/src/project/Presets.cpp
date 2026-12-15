@@ -377,7 +377,7 @@ void write_selector(json::Writer& w, const TextSelector& s) {
     w.key("type").value(static_cast<u32>(s.type));
     w.key("shape").value(static_cast<u32>(s.shape));
     w.key("randomOrder").value(s.randomOrder);
-    w.key("seed").value(s.seed);
+    w.key("seed").value(static_cast<u32>(s.seed));
     w.key("start").value(s.start);
     w.key("end").value(s.end);
     w.key("offset").value(s.offset);
@@ -741,7 +741,7 @@ bool read_selector(Reader& r, const json::Value& so, TextSelector& s) {
     s.type = static_cast<u8>(r.u(so, "type", 0, 5));
     s.shape = static_cast<u8>(r.u(so, "shape", 0, 5));
     s.randomOrder = r.b(so, "randomOrder", false);
-    s.seed = r.u(so, "seed", 1, 0xFFFFFFFFu);
+    s.seed = static_cast<f32>(r.u(so, "seed", 1, 0xFFFFFFFFu));
     s.start = r.f(so, "start", 0.0f, -1e5, 1e5);
     s.end = r.f(so, "end", 100.0f, -1e5, 1e5);
     s.offset = r.f(so, "offset", 0.0f, -1e5, 1e5);

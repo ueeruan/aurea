@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -80,10 +82,17 @@ class EffectPreviewStore(
         val file = File(dir, "$k.webp")
         withContext(EffectPreviewDisk) { readPng(file) }?.let { if (epoch == trimEpoch) memory.put(k, it); return it }
         if (!generate) return null
-        val bmp = withContext(EffectPreviewGpu) {
-            // Outro cartão com o mesmo efeito pode ter gerado enquanto este esperava.
-            if (epoch != trimEpoch) null else memory.get(k) ?: try { render(typeId, width, height) }
-                catch (_: OutOfMemoryError) { trimMemory(); null }
+        val bmp = EffectPreviewGpuGate.withLock {
+            val made = withContext(EffectPreviewGpu) {
+                // Outro cartão com o mesmo efeito pode ter gerado enquanto este esperava.
+                if (epoch != trimEpoch) null else memory.get(k) ?: try { render(typeId, width, height) }
+                    catch (_: OutOfMemoryError) { trimMemory(); null }
+            }
+            // 1.2.0.1: cada prévia segura o mutex de render do motor (e pode
+            // compilar o pipeline do efeito). Em fila corrida, o preview do
+            // editor não pegava a GPU entre uma e outra e a tela engasgava.
+            delay(EFFECT_PREVIEW_GPU_BREATH_MS)
+            made
         } ?: return null
         if (epoch == trimEpoch) memory.put(k, bmp)
         withContext(EffectPreviewDisk) { writePng(file, bmp) }
@@ -148,6 +157,9 @@ class EffectPreviewStore(
  */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 internal val EffectPreviewGpu = Dispatchers.Default.limitedParallelism(1)
+/** A vez de cada prévia na GPU, com uma pausa depois (EFFECT_PREVIEW_GPU_BREATH_MS). */
+internal val EffectPreviewGpuGate = Mutex()
+internal const val EFFECT_PREVIEW_GPU_BREATH_MS = 40L
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 internal val EffectPreviewDisk = Dispatchers.IO.limitedParallelism(2)
 
@@ -176,8 +188,9 @@ fun rememberEffectPreviewState(
         val cached = store.peek(effectTypeId, width, height)
         produceState(EffectPreviewResult(cached, cached == null && generate), active, generate) {
             if (!active || value.image != null) return@produceState
-            // Wait for this cell to stay visible after the list settles.
-            delay(150)
+            // Espera o cartão ficar na tela com a lista parada: rolando, nenhum
+            // pede a GPU (1.2.0.1: 150 ms deixava a rolagem rápida gerar dezenas).
+            delay(300)
             value = EffectPreviewResult(store.load(effectTypeId, width, height, generate))
         }.value
     }

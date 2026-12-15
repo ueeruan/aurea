@@ -97,6 +97,14 @@ f32 anim_param(const TrackSet& tracks, u32 animator, u32 param, f64 local, f32 f
     return tr->value_or_f(local, fallback);
 }
 
+u32 selector_seed(const TextSelector& s, const TrackSet& tracks, u32 animator, u32 selector, f64 local) noexcept {
+    const Track* tr = tracks.find(TrackProperty::TextAnimParam, animator, selector_key(selector, kSelSeed));
+    // Sem trilha: a semente parada, exatamente como antes (projetos antigos iguais).
+    if (!tr || !tr->driven()) return static_cast<u32>(std::max(0.0f, s.seed));
+    const f32 v = tr->value_or_f(local, s.seed);
+    return std::isfinite(v) ? static_cast<u32>(std::clamp(std::round(v), 0.0f, 1.0e6f)) : static_cast<u32>(std::max(0.0f, s.seed));
+}
+
 bool has_animators(const TextData& t) noexcept {
     for (const TextAnimator& a : t.animators) if (a.enabled) return true;
     return false;
@@ -121,7 +129,7 @@ f32 legacy_range(const TextSelector& s, u32 ai, u32 si, const TrackSet& tracks, 
     const f32 amount = P(kSelAmount, s.amount) / 100.0f;
     if (s.type == kTextSelectorWiggleLegacy) {
         const f32 rate = std::max(0.0f, P(kWiggleRate, s.wiggleRate));
-        return std::clamp(wiggle(s.seed, unit, timeSec * rate), -1.0f, 1.0f) * amount;
+        return std::clamp(wiggle(selector_seed(s, tracks, ai, si, local), unit, timeSec * rate), -1.0f, 1.0f) * amount;
     }
     const f32 n = static_cast<f32>(std::max<u32>(1, count));
     const f32 off = P(kSelOffset, s.offset);
@@ -184,7 +192,8 @@ void selector_weights(const TextAnimator& a, u32 ai, const TrackSet& tracks, f64
         const auto P = [&](u32 k, f32 fb) { return anim_param(tracks, ai, selector_key(si, k), local, fb); };
         if (s.basedOn == 3) ensure_visible();
         const u32 count = std::max<u32>(1, s.basedOn == 1 ? words : s.basedOn == 2 ? lines : s.basedOn == 3 ? inked : chars);
-        const std::vector<u32> perm = s.randomOrder ? shuffled(count, s.seed) : std::vector<u32>{};
+        const u32 seed = selector_seed(s, tracks, ai, si, local);
+        const std::vector<u32> perm = s.randomOrder ? shuffled(count, seed) : std::vector<u32>{};
         const u32 mode = s.mode;
         // O primeiro seletor parte de "nada" (somar) ou de "tudo" (subtrair, interseção, mínimo).
         const f32 start = first && (mode == kTextModeSubtract || mode == kTextModeIntersect || mode == kTextModeMin) ? 1.0f : 0.0f;
@@ -216,7 +225,7 @@ void selector_weights(const TextAnimator& a, u32 ai, const TrackSet& tracks, f64
                     const f32 tp = P(kAnimTemporalPhase, s.temporalPhase), sp = P(kAnimSpatialPhase, s.spatialPhase);
                     const f32 lo = P(kAnimWigglyMin, s.wiggleMin) / 100.0f, hi = P(kAnimWigglyMax, s.wiggleMax) / 100.0f;
                     for (u32 d = 0; d < 3; ++d)
-                        (&value.x)[d] = pro_wiggle(s.seed, unit, s.lockDimensions ? 0u : d, timeSec, rate, corr, tp, sp, lo, hi);
+                        (&value.x)[d] = pro_wiggle(seed, unit, s.lockDimensions ? 0u : d, timeSec, rate, corr, tp, sp, lo, hi);
                     break;
                 }
                 case kTextSelectorSweep: {
@@ -409,6 +418,7 @@ f32* selector_param(TextSelector& s, u32 k) noexcept {
         case kSelAmount: return &s.amount;
         case kSelEaseHigh: return &s.easeHigh;
         case kSelEaseLow: return &s.easeLow;
+        case kSelSeed: return &s.seed;
         case kWiggleRate: return &s.wiggleRate;
         case kAnimSmoothness: return &s.smoothness;
         case kAnimWigglyMin: return &s.wiggleMin;
@@ -494,7 +504,7 @@ void read_animator_fields(const TextAnimator& a, f32* v) noexcept {
         const TextSelector& s = si == 0 ? a.selector : a.moreSelectors[si - 1];
         f32* o = v + 16u * (si + 1u);
         o[0] = s.enabled ? 1.f : 0.f; o[1] = s.type; o[2] = s.basedOn; o[3] = s.units; o[4] = s.mode; o[5] = s.shape;
-        o[6] = s.randomOrder ? 1.f : 0.f; o[7] = static_cast<f32>(s.seed); o[8] = s.lockDimensions ? 1.f : 0.f;
+        o[6] = s.randomOrder ? 1.f : 0.f; o[7] = s.seed; o[8] = s.lockDimensions ? 1.f : 0.f;
     }
 }
 
@@ -527,7 +537,7 @@ bool write_animator_field(TextAnimator& a, u32 field, f32 value) noexcept {
         case 4: s.mode = static_cast<u8>(std::clamp(value, 0.f, 5.f)); return true;
         case 5: s.shape = static_cast<u8>(std::clamp(value, 0.f, 5.f)); return true;
         case 6: s.randomOrder = value > .5f; return true;
-        case 7: s.seed = static_cast<u32>(std::clamp(value, 0.f, 1e6f)); return true;
+        case 7: s.seed = static_cast<f32>(static_cast<u32>(std::clamp(value, 0.f, 1e6f))); return true;
         case 8: s.lockDimensions = value > .5f; return true;
         default: return false;
     }
@@ -548,6 +558,7 @@ f32 clamp_animator_param(const TextAnimator& a, u32 key, f32 v) noexcept {
         case kStrokeR: case kStrokeG: case kStrokeB: return std::clamp(v, 0.0f, 1.0f);
         case kSelStart: case kSelEnd: return indexUnits ? std::clamp(v, -1000.0f, 1000.0f) : std::clamp(v, 0.0f, 100.0f);
         case kSelOffset: return std::clamp(v, -1000.0f, 1000.0f);
+        case kSelSeed: return std::clamp(std::round(v), 0.0f, 1.0e6f);
         case kSelAmount: case kSelEaseHigh: case kSelEaseLow: case kAnimWigglyMin: case kAnimWigglyMax:
         case kAnimGroupAlignX: case kAnimGroupAlignY: return std::clamp(v, -100.0f, 100.0f);
         case kAnimSmoothness: case kAnimCorrelation: case kAnimFillOpacity: return std::clamp(v, 0.0f, 100.0f);
@@ -701,7 +712,7 @@ std::string apply_char_offset(const TextData& t, const TrackSet& tracks, f64 loc
         const f32 amt = a.props & kTextPropCharOffset ? anim_param(tracks, ai, kCharOffset, local, a.charOffset) : 0.0f;
         const f32 value = a.props & kTextPropCharValue ? std::round(anim_param(tracks, ai, kAnimCharValue, local, a.charValue)) : 0.0f;
         const u32 count = a.selector.basedOn == 1 ? word + 1 : a.selector.basedOn == 2 ? line + 1 : static_cast<u32>(cps.size());
-        const auto perm = a.selector.randomOrder ? shuffled(std::max<u32>(1, count), a.selector.seed) : std::vector<u32>{};
+        const auto perm = a.selector.randomOrder ? shuffled(std::max<u32>(1, count), selector_seed(a.selector, tracks, ai, 0, local)) : std::vector<u32>{};
         for (usize i = 0; i < cps.size(); ++i) {
             u32 unit = unit_of(a.selector, units[i]);
             if (unit < perm.size()) unit = perm[unit];
@@ -776,7 +787,7 @@ bool apply_text_explosion(TextData& t, TrackSet& tr, i64 s, i64 d) {
         a.name = name;
         a.selector.type = 1;          // wiggly
         a.selector.wiggleRate = 0;    // parado: um sorteio fixo por letra
-        a.selector.seed = seed;
+        a.selector.seed = static_cast<f32>(seed);
         a.props = kTextPropPosition | kTextPropRotation;
         a.position = position;
         a.rotation = rotation;

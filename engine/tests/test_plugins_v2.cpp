@@ -662,6 +662,40 @@ const char* kApiManifest = R"({"aureaPlugin":2,"id":"com.teste.api","version":"1
 
 } // namespace
 
+AUREA_TEST(PluginsV2, OldPluginAsksForFlowRetimeAndGetsOpticalRetime1201) {
+    // 1.2.0.1: plugin feito antes da 1.2.0 chama addEffect com o Flow Retime
+    // (saiu do catálogo). Antes: TypeError "efeito desconhecido"; agora cria
+    // o Retime óptico, como a colagem e o AureaOS já faziam.
+    const char* script = R"(
+function antigo() {
+  const comp = app.project.activeItem
+  const camada = comp.layers.addSolid([1, 0, 0], "Fundo", 200, 100)
+  const a = camada.addEffect("aurea.time.flow_retime")
+  const b = camada.addEffect("Flow Motion Blur")
+  return { a: a ? a.matchName : null, b: b ? b.matchName : null }
+}
+)";
+    const char* manifest = R"({"aureaPlugin":2,"id":"com.teste.antigo","version":"1.0.0","name":"Antigo","kind":"panel",
+  "script":"main.js","ui":{"actions":[{"id":"m","title":"Antigo","placement":"editor.menu","call":"antigo"}]}})";
+    const fs::path pluginDir = fresh_dir("antigo");
+    const fs::path pkg = fresh_dir("pacote-antigo") / "antigo.aureaplugin";
+    write_zip(pkg, {{"plugin.json", manifest}, {"main.js", script}});
+    Engine e;
+    AUREA_CHECK(e.initialize(headless(pluginDir)).ok());
+    AUREA_CHECK(e.new_project(640, 360, 30.0, nullptr).ok());
+    const auto installed = e.install_plugin(str(pkg).c_str());
+    AUREA_CHECK_MSG(installed.ok(), std::string(installed.status().detail()).c_str());
+    if (!installed.ok()) { e.shutdown(); return; }
+    const CallResult r = parse_result(e.plugin_call("com.teste.antigo", "antigo", "[]", "pt-BR"));
+    AUREA_CHECK_MSG(r.raw.find("desconhecido") == std::string::npos, r.raw.c_str());
+    AUREA_CHECK_MSG(r.ok, r.raw.c_str());
+    if (r.ok) {
+        AUREA_CHECK(r.value()->get("a")->string == effect_keys::kOpticalRetime);
+        AUREA_CHECK(r.value()->get("b")->string == effect_keys::kVectorMotionBlur);
+    }
+    e.shutdown();
+}
+
 AUREA_TEST(PluginsV2, LayersKeyframesThroughEngineCommandsWithOneUndo) {
     const fs::path pluginDir = fresh_dir("motor");
     const fs::path pkg = fresh_dir("pacote") / "api.aureaplugin";

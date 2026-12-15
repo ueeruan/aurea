@@ -223,6 +223,10 @@ struct FlowControls {
     /// deformados pelos vetores e misturados pelo tempo, sem cair na mistura
     /// no lugar onde a cor não confere (fantasma). Liso e "líquido".
     bool pure = false;
+    /// 1.2.0.1: prévia tocando — a deformação pura lê o vetor do próprio ponto
+    /// (sem a média 3×3 da vizinhança). ~10× menos leituras por pixel; o export
+    /// e a prévia parada nunca ligam. O Retime óptico congelava a prévia.
+    bool draft = false;
     [[nodiscard]] bool operator==(const FlowControls&) const noexcept = default;
 };
 

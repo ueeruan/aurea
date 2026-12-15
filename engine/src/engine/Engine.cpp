@@ -16458,6 +16458,24 @@ std::string Engine::plugin_directory() const {
     return plugins_ ? plugins_->directory() : std::string{};
 }
 
+namespace {
+/// 1.2.0.1: o que a prévia do navegador de efeitos compilou é solto ao fim
+/// dela, mantendo só os `keep` pipelines mais novos (ShaderLibrary::end_transient).
+/// Antes, rolar o catálogo acumulava um pipeline por passe de cada efeito até
+/// o app morrer sem memória (2245: Scudo "Out of memory" no driver Mali).
+struct EffectPreviewPipelineScope {
+    ShaderLibrary& lib;
+    u32 keep;
+    EffectPreviewPipelineScope(ShaderLibrary& l, u32 k) noexcept : lib(l), keep(k) { lib.begin_transient(); }
+    ~EffectPreviewPipelineScope() { lib.end_transient(keep); }
+    EffectPreviewPipelineScope(const EffectPreviewPipelineScope&) = delete;
+    EffectPreviewPipelineScope& operator=(const EffectPreviewPipelineScope&) = delete;
+};
+/// Quantos pipelines das prévias ficam vivos: o bastante para voltar alguns
+/// cartões sem recompilar; menos no aparelho de entrada.
+u32 effect_preview_pipeline_keep(DeviceTier tier) noexcept { return tier == DeviceTier::Low ? 16u : 48u; }
+} // namespace
+
 Status Engine::render_effect_preview(u32 typeId, u32 width, u32 height, std::vector<u8>& out, u32& outWidth,
                                      u32& outHeight) noexcept {
     const auto busy = [this]() noexcept {
@@ -16484,6 +16502,7 @@ Status Engine::render_effect_preview(u32 typeId, u32 width, u32 height, std::vec
         h = std::max<u32>(1, static_cast<u32>(static_cast<f32>(h) * k));
     }
     if (const Status ready = poll_export_gpu_locked(); !ready.ok()) return ready;
+    EffectPreviewPipelineScope transient(renderer_.shaders(), effect_preview_pipeline_keep(caps_.tier()));
     const Status s = renderer_.render_effect_thumbnail(effectRegistry_, typeId, w, h, out);
     if (s.ok()) {
         outWidth = w;
@@ -16540,6 +16559,7 @@ Status Engine::render_effect_preview_sequence(u32 typeId, u32 width, u32 height,
             return Status{Errc::Busy, "efeito aguarda o quadro do preview"};
         if (const Status ready = poll_export_gpu_locked(); !ready.ok()) return ready;
         one.clear();
+        EffectPreviewPipelineScope transient(renderer_.shaders(), effect_preview_pipeline_keep(caps_.tier()));
         if (const Status s = renderer_.render_effect_preview_sequence_frame(effectRegistry_, seq, i, one); !s.ok()) return s;
         if (one.size() != frameBytes) return Status{Errc::InvalidState, "quadro da sequencia sem tamanho"};
         all.insert(all.end(), one.begin(), one.end());

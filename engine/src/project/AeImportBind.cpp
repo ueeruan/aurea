@@ -399,7 +399,7 @@ void set_field(WriteCtx& w, Layer& l, const Channel& c, f32 v) {
         case Field::SelBasedOn: if (a) a->selector.basedOn = static_cast<u8>(std::clamp(v, 0.0f, 2.0f)); break;
         case Field::SelShape: if (a) a->selector.shape = static_cast<u8>(std::clamp(v, 0.0f, 5.0f)); break;
         case Field::SelRandom: if (a) a->selector.randomOrder = v > 0.5f; break;
-        case Field::SelSeed: if (a) a->selector.seed = static_cast<u32>(std::clamp(v, 0.0f, 1.0e6f)); break;
+        case Field::SelSeed: if (a) a->selector.seed = static_cast<f32>(static_cast<u32>(std::clamp(v, 0.0f, 1.0e6f))); break;
         case Field::PathReverse: l.text.pathReverse = v > 0.5f; l.text.pathLegacyLayout = false; break;
         case Field::PathPerpendicular: l.text.pathPerpendicular = v > 0.5f; l.text.pathLegacyLayout = false; break;
         case Field::PathForceAlign: l.text.pathForceAlign = v > 0.5f; l.text.pathLegacyLayout = false; break;

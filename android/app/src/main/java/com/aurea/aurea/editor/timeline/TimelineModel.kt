@@ -612,6 +612,7 @@ private fun textAnimParamName(param: Int): Int? = when (param) {
     1 -> R.string.panel_fim
     2 -> R.string.fxl_offset
     3 -> R.string.panel_intensidade
+    9 -> R.string.fxl_random_seed
     10 -> R.string.panel_posicao_x
     11 -> R.string.panel_posicao_y
     12 -> R.string.pn_depth

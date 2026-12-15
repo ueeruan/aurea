@@ -2936,9 +2936,23 @@ private struct TextAnimatorEditor: View {
     private func param(_ key: Int, _ label: String, _ unit: String, _ step: Float, _ range: ClosedRange<Float>) -> TextKeyParam {
         TextKeyParam(key: key, label: AureaText.t(label), unit: unit, step: step, range: range)
     }
+    /// 1.2.0.1: o ◆ do nome a partir das flags de `textAnimValues` (1 animada, 2 keyframe aqui).
+    private static func keyLook(_ flags: Int) -> KeyframeLook {
+        flags & 2 != 0 ? .keyHere : flags & 1 != 0 ? .animated : .none
+    }
+    /// O estado do ◆ para o VoiceOver (vazio sem keyframe).
+    private static func keyLookText(_ look: KeyframeLook) -> String {
+        switch look {
+        case .keyHere: return AureaText.t("skeleton_keyed")
+        case .animated: return AureaText.t("fx_animado")
+        case .none: return ""
+        }
+    }
     private func row(_ p: TextKeyParam) -> some View {
         let layer = id, animator = UInt32(index), key = UInt32(p.key)
-        let value = model.engine.textAnimValues(layer, index: animator, keys: [NSNumber(value: key)]).first?.floatValue ?? 0
+        let state = model.engine.textAnimValues(layer, index: animator, keys: [NSNumber(value: key)]).map(\.floatValue)
+        let value = state.first ?? 0
+        let look = Self.keyLook(state.count > 1 ? Int(state[1]) : 0)
         let track = TimelineTrack(property: 33, effect: animator, param: key)
         let info = model.engine.expression(layer, property: 33, effect: animator, param: key)
         let expression: ExpressionLook = (info["exists"] as? NSNumber)?.boolValue != true ? .none
@@ -2955,12 +2969,13 @@ private struct TextAnimatorEditor: View {
         }
         return HStack(spacing: 0) {
             FxParamLabel(label: p.label, height: 45, active: model.timelineFocus == [track],
-                         expression: expression, onTap: select, onLongPress: {
+                         keyframe: look, expression: expression, onTap: select, onLongPress: {
                 select()
                 model.expressionSheet = ExpressionRequest(layer: layer, label: p.label,
                     tracks: [ExpressionTrack(property: 33, effect: animator, param: key)], unit: p.unit)
             })
             .padding(FxParamMath.LABEL_MARGIN)
+            .accessibilityValue(Self.keyLookText(look))
             .accessibilityIdentifier(tag + ".label")
             FxRuler(value: value, step: p.step, min: p.range.lowerBound, max: p.range.upperBound,
                     identifier: tag + ".ruler", accessibilityLabel: AureaText.t("om_fx_ruler", p.label),
@@ -2985,6 +3000,65 @@ private struct TextAnimatorEditor: View {
         .frame(height: FxParamMath.ROW_RULER)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(tag)
+    }
+    /// 1.2.0.1: a semente aleatória do seletor `s` (Random Seed do AE) como propriedade animável,
+    /// igual às outras do animador: tocar no nome escolhe a trilha (o ◆ da coluna põe ou tira o
+    /// keyframe no cabeçote; segurar abre a expressão) e o ◆ do nome mostra o estado. O valor e o
+    /// "Sortear" passam pelo motor, que grava keyframe no cabeçote quando a semente já anima.
+    /// Par de `SeedKeyRow` no TextAnimSection.kt.
+    private func seedRow(_ s: Int, tag: String) -> some View {
+        let layer = id, animator = UInt32(index), key = UInt32(64 * s + 9)
+        let state = model.engine.textAnimValues(layer, index: animator, keys: [NSNumber(value: key)]).map(\.floatValue)
+        let raw = state.first ?? 0
+        let seed = raw.isFinite ? Int(max(0, min(1_000_000, raw.rounded()))) : 0
+        let look = Self.keyLook(state.count > 1 ? Int(state[1]) : 0)
+        let lookText = Self.keyLookText(look)
+        let track = TimelineTrack(property: 33, effect: animator, param: key)
+        let info = model.engine.expression(layer, property: 33, effect: animator, param: key)
+        let expression: ExpressionLook = (info["exists"] as? NSNumber)?.boolValue != true ? .none
+            : !((info["enabled"] as? NSNumber)?.boolValue ?? true) ? .off
+            : (info["error"] as? String ?? "").isEmpty ? .ok : .error
+        let title = AureaText.t("fxl_random_seed")
+        let select = { model.timelineFocus = [track] }
+        let write: (Int) -> Void = { next in
+            select()
+            model.beginGesture(title)
+            model.engine.setTextAnimParam(layer, index: animator, param: key, value: Float(max(0, min(1_000_000, next))))
+            model.endGesture()
+            reload()
+        }
+        return HStack(spacing: 8) {
+            FxParamLabel(label: title, height: 45, active: model.timelineFocus == [track],
+                         keyframe: look, expression: expression, onTap: select, onLongPress: {
+                select()
+                model.expressionSheet = ExpressionRequest(layer: layer, label: title,
+                    tracks: [ExpressionTrack(property: 33, effect: animator, param: key)], unit: "")
+            })
+            .padding(FxParamMath.LABEL_MARGIN)
+            .accessibilityValue(lookText)
+            .accessibilityIdentifier("\(tag).seed.label")
+            Spacer(minLength: 0)
+            FxValueBox(text: "\(seed)", height: 36, onTap: {
+                select()
+                let project = model.projectGeneration
+                let composition = (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value
+                model.numericKeypad = KeypadRequest(title: title, value: Float(seed), unit: "",
+                    min: 0, max: 1_000_000, decimals: 0) {
+                    guard model.projectGeneration == project, model.primarySelection == layer,
+                          (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value == composition else { return }
+                    write(Int($0.rounded()))
+                }
+            })
+            .accessibilityLabel(lookText.isEmpty ? "\(title), \(seed)" : "\(title), \(seed), \(lookText)")
+            .accessibilityIdentifier("\(tag).seed.value")
+            NativePanelChip(AureaText.t("la_reroll")) {
+                let candidate = Int.random(in: 0..<1_000_000)
+                write(candidate >= seed ? candidate + 1 : candidate)
+            }.accessibilityIdentifier("\(tag).seed.reroll")
+        }
+        .frame(height: 48)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("\(tag).seed")
     }
     private func choice(_ label: String, _ keys: [String], field: Int, current: Int) -> some View {
         PanelChoiceRow(label: AureaText.t(label), options: keys.map { AureaText.t($0) }, isOn: { $0 == current }) { setField(field, Float($0)) }
@@ -3120,11 +3194,7 @@ private struct TextAnimatorEditor: View {
             if !opacityRandomOrder {
                 PanelSection(title: AureaText.t("fxl_random_order"), glyph: CupertinoGlyph.Arrow2Squarepath, tag: "\(tag).sec.random", startOpen: false, stacked: false) {
                     toggle("fxl_random_order", f[selectorField(0, 6)] > 0.5) { setField(selectorField(0, 6), $0 ? 1 : 0) }
-                    HStack(spacing: 8) {
-                        Text(AureaText.t("fxl_seed")).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-                        Text("\(Int(f[selectorField(0, 7)]))").font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
-                        NativePanelChip(AureaText.t("la_reroll")) { setField(selectorField(0, 7), Float(Int.random(in: 1...999_999))) }
-                    }.frame(height: 44)
+                    seedRow(0, tag: "\(tag).random")
                 }
             }
             if !rig { selectors(f, tag: tag) }
@@ -3158,36 +3228,11 @@ private struct TextAnimatorEditor: View {
     }
 
     @ViewBuilder private func opacityRandomRows(_ f: [Float]) -> some View {
-        let orderField = selectorField(0, 6), seedField = selectorField(0, 7)
+        let orderField = selectorField(0, 6)
         let randomOrder = f[orderField] > 0.5
         toggle("fxl_random_order", randomOrder) { setField(orderField, $0 ? 1 : 0) }
             .accessibilityIdentifier("anim.\(index).opacity.random")
-        if randomOrder {
-            let seed = Int(f[seedField])
-            let title = AureaText.t("fxl_random_seed")
-            HStack(spacing: 8) {
-                Text(title).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-                FxValueBox(text: "\(seed)", height: 36, onTap: {
-                    let layer = id, project = model.projectGeneration
-                    let composition = (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value
-                    model.numericKeypad = KeypadRequest(title: title, value: Float(seed), unit: "",
-                        min: 0, max: 1_000_000, decimals: 0) {
-                        guard model.projectGeneration == project, model.primarySelection == layer,
-                              (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value == composition else { return }
-                        setField(seedField, $0.rounded())
-                    }
-                })
-                .accessibilityLabel("\(title), \(seed)")
-                .accessibilityIdentifier("anim.\(index).opacity.seed.value")
-                NativePanelChip(AureaText.t("la_reroll")) {
-                    let candidate = Int.random(in: 0..<1_000_000)
-                    setField(seedField, Float(candidate >= seed ? candidate + 1 : candidate))
-                }.accessibilityIdentifier("anim.\(index).opacity.seed.reroll")
-            }
-            .frame(height: 44)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("anim.\(index).opacity.seed")
-        }
+        if randomOrder { seedRow(0, tag: "anim.\(index).opacity") }
     }
     private func transformParameters(props: Int, rig: Bool) -> [TextKeyParam] {
         if rig {
@@ -3292,13 +3337,7 @@ private struct TextAnimatorEditor: View {
                 }
                 row(param(block + 4, "fxl_ease_high", "%", 0.5, -100...100)); row(param(block + 5, "fxl_ease_low", "%", 0.5, -100...100))
                 toggle("fxl_random_order", f[selectorField(s, 6)] > 0.5) { setField(selectorField(s, 6), $0 ? 1 : 0) }
-                if f[selectorField(s, 6)] > 0.5 {
-                    HStack(spacing: 8) {
-                        Text(AureaText.t("fxl_seed")).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-                        Text("\(Int(f[selectorField(s, 7)]))").font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
-                        NativePanelChip(AureaText.t("la_reroll")) { setField(selectorField(s, 7), Float(Int.random(in: 1...999_999))) }
-                    }.frame(height: 44).accessibilityIdentifier("\(tag).sel.\(s).seed")
-                }
+                if f[selectorField(s, 6)] > 0.5 { seedRow(s, tag: "\(tag).sel.\(s)") }
             }
             PanelItemRow(glyph: CupertinoGlyph.Trash, title: AureaText.t("panel_remover"), tag: "\(tag).sel.\(s).delete", danger: true) {
                 _ = model.engine.removeTextSelector(id, index: UInt32(index), selector: UInt32(s))
@@ -3331,13 +3370,7 @@ private extension TextAnimatorEditor {
         row(param(block + 5, shape == 3 ? "fx_frequencia" : "fxl_ease_out", "%", 0.5, shape == 3 ? 0...100 : -100...100))
         if showRandomOrder {
             toggle("fxl_random_order", f[selectorField(s, 6)] > 0.5) { setField(selectorField(s, 6), $0 ? 1 : 0) }
-            if f[selectorField(s, 6)] > 0.5 {
-                HStack(spacing: 8) {
-                    Text(AureaText.t("fxl_seed")).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-                    Text("\(Int(f[selectorField(s, 7)]))").font(.aurea(size: 13)).foregroundStyle(AureaColors.muted)
-                    NativePanelChip(AureaText.t("la_reroll")) { setField(selectorField(s, 7), Float(Int.random(in: 1...999_999))) }
-                }.frame(height: 44).accessibilityIdentifier("\(tag).sel.\(s).seed")
-            }
+            if f[selectorField(s, 6)] > 0.5 { seedRow(s, tag: "\(tag).sel.\(s)") }
         }
     }
 }

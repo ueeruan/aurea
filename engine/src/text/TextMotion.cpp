@@ -190,7 +190,7 @@ State state_at(const Entry& e, const TextAnimator& a, u32 ai, const TrackSet& tr
     s.progress = std::clamp(anim_param(tracks, ai, kMotionProgress, local, a.motionProgress) * 0.01f, 0.0f, 1.0f);
     for (u32 i = 0; i < kMotionParamCount; ++i) s.value[i] = anim_param(tracks, ai, kMotionParam0 + i, local, a.motionParams[i]);
     s.count = std::max<u32>(1, count);
-    s.seed = a.selector.seed;
+    s.seed = selector_seed(a.selector, tracks, ai, 0, local);
     s.tick = static_cast<u32>(std::max(0.0, std::floor(local / (fps > 0 ? fps : 30.0) * 14.0)));
     if (a.selector.randomOrder) s.order = shuffled(s.count, s.seed);
     return s;

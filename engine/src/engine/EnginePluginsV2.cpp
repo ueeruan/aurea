@@ -23,6 +23,7 @@
 //  para baixo; unidades do AE (posição em px, escala e opacidade em %, graus).
 // =============================================================================
 #include "aurea/Engine.hpp"
+#include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/plugins/PluginRuntime.hpp"
 #include "aurea/plugins/Script.hpp"
 #include "aurea/project/FileIO.hpp"
@@ -1139,6 +1140,15 @@ void Engine::install_plugin_api(Context& c, plugins::PluginRuntime& rt) {
                 const Effect& fx = self->effectRegistry_.at(i);
                 if (key == fx.info().name) { type = fx.type_id(); break; }
             }
+        }
+        // 1.2.0.1: plugin feito antes da 1.2.0 pede o Flow Retime / Flow Motion
+        // Blur, que saíram do catálogo; o EffectAdd cria o sucessor (Retime
+        // óptico / Motion Blur por vetores), como já faz para colagem e AureaOS.
+        if (!type) {
+            if (key == effect_keys::kFlowRetimeLegacy || key == "Flow Retime")
+                type = effect_type_id(effect_keys::kFlowRetimeLegacy);
+            else if (key == effect_keys::kFlowMotionBlurLegacy || key == "Flow Motion Blur")
+                type = effect_type_id(effect_keys::kFlowMotionBlurLegacy);
         }
         if (!type) cx.throw_error("TypeError", "addEffect: efeito desconhecido \"" + key + "\" (use a chave, ex.: \"aurea.blur.gaussian\")");
         const std::vector<u32> before = with_layer(cx, id, [&](Composition&, Layer& l) {

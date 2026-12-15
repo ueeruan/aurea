@@ -79,7 +79,9 @@ compensação global e cache explícito (o Aurea sempre guarda os vetores do par
   (o que entra/sai do quadro na panorâmica não estica).
 * **Sensibilidade** (0…100) → alcance máximo do vetor em px do nível base:
   0,5 + 54·s^1,5 (70 = 32 px, o teto de antes; 100 = sem limite). No retime o
-  vetor é cortado nesse alcance; no desfoque, o rastro.
+  vetor é cortado nesse alcance; no desfoque, o rastro. **0** = nenhum pixel
+  anda: o retime vira a mistura sem vetores e o desfoque devolve a fonte (como
+  os plugins medidos no host OFX, ver "Comparação com os plugins").
 * **Preparo da imagem / RGB+A** (`flow_luma.frag`, z): curva perceptual de
   sempre, + curva S de contraste, ou + gama 1/2,2 para fonte linear; RGB+A mistura
   o alfa na luminância do rastreio. Entram na chave do cache de vetores.
@@ -169,13 +171,114 @@ usa amostras proporcionais ao rastro de cada pixel (mínimo 12, máximo 64).
 
 ### Comparação com os plugins (oráculo)
 
-**Não feita.** Os plugins do dono são só OFX e o After Effects não os carrega;
-não há host OFX instalado. Sem uma renderização dos plugins, não há como afirmar
-"resultado visual igual dentro de uma tolerância" — o que está comprovado é: os
-mesmos controles e padrões dos manuais, e a qualidade contra a verdade analítica
-acima. Para medir: instalar um host OFX (Natron, livre) ou as versões AE dos
-plugins, renderizar as cenas de `tests/SyntheticVideo.hpp` exportadas e comparar
-PSNR/SSIM por quadro e por parâmetro.
+**Feita em 14/12/2026 com os plugins reais no Natron.** O AE não carrega OFX;
+com a autorização do dono foi baixado o Natron 2.5.0 portátil (zip oficial do
+GitHub, sha256 `CAED0B64…C517`, em `build/reference/natron/app`, sem
+instalador). O Natron carrega `com.revisionfx.Twixtor` (Twixtor 8.0.6) e
+`com.revisionfx.RSMB` (RSMB Pro 6.6.1) e os renderiza sem marca d'água; o
+TwixtorPRO e o MotionVectorsCreate não carregam nele (o Twixtor comum tem
+todos os controles medidos aqui). Nada dos plugins entra no produto: só
+imagens de saída, em `build/reference/plugin-oracle-20261214/`.
+
+Código medido: o de dd4a60f2f mais o ajuste da Sensibilidade 0 (abaixo), antes
+da "deformação pura" (`FlowControls::pure`) que estava entrando no Inverso em
+paralelo. O retime com vetores deve ser medido de novo com o mesmo oráculo
+depois dela (passos 1 e 3; os renders dos plugins já estão prontos).
+
+Como foi medido:
+
+1. `tests/test_flow_plugin_oracle.cpp` (`AUREA_FLOW_ORACLE=<pasta>
+   aurea_tests FlowPluginOracle`, fora do CI) grava em 1080p as 8 cenas
+   sintéticas — as 5 de filmagem real (`LiveKind`) e 3 do disco texturizado
+   (`HeroScene`: grande, pequeno-rápido, panorâmica de 90 px/quadro) — como
+   o motor as vê (4:2:0 e ruído do sensor, quadros 0..11), a saída do Aurea em
+   cada configuração, a verdade analítica e a máscara do que anda, e um
+   `manifest.tsv` com os parâmetros de cada quadro.
+2. `build/reference/natron/scripts/render_oracle.py` (NatronRenderer `-t`)
+   renderiza os plugins com os mesmos parâmetros e a mesma fonte PNG.
+   Rastreio = Best (o padrão do OFX no Natron é a rede "DNN"), Speed % no modo
+   Speed, Input Start Frame 0. Dois jeitos de cor: **raw** (o plugin recebe
+   R'G'B' com gama, como num projeto 8 bits não linear do AE, Image Prep = None)
+   e **linear** (sRGB → linear, Image Prep = Gamma Enhance, o padrão do plugin
+   num host linear).
+3. `compare_oracle.py` e `summarize_oracle.py`: PSNR do quadro inteiro, PSNR só
+   onde a cena anda (PSNR-mov) e SSIM da luminância, margem de 8 px; Aurea ×
+   plugin e cada um × verdade. Tabelas brutas: `compare_ofx.tsv`,
+   `compare_ofx-linear.tsv`, `summary_ofx*.md`.
+
+Uma variação por vez a partir do padrão (retime 50 %, Best/Melhor, Mistura,
+Inverso, Sensibilidade 70; desfoque 0,5, Quadro anterior, 70). Quadros do retime:
+fonte 4,5 e 5,5 (25 %: 4,25/4,5/4,75; 200 %: 4 e 6); desfoque: quadros 4 e 5.
+Média das 8 cenas (248 quadros por jeito de cor), depois do ajuste da
+Sensibilidade 0 (abaixo):
+
+| Configuração | Aurea × plugin PSNR (dB) | PSNR-mov | SSIM | × verdade PSNR-mov: Aurea | plugin |
+|---|---|---|---|---|---|
+| Retime padrão (50 %) | 36,70 | 30,35 | 0,9801 | **30,57** | 28,40 |
+| Sem vetores (mistura) | 54,27 | 54,35 | 0,9978 | 19,72 | 19,71 |
+| Velocidade 25 % | 37,32 | 31,11 | 0,9816 | **31,64** | 29,19 |
+| Velocidade 200 % | idêntico | idêntico | 1,0000 | 39,33 | 39,33 |
+| Interpolação Mais próximo | 31,70 | 26,13 | 0,9144 | **29,18** | 26,50 |
+| Interpolação Ponderada | 35,96 | 29,38 | 0,9779 | **30,57** | 28,00 |
+| Deformação Direto | 37,31 | 31,28 | 0,9801 | **30,56** | 28,92 |
+| Sensibilidade 0 | 54,27 | 54,35 | 0,9978 | 19,72 | 19,71 |
+| Sensibilidade 100 | 36,69 | 30,35 | 0,9801 | **30,53** | 28,41 |
+| Desfoque padrão (0,5) | 42,90 | 37,09 | 0,9912 | 36,98 | 37,13 |
+| Desfoque 0,25 | 44,44 | 39,37 | 0,9901 | 39,05 | 38,86 |
+| Desfoque 1,0 | 40,72 | 34,33 | 0,9900 | 34,13 | 34,19 |
+| Desfoque Sensibilidade 0 | idêntico | idêntico | 1,0000 | 28,29 | 28,29 |
+| Desfoque Sensibilidade 100 | 42,85 | 37,05 | 0,9912 | 36,98 | 37,14 |
+| Desfoque Próximo quadro | 43,22 | 37,63 | 0,9913 | **37,24** | 36,78 |
+
+Por cena, PSNR-mov contra a verdade (Aurea / plugin), jeito linear:
+
+| Cena | Retime padrão | Retime Direto | Desfoque 0,5 | Desfoque 1,0 |
+|---|---|---|---|---|
+| membro articulado | **28,24** / 19,41 | **28,24** / 19,17 | **33,97** / 27,65 | **31,53** / 24,32 |
+| rosto girando | **34,24** / 33,59 | 34,27 / **35,17** | 37,52 / 37,42 | 35,48 / **39,28** |
+| desfoque na fonte | **30,18** / 29,63 | **30,17** / 29,12 | 37,18 / **38,28** | 31,55 / 31,70 |
+| braço ocluindo | **24,20** / 23,90 | 24,20 / **24,88** | 32,91 / **33,94** | **29,65** / 29,25 |
+| jogo + HUD | **37,48** / 36,40 | **37,45** / 36,62 | 42,28 / **44,55** | 40,54 / **42,09** |
+| disco grande | **34,07** / 32,00 | 34,06 / 34,13 | 39,60 / **41,63** | 36,63 / **39,04** |
+| disco pequeno rápido | 29,56 / **29,98** | 29,55 / **30,07** | 36,85 / **37,51** | 34,35 / **35,01** |
+| panorâmica 90 px | **26,60** / 22,32 | **26,55** / 22,21 | 35,51 / **36,07** | **33,28** / 32,84 |
+
+Diferenças e o que foi feito:
+
+* **Mecânica igual.** Velocidade, mapeamento do tempo (200 % = os mesmos
+  quadros, bit a bit), mistura sem vetores (54 dB = só a quantização de 8 bits)
+  e Sensibilidade 0 coincidem com o plugin.
+* **Espaço da mistura** (jeito raw): o plugin mistura os valores que o host
+  entrega; o Aurea mistura em luz linear (o pipeline dele). Com a fonte em
+  R'G'B' a mistura sem vetores cai para 33,2 dB Aurea × plugin (cada um bate
+  57 dB com a fórmula do próprio espaço). É a configuração de cor do host, não
+  o algoritmo: com o host linear a diferença some. **Sem ajuste**: o Aurea segue
+  linear em tudo (a mistura em luz linear é a do obturador de verdade).
+* **Sensibilidade 0 — ajustado.** No plugin é exatamente a mistura sem vetores
+  (retime) e exatamente a fonte (desfoque); no Aurea sobrava 0,5 px de alcance
+  (retime 25,9 dB Aurea × plugin no membro; desfoque 38 dB). Agora
+  `video_flow_fx` (Renderer.cpp) trata Sensibilidade < 0,5 como sem vetores no
+  retime e pula o desfoque: idêntico ao plugin nos dois.
+* **Retime com vetores**: Aurea × plugin ≈ 30 dB na região que anda; o Aurea
+  fica mais perto da verdade na média (30,6 contra 28,4 dB). As diferenças grandes
+  são onde o plugin falha: braço articulado girando sobre um painel de mesma
+  luminância (fantasma no antebraço, 28,2 contra 19,4 dB) e a panorâmica de
+  90 px/quadro (no limite de ~5 % da largura que o manual dá como alcance
+  confiável; 26,6 contra 22,3). Não se piora o Aurea para imitar falha.
+* **Deformação Direto**: no plugin ganha até 1,6–2,1 dB sobre o Inverso (rosto,
+  disco grande); no Aurea muda < 0,1 dB (continua sendo deformação inversa com
+  outra mistura). O Aurea com Direto ainda fica à frente na média (30,6 contra
+  28,9), mas o controle quase não age — fica como próximo passo.
+* **Desfoque**: empatado na média (37,0 contra 37,1 dB no padrão; 34,1 contra
+  34,2 em 1,0). O plugin vence por 2–4 dB com rastro longo em objeto rígido
+  texturizado (disco grande, rosto, HUD): no interior do disco, 1,0 = 46 px de
+  rastro, o plugin dá 44,3 dB e o Aurea 36,3. O erro do Aurea ali são manchas de
+  30–60 px: o campo de vetores oscila 1–2 px dentro do objeto, e o rastro longo
+  amplia. Testado e descartado (não mudou nada medível): uma amostra por px da
+  imagem em vez do nível base (+0,2 dB) e o vetor próprio pela média 3×3
+  (+0,07 dB). Qualidade Alta ajuda a rotação (rosto 1,0: +1,9 dB), não o disco.
+  O Aurea vence no membro articulado (+6 a +7 dB) e empata no resto.
+  A correção é no estimador (campo mais liso por objeto), trabalho à parte.
 
 ### Aparelho
 

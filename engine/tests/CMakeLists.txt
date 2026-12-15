@@ -51,6 +51,7 @@ add_executable(aurea_tests
     test_aac_output_integrity.cpp
     test_gpu.cpp
     test_flow_live_action.cpp
+    test_flow_plugin_oracle.cpp
     test_flow_time_migrate.cpp
     test_scene3d.cpp
     test_pbr_texture_set.cpp

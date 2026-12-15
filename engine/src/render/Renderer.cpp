@@ -2509,7 +2509,10 @@ VideoFlowFx video_flow_fx(const Layer& l, f64 timelineTime, f64 compShutter, f64
             fx.srcTimeline = flow_retime_timeline(l, e, timelineTime, compFps);
             const bool byFrame = param(e, kMode, 0.0f, true) >= 0.5f;
             fx.rate = byFrame ? 1.0 : std::clamp(std::fabs(static_cast<f64>(param(e, kSpeed, 50.0f, false))), 1.0, 10000.0) / 100.0;
-            const i32 tracking = choice(e, kTracking, 4, 5);
+            const f32 sensitivity = param(e, kSensitivity, 70.0f, false);
+            // Sensibilidade 0 = nenhum pixel anda: o mesmo que sem vetores (a
+            // mistura comum), como o retime de referência medido no host OFX.
+            const i32 tracking = sensitivity < 0.5f ? 0 : choice(e, kTracking, 4, 5);
             const i32 interp = choice(e, kInterp, 1, 2);
             // Sem vetores: Mais próximo repete o quadro; Mistura e Ponderada dissolvem.
             fx.frameBlend = tracking == 0 ? static_cast<u8>(interp == 0 ? 0 : 1) : u8{2};
@@ -2525,7 +2528,7 @@ VideoFlowFx video_flow_fx(const Layer& l, f64 timelineTime, f64 compShutter, f64
             static constexpr u8 kInterpMode[3] = {1, 0, 2};
             fx.ctl.interp = tracking == 0 ? u8{0} : kInterpMode[interp];
             fx.ctl.smart = forward || param(e, kSmart, 0.0f, true) >= 0.5f;
-            fx.ctl.reach = flow_reach(param(e, kSensitivity, 70.0f, false));
+            fx.ctl.reach = flow_reach(sensitivity);
             fx.ctl.prep = static_cast<u8>(choice(e, kPrep, 0, 2));
             fx.ctl.rgba = param(e, kRgba, 0.0f, true) >= 0.5f;
             fx.blurCompensation = std::clamp(param(e, kBlurComp, 0.0f, false), 0.0f, 4.0f);
@@ -2552,6 +2555,9 @@ VideoFlowFx video_flow_fx(const Layer& l, f64 timelineTime, f64 compShutter, f64
             if (param(e, kDisplay, 0.0f, true) >= 0.5f) continue;   // Fonte sem desfoque
             const f32 amount = std::clamp(param(e, kAmount, 0.5f, false), -1.0f, 4.0f);
             if (std::fabs(amount) < 1e-4f) continue;
+            // Sensibilidade 0 = nenhum pixel anda: a fonte sem desfoque (o
+            // desfoque de referência medido no host OFX devolve a fonte exata).
+            if (!fx.retime && param(e, kSensitivity, 70.0f, false) < 0.5f) continue;
             // Quantidade = fração do quadro que o obturador cobre (0,5 = 180°);
             // negativa tira desfoque (o sinal vai junto até o shader).
             fx.vectorAmount = amount < 0.0f ? -1.0f : 1.0f;

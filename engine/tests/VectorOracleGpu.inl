@@ -244,11 +244,26 @@ AUREA_TEST(Gpu, VectorDemoRealFootage) {
             EffectInstance& fx = s.add_effect(id, v.key);
             const ParameterRegistry* reg = gpu().effects.params(fx.type);
             for (const auto& [pid, value] : v.params) fx.params[reg->find(pid)].constant = ParamValue::scalar(value);
+            // AUREA_VECTOR_DEMO_EXTRA="id=valor,...": parâmetros a mais (só para medir).
+            if (const char* extra = std::getenv("AUREA_VECTOR_DEMO_EXTRA")) {
+                std::string list(extra);
+                for (usize pos = 0; pos < list.size();) {
+                    const usize comma = list.find(',', pos);
+                    const std::string item = list.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
+                    const usize eq = item.find('=');
+                    if (eq != std::string::npos && reg->find(item.substr(0, eq)) < reg->count())
+                        fx.params[reg->find(item.substr(0, eq))].constant = ParamValue::scalar(std::strtof(item.c_str() + eq + 1, nullptr));
+                    if (comma == std::string::npos) break;
+                    pos = comma + 1;
+                }
+            }
         }
-        const auto out = dir / "out" / v.name;
+        u32 first = 0, last = v.frames;
+        if (const char* range = std::getenv("AUREA_VECTOR_DEMO_RANGE")) std::sscanf(range, "%u:%u", &first, &last);
+        const auto out = dir / "out" / (std::string(v.name) + (std::getenv("AUREA_VECTOR_DEMO_SUFFIX") ? std::getenv("AUREA_VECTOR_DEMO_SUFFIX") : ""));
         std::filesystem::create_directories(out);
         const auto t0 = std::chrono::steady_clock::now();
-        for (u32 f = 0; f < v.frames; ++f) {
+        for (u32 f = first; f < std::min(last, v.frames); ++f) {
             const FloatImage img = s.render(FrameIndex{static_cast<i64>(f)}, 1, true);
             char name[32];
             std::snprintf(name, sizeof(name), "%04u.png", f);
@@ -256,5 +271,70 @@ AUREA_TEST(Gpu, VectorDemoRealFootage) {
         }
         const f64 ms = std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - t0).count();
         std::printf("    %-12s %u quadros, %.1f ms/quadro (render + leitura + PNG)\n", v.name, v.frames, ms / v.frames);
+    }
+}
+
+// Avaliação sem verdade externa (opt-in): AUREA_VECTOR_DEMO_EVAL=<tag> monta um
+// clipe só com os quadros PARES e cria os ímpares com o Retime óptico a 50 %;
+// grava out/eval_<tag>/NNNN.png (o quadro ímpar NNNN da fonte) para comparar
+// com out/original/NNNN.png. AUREA_VECTOR_DEMO_EVAL_PARAMS="id=valor,..." muda
+// os parâmetros do efeito.
+AUREA_TEST(Gpu, VectorDemoEvalOddFrames) {
+    using namespace vector_demo_test;
+    const char* dirEnv = std::getenv("AUREA_VECTOR_DEMO");
+    const char* tag = std::getenv("AUREA_VECTOR_DEMO_EVAL");
+    if (!dirEnv || !*dirEnv || !tag || !*tag) return;
+    AUREA_REQUIRE_GPU();
+    const std::filesystem::path dir(dirEnv);
+    u32 w = 0, h = 0, n = 0;
+    f64 fps = 0;
+    { std::ifstream meta(dir / "clip.txt"); meta >> w >> h >> n >> fps; }
+    const usize frameBytes = static_cast<usize>(w) * h * 3 / 2;
+    std::vector<u8> all(frameBytes * n);
+    { std::ifstream raw(dir / "clip.nv12", std::ios::binary); raw.read(reinterpret_cast<char*>(all.data()), static_cast<std::streamsize>(all.size())); }
+    const u32 half = n / 2;
+    std::vector<u8> even(frameBytes * half);
+    for (u32 k = 0; k < half; ++k) std::memcpy(even.data() + k * frameBytes, all.data() + 2 * k * frameBytes, frameBytes);
+    RawFactory factory(&even, w, h, half, fps);
+    Scene s(w, h, fps);
+    s.media.set_factory(&factory);
+    Asset a;
+    a.kind = AssetKind::Video;
+    a.video.width = w;
+    a.video.height = h;
+    a.video.fps = fps;
+    const AssetId aid = s.project.add_asset(std::move(a));
+    const LayerId id = s.comp->add_layer(LayerKind::Video, "anime");
+    Layer* l = s.comp->layer(id);
+    l->source = aid;
+    l->end = FrameIndex{static_cast<i64>(n)};
+    l->transform.anchor = Vec3{w * 0.5f, h * 0.5f, 0};
+    l->transform.position = Vec3{w * 0.5f, h * 0.5f, 0};
+    s.comp->set_duration(FrameIndex{static_cast<i64>(n)});
+    EffectInstance& fx = s.add_effect(id, effect_keys::kOpticalRetime);
+    const ParameterRegistry* reg = gpu().effects.params(fx.type);
+    fx.params[reg->find("speed")].constant = ParamValue::scalar(50.0f);
+    if (const char* extra = std::getenv("AUREA_VECTOR_DEMO_EVAL_PARAMS")) {
+        std::string list(extra);
+        usize pos = 0;
+        while (pos < list.size()) {
+            const usize comma = list.find(',', pos);
+            const std::string item = list.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
+            const usize eq = item.find('=');
+            if (eq != std::string::npos) {
+                const u32 slot = reg->find(item.substr(0, eq));
+                if (slot < reg->count()) fx.params[slot].constant = ParamValue::scalar(std::strtof(item.c_str() + eq + 1, nullptr));
+            }
+            if (comma == std::string::npos) break;
+            pos = comma + 1;
+        }
+    }
+    const auto out = dir / "out" / (std::string("eval_") + tag);
+    std::filesystem::create_directories(out);
+    for (u32 f = 1; f + 1 < 2 * half; f += 2) {
+        const FloatImage img = s.render(FrameIndex{static_cast<i64>(f)}, 1, true);
+        char name[32];
+        std::snprintf(name, sizeof(name), "%04u.png", f);
+        AUREA_CHECK(write_png((out / name).string(), img.encoded()));
     }
 }

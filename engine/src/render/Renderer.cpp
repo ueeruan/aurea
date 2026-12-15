@@ -2396,6 +2396,20 @@ bool flow_has_wide_gap(i64 first, i64 second) noexcept {
 
 /// O quadro intermediário pelo fluxo (flow_warp.frag): duas hipóteses por lado
 /// ou uma trajetória comum em intervalos mais longos. `bias` controla a mistura.
+/// flow_warp.frag `ctl.w`: 0 = o algoritmo com hipóteses e confiança; ≥ 100 =
+/// deformação pura com a média adaptativa dos vetores de raio w − 100 (px do
+/// nível base). Medido no anime (build/reference/.../anime): raio 4 tira os
+/// "cacos" de um corpo que salta sem borrar o fundo parado; 16 já borra.
+/// `AUREA_FLOW_PURE` força o valor, só para medir.
+f32 flow_pure(const FlowControls& ctl) noexcept {
+    static const f32 forced = [] {
+        const char* e = std::getenv("AUREA_FLOW_PURE");
+        return e && *e ? std::strtof(e, nullptr) : -1.0f;
+    }();
+    constexpr f32 kPureRadius = 4.0f;
+    return forced >= 0.0f ? forced : (ctl.pure ? 100.0f + kPureRadius : 0.0f);
+}
+
 bool flow_interpolate(EffectBuildContext& ctx, PassStage stage, FGTexture target, FGTexture a, FGTexture b, FGTexture flow,
                       u32 baseW, u32 baseH, u32 w, u32 h, f32 t, f32 bias, const FlowTuning& tune,
                       bool wideSourceGap = false, const FlowControls& ctl = {}) noexcept {
@@ -2423,7 +2437,7 @@ bool flow_interpolate(EffectBuildContext& ctx, PassStage stage, FGTexture target
         Vec4{t, 1.0f / static_cast<f32>(baseW), 1.0f / static_cast<f32>(baseH), std::clamp(bias, 0.0f, 1.0f)},
         Vec4{1.0f / static_cast<f32>(std::max(w, 1u)), 1.0f / static_cast<f32>(std::max(h, 1u)),
              tune.hyp2 ? 2.0f : 1.0f, tune.legacyWarp ? 0.0f : (coherent ? 2.0f : 1.0f)},
-        Vec4{static_cast<f32>(std::min<u8>(ctl.interp, 2)), std::max(0.0f, ctl.reach), ctl.smart ? 1.0f : 0.0f, 0.0f}};
+        Vec4{static_cast<f32>(std::min<u8>(ctl.interp, 2)), std::max(0.0f, ctl.reach), ctl.smart ? 1.0f : 0.0f, flow_pure(ctl)}};
     const PassTexture wt[5] = {PassTexture{a}, PassTexture{b}, PassTexture{flow},
                                PassTexture{tile[0], {}, CommonSampler::NearestClamp}, PassTexture{tile[1], {}, CommonSampler::NearestClamp}};
     return ctx.fullscreen_pass("flow-deforma", stage, target, ShaderId::video_flow_warp_frag, wt, 5, &wp, sizeof(wp)) != kInvalidIndex;
@@ -2521,8 +2535,12 @@ VideoFlowFx video_flow_fx(const Layer& l, f64 timelineTime, f64 compShutter, f64
                 fx.flowBase = kRetimeBase[tracking];
             }
             const bool forward = param(e, kWarping, 0.0f, true) >= 0.5f;
-            // Direto: confia nos vetores (menos fantasma), com a mistura inteligente.
+            // Inverso (o padrão dos plugins de retime): deformação pura — os dois
+            // quadros sempre deformados pelos vetores, sem dissolver no lugar
+            // (o fantasma que o dono viu no anime). Direto: o algoritmo com
+            // hipóteses e oclusão, confiando nos vetores, com a mistura inteligente.
             fx.flowBias = forward ? 1.0f : 0.5f;
+            fx.ctl.pure = !forward && tracking > 0;
             // Lista do efeito: 0 Mais próximo, 1 Mistura, 2 Ponderada; no shader
             // (FlowControls::interp): 0 mistura, 1 mais próximo, 2 ponderada.
             static constexpr u8 kInterpMode[3] = {1, 0, 2};

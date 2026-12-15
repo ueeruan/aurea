@@ -383,9 +383,9 @@ std::vector<LiveRow> run_scene(LiveKind kind) {
     if (!fx) return rows;
     // Retime óptico (1.2.0): 2 velocidade, 4 qualidade do rastreio, 5 interpolação, 6 deformação.
     fx->params[2].constant = ParamValue::scalar(25.0f);
-    // Deformação Direto (confia nos vetores) em vez de Inverso.
-    if (const char* fwd = std::getenv("AUREA_FLOW_LIVE_FORWARD"); fwd && std::atoi(fwd) != 0)
-        fx->params[6].constant = ParamValue::scalar(1.0f);
+    // Precisão medida com a deformação Direto (hipóteses + oclusão); a Inverso
+    // (padrão, deformação pura) tem a linha "melhor-inverso" no fim.
+    fx->params[6].constant = ParamValue::scalar(1.0f);
     auto mode = [&](f32 tracking, f32 interp) {
         fx->params[4].constant = ParamValue::scalar(tracking);
         fx->params[5].constant = ParamValue::scalar(interp);
@@ -419,6 +419,9 @@ std::vector<LiveRow> run_scene(LiveKind kind) {
     average(rig, "melhor-proximo", 0.0);
     mode(4.0f, 2.0f);
     average(rig, "melhor-ponderada", 0.0);
+    mode(4.0f, 1.0f);
+    fx->params[6].constant = ParamValue::scalar(0.0f);
+    average(rig, "melhor-inverso", 0.0);
     // Motion Blur por vetores (1.2.0): só o custo (a verdade aqui é o quadro
     // nítido). Sem o cache do fluxo: cada quadro calcula os vetores do par e o
     // desfoque, o pior caso; o menor de 9 por qualidade.

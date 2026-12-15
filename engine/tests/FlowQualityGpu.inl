@@ -114,6 +114,7 @@ FlowScore twixtor_scene(const HeroScene& scene, const char* tag) {
     EffectInstance* fx = rig.add(effect_keys::kOpticalRetime);
     AUREA_CHECK(fx != nullptr);
     if (!fx) return {};
+    fx->params[6].constant = ParamValue::scalar(1.0f);   // Direto: a precisão das hipóteses e da oclusão
     rig.render(9);
     return score_hero(rig, scene, 4.5, tag, [&](f64 x, f64 y) { return hero_value(x, y, 4.5, scene); });
 }

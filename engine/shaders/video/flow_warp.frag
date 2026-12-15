@@ -58,7 +58,9 @@ layout(set = 0, binding = AUREA_TEX4) uniform sampler2D u_tileG;   // RG = maior
 layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     vec4 blend;   // x = t, yz = uv por pixel do nível base, w = β (0 fantasma … 1 deformação)
     vec4 image;   // xy = uv por pixel, z = hipóteses por lado, w = legado (0), local (1), compartilhado (2)
-    vec4 ctl;     // x = interpolação, y = alcance (px do nível base), z = mistura inteligente (1.2.0)
+    vec4 ctl;     // x = interpolação, y = alcance (px do nível base), z = mistura inteligente,
+                  // w > 0: deformação pura (os dois quadros SEMPRE deformados; mistura só pelo tempo),
+                  //        w − 1 = raio (px do nível base) da média dos vetores: deforma em bloco (1.2.0)
 } p;
 
 float inside(vec2 uv) {
@@ -83,7 +85,12 @@ float side_weight(float t) {
 float tone(vec3 c) { return sqrt(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0)); }
 
 vec4 img(int side, vec2 uv) { return side == 0 ? textureLod(u_a, uv, 0.0) : textureLod(u_b, uv, 0.0); }
-vec2 own_flow(int side, vec2 uv) { const vec4 f = textureLod(u_flow, uv, 0.0); return reach(side == 0 ? f.rg : f.ba); }
+vec2 raw_flow(int side, vec2 uv) { const vec4 f = textureLod(u_flow, uv, 0.0); return reach(side == 0 ? f.rg : f.ba); }
+vec2 smooth_flow(int side, vec2 uv, float r);
+// ctl.w: 0 = vetor do pixel; 0 < w < 100 = média adaptativa de raio w (px do
+// nível base) onde os vizinhos discordam; ≥ 100 = deformação pura (raio w − 100).
+float flow_radius() { return p.ctl.w >= 100.0 ? p.ctl.w - 100.0 : p.ctl.w; }
+vec2 own_flow(int side, vec2 uv) { return flow_radius() > 0.0 ? smooth_flow(side, uv, flow_radius()) : raw_flow(side, uv); }
 vec2 back_flow(int side, vec2 uv) { const vec4 f = textureLod(u_flow, uv, 0.0); return reach(side == 0 ? f.ba : f.rg); }
 
 // O algoritmo de antes (0.1.8), para comparação.
@@ -159,6 +166,54 @@ float hypothesis(int side, vec2 seed, float s, float prior, inout vec4 acc, inou
     return geo * cycle * exp(-0.25 * photo);
 }
 
+// Deformação pura de um lado (o "inverso" dos plugins de retime): o ponto
+// fixo x = p − s·F(x), o iterado que cai mais perto de p; a cor deformada,
+// nunca a do lugar. Devolve a confiança de ida e volta (para escolher entre os
+// dois lados numa oclusão, sem dissolver).
+// O vetor médio da vizinhança (raio r px do nível base, 3×3 amostras
+// bilineares): vizinhos que discordam viram uma deformação lisa, em bloco,
+// em vez de cacos. Os de corte de cena não entram.
+vec2 smooth_flow(int side, vec2 uv, float r) {
+    const vec2 own = raw_flow(side, uv);
+    if (r <= 0.0) return own;
+    vec2 acc = vec2(0.0), acc2 = vec2(0.0);
+    float n = 0.0;
+    for (int j = -1; j <= 1; ++j)
+        for (int i = -1; i <= 1; ++i) {
+            const vec4 f = textureLod(u_flow, uv + vec2(float(i), float(j)) * r * p.blend.yz, 0.0);
+            if (f.r > 5000.0) continue;
+            const float w = (i == 0 && j == 0) ? 2.0 : 1.0;
+            const vec2 v = reach(side == 0 ? f.rg : f.ba);
+            acc += v * w;
+            acc2 += v * v * w;
+            n += w;
+        }
+    if (n <= 0.0) return own;
+    const vec2 mean = acc / n;
+    // Só onde os vizinhos discordam (desvio > ~1 px do nível base) a média
+    // entra: o campo coerente fica exato, o "nervoso" deforma em bloco.
+    const vec2 var2 = max(acc2 / n - mean * mean, vec2(0.0));
+    const float spread = sqrt(var2.x + var2.y);
+    return mix(own, mean, smoothstep(0.6, 2.0, spread));
+}
+
+vec4 pure_side(int side, vec2 seed, float s, out float conf) {
+    const vec2 scale = p.blend.yz;
+    vec2 trial = own_flow(side, v_uv), x = v_uv, fx = trial;
+    float residual = 1e8;
+    for (int i = 0; i < 6; ++i) {
+        const vec2 origin = v_uv - s * trial * scale;
+        const vec2 field = own_flow(side, origin);
+        const vec2 error = s * (field - trial);
+        const float cost = dot(error, error);
+        if (cost <= residual) { x = origin; fx = field; residual = cost; }
+        trial = field;
+    }
+    const vec2 roundTrip = fx + back_flow(side, x + fx * scale);
+    conf = inside(x) * (exp(-residual * 0.5) * exp(-dot(roundTrip, roundTrip) * 0.15) + 0.02);
+    return img(side, clamp(x, vec2(0.0), vec2(1.0)));
+}
+
 vec4 coherent_warp(vec4 localFlow, float t, vec4 fallback) {
     const vec2 scale = p.blend.yz;
     vec2 motion = mix(localFlow.rg, -localFlow.ba, t);
@@ -195,6 +250,22 @@ void main() {
     }
     if (p.image.w < 0.5) {
         o_color = legacy();
+        return;
+    }
+    if (p.ctl.w >= 100.0) {
+        // Deformação pura: cada lado deformado pelo próprio vetor; a mistura
+        // segue o tempo (e a interpolação escolhida), puxando para o lado que
+        // acha a si mesmo no outro quadro onde há oclusão. Nada de quadro
+        // parado nem de dissolução no lugar: o resultado é sempre movimento.
+        float ca, cb;
+        const vec4 a = pure_side(0, localFlow.rg, t, ca);
+        const vec4 b = pure_side(1, localFlow.ba, 1.0 - t, cb);
+        const float wa = (1.0 - tw) * ca + 1e-6;
+        const float wb = tw * cb + 1e-6;
+        const float occlusion = smoothstep(0.2, 0.8, abs(ca - cb));
+        const float weightA = mix(1.0 - tw, wa / (wa + wb), 0.5 + 0.5 * occlusion);
+        const vec4 plain = mix(img(0, v_uv), img(1, v_uv), tw);
+        o_color = mix(mix(b, a, weightA), plain, beyond);
         return;
     }
     const float beta = clamp(p.blend.w, 0.0, 1.0);

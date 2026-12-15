@@ -219,6 +219,10 @@ struct FlowControls {
     /// Motion Blur por vetores › Rastrear: quadro anterior. O par da fonte é
     /// anterior → atual: o quadro mostrado é o B e o desfoque lê o campo BA.
     bool backward = false;
+    /// Deformação pura (o jeito dos plugins de retime): os dois quadros sempre
+    /// deformados pelos vetores e misturados pelo tempo, sem cair na mistura
+    /// no lugar onde a cor não confere (fantasma). Liso e "líquido".
+    bool pure = false;
     [[nodiscard]] bool operator==(const FlowControls&) const noexcept = default;
 };
 

@@ -268,7 +268,7 @@ struct Environment3DView: View {
             Panel3DNote("s3d_moods_hint").padding(.top, 6)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3), spacing: 10) {
                 ForEach(Self.moodOrder, id: \.self) { i in
-                    SceneCardTile(label: AureaText.t("s3d_mood_\(i)"), kind: .mood, index: i, on: now == i, id: "env3d.mood.\(i)") { set(30, Float(i)) }
+                    SceneCardTile(label: AureaText.t("s3d_mood_" + String(i)), kind: .mood, index: i, on: now == i, id: "env3d.mood.\(i)") { set(30, Float(i)) }
                 }
             }.padding(.vertical, 8)
             backgroundToggle

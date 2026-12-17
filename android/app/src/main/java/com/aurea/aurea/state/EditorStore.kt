@@ -738,6 +738,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     var effectPreviews by mutableStateOf<EffectPreviewStore?>(null)
         private set
 
+    /** A miniatura do efeito que já vem no app (tools/bake_effect_previews.py); null = plugin. */
+    private fun bakedEffectPreview(typeId: Int): ImageBitmap? = runCatching {
+        getApplication<Application>().assets.open("effect-previews/${typeId.toUInt()}.webp").use { android.graphics.BitmapFactory.decodeStream(it) }
+    }.getOrNull()?.asImageBitmap()
+
     /**
      * A prévia de UM efeito: o efeito de verdade rodando sobre a cartela de
      * demonstração do motor, em RGBA8. Devolve nulo quando não dá para
@@ -748,11 +753,6 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * ser corrida silenciosa no dia em que a fila crescer — a prévia de um
      * efeito apareceria no cartão de outro.
      */
-    /** A miniatura do efeito que já vem no app (tools/bake_effect_previews.py); null = plugin. */
-    private fun bakedEffectPreview(typeId: Int): ImageBitmap? = runCatching {
-        app.assets.open("effect-previews/${typeId.toUInt()}.webp").use { android.graphics.BitmapFactory.decodeStream(it) }
-    }.getOrNull()?.asImageBitmap()
-
     private fun renderEffectPreview(typeId: Int, width: Int, height: Int): ImageBitmap? {
         ensureEffectPreviewPhoto()
         val pixels = directBuffer(width * height * 4)

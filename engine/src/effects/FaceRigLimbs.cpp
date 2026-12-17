@@ -535,6 +535,7 @@ u32 split_limbs(const u8* rgba, u32 w, u32 h, const Anchors& anchors, const Body
     // o fundo, nem com o braço balançando. Sob a perna que está atrás, só dois pixels
     // (ali é o tronco que cobre).
     {
+        const std::vector<u8> seen = under;
         std::vector<u8> grown = mine, next;
         const i32 passes = std::max(2, static_cast<i32>(std::lround(0.035f * shoulders)));
         for (i32 pass = 0; pass < passes; ++pass) {
@@ -543,10 +544,36 @@ u32 split_limbs(const u8* rgba, u32 w, u32 h, const Anchors& anchors, const Body
                 for (i32 x = 1; x + 1 < fine.w; ++x) {
                     const usize i = fine.at(x, y), line = static_cast<usize>(fine.w);
                     if (grown[i] >= kLimbCount || (pass >= 2 && behind[grown[i]])) continue;
-                    if (grown[i - 1] == kTorso || grown[i + 1] == kTorso || grown[i - line] == kTorso || grown[i + line] == kTorso) { next[i] = kTorso; under[i] = 1; }
+                    // O corpo chega pela vizinhança direta ou por baixo do OUTRO braço.
+                    const auto body_near = [&](usize j) { return grown[j] == kTorso || (seen[j] && mine[j] != mine[i]); };
+                    if (body_near(i - 1) || body_near(i + 1) || body_near(i - line) || body_near(i + line)) { next[i] = kTorso; under[i] = 1; }
                 }
             grown.swap(next);
         }
+    }
+    // Um fio fino do membro entre dois pedaços do tronco também tem tronco atrás: sem
+    // isto, o braço que sai do lugar deixa uma fresta transparente no corpo. É um
+    // fechamento de três pixels, então a silhueta não cresce.
+    {
+        constexpr i32 kGap = 3;
+        std::vector<u8> solid(bn, 0), next;
+        for (usize i = 0; i < bn; ++i) solid[i] = body.rgba[i * 4 + 3] >= 250 && (mine[i] == kTorso || under[i]) ? 1 : 0;
+        for (i32 pass = 0; pass < 2 * kGap; ++pass) {
+            const u8 spread = pass < kGap ? 1 : 0;      // primeiro cresce, depois encolhe
+            next = solid;
+            for (i32 y = 1; y + 1 < fine.h; ++y)
+                for (i32 x = 1; x + 1 < fine.w; ++x) {
+                    const usize i = fine.at(x, y);
+                    if (solid[i] == spread) continue;
+                    bool touch = false;
+                    for (i32 q = -1; q <= 1 && !touch; ++q)
+                        for (i32 r = -1; r <= 1 && !touch; ++r) touch = solid[fine.at(x + r, y + q)] == spread;
+                    if (touch) next[i] = spread;
+                }
+            solid.swap(next);
+        }
+        for (usize i = 0; i < bn; ++i)
+            if (solid[i] && mine[i] < kLimbCount && !behind[mine[i]] && body.rgba[i * 4 + 3] >= 250) under[i] = 1;
     }
     std::vector<f32> rgb(bn * 3);
     for (usize i = 0; i < bn; ++i) for (u32 k = 0; k < 3; ++k) rgb[i * 3 + k] = linear_of(static_cast<f32>(body.rgba[i * 4 + k]) / 255.0f);

@@ -197,7 +197,7 @@ private enum PadLook {
     @State private var awake = true
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: !awake)) { time in
+        SwiftUI.TimelineView(.animation(minimumInterval: nil, paused: !awake)) { time in
             Color.clear.onChange(of: time.date) { _ in
                 state.read(model, layer)
                 if model.status.playing == 0 && state.resting { awake = false }

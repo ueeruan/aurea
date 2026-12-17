@@ -24,6 +24,10 @@ import java.io.File
 //  rodando sobre a foto do app (assets/previa_efeitos.jpg) — não um desenho
 //  genérico por categoria.
 //
+//  1.2.2: os efeitos do app vêm com a miniatura PRONTA (assets/effect-previews,
+//  feita por tools/bake_effect_previews.py com este mesmo motor). Só plugin e
+//  efeito sem miniatura passam pelo caminho abaixo.
+//
 //  Quatro regras que a infraestrutura tem de cumprir:
 //
 //   1. NADA BLOQUEIA A LISTA. O navegador abre com a cartela genérica na tela;
@@ -47,6 +51,8 @@ import java.io.File
 class EffectPreviewStore(
     cacheDir: File,
     private val version: String,
+    /** Miniatura que já vem no app (assets/effect-previews), pelo id do efeito. */
+    private val baked: ((typeId: Int) -> ImageBitmap?)? = null,
     private val render: (typeId: Int, width: Int, height: Int) -> ImageBitmap?,
     renderSequence: ((typeId: Int, width: Int, height: Int, frames: Int, scene: Int) -> EffectSequenceResult)? = null,
 ) : com.aurea.aurea.engine.TrimmableImageCache {
@@ -79,6 +85,11 @@ class EffectPreviewStore(
         val k = key(typeId, width, height)
         memory.get(k)?.let { return it }
         val epoch = trimEpoch
+        // 1.2.2: compilar o shader de cada efeito só para o cartão derrubava o app
+        // por falta de memória (a maior causa de queda da 1.2.0). Os efeitos do
+        // app já vêm com a miniatura; a GPU fica para os plugins.
+        baked?.let { b -> withContext(EffectPreviewDisk) { runCatching { b(typeId) }.getOrNull() } }
+            ?.let { if (epoch == trimEpoch) memory.put(k, it); return it }
         val file = File(dir, "$k.webp")
         withContext(EffectPreviewDisk) { readPng(file) }?.let { if (epoch == trimEpoch) memory.put(k, it); return it }
         if (!generate) return null

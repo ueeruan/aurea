@@ -51,27 +51,20 @@ import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.tocavel
 
-/** Qual aba do painel 3D mostra a forma: Material (cor e imagem) ou Forma (partes). */
-internal enum class Shape3DPage { Material, Shape }
-
 /**
- * FORMA 3D no painel 3D: as PARTES em fichas ("Tudo" = a forma inteira),
- * nas duas abas — Material mostra a cor e a imagem da parte; Forma, o
- * losango, o reset e as réguas dela.
- * Escolher uma parte leva o gizmo e o dedo do palco para ela; aqui ficam a
- * cor, a imagem da galeria, o losango de keyframe (as 9 trilhas da parte no
- * cabeçote), o reset e as réguas de posição/giro/escala — o mesmo motor de
- * keyframes das outras propriedades (preview = export).
+ * FORMA 3D no painel 3D: as PARTES em fichas ("Tudo" = a forma inteira).
+ * Escolher uma parte leva o gizmo e o dedo do palco para ela; aqui ficam o
+ * losango de keyframe (as 9 trilhas da parte no cabeçote), o reset e as réguas
+ * de posição/giro/escala — o mesmo motor de keyframes das outras propriedades
+ * (preview = export).
  */
 @Composable
-internal fun Shape3DSection(env: PanelEnv, info: Shape3DInfo, page: Shape3DPage = Shape3DPage.Material) {
+internal fun Shape3DSection(env: PanelEnv, info: Shape3DInfo) {
     val store = env.store
-    val cloud = info.kind == Shape3DCatalog.CLOUD
     val part = store.shapePartOf(store.primary)
-    if (!cloud && page == Shape3DPage.Material) MetalMaterialSection(env)
     val title = stringResource(Shape3DCatalog.names.getOrElse(info.kind) { R.string.shape3d_title })
-    ShapeTitle(if (cloud && page == Shape3DPage.Material) title else title + " · " + stringResource(R.string.shape3d_parts))
-    if (!cloud || page == Shape3DPage.Shape) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    ShapeTitle(title + " · " + stringResource(R.string.shape3d_parts))
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ShapeChip(stringResource(R.string.shape3d_whole), on = part < 0, modifier = Modifier.testTag("shape3d.part.all")) { store.chooseShapePart(-1) }
         val layer = store.primary
         for (i in 0 until info.partCount) {
@@ -86,44 +79,6 @@ internal fun Shape3DSection(env: PanelEnv, info: Shape3DInfo, page: Shape3DPage 
         }
     }
     Spacer(Modifier.height(10.dp))
-    if (page == Shape3DPage.Material) {
-        // Cor: da parte, ou de todas (a ficha mostra a da 1ª).
-        val shown = info.colors.getOrNull(part.coerceAtLeast(0)) ?: floatArrayOf(1f, 1f, 1f, 1f)
-        Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.panel_cor), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)))
-            ColorWell(Color(shown[0], shown[1], shown[2])) {
-                val target = if (cloud) 0 else part
-                store.beginGesture("cor da parte")
-                env.openColor(ColorRequest(shown.copyOf(), onChange = { r, g, b, _ ->
-                    store.setShapePartColor(target, floatArrayOf(r, g, b, 1f))
-                }, onDone = { store.endGesture() }))
-            }
-        }
-        if (cloud) {
-            CloudMaterialControls(env)
-            Spacer(Modifier.height(14.dp))
-            return
-        }
-        // Imagem no material da parte (ou de todas, "Tudo"): a textura de cor
-        // base da forma. Tinha saído na reorganização da aba 3D (relato 1.2.0:
-        // "material no longer shows add image"); o efeito "Trocar textura 3D"
-        // continua para trocar por parte com repetição/keyframes.
-        val hasImage = if (part >= 0) info.images.getOrElse(part) { false } else info.images.any { it }
-        val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-            if (uri != null) store.setShapePartImage(part, uri)
-        }
-        Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.shape3d_image), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)))
-            ShapeChip(stringResource(if (hasImage) R.string.shape3d_image_change else R.string.shape3d_image_pick), on = hasImage,
-                modifier = Modifier.testTag("shape3d.image.pick")) { imagePicker.launch(arrayOf("image/*")) }
-            if (hasImage) {
-                Spacer(Modifier.width(6.dp))
-                ShapeChip(stringResource(R.string.shape3d_image_clear), on = false, modifier = Modifier.testTag("shape3d.image.clear")) { store.clearShapePartImage(part) }
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        return
-    }
     if (part < 0) {
         // Só o cubo (e as fatias dele) divide em partes.
         if (info.kind == 0) SplitCubeBox(store)
@@ -161,7 +116,7 @@ internal fun Shape3DSection(env: PanelEnv, info: Shape3DInfo, page: Shape3DPage 
 }
 
 @Composable
-private fun CloudMaterialControls(env: PanelEnv) {
+internal fun CloudMaterialControls(env: PanelEnv) {
     val store = env.store
     val layer = store.primary ?: return
     val material = store.queryMaterials().firstOrNull() ?: return

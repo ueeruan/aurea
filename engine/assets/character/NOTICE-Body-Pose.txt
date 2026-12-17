@@ -1,0 +1,9 @@
+Aurea Live2D — juntas do corpo (braços e pernas)
+
+  body-joints.param / body-joints.bin   RTMPose-tiny (Human-Art), 17 juntas, 192 x 256
+
+Copyright OpenMMLab (MMPose). Licenciado sob a Apache License, Version 2.0
+(texto completo em LICENSE-MediaPipe-Face.txt). Distribuído "COMO ESTÁ", sem
+garantias ou condições de qualquer tipo.
+
+Modificação feita pelo Aurea: conversão para ncnn. Nenhum peso foi treinado de novo.

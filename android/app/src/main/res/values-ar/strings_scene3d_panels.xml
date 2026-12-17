@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 16/12/2026: Ambiente 3D e Cor 3D refeitos (Scene3DEnvironment.kt, Color3DPanel.kt; iOS: Scene3DPanels.swift). -->
+<resources>
+    <string name="s3d_env_title">البيئة ثلاثية الأبعاد</string>
+    <string name="s3d_tab_moods">جاهزة</string>
+    <string name="s3d_tab_light">الإضاءة</string>
+    <string name="s3d_tab_floor">الأرضية</string>
+    <string name="s3d_tab_fx">التأثيرات</string>
+    <string name="s3d_tab_quality">الجودة</string>
+    <string name="s3d_moods_hint">المس بيئة: تتغير الإضاءة والأرضية والأجواء معًا.</string>
+    <string name="s3d_mood_0">الافتراضي</string>
+    <string name="s3d_mood_1">استوديو</string>
+    <string name="s3d_mood_2">منتج</string>
+    <string name="s3d_mood_3">يوم مشمس</string>
+    <string name="s3d_mood_4">غروب</string>
+    <string name="s3d_mood_5">ليل</string>
+    <string name="s3d_mood_6">فخامة</string>
+    <string name="s3d_mood_7">نيون</string>
+    <string name="s3d_mood_8">مطر</string>
+    <string name="s3d_mood_9">ضباب</string>
+    <string name="s3d_show_background">إظهار البيئة في الخلفية</string>
+    <string name="s3d_light_photo_studio">تصوير</string>
+    <string name="s3d_light_yours">صورتك</string>
+    <string name="s3d_light_scene">من المشهد</string>
+    <string name="s3d_brightness">السطوع</string>
+    <string name="s3d_floor_none">بلا أرضية</string>
+    <string name="s3d_floor_shadow">ظل فقط</string>
+    <string name="s3d_floor_matte">مطفي</string>
+    <string name="s3d_floor_mirror">مرآة</string>
+    <string name="s3d_floor_wet">مبلل</string>
+    <string name="s3d_floor_none_hint">بدون أرضية يطفو العنصر في الهواء. اختر نوعًا ليظهر له ظل.</string>
+    <string name="s3d_floor_blur">انعكاس ضبابي</string>
+    <string name="s3d_floor_water">الماء</string>
+    <string name="s3d_floor_size">الحجم</string>
+    <string name="s3d_fx_fog">ضباب وأشعة ضوء</string>
+    <string name="s3d_fx_fog_hint">يملأ الهواء ويُظهر أشعة الضوء.</string>
+    <string name="s3d_fx_glow">توهج</string>
+    <string name="s3d_fx_glow_hint">المناطق الساطعة تنشر الضوء حولها.</string>
+    <string name="s3d_fx_glow_from">يبدأ من</string>
+    <string name="s3d_fx_corners">ظل الزوايا</string>
+    <string name="s3d_fx_corners_hint">يُعتم الفجوات ويمنح العنصر حجمًا.</string>
+    <string name="s3d_fx_rays">انعكاسات حقيقية (تجريبي)</string>
+    <string name="s3d_fx_rays_hint">تتبع الأشعة: أجمل وأثقل.</string>
+    <string name="s3d_fx_particles">إضافة إلى المشهد</string>
+    <string name="s3d_sharpness">الحدة</string>
+    <string name="s3d_sharpness_hint">التلقائي يناسب جهازك. الأعلى يُثقل المعاينة.</string>
+    <string name="s3d_tone">طابع الصورة</string>
+    <string name="s3d_tone_hint">كيف تظهر الأضواء القوية والألوان في الصورة النهائية.</string>
+    <string name="c3d_title">اللون ثلاثي الأبعاد</string>
+    <string name="c3d_tab_image">صورة</string>
+    <string name="c3d_sides">لون مختلف للجوانب والحافة</string>
+    <string name="c3d_image_hint">تغطي الصورة الحروف وتتبع إضاءة الخامة.</string>
+    <string name="c3d_image_part_hint">لاستخدام فيديو أو طبقة، اختر جزءًا من الأعلى.</string>
+    <string name="c3d_more">المزيد</string>
+    <string name="c3d_unlit">لون فقط بلا ضوء أو ظل</string>
+    <string name="c3d_open_scene_hint">الإضاءة والأرضية والأجواء للمشهد كله.</string>
+</resources>

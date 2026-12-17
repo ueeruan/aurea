@@ -4534,7 +4534,25 @@ enum EffectI18nTable {
     aurea.rig.face|10|breathing|fxl_breathing|
     aurea.rig.face|11|breathing_speed|fxl_breathing_speed|
     aurea.rig.face|23|hair_physics|fxl_hair_physics|
-    aurea.rig.part|0|role|fxl_part|fxo_background,fxo_back_hair,fxl_body,fxo_neck,fxo_face,fxo_ears,fxo_left_eye_white,fxo_right_eye_white,fxo_left_iris,fxo_right_iris,fxo_left_lashes,fxo_right_lashes,fxl_left_brow,fxl_right_brow,fxo_nose,fxo_mouth,fxo_bangs,fxo_side_locks,fxo_glasses
+    aurea.rig.face|25|gaze_x|fxl_look_sideways|
+    aurea.rig.face|26|gaze_y|fxl_look_up_and_down|
+    aurea.rig.face|27|auto_blink|fxl_auto_blink|
+    aurea.rig.face|28|idle|fxl_life|
+    aurea.rig.face|29|arm_lift_left|fxl_raise_left_arm|
+    aurea.rig.face|30|arm_lift_right|fxl_raise_right_arm|
+    aurea.rig.face|31|elbow_left|fxl_bend_left_arm|
+    aurea.rig.face|32|elbow_right|fxl_bend_right_arm|
+    aurea.rig.face|33|hand_left|fxl_left_hand|
+    aurea.rig.face|34|hand_right|fxl_right_hand|
+    aurea.rig.face|35|leg_lift_left|fxl_swing_left_leg_out|
+    aurea.rig.face|36|leg_lift_right|fxl_swing_right_leg_out|
+    aurea.rig.face|37|knee_left|fxl_bend_left_leg|
+    aurea.rig.face|38|knee_right|fxl_bend_right_leg|
+    aurea.rig.face|39|foot_left|fxl_left_foot|
+    aurea.rig.face|40|foot_right|fxl_right_foot|
+    aurea.rig.face|60|hair_pull_x|fxl_pull_hair_sideways|
+    aurea.rig.face|61|hair_pull_y|fxl_pull_hair_up_and_down|
+    aurea.rig.part|0|role|fxl_part|fxo_background,fxo_back_hair,fxl_body,fxo_neck,fxo_face,fxo_ears,fxo_left_eye_white,fxo_right_eye_white,fxo_left_iris,fxo_right_iris,fxo_left_lashes,fxo_right_lashes,fxl_left_brow,fxl_right_brow,fxo_nose,fxo_mouth,fxo_bangs,fxo_side_locks,fxo_glasses,fxo_accessory,fxo_left_arm,fxo_right_arm,fxo_left_leg,fxo_right_leg
     aurea.rig.part|1|depth|fxo_depth|
     aurea.rig.part|2|controller|fxl_rig_control|
     aurea.glitch.aurea_mosh|0|frames|fxl_mosh_frames|

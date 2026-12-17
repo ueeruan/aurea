@@ -325,6 +325,17 @@ enum OmegaTrimmedImport {
 /// Primeira célula partida: "Ver tudo" em cima e o álbum ▾ embaixo (menu de
 /// álbuns). Com acesso parcial, "Gerenciar". No fim, os extras do AUREA: outros
 /// arquivos, sequência de imagens e vídeo com IA. Tocar adiciona e fecha.
+/// "16 de dez. de 2026 14:05": o que identifica uma mídia sem perguntar ao Fotos.
+private let omegaAssetDateFormat: DateFormatter = {
+    let f = DateFormatter()
+    f.dateStyle = .medium
+    f.timeStyle = .short
+    return f
+}()
+func omegaAssetDate(_ asset: PHAsset) -> String {
+    asset.creationDate.map { omegaAssetDateFormat.string(from: $0) } ?? ""
+}
+
 struct MediaStripView: View {
     @EnvironmentObject private var model: AureaModel
     @EnvironmentObject private var shell: ShellPresentation
@@ -452,7 +463,10 @@ struct MediaStripView: View {
 
     private func item(_ asset: PHAsset, cell: CGFloat, recent: Bool) -> some View {
         let video = asset.mediaType == .video
-        let name = PHAssetResource.assetResources(for: asset).first?.originalFilename ?? asset.localIdentifier
+        // 1.2.2: o nome do arquivo (PHAssetResource) é uma consulta ao Fotos por
+        // cartão, dentro do desenho da tela: com a fototeca ocupada o iOS matava o
+        // app (0x8BADF00D). A data já vem no PHAsset e diz mais no VoiceOver.
+        let name = omegaAssetDate(asset)
         let label = video ? AureaText.t("om_media_video_named", name, omegaDuration(asset.duration)) : AureaText.t("om_media_photo_named", name)
         return Button { pick(asset) } label: {
             OmegaAssetThumb(asset: asset)
@@ -472,7 +486,7 @@ struct MediaStripView: View {
         }
         .buttonStyle(AureaPressStyle())
         .accessibilityLabel(recent ? label + ", " + AureaText.t("om_media_recent") : label)
-        .accessibilityIdentifier("add.media.item.\(name)")
+        .accessibilityIdentifier("add.media.item.\(asset.localIdentifier)")
     }
 
     private func pick(_ asset: PHAsset) {
@@ -741,7 +755,7 @@ struct MediaBrowserView: View {
         let video = asset.mediaType == .video
         let order = multi ? selection.firstIndex(of: asset) : nil
         let isFocused = focused == asset
-        let name = PHAssetResource.assetResources(for: asset).first?.originalFilename ?? id
+        let name = omegaAssetDate(asset)   // 1.2.2: sem consultar o Fotos por célula (ver MediaStripView.item)
         let label = video ? AureaText.t("om_media_video_named", name, omegaDuration(asset.duration)) : AureaText.t("om_media_photo_named", name)
         return OmegaAssetThumb(asset: asset, size: 200)
             .aspectRatio(1, contentMode: .fill)

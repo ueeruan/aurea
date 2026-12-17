@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 16/12/2026: Ambiente 3D e Cor 3D refeitos (Scene3DEnvironment.kt, Color3DPanel.kt; iOS: Scene3DPanels.swift). -->
+<resources>
+    <string name="s3d_env_title">3D 环境</string>
+    <string name="s3d_tab_moods">预设</string>
+    <string name="s3d_tab_light">光线</string>
+    <string name="s3d_tab_floor">地面</string>
+    <string name="s3d_tab_fx">效果</string>
+    <string name="s3d_tab_quality">画质</string>
+    <string name="s3d_moods_hint">点按一个环境：光线、地面和天气会一起改变。</string>
+    <string name="s3d_mood_0">默认</string>
+    <string name="s3d_mood_1">影棚</string>
+    <string name="s3d_mood_2">产品</string>
+    <string name="s3d_mood_3">晴天</string>
+    <string name="s3d_mood_4">黄昏</string>
+    <string name="s3d_mood_5">夜晚</string>
+    <string name="s3d_mood_6">奢华</string>
+    <string name="s3d_mood_7">霓虹</string>
+    <string name="s3d_mood_8">雨天</string>
+    <string name="s3d_mood_9">雾天</string>
+    <string name="s3d_show_background">在背景中显示环境</string>
+    <string name="s3d_light_photo_studio">摄影</string>
+    <string name="s3d_light_yours">你的图片</string>
+    <string name="s3d_light_scene">跟随场景</string>
+    <string name="s3d_brightness">亮度</string>
+    <string name="s3d_floor_none">无地面</string>
+    <string name="s3d_floor_shadow">仅阴影</string>
+    <string name="s3d_floor_matte">哑光</string>
+    <string name="s3d_floor_mirror">镜面</string>
+    <string name="s3d_floor_wet">湿地</string>
+    <string name="s3d_floor_none_hint">没有地面时物体会悬空。选择一种地面即可产生阴影。</string>
+    <string name="s3d_floor_blur">反射模糊</string>
+    <string name="s3d_floor_water">水量</string>
+    <string name="s3d_floor_size">大小</string>
+    <string name="s3d_fx_fog">雾与光束</string>
+    <string name="s3d_fx_fog_hint">让空气充满雾气并显出光束。</string>
+    <string name="s3d_fx_glow">辉光</string>
+    <string name="s3d_fx_glow_hint">明亮区域向四周散发光芒。</string>
+    <string name="s3d_fx_glow_from">起始亮度</string>
+    <string name="s3d_fx_corners">角落阴影</string>
+    <string name="s3d_fx_corners_hint">加深缝隙，让物体更有体积感。</string>
+    <string name="s3d_fx_rays">真实反射（测试版）</string>
+    <string name="s3d_fx_rays_hint">光线追踪：更美观，也更耗性能。</string>
+    <string name="s3d_fx_particles">添加到场景</string>
+    <string name="s3d_sharpness">清晰度</string>
+    <string name="s3d_sharpness_hint">自动会适配你的设备。调高会让预览更吃力。</string>
+    <string name="s3d_tone">画面色调</string>
+    <string name="s3d_tone_hint">强光和颜色在最终画面中的呈现方式。</string>
+    <string name="c3d_title">3D 颜色</string>
+    <string name="c3d_tab_image">图片</string>
+    <string name="c3d_sides">侧面和边缘使用其他颜色</string>
+    <string name="c3d_image_hint">图片会覆盖文字并跟随材质光照。</string>
+    <string name="c3d_image_part_hint">要使用视频或图层，请先在上方选择一个部分。</string>
+    <string name="c3d_more">更多</string>
+    <string name="c3d_unlit">仅颜色，无光影</string>
+    <string name="c3d_open_scene_hint">整个场景的光线、地面和天气。</string>
+</resources>

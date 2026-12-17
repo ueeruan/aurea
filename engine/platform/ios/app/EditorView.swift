@@ -524,6 +524,7 @@ private struct ModelOptimizePrompt: ViewModifier {
 // =============================================================================
 /// Interno (não privado): a interface de Edição usa o mesmo palco.
 @MainActor struct PreviewStage: View {
+    @ObservedObject private var pads = CharacterPadsSwitch.shared
     @EnvironmentObject private var model: AureaModel
     @EnvironmentObject private var shell: ShellPresentation
     let height: CGFloat
@@ -544,6 +545,8 @@ private struct ModelOptimizePrompt: ViewModifier {
                 .overlay { if !model.fullscreen && !model.rawPlayback { PuppetStageOverlay() } }
                 .overlay { if !model.fullscreen && !model.rawPlayback { DeformerStageOverlay() } }
                 .overlay { if !model.fullscreen && !model.rawPlayback { FaceRigStageOverlay() } }
+                // Aurea Live2D com o painel aberto: os quadradinhos em volta do personagem.
+                .overlay { if !model.fullscreen && !model.rawPlayback { CharacterPadsOverlay() } }
                 .overlay { if !model.fullscreen && !model.rawPlayback { SaberStageOverlay() } }
                 // Ponto de efeito ativo (parâmetro tocado no cartão): a alça dele (SaberStage.swift).
                 .overlay { if !model.fullscreen && !model.rawPlayback { EffectPointStageOverlay() } }
@@ -576,7 +579,7 @@ private struct ModelOptimizePrompt: ViewModifier {
                 }.padding(.bottom, 10).padding(.horizontal, 8).frame(maxHeight: .infinity, alignment: .bottom)
             }
             // A Cena 3D mantém as ferramentas no dock contextual.
-            if !model.fullscreen && !model.rawPlayback && !model.sceneEditor, model.selection.count == 1, let id = model.primarySelection {
+            if !model.fullscreen && !model.rawPlayback && !model.sceneEditor && !pads.active(model), model.selection.count == 1, let id = model.primarySelection {
                 HStack(spacing: 6) {
                     let hasGizmo = !model.engine.gizmo(id, length: ShellStageGeometry.gizmoLength).isEmpty
                     if hasGizmo {
@@ -634,7 +637,7 @@ private struct ModelOptimizePrompt: ViewModifier {
             // "NN%" no canto sup-esq (o chip "250 %" saiu: o 100 % mora no número da
             // coluna de modos) e a coluna de modos presa à direita (P0-5).
             if !model.rawPlayback && !model.fullscreen && !model.sceneEditor {
-                if !model.usesStudio {
+                if !model.usesStudio && !pads.active(model) {
                     CanvasZoomMode().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 // 0.4.1 (mockup "interface 03"): grade, modos de visão e zoom flutuando no canto sup-dir.
                 StageFloatPills().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -751,6 +754,7 @@ private struct ShellStageBanner: View {
 
 
 @MainActor private struct StageOverlay: View {
+    @ObservedObject private var pads = CharacterPadsSwitch.shared
     @ObservedObject private var penState = EditPointsState.shared
     @EnvironmentObject private var model: AureaModel
     @Environment(\.displayScale) private var displayScale
@@ -775,6 +779,8 @@ private struct ShellStageBanner: View {
                            with: .color(.white.opacity(0.16)), lineWidth: 1)
             // 0.4.1 (mockup "interface 03"): o "olho" do palco escondeu contorno e alças (ver o quadro limpo).
             if viewModes.hideOverlay && model.sculpt?.camera != true { return }
+            // Aurea Live2D: o palco é dos quadradinhos, sem as alças da camada.
+            if pads.active(model) { return }
             // Omega conteúdo (área 06): desenho e Editar pontos tomam o palco (OmegaContent.swift).
             if DrawingStage.active(model) || EditPointsStage.active(model) { return }
             // 0.4.6: nas vistas do AE (Frente..Personalizada) o chão e os eixos guiam, como na cena 3D.
@@ -1212,6 +1218,8 @@ struct ContextSheet: View {
                 AnimationPanelView()
             case .motionSculpt:
                 MotionSculptView()
+            case .character:
+                CharacterPanelView()
             }
             }
             .modifier(PanelEntrance(panel: panel, onAppear: false))
@@ -3155,9 +3163,23 @@ private struct Scene3DLane: Hashable {
         guard let row = model.layers.first(where: { $0.id == layer }) else { return 0 }
         return Int(row.startFrame) - Int(row.offsetFrames)
     }
-    private func laneFrames(_ lane: Scene3DLane) -> [Int] {
-        let shift = laneShift(lane.layer)
-        return Array(Set(laneKeys(lane).map { Int($0.time) + shift })).sorted()
+    /// As chaves de todas as linhas numa passada por camada. Um boneco com
+    /// centenas de ossos filtrava a lista inteira por osso, a cada quadro.
+    private func allLaneFrames(_ rows: [Scene3DLane]) -> [Scene3DLane: [Int]] {
+        var sets: [Scene3DLane: Set<Int>] = [:]
+        for id in Set(rows.map(\.layer)) {
+            let shift = laneShift(id)
+            for k in model.keysForLayer(id) ?? [] where k.timelineVisible {
+                let lane: Scene3DLane
+                if k.property == 45 { lane = Scene3DLane(layer: id, node: Int32(truncatingIfNeeded: k.effectIndex)) }
+                else if transformKeyed(k) { lane = Scene3DLane(layer: id) }
+                else { continue }
+                sets[lane, default: []].insert(Int(k.time) + shift)
+            }
+        }
+        var out: [Scene3DLane: [Int]] = [:]
+        for lane in rows { out[lane] = (sets[lane] ?? []).sorted() }
+        return out
     }
     private var laneRows: [Scene3DLane] {
         var rows: [Scene3DLane] = []
@@ -3195,9 +3217,7 @@ private struct Scene3DLane: Hashable {
     private var animation: some View {
         let end = max(1, Int(model.compositionDuration) - 1)
         let rows = laneRows
-        var keys: [Scene3DLane: [Int]] = [:]
-        for lane in rows { keys[lane] = laneFrames(lane) }
-        let frames = keys
+        let frames = allLaneFrames(rows)
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 lanes(rows: rows, keys: frames, end: end)
@@ -3224,7 +3244,7 @@ private struct Scene3DLane: Hashable {
                         ScrollViewReader { proxy in
                             ScrollView {
                                 HStack(alignment: .top, spacing: 0) {
-                                    VStack(spacing: 0) {
+                                    LazyVStack(spacing: 0) {
                                         ForEach(rows, id: \.self) { lane in
                                             laneLabel(lane, here: (frames[lane] ?? []).contains(Int(model.status.playhead))).id(lane)
                                         }
@@ -3938,9 +3958,11 @@ private struct ShellAddCategoryDialog: View {
                     }
                 })
                 .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in if !model.cameraContextMenu { model.cameraContextMenu = true } })
-                .confirmationDialog(AureaText.t("cam_tracker_title"), isPresented: $model.cameraContextMenu) {
+                // 1.2.2: conteúdo congelado pelo `presenting:`; mudar os botões/título com o aviso aberto aborta o app no UIKit.
+                .confirmationDialog(AureaText.t("cam_tracker_title"), isPresented: $model.cameraContextMenu,
+                                    titleVisibility: .automatic, presenting: model.cameraContextMenu ? model.cameraSelectedCount > 0 : nil) { hasSelection in
                     Button(AureaText.t("panel_criar_camera")) { model.createTrackedObject(0) }
-                    if model.cameraSelectedCount > 0 {
+                    if hasSelection {
                         Button(AureaText.t("trk_create_null")) { model.createTrackedObject(1) }
                         Button(AureaText.t("cam_create_shape")) { model.createTrackedObject(2) }
                         Button(AureaText.t("cam_create_text")) { model.createTrackedObject(3) }

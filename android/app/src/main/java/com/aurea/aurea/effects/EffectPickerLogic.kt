@@ -126,6 +126,8 @@ enum class EffectTool(val key: String, val category: String) {
     AreaDeepLight("aurea.tool.area_deep_light", "Ferramentas"),
     /** 1.1.6: Cena 3D (IA) — relevo pela profundidade, sujeito, câmera e luz volumétrica. */
     DepthScene("aurea.tool.depth_scene", "Ferramentas"),
+    /** Aurea Live2D: a imagem vira personagem (painel próprio). */
+    Live2D("aurea.tool.live2d", "Ferramentas"),
     /** F4: espaçamento, caixa, texto no caminho e texto dinâmico (só texto). */
     TextLayout("aurea.tool.text_layout", "Ferramentas"),
     ;
@@ -152,7 +154,7 @@ fun pickableTools(layerKind: Int, vector: Boolean = false, importedModel: Boolea
             EffectTool.AreaDeepLight -> layerKind == 1 || layerKind == 2 || layerKind == 12
             EffectTool.DepthScene -> layerKind == 1 || layerKind == 2
             EffectTool.PreciseCut -> layerKind == 1 || layerKind == 3
-            EffectTool.Puppet -> layerKind == 2
+            EffectTool.Puppet, EffectTool.Live2D -> layerKind == 2
             EffectTool.RigMocap -> layerKind == 10 && importedModel
             EffectTool.ShapeOperators -> layerKind == 5 && vector
             EffectTool.Animation, EffectTool.Layer3D -> layerKind != 3 && layerKind != 0

@@ -86,20 +86,27 @@ f32 eye_close_dy(const Rig& r, u32 i, f32 k, Vec2 p) noexcept {
 
 } // namespace
 
+f32 mouth_drop(const Rig& r, f32 open) noexcept {
+    return saturate(open) * std::max(0.4f * (mouth_lines(r).chin - r.mouth.y), 2.0f * std::max(r.mouthR.y, 0.5f));
+}
+
 f32 mouth_dy(const Rig& r, f32 open, f32 smile, Vec2 p) noexcept {
     const f32 mw = std::max(r.mouthR.x, 0.5f), mh = std::max(r.mouthR.y, 0.5f);
     const f32 ax = std::fabs(p.x - r.mouth.x) / mw;
     f32 dy = 0.0f;
     if (open > 0.0f) {
         const MouthLines L = mouth_lines(r);
-        const f32 span = L.chin - r.mouth.y;
-        const f32 d = std::min(open, 1.0f) * std::max(0.4f * span, 2.0f * mh);
+        const f32 d = mouth_drop(r, open);
         const f32 up = 0.15f * d, down = 0.85f * d;
         f32 v = 0.0f;
         if (p.y < L.lineTop) v = -up * sstep(L.lineTop - L.up, L.lineTop, p.y);
         else if (p.y <= L.lineBot) v = -up + (p.y - L.lineTop) / (L.lineBot - L.lineTop) * (up + down);
         else v = down * (1.0f - sstep(L.lineBot, L.below, p.y));
-        dy += v * (1.0f - sstep(0.9f, 1.5f, ax));
+        // Perto da boca só ela mexe; descendo, o maxilar inteiro vai junto, em
+        // sino: o contorno do rosto continua liso.
+        const f32 jaw = sstep(L.lineBot, 0.5f * (r.mouth.y + L.chin), p.y);
+        const f32 bell = 1.0f - sstep(0.0f, std::max(0.95f * r.faceR.x, 1.6f * mw), std::fabs(p.x - r.mouth.x));
+        dy += v * ((1.0f - jaw) * (1.0f - sstep(0.9f, 1.5f, ax)) + jaw * bell);
     }
     if (smile != 0.0f) {
         const f32 lift = clampf(smile, -1.0f, 1.0f) * 0.35f * mw;
@@ -182,20 +189,71 @@ Rig rig_of(const Anchors& a, f32 width, f32 height) noexcept {
     r.mouthR = size(a.mouthR);
     r.neck = px(a.neck);
     r.hairTop = px(a.hairTop);
+    for (u32 l = 0; l < kLimbCount; ++l) {
+        r.limb[l] = a.limb[l];
+        r.limb[l].root = px(a.limb[l].root);
+        r.limb[l].mid = px(a.limb[l].mid);
+        r.limb[l].end = px(a.limb[l].end);
+        r.limb[l].tip = px(a.limb[l].tip);
+        r.limb[l].radius = std::max(a.limb[l].radius * w, 1.0f);
+    }
     return r;
 }
 
 bool is_neutral(const Pose& p) noexcept {
-    return p.turn == 0.0f && p.nod == 0.0f && p.tilt == 0.0f && p.eyeOpen[0] >= 1.0f && p.eyeOpen[1] >= 1.0f
+    for (const auto& limb : p.limb)
+        for (const f32 angle : limb) if (angle != 0.0f) return false;
+    return p.turn == 0.0f && p.nod == 0.0f && p.tilt == 0.0f && p.eyeOpen[0] == 1.0f && p.eyeOpen[1] == 1.0f
         && p.mouthOpen <= 0.0f && p.smile == 0.0f && p.brow[0] == 0.0f && p.brow[1] == 0.0f && p.sway == 0.0f
-        && p.breath == 0.0f;
+        && p.breath == 0.0f && p.gaze.x == 0.0f && p.gaze.y == 0.0f;
+}
+
+f32 blink_at(f32 amount, f64 seconds) noexcept {
+    if (!(amount > 0.0f) || !std::isfinite(seconds) || seconds < 0.0) return 0.0f;
+    constexpr f64 kSlot = 3.1;
+    const auto closed = [](f64 t) {
+        // Desce depressa, segura um instante, sobe mais devagar.
+        if (t < 0.0 || t > 0.26) return 0.0f;
+        if (t < 0.08) return sstep(0.0f, 0.08f, static_cast<f32>(t));
+        return 1.0f - sstep(0.11f, 0.26f, static_cast<f32>(t));
+    };
+    const i64 k = static_cast<i64>(std::floor(seconds / kSlot));
+    u32 hash = static_cast<u32>(k) * 2654435761u;
+    hash ^= hash >> 15;
+    hash *= 2246822519u;
+    hash ^= hash >> 13;
+    const f64 start = static_cast<f64>(k) * kSlot + 0.5 + 1.8 * static_cast<f64>(hash & 1023u) / 1023.0;
+    f32 c = closed(seconds - start);
+    if ((hash >> 12) % 6u == 0u) c = std::max(c, closed(seconds - start - 0.36));   // às vezes, duas seguidas
+    return c * std::min(amount, 1.0f);
+}
+
+void add_idle(Pose& p, f32 amount, f64 seconds) noexcept {
+    if (!(amount > 0.0f) || !std::isfinite(seconds)) return;
+    const f32 k = std::min(amount, 1.0f);
+    const auto wave = [&](f64 period, f64 phase) { return static_cast<f32>(std::sin(2.0 * 3.14159265358979323846 * seconds / period + phase)); };
+    // Um vaivém lento com outro mais curto por cima: nunca se repete igual.
+    p.turn += k * (7.6f * wave(8.9, 0.0) + 3.8f * wave(3.7, 1.3)) * kDeg2Rad;
+    p.nod += k * (4.4f * wave(5.9, 0.6) + 2.9f * wave(3.1, 2.0)) * kDeg2Rad;
+    p.tilt += k * (4.8f * wave(7.3, 2.1) + 2.1f * wave(3.3, 0.5)) * kDeg2Rad;
+    p.sway += k * (1.8f * wave(7.3, 1.5) + 0.6f * wave(4.3, 0.2)) * kDeg2Rad;   // o corpo vem atrás da cabeça
+    for (u32 side = 0; side < 2; ++side) p.brow[side] = clampf(p.brow[side] + k * 0.12f * wave(4.9, 0.8 + 0.5 * side), -1.0f, 1.0f);
+    // Os braços respiram junto, cada um no seu tempo.
+    for (u32 side = 0; side < 2; ++side) {
+        p.limb[kArmLeft + side][0] += k * 1.3f * wave(4.7, 0.4 + 0.9 * side) * kDeg2Rad;
+        p.limb[kArmLeft + side][1] += k * 3.2f * wave(5.9, 1.7 + 1.1 * side) * kDeg2Rad;
+        p.limb[kArmLeft + side][2] += k * 3.5f * wave(4.1, 0.9 + 1.3 * side) * kDeg2Rad;
+    }
+    // O olhar chega antes da cabeça.
+    p.gaze.x = clampf(p.gaze.x + k * 0.30f * wave(8.9, 0.35), -1.0f, 1.0f);
+    p.gaze.y = clampf(p.gaze.y + k * 0.16f * wave(5.9, 1.0), -1.0f, 1.0f);
 }
 
 f32 breath_at(f32 amount, f32 perMinute, f64 seconds) noexcept {
     if (!(amount > 0.0f) || !std::isfinite(seconds)) return 0.0f;
     const f64 phase = 2.0 * 3.14159265358979323846 * static_cast<f64>(std::max(perMinute, 0.0f)) / 60.0 * seconds;
-    // Começa em 0 (sobe e volta): 0.05 do raio y do rosto no máximo.
-    return std::min(amount, 1.0f) * 0.05f * static_cast<f32>(0.5 - 0.5 * std::cos(phase));
+    // Começa em 0 (sobe e volta): 0.08 do raio y do rosto no máximo.
+    return std::min(amount, 1.0f) * 0.08f * static_cast<f32>(0.5 - 0.5 * std::cos(phase));
 }
 
 Vec2 displace(const Rig& r, const Pose& pose, Vec2 p) noexcept {

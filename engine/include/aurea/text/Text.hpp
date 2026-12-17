@@ -166,6 +166,13 @@ struct GlyphSdfProbe {
 /// sobrepostos). Falso se a fonte não tem glifo para o codepoint.
 bool probe_glyph_sdf(const Font& font, u32 codepoint, bool analyticOnly, GlyphSdfProbe& out);
 
+/// Teste: o SDF por trecho (o do app) contra o do stb, que é a referência.
+struct GlyphSdfCompare {
+    u32 pixels = 0, different = 0, maxDiff = 0;   ///< `different`: pixels com mais de 1 nível de diferença
+    f64 referenceMs = 0.0, fastMs = 0.0;
+};
+[[nodiscard]] bool compare_glyph_sdf(const Font& font, u32 codepoint, f32 px, GlyphSdfCompare& out);
+
 struct GlyphQuad {
     f32 x0 = 0, y0 = 0, x1 = 0, y1 = 0;   ///< px da layer (margem incluída)
     f32 u0 = 0, v0 = 0, u1 = 0, v1 = 0;   ///< no atlas

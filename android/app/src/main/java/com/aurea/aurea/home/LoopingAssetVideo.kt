@@ -25,16 +25,40 @@ internal fun assetExists(context: android.content.Context, path: String): Boolea
 internal fun LoopingAssetVideo(path: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val player = remember(path) { MediaPlayer() }
-    DisposableEffect(player) { onDispose { runCatching { player.stop() }; player.release() } }
+    val surface = remember(path) { arrayOfNulls<Surface>(1) }
+    DisposableEffect(player) {
+        onDispose {
+            val last = surface[0]
+            surface[0] = null
+            // 1.2.2: stop/release esperam o decodificador; na thread da tela isso
+            // travava a saída da Home por segundos em alguns aparelhos (ANR).
+            kotlin.concurrent.thread(name = "aurea-video-solta") {
+                runCatching { player.reset() }
+                runCatching { player.release() }
+                runCatching { last?.release() }
+            }
+        }
+    }
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
             TextureView(ctx).apply {
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                        val next = Surface(st)
+                        val old = surface[0]
+                        surface[0] = next
+                        // A textura voltou (a Home saiu e entrou na tela): o player já tem
+                        // o vídeo, só falta a superfície nova. Preparar de novo lançava e
+                        // o vídeo ficava parado.
+                        if (old != null) {
+                            runCatching { player.setSurface(next); player.start() }
+                            old.release()
+                            return
+                        }
                         runCatching {
                             context.assets.openFd(path).use { fd -> player.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length) }
-                            player.setSurface(Surface(st))
+                            player.setSurface(next)
                             player.isLooping = true
                             player.setVolume(0f, 0f)
                             player.setOnVideoSizeChangedListener { _, vw, vh -> crop(this@apply, vw, vh) }

@@ -467,6 +467,10 @@ internal fun ProjectTopBar(store: EditorStore, ui: EditorUi) {
         MenuEntry.Item(stringResource(R.string.depth_scene_title), glyph = CupertinoGlyph.Cube,
             enabled = store.primary?.let { id -> store.layers.any { it.id == id && (it.kind == 1 || it.kind == 2) && !it.locked } } == true,
             tag = "editor.topbar.depthScene") { store.primary?.let { store.openDepthScene(it) } },
+        // Aurea Live2D na imagem (ou no personagem) escolhida.
+        MenuEntry.Item(stringResource(R.string.l2d_title), glyph = CupertinoGlyph.PersonCropCircle,
+            enabled = store.primary?.let { id -> store.layers.any { it.id == id && (it.kind == 2 || it.kind == 12 && store.characterInfo(id)?.exists == true) } } == true,
+            tag = "editor.topbar.live2d") { openPanel(store, ui, com.aurea.aurea.editor.panels.EditorPanel.Character) },
     ) + if (pluginEntries.isEmpty()) emptyList() else listOf(
         MenuEntry.Item(stringResource(R.string.pv2_menu), glyph = CupertinoGlyph.Wrench,
             submenu = pluginEntries, tag = "plugin.menu"),

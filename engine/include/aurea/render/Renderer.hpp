@@ -623,6 +623,16 @@ struct SceneEditorView {
 
 enum class PreviewGridBlend : u32 { Normal, Difference, HighContrast };
 
+/// O cabelo que a pessoa está mexendo (Engine::character_pad_move): some sozinho,
+/// só na prévia. `control` = o Controle do rig dentro da composição `composition`.
+struct LiveHair {
+    static constexpr u32 kLinks = 4;
+    u64 composition = 0, control = 0;
+    Vec2 link[kLinks]{};
+    f32 pull = 0.0f;
+    bool on = false;
+};
+
 struct RenderSettings {
     // Nonzero only for the editor's composed-frame cache. Final export ignores it.
     u64 previewCacheRevision = 0;
@@ -648,6 +658,7 @@ struct RenderSettings {
     CachedCompositionFrame (*nestedCacheLookup)(void*, CompositionId, FrameIndex) = nullptr;
     void* nestedCacheContext = nullptr;
     u64 mediaGeneration = 0;
+    LiveHair liveHair{};           ///< ignored by finalQuality/export
     SceneEditorView sceneEditor{}; ///< transient preview observer; ignored by finalQuality/export
 
     u32  previewNumerator = 1;
@@ -1078,6 +1089,7 @@ public:
     [[nodiscard]] bool layer_world(const Layer* host, u64 ref, f64 compTime, LayerWorldInfo& out) noexcept override;
     [[nodiscard]] u32 layer_effect_values(const Layer* host, u64 ref, u32 type, f64 compTime, ParamValue* out,
                                           u32 capacity) noexcept override;
+    [[nodiscard]] bool live_hair(u64 ref, Vec2* links, u32 count, f32& pull) noexcept override;
     /// Mapa de profundidade da fonte da camada no instante do `prepare` em
     /// curso (render/RendererDepth.cpp). Imagem: síncrono, uma vez. Vídeo: o
     /// export espera o quadro; o preview agenda e mostra o último pronto.
@@ -1688,6 +1700,7 @@ private:
     /// A composição, o projeto, a mídia e o instante do `prepare` em curso
     /// (aninhado numa pré-composição, os dela). Só valem durante o prepare.
     const Composition* planComp_ = nullptr;
+    LiveHair planHair_{};   ///< RenderSettings::liveHair do quadro em preparo
     const Project* planProject_ = nullptr;
     MediaManager* planMedia_ = nullptr;
     FrameIndex planTime_{0};

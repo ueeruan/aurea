@@ -1,0 +1,8 @@
+Aurea Live2D — modelos de rosto de desenho (anime)
+
+  anime-face.casc        cascata LBP de nagadomi/lbpcascade_animeface (MIT)
+  anime-landmarks.tnet   HRNetV2-W18 de 28 pontos, hysts/anime-face-detector-hrnetv2 (MIT)
+
+Modificações feitas pelo Aurea: conversão para os formatos do motor
+(tools/character/pack_anime.py); normalização em lote incorporada nas
+convoluções e pesos guardados em fp16. Nenhum peso foi treinado de novo.

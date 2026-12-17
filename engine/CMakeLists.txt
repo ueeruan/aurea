@@ -219,7 +219,15 @@ set(AUREA_CORE_SOURCES
     src/effects/FaceRig.cpp                      # Rig 2D de rosto
     src/effects/builtin/FaceRigEffect.cpp
     src/effects/FaceRigParts.cpp                 # Rig 2D v2: separar em partes
+    src/effects/FaceRigLimbs.cpp                 # corpo inteiro: braços e pernas com ossos
     src/effects/builtin/FaceRigPartEffect.cpp
+    src/ai/TinyNet.cpp                           # Aurea Live2D: redes pequenas na CPU
+    src/character/FaceTrack.cpp                  # rosto, expressões e partes da pessoa
+    src/character/CharacterTrace.cpp             # autotrace: personagem -> partes
+    src/character/AnimeFace.cpp                  # rosto de desenho (28 pontos)
+    src/character/CharacterScan.cpp
+    src/character/BodyPose.cpp
+    src/character/AutoRig.cpp                    # movimento de um video -> keyframes
     src/effects/HeadbopRig.cpp
     src/effects/builtin/HeadbopEffect.cpp
     src/effects/builtin/KeyingExtras.cpp
@@ -363,6 +371,7 @@ set(AUREA_CORE_SOURCES
     src/engine/EngineDeformers.cpp   # 1.2.0 F9: deformadores no palco
     src/engine/EngineFaceRig.cpp   # Rig 2D de rosto
     src/engine/EngineFaceRigParts.cpp   # Rig 2D v2: separar em partes
+    src/engine/EngineCharacter.cpp   # Aurea Live2D: estudio de personagem
     src/engine/EngineHeadbop.cpp   # 0.5.2 Headbop
     src/engine/EngineShape3D.cpp
     src/engine/EngineTerrain.cpp
@@ -416,6 +425,8 @@ set(AUREA_CORE_SOURCES
     src/scene3d/EnvironmentJob.cpp
     src/scene3d/HdriImage.cpp
     src/scene3d/StudioEnvironment.cpp
+    src/scene3d/SceneMood.cpp
+    src/engine/EngineSceneMood.cpp
     src/scene3d/Animation.cpp
     src/scene3d/Text3D.cpp
     src/scene3d/Shape3D.cpp
@@ -608,6 +619,10 @@ list(APPEND AUREA_IMPORT_BOUNDARIES src/project/MediaStorage.cpp src/engine/Engi
 list(APPEND AUREA_IMPORT_BOUNDARIES src/engine/EngineAeImport.cpp src/project/AeProject.cpp src/project/AeProjectSource.cpp)
 # 1.0.8: religar mídia (varredura de pastas) e separar o rig em partes (alocação grande).
 list(APPEND AUREA_IMPORT_BOUNDARIES src/media/MediaRelink.cpp src/engine/EngineFaceRigParts.cpp)
+# Aurea Live2D: redes e autotrace alocam; quem chama traduz em Status.
+list(APPEND AUREA_IMPORT_BOUNDARIES src/ai/TinyNet.cpp src/character/FaceTrack.cpp src/character/AnimeFace.cpp src/character/CharacterTrace.cpp
+    src/character/CharacterScan.cpp src/character/BodyPose.cpp src/character/AutoRig.cpp src/effects/FaceRigParts.cpp src/effects/FaceRigLimbs.cpp src/engine/EngineFaceRig.cpp
+    src/engine/EngineCharacter.cpp)
 list(APPEND AUREA_IMPORT_BOUNDARIES src/engine/EngineAreaDeepLight.cpp src/engine/EngineDepthScene.cpp)
 list(APPEND AUREA_IMPORT_BOUNDARIES src/export/ExportRecovery.cpp src/export/ExportCheckpoint.cpp src/export/ExportSinkStartup.cpp
     src/export/FFmpegExportSink.cpp src/export/AndroidVideoEncoder.cpp src/export/AppleVideoEncoder.cpp

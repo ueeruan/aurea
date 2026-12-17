@@ -22,6 +22,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- 1.2.2: o toque tátil do sistema. Em alguns MIUI ele vibra em nome do app
+         e, sem a permissão, derruba o app com SecurityException. -->
+    <uses-permission android:name="android.permission.VIBRATE"/>
     <!-- 0.5.3 (P1-5): só DECLARADA. Sem ela, no Android 13+ a notificação de
          progresso do export nunca podia aparecer, nem com a pessoa ligando as
          notificações do app nos ajustes do sistema. O app não pede a permissão

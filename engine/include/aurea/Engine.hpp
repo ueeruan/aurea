@@ -83,6 +83,7 @@ namespace aurea::ae { struct ProjectImportMedia; }
 #include <unordered_map>
 #include <vector>
 
+namespace aurea::character { struct MotionOptions; }
 namespace aurea { class OfflineFrameRenderer; }
 namespace aurea::ai { class BgMatteStore; }
 namespace aurea::export_checkpoint { struct SourceIdentity; }
@@ -442,6 +443,11 @@ public:
     /// chamador pode soltar a dele já.
     [[nodiscard]] Status attach_surface(void* nativeWindow, u32 width, u32 height) noexcept;
     void detach_surface() noexcept;
+    /// true = ainda há troca de janela adiada para a thread de render: quem
+    /// segura a janela nativa não a solta agora.
+    [[nodiscard]] bool surface_handoff_pending() const noexcept {
+        return surfaceOpPending_.load(std::memory_order_acquire) || surfaceDetachPending_.load(std::memory_order_acquire);
+    }
     [[nodiscard]] Status resize_surface(u32 width, u32 height) noexcept;
 
     // --- Thread de render -----------------------------------------------------
@@ -2018,6 +2024,61 @@ public:
     [[nodiscard]] Result<u64> face_rig_split_parts(u64 layerId, u32 effectId, u64* controllerOut = nullptr) noexcept;
     /// Andamento do "Separar em partes" em curso (0..1; 1 = parado).
     [[nodiscard]] f32 face_rig_split_progress() const noexcept;
+    // --- Aurea Live2D (EngineCharacter.cpp) ---------------------------------------
+    // `layerId` = a camada que a pessoa tocou: a imagem com o rig ou a
+    // pré-composição "Rig — …"; o motor acha o Controle lá dentro.
+    static constexpr u32 kCharacterHeader = 4, kCharacterParams = 62;
+    static constexpr u32 kCharacterFloats = kCharacterHeader + 2 * kCharacterParams;
+    /// [0] 0 sem rig, 1 imagem inteira, 2 em partes; [1] estado dos pontos;
+    /// [2] quadros do vídeo copiado (0 = nenhum); [3] travado. Depois o valor de
+    /// cada face_rig::Param no cabeçote (com kLimbsFound: os membros que a imagem
+    /// tem) e, na mesma ordem, 0 sem keyframes,
+    /// 1 com keyframes, 2 keyframe neste quadro.
+    u32 query_character(u64 layerId, f32* out, u32 capacity) noexcept;
+    /// Um toque: acha o rosto, separa em partes e deixa vivo (pisca, respira,
+    /// balança). Pesado, fora da thread de UI; andamento em
+    /// face_rig_split_progress. Um passo de desfazer. Devolve a camada "Rig — …".
+    [[nodiscard]] Result<u64> character_create(u64 layerId) noexcept;
+    /// Grava parâmetros (face_rig::Param). Com keyframes (ou `key`), no cabeçote.
+    bool character_set(u64 layerId, const u32* params, const f32* values, u32 count, bool continuing, bool key) noexcept;
+    // Quadradinhos do palco: cada um mexe numa parte e fica ligado a ela por uma
+    // linha. O motor diz quais existem, onde cada parte está e o que o dedo faz.
+    enum CharacterPad : u32 { kPadHead = 0, kPadEyes, kPadMouth, kPadHair, kPadBody, kPadArmLeft, kPadArmRight, kPadLegLeft, kPadLegRight, kPadCount };
+    static constexpr u32 kPadHeader = 2, kPadStride = 8;
+    static constexpr u32 kPadFloats = kPadHeader + kPadCount * kPadStride;
+    /// [0] quantos; [1] 1 = algo ainda se mexe sozinho (releia no próximo quadro).
+    /// Cada um: CharacterPad, u e v da parte como está na tela (fração da caixa da
+    /// camada), lado (0 esquerda, 1 direita; a ordem é de cima para baixo), x e y
+    /// do ponto (−1..1), keyframe (0, 1, 2) e 1 = só anda para os lados.
+    u32 query_character_pads(u64 layerId, f32* out, u32 capacity) noexcept;
+    /// `phase` 0 = primeiro movimento do gesto, 1 = continua, 2 = soltou. O cabelo
+    /// sem keyframes volta sozinho quando solta, com a física, e não grava nada;
+    /// o resto fica onde a pessoa deixou.
+    bool character_pad_move(u64 layerId, u32 pad, f32 x, f32 y, u32 phase) noexcept;
+    /// Expressão pronta 0..9: neutro, feliz, rindo, triste, bravo, surpreso,
+    /// tímido, piscadinha, sono, convencido.
+    bool character_expression(u64 layerId, u32 expression) noexcept;
+    /// Movimento pronto 0..10 a partir do cabeçote: sim, não, falar, dançar,
+    /// olhar em volta, rir, balançar, tremer, acenar, comemorar, andar.
+    bool character_motion(u64 layerId, u32 motion, f32 seconds) noexcept;
+    /// Pose pronta 0..5 dos braços e das pernas que a imagem tem: do desenho,
+    /// braços abertos, para cima, acenando, na cintura, passo. Medida a partir
+    /// dos ossos: a mesma pose em qualquer desenho.
+    bool character_body_pose(u64 layerId, u32 pose) noexcept;
+    /// AutoRig: copia o rosto de um vídeo (camada `videoLayerId`, ou o arquivo
+    /// `videoPath` a partir do cabeçote) para keyframes. `options` = intensidade,
+    /// suavidade, espelhar, cabeça, olhos, boca, sobrancelhas, corpo. Pesado.
+    /// Devolve os quadros em que o rosto apareceu.
+    [[nodiscard]] Result<u32> character_copy_video(u64 layerId, u64 videoLayerId, const std::string& videoPath,
+                                                   const f32* options, u32 count) noexcept;
+    /// Refaz os keyframes do último vídeo com outras opções (na hora).
+    bool character_retune(u64 layerId, const f32* options, u32 count, bool continuing) noexcept;
+    /// "Gravar pose": um keyframe de cada controle do rosto e do corpo no
+    /// cabeçote; com a pose já gravada neste quadro, tira. 1 gravou, 2 tirou, 0 nada.
+    u32 character_pose_key(u64 layerId) noexcept;
+    bool character_clear_keys(u64 layerId) noexcept;
+    [[nodiscard]] f32 character_progress() const noexcept;
+    void character_cancel() noexcept;
     /// Rastreia a máscara no vídeo da camada do cabeçote em diante (NCC no
     /// centro e em 4 pontos por dentro dela) e grava um key de caminho por
     /// quadro. `mode` 0 = só posição; 1 = posição + escala + giro. Síncrono
@@ -2416,6 +2477,20 @@ public:
         }
         return set_scene_floor(mode, f[1], f[2], f[3], f[4], f[5] > 0 ? f[5] : .5f, f[6], f[7]);
     }
+
+    // --- Painel Ambiente 3D (EngineSceneMood.cpp, scene3d/SceneMood.hpp) ------------
+    /// Ambiente pronto (0..kSceneMoodCount-1): luz, chão, névoa, brilho e cor num
+    /// toque só. Tira o HDRI da cena; não mexe no "mostrar no fundo". Um desfazer.
+    bool apply_scene3d_mood(u32 index) noexcept;
+    /// O pronto que a cena ainda segue (ajustar réguas não o apaga); -1 = nenhum.
+    i32  scene3d_mood() noexcept;
+    /// Tipo de chão: 0 sem chão, 1 só sombra, 2 fosco, 3 espelho, 4 molhado. A cor
+    /// escolhida fica (menos no espelho, que é quase preto). Um desfazer.
+    bool set_scene_floor_look(u32 look) noexcept;
+    u32  scene_floor_look() noexcept;
+    /// O cartão de uma opção do painel (kind: 0 pronto, 1 luz, 2 chão), RGBA8.
+    /// Calculado na CPU em dezenas de ms: chamar fora da thread da tela.
+    bool scene_card_preview(u32 kind, u32 index, u32 width, u32 height, std::vector<u8>& outRgba) noexcept;
 
     // --- Qualidade e pós do 3D (composição atual) ---------------------------------
     /// Nível de qualidade do 3D: 0 AUTO (segue o preview adaptativo), 1 BAIXO
@@ -3692,7 +3767,7 @@ private:
     Status set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec, bool resetMetalFinish) noexcept;
     Result<u64> replace_layer_image_impl(u64 layerId, const u8* rgba, u32 width, u32 height, const char* name,
                                          const char* sourcePath, u8 orientation, usize rowBytes, ImagePixels* owned) noexcept;
-    void refresh_plugin_refs_locked();
+    void refresh_plugin_refs_locked(const std::vector<plugins::PluginInfo>& installed);
     Status set_image3d_impl(u64 layerId, const scene3d::Image3DSpec& spec) noexcept;
     /// Material metálico sem ambiente na cena sai preto: liga o estúdio de cromo.
     void light_metal_preset(u64 layerId, u32 preset) noexcept;
@@ -4275,6 +4350,20 @@ private:
     bool start_autorig_job(u64 layerId, const rig::AutoRigJoints* edit) noexcept;
     // 0.3.6 Motion Capture (EngineMocap.cpp): a sessão tem trava e atômicos próprios.
     struct MocapSession;
+    struct CharacterMotion;
+    struct CharacterControl;
+    std::shared_ptr<CharacterMotion> character_;   ///< sob modelMutex_
+    struct CharacterLive;
+    struct CharacterKick;
+    CharacterLive* character_live_for(u64 layerId) noexcept;
+    std::shared_ptr<CharacterLive> characterLive_;   ///< cabelo ao vivo, sob modelMutex_
+    /// Anda a física ao vivo até agora e diz o que a prévia soma. Verdadeiro = ainda se mexe.
+    bool character_live_locked(u64 now, LiveHair& out) noexcept;
+    bool character_control_locked(u64 layerId, CharacterControl& out) noexcept;
+    void write_curve_locked(CharacterControl& c, u32 param, const std::vector<f32>& curve, i64 from, f32 tolerance);
+    bool write_motion_locked(CharacterControl& c, const CharacterMotion& m, const character::MotionOptions& options);
+    /// `effectId` = kInvalidIndex: usa o rig da camada ou cria um vivo (Aurea Live2D).
+    [[nodiscard]] Result<u64> split_character(u64 layerId, u32 effectId, u64* controllerOut) noexcept;
     std::mutex mocapMutex_;                       ///< só o ponteiro (nunca segurado no solver)
     std::shared_ptr<MocapSession> mocap_;
     [[nodiscard]] std::shared_ptr<MocapSession> mocap_session() noexcept;

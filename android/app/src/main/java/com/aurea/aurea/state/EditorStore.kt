@@ -748,6 +748,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * ser corrida silenciosa no dia em que a fila crescer — a prévia de um
      * efeito apareceria no cartão de outro.
      */
+    /** A miniatura do efeito que já vem no app (tools/bake_effect_previews.py); null = plugin. */
+    private fun bakedEffectPreview(typeId: Int): ImageBitmap? = runCatching {
+        app.assets.open("effect-previews/${typeId.toUInt()}.webp").use { android.graphics.BitmapFactory.decodeStream(it) }
+    }.getOrNull()?.asImageBitmap()
+
     private fun renderEffectPreview(typeId: Int, width: Int, height: Int): ImageBitmap? {
         ensureEffectPreviewPhoto()
         val pixels = directBuffer(width * height * 4)
@@ -1422,8 +1427,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                         // decodificada aqui (era JPEG + cópia de 1,6 MB no main
                         // thread em toda abertura); sobe na primeira prévia.
                         // Rebuild thumbnails and animated demos after the reference-effect renderer changes.
-                        effectPreviews = EffectPreviewStore(dirs.cache, installStamp() + "-effect-v5", ::renderEffectPreview,
-                            ::renderEffectPreviewSequence)
+                        effectPreviews = EffectPreviewStore(dirs.cache, installStamp() + "-effect-v6", ::bakedEffectPreview,
+                            ::renderEffectPreview, ::renderEffectPreviewSequence)
                         startStatusLoop()
                         proxies.startTracking()
                         // 1.0.8: o pedido que esperou o motor (criar, abrir, importar AE).
@@ -2879,6 +2884,97 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             showToast(appText(R.string.face_rig_split_done))
         }
     }
+    // --- Aurea Live2D (editor/panels/CharacterPanel.kt; regras em EngineCharacter.cpp) ---
+    internal val characterCopy by lazy {
+        com.aurea.aurea.editor.CharacterCopyState(engine, viewModelScope, onWritten = { rigGestureEnd() },
+            onCopied = { showToast(appText(R.string.l2d_video_done, it)) })
+    }
+
+    /** Nulo sem motor; [com.aurea.aurea.editor.CharacterInfo.exists] falso = a camada ainda não é personagem. */
+    internal fun characterInfo(layer: Long): com.aurea.aurea.editor.CharacterInfo? {
+        val v = FloatArray(com.aurea.aurea.editor.CharacterInfo.FLOATS)
+        return if (engine.queryCharacter(layer, v)) com.aurea.aurea.editor.CharacterInfo(v) else null
+    }
+
+    /** Um toque: rosto achado, partes separadas e o personagem já piscando e respirando. Fica na mesma timeline. */
+    internal fun characterCreate(layer: Long) {
+        if (busyMessage != null) return
+        if (playing) pause()
+        val label = appText(R.string.l2d_creating)
+        busyMessage = label
+        val generation = projectGeneration
+        viewModelScope.launch {
+            val poll = launch {
+                while (true) {
+                    busyMessage = "$label ${(engine.faceRigSplitProgress().coerceIn(0f, 1f) * 100).toInt()}%"
+                    kotlinx.coroutines.delay(150)
+                }
+            }
+            val made = try {
+                withContext(Dispatchers.IO) { engine.characterCreate(layer) }
+            } finally {
+                poll.cancel()
+                busyMessage = null
+            }
+            if (projectGeneration != generation) return@launch
+            if (made <= 0L) { errorMessage = appText(R.string.l2d_create_failed); return@launch }
+            rigRevision++
+            refreshNow()
+            select(made, openOptions = false)
+            showToast(appText(R.string.l2d_created))
+        }
+    }
+
+    internal fun characterSet(layer: Long, params: IntArray, values: FloatArray, continuing: Boolean): Boolean {
+        if (playing) pause()
+        return engine.characterSet(layer, params, values, continuing).also { if (it) rigRevision++ }
+    }
+
+    internal fun characterPads(layer: Long, out: FloatArray): Boolean = engine.characterPads(layer, out)
+
+    /** Um quadradinho do palco; [phase] 0 = começou, 1 = continua, 2 = soltou. Puxar o cabelo não para a reprodução. */
+    internal fun characterPad(layer: Long, pad: Int, x: Float, y: Float, phase: Int) {
+        if (playing && pad != com.aurea.aurea.editor.CharacterPads.HAIR) pause()
+        if (!engine.characterPadMove(layer, pad, x, y, phase)) return
+        if (phase == 2) rigGestureEnd() else rigRevision++
+    }
+
+    internal fun characterExpression(layer: Long, index: Int) {
+        if (playing) pause()
+        if (engine.characterExpression(layer, index)) rigGestureEnd()
+    }
+
+    internal fun characterBodyPose(layer: Long, index: Int) {
+        if (playing) pause()
+        if (engine.characterBodyPose(layer, index)) rigGestureEnd()
+    }
+
+    internal fun characterMotion(layer: Long, index: Int, seconds: Float) {
+        if (playing) pause()
+        if (engine.characterMotion(layer, index, seconds)) { rigGestureEnd(); showToast(appText(R.string.l2d_motion_done)) }
+    }
+
+    internal fun characterPoseKey(layer: Long) {
+        if (playing) pause()
+        if (engine.characterPoseKey(layer) != 0) rigGestureEnd()
+    }
+
+    internal fun characterClearKeys(layer: Long) {
+        if (playing) pause()
+        if (engine.characterClearKeys(layer)) rigGestureEnd()
+    }
+
+    internal fun characterCopyLayer(layer: Long, video: Long) {
+        if (playing) pause()
+        characterCopy.start(layer, video)
+    }
+
+    /** Vídeo do seletor do sistema: cópia do app primeiro (na thread de IO), depois o motor lê. */
+    internal fun characterCopyFile(layer: Long, uri: Uri) {
+        if (playing) pause()
+        characterCopy.start(layer, uri) { durableSource(it) }
+    }
+
     /** Arrasto de uma alça; `continuing` = mesmo gesto (um passo de desfazer). */
     fun faceRigMoveHandle(layer: Long, effect: Int, handle: Int, u: Float, v: Float, continuing: Boolean) {
         if (playing) pause()
@@ -4787,6 +4883,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** A bola de um material pronto do texto 3D (0..6). Fora da thread principal. */
     fun renderText3DPresetThumb(preset: Int, size: Int): ImageBitmap? =
         engine.text3dPresetPreview(preset, size)?.let { argb -> argbBitmap(argb, size) }
+
+    /** Cartão do painel Ambiente 3D (0 pronto, 1 luz, 2 chão). Fora da thread principal. */
+    fun renderSceneCard(kind: Int, index: Int, width: Int, height: Int): ImageBitmap? =
+        engine.sceneCardPreview(kind, index, width, height)?.takeIf { it.size >= width * height }
+            ?.let { Bitmap.createBitmap(it, width, height, Bitmap.Config.ARGB_8888).asImageBitmap() }
 
     private fun argbBitmap(argb: IntArray, size: Int): ImageBitmap? =
         if (size <= 0 || argb.size < size * size) null

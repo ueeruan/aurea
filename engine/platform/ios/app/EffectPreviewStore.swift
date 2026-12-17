@@ -50,7 +50,7 @@ final class EffectPreviewStore {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
         // Rebuild thumbnails and animated demos after the reference-effect renderer changes.
         directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("effect-previews/\(version)-effect-v5", isDirectory: true)
+            .appendingPathComponent("effect-previews/\(version)-effect-v6", isDirectory: true)
         // Classe de memória LOW (até ~4 GB): metade, como no Android.
         memory.totalCostLimit = DeviceMemoryClass.low ? 12 * 1024 * 1024 : 24 * 1024 * 1024
         sequences.totalCostLimit = DeviceMemoryClass.low ? 4 * 1024 * 1024 : 9 * 1024 * 1024
@@ -126,6 +126,16 @@ final class EffectPreviewStore {
     private func load(_ typeId: UInt32, generate: Bool) -> UIImage? {
         let key = NSNumber(value: typeId)
         if let image = memory.object(forKey: key) { return image }
+        // 1.2.2: os efeitos do app vêm com a miniatura pronta (effect-previews/,
+        // feita por tools/bake_effect_previews.py). Compilar o shader de cada um
+        // só para o cartão esgotava a memória; a GPU fica para os plugins.
+        if let baked = Bundle.main.url(forResource: String(typeId), withExtension: "webp", subdirectory: "effect-previews"),
+           let source = CGImageSourceCreateWithURL(baked as CFURL, nil),
+           let cg = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
+            let image = UIImage(cgImage: cg)
+            cache(image, key: key)
+            return image
+        }
         let file = directory.appendingPathComponent("\(typeId)@256x256.png")
         if let image = UIImage(contentsOfFile: file.path) {
             cache(image, key: key)

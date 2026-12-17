@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 16/12/2026: Ambiente 3D e Cor 3D refeitos (Scene3DEnvironment.kt, Color3DPanel.kt; iOS: Scene3DPanels.swift). -->
+<resources>
+    <string name="s3d_env_title">3D-окружение</string>
+    <string name="s3d_tab_moods">Готовые</string>
+    <string name="s3d_tab_light">Свет</string>
+    <string name="s3d_tab_floor">Пол</string>
+    <string name="s3d_tab_fx">Эффекты</string>
+    <string name="s3d_tab_quality">Качество</string>
+    <string name="s3d_moods_hint">Коснитесь окружения: свет, пол и погода изменятся вместе.</string>
+    <string name="s3d_mood_0">Обычное</string>
+    <string name="s3d_mood_1">Студия</string>
+    <string name="s3d_mood_2">Предметная</string>
+    <string name="s3d_mood_3">Солнечный день</string>
+    <string name="s3d_mood_4">Закат</string>
+    <string name="s3d_mood_5">Ночь</string>
+    <string name="s3d_mood_6">Люкс</string>
+    <string name="s3d_mood_7">Неон</string>
+    <string name="s3d_mood_8">Дождь</string>
+    <string name="s3d_mood_9">Туман</string>
+    <string name="s3d_show_background">Показывать окружение на фоне</string>
+    <string name="s3d_light_photo_studio">Фото</string>
+    <string name="s3d_light_yours">Своё фото</string>
+    <string name="s3d_light_scene">Из сцены</string>
+    <string name="s3d_brightness">Яркость</string>
+    <string name="s3d_floor_none">Без пола</string>
+    <string name="s3d_floor_shadow">Только тень</string>
+    <string name="s3d_floor_matte">Матовый</string>
+    <string name="s3d_floor_mirror">Зеркало</string>
+    <string name="s3d_floor_wet">Мокрый</string>
+    <string name="s3d_floor_none_hint">Без пола объект висит в воздухе. Выберите пол, чтобы появилась тень.</string>
+    <string name="s3d_floor_blur">Размытие отражения</string>
+    <string name="s3d_floor_water">Вода</string>
+    <string name="s3d_floor_size">Размер</string>
+    <string name="s3d_fx_fog">Туман и лучи света</string>
+    <string name="s3d_fx_fog_hint">Заполняет воздух и показывает лучи.</string>
+    <string name="s3d_fx_glow">Свечение</string>
+    <string name="s3d_fx_glow_hint">Яркие места рассеивают свет вокруг.</string>
+    <string name="s3d_fx_glow_from">Начиная с</string>
+    <string name="s3d_fx_corners">Тени в углах</string>
+    <string name="s3d_fx_corners_hint">Затемняет щели и придаёт объём.</string>
+    <string name="s3d_fx_rays">Настоящие отражения (бета)</string>
+    <string name="s3d_fx_rays_hint">Трассировка лучей: красивее, но тяжелее.</string>
+    <string name="s3d_fx_particles">Добавить в сцену</string>
+    <string name="s3d_sharpness">Чёткость</string>
+    <string name="s3d_sharpness_hint">Авто подстраивается под устройство. Чем выше, тем тяжелее просмотр.</string>
+    <string name="s3d_tone">Тон изображения</string>
+    <string name="s3d_tone_hint">Как яркий свет и цвета выглядят в итоговом кадре.</string>
+    <string name="c3d_title">3D-цвет</string>
+    <string name="c3d_tab_image">Фото</string>
+    <string name="c3d_sides">Другой цвет для боков и кромки</string>
+    <string name="c3d_image_hint">Изображение покрывает буквы и следует свету материала.</string>
+    <string name="c3d_image_part_hint">Чтобы взять видео или слой, выберите часть выше.</string>
+    <string name="c3d_more">Ещё</string>
+    <string name="c3d_unlit">Только цвет, без света и тени</string>
+    <string name="c3d_open_scene_hint">Свет, пол и погода для всей сцены.</string>
+</resources>

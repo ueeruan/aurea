@@ -244,7 +244,7 @@ Status build_project(const EffectRegistry& registry, const hyper::PassPlan& pass
                         {"deinterlace", static_cast<f32>(r.deinterlace)}, {"frames", 2.0f}});
         if (opt.upscale) {
             const bool added = r.upscaleMode == hyper::UpscaleMode::Enchance
-                ? add_effect(registry, *l, hyper::effect_keys::kHyperEnchance, {})
+                ? add_effect(registry, *l, hyper::effect_keys::kHyperEnchance, {{"look", 0.0f}})   // Hyper restores; it never regrades
                 : add_effect(registry, *l, hyper::effect_keys::kHyperUpscale,
                     {{"scale", r.upscale == 4 ? 1.0f : 0.0f}, {"mode", r.upscaleMode == hyper::UpscaleMode::Anime ? 1.0f : 0.0f}});
             if (!added) return Status{Errc::InvalidState, "Aurea upscale effect unavailable"};
@@ -535,7 +535,7 @@ hyper::DeviceProfile Engine::hyper_device_profile(bool remeasure) noexcept {
             return id == i.id ? i.px : nullptr;
         };
         std::lock_guard<std::mutex> rl(renderMutex_);
-        if (!exportActive_.load(std::memory_order_acquire) && c) {
+        if (!exportActive_.load(std::memory_order_acquire) && c && ensure_gpu_healthy_locked().ok()) {
             MiniRender mr(*gpu_);
             if (mr.init(effectRegistry_, config_.mediaFactory, &memory_, 1920, 1080).ok()) {
                 f64 ms = 0.0, best = 1e9;
@@ -661,6 +661,9 @@ Status Engine::hyper_preview_frame(const hyper::Recipe& recipeIn, const char* so
         {
             std::lock_guard<std::mutex> rl(renderMutex_);
             if (exportActive_.load(std::memory_order_acquire)) return Status{Errc::Busy, "a previa espera o export terminar"};
+            // 1.2.2 (2246: SIGSEGV em vkCreateSampler): com a GPU em recuperação o
+            // dispositivo ainda não existe; recria antes, ou devolve o erro.
+            if (const Status healthy = ensure_gpu_healthy_locked(); !healthy.ok()) return healthy;
             {
                 MiniRender mr(*gpu_);
                 if (const Status s = mr.init(effectRegistry_, config_.mediaFactory, &memory_, outW, outH); !s.ok()) return s;
@@ -729,6 +732,7 @@ Status Engine::hyper_preview_frame(const hyper::Recipe& recipeIn, const char* so
             {
                 std::lock_guard<std::mutex> rl(renderMutex_);
                 if (exportActive_.load(std::memory_order_acquire)) return Errc::Busy;
+                if (const Status healthy = ensure_gpu_healthy_locked(); !healthy.ok()) return healthy;
                 MiniRender mr(*gpu_);
                 if (const Status s = mr.init(effectRegistry_, config_.mediaFactory, &memory_, pass.renderW, pass.renderH);
                     !s.ok()) return s;

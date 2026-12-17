@@ -264,6 +264,9 @@ struct NativeContext {
     std::mutex surfaceMutex;
 #if defined(__ANDROID__)
     ANativeWindow* window = nullptr;   ///< referência adquirida; devolvida no detach
+    /// Janelas que a UI já largou e que o motor ainda pode estar usando (soltura
+    /// adiada para a thread de render). Soltas quando não há mais troca pendente.
+    std::vector<ANativeWindow*> retiredWindows;
 #else
     bool window = false;               ///< alvo da apresentação no host anexado
 #endif
@@ -354,14 +357,23 @@ jstring utf_string(JNIEnv* env, const char* text) {
     return false;
 }
 
-void release_window_locked(NativeContext& c) noexcept {
+/// 1.2.2 (2246: SIGSEGV em vkCreateAndroidSurfaceKHR ← recover_device_locked):
+/// com a soltura adiada, a janela era devolvida ao Android enquanto a thread de
+/// render recriava a superfície com ela. A referência agora espera a vez.
+void drain_windows_locked(NativeContext& c, bool force) noexcept {
+    if (!force && c.engine.surface_handoff_pending()) return;
+    for (ANativeWindow* w : c.retiredWindows) ANativeWindow_release(w);
+    c.retiredWindows.clear();
+}
+void release_window_locked(NativeContext& c, bool force = false) noexcept {
     if (c.window) {
-        ANativeWindow_release(c.window);
+        c.retiredWindows.push_back(c.window);
         c.window = nullptr;
     }
+    drain_windows_locked(c, force);
 }
 #else
-void release_window_locked(NativeContext& c) noexcept { c.window = false; }
+void release_window_locked(NativeContext& c, bool = false) noexcept { c.window = false; }
 #endif
 
 } // namespace
@@ -596,7 +608,7 @@ AUREA_JNI void AUREA_FN(nativeDestroy)(JNIEnv*, jclass, jlong handle) {
     c->engine.shutdown();
     {
         std::lock_guard<std::mutex> lock(c->surfaceMutex);
-        release_window_locked(*c);
+        release_window_locked(*c, true);
     }
     delete c;
     AUREA_LOG_INFO("motor destruido");
@@ -883,7 +895,7 @@ AUREA_JNI void AUREA_FN(nativeShutdown)(JNIEnv*, jclass, jlong handle) {
     c->engine.shutdown();
     c->initialized = false;
     std::lock_guard<std::mutex> lock(c->surfaceMutex);
-    release_window_locked(*c);
+    release_window_locked(*c, true);
 }
 
 AUREA_JNI void AUREA_FN(nativeSuspend)(JNIEnv*, jclass, jlong handle) {
@@ -2522,6 +2534,109 @@ AUREA_JNI jlong AUREA_FN(nativeFaceRigSplitParts)(JNIEnv* env, jclass, jlong han
     return static_cast<jlong>(*r);
 }
 
+// --- Aurea Live2D (Engine::query_character e família; a camada é a que a pessoa tocou) ---
+AUREA_JNI jboolean AUREA_FN(nativeQueryCharacter)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray out) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !out || env->GetArrayLength(out) < static_cast<jsize>(Engine::kCharacterFloats)) return JNI_FALSE;
+    f32 v[Engine::kCharacterFloats];
+    if (c->engine.query_character(static_cast<u64>(layer), v, Engine::kCharacterFloats) != Engine::kCharacterFloats) return JNI_FALSE;
+    env->SetFloatArrayRegion(out, 0, static_cast<jsize>(Engine::kCharacterFloats), v);
+    return JNI_TRUE;
+}
+
+/// Pesado: fora da UI. A camada do personagem, ou −Errc.
+AUREA_JNI jlong AUREA_FN(nativeCharacterCreate)(JNIEnv*, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return -static_cast<jlong>(Errc::InvalidArgument);
+    const auto r = c->engine.character_create(static_cast<u64>(layer));
+    return r.ok() ? static_cast<jlong>(*r) : -static_cast<jlong>(r.status().code());
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCharacterSet)(JNIEnv* env, jclass, jlong handle, jlong layer, jintArray params, jfloatArray values,
+                                                jboolean continuing) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !params || !values) return JNI_FALSE;
+    const jsize n = env->GetArrayLength(params);
+    if (n < 1 || n > static_cast<jsize>(Engine::kCharacterParams) || env->GetArrayLength(values) != n) return JNI_FALSE;
+    jint p[Engine::kCharacterParams];
+    f32 v[Engine::kCharacterParams];
+    u32 ids[Engine::kCharacterParams];
+    env->GetIntArrayRegion(params, 0, n, p);
+    env->GetFloatArrayRegion(values, 0, n, v);
+    for (jsize i = 0; i < n; ++i) ids[i] = static_cast<u32>(p[i]);
+    return c->engine.character_set(static_cast<u64>(layer), ids, v, static_cast<u32>(n), continuing == JNI_TRUE, false) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCharacterPads)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray out) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !out || env->GetArrayLength(out) < static_cast<jsize>(Engine::kPadFloats)) return JNI_FALSE;
+    f32 v[Engine::kPadFloats];
+    if (c->engine.query_character_pads(static_cast<u64>(layer), v, Engine::kPadFloats) != Engine::kPadFloats) return JNI_FALSE;
+    env->SetFloatArrayRegion(out, 0, static_cast<jsize>(Engine::kPadFloats), v);
+    return JNI_TRUE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCharacterPadMove)(JNIEnv*, jclass, jlong handle, jlong layer, jint pad, jfloat x, jfloat y, jint phase) {
+    NativeContext* c = ctx_of(handle);
+    return c && pad >= 0 && phase >= 0 && c->engine.character_pad_move(static_cast<u64>(layer), static_cast<u32>(pad), x, y, static_cast<u32>(phase))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCharacterExpression)(JNIEnv*, jclass, jlong handle, jlong layer, jint index) {
+    NativeContext* c = ctx_of(handle);
+    return c && index >= 0 && c->engine.character_expression(static_cast<u64>(layer), static_cast<u32>(index)) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCharacterMotion)(JNIEnv*, jclass, jlong handle, jlong layer, jint index, jfloat seconds) {
+    NativeContext* c = ctx_of(handle);
+    return c && index >= 0 && c->engine.character_motion(static_cast<u64>(layer), static_cast<u32>(index), seconds) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCharacterBodyPose)(JNIEnv*, jclass, jlong handle, jlong layer, jint index) {
+    NativeContext* c = ctx_of(handle);
+    return c && index >= 0 && c->engine.character_body_pose(static_cast<u64>(layer), static_cast<u32>(index)) ? JNI_TRUE : JNI_FALSE;
+}
+
+/// Pesado: fora da UI. Quadros com rosto, ou −Errc. `video` 0 = o arquivo `path`.
+AUREA_JNI jint AUREA_FN(nativeCharacterCopyVideo)(JNIEnv* env, jclass, jlong handle, jlong layer, jlong video, jstring path, jfloatArray options) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return -static_cast<jint>(Errc::InvalidArgument);
+    f32 o[8] = {};
+    const jsize n = options ? std::min<jsize>(8, env->GetArrayLength(options)) : 0;
+    if (n) env->GetFloatArrayRegion(options, 0, n, o);
+    const auto r = c->engine.character_copy_video(static_cast<u64>(layer), static_cast<u64>(video), path ? to_string(env, path) : std::string{},
+                                                  o, static_cast<u32>(n));
+    return r.ok() ? static_cast<jint>(*r) : -static_cast<jint>(r.status().code());
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCharacterRetune)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray options, jboolean continuing) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !options) return JNI_FALSE;
+    f32 o[8] = {};
+    const jsize n = std::min<jsize>(8, env->GetArrayLength(options));
+    env->GetFloatArrayRegion(options, 0, n, o);
+    return c->engine.character_retune(static_cast<u64>(layer), o, static_cast<u32>(n), continuing == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jint AUREA_FN(nativeCharacterPoseKey)(JNIEnv*, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.character_pose_key(static_cast<u64>(layer))) : 0;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCharacterClearKeys)(JNIEnv*, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    return c && c->engine.character_clear_keys(static_cast<u64>(layer)) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jfloat AUREA_FN(nativeCharacterProgress)(JNIEnv*, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    return c ? c->engine.character_progress() : 1.0f;
+}
+
+AUREA_JNI void AUREA_FN(nativeCharacterCancel)(JNIEnv*, jclass, jlong handle) {
+    if (NativeContext* c = ctx_of(handle)) c->engine.character_cancel();
+}
+
 AUREA_JNI jfloat AUREA_FN(nativeFaceRigSplitProgress)(JNIEnv*, jclass, jlong handle) {
     NativeContext* c = ctx_of(handle);
     return c ? c->engine.face_rig_split_progress() : 1.0f;
@@ -3083,6 +3198,15 @@ AUREA_JNI jintArray AUREA_FN(nativeText3DPresetPreview)(JNIEnv* env, jclass, jlo
     std::vector<u8> rgba;
     if (!c || preset < 0 || size <= 0
         || !c->engine.text3d_preset_preview(static_cast<u32>(preset), static_cast<u32>(size), rgba)) return nullptr;
+    return argb_array(env, rgba);
+}
+
+/// Cartão de uma opção do painel Ambiente 3D (0 pronto, 1 luz, 2 chão), ARGB.
+AUREA_JNI jintArray AUREA_FN(nativeSceneCardPreview)(JNIEnv* env, jclass, jlong handle, jint kind, jint index, jint width, jint height) {
+    NativeContext* c = ctx_of(handle);
+    std::vector<u8> rgba;
+    if (!c || kind < 0 || index < 0 || width <= 0 || height <= 0
+        || !c->engine.scene_card_preview(static_cast<u32>(kind), static_cast<u32>(index), static_cast<u32>(width), static_cast<u32>(height), rgba)) return nullptr;
     return argb_array(env, rgba);
 }
 
@@ -8413,10 +8537,12 @@ AUREA_JNI jfloatArray AUREA_FN(nativeSceneSettings)(JNIEnv* env, jclass, jlong h
     // [20..26] (1.2.0, relatório #22): o chão {r, g, b, rugosidade, refletividade, contato, fade}.
     // [27..28] (1.2.0 F2): traçado de raios {modo 0/1/2, força do GI 0..2}.
     float rt[2]{0.f, 1.f}; c->engine.query_scene3d_raytracing(rt);
-    float values[29]{static_cast<float>(c->engine.studio_environment()), floor[0], post[0], post[1], post[2], post[3], post[4], post[5],
+    // [29..30]: ambiente pronto que a cena segue (-1 = nenhum) e tipo de chão (0..4).
+    float values[31]{static_cast<float>(c->engine.studio_environment()), floor[0], post[0], post[1], post[2], post[3], post[4], post[5],
                      aurea::Engine::is_reflective_floor(floor) ? 1.f : 0.f, fog[0], fog[1], fog[2], fog[3], fog[4], fog[5], ao[0], ao[1], ao[2],
-                     wet[0], wet[1], floor[1], floor[2], floor[3], floor[4], floor[5], floor[6], floor[7], rt[0], rt[1]};
-    auto out = env->NewFloatArray(29); if (out) env->SetFloatArrayRegion(out, 0, 29, values); return out;
+                     wet[0], wet[1], floor[1], floor[2], floor[3], floor[4], floor[5], floor[6], floor[7], rt[0], rt[1],
+                     static_cast<float>(c->engine.scene3d_mood()), static_cast<float>(c->engine.scene_floor_look())};
+    auto out = env->NewFloatArray(31); if (out) env->SetFloatArrayRegion(out, 0, 31, values); return out;
 }
 AUREA_JNI jfloatArray AUREA_FN(nativeScene3dVfxSettings)(JNIEnv* env, jclass, jlong handle) {
     auto* c = ctx_of(handle);
@@ -8491,6 +8617,9 @@ AUREA_JNI jboolean AUREA_FN(nativeSetSceneSetting)(JNIEnv*, jclass, jlong handle
         const auto mode = static_cast<aurea::u32>(std::clamp(parameter == 28 ? value : rt[0], 0.f, 2.f) + 0.5f);
         return e.set_scene3d_raytracing(mode, parameter == 29 ? value : rt[1]);
     }
+    // Painel Ambiente 3D: ambiente pronto (30) e tipo de chão (31).
+    case 30: return value >= 0 && e.apply_scene3d_mood(static_cast<aurea::u32>(value));
+    case 31: return value >= 0 && e.set_scene_floor_look(static_cast<aurea::u32>(value));
     default: return false;
     }
 }

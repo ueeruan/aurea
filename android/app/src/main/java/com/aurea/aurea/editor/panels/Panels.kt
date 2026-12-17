@@ -77,6 +77,7 @@ enum class EditorPanel {
     VectorPaths,   // Vetor redesenhado: Caminhos e operadores (Forma · Caminho · Operadores · Grupo)
     CameraTracking,
     MotionSculpt,  // 1.1.1: gravar o movimento com o dedo (no fim: o ordinal fica salvo)
+    Character,     // Aurea Live2D: a imagem vira personagem (no fim: o ordinal fica salvo)
 }
 
 /**
@@ -230,6 +231,7 @@ fun PanelContent(
                     EditorPanel.TextLayout -> TextPanel(env, layout = true)
                     EditorPanel.Animation -> AnimationPanel(env)
                     EditorPanel.MotionSculpt -> MotionSculptPanel(env)
+                    EditorPanel.Character -> CharacterPanel(env)
                 }
             }
             // UI v2 (teste): o teclado abre na área do painel, nunca por cima da timeline.
@@ -314,21 +316,15 @@ internal fun panelSectionTitle(store: EditorStore, panel: EditorPanel): String =
     EditorPanel.Tracking -> stringResource(R.string.trk_motion_title)
     EditorPanel.CameraTracking -> stringResource(R.string.cam_tracker_title)
     EditorPanel.Element3D -> when (Element3DRequest.face) {
-        // 13/11/2026: o modelo importado abre o painel do modelo (Material · Textura · Animação · Sombra).
-        Face3D.Material, Face3D.Object -> when {
+        // F6: o título diz o assunto aberto.
+        Face3D.All, Face3D.Material -> stringResource(R.string.c3d_title)
+        Face3D.Object -> when {
             store.text3d != null -> stringResource(R.string.text_options)
             store.terrain.recipe != null && store.terrain.layer == store.primary -> stringResource(R.string.terrain_add)
-            store.detail?.kind == com.aurea.aurea.ui.theme.LayerType.Model3D.kind &&
-                store.shape3d == null && store.image3d == null -> stringResource(R.string.m3d_title)
-            else -> stringResource(if (Element3DRequest.face == Face3D.Material) R.string.ui3d_tab_material else R.string.fn_3d_object)
+            else -> stringResource(R.string.fn_3d_object)
         }
-        // F6: o título diz o assunto aberto.
         Face3D.Rig -> stringResource(R.string.rig3d_tab)
-        Face3D.Scene -> stringResource(R.string.fn_3d_scene)
-        Face3D.All -> when {
-            store.terrain.recipe != null && store.terrain.layer == store.primary -> stringResource(R.string.terrain_add)
-            else -> stringResource(if (store.text3d != null) R.string.text_options else R.string.panel_material_ambiente)
-        }
+        Face3D.Scene -> stringResource(R.string.s3d_env_title)
     }
     EditorPanel.Captions -> stringResource(R.string.caption_star_title)
     EditorPanel.Presets -> stringResource(R.string.panel_presets)
@@ -349,6 +345,7 @@ internal fun panelSectionTitle(store: EditorStore, panel: EditorPanel): String =
     EditorPanel.Layer3D -> stringResource(R.string.fn_tool_layer3d)
     EditorPanel.TextLayout -> stringResource(R.string.fn_text_layout)
     EditorPanel.Animation -> stringResource(R.string.panel_animacao)
+    EditorPanel.Character -> stringResource(R.string.l2d_title)
     EditorPanel.MotionSculpt -> stringResource(
         if (store.detail?.kind == LayerType.Camera.kind) R.string.camera_sculpt_title else R.string.sculpt_title,
     )

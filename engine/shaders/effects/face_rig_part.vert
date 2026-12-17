@@ -20,10 +20,13 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     vec4 mouth;
     vec4 mouthK;
     vec4 mouthUv;
+    vec4 mouthLine;
+    vec4 frame;
 } p;
 
 layout(location = 0) out vec2 v_uv;
 layout(location = 1) out vec2 v_rest;
+layout(location = 2) out vec2 v_pos;
 
 void main() {
     const int nx = max(2, int(p.info.x + 0.5));
@@ -38,6 +41,7 @@ void main() {
     const int k = gy * nx + gx;
     const vec4 t = texelFetch(u_tex1, ivec2(k % tw, k / tw), 0);
     v_rest = t.zw;
+    v_pos = t.xy;
     v_uv = (t.zw - p.inputRegion.xy) / p.inputRegion.zw;
     const vec2 clip = (t.xy - p.region.xy) / p.region.zw * 2.0 - 1.0;
     gl_Position = vec4(clip, 0.0, 1.0);

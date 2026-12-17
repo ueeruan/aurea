@@ -1790,6 +1790,9 @@ Status Engine::attach_surface(void* nativeWindow, u32 width, u32 height) noexcep
     surface_.vsync = true;
     const Status s = gpu_->attach_surface(surface_);
     surfaceAttached_ = s.ok();
+    // Recusada: quem chamou solta a janela; guardá-la aqui faria a recuperação
+    // da GPU recriar a superfície com uma janela morta.
+    if (!s.ok()) surface_.nativeWindow = nullptr;
     // Superfície nova (voltou do seletor de mídia, girou a tela) começa vazia:
     // redesenha mesmo que o modelo não tenha mudado.
     if (s.ok()) {
@@ -2770,6 +2773,9 @@ Status Engine::save_project_impl(const char* requestedPath, bool idleOnly, bool 
     SaveOptions options;
     std::string path;
     const u64 t0 = monotonic_ns();
+    // Antes do lock do modelo: instalar um plugin compila shaders segurando a
+    // lista, e esperar por ela com o projeto preso parava a tela (ANR, 2246).
+    const std::vector<plugins::PluginInfo> installed = plugins_ ? plugins_->list() : std::vector<plugins::PluginInfo>{};
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
         if (!project_) return Errc::InvalidState;
@@ -2785,7 +2791,7 @@ Status Engine::save_project_impl(const char* requestedPath, bool idleOnly, bool 
             return OkStatus;
         if (dirtyOnly && !project_->dirty()) return OkStatus;
         project_->metadata().modifiedUnixMs = wall_clock_ms();
-        refresh_plugin_refs_locked();
+        refresh_plugin_refs_locked(installed);
         if (const Status s = ProjectSerializer::encode(*project_, options, bytes); !s.ok()) {
             set_last_error(s, "salvar projeto");
             return s;
@@ -14971,6 +14977,8 @@ Status Engine::recover_device_locked() noexcept {
         renderer_.forget_device(); gpu_->shutdown();
         return s;
     }
+    // Recriar os recursos leva segundos: a UI pode ter largado a janela nesse meio-tempo.
+    if (surfaceDetachPending_.exchange(false, std::memory_order_acq_rel)) surface_.nativeWindow = nullptr;
     if (surface_.nativeWindow) {
         const Status s = gpu_->attach_surface(surface_);
         surfaceAttached_ = s.ok();
@@ -15055,6 +15063,8 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
     FrameIndex t{0};
     bool playing = false;
     bool warming = false, cachedPreview = false, idleWarming = false;
+    LiveHair liveHair;
+    bool liveMoving = false;
     bool preRendered = false, preRenderReadPending = false;
     i32 preRenderSlot = -1;
     i64 preRenderFrame = -1;
@@ -15081,7 +15091,7 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         const bool preRenderValid = prerender_valid_locked();
         const auto preRenderStats = preRenderCache_->stats();
         const u64 preRenderToken = preRenderToken_.load(std::memory_order_acquire);
-        const bool preRenderComplete = preRenderValid && preRenderToken && preRenderStats.complete;
+        const bool preRenderComplete = preRenderValid && preRenderToken && preRenderStats.complete && !characterLive_;
         bool groupPreRender = false;
         { std::lock_guard state(preRenderStateMutex_); groupPreRender = preRenderGroup_; }
         if (!preRenderValid || std::any_of(preRenderTextures_.begin(), preRenderTextures_.end(),
@@ -15139,6 +15149,13 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         // redesenhar: mesmo frame do playhead, nenhum comando/superfície nova,
         // e nenhum frame de vídeo que estava faltando chegou.
         const u64 mediaGen = mediaReadyGen_.load(std::memory_order_acquire);
+        // Cabelo do personagem que a pessoa acabou de mexer: anda no relógio da
+        // parede, fora do cache da prévia, até parar.
+        if (previewBuffering_ || rawAsset) characterLive_.reset();
+        if (characterLive_ && character_live_locked(frameStart, liveHair)) {
+            forceRender_.store(true, std::memory_order_release);
+            liveMoving = true;
+        }
         // Toda mudança do modelo redesenha — inclusive as que não vêm pela fila
         // de comandos (importar imagem/vídeo/modelo, extrair áudio, congelar).
         const u32 rev = modelRevision_.load(std::memory_order_acquire);
@@ -15149,7 +15166,7 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         idleKey = {projectSession_, preview_pixel_revision(), project_->timeline().current().pack(), playback_.media_epoch(), t.value};
         idleCacheRevision = preview_cache_revision();
         preparedPlaybackGeneration = playback_.generation();
-        const bool idleEligible = !playing && !previewBuffering_ && playback_.mode() == PlaybackMode::Paused
+        const bool idleEligible = !playing && !previewBuffering_ && !characterLive_ && playback_.mode() == PlaybackMode::Paused
             && !rawPlaybackLayer_.valid() && surfaceAttached_ && state() == EngineState::Ready
             && !refinePending_ && !refineNow_ && !lastIncomplete_
             && !offscreenReaders_.load(std::memory_order_acquire)
@@ -15178,6 +15195,8 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         lastMediaGen_ = mediaGen;
 
         rs = current_render_settings();
+        rs.liveHair = liveHair;
+        if (liveHair.on) rs.previewCacheBypass = true;
         // Cache inválido/desligado (edição, troca de projeto, cena 3D): a prévia
         // já é ao vivo; uma espera antiga não pode valer para o próximo cache.
         if (!(preRenderComplete && surfaceAttached_ && !rs.rawPlayback && !rs.sceneEditor.enabled))
@@ -15452,6 +15471,10 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
     }
     const u64 preRenderBeforeSubmit = preRenderSlot >= 0 ? gpu_->last_submitted_frame() : 0;
     const Status s = renderer_.render(snapshot_, rs, nullptr, stats, timings);
+    if (liveMoving) {
+        forceRender_.store(true, std::memory_order_release);
+        wake_render();
+    }
     if (preRenderSlot >= 0) {
         auto& slot = preRenderTextures_[preRenderSlot];
         const u64 submitted = gpu_->last_submitted_frame();
@@ -24743,13 +24766,13 @@ void Engine::fill_export_progress(bridge::ExportProgressPOD& out) const noexcept
     std::snprintf(out.message, sizeof(out.message), "%s", p.message);
 }
 
-void Engine::refresh_plugin_refs_locked() {
+void Engine::refresh_plugin_refs_locked(const std::vector<plugins::PluginInfo>& installed) {
     std::unordered_set<u32> used;
     project_->timeline().for_each_composition([&](CompositionId, const Composition& c) {
         c.layers().for_each([&](LayerId, const Layer& l) { for (const EffectInstance& e : l.effects) used.insert(e.type); });
     });
     std::vector<PluginRef> refs;
-    if (plugins_) for (const plugins::PluginInfo& info : plugins_->list())
+    for (const plugins::PluginInfo& info : installed)
         if (used.count(info.effectTypeId)) refs.push_back({info.id, info.version, info.effectTypeId});
     // Plugin que não está instalado aqui continua na tabela: o projeto volta inteiro no aparelho de origem.
     for (const PluginRef& old : project_->plugin_refs()) {

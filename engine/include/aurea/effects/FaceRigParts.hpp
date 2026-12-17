@@ -17,6 +17,7 @@
 // =============================================================================
 #include "aurea/effects/FaceRig.hpp"
 
+#include <cmath>
 #include <vector>
 
 namespace aurea::face_rig {
@@ -45,6 +46,13 @@ enum PartRole : u32 {
     kPartHairFront,        ///< franja
     kPartSideLocks,        ///< mechas na frente do rosto e dos ombros
     kPartGlasses,
+    kPartAccessory,        ///< laço, presilha, chapéu: preso à cabeça
+    // Corpo inteiro (FaceRigLimbs.hpp). A ordem de DESENHO deles é a da lista de
+    // partes: perna atrás do corpo, braço na frente dele (ou de tudo).
+    kPartArmLeft,          ///< com a mão
+    kPartArmRight,
+    kPartLegLeft,          ///< com o pé
+    kPartLegRight,
     kPartRoleCount,
 };
 
@@ -57,6 +65,10 @@ enum PartParam : u32 {
     kPartParamOrigin,        ///< oculto: canto do recorte na imagem original (px)
     kPartParamFullSize,      ///< oculto: tamanho da imagem original (px)
     kPartParamLid,           ///< oculto: abertura medida do olho (PartSet::lid)
+    kPartParamMouthKind,     ///< oculto: boca: x = MouthKind, y = espessura do traço / altura dos lábios (px); cílios: x = 1 num desenho, y = a cor do traço (RGB565)
+    kPartParamMouthLine,     ///< oculto: linha entre os lábios: inclinação e curva (frações da meia largura)
+    kPartParamFrame,         ///< oculto: x = 1 quando a imagem tem fundo: nada passa da moldura dela; y = giro da moldura (rad)
+    kPartParamFrameSize,     ///< oculto: tamanho da imagem antes de girar (px): a moldura, centrada na girada
     kPartParamCount,
 };
 
@@ -75,6 +87,23 @@ struct Part {
     std::vector<u8> rgba;
 };
 
+/// Como a boca do desenho abre.
+enum MouthKind : u32 {
+    kMouthLegacy = 0,   ///< projeto antigo: a faixa da linha estica
+    kMouthLine,         ///< boca fechada num traço
+    kMouthLips,         ///< boca fechada com lábios (foto)
+    kMouthDrawnOpen,    ///< já aberta na imagem
+};
+
+/// A boca medida na parte separada (px da imagem original).
+struct MouthShape {
+    u32 kind = kMouthLegacy;
+    Vec2 center{};            ///< meio da linha entre os lábios
+    f32 half = 0.0f;          ///< meia largura
+    f32 slope = 0.0f, curve = 0.0f;   ///< y = center.y + half·(slope·u + curve·u²), u = -1..1
+    f32 thick = 0.0f;         ///< espessura do traço, ou altura dos lábios
+};
+
 struct PartSet {
     u32 width = 0, height = 0;     ///< tamanho da imagem original
     std::vector<Part> parts;       ///< só as partes não vazias, na ordem de desenho
@@ -84,7 +113,14 @@ struct PartSet {
     /// Abertura medida de cada olho (topo e linha de baixo do branco + íris), em
     /// frações do raio y do olho a partir do centro: o "lid" das partes do olho.
     Vec2 lid[2]{{-0.6f, 0.7f}, {-0.6f, 0.7f}};
+    MouthShape mouth;
+    bool drawing = false;          ///< desenho com traço: o olho fechado vira um arco de tinta
 };
+
+/// Cor do traço de uma parte (média dos pixels mais escuros), em RGB565 sRGB.
+[[nodiscard]] u32 ink_of(const Part& part);
+/// Boca de desenho na pose: meia largura (px) com a abertura e o sorriso.
+[[nodiscard]] f32 drawn_mouth_half(const Rig& rig, f32 open, f32 smile) noexcept;
 
 /// Andamento (0..1) para a barra da UI; pode ser nulo.
 using SplitProgress = void (*)(void* ctx, f32 done);
@@ -94,6 +130,31 @@ using SplitProgress = void (*)(void* ctx, f32 done);
 /// vazia/pequena demais.
 bool split_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartSet& out,
                  SplitProgress progress = nullptr, void* progressCtx = nullptr);
+
+/// A que parte pertence cada pixel, vindo de fora (o autotrace do Aurea Live2D,
+/// character/CharacterTrace.hpp) ou da busca por cor de `split_parts`.
+struct PartLabels {
+    std::vector<u8> role;        ///< PartRole por pixel; 255 = transparente
+    std::vector<u8> faceShape;   ///< o rosto inteiro, com a testa que a franja esconde
+    std::vector<u8> source;      ///< 1 = cor limpa da parte (sem traço): fonte do preenchimento
+    Vec2 iris[2]{}, irisR[2]{};  ///< px
+    bool irisFound[2]{};
+    f32 chinY = 0.0f;
+    f32 neckX = 0.0f, neckHalf = 0.0f;   ///< a coluna do pescoço (px)
+    bool glasses = false;
+    Vec2 mouthL{}, mouthR{};     ///< cantos dos lábios (px); iguais = a largura do recorte
+    bool drawing = false;        ///< desenho com traço: o contorno solto vai com a parte da frente
+    i32 mouthOpen = -1;          ///< 1 = boca aberta na imagem, 0 = fechada, -1 = não medido
+    std::vector<u8> hairBrow;    ///< sobrancelha desenhada por cima da franja: 1 = esquerda, 2 = direita (vazio = nenhuma)
+    bool traced = false;         ///< veio do autotrace (formas de preenchimento mais justas)
+};
+
+/// Monta as partes a partir dos rótulos: alfa, preenchimento e recorte.
+bool build_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartLabels& labels, PartSet& out,
+                 SplitProgress progress = nullptr, void* progressCtx = nullptr);
+
+/// Mede a linha dos lábios na parte da boca. `open`: o de PartLabels::mouthOpen.
+[[nodiscard]] MouthShape measure_mouth(const Part& part, i32 open, Vec2 left = {}, Vec2 right = {});
 
 /// Composição das partes (sobre, de trás para a frente) na pose de repouso,
 /// em luz LINEAR como o renderer: RGBA linear de alfa PRÉ-multiplicado (0..1),
@@ -110,10 +171,34 @@ void membrane_fill(std::vector<f32>& rgb, const std::vector<u8>& known, const st
 //  Movimento das partes
 // -----------------------------------------------------------------------------
 
+/// Inclinação da pálpebra (px no canto de dentro do olho) com a sobrancelha brava.
+[[nodiscard]] f32 lid_tilt(const Rig& rig, u32 eye, f32 brow, f32 open) noexcept;
+
+/// Movimento do cabelo no instante. A mecha é uma corrente: cada elo segue o de
+/// cima com atraso, e o balanço DESCE até a ponta em vez de ir como um bloco só.
+inline constexpr u32 kHairLinks = 4;
+struct HairMotion {
+    Vec2 link[kHairLinks]{};   ///< quanto cada elo fica para trás (px), da raiz à ponta
+    f32 pull = 0.0f;           ///< quanto a mão puxa, 0..1: o cabelo pode ir mais longe
+    f32 wind = 0.0f;           ///< onda leve de "Vida", 0..1,5
+    f64 seconds = 0.0;
+    HairMotion() = default;
+    HairMotion(Vec2 all) { for (Vec2& l : link) l = all; }
+    [[nodiscard]] bool still() const noexcept {
+        for (const Vec2& l : link) if (std::fabs(l.x) >= 1e-3f || std::fabs(l.y) >= 1e-3f) return false;
+        return !(wind > 0.0f);
+    }
+};
+/// Força da onda: só com "Vida", na medida do "Cabelo solto".
+[[nodiscard]] inline f32 hair_wind(f32 idle, f32 physics) noexcept {
+    const f32 h = saturate(physics);
+    return saturate(idle) * (h < 0.5f ? 2.0f * h : 0.5f + h);
+}
+
 /// Ponto de REPOUSO `p` (px da imagem original) da parte `role` → deformado.
-/// `swing` = deslocamento da física do cabelo (px) já avaliado no instante;
+/// `swing` = movimento do cabelo já avaliado no instante;
 /// `lid` = abertura medida do olho (PartSet::lid) para os cílios.
-[[nodiscard]] Vec2 part_displace(const Rig& rig, const Pose& pose, u32 role, f32 depth, Vec2 swing, Vec2 lid, Vec2 p) noexcept;
+[[nodiscard]] Vec2 part_displace(const Rig& rig, const Pose& pose, u32 role, f32 depth, const HairMotion& swing, Vec2 lid, Vec2 p) noexcept;
 /// Quanto do balanço do cabelo o ponto recebe (0 na raiz, 1 na ponta).
 [[nodiscard]] f32 hair_hang(const Rig& rig, u32 role, Vec2 p) noexcept;
 /// Linha da pálpebra do olho `eye` no x de repouso, com fechamento `k` (0..1):
@@ -122,40 +207,99 @@ void membrane_fill(std::vector<f32>& rgb, const std::vector<u8>& known, const st
 /// Onde a raiz do cabelo vai com a pose (px): é o que puxa a mola.
 [[nodiscard]] Vec2 head_drive(const Rig& rig, const Pose& pose) noexcept;
 
-/// Física do cabelo: mola amortecida que segue `drive(t)` (px, t em s) e
-/// devolve quanto a ponta fica para trás no instante `now`. Simula sempre a
-/// mesma janela antes de `now` partindo do repouso: sem estado entre quadros
-/// (preview = export, ir e voltar dá o mesmo). `amount` 0..1.
+/// Física do cabelo: corrente de molas amortecidas que segue `drive(t)` (px, t
+/// em s) e devolve quanto cada elo fica para trás no instante `now`. Simula
+/// sempre a mesma janela antes de `now` partindo do repouso: sem estado entre
+/// quadros (preview = export, ir e voltar dá o mesmo). `amount` 0..1.
 template <class Drive>
-[[nodiscard]] Vec2 hair_swing(Drive&& drive, f64 now, f32 amount) noexcept;
+[[nodiscard]] HairMotion hair_chain(Drive&& drive, f64 now, f32 amount) noexcept;
 
-inline constexpr f64 kHairLookbackSeconds = 1.6;
+/// Quanto a íris anda com o olhar, em raios do olho.
+inline constexpr f32 kGazeReachX = 0.34f, kGazeReachY = 0.30f;
+
+inline constexpr f64 kHairLookbackSeconds = 2.4;
 inline constexpr f64 kHairStepSeconds = 1.0 / 60.0;
-inline constexpr f32 kHairFrequency = 1.3f;   ///< Hz
-inline constexpr f32 kHairDamping = 0.32f;    ///< razão de amortecimento
+inline constexpr u32 kHairStepsPerSample = 2;   ///< a cabeça é lida a 30 Hz e interpolada
+inline constexpr f32 kHairFrequency = 1.5f;     ///< Hz do primeiro elo
+inline constexpr f32 kHairLinkFrequency = 2.3f; ///< Hz dos elos seguintes
+inline constexpr f32 kHairDamping = 0.36f;      ///< razão de amortecimento
+
+/// O que puxa a corrente num instante (px): a cabeça, e a mão no cabelo.
+struct HairDrive {
+    Vec2 head{}, pull{};
+    HairDrive() = default;
+    HairDrive(Vec2 h) : head(h) {}
+    HairDrive(Vec2 h, Vec2 p) : head(h), pull(p) {}
+};
+/// kHairPullX/Y (−1..1) em px.
+[[nodiscard]] inline Vec2 hair_pull(const Rig& r, f32 x, f32 y) noexcept {
+    return Vec2{clampf(x, -1.0f, 1.0f) * 0.80f * r.faceR.x, clampf(y, -1.0f, 1.0f) * 0.40f * r.faceR.y};
+}
+/// Atraso da corrente (px) → quanto o cabelo anda: estica pouco, balança de lado.
+[[nodiscard]] inline Vec2 hair_lag(Vec2 d, f32 amount) noexcept {
+    d = d * (saturate(amount) * 1.6f);
+    d.y *= 0.35f;
+    return std::isfinite(d.x) && std::isfinite(d.y) ? d : Vec2{};
+}
+/// Um passo da corrente atrás de `u`. Euler semi-implícito (estável neste passo).
+inline void hair_step(Vec2 u, Vec2 (&x)[kHairLinks], Vec2 (&v)[kHairLinks], f32 dt) noexcept {
+    for (u32 l = 0; l < kHairLinks; ++l) {
+        const f32 w = 2.0f * kPi * (l ? kHairLinkFrequency : kHairFrequency);
+        v[l] += ((u - x[l]) * (w * w) - v[l] * (2.0f * kHairDamping * w)) * dt;
+        x[l] += v[l] * dt;
+        u = x[l];
+    }
+}
+
+/// A mesma corrente AO VIVO: o que a pessoa acabou de mexer com o projeto
+/// parado. Começa e termina em zero, só vale na prévia e nunca é salva.
+struct HairLive {
+    Vec2 pull{};                                ///< a mão no cabelo agora (px)
+    Vec2 x[kHairLinks]{}, v[kHairLinks]{};      ///< elos em volta da cabeça (px)
+    /// A cabeça andou `d` (px): o cabelo fica onde estava e corre atrás.
+    void kick(Vec2 d) noexcept { if (std::isfinite(d.x) && std::isfinite(d.y)) for (Vec2& p : x) p = p - d; }
+    [[nodiscard]] bool active() const noexcept { return pull.x != 0.0f || pull.y != 0.0f || moving(); }
+    [[nodiscard]] bool moving() const noexcept {
+        for (u32 l = 0; l < kHairLinks; ++l) if ((x[l] - pull).length() > 0.15f || v[l].length() > 1.5f) return true;
+        return false;
+    }
+    /// Anda `seconds`; devolve se ainda se mexe.
+    bool step(f64 seconds) noexcept {
+        const f64 span = std::min(std::max(seconds, 0.0), 0.1);
+        const u32 steps = static_cast<u32>(std::ceil(span / kHairStepSeconds));
+        for (u32 s = 0; s < steps; ++s) hair_step(pull, x, v, static_cast<f32>(span / steps));
+        if (moving()) return true;
+        for (u32 l = 0; l < kHairLinks; ++l) { x[l] = pull; v[l] = Vec2{}; }
+        return false;
+    }
+    void links(f32 amount, Vec2 (&out)[kHairLinks]) const noexcept {
+        for (u32 l = 0; l < kHairLinks; ++l) out[l] = pull + hair_lag(x[l] - pull, amount);
+    }
+};
 
 template <class Drive>
-Vec2 hair_swing(Drive&& drive, f64 now, f32 amount) noexcept {
-    if (!(amount > 0.0f) || !std::isfinite(now)) return Vec2{};
-    const f32 w = 2.0f * kPi * kHairFrequency;
-    const u32 steps = static_cast<u32>(kHairLookbackSeconds / kHairStepSeconds + 0.5);
+HairMotion hair_chain(Drive&& drive, f64 now, f32 amount) noexcept {
+    HairMotion out;
+    if (!std::isfinite(now)) return out;
+    if (!(amount > 0.0f)) return HairMotion{HairDrive{drive(now)}.pull};
+    constexpr u32 samples = static_cast<u32>(kHairLookbackSeconds / (kHairStepSeconds * kHairStepsPerSample) + 0.5);
+    constexpr f64 sampleSeconds = kHairStepSeconds * kHairStepsPerSample;
     const f32 dt = static_cast<f32>(kHairStepSeconds);
-    // Tempo absoluto das amostras alinhado à grade de passos: o mesmo `now`
-    // sempre passa pelos mesmos instantes.
-    const f64 t0 = now - static_cast<f64>(steps) * kHairStepSeconds;
-    Vec2 u = drive(t0);
-    Vec2 x = u, v{};
-    for (u32 i = 1; i <= steps; ++i) {
-        u = drive(t0 + static_cast<f64>(i) * kHairStepSeconds);
-        // Euler semi-implícito (estável neste passo).
-        const Vec2 a = (u - x) * (w * w) - v * (2.0f * kHairDamping * w);
-        v += a * dt;
-        x += v * dt;
+    const f64 t0 = now - static_cast<f64>(samples) * sampleSeconds;
+    HairDrive u{drive(t0)};
+    Vec2 x[kHairLinks], v[kHairLinks]{};
+    for (Vec2& p : x) p = u.head + u.pull;
+    for (u32 i = 1; i <= samples; ++i) {
+        const HairDrive before = u, next{drive(t0 + static_cast<f64>(i) * sampleSeconds)};
+        for (u32 s = 1; s <= kHairStepsPerSample; ++s) {
+            const f32 k = static_cast<f32>(s) / static_cast<f32>(kHairStepsPerSample);
+            u.head = before.head + (next.head - before.head) * k;
+            u.pull = before.pull + (next.pull - before.pull) * k;
+            hair_step(u.head + u.pull, x, v, dt);
+        }
     }
-    Vec2 lag = (x - u) * clampf(amount, 0.0f, 1.0f) * 1.6f;
-    lag.y *= 0.35f;   // cabelo estica pouco: o balanço é mais de lado
-    if (!std::isfinite(lag.x) || !std::isfinite(lag.y)) return Vec2{};
-    return lag;
+    for (u32 l = 0; l < kHairLinks; ++l) out.link[l] = u.pull + hair_lag(x[l] - u.head - u.pull, amount);
+    return out;
 }
 
 } // namespace aurea::face_rig

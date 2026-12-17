@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 16/12/2026: Ambiente 3D e Cor 3D refeitos (Scene3DEnvironment.kt, Color3DPanel.kt; iOS: Scene3DPanels.swift). -->
+<resources>
+    <string name="s3d_env_title">3D environment</string>
+    <string name="s3d_tab_moods">Ready</string>
+    <string name="s3d_tab_light">Light</string>
+    <string name="s3d_tab_floor">Floor</string>
+    <string name="s3d_tab_fx">Effects</string>
+    <string name="s3d_tab_quality">Quality</string>
+    <string name="s3d_moods_hint">Tap an environment: light, floor and weather change together.</string>
+    <string name="s3d_mood_0">Default</string>
+    <string name="s3d_mood_1">Studio</string>
+    <string name="s3d_mood_2">Product</string>
+    <string name="s3d_mood_3">Sunny day</string>
+    <string name="s3d_mood_4">Sunset</string>
+    <string name="s3d_mood_5">Night</string>
+    <string name="s3d_mood_6">Luxury</string>
+    <string name="s3d_mood_7">Neon</string>
+    <string name="s3d_mood_8">Rain</string>
+    <string name="s3d_mood_9">Mist</string>
+    <string name="s3d_show_background">Show the environment behind</string>
+    <string name="s3d_light_photo_studio">Photo</string>
+    <string name="s3d_light_yours">Your image</string>
+    <string name="s3d_light_scene">From scene</string>
+    <string name="s3d_brightness">Brightness</string>
+    <string name="s3d_floor_none">No floor</string>
+    <string name="s3d_floor_shadow">Shadow only</string>
+    <string name="s3d_floor_matte">Matte</string>
+    <string name="s3d_floor_mirror">Mirror</string>
+    <string name="s3d_floor_wet">Wet</string>
+    <string name="s3d_floor_none_hint">Without a floor the object floats. Pick one to give it a shadow.</string>
+    <string name="s3d_floor_blur">Blurry reflection</string>
+    <string name="s3d_floor_water">Water</string>
+    <string name="s3d_floor_size">Size</string>
+    <string name="s3d_fx_fog">Mist and light rays</string>
+    <string name="s3d_fx_fog_hint">Fills the air and reveals the light beams.</string>
+    <string name="s3d_fx_glow">Glow</string>
+    <string name="s3d_fx_glow_hint">Bright areas spread light around them.</string>
+    <string name="s3d_fx_glow_from">Starts at</string>
+    <string name="s3d_fx_corners">Corner shadows</string>
+    <string name="s3d_fx_corners_hint">Darkens the gaps and gives the object volume.</string>
+    <string name="s3d_fx_rays">Real reflections (beta)</string>
+    <string name="s3d_fx_rays_hint">Ray tracing: better looking and heavier.</string>
+    <string name="s3d_fx_particles">Add to the scene</string>
+    <string name="s3d_sharpness">Sharpness</string>
+    <string name="s3d_sharpness_hint">Auto follows your device. Higher makes the preview heavier.</string>
+    <string name="s3d_tone">Image tone</string>
+    <string name="s3d_tone_hint">How strong lights and colors appear in the final image.</string>
+    <string name="c3d_title">3D color</string>
+    <string name="c3d_tab_image">Image</string>
+    <string name="c3d_sides">Different color for sides and edge</string>
+    <string name="c3d_image_hint">The image covers the letters and follows the material light.</string>
+    <string name="c3d_image_part_hint">To use a video or a layer, pick a part above.</string>
+    <string name="c3d_more">More</string>
+    <string name="c3d_unlit">Flat color, no light or shadow</string>
+    <string name="c3d_open_scene_hint">Light, floor and weather for the whole scene.</string>
+</resources>

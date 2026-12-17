@@ -462,7 +462,7 @@ private func puppetToUv(_ c: [Float], _ x: Float, _ y: Float) -> (Float, Float)?
             }
             // Rig 2D de rosto: parâmetros de rosto (virar, piscar, boca...) na mesma camada (FaceRigStage.swift).
             if let layer = model.selectedLayer, layer.kind == 2, !layer.locked {
-                Button(AureaText.t("fx_name_face_rig") + " · " + AureaText.t("hyper_title")) { model.addFaceRig() }
+                Button(AureaText.t("fx_name_face_rig")) { model.addFaceRig() }
                 .disabled(rigTask != nil)
                 .accessibilityIdentifier("fx.puppet.faceRig")
                 .frame(minHeight: 44)

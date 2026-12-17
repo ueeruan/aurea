@@ -60,6 +60,8 @@ class LayerFunctionsTest {
     @Test fun everyFunctionThatLeftTheMenuHasATool() {
         // O que saiu do ⋮ e virou ferramenta do navegador de Efeitos, por tipo.
         assertTrue(EffectTool.Puppet in pickableTools(LayerType.Image.kind))
+        assertTrue(EffectTool.Live2D in pickableTools(LayerType.Image.kind))
+        assertFalse(EffectTool.Live2D in pickableTools(LayerType.Video.kind))
         listOf(EffectTool.Tracking, EffectTool.CameraTrack, EffectTool.PreciseCut).forEach {
             assertTrue("vídeo sem $it", it in pickableTools(LayerType.Video.kind))
         }
@@ -85,7 +87,7 @@ class LayerFunctionsTest {
 
     @Test fun aureaFunctionsHaveTheirOwnGroupFirst() {
         val functions = EffectTool.entries.filter { it.category == "Ferramentas" }
-        assertEquals(10, functions.size)   // 1.1.6: + Cena 3D (IA)
+        assertEquals(11, functions.size)   // 1.1.6: + Cena 3D (IA); depois, + Live2D
         functions.forEach { tool ->
             val entry = toolCatalogEntry(tool, tool.name)
             assertEquals(EffectGroup.AureaTools, effectGroupOf(entry))

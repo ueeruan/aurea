@@ -31,55 +31,33 @@ using namespace face_rig;
 struct FaceRigPartUniforms {
     Vec4 region;        ///< saída (px da camada)
     Vec4 inputRegion;   ///< entrada (px da camada)
-    Vec4 info;          ///< vértices por linha, largura da textura de dado
+    Vec4 info;          ///< vértices por linha, largura da textura de dado, giro da moldura (cos, sen; 0,0 = sem giro)
     Vec4 eye;           ///< olho (px da parte): centro, meia largura, meia altura
     Vec4 lid;           ///< fechamento, topo e linha de baixo (frações do raio y), modo
-    Vec4 mouth;         ///< centro, meia largura, meia altura
+    Vec4 mouth;         ///< boca: centro, meia largura, meia altura; íris: o olhar (px)
     Vec4 mouthK;        ///< abertura, topo e base da faixa da linha
     Vec4 mouthUv;       ///< linha da boca (uv da entrada)
+    Vec4 mouthLine;     ///< boca fechada: inclinação, curva, espessura (px)
+    Vec4 frame;         ///< moldura da imagem (px da parte): x0, y0, x1, y1; x1 <= x0 = sem moldura
 };
 
-constexpr u32 kGridLines = 36;
+constexpr u32 kGridLines = 36, kLimbGridLines = 64;   // a dobra do cotovelo pede a malha fina
 
 const char* const kRoleLabels[kPartRoleCount] = {
     "Fundo", "Cabelo de trás", "Corpo", "Pescoço", "Rosto", "Orelhas",
     "Branco do olho esquerdo", "Branco do olho direito", "Íris esquerda", "Íris direita",
     "Cílios esquerdos", "Cílios direitos", "Sobrancelha esquerda", "Sobrancelha direita",
-    "Nariz", "Boca", "Franja", "Mechas", "Óculos",
+    "Nariz", "Boca", "Franja", "Mechas", "Óculos", "Acessório",
+    "Braço esquerdo", "Braço direito", "Perna esquerda", "Perna direita",
 };
 
 Anchors anchors_of(const ParamValue* v) noexcept {
-    auto p2 = [&](u32 i) { return v[i].as_vec2(); };
-    Anchors a;
-    a.face = p2(kFaceCenter);
-    a.faceR = p2(kFaceSize);
-    a.eye[0] = p2(kEyeLeft);
-    a.eyeR[0] = p2(kEyeLeftSize);
-    a.eye[1] = p2(kEyeRight);
-    a.eyeR[1] = p2(kEyeRightSize);
-    a.mouth = p2(kMouth);
-    a.mouthR = p2(kMouthSize);
-    a.neck = p2(kNeck);
-    a.hairTop = p2(kHairTop);
-    return a;
+    return anchors_from([v](u32 i) { return v[i].as_vec2(); });
 }
 
 /// Pose dos valores do Controle (mesma regra do aurea.rig.face).
 Pose pose_of(const ParamValue* v, f64 seconds) noexcept {
-    auto f = [&](u32 i) { return v[i].v[0]; };
-    Pose p;
-    p.turn = clampf(f(kTurn), -60.0f, 60.0f) * kDeg2Rad;
-    p.nod = clampf(f(kNod), -60.0f, 60.0f) * kDeg2Rad;
-    p.tilt = clampf(f(kTilt), -60.0f, 60.0f) * kDeg2Rad;
-    p.eyeOpen[0] = saturate(f(kEyeOpenLeft));
-    p.eyeOpen[1] = saturate(f(kEyeOpenRight));
-    p.mouthOpen = saturate(f(kMouthOpen));
-    p.smile = clampf(f(kSmile), -1.0f, 1.0f);
-    p.brow[0] = clampf(f(kBrowLeft), -1.0f, 1.0f);
-    p.brow[1] = clampf(f(kBrowRight), -1.0f, 1.0f);
-    p.sway = clampf(f(kBodySway), -30.0f, 30.0f) * kDeg2Rad;
-    p.breath = breath_at(f(kBreathing), f(kBreathingRate), seconds);
-    return p;
+    return pose_from([v](u32 i) { return v[i].v[0]; }, seconds);
 }
 
 u32 role_of(const EffectEval& e) noexcept {
@@ -107,6 +85,10 @@ public:
         p.add_point2("origin", "Origem", Vec2{0.0f, 0.0f}, -65536.0f, 65536.0f, kParamHidden);
         p.add_point2("full_size", "Tamanho da imagem", Vec2{1.0f, 1.0f}, 1.0f, 65536.0f, kParamHidden);
         p.add_point2("lid", "Abertura do olho", Vec2{-0.6f, 0.7f}, -2.0f, 2.0f, kParamHidden);
+        p.add_point2("mouth_kind", "Tipo da boca", Vec2{0.0f, 0.0f}, 0.0f, 65536.0f, kParamHidden);
+        p.add_point2("mouth_line", "Linha da boca", Vec2{0.0f, 0.0f}, -2.0f, 2.0f, kParamHidden);
+        p.add_point2("frame", "Moldura", Vec2{0.0f, 0.0f}, -4.0f, 4.0f, kParamHidden);
+        p.add_point2("frame_size", "Tamanho da moldura", Vec2{0.0f, 0.0f}, 0.0f, 65536.0f, kParamHidden);
     }
 
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat f) const override {
@@ -139,24 +121,49 @@ public:
         const f32 fullW = std::max(1.0f, full.x), fullH = std::max(1.0f, full.y);
         const f64 seconds = e.time_frames() / fps;
         const Rig rig = rig_of(anchors_of(cv.data()), fullW, fullH);
-        const Pose pose = pose_of(cv.data(), seconds);
+        Pose pose = pose_of(cv.data(), seconds);
+        // Bravo também aperta o olho (a pálpebra desce um pouco e inclina).
+        for (u32 k = 0; k < 2; ++k) pose.eyeOpen[k] *= 1.0f - 0.20f * saturate(-pose.brow[k]);
+        // Boca medida: abre pela linha dos lábios (o fragmento desenha); a malha só sorri e acompanha a cabeça.
+        const u32 mouthKind = role == kPartMouth ? static_cast<u32>(std::clamp(std::round(e.p2(kPartParamMouthKind).x), 0.0f, 3.0f)) : 0u;
+        Pose mesh = pose;
+        if (mouthKind != kMouthLegacy) mesh.mouthOpen = 0.0f;
+        if (mouthKind == kMouthLine) mesh.smile = 0.0f;   // o traço inteiro é do fragmento
+        const f32 drop = mouthKind == kMouthLegacy ? 0.0f : mouth_drop(rig, pose.mouthOpen) * (mouthKind == kMouthLine ? 1.35f : 1.0f);
+        // Cílios de desenho: a descida e o arco do olho fechado também.
+        const bool lash = role == kPartLashL || role == kPartLashR;
+        const u32 eyeSide = role == kPartLashR || role == kPartIrisR || role == kPartEyeWhiteR ? 1u : 0u;
+        const bool eyePart = role == kPartEyeWhiteL || role == kPartEyeWhiteR || role == kPartIrisL || role == kPartIrisR;
+        const bool drawnLash = lash && e.p2(kPartParamMouthKind).x > 0.5f && pose.eyeOpen[eyeSide] < 1.0f;
+        if (drawnLash) mesh.eyeOpen[eyeSide] = 1.0f;
         // Física do cabelo: a mola segue a raiz do cabelo pelos parâmetros do
         // Controle nos instantes anteriores (janela fixa: sem estado).
-        Vec2 swing{};
-        if (part_is_hair(role)) {
+        HairMotion swing;
+        if (part_is_hair(role) || role == kPartAccessory) {
             const f32 amount = saturate(cv[kHairPhysics].v[0]);
-            if (amount > 0.0f) {
-                std::array<ParamValue, kParamCount> pv{};
-                auto drive = [&](f64 t) {
-                    const f64 at = now + (t - seconds) * fps;
-                    if (e.resources->layer_effect_values(e.layer, ref, type, at, pv.data(), kParamCount) < kParamCount) return Vec2{};
-                    return head_drive(rig_of(anchors_of(pv.data()), fullW, fullH), pose_of(pv.data(), t));
-                };
-                swing = hair_swing(drive, seconds, amount);
+            std::array<ParamValue, kParamCount> pv{};
+            auto drive = [&](f64 t) {
+                const f64 at = now + (t - seconds) * fps;
+                if (e.resources->layer_effect_values(e.layer, ref, type, at, pv.data(), kParamCount) < kParamCount) return HairDrive{};
+                const Rig then = rig_of(anchors_of(pv.data()), fullW, fullH);
+                return HairDrive{head_drive(then, pose_of(pv.data(), t)), hair_pull(then, pv[kHairPullX].v[0], pv[kHairPullY].v[0])};
+            };
+            swing = hair_chain(drive, seconds, amount);
+            swing.wind = hair_wind(cv[kIdle].v[0], amount);
+            swing.seconds = seconds;
+            swing.pull = Vec2{cv[kHairPullX].v[0], cv[kHairPullY].v[0]}.length();
+            // O que a pessoa está mexendo agora, só na prévia.
+            Vec2 live[kHairLinks]{};
+            f32 livePull = 0.0f;
+            if (e.resources->live_hair(ref, live, kHairLinks, livePull)) {
+                for (u32 l = 0; l < kHairLinks; ++l) swing.link[l] += live[l];
+                swing.pull = std::max(swing.pull, livePull);
             }
         }
-        const bool still = is_neutral(pose) && std::fabs(swing.x) < 1e-3f && std::fabs(swing.y) < 1e-3f;
-        if (still) return;
+        const bool still = is_neutral(pose) && swing.still();
+        // Recorte girado: a moldura corta sempre, até em repouso.
+        const bool turnedFrame = e.p2(kPartParamFrame).x > 0.5f && e.p2(kPartParamFrame).y != 0.0f;
+        if (still && !turnedFrame) return;
         // A grade em px da PARTE (o recorte começa em `origin` da imagem original).
         const f32 w = std::max(1.0f, static_cast<f32>(e.placement->layerWidth));
         const f32 h = std::max(1.0f, static_cast<f32>(e.placement->layerHeight));
@@ -166,7 +173,32 @@ public:
         local.width = w;
         local.height = h;
         std::vector<f32> xs, ys;
-        grid_lines(local, kGridLines, xs, ys);
+        grid_lines(local, role >= kPartArmLeft && role <= kPartLegRight ? kLimbGridLines : kGridLines, xs, ys);
+        // A tela do que o fragmento desenha passa da caixa do recorte: cresce até `box`.
+        const auto cover = [&](f32 x0, f32 y0, f32 x1, f32 y1) {
+            x0 = std::min(x0, 0.0f); y0 = std::min(y0, 0.0f); x1 = std::max(x1, w); y1 = std::max(y1, h);
+            for (f32& x : xs) x = x0 + x * (x1 - x0) / w;
+            for (f32& y : ys) y = y0 + y * (y1 - y0) / h;
+        };
+        const f32 mouthHalf = drawn_mouth_half(rig, pose.mouthOpen, pose.smile);
+        const f32 pen = std::max(0.028f * rig.faceR.x, 1.0f);
+        if (mouthKind == kMouthLine && (drop > 0.0f || pose.smile != 0.0f)) {
+            const Vec2 c = local.mouth;
+            const f32 side = mouthHalf + pen + 3.0f, bend = 0.55f * mouthHalf + pen + 3.0f;
+            cover(c.x - side, c.y - 0.15f * drop - bend, c.x + side, c.y + drop + bend);
+        }
+        if (drawnLash) {
+            const Vec2 c = local.eye[eyeSide], s = local.eyeR[eyeSide];
+            const f32 low = c.y + std::max(lid.y, lid.x + 0.1f) * s.y;
+            cover(c.x - 1.5f * s.x, c.y - 0.5f * s.x, c.x + 1.5f * s.x, low + 0.5f * s.x);
+        }
+        const bool splitMouth = drop > 0.0f && mouthKind == kMouthLips;
+        if (splitMouth) {
+            // A tela da boca aberta passa da caixa do recorte (fora dela a imagem é transparente).
+            const f32 side = 0.15f * local.mouthR.x + 2.0f;
+            for (f32& x : xs) x = -side + x * (w + 2.0f * side) / w;
+            for (f32& y : ys) y = -(0.15f * drop + 3.0f) + y * (h + drop + 6.0f) / h;
+        }
         const u32 nx = static_cast<u32>(xs.size()), ny = static_cast<u32>(ys.size());
         if (nx < 2 || ny < 2) return;
         const u32 count = nx * ny;
@@ -178,7 +210,15 @@ public:
         for (u32 j = 0; j < ny; ++j)
             for (u32 i = 0; i < nx; ++i) {
                 const Vec2 rest{xs[i], ys[j]};
-                const Vec2 d = part_displace(rig, pose, role, depth, swing, lid, rest + origin) - origin;
+                Vec2 from = rest;
+                if (mouthKind == kMouthDrawnOpen && drop > 0.0f) {
+                    // Já aberta: dentes em cima e lábio embaixo inteiros; o meio é que cresce.
+                    const f32 t = saturate((rest.y / h - 0.22f) / 0.6f);
+                    from.y += drop * (t * t * (3.0f - 2.0f * t) - 0.15f);
+                }
+                if (role == kPartMouth && mouthKind != kMouthLegacy && mouthKind != kMouthLine && pose.smile > 0.0f)
+                    from.x += 0.14f * pose.smile * (from.x - local.mouth.x);   // o sorriso também alarga
+                const Vec2 d = part_displace(rig, mesh, role, depth, swing, lid, from + origin) - origin;
                 minX = std::min(minX, d.x); maxX = std::max(maxX, d.x);
                 minY = std::min(minY, d.y); maxY = std::max(maxY, d.y);
                 const Vec4 t{d.x, d.y, rest.x, rest.y};
@@ -194,25 +234,31 @@ public:
         f32 close = 0.0f;
         if (role == kPartEyeWhiteL || role == kPartIrisL) close = 1.0f - pose.eyeOpen[0];
         if (role == kPartEyeWhiteR || role == kPartIrisR) close = 1.0f - pose.eyeOpen[1];
-        (*samples)[2] = Vec4{close, role == kPartMouth ? pose.mouthOpen : 0.0f, 0.0f, 0.0f};
+        const u32 side = role == kPartIrisR ? 1u : 0u;
+        const bool iris = role == kPartIrisL || role == kPartIrisR;
+        if (drawnLash) close = 1.0f - pose.eyeOpen[eyeSide];
+        (*samples)[2] = Vec4{close, role == kPartMouth ? pose.mouthOpen : lash ? pose.smile : 0.0f,
+                             iris ? pose.gaze.x * kGazeReachX * rig.eyeR[side].x : drop,
+                             iris ? pose.gaze.y * kGazeReachY * rig.eyeR[side].y : 0.0f};
         // A pose do rig (âncoras do Controle) vai junto para a montagem.
         e.auxInfo = Vec4{rig.eye[0].x, rig.eye[0].y, rig.eye[1].x, rig.eye[1].y};
         auto rigBox = std::make_shared<std::vector<Vec4>>(std::move(*samples));
         rigBox->push_back(Vec4{rig.eyeR[0].x, rig.eyeR[0].y, rig.eyeR[1].x, rig.eyeR[1].y});
         rigBox->push_back(Vec4{rig.mouth.x, rig.mouth.y, rig.mouthR.x, rig.mouthR.y});
         rigBox->push_back(Vec4{rig.neck.x, rig.neck.y, origin.x, origin.y});
+        rigBox->push_back(Vec4{eyePart ? lid_tilt(rig, eyeSide, pose.brow[eyeSide], pose.eyeOpen[eyeSide]) : pose.smile, mouthHalf, rig.faceR.x, drawnLash ? 1.0f : 0.0f});
         e.aux = e.resources->data_texture(key, rigBox->data() + 3, tw, th);
         e.pathSamples = std::move(rigBox);
     }
 
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, f32 margin,
                  LayerImage& out) const override {
-        if (!e.pathSamples || e.pathSamples->size() < 6 || !e.aux.valid() || !e.placement || e.count < kPartParamCount) {
+        if (!e.pathSamples || e.pathSamples->size() < 7 || !e.aux.valid() || !e.placement || e.count < kPartParamCount) {
             out = in;
             return OkStatus;
         }
         const auto& s = *e.pathSamples;
-        const usize tail = s.size() - 3;
+        const usize tail = s.size() - 4;
         const u32 vertices = static_cast<u32>(s[0].z);
         if (!vertices || !(s[1].z > 0.0f) || !(s[1].w > 0.0f) || !(in.region.w > 0.0f) || !(in.region.h > 0.0f)) {
             out = in;
@@ -229,6 +275,17 @@ public:
         u.region = {region.x, region.y, region.w, region.h};
         u.inputRegion = {in.region.x, in.region.y, in.region.w, in.region.h};
         u.info = {s[0].x, s[0].y, 0.0f, 0.0f};
+        if (e.p2(kPartParamFrame).x > 0.5f) {
+            const Vec2 full = e.p2(kPartParamFullSize);
+            u.frame = {-origin.x, -origin.y, full.x - origin.x, full.y - origin.y};
+            const f32 angle = e.p2(kPartParamFrame).y;
+            const Vec2 size = e.p2(kPartParamFrameSize);
+            if (angle != 0.0f && size.x > 0.0f && size.y > 0.0f) {
+                u.frame = {0.5f * full.x - origin.x, 0.5f * full.y - origin.y, 0.5f * size.x, 0.5f * size.y};
+                u.info.z = std::cos(angle);
+                u.info.w = std::sin(angle);
+            }
+        }
         const Vec2 lid = e.p2(kPartParamLid);
         const bool eyeRole = role == kPartEyeWhiteL || role == kPartEyeWhiteR || role == kPartIrisL || role == kPartIrisR;
         if (eyeRole) {
@@ -236,9 +293,23 @@ public:
             const Vec2 c = (eye ? Vec2{e.auxInfo.z, e.auxInfo.w} : Vec2{e.auxInfo.x, e.auxInfo.y}) - origin;
             const Vec2 r = eye ? Vec2{s[tail].z, s[tail].w} : Vec2{s[tail].x, s[tail].y};
             u.eye = {c.x, c.y, std::max(r.x, 0.5f), std::max(r.y, 0.5f)};
-            u.lid = {saturate(s[2].x), lid.x, lid.y, s[2].x > 0.0f ? 1.0f : 0.0f};
+            const bool looking = s[2].z != 0.0f || s[2].w != 0.0f;
+            u.lid = {saturate(s[2].x), lid.x, lid.y, s[2].x > 0.0f || looking ? 1.0f : 0.0f};
+            u.mouth = {s[2].z, s[2].w, s[tail + 3].x, eye ? -1.0f : 1.0f};   // o olhar (px): a íris só aparece dentro do olho
         }
-        if (role == kPartMouth && s[2].y > 0.0f) {
+        if (s[tail + 3].w > 0.5f) {
+            const u32 eye = role == kPartLashR ? 1u : 0u, ink = static_cast<u32>(std::clamp(std::round(e.p2(kPartParamMouthKind).y), 0.0f, 65535.0f));
+            const Vec2 c = (eye ? Vec2{e.auxInfo.z, e.auxInfo.w} : Vec2{e.auxInfo.x, e.auxInfo.y}) - origin;
+            const Vec2 r = eye ? Vec2{s[tail].z, s[tail].w} : Vec2{s[tail].x, s[tail].y};
+            u.eye = {c.x, c.y, std::max(r.x, 0.5f), std::max(r.y, 0.5f)};
+            u.lid = {saturate(s[2].x), lid.x, lid.y, 5.0f};
+            u.mouth = {s[2].y, eye ? 1.0f : -1.0f, 0.0f, 0.0f};   // o sorriso vira o arco para cima; lado de fora do olho
+            const auto channel = [](u32 v, f32 top) { const f32 c = static_cast<f32>(v) / top; return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
+            u.mouthUv = {channel(ink >> 11, 31.0f), channel(ink >> 5 & 63u, 63.0f),
+                         channel(ink & 31u, 31.0f), clampf(0.085f * r.x, 0.012f * s[tail + 3].z, 0.030f * s[tail + 3].z)};
+        }
+        const bool drawnMouth = static_cast<u32>(std::max(std::round(e.p2(kPartParamMouthKind).x), 0.0f)) == kMouthLine;
+        if (role == kPartMouth && (s[2].y > 0.0f || (drawnMouth && s[tail + 3].x != 0.0f))) {
             const Vec2 c = Vec2{s[tail + 1].x, s[tail + 1].y} - origin;
             const Vec2 r{std::max(s[tail + 1].z, 0.5f), std::max(s[tail + 1].w, 0.5f)};
             u.mouth = {c.x, c.y, r.x, r.y};
@@ -246,6 +317,14 @@ public:
             u.mouthK = {saturate(s[2].y), c.y - half, c.y + half, 0.0f};
             u.mouthUv = {(c.x - in.region.x) / in.region.w, (c.y - in.region.y) / in.region.h, 0.0f, 0.0f};
             u.lid.w = 2.0f;
+            const Vec2 kind = e.p2(kPartParamMouthKind), line = e.p2(kPartParamMouthLine);
+            const u32 k = static_cast<u32>(std::clamp(std::round(kind.x), 0.0f, 3.0f));
+            if (k != kMouthLegacy) {
+                u.lid.w = k == kMouthLine ? 3.0f : k == kMouthLips ? 4.0f : 0.0f;
+                u.mouthK = {saturate(s[2].y), 0.15f * s[2].z, 0.85f * s[2].z, 0.0f};
+                u.mouthLine = {line.x, line.y, std::max(kind.y, 1.0f), 0.0f};
+                if (k == kMouthLine) u.mouthUv = {s[tail + 3].y, s[tail + 3].x, clampf(kind.y, 0.016f * s[tail + 3].z, 0.030f * s[tail + 3].z), s[tail + 3].z};
+            }
         }
         u32 tw = 0, th = 0;
         ctx.region_size(region, in.texel_scale_x(), tw, th);

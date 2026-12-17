@@ -48,7 +48,7 @@ class LayerPanelSpecTest {
         // Evidência REA (seção 8): imagem e vídeo são forma com mídia ("Editar forma").
         for (type in listOf(LayerType.Image, LayerType.Video)) {
             val s = spec(type)
-            assertEquals(listOf(null, b, m), s.row2)
+            assertEquals(listOf(if (type == LayerType.Image) LayerSlot.Live2D else null, b, m), s.row2)
             assertEquals(std, s.row3)
             assertEquals(LayerEdit.MediaShape, s.edit)
         }
@@ -74,6 +74,14 @@ class LayerPanelSpecTest {
         }
     }
 
+    /** Aurea Live2D: botão na imagem e no grupo que é personagem (e só neles). */
+    @Test fun live2dShowsOnImagesAndCharacters() {
+        for (type in LayerType.entries) assertEquals("$type", type == LayerType.Image, LayerSlot.Live2D in spec(type).row2)
+        val character = layerPanelSpec(PanelLayer(id = 1, kind = LayerType.Group.kind, locked = false, start = 0, end = 30, character = true))
+        assertEquals(LayerSlot.Live2D, character.row2.first())
+        assertEquals("live2d", LayerSlot.Live2D.tag)
+    }
+
     @Test fun rowTwoCollapsesIntoTallButtons() {
         val audio = spec(LayerType.Audio)
         assertTrue(audio.tallRow3)
@@ -97,7 +105,7 @@ class LayerPanelSpecTest {
 
     @Test fun every3dAndAdjustmentTypeHasItsSlots() {
         assertEquals(LayerEdit.Material, spec(LayerType.Model3D).edit)
-        assertEquals(listOf(c, null, m), spec(LayerType.Model3D).row2)
+        assertEquals(listOf(c, LayerSlot.Environment, m), spec(LayerType.Model3D).row2)
         assertEquals(LayerEdit.Particles, spec(LayerType.Particles).edit)
         assertEquals(listOf(null, null, m, k), spec(LayerType.Particles).row2)
         val adjustment = spec(LayerType.Adjustment)
@@ -162,7 +170,7 @@ class LayerPanelSpecTest {
     @Test fun idsAreTheSameOnBothPlatforms() {
         assertEquals(
             listOf("colorFill", "borderShadow", "blendOpacity", "moveTransform", "edit", "presets", "effects", "cutTransition", "mask",
-                "motionSculpt", "cameraSculpt", "ungroup", "lyricEdits"),
+                "motionSculpt", "cameraSculpt", "ungroup", "lyricEdits", "live2d", "environment"),
             LayerSlot.entries.map { it.tag },
         )
         // Os bits são os de Engine::query_layer_panel (EngineOmegaLayer.cpp).

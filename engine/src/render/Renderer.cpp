@@ -1823,11 +1823,20 @@ u32 Renderer::layer_effect_values(const Layer* host, u64 ref, u32 type, f64 comp
     for (const EffectInstance& inst : l->effects) {
         if (inst.type != type || !inst.enabled) continue;
         const f64 local = compTime - static_cast<f64>(l->start.value) + static_cast<f64>(l->offset.value);
-        const u32 n = std::min({capacity, params->count(), static_cast<u32>(inst.params.size())});
-        for (u32 p = 0; p < n; ++p) out[p] = evaluate_param_f(l->tracks, inst, p, params->at(p), local);
+        // Parâmetro que o projeto antigo ainda não tinha: o padrão dele.
+        const u32 n = std::min(capacity, params->count());
+        for (u32 p = 0; p < n; ++p)
+            out[p] = p < inst.params.size() ? evaluate_param_f(l->tracks, inst, p, params->at(p), local) : params->at(p).defaultValue;
         return n;
     }
     return 0;
+}
+
+bool Renderer::live_hair(u64 ref, Vec2* links, u32 count, f32& pull) noexcept {
+    if (!planHair_.on || !planComp_ || ref != planHair_.control || planComp_->id().pack() != planHair_.composition) return false;
+    for (u32 i = 0; i < count; ++i) links[i] = planHair_.link[std::min(i, LiveHair::kLinks - 1)];
+    pull = planHair_.pull;
+    return true;
 }
 
 void Renderer::temporal_failure(Status failure) noexcept {
@@ -2959,6 +2968,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         }
         ~PlanScope() { r.planComp_ = comp; r.planProject_ = project; r.planMedia_ = media; r.planTime_ = time; }
     } planScope{*this, comp, project, media, time};
+    planHair_ = settings.finalQuality ? LiveHair{} : settings.liveHair;
     // O mapa de profundidade (RendererDepth.cpp) lê os pixels das imagens e
     // precisa saber se o quadro é de export; numa pré-composição, o mesmo.
     struct DepthScope {

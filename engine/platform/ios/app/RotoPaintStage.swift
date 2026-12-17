@@ -308,16 +308,23 @@ private struct CutoutStatus: Equatable {
                     if status.hasStrokes { model.engine.rotoCancel() } else { model.engine.bgRemoveCancel() }
                 } else {
                     if model.status.playing != 0 { model.pause() }
-                    let ok = status.hasStrokes ? model.engine.rotoPropagate(effect: target.effect, layer: target.layer, freeze: false)
-                                              : model.engine.bgRemoveAnalyze(effect: target.effect, layer: target.layer)
-                    if !ok { model.toast = AureaText.t("bg_remove_failed") }
-                    else {
-                        var started = status
-                        started.running = true
-                        started.done = 0
-                        started.total = status.frames
-                        monitor.statuses[target] = started
+                    var started = status
+                    started.running = true
+                    started.done = 0
+                    started.total = status.frames
+                    monitor.statuses[target] = started
+                    // 1.2.2: o pedido espera o quadro em render; na thread da tela travava o app.
+                    let engine = model.engine
+                    let strokes = status.hasStrokes
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        let ok = strokes ? engine.rotoPropagate(effect: target.effect, layer: target.layer, freeze: false)
+                                         : engine.bgRemoveAnalyze(effect: target.effect, layer: target.layer)
+                        DispatchQueue.main.async {
+                            if !ok { model.toast = AureaText.t("bg_remove_failed") }
+                            if let next = monitor.read(target, model) { monitor.statuses[target] = next }
+                        }
                     }
+                    return
                 }
                 if let next = monitor.read(target, model) { monitor.statuses[target] = next }
             }

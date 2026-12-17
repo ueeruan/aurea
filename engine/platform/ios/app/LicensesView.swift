@@ -27,7 +27,7 @@ struct LicenseFile: Identifiable, Equatable {
     static func group(of path: String) -> Int {
         if path.hasPrefix("licenses/oss/hyper") || path.uppercased().contains("HYPER") { return 0 }
         if path.hasPrefix("licenses/native-export") { return 1 }
-        if path.hasPrefix("licenses/oss/ai") || path.hasPrefix("licenses/oss/rotobrush") { return 2 }
+        if path.hasPrefix("licenses/oss/ai") || path.hasPrefix("licenses/oss/rotobrush") || path.hasPrefix("licenses/oss/character") { return 2 }
         if path.hasPrefix("Fonts/") { return 4 }
         return 3
     }

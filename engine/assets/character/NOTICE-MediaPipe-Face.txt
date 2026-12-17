@@ -1,0 +1,22 @@
+Aurea Live2D — modelos de rosto e de partes da pessoa do MediaPipe
+
+Este diretório contém uma conversão, para o formato próprio do motor do Aurea
+(.tnet), de quatro modelos publicados pelo Google no projeto MediaPipe:
+
+  face_detector.tflite                 (onde está o rosto)
+  face_landmarks_detector.tflite       (478 pontos do rosto)
+  face_blendshapes.tflite              (52 medidas de expressão)
+  selfie_multiclass_256x256.tflite     (cabelo, pele do rosto e do corpo, roupa, acessórios)
+
+Copyright The MediaPipe Authors (Google LLC).
+
+Licenciados sob a Apache License, Version 2.0 (texto completo em
+LICENSE-MediaPipe-Face.txt). Distribuídos "COMO ESTÃO", sem garantias ou
+condições de qualquer tipo.
+
+Modificações feitas pelo Aurea: o grafo TFLite foi reescrito no formato .tnet
+(tools/character/pack_nets.py); pesos fp16 copiados sem alteração e pesos fp32
+guardados em fp16. Nenhum peso foi treinado de novo.
+
+Origem: https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task
+        https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite

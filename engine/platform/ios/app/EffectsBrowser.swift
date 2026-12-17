@@ -216,6 +216,8 @@ enum FxEffectTool: CaseIterable {
     case textLayout, areaDeepLight
     /// 1.1.6: Cena 3D (IA) — relevo pela profundidade, sujeito, câmera e luz volumétrica.
     case depthScene
+    /// Aurea Live2D: a imagem vira personagem (painel próprio).
+    case live2d
     /// Chave falsa e estável: o `typeId` é o FNV dela, como o de um efeito.
     var key: String {
         switch self {
@@ -233,6 +235,7 @@ enum FxEffectTool: CaseIterable {
         case .textLayout: return "aurea.tool.text_layout"
         case .areaDeepLight: return "aurea.tool.area_deep_light"
         case .depthScene: return "aurea.tool.depth_scene"
+        case .live2d: return "aurea.tool.live2d"
         }
     }
     /// A categoria que manda a entrada para o grupo certo.
@@ -262,6 +265,7 @@ enum FxEffectTool: CaseIterable {
         case .textLayout: return "layout texto text espacamento spacing entrelinha leading letras tracking caixa box paragrafo caminho path dinamico dynamic contador counter макет लेआउट تخطيط tata letak"
         case .areaDeepLight: return "area deep light luz iluminação relight depth profundidade fundo background subject separar cena scene"
         case .depthScene: return "cena 3d scene profundidade depth parallax paralaxe relevo relief camera câmera orbitar orbit dolly luz volumetrica volumetric light raios god rays nevoa fog poeira dust blender after effects 3д गहराई عمق kedalaman"
+        case .live2d: return "live2d vtuber avatar personagem character anime rosto face rig autorig animar animate falar talk piscar blink cabeca head expressao expression персонаж лицо पात्र चेहरा شخصية وجه karakter wajah 角色 脸"
         }
     }
     /// A chave do rótulo (o mesmo `R.string` do Android).
@@ -281,6 +285,7 @@ enum FxEffectTool: CaseIterable {
         case .textLayout: return "fn_text_layout"
         case .areaDeepLight: return "deep_light_title"
         case .depthScene: return "depth_scene_title"
+        case .live2d: return "l2d_title"
         }
     }
     var label: String { AureaText.t(labelKey) }
@@ -300,6 +305,7 @@ enum FxEffectTool: CaseIterable {
         case .textLayout: return CupertinoGlyph.DocText
         case .areaDeepLight: return CupertinoGlyph.Sparkles
         case .depthScene: return CupertinoGlyph.Cube
+        case .live2d: return CupertinoGlyph.PersonCropCircle
         }
     }
     /// O painel de sempre de cada ferramenta.
@@ -318,6 +324,7 @@ enum FxEffectTool: CaseIterable {
         case .layerOptions: return .layerOptions
         case .textLayout: return .textLayout
         case .areaDeepLight, .depthScene: return .effects
+        case .live2d: return .character
         }
     }
 }
@@ -335,7 +342,7 @@ func fxPickableTools(layerKind: UInt32, vector: Bool = false, importedModel: Boo
         case .mask, .layerOptions: return true
         case .cameraTrack, .tracking: return layerKind == 1
         case .preciseCut: return layerKind == 1 || layerKind == 3
-        case .puppet: return layerKind == 2
+        case .puppet, .live2d: return layerKind == 2
         case .rigMocap: return layerKind == 10 && importedModel
         case .shapeOperators: return layerKind == 5 && vector
         case .animation, .layer3D: return layerKind != 3 && layerKind != 0
@@ -2930,6 +2937,7 @@ private struct PluginManagerView: View {
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var runtime = PluginRuntime.shared
     @State private var removing: FxPluginInfo?
+    @State private var removingTitle = ""
     @State private var help = false
     private var tag: String { FxPluginTexts.appTag }
 
@@ -2941,11 +2949,11 @@ private struct PluginManagerView: View {
         .background(AureaColors.fxListSurface)
         .overlay { PluginOverlays() }
         .onAppear { model.refreshPluginsOffMain() }
-        .alert(AureaText.t("plug_remove_title", removing.flatMap { FxPluginTexts.pick($0.names, tag) } ?? removing?.id ?? ""),
-               isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
-            Button(AureaText.t("plug_remove"), role: .destructive) { if let p = removing { model.removePlugin(id: p.id) }; removing = nil }
-            Button(AureaText.t("common_cancel"), role: .cancel) { removing = nil }
-        } message: {
+        // 1.2.2: conteúdo congelado pelo `presenting:`; mudar os botões/título com o aviso aberto aborta o app no UIKit.
+        .alert(removingTitle, isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { p in
+            Button(AureaText.t("plug_remove"), role: .destructive) { model.removePlugin(id: p.id) }
+            Button(AureaText.t("common_cancel"), role: .cancel) { }
+        } message: { _ in
             Text(AureaText.t("plug_remove_body"))
         }
     }
@@ -2996,7 +3004,10 @@ private struct PluginManagerView: View {
                 }
                 PluginV2Controls(pluginId: p.id)   // 0.3.4 plugins: ligar, permissões, painéis, console
             }.frame(maxWidth: .infinity, alignment: .leading)
-            Button { removing = p } label: {
+            Button {
+                removingTitle = AureaText.t("plug_remove_title", FxPluginTexts.pick(p.names, tag) ?? p.id)
+                removing = p
+            } label: {
                 Text(AureaText.t("plug_remove")).font(.aurea(size: 13)).foregroundStyle(AureaColors.danger)
                     .frame(minWidth: AureaDims.minTap, minHeight: AureaDims.minTap).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("plugins.remove.\(p.id)")

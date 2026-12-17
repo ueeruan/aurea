@@ -11,7 +11,29 @@ set(hyper_asset_root "${CMAKE_CURRENT_SOURCE_DIR}/assets/hyper")
 # GFPGAN is downloaded separately for the optional face tool.
 set(AUREA_HYPER_ASSETS
     realesr-general-x4v3/srvgg-x4.param realesr-general-x4v3/x4v3.bin16 realesr-general-x4v3/wdn-x4v3.bin16
-    rife-v4.6/flownet.param rife-v4.6/flownet.bin)
+    rife-v4.6/flownet.param rife-v4.6/flownet.bin
+    # Aurea Live2D (rosto, expressoes, partes da pessoa): assets/character/README.md.
+    ../character/face-detector.tnet ../character/face-landmarks.tnet
+    ../character/face-blendshapes.tnet ../character/person-parts.tnet
+    ../character/anime-landmarks.tnet ../character/anime-face.casc
+    ../character/body-joints.param ../character/body-joints.bin)
+foreach(entry
+        "face-detector.tnet=f387d7fcb33edfdb01ed8d672fc289ddc0c95a520d31179f74fd72f2acfc039d"
+        "face-landmarks.tnet=84aaeb91dd8b383bba622b4ba7ef106e493d922cbaa02ead577bc345adbe9e0c"
+        "face-blendshapes.tnet=3f3135b51b6b6f6337315a9bc1bc4e82dde471fe820be83acda21d4a7e21d995"
+        "person-parts.tnet=4509ff3c97ef390f5577f68761eb7eb19f433844cae1bc78ba232044f643ab2f"
+        "anime-landmarks.tnet=0c15c1f247f1ce515c050ffe82b934783b22d79054aa3ee5c212776d3335477a"
+        "anime-face.casc=dbe4aa8ce94b9c693bdc6da999420907176b68ee25f024ed053091c3b7f1be49"
+        "body-joints.param=6ac84f1c20562df2448cc4436312d5e820834421f1a5758e86153039068d519c"
+        "body-joints.bin=ea52d13f401f78bbec525af316a2d3b0574020a8b39658b73378d9ab7051a460")
+    string(REPLACE "=" ";" pair "${entry}")
+    list(GET pair 0 character_file)
+    list(GET pair 1 character_sha)
+    file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/assets/character/${character_file}" actual_sha)
+    if(NOT actual_sha STREQUAL character_sha)
+        message(FATAL_ERROR "Modelo do Aurea Live2D com checksum errado: ${character_file}")
+    endif()
+endforeach()
 set(hyper_asset_paths "")
 foreach(rel IN LISTS AUREA_HYPER_ASSETS)
     list(APPEND hyper_asset_paths "${hyper_asset_root}/${rel}")

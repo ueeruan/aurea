@@ -284,12 +284,12 @@ public:
     }
 };
 
-// AureaEnchance v3: a small convolutional network trained on real pairs
-// (high-quality frames against phone-quality copies of them,
-// tools/detail_reconstruction/enchance3_train.py), run as compute passes at
+// AureaEnchance v5: a small convolutional network taught by a large one that
+// sees the frame at half size (tools/detail_reconstruction/enchance5_data.py and
+// enchance5_train.py; teacher Real-ESRGAN general-x4v3), run as compute passes at
 // HALF size: prepare (pixel unshuffle 2) -> one pass per 3x3 layer -> picture
-// (pixel shuffle, 2x or 1x) with the optional finish (detail, edit colour,
-// grain). Feature maps are rgba16f, 4 channels per tile of one packed texture.
+// (pixel shuffle, 2x or 1x) -> optional finish at full size (smooth edges and
+// surfaces, then detail, edit colour, grain). Feature maps are rgba16f, 4 channels per tile of one packed texture.
 // Tall frames go in horizontal strips with a margin of one half row per layer,
 // so the intermediate memory stays bounded; the frame graph reuses the strips.
 struct EnchanceLayer {
@@ -310,8 +310,11 @@ public:
     }
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_float("amount", "Intensidade", 100.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
-        p.add_float("detail", "Detalhe", 0.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
-        p.add_float("look", "Cor de edit", 0.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
+        // Detail and colour are on by default: they are what makes the result
+        // read as a "quality edit" (50 % is the strength measured on one).
+        // Projects saved before keep their stored value; without the slot, 0.
+        p.add_float("detail", "Detalhe", 50.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent | kParamLegacyZero, "%");
+        p.add_float("look", "Cor de edit", 100.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent | kParamLegacyZero, "%");
         p.add_float("grain", "Grão de filme", 0.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
     }
     /// A parameter as 0..1; projects saved before a parameter existed read its default.
@@ -325,24 +328,30 @@ public:
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         out.push_back(PipelineKey::fullscreen(ShaderId::effects_adaptive_detail_frag, work));
         for (ShaderId id : {ShaderId::effects_aurea_enchance_prep_comp, ShaderId::effects_aurea_enchance_conv_comp,
-                            ShaderId::effects_aurea_enchance_out_comp})
+                            ShaderId::effects_aurea_enchance_out_comp, ShaderId::effects_aurea_enchance_smooth_comp,
+                            ShaderId::effects_aurea_enchance_finish_comp})
             out.push_back(PipelineKey::compute_shader(id));
     }
     void resolve_resources(EffectEval& e) const noexcept override {
         if (!e.resources) return;
         static_assert(sizeof(kEnchanceWeights) == 256 * kEnchanceWeightRows * sizeof(Vec4));
-        e.aux = e.resources->data_texture(0x41454e4348410004ull, kEnchanceWeights, 256, kEnchanceWeightRows);
+        e.aux = e.resources->data_texture(0x41454e4348410005ull, kEnchanceWeights, 256, kEnchanceWeightRows);
     }
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32, LayerImage& out) const override {
         if (!input.valid() || e.count == 0) return Errc::InvalidArgument;
         const f32 amount = pct(e, kAmount, 100.0f);
-        const Vec4 settings{amount, 1.0f + pct(e, kDetail, 0.0f), pct(e, kLook, 0.0f), pct(e, kGrain, 0.0f)};
+        const Vec4 settings{amount, 0.0f, 0.0f, 0.0f};
+        const Vec4 finish{2.0f * pct(e, kDetail, 0.0f) * amount, pct(e, kLook, 0.0f), pct(e, kGrain, 0.0f), 0.0f};
+        const bool finishing = finish.x > 0.0f || finish.y > 0.0f || finish.z > 0.0f;
         out = input;
         if (is_identity(e)) return OkStatus;
         const auto prep = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_prep_comp));
         const auto conv = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_conv_comp));
         const auto pict = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_out_comp));
-        if (!ctx.shaders().supports_rgba16f_storage() || !e.aux.valid() || !prep.ok() || !conv.ok() || !pict.ok())
+        const auto last = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_finish_comp));
+        const auto calm = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_smooth_comp));
+        if (!ctx.shaders().supports_rgba16f_storage() || !e.aux.valid() || !prep.ok() || !conv.ok() || !pict.ok() ||
+            !last.ok() || !calm.ok())
             return render_spatial_detail(ctx, e, input, 2, false, amount * 0.7f, out);
 
         // 2x only when the layer is shown larger than its pixels; otherwise the
@@ -437,13 +446,14 @@ public:
                 {static_cast<i32>(W2), static_cast<i32>(sh), static_cast<i32>(columns), static_cast<i32>(scale)},
                 {static_cast<i32>(top), static_cast<i32>(y0 - top), static_cast<i32>(std::min(H2, y0 + keep) - top),
                  static_cast<i32>(H)},
-                {static_cast<i32>(W), seed, 0, 0},
+                {static_cast<i32>(W), 0, 0, 0},
                 settings};
             const u32 pass = ctx.graph().add_compute_pass("aurea-enchance-imagem", PassStage::Effects,
-                [pipe = *pict, current, prepared, source = input.texture, result, nearest, border, u, gx, gy](PassContext& pc) {
+                [pipe = *pict, current, prepared, source = input.texture, result, nearest, border, linear = ctx.shaders().sampler(CommonSampler::LinearClamp), u,
+                 gx, gy](PassContext& pc) {
                     pc.cmds.bind_pipeline(pipe);
                     pc.cmds.bind_texture(0, pc.texture(current), nearest);
-                    pc.cmds.bind_texture(1, pc.texture(prepared), nearest);
+                    pc.cmds.bind_texture(1, pc.texture(prepared), linear);
                     pc.cmds.bind_texture(2, pc.texture(source), border);
                     pc.cmds.bind_storage_image(0, pc.texture(result));
                     pc.cmds.set_uniforms(&u, sizeof(u));
@@ -455,6 +465,43 @@ public:
             ctx.graph().write_storage(pass, result);
         }
         out.texture = result;
+        if (finishing) {
+            FGTexture base = result;
+            if (finish.x > 0.0f) {
+                // Sharpening alone makes the stair steps of the source stand out
+                // (16/12/2026): smooth first. Full strength from detail 50 % on.
+                base = ctx.graph().create_texture("aurea-enchance-liso", desc);
+                struct { i32 size[4]; Vec4 settings; } u{
+                    {static_cast<i32>(desc.width), static_cast<i32>(desc.height), 0, 0},
+                    Vec4{std::min(finish.x, 1.0f), enlarge ? 1.4f : 1.0f, 0.0f, 0.0f}};
+                const u32 pass = ctx.graph().add_compute_pass("aurea-enchance-liso", PassStage::Effects,
+                    [pipe = *calm, result, base, linear = ctx.shaders().sampler(CommonSampler::LinearClamp), u,
+                     gx = (desc.width + 7) / 8, gy = (desc.height + 7) / 8](PassContext& pc) {
+                        pc.cmds.bind_pipeline(pipe);
+                        pc.cmds.bind_texture(0, pc.texture(result), linear);
+                        pc.cmds.bind_storage_image(0, pc.texture(base));
+                        pc.cmds.set_uniforms(&u, sizeof(u));
+                        pc.cmds.dispatch(gx, gy, 1);
+                    });
+                ctx.graph().read(pass, result);
+                ctx.graph().write_storage(pass, base);
+            }
+            const FGTexture finished = ctx.graph().create_texture("aurea-enchance-acabamento", desc);
+            const auto linear = ctx.shaders().sampler(CommonSampler::LinearClamp);
+            struct { i32 size[4]; Vec4 settings; } u{
+                {static_cast<i32>(desc.width), static_cast<i32>(desc.height), seed, static_cast<i32>(scale)}, finish};
+            const u32 pass = ctx.graph().add_compute_pass("aurea-enchance-acabamento", PassStage::Effects,
+                [pipe = *last, base, finished, linear, u, gx = (desc.width + 7) / 8, gy = (desc.height + 7) / 8](PassContext& pc) {
+                    pc.cmds.bind_pipeline(pipe);
+                    pc.cmds.bind_texture(0, pc.texture(base), linear);
+                    pc.cmds.bind_storage_image(0, pc.texture(finished));
+                    pc.cmds.set_uniforms(&u, sizeof(u));
+                    pc.cmds.dispatch(gx, gy, 1);
+                });
+            ctx.graph().read(pass, base);
+            ctx.graph().write_storage(pass, finished);
+            out.texture = finished;
+        }
         out.width = desc.width;
         out.height = desc.height;
         out.history = {};

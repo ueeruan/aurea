@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 16/12/2026: Ambiente 3D e Cor 3D refeitos (Scene3DEnvironment.kt, Color3DPanel.kt; iOS: Scene3DPanels.swift). -->
+<resources>
+    <string name="s3d_env_title">3D परिवेश</string>
+    <string name="s3d_tab_moods">तैयार</string>
+    <string name="s3d_tab_light">रोशनी</string>
+    <string name="s3d_tab_floor">फ़र्श</string>
+    <string name="s3d_tab_fx">इफ़ेक्ट</string>
+    <string name="s3d_tab_quality">गुणवत्ता</string>
+    <string name="s3d_moods_hint">किसी परिवेश पर टैप करें: रोशनी, फ़र्श और मौसम एक साथ बदलेंगे।</string>
+    <string name="s3d_mood_0">डिफ़ॉल्ट</string>
+    <string name="s3d_mood_1">स्टूडियो</string>
+    <string name="s3d_mood_2">प्रोडक्ट</string>
+    <string name="s3d_mood_3">धूप वाला दिन</string>
+    <string name="s3d_mood_4">शाम</string>
+    <string name="s3d_mood_5">रात</string>
+    <string name="s3d_mood_6">लग्ज़री</string>
+    <string name="s3d_mood_7">नियॉन</string>
+    <string name="s3d_mood_8">बारिश</string>
+    <string name="s3d_mood_9">कोहरा</string>
+    <string name="s3d_show_background">पीछे परिवेश दिखाएँ</string>
+    <string name="s3d_light_photo_studio">फ़ोटो</string>
+    <string name="s3d_light_yours">आपकी इमेज</string>
+    <string name="s3d_light_scene">सीन से</string>
+    <string name="s3d_brightness">चमक</string>
+    <string name="s3d_floor_none">फ़र्श नहीं</string>
+    <string name="s3d_floor_shadow">सिर्फ़ छाया</string>
+    <string name="s3d_floor_matte">मैट</string>
+    <string name="s3d_floor_mirror">शीशा</string>
+    <string name="s3d_floor_wet">गीला</string>
+    <string name="s3d_floor_none_hint">फ़र्श के बिना ऑब्जेक्ट हवा में तैरता है। छाया के लिए एक चुनें।</string>
+    <string name="s3d_floor_blur">धुंधला प्रतिबिंब</string>
+    <string name="s3d_floor_water">पानी</string>
+    <string name="s3d_floor_size">आकार</string>
+    <string name="s3d_fx_fog">कोहरा और रोशनी की किरणें</string>
+    <string name="s3d_fx_fog_hint">हवा को भरता है और किरणें दिखाता है।</string>
+    <string name="s3d_fx_glow">ग्लो</string>
+    <string name="s3d_fx_glow_hint">चमकीले हिस्से चारों ओर रोशनी फैलाते हैं।</string>
+    <string name="s3d_fx_glow_from">यहाँ से</string>
+    <string name="s3d_fx_corners">कोनों में छाया</string>
+    <string name="s3d_fx_corners_hint">दरारों को गहरा करता है और गहराई देता है।</string>
+    <string name="s3d_fx_rays">असली प्रतिबिंब (बीटा)</string>
+    <string name="s3d_fx_rays_hint">रे ट्रेसिंग: ज़्यादा सुंदर, ज़्यादा भारी।</string>
+    <string name="s3d_fx_particles">सीन में जोड़ें</string>
+    <string name="s3d_sharpness">शार्पनेस</string>
+    <string name="s3d_sharpness_hint">ऑटो आपके डिवाइस के हिसाब से चलता है। ज़्यादा करने पर प्रीव्यू भारी होता है।</string>
+    <string name="s3d_tone">इमेज का टोन</string>
+    <string name="s3d_tone_hint">अंतिम इमेज में तेज़ रोशनी और रंग कैसे दिखते हैं।</string>
+    <string name="c3d_title">3D रंग</string>
+    <string name="c3d_tab_image">इमेज</string>
+    <string name="c3d_sides">किनारों के लिए अलग रंग</string>
+    <string name="c3d_image_hint">इमेज अक्षरों को ढकती है और मटीरियल की रोशनी के साथ चलती है।</string>
+    <string name="c3d_image_part_hint">वीडियो या लेयर इस्तेमाल करने के लिए ऊपर से हिस्सा चुनें।</string>
+    <string name="c3d_more">और</string>
+    <string name="c3d_unlit">सिर्फ़ रंग, बिना रोशनी या छाया</string>
+    <string name="c3d_open_scene_hint">पूरे सीन की रोशनी, फ़र्श और मौसम।</string>
+</resources>

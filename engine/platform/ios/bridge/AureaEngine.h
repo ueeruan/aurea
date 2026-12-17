@@ -1167,6 +1167,26 @@ NS_SWIFT_NAME(AureaEngine)
 - (long long)faceRigSplitParts:(long long)layerId effect:(int32_t)effectId controller:(long long*)controller NS_SWIFT_NAME(faceRigSplitParts(_:effect:controller:));
 /// Andamento do "Separar em partes" em curso (0..1; 1 = parado).
 - (float)faceRigSplitProgress NS_SWIFT_NAME(faceRigSplitProgress());
+// Aurea Live2D (Engine::query_character e família; a camada é a que a pessoa tocou).
+// Criar e copiar do vídeo são pesados: fora da main. Devolvem a camada/os quadros ou −código.
+- (NSArray<NSNumber*>*)character:(long long)layerId NS_SWIFT_NAME(character(_:));
+- (long long)characterCreate:(long long)layerId NS_SWIFT_NAME(characterCreate(_:));
+- (BOOL)characterSet:(long long)layerId params:(NSArray<NSNumber*>*)params values:(NSArray<NSNumber*>*)values continuing:(BOOL)continuing NS_SWIFT_NAME(characterSet(_:params:values:continuing:));
+/// Os quadradinhos do palco (layout no Engine.hpp, query_character_pads); vazio = não há.
+- (NSArray<NSNumber*>*)characterPads:(long long)layerId NS_SWIFT_NAME(characterPads(_:));
+/// `phase` 0 = começou a mexer, 1 = continua, 2 = soltou.
+- (BOOL)characterPadMove:(long long)layerId pad:(int32_t)pad x:(float)x y:(float)y phase:(int32_t)phase NS_SWIFT_NAME(characterPadMove(_:pad:x:y:phase:));
+- (BOOL)characterExpression:(long long)layerId index:(int32_t)index NS_SWIFT_NAME(characterExpression(_:index:));
+- (BOOL)characterMotion:(long long)layerId index:(int32_t)index seconds:(float)seconds NS_SWIFT_NAME(characterMotion(_:index:seconds:));
+/// Pose pronta dos braços e das pernas 0..5: do desenho, abertos, para cima, acenando, na cintura, passo.
+- (BOOL)characterBodyPose:(long long)layerId index:(int32_t)index NS_SWIFT_NAME(characterBodyPose(_:index:));
+- (int32_t)characterCopyVideo:(long long)layerId video:(long long)videoLayerId path:(NSString*)path options:(NSArray<NSNumber*>*)options NS_SWIFT_NAME(characterCopyVideo(_:video:path:options:));
+- (BOOL)characterRetune:(long long)layerId options:(NSArray<NSNumber*>*)options continuing:(BOOL)continuing NS_SWIFT_NAME(characterRetune(_:options:continuing:));
+/// "Gravar pose" no cabeçote: 1 gravou, 2 tirou, 0 nada.
+- (int32_t)characterPoseKey:(long long)layerId NS_SWIFT_NAME(characterPoseKey(_:));
+- (BOOL)characterClearKeys:(long long)layerId NS_SWIFT_NAME(characterClearKeys(_:));
+- (float)characterProgress NS_SWIFT_NAME(characterProgress());
+- (void)characterCancel NS_SWIFT_NAME(characterCancel());
 // Formas 3D (Engine::add_shape3d e família; scene3d/Shape3D.hpp). Receita:
 // [forma, nº de partes, 5 por parte (RGBA sRGB, 1 = tem imagem)]. Partes no
 // cabeçote: 14 floats cada (Engine::kShapePartFloats).
@@ -1644,6 +1664,8 @@ NS_SWIFT_NAME(AureaEngine)
 - (nullable NSData*)materialPreview:(long long)layerId material:(uint32_t)material size:(uint32_t)size;
 /// A bola de um material pronto do texto 3D (0..6), no mesmo formato.
 - (nullable NSData*)text3DPresetPreview:(uint32_t)preset size:(uint32_t)size;
+/// Cartão de uma opção do painel Ambiente 3D (0 pronto, 1 luz, 2 chão), RGBA8 width×height.
+- (nullable NSData*)sceneCardPreview:(uint32_t)kind index:(uint32_t)index width:(uint32_t)width height:(uint32_t)height;
 /// PAINEL DO MODELO 3D (EngineModelPanel.cpp; par do AureaEngine.kt). Clipe de animação
 /// do arquivo: −1 = pose parada; nomes vazios = a UI numera.
 - (NSArray<NSString*>*)modelAnimationClips:(long long)layerId;

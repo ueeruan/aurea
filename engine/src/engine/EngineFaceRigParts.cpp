@@ -17,6 +17,8 @@
 // =============================================================================
 #include "aurea/Engine.hpp"
 
+#include "aurea/character/BodyPose.hpp"
+#include "aurea/character/CharacterScan.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/effects/FaceRigParts.hpp"
 #include "aurea/export/ImageEncode.hpp"
@@ -40,6 +42,27 @@ std::atomic<f32> gSplitProgress{1.0f};
 void on_split_progress(void*, f32 done) noexcept {
     gSplitProgress.store(0.02f + 0.86f * saturate(done), std::memory_order_relaxed);
 }
+void on_scan_progress(void*, f32 done) noexcept { on_split_progress(nullptr, 0.6f * saturate(done)); }
+void on_build_progress(void*, f32 done) noexcept { on_split_progress(nullptr, 0.6f + 0.4f * saturate(done)); }
+
+void store2(EffectInstance& e, u32 p, Vec2 v) noexcept {
+    e.params[p].constant.v[0] = v.x;
+    e.params[p].constant.v[1] = v.y;
+}
+
+void store_anchors(EffectInstance& e, const Anchors& a) noexcept {
+    store2(e, kFaceCenter, a.face);
+    store2(e, kFaceSize, a.faceR);
+    store2(e, kEyeLeft, a.eye[0]);
+    store2(e, kEyeLeftSize, a.eyeR[0]);
+    store2(e, kEyeRight, a.eye[1]);
+    store2(e, kEyeRightSize, a.eyeR[1]);
+    store2(e, kMouth, a.mouth);
+    store2(e, kMouthSize, a.mouthR);
+    store2(e, kNeck, a.neck);
+    store2(e, kHairTop, a.hairTop);
+    limbs_to([&](u32 p, Vec2 v) { store2(e, p, v); }, a.limb);
+}
 
 Vec2 param2(const EffectInstance& e, u32 p) noexcept { return Vec2{e.params[p].constant.v[0], e.params[p].constant.v[1]}; }
 
@@ -55,6 +78,7 @@ Anchors anchors_of(const EffectInstance& e) noexcept {
     a.mouthR = param2(e, kMouthSize);
     a.neck = param2(e, kNeck);
     a.hairTop = param2(e, kHairTop);
+    limbs_from([&](u32 p) { return param2(e, p); }, a.limb);
     return a;
 }
 
@@ -69,7 +93,12 @@ Vec2 local_point(const Transform& t, Vec2 p) noexcept {
 
 f32 Engine::face_rig_split_progress() const noexcept { return gSplitProgress.load(std::memory_order_relaxed); }
 
-Result<u64> Engine::face_rig_split_parts(u64 layerId, u32 effectId, u64* controllerOut) noexcept try {
+Result<u64> Engine::face_rig_split_parts(u64 layerId, u32 effectId, u64* controllerOut) noexcept {
+    if (effectId == kInvalidIndex) return Status{Errc::InvalidArgument};
+    return split_character(layerId, effectId, controllerOut);
+}
+
+Result<u64> Engine::split_character(u64 layerId, u32 effectId, u64* controllerOut) noexcept try {
     if (controllerOut) *controllerOut = 0;
     std::lock_guard<std::recursive_mutex> admission(sourceImportMutex_);
     struct ProgressDone {
@@ -97,8 +126,19 @@ Result<u64> Engine::face_rig_split_parts(u64 layerId, u32 effectId, u64* control
         if (l->locked) return Status{Errc::InvalidState, "camada travada"};
         const EffectInstance* e = nullptr;
         for (const EffectInstance& item : l->effects)
-            if (item.id == effectId && item.type == effect_type_id(kFaceRigKey) && item.params.size() >= kParamCount) e = &item;
-        if (!e) return Status{Errc::NotFound, "camada sem o Rig 2D de rosto"};
+            if ((item.id == effectId || effectId == kInvalidIndex) && item.type == effect_type_id(kFaceRigKey) && item.params.size() >= kParamCount) e = &item;
+        EffectInstance fresh;
+        if (!e) {
+            const ParameterRegistry* rigParams = effectRegistry_.params(effect_type_id(kFaceRigKey));
+            if (effectId != kInvalidIndex || !rigParams) return Status{Errc::NotFound, "camada sem o Rig 2D de rosto"};
+            // Personagem novo já nasce vivo: pisca, respira e balança de leve.
+            fresh.type = effect_type_id(kFaceRigKey);
+            initialize_instance(fresh, *rigParams);
+            fresh.params[kAutoBlink].constant.v[0] = 1.0f;
+            fresh.params[kIdle].constant.v[0] = 0.7f;
+            fresh.params[kBreathing].constant.v[0] = 0.5f;
+            e = &fresh;
+        }
         const auto it = images_.find(l->source.pack());
         if (it == images_.end() || !it->second || !it->second->width || !it->second->height
             || it->second->rgba.size() < static_cast<usize>(it->second->width) * it->second->height * 4)
@@ -127,10 +167,59 @@ Result<u64> Engine::face_rig_split_parts(u64 layerId, u32 effectId, u64* control
     }
 
     // 2) Fora do lock: separar e preencher (CPU).
-    const ImagePixels& px = *pixels;
+    struct Source { const std::vector<u8>* rgba; u32 width, height; } px{&pixels->rgba, pixels->width, pixels->height};
+    character::Upright upright;
+    const Vec2 imageSize{static_cast<f32>(pixels->width), static_cast<f32>(pixels->height)};
+    // Girar o recorte só quando a transformação da camada aceita o giro por dentro.
+    bool canTurn = std::fabs(transform.scale.x - transform.scale.y) < 1e-4f && transform.scale.x > 0.0f && transform.rotation.x == 0.0f
+                && transform.rotation.y == 0.0f && transform.skewX == 0.0f && transform.skewY == 0.0f;
+    for (const Track& t : transformTracks)
+        if (t.property != TrackProperty::PositionX && t.property != TrackProperty::PositionY && t.property != TrackProperty::PositionZ
+            && t.property != TrackProperty::RotationZ && t.property != TrackProperty::Opacity && !t.keys.empty()) canTurn = false;
     PartSet set;
-    if (!split_parts(px.rgba.data(), px.width, px.height, anchors_of(rigEffect), set, &on_split_progress, nullptr))
-        return Status{Errc::InvalidArgument, "nada para separar"};
+    u32 traceVersion = 0;
+    {
+        // Autotrace: as redes acham o personagem e o recorte sai medido dele.
+        // Pontos ajustados à mão dizem QUAL rosto; sem rosto, a separação por cor.
+        const Anchors placed = anchors_of(rigEffect);
+        const bool byHand = rigEffect.params[kPlaced].constant.v[0] > 2.5f;
+        PartLabels labels;
+        Anchors measured;
+        const bool marked = rigEffect.params[kPlaced].constant.v[0] > 0.5f;
+        const auto cut = [&](const Anchors* hint) {
+            if (!character::scan_character(pixels->rgba.data(), pixels->width, pixels->height, hint, labels, measured, &on_scan_progress, nullptr, canTurn ? &upright : nullptr)) return false;
+            px = upright.turned() ? Source{&upright.rgba, upright.width, upright.height} : Source{&pixels->rgba, pixels->width, pixels->height};
+            if (!build_parts(px.rgba->data(), px.width, px.height, measured, labels, set, &on_build_progress, nullptr)) return false;
+            (void)character::add_limbs(px.rgba->data(), px.width, px.height, upright.angle, measured, set);
+            return true;
+        };
+        // Sem rosto à vista, valem os pontos que já estão na camada.
+        if (cut(byHand ? &placed : nullptr) || (!byHand && marked && cut(&placed))) {
+            store_anchors(rigEffect, measured);
+            traceVersion = character::kTraceVersion;
+        } else {
+            set = PartSet{};
+            upright = character::Upright{};
+            px = Source{&pixels->rgba, pixels->width, pixels->height};
+            // Personagem de um toque: sem rosto, não inventa um recorte.
+            if (effectId == kInvalidIndex) return Status{Errc::NotFound, "nenhum rosto na imagem"};
+            if (!split_parts(px.rgba->data(), px.width, px.height, placed, set, &on_split_progress, nullptr))
+                return Status{Errc::InvalidArgument, "nada para separar"};
+        }
+    }
+    if (upright.turned()) {
+        // As partes estão na imagem em pé: a camada delas devolve o giro.
+        const Vec2 a = upright.from_image(Vec2{transform.anchor.x, transform.anchor.y}, pixels->width, pixels->height);
+        transform.anchor = Vec3{a.x, a.y, transform.anchor.z};
+        const f32 turn = upright.angle * kRad2Deg;
+        transform.rotation.z += turn;
+        std::erase_if(transformTracks, [](const Track& t) { return t.property == TrackProperty::AnchorX || t.property == TrackProperty::AnchorY; });
+        for (Track& t : transformTracks) {
+            if (t.property != TrackProperty::RotationZ) continue;
+            t.staticValue += turn;
+            for (Keyframe& k : t.keys) k.value += turn;
+        }
+    }
     u64 bytes = 0;
     for (const Part& p : set.parts) bytes += static_cast<u64>(p.w) * p.h * 4;
     if (bytes > room / 2) return Status{Errc::BudgetExceeded, "memoria de imagens do projeto esgotada"};
@@ -140,10 +229,11 @@ Result<u64> Engine::face_rig_split_parts(u64 layerId, u32 effectId, u64* control
     std::error_code error;
     const fs::path base = config_.documentsDirectory.empty() ? fs::temp_directory_path(error) : fs::u8path(config_.documentsDirectory) / "Media";
     if (error) return Status{Errc::IoError, "pasta de mídia indisponível"};
-    u64 key = storage::content_hash(px.rgba.data(), px.rgba.size());
+    u64 key = storage::content_hash(px.rgba->data(), px.rgba->size());
     {
         const Anchors a = anchors_of(rigEffect);
         key ^= storage::content_hash(reinterpret_cast<const u8*>(&a), sizeof a) * 1099511628211ull;
+        key += static_cast<u64>(traceVersion) * 0x9E3779B97F4A7C15ull;
     }
     char folderName[64];
     std::snprintf(folderName, sizeof folderName, "RIG-%016llx-%ux%u", static_cast<unsigned long long>(key), px.width, px.height);
@@ -223,12 +313,16 @@ Result<u64> Engine::face_rig_split_parts(u64 layerId, u32 effectId, u64* control
         control.params[kPartsRig].source = ParamSource::Constant;
         // A boca do rig passa a ser a da parte separada: uma boca já aberta no
         // desenho abre pelo meio, na largura dela (não só na linha de cima).
+        const bool closedMouth = set.mouth.kind == kMouthLine || set.mouth.kind == kMouthLips;
         for (const Part& p : set.parts) {
             if (p.role != kPartMouth || p.w < 2 || p.h < 2) continue;
             const f32 fw = static_cast<f32>(px.width), fh = static_cast<f32>(px.height);
-            const f32 cx = static_cast<f32>(p.x0) + 0.5f * static_cast<f32>(p.w), cy = static_cast<f32>(p.y0) + 0.5f * static_cast<f32>(p.h);
+            f32 cx = static_cast<f32>(p.x0) + 0.5f * static_cast<f32>(p.w), cy = static_cast<f32>(p.y0) + 0.5f * static_cast<f32>(p.h);
+            f32 half = 0.5f * static_cast<f32>(p.w);
+            // Boca fechada: o eixo é a linha medida entre os lábios.
+            if (closedMouth) { cx = set.mouth.center.x; cy = set.mouth.center.y; half = set.mouth.half; }
             control.params[kMouth].constant = ParamValue::vec2(cx / fw, cy / fh);
-            control.params[kMouthSize].constant = ParamValue::vec2(0.5f * static_cast<f32>(p.w) / fw,
+            control.params[kMouthSize].constant = ParamValue::vec2(half / fw,
                                                                    std::max(0.12f * static_cast<f32>(p.h), 1.0f) / fh);
         }
         for (Track t : rigTracks) {
@@ -238,6 +332,8 @@ Result<u64> Engine::face_rig_split_parts(u64 layerId, u32 effectId, u64* control
         nl->effects.push_back(std::move(control));
     }
 
+    // Imagem com fundo: o personagem mexe DENTRO da moldura dela.
+    const bool framed = std::any_of(set.parts.begin(), set.parts.end(), [](const Part& p) { return p.role == kPartBackground; });
     std::vector<LayerId> partIds;
     for (usize k = 0; k < set.parts.size(); ++k) {
         Part& p = set.parts[k];
@@ -249,6 +345,8 @@ Result<u64> Engine::face_rig_split_parts(u64 layerId, u32 effectId, u64* control
         asset.video.width = p.w;
         asset.video.height = p.h;
         const AssetId assetId = project_->add_asset(std::move(asset));
+        const bool lash = p.role == kPartLashL || p.role == kPartLashR;
+        const u32 ink = lash && set.drawing ? ink_of(p) : 0u;
         ImagePixels partPx;
         partPx.width = p.w;
         partPx.height = p.h;
@@ -290,6 +388,13 @@ Result<u64> Engine::face_rig_split_parts(u64 layerId, u32 effectId, u64* control
         const bool leftEye = p.role == kPartEyeWhiteL || p.role == kPartIrisL || p.role == kPartLashL;
         const bool rightEye = p.role == kPartEyeWhiteR || p.role == kPartIrisR || p.role == kPartLashR;
         if (leftEye || rightEye) pe.params[kPartParamLid].constant = ParamValue::vec2(set.lid[rightEye ? 1 : 0].x, set.lid[rightEye ? 1 : 0].y);
+        pe.params[kPartParamFrame].constant = ParamValue::vec2(framed ? 1.0f : 0.0f, framed && upright.turned() ? upright.angle : 0.0f);
+        pe.params[kPartParamFrameSize].constant = ParamValue::vec2(imageSize.x, imageSize.y);
+        if (lash && set.drawing) pe.params[kPartParamMouthKind].constant = ParamValue::vec2(1.0f, static_cast<f32>(ink));
+        if (p.role == kPartMouth) {
+            pe.params[kPartParamMouthKind].constant = ParamValue::vec2(static_cast<f32>(set.mouth.kind), set.mouth.thick);
+            pe.params[kPartParamMouthLine].constant = ParamValue::vec2(set.mouth.slope, set.mouth.curve);
+        }
         pl->effects.push_back(std::move(pe));
         partIds.push_back(lid);
     }

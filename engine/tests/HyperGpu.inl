@@ -198,29 +198,49 @@ AUREA_TEST(HyperGpu, AureaEnchanceAppliesLearnedFilterAndPreservesMatte) {
         return px;
     };
     const ImagePixels cut = image(true), full = image(false);
-    const auto render = [&](const ImagePixels& px, const char* key) {
+    const auto render = [&](const ImagePixels& px, const char* key, bool finish = true) {
         Scene s(W * 2, H * 2);
         s.comp->set_background_choice(Color{0, 0, 0, 0});
         const auto id = s.image(px, W, H, 2.0f);
-        if (key) s.add_effect(id, key);
+        if (key) {
+            EffectInstance& e = s.add_effect(id, key);
+            if (!finish) e.params[1].constant = e.params[2].constant = ParamValue::scalar(0.0f);
+        }
         return s.render(FrameIndex{0}, 1, true);
     };
     const auto baseline = render(cut, nullptr);
     const auto detail = render(cut, hyper::effect_keys::kHyperUpscale);
     const auto enchance = render(cut, hyper::effect_keys::kHyperEnchance);
     const auto opaque = render(full, hyper::effect_keys::kHyperEnchance);
-    f64 changed = 0.0, rim = 0.0;
+    const auto netCut = render(cut, hyper::effect_keys::kHyperEnchance, false);
+    const auto netFull = render(full, hyper::effect_keys::kHyperEnchance, false);
+    f64 changed = 0.0, rim = 0.0, shade = 0.0, net = 0.0;
+    u32 shaded = 0, netted = 0;
     for (u32 y = 4; y < H * 2 - 4; ++y)
         for (u32 x = 0; x < W * 2; ++x) {
             AUREA_CHECK_NEAR(enchance.v(x, y).w, baseline.v(x, y).w, 0.002f);
             if (x < 13) AUREA_CHECK_NEAR(enchance.v(x, y).x, baseline.v(x, y).x, 0.002f);
             // Next to the cutout the network must see the object, not black:
             // the result matches the same layer without the cutout.
-            if (x >= 18 && x < 34) rim = std::max(rim, std::abs(hy::code(enchance, x, y) - hy::code(opaque, x, y)));
+            if (x >= 18 && x < 34) {
+                const f64 d = hy::code(netCut, x, y) - hy::code(netFull, x, y);
+                rim = std::max(rim, std::abs(d));
+                net += d;
+                ++netted;
+            }
+            // The finish may sharpen a stripe at the rim a little less, but it
+            // must not draw a dark or bright line along the cutout.
+            if (x >= 15 && x < 24) { shade += hy::code(enchance, x, y) - hy::code(opaque, x, y); ++shaded; }
             if (y == H && x > 24) changed += std::abs(hy::code(enchance, x, y) - hy::code(detail, x, y));
         }
-    std::printf("[borda do recorte: diferenca maxima %.1f] ", rim);
-    AUREA_CHECK_MSG(rim <= 12.0, "the transparent area does not darken the rim of the object");
+    shade /= std::max(shaded, 1u);
+    net /= std::max(netted, 1u);
+    std::printf("[borda do recorte: diferenca maxima %.1f, media %.2f; linha do acabamento %.1f] ", rim, net, shade);
+    AUREA_CHECK_MSG(std::abs(shade) <= 3.0, "the finish draws no line along the cutout");
+    // Darkening is a bias, so the mean decides. Single pixels may differ: v5 rebuilds
+    // the stripes from 2x2 means, and the hidden stripes are missing from them.
+    AUREA_CHECK_MSG(std::abs(net) <= 1.0, "the transparent area does not darken the rim of the object");
+    AUREA_CHECK_MSG(rim <= 24.0, "no pixel at the rim changes a lot");
     AUREA_CHECK_MSG(changed > 35.0, "the network ran instead of the Aurea Detail fallback");
 }
 
@@ -240,7 +260,11 @@ AUREA_TEST(HyperGpu, AureaEnchanceSameSizeSharpensSoftEdgesAndKeepsTheMatte) {
         Scene s(W, H);
         s.comp->set_background_choice(Color{0, 0, 0, 0});
         const auto id = s.image(px, W * 0.5f, H * 0.5f, 1.0f);
-        if (effect) s.add_effect(id, hyper::effect_keys::kHyperEnchance);
+        // The restoration alone: the finish (on by default) has its own tests.
+        if (effect) {
+            EffectInstance& e = s.add_effect(id, hyper::effect_keys::kHyperEnchance);
+            e.params[1].constant = e.params[2].constant = ParamValue::scalar(0.0f);
+        }
         return s.render(FrameIndex{0}, 1, true);
     };
     const FloatImage before = render(false), after = render(true);
@@ -264,6 +288,130 @@ AUREA_TEST(HyperGpu, AureaEnchanceSameSizeSharpensSoftEdgesAndKeepsTheMatte) {
     AUREA_CHECK_MSG(lo >= 70.0 - 16.0 && hi <= 180.0 + 16.0, "no strong ring around the edge");
     AUREA_CHECK_NEAR(hy::code(after, 16, H / 2), 70.0, 4.0);
     AUREA_CHECK_NEAR(hy::code(after, 52, H / 2), 180.0, 4.0);
+}
+
+AUREA_TEST(HyperGpu, AureaEnchanceDefaultIsVisibleAndOldProjectsKeepTheirColour) {
+    AUREA_REQUIRE_GPU();
+    // A hazy blue-grey, as in a phone clip: the edit colour removes the haze.
+    constexpr u32 W = 48, H = 32;
+    const ImagePixels px = uniform_image(W, H, 70, 84, 120);
+    enum { Plain, Default, Legacy };
+    const auto render = [&](int mode) {
+        Scene s(W, H);
+        const auto id = s.image(px, W * 0.5f, H * 0.5f, 1.0f);
+        if (mode != Plain) {
+            EffectInstance& e = s.add_effect(id, hyper::effect_keys::kHyperEnchance);
+            if (mode == Legacy) e.params.resize(1);   // saved when only "amount" existed
+        }
+        return s.render(FrameIndex{0}, 1, true);
+    };
+    const FloatImage plain = render(Plain), now = render(Default), old = render(Legacy);
+    const auto cast = [](const FloatImage& im) { const Vec4 c = im.v(24, 16); return c.z - c.x; };
+    // Largest channel change, in 8-bit codes (hy::code reads only red).
+    const auto delta = [](const FloatImage& a, const FloatImage& b) {
+        const auto code = [](f32 v) { return 255.0 * (v <= 0.0031308f ? 12.92 * v : 1.055 * std::pow(static_cast<f64>(v), 1.0 / 2.4) - 0.055); };
+        const Vec4 p = a.v(24, 16), q = b.v(24, 16);
+        return std::max({std::abs(code(p.x) - code(q.x)), std::abs(code(p.y) - code(q.y)), std::abs(code(p.z) - code(q.z))});
+    };
+    const f64 change = delta(now, plain);
+    std::printf("[mudanca no padrao %.1f; azul-vermelho %.3f -> %.3f] ", change, cast(plain), cast(now));
+    AUREA_CHECK_MSG(change >= 8.0, "applying the effect changes the picture visibly");
+    AUREA_CHECK_MSG(cast(now) < cast(plain) * 0.5f, "the blue haze goes away");
+    AUREA_CHECK_MSG(delta(old, plain) <= 3.0, "an old project keeps its colour");
+}
+
+AUREA_TEST(HyperGpu, AureaEnchanceLookKeepsVividColoursAndSkin) {
+    AUREA_REQUIRE_GPU();
+    // 16/12/2026: the first fit of the edit colour turned a yellow shirt beige,
+    // blue shorts grey and skin pale. Saturation = (max - min) / max, sRGB.
+    const auto saturation = [](u8 r, u8 g, u8 b, bool effect) {
+        Scene s(48, 32);
+        const auto id = s.image(uniform_image(48, 32, r, g, b), 24.0f, 16.0f, 1.0f);
+        if (effect) s.add_effect(id, hyper::effect_keys::kHyperEnchance);
+        const Vec4 c = s.render(FrameIndex{0}, 1, true).v(24, 16);
+        const auto code = [](f32 v) { return v <= 0.0031308f ? 12.92f * v : 1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f; };
+        const f32 x = code(c.x), y = code(c.y), z = code(c.z), top = std::max({x, y, z});
+        return (top - std::min({x, y, z})) / std::max(top, 1e-3f);
+    };
+    struct { const char* name; u8 r, g, b; f32 keep; } const cases[]{
+        {"yellow shirt", 250, 220, 10, 0.85f}, {"blue shorts", 35, 55, 165, 0.80f},
+        {"skin", 190, 135, 105, 0.75f}, {"grass", 70, 120, 45, 0.80f}};
+    for (const auto& c : cases) {
+        const f32 before = saturation(c.r, c.g, c.b, false), after = saturation(c.r, c.g, c.b, true);
+        std::printf("[%s %.2f -> %.2f] ", c.name, before, after);
+        AUREA_CHECK_MSG(after >= before * c.keep, c.name);
+    }
+}
+
+AUREA_TEST(HyperGpu, AureaEnchanceDetailIsCrispWithoutHaloOrNoise) {
+    AUREA_REQUIRE_GPU();
+    // A soft edge between two greys, and flat areas with +-1 code of noise.
+    constexpr u32 W = 96, H = 48;
+    ImagePixels px = uniform_image(W, H, 0, 0, 0);
+    for (u32 y = 0; y < H; ++y)
+        for (u32 x = 0; x < W; ++x) {
+            const f32 t = std::clamp((static_cast<f32>(x) - 44.0f) / 8.0f, 0.0f, 1.0f);
+            const u8 v = static_cast<u8>(90.0f + 70.0f * t * t * (3.0f - 2.0f * t) + static_cast<f32>((x * 7 + y * 13) % 3) - 1.0f);
+            u8* q = px.rgba.data() + (static_cast<size_t>(y) * W + x) * 4;
+            q[0] = q[1] = q[2] = v;
+        }
+    const auto render = [&](f32 detail) {
+        Scene s(W, H);
+        const auto id = s.image(px, W * 0.5f, H * 0.5f, 1.0f);
+        EffectInstance& e = s.add_effect(id, hyper::effect_keys::kHyperEnchance);
+        e.params[1].constant = ParamValue::scalar(detail);
+        e.params[2].constant = ParamValue::scalar(0.0f);
+        return s.render(FrameIndex{0}, 1, true);
+    };
+    const FloatImage off = render(0.0f), on = render(50.0f);
+    f64 slopeOff = 0, slopeOn = 0, over = 0, noise = 0;
+    for (u32 x = 40; x < 56; ++x) {
+        slopeOff = std::max(slopeOff, std::abs(hy::code(off, x + 1, 24) - hy::code(off, x, 24)));
+        slopeOn = std::max(slopeOn, std::abs(hy::code(on, x + 1, 24) - hy::code(on, x, 24)));
+    }
+    for (u32 x = 12; x < 84; ++x) over = std::max({over, hy::code(on, x, 24) - 161.0, 89.0 - hy::code(on, x, 24)});
+    for (u32 y = 12; y < 36; ++y)
+        for (u32 x = 14; x < 26; ++x) noise = std::max(noise, std::abs(hy::code(on, x, y) - hy::code(off, x, y)));
+    std::printf("[rampa %.1f -> %.1f; passa %.1f; plano %.1f] ", slopeOff, slopeOn, over, noise);
+    AUREA_CHECK_MSG(slopeOn >= slopeOff * 1.2, "the edge is clearly crisper");
+    AUREA_CHECK_MSG(over <= 16.0, "no halo");
+    AUREA_CHECK_MSG(noise <= 2.0, "flat areas stay flat");
+}
+
+AUREA_TEST(HyperGpu, AureaEnchanceDefaultSmoothsStairSteps) {
+    AUREA_REQUIRE_GPU();
+    // A hard diagonal edge in steps of three pixels, as compressed video leaves
+    // it. The edge position of each row is compared with the straight line.
+    constexpr u32 W = 120, H = 60;
+    ImagePixels px = uniform_image(W, H, 60, 60, 60);
+    for (u32 y = 0; y < H; ++y)
+        for (u32 x = 0; x < W; ++x)
+            if (x >= 40 + y / 3) {
+                u8* q = px.rgba.data() + (static_cast<size_t>(y) * W + x) * 4;
+                q[0] = q[1] = q[2] = 190;
+            }
+    const auto roughness = [&](bool effect) {
+        Scene s(W, H);
+        const auto id = s.image(px, W * 0.5f, H * 0.5f, 1.0f);
+        if (effect) s.add_effect(id, hyper::effect_keys::kHyperEnchance).params[2].constant = ParamValue::scalar(0.0f);
+        const FloatImage im = s.render(FrameIndex{0}, 1, true);
+        f64 mean = 0, square = 0;
+        u32 n = 0;
+        for (u32 y = 12; y < 48; ++y) {
+            f64 at = 0;
+            for (u32 x = 30; x < 75; ++x) {
+                const f64 a = hy::code(im, x, y), b = hy::code(im, x + 1, y);
+                if (a < 125.0 && b >= 125.0) { at = x + (125.0 - a) / (b - a); break; }
+            }
+            const f64 off = at - y / 3.0;
+            mean += off; square += off * off; ++n;
+        }
+        mean /= n;
+        return std::sqrt(std::max(0.0, square / n - mean * mean));
+    };
+    const f64 before = roughness(false), after = roughness(true);
+    std::printf("[degrau %.3f -> %.3f px] ", before, after);
+    AUREA_CHECK_MSG(after <= before * 0.6, "the default leaves the edge smoother than it came");
 }
 
 AUREA_TEST(HyperGpu, AnimeUpscaleKeepsLinesDarkAndThin) {

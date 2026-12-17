@@ -1,0 +1,115 @@
+#version 450
+// AureaEnchance finish: what makes the result read as a "quality edit", over
+// the network's picture (linear, premultiplied). All optional, 0 = off:
+//   detail: crisp luma at two fine scales plus a little relief, with the noise
+//           left alone (coring) and the overshoot held near the neighbours'
+//           range (no halo). It runs after aurea_enchance_smooth.comp, which takes the
+//           stair steps out first. The strengths start from a frame-matched pair of a
+//           broadcast clip and its professional treatment: 2.5 to 3 times the
+//           energy in the finest band, 1.7 in the next, 1.25 in the third;
+//   look:   the colour of the reference edit (luma curve, haze removed), only
+//           where the picture is nearly grey or carries a blue cast. Vivid
+//           colours and skin keep their hue and get a contrast curve instead;
+//   grain:  fine luma grain that changes every frame.
+#include "../common/bindings.glsl"
+#include "../common/color.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = AUREA_TEX0) uniform sampler2D picture;   // linear filter, clamped
+layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
+    ivec4 size;      // width, height, frame seed, scale (1 or 2)
+    vec4 settings;   // detail (1 = the measured strength), look, grain
+} p;
+layout(set = 0, binding = AUREA_IMG0, rgba16f) writeonly uniform image2D target;
+
+const float kCurve[17] = float[17](0.0303, 0.0418, 0.0777, 0.1308, 0.1998, 0.2904, 0.3906, 0.4876, 0.5800,
+                                   0.6662, 0.7355, 0.7840, 0.8213, 0.8523, 0.8803, 0.9054, 0.9219);
+const vec3 kLuma = vec3(0.2126, 0.7152, 0.0722);
+const vec2 kRing[4] = vec2[4](vec2(1.0, 0.0), vec2(0.7071, 0.7071), vec2(0.0, 1.0), vec2(-0.7071, 0.7071));
+const vec2 kWide[4] = vec2[4](vec2(0.9239, 0.3827), vec2(0.3827, 0.9239), vec2(-0.3827, 0.9239), vec2(-0.9239, 0.3827));
+
+// Square root of linear luma: close to the sRGB code, one operation per tap.
+// Outside the matte the centre stands in, so cutouts get no edge line.
+float tap(vec2 uv, float centre) {
+    vec4 v = textureLod(picture, uv, 0.0);
+    return v.a < 0.99 ? centre : sqrt(clamp(dot(v.rgb, kLuma), 0.0, 1.0));
+}
+float core(float d, float n) { return d * (d * d / (d * d + n * n)); }
+float soft(float d, float limit) { return limit * tanh(d / limit); }
+
+float crisp(vec2 uv, vec2 px, float y) {
+    float axis = 0.0, diag = 0.0, lo = y, hi = y;
+    for (int i = 0; i < 4; ++i) {
+        vec2 a = (i == 0 ? vec2(1, 0) : i == 1 ? vec2(0, 1) : i == 2 ? vec2(1, 1) : vec2(-1, 1)) * px;
+        float s = tap(uv + a, y), t = tap(uv - a, y);
+        lo = min(lo, min(s, t)); hi = max(hi, max(s, t));
+        if (i < 2) axis += s + t; else diag += s + t;
+    }
+    float near = y * 0.25 + axis * 0.125 + diag * 0.0625;
+    float ring = 0.0, wide = 0.0;
+    for (int i = 0; i < 4; ++i) {
+        ring += tap(uv + kRing[i] * 2.8 * px, y) + tap(uv - kRing[i] * 2.8 * px, y);
+        wide += tap(uv + kWide[i] * 7.0 * px, y) + tap(uv - kWide[i] * 7.0 * px, y);
+    }
+    float middle = mix(near, ring * 0.125, 0.7), broad = mix(middle, wide * 0.125, 0.65);
+    float k = p.settings.x;
+    float t = y + (core(y - near, 0.008) * 1.0 + core(near - middle, 0.008) * 0.7) * k;
+    if (t > hi) t = hi + soft(t - hi, 0.020);
+    else if (t < lo) t = lo - soft(lo - t, 0.030);
+    return t - y + soft(core(middle - broad, 0.006) * 0.25 * k, 0.06);
+}
+
+vec3 edit_look(vec3 c, float k) {
+    float l = dot(c, kLuma);
+    float f = clamp(l, 0.0, 1.0) * 16.0;
+    int i = min(int(f), 15);
+    float y = mix(kCurve[i], kCurve[i + 1], f - float(i));
+    vec3 d = c - vec3(l);
+    vec3 clean = vec3(y) + d.r * vec3(0.4328, -0.1298, 0.0115) + d.g * vec3(-0.1189, 0.0397, -0.0428)
+               + d.b * vec3(-0.0970, -0.0106, 0.3903) + vec3(0.0144, -0.0034, -0.0081) + l * vec3(-0.0279, 0.0041, 0.0414);
+    // Skin and warm colours are protected early. Blue goes in slowly, and a
+    // pale blue (a lit ceiling, a screen's glow) only in part: a fast switch
+    // paints blue patches over the cleaned haze.
+    float top = max(c.r, max(c.g, c.b)), chroma = top - min(c.r, min(c.g, c.b));
+    float warm = smoothstep(-0.05, 0.10, c.r - c.b);
+    float cool = smoothstep(0.12, 0.58, chroma) * mix(0.45, 1.0, smoothstep(0.60, 0.82, chroma / max(top, 0.01)));
+    float vivid = mix(cool, smoothstep(0.08, 0.28, chroma), warm);
+    float bell = l * (1.0 - l);
+    float yv = max(l + 0.9 * (l - 0.45) * bell - 0.18 * bell, 0.0);
+    vec3 kept = vec3(yv) + d * (yv / max(l, 0.02));
+    return mix(c, mix(clean, kept, vivid), k);
+}
+
+float hash(uvec3 v) {
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    v ^= v >> 16u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    return float(v.x & 0xffffu) / 65535.0;
+}
+
+void main() {
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(at, p.size.xy))) return;
+    vec4 v = texelFetch(picture, at, 0);
+    // Transparent, or brighter than SDR (the network left it alone too): as it is.
+    if (v.a <= 0.0 || any(greaterThan(v.rgb, vec3(v.a * 1.001))) || any(lessThan(v.rgb, vec3(-0.001)))) {
+        imageStore(target, at, v);
+        return;
+    }
+    vec3 rgb = clamp(v.rgb / v.a, 0.0, 1.0);
+    float y = sqrt(dot(rgb, kLuma));
+    rgb = linear_to_srgb(rgb);
+    if (p.settings.x > 0.0 && v.a >= 0.99) {
+        vec2 px = 1.0 / vec2(p.size.xy);
+        rgb = clamp(rgb + crisp((vec2(at) + 0.5) * px, px * float(p.size.w), y), 0.0, 1.0);
+    }
+    if (p.settings.y > 0.0) rgb = edit_look(rgb, p.settings.y);
+    if (p.settings.z > 0.0) {
+        uvec3 key = uvec3(uvec2(at), uint(p.size.z));
+        float n = hash(key) + hash(key + uvec3(0u, 0u, 7919u)) - 1.0;   // triangular, -1..1
+        float l = dot(rgb, kLuma);
+        rgb += n * p.settings.z * 0.045 * (0.35 + 2.6 * l * (1.0 - l));
+    }
+    imageStore(target, at, vec4(srgb_to_linear(clamp(rgb, 0.0, 1.0)) * v.a, v.a));
+}

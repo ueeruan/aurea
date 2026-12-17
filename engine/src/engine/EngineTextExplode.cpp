@@ -101,7 +101,9 @@ Result<u32> Engine::explode_text(u64 layerId, u32 mode, bool keepOriginal) noexc
     const f32 pad = src->text.strokeWidth > 0.0f ? src->text.strokeWidth + 2.0f : 2.0f;
     text::TextLayout L;
     if (!text::layout_quads(*font, src->text, pad, L) || L.quads.empty()) return Status{Errc::InvalidState, "texto vazio"};
-    const std::string& content = src->text.content;
+    // Cópia: duplicate_layer cresce a lista de camadas e `src` deixa de valer no
+    // meio do laço (2246: out_of_range em substr, lendo memória solta).
+    const std::string content = src->text.content;
     const std::vector<usize> at = codepoint_offsets(content);
     const u32 cpCount = static_cast<u32>(at.size() - 1);
     std::vector<u32> clusters;

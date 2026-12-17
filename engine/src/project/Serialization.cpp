@@ -390,7 +390,10 @@ void read_effect(ByteReader& r, EffectInstance& e) {
     // (Object3DEffects.cpp). A instância de um projeto antigo recebe os
     // padrões (zeros): desenha igual e o painel 3D mostra as réguas novas.
     if ((e.type == effect_type_id(effect_keys::kPart3DTexture) && e.params.size() >= 4)
-        || (e.type == effect_type_id(effect_keys::kPart3DTransform) && e.params.size() >= 8)) {
+        || (e.type == effect_type_id(effect_keys::kPart3DTransform) && e.params.size() >= 8)
+        // Rig 2D de rosto: o olhar, piscar sozinho e "Vida" (Aurea Live2D) entraram no fim.
+        || (e.type == effect_type_id("aurea.rig.part") && e.params.size() >= 6)
+        || (e.type == effect_type_id("aurea.rig.face") && e.params.size() >= 23)) {
         if (const ParameterRegistry* specs = expr::builtin_effects().params(e.type); specs && e.params.size() < specs->count()) {
             EffectInstance defaults;
             initialize_instance(defaults, *specs);

@@ -107,10 +107,10 @@ private val MetalLooks = listOf(
 )
 
 /** Bits dos canais do material (motor: R, G, B, opacidade, metal, rugosidade; v76: brilho R, G, B, força). */
-private const val MASK_COLOR = 7
-private const val MASK_GLOW_COLOR = 0x1C0
-private const val PARAM_GLOW = 6
-private const val PARAM_GLOW_STRENGTH = 9
+internal const val MASK_COLOR = 7
+internal const val MASK_GLOW_COLOR = 0x1C0
+internal const val PARAM_GLOW = 6
+internal const val PARAM_GLOW_STRENGTH = 9
 
 /**
  * 14/11/2026 (pedido do dono: "não é só tocar e marcar no normal?"): sem ◆ em cada
@@ -135,114 +135,75 @@ internal fun KeyRowSync(tag: String, keyLook: KeyframeLook, onToggle: () -> Unit
         if (Model3DKeys.target == tag) { Model3DKeys.look = keyLook; Model3DKeys.toggle = onToggle }
     }
 }
-private const val PARAM_OPACITY = 3
-private const val PARAM_METAL = 4
-private const val PARAM_ROUGH = 5
+internal const val PARAM_OPACITY = 3
+internal const val PARAM_METAL = 4
+internal const val PARAM_ROUGH = 5
 
+/** A grade das bolas (cada uma com o nome embaixo). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ModelMaterialTab(env: PanelEnv) {
+internal fun LookGrid(content: @Composable () -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) { content() }
+}
+
+/** Os visuais do modelo e da forma 3D; o aceso é o que o objeto usa agora. */
+@Composable
+internal fun ModelLookGrid(env: PanelEnv, look: Int) {
     val store = env.store
     val layer = store.primary ?: return
-    val detail = store.detail
-    val revision = store.curveRevision
-    val clipRevision = store.modelClipRevision
-    val playhead = store.playhead
-    val materials = remember(layer, detail, revision, clipRevision, playhead) { store.queryMaterials() }
-    val missing = remember(layer, detail, revision) { store.selectedModelMissingTextures() }
-    val locked = detail?.locked == true
-    val unlitColors = remember(layer, revision, clipRevision, detail) { store.modelUnlitColors(layer) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("panel3d.modelMaterial")) {
-        // POSIÇÃO (v76): assentar no chão, centralizar e ajustar à tela — um passo de desfazer cada.
-        KitTitle(stringResource(R.string.m3d_place))
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PlaceTile(CupertinoGlyph.ArrowDownToLine, stringResource(R.string.m3d_place_ground), "panel3d.place.ground", locked,
-                Modifier.weight(1f)) { store.placeModel(layer, 0) }
-            PlaceTile(CupertinoGlyph.SmallcircleCircle, stringResource(R.string.m3d_place_center), "panel3d.place.center", locked,
-                Modifier.weight(1f)) { store.placeModel(layer, 1) }
-            PlaceTile(CupertinoGlyph.Fullscreen, stringResource(R.string.m3d_place_fit), "panel3d.place.fit", locked,
-                Modifier.weight(1f)) { store.placeModel(layer, 2) }
+    val locked = store.detail?.locked == true
+    LookGrid {
+        ModelLookLabels.forEachIndexed { i, res ->
+            LookBall(stringResource(res), rememberModelLookThumb(store, layer, i), ModelLookSwatch[i], on = look == i,
+                Modifier.testTag("panel3d.look.$i"), enabled = !locked) { if (look != i) store.applyModelMaterialPreset(layer, i) }
         }
-        KitHint(stringResource(R.string.m3d_place_hint))
-        KitChip(stringResource(R.string.m3d_unlit_colors), on = unlitColors,
-            modifier = Modifier.testTag("panel3d.material.unlit")) {
-            if (!locked) store.setModelUnlitColors(layer, !unlitColors)
-        }
-        Spacer(Modifier.height(8.dp))
-        // FBX/OBJ com textura/.mtl que não veio junto: o mesmo "Importar texturas" do import.
-        if (missing > 0) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.model_textures_missing, missing), modifier = Modifier.weight(1f),
-                    style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)))
-                KitChip(stringResource(R.string.model_textures_title), on = false) { store.askModelTextures() }
+    }
+}
+
+/** Os metais. No texto 3D, [withOriginal] mostra a bola que tira o metal. */
+@Composable
+internal fun MetalLookGrid(env: PanelEnv, look: Int, withOriginal: Boolean) {
+    val store = env.store
+    val layer = store.primary ?: return
+    val locked = store.detail?.locked == true
+    Box(Modifier.testTag("panel3d.metalFinishes")) {
+        LookGrid {
+            if (withOriginal) LookBall(stringResource(R.string.m3d_look_original), rememberModelLookThumb(store, layer, 0), ModelLookSwatch[0], look == 0,
+                Modifier.testTag("panel3d.look.0"), wide = true, enabled = !locked) { if (look != 0) store.applyModelMaterialPreset(layer, 0) }
+            MetalLooks.forEachIndexed { offset, (label, swatch) ->
+                val preset = FirstMetalLook + offset
+                LookBall(stringResource(label), rememberModelLookThumb(store, layer, preset), swatch, look == preset,
+                    Modifier.testTag("panel3d.look.$preset"), wide = true, enabled = !locked) { if (look != preset) store.applyModelMaterialPreset(layer, preset) }
             }
         }
-        if (materials.isEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            KitHint(stringResource(R.string.m3d_no_materials))
-            return@Column
-        }
-        val look = remember(layer, revision, clipRevision, materials) { store.modelMaterialPreset(layer) }
-        KitTitle(stringResource(R.string.m3d_look))
-        KitHint(stringResource(if (look < 0) R.string.m3d_look_custom else R.string.m3d_look_hint))
-        FlowRow(
-            Modifier.fillMaxWidth().padding(vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            ModelLookLabels.forEachIndexed { i, res ->
-                LookBall(stringResource(res), rememberModelLookThumb(store, layer, i), ModelLookSwatch[i], on = look == i,
-                    Modifier.testTag("panel3d.look.$i"), enabled = !locked) { if (look != i) store.applyModelMaterialPreset(layer, i) }
-            }
-        }
-        MetalMaterialSection(env, showOriginal = false, activeLook = look)
-        // Ajustar: o modelo inteiro (padrão) ou um material do arquivo.
-        var target by rememberSaveable(layer) { mutableIntStateOf(-1) }
-        if (target >= 0 && materials.none { it[0].toInt() == target }) target = -1
-        KitTitle(stringResource(R.string.m3d_adjust))
-        if (materials.size > 1) ChipRow {
-            Box(Modifier.testTag("panel3d.adjust.all")) { KitChip(stringResource(R.string.m3d_whole_model), target < 0) { target = -1 } }
-            materials.forEach { m ->
-                val id = m[0].toInt()
-                Box(Modifier.testTag("panel3d.adjust.$id")) { KitChip(stringResource(R.string.m3d_material_n, id + 1), target == id) { target = id } }
-            }
-        }
-        val values = materials.firstOrNull { it[0].toInt() == target } ?: materials.first()
-        val targets = if (target < 0) materials.map { it[0].toInt() }.toSet() else setOf(target)
-        val local = detail?.localFrame(playhead)
-        val keys = store.primaryKeys().filter { it.property == TrackProperty.MATERIAL_PARAM && it.effectIndex in targets }
-        fun lookOf(mask: Int): KeyframeLook {
-            val ks = keys.filter { (mask shr it.paramIndex) and 1 == 1 }
-            return when { ks.any { it.time == local } -> KeyframeLook.KeyHere; ks.isNotEmpty() -> KeyframeLook.Animated; else -> KeyframeLook.None }
-        }
-        ModelColorRow(env, stringResource(R.string.panel_cor), floatArrayOf(values[2], values[3], values[4]), 0, MASK_COLOR,
-            target, lookOf(MASK_COLOR), locked, "panel3d.mat.color", "cor do modelo 3D")
-        MaterialSlider(env, stringResource(R.string.pn_t3d_metallic), values[2 + PARAM_METAL], PARAM_METAL, target, lookOf(1 shl PARAM_METAL), "panel3d.mat.metal")
-        MaterialSlider(env, stringResource(R.string.pn_t3d_roughness), values[2 + PARAM_ROUGH], PARAM_ROUGH, target, lookOf(1 shl PARAM_ROUGH), "panel3d.mat.rough")
-        MaterialSlider(env, stringResource(R.string.panel_opacidade), values[2 + PARAM_OPACITY], PARAM_OPACITY, target, lookOf(1 shl PARAM_OPACITY), "panel3d.mat.opacity")
-        // BRILHO (v76): a luz própria do material (emissão) — cor e intensidade, cada uma com ◆.
-        val glow = remember(layer, revision, clipRevision, playhead, target, detail) { store.modelMaterialEmission(layer, target) }
-        if (glow != null && glow.size >= 4) {
-            Spacer(Modifier.height(6.dp))
-            KitTitle(stringResource(R.string.m3d_glow))
-            ModelColorRow(env, stringResource(R.string.m3d_glow_color), floatArrayOf(glow[0], glow[1], glow[2]), PARAM_GLOW, MASK_GLOW_COLOR,
-                target, lookOf(MASK_GLOW_COLOR), locked, "panel3d.mat.glow.color", "brilho do modelo 3D")
-            MaterialSlider(env, stringResource(R.string.m3d_glow_strength), glow[3], PARAM_GLOW_STRENGTH, target,
-                lookOf(1 shl PARAM_GLOW_STRENGTH), "panel3d.mat.glow.strength", maxPct = 2000f)
-            KitHint(stringResource(R.string.m3d_glow_hint))
-        }
-        // Um material escolhido: a textura DELE (arquivo ou camada da timeline), como antes.
-        if (target >= 0) {
-            Spacer(Modifier.height(4.dp))
-            KitHint(stringResource(R.string.m3d_texture_material_hint))
-            MaterialTextureRow(env, target, Color(values[2].coerceIn(0f, 1f), values[3].coerceIn(0f, 1f), values[4].coerceIn(0f, 1f)))
+    }
+}
+
+/** POSIÇÃO (v76): assentar no chão, centralizar e ajustar à tela — um passo de desfazer cada. */
+@Composable
+internal fun ModelPlaceRow(env: PanelEnv) {
+    val store = env.store
+    val layer = store.primary ?: return
+    val locked = store.detail?.locked == true
+    KitTitle(stringResource(R.string.m3d_place))
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            Triple(CupertinoGlyph.ArrowDownToLine, R.string.m3d_place_ground, "ground"),
+            Triple(CupertinoGlyph.SmallcircleCircle, R.string.m3d_place_center, "center"),
+            Triple(CupertinoGlyph.Fullscreen, R.string.m3d_place_fit, "fit"),
+        ).forEachIndexed { i, (glyph, label, tag) ->
+            ActionTile(glyph, stringResource(label), "panel3d.place.$tag", locked, Modifier.weight(1f)) { store.placeModel(layer, i) }
         }
     }
 }
 
 /** Uma bola grande (64 dp) com o nome embaixo; a escolhida tem o anel de destaque. */
 @Composable
-private fun LookBall(
+internal fun LookBall(
     label: String, thumb: ImageBitmap?, fallback: Color, on: Boolean, modifier: Modifier,
     wide: Boolean = false, enabled: Boolean = true, onClick: () -> Unit,
 ) {
@@ -266,53 +227,13 @@ private fun LookBall(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun MetalMaterialSection(env: PanelEnv, showOriginal: Boolean = true, activeLook: Int? = null) {
-    val store = env.store
-    val layer = store.primary ?: return
-    val look = activeLook ?: remember(layer, store.detail, store.curveRevision, store.modelClipRevision) {
-        store.modelMaterialPreset(layer)
-    }
-    val locked = store.detail?.locked == true
-    val gallery: @Composable () -> Unit = {
-        FlowRow(
-            Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (showOriginal) {
-                LookBall(stringResource(R.string.m3d_look_original), rememberModelLookThumb(store, layer, 0),
-                    ModelLookSwatch[0], look == 0, Modifier.testTag("panel3d.look.0"), wide = true, enabled = !locked) {
-                    if (look != 0) store.applyModelMaterialPreset(layer, 0)
-                }
-            }
-            MetalLooks.forEachIndexed { offset, (label, swatch) ->
-                val preset = FirstMetalLook + offset
-                LookBall(stringResource(label), rememberModelLookThumb(store, layer, preset), swatch,
-                    look == preset, Modifier.testTag("panel3d.look.$preset"), wide = true, enabled = !locked) {
-                    if (look != preset) store.applyModelMaterialPreset(layer, preset)
-                }
-            }
-        }
-    }
-    if (showOriginal) {
-        EnvSection(stringResource(R.string.m3d_metal_finishes), stringResource(R.string.m3d_metal_hint),
-            modifier = Modifier.testTag("panel3d.metalFinishes"), startOpen = false) { gallery() }
-    } else {
-        Box(Modifier.testTag("panel3d.metalFinishes")) { KitTitle(stringResource(R.string.m3d_metal_finishes)) }
-        KitHint(stringResource(R.string.m3d_metal_hint))
-        gallery()
-    }
-}
-
 /**
  * Uma cor do material (a cor do modelo, ou a do BRILHO na v76): amostra grande; tocar
  * escolhe a linha (o ◆ da esquerda marca R, G e B juntos — [mask]). [linear] = os três
  * canais lineares a partir de [firstParam].
  */
 @Composable
-private fun ModelColorRow(
+internal fun ModelColorRow(
     env: PanelEnv, label: String, linear: FloatArray, firstParam: Int, mask: Int, target: Int, look: KeyframeLook,
     locked: Boolean, tag: String, gesture: String,
 ) {
@@ -347,7 +268,7 @@ private fun ModelColorRow(
 
 /** Régua grande de um canal do material (0–100 %; a força do brilho vai a [maxPct]), com o ◆ dela. */
 @Composable
-private fun MaterialSlider(env: PanelEnv, label: String, value01: Float, param: Int, target: Int, look: KeyframeLook, tag: String,
+internal fun MaterialSlider(env: PanelEnv, label: String, value01: Float, param: Int, target: Int, look: KeyframeLook, tag: String,
                            maxPct: Float = 100f) {
     val store = env.store
     val gesture = "material do modelo 3D"
@@ -367,9 +288,9 @@ private fun MaterialSlider(env: PanelEnv, label: String, value01: Float, param: 
     }
 }
 
-/** Um botão grande da Posição (ícone em cima, nome embaixo). */
+/** Um botão grande (ícone em cima, nome embaixo). */
 @Composable
-private fun PlaceTile(glyph: Char, label: String, tag: String, locked: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun ActionTile(glyph: Char, label: String, tag: String, locked: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Column(
         modifier.heightIn(min = 68.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
             .background(AureaColors.Chip).testTag(tag)

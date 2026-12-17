@@ -465,18 +465,17 @@ struct AudioBrowserView: View {
                 .accessibilityIdentifier("sounds.importing")
             }
         }
-        .alert(AureaText.t("sl_remove_folder"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+        .alert(AureaText.t("sl_remove_folder"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+               presenting: removing) { name in   // 1.2.2: congelado enquanto o aviso está na tela
             Button(AureaText.t("panel_remover"), role: .destructive) {
-                guard let name = removing else { return }
-                removing = nil
                 preview.stop()
                 Task {
                     let found = await Task.detached { SoundLibrary.remove(name); return SoundLibrary.load() }.value
                     sounds = found; soundFolder = nil
                 }
             }
-            Button(AureaText.t("common_cancel"), role: .cancel) { removing = nil }
-        } message: { Text(AureaText.t("sl_remove_message", removing ?? "")) }
+            Button(AureaText.t("common_cancel"), role: .cancel) { }
+        } message: { name in Text(AureaText.t("sl_remove_message", name)) }
         .sheet(isPresented: $choosingFolder) {
             SoundFolderPicker(folders: true) { urls in
                 choosingFolder = false

@@ -792,7 +792,7 @@ private fun Model3DGrid(store: EditorStore, ui: EditorUi, close: () -> Unit) {
             ObjectCell(stringResource(R.string.terrain_add), "add.model3d.terrain", draw = { drawTerrainIcon() }) {
                 close()
                 store.addTerrain(0) {
-                    com.aurea.aurea.editor.panels.Element3DRequest.face = com.aurea.aurea.editor.panels.Face3D.All
+                    com.aurea.aurea.editor.panels.Element3DRequest.face = com.aurea.aurea.editor.panels.Face3D.Material
                     com.aurea.aurea.editor.panels.Element3DRequest.tab = com.aurea.aurea.editor.panels.Tab3D.Shape
                     openPanel(store, ui, EditorPanel.Element3D)
                 }

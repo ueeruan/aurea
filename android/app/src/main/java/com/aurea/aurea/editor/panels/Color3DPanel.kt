@@ -1,0 +1,480 @@
+package com.aurea.aurea.editor.panels
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aurea.aurea.R
+import com.aurea.aurea.engine.TrackProperty
+import com.aurea.aurea.state.EditorStore
+import com.aurea.aurea.state.Image3DField
+import com.aurea.aurea.state.Shape3DCatalog
+import com.aurea.aurea.state.Shape3DInfo
+import com.aurea.aurea.state.Text3DInfo
+import com.aurea.aurea.state.Text3DPreset
+import com.aurea.aurea.ui.ds.KeyframeLook
+import com.aurea.aurea.ui.ds.swatchColor
+import com.aurea.aurea.ui.theme.AureaType
+import com.aurea.aurea.ui.theme.CupertinoGlyph
+import com.aurea.aurea.ui.theme.tocavel
+
+// =============================================================================
+// COR 3D (refeita em 16/12/2026 a pedido do dono: "tudo mal feito, ninguém
+// consegue usar"). As MESMAS quatro abas em todo objeto 3D — modelo, forma,
+// texto e imagem 3D —, uma pergunta em cada uma, sem sanfona:
+//
+//   Visual — as bolas dos materiais; um toque troca a aparência inteira.
+//   Cor    — a cor e as réguas (metal, rugosidade, brilho). Objeto com partes:
+//            as fichas em cima escolhem "Tudo" ou uma parte.
+//   Imagem — a foto, o vídeo ou a camada que cobre o objeto.
+//   Luz    — a luz só deste objeto, a sombra e o atalho para o Ambiente 3D.
+//
+// As regras moram no motor; cada controle chama o comando que já existia. Par do
+// iOS: Scene3DPanels.swift (`Color3DView`).
+// =============================================================================
+
+@Composable
+private fun Page(tag: String, content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag(tag), content = content)
+
+// --- Visual -----------------------------------------------------------------------
+
+@Composable
+internal fun Look3DTab(env: PanelEnv, text: Text3DInfo?, image: FloatArray?) {
+    val store = env.store
+    val layer = store.primary ?: return
+    Page("panel3d.lookTab") {
+        if (text != null || image != null) {
+            // O Cartoon e o Pôster são só do texto 3D (o motor recusa na Imagem 3D).
+            val presets = listOf(Text3DPreset.CinematicMetal) + Text3DPreset.entries.filter {
+                it != Text3DPreset.CinematicMetal && (text != null || (it != Text3DPreset.Cartoon && it != Text3DPreset.InkPoster))
+            }
+            val kind = if (text != null) "text3d" else "image3d"
+            KitTitle(stringResource(R.string.ui3d_ready_materials))
+            LookGrid {
+                presets.forEach { preset ->
+                    Box {
+                        LookBall(stringResource(preset.labelRes), rememberPresetThumb(store, preset.ordinal), Text3DPresetSwatch[preset] ?: Color.White,
+                            on = false, Modifier.testTag("$kind.materialPreset.${preset.ordinal}")) {
+                            if (text != null) store.applyText3DPreset(preset) else store.applyImage3DPreset(preset)
+                        }
+                        if (preset == Text3DPreset.InkPoster && com.aurea.aurea.effects.Text3DGate.locked()) com.aurea.aurea.effects.HyperLockBadge(Modifier.align(Alignment.TopEnd))
+                    }
+                }
+            }
+            if (text != null && !text.cartoon) {
+                KitTitle(stringResource(R.string.m3d_metal_finishes))
+                MetalLookGrid(env, store.modelMaterialPreset(layer), withOriginal = true)
+            }
+        } else {
+            // FBX/OBJ com textura/.mtl que não veio junto: o mesmo "Importar texturas" do import.
+            MissingTexturesRow(store, layer)
+            val look = remember(layer, store.curveRevision, store.modelClipRevision, store.detail, store.playhead) { store.modelMaterialPreset(layer) }
+            KitTitle(stringResource(R.string.ui3d_ready_materials))
+            ModelLookGrid(env, look)
+            KitTitle(stringResource(R.string.m3d_metal_finishes))
+            MetalLookGrid(env, look, withOriginal = false)
+        }
+    }
+}
+
+@Composable
+private fun MissingTexturesRow(store: EditorStore, layer: Long) {
+    val missing = remember(layer, store.detail, store.curveRevision) { store.selectedModelMissingTextures() }
+    if (missing > 0) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.model_textures_missing, missing), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)))
+        KitChip(stringResource(R.string.model_textures_title), on = false) { store.askModelTextures() }
+    }
+}
+
+// --- Cor --------------------------------------------------------------------------
+
+@Composable
+internal fun Color3DTab(env: PanelEnv, text: Text3DInfo?, image: FloatArray?, shape: Shape3DInfo?) {
+    Page("panel3d.colorTab") {
+        Spacer(Modifier.height(6.dp))
+        when {
+            text != null && text.cartoon -> CartoonColors(env, text)
+            text != null -> TextColors(env, text)
+            image != null -> ImageColors(env, image)
+            shape?.kind == Shape3DCatalog.CLOUD -> CloudColors(env, shape)
+            else -> PartColors(env, shape)
+        }
+    }
+}
+
+/** Modelo e forma 3D: "Tudo" ou uma parte, a cor e as réguas (o ◆ fica na coluna da esquerda). */
+@Composable
+private fun PartColors(env: PanelEnv, shape: Shape3DInfo?) {
+    val store = env.store
+    val layer = store.primary ?: return
+    val detail = store.detail
+    val revision = store.curveRevision
+    val clipRevision = store.modelClipRevision
+    val playhead = store.playhead
+    val materials = remember(layer, detail, revision, clipRevision, playhead) { store.queryMaterials() }
+    if (materials.isEmpty()) {
+        KitHint(stringResource(R.string.m3d_no_materials))
+        return
+    }
+    val locked = detail?.locked == true
+    var chosen by rememberSaveable(layer) { mutableIntStateOf(-1) }
+    // Na forma 3D a parte é a mesma do palco (o gizmo vai junto).
+    val target = (if (shape != null) store.shapePartOf(layer) else chosen).takeIf { t -> t < 0 || materials.any { it[0].toInt() == t } } ?: -1
+    if (materials.size > 1) ChipRow {
+        KitChip(stringResource(R.string.shape3d_whole), target < 0, Modifier.testTag("panel3d.adjust.all")) {
+            if (shape != null) store.chooseShapePart(-1) else chosen = -1
+        }
+        materials.forEach { m ->
+            val id = m[0].toInt()
+            val label = if (shape != null) shapePartLabel(shape, id) else stringResource(R.string.m3d_material_n, id + 1)
+            MaterialChip(label, target == id, rememberMaterialThumb(store, layer, id, revision to m.contentHashCode()), swatchColor(m[2], m[3], m[4]),
+                Modifier.testTag("panel3d.adjust.$id")) { if (shape != null) store.chooseShapePart(id) else chosen = id }
+        }
+    }
+    val values = materials.firstOrNull { it[0].toInt() == target } ?: materials.first()
+    val targets = if (target < 0) materials.map { it[0].toInt() }.toSet() else setOf(target)
+    val local = detail?.localFrame(playhead)
+    val keys = store.primaryKeys().filter { it.property == TrackProperty.MATERIAL_PARAM && it.effectIndex in targets }
+    fun lookOf(mask: Int): KeyframeLook {
+        val ks = keys.filter { (mask shr it.paramIndex) and 1 == 1 }
+        return when { ks.any { it.time == local } -> KeyframeLook.KeyHere; ks.isNotEmpty() -> KeyframeLook.Animated; else -> KeyframeLook.None }
+    }
+    ModelColorRow(env, stringResource(R.string.panel_cor), floatArrayOf(values[2], values[3], values[4]), 0, MASK_COLOR,
+        target, lookOf(MASK_COLOR), locked, "panel3d.mat.color", "cor do modelo 3D")
+    MaterialSlider(env, stringResource(R.string.pn_t3d_metallic), values[2 + PARAM_METAL], PARAM_METAL, target, lookOf(1 shl PARAM_METAL), "panel3d.mat.metal")
+    MaterialSlider(env, stringResource(R.string.pn_t3d_roughness), values[2 + PARAM_ROUGH], PARAM_ROUGH, target, lookOf(1 shl PARAM_ROUGH), "panel3d.mat.rough")
+    MaterialSlider(env, stringResource(R.string.panel_opacidade), values[2 + PARAM_OPACITY], PARAM_OPACITY, target, lookOf(1 shl PARAM_OPACITY), "panel3d.mat.opacity")
+    // BRILHO (v76): a luz própria do material — cor e intensidade, cada uma com ◆.
+    val glow = remember(layer, revision, clipRevision, playhead, target, detail) { store.modelMaterialEmission(layer, target) }
+    if (glow != null && glow.size >= 4) {
+        MaterialSlider(env, stringResource(R.string.m3d_glow), glow[3], PARAM_GLOW_STRENGTH, target,
+            lookOf(1 shl PARAM_GLOW_STRENGTH), "panel3d.mat.glow.strength", maxPct = 2000f)
+        ModelColorRow(env, stringResource(R.string.m3d_glow_color), floatArrayOf(glow[0], glow[1], glow[2]), PARAM_GLOW, MASK_GLOW_COLOR,
+            target, lookOf(MASK_GLOW_COLOR), locked, "panel3d.mat.glow.color", "brilho do modelo 3D")
+    }
+}
+
+@Composable
+internal fun shapePartLabel(shape: Shape3DInfo, part: Int): String {
+    val name = Shape3DCatalog.partName(shape.kind, part)
+    return if (Shape3DCatalog.numbered(shape.kind, part)) stringResource(name, part + 1) else stringResource(name)
+}
+
+@Composable
+private fun CloudColors(env: PanelEnv, shape: Shape3DInfo) {
+    val store = env.store
+    val shown = shape.colors.firstOrNull() ?: return
+    ColorLine(stringResource(R.string.panel_cor), swatchColor(shown[0], shown[1], shown[2])) {
+        store.beginGesture("cor da parte")
+        env.openColor(ColorRequest(shown.copyOf(), onChange = { r, g, b, _ -> store.setShapePartColor(0, floatArrayOf(r, g, b, 1f)) },
+            onDone = { store.endGesture() }))
+    }
+    CloudMaterialControls(env)
+}
+
+/** Texto 3D: cor, metal, rugosidade e brilho (◆ na linha); a lateral e o chanfro em cor própria só se a pessoa quiser. */
+@Composable
+private fun TextColors(env: PanelEnv, info: Text3DInfo) {
+    val store = env.store
+    // Com keyframe, a linha mostra o valor no cabeçote e a régua grava no keyframe (motor).
+    val keys = remember(store.primary, store.detail, store.curveRevision, store.playhead, info) { store.queryText3DMaterialKeys() }
+    val none = KeyframeLook.None
+    fun look(row: Int) = when {
+        (keys?.getOrNull(row) ?: 0f) >= 1.5f -> KeyframeLook.KeyHere
+        (keys?.getOrNull(row) ?: 0f) >= 0.5f -> KeyframeLook.Animated
+        else -> none
+    }
+    fun keyed(row: Int, at: Int, still: Float) = if (keys != null && look(row) != none) keys[at] else still
+    val color = if (keys != null && look(0) != none) floatArrayOf(keys[6], keys[7], keys[8], 1f) else info.color
+    KeyedColorLine(stringResource(R.string.panel_cor), swatchColor(color[0], color[1], color[2]), look(0), "text3d.material.color.key",
+        onKeyframe = { store.toggleText3DMaterialKey(0) }) {
+        store.beginGesture("cor do texto 3D")
+        env.openColor(ColorRequest(color.copyOf(), onChange = { r, g, b, _ ->
+            store.text3d?.let { store.setText3D(it.copy(color = floatArrayOf(r, g, b, 1f)), lazy = true) }
+        }, onDone = { store.endGesture() }))
+    }
+    T3DRow(env, stringResource(R.string.pn_t3d_metallic), keyed(1, 9, info.metallic), 1f, 0f, "metalico",
+        keyframe = look(1), onKeyframe = { store.toggleText3DMaterialKey(1) }, keyTag = "text3d.material.metallic.key") { t, v -> t.copy(metallic = v) }
+    T3DRow(env, stringResource(R.string.pn_t3d_roughness), keyed(2, 10, info.roughness), 1f, 0.35f, "rugosidade",
+        keyframe = look(2), onKeyframe = { store.toggleText3DMaterialKey(2) }, keyTag = "text3d.material.roughness.key") { t, v -> t.copy(roughness = v) }
+    T3DRow(env, stringResource(R.string.pn_t3d_specular), info.specular, 1f, 1f, "especular") { t, v -> t.copy(specular = v) }
+    KitTitle(stringResource(R.string.ui3d_finish))
+    ChipRow {
+        FinishLabels.forEachIndexed { index, res ->
+            KitChip(stringResource(res), on = info.surfaceFinish == index) { store.text3d?.let { store.setText3D(it.copy(surfaceFinish = index)) } }
+        }
+    }
+    KitTitle(stringResource(R.string.m3d_glow))
+    ColorLine(stringResource(R.string.m3d_glow_color), swatchColor(info.emissive[0], info.emissive[1], info.emissive[2])) {
+        store.beginGesture("emissao do texto 3D")
+        env.openColor(ColorRequest(info.emissive.copyOf(), onChange = { r, g, b, _ ->
+            store.text3d?.let { store.setText3D(it.copy(emissive = floatArrayOf(r, g, b)), lazy = true) }
+        }, onDone = { store.endGesture() }))
+    }
+    T3DRow(env, stringResource(R.string.panel_intensidade), info.emissiveStrength, 8f, 1f, "forca da emissao", step = 2f) { t, v -> t.copy(emissiveStrength = v) }
+    Box(Modifier.testTag("text3d.regions")) {
+        ToggleLine(stringResource(R.string.c3d_sides), info.regionMaterials) { on -> store.text3d?.let { store.setText3D(it.copy(regionMaterials = on)) } }
+    }
+    if (info.regionMaterials) {
+        // Frente = a cor acima. Aqui vão o chanfro e a lateral.
+        val bevel = if (keys != null && look(4) != none) floatArrayOf(keys[12], keys[13], keys[14], 1f) else info.bevelColor
+        val bevelName = stringResource(R.string.pn_t3d_region_bevel)
+        KeyedColorLine(bevelName, swatchColor(bevel[0], bevel[1], bevel[2]), look(4), "text3d.material.bevelColor.key",
+            onKeyframe = { store.toggleText3DMaterialKey(4) }) {
+            store.beginGesture("cor do chanfro")
+            env.openColor(ColorRequest(bevel.copyOf(), onChange = { r, g, b, _ ->
+                store.text3d?.let { store.setText3D(it.copy(bevelColor = floatArrayOf(r, g, b, 1f)), lazy = true) }
+            }, onDone = { store.endGesture() }))
+        }
+        T3DRow(env, stringResource(R.string.pn_t3d_metallic) + " · " + bevelName, keyed(5, 15, info.bevelMetallic), 1f, 0f, "metalico do chanfro",
+            keyframe = look(5), onKeyframe = { store.toggleText3DMaterialKey(5) }, keyTag = "text3d.material.bevelMetallic.key") { t, v -> t.copy(bevelMetallic = v) }
+        T3DRow(env, stringResource(R.string.pn_t3d_roughness) + " · " + stringResource(R.string.pn_t3d_region_side), keyed(3, 11, info.sideRoughness), 1f, 0.35f,
+            "rugosidade da lateral", keyframe = look(3), onKeyframe = { store.toggleText3DMaterialKey(3) },
+            keyTag = "text3d.material.sideRoughness.key") { t, v -> t.copy(sideRoughness = v) }
+    }
+}
+
+/** Imagem 3D: uma face por vez (a frente é a própria foto, então só tem as réguas). */
+@Composable
+private fun ImageColors(env: PanelEnv, f: FloatArray) {
+    val store = env.store
+    var face by rememberSaveable(store.primary) { mutableIntStateOf(0) }
+    ChipRow {
+        listOf(R.string.image3d_front, R.string.pn_t3d_region_side, R.string.pn_t3d_region_bevel, R.string.image3d_back).forEachIndexed { i, label ->
+            KitChip(stringResource(label), on = face == i, modifier = Modifier.testTag("image3d.face.$i")) { face = i }
+        }
+    }
+    if (face == 0) {
+        I3DRow(env, stringResource(R.string.pn_t3d_metallic), f, Image3DField.FRONT_METALLIC, 1f, 0f, "metalico da frente")
+        I3DRow(env, stringResource(R.string.pn_t3d_roughness), f, Image3DField.FRONT_ROUGHNESS, 1f, 0.45f, "rugosidade da frente")
+        return
+    }
+    val at = intArrayOf(0, Image3DField.SIDE, Image3DField.BEVEL_REGION, Image3DField.BACK)[face]
+    ColorLine(stringResource(R.string.panel_cor), swatchColor(f[at], f[at + 1], f[at + 2])) {
+        store.beginGesture("cor da imagem 3D")
+        env.openColor(ColorRequest(floatArrayOf(f[at], f[at + 1], f[at + 2], 1f), onChange = { r, g, b, _ ->
+            store.setImage3D(lazy = true) { it[at] = r; it[at + 1] = g; it[at + 2] = b }
+        }, onDone = { store.endGesture() }))
+    }
+    I3DRow(env, stringResource(R.string.pn_t3d_metallic), f, at + 3, 1f, 0f, "metalico da imagem 3D")
+    I3DRow(env, stringResource(R.string.pn_t3d_roughness), f, at + 4, 1f, 0.35f, "rugosidade da imagem 3D")
+}
+
+/**
+ * 0.5.4 CARTOON: frente, lateral (automática = tom mais escuro da frente),
+ * brilho e o contorno (cor e largura em px da composição, com ◆ — trilha
+ * TrackProperty::Text3DOutline). A regra mora no motor (Text3D.cpp).
+ */
+@Composable
+private fun CartoonColors(env: PanelEnv, info: Text3DInfo) {
+    val store = env.store
+    val playhead = store.playhead
+    val outline = remember(store.primary, store.detail, store.curveRevision, playhead, info) { store.queryText3DOutline() }
+    fun look(v: Float) = when {
+        v >= 1.5f -> KeyframeLook.KeyHere
+        v >= 0.5f -> KeyframeLook.Animated
+        else -> KeyframeLook.None
+    }
+    val widthLook = look(outline?.getOrNull(4) ?: 0f)
+    val colorLook = look(outline?.getOrNull(5) ?: 0f)
+    val width = outline?.getOrNull(0) ?: info.outlineWidth
+    val ink = if (outline != null) floatArrayOf(outline[1], outline[2], outline[3], 1f) else info.outlineColor
+    ColorLine(stringResource(R.string.panel_cor), swatchColor(info.color[0], info.color[1], info.color[2])) {
+        store.beginGesture("cor do texto 3D")
+        env.openColor(ColorRequest(info.color.copyOf(), onChange = { r, g, b, _ ->
+            store.text3d?.let { store.setText3D(it.copy(color = floatArrayOf(r, g, b, 1f)), lazy = true) }
+        }, onDone = { store.endGesture() }))
+    }
+    Box(Modifier.testTag("text3d.cartoon.sideAuto")) {
+        ToggleLine(stringResource(R.string.t3d_cartoon_side_auto), info.toonSideAuto) { on ->
+            store.text3d?.let { store.setText3D(it.copy(toonSideAuto = on)) }
+        }
+    }
+    if (!info.toonSideAuto) {
+        ColorLine(stringResource(R.string.t3d_cartoon_side), swatchColor(info.toonSideColor[0], info.toonSideColor[1], info.toonSideColor[2])) {
+            store.beginGesture("lateral do cartoon")
+            env.openColor(ColorRequest(info.toonSideColor.copyOf(), onChange = { r, g, b, _ ->
+                store.text3d?.let { store.setText3D(it.copy(toonSideColor = floatArrayOf(r, g, b, 1f)), lazy = true) }
+            }, onDone = { store.endGesture() }))
+        }
+    }
+    Box(Modifier.testTag("text3d.cartoon.highlight")) {
+        T3DRow(env, stringResource(R.string.t3d_cartoon_highlight), info.toonHighlight, 1f, 0.45f, "brilho do cartoon") { t, v ->
+            t.copy(toonHighlight = v)
+        }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).testTag("text3d.cartoon.outlineColor")) {
+            ColorLine(stringResource(R.string.t3d_cartoon_outline_color), swatchColor(ink[0], ink[1], ink[2])) {
+                store.beginGesture("cor do contorno")
+                env.openColor(ColorRequest(ink.copyOf(), onChange = { r, g, b, _ ->
+                    store.setText3DOutlineColor(r, g, b, keyed = colorLook != KeyframeLook.None)
+                }, onDone = { store.endGesture() }))
+            }
+        }
+        val colorLabel = stringResource(R.string.t3d_cartoon_outline_color)
+        val action = stringResource(if (colorLook == KeyframeLook.KeyHere) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui)
+        Box(
+            Modifier.size(44.dp, 52.dp).testTag("text3d.cartoon.outlineColor.key")
+                .semantics { contentDescription = "$action · $colorLabel" }
+                .tocavel(onClick = { store.toggleText3DOutlineKey(1) }),
+            contentAlignment = Alignment.Center,
+        ) { com.aurea.aurea.ui.ds.KeyframeDiamondIcon(colorLook, enabled = true) }
+    }
+    val widthGesture = "largura do contorno"
+    Box(Modifier.testTag("text3d.cartoon.outlineWidth")) {
+        HumanRow(
+            env, stringResource(R.string.t3d_cartoon_outline_width), width, 0.5f, 0f, 64f, "px", 1, 8f,
+            onStart = { store.beginGesture(widthGesture) },
+            onValue = { store.setText3DOutlineWidth(it, keyed = widthLook != KeyframeLook.None, lazy = true) },
+            onEnd = { store.endGesture() },
+            onCommit = { v ->
+                store.beginGesture(widthGesture)
+                store.setText3DOutlineWidth(v, keyed = widthLook != KeyframeLook.None)
+                store.endGesture()
+            },
+            keyframe = widthLook,
+            onKeyframe = { store.toggleText3DOutlineKey(0) },
+            keyTag = "text3d.cartoon.outlineWidth.key",
+        )
+    }
+    KitHint(stringResource(R.string.t3d_cartoon_hint))
+}
+
+// --- Imagem -----------------------------------------------------------------------
+
+@Composable
+internal fun Image3DTab(env: PanelEnv, text: Text3DInfo?, shape: Shape3DInfo?) {
+    when {
+        text != null -> Page("panel3d.imageTab") { TextImage(env) }
+        shape != null -> Page("panel3d.imageTab") { ShapeImage(env, shape) }
+        else -> ModelTextureTab(env)
+    }
+}
+
+@Composable
+private fun TextImage(env: PanelEnv) {
+    val store = env.store
+    val has = remember(store.primary, store.detail, store.curveRevision) { store.hasText3DTexture() }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) store.setShapePartImage(-1, uri, textTexture = true)
+    }
+    ImagePickRow(has, "text3d.texture", { picker.launch(arrayOf("image/*")) }) { store.clearText3DTexture() }
+    KitHint(stringResource(R.string.c3d_image_hint))
+}
+
+@Composable
+private fun ShapeImage(env: PanelEnv, shape: Shape3DInfo) {
+    val store = env.store
+    val layer = store.primary ?: return
+    val part = store.shapePartOf(layer)
+    Spacer(Modifier.height(6.dp))
+    if (shape.partCount > 1) ChipRow {
+        KitChip(stringResource(R.string.shape3d_whole), part < 0, Modifier.testTag("shape3d.image.all")) { store.chooseShapePart(-1) }
+        for (i in 0 until shape.partCount) {
+            val c = shape.colors.getOrNull(i) ?: floatArrayOf(1f, 1f, 1f, 1f)
+            MaterialChip(shapePartLabel(shape, i), part == i, rememberMaterialThumb(store, layer, i, store.curveRevision), swatchColor(c[0], c[1], c[2]),
+                Modifier.testTag("shape3d.image.part.$i")) { store.chooseShapePart(i) }
+        }
+    }
+    val has = if (part >= 0) shape.images.getOrElse(part) { false } else shape.images.any { it }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> if (uri != null) store.setShapePartImage(part, uri) }
+    ImagePickRow(has, "shape3d.image", { picker.launch(arrayOf("image/*")) }) { store.clearShapePartImage(part) }
+    // Uma camada da timeline (vídeo, texto…) cobre uma parte de cada vez; objeto de uma parte só: ela.
+    val covered = if (part < 0 && shape.partCount == 1) 0 else part
+    if (covered >= 0) {
+        val c = shape.colors.getOrNull(covered) ?: floatArrayOf(1f, 1f, 1f, 1f)
+        MaterialTextureRow(env, covered, swatchColor(c[0], c[1], c[2]), allowFile = false)
+    } else KitHint(stringResource(R.string.c3d_image_part_hint))
+    ShapePbrEntry(store, layer)
+}
+
+/** "Escolher imagem" (ou Trocar · Remover) em botões grandes. */
+@Composable
+private fun ImagePickRow(has: Boolean, tag: String, onPick: () -> Unit, onClear: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActionTile(CupertinoGlyph.Photo, stringResource(if (has) R.string.shape3d_image_change else R.string.shape3d_image_pick), "$tag.pick", false, Modifier.weight(1f), onPick)
+        if (has) ActionTile(CupertinoGlyph.Trash, stringResource(R.string.shape3d_image_clear), "$tag.clear", false, Modifier.weight(1f), onClear)
+    }
+}
+
+// --- Luz --------------------------------------------------------------------------
+
+@Composable
+internal fun Light3DTab(env: PanelEnv) {
+    val store = env.store
+    Page("panel3d.lightTab") {
+        ObjectLightSection(env)
+        KitTitle(stringResource(R.string.m3d_tab_shadow))
+        ObjectShadowSection(store)
+        KitTitle(stringResource(R.string.c3d_more))
+        InteriorToggle(store)
+        val layer = store.primary
+        if (layer != null && store.text3d == null && store.image3d == null) {
+            val unlit = remember(layer, store.curveRevision, store.modelClipRevision, store.detail) { store.modelUnlitColors(layer) }
+            Box(Modifier.testTag("panel3d.material.unlit")) {
+                ToggleLine(stringResource(R.string.c3d_unlit), unlit) { if (store.detail?.locked != true) store.setModelUnlitColors(layer, it) }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.testTag("panel3d.openScene")) {
+            ActionCard(stringResource(R.string.s3d_env_title), stringResource(R.string.c3d_open_scene_hint)) { Element3DRequest.face = Face3D.Scene }
+        }
+    }
+}
+
+/**
+ * MOSTRAR INTERIOR (dupla face): as faces de dentro do objeto aparecem com a
+ * mesma textura — a câmera que entra no cubo vê o lado de dentro. Ligado por
+ * padrão nas formas 3D prontas; modelo importado e texto 3D começam desligados.
+ */
+@Composable
+private fun InteriorToggle(store: EditorStore) {
+    val on by remember(store) { derivedStateOf { store.modelInterior } }
+    val current = on ?: return
+    Box(Modifier.testTag("panel3d.interior")) {
+        ToggleLine(stringResource(R.string.ui3d_show_interior), current) { store.setModelInterior(it) }
+    }
+}
+
+/** Linha de cor do material do texto 3D com o ◆ ao lado (par do iOS `keyedColorRow`). */
+@Composable
+private fun KeyedColorLine(label: String, color: Color, look: KeyframeLook, keyTag: String, onKeyframe: () -> Unit, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { ColorLine(label, color, onClick) }
+        val action = stringResource(if (look == KeyframeLook.KeyHere) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui)
+        Box(
+            Modifier.size(44.dp, 52.dp).testTag(keyTag).semantics { contentDescription = "$action · $label" }.tocavel(onClick = onKeyframe),
+            contentAlignment = Alignment.Center,
+        ) { com.aurea.aurea.ui.ds.KeyframeDiamondIcon(look, enabled = true) }
+    }
+}

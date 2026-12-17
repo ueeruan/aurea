@@ -350,8 +350,8 @@ struct Shape3DGlyph: View {
     }
 }
 
-/// Qual aba do painel 3D mostra a forma: Material (cor e imagem) ou Forma (partes).
-enum Shape3DPanelPage { case material, shape }
+/// Qual aba do painel 3D mostra a forma: Cor (só a nuvem; as outras usam Model3DColorView), Imagem ou Partes.
+enum Shape3DPanelPage { case material, image, shape }
 
 @MainActor
 /// 1.2.0 (F7): um material de um pacote PBR em ZIP, como o motor reconheceu
@@ -443,9 +443,11 @@ struct PbrArchiveButton: View {
                 }
             }
         }
-        .confirmationDialog(AureaText.t("f7_import_choose"), isPresented: Binding(get: { !choices.isEmpty }, set: { if !$0 { choices = [] } })) {
-            ForEach(choices) { m in Button(m.name) { choices = []; use(m) } }
-            Button(AureaText.t("common_cancel"), role: .cancel) { choices = [] }
+        .confirmationDialog(AureaText.t("f7_import_choose"), isPresented: Binding(get: { !choices.isEmpty }, set: { if !$0 { choices = [] } }),
+                            // 1.2.2: conteúdo congelado pelo `presenting:`; mudar os botões/título com o aviso aberto aborta o app no UIKit.
+                            titleVisibility: .automatic, presenting: choices.isEmpty ? nil : choices) { offered in
+            ForEach(offered) { m in Button(m.name) { use(m) } }
+            Button(AureaText.t("common_cancel"), role: .cancel) { }
         }
     }
 }
@@ -762,9 +764,11 @@ struct Shape3DPanelSection: View {
             let cloud = info.kind == Shape3DState.cloud
             let title = AureaText.t(Shape3DState.names.indices.contains(info.kind) ? Shape3DState.names[info.kind] : "shape3d_title")
             VStack(alignment: .leading, spacing: 0) {
-                Text(cloud && page == .material ? title : title + " · " + AureaText.t("shape3d_parts"))
-                    .font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.muted).padding(.bottom, 6)
-                if !cloud || page == .shape {
+                if page == .shape {
+                    Text(title + " · " + AureaText.t("shape3d_parts"))
+                        .font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.muted).padding(.bottom, 6)
+                }
+                if page == .shape || (page == .image && info.colors.count > 1) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         chip(AureaText.t("shape3d_whole"), on: part < 0) { choose(-1) }
@@ -787,9 +791,23 @@ struct Shape3DPanelSection: View {
                             AureaColorSwatch(color: AureaColorSpace.color(shown)).frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 6))
                         }.buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t("panel_cor"))
                     }.frame(height: 44)
-                    if cloud {
-                        cloudMaterialControls()
-                    } else {
+                    if cloud { cloudMaterialControls() }
+                } else if page == .image {
+                    // Imagem no material da parte (ou de todas, "Tudo"): a textura de cor base da
+                    // forma; o efeito "Trocar textura 3D" continua para trocar por parte.
+                    let hasImage = part >= 0 ? (part < info.images.count && info.images[part]) : info.images.contains(true)
+                    HStack(spacing: 8) {
+                        Panel3DActionTile(glyph: CupertinoGlyph.Photo, key: hasImage ? "shape3d_image_change" : "shape3d_image_pick",
+                                          id: "shape3d.image.pick") { picking = true }
+                        if hasImage {
+                            Panel3DActionTile(glyph: CupertinoGlyph.Trash, key: "shape3d_image_clear", id: "shape3d.image.clear") {
+                                _ = model.engine.setShape3DPartStyle(layerId, part: Int32(part), color: nil, image: "")
+                                state.revision += 1
+                                model.refreshModel(force: true)
+                            }
+                        }
+                    }.padding(.vertical, 8)
+
                     Button {
                         showPbr = true
                     } label: {
@@ -800,26 +818,6 @@ struct Shape3DPanelSection: View {
                     .sheet(isPresented: $showPbr) {
                         ShapePbrSheet(layer: layerId, state: model.engine.shapePbr(layerId))
                             .environmentObject(model)
-                    }
-                    // Imagem no material da parte (ou de todas, "Tudo"): a textura
-                    // de cor base da forma. Tinha saído na reorganização da aba 3D
-                    // (relato 1.2.0: "material no longer shows add image"); o efeito
-                    // "Trocar textura 3D" continua para trocar por parte.
-                    let hasImage = part >= 0 ? (part < info.images.count && info.images[part]) : info.images.contains(true)
-                    HStack(spacing: 6) {
-                        Text(AureaText.t("shape3d_image")).font(.aurea(size: 13))
-                        Spacer()
-                        chip(AureaText.t(hasImage ? "shape3d_image_change" : "shape3d_image_pick"), on: hasImage) {
-                            picking = true
-                        }.accessibilityIdentifier("shape3d.image.pick")
-                        if hasImage {
-                            chip(AureaText.t("shape3d_image_clear"), on: false) {
-                                _ = model.engine.setShape3DPartStyle(layerId, part: Int32(part), color: nil, image: "")
-                                state.revision += 1
-                                model.refreshModel(force: true)
-                            }.accessibilityIdentifier("shape3d.image.clear")
-                        }
-                    }.frame(height: 44)
                     }
                 } else if part >= 0, let values = model.shapePartValues(layerId, part: part) {
                     partControls(part, values)

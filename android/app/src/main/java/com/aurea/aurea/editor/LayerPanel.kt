@@ -152,6 +152,10 @@ internal enum class LayerSlot(val tag: String) {
     Ungroup("ungroup"),
     /** 1.2.0: Biblioteca de edits — o edit de letra sobre esta música. */
     LyricEdits("lyricEdits"),
+    /** Aurea Live2D: a imagem vira personagem; no grupo do personagem, os controles dele. */
+    Live2D("live2d"),
+    /** 16/12/2026: Ambiente 3D — luz, chão e clima da cena (antes só pela câmera). */
+    Environment("environment"),
 }
 
 /** O que a vaga "Editar…" é em cada tipo (uma por vez, como na referência). */
@@ -186,6 +190,8 @@ internal data class PanelLayer(
     val text3D: Boolean = false,
     val effectCount: Int = 0,
     val cutTransition: Boolean = false,
+    /** Pré-composição de um personagem do Aurea Live2D. */
+    val character: Boolean = false,
 )
 
 /**
@@ -226,14 +232,15 @@ internal fun layerPanelSpec(l: PanelLayer): LayerPanelSpec {
         )
         LayerType.Text -> LayerPanelSpec(listOf(c, b, m, k), std, LayerEdit.Text, false, false, SpeedRoute.Constant)
         LayerType.Model3D -> LayerPanelSpec(
-            listOf(c, null, m), std, if (l.text3D) LayerEdit.Text else LayerEdit.Material, false, false, SpeedRoute.Constant,
+            listOf(c, LayerSlot.Environment, m), std, if (l.text3D) LayerEdit.Text else LayerEdit.Material, false, false, SpeedRoute.Constant,
         )
         // Imagem e vídeo são forma com mídia na referência (evidência REA, seção 8):
         // "Editar forma". O preenchimento de mídia é da área 05 (até lá a vaga fica vazia).
-        LayerType.Image -> LayerPanelSpec(listOf(null, b, m), std, LayerEdit.MediaShape, false, false, SpeedRoute.Constant)
+        LayerType.Image -> LayerPanelSpec(listOf(LayerSlot.Live2D, b, m), std, LayerEdit.MediaShape, false, false, SpeedRoute.Constant)
         LayerType.Video -> LayerPanelSpec(listOf(null, b, m), std, LayerEdit.MediaShape, false, false, SpeedRoute.Panel)
         // 1.1.5: a vaga livre da fileira 2 do grupo é "Desfazer pré-composição" (antes só no menu ⋯).
-        LayerType.Group -> LayerPanelSpec(listOf(LayerSlot.Ungroup, b, m, k), std, LayerEdit.Group, false, true, SpeedRoute.Group)
+        // No personagem do Live2D a vaga é dele (desfazer segue no menu ⋯).
+        LayerType.Group -> LayerPanelSpec(listOf(if (l.character) LayerSlot.Live2D else LayerSlot.Ungroup, b, m, k), std, LayerEdit.Group, false, true, SpeedRoute.Group)
         LayerType.Particles -> LayerPanelSpec(listOf(null, null, m, k), std, LayerEdit.Particles, false, false, SpeedRoute.Constant)
         // Áudio: os efeitos de áudio na largura toda e altos (colapso "c").
         // 1.2.0: e a Biblioteca de edits (o edit de letra sobre a música).
@@ -294,6 +301,7 @@ private fun panelLayerOf(store: EditorStore, layerId: Long): PanelLayer? {
             text3D = store.text3d != null,
             effectCount = it.effectCount,
             cutTransition = it.cutAdjustment,
+            character = it.kind == LayerType.Group.kind && store.characterInfo(it.id)?.exists == true,
         )
     }
 }
@@ -666,6 +674,8 @@ internal fun slotGlyph(slot: LayerSlot, edit: LayerEdit?): Char = when (slot) {
     LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> CupertinoGlyph.Scribble
     LayerSlot.Ungroup -> CupertinoGlyph.SquareGrid2x2
     LayerSlot.LyricEdits -> CupertinoGlyph.MusicNote
+    LayerSlot.Live2D -> CupertinoGlyph.PersonCropCircle
+    LayerSlot.Environment -> CupertinoGlyph.Lightbulb
 }
 
 /** UI v2: o ícone encorpado de cada botão da grade (AureaBoldIcons). */
@@ -692,6 +702,8 @@ internal fun slotBold(slot: LayerSlot, edit: LayerEdit?): BoldGlyph = when (slot
     LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> BoldGlyph.MotionSculpt
     LayerSlot.Ungroup -> BoldGlyph.Ungroup
     LayerSlot.LyricEdits -> BoldGlyph.MusicNotes
+    LayerSlot.Live2D -> BoldGlyph.Person
+    LayerSlot.Environment -> BoldGlyph.Light
 }
 
 @StringRes
@@ -709,6 +721,8 @@ private fun slotLabel(slot: LayerSlot, edit: LayerEdit?): Int = when (slot) {
     LayerSlot.CameraSculpt -> R.string.camera_sculpt_title
     LayerSlot.Ungroup -> R.string.lp_undo_precomp
     LayerSlot.LyricEdits -> R.string.edits_tool
+    LayerSlot.Live2D -> R.string.l2d_short
+    LayerSlot.Environment -> R.string.s3d_env_title
 }
 
 /**
@@ -758,6 +772,11 @@ private fun onSlot(store: EditorStore, ui: EditorUi, l: PanelLayer, slot: LayerS
         LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> openPanel(store, ui, EditorPanel.MotionSculpt)
         LayerSlot.Ungroup -> if (l.locked) store.toastText(R.string.editor_camada_bloqueada_desbloqueie_editar)
             else store.ungroupPrecomp(l.id)
+        LayerSlot.Live2D -> openPanel(store, ui, EditorPanel.Character)
+        LayerSlot.Environment -> {
+            com.aurea.aurea.editor.panels.Element3DRequest.face = com.aurea.aurea.editor.panels.Face3D.Scene
+            openPanel(store, ui, EditorPanel.Element3D)
+        }
         LayerSlot.LyricEdits -> { if (store.playing) store.pause(); store.lyricEdits.open(l.id) }
     }
 }

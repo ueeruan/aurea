@@ -1,81 +1,94 @@
-// Element3DPanel.kt: o painel 3D em ABAS. Forma 3D e modelo importado:
-// Ambiente (luz, fundo e chão — "só o básico", beta 12/10/2026), Material e
-// Partes (escolher a parte e pôr um EFEITO nela, como o Text 3D Layout faz
-// no texto). Texto 3D: Material, Forma, Ambiente e Animação. Câmera: só o
-// Ambiente. Cada linha de valor é a mesma T3DRow; os comandos do motor são
-// os mesmos de antes.
+// Element3DPanel.kt: o painel 3D, refeito em 16/12/2026. Cada botão da camada abre um
+// ASSUNTO (Face3D) com poucas abas: Cor 3D (Visual · Cor · Imagem · Luz, iguais em todo
+// objeto), Ambiente 3D (Prontos · Luz · Chão · Efeitos · Qualidade, Scene3DPanels.swift),
+// Objeto 3D (forma, partes, animação, céu da nuvem) e Rig. Os comandos do motor são os de antes.
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// As abas do painel 3D (a ordem é a da tela; o rawValue é o mesmo do Android).
 /// 0.4.6: pedido de aba ao abrir o painel 3D (par do Element3DRequest do Android).
 enum Panel3DRequest { @MainActor static var tab: Panel3DTab? }
 
 /// F6 (13/11/2026; par do `Face3D` do Android): os quatro assuntos do 3D, um botão cada —
-/// Cor e preenchimento → Material; Editar → Objeto 3D; Opções da luz e a Cena 3D da câmera →
-/// Cena 3D; Rig e mocap → Rig. `.all` = todas as abas (volta a ele quando o painel fecha).
-enum Face3D {
+/// Cor e preenchimento → Cor 3D; Editar → Objeto 3D; Ambiente 3D, Opções da luz e a câmera →
+/// Ambiente 3D; Rig e mocap → Rig. `.all` = sem assunto pedido (`AureaModel.shownFace3D`
+/// resolve); volta a ele quando o painel fecha.
+enum Face3D: CaseIterable {
     case all, material, object, rig, scene
     var tabs: Set<Panel3DTab>? {
         switch self {
         case .all: return nil
-        case .material: return [.material, .texture, .shadow]
+        case .material: return [.look, .material, .texture, .shadow]
         case .object: return [.shape, .parts, .anim, .sky]
         case .rig: return [.rig]
-        case .scene: return [.light, .render]
+        case .scene: return Set(Panel3DTab.scene)
         }
     }
-    /// 13/11/2026: no MODELO IMPORTADO, Material e Objeto 3D são o mesmo painel simples do
-    /// modelo (Material · Textura · Animação · Sombra); os outros assuntos não mudam.
-    static let modelTabs: Set<Panel3DTab> = [.material, .parts, .texture, .anim, .shadow]
-    func tabs(importedModel: Bool) -> Set<Panel3DTab>? {
-        guard importedModel else { return tabs }
+    /// O assunto que tem a aba `tab`.
+    static func of(_ tab: Panel3DTab) -> Face3D { allCases.first { $0.tabs?.contains(tab) == true } ?? .material }
+    var titleKey: String {
         switch self {
-        case .material: return [.material, .texture, .shadow]
-        case .object: return [.parts, .anim]
-        default: return tabs
-        }
-    }
-    var titleKey: String? {
-        switch self {
-        case .all: return nil
-        case .material: return "ui3d_tab_material"
+        case .all, .material: return "c3d_title"
         case .object: return "fn_3d_object"
         case .rig: return "rig3d_tab"
-        case .scene: return "fn_3d_scene"
+        case .scene: return "s3d_env_title"
         }
     }
 }
 
-enum Panel3DTab: Int, CaseIterable {
-    // texture e shadow (13/11/2026): as abas do modelo importado (par do Tab3D do Android).
-    // sky (10/12/2026): o kit de céu da nuvem 3D (par do Tab3D.Sky do Android).
-    case material, shape, light, anim, parts, rig, render, texture, shadow, sky
-    var key: String { ["ui3d_tab_material", "ui3d_tab_shape", "sh_dock_environment", "ui3d_tab_anim", "shape3d_parts", "rig3d_tab",
-                       "env3d_tab_render", "fn_part_texture", "m3d_tab_light_shadow", "cloud3d_tab"][rawValue] }
-    var id: String { ["material", "shape", "light", "anim", "parts", "rig", "render", "texture", "shadow", "sky"][rawValue] }
-    var glyph: Character {
-        [CupertinoGlyph.CubeFill, CupertinoGlyph.Textformat, CupertinoGlyph.Lightbulb, CupertinoGlyph.Sparkles,
-         CupertinoGlyph.SquareOnSquare, CupertinoGlyph.PersonCropCircle, CupertinoGlyph.Camera,
-         CupertinoGlyph.Photo, CupertinoGlyph.CircleLefthalfFill, CupertinoGlyph.Drop][rawValue]
+extension AureaModel {
+    /// O assunto que o painel 3D mostra: a câmera (8) e a luz (9) só têm o ambiente; um objeto
+    /// aberto sem assunto pedido mostra a cor dele.
+    var shownFace3D: Face3D {
+        if selectedLayer?.kind == 8 || selectedLayer?.kind == 9 { return .scene }
+        return face3D == .all ? .material : face3D
     }
 }
 
-private enum SceneVfxSetting: UInt32 {
-    case contactStrength = 0
-    case heightFog = 1
-    case fogFalloffHeight = 2
-    case fogBaseHeight = 3
-
-    var index: Int { Int(rawValue) }
+/// As abas do painel 3D (par do `Tab3D` do Android). A ordem na tela é a das listas.
+enum Panel3DTab: String, CaseIterable {
+    case look, material, shape, anim, parts, rig, texture, shadow, sky
+    // Ambiente 3D:
+    case mood, light, floor, fx, render
+    static let scene: [Panel3DTab] = [.mood, .light, .floor, .fx, .render]
+    var id: String { rawValue }
+    var key: String {
+        switch self {
+        case .look: return "m3d_look"
+        case .material: return "panel_cor"
+        case .shape: return "ui3d_tab_shape"
+        case .anim: return "ui3d_tab_anim"
+        case .parts: return "shape3d_parts"
+        case .rig: return "rig3d_tab"
+        case .texture: return "c3d_tab_image"
+        case .shadow, .light: return "s3d_tab_light"
+        case .sky: return "cloud3d_tab"
+        case .mood: return "s3d_tab_moods"
+        case .floor: return "s3d_tab_floor"
+        case .fx: return "s3d_tab_fx"
+        case .render: return "s3d_tab_quality"
+        }
+    }
+    var glyph: Character {
+        switch self {
+        case .look: return CupertinoGlyph.CubeFill
+        case .material, .sky: return CupertinoGlyph.Drop
+        case .shape: return CupertinoGlyph.Textformat
+        case .anim, .fx: return CupertinoGlyph.Sparkles
+        case .parts, .mood: return CupertinoGlyph.SquareOnSquare
+        case .rig: return CupertinoGlyph.PersonCropCircle
+        case .texture: return CupertinoGlyph.Photo
+        case .shadow: return CupertinoGlyph.CircleLefthalfFill
+        case .light: return CupertinoGlyph.Lightbulb
+        case .floor: return CupertinoGlyph.ArrowDownToLine
+        case .render: return CupertinoGlyph.Camera
+        }
+    }
 }
 
 struct Panel3DView: View {
     @EnvironmentObject private var model: AureaModel
     /// A linha escolhida no Material/Animação do modelo importado (o ◆ do trilho marca nela).
     @ObservedObject private var keyTarget = Model3DKeyTarget.shared
-    @State private var sceneSettings: [Float] = []
-    @State private var sceneVfxSettings: [Float] = []
     @State private var text3D: [String: Any] = [:]
     /// Receita da Imagem 3D (scene3d::image3d_to_fields); vazia = não é Imagem 3D.
     @State private var image3D: [Float] = []
@@ -86,10 +99,8 @@ struct Panel3DView: View {
     /// 1.1.6: luz do objeto no cabeçote (Engine::query_object_light: 4 valores + 4 estados do ◆).
     @State private var objectLight: [Float] = []
     @State private var draft = ""
-    @State private var environment: [Float] = [0, 1, 0]
     @State private var objectEnvironment: [NSNumber] = []
     @State private var importedMaterials: [[Float]] = []
-    @State private var selectedMaterial: UInt32 = 0
     @State private var shadows: [Float] = []
     /// Mostrar interior: 1/0; −1 = não é objeto 3D (câmera).
     @State private var interior: Int32 = -1
@@ -98,7 +109,6 @@ struct Panel3DView: View {
     @ObservedObject private var shapeState = Shape3DState.shared
     /// 1.1.5 Terreno 3D da camada escolhida (TerrainPanel.swift).
     @ObservedObject private var terrainModel = TerrainModel.shared
-    @State private var hdriTarget: Int64?
     @State private var pickingTextTexture = false
     @State private var pending: Text3DChange?
     @State private var rebuild: DispatchWorkItem?
@@ -112,6 +122,8 @@ struct Panel3DView: View {
     /// (nulo = a textura do texto 3D, o uso de antes do mesmo seletor).
     @State private var materialTextureTarget: UInt32?
     @State private var selectedScalar: String?
+    /// Face escolhida da Imagem 3D (0 frente, 1 lateral, 2 borda, 3 verso).
+    @State private var imageFace = 0
     /// Parte escolhida do MODELO importado (forma 3D usa a do palco).
     @State private var modelPart = 0
     @FocusState private var editingText: Bool
@@ -140,43 +152,50 @@ struct Panel3DView: View {
     /// 1.1.5 Terreno 3D: Forma (gerar, esculpir, mapa de altura) e Material (por altura e inclinação).
     private var isTerrain: Bool { !isCamera && terrainModel.layer == layerId && !terrainModel.recipe.isEmpty }
     /// 13/11/2026 (conceito do dono): o MODELO IMPORTADO é uma camada com um painel simples —
-    /// Material · Textura · Animação · Sombra (Model3DMaterialView e vizinhos, no fim do arquivo).
+    /// Visual · Cor · Imagem · Luz em "Cor 3D" e Partes · Animação em "Objeto 3D".
     private var isCloud: Bool { isShape && model.shape3DInfo(layerId)?.kind == Shape3DState.cloud }
     private var isImported: Bool { !isCamera && !isShape && !isText && !isImage && !isTerrain && model.selectedLayer?.kind == 10 }
-    /// Material, Textura e Animação do modelo importado: o ◆ da coluna esquerda marca a linha escolhida.
-    private var modelKeyed: Bool { isImported && (currentTab == .material || currentTab == .texture || currentTab == .parts || currentTab == .anim) }
-    /// F6: só as abas do assunto aberto (`model.face3D`); vazio = todas.
+    /// Modelo e forma 3D: o ◆ da coluna esquerda marca a linha escolhida na Cor (e na Imagem, Partes e Animação do modelo).
+    private var modelKeyed: Bool {
+        (isImported && (currentTab == .material || currentTab == .texture || currentTab == .parts || currentTab == .anim))
+            || (isShape && !isCloud && currentTab == .material)
+    }
+    private var face: Face3D { model.shownFace3D }
     private var tabs: [Panel3DTab] {
-        let all = allTabs
-        guard let face = model.face3D.tabs(importedModel: isImported) else { return all }
-        let shown = all.filter { face.contains($0) || (isText && model.face3D == .material && ($0 == .shape || $0 == .light)) }
-        return shown.isEmpty ? all : shown
+        let wanted = face.tabs ?? []
+        // O texto 3D leva a Forma junto (o Editar dele é o teclado).
+        let shown = allTabs.filter { wanted.contains($0) || (isText && face == .material && $0 == .shape) }
+        return !shown.isEmpty ? shown : isCamera ? Panel3DTab.scene : objectTabs
     }
-    private var allTabs: [Panel3DTab] {
-        if isCamera { return [.light, .render] }
-        if isTerrain { return [.shape, .material, .light, .render] }
-        if isImage { return [.material, .shape, .light, .render] }
-        if isText { return [.material, .shape, .light, .anim, .render] }
+    private var allTabs: [Panel3DTab] { objectTabs + Panel3DTab.scene }
+    private var objectTabs: [Panel3DTab] {
+        if isCamera { return [] }
+        if isTerrain { return [.shape, .material] }
+        if isImage { return [.look, .material, .shadow, .shape] }
+        // O Cartoon não usa imagem.
+        if isText { return isCartoon ? [.look, .material, .shadow, .shape] : [.look, .material, .texture, .shadow, .shape] }
         // 0.3.6: modelo importado ganha a aba Esqueleto (AutoRig 3D, ossos, IK, Motion Capture).
-        if isImported { return [.material, .parts, .texture, .anim, .shadow, .rig, .light, .render] }
+        if isImported { return [.look, .material, .texture, .shadow, .parts, .anim, .rig] }
         // 10/12/2026: a nuvem 3D abre no Céu (tipo, forma, luz, movimento e qualidade).
-        if isCloud { return [.sky, .light, .material, .parts, .render] }
-        return [.light, .material, .parts, .render]
+        if isCloud { return [.sky, .material, .shadow, .parts] }
+        return [.look, .material, .texture, .shadow, .parts]
     }
-    /// Editar do modelo importado abre na Animação; Cor e preenchimento, no Material.
     private var currentTab: Panel3DTab {
         if let tab, tabs.contains(tab) { return tab }
-        if isImported && model.face3D == .object && tabs.contains(.parts) { return .parts }
         return tabs[0]
+    }
+    private var title: String {
+        if face == .object && isTerrain { return "terrain_add" }
+        return face == .object && isText ? "text_options" : face.titleKey
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(title: AureaText.t(isTerrain ? "terrain_add" : isImported ? "m3d_title" : text3D.isEmpty ? "panel_material_ambiente" : "text_options"), onBack: {
+            PanelHeader(title: AureaText.t(title), onBack: {
                 finishEditing(); model.panel = .none
             })
             if tabs.count > 1 {
-                PanelIconTabs(tabs: tabs.map { PanelIconTab(glyph: $0.glyph, label: AureaText.t($0.key), id: "panel3d.tab.\($0.id)") },
+                PanelIconTabs(tabs: tabs.map { PanelIconTab(glyph: $0.glyph, label: AureaText.t($0 == .material && isTerrain ? "ui3d_tab_material" : $0.key), id: "panel3d.tab.\($0.id)") },
                               selected: tabs.firstIndex(of: currentTab) ?? 0, group: AureaText.t("ui3d_tabs")) { tab = tabs[$0] }
             }
             HStack(spacing: 0) {
@@ -194,65 +213,23 @@ struct Panel3DView: View {
                     // aplicado (abre, edita, prévia e export iguais); sem o acesso, só o cadeado (Text3DGate).
                     if isText && Text3DGate.locked() { text3DLockedNotice }
                     switch currentTab {
-                    case .material:
-                        AnyView(Group {
-                        if isImported {
-                            Model3DMaterialView(layerId: layerId) { material in
-                                let values = importedMaterials.first(where: { UInt32($0[0]) == material }) ?? [Float](repeating: 1, count: 8)
-                                return AnyView(materialTextureRow(material, thumb: layerMaterialThumb(material, values: values),
-                                                                  fallback: AureaColorSpace.color([values[2], values[3], values[4], 1])))
-                            }
-                        } else {
-                        if isTerrain { TerrainMaterialView() }
-                        else if isImage { imageMaterialTab }
-                        else if isText { AnyView(textMaterialTab) }
-                        else if isShape {
-                            if let shape = model.shape3DInfo(layerId), shape.kind != Shape3DState.cloud {
-                                metalMaterialGallery
-                            }
-                            envSection("panel_material", id: "panel3d.material") {
-                                Shape3DPanelSection(layerId: layerId, page: .material)
-                                // 0.3.6: a parte escolhida pode vir de uma camada da timeline
-                                // (a imagem do arquivo continua na linha "Imagem" acima).
-                                let part = Shape3DState.shared.part(model)
-                                if part >= 0 {
-                                    materialTextureRow(UInt32(part), thumb: shapePartThumb(part), fallback: AureaColors.chip, allowFile: false)
-                                }
-                            }
-                        }
-                        else { envSection("panel_material", id: "panel3d.material") { importedMaterialSection } }
-                        // 0.3.6: Objeto — projeta/recebe sombra (saíram do Ambiente) e o interior.
-                        objectShadowSection
-                        interiorToggle.padding(.horizontal, 10)
-                        }
-                        })
-                    case .texture:
-                        Model3DTextureView(layerId: layerId)
-                    case .shadow:
-                        // LUZ E SOMBRA do modelo (v76): projeta/recebe, o interior (dupla face) e a
-                        // luz só deste objeto (estúdio ou HDRI próprio, intensidade, giro e exposição).
-                        AnyView(Group {
-                        objectShadowSection
-                        interiorToggle.padding(.horizontal, 10)
-                        objectLightSection
-                        })
+                    case .look: AnyView(lookTab.padding(.horizontal, 12))
+                    case .material: AnyView(colorTab)
+                    case .texture: AnyView(imageTab)
+                    case .shadow: AnyView(lightTab.padding(.horizontal, 12))
+                    case .mood, .light, .floor, .fx, .render:
+                        Environment3DView(tab: currentTab)
                     case .shape:
                         AnyView(Group {
                         if isTerrain { TerrainShapeView() }
                         else if isImage { imageShapeTab }
-                        else if isText { textShapeTab }
+                        else if isText {
+                            textShapeTab
+                            actionCard("la_animators") { finishEditing(); AnimationPanelRequest.tab = .text; model.openPanel(.animation) }.padding(10)
+                        }
                         })
-                    case .light:
-                        // 1.1.6: o texto 3D ganha a LUZ DO OBJETO com ◆ (par do Android Tab3D.Light).
-                        AnyView(Group {
-                        if isText { objectLightSection }
-                        environmentTab
-                        })
-                    case .render:
-                        AnyView(renderTab)
                     case .anim:
                         if isImported { Model3DAnimationView(layerId: layerId) }
-                        else if isText { NativePanelChip(AureaText.t("la_animators")) { finishEditing(); AnimationPanelRequest.tab = .text; model.openPanel(.animation) } }
                     case .parts:
                         partsTab.padding(.horizontal, 10)
                     case .rig:
@@ -289,7 +266,7 @@ struct Panel3DView: View {
                 }
             }
         }
-        // HDRI pelo seletor do UIKit (DocumentImportPicker, em pickHdri): o
+        // HDRI pelo seletor do UIKit (DocumentImportPicker, em pickSceneHdri): o
         // `.fileImporter` daqui ficava sob o da raiz do editor e não abria.
         // A fonte vem pelo seletor do UIKit (FontImportPicker): um segundo
         // `.fileImporter` encadeado aqui calava um dos dois.
@@ -297,8 +274,8 @@ struct Panel3DView: View {
             load()
             // 0.4.6: a Cena 3D abre o painel direto numa aba (Motion Capture → Esqueleto).
             if let requested = Panel3DRequest.tab {
-                // Aba pedida fora do assunto atual: mostra tudo (nada fica inalcançável).
-                if model.face3D.tabs(importedModel: isImported)?.contains(requested) == false { model.face3D = .all }
+                // Aba pedida fora do assunto atual: vai para o assunto dela.
+                if model.face3D.tabs?.contains(requested) != true { model.face3D = Face3D.of(requested) }
                 if allTabs.contains(requested) { tab = requested }
                 Panel3DRequest.tab = nil
             }
@@ -330,39 +307,138 @@ struct Panel3DView: View {
             .accessibilityElement(children: .combine).accessibilityIdentifier("text3d.locked")
     }
 
-    private var textMaterialTab: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            envSection("ui3d_ready_materials", id: "text3d.presets") {
-            horizontal {
-                ForEach([6, 0, 1, 2, 3, 4, 5] + Array(7...15), id: \.self) { index in
-                    // A bola de estúdio do material (o motor calcula; até chegar, a cor chapada).
-                    swatchChip(presetKeys[index], swatch: presetSwatches[index], thumb: presetThumb(index), subscriptionOnly: index == 15) {
-                        guard index != 15 || model.requireHyperSubscription() else { return }
-                        finishEditing()
-                        model.reportText3D(model.engine.applyText3DPreset(layerId, preset: UInt32(index)))
-                        refresh()
+    /// VISUAL: as bolas dos materiais; um toque troca a aparência inteira.
+    private var lookTab: some View {
+        let look = model.engine.modelMaterialPreset(layerId)
+        return VStack(alignment: .leading, spacing: 0) {
+            Panel3DTitle("ui3d_ready_materials")
+            if isText || isImage {
+                // O Cartoon e o Pôster são só do texto 3D (o motor recusa na Imagem 3D).
+                AureaFlowLayout(hGap: 6, vGap: 10) {
+                    ForEach([6, 0, 1, 2, 3, 4, 5] + Array(7...(isText ? 15 : 13)), id: \.self) { index in
+                        LookBall(label: AureaText.t(presetKeys[index]), image: presetThumb(index), fallback: presetSwatches[index] + [1], on: false,
+                                 id: "\(isText ? "text3d" : "image3d").materialPreset.\(index)", paid: index == 15 && Text3DGate.locked()) { applyPreset(index) }
                     }
-                    .accessibilityIdentifier("text3d.materialPreset.\(index)")
+                }.padding(.vertical, 8)
+                if isText && !isCartoon {
+                    Panel3DTitle("m3d_metal_finishes")
+                    ModelLookGallery(layerId: layerId, look: look, presets: [0] + Array(8..<18)) { applyLook($0) }
+                        .accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.metalFinishes")
                 }
+            } else {
+                ModelLookGallery(layerId: layerId, look: look, presets: Array(0..<8), compact: true) { applyLook($0) }
+                Panel3DTitle("m3d_metal_finishes")
+                ModelLookGallery(layerId: layerId, look: look, presets: Array(8..<18)) { applyLook($0) }
+                    .accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.metalFinishes")
             }
-            }
-            // 0.5.4 Cartoon: cel chapado + contorno — os controles PBR não valem nele.
-            if isCartoon { AnyView(textCartoonSection) } else {
-                AnyView(metalMaterialGallery)
-                AnyView(textPbrSections)
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.lookTab")
+    }
+    private func applyPreset(_ index: Int) {
+        guard index != 15 || model.requireHyperSubscription() else { return }
+        finishEditing()
+        model.reportText3D(isText ? model.engine.applyText3DPreset(layerId, preset: UInt32(index))
+                                  : model.engine.applyImage3DPreset(layerId, preset: UInt32(index)))
+        refresh()
+    }
+    private func applyLook(_ preset: Int) {
+        finishEditing()
+        model.commitPendingCommands()
+        if model.engine.applyModelMaterialPreset(layerId, preset: UInt32(preset)) { refresh() }
+    }
+
+    /// COR: a cor e as réguas (metal, rugosidade, brilho).
+    @ViewBuilder private var colorTab: some View {
+        if isTerrain {
+            TerrainMaterialView()
+            AnyView(lightTab.padding(.horizontal, 12))
+        } else if isText {
+            AnyView((isCartoon ? AnyView(textCartoonSection) : AnyView(textColors)).padding(.horizontal, 12).padding(.top, 6))
+        } else if isImage {
+            AnyView(imageColors.padding(.horizontal, 12).padding(.top, 6))
+        } else if isCloud {
+            Shape3DPanelSection(layerId: layerId, page: .material).padding(.horizontal, 12).padding(.top, 6)
+        } else {
+            Model3DColorView(layerId: layerId, shapeKind: isShape ? model.shape3DInfo(layerId)?.kind : nil) { material in
+                let values = importedMaterials.first(where: { UInt32($0[0]) == material }) ?? [Float](repeating: 1, count: 8)
+                return AnyView(materialTextureRow(material, thumb: layerMaterialThumb(material),
+                                                  fallback: AureaColorSpace.color([values[2], values[3], values[4], 1])))
             }
         }
     }
 
-    private var metalMaterialGallery: some View {
-        envSection("m3d_metal_finishes", hint: "m3d_metal_hint", id: "panel3d.metalFinishes", startsClosed: true) {
-            ModelLookGallery(layerId: layerId, look: model.engine.modelMaterialPreset(layerId),
-                             presets: [0] + Array(8..<18)) { preset in
-                finishEditing()
-                if model.engine.applyModelMaterialPreset(layerId, preset: UInt32(preset)) { refresh() }
-            }
+    /// IMAGEM: a foto, o vídeo ou a camada que cobre o objeto.
+    @ViewBuilder private var imageTab: some View {
+        if isText {
+            let has = !(text3D["texturePath"] as? String ?? "").isEmpty
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Panel3DActionTile(glyph: CupertinoGlyph.Photo, key: has ? "shape3d_image_change" : "shape3d_image_pick", id: "text3d.texture.pick") {
+                        finishEditing(); pickingTextTexture = true
+                    }
+                    if has {
+                        Panel3DActionTile(glyph: CupertinoGlyph.Trash, key: "shape3d_image_clear", id: "text3d.texture.clear") {
+                            finishEditing()
+                            _ = model.engine.setText3D(forLayer: layerId, property: "texturePath", stringValue: "", numberValue: 0)
+                            refresh()
+                        }
+                    }
+                }.padding(.vertical, 8)
+                Panel3DNote("c3d_image_hint")
+            }.padding(.horizontal, 12)
+        } else if isShape {
+            // Uma camada da timeline (vídeo, texto…) cobre uma parte de cada vez; objeto de uma parte só: ela.
+            let part = shapeState.part(model)
+            let covered = part < 0 && model.shape3DInfo(layerId)?.colors.count == 1 ? 0 : part
+            VStack(alignment: .leading, spacing: 0) {
+                Shape3DPanelSection(layerId: layerId, page: .image)
+                if covered >= 0 {
+                    materialTextureRow(UInt32(covered), thumb: layerMaterialThumb(UInt32(covered)), fallback: AureaColors.chip, allowFile: false)
+                } else {
+                    Panel3DNote("c3d_image_part_hint")
+                }
+            }.padding(.horizontal, 12).padding(.top, 6)
+        } else {
+            Model3DTextureView(layerId: layerId)
         }
     }
+
+    /// LUZ: a luz só deste objeto, a sombra, o interior e o atalho para o Ambiente 3D.
+    private var lightTab: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            AnyView(objectLightSection)
+            AnyView(objectShadowSection)
+            Panel3DTitle("c3d_more")
+            if interior >= 0 {
+                // MOSTRAR INTERIOR (dupla face): as faces de dentro com a mesma textura.
+                Panel3DToggle(key: "ui3d_show_interior", on: interior == 1, id: "panel3d.interior") { value in
+                    finishEditing()
+                    _ = model.engine.setModelInterior(layerId, on: value)
+                    refresh()
+                }
+            }
+            if !isText && !isImage {
+                Panel3DToggle(key: "c3d_unlit", on: model.engine.modelUnlitColors(layerId), id: "panel3d.material.unlit") { value in
+                    guard model.selectedLayer?.locked != true else { return }
+                    if model.engine.setModelUnlitColors(layerId, enabled: value) { refresh() }
+                }
+            }
+            Button { finishEditing(); model.face3D = .scene } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(AureaText.t("s3d_env_title")).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.text)
+                    Text(AureaText.t("c3d_open_scene_hint")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14).padding(.vertical, 11)
+                .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 12))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(AureaPressStyle()).padding(.top, 6)
+            .accessibilityIdentifier("panel3d.openScene")
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.lightTab")
+    }
+
 
     private var isCartoon: Bool { isText && Int(number("style")) == 1 }
 
@@ -373,7 +449,7 @@ struct Panel3DView: View {
         let widthLook = outlineLook(4), colorLook = outlineLook(5)
         let width = outline.count >= 6 ? outline[0] : number("outlineWidth")
         let ink: [Float] = outline.count >= 6 ? [outline[1], outline[2], outline[3], 1] : colorValues("outlineColor")
-        return envSection("pn_t3d_preset_cartoon", id: "text3d.cartoon") {
+        return VStack(alignment: .leading, spacing: 0) {
             colorRow("panel_cor", key: "color", region: 0, height: 48)
             toggleRow("t3d_cartoon_side_auto", on: number("toonSideAuto") > 0.5) { set3D("toonSideAuto", value: $0 ? 1 : 0) }
                 .accessibilityIdentifier("text3d.cartoon.sideAuto")
@@ -488,53 +564,41 @@ struct Panel3DView: View {
     // 1.1.6 (2242): o tipo aninhado destas seções estourava a pilha principal do iPhone ao
     // abrir Cor e preenchimento do texto 3D (recursão do runtime montando o tipo genérico).
     // AnyView corta o aninhamento em cada seção e linha com ◆.
-    @ViewBuilder private var textPbrSections: some View {
-            AnyView(envSection("panel_material", id: "text3d.material") {
-            HStack(spacing: 6) {
-                Text(AureaText.t("env3d_texture")).font(.aurea(size: 13.5))
-                Spacer()
-                let hasTexture = !(text3D["texturePath"] as? String ?? "").isEmpty
-                NativePanelChip(AureaText.t(hasTexture ? "shape3d_image_change" : "shape3d_image_pick")) {
-                    finishEditing(); pickingTextTexture = true
-                }.accessibilityIdentifier("text3d.texture.pick")
-                if hasTexture {
-                    NativePanelChip(AureaText.t("shape3d_image_clear")) {
-                        finishEditing()
-                        _ = model.engine.setText3D(forLayer: layerId, property: "texturePath", stringValue: "", numberValue: 0)
-                        refresh()
-                    }.accessibilityIdentifier("text3d.texture.clear")
-                }
-            }.frame(minHeight: 48)
+    @ViewBuilder private var textColors: some View {
             // 1.1.6: ◆ do material (trilhas MaterialParam da malha). Com keyframe a linha mostra o
             // valor no cabeçote e a régua grava no keyframe (o motor segue a receita).
+            AnyView(VStack(alignment: .leading, spacing: 0) {
             keyedColorRow("panel_cor", key: "color", region: 0, row: 0, at: 6, id: "text3d.material.color.key")
             keyedTextRow("pn_t3d_metallic", key: "metallic", reset: 0, gesture: "metalico", row: 1, at: 9,
                          id: "text3d.material.metallic.key")
             keyedTextRow("pn_t3d_roughness", key: "roughness", reset: 0.35, gesture: "rugosidade", row: 2, at: 10,
                          id: "text3d.material.roughness.key")
-            if !materialKeys.isEmpty { note("t3d_material_keys_hint") }
-            })
-            AnyView(envSection("ui3d_finish", id: "text3d.finish", startsClosed: true) {
-                horizontal {
-                    ForEach(Array(finishKeys.enumerated()), id: \.offset) { item in
-                        chip(item.element, on: Int(number("surfaceFinish")) == item.offset) {
-                            set3D("surfaceFinish", value: Float(item.offset))
-                        }
+            textRow("pn_t3d_specular", key: "specular", max: 1, reset: 1, gesture: "especular")
+            Panel3DTitle("ui3d_finish")
+            horizontal {
+                ForEach(Array(finishKeys.enumerated()), id: \.offset) { item in
+                    chip(item.element, on: Int(number("surfaceFinish")) == item.offset) {
+                        set3D("surfaceFinish", value: Float(item.offset))
                     }
                 }
-                textRow("pn_t3d_specular", key: "specular", max: 1, reset: 1, gesture: "especular")
-                colorRow("pn_t3d_emissive", key: "emissive", region: 3)
-                textRow("pn_t3d_emissive_strength", key: "emissiveStrength", max: 8, reset: 1, gesture: "forca da emissao", step: 2)
-                toggleRow("pn_t3d_regions", on: number("regionMaterials") > 0.5) { set3D("regionMaterials", value: $0 ? 1 : 0) }
-                if number("regionMaterials") > 0.5 {
-                    // Frente = a cor acima. Aqui vão a lateral e o chanfro.
-                    keyedTextRow("pn_t3d_region_side", key: "sideRoughness", reset: 0.35, gesture: "rugosidade da lateral",
-                                 row: 3, at: 11, id: "text3d.material.sideRoughness.key")
-                    keyedColorRow("pn_t3d_region_bevel", key: "bevelColor", region: 2, row: 4, at: 12, id: "text3d.material.bevelColor.key")
-                    keyedTextRow(AureaText.t("pn_t3d_metallic") + " · " + AureaText.t("pn_t3d_region_bevel"), key: "bevelMetallic",
-                                 reset: 0, gesture: "metalico do chanfro", row: 5, at: 15, id: "text3d.material.bevelMetallic.key",
-                                 localized: true)
-                }
+            }
+            })
+            AnyView(VStack(alignment: .leading, spacing: 0) {
+            Panel3DTitle("m3d_glow")
+            colorRow("m3d_glow_color", key: "emissive", region: 3)
+            textRow("panel_intensidade", key: "emissiveStrength", max: 8, reset: 1, gesture: "forca da emissao", step: 2)
+            toggleRow("c3d_sides", on: number("regionMaterials") > 0.5) { set3D("regionMaterials", value: $0 ? 1 : 0) }
+                .accessibilityIdentifier("text3d.regions")
+            if number("regionMaterials") > 0.5 {
+                // Frente = a cor acima. Aqui vão o chanfro e a lateral.
+                keyedColorRow("pn_t3d_region_bevel", key: "bevelColor", region: 2, row: 4, at: 12, id: "text3d.material.bevelColor.key")
+                keyedTextRow(AureaText.t("pn_t3d_metallic") + " · " + AureaText.t("pn_t3d_region_bevel"), key: "bevelMetallic",
+                             reset: 0, gesture: "metalico do chanfro", row: 5, at: 15, id: "text3d.material.bevelMetallic.key",
+                             localized: true)
+                keyedTextRow(AureaText.t("pn_t3d_roughness") + " · " + AureaText.t("pn_t3d_region_side"), key: "sideRoughness",
+                             reset: 0.35, gesture: "rugosidade da lateral", row: 3, at: 11, id: "text3d.material.sideRoughness.key",
+                             localized: true)
+            }
             })
     }
 
@@ -622,41 +686,29 @@ struct Panel3DView: View {
     // --- Imagem 3D (PNG para 3D) ------------------------------------------------
     // Índices: scene3d::image3d_to_fields (Image3DField no Android).
 
-    private var imageMaterialTab: some View {
+    /// Uma face por vez (a cor da frente é a própria foto, então ela só tem as réguas).
+    private var imageColors: some View {
         VStack(alignment: .leading, spacing: 0) {
-            envSection("ui3d_ready_materials", id: "image3d.presets") {
-                horizontal {
-                    ForEach([6, 0, 1, 2, 3, 4, 5] + Array(7...13), id: \.self) { index in
-                        swatchChip(presetKeys[index], swatch: presetSwatches[index], thumb: presetThumb(index)) {
-                            finishEditing()
-                            model.reportText3D(model.engine.applyImage3DPreset(layerId, preset: UInt32(index)))
-                            refresh()
-                        }
-                        .accessibilityIdentifier("image3d.materialPreset.\(index)")
-                    }
+            horizontal {
+                ForEach(Array(["image3d_front", "pn_t3d_region_side", "pn_t3d_region_bevel", "image3d_back"].enumerated()), id: \.offset) { item in
+                    chip(item.element, on: imageFace == item.offset) { finishEditing(); imageFace = item.offset }
+                        .accessibilityIdentifier("image3d.face.\(item.offset)")
                 }
             }
-            // A cor da frente é a própria imagem.
-            envSection("image3d_front", id: "image3d.front") {
+            if imageFace == 0 {
                 imageRow("pn_t3d_metallic", field: 7, max: 1, reset: 0, gesture: "metalico da frente")
                 imageRow("pn_t3d_roughness", field: 8, max: 1, reset: 0.45, gesture: "rugosidade da frente")
+            } else {
+                let at = [0, 9, 14, 19][imageFace]
+                row("panel_cor", height: 48) {
+                    Button { openImageColor(at: at) } label: {
+                        AureaColorSwatch(color: AureaColorSpace.color([imageNumber(at), imageNumber(at + 1), imageNumber(at + 2), 1]))
+                            .frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 6))
+                    }.buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t("panel_cor"))
+                }
+                imageRow("pn_t3d_metallic", field: at + 3, max: 1, reset: 0, gesture: "metalico da imagem 3D")
+                imageRow("pn_t3d_roughness", field: at + 4, max: 1, reset: 0.35, gesture: "rugosidade da imagem 3D")
             }
-            imageRegion("pn_t3d_region_side", id: "image3d.side", at: 9)
-            imageRegion("pn_t3d_region_bevel", id: "image3d.bevelRegion", at: 14)
-            imageRegion("image3d_back", id: "image3d.back", at: 19)
-        }
-    }
-
-    private func imageRegion(_ title: String, id: String, at: Int) -> some View {
-        envSection(title, id: id) {
-            row("panel_cor", height: 48) {
-                Button { openImageColor(at: at) } label: {
-                    AureaColorSwatch(color: AureaColorSpace.color([imageNumber(at), imageNumber(at + 1), imageNumber(at + 2), 1]))
-                        .frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 6))
-                }.buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t("panel_cor"))
-            }
-            imageRow("pn_t3d_metallic", field: at + 3, max: 1, reset: 0, gesture: "metalico da imagem 3D")
-            imageRow("pn_t3d_roughness", field: at + 4, max: 1, reset: 0.35, gesture: "rugosidade da imagem 3D")
         }
     }
 
@@ -728,287 +780,55 @@ struct Panel3DView: View {
 
     // --- Luz e cena -----------------------------------------------------------
 
-    private func setScene(_ index: UInt32, _ value: Float) {
-        _ = model.engine.setSceneSetting(index, value: value)
-        sceneSettings = model.engine.sceneSettings().map(\.floatValue)
-        model.refreshModel(force: true)
-    }
-
-    private func setSceneVfx(_ parameter: SceneVfxSetting, _ value: Float) {
-        _ = model.engine.setSceneVfxSetting(parameter.rawValue, value: value)
-        sceneVfxSettings = model.engine.sceneVfxSettings().map(\.floatValue)
-        model.refreshModel(force: true)
-    }
-
-    private func addVfxParticles(_ preset: UInt32) {
-        finishEditing()
-        let previous = model.primarySelection
-        model.addParticles(preset)
-        if let selected = model.primarySelection, selected != previous {
-            model.panel = .particles
-        }
-    }
-
-    /// Estúdios da fonte de luz, na ordem dos ids do motor (StudioEnvironment.hpp: 0 neutro … 4 cromado).
-    private let studioLightKeys = ["scene031_light_neutral", "scene_dark", "scene_product", "scene_sky", "scene_chrome",
-                                   "scene_photographic_studio"]
-    /// Operadores de tone map do 3D, na ordem do motor (0 PBR Neutral … 5 ACES).
-    private let toneMapKeys = ["scene031_tonemap_neutral", "scene031_tonemap_agx", "scene031_tonemap_agx_punchy",
-                               "scene031_tonemap_agx_golden", "scene031_tonemap_uchimura", "scene031_tonemap_aces"]
-
-    /// 0.3.6 AMBIENTE refeito (par do Android: Scene3DEnvironment.kt
-    /// `Environment3DTab`): só o ambiente, em seções com título e respiro
-    /// (medidas de PanelMetrics) — Céu e fundo, Luz ambiente (com a exposição)
-    /// e Chão e sombra. As sombras do objeto foram para a aba Material (seção
-    /// Objeto); qualidade, tone map e bloom, para a aba Render.
-    ///
-    /// LUZ: uma fileira de fontes exclusivas (estúdios e "Imagem HDR…"), só uma
-    /// acesa: a HDR quando há HDRI (ela vence o estúdio), senão o estúdio.
-    /// Escolher um estúdio tira o HDRI (a ponte faz numa mutação só: um toque =
-    /// um passo de desfazer).
-    private var environmentTab: some View {
-        let hdr = environment[0] >= 0.5
-        let ready = sceneSettings.count >= 8
-        return VStack(alignment: .leading, spacing: 0) {
-            envSection("env3d_section_sky", hint: "env3d_sky_hint", id: "env3d.sky") {
-                AureaFlowLayout(hGap: 4, vGap: 0) {
-                    if ready {
-                        ForEach(Array(studioLightKeys.enumerated()), id: \.offset) { i, key in
-                            let on = !hdr && Int(sceneSettings[0]) == i
-                            // Tocar no estúdio já aceso não gera passo de desfazer vazio.
-                            envChoice(AureaText.t(key), on: on, id: "panel3d.light.\(i)") { if !on { finishEditing(); setScene(0, Float(i)) } }
-                        }
-                    }
-                    // Acesa, toca de novo para trocar a imagem.
-                    envChoice(AureaText.t("scene031_light_hdr"), on: hdr, id: "panel3d.light.hdr") { pickHdri(object: false) }
-                }
-                if hdr {
-                    envLine("env3d_hdr_image") {
-                        envChoice(AureaText.t("shape3d_image_change"), on: false, id: "env3d.hdr.change") { pickHdri(object: false) }
-                    }
-                }
-                envToggle("environment_background", on: environment.count > 3 && environment[3] > 0.5, id: "env3d.background") {
-                    _ = model.engine.setEnvironmentBackground($0); refresh()
-                }
-            }
-            envSection("env3d_section_light", id: "env3d.light") {
-                sceneRow("panel_intensidade", value: environment[1] * 100, range: 0...2000, unit: "%", reset: 100, gesture: "ambiente") { value in
-                    _ = model.engine.setEnvironmentIntensity(value / 100, rotation: environment[2]); refresh()
-                }
-                sceneRow("pn_env_rotate_light", value: environment[2], range: -360...360, unit: "°", reset: 0, gesture: "ambiente") { value in
-                    _ = model.engine.setEnvironmentIntensity(environment[1], rotation: value); refresh()
-                }
-                // Exposição: multiplicador linear (1 = 100 %). É do ambiente (claro/escuro da cena).
-                if ready {
-                    sceneRow("scene_exposure", value: sceneSettings[4] * 100, range: 1...400, unit: "%", reset: 100, gesture: "exposicao 3D") { value in
-                        setScene(4, value / 100)
-                    }
-                }
-            }
-            if ready {
-                // Chão: 0 sem chão, 1 visível, 2 só sombra (compõe sobre o 2D).
-                envSection("env3d_section_floor", hint: "env3d_floor_hint", id: "env3d.floor") {
-                    let floor = Int(sceneSettings[1])
-                    AureaFlowLayout(hGap: 4, vGap: 0) {
-                        // 0.4.1: "Reflective Floor" — o chão polido que espelha tudo, num toque. Par do Android.
-                        let reflective = sceneSettings.count > 8 && sceneSettings[8] > 0.5
-                        ForEach(Array(["scene031_floor_off", "scene031_floor_visible", "scene031_floor_shadow"].enumerated()), id: \.offset) { i, key in
-                            envChoice(AureaText.t(key), on: floor == i && !(i == 1 && reflective), id: "panel3d.floor.\(i)") {
-                                if floor != i || (i == 1 && reflective) { finishEditing(); setScene(1, Float(i)) }
-                            }
-                        }
-                        envChoice(AureaText.t("scene_floor_reflective"), on: reflective, id: "panel3d.floor.reflective") {
-                            if !reflective { finishEditing(); setScene(8, 1) }
-                        }
-                    }
-                    // 0.5.2: chão molhado — poças que espelham as luzes (par do Scene3DEnvironment.kt).
-                    if floor >= 1 && sceneSettings.count > 19 {
-                        sceneRow("scene052_floor_wet", value: sceneSettings[18] * 100, range: 0...100, unit: "%", reset: 0,
-                                 gesture: "chao molhado") { value in setScene(16, value / 100) }
-                        if sceneSettings[18] > 0 {
-                            sceneRow("scene052_puddle_size", value: sceneSettings[19], range: 20...2000, unit: "px", reset: 260,
-                                     gesture: "chao molhado", step: 10) { value in setScene(17, value) }
-                        }
-                    }
-                    // 1.2.0 (relatório #22): o chão peça por peça, partindo do preset escolhido acima
-                    // (Engine::set_scene_environment_component; par do Scene3DEnvironment.kt).
-                    if floor >= 1 && sceneSettings.count > 26 {
-                        if floor == 1 {
-                            EnvColorRow(key: "fxl_floor_color", linear: Array(sceneSettings[20...22]), parameter: 18,
-                                        gesture: "cor do chao", tag: "env3d.floor.color") { setScene($0, $1) }
-                        }
-                        sceneRow("pn_t3d_roughness", value: sceneSettings[23] * 100, range: 0...100, unit: "%", reset: 35,
-                                 gesture: "chao 3D") { value in setScene(21, value / 100) }
-                        sceneRow("fx027_reflection", value: sceneSettings[24] * 100, range: 0...100, unit: "%", reset: 50,
-                                 gesture: "chao 3D") { value in setScene(22, value / 100) }
-                        sceneRow("env3d_floor_contact", value: sceneSettings[25] * 100, range: 0...100, unit: "%", reset: 80,
-                                 gesture: "chao 3D") { value in setScene(23, value / 100) }
-                        sceneRow("env3d_floor_fade", value: sceneSettings[26], range: 1...100, unit: "", reset: 6,
-                                 gesture: "chao 3D", step: 0.5, decimals: 1) { value in setScene(24, value) }
-                    }
-                }
-            }
-            gap(16)
-        }
-    }
-
-    /// RENDER (0.3.6): qualidade, tone map e bloom da cena 3D inteira (eram o
-    /// "Avançado" do ambiente). Par do Android: `Render3DTab`.
-    @ViewBuilder private var renderTab: some View {
-        if sceneSettings.count >= 8 {
-            VStack(alignment: .leading, spacing: 0) {
-                if sceneSettings.count >= 29 { rayTracingSection }
-                envSection("scene_quality", hint: "env3d_render_hint", id: "env3d.quality") {
-                    AureaFlowLayout(hGap: 4, vGap: 0) {
-                        ForEach(Array(["scene_auto", "scene_low", "scene_medium", "scene_high", "scene_ultra"].enumerated()), id: \.offset) { i, key in
-                            let on = Int(sceneSettings[2]) == i
-                            envChoice(AureaText.t(key), on: on, id: "env3d.quality.\(i)") { if !on { finishEditing(); setScene(2, Float(i)) } }
-                        }
-                    }
-                }
-                envSection("scene_tonemap", id: "env3d.tonemap") {
-                    AureaFlowLayout(hGap: 4, vGap: 0) {
-                        ForEach(Array(toneMapKeys.enumerated()), id: \.offset) { i, key in
-                            let on = Int(sceneSettings[3]) == i
-                            envChoice(AureaText.t(key), on: on, id: "env3d.tonemap.\(i)") { if !on { finishEditing(); setScene(3, Float(i)) } }
-                        }
-                    }
-                }
-                Text(AureaText.t("scene3d_vfx"))
-                    .font(.aurea(size: 13, weight: .semibold))
-                    .foregroundStyle(AureaColors.muted)
-                    .padding(.horizontal, 10).padding(.vertical, 8)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("env3d.vfx")
-                if sceneSettings.count >= 18 {
-                    envSection("scene051_ao", hint: "scene051_ao_hint", id: "env3d.ao") {
-                        envToggle("scene051_ao", on: sceneSettings[15] > 0.5, id: "env3d.ao.switch") { value in finishEditing(); setScene(13, value ? 1 : 0) }
-                        if sceneSettings[15] > 0.5 {
-                            sceneRow("scene051_ao_strength", value: sceneSettings[16] * 100, range: 0...300, unit: "%", reset: 100, gesture: "oclusao 3D") { value in
-                                setScene(14, value / 100)
-                            }
-                            sceneRow("scene051_ao_radius", value: sceneSettings[17] * 100, range: 2...20, unit: "%", reset: 7, gesture: "oclusao 3D", step: 0.5, decimals: 1) { value in
-                                setScene(15, value / 100)
-                            }
-                            if sceneVfxSettings.count > SceneVfxSetting.contactStrength.index {
-                                sceneRow("scene3d_vfx_contact_strength",
-                                         value: sceneVfxSettings[SceneVfxSetting.contactStrength.index] * 100,
-                                         range: 0...200, unit: "%", reset: 100,
-                                         gesture: AureaText.t("scene3d_vfx_contact_strength")) { value in
-                                    setSceneVfx(.contactStrength, value / 100)
-                                }
-                                .accessibilityIdentifier("env3d.vfx.contact")
-                                note("scene3d_vfx_contact_hint").padding(.bottom, 4)
-                            }
-                        }
-                    }
-                }
-                // 0.4.6: névoa volumétrica com raios de luz (par do SceneFogSection do Android).
-                SceneFogControls().padding(.bottom, 6)
-                envSection("scene3d_vfx_particles", hint: "scene3d_vfx_spray_hint", id: "env3d.vfx.particles") {
-                    actionCard("scene3d_vfx_snow") { addVfxParticles(100) }
-                        .accessibilityIdentifier("env3d.vfx.snow")
-                    actionCard("scene3d_vfx_surface_spray") { addVfxParticles(101) }
-                        .padding(.top, 6)
-                        .accessibilityIdentifier("env3d.vfx.spray")
-                }
-                envSection("scene_bloom", id: "env3d.bloom") {
-                    envToggle("scene_bloom", on: sceneSettings[5] > 0.5, id: "env3d.bloom.switch") { value in finishEditing(); setScene(5, value ? 1 : 0) }
-                    if sceneSettings[5] > 0.5 {
-                        sceneRow("ui3d_bloom_strength", value: sceneSettings[6] * 100, range: 0...400, unit: "%", reset: 60, gesture: "bloom 3D") { value in
-                            setScene(6, value / 100)
-                        }
-                        sceneRow("scene031_bloom_threshold", value: sceneSettings[7], range: 0...8, unit: "", reset: 1.25, gesture: "bloom 3D",
-                                 step: 0.05, decimals: 2) { value in
-                            setScene(7, value)
-                        }
-                    }
-                }
-                gap(16)
-            }
-        }
-    }
-
-    /// 1.2.0 F2: TRAÇADO DE RAIOS (beta) da cena — Desligado (padrão, o
-    /// renderizador de sempre) / Médio / Alto e a força da luz que rebate. A
-    /// regra mora no motor (Engine::set_scene3d_raytracing); aqui só o controle.
-    /// Par do Android: `SceneRayTracingSection` (Scene3DEnvironment.kt).
-    @ViewBuilder private var rayTracingSection: some View {
-        let mode = min(max(Int(sceneSettings[27]), 0), 2)
-        envSection("f2_rt_title", hint: "f2_rt_hint", id: "env3d.rt") {
-            AureaFlowLayout(hGap: 4, vGap: 0) {
-                ForEach(Array(["f2_rt_off", "f2_rt_medium", "f2_rt_high"].enumerated()), id: \.offset) { i, key in
-                    let on = mode == i
-                    envChoice(AureaText.t(key), on: on, id: "env3d.rt.\(i)") { if !on { finishEditing(); setScene(28, Float(i)) } }
-                        .accessibilityLabel(String(format: AureaText.t("f2_rt_mode_a11y"), AureaText.t(key)))
-                }
-            }
-            if mode > 0 {
-                sceneRow("f2_rt_gi", value: sceneSettings[28] * 100, range: 0...200, unit: "%", reset: 100, gesture: "tracado de raios 3D") { value in
-                    setScene(29, value / 100)
-                }
-                .accessibilityIdentifier("env3d.rt.gi")
-                note("f2_rt_gi_hint").padding(.bottom, 4)
-            }
-        }
-    }
-
-    /// OBJETO (aba Material, 0.3.6): projeta / recebe sombra — eram do
-    /// ambiente, mas são deste objeto. Par do Android: `ObjectShadowSection`.
+    /// SOMBRA do objeto: projeta e recebe. Par do Android: `ObjectShadowSection`.
     @ViewBuilder private var objectShadowSection: some View {
         if !isCamera && shadows.count == 2 {
-            envSection("env3d_section_object", id: "env3d.object") {
-                envToggle("pn_t3d_cast_shadow", on: shadows[0] > 0.5, id: "panel3d.shadow.cast") { value in
-                    finishEditing()
-                    _ = model.engine.setModelShadows(layerId, cast: value, receive: shadows[1] > 0.5)
-                    refresh()
-                }
-                envToggle("pn_t3d_receive_shadow", on: shadows[1] > 0.5, id: "panel3d.shadow.receive") { value in
-                    finishEditing()
-                    _ = model.engine.setModelShadows(layerId, cast: shadows[0] > 0.5, receive: value)
-                    refresh()
-                }
+            Panel3DTitle("m3d_tab_shadow")
+            Panel3DToggle(key: "pn_t3d_cast_shadow", on: shadows[0] > 0.5, id: "panel3d.shadow.cast") { value in
+                finishEditing()
+                _ = model.engine.setModelShadows(layerId, cast: value, receive: shadows[1] > 0.5)
+                refresh()
+            }
+            Panel3DToggle(key: "pn_t3d_receive_shadow", on: shadows[1] > 0.5, id: "panel3d.shadow.receive") { value in
+                finishEditing()
+                _ = model.engine.setModelShadows(layerId, cast: shadows[0] > 0.5, receive: value)
+                refresh()
             }
         }
     }
 
-    /// LUZ DO OBJETO (v76, aba Luz e sombra do modelo 3D; par do Android `ObjectLightSection`):
-    /// o ambiente que ilumina e REFLETE só este objeto — o da cena, um estúdio pronto ou uma
-    /// imagem HDR própria — com a intensidade (luz e reflexo), o giro e a exposição. O motor
-    /// já tinha (`setObjectEnvironment`); faltava o lugar no painel.
+    /// LUZ DO OBJETO (v76; par do Android `ObjectLightSection`): a luz que ilumina e REFLETE só
+    /// este objeto — a da cena, um estúdio ou uma imagem 360° própria —, em cartões.
     @ViewBuilder private var objectLightSection: some View {
         if !isCamera && objectEnvironment.count >= 5 {
             let own = objectNumber(0) >= 0.5
             let asset = UInt64(bitPattern: objectEnvironment[1].int64Value)
-            // Estúdio pronto: a chave "STUD" + o número do estúdio (1..4) no lugar do asset.
+            // Estúdio pronto: a chave "STUD" + o número do estúdio (1..5) no lugar do asset.
             let studio = own && (asset & 0xFFFF_FFFF_0000_0000) == objectStudioKey ? Int(asset & 0xFFFF_FFFF) : 0
             let hdr = own && studio == 0 && asset != 0
-            envSection("m3d_obj_light", hint: "m3d_obj_light_hint", id: "env3d.objectLight") {
-                AureaFlowLayout(hGap: 4, vGap: 0) {
-                    envChoice(AureaText.t("m3d_obj_light_scene"), on: !own, id: "panel3d.objlight.scene") {
-                        if own { finishEditing(); setObjectEnvironment(0) }
-                    }
-                    ForEach(1..<studioLightKeys.count, id: \.self) { i in
-                        envChoice(AureaText.t(studioLightKeys[i]), on: studio == i, id: "panel3d.objlight.\(i)") {
-                            if studio != i { finishEditing(); setObjectStudio(i) }
-                        }
-                    }
-                    // Acesa, toca de novo para trocar a imagem.
-                    envChoice(AureaText.t("scene031_light_hdr"), on: hdr, id: "panel3d.objlight.hdr") { pickHdri(object: true) }
+            Panel3DTitle("m3d_obj_light")
+            SceneCardRow {
+                SceneCardTile(label: AureaText.t("s3d_light_scene"), glyph: CupertinoGlyph.Cube, on: !own, id: "panel3d.objlight.scene",
+                              width: SceneCardTile.rowWidth) { if own { finishEditing(); setObjectEnvironment(0) } }
+                ForEach(1..<studioLightKeys.count, id: \.self) { i in
+                    SceneCardTile(label: AureaText.t(studioLightKeys[i]), kind: .light, index: i, on: studio == i, id: "panel3d.objlight.\(i)",
+                                  width: SceneCardTile.rowWidth) { if studio != i { finishEditing(); setObjectStudio(i) } }
                 }
-                if own {
-                    // 1.1.6: cada régua com ◆ (TrackProperty::ObjectLight). O giro e a altura giram o
-                    // mapa inteiro: a luz principal e os reflexos andam juntos. Regra no motor.
-                    objectLightRow(0, key: "m3d_obj_light_intensity", value: lightValue(0, objectNumber(2)) * 100,
-                                   range: 0...2000, unit: "%", reset: 100, scale: 100, id: "panel3d.objlight.intensity")
-                    objectLightRow(1, key: "pn_env_rotate_light", value: lightValue(1, objectNumber(3)),
-                                   range: -360...360, unit: "°", reset: 0, scale: 1, id: "panel3d.objlight.rotation")
-                    objectLightRow(3, key: "m3d_obj_light_elevation", value: lightValue(3, 0),
-                                   range: -90...90, unit: "°", reset: 0, scale: 1, id: "panel3d.objlight.elevation")
-                    objectLightRow(2, key: "scene_exposure", value: lightValue(2, objectNumber(4)) * 100,
-                                   range: 5...400, unit: "%", reset: 100, scale: 100, id: "panel3d.objlight.exposure")
-                    note("m3d_obj_light_keys_hint")
-                }
+                // Acesa, toca de novo para trocar a imagem.
+                SceneCardTile(label: AureaText.t("s3d_light_yours"), glyph: CupertinoGlyph.Photo, on: hdr, id: "panel3d.objlight.hdr",
+                              width: SceneCardTile.rowWidth) { finishEditing(); pickSceneHdri(model, object: layerId) }
+            }
+            if own {
+                // 1.1.6: cada régua com ◆ (TrackProperty::ObjectLight). O giro e a altura giram o
+                // mapa inteiro: a luz principal e os reflexos andam juntos. Regra no motor.
+                objectLightRow(0, key: "panel_intensidade", value: lightValue(0, objectNumber(2)) * 100,
+                               range: 0...2000, unit: "%", reset: 100, scale: 100, id: "panel3d.objlight.intensity")
+                objectLightRow(1, key: "pn_env_rotate_light", value: lightValue(1, objectNumber(3)),
+                               range: -360...360, unit: "°", reset: 0, scale: 1, id: "panel3d.objlight.rotation")
+                objectLightRow(3, key: "m3d_obj_light_elevation", value: lightValue(3, 0),
+                               range: -90...90, unit: "°", reset: 0, scale: 1, id: "panel3d.objlight.elevation")
+                objectLightRow(2, key: "s3d_brightness", value: lightValue(2, objectNumber(4)) * 100,
+                               range: 5...400, unit: "%", reset: 100, scale: 100, id: "panel3d.objlight.exposure")
             }
         }
     }
@@ -1173,24 +993,12 @@ struct Panel3DView: View {
         .accessibilityAddTraits(on ? [.isSelected] : [])
         .accessibilityIdentifier(id)
     }
-    /// Linha "rótulo · interruptor" de 44 (a linha toda toca).
-    private func envToggle(_ key: String, on: Bool, id: String, onChange: @escaping (Bool) -> Void) -> some View {
-        toggleRow(key, on: on, onChange: onChange).frame(minHeight: 44).accessibilityIdentifier(id)
-    }
-    /// Linha "rótulo · conteúdo à direita".
-    private func envLine<Trailing: View>(_ key: String, @ViewBuilder trailing: () -> Trailing) -> some View {
-        HStack(spacing: 0) {
-            Text(AureaText.t(key)).font(.aurea(size: 13.5)).foregroundStyle(AureaColors.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            trailing()
-        }.frame(minHeight: 44)
-    }
-
     /// PARTES do objeto 3D (Element3DPanel.kt `PartsTab`): escolher a parte e
     /// pôr um efeito nela. Os ajustes e keyframes ficam no painel de Efeitos.
     @ViewBuilder private var partsTab: some View {
         let names = isShape ? [] : model.engine.modelPartNames(layerId, includeJoints: true)
         VStack(alignment: .leading, spacing: 0) {
+            ModelPlaceRow(layerId: layerId)
             partEffectCard("aurea.3d.spacing", name: "fx3d_name_spacing", detail: "fx3d_desc_spacing", wholeModel: true)
                 .accessibilityIdentifier("panel3d.fx.spacing")
             if !isShape && !names.isEmpty {
@@ -1258,10 +1066,6 @@ struct Panel3DView: View {
 
     // --- Peças comuns ---------------------------------------------------------
 
-    private func section(_ key: String) -> some View {
-        Text(AureaText.t(key)).font(.aurea(size: 13, weight: .bold))
-            .foregroundStyle(AureaColors.muted).padding(.top, 8).padding(.bottom, 4)
-    }
     private func note(_ key: String) -> some View {
         Text(AureaText.t(key)).font(.aurea(size: 12)).lineSpacing(2)
             .foregroundStyle(AureaColors.muted).fixedSize(horizontal: false, vertical: true)
@@ -1276,34 +1080,6 @@ struct Panel3DView: View {
                 .contentShape(Rectangle())
         }.buttonStyle(AureaPressStyle())
     }
-    private func swatchChip(_ key: String, swatch: [Float], thumb: UIImage?, subscriptionOnly: Bool = false,
-                            action: @escaping () -> Void) -> some View {
-        let label = AureaText.t(key) + (subscriptionOnly ? " · " + AureaText.t("hyper_title") : "")
-        return Button(action: action) {
-            HStack(spacing: 7) {
-                MaterialBallView(image: thumb, fallback: AureaColorSpace.color(swatch + [1]), size: 30)
-                Text(label).font(.aurea(size: 12.5)).foregroundStyle(AureaColors.text)
-            }
-            .padding(.leading, 5).padding(.trailing, 10).frame(minHeight: 44)
-            .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 9))
-            .contentShape(Rectangle())
-        }.buttonStyle(AureaPressStyle())
-    }
-    /// Ficha de material: bola + nome; acesa = destaque (MaterialChip do Android).
-    private func materialChip(_ label: String, on: Bool, thumb: UIImage?, fallback: Color,
-                              action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 7) {
-                MaterialBallView(image: thumb, fallback: fallback, size: 30)
-                Text(label).font(.aurea(size: 12.5)).foregroundStyle(on ? AureaColors.accent : AureaColors.text)
-            }
-            .padding(.leading, 5).padding(.trailing, 12).frame(minHeight: 44)
-            .background(on ? AureaColors.accentDim : AureaColors.chip, in: RoundedRectangle(cornerRadius: 9))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(AureaPressStyle())
-        .accessibilityAddTraits(on ? [.isSelected] : [])
-    }
     /// Bola de um material pronto do texto 3D (não depende do projeto).
     private func presetThumb(_ index: Int) -> UIImage? {
         let key = "p:\(index)"
@@ -1311,41 +1087,15 @@ struct Panel3DView: View {
         thumbs.request(key, revision: 0) { engine.text3DPresetPreview(UInt32(index), size: materialThumbSide) }
         return thumbs.image(key)
     }
-    /// Bola do material `id` do modelo: pedida de novo quando o modelo ou os
-    /// valores mudam (a anterior fica na tela até a nova chegar).
-    private func layerMaterialThumb(_ id: UInt32, values: [Float]) -> UIImage? {
+    /// Bola do material `id` (na forma 3D, da parte): pedida de novo quando o modelo muda (a anterior
+    /// fica na tela até a nova chegar). Mesma chave e revisão de Model3DColorView e Shape3DPanelSection.
+    private func layerMaterialThumb(_ id: UInt32) -> UIImage? {
         let key = "m:\(layerId):\(id)"
         let engine = model.engine, target = layerId
-        thumbs.request(key, revision: [Float(model.status.modelRevision)] + values) {
+        thumbs.request(key, revision: model.status.modelRevision) {
             engine.materialPreview(target, material: id, size: materialThumbSide)
         }
         return thumbs.image(key)
-    }
-    /// Bola da parte `i` da forma 3D: a mesma chave e revisão das fichas de
-    /// Shape3DPanelSection (Shape3DViews.swift), para as duas não brigarem.
-    private func shapePartThumb(_ i: Int) -> UIImage? {
-        let key = "m:\(layerId):\(i)"
-        let engine = model.engine, target = layerId
-        thumbs.request(key, revision: model.status.modelRevision) {
-            engine.materialPreview(target, material: UInt32(i), size: materialThumbSide)
-        }
-        return thumbs.image(key)
-    }
-    /// MOSTRAR INTERIOR (dupla face): as faces de dentro com a mesma textura —
-    /// a câmera que entra no cubo vê o lado de dentro. Ligado por padrão nas
-    /// formas 3D prontas; modelo importado e texto 3D começam desligados.
-    @ViewBuilder private var interiorToggle: some View {
-        if interior >= 0 {
-            gap(6)
-            toggleRow("ui3d_show_interior", on: interior == 1) { value in
-                finishEditing()
-                _ = model.engine.setModelInterior(layerId, on: value)
-                refresh()
-            }
-            .accessibilityIdentifier("panel3d.interior")
-            note("ui3d_show_interior_hint")
-            gap(10)
-        }
     }
     private func toggleRow(_ key: String, on: Bool, onChange: @escaping (Bool) -> Void) -> some View {
         HStack(spacing: 0) {
@@ -1404,40 +1154,6 @@ struct Panel3DView: View {
         guard objectEnvironment.indices.contains(index) else { return index == 2 || index == 4 ? 1 : 0 }
         return objectEnvironment[index].floatValue
     }
-    private func rounded(_ value: Float) -> Int { Int(floor(Double(value) + 0.5)) }
-    private func percent(_ value: Float) -> String { "\(rounded(value * 100))%" }
-
-    @ViewBuilder private var importedMaterialSection: some View {
-        if let material = importedMaterials.first(where: { UInt32($0[0]) == selectedMaterial }) ?? importedMaterials.first {
-            let index = UInt32(material[0])
-            let targetLayer = layerId
-            // Element3DPanel.kt: uma ficha por material, com a BOLA do material de
-            // verdade (cor, metal, rugosidade e a textura do arquivo), não só o nome.
-            horizontal {
-                ForEach(importedMaterials.indices, id: \.self) { row in
-                    let values = importedMaterials[row]
-                    let id = UInt32(values[0])
-                    materialChip(AureaText.t("i18n_material_n", Int(id) + 1), on: id == index,
-                                 thumb: layerMaterialThumb(id, values: values),
-                                 fallback: AureaColorSpace.color([values[2], values[3], values[4], 1])) { selectedMaterial = id }
-                        .accessibilityIdentifier("panel3d.material.\(id)")
-                }
-            }
-            // 0.3.6: a TEXTURA do material escolhido, direto aqui (arquivo ou timeline).
-            materialTextureRow(index, thumb: layerMaterialThumb(index, values: material),
-                               fallback: AureaColorSpace.color([material[2], material[3], material[4], 1]))
-            gap(6)
-            AureaPropertyPanel(domain: "material", layerId: targetLayer, values: Array(material[2..<8]),
-                projectGeneration: model.projectGeneration,
-                compositionId: (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value ?? 0, materialIndex: index) { changes in
-                model.mutate { core in
-                    for (param, value) in changes { _ = core.setMaterial(forLayer: targetLayer, index: index, param: param, value: value) }
-                }
-                refresh()
-            }.id("material:\(model.projectGeneration):\(model.composition[AureaCompositionId] ?? ""):\(targetLayer):\(index)")
-        }
-    }
-    private func degrees(_ value: Float) -> String { "\(rounded(value))°" }
     private func colorValues(_ key: String) -> [Float] {
         let values = (text3D[key] as? [NSNumber] ?? []).map(\.floatValue)
         return (0..<4).map { $0 < values.count ? values[$0] : $0 == 3 ? 1 : 0 }
@@ -1473,22 +1189,13 @@ struct Panel3DView: View {
                                                exposure: exposure ?? objectNumber(4))
         refresh()
     }
-    /// v76: um estúdio pronto só para este objeto (1 escuro … 4 cromado; motor StudioEnvironment.hpp).
+    /// v76: um estúdio pronto só para este objeto (1 escuro … 5 fotográfico; motor StudioEnvironment.hpp).
     private func setObjectStudio(_ preset: Int) {
-        guard (1...4).contains(preset) else { return }
+        guard (1..<studioLightKeys.count).contains(preset) else { return }
         _ = model.engine.setObjectEnvironment(forLayer: layerId, source: 1,
                                                hdri: Int64(bitPattern: objectStudioKey | UInt64(preset)),
                                                intensity: objectNumber(2), rotation: objectNumber(3), exposure: objectNumber(4))
         refresh()
-    }
-    private func pickHdri(object: Bool) {
-        finishEditing(); hdriTarget = object ? layerId : nil
-        let target = hdriTarget, model = self.model
-        let types: [UTType] = [UTType(filenameExtension: "hdr") ?? .data, UTType(filenameExtension: "exr") ?? .data, .zip, .image, .data]
-        DocumentImportPicker.present(types: types) { urls in
-            guard let url = urls?.first else { return }
-            model.importMedia(url: url, kind: .hdri, objectHDRI: target, showHDRIBackground: !object)
-        }
     }
     private func openFonts() {
         finishEditing()
@@ -1554,16 +1261,12 @@ struct Panel3DView: View {
     }
     private func refresh() { model.refreshModel(force: true); load() }
     private func load() {
-        sceneSettings = model.engine.sceneSettings().map(\.floatValue)
-        sceneVfxSettings = model.engine.sceneVfxSettings().map(\.floatValue)
         if pending == nil {
             text3D = model.engine.text3D(forLayer: layerId) ?? [:]
             image3D = (model.engine.image3D(forLayer: layerId) ?? []).map(\.floatValue)
             terrainModel.load(model, layer: layerId)
             if !typingActive && !editingText { draft = text3D["content"] as? String ?? "" }
         }
-        let values = model.engine.environment().map(\.floatValue)
-        environment = values.count >= 3 ? values : [0, 1, 0]
         shadows = model.engine.modelShadows(layerId).map(\.floatValue)
         interior = isCamera ? -1 : model.engine.modelInterior(layerId)
         objectEnvironment = model.engine.objectEnvironment(forLayer: layerId)
@@ -1886,12 +1589,13 @@ let materialThumbSide: UInt32 = 96
 
     /// Pede a bola quando `revision` muda. `render` roda na fila (fora da main
     /// thread) e devolve RGBA8 de alfa reto, `materialThumbSide` de lado.
-    func request(_ key: String, revision: AnyHashable, render: @escaping () -> Data?) {
+    /// `size` = os pixels de `render` quando não é a bola quadrada (os cartões da cena).
+    func request(_ key: String, revision: AnyHashable, size: (Int, Int)? = nil, render: @escaping () -> Data?) {
         if asked[key] == revision { return }
         asked[key] = revision
-        let side = Int(materialThumbSide)
+        let (width, height) = size ?? (Int(materialThumbSide), Int(materialThumbSide))
         queue.async { [weak self] in
-            guard let data = render(), let image = UIImage.fromRGBA(data, width: side, height: side) else { return }
+            guard let data = render(), let image = UIImage.fromRGBA(data, width: width, height: height) else { return }
             DispatchQueue.main.async {
                 guard let self else { return }
                 if self.images.count > 160 { self.images.removeAll() }
@@ -1958,105 +1662,11 @@ struct EnvColorRow: View {
     }
 }
 
-/// 0.4.6: a NÉVOA da cena (volumétrica, com raios de luz) — no Render 3D e na aba
-/// Névoa da câmera: é a névoa que a câmera vê, um ajuste só. Par do Android
-/// (`SceneFogSection`, Scene3DEnvironment.kt).
-struct SceneFogControls: View {
-    @EnvironmentObject private var model: AureaModel
-    @State private var settings: [Float] = []
-    @State private var vfxSettings: [Float] = []
-    private func load() {
-        settings = model.engine.sceneSettings().map(\.floatValue)
-        vfxSettings = model.engine.sceneVfxSettings().map(\.floatValue)
-    }
-    private func set(_ index: UInt32, _ value: Float) {
-        _ = model.engine.setSceneSetting(index, value: value)
-        load(); model.refreshModel(force: true)
-    }
-    private func setVfx(_ parameter: SceneVfxSetting, _ value: Float) {
-        _ = model.engine.setSceneVfxSetting(parameter.rawValue, value: value)
-        load()
-        model.refreshModel(force: true)
-    }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if settings.count >= 15 {
-                let fogEnabled = settings[9] > 0.5
-                Text(AureaText.t("scene046_fog")).font(.aurea(size: 13, weight: .semibold)).foregroundStyle(AureaColors.muted)
-                    .accessibilityAddTraits(.isHeader)
-                Text(AureaText.t("scene046_fog_hint")).font(.aurea(size: 11)).foregroundStyle(AureaColors.subtle)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Text(AureaText.t("scene046_fog")).font(.aurea(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityHidden(true)
-                    AureaToggle(checked: fogEnabled) { on in set(9, on ? 1 : 0) }
-                        .accessibilityLabel(AureaText.t("scene046_fog"))
-                        .accessibilityValue(AureaText.t(fogEnabled ? "common_on" : "common_off"))
-                }.frame(height: 44).accessibilityIdentifier("env3d.fog.switch")
-                if fogEnabled {
-                    // Densidade em "por 10 mil px": 6 = névoa leve, 30 = cerração.
-                    NativePanelRuler(label: AureaText.t("scene046_fog_density"), value: settings[10] * 10000, step: 0.5, range: 0...200,
-                                     decimals: 1, keypad: true) { set(10, $0 / 10000) }
-                    NativePanelRuler(label: AureaText.t("scene046_fog_rays"), value: settings[11] * 100, step: 5, range: 0...800,
-                                     unit: "%", keypad: true) { set(11, $0 / 100) }
-                    // 1.2.0 (relatório #22): a cor da neblina (antes fixa no cinza-azulado).
-                    EnvColorRow(key: "fxl_fog_color", linear: Array(settings[12...14]), parameter: 25,
-                                gesture: "cor da neblina", tag: "env3d.fog.color") { set($0, $1) }
-                    if vfxSettings.count > SceneVfxSetting.fogBaseHeight.index {
-                        heightControls
-                    }
-                }
-            }
-        }
-        .accessibilityIdentifier("env3d.fog")
-        .onAppear { load() }.onChange(of: model.status.modelRevision) { _ in load() }
-    }
-
-    private var heightControls: some View {
-        let enabled = vfxSettings[SceneVfxSetting.heightFog.index] > 0.5
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(AureaText.t("scene3d_vfx_fog_height"))
-                    .font(.aurea(size: 13))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityHidden(true)
-                AureaToggle(checked: enabled) { on in
-                    setVfx(.heightFog, on ? 1 : 0)
-                }
-                .accessibilityLabel(AureaText.t("scene3d_vfx_fog_height"))
-                .accessibilityValue(AureaText.t(enabled ? "common_on" : "common_off"))
-            }
-            .frame(minHeight: 44)
-            .accessibilityIdentifier("env3d.vfx.fog.height")
-            if enabled {
-                NativePanelRuler(label: AureaText.t("scene3d_vfx_fog_thickness"),
-                                 value: vfxSettings[SceneVfxSetting.fogFalloffHeight.index], step: 0.1, range: 0.1...50,
-                                 unit: "m", decimals: 1, reset: 3, keypad: true,
-                                 identifier: "env3d.vfx.fog.falloff") { setVfx(.fogFalloffHeight, $0) }
-                NativePanelRuler(label: AureaText.t("scene3d_vfx_fog_base"),
-                                 value: vfxSettings[SceneVfxSetting.fogBaseHeight.index], step: 0.1, range: -50...50,
-                                 unit: "m", decimals: 1, reset: 0, keypad: true,
-                                 identifier: "env3d.vfx.fog.base") { setVfx(.fogBaseHeight, $0) }
-                Text(AureaText.t("scene3d_vfx_fog_base_hint"))
-                    .font(.aurea(size: 11)).foregroundStyle(AureaColors.subtle)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-}
-
 // =============================================================================
-// PAINEL DO MODELO 3D (13/11/2026, conceito aprovado pelo dono; par do Model3DPanel.kt
-// e do Parts3DEditor.kt do Android). Um modelo 3D é UMA camada; o painel tem poucas
-// telas, um assunto por tela e controles grandes:
-//   Material — bolas dos visuais do modelo inteiro (Original, Plástico, Fosco, Metal,
-//              Cromo, Ouro, Vidro) e Cor · Metal · Rugosidade · Opacidade com ◆;
-//              "Ajustar" = o modelo inteiro (padrão) ou um material.
-//   Textura  — Aplicar em: modelo inteiro / uma parte › (textura e Esconder da parte).
+// PEÇAS DO MODELO 3D (13/11/2026; par do Model3DPanel.kt e do Parts3DEditor.kt do Android):
+//   Imagem   — Aplicar em: modelo inteiro / uma parte › (textura e Esconder da parte).
 //   Animação — clipe do arquivo, EVOLUÇÃO (0–100 %, com ◆), Repetir e Velocidade.
-//   Sombra   — projeta/recebe sombra e o interior (no Panel3DView).
-// A aba Mover por parte SAIU (o palco e a timeline já movem o modelo). A regra mora no
-// motor (EngineModelPanel.cpp).
+// Visual, Cor e Posição: Scene3DPanels.swift. A regra mora no motor (EngineModelPanel.cpp).
 // =============================================================================
 
 extension AureaModel {
@@ -2067,10 +1677,6 @@ extension AureaModel {
     }
 }
 
-/// Bits dos canais do material no motor: R, G, B, opacidade, metal, rugosidade; v76: brilho R, G, B
-/// (6..8) e a força do brilho (9).
-private let model3DColorMask: UInt32 = 7
-private let model3DGlowMask: UInt32 = 0x1C0
 /// Chave de um estúdio pronto no lugar do HDRI do objeto (motor: scene3d::studio_environment_key).
 private let objectStudioKey: UInt64 = 0x5354_5544_0000_0000
 
@@ -2091,278 +1697,6 @@ final class Model3DKeyTarget: ObservableObject {
         guard self.tag == tag else { return }
         if self.look != look { self.look = look }
         self.toggle = toggle
-    }
-}
-
-@MainActor
-private struct ModelLookGallery: View {
-    let layerId: Int64
-    let look: Int32
-    let presets: [Int]
-    var compact = false
-    let apply: (Int) -> Void
-    @EnvironmentObject private var model: AureaModel
-    @ObservedObject private var thumbs = MaterialThumbStore.shared
-
-    private static let looks: [(String, [Float])] = [
-        ("m3d_look_original", [0.73, 0.74, 0.78, 1]), ("m3d_look_plastic", [0.89, 0.89, 0.9, 1]),
-        ("m3d_look_matte", [0.61, 0.61, 0.62, 1]), ("m3d_look_metal", [0.56, 0.58, 0.62, 1]),
-        ("m3d_look_chrome", [0.95, 0.96, 0.98, 1]), ("m3d_look_gold", [1, 0.77, 0.34, 1]),
-        ("m3d_look_glass", [0.78, 0.92, 1, 0.6]), ("m3d_look_neon", [0.08, 0.85, 1, 1]),
-        ("m3d_metal_aluminum", [0.88, 0.90, 0.91, 1]),
-        ("m3d_metal_brushed_aluminum", [0.72, 0.75, 0.78, 1]),
-        ("m3d_metal_polished_chrome", [0.74, 0.77, 0.80, 1]),
-        ("m3d_metal_stainless", [0.57, 0.61, 0.65, 1]),
-        ("m3d_metal_copper", [0.88, 0.64, 0.52, 1]),
-        ("m3d_metal_hammered_copper", [0.73, 0.46, 0.33, 1]),
-        ("m3d_metal_brass", [0.85, 0.71, 0.44, 1]),
-        ("m3d_metal_brushed_gold", [0.91, 0.73, 0.40, 1]),
-        ("m3d_metal_titanium", [0.67, 0.72, 0.76, 1]),
-        ("m3d_metal_dark_steel", [0.41, 0.44, 0.48, 1]),
-    ]
-
-    var body: some View {
-        AureaFlowLayout(hGap: 8, vGap: 10) {
-            ForEach(presets, id: \.self) { preset in
-                let (key, swatch) = Self.looks[preset]
-                let label = AureaText.t(key)
-                let selected = look == Int32(preset)
-                Button {
-                    if !selected { apply(preset) }
-                } label: {
-                    VStack(spacing: 5) {
-                        MaterialBallView(image: lookThumb(preset), fallback: AureaColorSpace.color(swatch), size: 56)
-                            .padding(4)
-                            .overlay(Circle().stroke(selected ? AureaColors.accent : AureaColors.border, lineWidth: selected ? 2.5 : 1))
-                            .frame(width: 64, height: 64)
-                        Text(label).font(.aurea(size: 12.5, weight: selected ? .bold : .medium))
-                            .foregroundStyle(selected ? AureaColors.accent : AureaColors.text)
-                            .multilineTextAlignment(.center).lineLimit(compact ? 1 : 2, reservesSpace: true)
-                    }
-                    .frame(width: compact ? 70 : 92)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(AureaPressStyle())
-                .disabled(model.selectedLayer?.locked == true)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(label)
-                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : [.isButton])
-                .accessibilityIdentifier("panel3d.look.\(preset)")
-            }
-        }
-    }
-
-    private func lookThumb(_ preset: Int) -> UIImage? {
-        let key = "l:\(layerId):\(preset)"
-        let engine = model.engine, target = layerId
-        thumbs.request(key, revision: 0) {
-            engine.modelMaterialPresetPreview(target, preset: UInt32(preset), size: materialThumbSide)
-        }
-        return thumbs.image(key)
-    }
-}
-
-@MainActor
-struct Model3DMaterialView: View {
-    let layerId: Int64
-    /// A linha de textura de UM material (`Panel3DView.materialTextureRow`).
-    let textureRow: (UInt32) -> AnyView
-    @EnvironmentObject private var model: AureaModel
-    @State private var materials: [[Float]] = []
-    /// v76: o BRILHO (emissão) do alvo no cabeçote — {R, G, B lineares, força}.
-    @State private var glow: [Float] = []
-    @State private var look: Int32 = -1
-    /// −1 = o modelo inteiro; senão o material do arquivo.
-    @State private var target = -1
-    private var engineTarget: UInt32 { target < 0 ? UInt32.max : UInt32(target) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // POSIÇÃO (v76): assentar no chão, centralizar e ajustar à tela — um passo de desfazer cada.
-            title("m3d_place")
-            HStack(spacing: 8) {
-                placeTile(CupertinoGlyph.ArrowDownToLine, "m3d_place_ground", id: "panel3d.place.ground", mode: 0)
-                placeTile(CupertinoGlyph.SmallcircleCircle, "m3d_place_center", id: "panel3d.place.center", mode: 1)
-                placeTile(CupertinoGlyph.Fullscreen, "m3d_place_fit", id: "panel3d.place.fit", mode: 2)
-            }
-            .padding(.vertical, 6)
-            .accessibilityElement(children: .contain)
-            note("m3d_place_hint")
-            NativePanelChip(AureaText.t("m3d_unlit_colors"), selected: model.engine.modelUnlitColors(layerId),
-                            horizontal: 12, height: 36, radius: 9, fontSize: 12.5) {
-                let enabled = !model.engine.modelUnlitColors(layerId)
-                if model.engine.setModelUnlitColors(layerId, enabled: enabled) { model.refreshModel(force: true) }
-            }
-            .disabled(model.selectedLayer?.locked == true)
-            .frame(minHeight: 44)
-            .accessibilityIdentifier("panel3d.material.unlit")
-            Color.clear.frame(height: 8)
-            if materials.isEmpty {
-                note("m3d_no_materials").padding(.top, 10)
-            } else {
-                title("m3d_look")
-                note(look < 0 ? "m3d_look_custom" : "m3d_look_hint")
-                ModelLookGallery(layerId: layerId, look: look, presets: Array(0..<8), compact: true) { applyLook($0) }
-                    .padding(.vertical, 10)
-                title("m3d_metal_finishes").accessibilityIdentifier("panel3d.metalFinishes")
-                note("m3d_metal_hint")
-                ModelLookGallery(layerId: layerId, look: look, presets: Array(8..<18)) { applyLook($0) }
-                    .padding(.vertical, 10)
-                title("m3d_adjust")
-                if materials.count > 1 {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            NativePanelChip(AureaText.t("m3d_whole_model"), selected: target < 0, horizontal: 12, height: 36, radius: 9, fontSize: 12.5) { target = -1 }
-                                .frame(minHeight: 44).accessibilityIdentifier("panel3d.adjust.all")
-                            ForEach(materials.indices, id: \.self) { row in
-                                let id = Int(materials[row][0])
-                                NativePanelChip(AureaText.t("m3d_material_n", id + 1), selected: target == id, horizontal: 12, height: 36, radius: 9, fontSize: 12.5) { target = id }
-                                    .frame(minHeight: 44).accessibilityIdentifier("panel3d.adjust.\(id)")
-                            }
-                        }
-                    }
-                }
-                let values = materials.first(where: { Int($0[0]) == target }) ?? materials[0]
-                colorRow("panel_cor", linear: [values[2], values[3], values[4]], firstParam: 0, mask: model3DColorMask,
-                         tag: "panel3d.mat.color", gesture: "cor do modelo 3D")
-                slider("pn_t3d_metallic", values[6], param: 4, id: "panel3d.mat.metal")
-                slider("pn_t3d_roughness", values[7], param: 5, id: "panel3d.mat.rough")
-                slider("panel_opacidade", values[5], param: 3, id: "panel3d.mat.opacity")
-                // BRILHO (v76): a luz própria do material (emissão) — cor e intensidade, cada uma com ◆.
-                if glow.count >= 4 {
-                    title("m3d_glow").padding(.top, 6)
-                    colorRow("m3d_glow_color", linear: [glow[0], glow[1], glow[2]], firstParam: 6, mask: model3DGlowMask,
-                             tag: "panel3d.mat.glow.color", gesture: "brilho do modelo 3D")
-                    slider("m3d_glow_strength", glow[3], param: 9, id: "panel3d.mat.glow.strength", maxPct: 2000)
-                    note("m3d_glow_hint")
-                }
-                if target >= 0 {
-                    note("m3d_texture_material_hint").padding(.top, 4)
-                    // A textura DESTE material (arquivo ou camada da timeline): a linha do Panel3DView,
-                    // que tem o seletor de imagem e a folha de camadas.
-                    textureRow(UInt32(target))
-                }
-            }
-        }
-        .padding(.horizontal, 12)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("panel3d.modelMaterial")
-        .onAppear(perform: load)
-        .onChange(of: model.status.modelRevision) { _ in load() }
-        .onChange(of: model.localPlayhead) { _ in load() }
-        .onChange(of: layerId) { _ in target = -1; load() }
-        .onChange(of: target) { _ in load() }
-    }
-
-    private func load() {
-        let flat = model.engine.materials(forLayer: layerId).map(\.floatValue)
-        materials = stride(from: 0, to: flat.count - flat.count % 8, by: 8).map { Array(flat[$0..<($0 + 8)]) }
-        look = model.engine.modelMaterialPreset(layerId)
-        if target >= 0 && !materials.contains(where: { Int($0[0]) == target }) { target = -1 }
-        glow = model.engine.materialEmission(layerId, material: engineTarget).map(\.floatValue)
-    }
-    /// Um botão grande da Posição (ícone em cima, nome embaixo); um passo de desfazer.
-    private func placeTile(_ glyph: Character, _ key: String, id: String, mode: UInt32) -> some View {
-        let locked = model.selectedLayer?.locked == true
-        return Button {
-            guard !locked else { return }
-            model.commitPendingCommands()
-            if model.engine.placeModelLayer(layerId, mode: mode) { refresh() }
-        } label: {
-            VStack(spacing: 6) {
-                CupertinoGlyph.text(glyph, size: 22, color: locked ? AureaColors.muted : AureaColors.text)
-                Text(AureaText.t(key)).font(.aurea(size: 12.5, weight: .semibold))
-                    .foregroundStyle(locked ? AureaColors.muted : AureaColors.text)
-                    .multilineTextAlignment(.center).lineLimit(2)
-            }
-            .padding(.horizontal, 6)
-            .frame(maxWidth: .infinity, minHeight: 68)
-            .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 12))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(AureaPressStyle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(AureaText.t(key))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier(id)
-    }
-    private func refresh() { model.refreshModel(force: true); load() }
-    private func applyLook(_ preset: Int) {
-        model.commitPendingCommands()
-        if model.engine.applyModelMaterialPreset(layerId, preset: UInt32(preset)) { refresh() }
-    }
-    private func title(_ key: String) -> some View {
-        Text(AureaText.t(key)).font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.muted)
-            .padding(.top, 8).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
-    }
-    private func note(_ key: String) -> some View {
-        Text(AureaText.t(key)).font(.aurea(size: 12)).lineSpacing(2).foregroundStyle(AureaColors.muted)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-    private func lookOf(_ mask: UInt32) -> KeyframeLook {
-        let targets: Set<UInt32> = target < 0 ? Set(materials.map { UInt32($0[0]) }) : [UInt32(target)]
-        let keys = (model.keysForLayer(layerId) ?? []).filter {
-            $0.property == 37 && targets.contains($0.effectIndex) && (mask >> $0.paramIndex) & 1 == 1
-        }
-        return keys.contains { $0.time == model.localPlayhead } ? .keyHere : keys.isEmpty ? .none : .animated
-    }
-    private func toggleKeys(_ mask: UInt32) {
-        guard model.selectedLayer?.locked != true else { return }
-        model.commitPendingCommands()
-        if model.engine.toggleMaterialKeys(layerId, material: engineTarget, paramMask: mask) { refresh() }
-    }
-    private func write(_ param: UInt32, _ value: Float) {
-        guard value.isFinite else { return }
-        // v76: a força do brilho (9) passa de 1 (até kMaterialEmissionMax = 20).
-        _ = model.engine.setMaterial(forLayer: layerId, index: engineTarget, param: param,
-                                     value: value.clamped(to: param == 9 ? 0...20 : 0...1))
-        refresh()
-    }
-    /// Uma cor do material (a do modelo, ou a do BRILHO na v76): amostra grande; tocar escolhe a
-    /// linha (o ◆ da esquerda marca R, G e B juntos — `mask`). `linear` = os três canais a partir de `firstParam`.
-    private func colorRow(_ key: String, linear: [Float], firstParam: UInt32, mask: UInt32, tag: String, gesture: String) -> some View {
-        let display = AureaColorSpace.engineToDisplay([linear[0], linear[1], linear[2], 1])
-        let look = lookOf(mask)
-        let keys = Model3DKeyTarget.shared
-        let toggle = { toggleKeys(mask) }
-        DispatchQueue.main.async { keys.sync(tag, look: look, toggle: toggle) }
-        return HStack(spacing: 4) {
-            Text(AureaText.t(key)).font(.aurea(size: 14, weight: .semibold))
-                .foregroundStyle(look == .none ? AureaColors.text : AureaColors.accent)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture { keys.claim(tag, look: look, toggle: toggle) }
-            Button {
-                guard model.selectedLayer?.locked != true else { return }
-                keys.claim(tag, look: look, toggle: toggle)
-                model.beginGesture(gesture)
-                let target = layerId, index = engineTarget
-                model.colorSheet = ColorSheetRequest(title: AureaText.t(key), initial: display, withAlpha: false, onChange: { r, g, b, _ in
-                    guard model.primarySelection == target else { return }
-                    let next = AureaColorSpace.displayToEngine(r, g, b, 1)
-                    for c in 0..<3 { _ = model.engine.setMaterial(forLayer: target, index: index, param: firstParam + UInt32(c), value: next[c]) }
-                    refresh()
-                }, onDone: { model.endGesture() })
-            } label: {
-                AureaColorSwatch(color: AureaColorSpace.color(display)).frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 8))
-            }
-            .buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t(key)).accessibilityIdentifier("\(tag).picker")
-        }
-        .frame(minHeight: 60)
-        .padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: 10).fill(keys.tag == tag ? AureaColors.accent.opacity(0.12) : Color.clear))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(tag)
-    }
-    /// Régua grande de um canal (0–100 %; a força do brilho vai a `maxPct`), com o ◆ dela.
-    private func slider(_ key: String, _ value01: Float, param: UInt32, id: String, maxPct: Float = 100) -> some View {
-        let look = lookOf(1 << param)
-        let keys = Model3DKeyTarget.shared
-        let toggle = { toggleKeys(1 << param) }
-        DispatchQueue.main.async { keys.sync(id, look: look, toggle: toggle) }
-        return NativePanelRuler(label: AureaText.t(key), value: value01 * 100, step: maxPct > 100 ? 5 : 0.5, range: 0...maxPct, unit: "%", decimals: 0, keypad: true,
-                                look: look, selected: keys.tag == id, onSelect: { keys.claim(id, look: look, toggle: toggle) },
-                                identifier: id) { keys.claim(id, look: look, toggle: toggle); write(param, $0 / 100) }
     }
 }
 

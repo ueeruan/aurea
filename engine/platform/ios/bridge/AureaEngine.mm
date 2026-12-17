@@ -2639,6 +2639,12 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
     if (!e || !e->text3d_preset_preview(preset, size, rgba) || rgba.empty()) return nil;
     return [NSData dataWithBytes:rgba.data() length:rgba.size()];
 }
+- (NSData*)sceneCardPreview:(uint32_t)kind index:(uint32_t)index width:(uint32_t)width height:(uint32_t)height {
+    auto* e = self.engine;
+    std::vector<u8> rgba;
+    if (!e || !e->scene_card_preview(kind, index, width, height, rgba) || rgba.empty()) return nil;
+    return [NSData dataWithBytes:rgba.data() length:rgba.size()];
+}
 // --- Painel do modelo 3D (EngineModelPanel.cpp, EngineAeLayers.cpp) ---------------
 - (NSArray<NSString*>*)modelAnimationClips:(long long)layerId {
     auto* e = self.engine;
@@ -3067,11 +3073,16 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
              // [20..26] (1.2.0, relatório #22): o chão {r, g, b, rugosidade, refletividade, contato, fade}.
              @(floor[1]), @(floor[2]), @(floor[3]), @(floor[4]), @(floor[5]), @(floor[6]), @(floor[7]),
              // [27..28] (1.2.0 F2): traçado de raios {modo 0/1/2, força do GI 0..2}. Par do Android.
-             @(rt[0]), @(rt[1])];
+             @(rt[0]), @(rt[1]),
+             // [29..30]: ambiente pronto que a cena segue (-1 = nenhum) e tipo de chão (0..4). Par do Android.
+             @(e->scene3d_mood()), @(e->scene_floor_look())];
 }
 - (BOOL)setSceneSetting:(uint32_t)parameter value:(float)value {
     if (!self.engine || !std::isfinite(value)) return NO;
     auto& e = *self.engine;
+    // Painel Ambiente 3D: ambiente pronto (30) e tipo de chão (31). Par do Android.
+    if (parameter == 30) return value >= 0 && e.apply_scene3d_mood(static_cast<aurea::u32>(value)) ? YES : NO;
+    if (parameter == 31) return value >= 0 && e.set_scene_floor_look(static_cast<aurea::u32>(value)) ? YES : NO;
     float post[6]{}, floor[8]{}, fog[6]{};
     e.query_scene3d_post(post); e.query_scene_floor(floor); e.query_scene3d_fog(fog);
     switch (parameter) {
@@ -6257,6 +6268,83 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
 }
 - (float)faceRigSplitProgress {
     auto* e = self.engine; return e ? e->face_rig_split_progress() : 1.0f;
+}
+- (NSArray<NSNumber*>*)character:(long long)layerId {
+    auto* e = self.engine;
+    if (!e) return @[];
+    float v[aurea::Engine::kCharacterFloats];
+    const aurea::u32 got = e->query_character(static_cast<aurea::u64>(layerId), v, aurea::Engine::kCharacterFloats);
+    return got == aurea::Engine::kCharacterFloats ? floats_to_array(v, got) : @[];
+}
+- (long long)characterCreate:(long long)layerId {
+    auto* e = self.engine;
+    if (!e) return -static_cast<long long>(aurea::Errc::InvalidArgument);
+    const auto r = e->character_create(static_cast<aurea::u64>(layerId));
+    return r.ok() ? static_cast<long long>(*r) : -static_cast<long long>(r.status().code());
+}
+- (BOOL)characterSet:(long long)layerId params:(NSArray<NSNumber*>*)params values:(NSArray<NSNumber*>*)values continuing:(BOOL)continuing {
+    auto* e = self.engine;
+    const NSUInteger n = params.count;
+    if (!e || n < 1 || n > aurea::Engine::kCharacterParams || values.count != n) return NO;
+    aurea::u32 p[aurea::Engine::kCharacterParams];
+    float v[aurea::Engine::kCharacterParams];
+    for (NSUInteger i = 0; i < n; ++i) { p[i] = params[i].unsignedIntValue; v[i] = values[i].floatValue; }
+    return e->character_set(static_cast<aurea::u64>(layerId), p, v, static_cast<aurea::u32>(n), continuing, false);
+}
+- (NSArray<NSNumber*>*)characterPads:(long long)layerId {
+    auto* e = self.engine;
+    float v[aurea::Engine::kPadFloats];
+    const aurea::u32 n = e ? e->query_character_pads(static_cast<aurea::u64>(layerId), v, aurea::Engine::kPadFloats) : 0;
+    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:n];
+    for (aurea::u32 i = 0; i < n; ++i) [out addObject:@(v[i])];
+    return out;
+}
+- (BOOL)characterPadMove:(long long)layerId pad:(int32_t)pad x:(float)x y:(float)y phase:(int32_t)phase {
+    auto* e = self.engine;
+    return e && pad >= 0 && phase >= 0
+        && e->character_pad_move(static_cast<aurea::u64>(layerId), static_cast<aurea::u32>(pad), x, y, static_cast<aurea::u32>(phase));
+}
+- (BOOL)characterExpression:(long long)layerId index:(int32_t)index {
+    auto* e = self.engine;
+    return e && index >= 0 && e->character_expression(static_cast<aurea::u64>(layerId), static_cast<aurea::u32>(index));
+}
+- (BOOL)characterMotion:(long long)layerId index:(int32_t)index seconds:(float)seconds {
+    auto* e = self.engine;
+    return e && index >= 0 && e->character_motion(static_cast<aurea::u64>(layerId), static_cast<aurea::u32>(index), seconds);
+}
+- (BOOL)characterBodyPose:(long long)layerId index:(int32_t)index {
+    auto* e = self.engine;
+    return e && index >= 0 && e->character_body_pose(static_cast<aurea::u64>(layerId), static_cast<aurea::u32>(index));
+}
+- (int32_t)characterCopyVideo:(long long)layerId video:(long long)videoLayerId path:(NSString*)path options:(NSArray<NSNumber*>*)options {
+    auto* e = self.engine;
+    if (!e) return -static_cast<int32_t>(aurea::Errc::InvalidArgument);
+    float o[8] = {};
+    const NSUInteger n = std::min<NSUInteger>(8, options.count);
+    for (NSUInteger i = 0; i < n; ++i) o[i] = options[i].floatValue;
+    const auto r = e->character_copy_video(static_cast<aurea::u64>(layerId), static_cast<aurea::u64>(videoLayerId), std::string(path.UTF8String ?: ""),
+                                           o, static_cast<aurea::u32>(n));
+    return r.ok() ? static_cast<int32_t>(*r) : -static_cast<int32_t>(r.status().code());
+}
+- (BOOL)characterRetune:(long long)layerId options:(NSArray<NSNumber*>*)options continuing:(BOOL)continuing {
+    auto* e = self.engine;
+    if (!e) return NO;
+    float o[8] = {};
+    const NSUInteger n = std::min<NSUInteger>(8, options.count);
+    for (NSUInteger i = 0; i < n; ++i) o[i] = options[i].floatValue;
+    return e->character_retune(static_cast<aurea::u64>(layerId), o, static_cast<aurea::u32>(n), continuing);
+}
+- (int32_t)characterPoseKey:(long long)layerId {
+    auto* e = self.engine; return e ? static_cast<int32_t>(e->character_pose_key(static_cast<aurea::u64>(layerId))) : 0;
+}
+- (BOOL)characterClearKeys:(long long)layerId {
+    auto* e = self.engine; return e && e->character_clear_keys(static_cast<aurea::u64>(layerId));
+}
+- (float)characterProgress {
+    auto* e = self.engine; return e ? e->character_progress() : 1.0f;
+}
+- (void)characterCancel {
+    if (auto* e = self.engine) e->character_cancel();
 }
 - (long long)layerToImage3D:(long long)layerId path:(NSString*)path name:(NSString*)name {
     auto* e = self.engine;

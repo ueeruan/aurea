@@ -47,6 +47,10 @@ enum LayerSlot: String, CaseIterable {
     case ungroup
     /// 1.2.0: Biblioteca de edits — o edit de letra sobre esta música (par do `LayerSlot.LyricEdits`).
     case lyricEdits
+    /// Aurea Live2D: a imagem vira personagem; no grupo do personagem, os controles dele (par do `LayerSlot.Live2D`).
+    case live2d
+    /// 16/12/2026: Ambiente 3D — luz, chão e clima da cena (par do `LayerSlot.Environment`).
+    case environment
 }
 
 /// O que a vaga "Editar…" é em cada tipo (uma por vez, como na referência).
@@ -97,6 +101,8 @@ struct PanelLayerInfo: Equatable {
     var drawing = false
     var text3D = false
     var effectCount: UInt32 = 0
+    /// Pré-composição de um personagem do Aurea Live2D.
+    var character = false
 }
 
 /// A grade de um tipo (par do `LayerPanelSpec` do Kotlin): fileira 2 com 3
@@ -126,15 +132,16 @@ struct LayerPanelSpec: Equatable {
         case 4:
             return LayerPanelSpec(row2: [.colorFill, .borderShadow, .blendOpacity, .mask], row3: std, edit: .text, tallRow3: false, speedArrow: false, speed: .constant)
         case 10:
-            return LayerPanelSpec(row2: [.colorFill, nil, .blendOpacity], row3: std, edit: l.text3D ? .text : .material, tallRow3: false, speedArrow: false, speed: .constant)
+            return LayerPanelSpec(row2: [.colorFill, .environment, .blendOpacity], row3: std, edit: l.text3D ? .text : .material, tallRow3: false, speedArrow: false, speed: .constant)
         // Imagem e vídeo são forma com mídia na referência (evidência REA, seção 8).
         case 2:
-            return LayerPanelSpec(row2: [nil, .borderShadow, .blendOpacity], row3: std, edit: .mediaShape, tallRow3: false, speedArrow: false, speed: .constant)
+            return LayerPanelSpec(row2: [.live2d, .borderShadow, .blendOpacity], row3: std, edit: .mediaShape, tallRow3: false, speedArrow: false, speed: .constant)
         case 1:
             return LayerPanelSpec(row2: [nil, .borderShadow, .blendOpacity], row3: std, edit: .mediaShape, tallRow3: false, speedArrow: false, speed: .panel)
         case 12:
             // 1.1.5: a vaga livre da fileira 2 do grupo é "Desfazer pré-composição" (antes só no menu ⋯).
-            return LayerPanelSpec(row2: [.ungroup, .borderShadow, .blendOpacity, .mask], row3: std, edit: .group, tallRow3: false, speedArrow: true, speed: .group)
+            // No personagem do Live2D a vaga é dele (desfazer segue no menu ⋯).
+            return LayerPanelSpec(row2: [l.character ? .live2d : .ungroup, .borderShadow, .blendOpacity, .mask], row3: std, edit: .group, tallRow3: false, speedArrow: true, speed: .group)
         case 11:
             return LayerPanelSpec(row2: [nil, nil, .blendOpacity, .mask], row3: std, edit: .particles, tallRow3: false, speedArrow: false, speed: .constant)
         case 3:
@@ -177,7 +184,8 @@ struct LayerPanelView: View {
         PanelLayerInfo(id: row.id, kind: row.kind, locked: row.locked, start: row.startFrame, end: row.endFrame,
                        adjustment: row.adjustment, cutAdjustment: row.cutAdjustment, vector: model.isVectorLayer,
                        drawing: model.isDrawingLayer,   // Omega conteúdo (área 06): a camada de desenho
-                       text3D: row.kind == 10 && model.engine.text3D(forLayer: row.id) != nil, effectCount: row.effectCount)
+                       text3D: row.kind == 10 && model.engine.text3D(forLayer: row.id) != nil, effectCount: row.effectCount,
+                       character: row.kind == 12 && model.characterInfo(row.id)?.exists == true)
     }
 
     var body: some View {
@@ -443,6 +451,8 @@ struct LayerPanelView: View {
         case .motionSculpt: return CupertinoGlyph.Scribble
         case .ungroup: return CupertinoGlyph.SquareGrid2x2
         case .lyricEdits: return CupertinoGlyph.MusicNote
+        case .live2d: return CupertinoGlyph.PersonCropCircle
+        case .environment: return CupertinoGlyph.Lightbulb
         }
     }
 
@@ -472,6 +482,8 @@ struct LayerPanelView: View {
         case .motionSculpt: return .motionSculpt
         case .ungroup: return .ungroup
         case .lyricEdits: return .musicNotes
+        case .live2d: return .person
+        case .environment: return .light
         }
     }
 
@@ -489,6 +501,8 @@ struct LayerPanelView: View {
         case .motionSculpt: return "sculpt_title"
         case .ungroup: return "lp_undo_precomp"
         case .lyricEdits: return "edits_tool"
+        case .live2d: return "l2d_short"
+        case .environment: return "s3d_env_title"
         }
     }
 
@@ -531,6 +545,8 @@ struct LayerPanelView: View {
         // Bug #9b: o mesmo painel que imagem e vídeo abrem pelo Editar.
         case .mask: model.openPanel(.mask)
         case .motionSculpt: model.openPanel(.motionSculpt)
+        case .live2d: model.openPanel(.character)
+        case .environment: model.face3D = .scene; model.openPanel(.layer3D)
         case .ungroup:
             if l.locked { model.toast = AureaText.t("editor_camada_bloqueada_desbloqueie_editar"); return }
             model.ungroup(l.id)

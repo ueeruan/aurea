@@ -6199,4 +6199,26 @@
     <string name="fxl_blur_mode">Режим размытия</string>
     <string name="fxo_subframes">Подкадры</string>
     <string name="fxl_edit_color">Цвет эдита</string>
+    <string name="fxl_look_sideways">Взгляд в стороны</string>
+    <string name="fxl_look_up_and_down">Взгляд вверх и вниз</string>
+    <string name="fxl_auto_blink">Автоморгание</string>
+    <string name="fxl_raise_left_arm">Поднять левую руку</string>
+    <string name="fxl_raise_right_arm">Поднять правую руку</string>
+    <string name="fxl_bend_left_arm">Согнуть левую руку</string>
+    <string name="fxl_bend_right_arm">Согнуть правую руку</string>
+    <string name="fxl_left_hand">Левая кисть</string>
+    <string name="fxl_right_hand">Правая кисть</string>
+    <string name="fxl_swing_left_leg_out">Отвести левую ногу</string>
+    <string name="fxl_swing_right_leg_out">Отвести правую ногу</string>
+    <string name="fxl_bend_left_leg">Согнуть левую ногу</string>
+    <string name="fxl_bend_right_leg">Согнуть правую ногу</string>
+    <string name="fxl_left_foot">Левая стопа</string>
+    <string name="fxl_right_foot">Правая стопа</string>
+    <string name="fxl_pull_hair_sideways">Тянуть волосы в стороны</string>
+    <string name="fxl_pull_hair_up_and_down">Тянуть волосы вверх и вниз</string>
+    <string name="fxo_accessory">Аксессуар</string>
+    <string name="fxo_left_arm">Левая рука</string>
+    <string name="fxo_right_arm">Правая рука</string>
+    <string name="fxo_left_leg">Левая нога</string>
+    <string name="fxo_right_leg">Правая нога</string>
 </resources>

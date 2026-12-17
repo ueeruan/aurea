@@ -1096,16 +1096,18 @@ void Backend::save_pipeline_cache() noexcept {
         AUREA_LOG_WARN("vulkan: cache de pipeline grande demais (%zu KB); nao gravado", size / 1024);
         return;
     }
-    std::vector<u8> file(sizeof(CacheFileHeader) + size);
-    if (deviceFunctions_.vkGetPipelineCacheData(device_, pipelineCache_, &size, file.data() + sizeof(CacheFileHeader)) != VK_SUCCESS) return;
-    file.resize(sizeof(CacheFileHeader) + size);
+    // O cache só acelera a próxima abertura. Sem memória para copiá-lo, fica
+    // para depois: um vetor sem memória derrubava o app (2246).
+    const std::unique_ptr<u8[]> file(new (std::nothrow) u8[sizeof(CacheFileHeader) + size]);
+    if (!file) return;
+    if (deviceFunctions_.vkGetPipelineCacheData(device_, pipelineCache_, &size, file.get() + sizeof(CacheFileHeader)) != VK_SUCCESS) return;
     CacheFileHeader h;
     std::memcpy(&h, cacheHeader_.data(), sizeof(h));
     h.dataBytes = size;
-    h.checksum = fnv1a(file.data() + sizeof(CacheFileHeader), size);
-    std::memcpy(file.data(), &h, sizeof(h));
+    h.checksum = fnv1a(file.get() + sizeof(CacheFileHeader), size);
+    std::memcpy(file.get(), &h, sizeof(h));
 
-    if (!fileio::write_atomic(cachePath_, file.data(), file.size()).ok()) return;
+    if (!fileio::write_atomic(cachePath_, file.get(), sizeof(CacheFileHeader) + size).ok()) return;
     pipelineCacheDirty_ = false;
     cacheInfo_.savedBytes = size;
     ++cacheInfo_.saves;

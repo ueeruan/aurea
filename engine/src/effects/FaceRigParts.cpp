@@ -23,6 +23,7 @@
 //      cor da borda da parte da frente é separada da de trás (sem fantasma).
 // =============================================================================
 #include "aurea/effects/FaceRigParts.hpp"
+#include "aurea/effects/FaceRigLimbs.hpp"
 
 #include <algorithm>
 #include <array>
@@ -396,7 +397,8 @@ const char* part_name(u32 role) noexcept {
         "Fundo", "Cabelo de trás", "Corpo", "Pescoço", "Rosto", "Orelhas",
         "Branco do olho esquerdo", "Branco do olho direito", "Íris esquerda", "Íris direita",
         "Cílios esquerdos", "Cílios direitos", "Sobrancelha esquerda", "Sobrancelha direita",
-        "Nariz", "Boca", "Franja", "Mechas", "Óculos",
+        "Nariz", "Boca", "Franja", "Mechas", "Óculos", "Acessório",
+        "Braço esquerdo", "Braço direito", "Perna esquerda", "Perna direita",
     };
     return role < kPartRoleCount ? kNames[role] : "Parte";
 }
@@ -411,17 +413,18 @@ f32 part_default_depth(u32 role) noexcept {
         case kPartBrowL: case kPartBrowR: return 0.08f;
         case kPartNose: return 0.12f;
         case kPartMouth: return 0.03f;
-        case kPartHairFront: return 0.06f;
+        case kPartHairFront: case kPartAccessory: return 0.06f;
         case kPartGlasses: return 0.3f;
         default: return 0.0f;
     }
 }
 
-bool part_is_hair(u32 role) noexcept { return role == kPartHairBack || role == kPartHairFront || role == kPartSideLocks; }
+// O acessório (laço, presilha) balança com a franja em que está preso.
+bool part_is_hair(u32 role) noexcept { return role == kPartHairBack || role == kPartHairFront || role == kPartSideLocks || role == kPartAccessory; }
 
 bool part_in_head(u32 role) noexcept {
     return role == kPartFace || role == kPartEars || (role >= kPartEyeWhiteL && role <= kPartMouth) || role == kPartHairFront
-        || role == kPartGlasses;
+        || role == kPartGlasses || role == kPartAccessory;
 }
 
 // =============================================================================
@@ -508,7 +511,8 @@ void membrane_fill(std::vector<f32>& rgb, const std::vector<u8>& known, const st
             u32 n = 0;
             const usize nb[4] = {x > 0 ? i - 1 : i, x + 1 < w ? i + 1 : i, y > 0 ? i - w : i, y + 1 < h ? i + w : i};
             for (usize q : nb) {
-                if (q == i) continue;
+                // Pixel visível que não é fonte (traço, borda) não mancha o preenchimento.
+                if (q == i || (!known[q] && !region[q])) continue;
                 for (u32 k = 0; k < 3; ++k) s[k] += rgb[q * 3 + k];
                 ++n;
             }
@@ -521,8 +525,11 @@ void membrane_fill(std::vector<f32>& rgb, const std::vector<u8>& known, const st
 //  Separar
 // =============================================================================
 
-bool split_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartSet& out, SplitProgress progress, void* progressCtx) {
-    out = PartSet{};
+namespace {
+
+/// A busca por cor (sem rede): âncoras do v1 + Lab + topologia.
+bool color_labels(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartLabels& out, SplitProgress progress, void* progressCtx) {
+    out = PartLabels{};
     if (!rgba || w < 8 || h < 8) return false;
     report(progress, progressCtx, 0.02f);
     const Canvas c = make_canvas(rgba, w, h);
@@ -534,8 +541,6 @@ bool split_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartSet& 
     const f32 chinY = r.neck.y - 0.05f * r.faceR.y;
     const f32 mouthSpan = std::max(r.mouth.y - eyeY, 0.3f * d);
     const i32 W = static_cast<i32>(w), H = static_cast<i32>(h);
-    out.width = w;
-    out.height = h;
 
     // --- 1) Pele: amostras nas bochechas, entre os olhos e a boca e no queixo.
     LabColor skin{88.0f, 8.0f, 16.0f};
@@ -1177,6 +1182,513 @@ bool split_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartSet& 
     }
     report(progress, progressCtx, 0.6f);
 
+    out.source.assign(n, 0);
+    for (usize i = 0; i < n; ++i) {
+        const u8 l = labels[i];
+        out.source[i] = l == kPartFace ? skinM[i]
+                      : l == kPartBody || l == kPartNeck ? c.L[i] > 40.0f
+                      : l == kPartHairBack ? (hairCand[i] || c.L[i] < 50.0f) && !skinM[i] : true;
+    }
+    for (u32 e = 0; e < 2; ++e) { out.iris[e] = eyeShape[e].iris; out.irisR[e] = eyeShape[e].irisR; out.irisFound[e] = eyeShape[e].found; }
+    out.chinY = chinY;
+    out.neckX = r.neck.x;
+    out.neckHalf = neckHalf;
+    out.role = std::move(labels);
+    out.faceShape = std::move(faceShape);
+    return true;
+}
+
+} // namespace
+
+bool split_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartSet& out, SplitProgress progress, void* progressCtx) {
+    out = PartSet{};
+    PartLabels labels;
+    return color_labels(rgba, w, h, anchors, labels, progress, progressCtx)
+        && build_parts(rgba, w, h, anchors, labels, out, progress, progressCtx);
+}
+
+MouthShape measure_mouth(const Part& part, i32 open, Vec2 left, Vec2 right) {
+    MouthShape m;
+    const u32 w = part.w, h = part.h;
+    if (w < 3 || h < 1 || part.rgba.size() < static_cast<usize>(w) * h * 4) return m;
+    // Altura e linha de cada coluna (traço: o meio dele; lábios: o escuro entre eles).
+    std::vector<f32> tall(w, 0.0f), mid(w, 0.0f), dark(w, 0.0f);
+    for (u32 x = 0; x < w; ++x) {
+        f32 a = 0.0f, ay = 0.0f, top = -1.0f, bottom = 0.0f, hi = 0.0f;
+        auto px = [&](u32 y) { return &part.rgba[(static_cast<usize>(y) * w + x) * 4]; };
+        auto lum = [&](u32 y) { const u8* q = px(y); return 0.299f * q[0] + 0.587f * q[1] + 0.114f * q[2]; };
+        for (u32 y = 0; y < h; ++y) {
+            const f32 k = px(y)[3] / 255.0f;
+            a += k;
+            ay += k * (static_cast<f32>(y) + 0.5f);
+            if (k > 0.5f) { if (top < 0.0f) top = static_cast<f32>(y); bottom = static_cast<f32>(y) + 1.0f; hi = std::max(hi, lum(y)); }
+        }
+        tall[x] = a;
+        if (a < 0.5f) continue;
+        mid[x] = dark[x] = ay / a;
+        f32 s = 0.0f, sy = 0.0f;
+        for (u32 y = 0; y < h && top >= 0.0f; ++y) {
+            const f32 t = (static_cast<f32>(y) + 0.5f - top) / std::max(bottom - top, 1.0f);
+            if (t < 0.15f || t > 0.85f || px(y)[3] < 128) continue;
+            const f32 d = std::max(hi - lum(y), 0.0f), k = d * d * d * d;
+            s += k;
+            sy += k * (static_cast<f32>(y) + 0.5f);
+        }
+        if (s > 0.0f) dark[x] = sy / s;
+    }
+    u32 x0 = 0, x1 = w;
+    while (x0 < x1 && tall[x0] < 0.5f) ++x0;
+    while (x1 > x0 && tall[x1 - 1] < 0.5f) --x1;
+    const bool corners = right.x - left.x > 4.0f;
+    if (corners) {
+        x0 = std::max(x0, static_cast<u32>(std::max(std::floor(left.x) - static_cast<f32>(part.x0), 0.0f)));
+        x1 = std::min(x1, static_cast<u32>(std::max(std::ceil(right.x) - static_cast<f32>(part.x0), 0.0f)));
+    }
+    if (x1 < x0 + 3) return m;
+    const f32 cx = 0.5f * static_cast<f32>(x0 + x1);
+    m.half = 0.5f * static_cast<f32>(x1 - x0);
+    std::vector<f32> core;
+    for (u32 x = x0; x < x1; ++x) if (std::fabs(static_cast<f32>(x) + 0.5f - cx) <= 0.5f * m.half) core.push_back(tall[x]);
+    std::nth_element(core.begin(), core.begin() + static_cast<std::ptrdiff_t>(core.size() / 2), core.end());
+    m.thick = std::max(core[core.size() / 2], 1.0f);
+    if (corners) m.thick = std::max(m.thick - 0.4f * m.half, 2.0f);   // sem a folga de pele
+    const f32 ratio = m.thick / m.half;
+    m.kind = open > 0 || (open < 0 && ratio > 1.3f) ? kMouthDrawnOpen : ratio < 0.45f ? kMouthLine : kMouthLips;
+    // Parábola pela linha, sem deixar um canto torto puxar o resto.
+    const std::vector<f32>& line = m.kind == kMouthLips || corners ? dark : mid;
+    f64 c[3] = {0.5 * h, 0.0, 0.0};
+    for (u32 round = 0; round < 5; ++round) {
+        f64 A[3][4] = {};
+        for (u32 x = x0; x < x1; ++x) {
+            if (tall[x] < 0.5f) continue;
+            const f64 u = (static_cast<f64>(x) + 0.5 - cx) / m.half, v[3] = {1.0, u, u * u};
+            const f64 r = (line[x] - (c[0] + c[1] * u + c[2] * u * u)) / std::max(0.04 * m.half, 0.75);
+            const f64 k = round ? 1.0 / (1.0 + r * r) : 1.0;
+            for (u32 i = 0; i < 3; ++i) { for (u32 j = 0; j < 3; ++j) A[i][j] += k * v[i] * v[j]; A[i][3] += k * v[i] * line[x]; }
+        }
+        bool ok = true;
+        for (u32 i = 0; i < 3 && ok; ++i) {
+            u32 p = i;
+            for (u32 j = i + 1; j < 3; ++j) if (std::fabs(A[j][i]) > std::fabs(A[p][i])) p = j;
+            if (std::fabs(A[p][i]) < 1e-9) { ok = false; break; }
+            std::swap(A[i], A[p]);
+            for (u32 j = 0; j < 3; ++j) if (j != i) { const f64 f = A[j][i] / A[i][i]; for (u32 q = i; q < 4; ++q) A[j][q] -= f * A[i][q]; }
+        }
+        if (!ok) break;
+        for (u32 i = 0; i < 3; ++i) c[i] = A[i][3] / A[i][i];
+    }
+    m.center = Vec2{static_cast<f32>(part.x0) + cx, static_cast<f32>(part.y0) + clampf(static_cast<f32>(c[0]), 0.0f, static_cast<f32>(h))};
+    m.slope = clampf(static_cast<f32>(c[1]) / m.half, -0.6f, 0.6f);
+    m.curve = clampf(static_cast<f32>(c[2]) / m.half, -0.8f, 0.8f);
+    return m;
+}
+
+u32 ink_of(const Part& part) {
+    std::vector<std::pair<f32, usize>> px;
+    for (usize i = 0; i + 3 < part.rgba.size(); i += 4)
+        if (part.rgba[i + 3] > 160) px.push_back({0.299f * part.rgba[i] + 0.587f * part.rgba[i + 1] + 0.114f * part.rgba[i + 2], i});
+    if (px.empty()) return 0x2104u;
+    const usize n = std::max<usize>(1, px.size() * 2 / 5);
+    std::nth_element(px.begin(), px.begin() + static_cast<std::ptrdiff_t>(n - 1), px.end());
+    f64 c[3] = {};
+    for (usize k = 0; k < n; ++k) for (u32 j = 0; j < 3; ++j) c[j] += part.rgba[px[k].second + j];
+    const auto q = [&](u32 j, f64 top) { return static_cast<u32>(std::lround(c[j] / static_cast<f64>(n) / 255.0 * top)); };
+    return (q(0, 31.0) << 11) | (q(1, 63.0) << 5) | q(2, 31.0);
+}
+
+f32 drawn_mouth_half(const Rig& r, f32 open, f32 smile) noexcept {
+    const f32 o = saturate(open), s = clampf(smile, -1.0f, 1.0f), w0 = std::max(r.mouthR.x, 0.5f);
+    const f32 act = sstep(0.0f, 0.25f, std::max(o, std::fabs(s)));
+    // Expressão se lê pelo tamanho do ROSTO: a boquinha do desenho cresce para falar.
+    const f32 want = r.faceR.x * (0.15f + 0.11f * std::max(s, 0.0f) + 0.05f * std::max(s, 0.0f) * o);
+    const f32 full = std::min(std::max(want, w0 * (1.0f + 0.15f * s)), std::max(0.42f * r.faceR.x, w0));
+    return w0 + (full - w0) * act;
+}
+
+/// Sobrancelha por cima da franja: o cabelo é refeito por baixo dela e ela vira
+/// uma parte, logo à frente dele, cuja soma com o cabelo refeito é a imagem.
+static void lift_hair_brows(const std::vector<u8>& mark, u32 w, f32 faceHalf, PartSet& out) {
+    const auto hair = std::find_if(out.parts.begin(), out.parts.end(), [](const Part& p) { return p.role == kPartHairFront; });
+    if (hair == out.parts.end() || !hair->w || !hair->h) return;
+    Part& hp = *hair;
+    const usize hn = static_cast<usize>(hp.w) * hp.h;
+    const i32 HW = static_cast<i32>(hp.w), HH = static_cast<i32>(hp.h);
+    const i32 grow = std::max(1, static_cast<i32>(std::lround(0.012f * faceHalf)));
+    std::vector<Part> lifted;
+    for (u32 e = 0; e < 2; ++e) {
+        std::vector<u8> m(hn, 0);
+        Box b{HW, HH, 0, 0};
+        for (i32 y = 0; y < HH; ++y)
+            for (i32 x = 0; x < HW; ++x) {
+                if (mark[(static_cast<usize>(y) + hp.y0) * w + static_cast<usize>(x) + hp.x0] != e + 1) continue;
+                m[static_cast<usize>(y) * hp.w + static_cast<usize>(x)] = 1;
+                b.x0 = std::min(b.x0, x); b.y0 = std::min(b.y0, y); b.x1 = std::max(b.x1, x + 1); b.y1 = std::max(b.y1, y + 1);
+            }
+        if (b.empty()) continue;
+        morph(m, hp.w, hp.h, grow, true);
+        const i32 pad = grow + std::max(4, static_cast<i32>(std::lround(0.08f * faceHalf)));
+        b = Box{std::max(b.x0 - pad, 0), std::max(b.y0 - pad, 0), std::min(b.x1 + pad, HW), std::min(b.y1 + pad, HH)};
+        const u32 bw = static_cast<u32>(b.x1 - b.x0), bh = static_cast<u32>(b.y1 - b.y0);
+        std::vector<f32> rgb(static_cast<usize>(bw) * bh * 3, 0.0f);
+        std::vector<u8> known(static_cast<usize>(bw) * bh, 0), region(static_cast<usize>(bw) * bh, 0);
+        usize sure = 0;
+        for (u32 y = 0; y < bh; ++y)
+            for (u32 x = 0; x < bw; ++x) {
+                const usize i = (static_cast<usize>(y) + static_cast<usize>(b.y0)) * hp.w + x + static_cast<usize>(b.x0), o = static_cast<usize>(y) * bw + x;
+                const u8* s = &hp.rgba[i * 4];
+                for (u32 k = 0; k < 3; ++k) rgb[o * 3 + k] = srgb_to_linear(s[k]);
+                region[o] = m[i] && s[3] == 255;
+                known[o] = !m[i] && s[3] == 255;
+                sure += known[o];
+            }
+        if (sure < 8) continue;
+        const std::vector<f32> was = rgb;
+        membrane_fill(rgb, known, region, bw, bh);
+        // A tinta: o mais escuro do traço. O alfa é quanto cada pixel anda do cabelo até ela.
+        std::vector<std::pair<f32, usize>> dark;
+        for (usize o = 0; o < region.size(); ++o) if (region[o]) dark.push_back({was[o * 3] + was[o * 3 + 1] + was[o * 3 + 2], o});
+        if (dark.size() < 4) continue;
+        std::sort(dark.begin(), dark.end());
+        f32 ink[3] = {0, 0, 0};
+        const usize take = std::max<usize>(dark.size() / 8, 1);
+        for (usize k = 0; k < take; ++k) for (u32 q = 0; q < 3; ++q) ink[q] += was[dark[k].second * 3 + q] / static_cast<f32>(take);
+        Part p;
+        p.role = kPartBrowL + e;
+        p.x0 = hp.x0 + static_cast<u32>(b.x0);
+        p.y0 = hp.y0 + static_cast<u32>(b.y0);
+        p.w = bw;
+        p.h = bh;
+        p.rgba.assign(static_cast<usize>(bw) * bh * 4, 0);
+        for (usize o = 0; o < region.size(); ++o) {
+            if (!region[o]) continue;
+            f32 num = 0.0f, den = 1e-5f;
+            for (u32 k = 0; k < 3; ++k) { const f32 d = ink[k] - rgb[o * 3 + k]; num += (was[o * 3 + k] - rgb[o * 3 + k]) * d; den += d * d; }
+            f32 a = saturate(num / den);
+            f32 F[3];
+            for (u32 k = 0; k < 3; ++k) {
+                // O alfa que deixa a cor da peça dentro de 0..1: a soma fica exata.
+                const f32 B = rgb[o * 3 + k], C = was[o * 3 + k];
+                if (B > 1e-4f) a = std::max(a, (B - C) / B);
+                if (B < 1.0f - 1e-4f) a = std::max(a, (C - B) / (1.0f - B));
+            }
+            a = saturate(a);
+            const u8 a8 = static_cast<u8>(std::lround(a * 255.0f));
+            const usize i = (o / bw + static_cast<usize>(b.y0)) * hp.w + o % bw + static_cast<usize>(b.x0);
+            for (u32 k = 0; k < 3; ++k) hp.rgba[i * 4 + k] = linear_to_srgb8(rgb[o * 3 + k]);
+            if (!a8) continue;
+            for (u32 k = 0; k < 3; ++k) {
+                F[k] = saturate((was[o * 3 + k] - (1.0f - a) * rgb[o * 3 + k]) / a);
+                p.rgba[o * 4 + k] = linear_to_srgb8(F[k]);
+            }
+            p.rgba[o * 4 + 3] = a8;
+        }
+        lifted.push_back(std::move(p));
+    }
+    usize at = static_cast<usize>(hair - out.parts.begin()) + 1;
+    for (Part& p : lifted) {
+        // A dobra da pálpebra que tinha ficado no lugar dela volta a ser só uma parte.
+        if (std::any_of(out.parts.begin(), out.parts.end(), [&](const Part& q) { return q.role == p.role; })) continue;
+        out.parts.insert(out.parts.begin() + static_cast<std::ptrdiff_t>(at++), std::move(p));
+    }
+}
+
+bool build_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartLabels& in, PartSet& out, SplitProgress progress, void* progressCtx) {
+    out = PartSet{};
+    const usize n = static_cast<usize>(w) * h;
+    if (!rgba || w < 8 || h < 8 || in.role.size() != n || in.faceShape.size() != n || in.source.size() != n) return false;
+    const Canvas c = make_canvas(rgba, w, h);
+    const Rig r = rig_of(anchors, static_cast<f32>(w), static_cast<f32>(h));
+    const i32 W = static_cast<i32>(w), H = static_cast<i32>(h);
+    const f32 chinY = in.chinY;
+    std::vector<u8>& labels = in.role;
+    out.width = w;
+    out.height = h;
+    out.glasses = in.glasses;
+    if (in.traced && !c.hasAlpha) {
+        // Ilha de "fundo" cercada pela cabeça não é fundo: ficaria parada, à mostra.
+        std::vector<u8> bg(n, 0);
+        for (usize i = 0; i < n; ++i) bg[i] = labels[i] == kPartBackground;
+        std::vector<i32> id;
+        std::vector<Comp> comps;
+        components(bg, w, Box{0, 0, W, H}, true, id, comps);
+        std::vector<std::array<u32, kPartRoleCount>> ring(comps.size());
+        for (auto& a : ring) a.fill(0);
+        for (i32 y = 1; y + 1 < H; ++y)
+            for (i32 x = 1; x + 1 < W; ++x) {
+                const usize i = c.at(x, y);
+                if (!id[i]) continue;
+                for (const usize j : {i - 1, i + 1, i - w, i + w}) if (labels[j] < kPartRoleCount && !id[j]) ++ring[static_cast<usize>(id[i] - 1)][labels[j]];
+            }
+        for (usize i = 0; i < n; ++i) {
+            if (!id[i]) continue;
+            const usize k = static_cast<usize>(id[i] - 1);
+            const Comp& q = comps[k];
+            if (static_cast<f32>(q.n) > 0.02f * r.faceR.x * r.faceR.y || q.x0 <= 0 || q.y0 <= 0 || q.x1 >= W || q.y1 >= H) continue;
+            labels[i] = static_cast<u8>(std::max_element(ring[k].begin(), ring[k].end()) - ring[k].begin());
+            in.source[i] = 0;
+        }
+    }
+    if (in.traced && in.drawing && !c.hasAlpha) {
+        // Pedaço do fundo fechado entre o cabelo e o pescoço que ficou com a roupa: da
+        // cor exata do fundo, acima do ombro e encostado no cabelo. O cabelo passa na
+        // frente dele.
+        f64 sum[3] = {0, 0, 0};
+        usize count = 0;
+        for (usize i = 0; i < n; ++i) if (labels[i] == kPartBackground && in.source[i]) { for (u32 k = 0; k < 3; ++k) sum[k] += c.rgba[i * 4 + k]; ++count; }
+        if (count > n / 50) {
+            std::vector<u8> same(n, 0);
+            for (usize i = 0; i < n; ++i) {
+                if (labels[i] != kPartBody) continue;
+                f32 d = 0.0f;
+                for (u32 k = 0; k < 3; ++k) d = std::max(d, std::fabs(static_cast<f32>(c.rgba[i * 4 + k]) - static_cast<f32>(sum[k] / static_cast<f64>(count))));
+                same[i] = d < 14.0f;
+            }
+            std::vector<i32> id;
+            std::vector<Comp> comps;
+            components(same, w, Box{0, 0, W, H}, true, id, comps);
+            const i32 pen = std::max(2, static_cast<i32>(std::lround(0.05f * r.faceR.x)));
+            std::vector<u8> strand(n, 0);
+            for (usize i = 0; i < n; ++i) strand[i] = labels[i] == kPartHairBack || labels[i] == kPartHairFront;
+            morph(strand, w, h, pen, true);
+            std::vector<u32> touch(comps.size(), 0);
+            for (usize i = 0; i < n; ++i) if (id[i] && strand[i]) ++touch[static_cast<usize>(id[i] - 1)];
+            std::vector<u8> gap(n, 0);
+            for (usize i = 0; i < n; ++i) {
+                if (!id[i]) continue;
+                const usize k = static_cast<usize>(id[i] - 1);
+                const Comp& q = comps[k];
+                const f32 tall = static_cast<f32>(q.y1 - q.y0);
+                gap[i] = static_cast<f32>(q.n) < 0.5f * r.faceR.x * r.faceR.y && static_cast<f32>(q.n) > 0.002f * r.faceR.x * r.faceR.y
+                      && static_cast<f32>(q.y0) < chinY + 0.3f * r.faceR.y && static_cast<f32>(q.y1) < chinY + 0.8f * r.faceR.y
+                      && static_cast<f32>(touch[k]) > 0.25f * static_cast<f32>(pen) * tall;
+            }
+            for (usize i = 0; i < n; ++i) if (gap[i]) labels[i] = kPartBackground;
+        }
+    }
+    if (in.traced && in.drawing) {
+        // O traço do contorno é da parte da FRENTE: um pedaço dele esquecido na de
+        // trás (cabelo, fundo) ficaria parado, em pontinhos, quando ela mexe.
+        const auto lum = [&](usize i) { return 0.299f * c.rgba[i * 4] + 0.587f * c.rgba[i * 4 + 1] + 0.114f * c.rgba[i * 4 + 2]; };
+        const auto back = [](u8 l) { return l == kPartBackground || l == kPartHairBack; };
+        const auto front = [](u8 l, u8 b) {
+            return l < kPartRoleCount && l > b && (l == kPartHairBack || l == kPartFace || l == kPartEars || l == kPartHairFront || l == kPartSideLocks || l == kPartAccessory);
+        };
+        const i32 reach = std::max(1, static_cast<i32>(std::lround(0.012f * r.faceR.x)));   // ~1 px num rosto de 80 px
+        for (u32 round = 0; round < 4; ++round) {
+            std::vector<std::pair<usize, u8>> moved;
+            for (i32 y = 0; y < H; ++y)
+                for (i32 x = 0; x < W; ++x) {
+                    const usize i = c.at(x, y);
+                    const u8 l = labels[i];
+                    if (l >= kPartRoleCount || !back(l)) continue;
+                    u8 to = kNone;
+                    for (i32 dy = -reach; dy <= reach; ++dy)
+                        for (i32 dx = -reach; dx <= reach; ++dx) {
+                            const i32 px = x + dx, py = y + dy;
+                            if (px < 0 || py < 0 || px >= W || py >= H) continue;
+                            const u8 q = labels[c.at(px, py)];
+                            if (front(q, l) && (to == kNone || q > to)) to = q;
+                        }
+                    if (to == kNone) continue;
+                    // A cor limpa da parte de trás ali perto.
+                    f32 s = 0.0f, k = 0.0f;
+                    const i32 far = 4 + 3 * reach;
+                    for (i32 dy = -far; dy <= far; ++dy)
+                        for (i32 dx = -far; dx <= far; ++dx) {
+                            const i32 px = x + dx, py = y + dy;
+                            if (px < 0 || py < 0 || px >= W || py >= H) continue;
+                            const usize j = c.at(px, py);
+                            if (labels[j] == l && in.source[j]) { s += lum(j); k += 1.0f; }
+                        }
+                    if (k < 3.0f || lum(i) < s / k - 16.0f) moved.emplace_back(i, to);
+                }
+            if (moved.empty()) break;
+            for (const auto& [i, to] : moved) { labels[i] = to; in.source[i] = 0; }
+        }
+        // O contorno da mecha solta que ficou com a roupa (uma tira fina entre o cabelo
+        // e o fundo, subindo do ombro) é do cabelo: senão fica parado quando ela balança.
+        std::vector<u8> body(n, 0), hair(n, 0), open(n, 0);
+        for (usize i = 0; i < n; ++i) {
+            body[i] = labels[i] == kPartBody;
+            hair[i] = labels[i] == kPartHairBack;
+            open[i] = labels[i] == kPartBackground || labels[i] == kNone;
+        }
+        const i32 thin = std::max(1, static_cast<i32>(std::lround(0.035f * r.faceR.x)));
+        std::vector<u8> thick = body;
+        morph(thick, w, h, thin, false);
+        morph(thick, w, h, thin + 1, true);
+        morph(hair, w, h, 2 * thin + 1, true);
+        morph(open, w, h, thin + 1, true);
+        for (usize i = 0; i < n; ++i)
+            if (body[i] && !thick[i] && hair[i] && (open[i] || lum(i) < 70.0f)) { labels[i] = kPartHairBack; in.source[i] = 0; }
+    }
+
+    if (in.traced) {
+        // A ponta da mecha que ficou com a roupa (a cor muda da raiz até ela): segue a
+        // cor aos poucos a partir do cabelo e para no traço. Se vazar (roupa da mesma
+        // cor), não vale.
+        const auto differ = [&](usize a, usize b) {
+            i32 d = 0;
+            for (u32 k = 0; k < 3; ++k) d = std::max(d, std::abs(static_cast<i32>(c.rgba[a * 4 + k]) - static_cast<i32>(c.rgba[b * 4 + k])));
+            return d;
+        };
+        std::vector<u32> from(n, ~0u);
+        std::vector<usize> queue;
+        std::vector<f32> hue;
+        std::vector<std::array<f32, 3>> root;   // cor do cabelo de onde cada trecho saiu
+        const i32 low = std::clamp(static_cast<i32>(chinY), 1, H - 1);
+        const i32 far = std::max(2, static_cast<i32>(std::lround(0.05f * r.faceR.x)));
+        for (i32 y = low; y + 1 < H; ++y)
+            for (i32 x = far; x + far < W; ++x) {
+                const usize i = c.at(x, y);
+                if (labels[i] != kPartBody || from[i] != ~0u) continue;
+                // A mecha desce: só vale a emenda em que o cabelo está em cima.
+                const usize j = i - w;
+                if (labels[j] != kPartHairBack || differ(i, j) > 5 || c.L[i] < 25.0f) continue;
+                from[i] = static_cast<u32>(root.size());
+                hue.push_back(c.chroma(j));
+                root.push_back({static_cast<f32>(c.rgba[j * 4]), static_cast<f32>(c.rgba[j * 4 + 1]), static_cast<f32>(c.rgba[j * 4 + 2])});
+                queue.push_back(i);
+            }
+        f32 usual = 0.0f;   // quanta cor o cabelo tem
+        {
+            f64 sum = 0.0;
+            usize count = 0;
+            for (usize i = 0; i < n; ++i) if ((labels[i] == kPartHairBack || labels[i] == kPartHairFront) && in.source[i]) { sum += c.chroma(i); ++count; }
+            if (count) usual = static_cast<f32>(sum / static_cast<f64>(count));
+        }
+        const std::vector<usize> first = queue;
+        for (usize q = 0; q < queue.size(); ++q) {
+            const usize i = queue[q];
+            const i32 x = static_cast<i32>(i % w), y = static_cast<i32>(i / w);
+            for (const auto& [dx, dy] : {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}}) {
+                const i32 px = x + dx, py = y + dy;
+                if (px < 0 || py < low || px >= W || py >= H) continue;
+                const usize j = c.at(px, py);
+                if (labels[j] != kPartBody || from[j] != ~0u || differ(i, j) > 5) continue;
+                f32 d = 0.0f;
+                for (u32 k = 0; k < 3; ++k) d = std::max(d, std::fabs(static_cast<f32>(c.rgba[j * 4 + k]) - root[from[i]][k]));
+                if (d > (usual > 15.0f ? 84.0f : 26.0f)) continue;
+                // Cinza ao lado de cabelo colorido (luva, gola) não é mecha.
+                if (const f32 hairHue = std::max(hue[from[i]], usual); hairHue > 8.0f && c.chroma(j) < 0.7f * hairHue) continue;
+                from[j] = from[i];
+                queue.push_back(j);
+            }
+        }
+        if (!queue.empty()) {
+            std::vector<u8> grown(n, 0), core;
+            for (const usize i : queue) grown[i] = 1;
+            std::vector<i32> id;
+            std::vector<Comp> comps;
+            components(grown, w, Box{0, 0, W, H}, true, id, comps);
+            // Mecha é estreita: o miolo que sobra ao afinar diz se vazou para a roupa.
+            core = grown;
+            morph(core, w, h, std::max(2, static_cast<i32>(std::lround(0.24f * r.faceR.x))), false);
+            std::vector<u8> bad(comps.size(), 0);
+            std::vector<u32> joined(comps.size(), 0);
+            for (const usize i : first) if (id[i]) ++joined[static_cast<usize>(id[i] - 1)];
+            for (usize q = 0; q < comps.size(); ++q) bad[q] = static_cast<f32>(joined[q]) < 0.04f * r.faceR.x;
+            for (usize i = 0; i < n; ++i) if (core[i] && id[i]) bad[static_cast<usize>(id[i] - 1)] = 1;
+            for (usize i = 0; i < n; ++i) {
+                grown[i] = id[i] && !bad[static_cast<usize>(id[i] - 1)] && static_cast<f32>(comps[static_cast<usize>(id[i] - 1)].n) < 1.2f * r.faceR.x * r.faceR.y;
+            }
+            // O traço e as sombras por dentro da mecha vão junto.
+            std::vector<u8> all = grown;
+            for (usize i = 0; i < n; ++i) all[i] = grown[i] || labels[i] == kPartHairBack;
+            const std::vector<u8> before = all;
+            const i32 gap = std::max(2, static_cast<i32>(std::lround(0.06f * r.faceR.x)));
+            morph(all, w, h, gap, true);
+            morph(all, w, h, gap, false);
+            std::vector<u8> by = grown;
+            morph(by, w, h, gap + 1, true);
+            for (usize i = 0; i < n; ++i) {
+                if (labels[i] != kPartBody || (!grown[i] && !(by[i] && all[i] && !before[i]))) continue;
+                labels[i] = kPartHairBack;
+                if (!grown[i]) in.source[i] = 0;
+            }
+            // E o contorno em volta dela, com as sombras escuras encostadas.
+            const i32 pen = std::max(1, static_cast<i32>(std::lround(0.02f * r.faceR.x)));
+            const auto dark = [&](usize i) { return 0.299f * c.rgba[i * 4] + 0.587f * c.rgba[i * 4 + 1] + 0.114f * c.rgba[i * 4 + 2] < 90.0f; };
+            std::vector<u8> edge = grown, shade(n, 0);
+            for (usize i = c.at(0, low); i < n; ++i) edge[i] = edge[i] || labels[i] == kPartHairBack;
+            morph(edge, w, h, pen, true);
+            for (usize i = 0; i < n; ++i) shade[i] = edge[i];
+            morph(shade, w, h, std::max(3, static_cast<i32>(std::lround(0.16f * r.faceR.x))), true);
+            for (usize i = 0; i < n; ++i) shade[i] = shade[i] && labels[i] == kPartBody && dark(i);
+            const i32 line = std::max(1, pen - 1);
+            morph(shade, w, h, line, false);
+            morph(shade, w, h, line, true);
+            components(shade, w, Box{0, 0, W, H}, true, id, comps);
+            std::vector<u8> joins(comps.size(), 0);
+            for (usize i = 0; i < n; ++i)
+                if (id[i] && edge[i] && static_cast<f32>(comps[static_cast<usize>(id[i] - 1)].n) < 0.06f * r.faceR.x * r.faceR.y) joins[static_cast<usize>(id[i] - 1)] = 1;
+            for (usize i = 0; i < n; ++i) if (id[i] && joins[static_cast<usize>(id[i] - 1)]) grown[i] = edge[i] = 1;
+            edge = grown;
+            morph(edge, w, h, pen, true);
+            for (usize i = 0; i < n; ++i)
+                if (edge[i] && labels[i] == kPartBody && (dark(i) || !in.source[i] || grown[i])) { labels[i] = kPartHairBack; in.source[i] = 0; }
+            // A roupa rente a ela não serve de cor para o que fica por baixo.
+            morph(edge, w, h, pen + 1, true);
+            for (usize i = 0; i < n; ++i) if (edge[i] && labels[i] == kPartBody) in.source[i] = 0;
+        }
+        // Cabelo do lado da cabeça que termina no ombro passa por TRÁS dele.
+        for (i32 x = 0; x < W; ++x) {
+            if (std::fabs(static_cast<f32>(x) + 0.5f - r.face.x) < 0.95f * r.faceR.x) continue;
+            bool cut = false;
+            for (i32 y = H; y-- > low;) {
+                const usize i = c.at(x, y);
+                const u8 l = labels[i];
+                if (l == kPartHairFront || l == kPartHairBack) { if (cut && l == kPartHairFront) labels[i] = kPartHairBack; }
+                else cut = l == kPartBody;
+            }
+        }
+        // Mecha comprida que cai NA FRENTE do ombro: roupa dos dois lados, estreita e
+        // comprida. Vai por cima do corpo (que continua por baixo dela) e balança sem
+        // abrir vão. Um vão entre a gola e o ombro é curto e largo: continua atrás.
+        std::vector<u8> over(n, 0);
+        const i32 widest = static_cast<i32>(1.1f * r.faceR.x);
+        for (i32 y = std::clamp(static_cast<i32>(chinY - 0.1f * r.faceR.y), 0, H); y < H; ++y)
+            for (i32 x = 0; x < W;) {
+                if (labels[c.at(x, y)] != kPartHairBack) { ++x; continue; }
+                const i32 from = x;
+                while (x < W && labels[c.at(x, y)] == kPartHairBack) ++x;
+                if (from > 0 && x < W && x - from <= widest && labels[c.at(from - 1, y)] == kPartBody && labels[c.at(x, y)] == kPartBody)
+                    for (i32 q = from; q < x; ++q) over[c.at(q, y)] = 1;
+            }
+        std::vector<i32> id;
+        std::vector<Comp> comps;
+        components(over, w, Box{0, 0, W, H}, true, id, comps);
+        for (usize i = 0; i < n; ++i) {
+            if (!id[i]) continue;
+            const Comp& q = comps[static_cast<usize>(id[i] - 1)];
+            const f32 tall = static_cast<f32>(q.y1 - q.y0);
+            if (tall > 0.45f * r.faceR.y && tall * tall > 1.8f * static_cast<f32>(q.n)) labels[i] = kPartSideLocks;
+        }
+        // O fio da ponta, fino demais para a busca de cima.
+        for (i32 round = std::max(4, static_cast<i32>(std::lround(0.12f * r.faceR.x))); round > 0; --round) {
+            std::vector<usize> next;
+            for (i32 y = low; y + 1 < H; ++y)
+                for (i32 x = 1; x + 1 < W; ++x) {
+                    const usize i = c.at(x, y);
+                    if (labels[i] != kPartBody) continue;
+                    for (const usize j : {i - w, i - 1, i + 1, i + w})
+                        if (labels[j] == kPartSideLocks && in.source[j] && differ(i, j) < 24) { next.push_back(i); break; }
+                }
+            if (next.empty() || static_cast<f32>(next.size()) > 1.5f * r.faceR.x) break;
+            for (const usize i : next) labels[i] = kPartSideLocks;
+        }
+        // O traço em volta da mecha da frente é dela, e a roupa rente não serve de cor
+        // para o que fica por baixo.
+        std::vector<u8> edge(n, 0);
+        for (usize i = 0; i < n; ++i) edge[i] = labels[i] == kPartSideLocks;
+        const i32 pen = std::max(1, static_cast<i32>(std::lround(0.02f * r.faceR.x)));
+        morph(edge, w, h, pen, true);
+        for (usize i = 0; i < n; ++i)
+            if (edge[i] && labels[i] == kPartBody && (in.drawing ? 0.299f * c.rgba[i * 4] + 0.587f * c.rgba[i * 4 + 1] + 0.114f * c.rgba[i * 4 + 2] < 130.0f : false)) { labels[i] = kPartSideLocks; in.source[i] = 0; }
+        morph(edge, w, h, pen, true);
+        for (usize i = 0; i < n; ++i) if (edge[i] && labels[i] == kPartBody) in.source[i] = 0;
+    }
+
     // --- 12) Camadas: alfa de cada parte de trás para a frente (a soma devolve a imagem).
     std::array<Box, kPartRoleCount> boxes;
     for (Box& b : boxes) b = Box{W, H, 0, 0};
@@ -1207,8 +1719,62 @@ bool split_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartSet& 
         row_extremes(m, w, h, pts);
         return hull_mask(std::move(pts), w, h);
     };
-    shape[kPartFace] = faceShape;
-    shape[kPartHairBack] = role_hull({kPartHairBack, kPartSideLocks, kPartFace, kPartHairFront, kPartEars}, -1.0f, static_cast<f32>(h));
+    shape[kPartFace] = in.faceShape;
+    if (in.traced) {
+        // O cabelo de trás só continua por baixo da cabeça perto de onde ele aparece:
+        // cabelo curto não ganha uma placa até o ombro.
+        std::vector<u8> m(n, 0);
+        // Atrás da franja e das têmporas também há cabelo: sem ele, o fundo aparecia ali.
+        for (usize i = 0; i < n; ++i) m[i] = labels[i] == kPartHairBack || labels[i] == kPartHairFront;
+        morph(m, w, h, std::max(2, static_cast<i32>(std::lround(0.45f * r.faceR.x))), true);
+        for (usize i = 0; i < n; ++i) {
+            const u8 l = labels[i];
+            const bool head = in.faceShape[i] || l == kPartHairFront || l == kPartEars || l == kPartAccessory || l == kPartGlasses;
+            m[i] = m[i] && (l == kPartHairBack || (head && static_cast<f32>(i / w) < chinY + 0.1f * r.faceR.y));
+        }
+        // E por baixo da roupa e do pescoço, até onde o balanço do corpo e o da
+        // mecha juntos alcançam: nenhum dos dois abre vão no ombro. Para os lados vai
+        // mais longe que para baixo (a ponta da mecha continua onde está).
+        std::vector<u8> under(n, 0);
+        for (usize i = 0; i < n; ++i) under[i] = labels[i] == kPartHairBack;
+        // Só mecha de verdade: o fio do contorno da roupa não vira cabelo.
+        const i32 thin = std::max(1, static_cast<i32>(std::lround(0.02f * r.faceR.x)));
+        morph(under, w, h, thin, false);
+        morph(under, w, h, thin, true);
+        {
+            const i32 reach = std::max(2, static_cast<i32>(std::lround(0.50f * r.faceR.x)));
+            std::vector<u8> wide(n, 0);
+            for (i32 y = 0; y < H; ++y) {
+                i32 left = -1 - reach, right = W + reach;
+                for (i32 x = 0; x < W; ++x) { if (under[c.at(x, y)]) left = x; if (x - left <= reach) wide[c.at(x, y)] = 1; }
+                for (i32 x = W; x-- > 0;) { if (under[c.at(x, y)]) right = x; if (right - x <= reach) wide[c.at(x, y)] = 1; }
+            }
+            morph(under, w, h, std::max(2, static_cast<i32>(std::lround(0.28f * r.faceR.x))), true);
+            for (usize i = 0; i < n; ++i) under[i] = under[i] || wide[i];
+            // O que é inventado fica longe do contorno do ombro: balançando, não pode
+            // sair do outro lado da roupa. Só rente à mecha ele encosta na borda.
+            std::vector<u8> open(n, 0), close(n, 0);
+            for (usize i = 0; i < n; ++i) { open[i] = labels[i] == kPartBackground || labels[i] == kNone || c.alpha[i] < 0.999f; close[i] = labels[i] == kPartHairBack; }
+            morph(close, w, h, thin, false);
+            morph(close, w, h, thin + std::max(2, static_cast<i32>(std::lround(0.07f * r.faceR.x))), true);
+            {
+                // Só para os lados: para baixo a ponta da mecha continua onde está.
+                const i32 side = std::max(2, static_cast<i32>(std::lround(0.10f * r.faceR.x)));
+                const std::vector<u8> strand = close;
+                for (i32 y = 0; y < H; ++y) {
+                    i32 left = -1 - side, right = W + side;
+                    for (i32 x = 0; x < W; ++x) { if (strand[c.at(x, y)]) left = x; if (x - left <= side) close[c.at(x, y)] = 1; }
+                    for (i32 x = W; x-- > 0;) { if (strand[c.at(x, y)]) right = x; if (right - x <= side) close[c.at(x, y)] = 1; }
+                }
+            }
+            morph(open, w, h, std::max(2, static_cast<i32>(std::lround(0.28f * r.faceR.x))), true);
+            for (usize i = 0; i < n; ++i) under[i] = under[i] && (close[i] || !open[i]);
+        }
+        for (usize i = 0; i < n; ++i) if (under[i] && (labels[i] == kPartBody || labels[i] == kPartNeck)) m[i] = 1;
+        shape[kPartHairBack] = std::move(m);
+    } else {
+        shape[kPartHairBack] = role_hull({kPartHairBack, kPartSideLocks, kPartFace, kPartHairFront, kPartEars}, -1.0f, static_cast<f32>(h));
+    }
     shape[kPartBody] = role_hull({kPartBody}, chinY - 0.2f * r.faceR.y, static_cast<f32>(h));
     {
         std::vector<i32> top(w, H);
@@ -1235,26 +1801,53 @@ bool split_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartSet& 
         for (i32 y = 0; y < H; ++y)
             for (i32 x = 0; x < W; ++x)
                 if (static_cast<f32>(y) < env[x] - 1.0f) shape[kPartBody][c.at(x, y)] = 0;
+        if (in.traced) {
+            // A gola continua um pouco por baixo do queixo: a cabeça sobe sem abrir vão.
+            std::vector<u8> m(n, 0);
+            for (usize i = 0; i < n; ++i) {
+                m[i] = labels[i] == kPartBody;
+                if (labels[i] == kPartFace) shape[kPartBody][i] = 0;
+            }
+            morph(m, w, h, std::max(2, static_cast<i32>(std::lround(0.16f * r.faceR.y))), true);
+            for (usize i = 0; i < n; ++i) if (m[i] && labels[i] == kPartFace) shape[kPartBody][i] = 1;
+        }
     }
     {
         std::vector<u8> m(n, 0);
         for (i32 y = 0; y < H; ++y)
             for (i32 x = 0; x < W; ++x) {
                 const f32 fy = y + 0.5f, fx = x + 0.5f;
-                m[c.at(x, y)] = std::fabs(fx - r.neck.x) < neckHalf && fy >= chinY - 0.45f * r.faceR.y && fy <= chinY + 0.15f * r.faceR.y;
+                m[c.at(x, y)] = std::fabs(fx - in.neckX) < in.neckHalf && fy >= chinY - 0.45f * r.faceR.y && fy <= chinY + 0.15f * r.faceR.y;
             }
+        if (in.traced) {
+            std::vector<u8> up(n, 0);
+            for (usize i = 0; i < n; ++i) up[i] = labels[i] == kPartNeck;
+            morph(up, w, h, std::max(2, static_cast<i32>(std::lround(0.22f * r.faceR.y))), true);
+            for (usize i = 0; i < n; ++i) if (up[i] && labels[i] == kPartFace) m[i] = 1;
+        }
         shape[kPartNeck] = std::move(m);
     }
     if (!c.hasAlpha) shape[kPartBackground].assign(n, 1);
-    for (u32 e = 0; e < 2 && out.glasses; ++e) {
-        if (!eyeShape[e].found) continue;
+    for (u32 e = 0; e < 2 && (in.traced || out.glasses); ++e) {
+        if (!in.irisFound[e]) continue;
         std::vector<u8> eye = role_hull({kPartEyeWhiteL + e, kPartIrisL + e}, -1.0f, static_cast<f32>(h));
+        if (in.traced) {
+            // O branco continua atrás da íris inteira (o olhar anda) e a íris
+            // continua atrás dos cílios e da franja.
+            std::vector<u8> iris(n, 0);
+            for (i32 y = 0; y < H; ++y)
+                for (i32 x = 0; x < W; ++x)
+                    iris[c.at(x, y)] = in_ellipse(x + 0.5f, y + 0.5f, in.iris[e], in.irisR[e]);
+            shape[kPartIrisL + e] = std::move(iris);
+            shape[kPartEyeWhiteL + e] = std::move(eye);
+            continue;
+        }
         std::vector<u8> iris(n, 0), white(n, 0);
         for (i32 y = 0; y < H; ++y)
             for (i32 x = 0; x < W; ++x) {
                 const usize i = c.at(x, y);
                 if (!eye[i]) continue;
-                if (in_ellipse(x + 0.5f, y + 0.5f, eyeShape[e].iris, eyeShape[e].irisR)) iris[i] = 1;
+                if (in_ellipse(x + 0.5f, y + 0.5f, in.iris[e], in.irisR[e])) iris[i] = 1;
                 else white[i] = 1;
             }
         shape[kPartIrisL + e] = std::move(iris);
@@ -1344,18 +1937,27 @@ bool split_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartSet& 
         std::vector<f32> rgb(static_cast<usize>(bw) * bh * 3, 0.0f);
         std::vector<Mix> mixes(static_cast<usize>(bw) * bh);
         usize regionCount = 0, knownCount = 0;
+        // Cabelo de trás quase todo escondido: a cor vem da própria franja.
+        bool borrow = false;
+        if (role == kPartHairBack && in.traced) {
+            usize own = 0, bangs = 0;
+            for (usize i = 0; i < n; ++i) { own += labels[i] == kPartHairBack; bangs += labels[i] == kPartHairFront; }
+            borrow = own * 4 < bangs;
+        }
         for (i32 y = l.box.y0; y < l.box.y1; ++y)
             for (i32 x = l.box.x0; x < l.box.x1; ++x) {
                 const usize i = c.at(x, y), o = l.at(x, y);
                 const u8 lab = labels[i];
-                if (lab == role && c.vis[i]) {
+                if ((lab == role || (borrow && lab == kPartHairFront)) && c.vis[i]) {
                     const Mix mx = mix_at(labels, w, h, x, y);
                     const bool pure = mx.count == 1;
-                    // Fonte do preenchimento: a pele (o rosto) ou a cor da parte sem o
-                    // traço escuro do contorno (que borraria por baixo de tudo).
-                    const bool source = role == kPartFace ? skinM[i] != 0
-                                      : (role == kPartBody || role == kPartNeck) ? c.L[i] > 40.0f
-                                      : role == kPartHairBack ? (hairCand[i] || c.L[i] < 50.0f) && !skinM[i] : true;
+                    // Fonte do preenchimento: a cor limpa da parte, sem o traço do
+                    // contorno (que borraria por baixo de tudo).
+                    // Em foto não há traço: em volta da boca toda pele serve, senão a luz
+                    // de um lado do rosto não chega no preenchimento.
+                    const bool lipSkin = role == kPartFace && in.traced && !in.drawing && std::fabs(x + 0.5f - r.mouth.x) < 2.2f * r.mouthR.x
+                                      && std::fabs(y + 0.5f - r.mouth.y) < 1.6f * r.mouthR.x;
+                    const bool source = in.source[i] != 0 || lipSkin;
                     if (pure && source && c.alpha[i] >= 0.999f) {
                         known[o] = 1;
                         ++knownCount;
@@ -1372,7 +1974,8 @@ bool split_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartSet& 
                 if (behind || !inFront) continue;
                 if (role == kPartBody) {
                     bool head = false;
-                    for (u32 j = 0; j < mx.count; ++j) head = head || part_in_head(mx.role[j]);
+                    for (u32 j = 0; j < mx.count; ++j)
+                        head = head || (part_in_head(mx.role[j]) && !(in.traced && (mx.role[j] == kPartHairFront || mx.role[j] == kPartFace)));
                     if (head) continue;
                 }
                 region[o] = 1;
@@ -1388,7 +1991,12 @@ bool split_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartSet& 
                 s[0] += l.rgb[o * 3] * l.a[o]; s[1] += l.rgb[o * 3 + 1] * l.a[o]; s[2] += l.rgb[o * 3 + 2] * l.a[o];
                 wsum += l.a[o];
             }
-            if (wsum <= 0.0) continue;
+            if (wsum <= 0.0) {
+                // Olho sem nenhum branco à vista: o branco comum do desenho.
+                if (role != kPartEyeWhiteL && role != kPartEyeWhiteR) continue;
+                s[0] = s[1] = s[2] = 0.86;
+                wsum = 1.0;
+            }
             for (usize o = 0; o < region.size(); ++o)
                 if (region[o])
                     for (u32 k = 0; k < 3; ++k) rgb[o * 3 + k] = static_cast<f32>(s[k] / wsum);
@@ -1597,8 +2205,15 @@ bool split_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartSet& 
                 for (u32 k = 0; k < 3; ++k) dst[k] = linear_to_srgb8(l.rgb[o * 3 + k]);
                 dst[3] = a8;
             }
+        if (p.role == kPartMouth) {
+            out.mouth = measure_mouth(p, in.mouthOpen, in.mouthL, in.mouthR);
+            // Boca fechada de desenho, mesmo com lábio pintado, fala pelo traço.
+            if (in.drawing && out.mouth.kind == kMouthLips) out.mouth.kind = kMouthLine;
+        }
         out.parts.push_back(std::move(p));
     }
+    if (!in.hairBrow.empty()) lift_hair_brows(in.hairBrow, w, r.faceR.x, out);
+    out.drawing = in.drawing;
     out.labels = std::move(labels);
     for (u8& l : out.labels)
         if (l >= kPartRoleCount) l = kNone;
@@ -1653,7 +2268,110 @@ f32 lid_drop(const EyeOpen& o, f32 k, f32 x) noexcept {
     return std::min(k, 1.0f) * (o.low - o.top) * core * fade;
 }
 
+/// Olho arregalado (abertura > 1): a linha de baixo fica e o resto sobe.
+f32 eye_wide_y(const EyeOpen& o, f32 open, f32 y) noexcept {
+    return open > 1.0f ? o.low + (y - o.low) * (1.0f + 0.5f * std::min(open - 1.0f, 0.5f)) : y;
+}
+
 f32 eye_mean_y(const Rig& r) noexcept { return 0.5f * (r.eye[0].y + r.eye[1].y); }
+
+/// A superfície do cabelo: uma cúpula lisa que encosta na do rosto no contorno
+/// dele, sem o nariz nem as órbitas (a mecha reta continua reta ao virar).
+f32 hair_depth(const Rig& r, Vec2 p) noexcept {
+    const Vec2 e{(p.x - r.face.x) / std::max(r.faceR.x, 1.0f), (p.y - r.face.y) / std::max(r.faceR.y, 1.0f)};
+    const f32 rho = e.length();
+    return rho < 1.0f ? 1.0f - rho * rho : -0.4f * (1.0f - std::exp(-5.0f * (rho - 1.0f)));
+}
+
+/// 0 na cabeça → 1 no ombro: a mecha comprida da frente solta-se da cabeça aos poucos.
+/// Cabelo da cabeça (franja, topo, presilhas): o alto anda pouco e a ponta anda
+/// mais, numa curva só — a mecha entorta para um lado, sem fazer "S".
+f32 crown_depth(const Rig& r, Vec2 p) noexcept {
+    const f32 top = std::min(r.hairTop.y, r.face.y - r.faceR.y), eyeY = eye_mean_y(r);
+    const f32 v = saturate((p.y - top) / std::max(eyeY - top, 1.0f));
+    const f32 dx = (p.x - r.face.x) / std::max(r.faceR.x, 1.0f), d2 = dx * dx;
+    return (0.22f + 0.60f * v * v) / (1.0f + 3.0f * d2 * d2);
+}
+/// Limite suave: perto de zero é o próprio ângulo; nunca passa de `limit`.
+f32 soft_angle(f32 a, f32 limitDegrees) noexcept {
+    const f32 l = limitDegrees * kDeg2Rad;
+    return l * std::tanh(a / l);
+}
+/// Quanto o cabelo gira com a cabeça: inteiro até a bochecha, nada no ombro.
+f32 hair_tilt(const Rig& r, Vec2 p) noexcept { return 1.0f - sstep(r.face.y + 0.3f * r.faceR.y, r.neck.y + 0.9f * r.faceR.y, p.y); }
+/// O fundo em volta da cabeça vai com ela e para aos poucos: nunca abre vão
+/// atrás do cabelo. Nas bordas da imagem ele não sai do lugar.
+f32 backdrop_weight(const Rig& r, Vec2 p) noexcept {
+    const Vec2 e{(p.x - r.face.x) / std::max(r.faceR.x, 1.0f), (p.y - r.face.y) / std::max(1.15f * r.faceR.y, 1.0f)};
+    const f32 edge = std::min({p.x, r.width - p.x, p.y, r.height - p.y});
+    return (1.0f - sstep(1.5f, 3.4f, e.length())) * sstep(0.0f, 0.6f * r.faceR.x, edge);
+}
+/// Seno do giro: igual ao ângulo no uso normal, para de crescer depois de 30°.
+f32 turn_sine(f32 angle) noexcept {
+    const f32 s = std::sin(angle), a = std::fabs(s);
+    return a <= 0.5f ? s : std::copysign(0.5f + 0.12f * std::tanh((a - 0.5f) / 0.12f), s);
+}
+/// O tronco é um cilindro: o meio do peito anda, os ombros ficam (a silhueta não
+/// abre vão) e o pé não sai do chão. A cabeça inteira vai junto com o meio dele.
+f32 torso_shift(const Rig& r, Vec2 p) noexcept {
+    const f32 half = std::max(1.9f * r.faceR.x, 1.0f), u = (p.x - r.neck.x) / half;
+    const f32 dome = std::fabs(u) < 1.0f ? (1.0f - u * u) * (1.0f - u * u) : 0.0f;
+    const f32 up = 1.0f - sstep(r.neck.y - 0.35f * r.faceR.y, r.neck.y + 0.25f * r.faceR.y, p.y);
+    const f32 feet = 1.0f - 0.85f * sstep(r.neck.y + 2.0f * r.faceR.y, std::max(r.height, r.neck.y + 2.5f * r.faceR.y), p.y);
+    return half * (up + (1.0f - up) * dome * feet);
+}
+f32 below(const Rig& r, Vec2 p) noexcept { return sstep(r.neck.y - 0.15f * r.faceR.y, r.neck.y + 0.8f * r.faceR.y, p.y); }
+
+/// Deslocamento do ponto `q` (repouso `p`) ao virar e acenar.
+Vec2 turn_shift(const Rig& r, const Pose& pose, u32 role, f32 depth, Vec2 p, Vec2 q) noexcept {
+    const f32 turn = turn_sine(pose.turn), nod = turn_sine(pose.nod), eyeY = eye_mean_y(r), top = r.face.y - r.faceR.y;
+    const Vec2 e{(q.x - r.face.x) / std::max(r.faceR.x, 1.0f), (q.y - r.face.y) / std::max(r.faceR.y, 1.0f)};
+    const f32 rho = e.length(), drop = below(r, q);
+    const f32 far = turn < 0.0f ? -e.x : e.x;   // + = o lado que se afasta
+    f32 z = 0.0f, head = 1.0f, torso = 1.0f;
+    switch (role) {
+        case kPartFace: case kPartEyeWhiteL: case kPartEyeWhiteR: case kPartIrisL: case kPartIrisR: case kPartLashL:
+        case kPartLashR: case kPartBrowL: case kPartBrowR: case kPartNose: case kPartMouth:
+            // Cúpula do rosto: o contorno também anda (queixo e bochecha de perto);
+            // a bochecha que se afasta encolhe.
+            z = depth_at(r, q) + 0.25f * std::min(rho * rho, 1.0f) + depth - 0.25f * sstep(0.55f, 1.0f, far) * sstep(-0.8f, 0.1f, e.y);
+            break;
+        case kPartGlasses:
+            // A armação abraça o rosto: solta na frente, presa nas têmporas.
+            z = hair_depth(r, Vec2{q.x, eyeY}) + 0.4f * depth + 0.2f;
+            break;
+        case kPartHairFront: case kPartAccessory: case kPartHairBack: case kPartSideLocks: {
+            // Uma superfície só para a frente e para trás: onde as duas partes se
+            // encostam o número é o mesmo, e a mecha não racha. Sobre a testa ela está
+            // à frente do rosto; dos lados passa para trás da cabeça.
+            const bool front = role == kPartHairFront || role == kPartAccessory;
+            const f32 behind = sstep(top, top + 0.6f * r.faceR.y, q.y) * sstep(1.0f, 1.55f, std::fabs(e.x));
+            f32 surface = crown_depth(r, q) + 0.17f * sstep(top - 0.3f * r.faceR.y, eyeY, q.y) * sstep(1.05f, 0.6f, std::fabs(e.x));
+            if (front) surface += depth * sstep(top, eyeY, q.y) * sstep(1.05f, 0.75f, std::fabs(e.x));
+            z = (surface * (1.0f - behind) + (front ? -0.25f : std::min(depth, 0.0f)) * behind) * (1.0f - drop);
+            head = 1.0f - drop;
+            break;
+        }
+        // A orelha de perto vem para a frente; a de longe some atrás do rosto.
+        case kPartEars: z = depth + 0.10f - 0.12f * sstep(0.0f, 0.6f, far) + 0.12f * sstep(0.0f, 0.6f, -far); break;
+        case kPartNeck: {
+            const f32 up = 1.0f - sstep(r.neck.y - 0.1f * r.faceR.y, r.neck.y + 0.35f * r.faceR.y, q.y);
+            z = 0.12f * up;
+            head = up;
+            break;
+        }
+        case kPartBackground: {
+            const f32 w = backdrop_weight(r, p);
+            z = crown_depth(r, q) * w * (1.0f - drop);
+            head = w * (1.0f - drop);
+            torso = w;
+            break;
+        }
+        default: head = 0.0f; break;
+    }
+    return Vec2{turn * ((0.62f * z + 0.06f * head) * r.faceR.x + 0.15f * torso * torso_shift(r, q)),
+                nod * (0.60f * z + 0.05f * head) * r.faceR.y};
+}
 
 } // namespace
 
@@ -1668,27 +2386,80 @@ f32 lid_line(const Rig& rig, u32 eye, f32 k, f32 x, Vec2 lid) noexcept {
     return arc + saturate(k) * (lowArc - arc);
 }
 
-f32 hair_hang(const Rig& r, u32 role, Vec2 p) noexcept {
-    if (role == kPartHairFront) {
-        const f32 eyeY = eye_mean_y(r);
-        const f32 root = r.hairTop.y + 0.35f * std::max(eyeY - r.eyeR[0].y - r.hairTop.y, 1.0f);
-        return sstep(root, eyeY, p.y);
-    }
-    if (role == kPartHairBack || role == kPartSideLocks) {
-        const f32 root = r.face.y - 0.6f * r.faceR.y;
-        const f32 tip = std::max(r.neck.y + 1.2f * r.faceR.y, root + 1.0f);
-        const f32 t = saturate((p.y - root) / (tip - root));
-        return t * t * (3.0f - 2.0f * t) * 0.6f + 0.4f * t;
-    }
-    return 0.0f;
+f32 lid_tilt(const Rig& r, u32 eye, f32 brow, f32 open) noexcept {
+    return 0.24f * r.eyeR[eye & 1u].y * saturate(-brow) * saturate(open);
 }
 
-Vec2 part_displace(const Rig& r, const Pose& pose, u32 role, f32 depth, Vec2 swing, Vec2 lid, Vec2 p) noexcept {
+f32 hair_hang(const Rig& r, u32 role, Vec2 p) noexcept {
+    const bool front = role == kPartHairFront || role == kPartAccessory;
+    if (!front && role != kPartHairBack && role != kPartSideLocks) return 0.0f;
+    const f32 root = r.face.y - 0.6f * r.faceR.y, tip = std::max(r.neck.y + 1.2f * r.faceR.y, root + 1.0f);
+    const f32 t = saturate((p.y - root) / (tip - root)), back = t * t * (3.0f - 2.0f * t) * 0.6f + 0.4f * t;
+    if (!front) return back;
+    // A franja balança a partir da raiz dela; dos lados da cabeça ela é a mesma mecha de trás.
+    const f32 eyeY = eye_mean_y(r), side = sstep(0.65f, 1.0f, std::fabs(p.x - r.face.x) / std::max(r.faceR.x, 1.0f));
+    const f32 bangs = sstep(r.hairTop.y + 0.35f * std::max(eyeY - r.eyeR[0].y - r.hairTop.y, 1.0f), eyeY, p.y);
+    return bangs + side * (back - bangs);
+}
+
+/// Quanto o cabelo anda no ponto de repouso `p` (px).
+static Vec2 hair_flow(const Rig& r, u32 role, const HairMotion& m, Vec2 p) noexcept {
+    const f32 rx = std::max(r.faceR.x, 1.0f), ry = std::max(r.faceR.y, 1.0f);
+    const f32 hang = hair_hang(r, role, p);
+    if (!(hang > 0.0f)) return Vec2{};
+    // A franja (sobre o rosto) balança menos e nunca atravessa o rosto; o cabelo
+    // comprido pode ir mais longe. O enfeite só acompanha a mecha ao lado dele.
+    const bool front = role == kPartHairFront || role == kPartAccessory;
+    const f32 across = (p.x - r.face.x) / rx;
+    const f32 k = front ? std::max(below(r, p), sstep(0.65f, 1.0f, std::fabs(across))) : 1.0f;
+    const f32 gain = role == kPartAccessory ? k : 0.45f + 0.55f * k;
+    // Comprimento desde a raiz, em raios do rosto: diz o elo e o atraso da onda.
+    const f32 along = std::max((p.y - (r.face.y - 0.6f * ry)) / ry, 0.0f);
+    const f32 at = std::min(along * 0.75f, static_cast<f32>(kHairLinks - 1));
+    const u32 l = std::min(static_cast<u32>(at), kHairLinks - 2);
+    Vec2 d = (m.link[l] + (m.link[l + 1] - m.link[l]) * (at - static_cast<f32>(l))) * gain;
+    // Perto do limite o cabelo endurece em vez de bater; puxado pela mão, vai mais longe.
+    const f32 cap = (0.15f + 0.40f * k) * (1.0f + 0.5f * saturate(m.pull)) * rx, len = d.length(), soft = 0.6f * cap;
+    if (len > soft) d = d * ((soft + (cap - soft) * std::tanh((len - soft) / (cap - soft))) / len);
+    if (m.wind > 0.0f) {
+        // Onda que desce pela mecha; mechas vizinhas vão quase juntas, as distantes não.
+        constexpr f64 kTau = 6.283185307179586;
+        const auto wave = [&](f64 period, f32 down, f32 side) {
+            return std::sin(static_cast<f32>(std::fmod(m.seconds / period, 1.0) * kTau) - down * along + side * across);
+        };
+        const f32 reach = 1.0f + 0.7f * saturate((along - 2.8f) / 2.2f);
+        const f32 sway = m.wind * rx * gain * reach * (0.20f * wave(2.9, 1.25f, 0.8f) + 0.11f * wave(4.7, 0.8f, -0.6f));
+        // Ao abrir para fora a ponta também sobe, como num pêndulo.
+        d += Vec2{sway, -0.35f * sway * clampf(across, -1.0f, 1.0f)};
+    }
+    return d * hang;
+}
+
+Vec2 part_displace(const Rig& r, const Pose& pose, u32 role, f32 depth, const HairMotion& swing, Vec2 lid, Vec2 p) noexcept {
     Vec2 q = p;
     // 1) O próprio movimento da parte.
     switch (role) {
+        case kPartIrisL: case kPartIrisR: {
+            const Vec2 er = r.eyeR[role - kPartIrisL];
+            q.x += clampf(pose.gaze.x, -1.0f, 1.0f) * kGazeReachX * er.x;
+            q.y += clampf(pose.gaze.y, -1.0f, 1.0f) * kGazeReachY * er.y;
+            q.y = eye_wide_y(eye_open(r, role - kPartIrisL, lid), pose.eyeOpen[role - kPartIrisL], q.y);
+            break;
+        }
         case kPartFace: case kPartMouth: q.y += mouth_dy(r, saturate(pose.mouthOpen), pose.smile, q); break;
-        case kPartBrowL: case kPartBrowR: q.y += brow_dy(r, role - kPartBrowL, pose.brow[role - kPartBrowL], q); break;
+        case kPartBrowL: case kPartBrowR: {
+            // A sobrancelha anda inteira; brava, a ponta de dentro desce mais.
+            const u32 e = role - kPartBrowL;
+            const f32 b = clampf(pose.brow[e], -1.0f, 1.0f), reach = clampf(1.0f * r.eyeR[e].y, 0.10f * r.faceR.y, 0.16f * r.faceR.y);
+            const f32 inner = clampf((e ? -1.0f : 1.0f) * (q.x - r.eye[e].x) / std::max(r.eyeR[e].x, 0.5f), -1.3f, 1.3f);
+            q.y -= b * reach * (b < 0.0f ? 0.62f + 0.48f * inner : 1.0f);
+            break;
+        }
+        case kPartEyeWhiteL: case kPartEyeWhiteR: {
+            const u32 e = role - kPartEyeWhiteL;
+            q.y = eye_wide_y(eye_open(r, e, lid), pose.eyeOpen[e], q.y);
+            break;
+        }
         case kPartLashL: case kPartLashR: {
             // Fechando, a linha dos cílios desce até a de baixo e achata (o rabo
             // do delineado deita junto, sem ficar um "^" no canto).
@@ -1699,70 +2470,53 @@ Vec2 part_displace(const Rig& r, const Pose& pose, u32 role, f32 depth, Vec2 swi
                 const f32 u = (q.x - o.c.x) / (1.1f * o.s.x);
                 const f32 arc = o.top + (o.c.y - o.top) * 0.8f * std::min(u * u, 1.0f);
                 q.y = arc + (q.y - arc) * (1.0f - 0.7f * k) + lid_drop(o, k, q.x);
+            } else {
+                q.y = eye_wide_y(eye_open(r, e, lid), pose.eyeOpen[e], q.y);
             }
+            // Sobrancelha brava puxa a pálpebra: o canto de dentro desce, o de fora sobe.
+            q.y += lid_tilt(r, e, pose.brow[e], pose.eyeOpen[e]) * clampf((e ? -1.0f : 1.0f) * (q.x - r.eye[e].x) / std::max(r.eyeR[e].x, 0.5f), -1.2f, 1.0f);
             break;
         }
+        case kPartArmLeft: case kPartArmRight: case kPartLegLeft: case kPartLegRight: q = limb_displace(r, pose, role - kPartArmLeft, q); break;
         default: break;
     }
-    // 2) Virar/acenar: paralaxe pela profundidade (a superfície do rosto + a da parte).
-    if (pose.turn != 0.0f || pose.nod != 0.0f) {
-        f32 z = 0.0f;
-        const f32 eyeY = eye_mean_y(r);
-        switch (role) {
-            case kPartFace: case kPartEyeWhiteL: case kPartEyeWhiteR: case kPartIrisL: case kPartIrisR: case kPartLashL:
-            case kPartLashR: case kPartBrowL: case kPartBrowR: case kPartNose: case kPartMouth:
-                z = depth_at(r, q) + depth;
-                break;
-            case kPartGlasses: z = depth_at(r, Vec2{0.5f * (r.eye[0].x + r.eye[1].x), eyeY}) + depth; break;
-            case kPartHairFront: {
-                // Deitada na testa: segue a superfície do rosto e ganha a própria
-                // profundidade descendo da raiz (no alto ela é o topo da cabeça).
-                const f32 top = r.face.y - r.faceR.y;
-                z = depth_at(r, q) + depth * sstep(top, top + 0.5f * std::max(eyeY - top, 1.0f), q.y);
-                break;
-            }
-            case kPartEars: z = depth; break;
-            case kPartHairBack: case kPartSideLocks: {
-                // No topo da cabeça anda com ela (a mesma conta da franja: sem
-                // costura); dos lados fica atrás; pendurado nos ombros, quase parado.
-                // Colado no contorno do rosto anda com ele (o traço da mecha não
-                // se solta da pele); mais longe, a profundidade própria.
-                const f32 top = r.face.y - r.faceR.y;
-                const Vec2 e{(q.x - r.face.x) / std::max(r.faceR.x, 1.0f), (q.y - r.face.y) / std::max(r.faceR.y, 1.0f)};
-                const f32 behind = sstep(top, top + 0.5f * r.faceR.y, q.y) * sstep(1.0f, 1.4f, e.length());
-                z = (depth_at(r, q) * (1.0f - behind) + depth * behind) * (1.0f - sstep(r.neck.y, r.neck.y + 1.2f * r.faceR.y, q.y));
-                break;
-            }
-            default: z = 0.0f; break;
-        }
-        q.x += 0.55f * std::sin(pose.turn) * r.faceR.x * z;
-        q.y += 0.55f * std::sin(pose.nod) * r.faceR.y * z;
-    }
+    // 2) Virar/acenar: a cabeça é um volume. A superfície do rosto, a franja, as
+    // orelhas e o cabelo de trás têm cada um a sua profundidade, e o tronco
+    // acompanha com menos giro — nada fica chapado.
+    if (pose.turn != 0.0f || pose.nod != 0.0f) q += turn_shift(r, pose, role, depth, p, q);
     // 3) Inclinar: a cabeça gira em volta do pescoço; o cabelo comprido menos.
     if (pose.tilt != 0.0f) {
+        // O eixo é a base do pescoço: o queixo anda junto e o pescoço dobra,
+        // inteiro com a cabeça no queixo e parado na gola.
+        const f32 tilt = soft_angle(pose.tilt, 13.0f);
+        const Vec2 base{r.neck.x, r.neck.y + 0.35f * r.faceR.y};
         f32 wt = 0.0f;
-        if (part_in_head(role)) wt = 1.0f;
-        else if (role == kPartHairBack || role == kPartSideLocks)
-            wt = 1.0f - 0.75f * sstep(r.face.y, r.neck.y + 0.5f * r.faceR.y, q.y);   // nos ombros, quase parado
-        else if (role == kPartNeck) wt = 0.35f * sstep(r.neck.y + 0.5f * r.faceR.y, r.neck.y - 0.3f * r.faceR.y, q.y);
-        if (wt > 0.0f) q = r.neck + rot(q - r.neck, pose.tilt * wt);
+        if (part_is_hair(role) || role == kPartAccessory) wt = hair_tilt(r, q);
+        else if (part_in_head(role)) wt = 1.0f;
+        else if (role == kPartNeck) wt = 1.0f - sstep(r.neck.y - 0.05f * r.faceR.y, base.y, q.y);
+        else if (role == kPartBackground) wt = hair_tilt(r, q) * backdrop_weight(r, p);
+        if (wt > 0.0f) q = base + rot(q - base, tilt * wt);
     }
-    // 4) Física do cabelo: a ponta fica para trás do movimento da cabeça.
-    if (part_is_hair(role) && (swing.x != 0.0f || swing.y != 0.0f)) {
-        // A franja (sobre o rosto) balança menos e nunca atravessa o rosto; o
-        // cabelo comprido pode ir mais longe.
-        const f32 gain = role == kPartHairFront ? 0.45f : 1.0f;
-        const f32 cap = (role == kPartHairFront ? 0.15f : 0.45f) * std::max(r.faceR.x, 1.0f);
-        Vec2 sw = swing * gain;
-        const f32 len = sw.length();
-        if (len > cap) sw = sw * (cap / len);
-        q += sw * hair_hang(r, role, p);
+    // 4) Cabelo: a ponta fica para trás do movimento da cabeça e a onda desce por ela.
+    if ((part_is_hair(role) || role == kPartAccessory) && !swing.still()) q += hair_flow(r, role, swing, p);
+    if (role == kPartBackground) {
+        if (pose.sway != 0.0f) {
+            const Vec2 pivot{r.neck.x, r.height};
+            q += (pivot + rot(q - pivot, soft_angle(pose.sway, 6.0f)) - q) * backdrop_weight(r, p);
+        }
+        return std::isfinite(q.x) && std::isfinite(q.y) ? q : p;
     }
-    if (role == kPartBackground) return q;
+    // Cabelo cortado pela borda de cima da imagem: ali ele não desce (abriria vão).
+    if (part_is_hair(role) && r.hairTop.y < 0.06f * r.faceR.y && q.y > p.y)
+        q.y = p.y + (q.y - p.y) * sstep(0.0f, 0.5f * r.faceR.y, p.y);
     // 5) Corpo: o boneco inteiro balança em volta da base e respira.
     if (pose.sway != 0.0f) {
         const Vec2 pivot{r.neck.x, r.height};
-        q = pivot + rot(q - pivot, pose.sway);
+        Vec2 d = pivot + rot(q - pivot, soft_angle(pose.sway, 6.0f)) - q;
+        // O peito cortado pela borda de baixo só desliza de lado: subir ou
+        // descer ali abriria um vão na base da imagem.
+        d.y *= sstep(r.height, r.neck.y + 0.2f * r.faceR.y, q.y);
+        q += d;
     }
     if (pose.breath != 0.0f) q.y -= pose.breath * r.faceR.y * sstep(r.height, r.neck.y + 0.4f * r.faceR.y, q.y);
     if (!std::isfinite(q.x) || !std::isfinite(q.y)) return p;
@@ -1776,7 +2530,7 @@ Vec2 head_drive(const Rig& r, const Pose& pose) noexcept {
     head.smile = 0.0f;
     head.brow[0] = head.brow[1] = 0.0f;
     const Vec2 root{r.face.x, r.face.y - 0.6f * r.faceR.y};
-    return part_displace(r, head, kPartHairFront, 0.0f, Vec2{}, Vec2{-0.6f, 0.7f}, root) - root;
+    return part_displace(r, head, kPartHairFront, 0.0f, HairMotion{}, Vec2{-0.6f, 0.7f}, root) - root;
 }
 
 } // namespace aurea::face_rig

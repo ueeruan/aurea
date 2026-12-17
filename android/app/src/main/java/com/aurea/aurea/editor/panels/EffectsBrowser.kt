@@ -40,6 +40,7 @@ internal fun effectToolPanel(tool: EffectTool): EditorPanel? = when (tool) {
     EffectTool.TextLayout -> EditorPanel.TextLayout
     EffectTool.AreaDeepLight -> null
     EffectTool.DepthScene -> null
+    EffectTool.Live2D -> EditorPanel.Character
 }
 
 /**

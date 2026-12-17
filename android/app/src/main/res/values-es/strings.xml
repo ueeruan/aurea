@@ -6230,4 +6230,26 @@ para editar la curva.</string>
     <string name="fxl_blur_mode">Modo de desenfoque</string>
     <string name="fxo_subframes">Subfotogramas</string>
     <string name="fxl_edit_color">Color de edit</string>
+    <string name="fxl_look_sideways">Mirar a los lados</string>
+    <string name="fxl_look_up_and_down">Mirar arriba y abajo</string>
+    <string name="fxl_auto_blink">Parpadeo automático</string>
+    <string name="fxl_raise_left_arm">Levantar el brazo izquierdo</string>
+    <string name="fxl_raise_right_arm">Levantar el brazo derecho</string>
+    <string name="fxl_bend_left_arm">Doblar el brazo izquierdo</string>
+    <string name="fxl_bend_right_arm">Doblar el brazo derecho</string>
+    <string name="fxl_left_hand">Mano izquierda</string>
+    <string name="fxl_right_hand">Mano derecha</string>
+    <string name="fxl_swing_left_leg_out">Abrir la pierna izquierda</string>
+    <string name="fxl_swing_right_leg_out">Abrir la pierna derecha</string>
+    <string name="fxl_bend_left_leg">Doblar la pierna izquierda</string>
+    <string name="fxl_bend_right_leg">Doblar la pierna derecha</string>
+    <string name="fxl_left_foot">Pie izquierdo</string>
+    <string name="fxl_right_foot">Pie derecho</string>
+    <string name="fxl_pull_hair_sideways">Tirar del pelo a los lados</string>
+    <string name="fxl_pull_hair_up_and_down">Tirar del pelo arriba y abajo</string>
+    <string name="fxo_accessory">Accesorio</string>
+    <string name="fxo_left_arm">Brazo izquierdo</string>
+    <string name="fxo_right_arm">Brazo derecho</string>
+    <string name="fxo_left_leg">Pierna izquierda</string>
+    <string name="fxo_right_leg">Pierna derecha</string>
 </resources>

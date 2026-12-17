@@ -579,6 +579,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
         "area deep light iluminar relight separar camadas assunto sujeito subject fundo background recorte color luz luzes lights scene escena"))
     put(EffectTool.DepthScene.key, EffectMeta(R.string.depth_scene_intro, listOf(EffectTarget.Imagem, EffectTarget.Video, EffectTarget.Cena3D),
         "cena 3d scene profundidade depth parallax paralaxe relevo relief camera câmera orbitar orbit dolly luz volumetrica volumetric light raios god rays nevoa fog poeira dust blender after effects 3д गहराई عمق kedalaman"))
+    put(EffectTool.Live2D.key, EffectMeta(R.string.l2d_desc, listOf(EffectTarget.Imagem),
+        "live2d vtuber avatar personagem character anime rosto face rig autorig animar animate falar talk piscar blink cabeca head expressao expression персонаж лицо पात्र चेहरा شخصية وجه karakter wajah 角色 脸"))
     // --- IA: a rede lê a FONTE da camada (foto ou vídeo) ---
     put("aurea.ai.depth_relief", EffectMeta(R.string.fx_desc_depth_relief, listOf(EffectTarget.Imagem, EffectTarget.Video, EffectTarget.Cena3D),
         "relevo 3d relief profundidade depth malha mesh paralaxe parallax displacement deslocamento ia ai camera"))
@@ -1011,6 +1013,7 @@ fun toolLabelRes(tool: EffectTool): Int = when (tool) {
     EffectTool.LayerOptions -> R.string.fn_tool_layer_options
     EffectTool.AreaDeepLight -> R.string.deep_light_title
     EffectTool.DepthScene -> R.string.depth_scene_title
+    EffectTool.Live2D -> R.string.l2d_title
     EffectTool.TextLayout -> R.string.fn_text_layout
 }
 
@@ -1029,6 +1032,7 @@ fun toolGlyph(tool: EffectTool): Char = when (tool) {
     EffectTool.LayerOptions -> CupertinoGlyph.SliderHorizontal3
     EffectTool.AreaDeepLight -> CupertinoGlyph.Lightbulb
     EffectTool.DepthScene -> CupertinoGlyph.Cube
+    EffectTool.Live2D -> CupertinoGlyph.PersonCropCircle
     EffectTool.TextLayout -> CupertinoGlyph.DocText
 }
 

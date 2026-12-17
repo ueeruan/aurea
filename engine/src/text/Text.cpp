@@ -34,6 +34,7 @@
 #include "hb-ot.h"
 
 #include <algorithm>
+#include <chrono>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -212,12 +213,181 @@ void sdf_from_coverage(const std::vector<u8>& cov, int w, int h, u8 onedge, f32 
     }
 }
 
+/// O mesmo campo de stbtt_GetGlyphSDF (mesmas contas, mesma grade), em px da
+/// grade e sem quantizar. O stb mede, para CADA pixel, a distância a TODOS os
+/// trechos do contorno e o cruzamento com todos eles: pixels × vértices. Numa
+/// fonte "grunge" (milhares de vértices por letra) uma palavra nova levava mais
+/// de 5 s dentro do quadro, com o projeto preso: a tela inteira parava (ANR).
+/// Aqui cada trecho só visita os pixels a até `reach` dele — mais longe que
+/// isso o valor de 8 bits já está saturado em 0 ou 255 — e o dentro/fora sai
+/// dos cruzamentos da linha, uma vez por linha.
+struct GlyphField {
+    int w = 0, h = 0, x0 = 0, y0 = 0;
+    std::vector<f32> dist;   // + dentro, − fora; |dist| <= reach
+};
+
+bool glyph_field(const stbtt_fontinfo* info, f32 scale, int glyph, int padding, f32 reach, GlyphField& out) {
+    if (scale == 0.0f) return false;
+    int ix0 = 0, iy0 = 0, ix1 = 0, iy1 = 0;
+    stbtt_GetGlyphBitmapBoxSubpixel(info, glyph, scale, scale, 0.0f, 0.0f, &ix0, &iy0, &ix1, &iy1);
+    if (ix0 == ix1 || iy0 == iy1) return false;
+    ix0 -= padding; iy0 -= padding; ix1 += padding; iy1 += padding;
+    const int w = ix1 - ix0, h = iy1 - iy0;
+    if (w <= 0 || h <= 0) return false;
+    out.w = w; out.h = h; out.x0 = ix0; out.y0 = iy0;
+    out.dist.assign(static_cast<usize>(w) * h, reach);
+    stbtt_vertex* verts = nullptr;
+    const int count = stbtt_GetGlyphShape(info, glyph, &verts);
+    const f32 sxScale = scale, syScale = -scale;
+    for (int i = 1; i < count; ++i) {
+        const bool line = verts[i].type == STBTT_vline, curve = verts[i].type == STBTT_vcurve;
+        if (!line && !curve) continue;
+        const f32 x0 = static_cast<f32>(verts[i].x) * sxScale, y0 = static_cast<f32>(verts[i].y) * syScale;
+        const f32 px = static_cast<f32>(verts[i - 1].x) * sxScale, py = static_cast<f32>(verts[i - 1].y) * syScale;
+        const f32 x1 = curve ? static_cast<f32>(verts[i].cx) * sxScale : px, y1 = curve ? static_cast<f32>(verts[i].cy) * syScale : py;
+        const f32 bx0 = std::min(std::min(x0, x1), px), bx1 = std::max(std::max(x0, x1), px);
+        const f32 by0 = std::min(std::min(y0, y1), py), by1 = std::max(std::max(y0, y1), py);
+        const f32 lineLen = std::sqrt((px - x0) * (px - x0) + (py - y0) * (py - y0));
+        if (line && lineLen == 0.0f) continue;
+        const f32 invLen = line ? 1.0f / lineLen : 0.0f;
+        const f32 ax = x1 - x0, ay = y1 - y0, bx = x0 - 2 * x1 + px, by = y0 - 2 * y1 + py;
+        const f32 bb = bx * bx + by * by, aInv = bb != 0.0f ? 1.0f / bb : 0.0f;
+        const int cx0 = std::max(0, static_cast<int>(std::floor(bx0 - reach - 0.5f)) - ix0);
+        const int cx1 = std::min(w - 1, static_cast<int>(std::ceil(bx1 + reach - 0.5f)) - ix0);
+        const int cy0 = std::max(0, static_cast<int>(std::floor(by0 - reach - 0.5f)) - iy0);
+        const int cy1 = std::min(h - 1, static_cast<int>(std::ceil(by1 + reach - 0.5f)) - iy0);
+        for (int y = cy0; y <= cy1; ++y) {
+            const f32 sy = static_cast<f32>(y + iy0) + 0.5f;
+            const f32 gy = std::max(0.0f, std::max(by0 - sy, sy - by1));
+            f32* row = out.dist.data() + static_cast<usize>(y) * w;
+            for (int x = cx0; x <= cx1; ++x) {
+                f32 best = row[x];
+                const f32 sx = static_cast<f32>(x + ix0) + 0.5f;
+                const f32 gx = std::max(0.0f, std::max(bx0 - sx, sx - bx1));
+                if (gx * gx + gy * gy >= best * best) continue;   // a caixa inteira já está mais longe
+                const f32 mx = x0 - sx, my = y0 - sy;
+                f32 d2 = mx * mx + my * my;
+                if (d2 < best * best) best = std::sqrt(d2);
+                if (line) {
+                    const f32 dx = px - x0, dy = py - y0;
+                    const f32 d = std::fabs(dx * my - dy * mx) * invLen;
+                    if (d < best) {
+                        const f32 t = -(mx * dx + my * dy) / (dx * dx + dy * dy);
+                        if (t >= 0.0f && t <= 1.0f) best = d;
+                    }
+                } else {
+                    f32 res[3] = {0.0f, 0.0f, 0.0f};
+                    int num = 0;
+                    if (aInv == 0.0f) {
+                        const f32 a = 3 * (ax * bx + ay * by), b = 2 * (ax * ax + ay * ay) + (mx * bx + my * by), c = mx * ax + my * ay;
+                        if (a == 0.0f) {
+                            if (b != 0.0f) res[num++] = -c / b;
+                        } else {
+                            const f32 disc = b * b - 4 * a * c;
+                            if (disc >= 0.0f) {
+                                const f32 root = std::sqrt(disc);
+                                res[0] = (-b - root) / (2 * a);
+                                res[1] = (-b + root) / (2 * a);
+                                num = 2;
+                            }
+                        }
+                    } else {
+                        num = stbtt__solve_cubic(3 * (ax * bx + ay * by) * aInv, (2 * (ax * ax + ay * ay) + (mx * bx + my * by)) * aInv,
+                                                 (mx * ax + my * ay) * aInv, res);
+                    }
+                    for (int k = 0; k < num; ++k) {
+                        const f32 t = res[k], it = 1.0f - t;
+                        if (!(t >= 0.0f && t <= 1.0f)) continue;
+                        const f32 qx = it * it * x0 + 2 * t * it * x1 + t * t * px, qy = it * it * y0 + 2 * t * it * y1 + t * t * py;
+                        d2 = (qx - sx) * (qx - sx) + (qy - sy) * (qy - sy);
+                        if (d2 < best * best) best = std::sqrt(d2);
+                    }
+                }
+                row[x] = best;
+            }
+        }
+    }
+    // Dentro/fora: os cruzamentos de cada linha (unidades da fonte), como no
+    // stbtt__compute_crossings_x — só que somados uma vez e não por pixel.
+    std::vector<std::vector<int>> rows(static_cast<usize>(h));
+    for (int i = 1; i < count; ++i) {
+        if (verts[i].type != STBTT_vline && verts[i].type != STBTT_vcurve) continue;
+        int lo = std::min<int>(verts[i - 1].y, verts[i].y), hi = std::max<int>(verts[i - 1].y, verts[i].y);
+        if (verts[i].type == STBTT_vcurve) { lo = std::min<int>(lo, verts[i].cy); hi = std::max<int>(hi, verts[i].cy); }
+        if (lo == hi) continue;
+        const int a = std::max(0, static_cast<int>(std::floor(static_cast<f32>(hi) * syScale - 0.5f)) - iy0 - 1);
+        const int b = std::min(h - 1, static_cast<int>(std::ceil(static_cast<f32>(lo) * syScale - 0.5f)) - iy0 + 1);
+        for (int y = a; y <= b; ++y) rows[static_cast<usize>(y)].push_back(i);
+    }
+    std::vector<int> cross(static_cast<usize>(w) + 1);
+    for (int y = 0; y < h; ++y) {
+        std::fill(cross.begin(), cross.end(), 0);
+        f32 gy = (static_cast<f32>(y + iy0) + 0.5f) / syScale;
+        const f32 frac = std::fmod(gy, 1.0f);
+        if (frac < 0.01f) gy += 0.01f;
+        else if (frac > 0.99f) gy -= 0.01f;
+        // Soma `sign` em todo pixel cujo x (unidades da fonte) passa de `at`.
+        const auto hit = [&](f32 at, int sign) {
+            int k = std::clamp(static_cast<int>(std::floor(std::clamp(at * sxScale - 0.5f - static_cast<f32>(ix0), -2.0f, static_cast<f32>(w) + 1.0f))), 0, w);
+            while (k > 0 && (static_cast<f32>(k - 1 + ix0) + 0.5f) / sxScale > at) --k;
+            while (k < w && !((static_cast<f32>(k + ix0) + 0.5f) / sxScale > at)) ++k;
+            cross[static_cast<usize>(k)] += sign;
+        };
+        const auto straight = [&](int ax, int ay, int bx, int by) {
+            if (gy > static_cast<f32>(std::min(ay, by)) && gy < static_cast<f32>(std::max(ay, by)))
+                hit((gy - static_cast<f32>(ay)) / static_cast<f32>(by - ay) * static_cast<f32>(bx - ax) + static_cast<f32>(ax), ay < by ? 1 : -1);
+        };
+        for (const int i : rows[static_cast<usize>(y)]) {
+            const stbtt_vertex &p = verts[i - 1], &v = verts[i];
+            if (v.type == STBTT_vline) { straight(p.x, p.y, v.x, v.y); continue; }
+            if ((p.x == v.cx && p.y == v.cy) || (v.cx == v.x && v.cy == v.y)) { straight(p.x, p.y, v.x, v.y); continue; }
+            const int lo = std::min<int>(p.y, std::min<int>(v.cy, v.y)), hi = std::max<int>(p.y, std::max<int>(v.cy, v.y));
+            if (!(gy > static_cast<f32>(lo) && gy < static_cast<f32>(hi))) continue;
+            float q0[2] = {static_cast<f32>(p.x), static_cast<f32>(p.y)}, q1[2] = {static_cast<f32>(v.cx), static_cast<f32>(v.cy)};
+            float q2[2] = {static_cast<f32>(v.x), static_cast<f32>(v.y)}, orig[2] = {0.0f, gy}, ray[2] = {1.0f, 0.0f}, hits[2][2];
+            const int n = stbtt__ray_intersect_bezier(orig, ray, q0, q1, q2, hits);
+            for (int k = 0; k < n; ++k) hit(hits[k][0], hits[k][1] < 0 ? -1 : 1);
+        }
+        int winding = 0;
+        f32* row = out.dist.data() + static_cast<usize>(y) * w;
+        for (int x = 0; x < w; ++x) {
+            winding += cross[static_cast<usize>(x)];
+            if (winding == 0) row[x] = -row[x];
+        }
+    }
+    stbtt_FreeShape(info, verts);
+    return true;
+}
+
+/// Alcance além do qual `onedge ± distScale·d` já saturou em 8 bits.
+f32 glyph_reach(u8 onedge, f32 distScale) {
+    return (static_cast<f32>(std::max<int>(onedge, 255 - onedge)) + 2.0f) / distScale;
+}
+
+void quantize_field(const GlyphField& f, u8 onedge, f32 distScale, u8* out) {
+    for (usize i = 0; i < f.dist.size(); ++i)
+        out[i] = static_cast<u8>(std::clamp(static_cast<f32>(onedge) + distScale * f.dist[i], 0.0f, 255.0f));
+}
+
+/// Substitui stbtt_GetGlyphSDF (solta com stbtt_FreeSDF).
+u8* analytic_sdf(const stbtt_fontinfo* info, f32 scale, int glyph, int padding, u8 onedge, f32 distScale,
+                 int* w, int* h, int* xoff, int* yoff, GlyphField* keep = nullptr) {
+    GlyphField local;
+    GlyphField& f = keep ? *keep : local;
+    if (!glyph_field(info, scale, glyph, padding, glyph_reach(onedge, distScale), f)) return nullptr;
+    u8* sdf = static_cast<u8*>(STBTT_malloc(f.dist.size(), info->userdata));
+    if (!sdf) return nullptr;
+    quantize_field(f, onedge, distScale, sdf);
+    *w = f.w; *h = f.h; *xoff = f.x0; *yoff = f.y0;
+    return sdf;
+}
+
 /// stbtt_GetGlyphSDF à prova de contornos sobrepostos. O analítico fica
 /// quando concorda com a cobertura (a qualidade de sempre); se contradiz,
 /// o SDF é refeito da cobertura na mesma grade (mesmo tamanho e offset).
 u8* glyph_sdf(const stbtt_fontinfo* info, f32 scale, int glyph, int padding, u8 onedge, f32 distScale,
               int* w, int* h, int* xoff, int* yoff) {
-    u8* sdf = stbtt_GetGlyphSDF(info, scale, glyph, padding, onedge, distScale, w, h, xoff, yoff);
+    u8* sdf = analytic_sdf(info, scale, glyph, padding, onedge, distScale, w, h, xoff, yoff);
     if (!sdf || *w <= 2 || *h <= 2) return sdf;
     const std::vector<u8> cov = glyph_coverage_grid(info, scale, glyph, padding, *w, *h);
     if (sdf_contradictions(sdf, cov, *w, *h, onedge, distScale) == 0) return sdf;
@@ -284,7 +454,8 @@ u8* glyph_sdf_atlas(const stbtt_fontinfo* info, f32 factor, int glyph, int* w, i
     const f32 scale = stbtt_ScaleForPixelHeight(info, kGlyphBasePx * factor);
     const int padding = static_cast<int>(kGlyphSpread * factor);
     const f32 coarseScale = kGlyphDistScale / factor;   // valor por px da grade
-    u8* sdf = stbtt_GetGlyphSDF(info, scale, glyph, padding, 128, coarseScale, w, h, xoff, yoff);
+    GlyphField field;
+    u8* sdf = analytic_sdf(info, scale, glyph, padding, 128, coarseScale, w, h, xoff, yoff, &field);
     if (!sdf) return sdf;
     const int W = *w, H = *h;
     const usize n = static_cast<usize>(W) * H;
@@ -294,19 +465,16 @@ u8* glyph_sdf_atlas(const stbtt_fontinfo* info, f32 factor, int glyph, int* w, i
         analytic = sdf_contradictions(sdf, cov, W, H, 128, coarseScale) == 0;
     }
     if (analytic) {
-        int fw = 0, fh = 0, fx = 0, fy = 0;
-        u8* fine = stbtt_GetGlyphSDF(info, scale, glyph, padding, 128, kGlyphEdgeSlope / factor, &fw, &fh, &fx, &fy);
-        const bool useFine = fine && fw == W && fh == H;
+        // A fina sai do mesmo campo: antes o contorno inteiro era medido de novo.
+        std::vector<u8> fine(n);
+        quantize_field(field, 128, kGlyphEdgeSlope / factor, fine.data());
         for (usize i = 0; i < n; ++i) {
             f32 d = (static_cast<f32>(sdf[i]) - 128.0f) / kGlyphDistScale;   // px da base
-            if (useFine) {
-                const f32 v = static_cast<f32>(fine[i]) - 128.0f;
-                // Fora da saturação da fina (±127 níveis) ela manda: mais precisa.
-                if (v > -120.0f && v < 120.0f) d = v / kGlyphEdgeSlope;
-            }
+            const f32 v = static_cast<f32>(fine[i]) - 128.0f;
+            // Fora da saturação da fina (±127 níveis) ela manda: mais precisa.
+            if (v > -120.0f && v < 120.0f) d = v / kGlyphEdgeSlope;
             sdf[i] = static_cast<u8>(std::lround(encode_glyph_distance(d)));
         }
-        if (fine) stbtt_FreeSDF(fine, nullptr);
         return sdf;
     }
     const int S = factor > 1.5f ? 2 : 4;
@@ -324,7 +492,7 @@ bool probe_glyph_sdf(const Font& font, u32 codepoint, bool analyticOnly, GlyphSd
     const f32 fs = stbtt_ScaleForPixelHeight(&f.info, kGlyphBasePx);
     int w = 0, h = 0, xo = 0, yo = 0;
     const int pad = static_cast<int>(kGlyphSpread);
-    u8* sdf = analyticOnly ? stbtt_GetGlyphSDF(&f.info, fs, glyph, pad, 128, kGlyphDistScale, &w, &h, &xo, &yo)
+    u8* sdf = analyticOnly ? analytic_sdf(&f.info, fs, glyph, pad, 128, kGlyphDistScale, &w, &h, &xo, &yo)
                            : glyph_sdf(&f.info, fs, glyph, pad, 128, kGlyphDistScale, &w, &h, &xo, &yo);
     if (!sdf) return false;
     out.w = w;
@@ -334,6 +502,34 @@ bool probe_glyph_sdf(const Font& font, u32 codepoint, bool analyticOnly, GlyphSd
     out.coverage = glyph_coverage_grid(&f.info, fs, glyph, pad, w, h);
     out.contradictions = sdf_contradictions(out.sdf.data(), out.coverage, w, h, 128, kGlyphDistScale);
     return true;
+}
+
+bool compare_glyph_sdf(const Font& font, u32 codepoint, f32 px, GlyphSdfCompare& out) {
+    const stbtt_fontinfo* info = &font.impl().info;
+    const int glyph = stbtt_FindGlyphIndex(info, static_cast<int>(codepoint));
+    if (!glyph) return false;
+    const f32 fs = stbtt_ScaleForPixelHeight(info, px);
+    const int pad = static_cast<int>(kGlyphSpread);
+    int w = 0, h = 0, xo = 0, yo = 0, w2 = 0, h2 = 0, xo2 = 0, yo2 = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    u8* ref = stbtt_GetGlyphSDF(info, fs, glyph, pad, 128, kGlyphDistScale, &w, &h, &xo, &yo);
+    const auto t1 = std::chrono::steady_clock::now();
+    u8* got = analytic_sdf(info, fs, glyph, pad, 128, kGlyphDistScale, &w2, &h2, &xo2, &yo2);
+    const auto t2 = std::chrono::steady_clock::now();
+    const bool same = ref && got && w == w2 && h == h2 && xo == xo2 && yo == yo2;
+    if (same) {
+        out.pixels = static_cast<u32>(w) * static_cast<u32>(h);
+        for (u32 i = 0; i < out.pixels; ++i) {
+            const u32 d = static_cast<u32>(std::abs(static_cast<int>(ref[i]) - static_cast<int>(got[i])));
+            out.maxDiff = std::max(out.maxDiff, d);
+            if (d > 1) ++out.different;
+        }
+        out.referenceMs = std::chrono::duration<f64, std::milli>(t1 - t0).count();
+        out.fastMs = std::chrono::duration<f64, std::milli>(t2 - t1).count();
+    }
+    if (ref) stbtt_FreeSDF(ref, nullptr);
+    if (got) stbtt_FreeSDF(got, nullptr);
+    return same;
 }
 
 namespace {

@@ -135,6 +135,9 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
         // Omega aparência (P1-1, P1-4): conta-gotas ao vivo e pontas do degradê, por
         // cima dos gestos do palco (ColorStage.kt); sem pedido, não põe nada.
         if (!store.rawPlayback) com.aurea.aurea.editor.panels.ColorStageOverlay(store, mapper)
+        // Aurea Live2D com o painel aberto: os quadradinhos em volta do personagem (CharacterPads.kt).
+        val pads = characterPadsActive(store, ui)
+        CharacterPadsStage(store, ui, mapper)
         if (showCamera && store.cameraFeatures != null && store.pointPick == null) {
             CameraTrackerStage(store, mapper)
         }
@@ -173,13 +176,13 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
         // rótulo "NN%" no canto sup-esq (o chip "250 %" saiu: o 100 % mora no
         // número da coluna de modos).
         // Na Cena 3D a vista mora na coluna da direita (Scene3DViewport.kt).
-        if (!store.rawPlayback && !ui.fullscreen && !store.sceneEditor && store.uiMode == com.aurea.aurea.state.UI_MODE_COMPOSITION) CanvasZoomMode(store, Modifier.align(Alignment.TopStart))
+        if (!store.rawPlayback && !ui.fullscreen && !store.sceneEditor && !pads && store.uiMode == com.aurea.aurea.state.UI_MODE_COMPOSITION) CanvasZoomMode(store, Modifier.align(Alignment.TopStart))
         // 0.4.1 (mockup "interface 03"): grade, modos de visão e zoom flutuando no canto sup-dir.
-        if (!store.rawPlayback && !ui.fullscreen && !store.sceneEditor && store.uiMode == com.aurea.aurea.state.UI_MODE_COMPOSITION) StageFloatPills(store, Modifier.align(Alignment.TopEnd))
+        if (!store.rawPlayback && !ui.fullscreen && !store.sceneEditor && !pads && store.uiMode == com.aurea.aurea.state.UI_MODE_COMPOSITION) StageFloatPills(store, Modifier.align(Alignment.TopEnd))
         // 0.4.6: o nome da vista do AE escolhida (Frente, Topo, Vista personalizada 1…).
         if (!store.rawPlayback) StageViewLabel(store, Modifier.align(Alignment.BottomEnd).padding(end = 6.dp))
         // Na Cena 3D as ferramentas ficam na barra da esquerda (Scene3DViewport.kt).
-        if (store.selection.size == 1 && !store.rawPlayback && !store.sceneEditor) {
+        if (store.selection.size == 1 && !store.rawPlayback && !store.sceneEditor && !pads) {
             // Na Edição a "Vista 3D" ocupa o canto e o auto-keyframe fica no menu da barra.
             val studio = store.uiMode == com.aurea.aurea.state.UI_MODE_EDIT
             Row(Modifier.align(Alignment.BottomStart).padding(8.dp).padding(bottom = if (studio) 50.dp else 0.dp)) {
@@ -555,6 +558,8 @@ private fun DrawScope.drawStageOverlay(store: EditorStore, ui: EditorUi, m: Stag
         drawFaceRigOverlay(store, m)
         return
     }
+    // Aurea Live2D: o palco é dos quadradinhos, sem as alças da camada.
+    if (characterPadsActive(store, ui)) return
     // Saber com o cartão aberto (núcleo único): início e fim do núcleo (SaberStage.kt).
     if (saberActive(store)) drawSaberOverlay(store, m)
     // Ponto de efeito ativo (parâmetro tocado no cartão): a alça dele (EffectPointStage.kt).
@@ -1329,6 +1334,14 @@ private suspend fun PointerInputScope.stageGestures(
         if (faceRigActive(store)) {
             faceRigGesture(store, m, down)
             return@awaitEachGesture
+        }
+        // Aurea Live2D: a bolinha em cima do personagem também arrasta a parte.
+        if (m.valid && characterPadsActive(store, ui)) {
+            val part = pickCharacterPart(store, m, downX, downY, characterPartReach())
+            if (part >= 0) {
+                characterPartGesture(store, down, part)
+                return@awaitEachGesture
+            }
         }
         // Saber (cartão aberto, núcleo único): os pontos de início/fim têm a vez;
         // fora deles, o palco segue normal.

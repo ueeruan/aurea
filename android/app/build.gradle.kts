@@ -116,6 +116,7 @@ android {
     sourceSets.getByName("main").assets.srcDir("../../engine/assets/fonts")
     sourceSets.getByName("main").assets.srcDir("../../engine/assets/model-library")
     sourceSets.getByName("main").assets.srcDir("../../engine/assets/transitions")
+    sourceSets.getByName("main").assets.srcDir("../../engine/assets/effect_previews")
     // Quadros reais dos presets de texto (tools/build_text_preset_previews.py).
     sourceSets.getByName("main").assets.srcDir("../../engine/assets/text_presets")
     namespace = "com.aurea.aurea"
@@ -135,8 +136,8 @@ android {
         // duas — trocar de piso é consequência da arquitetura nova.
         minSdk = 26
         targetSdk = 36
-        versionCode = 2246
-        versionName = "1.2.0.1"
+        versionCode = 2247
+        versionName = "1.2.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -399,6 +400,7 @@ val stageOssLicenses = tasks.register<Sync>("stageOssLicenses") {
     from(File(engineAssets, "licenses"))
     from(File(engineAssets, "ai")) { include("LICENSE*", "NOTICE*"); into("ai") }
     from(File(engineAssets, "rotobrush")) { include("LICENSE*", "NOTICE*"); into("rotobrush") }
+    from(File(engineAssets, "character")) { include("LICENSE*", "NOTICE*"); into("ai") }
     from(File(engineAssets, "hyper")) {
         include("**/LICENSE*", "**/NOTICE*", "**/manifest*.json", "**/*.md")
         into("hyper")

@@ -6231,4 +6231,26 @@
     <string name="fxl_blur_mode">ब्लर मोड</string>
     <string name="fxo_subframes">सबफ़्रेम</string>
     <string name="fxl_edit_color">एडिट कलर</string>
+    <string name="fxl_look_sideways">दाएँ-बाएँ देखना</string>
+    <string name="fxl_look_up_and_down">ऊपर-नीचे देखना</string>
+    <string name="fxl_auto_blink">अपने आप पलक झपकना</string>
+    <string name="fxl_raise_left_arm">बायाँ हाथ उठाना</string>
+    <string name="fxl_raise_right_arm">दायाँ हाथ उठाना</string>
+    <string name="fxl_bend_left_arm">बायाँ हाथ मोड़ना</string>
+    <string name="fxl_bend_right_arm">दायाँ हाथ मोड़ना</string>
+    <string name="fxl_left_hand">बायाँ पंजा</string>
+    <string name="fxl_right_hand">दायाँ पंजा</string>
+    <string name="fxl_swing_left_leg_out">बायाँ पैर फैलाना</string>
+    <string name="fxl_swing_right_leg_out">दायाँ पैर फैलाना</string>
+    <string name="fxl_bend_left_leg">बायाँ पैर मोड़ना</string>
+    <string name="fxl_bend_right_leg">दायाँ पैर मोड़ना</string>
+    <string name="fxl_left_foot">बायाँ पाँव</string>
+    <string name="fxl_right_foot">दायाँ पाँव</string>
+    <string name="fxl_pull_hair_sideways">बाल दाएँ-बाएँ खींचना</string>
+    <string name="fxl_pull_hair_up_and_down">बाल ऊपर-नीचे खींचना</string>
+    <string name="fxo_accessory">एक्सेसरी</string>
+    <string name="fxo_left_arm">बायाँ हाथ</string>
+    <string name="fxo_right_arm">दायाँ हाथ</string>
+    <string name="fxo_left_leg">बायाँ पैर</string>
+    <string name="fxo_right_leg">दायाँ पैर</string>
 </resources>

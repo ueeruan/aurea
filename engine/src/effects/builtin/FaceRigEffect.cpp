@@ -56,27 +56,15 @@ Anchors anchors_of(const EffectEval& e) noexcept {
 }
 
 Pose pose_of(const EffectEval& e) noexcept {
-    Pose p;
-    p.turn = clampf(e.f(kTurn), -60.0f, 60.0f) * kDeg2Rad;
-    p.nod = clampf(e.f(kNod), -60.0f, 60.0f) * kDeg2Rad;
-    p.tilt = clampf(e.f(kTilt), -60.0f, 60.0f) * kDeg2Rad;
-    p.eyeOpen[0] = saturate(e.f(kEyeOpenLeft));
-    p.eyeOpen[1] = saturate(e.f(kEyeOpenRight));
-    p.mouthOpen = saturate(e.f(kMouthOpen));
-    p.smile = clampf(e.f(kSmile), -1.0f, 1.0f);
-    p.brow[0] = clampf(e.f(kBrowLeft), -1.0f, 1.0f);
-    p.brow[1] = clampf(e.f(kBrowRight), -1.0f, 1.0f);
-    p.sway = clampf(e.f(kBodySway), -30.0f, 30.0f) * kDeg2Rad;
     const f64 fps = e.framesPerSecond > 0.0 && std::isfinite(e.framesPerSecond) ? e.framesPerSecond : 30.0;
-    p.breath = breath_at(e.f(kBreathing), e.f(kBreathingRate), e.time_frames() / fps);
-    return p;
+    return pose_from([&e](u32 i) { return e.f(i); }, e.time_frames() / fps);
 }
 
 bool neutral_params(const EffectEval& e) noexcept {
     if (e.count < kParamCount) return true;
-    return e.f(kTurn) == 0.0f && e.f(kNod) == 0.0f && e.f(kTilt) == 0.0f && e.f(kEyeOpenLeft) >= 1.0f
-        && e.f(kEyeOpenRight) >= 1.0f && e.f(kMouthOpen) <= 0.0f && e.f(kSmile) == 0.0f && e.f(kBrowLeft) == 0.0f
-        && e.f(kBrowRight) == 0.0f && e.f(kBodySway) == 0.0f && !(e.f(kBreathing) > 0.0f);
+    return e.f(kTurn) == 0.0f && e.f(kNod) == 0.0f && e.f(kTilt) == 0.0f && e.f(kEyeOpenLeft) == 1.0f
+        && e.f(kEyeOpenRight) == 1.0f && e.f(kMouthOpen) <= 0.0f && e.f(kSmile) == 0.0f && e.f(kBrowLeft) == 0.0f
+        && e.f(kBrowRight) == 0.0f && e.f(kBodySway) == 0.0f && !(e.f(kBreathing) > 0.0f) && !(e.f(kAutoBlink) > 0.0f) && !(e.f(kIdle) > 0.0f);
 }
 
 class FaceRigEffect final : public Effect {
@@ -90,8 +78,8 @@ public:
         p.add_float("head_turn_x", "Virar a cabeça", 0.0f, -30.0f, 30.0f, kParamAnimatable, "°");
         p.add_float("nod_y", "Acenar", 0.0f, -30.0f, 30.0f, kParamAnimatable, "°");
         p.add_float("tilt_z", "Inclinar", 0.0f, -30.0f, 30.0f, kParamAnimatable, "°");
-        p.add_float("eye_open_left", "Olho esquerdo aberto", 1.0f, 0.0f, 1.0f);
-        p.add_float("eye_open_right", "Olho direito aberto", 1.0f, 0.0f, 1.0f);
+        p.add_float("eye_open_left", "Olho esquerdo aberto", 1.0f, 0.0f, 1.5f);
+        p.add_float("eye_open_right", "Olho direito aberto", 1.0f, 0.0f, 1.5f);
         p.add_float("mouth_open", "Abrir a boca", 0.0f, 0.0f, 1.0f);
         p.add_float("mouth_smile", "Sorriso", 0.0f, -1.0f, 1.0f);
         p.add_float("brow_left", "Sobrancelha esquerda", 0.0f, -1.0f, 1.0f);
@@ -126,6 +114,62 @@ public:
         hair.visibleIfValue = 1.0f;
         (void)p.add(hair);
         p.add_float("parts_rig", "Partes", 0.0f, 0.0f, 1.0f, kParamHidden);
+        // Aurea Live2D: o olhar precisa da íris separada.
+        const auto parts_only = [&](const char* id, const char* label) {
+            ParamSpec gaze;
+            gaze.id = id;
+            gaze.label = label;
+            gaze.type = ParamType::Float;
+            gaze.flags = kParamAnimatable;
+            gaze.defaultValue = ParamValue::scalar(0.0f);
+            gaze.minValue = -1.0f;
+            gaze.maxValue = 1.0f;
+            gaze.visibleIfParam = kPartsRig;
+            gaze.visibleIfValue = 1.0f;
+            (void)p.add(gaze);
+        };
+        parts_only("gaze_x", "Olhar para os lados");
+        parts_only("gaze_y", "Olhar para cima e baixo");
+        p.add_float("auto_blink", "Piscar sozinho", 0.0f, 0.0f, 1.0f);
+        p.add_float("idle", "Vida", 0.0f, 0.0f, 1.0f);
+        // Corpo inteiro: só o Controle de um personagem separado tem membros.
+        const auto joint = [&](const char* id, const char* label, f32 low, f32 high) {
+            ParamSpec angle;
+            angle.id = id;
+            angle.label = label;
+            angle.type = ParamType::Float;
+            angle.flags = kParamAnimatable;
+            angle.defaultValue = ParamValue::scalar(0.0f);
+            angle.minValue = low;
+            angle.maxValue = high;
+            angle.unit = "°";
+            angle.visibleIfParam = kPartsRig;
+            angle.visibleIfValue = 1.0f;
+            (void)p.add(angle);
+        };
+        joint("arm_lift_left", "Levantar o braço esquerdo", -60.0f, 120.0f);
+        joint("arm_lift_right", "Levantar o braço direito", -60.0f, 120.0f);
+        joint("elbow_left", "Dobrar o braço esquerdo", -100.0f, 100.0f);
+        joint("elbow_right", "Dobrar o braço direito", -100.0f, 100.0f);
+        joint("hand_left", "Mão esquerda", -60.0f, 60.0f);
+        joint("hand_right", "Mão direita", -60.0f, 60.0f);
+        joint("leg_lift_left", "Abrir a perna esquerda", -45.0f, 60.0f);
+        joint("leg_lift_right", "Abrir a perna direita", -45.0f, 60.0f);
+        joint("knee_left", "Dobrar a perna esquerda", -80.0f, 80.0f);
+        joint("knee_right", "Dobrar a perna direita", -80.0f, 80.0f);
+        joint("foot_left", "Pé esquerdo", -45.0f, 45.0f);
+        joint("foot_right", "Pé direito", -45.0f, 45.0f);
+        static const char* const kPoints[16][2] = {
+            {"shoulder_left", "Ombro esquerdo"}, {"elbow_left_point", "Cotovelo esquerdo"}, {"wrist_left", "Punho esquerdo"}, {"hand_left_tip", "Ponta da mão esquerda"},
+            {"shoulder_right", "Ombro direito"}, {"elbow_right_point", "Cotovelo direito"}, {"wrist_right", "Punho direito"}, {"hand_right_tip", "Ponta da mão direita"},
+            {"hip_left", "Quadril esquerdo"}, {"knee_left_point", "Joelho esquerdo"}, {"ankle_left", "Tornozelo esquerdo"}, {"foot_left_tip", "Ponta do pé esquerdo"},
+            {"hip_right", "Quadril direito"}, {"knee_right_point", "Joelho direito"}, {"ankle_right", "Tornozelo direito"}, {"foot_right_tip", "Ponta do pé direito"}};
+        for (const auto& point : kPoints) p.add_point2(point[0], point[1], Vec2{0.0f, 0.0f}, -4.0f, 4.0f, kParamHidden);
+        p.add_point2("arm_size", "Largura dos braços", Vec2{0.0f, 0.0f}, 0.0f, 2.0f, kParamHidden);
+        p.add_point2("leg_size", "Largura das pernas", Vec2{0.0f, 0.0f}, 0.0f, 2.0f, kParamHidden);
+        p.add_float("limbs_found", "Membros", 0.0f, 0.0f, 4095.0f, kParamHidden);
+        parts_only("hair_pull_x", "Puxar o cabelo para os lados");
+        parts_only("hair_pull_y", "Puxar o cabelo para cima e baixo");
     }
 
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat f) const override {
@@ -226,7 +270,8 @@ public:
             const Vec2 la = uv(c.x - 0.4f * r.x, low), lb = uv(c.x + 0.4f * r.x, low);
             u.skinLow[i] = {la.x, la.y, lb.x, lb.y};
         }
-        u.eyeK = {1.0f - saturate(e.f(kEyeOpenLeft)), 1.0f - saturate(e.f(kEyeOpenRight)), 0.0f, 0.0f};
+        const Pose pose = pose_of(e);
+        u.eyeK = {1.0f - pose.eyeOpen[0], 1.0f - pose.eyeOpen[1], 0.0f, 0.0f};
         const Vec2 l0 = uv(rig.eye[0].x, rig.eye[0].y - 0.8f * rig.eyeR[0].y);
         const Vec2 l1 = uv(rig.eye[1].x, rig.eye[1].y - 0.8f * rig.eyeR[1].y);
         u.lash = {l0.x, l0.y, l1.x, l1.y};

@@ -1201,6 +1201,9 @@ final class AureaModel: ObservableObject {
     /// música com a folha aberta (nil = fechada) e o estado (par de EditorStore.lyricEdits).
     @Published var lyricEditTarget: Int64?
     let lyricEdits = LyricEditState()
+    /// Aurea Live2D (CharacterPanelView.swift): a cópia do vídeo em curso e o contador que relê o personagem.
+    let characterCopy = CharacterCopyState()
+    @Published var characterRevision = 0
     @Published private(set) var preRenderRange = PreRenderRangeState()
     /// 1 Inteira, 2, 4, 8 (divisor da composição).
     @Published private(set) var preRenderQuality = 2
@@ -1380,7 +1383,9 @@ final class AureaModel: ObservableObject {
         // F3: Animação (camada · texto · prontas · explodir).
         animation,
         // 1.1.1: Motion Sculpt (par de EditorPanel.MotionSculpt).
-        motionSculpt }
+        motionSculpt,
+        // Aurea Live2D (par de EditorPanel.Character).
+        character }
     @Published var curveProperty: UInt32 = 0
     @Published var timelineFocus: [TimelineTrack]? = nil
     /// Keyframes escolhidos na timeline (várias trilhas de UMA camada; ações em
@@ -3094,10 +3099,40 @@ final class AureaModel: ObservableObject {
             }
         }
     }
+    /// Aurea Live2D num toque (EditorStore.characterCreate): rosto achado, partes
+    /// separadas e o personagem já piscando e respirando. Fica na mesma timeline.
+    func characterCreate(_ layer: Int64) {
+        guard !importingMedia else { return }
+        if status.playing != 0 { playPause() }
+        let label = AureaText.t("l2d_creating")
+        importingMedia = true
+        operationMessage = label
+        let native = engine
+        let poll = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.importingMedia else { return }
+                let done = min(max(native.faceRigSplitProgress(), 0), 1)
+                self.operationMessage = "\(label) \(Int(done * 100))%"
+            }
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let made = native.characterCreate(layer)
+            DispatchQueue.main.async {
+                poll.invalidate()
+                guard let self else { return }
+                self.importingMedia = false
+                guard made > 0 else { self.toast = AureaText.t("l2d_create_failed"); return }
+                self.characterRevision += 1
+                self.syncAfterEdit()
+                self.select(layerId: made, additive: false, openOptions: false)
+                self.toast = AureaText.t("l2d_created")
+            }
+        }
+    }
     /// Põe o Rig 2D de rosto na camada escolhida (ou abre o que ela já tem); o
-    /// motor acha os pontos ao pôr. Mesmo portão do AutoRig (AureaHyper).
+    /// motor acha os pontos ao pôr. Grátis.
     func addFaceRig() {
-        guard let layer = primarySelection, requireHyperSubscription() else { return }
+        guard let layer = primarySelection else { return }
         let type = FaceRigStageState.type
         if effects.contains(where: { $0.typeId == type }) {
             pendingEffectFocus = EffectFocusRequest(layer: layer, type: type, previous: [])

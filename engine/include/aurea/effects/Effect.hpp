@@ -405,6 +405,13 @@ public:
         (void)host; (void)ref; (void)type; (void)compTime; (void)out; (void)capacity;
         return 0;
     }
+    /// Física ao vivo do cabelo (face_rig::HairLive): o que soma aos elos das
+    /// partes do Controle `ref` enquanto a pessoa mexe. Só a prévia responde; o
+    /// export nunca vê. `pull` = quanto a mão puxa, 0..1.
+    [[nodiscard]] virtual bool live_hair(u64 ref, Vec2* links, u32 count, f32& pull) noexcept {
+        (void)ref; (void)links; (void)count; (void)pull;
+        return false;
+    }
     /// Fantoche (balanço): composição ← camada `host` em 2D, com os pais, no
     /// instante `compTime` (quadros da composição do planejamento). Falso =
     /// indisponível (o balanço não herda o movimento da camada).

@@ -166,6 +166,8 @@ add_executable(aurea_tests
     test_rig.cpp
     test_mocap.cpp        # 0.3.6 Motion Capture (BETA)
     test_autorig.cpp      # 0.3.6 AutoRig 3D (BETA)
+    test_character.cpp    # Aurea Live2D
+    test_scene_mood.cpp   # Painel Ambiente 3D
     test_rig_skeleton.cpp # 0.4.5 Esqueleto 3D e Fantoche mais fáceis
     test_shape3d.cpp
     test_cloud3d.cpp      # 1.1.6 Nuvem 3D: kit de céu

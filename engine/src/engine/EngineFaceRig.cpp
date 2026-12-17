@@ -9,11 +9,13 @@
 // =============================================================================
 #include "aurea/Engine.hpp"
 
+#include "aurea/character/CharacterScan.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/effects/FaceRig.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <new>
 
 namespace aurea {
 namespace {
@@ -45,6 +47,7 @@ Anchors read_anchors(const EffectInstance& e) noexcept {
     a.mouthR = get(e, kMouthSize);
     a.neck = get(e, kNeck);
     a.hairTop = get(e, kHairTop);
+    limbs_from([&](u32 p) { return get(e, p); }, a.limb);
     return a;
 }
 
@@ -59,7 +62,40 @@ void write_anchors(EffectInstance& e, const Anchors& a, f32 placed) noexcept {
     put(e, kMouthSize, a.mouthR);
     put(e, kNeck, a.neck);
     put(e, kHairTop, a.hairTop);
+    limbs_to([&](u32 p, Vec2 v) { put(e, p, v); }, a.limb);
     e.params[kPlaced].constant.v[0] = placed;
+}
+
+/// Os pontos saem da rede de rosto (foto ou desenho); sem rosto, da busca por
+/// contraste de sempre. 2 = olhos e boca, 1 = só olhos, 0 = proporções.
+/// `careful` mede também o olho desenhado pixel a pixel (leva mais tempo).
+u32 place_anchors(const ImagePixels& px, Anchors& a, bool careful) noexcept {
+    // Olho de desenho simples (uma mancha sem branco): a busca por contraste acha
+    // a borda exata; a rede diz se as duas manchas são mesmo os olhos.
+    const auto refine = [&px](Anchors& net) {
+        Anchors spot;
+        if (auto_place(px.rgba.data(), px.width, px.height, spot) != 2) return;
+        for (u32 e = 0; e < 2; ++e) {
+            const Vec2 d = net.eye[e] - spot.eye[e];
+            if (std::fabs(d.x) > 0.6f * spot.eyeR[e].x || std::fabs(d.y) > 0.6f * spot.eyeR[e].y) return;
+        }
+        for (u32 e = 0; e < 2; ++e) { net.eye[e] = spot.eye[e]; net.eyeR[e] = spot.eyeR[e]; }
+    };
+    try {
+        character::Face face;
+        PartLabels labels;
+        if (careful && character::scan_character(px.rgba.data(), px.width, px.height, nullptr, labels, a, nullptr, nullptr)) {
+            refine(a);
+            return 2;
+        }
+        if (character::find_face(px.rgba.data(), px.width, px.height, nullptr, face)) {
+            a = character::anchors_from_face(face, px.width, px.height);
+            refine(a);
+            return 2;
+        }
+    } catch (const std::bad_alloc&) {
+    }
+    return auto_place(px.rgba.data(), px.width, px.height, a);
 }
 
 /// Alças (fração): centros e cantos (centro + tamanho).
@@ -105,7 +141,7 @@ void Engine::face_rig_seed_locked(const Layer& l, EffectInstance& e) noexcept {
     const ImagePixels& px = *it->second;
     if (!px.width || !px.height || px.rgba.size() < static_cast<usize>(px.width) * px.height * 4) return;
     Anchors a;
-    const u32 quality = auto_place(px.rgba.data(), px.width, px.height, a);
+    const u32 quality = place_anchors(px, a, false);
     write_anchors(e, a, static_cast<f32>(quality));
 }
 
@@ -140,7 +176,7 @@ i32 Engine::face_rig_auto_place(u64 layerId, u32 effectId) noexcept {
         if (it != images_.end() && it->second) {
             const ImagePixels& px = *it->second;
             if (px.width && px.height && px.rgba.size() >= static_cast<usize>(px.width) * px.height * 4)
-                quality = auto_place(px.rgba.data(), px.width, px.height, a);
+                quality = place_anchors(px, a, true);
         }
     }
     history_.before_mutation(*comp, project_->timeline().current(), "pontos do rosto");

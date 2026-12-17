@@ -160,7 +160,7 @@ struct CameraOptionsPanel: View {
             curveReady: tracks.contains { keys($0).count >= 2 },
             // F6 (D3): a Cena 3D (ambiente, render) da composição a partir da câmera (par do Android).
             moreEntries: {
-                [.item(AureaText.t("fn_3d_scene"), glyph: CupertinoGlyph.Lightbulb, tag: "camera.more.scene3d") {
+                [.item(AureaText.t("s3d_env_title"), glyph: CupertinoGlyph.Lightbulb, tag: "camera.more.scene3d") {
                     model.face3D = .scene; model.openPanel(.layer3D)
                 }]
             })

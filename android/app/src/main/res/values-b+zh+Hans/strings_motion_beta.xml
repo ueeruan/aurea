@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">正在等待视频解码器...</string>
     <string name="motion_link_media">重新链接媒体</string>
     <string name="motion_view_layer">查看图层</string>
-    <string name="motion_release_body">Aurea 1.2.0 (2244)\n• 新界面：重新设计的时间线、面板和效果（设置 › 新界面可回到旧界面）。\n• 经典动画：在新界面中像以前一样制作动画（设置）。\n• 来自 After Effects 效果包的新效果，带搜索和收藏架。\n• 导出更稳定：视频的首帧和末帧、iPhone 上解码器繁忙，错误信息会指出失败的素材。\n• 预览不再出现黑帧，即使某条音频卡住也有声音。\n• 导入后立即离开应用不再丢失素材。\n• 3D：场景灯光可照亮无光照材质，点光源在雾中发光，曲面上的反射，地面颜色与质感，以及雾的颜色。\n• 3D 文字：字母内的文字动画，无需额外步骤。\n• Posterize Time 与 After Effects 一致；Radial Repeat 新增“旋转原件”。\n• 标尺、标记、裁剪之外的关键帧和片段颜色更易看清。</string>
+    <string name="motion_release_body">Aurea 1.2.2 (2247)\n• Aurea Live2D（免费）：让你的画变成会动的角色。自动分离脸、眼睛、嘴、头发、手臂和腿，用屏幕上的控制点就能移动。\n• 头发物理：拉一下就会摆动。\n• 把视频里的表情和头部动作复制到角色上。\n• 全新 AureaEnchance：边缘更平滑、更清晰，并保留原有色彩。\n• 3D 环境和 3D 颜色与填充全部重做，带预览，步骤更少。\n• 轻量效果列表：缩略图已预先做好，滚动时不再耗尽内存。\n• 使用复杂字体的文字不再卡住屏幕。\n• 安装插件、移除背景、返回应用和打开照片时卡顿更少。</string>
     <string name="motion_export_checking_media">正在检查媒体...</string>
 </resources>

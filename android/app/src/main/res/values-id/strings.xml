@@ -6225,4 +6225,26 @@ untuk mengedit kurvanya.</string>
     <string name="fxl_blur_mode">Mode blur</string>
     <string name="fxo_subframes">Subframe</string>
     <string name="fxl_edit_color">Warna edit</string>
+    <string name="fxl_look_sideways">Lihat ke samping</string>
+    <string name="fxl_look_up_and_down">Lihat ke atas dan bawah</string>
+    <string name="fxl_auto_blink">Kedip otomatis</string>
+    <string name="fxl_raise_left_arm">Angkat lengan kiri</string>
+    <string name="fxl_raise_right_arm">Angkat lengan kanan</string>
+    <string name="fxl_bend_left_arm">Tekuk lengan kiri</string>
+    <string name="fxl_bend_right_arm">Tekuk lengan kanan</string>
+    <string name="fxl_left_hand">Tangan kiri</string>
+    <string name="fxl_right_hand">Tangan kanan</string>
+    <string name="fxl_swing_left_leg_out">Buka kaki kiri</string>
+    <string name="fxl_swing_right_leg_out">Buka kaki kanan</string>
+    <string name="fxl_bend_left_leg">Tekuk kaki kiri</string>
+    <string name="fxl_bend_right_leg">Tekuk kaki kanan</string>
+    <string name="fxl_left_foot">Telapak kaki kiri</string>
+    <string name="fxl_right_foot">Telapak kaki kanan</string>
+    <string name="fxl_pull_hair_sideways">Tarik rambut ke samping</string>
+    <string name="fxl_pull_hair_up_and_down">Tarik rambut ke atas dan bawah</string>
+    <string name="fxo_accessory">Aksesori</string>
+    <string name="fxo_left_arm">Lengan kiri</string>
+    <string name="fxo_right_arm">Lengan kanan</string>
+    <string name="fxo_left_leg">Kaki kiri</string>
+    <string name="fxo_right_leg">Kaki kanan</string>
 </resources>

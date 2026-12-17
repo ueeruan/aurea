@@ -21,28 +21,22 @@ class FunctionPanelContractTest {
         val subjects = Face3D.entries.filter { it != Face3D.All }
         for (face in subjects) {
             val tabs = checkNotNull(face.tabs) { "$face sem abas" }
-            assertTrue("$face tem ${tabs.size} abas", tabs.size in 1..subjectTabLimit)
+            // O Ambiente 3D tem cinco (Prontos · Luz · Chão · Efeitos · Qualidade): cabem na largura do celular.
+            assertTrue("$face tem ${tabs.size} abas", tabs.size in 1..(if (face == Face3D.Scene) 5 else subjectTabLimit))
         }
-        // Material · Objeto 3D · Rig · Cena 3D juntos cobrem todas as abas.
+        // Cor 3D · Objeto 3D · Rig · Cena 3D juntos cobrem todas as abas.
         assertEquals(Tab3D.entries.toSet(), subjects.flatMap { it.tabs.orEmpty() }.toSet())
         // E nenhuma aba está em dois assuntos (um endereço por função, regra R1).
         assertEquals(Tab3D.entries.size, subjects.sumOf { it.tabs.orEmpty().size })
     }
 
-    /** 13/11/2026: o modelo importado tem UM painel simples — Material · Textura · Animação · Sombra. */
-    @Test fun importedModelPanelExposesPartsAndAnimation() {
-        assertEquals(setOf(Tab3D.Material, Tab3D.Parts, Tab3D.Texture, Tab3D.Anim, Tab3D.Shadow), Face3D.ModelTabs)
-        assertTrue(Face3D.Material.tabsFor(true)!!.size <= subjectTabLimit)
-        assertTrue(Face3D.Object.tabsFor(true)!!.size <= subjectTabLimit)
-        // Cor e preenchimento e Editar abrem o mesmo painel do modelo; Rig e Cena 3D não mudam.
-        assertEquals(setOf(Tab3D.Material, Tab3D.Texture, Tab3D.Shadow), Face3D.Material.tabsFor(true))
-        assertEquals(setOf(Tab3D.Parts, Tab3D.Anim), Face3D.Object.tabsFor(true))
-        assertEquals(Face3D.Rig.tabs, Face3D.Rig.tabsFor(true))
-        assertEquals(Face3D.Scene.tabs, Face3D.Scene.tabsFor(true))
-        // As partes (a aba Mover saiu) moram na Textura do modelo.
-        assertTrue(Tab3D.Parts in Face3D.Object.tabsFor(true)!!)
-        // Outros objetos 3D: as abas da F6 de sempre.
-        assertEquals(Face3D.Material.tabs, Face3D.Material.tabsFor(false))
+    /** 16/12/2026: Cor 3D tem as mesmas quatro abas em todo objeto e o Ambiente 3D, as cinco dele. */
+    @Test fun colorAndEnvironmentHaveTheirOwnTabs() {
+        assertEquals(setOf(Tab3D.Look, Tab3D.Material, Tab3D.Texture, Tab3D.Shadow), Face3D.Material.tabs)
+        assertEquals(listOf(Tab3D.Mood, Tab3D.Light, Tab3D.Floor, Tab3D.Fx, Tab3D.Render), SceneTabs3D)
+        assertEquals(SceneTabs3D.toSet(), Face3D.Scene.tabs)
+        for (tab in Tab3D.entries) assertTrue("$tab", tab in Face3D.of(tab).tabs.orEmpty())
+        assertEquals(Face3D.Rig, Face3D.of(Tab3D.Rig))
     }
 
     @Test fun vectorPanelIsSplitInThreeSubjects() {

@@ -6229,4 +6229,26 @@
     <string name="fxl_blur_mode">وضع الضبابية</string>
     <string name="fxo_subframes">إطارات فرعية</string>
     <string name="fxl_edit_color">لون المونتاج</string>
+    <string name="fxl_look_sideways">النظر إلى الجانبين</string>
+    <string name="fxl_look_up_and_down">النظر لأعلى ولأسفل</string>
+    <string name="fxl_auto_blink">رمش تلقائي</string>
+    <string name="fxl_raise_left_arm">رفع الذراع اليسرى</string>
+    <string name="fxl_raise_right_arm">رفع الذراع اليمنى</string>
+    <string name="fxl_bend_left_arm">ثني الذراع اليسرى</string>
+    <string name="fxl_bend_right_arm">ثني الذراع اليمنى</string>
+    <string name="fxl_left_hand">اليد اليسرى</string>
+    <string name="fxl_right_hand">اليد اليمنى</string>
+    <string name="fxl_swing_left_leg_out">فتح الساق اليسرى</string>
+    <string name="fxl_swing_right_leg_out">فتح الساق اليمنى</string>
+    <string name="fxl_bend_left_leg">ثني الساق اليسرى</string>
+    <string name="fxl_bend_right_leg">ثني الساق اليمنى</string>
+    <string name="fxl_left_foot">القدم اليسرى</string>
+    <string name="fxl_right_foot">القدم اليمنى</string>
+    <string name="fxl_pull_hair_sideways">سحب الشعر إلى الجانبين</string>
+    <string name="fxl_pull_hair_up_and_down">سحب الشعر لأعلى ولأسفل</string>
+    <string name="fxo_accessory">إكسسوار</string>
+    <string name="fxo_left_arm">الذراع اليسرى</string>
+    <string name="fxo_right_arm">الذراع اليمنى</string>
+    <string name="fxo_left_leg">الساق اليسرى</string>
+    <string name="fxo_right_leg">الساق اليمنى</string>
 </resources>

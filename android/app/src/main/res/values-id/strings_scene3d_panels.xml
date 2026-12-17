@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 16/12/2026: Ambiente 3D e Cor 3D refeitos (Scene3DEnvironment.kt, Color3DPanel.kt; iOS: Scene3DPanels.swift). -->
+<resources>
+    <string name="s3d_env_title">Lingkungan 3D</string>
+    <string name="s3d_tab_moods">Siap pakai</string>
+    <string name="s3d_tab_light">Cahaya</string>
+    <string name="s3d_tab_floor">Lantai</string>
+    <string name="s3d_tab_fx">Efek</string>
+    <string name="s3d_tab_quality">Kualitas</string>
+    <string name="s3d_moods_hint">Ketuk satu lingkungan: cahaya, lantai, dan cuaca berubah bersamaan.</string>
+    <string name="s3d_mood_0">Bawaan</string>
+    <string name="s3d_mood_1">Studio</string>
+    <string name="s3d_mood_2">Produk</string>
+    <string name="s3d_mood_3">Hari cerah</string>
+    <string name="s3d_mood_4">Senja</string>
+    <string name="s3d_mood_5">Malam</string>
+    <string name="s3d_mood_6">Mewah</string>
+    <string name="s3d_mood_7">Neon</string>
+    <string name="s3d_mood_8">Hujan</string>
+    <string name="s3d_mood_9">Kabut</string>
+    <string name="s3d_show_background">Tampilkan lingkungan di latar</string>
+    <string name="s3d_light_photo_studio">Foto</string>
+    <string name="s3d_light_yours">Gambarmu</string>
+    <string name="s3d_light_scene">Dari adegan</string>
+    <string name="s3d_brightness">Kecerahan</string>
+    <string name="s3d_floor_none">Tanpa lantai</string>
+    <string name="s3d_floor_shadow">Hanya bayangan</string>
+    <string name="s3d_floor_matte">Doff</string>
+    <string name="s3d_floor_mirror">Cermin</string>
+    <string name="s3d_floor_wet">Basah</string>
+    <string name="s3d_floor_none_hint">Tanpa lantai, objek melayang. Pilih satu agar ada bayangan.</string>
+    <string name="s3d_floor_blur">Pantulan buram</string>
+    <string name="s3d_floor_water">Air</string>
+    <string name="s3d_floor_size">Ukuran</string>
+    <string name="s3d_fx_fog">Kabut dan sinar cahaya</string>
+    <string name="s3d_fx_fog_hint">Mengisi udara dan memperlihatkan berkas cahaya.</string>
+    <string name="s3d_fx_glow">Pendar</string>
+    <string name="s3d_fx_glow_hint">Bagian terang memancarkan cahaya di sekitarnya.</string>
+    <string name="s3d_fx_glow_from">Mulai dari</string>
+    <string name="s3d_fx_corners">Bayangan sudut</string>
+    <string name="s3d_fx_corners_hint">Menggelapkan celah sehingga objek lebih bervolume.</string>
+    <string name="s3d_fx_rays">Pantulan nyata (beta)</string>
+    <string name="s3d_fx_rays_hint">Ray tracing: lebih indah dan lebih berat.</string>
+    <string name="s3d_fx_particles">Tambahkan ke adegan</string>
+    <string name="s3d_sharpness">Ketajaman</string>
+    <string name="s3d_sharpness_hint">Otomatis mengikuti perangkat. Lebih tinggi membuat pratinjau lebih berat.</string>
+    <string name="s3d_tone">Nada gambar</string>
+    <string name="s3d_tone_hint">Bagaimana cahaya kuat dan warna tampil di gambar akhir.</string>
+    <string name="c3d_title">Warna 3D</string>
+    <string name="c3d_tab_image">Gambar</string>
+    <string name="c3d_sides">Warna lain untuk sisi dan tepi</string>
+    <string name="c3d_image_hint">Gambar menutupi huruf dan mengikuti cahaya material.</string>
+    <string name="c3d_image_part_hint">Untuk memakai video atau lapisan, pilih bagian di atas.</string>
+    <string name="c3d_more">Lainnya</string>
+    <string name="c3d_unlit">Warna saja, tanpa cahaya atau bayangan</string>
+    <string name="c3d_open_scene_hint">Cahaya, lantai, dan cuaca untuk seluruh adegan.</string>
+</resources>

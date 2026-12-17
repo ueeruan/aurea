@@ -1,0 +1,89 @@
+#version 450
+// AureaEnchance, before the finish: takes the roughness out so that sharpening
+// does not draw it stronger. On an edge the colour is averaged ALONG the edge
+// (a structure tensor gives the direction), which removes the stair steps of
+// compressed or enlarged video without widening the edge; elsewhere a small
+// range-weighted average flattens block marks and noise on skin and cloth.
+// Works on the square root of the linear colour, close to the sRGB code.
+#include "../common/bindings.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = AUREA_TEX0) uniform sampler2D picture;   // linear, premultiplied; linear filter, clamped
+layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
+    ivec4 size;      // width, height
+    vec4 settings;   // strength 0..1, unit in pixels
+} p;
+layout(set = 0, binding = AUREA_IMG0, rgba16f) writeonly uniform image2D target;
+
+const vec3 kLuma = vec3(0.2126, 0.7152, 0.0722);
+
+// Outside the matte the centre stands in, so cutouts keep their rim.
+vec3 tap(vec2 uv, vec3 centre) {
+    vec4 v = textureLod(picture, uv, 0.0);
+    return v.a < 0.99 ? centre : sqrt(clamp(v.rgb, 0.0, 1.0));
+}
+
+void main() {
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(at, p.size.xy))) return;
+    vec4 v = texelFetch(picture, at, 0);
+    if (v.a < 0.99 || any(greaterThan(v.rgb, vec3(1.001))) || any(lessThan(v.rgb, vec3(-0.001)))) {
+        imageStore(target, at, v);
+        return;
+    }
+    vec2 px = 1.0 / vec2(p.size.xy), uv = (vec2(at) + 0.5) * px, unit = px * p.settings.y;
+    vec3 centre = sqrt(clamp(v.rgb, 0.0, 1.0));
+    float y = dot(centre, kLuma);
+
+    float l[25];
+    vec3 sum = vec3(0.0);
+    float weight = 0.0;
+    for (int j = 0; j < 5; ++j)
+        for (int i = 0; i < 5; ++i) {
+            vec2 o = vec2(i - 2, j - 2);
+            vec3 c = i == 2 && j == 2 ? centre : tap(uv + o * 1.5 * unit, centre);
+            float s = dot(c, kLuma), d = (s - y) / 0.030;
+            l[j * 5 + i] = s;
+            float w = exp(-dot(o, o) / 3.2 - 0.5 * d * d);
+            sum += c * w;
+            weight += w;
+        }
+    vec3 surface = sum / weight;
+
+    vec3 tensor = vec3(0.0);   // xx, yy, xy of the Sobel gradients of the inner 3x3
+    for (int j = 1; j < 4; ++j)
+        for (int i = 1; i < 4; ++i) {
+            int k = j * 5 + i;
+            float gx = 2.0 * (l[k + 1] - l[k - 1]) + l[k + 6] - l[k + 4] + l[k - 4] - l[k - 6];
+            float gy = 2.0 * (l[k + 5] - l[k - 5]) + l[k + 6] - l[k - 4] + l[k + 4] - l[k - 6];
+            float w = float((2 - abs(i - 2)) * (2 - abs(j - 2))) / 16.0;
+            tensor += w * vec3(gx * gx, gy * gy, gx * gy);
+        }
+    float trace = tensor.x + tensor.y;
+    float spread = sqrt((tensor.x - tensor.y) * (tensor.x - tensor.y) + 4.0 * tensor.z * tensor.z);
+    float coherence = spread / (trace + 1e-5);
+    float edge = clamp((sqrt(0.5 * (trace + spread)) / 8.0 - 0.012) / 0.03, 0.0, 1.0) *
+                 clamp((coherence - 0.35) / 0.35, 0.0, 1.0);
+    vec3 smoothed = surface;
+    if (edge > 0.0) {
+        float angle = 0.5 * atan(2.0 * tensor.z, tensor.x - tensor.y);
+        vec2 along = vec2(-sin(angle), cos(angle)) * unit * 1.25;
+        // On a clean edge the steps may be as strong as the edge itself (white on
+        // black), so any difference counts; near a corner only close colours do.
+        float range = mix(0.12, 0.60, smoothstep(0.55, 0.90, coherence));
+        sum = centre;
+        weight = 1.0;
+        for (int n = 1; n < 5; ++n) {
+            float near = exp(-0.125 * float(n * n));
+            for (int side = -1; side < 2; side += 2) {
+                vec3 c = tap(uv + along * float(n * side), centre);
+                float d = (dot(c, kLuma) - y) / range, w = near * exp(-0.5 * d * d);
+                sum += c * w;
+                weight += w;
+            }
+        }
+        smoothed = mix(surface, sum / weight, edge);
+    }
+    vec3 c = mix(centre, smoothed, p.settings.x);
+    imageStore(target, at, vec4(c * c, v.a));
+}

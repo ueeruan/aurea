@@ -10,7 +10,7 @@
 #include "TestFramework.hpp"
 #include "FaceRigFixture.hpp"
 
-#include "aurea/effects/FaceRigParts.hpp"
+#include "aurea/effects/FaceRigLimbs.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -229,38 +229,62 @@ AUREA_TEST(FaceRigParts, NeutralPoseKeepsEveryPartInPlaceAndBlinkSparesTheGlasse
     AUREA_CHECK(fr::lid_line(rig, 0, 0.0f, c.x, lid) < top);
     AUREA_CHECK(fr::lid_line(rig, 0, 1.0f, c.x, lid) >= low - 1e-3f);
     AUREA_CHECK(fr::lid_line(rig, 0, 0.5f, c.x, lid) > fr::lid_line(rig, 0, 0.0f, c.x, lid));
-    // Virar: a franja anda mais que o rosto, o cabelo de trás ao contrário, o corpo fica.
+    // Virar: no mesmo ponto a franja anda mais que o rosto, o cabelo de trás bem menos, o corpo acompanha de leve.
     fr::Pose turn;
     turn.turn = 20.0f * kDeg2Rad;
     const Vec2 forehead{rig.face.x, rig.eye[0].y - 0.6f * rig.faceR.y};
     const f32 front = fr::part_displace(rig, turn, fr::kPartHairFront, 0.12f, Vec2{}, lid, forehead).x - forehead.x;
-    const f32 face = fr::part_displace(rig, turn, fr::kPartFace, 0.0f, Vec2{}, lid, Vec2{rig.face.x + 0.8f * rig.faceR.x, rig.face.y}).x
-                   - (rig.face.x + 0.8f * rig.faceR.x);
-    const Vec2 side{rig.face.x - 1.1f * rig.faceR.x, rig.face.y};
+    const f32 face = fr::part_displace(rig, turn, fr::kPartFace, 0.0f, Vec2{}, lid, forehead).x - forehead.x;
+    const Vec2 side{rig.face.x - 1.6f * rig.faceR.x, rig.face.y};   // solto do contorno do rosto
     const f32 back = fr::part_displace(rig, turn, fr::kPartHairBack, -0.25f, Vec2{}, lid, side).x - side.x;
     const Vec2 belly{rig.neck.x, 430.0f};
-    std::printf("franja %.2f rosto(borda) %.2f trás %.2f ", front, face, back);
-    AUREA_CHECK(front > face && face >= 0.0f && back < 0.0f);
-    AUREA_CHECK((fr::part_displace(rig, turn, fr::kPartBody, 0.0f, Vec2{}, lid, belly) - belly).length() == 0.0f);
+    std::printf("franja %.2f rosto %.2f trás %.2f ", front, face, back);
+    // A cabeça inteira vai um pouco para o lado; contra ela, o cabelo de trás fica.
+    AUREA_CHECK(front > face && face >= 0.0f && back < 0.6f * face);
+    // O tronco acompanha com menos giro, só para o lado; o ombro (a silhueta) fica.
+    const Vec2 chest{rig.neck.x, rig.neck.y + 0.6f * rig.faceR.y}, shoulder{rig.neck.x + 2.0f * rig.faceR.x, chest.y};
+    const Vec2 torso = fr::part_displace(rig, turn, fr::kPartBody, 0.0f, Vec2{}, lid, chest) - chest;
+    AUREA_CHECK(torso.x > 0.0f && torso.x < face + 0.3f * rig.faceR.x && torso.y == 0.0f);
+    AUREA_CHECK((fr::part_displace(rig, turn, fr::kPartBody, 0.0f, Vec2{}, lid, shoulder) - shoulder).length() == 0.0f);
+    AUREA_CHECK((fr::part_displace(rig, turn, fr::kPartBody, 0.0f, Vec2{}, lid, belly) - belly).length() <= torso.length());
+    // Nada dobra sobre si mesmo: vizinhos continuam na mesma ordem no giro máximo.
+    fr::Pose most;
+    most.turn = 60.0f * kDeg2Rad;
+    for (u32 role : {fr::kPartFace, fr::kPartHairFront, fr::kPartHairBack, fr::kPartBody, fr::kPartNeck})
+        for (f32 y = 0; y <= 440.0f; y += 20.0f)
+            for (f32 x = 0; x < 356.0f; x += 4.0f)
+                AUREA_CHECK_MSG(fr::part_displace(rig, most, role, fr::part_default_depth(role), Vec2{}, lid, Vec2{x + 4.0f, y}).x
+                                > fr::part_displace(rig, most, role, fr::part_default_depth(role), Vec2{}, lid, Vec2{x, y}).x, fr::part_name(role));
+    // Frente e trás do cabelo: do lado da cabeça, onde se encostam, andam juntas.
+    for (f32 y = rig.face.y - rig.faceR.y; y < rig.neck.y; y += 10.0f) {
+        const Vec2 seam{rig.face.x + 1.1f * rig.faceR.x, y};
+        const Vec2 d = fr::part_displace(rig, turn, fr::kPartHairFront, fr::part_default_depth(fr::kPartHairFront), Vec2{4.0f, 1.0f}, lid, seam)
+                     - fr::part_displace(rig, turn, fr::kPartHairBack, fr::part_default_depth(fr::kPartHairBack), Vec2{4.0f, 1.0f}, lid, seam);
+        AUREA_CHECK(d.length() < 0.02f * rig.faceR.x);
+    }
 }
 
 AUREA_TEST(FaceRigParts, HairSpringIsDeterministicAndFollowsTheHead) {
     // Cabeça parada: nada balança.
     auto still = [](f64) { return Vec2{3.0f, -2.0f}; };
-    AUREA_CHECK(fr::hair_swing(still, 2.0, 1.0f).length() < 1e-4f);
+    AUREA_CHECK(fr::hair_chain(still, 2.0, 1.0f).still());
     // Cabeça que virou de repente em t = 1 s: logo depois o cabelo fica para
     // trás (o contrário do movimento); muito depois volta ao lugar.
     auto jump = [](f64 t) { return Vec2{t >= 1.0 ? 40.0f : 0.0f, 0.0f}; };
-    const Vec2 just = fr::hair_swing(jump, 1.1, 1.0f), late = fr::hair_swing(jump, 6.0, 1.0f);
-    std::printf("\n    logo depois %.2f px, bem depois %.4f px ", just.x, late.x);
-    AUREA_CHECK(just.x < -5.0f);
-    AUREA_CHECK(std::fabs(late.x) < 0.05f);
+    const fr::HairMotion just = fr::hair_chain(jump, 1.1, 1.0f), later = fr::hair_chain(jump, 1.25, 1.0f), late = fr::hair_chain(jump, 6.0, 1.0f);
+    std::printf("\n    logo depois %.2f px, bem depois %.4f px ", just.link[0].x, late.link[3].x);
+    AUREA_CHECK(just.link[0].x < -5.0f);
+    // A onda desce: quando a raiz já chegou, a ponta ainda está atrás.
+    AUREA_CHECK(later.link[3].x < later.link[0].x - 10.0f);
+    AUREA_CHECK(std::fabs(late.link[3].x) < 0.05f);
     // Sem estado: o mesmo instante dá o mesmo valor, em qualquer ordem de pedidos.
-    const Vec2 a1 = fr::hair_swing(jump, 1.3, 0.7f);
-    (void)fr::hair_swing(jump, 4.0, 0.7f);
-    const Vec2 a2 = fr::hair_swing(jump, 1.3, 0.7f);
-    AUREA_CHECK(a1.x == a2.x && a1.y == a2.y);
-    AUREA_CHECK(fr::hair_swing(jump, 1.1, 0.0f).length() == 0.0f);
+    const fr::HairMotion a1 = fr::hair_chain(jump, 1.3, 0.7f);
+    (void)fr::hair_chain(jump, 4.0, 0.7f);
+    const fr::HairMotion a2 = fr::hair_chain(jump, 1.3, 0.7f);
+    for (u32 l = 0; l < fr::kHairLinks; ++l) AUREA_CHECK(a1.link[l].x == a2.link[l].x && a1.link[l].y == a2.link[l].y);
+    AUREA_CHECK(fr::hair_chain(jump, 1.1, 0.0f).still());
+    // Sem "Vida" ou sem "Cabelo solto" não há vento.
+    AUREA_CHECK(fr::hair_wind(0.0f, 1.0f) == 0.0f && fr::hair_wind(1.0f, 0.0f) == 0.0f && fr::hair_wind(0.7f, 0.5f) > 0.5f);
     // A ponta balança, a raiz não.
     face_rig_fixture::Truth t;
     const std::vector<u8> px = face_rig_fixture::anime_face(360, 440, t);
@@ -270,6 +294,50 @@ AUREA_TEST(FaceRigParts, HairSpringIsDeterministicAndFollowsTheHead) {
     AUREA_CHECK(fr::hair_hang(rig, fr::kPartHairBack, Vec2{rig.face.x, rig.hairTop.y}) < 0.05f);
     AUREA_CHECK(fr::hair_hang(rig, fr::kPartHairBack, Vec2{rig.face.x, rig.neck.y + 1.2f * rig.faceR.y}) > 0.95f);
     AUREA_CHECK(fr::hair_hang(rig, fr::kPartFace, Vec2{rig.face.x, 400.0f}) == 0.0f);
+    // A onda não dobra a malha (vizinhos não se cruzam) e a frente casa com o cabelo de trás do lado da cabeça.
+    const fr::Pose rest;
+    for (u32 i = 0; i < 24; ++i) {
+        fr::HairMotion m;
+        m.wind = 1.5f;
+        m.seconds = 0.37 * i;
+        const auto at = [&](u32 role, Vec2 p) { return fr::part_displace(rig, rest, role, 0.0f, m, Vec2{-0.6f, 0.7f}, p); };
+        for (f32 y = 0.0f; y < 436.0f; y += 12.0f)
+            for (f32 x = 0.0f; x < 356.0f; x += 12.0f) {
+                AUREA_CHECK(at(fr::kPartHairBack, Vec2{x + 4.0f, y}).x > at(fr::kPartHairBack, Vec2{x, y}).x);
+                AUREA_CHECK(at(fr::kPartHairBack, Vec2{x, y + 4.0f}).y > at(fr::kPartHairBack, Vec2{x, y}).y);
+            }
+        const Vec2 seam{rig.face.x + 1.1f * rig.faceR.x, rig.face.y};
+        AUREA_CHECK_NEAR((at(fr::kPartHairFront, seam) - at(fr::kPartHairBack, seam)).length(), 0.0f, 0.02f * rig.faceR.x);
+    }
+}
+
+AUREA_TEST(FaceRigParts, PulledHairFollowsTheHandSwingsPastAndSettles) {
+    fr::HairLive hair;
+    AUREA_CHECK(!hair.moving());
+    hair.pull = Vec2{60.0f, 0.0f};
+    for (u32 i = 0; i < 90; ++i) hair.step(1.0 / 60.0);
+    Vec2 held[fr::kHairLinks];
+    hair.links(1.0f, held);
+    AUREA_CHECK(held[0].x > 40.0f);   // a mecha foi com a mão
+    // Solto: passa do lugar (balança) e depois para.
+    hair.pull = Vec2{};
+    f32 least = 0.0f;
+    u32 frames = 0;
+    for (; frames < 900 && hair.moving(); ++frames) {
+        hair.step(1.0 / 60.0);
+        Vec2 at[fr::kHairLinks];
+        hair.links(1.0f, at);
+        least = std::min(least, at[fr::kHairLinks - 1].x);
+    }
+    std::printf("\n    solto: passa %.1f px do lugar e para em %.1f s ", least, static_cast<f32>(frames) / 60.0f);
+    AUREA_CHECK(least < -5.0f);
+    AUREA_CHECK(frames > 30 && frames < 600);
+    // Quadro travado (a tela parou 2 s) não explode a mola.
+    hair.kick(Vec2{80.0f, 10.0f});
+    hair.step(2.0);
+    Vec2 late[fr::kHairLinks];
+    hair.links(1.0f, late);
+    for (const Vec2& l : late) AUREA_CHECK(std::isfinite(l.x) && std::isfinite(l.y) && l.length() < 400.0f);
 }
 
 AUREA_TEST(FaceRigParts, MembraneFillContinuesTheSurroundings) {
@@ -294,4 +362,160 @@ AUREA_TEST(FaceRigParts, MembraneFillContinuesTheSurroundings) {
         }
     std::printf("\n    erro no buraco %.4f ", worst);
     AUREA_CHECK(worst < 0.08f);
+}
+
+namespace {
+
+/// Boneco de corpo inteiro (camisa azul, mangas vermelhas, calça verde, mãos de
+/// pele) com as partes como build_parts as entrega: fundo, corpo e rosto.
+struct Doll {
+    static constexpr u32 W = 400, H = 640;
+    std::vector<u8> rgba = std::vector<u8>(static_cast<usize>(W) * H * 4, 255);
+    face_rig::PartSet set;
+    face_rig::BodyJoints joints;
+    face_rig::Anchors anchors;
+    static f32 along(Vec2 p, Vec2 a, Vec2 b) {
+        const Vec2 d = b - a;
+        const f32 t = saturate(((p.x - a.x) * d.x + (p.y - a.y) * d.y) / d.length_sq());
+        return (p - (a + d * t)).length();
+    }
+    Doll() {
+        const Vec2 arm[2][3] = {{{140, 210}, {95, 310}, {70, 400}}, {{260, 210}, {305, 310}, {330, 400}}};
+        const Vec2 leg[2][3] = {{{170, 400}, {160, 500}, {155, 600}}, {{230, 400}, {240, 500}, {245, 600}}};
+        set.width = W;
+        set.height = H;
+        set.labels.assign(static_cast<usize>(W) * H, static_cast<u8>(face_rig::kPartBackground));
+        face_rig::Part body, face;
+        body.role = face_rig::kPartBody;
+        face.role = face_rig::kPartFace;
+        for (face_rig::Part* p : {&body, &face}) { p->w = W; p->h = H; p->rgba.assign(static_cast<usize>(W) * H * 4, 0); }
+        for (u32 y = 0; y < H; ++y)
+            for (u32 x = 0; x < W; ++x) {
+                const Vec2 p{static_cast<f32>(x) + 0.5f, static_cast<f32>(y) + 0.5f};
+                const usize i = static_cast<usize>(y) * W + x;
+                i32 c[3] = {-1, 0, 0};
+                const auto paint = [&](i32 r, i32 g, i32 b) { c[0] = r; c[1] = g; c[2] = b; };
+                for (const auto& l : leg) if (along(p, l[0], l[1]) < 24 || along(p, l[1], l[2]) < 20) paint(40, 150, 70);
+                if (p.x > 138 && p.x < 262 && p.y > 190 && p.y < 410) paint(50, 80, 200);
+                for (const auto& a : arm) {
+                    if (along(p, a[0], a[1]) < 22 || along(p, a[1], a[2]) < 18) paint(200, 40, 50);
+                    const Vec2 tip = a[2] + (a[2] - a[1]) * 0.25f;
+                    if (along(p, a[2], tip) < 15 && p.y > a[2].y) paint(240, 200, 170);
+                }
+                const bool head = (p - Vec2{200, 110}).length() < 70;
+                if (c[0] >= 0 && !head) {
+                    set.labels[i] = static_cast<u8>(face_rig::kPartBody);
+                    for (u32 k = 0; k < 3; ++k) rgba[i * 4 + k] = body.rgba[i * 4 + k] = static_cast<u8>(c[k]);
+                    body.rgba[i * 4 + 3] = 255;
+                }
+                if (head) {
+                    set.labels[i] = static_cast<u8>(face_rig::kPartFace);
+                    rgba[i * 4] = face.rgba[i * 4] = 240; rgba[i * 4 + 1] = face.rgba[i * 4 + 1] = 200; rgba[i * 4 + 2] = face.rgba[i * 4 + 2] = 170;
+                    face.rgba[i * 4 + 3] = 255;
+                }
+            }
+        set.parts.push_back(std::move(body));
+        set.parts.push_back(std::move(face));
+        anchors.face = Vec2{0.5f, 110.0f / H};
+        anchors.faceR = Vec2{70.0f / W, 70.0f / H};
+        anchors.neck = Vec2{0.5f, 185.0f / H};
+        // COCO: ímpar = esquerda da pessoa = direita da imagem.
+        for (u32 side = 0; side < 2; ++side)
+            for (u32 k = 0; k < 3; ++k) {
+                joints.joint[5 + 2 * k + side] = Vec3{arm[1 - side][k].x, arm[1 - side][k].y, 0.8f};
+                joints.joint[11 + 2 * k + side] = Vec3{leg[1 - side][k].x, leg[1 - side][k].y, 0.8f};
+            }
+        joints.found = true;
+    }
+};
+
+} // namespace
+
+AUREA_TEST(FaceRigParts, FullBodySplitsArmsAndLegsWithTheirBones) {
+    Doll d;
+    face_rig::LimbBones limbs[face_rig::kLimbCount];
+    const face_rig::PartSet before = d.set;
+    AUREA_CHECK_EQ(face_rig::split_limbs(d.rgba.data(), Doll::W, Doll::H, d.anchors, d.joints, d.set, limbs), 4u);
+    for (const face_rig::LimbBones& l : limbs) AUREA_CHECK(l.found && l.bends && l.hand);
+    AUREA_CHECK(limbs[face_rig::kArmLeft].root.x < limbs[face_rig::kArmRight].root.x);
+    const auto part = [&](u32 role) -> const face_rig::Part* {
+        for (const face_rig::Part& p : d.set.parts) if (p.role == role) return &p;
+        return nullptr;
+    };
+    const auto at = [](const face_rig::Part& p, u32 x, u32 y) -> const u8* {
+        static constexpr u8 none[4] = {};
+        return x < p.x0 || y < p.y0 || x >= p.x0 + p.w || y >= p.y0 + p.h ? none : &p.rgba[(static_cast<usize>(y - p.y0) * p.w + (x - p.x0)) * 4];
+    };
+    const face_rig::Part *arm = part(face_rig::kPartArmLeft), *body = part(face_rig::kPartBody), *leg = part(face_rig::kPartLegRight);
+    AUREA_CHECK(arm && body && leg);
+    if (!arm || !body || !leg) return;
+    // A manga e a mão foram com o braço; o tronco não ficou com elas.
+    AUREA_CHECK(at(*arm, 70, 395)[3] > 200 && at(*arm, 95, 310)[0] > 150);
+    AUREA_CHECK(at(*arm, 66, 415)[3] > 200);
+    AUREA_CHECK_EQ(static_cast<u32>(at(*body, 80, 360)[3]), 0u);
+    AUREA_CHECK(at(*leg, 243, 560)[3] > 200);
+    AUREA_CHECK_EQ(static_cast<u32>(at(*body, 243, 560)[3]), 0u);
+    AUREA_CHECK(at(*body, 200, 300)[3] == 255 && at(*body, 200, 300)[2] > 150);
+    // Somadas, as partes refazem o desenho.
+    u32 wrong = 0;
+    for (u32 y = 0; y < Doll::H; ++y)
+        for (u32 x = 0; x < Doll::W; ++x) {
+            if (d.set.labels[static_cast<usize>(y) * Doll::W + x] != face_rig::kPartBody) continue;
+            f32 c[3] = {}, a = 0.0f;
+            for (const face_rig::Part& p : d.set.parts) {
+                const u8* q = at(p, x, y);
+                const f32 k = static_cast<f32>(q[3]) / 255.0f;
+                for (u32 m = 0; m < 3; ++m) c[m] = static_cast<f32>(q[m]) * k + c[m] * (1.0f - k);
+                a = k + a * (1.0f - k);
+            }
+            const u8* o = &d.rgba[(static_cast<usize>(y) * Doll::W + x) * 4];
+            if (a < 0.98f || std::fabs(c[0] - o[0]) + std::fabs(c[1] - o[1]) + std::fabs(c[2] - o[2]) > 24.0f) ++wrong;
+        }
+    std::printf("\n    pixels errados em repouso: %u ", wrong);
+    AUREA_CHECK(wrong < 300);
+    // Sem juntas, nada muda.
+    face_rig::PartSet same = before;
+    AUREA_CHECK_EQ(face_rig::split_limbs(d.rgba.data(), Doll::W, Doll::H, d.anchors, face_rig::BodyJoints{}, same, limbs), 0u);
+    AUREA_CHECK_EQ(same.parts.size(), before.parts.size());
+}
+
+AUREA_TEST(FaceRigParts, LimbsBendAtTheJointsAndPosesReachTheSameAngles) {
+    using namespace face_rig;
+    Anchors a;
+    LimbBones& arm = a.limb[kArmLeft];
+    arm.found = arm.bends = arm.hand = true;
+    arm.root = Vec2{0.4f, 0.3f};
+    arm.mid = Vec2{0.35f, 0.5f};
+    arm.end = Vec2{0.34f, 0.7f};
+    arm.tip = Vec2{0.335f, 0.77f};
+    arm.radius = 0.04f;
+    const Rig rig = rig_of(a, 1000.0f, 1000.0f);
+    const LimbBones& b = rig.limb[kArmLeft];
+    // Parâmetros ocultos ida e volta.
+    Vec2 stored[kParamCount]{};
+    limbs_to([&](u32 p, Vec2 v) { stored[p] = v; }, a.limb);
+    Anchors back;
+    limbs_from([&](u32 p) { return stored[p]; }, back.limb);
+    AUREA_CHECK(back.limb[kArmLeft].found && back.limb[kArmLeft].hand && !back.limb[kArmRight].found);
+    AUREA_CHECK_NEAR(back.limb[kArmLeft].tip.y, 0.77f, 1e-6f);
+    Pose rest;
+    AUREA_CHECK_NEAR((limb_displace(rig, rest, kArmLeft, b.end) - b.end).length(), 0.0f, 1e-6f);
+    Pose up;
+    up.limb[kArmLeft][0] = 60.0f * kDeg2Rad;
+    AUREA_CHECK(!is_neutral(up));
+    const Vec2 wrist = limb_displace(rig, up, kArmLeft, b.end);
+    AUREA_CHECK_NEAR((wrist - b.root).length(), (b.end - b.root).length(), 0.5f);   // gira no ombro, não estica
+    AUREA_CHECK(wrist.x < b.end.x - 100.0f && wrist.y < b.end.y);                    // + afasta do corpo e sobe
+    AUREA_CHECK_NEAR((limb_displace(rig, up, kArmRight, b.end) - b.end).length(), 0.0f, 1e-6f);
+    // "Braços abertos": o braço e o antebraço acabam na horizontal.
+    f32 degrees[kLimbParams];
+    bool on[kLimbParams];
+    AUREA_CHECK(body_pose(rig, 1, degrees, on));
+    AUREA_CHECK(on[0] && !on[1]);
+    Pose open;
+    for (u32 k = 0; k < 3; ++k) open.limb[kArmLeft][k] = degrees[2 * k] * kDeg2Rad;
+    const Vec2 elbow = limb_displace(rig, open, kArmLeft, b.mid), hand = limb_displace(rig, open, kArmLeft, b.tip);
+    AUREA_CHECK(elbow.x < b.root.x - 150.0f && std::fabs(elbow.y - b.root.y) < 60.0f);
+    AUREA_CHECK(hand.x < elbow.x - 150.0f && std::fabs(hand.y - b.root.y) < 80.0f);
+    AUREA_CHECK(!body_pose(rig_of(Anchors{}, 100.0f, 100.0f), 2, degrees, on));
 }

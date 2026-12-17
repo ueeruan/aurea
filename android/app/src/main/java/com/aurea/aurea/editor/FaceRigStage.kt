@@ -96,7 +96,6 @@ internal fun faceRigActive(store: EditorStore): Boolean {
  */
 internal fun addFaceRig(store: EditorStore): Boolean {
     store.primary ?: return false
-    if (!store.requireHyperSubscription()) return false
     val type = FaceRigStage.TYPE
     if (store.effects.any { it.typeId == type }) store.focusExistingEffect(type) else store.addEffectAndFocus(type)
     return true
@@ -262,14 +261,13 @@ internal fun FaceRigCardTools(store: EditorStore, effectId: Int) {
             }
         }
         // v2: cada parte numa camada (cabelo, rosto, olhos, boca, óculos...), com o
-        // que fica atrás preenchido e o nulo "Controle do rig". Portão AureaHyper.
+        // que fica atrás preenchido e o nulo "Controle do rig". Grátis.
         val split = stringResource(R.string.face_rig_split)
         val splitHint = stringResource(R.string.face_rig_split_hint)
         com.aurea.aurea.editor.panels.KitChip(split, on = false,
             modifier = Modifier.padding(top = 6.dp).testTag("fx.faceRig.split")
                 .semantics { contentDescription = "$split. $splitHint" }) {
             if (locked || store.busyMessage != null) return@KitChip
-            if (!store.requireHyperSubscription()) return@KitChip
             FaceRigStage.editing = false
             store.faceRigSplitParts(layer, effectId)
         }

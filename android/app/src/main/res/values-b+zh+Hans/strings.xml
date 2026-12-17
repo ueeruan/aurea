@@ -6219,4 +6219,26 @@
     <string name="fxl_rotate_original">旋转原始对象</string>
     <string name="fxl_blur_mode">模糊模式</string>
     <string name="fxo_subframes">子帧</string>
+    <string name="fxl_look_sideways">左右看</string>
+    <string name="fxl_look_up_and_down">上下看</string>
+    <string name="fxl_auto_blink">自动眨眼</string>
+    <string name="fxl_raise_left_arm">抬起左臂</string>
+    <string name="fxl_raise_right_arm">抬起右臂</string>
+    <string name="fxl_bend_left_arm">弯曲左臂</string>
+    <string name="fxl_bend_right_arm">弯曲右臂</string>
+    <string name="fxl_left_hand">左手</string>
+    <string name="fxl_right_hand">右手</string>
+    <string name="fxl_swing_left_leg_out">张开左腿</string>
+    <string name="fxl_swing_right_leg_out">张开右腿</string>
+    <string name="fxl_bend_left_leg">弯曲左腿</string>
+    <string name="fxl_bend_right_leg">弯曲右腿</string>
+    <string name="fxl_left_foot">左脚</string>
+    <string name="fxl_right_foot">右脚</string>
+    <string name="fxl_pull_hair_sideways">左右拉动头发</string>
+    <string name="fxl_pull_hair_up_and_down">上下拉动头发</string>
+    <string name="fxo_accessory">配饰</string>
+    <string name="fxo_left_arm">左臂</string>
+    <string name="fxo_right_arm">右臂</string>
+    <string name="fxo_left_leg">左腿</string>
+    <string name="fxo_right_leg">右腿</string>
 </resources>

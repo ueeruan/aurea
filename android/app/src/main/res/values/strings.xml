@@ -6306,4 +6306,26 @@
     <string name="fxl_blur_mode">Modo do desfoque</string>
     <string name="fxo_subframes">Subquadros</string>
     <string name="fxl_edit_color">Cor de edit</string>
+    <string name="fxl_look_sideways">Olhar para os lados</string>
+    <string name="fxl_look_up_and_down">Olhar para cima e baixo</string>
+    <string name="fxl_auto_blink">Piscar sozinho</string>
+    <string name="fxl_raise_left_arm">Levantar o braço esquerdo</string>
+    <string name="fxl_raise_right_arm">Levantar o braço direito</string>
+    <string name="fxl_bend_left_arm">Dobrar o braço esquerdo</string>
+    <string name="fxl_bend_right_arm">Dobrar o braço direito</string>
+    <string name="fxl_left_hand">Mão esquerda</string>
+    <string name="fxl_right_hand">Mão direita</string>
+    <string name="fxl_swing_left_leg_out">Abrir a perna esquerda</string>
+    <string name="fxl_swing_right_leg_out">Abrir a perna direita</string>
+    <string name="fxl_bend_left_leg">Dobrar a perna esquerda</string>
+    <string name="fxl_bend_right_leg">Dobrar a perna direita</string>
+    <string name="fxl_left_foot">Pé esquerdo</string>
+    <string name="fxl_right_foot">Pé direito</string>
+    <string name="fxl_pull_hair_sideways">Puxar o cabelo para os lados</string>
+    <string name="fxl_pull_hair_up_and_down">Puxar o cabelo para cima e baixo</string>
+    <string name="fxo_accessory">Acessório</string>
+    <string name="fxo_left_arm">Braço esquerdo</string>
+    <string name="fxo_right_arm">Braço direito</string>
+    <string name="fxo_left_leg">Perna esquerda</string>
+    <string name="fxo_right_leg">Perna direita</string>
 </resources>

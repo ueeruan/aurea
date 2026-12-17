@@ -493,7 +493,7 @@ internal fun PuppetCardTools(store: EditorStore, effectId: Int) {
         if (row?.kind == 2 && !row.locked) {
             androidx.compose.material3.TextButton(enabled = !analyzing,
                 modifier = Modifier.testTag("fx.puppet.faceRig"), onClick = { addFaceRig(store) }) {
-                Text("${stringResource(R.string.fx_name_face_rig)} · ${stringResource(R.string.hyper_title)}")
+                Text(stringResource(R.string.fx_name_face_rig))
             }
         }
         Text(

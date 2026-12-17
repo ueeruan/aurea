@@ -6273,4 +6273,26 @@ to edit the curve.</string>
     <string name="fxl_blur_mode">Blur mode</string>
     <string name="fxo_subframes">Subframes</string>
     <string name="fxl_edit_color">Edit color</string>
+    <string name="fxl_look_sideways">Look sideways</string>
+    <string name="fxl_look_up_and_down">Look up and down</string>
+    <string name="fxl_auto_blink">Auto blink</string>
+    <string name="fxl_raise_left_arm">Raise left arm</string>
+    <string name="fxl_raise_right_arm">Raise right arm</string>
+    <string name="fxl_bend_left_arm">Bend left arm</string>
+    <string name="fxl_bend_right_arm">Bend right arm</string>
+    <string name="fxl_left_hand">Left hand</string>
+    <string name="fxl_right_hand">Right hand</string>
+    <string name="fxl_swing_left_leg_out">Swing left leg out</string>
+    <string name="fxl_swing_right_leg_out">Swing right leg out</string>
+    <string name="fxl_bend_left_leg">Bend left leg</string>
+    <string name="fxl_bend_right_leg">Bend right leg</string>
+    <string name="fxl_left_foot">Left foot</string>
+    <string name="fxl_right_foot">Right foot</string>
+    <string name="fxl_pull_hair_sideways">Pull hair sideways</string>
+    <string name="fxl_pull_hair_up_and_down">Pull hair up and down</string>
+    <string name="fxo_accessory">Accessory</string>
+    <string name="fxo_left_arm">Left arm</string>
+    <string name="fxo_right_arm">Right arm</string>
+    <string name="fxo_left_leg">Left leg</string>
+    <string name="fxo_right_leg">Right leg</string>
 </resources>

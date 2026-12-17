@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 16/12/2026: Ambiente 3D e Cor 3D refeitos (Scene3DEnvironment.kt, Color3DPanel.kt; iOS: Scene3DPanels.swift). -->
+<resources>
+    <string name="s3d_env_title">Ambiente 3D</string>
+    <string name="s3d_tab_moods">Prontos</string>
+    <string name="s3d_tab_light">Luz</string>
+    <string name="s3d_tab_floor">Chão</string>
+    <string name="s3d_tab_fx">Efeitos</string>
+    <string name="s3d_tab_quality">Qualidade</string>
+    <string name="s3d_moods_hint">Toque num ambiente: a luz, o chão e o clima mudam juntos.</string>
+    <string name="s3d_mood_0">Padrão</string>
+    <string name="s3d_mood_1">Estúdio</string>
+    <string name="s3d_mood_2">Produto</string>
+    <string name="s3d_mood_3">Dia de sol</string>
+    <string name="s3d_mood_4">Entardecer</string>
+    <string name="s3d_mood_5">Noite</string>
+    <string name="s3d_mood_6">Luxo</string>
+    <string name="s3d_mood_7">Neon</string>
+    <string name="s3d_mood_8">Chuva</string>
+    <string name="s3d_mood_9">Névoa</string>
+    <string name="s3d_show_background">Mostrar o ambiente no fundo</string>
+    <string name="s3d_light_photo_studio">Foto</string>
+    <string name="s3d_light_yours">Sua imagem</string>
+    <string name="s3d_light_scene">Da cena</string>
+    <string name="s3d_brightness">Claridade</string>
+    <string name="s3d_floor_none">Sem chão</string>
+    <string name="s3d_floor_shadow">Só sombra</string>
+    <string name="s3d_floor_matte">Fosco</string>
+    <string name="s3d_floor_mirror">Espelho</string>
+    <string name="s3d_floor_wet">Molhado</string>
+    <string name="s3d_floor_none_hint">Sem chão, o objeto fica solto no ar. Escolha um tipo para ele ganhar sombra.</string>
+    <string name="s3d_floor_blur">Reflexo borrado</string>
+    <string name="s3d_floor_water">Água</string>
+    <string name="s3d_floor_size">Tamanho</string>
+    <string name="s3d_fx_fog">Névoa e raios de luz</string>
+    <string name="s3d_fx_fog_hint">Enche o ar e mostra os feixes da luz.</string>
+    <string name="s3d_fx_glow">Brilho</string>
+    <string name="s3d_fx_glow_hint">O que é claro espalha luz em volta.</string>
+    <string name="s3d_fx_glow_from">A partir de</string>
+    <string name="s3d_fx_corners">Sombra nos cantos</string>
+    <string name="s3d_fx_corners_hint">Escurece as frestas: o objeto ganha volume.</string>
+    <string name="s3d_fx_rays">Reflexos reais (beta)</string>
+    <string name="s3d_fx_rays_hint">Traçado de raios: mais bonito e mais pesado.</string>
+    <string name="s3d_fx_particles">Adicionar à cena</string>
+    <string name="s3d_sharpness">Nitidez</string>
+    <string name="s3d_sharpness_hint">Automática acompanha o aparelho. Subir deixa a prévia mais pesada.</string>
+    <string name="s3d_tone">Tom da imagem</string>
+    <string name="s3d_tone_hint">Como as luzes fortes e as cores aparecem na imagem final.</string>
+    <string name="c3d_title">Cor 3D</string>
+    <string name="c3d_tab_image">Imagem</string>
+    <string name="c3d_sides">Lateral e borda em outra cor</string>
+    <string name="c3d_image_hint">A imagem cobre as letras e segue a luz do material.</string>
+    <string name="c3d_image_part_hint">Para usar um vídeo ou uma camada, escolha uma parte acima.</string>
+    <string name="c3d_more">Mais</string>
+    <string name="c3d_unlit">Só a cor, sem luz nem sombra</string>
+    <string name="c3d_open_scene_hint">A luz, o chão e o clima da cena inteira.</string>
+</resources>

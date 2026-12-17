@@ -237,6 +237,12 @@ struct TopBarView: View {
                                   model.editingLayers.contains { $0.id == id && ($0.kind == 1 || $0.kind == 2) && !$0.locked }
                               } ?? false,
                               tag: "editor.topbar.depthScene") { model.openDepthScene(model.primarySelection ?? 0) },
+                        // Aurea Live2D na imagem (ou no personagem) escolhida.
+                        .item(AureaText.t("l2d_title"), glyph: CupertinoGlyph.PersonCropCircle,
+                              enabled: model.primarySelection.map { id in
+                                  model.editingLayers.contains { $0.id == id && ($0.kind == 2 || $0.kind == 12 && model.characterInfo(id)?.exists == true) }
+                              } ?? false,
+                              tag: "editor.topbar.live2d") { model.openPanel(.character) },
                     ]
                     let pluginEntries = plugins.editorMenuEntries()
                     if !pluginEntries.isEmpty {
@@ -2161,10 +2167,7 @@ extension AureaModel {
         case .transform: return AureaText.t("sh_dock_transform")
         case .text: return AureaText.t("sh_dock_edit_text")
         case .effects: return AureaText.t("panel_efeitos")
-        // 13/11/2026: o modelo importado abre o painel do modelo (Material · Textura · Animação · Sombra).
-        case .layer3D:
-            if (face3D == .material || face3D == .object) && importedModelSelected { return AureaText.t("m3d_title") }
-            return AureaText.t(face3D.titleKey ?? "panel_material_ambiente")
+        case .layer3D: return AureaText.t(shownFace3D.titleKey)
         case .appearance: return AureaText.t("panel_mistura_opacidade")
         case .speed: return AureaText.t("panel_tempo_velocidade")
         case .clipEdit: return AureaText.t("i18n_clip_modes")
@@ -2193,6 +2196,7 @@ extension AureaModel {
         case .layer3DFunctions: return AureaText.t("fn_tool_layer3d")
         case .textLayout: return AureaText.t("fn_text_layout")
         case .animation: return AureaText.t("panel_animacao")
+        case .character: return AureaText.t("l2d_title")
         case .motionSculpt: return AureaText.t(selectedLayer?.kind == 8 ? "camera_sculpt_title" : "sculpt_title")
         }
     }

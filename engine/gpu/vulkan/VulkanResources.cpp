@@ -101,6 +101,7 @@ void Backend::set_object_name(VkObjectType type, u64 handle, const char* name) n
 // =============================================================================
 Result<TextureHandle> Backend::create_texture(const TextureDesc& desc) noexcept {
     if (!device_) return Status{Errc::InvalidState, "backend nao inicializado"};
+    if (!device_) return Status{Errc::InvalidState, "backend nao inicializado"};
     if (desc.width == 0 || desc.height == 0) return Status{Errc::InvalidArgument, "textura sem tamanho"};
     if (desc.width > caps_.maxTexture2D || desc.height > caps_.maxTexture2D) {
         return Status{Errc::OutOfRange, "textura maior que o limite do aparelho"};
@@ -384,6 +385,7 @@ void Backend::unmap_buffer(BufferHandle) noexcept {}
 // Samplers e shaders
 // =============================================================================
 Result<SamplerHandle> Backend::create_sampler(const SamplerDesc& desc) noexcept {
+    if (!device_) return Status{Errc::InvalidState, "backend nao inicializado"};
     VkSamplerCreateInfo info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     info.magFilter = desc.magFilter == SamplerDesc::Filter::Linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
     info.minFilter = desc.minFilter == SamplerDesc::Filter::Linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;

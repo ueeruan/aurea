@@ -805,6 +805,40 @@ AUREA_TEST(Text, OverlappingContoursDoNotLeaveSeamsInGlyphSdf) {
     AUREA_CHECK(checked > 0);
 }
 
+// 1.2.2 (ANR da 1.2.0.1): o SDF do glifo custava pixels x vértices; numa fonte
+// cheia de detalhe, uma palavra nova prendia o projeto por mais de 5 s. O novo
+// mede só perto do traço e tem de dar a MESMA imagem que o stb.
+AUREA_TEST(Text, FastGlyphFieldMatchesTheReference122) {
+#if defined(__ANDROID__)
+    const char* fonts[] = {"/system/fonts/Roboto-Regular.ttf", "/system/fonts/NotoSansCJK-Regular.ttc"};
+#else
+    const char* fonts[] = {"C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/impact.ttf", "C:/Windows/Fonts/Inkfree.ttf",
+                           "C:/Windows/Fonts/segoescb.ttf", "C:/Windows/Fonts/bahnschrift.ttf", "C:/Windows/Fonts/msgothic.ttc"};
+#endif
+    const char* chars = "ABDGKMOQRSWXabdegkmoqsw&@%#48.,il";
+    u32 checked = 0;
+    for (const char* path : fonts) {
+        const auto font = text::Font::load(path);
+        if (!font) continue;
+        u64 pixels = 0, different = 0;
+        f64 reference = 0.0, fast = 0.0;
+        for (const char* c = chars; *c; ++c) for (const f32 px : {24.0f, 64.0f, 160.0f}) {
+            text::GlyphSdfCompare r;
+            if (!text::compare_glyph_sdf(*font, static_cast<u8>(*c), px, r)) continue;
+            pixels += r.pixels;
+            different += r.different;
+            reference += r.referenceMs;
+            fast += r.fastMs;
+            ++checked;
+        }
+        std::printf("  %s: %llu px, %llu diferentes, stb %.1f ms -> %.1f ms\n", path, static_cast<unsigned long long>(pixels),
+                    static_cast<unsigned long long>(different), reference, fast);
+        // Cruzamentos exatamente em cima de um vértice podem cair para lados diferentes.
+        AUREA_CHECK(different * 20000 <= pixels);
+    }
+    AUREA_CHECK(checked > 0);
+}
+
 // "Fonte importada não salva no app": o arquivo ficava em docs/fontes (Android)
 // ou docs/Media (iOS), mas o registro era só em memória — depois de reabrir o
 // app ela sumia do seletor. Um motor novo agora a encontra nas duas pastas.

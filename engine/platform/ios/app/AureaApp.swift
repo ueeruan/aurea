@@ -105,6 +105,10 @@ struct AureaApp: App {
                 CrashReporter.shared.primeiroPlano(false, etapa: "")
             case .inactive:
                 model.enterInactive()
+                // 1.2.2: no alternador de apps o estado é este; arrastar para fora
+                // mata o app sem passar pelo segundo plano. Isso é a pessoa
+                // fechando, não uma queda (a exportação regrava a marca por quadro).
+                CrashReporter.shared.primeiroPlano(false, etapa: "")
             @unknown default: break
             }
         }

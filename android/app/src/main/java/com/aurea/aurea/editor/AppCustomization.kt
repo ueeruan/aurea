@@ -125,7 +125,7 @@ internal data class AppCustomization(
          * tipos de [layerPanelSpec] (ordenar por ela não muda a grade padrão).
          */
         val LAYER_TOOLS_DEFAULT = listOf(
-            "colorFill", "ungroup", "borderShadow", "blendOpacity", "mask", "moveTransform", "motionSculpt",
+            "colorFill", "live2d", "ungroup", "borderShadow", "environment", "blendOpacity", "mask", "moveTransform", "motionSculpt",
             "edit", "presets", "cutTransition", "effects", "lyricEdits", "cameraSculpt",
         )
 

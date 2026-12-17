@@ -1,18 +1,15 @@
 #version 450
-// AureaEnchance v3 (network): the last layer's channels become the picture,
+// AureaEnchance v5 (network): the last layer's channels become the picture,
 // one invocation per half-size pixel of the kept rows of one strip.
-//   2x: 48 channels = R, G, B x 4x4 output pixels (pixel shuffle 4), added to a
-//       bilinear 2x of the input (sRGB, edge clamped, as in training);
-//   1x: 12 channels = R, G, B x 2x2 pixels (pixel shuffle 2), added to the input.
+//   2x: 48 channels = R, G, B x 4x4 output pixels (pixel shuffle 4);
+//   1x: 12 channels = R, G, B x 2x2 output pixels (pixel shuffle 2).
+// They are added to the picture reduced to half and enlarged again (bilinear,
+// sRGB, edge clamped, as in training): stair steps, halos and block marks of
+// the source are already gone from that base.
 // Channel k of PyTorch's pixel_shuffle(r) is colour k / r^2, row (k / r) % r,
 // column k % r: group k / 4, component k % 4.
 //
-// Then the finish (all optional, 0 = off):
-//   detail: the network's correction made stronger (up to 2x);
-//   look:   the measured colour of a "quality edit" (Paqueta reference, 14/12/2026):
-//           S curve on luma (blacks down, mids up, soft highlights), saturation
-//           x0.61, a slightly cool balance;
-//   grain:  fine luma grain that changes every frame.
+// The finish (detail, colour, grain) is its own pass: aurea_enchance_finish.comp.
 // Pixels the network was not trained for (not opaque, or outside SDR) keep
 // the compositor's sampling of the original.
 #include "../common/bindings.glsl"
@@ -20,66 +17,23 @@
 
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = AUREA_TEX0) uniform sampler2D features;   // last layer, grid columns = p.dims.z
-layout(set = 0, binding = AUREA_TEX1) uniform sampler2D prepared;   // the strip at full size, straight sRGB + alpha
+layout(set = 0, binding = AUREA_TEX1) uniform sampler2D prepared;   // the strip at full size, straight sRGB + alpha (linear filter, clamped)
 layout(set = 0, binding = AUREA_TEX2) uniform sampler2D source;     // the whole layer (linear, premultiplied)
 layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     ivec4 dims;      // half width, strip height (half rows), grid columns, scale (1 or 2)
     ivec4 region;    // strip's first half row, first kept half row, end of kept half rows, source height
-    ivec4 size;      // source width, frame seed
-    vec4 settings;   // amount, detail gain, look, grain
+    ivec4 size;      // source width
+    vec4 settings;   // amount
 } p;
 layout(set = 0, binding = AUREA_IMG0, rgba16f) writeonly uniform image2D target;
-
-const float kCurve[17] = float[17](0.0, 0.0375, 0.0814, 0.1335, 0.1966, 0.2753, 0.3672, 0.4617, 0.5506,
-                                   0.6310, 0.7002, 0.7575, 0.8060, 0.8486, 0.8847, 0.9106, 0.9261);
-const vec3 kLuma = vec3(0.2126, 0.7152, 0.0722);
 
 vec4 group(int g, ivec2 at) {
     ivec2 cell = ivec2(g % p.dims.z, g / p.dims.z) * p.dims.xy;
     return texelFetch(features, cell + at, 0);
 }
-// Full-size source coordinates -> the strip (clamped to the picture).
-vec4 prep(ivec2 at) {
-    at = clamp(at, ivec2(0), ivec2(p.size.x, p.region.w) - 1);
-    return texelFetch(prepared, at - ivec2(0, p.region.x * 2), 0);
-}
-
-vec3 edit_look(vec3 c, float k) {
-    float l = dot(c, kLuma);
-    float f = clamp(l, 0.0, 1.0) * 16.0;
-    int i = min(int(f), 15);
-    float y = mix(kCurve[i], kCurve[i + 1], f - float(i));
-    vec3 r = l > 1e-3 ? c * (y / l) : vec3(y);
-    float lr = dot(r, kLuma);
-    r = (vec3(lr) + 0.61 * (r - vec3(lr))) * vec3(0.9948, 0.9964, 1.0511);
-    return mix(c, r, k);
-}
-
-float hash(uvec3 v) {
-    v = v * 1664525u + 1013904223u;
-    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-    v ^= v >> 16u;
-    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-    return float(v.x & 0xffffu) / 65535.0;
-}
-
-vec3 finish(vec3 rgb, ivec2 dst) {
-    rgb = clamp(rgb, 0.0, 1.0);
-    if (p.settings.z > 0.0) rgb = edit_look(rgb, p.settings.z);
-    if (p.settings.w > 0.0) {
-        uvec3 key = uvec3(uvec2(dst), uint(p.size.y));
-        float n = hash(key) + hash(key + uvec3(0u, 0u, 7919u)) - 1.0;   // triangular, -1..1
-        float l = dot(rgb, kLuma);
-        rgb += n * p.settings.w * 0.045 * (0.35 + 2.6 * l * (1.0 - l));
-    }
-    return clamp(rgb, 0.0, 1.0);
-}
-// The original's sample (linear, premultiplied) with the same finish, so the
-// look covers the edges and the cutouts too.
-vec4 finish_sample(vec4 v, ivec2 dst) {
-    if (v.a <= 0.0 || (p.settings.z <= 0.0 && p.settings.w <= 0.0)) return v;
-    vec3 straight = linear_to_srgb(clamp(v.rgb / v.a, 0.0, 1.0));
-    return vec4(srgb_to_linear(finish(straight, dst)) * v.a, v.a);
+// The mean of a 2x2 block: one filtered read at its centre.
+vec3 reduced(ivec2 at, vec2 pitch) {
+    return textureLod(prepared, vec2(clamp(at, ivec2(0), p.dims.xy - 1) * 2 + 1) * pitch, 0.0).rgb;
 }
 
 void main() {
@@ -87,38 +41,39 @@ void main() {
     if (pos.x >= p.dims.x || pos.y < p.region.y || pos.y >= p.region.z) return;
     int s = p.dims.w, block = 2 * s;
     ivec2 outSize = ivec2(p.size.x, p.region.w) * s;
-    vec2 pitch = 1.0 / vec2(outSize);
-    float gain = p.settings.x * p.settings.y;
+    vec2 pitch = 1.0 / vec2(p.dims.xy * 2);
+    float gain = p.settings.x;
     ivec2 origin = (pos + ivec2(0, p.region.x)) * block;   // first output pixel of this block
     vec4 res[12];
     int groups = s == 2 ? 12 : 3;
     for (int g = 0; g < groups; ++g) res[g] = group(g, pos);
+    vec3 base[9];
+    for (int i = 0; i < 9; ++i) base[i] = reduced(pos + ivec2(i % 3, i / 3) - 1, pitch);
     for (int oy = 0; oy < block; ++oy)
         for (int ox = 0; ox < block; ++ox) {
             ivec2 dst = origin + ivec2(ox, oy);
             if (any(greaterThanEqual(dst, outSize))) continue;
+            vec4 own;
+            if (s == 1) {
+                own = texelFetch(prepared, pos * 2 + ivec2(ox, oy), 0);
+                if (own.a < 1.0) { imageStore(target, dst, texelFetch(source, dst, 0)); continue; }
+            } else {
+                own = textureLod(prepared, (vec2(pos * 2) + (vec2(ox, oy) + 0.5) * 0.5) * pitch, 0.0);
+                // The layer sampler reads a transparent border across the outermost
+                // half-texel: keep that coverage at the edge of the 2x result.
+                if (own.a < 0.999 || any(equal(dst, ivec2(0))) || any(equal(dst, outSize - 1))) {
+                    imageStore(target, dst, textureLod(source, (vec2(dst) + 0.5) / vec2(outSize), 0.0));
+                    continue;
+                }
+            }
             vec3 d;
             for (int c = 0; c < 3; ++c)
                 d[c] = s == 2 ? res[c * 4 + oy][ox] : res[c][oy * 2 + ox];
-            if (s == 1) {
-                vec4 c0 = prep(dst);
-                if (c0.a < 1.0) { imageStore(target, dst, finish_sample(texelFetch(source, dst, 0), dst)); continue; }
-                imageStore(target, dst, vec4(srgb_to_linear(finish(c0.rgb + d * gain, dst)), 1.0));
-                continue;
-            }
-            // Bilinear 2x, align_corners = false, clamped at the edges.
-            vec2 at = (vec2(dst) + 0.5) * 0.5 - 0.5;
-            ivec2 a0 = ivec2(floor(at));
+            vec2 at = (vec2(ox, oy) + 0.5) / float(block) + 0.5;   // in the 3x3 of block centres
+            ivec2 a0 = ivec2(at);
             vec2 f = at - vec2(a0);
-            vec4 s00 = prep(a0), s10 = prep(a0 + ivec2(1, 0)), s01 = prep(a0 + ivec2(0, 1)), s11 = prep(a0 + ivec2(1, 1));
-            // The layer sampler reads a transparent border across the outermost
-            // half-texel: keep that coverage at the edge of the 2x result.
-            bool edge = any(equal(dst, ivec2(0))) || any(equal(dst, outSize - 1));
-            if (edge || min(min(s00.a, s10.a), min(s01.a, s11.a)) < 1.0) {
-                imageStore(target, dst, finish_sample(textureLod(source, (vec2(dst) + 0.5) * pitch, 0.0), dst));
-                continue;
-            }
-            vec3 baseColor = mix(mix(s00.rgb, s10.rgb, f.x), mix(s01.rgb, s11.rgb, f.x), f.y);
-            imageStore(target, dst, vec4(srgb_to_linear(finish(baseColor + d * gain, dst)), 1.0));
+            int k = a0.y * 3 + a0.x;
+            vec3 soft = mix(mix(base[k], base[k + 1], f.x), mix(base[k + 3], base[k + 4], f.x), f.y);
+            imageStore(target, dst, vec4(srgb_to_linear(clamp(mix(own.rgb, soft + d, gain), 0.0, 1.0)), 1.0));
         }
 }

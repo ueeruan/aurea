@@ -1041,6 +1041,47 @@ class AureaEngine private constructor() {
     }
     /** Andamento do "Separar em partes" em curso (0..1; 1 = parado). */
     fun faceRigSplitProgress(): Float = nativeFaceRigSplitProgress(nativeHandle)
+    // Aurea Live2D (Engine::query_character e família). [layer] = a camada que a
+    // pessoa tocou: a imagem ou a pré-composição do personagem.
+    /** 4 de cabeçalho + 29 valores + 29 estados de keyframe (layout no Engine.hpp). */
+    fun queryCharacter(layer: Long, out: FloatArray): Boolean = nativeQueryCharacter(nativeHandle, layer, out)
+    /** Pesado (fora da UI): a camada do personagem, ou −código. */
+    fun characterCreate(layer: Long): Long = nativeWork.run(-5L) { nativeCharacterCreate(nativeHandle, layer) }
+    fun characterSet(layer: Long, params: IntArray, values: FloatArray, continuing: Boolean): Boolean =
+        nativeCharacterSet(nativeHandle, layer, params, values, continuing)
+    /** Os quadradinhos do palco (layout no Engine.hpp, query_character_pads). */
+    fun characterPads(layer: Long, out: FloatArray): Boolean = nativeCharacterPads(nativeHandle, layer, out)
+    /** [phase] 0 = começou a mexer, 1 = continua, 2 = soltou. */
+    fun characterPadMove(layer: Long, pad: Int, x: Float, y: Float, phase: Int): Boolean =
+        nativeCharacterPadMove(nativeHandle, layer, pad, x, y, phase)
+    fun characterExpression(layer: Long, index: Int): Boolean = nativeCharacterExpression(nativeHandle, layer, index)
+    fun characterMotion(layer: Long, index: Int, seconds: Float): Boolean = nativeCharacterMotion(nativeHandle, layer, index, seconds)
+    /** Pose pronta dos braços e das pernas 0..5: do desenho, abertos, para cima, acenando, na cintura, passo. */
+    fun characterBodyPose(layer: Long, index: Int): Boolean = nativeCharacterBodyPose(nativeHandle, layer, index)
+    /** Pesado (fora da UI): quadros com rosto, ou −código. [video] 0 = o arquivo [path], a partir do cabeçote. */
+    fun characterCopyVideo(layer: Long, video: Long, path: String, options: FloatArray): Int =
+        nativeWork.run(-5) { nativeCharacterCopyVideo(nativeHandle, layer, video, path, options) }
+    fun characterRetune(layer: Long, options: FloatArray, continuing: Boolean): Boolean =
+        nativeCharacterRetune(nativeHandle, layer, options, continuing)
+    /** "Gravar pose" no cabeçote: 1 gravou, 2 tirou, 0 nada. */
+    fun characterPoseKey(layer: Long): Int = nativeCharacterPoseKey(nativeHandle, layer)
+    fun characterClearKeys(layer: Long): Boolean = nativeCharacterClearKeys(nativeHandle, layer)
+    fun characterProgress(): Float = nativeCharacterProgress(nativeHandle)
+    fun characterCancel() = nativeCharacterCancel(nativeHandle)
+    private external fun nativeQueryCharacter(handle: Long, layer: Long, out: FloatArray): Boolean
+    private external fun nativeCharacterCreate(handle: Long, layer: Long): Long
+    private external fun nativeCharacterSet(handle: Long, layer: Long, params: IntArray, values: FloatArray, continuing: Boolean): Boolean
+    private external fun nativeCharacterPads(handle: Long, layer: Long, out: FloatArray): Boolean
+    private external fun nativeCharacterPadMove(handle: Long, layer: Long, pad: Int, x: Float, y: Float, phase: Int): Boolean
+    private external fun nativeCharacterExpression(handle: Long, layer: Long, index: Int): Boolean
+    private external fun nativeCharacterMotion(handle: Long, layer: Long, index: Int, seconds: Float): Boolean
+    private external fun nativeCharacterBodyPose(handle: Long, layer: Long, index: Int): Boolean
+    private external fun nativeCharacterCopyVideo(handle: Long, layer: Long, video: Long, path: String, options: FloatArray): Int
+    private external fun nativeCharacterRetune(handle: Long, layer: Long, options: FloatArray, continuing: Boolean): Boolean
+    private external fun nativeCharacterPoseKey(handle: Long, layer: Long): Int
+    private external fun nativeCharacterClearKeys(handle: Long, layer: Long): Boolean
+    private external fun nativeCharacterProgress(handle: Long): Float
+    private external fun nativeCharacterCancel(handle: Long)
     private external fun nativeFaceRigSplitParts(handle: Long, layer: Long, effect: Int, out: LongArray): Long
     private external fun nativeFaceRigSplitProgress(handle: Long): Float
     private external fun nativeFaceRigMoveHandle(handle: Long, layer: Long, effect: Int, h: Int, u: Float, v: Float,
@@ -1154,6 +1195,9 @@ class AureaEngine private constructor() {
     /** A bola de um material pronto do texto 3D (0..6). */
     fun text3dPresetPreview(preset: Int, size: Int): IntArray? =
         nativeWork.run<IntArray?>(null) { nativeText3DPresetPreview(nativeHandle, preset, size) }
+    /** Cartão do painel Ambiente 3D: [kind] 0 pronto, 1 luz, 2 chão. [width]×[height] em ARGB. */
+    fun sceneCardPreview(kind: Int, index: Int, width: Int, height: Int): IntArray? =
+        nativeWork.run<IntArray?>(null) { nativeSceneCardPreview(nativeHandle, kind, index, width, height) }
 
     // --- 0.3.6 Textura do material (Engine::set_material_texture_*, EngineMedia.cpp) ----------
     /** Cobre o material com a imagem do arquivo [path] (um passo de desfazer). */
@@ -2893,6 +2937,7 @@ class AureaEngine private constructor() {
     private external fun nativeQueryModelInterior(handle: Long, layer: Long): Int
     private external fun nativeMaterialPreview(handle: Long, layer: Long, material: Int, size: Int): IntArray?
     private external fun nativeText3DPresetPreview(handle: Long, preset: Int, size: Int): IntArray?
+    private external fun nativeSceneCardPreview(handle: Long, kind: Int, index: Int, width: Int, height: Int): IntArray?
     private external fun nativeAddShape3d(handle: Long, kind: Int, name: String): Long
     private external fun nativeLayerTo3dObject(handle: Long, layer: Long, name: String): Long
     private external fun nativeLayerToImage3d(handle: Long, layer: Long, path: String, name: String): Long

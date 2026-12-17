@@ -3130,6 +3130,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put(FxEffectTool.layerOptions.key, "fn_tool_layer_options_desc", FxAllTargets, FxEffectTool.layerOptions.keywords)
     put(FxEffectTool.textLayout.key, "fn_text_layout_desc", [.texto], FxEffectTool.textLayout.keywords)
     put(FxEffectTool.depthScene.key, "depth_scene_intro", [.imagem, .video, .cena3D], FxEffectTool.depthScene.keywords)
+    put(FxEffectTool.live2d.key, "l2d_desc", [.imagem], FxEffectTool.live2d.keywords)
     return out
 }()
 

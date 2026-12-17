@@ -54,7 +54,10 @@ import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.LayerType
 import com.aurea.aurea.ui.theme.tocavel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // =============================================================================
 //  Roto Brush do Rotobrush IA (referência: Roto Brush do After Effects).
@@ -255,6 +258,7 @@ internal fun RotoPaintControls(store: EditorStore, effectId: Int, automatic: Boo
     val status = RotoPaint.statuses[target] ?: CutoutStatus()
     val video = selected.kind == LayerType.Video.kind
     val failed = stringResource(R.string.bg_remove_failed)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val model = store.effectParams[effectId]?.firstOrNull { it.index == 10 }?.value?.firstOrNull()?.toInt()
     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(
@@ -284,10 +288,16 @@ internal fun RotoPaintControls(store: EditorStore, effectId: Int, automatic: Boo
                         if (status.hasStrokes) engine.rotoCancel() else engine.bgRemoveCancel()
                     } else {
                         if (store.playing) store.pause()
-                        val ok = if (status.hasStrokes) engine.rotoPropagate(layer, effectId)
-                        else engine.bgRemoveAnalyze(layer, effectId)
-                        if (!ok) store.showToast(failed)
-                        else RotoPaint.statuses = RotoPaint.statuses + (target to status.copy(running = true, done = 0, total = status.frames))
+                        RotoPaint.statuses = RotoPaint.statuses + (target to status.copy(running = true, done = 0, total = status.frames))
+                        // 1.2.2: o pedido espera o quadro em render; na thread da tela era ANR.
+                        scope.launch {
+                            val ok = withContext(Dispatchers.Default) {
+                                if (status.hasStrokes) engine.rotoPropagate(layer, effectId) else engine.bgRemoveAnalyze(layer, effectId)
+                            }
+                            if (!ok) store.showToast(failed)
+                            readCutout(store, target)?.let { RotoPaint.statuses = RotoPaint.statuses + (target to it) }
+                        }
+                        return@RotoChip
                     }
                     readCutout(store, target)?.let { RotoPaint.statuses = RotoPaint.statuses + (target to it) }
                 }

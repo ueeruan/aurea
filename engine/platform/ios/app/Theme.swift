@@ -1817,6 +1817,7 @@ enum CupertinoGlyph {
     static let BackwardEnd: Character = "\u{F578}"
     static let BackwardEndAlt: Character = "\u{F579}"
     static let Bolt: Character = "\u{F593}"
+    static let BubbleLeft: Character = "\u{F5A3}"
     static let Book: Character = "\u{F3E7}"
     static let Bookmark: Character = "\u{F3E9}"
     static let Camera: Character = "\u{F3F5}"

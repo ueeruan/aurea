@@ -275,10 +275,9 @@ private func faceHandleInk(_ handle: Int) -> Color {
                 .accessibilityIdentifier("fx.faceRig.detect")
             }
             // v2: cada parte numa camada, com o que fica atrás preenchido e o nulo
-            // "Controle do rig". Portão AureaHyper.
+            // "Controle do rig". Grátis.
             chip(AureaText.t("face_rig_split"), on: false) {
-                guard !locked, !model.importingMedia, let layer = model.primarySelection,
-                      model.requireHyperSubscription() else { return }
+                guard !locked, !model.importingMedia, let layer = model.primarySelection else { return }
                 rig.editing = false
                 model.faceRigSplitParts(layer, effect: id32)
             }

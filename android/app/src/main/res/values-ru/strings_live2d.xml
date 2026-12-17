@@ -8,6 +8,7 @@
     <string name="l2d_creating">Создаём персонажа…</string>
     <string name="l2d_created">Персонаж готов! Тяните точку в поле «Голова».</string>
     <string name="l2d_create_failed">На этом изображении лицо не найдено. Отметьте глаза и рот в «Настроить точки» и попробуйте снова.</string>
+    <string name="l2d_create_error">Не удалось создать персонажа. Попробуйте ещё раз.</string>
     <string name="l2d_tab_face">Управление</string>
     <string name="l2d_tab_expression">Позы</string>
     <string name="l2d_tab_motion">Движение</string>

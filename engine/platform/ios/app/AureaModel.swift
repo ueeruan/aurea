@@ -3121,7 +3121,16 @@ final class AureaModel: ObservableObject {
                 poll.invalidate()
                 guard let self else { return }
                 self.importingMedia = false
-                guard made > 0 else { self.toast = AureaText.t("l2d_create_failed"); return }
+                guard made > 0 else {
+                    // Errc (core/Result.hpp): cada motivo com o aviso dele.
+                    switch -made {
+                    case 3: self.toast = AureaText.t("l2d_create_failed")
+                    case 5: self.toast = AureaText.t("sh_layers_locked_unlock_to_edit")
+                    case 8, 9: self.toast = AureaText.t("msg_import_image_space_full")
+                    default: self.toast = AureaText.t("l2d_create_error")
+                    }
+                    return
+                }
                 self.characterRevision += 1
                 self.syncAfterEdit()
                 self.select(layerId: made, additive: false, openOptions: false)

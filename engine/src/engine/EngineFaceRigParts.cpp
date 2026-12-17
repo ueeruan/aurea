@@ -22,6 +22,7 @@
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/effects/FaceRigParts.hpp"
 #include "aurea/export/ImageEncode.hpp"
+#include "aurea/media/ImageResample.hpp"
 #include "aurea/project/FileIO.hpp"
 #include "aurea/project/MediaStorage.hpp"
 
@@ -142,7 +143,7 @@ Result<u64> Engine::split_character(u64 layerId, u32 effectId, u64* controllerOu
         const auto it = images_.find(l->source.pack());
         if (it == images_.end() || !it->second || !it->second->width || !it->second->height
             || it->second->rgba.size() < static_cast<usize>(it->second->width) * it->second->height * 4)
-            return Status{Errc::NotFound, "imagem da camada indisponível"};
+            return Status{Errc::MediaSourceMissing, "imagem da camada indisponível"};
         pixels = it->second;
         rigEffect = *e;
         for (u32 i = 0; i < l->tracks.size(); ++i) {
@@ -164,6 +165,35 @@ Result<u64> Engine::split_character(u64 layerId, u32 effectId, u64* controllerOu
         room = source_asset_room_locked();
         if (project_->timeline().composition_count() + 1 > 256 || comp->nesting_depth() + 2 > kMaxNestingDepth)
             return Status{Errc::BudgetExceeded, "composições demais"};
+    }
+
+    // Pouca memória livre: o personagem sai de uma cópia menor da imagem, no mesmo
+    // tamanho na tela, em vez de ser recusado (as partes juntas pesam umas três
+    // vezes a imagem).
+    const u64 wanted = 3ull * pixels->width * pixels->height * 4;
+    if (wanted > room / 2) {
+        const f64 k = std::sqrt(static_cast<f64>(room / 2) / static_cast<f64>(wanted));
+        auto small = std::make_shared<ImagePixels>();
+        small->width = std::max(1u, static_cast<u32>(k * pixels->width));
+        const f32 shrink = static_cast<f32>(small->width) / static_cast<f32>(pixels->width);
+        small->height = std::clamp(static_cast<u32>(std::lround(shrink * static_cast<f32>(pixels->height))), 1u, pixels->height);
+        // Menos que isso não dá para achar olho nem boca.
+        if (std::max(small->width, small->height) < 480u) return Status{Errc::BudgetExceeded, "memoria de imagens do projeto esgotada"};
+        small->rgba.resize(static_cast<usize>(small->width) * small->height * 4);
+        if (!image::resample_area(pixels->rgba.data(), pixels->width, pixels->height, small->rgba.data(), small->width, small->height))
+            return Status{Errc::InvalidState, "imagem nao reduzida"};
+        transform.anchor.x *= shrink;
+        transform.anchor.y *= shrink;
+        transform.scale.x /= shrink;
+        transform.scale.y /= shrink;
+        for (Track& t : transformTracks) {
+            const bool anchor = t.property == TrackProperty::AnchorX || t.property == TrackProperty::AnchorY;
+            if (!anchor && t.property != TrackProperty::ScaleX && t.property != TrackProperty::ScaleY) continue;
+            const f32 by = anchor ? shrink : 1.0f / shrink;
+            t.staticValue *= by;
+            for (Keyframe& key : t.keys) { key.value *= by; key.tangentIn *= by; key.tangentOut *= by; }
+        }
+        pixels = std::move(small);
     }
 
     // 2) Fora do lock: separar e preencher (CPU).
@@ -222,7 +252,7 @@ Result<u64> Engine::split_character(u64 layerId, u32 effectId, u64* controllerOu
     }
     u64 bytes = 0;
     for (const Part& p : set.parts) bytes += static_cast<u64>(p.w) * p.h * 4;
-    if (bytes > room / 2) return Status{Errc::BudgetExceeded, "memoria de imagens do projeto esgotada"};
+    if (bytes > room / 4 * 3) return Status{Errc::BudgetExceeded, "memoria de imagens do projeto esgotada"};
 
     // 3) PNG de cada parte numa pasta derivada (a chave é o conteúdo + as âncoras).
     namespace fs = std::filesystem;

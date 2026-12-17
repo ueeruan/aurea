@@ -2917,7 +2917,16 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 busyMessage = null
             }
             if (projectGeneration != generation) return@launch
-            if (made <= 0L) { errorMessage = appText(R.string.l2d_create_failed); return@launch }
+            if (made <= 0L) {
+                // Errc (core/Result.hpp): cada motivo com o aviso dele.
+                errorMessage = appText(when (-made) {
+                    3L -> R.string.l2d_create_failed
+                    5L -> R.string.sh_layers_locked_unlock_to_edit
+                    8L, ERRC_BUDGET_EXCEEDED -> R.string.msg_import_image_space_full
+                    else -> R.string.l2d_create_error
+                })
+                return@launch
+            }
             rigRevision++
             refreshNow()
             select(made, openOptions = false)

@@ -654,7 +654,9 @@ u32 Engine::query_character(u64 layerId, f32* out, u32 capacity) noexcept {
 
 Result<u64> Engine::character_create(u64 layerId) noexcept {
     u64 control = 0;
-    return split_character(layerId, kInvalidIndex, &control);
+    auto made = split_character(layerId, kInvalidIndex, &control);
+    if (!made.ok()) AUREA_LOG_WARN("personagem nao criado (%d): %s", static_cast<int>(made.status().code()), std::string(made.status().detail()).c_str());
+    return made;
 }
 
 bool Engine::character_set(u64 layerId, const u32* params, const f32* values, u32 count, bool continuing, bool key) noexcept {

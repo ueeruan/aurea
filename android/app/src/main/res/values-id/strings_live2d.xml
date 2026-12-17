@@ -8,6 +8,7 @@
     <string name="l2d_creating">Membuat karakter…</string>
     <string name="l2d_created">Karakter siap! Seret di kotak Kepala untuk menggerakkannya.</string>
     <string name="l2d_create_failed">Wajah tidak ditemukan di gambar ini. Tandai mata dan mulut di Atur titik, lalu coba lagi.</string>
+    <string name="l2d_create_error">Karakter belum bisa dibuat. Coba lagi.</string>
     <string name="l2d_tab_face">Kontrol</string>
     <string name="l2d_tab_expression">Pose</string>
     <string name="l2d_tab_motion">Gerakan</string>

@@ -8,6 +8,7 @@
     <string name="l2d_creating">جارٍ إنشاء الشخصية…</string>
     <string name="l2d_created">الشخصية جاهزة! اسحب داخل مربع الرأس لتحريكها.</string>
     <string name="l2d_create_failed">لم أجد وجهًا في هذه الصورة. حدّد العينين والفم في ضبط النقاط ثم حاول مجددًا.</string>
+    <string name="l2d_create_error">تعذّر إنشاء الشخصية الآن. حاول مرة أخرى.</string>
     <string name="l2d_tab_face">التحكم</string>
     <string name="l2d_tab_expression">الوضعيات</string>
     <string name="l2d_tab_motion">الحركة</string>

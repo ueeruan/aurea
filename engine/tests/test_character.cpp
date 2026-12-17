@@ -11,6 +11,7 @@
 #include "aurea/character/AutoRig.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/effects/FaceRig.hpp"
+#include "aurea/effects/FaceRigParts.hpp"
 #include "FaceRigFixture.hpp"
 
 #include <array>
@@ -332,4 +333,50 @@ AUREA_TEST(Character, StagePadsMoveThePartsAndPulledHairNeverTouchesTheProject) 
     AUREA_CHECK(!e.character_pad_move(who, Engine::kPadCount, 0.0f, 0.0f, 0));
     AUREA_CHECK(!e.character_pad_move(*img + 999, Engine::kPadHead, 0.0f, 0.0f, 0));
     e.shutdown();
+}
+
+AUREA_TEST(Character, LowMemoryShrinksTheArtInsteadOfRefusingTheCharacter) {
+    // A mesma arte, com muita e com pouca memória: o personagem sai nos dois casos e no mesmo lugar.
+    constexpr u32 W = 1080, H = 1320;
+    face_rig_fixture::Truth truth;
+    const std::vector<u8> px = face_rig_fixture::anime_face(W, H, truth);
+    Vec2 eye[2]{};
+    u32 width[2]{};
+    for (u32 k = 0; k < 2; ++k) {
+        Engine e;
+        EngineConfig ec;
+        ec.workerCount = 1;
+        ec.disableAutosave = true;
+        ec.memoryBudgetBytes = k ? 96ull << 20 : 1024ull << 20;
+        AUREA_CHECK(e.initialize(ec).ok());
+        AUREA_CHECK(e.new_project(W, H, 30.0, nullptr).ok());
+        const auto img = e.import_image(px.data(), W, H, "personagem");
+        AUREA_CHECK(img.ok());
+        const auto made = e.character_create(*img);
+        AUREA_CHECK(made.ok());
+        if (!made.ok()) { e.shutdown(); return; }
+        const u32 idle = face_rig::kIdle;
+        const f32 off = 0.0f;
+        AUREA_CHECK(e.character_set(*made, &idle, &off, 1, false, false));
+        std::array<f32, Engine::kPadFloats> p{};
+        (void)e.query_character_pads(*made, p.data(), Engine::kPadFloats);
+        for (u32 i = 0; i < static_cast<u32>(p[0]); ++i) {
+            const f32* row = &p[Engine::kPadHeader + i * Engine::kPadStride];
+            if (row[0] == static_cast<f32>(Engine::kPadEyes)) eye[k] = Vec2{row[1], row[2]};
+        }
+        const auto& timeline = e.project()->timeline();
+        const Layer* rig = timeline.composition(timeline.current())->layer(LayerId::unpack(*made));
+        const Composition* inner = rig ? timeline.composition(rig->nested.composition) : nullptr;
+        AUREA_CHECK(inner != nullptr);
+        if (inner) inner->layers().for_each([&](LayerId, const Layer& l) {
+            if (l.kind == LayerKind::Image && !l.effects.empty())
+                width[k] = static_cast<u32>(l.effects[0].params[face_rig::kPartParamFullSize].constant.v[0]);
+        });
+        e.shutdown();
+    }
+    std::printf("\n    arte de %u px: %u com folga, %u com pouca memoria ", W, width[0], width[1]);
+    AUREA_CHECK_EQ(width[0], W);
+    AUREA_CHECK(width[1] >= 480u && width[1] < W);
+    AUREA_CHECK_NEAR(eye[0].x, eye[1].x, 0.012f);
+    AUREA_CHECK_NEAR(eye[0].y, eye[1].y, 0.012f);
 }

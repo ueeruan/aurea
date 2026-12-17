@@ -8,6 +8,7 @@
     <string name="l2d_creating">पात्र बन रहा है…</string>
     <string name="l2d_created">पात्र तैयार है! हिलाने के लिए सिर वाले बॉक्स में खींचें।</string>
     <string name="l2d_create_failed">इस छवि में चेहरा नहीं मिला। बिंदु समायोजित करें में आँखें और मुँह चिह्नित करके फिर कोशिश करें।</string>
+    <string name="l2d_create_error">अभी किरदार नहीं बन पाया। फिर से कोशिश करें।</string>
     <string name="l2d_tab_face">नियंत्रण</string>
     <string name="l2d_tab_expression">मुद्राएँ</string>
     <string name="l2d_tab_motion">गति</string>

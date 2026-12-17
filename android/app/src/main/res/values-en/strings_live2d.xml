@@ -8,6 +8,7 @@
     <string name="l2d_creating">Creating the character…</string>
     <string name="l2d_created">Character ready! Drag in the Head box to move it.</string>
     <string name="l2d_create_failed">I couldn\'t find a face in this image. Mark the eyes and mouth in Adjust points and try again.</string>
+    <string name="l2d_create_error">Couldn\'t create the character right now. Try again.</string>
     <string name="l2d_tab_face">Controls</string>
     <string name="l2d_tab_expression">Poses</string>
     <string name="l2d_tab_motion">Motion</string>

@@ -8,6 +8,7 @@
     <string name="l2d_creating">正在创建角色…</string>
     <string name="l2d_created">角色已就绪！在“头部”方框里拖动即可控制。</string>
     <string name="l2d_create_failed">这张图片里没有找到脸。请在“调整点”中标出眼睛和嘴巴，然后重试。</string>
+    <string name="l2d_create_error">暂时无法创建角色,请重试。</string>
     <string name="l2d_tab_face">控制</string>
     <string name="l2d_tab_expression">姿势</string>
     <string name="l2d_tab_motion">动作</string>

@@ -8,6 +8,7 @@
     <string name="l2d_creating">Creando el personaje…</string>
     <string name="l2d_created">¡Personaje listo! Arrastra en el cuadro Cabeza para moverlo.</string>
     <string name="l2d_create_failed">No encontré un rostro en esta imagen. Marca los ojos y la boca en Ajustar puntos e inténtalo de nuevo.</string>
+    <string name="l2d_create_error">No se pudo crear el personaje ahora. Inténtalo de nuevo.</string>
     <string name="l2d_tab_face">Controles</string>
     <string name="l2d_tab_expression">Poses</string>
     <string name="l2d_tab_motion">Movimiento</string>

@@ -15,7 +15,7 @@
     <string name="cap053_exported">标题导出。</string>
     <string name="cap053_export_failed">无法保存文件。</string>
     <string name="cap053_new_caption_text">新建标题</string>
-    <string name="cap053_no_captions">还没有标题。让他们进入创建标签。</string>
+    <string name="cap053_no_captions">还没有字幕。可从语音生成或导入文件。</string>
     <string name="cap053_insert">插入标题</string>
     <string name="cap053_find_replace">查找和替换</string>
     <string name="cap053_choose_many">选择数</string>

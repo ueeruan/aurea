@@ -16,7 +16,7 @@
     <string name="cap053_exported">Teks diekspor.</string>
     <string name="cap053_export_failed">Tidak bisa menyimpan file.</string>
     <string name="cap053_new_caption_text">Teks baru</string>
-    <string name="cap053_no_captions">Belum ada teks. Buat di tab Buat.</string>
+    <string name="cap053_no_captions">Belum ada teks. Buat dari ucapan atau impor file.</string>
     <string name="cap053_insert">Sisipkan teks</string>
     <string name="cap053_find_replace">Cari dan ganti</string>
     <string name="cap053_choose_many">Pilih beberapa</string>

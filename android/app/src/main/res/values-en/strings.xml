@@ -1281,7 +1281,7 @@ to edit the curve.</string>
     <string name="pn_caption_screen_height">Height on screen</string>
     <string name="pn_caption_style_classic">Classic</string>
     <string name="pn_caption_style_highlight">Highlight</string>
-    <string name="pn_caption_style_neon">Highlight</string>
+    <string name="pn_caption_style_neon">Neon</string>
     <string name="pn_caption_uppercase">UPPERCASE</string>
     <string name="pn_caption_words_per_caption">Words per caption</string>
     <string name="pn_curve_family_bezier">Bezier</string>
@@ -1296,7 +1296,7 @@ to edit the curve.</string>
     <string name="pn_env_light_hint">The environment light lights and reflects on every 3D object in the project.</string>
     <string name="pn_env_rotate_light">Rotate the light</string>
     <string name="pn_expr_error_at">Line %1$d, column %2$d: %3$s</string>
-    <string name="pn_karaoke">Neon</string>
+    <string name="pn_karaoke">Karaoke</string>
     <string name="pn_mask_n">Mask %1$d</string>
     <string name="pn_mask_n_open">Mask %1$d (open)</string>
     <string name="pn_mask_pick_layer_below">There is no layer below this one. Choose the cutting layer in step 2.</string>

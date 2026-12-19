@@ -1760,7 +1760,7 @@
     <string name="pn_caption_screen_height">الارتفاع على الشاشة</string>
     <string name="pn_caption_style_classic">كلاسيكي</string>
     <string name="pn_caption_style_highlight">تمييز</string>
-    <string name="pn_caption_style_neon">تمييز</string>
+    <string name="pn_caption_style_neon">نيون</string>
     <string name="pn_caption_uppercase">أحرف كبيرة</string>
     <string name="pn_caption_words_per_caption">عدد الكلمات في كل ترجمة</string>
     <string name="pn_curve_family_bezier">بيزيه</string>
@@ -1775,7 +1775,7 @@
     <string name="pn_env_light_hint">إضاءة البيئة تُضيء وتنعكس على كل كائن ثلاثي الأبعاد في المشروع.</string>
     <string name="pn_env_rotate_light">تدوير الإضاءة</string>
     <string name="pn_expr_error_at">السطر %1$d، العمود %2$d: ⁨%3$s⁩</string>
-    <string name="pn_karaoke">نيون</string>
+    <string name="pn_karaoke">كاريوكي</string>
     <string name="pn_mask_n">القناع %1$d</string>
     <string name="pn_mask_n_open">القناع %1$d (مفتوح)</string>
     <string name="pn_mask_pick_layer_below">لا توجد طبقة تحت هذه. اختر في الخطوة 2 الطبقة التي تقصّ.</string>

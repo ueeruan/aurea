@@ -16,7 +16,7 @@
     <string name="cap053_exported">Subtítulos exportados.</string>
     <string name="cap053_export_failed">No se pudo guardar el archivo.</string>
     <string name="cap053_new_caption_text">Nuevo subtítulo</string>
-    <string name="cap053_no_captions">Aún no hay subtítulos. Créalos en la pestaña Crear.</string>
+    <string name="cap053_no_captions">Aún no hay subtítulos. Genéralos a partir de la voz o importa un archivo.</string>
     <string name="cap053_insert">Insertar subtítulo</string>
     <string name="cap053_find_replace">Buscar y reemplazar</string>
     <string name="cap053_choose_many">Elegir varios</string>

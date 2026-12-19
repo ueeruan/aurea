@@ -1734,7 +1734,7 @@ para editar la curva.</string>
     <string name="pn_caption_screen_height">Altura en pantalla</string>
     <string name="pn_caption_style_classic">Clásico</string>
     <string name="pn_caption_style_highlight">Resaltado</string>
-    <string name="pn_caption_style_neon">Resaltado</string>
+    <string name="pn_caption_style_neon">Neón</string>
     <string name="pn_caption_uppercase">MAYÚSCULAS</string>
     <string name="pn_caption_words_per_caption">Palabras por subtítulo</string>
     <string name="pn_curve_family_bezier">Bézier</string>
@@ -1749,7 +1749,7 @@ para editar la curva.</string>
     <string name="pn_env_light_hint">La luz del entorno ilumina y se refleja en todos los objetos 3D del proyecto.</string>
     <string name="pn_env_rotate_light">Girar la luz</string>
     <string name="pn_expr_error_at">Línea %1$d, columna %2$d: %3$s</string>
-    <string name="pn_karaoke">Neón</string>
+    <string name="pn_karaoke">Karaoke</string>
     <string name="pn_mask_n">Máscara %1$d</string>
     <string name="pn_mask_n_open">Máscara %1$d (abierta)</string>
     <string name="pn_mask_pick_layer_below">No hay ninguna capa debajo de esta. Elige en el paso 2 qué capa recorta.</string>

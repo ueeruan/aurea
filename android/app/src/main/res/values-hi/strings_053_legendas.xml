@@ -16,7 +16,7 @@
     <string name="cap053_exported">कैप्शन एक्सपोर्ट हो गए।</string>
     <string name="cap053_export_failed">फ़ाइल सेव नहीं हो सकी।</string>
     <string name="cap053_new_caption_text">नया कैप्शन</string>
-    <string name="cap053_no_captions">अभी कोई कैप्शन नहीं है। बनाएँ टैब में बनाएँ।</string>
+    <string name="cap053_no_captions">अभी कोई कैप्शन नहीं है। आवाज़ से बनाएँ या फ़ाइल आयात करें।</string>
     <string name="cap053_insert">कैप्शन जोड़ें</string>
     <string name="cap053_find_replace">ढूँढें और बदलें</string>
     <string name="cap053_choose_many">कई चुनें</string>

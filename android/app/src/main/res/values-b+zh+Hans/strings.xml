@@ -1258,7 +1258,7 @@
     <string name="pn_caption_screen_height">屏幕高度</string>
     <string name="pn_caption_style_classic">经典</string>
     <string name="pn_caption_style_highlight">突出显示</string>
-    <string name="pn_caption_style_neon">突出显示</string>
+    <string name="pn_caption_style_neon">霓虹</string>
     <string name="pn_caption_uppercase">加速</string>
     <string name="pn_caption_words_per_caption">每个标题的单词</string>
     <string name="pn_curve_family_bezier">贝塞尔</string>
@@ -1273,7 +1273,7 @@
     <string name="pn_env_light_hint">环境灯光照亮并反射到项目中的每个3D对象。</string>
     <string name="pn_env_rotate_light">旋转光线</string>
     <string name="pn_expr_error_at">%1$d线,%2$d:%3$s列</string>
-    <string name="pn_karaoke">月亮</string>
+    <string name="pn_karaoke">卡拉OK</string>
     <string name="pn_mask_n">蒙版 %1$d</string>
     <string name="pn_mask_n_open">蒙版 %1$d (打开)</string>
     <string name="pn_mask_pick_layer_below">这下面没有一层选择第2步的切割层。</string>

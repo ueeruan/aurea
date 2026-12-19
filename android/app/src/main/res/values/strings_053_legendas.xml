@@ -16,7 +16,7 @@
     <string name="cap053_exported">Legendas exportadas.</string>
     <string name="cap053_export_failed">Não deu para salvar o arquivo.</string>
     <string name="cap053_new_caption_text">Nova legenda</string>
-    <string name="cap053_no_captions">Ainda não há legendas. Crie na aba Criar.</string>
+    <string name="cap053_no_captions">Ainda não há legendas. Gere pela fala ou importe um arquivo.</string>
     <string name="cap053_insert">Inserir legenda</string>
     <string name="cap053_find_replace">Buscar e substituir</string>
     <string name="cap053_choose_many">Escolher várias</string>

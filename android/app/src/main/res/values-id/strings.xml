@@ -1734,7 +1734,7 @@ untuk mengedit kurvanya.</string>
     <string name="pn_caption_screen_height">Tinggi di layar</string>
     <string name="pn_caption_style_classic">Klasik</string>
     <string name="pn_caption_style_highlight">Sorotan</string>
-    <string name="pn_caption_style_neon">Sorotan</string>
+    <string name="pn_caption_style_neon">Neon</string>
     <string name="pn_caption_uppercase">HURUF BESAR</string>
     <string name="pn_caption_words_per_caption">Kata per teks</string>
     <string name="pn_curve_family_bezier">Bezier</string>
@@ -1749,7 +1749,7 @@ untuk mengedit kurvanya.</string>
     <string name="pn_env_light_hint">Cahaya lingkungan menerangi dan memantul pada setiap objek 3D di proyek.</string>
     <string name="pn_env_rotate_light">Putar cahaya</string>
     <string name="pn_expr_error_at">Baris %1$d, kolom %2$d: %3$s</string>
-    <string name="pn_karaoke">Neon</string>
+    <string name="pn_karaoke">Karaoke</string>
     <string name="pn_mask_n">Masker %1$d</string>
     <string name="pn_mask_n_open">Mask %1$d (terbuka)</string>
     <string name="pn_mask_pick_layer_below">Tidak ada layer di bawah layer ini. Pilih layer pemotong di langkah 2.</string>

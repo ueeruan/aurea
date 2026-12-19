@@ -16,7 +16,7 @@
     <string name="cap053_exported">Captions exported.</string>
     <string name="cap053_export_failed">Could not save the file.</string>
     <string name="cap053_new_caption_text">New caption</string>
-    <string name="cap053_no_captions">No captions yet. Make them in the Create tab.</string>
+    <string name="cap053_no_captions">No captions yet. Generate them from speech or import a file.</string>
     <string name="cap053_insert">Insert caption</string>
     <string name="cap053_find_replace">Find and replace</string>
     <string name="cap053_choose_many">Select several</string>

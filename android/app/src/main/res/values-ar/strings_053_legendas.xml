@@ -16,7 +16,7 @@
     <string name="cap053_exported">تم تصدير الترجمات.</string>
     <string name="cap053_export_failed">تعذّر حفظ الملف.</string>
     <string name="cap053_new_caption_text">ترجمة جديدة</string>
-    <string name="cap053_no_captions">لا توجد ترجمات بعد. أنشئها من تبويب إنشاء.</string>
+    <string name="cap053_no_captions">لا توجد ترجمات بعد. أنشئها من الكلام أو استورد ملفًا.</string>
     <string name="cap053_insert">إدراج ترجمة</string>
     <string name="cap053_find_replace">بحث واستبدال</string>
     <string name="cap053_choose_many">تحديد عدة</string>

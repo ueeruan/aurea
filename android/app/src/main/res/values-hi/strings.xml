@@ -1736,7 +1736,7 @@
     <string name="pn_caption_screen_height">स्क्रीन पर ऊँचाई</string>
     <string name="pn_caption_style_classic">क्लासिक</string>
     <string name="pn_caption_style_highlight">हाइलाइट</string>
-    <string name="pn_caption_style_neon">हाइलाइट</string>
+    <string name="pn_caption_style_neon">नियॉन</string>
     <string name="pn_caption_uppercase">बड़े अक्षर</string>
     <string name="pn_caption_words_per_caption">प्रति कैप्शन शब्द</string>
     <string name="pn_curve_family_bezier">बेज़ियर</string>
@@ -1751,7 +1751,7 @@
     <string name="pn_env_light_hint">एनवायरनमेंट लाइट प्रोजेक्ट के हर 3D ऑब्जेक्ट को रोशन करती है और उस पर रिफ़्लेक्ट होती है।</string>
     <string name="pn_env_rotate_light">लाइट घुमाएँ</string>
     <string name="pn_expr_error_at">लाइन %1$d, कॉलम %2$d: %3$s</string>
-    <string name="pn_karaoke">नियॉन</string>
+    <string name="pn_karaoke">कराओके</string>
     <string name="pn_mask_n">मास्क %1$d</string>
     <string name="pn_mask_n_open">मास्क %1$d (खुला)</string>
     <string name="pn_mask_pick_layer_below">इसके नीचे कोई लेयर नहीं है। चरण 2 में चुनें कि कौन-सी लेयर काटेगी।</string>

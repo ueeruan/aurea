@@ -16,7 +16,7 @@
     <string name="cap053_exported">Субтитры экспортированы.</string>
     <string name="cap053_export_failed">Не удалось сохранить файл.</string>
     <string name="cap053_new_caption_text">Новый субтитр</string>
-    <string name="cap053_no_captions">Субтитров пока нет. Создайте их на вкладке «Создать».</string>
+    <string name="cap053_no_captions">Субтитров пока нет. Создайте их из речи или импортируйте файл.</string>
     <string name="cap053_insert">Вставить субтитр</string>
     <string name="cap053_find_replace">Найти и заменить</string>
     <string name="cap053_choose_many">Выбрать несколько</string>

@@ -381,7 +381,7 @@ private struct TerrainSection<Content: View>: View {
     @State private var open = true
     @Environment(\.amParams) private var am
     /// Fluxo novo: as seções longas e menos usadas começam recolhidas (par do TerrainPanel.kt).
-    private static let closed: Set<String> = ["terrain_shape", "terrain_erosion", "terrain_wind", "terrain_sculpt", "terrain_heightmap"]
+    private static var closed: Set<String> { ["terrain_shape", "terrain_erosion", "terrain_wind", "terrain_sculpt", "terrain_heightmap"] }
     var body: some View {
         if am {
             AnyView(AmCard(AureaText.t(title), id: id, startOpen: !Self.closed.contains(title), on: on, onSwitch: onSwitch, content: content))

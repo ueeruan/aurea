@@ -1738,7 +1738,7 @@
     <string name="pn_caption_screen_height">Высота на экране</string>
     <string name="pn_caption_style_classic">Классика</string>
     <string name="pn_caption_style_highlight">Выделение</string>
-    <string name="pn_caption_style_neon">Выделение</string>
+    <string name="pn_caption_style_neon">Неон</string>
     <string name="pn_caption_uppercase">ЗАГЛАВНЫЕ</string>
     <string name="pn_caption_words_per_caption">Слов в субтитре</string>
     <string name="pn_curve_family_bezier">Безье</string>
@@ -1753,7 +1753,7 @@
     <string name="pn_env_light_hint">Свет окружения освещает все 3D-объекты проекта и отражается в них.</string>
     <string name="pn_env_rotate_light">Вращать свет</string>
     <string name="pn_expr_error_at">Строка %1$d, столбец %2$d: %3$s</string>
-    <string name="pn_karaoke">Неон</string>
+    <string name="pn_karaoke">Караоке</string>
     <string name="pn_mask_n">Маска %1$d</string>
     <string name="pn_mask_n_open">Маска %1$d (открытая)</string>
     <string name="pn_mask_pick_layer_below">Под этим слоем нет других слоёв. Выберите на шаге 2, какой слой обрезает.</string>

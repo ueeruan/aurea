@@ -44,11 +44,13 @@ internal object CharacterParam {
     /** Cabelo puxado pela mão; com keyframes, fica onde a pessoa deixou. */
     const val HAIR_PULL_X = 60
     const val HAIR_PULL_Y = 61
-    const val COUNT = 62
+    /** −1 redonda ("o") .. 1 esticada ("i"); só no personagem separado. */
+    const val MOUTH_FORM = 62
+    const val COUNT = 63
 
     /** O que "Gravar pose" grava (Engine::character_pose_key). */
     val POSE = intArrayOf(TURN, NOD, TILT, EYE_LEFT, EYE_RIGHT, MOUTH, SMILE, BROW_LEFT, BROW_RIGHT, SWAY, GAZE_X, GAZE_Y) +
-        IntArray(12) { ARM_LIFT + it } + intArrayOf(HAIR_PULL_X, HAIR_PULL_Y)
+        IntArray(12) { ARM_LIFT + it } + intArrayOf(HAIR_PULL_X, HAIR_PULL_Y, MOUTH_FORM)
 }
 
 /** Uma leitura de `Engine::query_character` (4 de cabeçalho + valores + keyframes). */

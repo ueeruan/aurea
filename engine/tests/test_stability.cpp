@@ -1622,11 +1622,24 @@ AUREA_TEST(Stability, UndoHistoryRespectsItsMemoryBudget) {
     const u64 budget = snap * 5 + snap / 2;   // cabem 5 snapshots
     e.history().set_budget_bytes(budget);
     const std::vector<u64> ids = layer_ids(e);
+    // 18/12/2026: opacidade de UMA camada guarda só a camada — 40 ações cabem
+    // folgadas, bem abaixo de um snapshot inteiro.
     for (u32 i = 0; i < 40; ++i) {
         Command c;
         c.type = CommandType::LayerSetOpacity;
         c.opacity.layer = LayerId::unpack(ids[i % ids.size()]);
         c.opacity.opacity = static_cast<f32>(i) / 40.0f;
+        AUREA_CHECK(e.apply_command(c).ok());
+    }
+    AUREA_CHECK_EQ(e.history().depth(), 40u);
+    AUREA_CHECK(e.history().bytes() < snap);
+    e.history().clear();
+    // Mudança que não é de uma camada só (visibilidade): snapshot inteiro.
+    for (u32 i = 0; i < 40; ++i) {
+        Command c;
+        c.type = CommandType::LayerSetVisible;
+        c.layer_visible.layer = LayerId::unpack(ids[i % ids.size()]);
+        c.layer_visible.visible = (i & 1) != 0;
         AUREA_CHECK(e.apply_command(c).ok());
         AUREA_CHECK(e.history().bytes() <= budget);
     }

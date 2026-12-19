@@ -209,7 +209,7 @@ Result<u64> Engine::import_psd(const std::string& path, const char* name, bool* 
             l->source=project_->add_asset(std::move(asset));
             createdAssets.push_back(l->source);
             ImagePixels pixels; pixels.width=src.width; pixels.height=src.height; pixels.rgba=std::move(src.rgba);
-            images_[l->source.pack()]=std::make_shared<const ImagePixels>(std::move(pixels));
+            images_[l->source.pack()]=hold_image_locked(std::move(pixels),store_asset_path(sources[i]),false);
             allocation_checkpoint();
             l->transform.anchor={src.width*.5f,src.height*.5f,0};
             l->transform.position={src.left+src.width*.5f,src.top+src.height*.5f,0};
@@ -364,7 +364,7 @@ Result<u64> Engine::import_gif(const std::string& path, const char* name) noexce
         assets[i] = project_->add_asset(std::move(asset));
         createdAssets.push_back(assets[i]);
         ImagePixels px; px.width = images[i].width; px.height = images[i].height; px.rgba = std::move(images[i].rgba);
-        images_[assets[i].pack()] = std::make_shared<const ImagePixels>(std::move(px));
+        images_[assets[i].pack()] = hold_image_locked(std::move(px), store_asset_path(sources[i]), false);
     }
     // Um trecho por imagem distinta: quadros repetidos estendem o anterior.
     for (int f = 0; f < frames;) {

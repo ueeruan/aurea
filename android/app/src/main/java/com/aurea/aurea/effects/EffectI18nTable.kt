@@ -4726,6 +4726,7 @@ internal object EffectI18nTable {
         m.put("aurea.rig.face", 40, /* foot_right */ intArrayOf(R.string.fxl_right_foot))
         m.put("aurea.rig.face", 60, /* hair_pull_x */ intArrayOf(R.string.fxl_pull_hair_sideways))
         m.put("aurea.rig.face", 61, /* hair_pull_y */ intArrayOf(R.string.fxl_pull_hair_up_and_down))
+        m.put("aurea.rig.face", 62, /* mouth_form */ intArrayOf(R.string.fxl_mouth_shape))
         m.put("aurea.rig.part", 0, /* role */ intArrayOf(R.string.fxl_part, R.string.fxo_background, R.string.fxo_back_hair, R.string.fxl_body, R.string.fxo_neck, R.string.fxo_face, R.string.fxo_ears, R.string.fxo_left_eye_white, R.string.fxo_right_eye_white, R.string.fxo_left_iris, R.string.fxo_right_iris, R.string.fxo_left_lashes, R.string.fxo_right_lashes, R.string.fxl_left_brow, R.string.fxl_right_brow, R.string.fxo_nose, R.string.fxo_mouth, R.string.fxo_bangs, R.string.fxo_side_locks, R.string.fxo_glasses, R.string.fxo_accessory, R.string.fxo_left_arm, R.string.fxo_right_arm, R.string.fxo_left_leg, R.string.fxo_right_leg))
         m.put("aurea.rig.part", 1, /* depth */ intArrayOf(R.string.fxo_depth))
         m.put("aurea.rig.part", 2, /* controller */ intArrayOf(R.string.fxl_rig_control))

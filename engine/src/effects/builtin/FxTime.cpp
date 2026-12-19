@@ -167,7 +167,7 @@ public:
     }
 };
 
-// --- Flicker: ganho por canal no quadro (modo 19 do shader de estilizar) -----------
+// --- Flicker: ganho por canal no quadro (modo 19 de fx115_stylize.glsl) -----------
 f32 hash1(f64 k, f32 seed) noexcept {
     const f64 x = std::sin(k * 12.9898 + static_cast<f64>(seed) * 78.233) * 43758.5453;
     return static_cast<f32>(x - std::floor(x));
@@ -183,7 +183,7 @@ public:
     Flicker() : FxBlur({"aurea.time.flicker_light", "Flicker", "Tempo", EffectClass::Neighborhood}) {}
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         FxBlur::pipelines(out, work);
-        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_stylize_flicker_frag, work));
     }
     void declare_parameters(ParameterRegistry& p) const override {
         auto amount = [&](const char* id, const char* label, f32 def, f32 lo, f32 hi, f32 tlo, f32 thi) {
@@ -228,7 +228,7 @@ public:
         AeUniforms u = ae_uniforms(e, in);
         u.p[0] = Vec4{19.0f, 0.0f, 0.0f, 1.0f};
         u.p[1] = gain(e, e.time_frames() / std::max(e.framesPerSecond, 1.0));
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "flicker", CommonSampler::LinearClamp, out);
+        return ae_pass(ctx, in, u, ShaderId::effects_stylize_flicker_frag, "flicker", CommonSampler::LinearClamp, out);
     }
 };
 
@@ -244,7 +244,8 @@ public:
         : FxBlur({key, name, "Tempo", EffectClass::Neighborhood}), match_(match), color_(color), matte_(matte) {}
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         FxBlur::pipelines(out, work);
-        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_stylize_flicker_mean_frag, work));
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_stylize_flicker_gain_frag, work));
     }
     void declare_parameters(ParameterRegistry& p) const override {
         if (match_) p.add_layer_ref("match", "Camada de referência");
@@ -307,7 +308,7 @@ public:
         const PassTexture st[3] = {PassTexture{in.texture, {}, CommonSampler::LinearClamp},
                                    PassTexture{ref ? ref->texture : in.texture, {}, CommonSampler::LinearBorder},
                                    PassTexture{mat ? mat->texture : in.texture, {}, CommonSampler::LinearBorder}};
-        if (ctx.fullscreen_pass("flicker-media", PassStage::Effects, mean, ShaderId::effects_fx115_stylize_frag, st, 3, &u, sizeof(u)) == kInvalidIndex)
+        if (ctx.fullscreen_pass("flicker-media", PassStage::Effects, mean, ShaderId::effects_stylize_flicker_mean_frag, st, 3, &u, sizeof(u)) == kInvalidIndex)
             return Errc::PipelineCompileFailed;
         // 2) O ganho.
         u.p[0] = Vec4{21.0f, 0.0f, 0.0f, static_cast<f32>(opacity)};
@@ -315,7 +316,7 @@ public:
         u.p[4] = color_ ? Vec4{level.x, level.y, level.z, 0.0f} : level;
         const PassTexture tex[3] = {PassTexture{in.texture, {}, CommonSampler::LinearClamp}, PassTexture{in.texture, {}, CommonSampler::LinearClamp},
                                     PassTexture{mean, {}, CommonSampler::NearestClamp}};
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "flicker-ganho", CommonSampler::LinearClamp, out, tex, 3);
+        return ae_pass(ctx, in, u, ShaderId::effects_stylize_flicker_gain_frag, "flicker-ganho", CommonSampler::LinearClamp, out, tex, 3);
     }
 
 private:
@@ -335,7 +336,7 @@ public:
     MotionDetectFx() : FxBlur({"aurea.time.motion_detect_frames", "MotionDetect", "Tempo", EffectClass::Neighborhood}) {}
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         FxBlur::pipelines(out, work);
-        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_stylize_motion_detect_frag, work));
     }
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_float("delay_frames", "Quadros de atraso", 1.0f, 1.0f, 30.0f, kAnim);
@@ -369,7 +370,7 @@ public:
         u.p[2] = Vec4{static_cast<f32>(std::min(e.e(kCombine), 6u)), flag(has), flag(e.e(kOutOpacityParam) == 1u), 0};
         u.p[5] = has ? EffectBuildContext::uv_map(in.region, past.region) : Vec4{1, 1, 0, 0};
         const PassTexture tex[1] = {PassTexture{has ? past.texture : in.texture, {}, CommonSampler::LinearBorder}};
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "motion-detect", CommonSampler::LinearClamp, out, tex, 1);
+        return ae_pass(ctx, in, u, ShaderId::effects_stylize_motion_detect_frag, "motion-detect", CommonSampler::LinearClamp, out, tex, 1);
     }
 };
 

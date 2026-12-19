@@ -5,6 +5,7 @@
 #include "TestFramework.hpp"
 
 #include "aurea/Engine.hpp"
+#include "aurea/bridge/BridgePods.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/project/Presets.hpp"
 #include "aurea/text/TextAnimator.hpp"
@@ -12,7 +13,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <string>
+#include <system_error>
 
 using namespace aurea;
 using presets::PresetKind;
@@ -404,12 +407,11 @@ AUREA_TEST(Presets, MalformedPresetIsRejectedWithoutMutation) {
     std::string truncated = good.substr(0, good.size() / 2);
     std::string future = good;
     future.replace(future.find("\"aurea_preset\":1"), 16, "\"aurea_preset\":99");
-    std::string unknown = good;
-    unknown.replace(unknown.find("aurea.blur.gaussian"), 19, "aurea.nao.existe.xx");
+    // Efeito desconhecido NÃO é mais recusa (1.2.2): ver MissingEffect* abaixo.
     std::string badKey = good;
     badKey.replace(badKey.find("\"effects\""), 9, "\"efeitos\"");
     const std::string cases[] = {
-        "", "{}", "[]", "null", truncated, future, unknown, badKey,
+        "", "{}", "[]", "null", truncated, future, badKey,
         R"({"aurea_preset":1,"kind":"planeta","name":"x"})",
         R"({"aurea_preset":1,"kind":"effects","effects":[{"key":"aurea.blur.gaussian","tracks":[{"index":0,"keys":[[1.5,2]]}]}]})",
         R"({"aurea_preset":1,"kind":"effects","effects":[{"key":"aurea.blur.gaussian","tracks":[{"index":0,"keys":[[1,2,99]]}]}]})",
@@ -431,6 +433,127 @@ AUREA_TEST(Presets, MalformedPresetIsRejectedWithoutMutation) {
     AUREA_CHECK_EQ(r.L(b)->effects.size(), fx);
     AUREA_CHECK_EQ(r.L(b)->tracks.size(), tracks);
     AUREA_CHECK(!r.e.apply_preset(0xDEADBEEFull, good));   // camada inexistente
+}
+
+// Bug 3 (P0, 1.2.2): um efeito do preset que falta no aparelho (plugin não
+// instalado, efeito que saiu do catálogo) derrubava o preset inteiro — nenhum
+// efeito era aplicado. Agora os disponíveis aplicam, o ausente fica na pilha
+// (não desenha) com o id e os valores, sobrevive a salvar/reabrir e sai num
+// desfazer só; Flow Motion Blur antigo converte para Motion Blur por vetores.
+AUREA_TEST(Presets, MissingEffectAppliesTheRestAndStaysInTheStack) {
+    PresetRig r;
+    const u64 b = *r.e.add_shape(0);
+    r.range(b, 0, 90, 0);
+    const std::string js = R"({"aurea_preset":1,"kind":"effects","name":"Com ausentes","fps":30,"effects":[)"
+        R"({"key":"aurea.blur.gaussian","params":[{"index":0,"v":[6.5,0,0,0]}]},)"
+        R"({"key":"plugin.com.teste.ausente","enabled":true,"params":[{"index":0,"v":[7,0,0,0]},{"index":1,"v":[0.25,0,0,0]}],)"
+        R"("tracks":[{"index":0,"comp":0,"keys":[[0,1],[10,5]]}]},)"
+        R"({"key":"aurea.time.flow_motion_blur","params":[{"index":0,"v":[100,0,0,0]},{"index":1,"v":[180,0,0,0]},{"index":2,"v":[1,0,0,0]}]},)"
+        R"({"key":"aurea.nao.existe.xx","enabled":false,"params":[{"index":2,"v":[3,4,0,0]}]}]})";
+    const EffectTypeId pluginType = effect_type_id("plugin.com.teste.ausente");
+    const EffectTypeId goneType = effect_type_id("aurea.nao.existe.xx");
+
+    // Leitura: nada é recusado; só os dois que faltam são "ausentes".
+    presets::Preset p;
+    std::string err;
+    AUREA_CHECK_MSG(presets::parse(js, p, &r.e.effects(), &err), err.c_str());
+    AUREA_CHECK_EQ(p.effects.size(), usize{4});
+    AUREA_CHECK_EQ(p.missing.size(), usize{2});
+    if (p.missing.size() == 2) {
+        AUREA_CHECK(p.missing[0].index == 1 && p.missing[0].key == "plugin.com.teste.ausente");
+        AUREA_CHECK(p.missing[1].index == 3 && p.missing[1].key == "aurea.nao.existe.xx");
+    }
+    // Escrever de novo mantém as chaves (o preset continua dizendo o que falta).
+    const std::string again = presets::write(p, &r.e.effects());
+    AUREA_CHECK(again.find("\"plugin.com.teste.ausente\"") != std::string::npos);
+    AUREA_CHECK(again.find("\"aurea.nao.existe.xx\"") != std::string::npos);
+
+    // Aplicar: um passo de desfazer, os QUATRO entram na pilha.
+    const u32 depth = r.e.history().depth();
+    AUREA_CHECK_MSG(r.e.apply_preset(b, js, 0, &err), err.c_str());
+    AUREA_CHECK_EQ(r.e.history().depth(), depth + 1);
+    const Layer* lb = r.L(b);
+    AUREA_CHECK_EQ(lb->effects.size(), usize{4});
+    if (lb->effects.size() != 4) return;
+    AUREA_CHECK_EQ(lb->effects[0].type, effect_type_id(effect_keys::kGaussianBlur));
+    AUREA_CHECK_NEAR(lb->effects[0].params[0].constant.v[0], 6.5f, 1e-6f);
+    // O ausente guarda tipo, valores por índice e os keyframes.
+    AUREA_CHECK_EQ(lb->effects[1].type, pluginType);
+    AUREA_CHECK(lb->effects[1].params.size() >= 2);
+    if (lb->effects[1].params.size() >= 2) {
+        AUREA_CHECK_NEAR(lb->effects[1].params[0].constant.v[0], 7.0f, 1e-6f);
+        AUREA_CHECK_NEAR(lb->effects[1].params[1].constant.v[0], 0.25f, 1e-6f);
+    }
+    const Track* key = lb->tracks.find(TrackProperty::EffectParam, lb->effects[1].id, param_track_key(0, 0));
+    AUREA_CHECK(key && key->keys.size() == 2);
+    // Flow Motion Blur (fora do catálogo desde a 1.2.0) vira o sucessor:
+    // 100 % × 180° = quantidade 0,5.
+    AUREA_CHECK_EQ(lb->effects[2].type, effect_type_id(effect_keys::kVectorMotionBlur));
+    AUREA_CHECK(lb->effects[2].params.size() > 4);
+    if (lb->effects[2].params.size() > 4) AUREA_CHECK_NEAR(lb->effects[2].params[4].constant.v[0], 0.5f, 1e-5f);
+    AUREA_CHECK_EQ(lb->effects[3].type, goneType);
+    AUREA_CHECK(!lb->effects[3].enabled);
+    const u32 pluginFx = lb->effects[1].id, goneFx = lb->effects[3].id, blurFx = lb->effects[0].id;
+
+    // A pilha mostra os ausentes pelo id, e o motor diz o que dá para fazer.
+    auto check_stack = [&](u64 layer, u32 plugin, u32 gone, u32 blur) {
+        bridge::LayerEffectRow rows[8];
+        char names[1024];
+        AUREA_CHECK_EQ(r.e.query_layer_effects(layer, rows, 8, names, sizeof(names)), 4u);
+        AUREA_CHECK(rows[0].known == 1u && rows[1].known == 0u && rows[2].known == 1u && rows[3].known == 0u);
+        AUREA_CHECK(std::string(names + rows[1].nameOffset, rows[1].nameLength) == "com.teste.ausente");
+        AUREA_CHECK(std::string(names + rows[3].nameOffset, rows[3].nameLength) == "aurea.nao.existe.xx");
+        AUREA_CHECK_EQ(r.e.missing_effect_source(layer, plugin), Engine::kMissingEffectPlugin);
+        AUREA_CHECK_EQ(r.e.missing_effect_source(layer, gone), Engine::kMissingEffectBuiltin);
+        AUREA_CHECK_EQ(r.e.missing_effect_source(layer, blur), Engine::kMissingEffectNone);
+    };
+    check_stack(b, pluginFx, goneFx, blurFx);
+
+    // Salvar como preset a camada com ausentes leva as chaves de volta.
+    const std::string resaved = r.e.save_preset(b, PresetKind::Effects, "de novo");
+    AUREA_CHECK(resaved.find("\"plugin.com.teste.ausente\"") != std::string::npos);
+    AUREA_CHECK(resaved.find("\"aurea.nao.existe.xx\"") != std::string::npos);
+
+    // Salvar e reabrir o projeto: id, valores e keyframes continuam lá.
+    const std::string path = (std::filesystem::temp_directory_path() / "aurea-preset-missing-effect.aurea").string();
+    AUREA_CHECK(r.e.save_project(path.c_str()).ok());
+    AUREA_CHECK(r.e.load_project(path.c_str()).ok());
+    u64 reopened = 0;
+    r.comp()->layers().for_each([&](LayerId id, Layer& layer) { if (layer.effects.size() == 4) reopened = id.pack(); });
+    AUREA_CHECK(reopened != 0);
+    if (reopened != 0) {
+        const Layer* lr = r.L(reopened);
+        AUREA_CHECK_EQ(lr->effects[1].type, pluginType);
+        AUREA_CHECK_NEAR(lr->effects[1].params[0].constant.v[0], 7.0f, 1e-6f);
+        const Track* kept = lr->tracks.find(TrackProperty::EffectParam, lr->effects[1].id, param_track_key(0, 0));
+        AUREA_CHECK(kept && kept->keys.size() == 2);
+        check_stack(reopened, lr->effects[1].id, lr->effects[3].id, lr->effects[0].id);
+        // Remover o ausente: os outros ficam.
+        Command rm;
+        rm.type = CommandType::EffectRemove;
+        rm.effect_ref.layer = LayerId::unpack(reopened);
+        rm.effect_ref.effect = EffectId{lr->effects[1].id, 0};
+        AUREA_CHECK(r.e.apply_command(rm).ok());
+        AUREA_CHECK_EQ(r.L(reopened)->effects.size(), usize{3});
+    }
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+AUREA_TEST(Presets, MissingEffectPresetUndoesInOneStep) {
+    PresetRig r;
+    const u64 b = *r.e.add_shape(0);
+    const std::string js = R"({"aurea_preset":1,"kind":"effects","name":"x","effects":[)"
+        R"({"key":"plugin.com.teste.ausente","params":[{"index":0,"v":[1,0,0,0]}]},)"
+        R"({"key":"aurea.blur.gaussian","params":[{"index":0,"v":[4,0,0,0]}]}]})";
+    AUREA_CHECK(r.e.apply_preset(b, js));
+    AUREA_CHECK_EQ(r.L(b)->effects.size(), usize{2});
+    r.undo();
+    AUREA_CHECK(r.L(b)->effects.empty());
+    // Só ausentes também aplica (a pilha mostra o que instalar).
+    const std::string only = R"({"aurea_preset":1,"kind":"effects","name":"y","effects":[{"key":"plugin.com.teste.so"}]})";
+    AUREA_CHECK(r.e.apply_preset(b, only));
+    AUREA_CHECK_EQ(r.L(b)->effects.size(), usize{1});
 }
 
 AUREA_TEST(Presets, UndoRestoresTheLayer) {
@@ -479,6 +602,9 @@ AUREA_TEST(Presets, BuiltinAppPresetsAreValid) {
             std::string err;
             const bool ok = presets::parse_value(v, p, &r.e.effects(), &err);
             AUREA_CHECK_MSG(ok, (std::string(file) + ": " + err).c_str());
+            // Preset embarcado nunca pode citar efeito que o app não tem (1.2.2:
+            // o leitor aceita ausentes, então a checagem mora aqui).
+            AUREA_CHECK_MSG(p.missing.empty(), (std::string(file) + ": efeito ausente em " + p.name).c_str());
             AUREA_CHECK(p.kind == kind && !p.name.empty());
             ++total;
             if (!ok || kind == PresetKind::Curve || kind == PresetKind::Caption) continue;

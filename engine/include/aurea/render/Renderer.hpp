@@ -59,6 +59,8 @@ class Project;
 class NeuralRetime;
 namespace audio { class AudioBlockCache; class MixState; }
 
+struct ImageBacking;
+
 /// Pixels de uma imagem importada (RGBA8, sRGB, alfa reto).
 struct ImagePixels {
     u32 width = 0;
@@ -70,6 +72,9 @@ struct ImagePixels {
     /// image::kDisplayOriented). Projetos antigos reabrem com os pixels crus de
     /// sempre: a geometria gravada é essa.
     u8 orientation = 1;
+    /// Foto do projeto que volta do arquivo (ImageCache.hpp): aqui só o tamanho
+    /// vale e `rgba` fica VAZIO; os pixels saem de `image_pixels(header, wait)`.
+    std::shared_ptr<ImageBacking> backing;
 };
 
 // -----------------------------------------------------------------------------
@@ -361,6 +366,7 @@ struct LayerSource {
 
 struct RenderLayer {
     LayerId     id{};
+    u64         renderEpoch = 0;   ///< Layer::renderEpoch (cache de efeitos da prévia)
     LayerSource source;
     Mat4        compFromLayer = Mat4::identity();
     f32         opacity = 1.0f;
@@ -634,12 +640,22 @@ struct LiveHair {
 };
 
 struct RenderSettings {
+    /// 18/12/2026: época global das edições do motor para o cache dos efeitos por
+    /// camada da prévia. 0 = cache desligado (export, testes, chamadas diretas).
+    u64 layerFxCacheEpoch = 0;
     // Nonzero only for the editor's composed-frame cache. Final export ignores it.
     u64 previewCacheRevision = 0;
     u64 previewCacheComposition = 0;
     // Whole-project revision used for the shader scan, independent of composed-frame caching.
     // Zero keeps the conservative behavior for callers without a revision contract.
     u64 warmupRevision = 0;
+    /// 18/12/2026 (vitals da 1.2.2: "Scudo ... Out of memory" em create_pipeline
+    /// dentro do flush_warmup). Pré-aquecer compila os pipelines de TODOS os efeitos
+    /// do projeto de uma vez, e o driver segura memória por pipeline. Aparelho de
+    /// pouca memória: no máximo kLowMemoryPrewarmCap por projeto (o resto compila
+    /// no primeiro uso). Aviso de memória do sistema: nada agora.
+    bool prewarmLowMemory = false;
+    bool prewarmHold = false;
     bool previewCacheOnly = false; // prepare a future frame without presenting it
     // Quadro de outra qualidade (refino parado, rascunho do dedo): passa ao lado da
     // prévia guardada. Trocar a chave por causa dele jogava fora tudo o que estava pronto.
@@ -690,6 +706,9 @@ struct RenderSettings {
     /// Export: amostras de desfoque de movimento da qualidade final
     /// (`MotionBlurSettings::samples`); a prévia também, reduzida pela folga do aparelho.
     bool finalQuality = false;
+    /// Export: a foto que saiu da RAM é lida do arquivo AQUI, em vez de o quadro
+    /// sair incompleto e voltar quando ela chegar (o caminho da prévia).
+    bool waitImages = false;
     /// Export (0.3.0, OfflineFrameRenderer): o prazo do quadro exato passou.
     /// Logo depois da entrada de um clipe o aproximado À FRENTE do alvo também
     /// vale (ainda só do mesmo trecho): sem isso o quadro preso logo depois de
@@ -988,7 +1007,9 @@ public:
     /// De onde vêm os modelos 3D (o motor guarda os SceneAsset).
     using ModelLookup = std::shared_ptr<const scene3d::SceneAsset> (*)(void* ctx, AssetId id);
     /// O último quadro deixou alguma camada de fora por recurso pendente? (lê e zera)
-    [[nodiscard]] bool take_incomplete() noexcept { const bool b = incomplete_; incomplete_ = false; return b; }
+    [[nodiscard]] bool take_incomplete() noexcept {
+        const bool b = incomplete_; incomplete_ = false; incompleteMarks_ = pairWaitMarks_ = 0; return b;
+    }
     /// 0.5.2 (E1): algum quadro desde a última leitura saiu SEM um recurso que
     /// nunca vai chegar nesta sessão (o modelo 3D que falhou ao subir). Ao
     /// contrário de take_incomplete, o quadro está pronto: é o que a prévia
@@ -1050,6 +1071,10 @@ public:
     /// 0.5.3: teto das faixas guardadas do TimeSlice (padrão 384 MB). O export
     /// passa uma parte do orçamento dele; os instantes de um quadro que não
     /// cabem perdem densidade em vez de esgotar a GPU (mínimo 16 MB).
+    /// Cache dos efeitos por camada da prévia (0 = desligado).
+    void set_layer_fx_cache_budget(u64 bytes) noexcept { layerFxCacheBudget_ = bytes; }
+    [[nodiscard]] u64 layer_fx_cache_bytes() const noexcept { return layerFxCacheBytes_; }
+    void layer_fx_cache_stats(u32& hits, u32& stores) const noexcept { hits = layerFxCacheHits_; stores = layerFxCacheStores_; }
     void set_slice_cache_budget(u64 bytes) noexcept { sliceCacheBudget_ = bytes > (16ull << 20) ? bytes : (16ull << 20); }
     [[nodiscard]] u64 slice_cache_budget() const noexcept { return sliceCacheBudget_; }
     void set_transient_cache_budget(u64 bytes) noexcept { pool_.set_budget(bytes); }
@@ -1278,12 +1303,45 @@ private:
             u64 fgFrame = ~0ull;
         };
         Linear linear[2];
+        /// Nível guardado: 0 = a foto inteira; k = lados divididos por 2^k (só com
+        /// mais fotos no quadro do que o orçamento comporta; nunca abaixo do que a
+        /// camada mostra na tela). `width/height` continuam os da foto.
+        u8 level = 0;
+        u64 used = 0;   ///< último preparo (`imagePrepare_`) que pediu a foto
+        u64 bytes = 0;  ///< da RGBA8 (com mips, quando tem)
     };
     void destroy_image_linear(ImageTexture& img) noexcept;
+    struct PendingUpload;
+    /// Os pixels de `source` até o envio: do cache sem copiar; os outros, copiados.
+    [[nodiscard]] static bool hold_upload_pixels(PendingUpload& up, const ImagePixels& source,
+                                                 const std::shared_ptr<const ImagePixels>& pixels) noexcept;
+    enum class ImageUpload : u8 { Ready, Pending, Missing, Failed };
+    /// Textura RGBA8 da foto `key` em `images_` (camada e partícula usam a mesma).
+    /// `density` = texels por px da foto que a tela pede. Pending = os pixels
+    /// estão vindo do arquivo; Missing = não vêm; Failed = sem memória agora.
+    [[nodiscard]] ImageUpload ensure_image_texture(u64 key, const ImagePixels* px, u32 width, u32 height, f32 density,
+                                                   u64 frameNumber, const char* debugName) noexcept;
+    void note_image_use(ImageTexture& img) noexcept;
+    /// Fotos na GPU acima do orçamento: saem as que ficaram mais tempo sem uso.
+    void collect_images(u64 frameNumber) noexcept;
+    /// Com mais fotos visíveis do que cabem: as que estão inteiramente atrás de
+    /// uma foto opaca não são lidas nem enviadas. Vazio = nada a pular.
+    void find_covered_images(const Composition& comp, FrameIndex time, f64 compositionTime,
+                             const ImagePixels* (*imageLookup)(void*, AssetId), void* imageCtx,
+                             const std::vector<u64>& mattes, std::vector<u8>& covered) const noexcept;
+    u64 imageBudget_ = 512ull << 20;
+    u64 imagePrepare_ = 0;        ///< preparos de quadro (raiz)
+    u64 imageFrameBytes_ = 0;     ///< bytes das fotos usadas neste preparo
+    u32 imageEvictions_ = 0;
     u32 imageLinearHits_ = 0, imageLinearBuilds_ = 0;
 public:
     /// Imagens: conversões reaproveitadas / feitas (testes e HUD).
     void image_cache_stats(u32& hits, u32& builds) const noexcept { hits = imageLinearHits_; builds = imageLinearBuilds_; }
+    /// Quanto as texturas das fotos podem ocupar na GPU (RGBA8 e as versões
+    /// lineares). Acima disso saem as que não aparecem há mais tempo.
+    void set_image_budget(u64 bytes) noexcept { imageBudget_ = std::max<u64>(bytes, 16ull << 20); }
+    struct ImageTextureStats { u32 textures = 0; u32 reduced = 0; u32 evictions = 0; u64 bytes = 0; u64 budget = 0; };
+    [[nodiscard]] ImageTextureStats image_texture_stats() const noexcept;
 private:
 
     struct LutTexture {
@@ -1294,6 +1352,10 @@ private:
     struct PendingUpload {
         TextureHandle texture{};
         std::vector<u8> data;
+        /// Foto do projeto: segura os pixels do cache até o envio, sem copiar.
+        std::shared_ptr<const ImagePixels> image;
+        [[nodiscard]] const u8* bytes() const noexcept { return image ? image->rgba.data() : data.data(); }
+        [[nodiscard]] usize size() const noexcept { return image ? image->rgba.size() : data.size(); }
         u32 bytesPerRow = 0;
         bool mips = false;   ///< gera a cadeia de mips depois de subir o nível 0
     };
@@ -1391,6 +1453,40 @@ private:
         u64 created = 0;                        ///< quadro em que a conversão foi gravada
     };
     std::vector<SliceTexture> sliceCache_;
+    /// 18/12/2026 (otimização geral): o resultado dos efeitos de cada camada da
+    /// composição atual, guardado entre quadros da prévia. Mexer numa camada
+    /// refaz só ela; as outras (com a mesma época, instante, matriz, fonte e
+    /// valores) reusam a textura. Uma entrada por camada; LRU por orçamento.
+    struct LayerFxCacheEntry {
+        u64 key = 0;            ///< chave do resultado guardado em `tex`
+        TextureHandle tex{};
+        TextureDesc desc{};
+        LayerImage image{};     ///< região/tamanho do resultado (textura do grafo trocada)
+        u64 lastFrame = 0;
+        FGTexture fg{}; u64 fgFrame = ~0ull;
+        u64 pendingKey = 0;     ///< gravado neste quadro; vale só quando a GPU termina
+    };
+    std::vector<u64> layerFxCachePending_;
+    void settle_layer_fx_cache(bool ok) noexcept;
+    std::unordered_map<u64, LayerFxCacheEntry> layerFxCache_;
+    u64 layerFxCacheEpoch_ = 0;     ///< deste quadro (0 = desligado)
+    i64 layerFxLastTime_ = -1;      ///< instante do quadro anterior (grava só ao repetir)
+    u64 layerFxLastComp_ = 0;
+    u64 layerFxCacheSalt_ = 0;      ///< qualidade/composição deste quadro
+    bool layerFxCacheStore_ = false; ///< este quadro grava (tela parada); senão só lê
+    u64 layerFxCacheBudget_ = 96ull << 20;
+    u64 layerFxCacheBytes_ = 0;
+    u32 layerFxCacheHits_ = 0, layerFxCacheStores_ = 0;
+    [[nodiscard]] u64 layer_fx_cache_key(const FrameSnapshot& snap, u32 index, const LayerImage& src) const noexcept;
+    /// Cena 3D inteira (sem planos, partículas nem textura de camada): tudo o que o
+    /// passe desenha entra na chave; a época global cobre o resto.
+    [[nodiscard]] u64 scene_cache_key(const scene3d::SceneFrame& scene, u32 group) const noexcept;
+    /// Copia `image` para a textura persistente da entrada (vale quando o quadro
+    /// termina). Devolve a textura do grafo a usar no lugar (inválida = não guardou).
+    FGTexture store_layer_fx_cache(LayerFxCacheEntry& entry, u64 mapKey, u64 key, FGTexture image,
+                                   EffectBuildContext& ctx, u64 frameNumber) noexcept;
+    static constexpr u64 kSceneCacheTag = 0xA3D0000000000000ull;
+    void trim_layer_fx_cache(u64 frameNumber, bool all) noexcept;
     mutable std::mutex sliceMutex_;
     u64 sliceGraphFrame_ = ~0ull;   ///< quadro do grafo que gravou as faixas mais novas
     u64 sliceSalt_ = 0;             ///< planos de CPU próprios para a conversão de uma faixa
@@ -1696,6 +1792,11 @@ private:
     bool planFinal_ = false;
     bool planPlayback_ = false;      ///< prepare() em DecodeMode::Playback (tocando)
     bool planDeferLocalAi_ = false;
+    bool planWaitImages_ = false;   ///< RenderSettings::waitImages do quadro
+    u32 imagesPending_ = 0;         ///< fotos a caminho neste preparo (entram em `missingVideoFrames`)
+    /// Os pixels de `px` para quem os lê na CPU (mapas da IA). nullptr = a
+    /// caminho (o quadro volta quando chegarem) ou a foto não existe.
+    [[nodiscard]] const u8* image_rgba(const ImagePixels* px, std::shared_ptr<const ImagePixels>& hold) noexcept;
     u32 localAiPending_ = 0;
     /// A composição, o projeto, a mídia e o instante do `prepare` em curso
     /// (aninhado numa pré-composição, os dela). Só valem durante o prepare.
@@ -1735,7 +1836,12 @@ private:
     const char* unavailableFile_ = nullptr;
     u32 unavailableLine_ = 0;
     u32 reductions_ = 0;          ///< RenderReduction (take_reductions)   ///< degrau da escada (0 = nenhum; 1 = sem desfoque)
-    void mark_incomplete(const char* file, u32 line) noexcept { incomplete_ = true; incompleteFile_ = file; incompleteLine_ = line; }
+    void mark_incomplete(const char* file, u32 line) noexcept { incomplete_ = true; ++incompleteMarks_; incompleteFile_ = file; incompleteLine_ = line; }
+    /// 1.2.2 (Retime óptico / Time Remap com mistura lentos desde a 1.2.0): quantas
+    /// marcas de incompleto o quadro tem e quantas são só "o A na tela, o B do par
+    /// ainda chegando". Esse quadro mostra a imagem inteira (o A): continua fora do
+    /// cache de prévia, mas a tela não o descarta como o vídeo sem quadro (Relatório #5).
+    u32 incompleteMarks_ = 0, pairWaitMarks_ = 0;
     void mark_unavailable(const char* file, u32 line) noexcept { unavailable_ = true; unavailableFile_ = file; unavailableLine_ = line; }
     void mark_incomplete_memory(const char* file, u32 line) noexcept { mark_incomplete(file, line); memoryShort_ = true; }
     bool videoSourceFailed_ = false; ///< principal source could not supply GPU pixels for this frame
@@ -1808,6 +1914,24 @@ private:
     u32 warmSceneQualities_ = 0;   ///< qualities used by all compositions, including future/nested layers
     u32 warmedSceneSamples_ = 0;  ///< actual GPU sample counts already queued
     u32 warmedForProject_ = 0;
+    static constexpr u32 kLowMemoryPrewarmCap = 48;
+    void flush_warmup_preview(const RenderSettings& settings) noexcept;
+    /// 18/12/2026 (3D que não aparece e playback parado no Moto g54, PowerVR
+    /// BXM): a fila inteira (~85 pipelines PBR por contagem de amostras, 2× e 4×
+    /// no AUTO) compilava antes do primeiro quadro com o 3D — em compilador
+    /// lento, minutos sem quadro novo. Agora, depois de 4 pipelines com média
+    /// ≥ kSlowPipelineCompileNs, a prévia compila por no máximo `budgetNs` e
+    /// desenha o quadro (o que ele usa compila na hora); o resto fica para os
+    /// próximos. Compilador rápido: tudo de uma vez, como antes.
+    void flush_warmup_budget(u64 budgetNs) noexcept;
+    static constexpr u64 kPreviewPrewarmPausedNs = 1'000'000'000ull;
+    static constexpr u64 kPreviewPrewarmPlayingNs = 50'000'000ull;
+    /// Média por pipeline acima disso = compilador lento: tocando, nada de
+    /// pré-aquecer (só o que o quadro usa).
+    static constexpr u64 kSlowPipelineCompileNs = 60'000'000ull;
+    u64 warmCompileNs_ = 0;
+    u32 warmCompileCount_ = 0;
+    bool warmSlowCompiler_ = false;
     u32 framesRendered_ = 0;
     u64 frameNumber_ = 0;
     u64 renderFrameNumber_ = 0;   ///< quadro do backend em render() (buffers extras do Particular)

@@ -20,7 +20,14 @@ struct MotionSample {
     f32 yaw = 0.0f, pitch = 0.0f, roll = 0.0f;   ///< graus
     f32 blink[2]{};
     f32 wide[2]{};        ///< altura ÷ largura do olho
+    /// Abertura das pálpebras ÷ altura do rosto (não muda com o giro). 0 = não medido.
+    f32 lid[2]{};
+    /// Vão entre os lábios ÷ altura do rosto: 0 fechada, ~0,04 falando, ~0,09 bem aberta.
     f32 mouth = 0.0f, smile = 0.0f;
+    /// Canto a canto da boca ÷ largura do rosto (os dois encolhem juntos no giro). 0 = não medido.
+    f32 width = 0.0f;
+    /// Bico da rede de expressões ("o", "u", beijo): 0..1.
+    f32 round = 0.0f;
     f32 brow[2]{};
     Vec2 gaze{};
     Vec2 center{};        ///< em tamanhos de rosto
@@ -35,7 +42,7 @@ struct MotionOptions {
 };
 
 /// Parâmetros que a captura escreve (face_rig::Param), na ordem dos canais.
-inline constexpr u32 kMotionChannels = 12;
+inline constexpr u32 kMotionChannels = 13;
 [[nodiscard]] const std::array<u32, kMotionChannels>& motion_params() noexcept;
 /// O canal está ligado nas opções?
 [[nodiscard]] bool motion_channel_on(u32 channel, const MotionOptions& o) noexcept;

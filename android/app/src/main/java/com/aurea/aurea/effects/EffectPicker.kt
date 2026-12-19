@@ -173,8 +173,10 @@ internal fun EffectAddSheet(
     onPickVariant: ((EffectCatalogEntry, Int) -> Unit)? = null,
     /** Sem a folha modal: a galeria desenhada no lugar (a aba Efeitos da biblioteca do Aurea PC). */
     inline: Boolean = false,
+    /** 1.2.2: abre na aba Plugins (o "Instalar" de um plugin ausente na pilha). */
+    openPlugins: Boolean = false,
 ) {
-    val nav = remember { BrowserNav() }
+    val nav = remember { BrowserNav().apply { plugins = openPlugins } }
     val openedSelection = remember(store) { store.editingSelection.toSet() }
     val openedProject = remember(store) { store.projectGeneration }
     val openedComposition = remember(store) { store.composition?.id }

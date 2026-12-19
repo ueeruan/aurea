@@ -696,6 +696,65 @@ extension EnvironmentValues {
         get { self[ParamRowStackedKey.self] }
         set { self[ParamRowStackedKey.self] = newValue }
     }
+    /// 18/12/2026 (painéis 3D refeitos): com a linha empilhada, rótulo e VALOR numa linha de
+    /// texto e a régua embaixo, sem a pílula do rótulo nem a caixa grande do valor
+    /// (par do Android `LocalParamRowMinimal`).
+    var paramRowMinimal: Bool {
+        get { self[ParamRowMinimalKey.self] }
+        set { self[ParamRowMinimalKey.self] = newValue }
+    }
+}
+private struct ParamRowMinimalKey: EnvironmentKey { static let defaultValue = false }
+
+/// O cabeçalho da linha enxuta: ◆ pequeno (trilha animada), rótulo e o valor numa pílula que
+/// abre o teclado. Par do Android `MinimalParamHeader`.
+struct MinimalParamHeader: View {
+    let label: String
+    let selected: Bool
+    let keyframe: KeyframeLook
+    let value: String?
+    let enabled: Bool
+    var onSelect: (() -> Void)? = nil
+    var onTapValue: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 7) {
+                if keyframe != .none {
+                    Canvas { context, size in
+                        var diamond = Path()
+                        diamond.move(to: CGPoint(x: size.width / 2, y: 0))
+                        diamond.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+                        diamond.addLine(to: CGPoint(x: size.width / 2, y: size.height))
+                        diamond.addLine(to: CGPoint(x: 0, y: size.height / 2))
+                        diamond.closeSubpath()
+                        if keyframe == .keyHere { context.fill(diamond, with: .color(AureaColors.keyframe)) }
+                        else { context.stroke(diamond, with: .color(AureaColors.keyframe), lineWidth: 1) }
+                    }.frame(width: 8, height: 8).accessibilityHidden(true)
+                }
+                Text(label)
+                    .font(.aurea(size: 13.5, weight: selected ? .bold : .medium))
+                    .lineLimit(1)
+                    .foregroundStyle(selected ? AureaColors.accent : AureaColors.text)
+            }
+            .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { onSelect?() }
+            if let value {
+                Text(value)
+                    .font(.aurea(size: 13.5, weight: .semibold).monospacedDigit())
+                    .lineLimit(1)
+                    .foregroundStyle(enabled ? AureaColors.text : AureaColors.muted)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 30)
+                    .background(ParamRowColors.valueBox, in: RoundedRectangle(cornerRadius: 8))
+                    .contentShape(Rectangle())
+                    .onTapGesture { if enabled { onTapValue?() } }
+                    .environment(\.layoutDirection, .leftToRight)
+            }
+        }
+        .frame(height: 30)
+    }
 }
 
 struct ParamRowLabel: View {

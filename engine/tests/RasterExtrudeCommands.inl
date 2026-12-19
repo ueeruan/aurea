@@ -61,13 +61,13 @@ AUREA_TEST(RasterExtrude, StrokeDepthActivationAndUnsupportedTargetsAreValidated
     const Composition* comp=engine.project()->timeline().composition(engine.project()->timeline().current());
     LayerId nullId;comp->layers().for_each([&](LayerId candidate,const Layer& layer){if(layer.kind==LayerKind::Null)nullId=candidate;});
     add.effect_add.layer=nullId;add.effect_add.effectType=effect_type_id(effect_keys::kRasterExtrude);
-    AUREA_CHECK(engine.apply_command(add).code()==Errc::InvalidArgument);
+    // Camada nula só aceita Tremor, Motion Tile e o ajudante de vínculo
+    // (supports_null_effect): o relevo e o contorno são recusados.
+    AUREA_CHECK(!engine.apply_command(add).ok());
     add.effect_add.effectType=effect_type_id(effect_keys::kStrokeOutline);
-    AUREA_CHECK(engine.apply_command(add).ok());
+    AUREA_CHECK(!engine.apply_command(add).ok());
+    AUREA_CHECK(layer_of(engine,nullId)&&layer_of(engine,nullId)->effects.empty());
     bridge::EffectParamRow rows[8]{};char blob[2048]{};
-    const u32 hiddenCount=engine.query_effect_params(nullId.pack(),layer_of(engine,nullId)->effects[0].id,rows,8,blob,sizeof(blob));
-    AUREA_CHECK_EQ(hiddenCount,6u);AUREA_CHECK((rows[5].flags&kParamHidden)!=0);
-    for(u32 i=0;i<5;++i)AUREA_CHECK((rows[i].flags&kParamHidden)==0);
     const u32 visibleCount=engine.query_effect_params(id.pack(),layer_of(engine,id)->effects[0].id,rows,8,blob,sizeof(blob));
     AUREA_CHECK_EQ(visibleCount,6u);AUREA_CHECK((rows[5].flags&kParamHidden)==0);
     engine.shutdown();

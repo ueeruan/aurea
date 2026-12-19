@@ -74,7 +74,7 @@ EffectInstance* rig_effect(Layer& l) noexcept {
     return nullptr;
 }
 
-bool scalar_param(u32 p) noexcept { return p < kFirstAnchor || p == kHairPhysics || p == kHairPullX || p == kHairPullY || (p > kPartsRig && p < kLimbPoints); }
+bool scalar_param(u32 p) noexcept { return p < kFirstAnchor || p == kHairPhysics || p == kHairPullX || p == kHairPullY || p == kMouthForm || (p > kPartsRig && p < kLimbPoints); }
 
 /// O tamanho da imagem original está nas partes ligadas ao Controle.
 Vec2 control_size(const Composition& comp, LayerId control) noexcept {
@@ -315,8 +315,9 @@ class MotionReader {
 public:
     static constexpr u32 kRun = 8;
 
-    bool start() {
-        trackers_.resize(std::clamp(std::thread::hardware_concurrency() / 2u, 1u, 4u));
+    /// `most` = trechos paralelos que a memória dos quadros deixa ter.
+    bool start(u32 most) {
+        trackers_.resize(std::clamp(std::min(std::thread::hardware_concurrency() / 2u, most), 1u, 4u));
         for (character::FaceTracker& t : trackers_) if (!t.load()) return false;
         return true;
     }
@@ -363,10 +364,45 @@ private:
 bool measure_video(VideoSourceFactory& factory, const Asset& asset, const std::vector<i64>& targetUs, f64 fps,
                    std::vector<character::MotionSample>& out) {
     auto dec = factory.open_video(asset, MediaPriority::Thumbnail);
-    MotionReader reader;
-    if (!dec || !reader.start()) return false;
-    const u32 height = std::clamp(asset.video.height ? asset.video.height : 576u, 240u, 576u);
+    if (!dec) return false;
     const i64 halfFrame = static_cast<i64>(5e5 / fps);
+    // O primeiro quadro em `want` (ou o seguinte), depois de um salto.
+    const auto first_frame = [&](i64 want, FrameRef& frame, i64& pts) {
+        if (!dec->seek_to_keyframe(want).ok()) return false;
+        bool eos = false;
+        for (i32 guard = 0; guard < 600 && !eos; ++guard) {
+            FrameRef f;
+            if (!dec->next_frame(want - halfFrame, f, pts, eos).ok()) return false;
+            if (f && pts >= want - halfFrame) { frame = std::move(f); return true; }
+        }
+        return false;
+    };
+    // A altura em que o vídeo é lido sai do rosto do primeiro quadro: com o corpo
+    // inteiro na cena o rosto fica pequeno e a pálpebra some em 2 px (o olho
+    // treme e pisca sozinho). Lido maior, o rosto fica com ~200 px, até 1280.
+    const u32 tall = asset.video.height ? asset.video.height : 576u;
+    u32 height = std::clamp(tall, 240u, 576u);
+    if (tall > 576u) {
+        FrameRef frame;
+        i64 pts = 0;
+        ThumbnailService::Image probe;
+        character::FaceTracker look;
+        character::Picture picture;
+        character::Face face;
+        const u32 at = std::min(tall, 1280u);
+        if (first_frame(targetUs.front(), frame, pts) && small_picture(*frame.get(), at, probe) && probe.width && look.load()) {
+            picture.assign(probe.rgba.data(), probe.width, probe.height);
+            if (look.detect(picture, face, 2, false)) {
+                const f32 size = std::hypot(face.p[10].x - face.p[152].x, face.p[10].y - face.p[152].y);
+                if (size > 1.0f) height = static_cast<u32>(std::clamp(200.0f * static_cast<f32>(at) / size, 576.0f, static_cast<f32>(at)));
+            }
+        }
+    }
+    // Quadros guardados por vez: ~48 MB de pirâmides RGB, qualquer que seja a altura.
+    const f64 aspect = asset.video.width && asset.video.height ? static_cast<f64>(asset.video.width) / asset.video.height : 9.0 / 16.0;
+    const f64 perPicture = static_cast<f64>(height) * height * aspect * 3.0 * 1.34;
+    MotionReader reader;
+    if (!reader.start(static_cast<u32>(std::max(1.0, 48.0e6 / (perPicture * MotionReader::kRun))))) return false;
     i64 lastPts = std::numeric_limits<i64>::min();
     std::vector<character::Picture> pictures(reader.capacity());
     ThumbnailService::Image img;
@@ -414,7 +450,7 @@ bool measure_video(VideoSourceFactory& factory, const Asset& asset, const std::v
     out.clear();
     out.reserve(source.size());
     for (const u32 k : source) out.push_back(measured[k]);
-    AUREA_LOG_INFO("movimento do video: %u quadros, decodificar %u ms, converter %u ms, medir %u ms", taken,
+    AUREA_LOG_INFO("movimento do video: %u quadros a %u px, decodificar %u ms, converter %u ms, medir %u ms", taken, height,
                    static_cast<u32>(spent[0] / 1000000u), static_cast<u32>(spent[1] / 1000000u), static_cast<u32>(spent[2] / 1000000u));
     return out.size() >= 2;
 }
@@ -999,7 +1035,7 @@ u32 Engine::character_pose_key(u64 layerId) noexcept {
     if (!specs || !character_control_locked(layerId, c) || c.locked()) return 0;
     constexpr u32 kPose[] = {kTurn, kNod, kTilt, kEyeOpenLeft, kEyeOpenRight, kMouthOpen, kSmile, kBrowLeft, kBrowRight, kBodySway, kGazeX, kGazeY,
                                kArmLiftLeft, kArmLiftRight, kElbowLeft, kElbowRight, kHandLeft, kHandRight,
-                               kLegLiftLeft, kLegLiftRight, kKneeLeft, kKneeRight, kFootLeft, kFootRight, kHairPullX, kHairPullY};
+                               kLegLiftLeft, kLegLiftRight, kKneeLeft, kKneeRight, kFootLeft, kFootRight, kHairPullX, kHairPullY, kMouthForm};
     const FrameIndex local = c.local(playback_.current().value);
     const u32 id = c.effect->id;
     const auto track = [&](u32 p) { return c.layer->tracks.find(TrackProperty::EffectParam, id, param_track_key(p, 0)); };

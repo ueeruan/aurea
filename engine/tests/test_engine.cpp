@@ -8,6 +8,7 @@
 #include "MockBackend.hpp"
 
 #include "aurea/Engine.hpp"
+#include "aurea/command/History.hpp"
 #include "aurea/effects/TwitchMotion.hpp"
 #include "aurea/render/Renderer.hpp"
 #include "aurea/project/FileIO.hpp"
@@ -2206,6 +2207,83 @@ AUREA_TEST(History, AGestureGroupUndoesAtOnce) {
     undo.type = CommandType::Undo;
     AUREA_CHECK(e.apply_command(undo).ok());
     AUREA_CHECK_NEAR(layer_of(e, id)->transform.position.x, 10.0f, 1e-6f);
+    e.shutdown();
+}
+
+// 18/12/2026: edições de UMA camada guardam só a camada. Misturadas com uma
+// edição geral no mesmo gesto, e juntadas por merge_undo, o desfazer continua
+// exato — e a memória por ação cai para a de uma camada.
+AUREA_TEST(History, LayerScopedEntriesStayExactWhenMixed) {
+    Engine e;
+    AUREA_CHECK(e.initialize(headless_config()).ok());
+    AUREA_CHECK(e.new_project(1280, 720, 30.0, nullptr).ok());
+    Command create;
+    create.type = CommandType::LayerCreate;
+    create.layer_create.kind = LayerKind::Shape;
+    for (int i = 0; i < 40; ++i) AUREA_CHECK(e.apply_command(create).ok());
+    const LayerId a = first_layer(e);
+    LayerId b{};
+    e.project()->timeline().composition(e.project()->timeline().current())->layers().for_each(
+        [&](LayerId lid, const Layer&) { if (lid != a && !b.valid()) b = lid; });
+    AUREA_CHECK(b.valid());
+
+    // 1) Ação simples de camada: pouca memória, desfaz e refaz.
+    const u64 before = e.history().bytes();
+    AUREA_CHECK(e.apply_command(position_cmd(a, 50, 60)).ok());
+    const u64 one = e.history().bytes() - before;
+    AUREA_CHECK(one > 0);
+    AUREA_CHECK(one * 10 < History::estimate_bytes(*e.project()->timeline().composition(e.project()->timeline().current())));
+    Command undo; undo.type = CommandType::Undo;
+    Command redo; redo.type = CommandType::Redo;
+    AUREA_CHECK(e.apply_command(undo).ok());
+    AUREA_CHECK_NEAR(layer_of(e, a)->transform.position.x, 0.0f, 1e-6f);
+    AUREA_CHECK(e.apply_command(redo).ok());
+    AUREA_CHECK_NEAR(layer_of(e, a)->transform.position.x, 50.0f, 1e-6f);
+
+    // 2) Gesto: camada A, camada B, depois uma mudança geral (apagar uma camada).
+    Command begin; begin.type = CommandType::UndoBeginGroup;
+    Command end; end.type = CommandType::UndoEndGroup;
+    AUREA_CHECK(e.apply_command(begin, "misto").ok());
+    AUREA_CHECK(e.apply_command(position_cmd(a, 70, 70)).ok());
+    AUREA_CHECK(e.apply_command(position_cmd(b, 80, 80)).ok());
+    AUREA_CHECK(e.apply_command(position_cmd(a, 90, 90)).ok());
+    Command del; del.type = CommandType::LayerDelete; del.layer_ref.layer = b;
+    AUREA_CHECK(e.apply_command(del).ok());
+    AUREA_CHECK(e.apply_command(end).ok());
+    AUREA_CHECK(layer_of(e, b) == nullptr);
+    AUREA_CHECK(e.apply_command(undo).ok());
+    AUREA_CHECK(layer_of(e, b) != nullptr);
+    AUREA_CHECK_NEAR(layer_of(e, a)->transform.position.x, 50.0f, 1e-6f);
+    AUREA_CHECK_NEAR(layer_of(e, b)->transform.position.x, 0.0f, 1e-6f);
+    AUREA_CHECK(e.apply_command(redo).ok());
+    AUREA_CHECK(layer_of(e, b) == nullptr);
+    AUREA_CHECK_NEAR(layer_of(e, a)->transform.position.x, 90.0f, 1e-6f);
+    AUREA_CHECK(e.apply_command(undo).ok());
+
+    // 3) merge_undo: camada, geral, camada viram um passo exato.
+    const i64 mark = e.merge_undo(-1);
+    AUREA_CHECK(e.apply_command(position_cmd(b, 11, 11)).ok());
+    Command del2; del2.type = CommandType::LayerDelete; del2.layer_ref.layer = a;
+    AUREA_CHECK(e.apply_command(del2).ok());
+    AUREA_CHECK(e.apply_command(position_cmd(b, 22, 22)).ok());
+    (void)e.merge_undo(mark);
+    AUREA_CHECK(e.apply_command(undo).ok());
+    AUREA_CHECK(layer_of(e, a) != nullptr);
+    AUREA_CHECK_NEAR(layer_of(e, a)->transform.position.x, 50.0f, 1e-6f);
+    AUREA_CHECK_NEAR(layer_of(e, b)->transform.position.x, 0.0f, 1e-6f);
+
+    // 4) merge_undo só de camadas: guarda a camada mais antiga de cada uma.
+    const i64 mark2 = e.merge_undo(-1);
+    AUREA_CHECK(e.apply_command(position_cmd(a, 1, 1)).ok());
+    AUREA_CHECK(e.apply_command(position_cmd(b, 2, 2)).ok());
+    AUREA_CHECK(e.apply_command(position_cmd(a, 3, 3)).ok());
+    (void)e.merge_undo(mark2);
+    AUREA_CHECK(e.apply_command(undo).ok());
+    AUREA_CHECK_NEAR(layer_of(e, a)->transform.position.x, 50.0f, 1e-6f);
+    AUREA_CHECK_NEAR(layer_of(e, b)->transform.position.x, 0.0f, 1e-6f);
+    AUREA_CHECK(e.apply_command(redo).ok());
+    AUREA_CHECK_NEAR(layer_of(e, a)->transform.position.x, 3.0f, 1e-6f);
+    AUREA_CHECK_NEAR(layer_of(e, b)->transform.position.x, 2.0f, 1e-6f);
     e.shutdown();
 }
 

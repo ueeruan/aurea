@@ -1,7 +1,7 @@
 // =============================================================================
 //  Lote "Transições 1": as cortinas geométricas e a dissolução simples
 //  (WipeCircle … WipeDiffuse, Dissolve), de um passe só no shader de estilizar
-//  (shaders/effects/fx115_stylize.frag, modos 10 e 11).
+//  (shaders/effects/fx115_stylize.glsl, modos 10 e 11).
 //
 //  Especificação por COMPORTAMENTO medido no After Effects: cada cortina foi
 //  varrida de 2 % a 98 % numa camada branca sobre fundo preto, e o "campo de
@@ -141,6 +141,31 @@ f32 corner_max(Vec2 L, F f) noexcept {
     return std::max(m, 1e-3f);
 }
 
+// Um shader por cortina (effects/stylize), na ordem de Kind.
+constexpr ShaderId kWipeShaders[] = {ShaderId::effects_stylize_wipe_circle_frag,
+                                     ShaderId::effects_stylize_wipe_rectangle_frag,
+                                     ShaderId::effects_stylize_wipe_clock_frag,
+                                     ShaderId::effects_stylize_wipe_line_frag,
+                                     ShaderId::effects_stylize_wipe_wedge_frag,
+                                     ShaderId::effects_stylize_wipe_double_wedge_frag,
+                                     ShaderId::effects_stylize_wipe_four_wedges_frag,
+                                     ShaderId::effects_stylize_wipe_star_frag,
+                                     ShaderId::effects_stylize_wipe_checker_frag,
+                                     ShaderId::effects_stylize_wipe_stripes_frag,
+                                     ShaderId::effects_stylize_wipe_dots_frag,
+                                     ShaderId::effects_stylize_wipe_rings_frag,
+                                     ShaderId::effects_stylize_wipe_tiles_frag,
+                                     ShaderId::effects_stylize_wipe_pixelate_frag,
+                                     ShaderId::effects_stylize_wipe_diffuse_frag,
+                                     ShaderId::effects_stylize_wipe_blobs_frag,
+                                     ShaderId::effects_stylize_wipe_clouds_frag,
+                                     ShaderId::effects_stylize_wipe_cells_frag,
+                                     ShaderId::effects_stylize_wipe_weave_frag,
+                                     ShaderId::effects_stylize_wipe_pointalize_frag,
+                                     ShaderId::effects_stylize_wipe_bubble_frag,
+                                     ShaderId::effects_stylize_wipe_flux_frag,
+                                     ShaderId::effects_stylize_wipe_plasma_frag};
+
 class Wipe final : public Effect {
 public:
     explicit Wipe(const Spec& s) noexcept : s_(s), info_{s.key, s.name, "Transição", EffectClass::Domain} {
@@ -152,7 +177,7 @@ public:
     }
     const EffectInfo& info() const noexcept override { return info_; }
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
-        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+        out.push_back(PipelineKey::fullscreen(kWipeShaders[static_cast<u32>(s_.kind)], work));
     }
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_float("wipe_percent", "Progresso", 0.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
@@ -476,7 +501,7 @@ private:
         u.p[10] = Vec4{bg ? 1.0f : 0.0f, 0.0f, bg ? std::max(bg->region.w, 1.0f) : ls.x, bg ? std::max(bg->region.h, 1.0f) : ls.y};
         u.p[0].x = static_cast<f32>(mode);
         const PassTexture tex1{bg ? bg->texture : in.texture, {}, CommonSampler::LinearBorder};
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "wipe", CommonSampler::LinearClamp, out, &tex1, 1);
+        return ae_pass(ctx, in, u, kWipeShaders[static_cast<u32>(s_.kind)], "wipe", CommonSampler::LinearClamp, out, &tex1, 1);
     }
 
     const Spec& s_;
@@ -496,7 +521,7 @@ public:
         return i;
     }
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
-        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_stylize_dissolve_frag, work));
     }
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_float("dissolve_percent", "Progresso", 0.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
@@ -537,7 +562,7 @@ public:
         u.p[10] = Vec4{bg ? 1.0f : 0.0f, 0.0f, bg ? std::max(bg->region.w, 1.0f) : ls.x, bg ? std::max(bg->region.h, 1.0f) : ls.y};
         u.p[0].x = 11.0f;
         const PassTexture tex1{bg ? bg->texture : in.texture, {}, CommonSampler::LinearBorder};
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "dissolve", CommonSampler::LinearClamp, out, &tex1, 1);
+        return ae_pass(ctx, in, u, ShaderId::effects_stylize_dissolve_frag, "dissolve", CommonSampler::LinearClamp, out, &tex1, 1);
     }
 };
 

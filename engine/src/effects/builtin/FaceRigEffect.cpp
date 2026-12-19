@@ -170,6 +170,7 @@ public:
         p.add_float("limbs_found", "Membros", 0.0f, 0.0f, 4095.0f, kParamHidden);
         parts_only("hair_pull_x", "Puxar o cabelo para os lados");
         parts_only("hair_pull_y", "Puxar o cabelo para cima e baixo");
+        parts_only("mouth_form", "Formato da boca");
     }
 
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat f) const override {

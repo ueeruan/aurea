@@ -102,6 +102,12 @@ enum AppConfigPolicy {
         return versionCode < config.minVersionCode
     }
 
+    /// Há versão mais nova na loja (aviso com botão na Home; nunca bloqueia).
+    static func updateAvailable(_ config: AppConfig?, versionCode: Int64) -> Bool {
+        guard let config else { return false }
+        return versionCode < config.latestVersionCode
+    }
+
     static func fresh(_ config: AppConfig?, now: Int64) -> Bool {
         guard let c = config else { return false }
         return now < c.expiresAt && now - c.issuedAt <= freeWindow && c.issuedAt - now <= AppConfigVerifier.clockSkew
@@ -266,7 +272,19 @@ struct AppConfigBanner: View {
         if let text = store.config?.message(for: model.language), store.dismissedMessage != text {
             HStack(spacing: 10) {
                 AureaSymbol(systemName: "info.circle").fontWeight(AureaIconWeight.symbol).foregroundStyle(AureaColors.accent).accessibilityHidden(true)
-                Text(text).font(.aurea(size: 14)).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(text).font(.aurea(size: 14)).fixedSize(horizontal: false, vertical: true)
+                    // Só quem está atrás da versão da loja ganha o botão (o aviso em si vem do servidor).
+                    if AppConfigPolicy.updateAvailable(store.config, versionCode: AppConfigStore.versionCode),
+                       let link = store.config?.updateUrl, link.hasPrefix("https://"), let url = URL(string: link) {
+                        Button { UIApplication.shared.open(url) } label: {
+                            Text(AureaText.t("app_update_button")).font(.aurea(size: 14, weight: .semibold))
+                                .foregroundStyle(AureaColors.accent).frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).accessibilityIdentifier("aviso.config.atualizar")
+                    }
+                }
+                .padding(.vertical, 8)
                 Spacer(minLength: 0)
                 Button { store.dismissMessage(text) } label: {
                     AureaSymbol(systemName: "xmark").font(.system(size: 13, weight: AureaIconWeight.symbol)).foregroundStyle(AureaColors.muted)

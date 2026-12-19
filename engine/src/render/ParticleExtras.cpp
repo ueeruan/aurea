@@ -14,6 +14,7 @@
 //  conteúdo); o quadro só escreve o cabeçalho (576 B).
 // =============================================================================
 #include "aurea/render/ParticleExtras.hpp"
+#include "aurea/media/ImageCache.hpp"
 
 #include "aurea/render/MaskRaster.hpp"
 #include "aurea/render/Renderer.hpp"
@@ -588,7 +589,9 @@ bool build_points(const BuildContext& ctx, const Layer& src, u32 type, u32 emitF
     bool ok = false;
     if (src.kind == LayerKind::Image) {
         const ImagePixels* px = ctx.imageLookup ? ctx.imageLookup(ctx.imageCtx, src.source) : nullptr;
-        ok = px && image_grid(*px, g);
+        const ImageCache::Lookup found = image_pixels(px, ctx.waitImages);
+        if (found.result == ImageCache::Result::Pending && ctx.imagesPending) ++*ctx.imagesPending;
+        ok = found.pixels && image_grid(*found.pixels, g);
     } else if (src.kind == LayerKind::Shape) {
         ok = src.shape.shapeType == kShapeVector ? vector_grid(src, lf, ctx.comp ? ctx.comp->fps() : 30.0, g) : shape_grid(src.shape, g);
     }

@@ -1,7 +1,7 @@
 // =============================================================================
 //  Lote "Transições 2": dissoluções entre a camada e uma camada de fundo
 //  (DissolveLuma … DissolvePuddle), no shader de estilizar
-//  (shaders/effects/fx115_stylize.frag, modos 12 = por pixel e 13 = deformação).
+//  (shaders/effects/fx115_stylize.glsl, modos 12 = por pixel e 13 = deformação).
 //
 //  Especificação por COMPORTAMENTO medido no After Effects com duas imagens de
 //  teste (a de fundo é a de frente espelhada e com os canais trocados) e com a
@@ -89,6 +89,19 @@ f32 slow_curve(f32 t, f32 slowIn, f32 slowOut) noexcept {
     return v * (0.5f * a + t - a);
 }
 
+// Um shader por efeito (effects/stylize), na ordem de Kind.
+constexpr ShaderId kDissolveShaders[] = {ShaderId::effects_stylize_dissolve_luma_frag,
+                                         ShaderId::effects_stylize_dissolve_film_frag,
+                                         ShaderId::effects_stylize_dissolve_static_frag,
+                                         ShaderId::effects_stylize_dissolve_speckle_frag,
+                                         ShaderId::effects_stylize_dissolve_diffuse_frag,
+                                         ShaderId::effects_stylize_dissolve_blur_frag,
+                                         ShaderId::effects_stylize_dissolve_waves_frag,
+                                         ShaderId::effects_stylize_dissolve_vortex_frag,
+                                         ShaderId::effects_stylize_dissolve_bubble_frag,
+                                         ShaderId::effects_stylize_dissolve_distort_frag,
+                                         ShaderId::effects_stylize_dissolve_puddle_frag};
+
 class Dissolve2 final : public FxBlur {
 public:
     explicit Dissolve2(const Spec& s) noexcept
@@ -100,7 +113,7 @@ public:
     }
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         FxBlur::pipelines(out, work);
-        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+        out.push_back(PipelineKey::fullscreen(kDissolveShaders[static_cast<u32>(s_.kind)], work));
     }
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_float("dissolve_percent", "Progresso", 0.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
@@ -261,7 +274,7 @@ private:
         // u_tex1 = fundo; u_tex2 = frente já desfocada (desfoque), na mesma região da entrada.
         const PassTexture tex[2] = {PassTexture{bg ? bg->texture : in.texture, {}, CommonSampler::LinearBorder},
                                     PassTexture{fgBlur ? fgBlur->texture : in.texture, {}, CommonSampler::LinearClamp}};
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "dissolve2", CommonSampler::LinearClamp, out, tex, 2);
+        return ae_pass(ctx, in, u, kDissolveShaders[static_cast<u32>(s_.kind)], "dissolve2", CommonSampler::LinearClamp, out, tex, 2);
     }
     /// Desfoque: frente e fundo codificados e desfocados (raio total = quantidade × t e × (1 − t)), mistura linear.
     Status blur_dissolve(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, const LayerImage* bg, AeUniforms& u, f32 t,

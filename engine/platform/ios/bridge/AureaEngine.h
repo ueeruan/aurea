@@ -1062,6 +1062,54 @@ NS_SWIFT_NAME(AureaEngine)
 /// Todos os keyframes da composição numa travessia: NSArray de NSDictionary com
 /// `layerId` + `keys`.
 - (NSArray<NSDictionary<NSString*, id>*>*)allKeyframes;
+/// Otimização geral (par do `queryLayers` do EditorStore.kt): as camadas em bytes
+/// crus, sem um NSDictionary por camada. `rows` recebe `capacity` linhas
+/// `bridge::LayerRow` (72 bytes; o leitor é `LayerRowSnapshot`, AureaModel.swift)
+/// e `names` o blob de nomes UTF-8 (`nameBytes`). Devolve quantas linhas
+/// escreveu; cheio (= capacity) ou uma linha com `kLayerRowNameBufferFull` em
+/// `reserved0` pede buffers maiores (a mesma regra de `-layers`). Os buffers são
+/// do chamador.
+- (uint32_t)queryLayerRows:(void*)rows capacity:(uint32_t)capacity names:(void*)names nameBytes:(uint32_t)nameBytes
+    NS_SWIFT_NAME(queryLayerRows(_:capacity:names:nameBytes:));
+/// Otimização geral (par do `queryAllKeyframes` do EditorStore.kt e do
+/// `KeyframeSnapshot.kt`): keyframes de todas as camadas em bytes crus.
+/// `index` recebe `bridge::KeyframeIndexRow` (16 bytes: id u64, quantidade u32)
+/// e `rows` as linhas `bridge::KeyframeRow` (28 bytes) concatenadas. Devolve
+/// (camadas << 32) | total; se não coube (camadas > layerCapacity ou total >
+/// capacity) nada é escrito e o chamador cresce os buffers.
+- (uint64_t)queryAllKeyframesIndex:(void*)index layerCapacity:(uint32_t)layerCapacity rows:(void*)rows capacity:(uint32_t)capacity
+    NS_SWIFT_NAME(queryAllKeyframes(index:layerCapacity:rows:capacity:));
+/// Otimização geral (par do `queryKeyframesSince` do EditorStore.kt): como
+/// `queryAllKeyframes`, mas só escreve as linhas das camadas que mudaram depois
+/// de `since` (0 = todas). O índice vem inteiro; `reserved` (+12) = 1 marca as
+/// camadas cujas linhas vieram, concatenadas em `rows`. `revision` recebe a
+/// revisão atual dos keyframes (igual a `since` = nada mudou, nada escrito).
+/// `total` = linhas que vêm; se não coube (camadas > layerCapacity ou total >
+/// capacity) nada é escrito. NO = sem motor (o chamador lê tudo).
+- (BOOL)queryKeyframesSince:(uint64_t)since index:(void*)index layerCapacity:(uint32_t)layerCapacity
+                       rows:(void*)rows capacity:(uint32_t)capacity total:(uint32_t*)total
+                     layers:(uint32_t*)layers revision:(uint64_t*)revision
+    NS_SWIFT_NAME(queryKeyframes(since:index:layerCapacity:rows:capacity:total:layers:revision:));
+/// Revisão dos keyframes da composição aberta (`Engine::keyframes_revision`).
+@property (nonatomic, readonly) uint64_t keyframesRevision;
+/// Revisão do conteúdo (`Engine::content_revision`): não sobe com o arrasto do
+/// transform no palco. 0 = sem motor.
+@property (nonatomic, readonly) uint64_t contentRevision;
+/// Otimização geral (par do `hitTestStage` do EditorStore.kt): a camada de cima
+/// no ponto (px da composição) numa travessia e num lock só, com a regra do toque
+/// do palco (`Engine::hit_test_layers`). `flags`: 1 inclui travadas, 2 não pula
+/// opacidade ≤ 1 %. `fallbackSlack` < 0 = sem segunda passada. `only` (nil = todas)
+/// limita às camadas dadas. `result` recebe o id (0 = nenhuma). NO = sem motor (o
+/// chamador usa o laço antigo).
+- (BOOL)hitTestLayersAtX:(float)x y:(float)y slack:(float)slack fallbackSlack:(float)fallbackSlack
+                   frame:(int32_t)frame flags:(uint32_t)flags
+                    only:(const long long* _Nullable)only onlyCount:(uint32_t)onlyCount result:(long long*)result
+    NS_SWIFT_NAME(hitTestLayers(x:y:slack:fallbackSlack:frame:flags:only:onlyCount:result:));
+/// Otimização geral (par do `queryDetails` do EditorStore.kt): `-layerDetail:` de
+/// várias camadas num lock só. Só as camadas que existem entram no dicionário
+/// (id → o mesmo dicionário de `-layerDetail:`). nil = sem motor.
+- (nullable NSDictionary<NSNumber*, NSDictionary<NSString*, id>*>*)layerDetails:(const long long*)ids count:(uint32_t)count
+    NS_SWIFT_NAME(layerDetails(_:count:));
 - (nullable NSDictionary<NSString*, id>*)layerDetail:(long long)layerId;
 - (NSArray<NSNumber*>*)shapeParams:(long long)layerId;
 // --- Omega aparência (área 05) — EngineOmegaAppearance.cpp, core/SnapMath.hpp, core/ColorCode.hpp ---
@@ -1733,6 +1781,10 @@ NS_SWIFT_NAME(AureaEngine)
 - (nullable NSDictionary<NSString*, id>*)composition;
 - (NSArray<NSDictionary<NSString*, id>*>*)effectCatalog;
 - (NSArray<NSDictionary<NSString*, id>*>*)effectsForLayer:(long long)layerId;
+/// 1.2.2: efeito AUSENTE da pilha (`known` falso; o nome é o id dele):
+/// 0 não está ausente, 1 efeito do Aurea (só Remover), 2 plugin não instalado
+/// (Remover ou Instalar). Regra do motor (Engine::missing_effect_source), igual no Android.
+- (uint32_t)missingEffectSource:(long long)layerId effectId:(uint32_t)effectId;
 - (NSArray<NSDictionary<NSString*, id>*>*)effectParamsForLayer:(long long)layerId effectId:(uint32_t)effectId;
 /// Metadados built-in versionados de propriedades 3D; leituras/escritas continuam nas APIs atuais.
 - (NSString*)builtinPropertySchemaJSON NS_SWIFT_NAME(builtinPropertySchemaJSON());

@@ -128,6 +128,7 @@ std::string Engine::depth_scene(u64 sourceLayer, const std::string& requestJson)
                 }
             }
         }
+        still = load_image_pixels(still);   // pode vir do arquivo: fora da trava do modelo
         if (still && !still->rgba.empty()) {
             lightFound = depth_relief::find_light(still->rgba.data(), still->width, still->height, lightAuto);
         } else if (captureVideo && cw && ch) {

@@ -1153,6 +1153,8 @@ struct EffectSearchRequest: Identifiable {
     /// a `onPick` e a variação a `AureaModel.addEffectWithPreset`.
     var onPickVariant: ((EffectCatalogItem, Int) -> Void)? = nil
     var targetsAreCurrent: () -> Bool = { true }
+    /// 1.2.2: abre na aba Plugins (o "Instalar" de um plugin ausente na pilha).
+    var plugins = false
 }
 
 /// Rows and details use the same compatibility information for a null layer.
@@ -1283,6 +1285,7 @@ struct EffectAddSheet: View {
         self.request = request
         self.close = close
         _searching = State(initialValue: !request.browse)
+        _showingPlugins = State(initialValue: request.plugins)
     }
 
     var body: some View {

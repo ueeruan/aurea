@@ -331,7 +331,7 @@ std::string Engine::area_deep_light(u64 sourceLayer, const std::string& requestJ
             if (source.kind == LayerKind::Image) {
                 const auto found = images_.find(source.source.pack());
                 if (found != images_.end()) image = found->second;
-                if (!image || image->rgba.empty()) return area_error("media", "A imagem original não está disponível.");
+                if (!image) return area_error("media", "A imagem original não está disponível.");
                 width = image->width;
                 height = image->height;
             } else {
@@ -344,6 +344,11 @@ std::string Engine::area_deep_light(u64 sourceLayer, const std::string& requestJ
                 if (!factory) return area_error("media", "O leitor de vídeo não está disponível.");
             }
         }
+    }
+    // A foto pode estar só no arquivo: volta aqui, fora da trava do modelo.
+    if (image) {
+        image = load_image_pixels(image);
+        if (!image || image->rgba.empty()) return area_error("media", "A imagem original não está disponível.");
     }
     if (scene) {
         areaDeepLightProgress_.store(10, std::memory_order_relaxed);

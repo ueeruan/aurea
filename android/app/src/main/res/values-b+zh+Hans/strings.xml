@@ -5656,6 +5656,7 @@
     <string name="face_rig_found">在图像中发现眼睛和嘴。</string>
     <string name="face_rig_found_eyes">眼睛被发现,嘴被脸压住。</string>
     <string name="face_rig_not_found">未找到面孔: 点数遵循标准比例。使用调整点。</string>
+    <string name="face_rig_detecting">正在查找面孔…</string>
     <string name="face_rig_handle_a11y">正面点: %1$s</string>
     <string name="face_rig_h_face">脸</string>
     <string name="face_rig_h_face_size">脸孔大小</string>
@@ -6236,9 +6237,12 @@
     <string name="fxl_right_foot">右脚</string>
     <string name="fxl_pull_hair_sideways">左右拉动头发</string>
     <string name="fxl_pull_hair_up_and_down">上下拉动头发</string>
+    <string name="fxl_mouth_shape">嘴型</string>
     <string name="fxo_accessory">配饰</string>
     <string name="fxo_left_arm">左臂</string>
     <string name="fxo_right_arm">右臂</string>
     <string name="fxo_left_leg">左腿</string>
     <string name="fxo_right_leg">右腿</string>
+    <string name="mat3d_picker_hint">点按以选择其他材质</string>
+    <string name="mat3d_face">面</string>
 </resources>

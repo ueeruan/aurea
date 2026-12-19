@@ -888,8 +888,10 @@ enum OmegaHold {
 /// UI v2 (teste, docs/rea): os números dos gestos medidos no Alight Motion (par do
 /// `UiV2Gestures` do Android). Só valem com `UiV2.shared.ligada`.
 enum UiV2Gestures {
-    /// τ do fling ≈ 156 ms (T1): a velocidade cai para e^(−dt/τ) a cada passo.
-    static let flingTau: Double = 0.156
+    /// τ do fling: 156 ms era a medida do Alight no Android (T1). No vídeo do Alight no iPhone
+    /// (17/12, build/reference/alight-timeline-20261217) a régua desliza com τ ≈ 0,32–0,38 s,
+    /// perto da desaceleração nativa do iOS: o iOS usa 0,35. A velocidade cai para e^(−dt/τ).
+    static let flingTau: Double = 0.35
     static func flingDecay(dt: Double) -> Double { exp(-dt / flingTau) }
     /// Segurar para pegar o clipe na visão geral: ~220 ms com o toque longo de 400 ms (T6: 200–225 ms no AM).
     static func holdFraction(_ target: OmegaHold.Target, compact: Bool) -> Double {

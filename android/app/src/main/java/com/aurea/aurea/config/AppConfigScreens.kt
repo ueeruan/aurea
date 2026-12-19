@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.aurea.aurea.BuildConfig
 import com.aurea.aurea.R
 import com.aurea.aurea.editor.ActivityIndicator
 import com.aurea.aurea.state.EditorStore
@@ -203,7 +205,21 @@ fun AppConfigBanner() {
     ) {
         CupertinoIcon(CupertinoGlyph.InfoCircleFill, 18.dp, AureaColors.Accent)
         Spacer(Modifier.width(10.dp))
-        Text(text, style = AureaType.of(14f), modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(text, style = AureaType.of(14f))
+            // Só quem está atrás da versão da loja ganha o botão (o aviso em si vem do servidor).
+            if (AppConfigPolicy.updateAvailable(config, BuildConfig.VERSION_CODE.toLong())) {
+                val context = LocalContext.current
+                val url = config.updateUrl.takeIf { it.startsWith("https://") } ?: AppConfigKeys.PLAY_LISTING
+                TextButton(
+                    onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    },
+                    modifier = Modifier.heightIn(min = 44.dp).testTag("aviso.config.atualizar"),
+                    contentPadding = PaddingValues(0.dp),
+                ) { Text(stringResource(R.string.app_update_button), style = AureaType.of(14f, FontWeight.SemiBold, color = AureaColors.Accent)) }
+            }
+        }
         Box(Modifier.size(44.dp).testTag("aviso.config.fechar").semantics { role = Role.Button; contentDescription = close }
             .tocavel { AppConfigStore.dismissMessage(text) }, contentAlignment = Alignment.Center) {
             CupertinoIcon(CupertinoGlyph.Xmark, 16.dp, AureaColors.Muted)

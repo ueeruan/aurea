@@ -4552,6 +4552,7 @@ enum EffectI18nTable {
     aurea.rig.face|40|foot_right|fxl_right_foot|
     aurea.rig.face|60|hair_pull_x|fxl_pull_hair_sideways|
     aurea.rig.face|61|hair_pull_y|fxl_pull_hair_up_and_down|
+    aurea.rig.face|62|mouth_form|fxl_mouth_shape|
     aurea.rig.part|0|role|fxl_part|fxo_background,fxo_back_hair,fxl_body,fxo_neck,fxo_face,fxo_ears,fxo_left_eye_white,fxo_right_eye_white,fxo_left_iris,fxo_right_iris,fxo_left_lashes,fxo_right_lashes,fxl_left_brow,fxl_right_brow,fxo_nose,fxo_mouth,fxo_bangs,fxo_side_locks,fxo_glasses,fxo_accessory,fxo_left_arm,fxo_right_arm,fxo_left_leg,fxo_right_leg
     aurea.rig.part|1|depth|fxo_depth|
     aurea.rig.part|2|controller|fxl_rig_control|

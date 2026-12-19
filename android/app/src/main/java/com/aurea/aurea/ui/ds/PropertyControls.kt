@@ -158,6 +158,61 @@ object ParamRowColors {
 /** Em seção estreita o rótulo sobe e a régua usa a largura toda: espremida, não dá para arrastar. */
 val LocalParamRowStacked = androidx.compose.runtime.compositionLocalOf { false }
 
+/**
+ * 18/12/2026 (painéis 3D refeitos): com a linha empilhada, o rótulo vira texto simples com o
+ * VALOR na mesma linha (tocar abre o teclado) e a régua fica embaixo, sem a pílula do rótulo
+ * nem a caixa grande do valor. Par do iOS: `NativePanelRuler(minimal:)`.
+ */
+val LocalParamRowMinimal = androidx.compose.runtime.compositionLocalOf { false }
+
+/** O rótulo da linha enxuta: texto, ◆ pequeno quando tem keyframe; tocar escolhe a linha. */
+@Composable
+fun MinimalParamHeader(
+    label: String,
+    selected: Boolean,
+    keyframe: KeyframeLook,
+    valueText: String?,
+    enabled: Boolean,
+    onSelect: (() -> Unit)?,
+    onLongClick: (() -> Unit)?,
+    onTapValue: (() -> Unit)?,
+) {
+    Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f).height(30.dp)
+                .then(if (onSelect != null || onLongClick != null) Modifier.tocavel(shrink = 1f, onLongClick = onLongClick, onClick = { onSelect?.invoke() }) else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (keyframe != KeyframeLook.None) {
+                Canvas(Modifier.size(8.dp)) {
+                    val p = Path().apply {
+                        moveTo(size.width / 2f, 0f); lineTo(size.width, size.height / 2f)
+                        lineTo(size.width / 2f, size.height); lineTo(0f, size.height / 2f); close()
+                    }
+                    if (keyframe == KeyframeLook.KeyHere) drawPath(p, AureaColors.Keyframe)
+                    else drawPath(p, AureaColors.Keyframe, style = Stroke(1.dp.toPx()))
+                }
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(
+                label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp,
+                    fontWeight = if (selected) FontWeight.W700 else FontWeight.W500,
+                    color = if (selected) AureaColors.Accent else AureaColors.Text)),
+            )
+        }
+        if (valueText != null) Box(
+            Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(8.dp)).background(ParamRowColors.ValueBox)
+                .then(if (onTapValue != null) Modifier.tocavel(enabled = enabled, shrink = 1f, onClick = onTapValue) else Modifier)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(valueText, maxLines = 1, style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.W600,
+                color = if (enabled) AureaColors.Text else AureaColors.Muted, fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr)))
+        }
+    }
+}
+
 object ParamRowDims {
     val Row = 56.dp
     val Gap = 6.dp
@@ -679,14 +734,16 @@ fun PropertyRow(
     val end by rememberUpdatedState(onGestureEnd)
     val shown = if (dragging) live else value
     val stacked = LocalParamRowStacked.current
-    Column(modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f).padding(vertical = if (stacked) 3.dp else 0.dp)) {
-    if (stacked) PropertyLabelChip(label, selected, keyframe = keyframe, expression = expression, onLongClick = onExpression, onClick = onSelect)
+    val minimal = stacked && LocalParamRowMinimal.current
+    Column(modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f).padding(vertical = if (minimal) 4.dp else if (stacked) 3.dp else 0.dp)) {
+    if (minimal) MinimalParamHeader(label, selected || dragging, keyframe, format(shown), enabled, onSelect, onExpression, onTapValue)
+    else if (stacked) PropertyLabelChip(label, selected, keyframe = keyframe, expression = expression, onLongClick = onExpression, onClick = onSelect)
     Row(
         Modifier
             .fillMaxWidth()
             // 13/11/2026 (pedido do dono: deslizantes do 3D compactos): a régua empilhada tem a
             // altura da régua normal (52), par do iOS (`NativePanelRuler` empilhada).
-            .height(if (stacked) ParamRowDims.LabelH else ParamRowDims.Row),
+            .height(if (minimal) 40.dp else if (stacked) ParamRowDims.LabelH else ParamRowDims.Row),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!stacked) {
@@ -702,7 +759,7 @@ fun PropertyRow(
             max = max,
             modifier = Modifier
                 .weight(1f)
-                .height(ParamRowDims.LabelH)
+                .height(if (minimal) 40.dp else ParamRowDims.LabelH)
                 .valueDrag(
                     enabled = enabled,
                     start = { current },
@@ -726,8 +783,8 @@ fun PropertyRow(
                     snaps = snaps,
                 ),
         )
-        Spacer(Modifier.width(ParamRowDims.Gap))
-        ParamValueBox(format(shown), enabled = enabled, onTap = onTapValue)
+        if (!minimal) Spacer(Modifier.width(ParamRowDims.Gap))
+        if (!minimal) ParamValueBox(format(shown), enabled = enabled, onTap = onTapValue)
     }
     }
 }
@@ -878,7 +935,8 @@ fun PropertyCustomRow(
 ) {
     if (LocalParamRowStacked.current) {
         Column(modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-            PropertyLabelChip(label, selected, keyframe = keyframe, expression = expression, onLongClick = onExpression, onClick = onSelect)
+            if (LocalParamRowMinimal.current) MinimalParamHeader(label, selected, keyframe, null, true, onSelect, onExpression, null)
+            else PropertyLabelChip(label, selected, keyframe = keyframe, expression = expression, onLongClick = onExpression, onClick = onSelect)
             Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) { content() }
         }
         return

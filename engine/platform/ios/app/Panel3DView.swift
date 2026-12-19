@@ -195,7 +195,8 @@ struct Panel3DView: View {
                 finishEditing(); model.panel = .none
             })
             if tabs.count > 1 {
-                PanelIconTabs(tabs: tabs.map { PanelIconTab(glyph: $0.glyph, label: AureaText.t($0 == .material && isTerrain ? "ui3d_tab_material" : $0.key), id: "panel3d.tab.\($0.id)") },
+                // 18/12/2026: controle segmentado (par do Android `Segmented3DTabs`).
+                Segmented3DTabs(tabs: tabs.map { PanelIconTab(glyph: $0.glyph, label: AureaText.t($0 == .material && isTerrain ? "ui3d_tab_material" : $0.key), id: "panel3d.tab.\($0.id)") },
                               selected: tabs.firstIndex(of: currentTab) ?? 0, group: AureaText.t("ui3d_tabs")) { tab = tabs[$0] }
             }
             HStack(spacing: 0) {
@@ -253,6 +254,8 @@ struct Panel3DView: View {
         // 13/11/2026 (pedido do dono: deslizantes do 3D compactos): no 3D o rótulo fica em cima e
         // a régua ocupa a largura toda (par do Element3DPanel.kt, LocalParamRowStacked).
         .environment(\.paramRowStacked, true)
+        // 18/12/2026: linha enxuta (rótulo e valor numa linha, régua embaixo).
+        .environment(\.paramRowMinimal, true)
         .sheet(isPresented: $pickingTextTexture) {
             ShellMediaPicker(selectionLimit: 1, filter: .images) { items in
                 pickingTextTexture = false
@@ -314,7 +317,7 @@ struct Panel3DView: View {
             Panel3DTitle("ui3d_ready_materials")
             if isText || isImage {
                 // O Cartoon e o Pôster são só do texto 3D (o motor recusa na Imagem 3D).
-                AureaFlowLayout(hGap: 6, vGap: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 5), spacing: 10) {
                     ForEach([6, 0, 1, 2, 3, 4, 5] + Array(7...(isText ? 15 : 13)), id: \.self) { index in
                         LookBall(label: AureaText.t(presetKeys[index]), image: presetThumb(index), fallback: presetSwatches[index] + [1], on: false,
                                  id: "\(isText ? "text3d" : "image3d").materialPreset.\(index)", paid: index == 15 && Text3DGate.locked()) { applyPreset(index) }
@@ -423,18 +426,9 @@ struct Panel3DView: View {
                     if model.engine.setModelUnlitColors(layerId, enabled: value) { refresh() }
                 }
             }
-            Button { finishEditing(); model.face3D = .scene } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(AureaText.t("s3d_env_title")).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.text)
-                    Text(AureaText.t("c3d_open_scene_hint")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14).padding(.vertical, 11)
-                .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 12))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(AureaPressStyle()).padding(.top, 6)
-            .accessibilityIdentifier("panel3d.openScene")
+            NavRow3D(glyph: CupertinoGlyph.Lightbulb, title: AureaText.t("s3d_env_title"), detail: AureaText.t("c3d_open_scene_hint"),
+                     id: "panel3d.openScene") { finishEditing(); model.face3D = .scene }
+                .padding(.top, 2)
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.lightTab")
     }
@@ -461,8 +455,7 @@ struct Panel3DView: View {
             HStack(spacing: 0) {
                 row("t3d_cartoon_outline_color", height: 48) {
                     Button { openOutlineColor(ink, keyed: colorLook != .none) } label: {
-                        AureaColorSwatch(color: AureaColorSpace.color(ink))
-                            .frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 6))
+                        ColorDot3D(rgba: ink)
                     }.buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t("t3d_cartoon_outline_color"))
                 }
                 outlineKeyButton(colorLook, label: "t3d_cartoon_outline_color", id: "text3d.cartoon.outlineColor.key") { toggleOutlineKey(1) }
@@ -605,9 +598,10 @@ struct Panel3DView: View {
     private var textShapeTab: some View {
         VStack(alignment: .leading, spacing: 0) {
             envSection("ui3d_text", id: "text3d.text") {
-            HStack(spacing: 6) {
-                chip("t3d_font") { openFonts() }
-                chip("t3d_import_font") {
+                // 18/12/2026: a fonte atual à vista; alinhamento num controle segmentado.
+                NavRow3D(glyph: CupertinoGlyph.Textformat, title: AureaText.t("t3d_font"), detail: currentFontName,
+                         id: "text3d.font") { openFonts() }
+                NavRow3D(glyph: CupertinoGlyph.Plus, title: AureaText.t("t3d_import_font"), id: "text3d.importFont") {
                     finishEditing()
                     let target = layerId
                     FontImportPicker.presentMultiple { urls in
@@ -615,15 +609,10 @@ struct Panel3DView: View {
                         FontPrefs.shared.offerGrouping(urls.compactMap { importFont($0, target: urls.count == 1 ? target : nil) })
                     }
                 }
-            }
-            Text(AureaText.t("panel_alinhamento")).font(.aurea(size: 13.5)).foregroundStyle(AureaColors.text).padding(.top, 8).padding(.bottom, 4)
-            HStack(spacing: 6) {
-                ForEach(Array(["panel_esquerda", "panel_centro", "panel_direita"].enumerated()), id: \.offset) { item in
-                    chip(item.element, on: Int(number("alignment")) == item.offset) {
-                        set3D("alignment", value: Float(item.offset))
-                    }
+                ChoiceLine3D(title: AureaText.t("panel_alinhamento")) {
+                    Segment3D(options: ["panel_esquerda", "panel_centro", "panel_direita"].map { AureaText.t($0) },
+                              selected: Int(number("alignment")), id: "text3d.align") { set3D("alignment", value: Float($0)) }
                 }
-            }
             }
             textPathSections
             if number("tubular") <= 0.5 {
@@ -637,14 +626,10 @@ struct Panel3DView: View {
                     textRow("pn_t3d_bevel_width", key: "bevelWidth", max: 0.2, reset: 0.02, gesture: "chanfro", step: 0.05, decimals: 1)
                     textRow("pn_t3d_bevel_depth", key: "bevelDepth", max: 0.2, reset: 0.02, gesture: "chanfro", step: 0.05, decimals: 1)
                     textRow("pn_t3d_bevel_roundness", key: "bevelRoundness", max: 1, reset: 1, gesture: "arredondamento")
-                    row("pn_t3d_bevel_segments", height: 48) {
-                        HStack(spacing: 6) {
-                            ForEach([1, 2, 3, 5, 8], id: \.self) { count in
-                                T3DChip(label: "\(count)", on: Int(number("bevelSegments")) == count) {
-                                    set3D("bevelSegments", value: Float(count))
-                                }
-                            }
-                        }
+                    ChoiceLine3D(title: AureaText.t("pn_t3d_bevel_segments")) {
+                        Segment3D(options: Self.bevelSegments.map { "\($0)" },
+                                  selected: Self.bevelSegments.firstIndex(of: Int(number("bevelSegments"))) ?? -1,
+                                  id: "text3d.bevelSegments") { set3D("bevelSegments", value: Float(Self.bevelSegments[$0])) }
                     }
                 }
             }
@@ -657,9 +642,18 @@ struct Panel3DView: View {
                 }
                 model.openPanel(.effects)
             }
-            .padding(10)
+            .padding(.horizontal, 10).padding(.top, 12)
             Explode3DCard(layerId: layerId, beforeAction: finishEditing).padding(.horizontal, 10)
         }
+    }
+    /// Segmentos do chanfro oferecidos (texto e imagem 3D).
+    private static let bevelSegments = [1, 2, 3, 5, 8]
+    /// Nome da fonte do texto 3D (o arquivo sem a extensão) ou "Fonte padrão".
+    private var currentFontName: String {
+        let path = text3D["fontPath"] as? String ?? ""
+        guard !path.isEmpty else { return AureaText.t("t3d_default_font") }
+        let file = path.split(whereSeparator: { $0 == "/" || $0 == "\\" || $0 == ":" }).last.map(String.init) ?? path
+        return (file as NSString).deletingPathExtension
     }
 
     private var textPathSections: some View {
@@ -689,12 +683,16 @@ struct Panel3DView: View {
     /// Uma face por vez (a cor da frente é a própria foto, então ela só tem as réguas).
     private var imageColors: some View {
         VStack(alignment: .leading, spacing: 0) {
-            horizontal {
-                ForEach(Array(["image3d_front", "pn_t3d_region_side", "pn_t3d_region_bevel", "image3d_back"].enumerated()), id: \.offset) { item in
-                    chip(item.element, on: imageFace == item.offset) { finishEditing(); imageFace = item.offset }
-                        .accessibilityIdentifier("image3d.face.\(item.offset)")
-                }
-            }
+            // 18/12/2026: as faces no mesmo seletor do material (a frente é a própria foto: bola branca).
+            MaterialPickerView(
+                title: AureaText.t("mat3d_face"),
+                options: ["image3d_front", "pn_t3d_region_side", "pn_t3d_region_bevel", "image3d_back"].enumerated().map { item in
+                    let at = [-1, 9, 14, 19][item.offset]
+                    return MaterialOption(id: item.offset, label: AureaText.t(item.element), image: nil,
+                                          fallback: at < 0 ? .white : AureaColorSpace.color([imageNumber(at), imageNumber(at + 1), imageNumber(at + 2), 1]),
+                                          tag: "image3d.face.\(item.offset)")
+                },
+                selected: imageFace, tag: "image3d.facePicker") { finishEditing(); imageFace = $0 }
             if imageFace == 0 {
                 imageRow("pn_t3d_metallic", field: 7, max: 1, reset: 0, gesture: "metalico da frente")
                 imageRow("pn_t3d_roughness", field: 8, max: 1, reset: 0.45, gesture: "rugosidade da frente")
@@ -702,8 +700,7 @@ struct Panel3DView: View {
                 let at = [0, 9, 14, 19][imageFace]
                 row("panel_cor", height: 48) {
                     Button { openImageColor(at: at) } label: {
-                        AureaColorSwatch(color: AureaColorSpace.color([imageNumber(at), imageNumber(at + 1), imageNumber(at + 2), 1]))
-                            .frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 6))
+                        ColorDot3D(rgba: [imageNumber(at), imageNumber(at + 1), imageNumber(at + 2), 1])
                     }.buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t("panel_cor"))
                 }
                 imageRow("pn_t3d_metallic", field: at + 3, max: 1, reset: 0, gesture: "metalico da imagem 3D")
@@ -726,12 +723,10 @@ struct Panel3DView: View {
                 imageRow("pn_t3d_bevel_width", field: 3, max: 0.1, reset: 0.012, gesture: "chanfro", step: 0.05, decimals: 1)
                 imageRow("pn_t3d_bevel_depth", field: 4, max: 0.1, reset: 0.012, gesture: "chanfro", step: 0.05, decimals: 1)
                 imageRow("pn_t3d_bevel_roundness", field: 5, max: 1, reset: 1, gesture: "arredondamento")
-                row("pn_t3d_bevel_segments", height: 48) {
-                    HStack(spacing: 6) {
-                        ForEach([1, 2, 3, 5, 8], id: \.self) { count in
-                            T3DChip(label: "\(count)", on: Int(imageNumber(6)) == count) { setImage { $0[6] = Float(count) } }
-                        }
-                    }
+                ChoiceLine3D(title: AureaText.t("pn_t3d_bevel_segments")) {
+                    Segment3D(options: Self.bevelSegments.map { "\($0)" },
+                              selected: Self.bevelSegments.firstIndex(of: Int(imageNumber(6))) ?? -1,
+                              id: "image3d.bevelSegments") { i in setImage { $0[6] = Float(Self.bevelSegments[i]) } }
                 }
             }
         }
@@ -942,18 +937,23 @@ struct Panel3DView: View {
                                            @ViewBuilder content: () -> Content) -> some View {
         let open = flippedSections.contains(title) == startsClosed
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 12, color: AureaColors.muted)
-                    .rotationEffect(.degrees(open ? 90 : 0))
-                Text(AureaText.t(title)).font(.aurea(size: 14)).foregroundStyle(AureaColors.text).lineLimit(1)
+            // 18/12/2026: título pequeno em maiúsculas, sem a faixa; seta só com a seção ligada
+            // (par do Android `Section3DHeader`, Panel3DStyle.kt).
+            HStack(spacing: 8) {
+                Text(AureaText.t(title).uppercased()).font(.aurea(size: 11, weight: .bold)).tracking(0.8)
+                    .foregroundStyle(on == false ? AureaColors.muted.opacity(0.7) : AureaColors.muted).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let on, let onSwitch {
                     Toggle(AureaText.t(title), isOn: Binding(get: { on }, set: { onSwitch($0) }))
                         .labelsHidden().tint(AureaColors.accent).accessibilityIdentifier("\(id).switch")
                 }
+                if on != false {
+                    CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 11, color: AureaColors.muted)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                }
             }
-            .padding(.horizontal, 10).frame(height: 43)
-            .background(AureaColors.panelFrameContent)
+            .padding(.horizontal, 12).frame(minHeight: 44)
+            .padding(.top, 10)
             .contentShape(Rectangle())
             .onTapGesture {
                 withAnimation(.easeInOut(duration: 0.3)) {
@@ -972,11 +972,10 @@ struct Panel3DView: View {
                     }
                     content()
                 }
-                .padding(.horizontal, 10).padding(.vertical, 6)
+                .padding(.horizontal, 10).padding(.vertical, 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.bottom, 1)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(id)
     }
@@ -1072,13 +1071,8 @@ struct Panel3DView: View {
     }
     private func gap(_ height: CGFloat) -> some View { Spacer().frame(height: height) }
     private func actionCard(_ key: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(AureaText.t(key)).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14).padding(.vertical, 11).frame(minHeight: 44)
-                .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 12))
-                .contentShape(Rectangle())
-        }.buttonStyle(AureaPressStyle())
+        // 18/12/2026: linha com ícone e seta, como as do resto do painel 3D.
+        NavRow3D(glyph: CupertinoGlyph.WandStars, title: AureaText.t(key), id: "action.\(key)", action: action)
     }
     /// Bola de um material pronto do texto 3D (não depende do projeto).
     private func presetThumb(_ index: Int) -> UIImage? {
@@ -1142,8 +1136,7 @@ struct Panel3DView: View {
         row(title, height: height) {
             // Element3DPanel passes these material channels directly as sRGB.
             Button { openColor(key, region: region, initial: shown) } label: {
-                AureaColorSwatch(color: AureaColorSpace.color(shown ?? colorValues(key)))
-                    .frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 6))
+                ColorDot3D(rgba: shown ?? colorValues(key))
             }.buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t(title))
         }
     }
@@ -1645,7 +1638,7 @@ struct EnvColorRow: View {
     var body: some View {
         let display = AureaColorSpace.engineToDisplay([linear[0], linear[1], linear[2], 1])
         HStack {
-            Text(AureaText.t(key)).font(.aurea(size: 13.5)).frame(maxWidth: .infinity, alignment: .leading)
+            Text(AureaText.t(key)).font(.aurea(size: 14, weight: .medium)).frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityHidden(true)
             Button {
                 model.beginGesture(gesture)
@@ -1654,7 +1647,8 @@ struct EnvColorRow: View {
                     for c in 0..<3 { write(parameter + UInt32(c), next[c]) }
                 }, onDone: { model.endGesture() })
             } label: {
-                AureaColorSwatch(color: AureaColorSpace.color(display)).frame(width: 52, height: 36).clipShape(RoundedRectangle(cornerRadius: 8))
+                // 18/12/2026: código + bolinha, como as outras cores do painel 3D (par do Android).
+                ColorDot3D(rgba: display)
             }
             .buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t(key)).accessibilityIdentifier(tag)
         }
@@ -1997,10 +1991,7 @@ struct Parts3DEditor: View {
         }
     }
 
-    private func sectionTitle(_ key: String) -> some View {
-        Text(AureaText.t(key)).font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.muted)
-            .padding(.top, 8).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
-    }
+    private func sectionTitle(_ key: String) -> some View { Panel3DTitle(key) }
     /// Uma régua da textura (parâmetro `index` do efeito). `keyable`: tocar/arrastar escolhe a
     /// linha e o ◆ da coluna da esquerda marca o keyframe dela (Model3DKeyTarget, como no Material).
     @ViewBuilder private func textureRuler(_ fx: UInt32, _ ps: [[String: Any]], index: Int, key: String, unit: String, step: Float,
@@ -2169,18 +2160,23 @@ private struct Explode3DCard: View {
                 model.openPanel(.effects)
             }
         } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(AureaText.t("fx3d_name_explode")).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.text)
-                Text(AureaText.t("fx3d_desc_explode")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+            // 18/12/2026: linha com ícone e seta (par do `ActionCard` 3D no Android).
+            HStack(spacing: 12) {
+                Text(String(CupertinoGlyph.WandStars)).font(CupertinoFont.font(18)).foregroundStyle(AureaColors.accent).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(AureaText.t("fx3d_name_explode")).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.text)
+                    Text(AureaText.t("fx3d_desc_explode")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted).lineLimit(2)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Text(String(CupertinoGlyph.ChevronRight)).font(CupertinoFont.font(13)).foregroundStyle(AureaColors.muted).accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14).padding(.vertical, 11)
-            .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .frame(minHeight: 52)
+            .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 14))
             .overlay(alignment: .topTrailing) { if locked { HyperLockBadge().padding(6) } }
+            .contentShape(Rectangle())
         }
         .buttonStyle(AureaPressStyle())
-        .padding(.bottom, 6)
+        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(AureaText.t("fx3d_name_explode") + (locked ? " · " + AureaText.t("hyper_effect_locked") : ""))
         .accessibilityHint(AureaText.t("fx3d_desc_explode"))

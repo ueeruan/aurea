@@ -203,6 +203,8 @@ private fun ControlsFace(env: PanelEnv, store: EditorStore, layer: Long, info: C
         BodyPart.Mouth -> {
             Percent(env, store, layer, R.string.l2d_mouth, info[CharacterParam.MOUTH], 0f, 0f, "live2d.boca", CharacterParam.MOUTH)
             Percent(env, store, layer, R.string.l2d_smile, info[CharacterParam.SMILE], -1f, 0f, "live2d.sorriso", CharacterParam.SMILE)
+            // − = redonda ("o"), + = esticada ("i"): o desenho de uma folha só não tem como.
+            if (info.split) Percent(env, store, layer, R.string.l2d_mouth_form, info[CharacterParam.MOUTH_FORM], -1f, 0f, "live2d.boca.formato", CharacterParam.MOUTH_FORM)
         }
         BodyPart.Hair ->
             if (info.split) {

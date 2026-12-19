@@ -130,7 +130,7 @@ class AppCustomizationTest {
 
     @Test fun transportGroupsMatchTodaysBar() {
         val (start, center, end) = AppCustomization.transportGroups(AppCustomization.TRANSPORT_DEFAULT)
-        assertEquals(listOf("undo", "redo"), start)
+        assertEquals(listOf("undo", "redo", "quality"), start)
         assertEquals(listOf("previous", "play", "next"), center)
         assertEquals(listOf("marker", "copyPaste", "viewModes"), end)
         // Play no começo: o resto vai para a direita; ⇤ escondido sai do centro.

@@ -32,6 +32,11 @@ internal class TimelineState {
     /** Modo AE ([TimelinePlatform.anchorAtStart]): o quadro na borda esquerda das trilhas. */
     var aeOrigin by mutableDoubleStateOf(0.0)
     var compact by mutableStateOf(false)
+    /**
+     * 17/12 (pedido do dono, como no Alight): há um painel aberto, mesmo com a timeline
+     * inteira (a curva de easing flutuante). O toque na régua só fecha o painel.
+     */
+    var panelOpen by mutableStateOf(false)
     /** Compacta só por causa da doca: tocar no ícone do tipo abre as trilhas em vez de sair. */
     var compactByDock by mutableStateOf(false)
     /** Relógio em caixa com borda (estado da camada escolhida / efeitos) em vez do sublinhado. */

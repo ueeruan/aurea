@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -100,6 +101,9 @@ internal fun addFaceRig(store: EditorStore): Boolean {
     if (store.effects.any { it.typeId == type }) store.focusExistingEffect(type) else store.addEffectAndFocus(type)
     return true
 }
+
+/// Engine.kFaceRigSearching: o motor ainda mede o rosto num worker logo após pôr o efeito.
+private const val FACE_RIG_SEARCHING = 9
 
 private fun faceCorners(store: EditorStore): FloatArray? {
     val d = store.detail ?: return null
@@ -226,6 +230,13 @@ internal fun FaceRigCardTools(store: EditorStore, effectId: Int) {
     val placed = remember(layer, effectId, revision, store.curveRevision) {
         store.faceRigHandles(layer, effectId).getOrNull(FaceRigStage.HANDLES * 2)?.toInt() ?: -1
     }
+    // A medição roda fora da trava do modelo (ANR da 1.2.2): relê até ela terminar.
+    LaunchedEffect(layer, effectId, placed, revision) {
+        if (placed == FACE_RIG_SEARCHING) {
+            kotlinx.coroutines.delay(250)
+            store.refreshFaceRig()
+        }
+    }
     val locked = store.detail?.locked == true
     val muted = AureaType.Base.merge(TextStyle(fontSize = 11.5.sp, color = AureaColors.Muted))
     // Rig 2D v2: no "Controle do rig" (o nulo das partes separadas) os controles
@@ -240,6 +251,7 @@ internal fun FaceRigCardTools(store: EditorStore, effectId: Int) {
             2 -> R.string.face_rig_found
             1 -> R.string.face_rig_found_eyes
             0 -> R.string.face_rig_not_found
+            FACE_RIG_SEARCHING -> R.string.face_rig_detecting
             else -> null
         }
         if (status != null) Text(stringResource(status), style = AureaType.Base.merge(TextStyle(fontSize = 12.sp,

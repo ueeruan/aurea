@@ -128,6 +128,7 @@ AUREA_TEST(FaceRig, EnginePlacesOnAddMovesHandlesAndUndoes) {
     add.type = CommandType::EffectAdd;
     add.effect_add = EffectAddPayload{LayerId::unpack(layer), effect_type_id(face_rig::kFaceRigKey), kInvalidIndex};
     AUREA_CHECK(e.apply_command(add).ok());
+    face_rig_fixture::wait_seeds(e);
     std::vector<bridge::LayerEffectRow> rows(4);
     std::vector<char> blob(4096);
     const u32 n = e.query_layer_effects(layer, rows.data(), 4, blob.data(), static_cast<u32>(blob.size()));
@@ -305,6 +306,7 @@ struct FaceRigPartsEngine {
         add.type = CommandType::EffectAdd;
         add.effect_add = EffectAddPayload{LayerId::unpack(layer), effect_type_id(key), kInvalidIndex};
         command(add);
+        face_rig_fixture::wait_seeds(e);
         std::vector<bridge::LayerEffectRow> rows(8);
         std::vector<char> blob(4096);
         const u32 n = e.query_layer_effects(layer, rows.data(), 8, blob.data(), static_cast<u32>(blob.size()));

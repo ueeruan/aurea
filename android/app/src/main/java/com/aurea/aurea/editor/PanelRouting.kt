@@ -18,4 +18,11 @@ object PanelRouting {
      * (Controles de efeitos) e o resto abre na janela flutuante dele.
      */
     @Volatile var panelHost: ((EditorPanel) -> Boolean)? = null
+
+    /**
+     * Recebe a casca do editor aberta (e nulo quando ela sai). Nulo no celular e
+     * no tablet: nada muda. O Aurea PC com a interface do iPad liga, para os
+     * atalhos do After Effects abrirem painéis e folhas da mesma tela.
+     */
+    @Volatile internal var onEditorUi: ((EditorUi?) -> Unit)? = null
 }

@@ -58,6 +58,14 @@ public:
     /// a primeira mudança da ação (fora de grupo: toda mudança é uma ação).
     void before_mutation(const Composition& comp, CompositionId id, const char* label);
 
+    /// 18/12/2026 (otimização geral): o comando muda só a camada `layer`
+    /// (slider de efeito, mover, cor, keyframe). Guarda a cópia DESSA camada em
+    /// vez da composição inteira — num projeto de 2000 efeitos a cópia caía de
+    /// 1,65 MB para alguns KB por ação. Dentro de um grupo ou de um
+    /// `merge_since` que mistura outras mudanças, a ação vira um snapshot
+    /// inteiro exato (a composição de agora com as camadas guardadas de volta).
+    void before_layer_mutation(const Composition& comp, CompositionId id, LayerId layer, const char* label);
+
     /// "Desfazer pré-composição": tira a composição `id` (que ficou sem uso) da
     /// timeline e a guarda na ação ATUAL (a capturada por `before_mutation`
     /// nesta mesma operação). Desfazer a ação devolve a composição com o mesmo
@@ -93,7 +101,17 @@ private:
         std::vector<std::pair<CompositionId, std::unique_ptr<Composition>>> parked;
         u64 beforeBytes = 0;
         u64 afterBytes = 0;
+        /// Ação de camadas (`before_layer_mutation`): só elas, sem `before`.
+        std::vector<std::pair<LayerId, std::unique_ptr<Layer>>> layersBefore;
+        std::vector<std::pair<LayerId, std::unique_ptr<Layer>>> layersAfter;
+        [[nodiscard]] bool scoped() const noexcept { return !before && !layersBefore.empty(); }
     };
+
+    /// O estado inteiro de antes de uma ação de camadas: `current` com as
+    /// camadas guardadas de volta. nullptr = alguma camada sumiu.
+    [[nodiscard]] static std::unique_ptr<Composition> full_before(const Composition& current, const Entry& e);
+    /// Converte a ação aberta (de camadas) num snapshot inteiro.
+    bool upgrade_to_full(Entry& e, const Composition& current);
 
     /// Tira as entradas mais antigas até caber no orçamento (fica ≥ 1).
     void enforce_budget() noexcept;

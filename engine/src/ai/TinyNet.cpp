@@ -52,10 +52,20 @@ void rows(i32 count, u32 threads, usize work, const Fn& fn) {
     const i32 n = std::min<i32>(static_cast<i32>(std::max(useful, 1u)), count);
     if (n <= 1) { fn(0, count); return; }
     std::vector<std::thread> pool;
-    pool.reserve(static_cast<usize>(n - 1));
-    for (i32 t = 1; t < n; ++t)
-        pool.emplace_back([&fn, t, n, count] { fn(count * t / n, count * (t + 1) / n); });
+    // 18/12/2026 (vitals da 1.2.2): sem thread livre ("pthread_create failed: Try
+    // again") o std::thread lançava e o app fechava. A faixa que não ganhou thread
+    // roda aqui mesmo: mais lento, mas a conta sai igual.
+    i32 started = 1;
+    try {
+        pool.reserve(static_cast<usize>(n - 1));
+        for (; started < n; ++started) {
+            const i32 t = started;
+            pool.emplace_back([&fn, t, n, count] { fn(count * t / n, count * (t + 1) / n); });
+        }
+    } catch (...) {
+    }
     fn(0, count / n);
+    for (i32 t = started; t < n; ++t) fn(count * t / n, count * (t + 1) / n);
     for (std::thread& t : pool) t.join();
 }
 

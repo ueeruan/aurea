@@ -97,6 +97,14 @@ class AppConfigTest {
         assertEquals("https://example.com/aurea.apk", update.updateUrl)
     }
 
+    @Test fun updateNoticeOnlyForOlderVersions() {
+        val config = parse(updatePayload, updateSig)!!.copy(latestVersionCode = 2248)
+        assertTrue(AppConfigPolicy.updateAvailable(config, 2247))
+        assertFalse(AppConfigPolicy.updateAvailable(config, 2248))
+        assertFalse(AppConfigPolicy.updateAvailable(config.copy(latestVersionCode = 0), 2247))
+        assertFalse(AppConfigPolicy.updateAvailable(null, 2247))
+    }
+
     @Test fun migrationPolicyComesFromTheVerifiedPayload() {
         assertNull(parse(freePayload, freeSig)!!.betaMigration)
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()

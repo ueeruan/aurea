@@ -5684,6 +5684,7 @@ para editar la curva.</string>
     <string name="face_rig_found">Ojos y boca encontrados en la imagen.</string>
     <string name="face_rig_found_eyes">Ojos encontrados; la boca se colocó según las proporciones del rostro.</string>
     <string name="face_rig_not_found">Rostro no encontrado: los puntos siguen las proporciones. Usa Ajustar puntos.</string>
+    <string name="face_rig_detecting">Buscando el rostro…</string>
     <string name="face_rig_handle_a11y">Punto del rostro: %1$s</string>
     <string name="face_rig_h_face">Rostro</string>
     <string name="face_rig_h_face_size">Tamaño del rostro</string>
@@ -6247,9 +6248,12 @@ para editar la curva.</string>
     <string name="fxl_right_foot">Pie derecho</string>
     <string name="fxl_pull_hair_sideways">Tirar del pelo a los lados</string>
     <string name="fxl_pull_hair_up_and_down">Tirar del pelo arriba y abajo</string>
+    <string name="fxl_mouth_shape">Forma de la boca</string>
     <string name="fxo_accessory">Accesorio</string>
     <string name="fxo_left_arm">Brazo izquierdo</string>
     <string name="fxo_right_arm">Brazo derecho</string>
     <string name="fxo_left_leg">Pierna izquierda</string>
     <string name="fxo_right_leg">Pierna derecha</string>
+    <string name="mat3d_picker_hint">Toca para elegir otro material</string>
+    <string name="mat3d_face">Cara</string>
 </resources>

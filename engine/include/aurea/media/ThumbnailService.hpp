@@ -61,6 +61,8 @@ public:
 
     /// Muda quando uma miniatura nova fica pronta (a UI redesenha).
     [[nodiscard]] u32 generation() const noexcept { return generation_.load(std::memory_order_acquire); }
+    /// A foto que faltava para uma miniatura chegou: a UI pede de novo.
+    void source_ready() noexcept { generation_.fetch_add(1, std::memory_order_acq_rel); }
 
     /// Pausa entre duas miniaturas (ms). É o "menos trabalho de fundo" da
     /// política térmica (DevicePolicy::backgroundPauseMs): quente, a timeline

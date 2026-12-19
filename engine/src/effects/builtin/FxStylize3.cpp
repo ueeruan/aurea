@@ -1,7 +1,7 @@
 // =============================================================================
 //  Lote "Estilizar 3": Emboss, EmbossShiny, EmbossDistort, EmbossGlass,
 //  Posterize, Diffuse, ZFogLinear e ZFogExponential, no shader de estilizar
-//  (fx115_stylize.frag, modo 16).
+//  (fx115_stylize.glsl, modo 16).
 //
 //  Especificação por COMPORTAMENTO medido no After Effects (LOTE_STYLIZE3.md).
 //   - relevo: luz de Lambert; direção = do centro ao ponto da luz, altura da luz
@@ -27,10 +27,10 @@ const char* const kZUse[] = {"Luma", "Alfa"};
 
 class FxStylize3 : public FxBlur {
 public:
-    using FxBlur::FxBlur;
+    FxStylize3(EffectInfo i, ShaderId shader) noexcept : FxBlur(i), shader_(shader) {}
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         FxBlur::pipelines(out, work);
-        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+        out.push_back(PipelineKey::fullscreen(shader_, work));
     }
 
 protected:
@@ -38,23 +38,26 @@ protected:
         p.add_float(id, label, def, lo, hi, kAnim);
         p.typed_range(tlo, thi);
     }
-    /// p[0] = (16, efeito, 0, opacidade); u_tex1 = outra camada (relevo/profundidade); u_tex2 = relevo suavizado (codificado).
-    static Status pass(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, AeUniforms& u, u32 kind, u32 opacity,
-                       const LayerImage* other, const LayerImage* smooth, LayerImage& out) {
+    /// p[0] = (16, 0, 0, opacidade); u_tex1 = outra camada (relevo/profundidade); u_tex2 = relevo suavizado (codificado).
+    Status pass(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, AeUniforms& u, u32 opacity, const LayerImage* other,
+                const LayerImage* smooth, LayerImage& out) const {
         const Vec2 ls = layer_size(e, in);
-        u.p[0] = Vec4{16.0f, static_cast<f32>(kind), 0.0f, static_cast<f32>(opacity)};
+        u.p[0] = Vec4{16.0f, 0.0f, 0.0f, static_cast<f32>(opacity)};
         u.p[10] = Vec4{other ? 1.0f : 0.0f, 0.0f, other ? std::max(other->region.w, 1.0f) : ls.x, other ? std::max(other->region.h, 1.0f) : ls.y};
         const PassTexture tex[2] = {PassTexture{other ? other->texture : in.texture, {}, CommonSampler::LinearBorder},
                                     PassTexture{smooth ? smooth->texture : in.texture, {}, CommonSampler::LinearClamp}};
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "stylize3", CommonSampler::LinearClamp, out, tex, 2);
+        return ae_pass(ctx, in, u, shader_, "stylize3", CommonSampler::LinearClamp, out, tex, 2);
     }
+
+private:
+    ShaderId shader_; ///< o shader só deste efeito (effects/stylize)
 };
 
 // --- Emboss (e variações) --------------------------------------------------------
 class EmbossFx final : public FxStylize3 {
 public:
     enum class V : u32 { Plain = 0, Shiny, Distort, Glass };
-    EmbossFx(V v, const char* key, const char* name) : FxStylize3({key, name, "Estilizar", EffectClass::Neighborhood}), v_(v) {}
+    EmbossFx(V v, const char* key, const char* name) : FxStylize3({key, name, "Estilizar", EffectClass::Neighborhood}, ShaderId::effects_stylize_emboss_frag), v_(v) {}
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_layer_ref("bumps", "Camada de relevo");
         p.add_point2("light_dir", "Direção da luz", Vec2{0.25f, 0.2593f}, 0.0f, 1.0f, kAnim | kParamRelative);
@@ -115,7 +118,7 @@ public:
         u.p[3] = Vec4{hb, std::max(hs, 0.01f), dist * 0.05f * L.x, std::max(fin(e.f(5), 0.0f), 0.0f)};
         u.p[4] = Vec4{wr, wb, static_cast<f32>(v_), 0};
         const u32 opacity = std::min(e.e(i + 3), 2u);
-        return pass(ctx, e, in, u, 0, opacity, bumps, &smooth, out);
+        return pass(ctx, e, in, u, opacity, bumps, &smooth, out);
     }
 
 private:
@@ -126,7 +129,7 @@ private:
 class Posterize final : public FxStylize3 {
 public:
     enum : u32 { kAmount = 0, kChroma, kSmoothEdges, kSmoothSource, kPhase, kPhaseR, kPhaseG, kPhaseB, kScale, kOffset, kSaturation, kOpacity };
-    Posterize() : FxStylize3({"aurea.stylize.posterize_levels", "Posterize", "Estilizar", EffectClass::Neighborhood}) {}
+    Posterize() : FxStylize3({"aurea.stylize.posterize_levels", "Posterize", "Estilizar", EffectClass::Neighborhood}, ShaderId::effects_stylize_posterize_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         amount(p, "amount", "Passo", 0.1f, 0.01f, 1.0f, 0.001f, 32767.0f);
         p.add_bool("preserve_chroma", "Preservar a croma", true);
@@ -153,7 +156,7 @@ public:
         // Medido: a fase desloca os degraus para baixo (x = v/passo − fase).
         u.p[2] = Vec4{-(ph + fin(e.f(kPhaseR), 0.0f)), -(ph + fin(e.f(kPhaseG), 0.0f)), -(ph + fin(e.f(kPhaseB), 0.0f)), 0};
         u.p[3] = Vec4{fin(e.f(kScale), 1.0f), fin(e.f(kOffset), 0.0f), fin(e.f(kSaturation), 1.0f), 0};
-        return pass(ctx, e, in, u, 1, std::min(e.e(kOpacity), 2u), nullptr, &smooth, out);
+        return pass(ctx, e, in, u, std::min(e.e(kOpacity), 2u), nullptr, &smooth, out);
     }
 };
 
@@ -161,7 +164,7 @@ public:
 class DiffuseFx final : public FxStylize3 {
 public:
     enum : u32 { kAmount = 0, kRelX, kRelY, kWrapX, kWrapY, kBlurMatte, kInvertMatte, kMatteUse };
-    DiffuseFx() : FxStylize3({"aurea.stylize.diffuse_scatter", "Diffuse", "Estilizar", EffectClass::Neighborhood}) {}
+    DiffuseFx() : FxStylize3({"aurea.stylize.diffuse_scatter", "Diffuse", "Estilizar", EffectClass::Neighborhood}, ShaderId::effects_stylize_diffuse_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         amount(p, "diffuse_amount", "Espalhar", 96.0f, 0.0f, 500.0f, 0.0f, 32767.0f);
         amount(p, "rel_amount_x", "Relativa X", 1.0f, 0.0f, 4.0f);
@@ -178,7 +181,7 @@ public:
         const f32 a = std::max(fin(e.f(kAmount), 96.0f), 0.0f);
         u.p[1] = Vec4{a * fin(e.f(kRelX), 1.0f), a * fin(e.f(kRelY), 1.0f), static_cast<f32>(e.time_frames()), 0};
         u.p[11] = Vec4{static_cast<f32>(std::min(e.e(kWrapX), 2u)), static_cast<f32>(std::min(e.e(kWrapY), 2u)), 0, 0};
-        return pass(ctx, e, in, u, 2, 1, nullptr, nullptr, out);
+        return pass(ctx, e, in, u, 1, nullptr, nullptr, out);
     }
 };
 
@@ -187,7 +190,7 @@ class ZFog final : public FxStylize3 {
 public:
     explicit ZFog(bool linear)
         : FxStylize3({linear ? "aurea.stylize.zfog_linear_depth" : "aurea.stylize.zfog_exponential_depth", linear ? "ZFogLinear" : "ZFogExponential",
-                      "Estilizar", EffectClass::Neighborhood}), linear_(linear) {}
+                      "Estilizar", EffectClass::Neighborhood}, ShaderId::effects_stylize_z_fog_frag), linear_(linear) {}
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_layer_ref("zbuffer", "Camada de profundidade");
         if (linear_) {
@@ -208,7 +211,7 @@ public:
         const Vec4 c = encoded(e.color(b));
         u.p[1] = Vec4{linear_ ? fin(e.f(1), 0.0f) : 0.0f, linear_ ? fin(e.f(2), 0.8f) : fin(e.f(1), 0.7f), flag(linear_), static_cast<f32>(std::min(e.e(b + 1), 1u))};
         u.p[2] = Vec4{c.x, c.y, c.z, static_cast<f32>(std::min(e.e(b + 2), 1u))};
-        return pass(ctx, e, in, u, 3, linear_ ? std::min(e.e(b + 3), 2u) : 1u, z, nullptr, out);
+        return pass(ctx, e, in, u, linear_ ? std::min(e.e(b + 3), 2u) : 1u, z, nullptr, out);
     }
 
 private:

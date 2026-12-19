@@ -24,6 +24,7 @@
     <string name="l2d_dir_down">Down</string>
     <string name="l2d_mouth">Mouth open</string>
     <string name="l2d_smile">Smile</string>
+    <string name="l2d_mouth_form">Mouth shape</string>
     <string name="l2d_eyes">Eyes open</string>
     <string name="l2d_brows">Eyebrows</string>
     <string name="l2d_tilt">Tilt the head</string>

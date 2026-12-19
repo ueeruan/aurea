@@ -137,6 +137,7 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
     }
     RenderSettings settings = requested;
     settings.finalQuality = true;
+    settings.waitImages = true;   // foto fora da RAM: lida do arquivo aqui, no quadro dela
     settings.warmupRevision = project.revision();
     settings.dither = false;
     settings.sceneExposureBatchBudgetBytes = serialSceneExposure_

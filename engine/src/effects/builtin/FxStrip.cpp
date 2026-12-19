@@ -31,10 +31,10 @@ const char* const kStripDir[] = {"Sair para o fundo", "Entrar do fundo"};
 
 class FxStrip : public FxBlur {
 public:
-    using FxBlur::FxBlur;
+    FxStrip(EffectInfo i, ShaderId shader) noexcept : FxBlur(i), shader_(shader) {}
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         FxBlur::pipelines(out, work);
-        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+        out.push_back(PipelineKey::fullscreen(shader_, work));
     }
 
 protected:
@@ -66,14 +66,16 @@ protected:
         u.p[3] = Vec4{static_cast<f32>(style), fin(e.f(i + 2), 0.0f), 0, 0};
         u.p[10] = Vec4{other ? 1.0f : 0.0f, 0.0f, other ? std::max(other->region.w, 1.0f) : ls.x, other ? std::max(other->region.h, 1.0f) : ls.y};
         const PassTexture tex[1] = {PassTexture{other ? other->texture : in.texture, {}, CommonSampler::LinearBorder}};
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "strip-slide", CommonSampler::LinearClamp, out, tex, 1);
+        return ae_pass(ctx, in, u, ShaderId::effects_stylize_strip_slide_frag, "strip-slide", CommonSampler::LinearClamp, out, tex, 1);
     }
+
+    const ShaderId shader_; ///< o shader só deste efeito (effects/stylize)
 };
 
 class StripSlide final : public FxStrip {
 public:
     enum : u32 { kBackground = 0, kAmount, kStrips, kOpacity = kStrips + 9 };
-    StripSlide() : FxStrip({"aurea.stylize.strip_slide_off", "StripSlide", "Estilizar", EffectClass::Neighborhood}) {}
+    StripSlide() : FxStrip({"aurea.stylize.strip_slide_off", "StripSlide", "Estilizar", EffectClass::Neighborhood}, ShaderId::effects_stylize_strip_slide_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_layer_ref("background", "Camada de fundo");
         amount(p, "amount", "Quantidade", 0.5f, 0.0f, 1.0f, 0.0f, 1.0f);
@@ -92,7 +94,7 @@ public:
 class StripSlideTransition final : public FxStrip {
 public:
     enum : u32 { kPercent = 0, kDir, kAuto, kStyle, kStrips, kOpacity = kStrips + 9, kTo };
-    StripSlideTransition() : FxStrip({"aurea.transition.strip_slide_reveal", "StripSlideTransition", "Transição", EffectClass::Neighborhood}) {}
+    StripSlideTransition() : FxStrip({"aurea.transition.strip_slide_reveal", "StripSlideTransition", "Transição", EffectClass::Neighborhood}, ShaderId::effects_stylize_strip_slide_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_float("amount", "Progresso", 0.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
         p.add_enum("transition_dir", "Direção da transição", kStripDir, 2, 0);
@@ -132,7 +134,7 @@ class FlutterCut final : public FxStrip {
 public:
     enum : u32 { kFromStart = 0, kFromEnd, kFromAccel, kToStart, kToEnd, kToAccel, kColor1, kColor1Frames, kColor1Pos, kColor2, kColor2Frames, kColor2Pos,
                  kInvert, kInvertLength, kNormalBefore, kNormalAfter, kBackground };
-    FlutterCut() : FxStrip({"aurea.transition.flutter_cut_frames", "FlutterCut", "Transição", EffectClass::Neighborhood}) {}
+    FlutterCut() : FxStrip({"aurea.transition.flutter_cut_frames", "FlutterCut", "Transição", EffectClass::Neighborhood}, ShaderId::effects_stylize_flutter_cut_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         amount(p, "from_start_frames", "Saída: quadros no início", 2.0f, 0.0f, 30.0f, 0.0f, 32767.0f);
         amount(p, "from_end_frames", "Saída: quadros no fim", 2.0f, 0.0f, 30.0f, 0.0f, 32767.0f);
@@ -220,7 +222,7 @@ public:
         u.p[2] = Vec4{c.x, c.y, c.z, 1.0f};
         u.p[10] = Vec4{bg ? 1.0f : 0.0f, 0.0f, bg ? std::max(bg->region.w, 1.0f) : ls.x, bg ? std::max(bg->region.h, 1.0f) : ls.y};
         const PassTexture tex[1] = {PassTexture{bg ? bg->texture : in.texture, {}, CommonSampler::LinearBorder}};
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "flutter-cut", CommonSampler::LinearClamp, out, tex, 1);
+        return ae_pass(ctx, in, u, shader_, "flutter-cut", CommonSampler::LinearClamp, out, tex, 1);
     }
 };
 

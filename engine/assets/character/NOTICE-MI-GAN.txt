@@ -1,0 +1,11 @@
+Aurea Live2D — preenchimento do que fica escondido atrás das partes
+
+  inpaint.param / inpaint.bin   MI-GAN 512 (Places2), gerador, entrada 4 x 512 x 512
+
+MI-GAN: A Simple Baseline for Image Inpainting on Mobile Devices (ICCV 2023).
+Copyright (c) 2024 Picsart AI Research (PAIR). Licença MIT (LICENSE-MI-GAN.txt).
+
+Modificação feita pelo Aurea: só o gerador foi recortado do migan.onnx publicado
+(o pré e o pós-processamento viraram código do motor), convertido para ncnn com
+pesos em fp16 e com a margem de cima das 14 convoluções de subida corrigida
+(o conversor a perdia). Nenhum peso foi treinado de novo.

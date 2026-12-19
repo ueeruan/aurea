@@ -120,7 +120,7 @@ struct PartSet {
 /// Cor do traço de uma parte (média dos pixels mais escuros), em RGB565 sRGB.
 [[nodiscard]] u32 ink_of(const Part& part);
 /// Boca de desenho na pose: meia largura (px) com a abertura e o sorriso.
-[[nodiscard]] f32 drawn_mouth_half(const Rig& rig, f32 open, f32 smile) noexcept;
+[[nodiscard]] f32 drawn_mouth_half(const Rig& rig, f32 open, f32 smile, f32 form = 0.0f) noexcept;
 
 /// Andamento (0..1) para a barra da UI; pode ser nulo.
 using SplitProgress = void (*)(void* ctx, f32 done);
@@ -166,6 +166,10 @@ void composite_parts(const PartSet& set, std::vector<f32>& premultiplied);
 /// redor (pirâmide empurra-puxa + difusão de membrana). `rgb` = 3 floats por
 /// pixel, alterados só na região.
 void membrane_fill(std::vector<f32>& rgb, const std::vector<u8>& known, const std::vector<u8>& region, u32 w, u32 h);
+/// Depois de membrane_fill: a rede de preenchimento (ai/Inpaint) continua o desenho
+/// perto do que se vê e nas cores que já existem em volta; o resto fica liso.
+/// false = rede indisponível (nada muda).
+bool inpaint_fill(std::vector<f32>& rgb, const std::vector<u8>& known, const std::vector<u8>& region, u32 w, u32 h);
 
 // -----------------------------------------------------------------------------
 //  Movimento das partes

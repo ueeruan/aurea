@@ -154,10 +154,15 @@ DepthMapResult Renderer::depth_map(const DepthMapRequest& request) noexcept {
     ai::DepthMapPtr map;
     if (l.kind == LayerKind::Image) {
         const ImagePixels* px = planImageLookup_ ? planImageLookup_(planImageCtx_, l.source) : nullptr;
-        if (!px || !px->width || !px->height || px->rgba.size() < static_cast<usize>(px->width) * px->height * 4)
-            return none;
+        if (!px || !px->width || !px->height) return none;
+        std::shared_ptr<const ImagePixels> held;   // os pixels, só se o mapa ainda não existe
         frameKey = foreground_image_key(sourceKey, px->width, px->height);
-        map = service->image(frameKey, px->rgba.data(), px->width, px->height, px->width * 4, 4, planFinal_ && !planDeferLocalAi_);
+        map = service->cached(frameKey);
+        if (!map) {
+            const u8* rgba = image_rgba(px, held);
+            if (!rgba) return none;
+            map = service->image(frameKey, rgba, px->width, px->height, px->width * 4, 4, planFinal_ && !planDeferLocalAi_);
+        }
     } else {
         if (!asset->has_video() || !planMedia_ || !planMedia_->factory()) return none;
         video = true;

@@ -276,8 +276,15 @@ struct TimelineView: View {
     @State private var scrollVelocity: CGFloat = 0
     @State private var lastPointer = CGPoint.zero
     @State private var pendingPointer = false
-    @State private var lastTick: TimeInterval = 0
-    @State private var mediaNeedsRefresh = false
+    @State private var mediaDirty = false
+    /// Otimização geral: marcar mídia para reler liga o relógio da timeline (`ticker`).
+    private var mediaNeedsRefresh: Bool {
+        get { mediaDirty }
+        nonmutating set {
+            mediaDirty = newValue
+            if newValue { ticker.wake() }
+        }
+    }
     @State private var thumbnails: [Int64: [MediaTile]] = [:]
     /// Miniatura do quadradinho da pílula (imagem/vídeo), por fileira.
     @State private var pillThumbs: [Int64: UIImage] = [:]
@@ -297,6 +304,8 @@ struct TimelineView: View {
     @State private var boxRect: (f0: Double, y0: CGFloat, f1: Double, y1: CGFloat)?
     @State private var rowCache = TimelineRowCache()
     @State private var rowLayoutCache = TimelineRowLayoutCache()
+    /// Otimização geral: os efeitos das camadas com trilhas abertas (ver `TimelineLaneEffects`).
+    @State private var laneEffects = TimelineLaneEffects()
     @State private var thumbCache = TimelineThumbStrip()
     @State private var waveCache = TimelineWaveStrip(capacity: 2048)
     /// Auto-rolagem nas bordas virou scrub do motor (par do Android `holdView`):
@@ -307,7 +316,15 @@ struct TimelineView: View {
     @State private var compactSavedScroll: CGFloat?
     /// Fade das fileiras novas (`TimelineRowFade`): camada nascida → instante
     /// (systemUptime). A leitura anterior das camadas e o projeto dela.
-    @State private var rowBorn: [Int64: TimeInterval] = [:]
+    @State private var rowBornState: [Int64: TimeInterval] = [:]
+    /// Otimização geral: uma fileira nascendo liga o relógio (o fade anda a cada tique).
+    private var rowBorn: [Int64: TimeInterval] {
+        get { rowBornState }
+        nonmutating set {
+            rowBornState = newValue
+            if !newValue.isEmpty { ticker.wake() }
+        }
+    }
     @State private var fadeKnown: [Int64]?
     @State private var fadeProject = ""
     /// Relógio do fade: muda a cada tique enquanto há fileira nascendo (redesenha).
@@ -319,7 +336,9 @@ struct TimelineView: View {
     // Relatório #10: o relógio de 60 Hz é um só por timeline. Com `let`, cada vez que a
     // view era refeita (todo quadro do scroll) nascia um Timer novo e o onReceive
     // reassinava: o tique atrasava ou nem chegava enquanto o dedo mexia.
-    @State private var pulse = Timer.publish(every: 1.0 / 60, on: .main, in: .common).autoconnect()
+    // Otimização geral: ele só roda com trabalho por quadro (gesto, inércia, fade,
+    // pulso, miniaturas por vir); parado, nenhum tique acorda a main (`TimelineTicker`).
+    @State private var ticker = TimelineTicker()
 
     private struct MediaTile { var localFrame: Double; var width: CGFloat; var image: UIImage }
     /// 0.3.2: `label` = o nome da marca ("" = sem nome), desenhado na régua.
@@ -415,6 +434,31 @@ struct TimelineView: View {
     /// Painel aberto: sempre a fileira única. Doca aberta: a fileira única SÓ
     /// sem trilhas de propriedade abertas e fora do modo de escolher keyframes —
     /// senão a timeline volta inteira e dá para mexer (par do Timeline.kt).
+    /// Toque na régua com um painel aberto (par do Android `closePanelFromRuler`): fecha o
+    /// painel e consome o toque, sem levar o cursor. Devolve se fechou.
+    private func rulerClosesPanel() -> Bool {
+        guard model.panel != .none && model.panel != .dock else { return false }
+        if ProcessInfo.processInfo.systemUptime - eyeToggledAt < 0.2 { return true }
+        selectedKey = nil
+        model.clearTimelineKeySelection()
+        model.panel = .none
+        UISelectionFeedbackGenerator().selectionChanged()
+        return true
+    }
+
+    /// 18/12 (pedido do dono, par do Android `leaveSelectionFromRuler`): com camada escolhida,
+    /// o toque na régua ou no tempo só desfaz a seleção; o cursor não anda. Escolhendo várias,
+    /// o lote só sai pelo "Concluir". Devolve se consumiu o toque.
+    private func rulerLeavesSelection() -> Bool {
+        guard !model.selection.isEmpty, !model.timelineLayerSelectMode else { return false }
+        if ProcessInfo.processInfo.systemUptime - eyeToggledAt < 0.2 { return true }
+        selectedKey = nil
+        model.clearTimelineKeySelection()
+        model.editorBackFromTimeline()
+        UISelectionFeedbackGenerator().selectionChanged()
+        return true
+    }
+
     private var compact: Bool {
         guard !floatingCurve, !showAllLayers else { return false }
         let panel = model.sheetContent == .panel || model.sheetContent == .curve
@@ -442,9 +486,11 @@ struct TimelineView: View {
         let focus = focusTracks
         let expanded = compact ? [] : expandedLayers
         let layerHeight = m.row
+        // Otimização geral: as trilhas abertas só se refazem quando os EFEITOS delas
+        // mudam (antes, a cada revisão do modelo, mexendo em qualquer camada).
         let key = TimelineRowLayoutCache.Key(
             model: ObjectIdentifier(model), rowsRevision: model.timelineRowsRevision,
-            effectRevision: expanded.isEmpty ? 0 : model.status.modelRevision,
+            effectRevision: expanded.isEmpty ? 0 : laneEffects.refresh(model, expanded: expanded),
             compact: compact, hideShy: model.hideShy, primary: compact || focus != nil ? model.primarySelection : nil,
             focusedTracks: focus, expanded: expanded, openGroups: expanded.isEmpty ? [] : openGroups,
             rowHeight: layerHeight, laneHeight: timelineLaneHeight)
@@ -474,15 +520,9 @@ struct TimelineView: View {
             if EditorTimelineRefresh.enabled { return shared.filter { $0.track == nil && $0.id == primary } }
             return shared.filter { $0.segment(primary) != nil }
         }
+        let lanes = laneEffects
         let withLanes = expandedTimelineRows(shared, expanded: expanded, openGroups: openGroups, keys: model.keyframes, effects: { id in
-            model.engine.effects(forLayer: id).map { row in
-                EffectItem(effectId: (row["effectId"] as? NSNumber)?.uint32Value ?? 0,
-                    typeId: (row["typeId"] as? NSNumber)?.uint32Value ?? 0,
-                    name: row["name"] as? String ?? "",
-                    enabled: row["enabled"] as? Bool ?? true,
-                    paramCount: (row["paramCount"] as? NSNumber)?.uint32Value ?? 0,
-                    known: row["known"] as? Bool ?? true)
-            }
+            lanes.effects(model, id)
         })
         // 0.5.3: grupos abertos NA timeline (o conteúdo recuado embaixo de cada um).
         let inner = model.groupInnerRows
@@ -544,7 +584,13 @@ struct TimelineView: View {
                 }
             }
             .accessibilityChildren {
-                if EditorTimelineRefresh.enabled { omegaAccessibility }
+                // Otimização geral: os filhos por camada existem sempre (VoiceOver, Controle
+                // Assistivo, Controle por Voz), mas só se refazem quando a lista, os nomes,
+                // a visibilidade ou a seleção mudam (`TimelineLayerA11y`), não a cada
+                // publicação do modelo.
+                TimelineLayerA11y(key: TimelineLayerA11yKey(revision: model.layerA11yRevision, selection: model.selection,
+                                                            omega: EditorTimelineRefresh.enabled)) {
+                if EditorTimelineRefresh.enabled { omegaLayerAccessibility }
                 else { ForEach(model.layers) { layer in
                     Button(layer.name) { model.selectTimelineLayer(layer.id) }
                         .accessibilityValue(AureaText.t(layer.visible ? "common_on" : "common_off"))
@@ -559,6 +605,9 @@ struct TimelineView: View {
                             .accessibilityIdentifier("timeline.layer.\(layer.id).clip")
                     }
                 } }
+                }
+                .equatable()
+                if EditorTimelineRefresh.enabled { omegaTimeAccessibility }
                 if !model.previewBufferRanges.isEmpty {
                     Text(AureaText.t("preview_buffer_timeline", model.previewTimelineCachedFrames))
                         .accessibilityIdentifier("timeline.preview.buffer")
@@ -581,8 +630,7 @@ struct TimelineView: View {
             // Todas · Limpar · Concluir). Na Omega fica logo acima da barra flutuante da
             // seleção múltipla (42 + 6), que mora na base da zona. Par do Android.
             .overlay(alignment: .bottom) { layerPickBar.padding(.bottom, EditorTimelineRefresh.enabled ? 48 : 0) }
-            // Omega (P1-5/P1-7): barra de info do gesto (início, deslocamento, corte).
-            .overlay(alignment: .top) { if let info = model.timelineInfo { omegaInfoBar(info) } }
+            // 17/12 (vídeo do Alight): a leitura do gesto mora na barra de reprodução (TransportView).
             // Omega (P1-3): a âncora do menu do tempo atual (a zona de 100 × 38 da aba, sem toque próprio).
             .overlay(alignment: .top) {
                 if EditorTimelineRefresh.enabled {
@@ -620,6 +668,8 @@ struct TimelineView: View {
                 haptics.prepare()
                 refreshMarkers()
                 refreshMedia(size: size)
+                // Miniaturas que não couberam nesta leva chegam nos próximos tiques.
+                ticker.wake()
                 noteLayers(model.timelineLayerIDs)
                 if compact { focusedLayer = model.primarySelection }
                 // 0.3.3 recursos: sem a dica "toque no relógio" (o marcador antigo voltou).
@@ -688,8 +738,8 @@ struct TimelineView: View {
             .onChange(of: model.primarySelection) { primary in
                 if let primary, compact && EditorTimelineRefresh.enabled { focusedLayer = primary }
             }
-            .onReceive(pulse) { _ in tick(size: size) }
-            .onDisappear { finishCaptionTrim(); finish(cancelled: true); endScrubFling(); pinching = false }
+            .onReceive(ticker.ticks) { _ in tick(size: size) }
+            .onDisappear { finishCaptionTrim(); finish(cancelled: true); endScrubFling(); pinching = false; ticker.sleep() }
             .clipped()
         }
         // A timeline não espelha em árabe: quadro 0 à esquerda, o tempo anda
@@ -715,7 +765,8 @@ struct TimelineView: View {
                     .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.8)))
                     .padding(.trailing, 6)
             } else {
-                let canPaste: Bool = model.engine.clipboardState & 8 != 0
+                // Otimização geral: sem ler o motor no body (o modelo guarda e relê).
+                let canPaste: Bool = model.keyClipboardReady
                 let canEdit = count > 0 && model.canEditTimelineSelection(selection)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 0) {
@@ -1849,6 +1900,9 @@ struct TimelineView: View {
         }
         switch touched.kind {
         case .ruler:
+            // 17/12 (pedido do dono, como no Alight): com um painel aberto, a régua só o fecha.
+            if rulerClosesPanel() { return }
+            if rulerLeavesSelection() { return }
             // Régua = buscar. Não cria marca: ela divide a faixa com o relógio
             // e o topo do cabeçote, e cada busca deixava uma marca "do nada".
             // Tocar em cima de uma marca (até 12 pt) abre o editor dela.
@@ -2094,6 +2148,7 @@ struct TimelineView: View {
         return Snap.sortedDistinct(result)
     }
     private func begin(_ mode: Mode, start: CGPoint, width: CGFloat) {
+        ticker.wake()
         scrollVelocity = 0
         let (row, touched) = hit(start, width: width)
         let insideGroup = row?.inner == true
@@ -2292,6 +2347,7 @@ struct TimelineView: View {
 
     private func pan(_ state: UIGestureRecognizer.State, start: CGPoint, point: CGPoint, velocity: CGPoint, size: CGSize) {
         guard !pinching else { return }
+        ticker.wake()
         if state == .began { beginCaptionTrim(start, width: size.width) }
         if captionTrim != nil {
             if state == .changed || state == .ended { updateCaptionTrim(point, width: size.width) }
@@ -2316,8 +2372,9 @@ struct TimelineView: View {
                 mode = touched.kind == .trimStart ? .trimStart : .trimEnd
             }
             else if model.timelineLayerSelectMode && touched.kind == .header && row?.track == nil && !compact && !horizontal { mode = .sweep }
-            // Nas trilhas, no foco e no lote de ajuste, o losango anda sem toque longo.
-            else if (compact || row?.track != nil || row.map(allowsAdjustmentSummary) == true) &&
+            // Nas trilhas, no foco e no lote de ajuste, o losango anda sem toque longo. 17/12 (vídeo
+            // do Alight no iPhone): com a UI v2, também na visão geral (antes rolava a timeline).
+            else if (compact || UiV2.shared.ligada || row?.track != nil || row.map(allowsAdjustmentSummary) == true) &&
                         touched.kind == .key && TimelinePress.timeEdit(dx, dy) { mode = .key }
             else if boxStarts(row, touched) { mode = .box }
             else { mode = horizontal ? .scrub : (compact ? .blocked : .scroll) }
@@ -2362,6 +2419,7 @@ struct TimelineView: View {
 
     private func hold(_ state: UIGestureRecognizer.State, start: CGPoint, point: CGPoint, size: CGSize) {
         guard !pinching else { return }
+        ticker.wake()
         // Omega 0.3.2 (área 03): o toque longo da referência (P1-1, P1-5, P1-6, P1-7).
         if EditorTimelineRefresh.enabled { omegaHold(state, start: start, point: point, size: size); return }
         if state == .began {
@@ -2755,10 +2813,13 @@ struct TimelineView: View {
     }
 
     /// A pinça amplia em volta do cabeçote sem fazer scrub ou pausar.
-    /// UI v2 (teste): o instante sob os dedos fica sob os dedos (T3 do AM); com o
-    /// cabeçote fixo no meio, a vista anda pelo scrub do motor.
+    /// UI v2 com a "Animação clássica" desligada: o instante sob os dedos fica sob os
+    /// dedos (T3 do AM); com o cabeçote fixo no meio, a vista anda pelo scrub do motor.
+    /// 18/12 (item 9): com a v2 de fábrica (clássica ligada, padrão da 1.2.0) a pinça volta
+    /// a ampliar em volta do cabeçote (par do Android): ancorar nos dedos fazia a timeline
+    /// rolar sozinha (e pausar) a cada zoom.
     private func pinch(_ state: UIGestureRecognizer.State, _ scale: CGFloat, _ focus: CGPoint, touches: Int, width: CGFloat) {
-        let anchored = UiV2.shared.ligada
+        let anchored = UiV2.shared.animV2
         if state == .began {
             finish(cancelled: true); endScrubFling(); scrollVelocity = 0; pinching = true
             pinchPPS = pps
@@ -2796,8 +2857,8 @@ struct TimelineView: View {
             rowBorn = rowBorn.filter { now - $0.value < TimelineRowFade.duration }
             fadeClock = now
         }
-        let dt = CGFloat(lastTick > 0 ? min(0.05, max(0, now - lastTick)) : 1.0 / 60)
-        lastTick = now
+        let dt = CGFloat(ticker.lastTick > 0 ? min(0.05, max(0, now - ticker.lastTick)) : 1.0 / 60)
+        ticker.lastTick = now
         // Touch delivery can exceed display cadence. Apply only the newest
         // sample each tick and always flush the release position in pan/hold.
         if pendingPointer {
@@ -2867,6 +2928,15 @@ struct TimelineView: View {
             mediaNeedsRefresh = false
             refreshMedia(size: size)
         }
+        // Otimização geral: sem trabalho por quadro, o relógio para (ver `tickNeeded`).
+        if !tickNeeded(now: now) { ticker.sleep() }
+    }
+    /// Há o que fazer no próximo tique? As mesmas condições do corpo do `tick`.
+    /// `blocked` continua tiquando (sem pedir nada) para reler quando a memória voltar.
+    private func tickNeeded(now: TimeInterval) -> Bool {
+        gesture != nil || pendingPointer || scrubFlinging || abs(scrollVelocity) > 1 || !rowBorn.isEmpty
+            || (!movingIds.isEmpty && now - liftStart < LiftPulse.duration + 1.0 / 60)
+            || mediaNeedsRefresh || thumbCache.starved || thumbCache.blocked
     }
     /// Desenha `body` com a opacidade `alpha` aplicada ao GRUPO (uma camada só,
     /// par do `saveLayer` do Android): barra, miniaturas e losangos não somam
@@ -3097,10 +3167,102 @@ private struct TimelineGestureSurface: UIViewRepresentable {
 // alças ≡ → régua opaca → tiques, marcadores, aba do tempo e cursor.
 // =============================================================================
 
+/// Otimização geral: o que os filhos de acessibilidade por camada da timeline mostram
+/// (`AureaModel.layerA11yRevision` + seleção + qual timeline).
+struct TimelineLayerA11yKey: Equatable {
+    let revision: UInt64
+    let selection: Set<Int64>
+    let omega: Bool
+}
+
+/// Otimização geral: portão dos filhos de acessibilidade por camada. Com centenas de
+/// camadas, cada publicação do modelo (status, cabeçote) refazia um botão por camada;
+/// atrás deste portão eles só se refazem quando a chave muda. As ações leem o modelo
+/// na hora do toque.
+struct TimelineLayerA11y<Content: View>: View, Equatable {
+    let key: TimelineLayerA11yKey
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
+
+    nonisolated static func == (lhs: TimelineLayerA11y, rhs: TimelineLayerA11y) -> Bool { lhs.key == rhs.key }
+}
+
+/// Otimização geral: os efeitos das camadas com trilhas abertas, relidos do motor
+/// quando a revisão do modelo (ou o conjunto aberto) muda. `revision` só anda
+/// quando alguma lista mudou de verdade: é ela que entra na chave do layout das
+/// fileiras, então mexer em OUTRA camada não refaz mais todas as fileiras.
+@MainActor final class TimelineLaneEffects {
+    private var checked = false
+    private var checkedRevision: UInt32 = 0
+    private var checkedExpanded: Set<Int64> = []
+    private var lists: [Int64: [EffectItem]] = [:]
+    private(set) var revision: UInt32 = 0
+
+    func refresh(_ model: AureaModel, expanded: Set<Int64>) -> UInt32 {
+        let modelRevision = model.status.modelRevision
+        if checked && modelRevision == checkedRevision && expanded == checkedExpanded { return revision }
+        checked = true
+        checkedRevision = modelRevision
+        checkedExpanded = expanded
+        var next: [Int64: [EffectItem]] = [:]
+        for id in expanded { next[id] = Self.read(model, id) }
+        if next != lists {
+            lists = next
+            revision &+= 1
+        }
+        return revision
+    }
+
+    /// A lista da última leitura (a mesma que decidiu a `revision`).
+    func effects(_ model: AureaModel, _ id: Int64) -> [EffectItem] {
+        lists[id] ?? Self.read(model, id)
+    }
+
+    private static func read(_ model: AureaModel, _ id: Int64) -> [EffectItem] {
+        model.engine.effects(forLayer: id).map { row in
+            EffectItem(effectId: (row["effectId"] as? NSNumber)?.uint32Value ?? 0,
+                typeId: (row["typeId"] as? NSNumber)?.uint32Value ?? 0,
+                name: row["name"] as? String ?? "",
+                enabled: row["enabled"] as? Bool ?? true,
+                paramCount: (row["paramCount"] as? NSNumber)?.uint32Value ?? 0,
+                known: row["known"] as? Bool ?? true)
+        }
+    }
+}
+
+/// Otimização geral: o relógio de 60 Hz da timeline (antes um `Timer.publish` sempre
+/// ligado, que acordava a main 60 vezes por segundo mesmo com a timeline parada).
+/// `wake()` liga; o `tick` da timeline desliga com `sleep()` quando não há mais
+/// trabalho por quadro. O assunto (`ticks`) é sempre o mesmo: o `onReceive` assina
+/// uma vez só, como antes.
+final class TimelineTicker {
+    let ticks = PassthroughSubject<Void, Never>()
+    /// Instante do último tique (o `dt` da inércia e da auto-rolagem); 0 = o próximo é o primeiro.
+    var lastTick: TimeInterval = 0
+    private var timer: AnyCancellable?
+
+    func wake() {
+        guard timer == nil else { return }
+        lastTick = 0
+        timer = Timer.publish(every: 1.0 / 60, on: .main, in: .common).autoconnect()
+            .sink { [weak self] _ in self?.ticks.send(()) }
+    }
+
+    func sleep() {
+        timer?.cancel()
+        timer = nil
+    }
+}
+
 /// Rótulos dos clipes com reticências no meio, por camada e largura em degraus
 /// (medir texto a cada quadro custaria caro; só muda com o zoom).
 @MainActor final class TimelineOmegaTextCache {
     private var names: [Int64: (bucket: Int, name: String, fitted: String)] = [:]
+    /// 17/12 (vídeo do Alight): o losango na mão neste quadro (x, centro da barra), desenhado
+    /// por cima da régua no fim do `drawOmega`; e o menor início dos clipes que andam (marca na régua).
+    var liftPoint: CGPoint?
+    var moveMarkX: CGFloat?
     func fitted(_ id: Int64, name: String, bucket: Int, width: CGFloat) -> String {
         if let hit = names[id], hit.bucket == bucket, hit.name == name { return hit.fitted }
         let font = UIFont.systemFont(ofSize: 11, weight: .medium)
@@ -3118,6 +3280,13 @@ private func omegaColor(_ argb: UInt32) -> Color {
 }
 
 /// Losango arredondado (proporção 2:3) de altura `h`, centrado na origem.
+/// 17/12 (vídeo do Alight no iPhone): o clipe que anda fica a 50 % e o cursor marca o quadro
+/// atual com uma faixa branca a 45 % por cima do clipe. Iguais às do Android (TimelinePainter).
+private enum TimelineLook {
+    static let moveGhost: Double = 0.5
+    static let nowBand = Color.white.opacity(0.45)
+}
+
 private func omegaDiamondPath(_ h: CGFloat) -> Path {
     let hh = h / 2, hw = h / 3, k: CGFloat = 0.22
     let px: [CGFloat] = [0, hw, 0, -hw], py: [CGFloat] = [-hh, 0, hh, 0]
@@ -3220,10 +3389,10 @@ extension TimelineView {
             return
         }
         switch touched.kind {
-        case .currentTime:
-            model.toggleMarkerAt(model.status.playhead)
-            return
-        case .ruler:
+        // 18/12 (pedido do dono): o toque no tempo atual não liga mais marcador — cada toque
+        // perto do cabeçote deixava um "do nada". Vale o mesmo da régua, sem levar o cursor;
+        // o marcador fica no botão do transporte e no segurar do tempo.
+        case .ruler, .currentTime:
             // 0.3.6: com a barra da camada ou um painel aberto por cima (foco), o toque
             // na régua é o de SAIR: fecha como o resto do foco e não leva o cabeçote.
             if compact {
@@ -3232,6 +3401,12 @@ extension TimelineView {
                 model.editorBackFromTimeline()
                 return
             }
+            // 17/12 (pedido do dono, como no Alight): painel aberto com a timeline inteira (curva
+            // de easing flutuante) — o toque na régua só fecha o painel; o tempo fica.
+            if rulerClosesPanel() { return }
+            // 18/12 (como no Alight): com camada escolhida (também no "Todas"), só desfaz a seleção.
+            if rulerLeavesSelection() { return }
+            guard touched.kind == .ruler else { return }
             // 0.3.3 recursos: a régua da 0.3.2 — leva o cabeçote ao instante do dedo;
             // em cima de uma marca (12 pt) vai até ela e abre o editor (nome, quadro, cor).
             let target = Int64(max(0, timelineFrame(frame(point.x, width: width))))
@@ -3589,7 +3764,9 @@ extension TimelineView {
     // MARK: Omega · leitor de tela (P0-3, P2-4)
     /// Cada cabeçalho é um elemento (mesmo id do Android): nome, visível/oculta,
     /// escolhida, e as ações mostrar/ocultar, pôr na seleção e mover para cima/baixo.
-    @ViewBuilder var omegaAccessibility: some View {
+    /// Otimização geral: os filhos por camada (atrás do `TimelineLayerA11y`) e, à parte,
+    /// os da régua e do tempo (`omegaTimeAccessibility`), na mesma ordem de antes.
+    @ViewBuilder var omegaLayerAccessibility: some View {
         let layers = model.layers
         let count = layers.count
         ForEach(Array(layers.enumerated()), id: \.element.id) { index, layer in
@@ -3628,6 +3805,9 @@ extension TimelineView {
                     .accessibilityIdentifier("timeline.layer.\(layer.id).clip")
             }
         }
+    }
+
+    @ViewBuilder var omegaTimeAccessibility: some View {
         Text(AureaText.t("om_tl_ruler"))
             .accessibilityAction(named: Text(AureaText.t("om_tl_prev_marker"))) { model.seekToPreviousMarker() }
             .accessibilityAction(named: Text(AureaText.t("om_tl_next_marker"))) { model.seekToFollowingMarker() }
@@ -3715,10 +3895,16 @@ extension TimelineView {
     // MARK: Omega · pintura
     func drawOmega(_ context: inout GraphicsContext, size: CGSize, now: TimeInterval, pulse: TimeInterval) {
         _ = pulse   // lido: o pulso do clipe levantado redesenha a cada tique
+        omegaText.liftPoint = nil
+        omegaText.moveMarkX = nil
         omegaRows(&context, size: size, now: now)
         // A régua é opaca: cobre os clipes que rolam para cima dela.
         context.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: m.rowsTop)), with: .color(AureaColors.editorCanvas))
         omegaRuler(&context, size: size)
+        // 17/12 (vídeo do Alight): marca verde na régua no início do clipe que está andando.
+        if let mark = omegaText.moveMarkX, mark >= 0, mark <= size.width {
+            context.fill(Path(CGRect(x: mark - m.omegaMoveMark / 2, y: 0, width: m.omegaMoveMark, height: m.rulerTicks)), with: .color(AureaColors.accent))
+        }
         // Timeline do AE: a área de trabalho na régua (o rascunho do arrasto vale antes).
         drawWorkArea(&context, size: size)
         for range in model.previewBufferRanges {
@@ -3740,6 +3926,13 @@ extension TimelineView {
         line.fill(Path(CGRect(x: px - m.playhead / 2, y: 0, width: m.playhead, height: m.omegaTabTop + 1)), with: .color(tint))
         let resume = m.omegaTabTop + m.omegaTabHeight - 1
         line.fill(Path(CGRect(x: px - m.playhead / 2, y: resume, width: m.playhead, height: max(0, size.height - resume))), with: .color(tint))
+        // 17/12 (vídeo do Alight): o losango na mão, 15 × 22, sobe por cima da régua.
+        if let lift = omegaText.liftPoint {
+            let cy = max(m.omegaKeyLiftMinCy, lift.y - m.omegaKeyLiftRise)
+            let path = omegaDiamondPath(m.omegaKeyLift).applying(CGAffineTransform(translationX: lift.x, y: cy))
+            context.fill(path, with: .color(AureaTimeline.keyFill))
+            context.stroke(path, with: .color(AureaTimeline.keyStroke), style: StrokeStyle(lineWidth: m.omegaKeyStroke, lineJoin: .round))
+        }
     }
 
     private func omegaRows(_ context: inout GraphicsContext, size: CGSize, now: TimeInterval) {
@@ -3858,21 +4051,15 @@ extension TimelineView {
             let radius = ClipGeometry.cornerRadius(width: rect.width, height: rect.height, requested: m.barRadius)
             let shape = Path(roundedRect: rect, cornerRadius: radius)
             let moving = !row.inner && movingIds.contains(row.id)
-            // Sombra: leve sempre; mais forte e espalhada com o clipe levantado.
+            // 17/12 (vídeo do Alight no iPhone): o clipe que anda fica translúcido no lugar,
+            // sem sombra nem pulso, e a régua marca o começo dele em verde.
             if moving {
-                var shadow = context
-                shadow.addFilter(.shadow(color: AureaTimeline.clipLiftShadow, radius: m.omegaLiftShadow / 2, x: 0, y: m.omegaShadow * 2))
-                shadow.fill(shape, with: .color(AureaTimeline.clipLiftShadow))
+                omegaText.moveMarkX = min(omegaText.moveMarkX ?? x0, x0)
             } else {
                 context.fill(Path(roundedRect: rect.offsetBy(dx: 0, dy: m.omegaShadow), cornerRadius: radius), with: .color(AureaTimeline.clipShadow))
             }
             var bar = context
-            if moving {
-                let k = LiftPulse.scale(ProcessInfo.processInfo.systemUptime - liftStart)
-                bar.translateBy(x: rect.midX, y: rect.midY)
-                bar.scaleBy(x: k, y: k)
-                bar.translateBy(x: -rect.midX, y: -rect.midY)
-            }
+            if moving { bar.opacity = TimelineLook.moveGhost }
             bar.clip(to: shape)
             // 1. 0.3.4 (bugs-034, cores): cor SÓLIDA do tipo, um pouco dessaturada (ClipColors.solid).
             bar.fill(Path(rect), with: .color(omegaColor(ClipColors.solid(row.type.argb))))
@@ -3887,6 +4074,12 @@ extension TimelineView {
             }
             // 4. Onda de 1 pt.
             omegaWave(&bar, row: row, top: top, x0: x0, x1: x1, width: width)
+            // 17/12 (vídeo do Alight): faixa clara de 12 onde o cursor cruza o clipe.
+            let now = Int32(clamping: clock.frame)
+            if now >= startF && now < endF {
+                let px = x(Double(now), width: width)
+                bar.fill(Path(CGRect(x: px - m.omegaNowBand / 2, y: top, width: m.omegaNowBand, height: m.bar)), with: .color(TimelineLook.nowBand))
+            }
             // 0.3.4 (bugs-034, cores): realce sutil no topo do cartão (brilho que some até 45 % da
             // altura e um fio de 1), por cima das miniaturas e da onda.
             let sheenDepth = m.bar * AureaTimeline.clipSheenDepth
@@ -3903,7 +4096,7 @@ extension TimelineView {
                 tri.closeSubpath()
                 bar.fill(tri, with: .color(AureaColors.labelPalette[Int(row.label) - 1]))
             }
-            // 6. Rótulo de 11 pt na borda do clipe (14 para dentro), reticências no meio (D-3).
+            // 6. Rótulo de 11 pt em negrito, 6 para dentro, cortado no fim do clipe (17/12).
             omegaLabel(&bar, row: row, top: top, x0: x0, x1: x1)
             // 7. Timeline do AE: as marcas da CAMADA (andam com o clipe).
             if !row.inner { drawLayerMarkers(&bar, layer: row.id, top: top, left: left, right: right, width: width) }
@@ -3985,15 +4178,11 @@ extension TimelineView {
         guard !row.name.isEmpty else { return }
         let avail = (x1 - x0) - 2 * m.omegaLabelInset
         guard avail >= 8 else { return }
-        let bucket = Int(avail / 12)
-        guard bucket > 0 else { return }
-        let fitted = omegaText.fitted(row.id, name: row.name, bucket: bucket, width: CGFloat(bucket) * 12)
-        guard !fitted.isEmpty else { return }
-        // 0.3.4 (bugs-034, cores): branco em todos os tipos, com sombra curta (legível sobre as miniaturas).
-        var label = context
-        label.addFilter(.shadow(color: AureaTimeline.clipLabelShadow, radius: m.omegaLabelShadow / 2, x: 0, y: m.omegaShadow))
-        let text = label.resolve(Text(fitted).font(.aurea(size: 11, weight: .medium)).foregroundColor(AureaTimeline.clipLabel))
-        label.draw(text, at: CGPoint(x: x0 + m.omegaLabelInset, y: top + m.bar / 2), anchor: .leading)
+        // 17/12 (vídeo do Alight no iPhone): o nome inteiro em negrito, 6 para dentro, cortado
+        // pela borda do próprio clipe (o contexto já está recortado no cartão). Sem o filtro de
+        // sombra: ele desenhava cada rótulo fora da tela a cada quadro e pesava na rolagem.
+        let text = context.resolve(Text(row.name).font(.aurea(size: 11, weight: .bold)).foregroundColor(AureaTimeline.clipLabel))
+        context.draw(text, at: CGPoint(x: x0 + m.omegaLabelInset, y: top + m.bar / 2), anchor: .leading)
     }
 
     /// Losango dos outros parâmetros (e de toda camada fora de edição): branco a 160/255, traço de 0,5.
@@ -4115,13 +4304,9 @@ extension TimelineView {
             }
         }
         if let dragX {
-            // Balão de tempo do losango na mão (do AUREA): a mesma informação da barra de info.
-            let text = context.resolve(Text(Timecode.format(dragFrame, fps)).font(.aurea(size: 10, weight: .bold)).monospacedDigit().foregroundColor(.white))
-            let measured = text.measure(in: CGSize(width: 180, height: 20))
-            let rect = CGRect(x: dragX - measured.width / 2 - m.balloonPadH, y: cy - editH / 2 - m.balloonGap - measured.height - m.balloonPadV * 2,
-                              width: measured.width + m.balloonPadH * 2, height: measured.height + m.balloonPadV * 2)
-            context.fill(Path(roundedRect: rect, cornerRadius: m.balloonRadius), with: .color(.black.opacity(0.82)))
-            context.draw(text, at: CGPoint(x: rect.midX, y: rect.midY))
+            // 17/12 (vídeo do Alight): o losango na mão sobe por cima da régua (fim do drawOmega);
+            // o tempo vai para a barra de reprodução.
+            omegaText.liftPoint = CGPoint(x: dragX, y: cy)
         }
     }
 

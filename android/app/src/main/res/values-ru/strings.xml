@@ -5653,6 +5653,7 @@
     <string name="face_rig_found">Глаза и рот найдены на изображении.</string>
     <string name="face_rig_found_eyes">Глаза найдены; рот размещён по пропорциям лица.</string>
     <string name="face_rig_not_found">Лицо не найдено: точки расставлены по пропорциям. Используйте «Настроить точки».</string>
+    <string name="face_rig_detecting">Ищем лицо…</string>
     <string name="face_rig_handle_a11y">Точка лица: %1$s</string>
     <string name="face_rig_h_face">Лицо</string>
     <string name="face_rig_h_face_size">Размер лица</string>
@@ -6216,9 +6217,12 @@
     <string name="fxl_right_foot">Правая стопа</string>
     <string name="fxl_pull_hair_sideways">Тянуть волосы в стороны</string>
     <string name="fxl_pull_hair_up_and_down">Тянуть волосы вверх и вниз</string>
+    <string name="fxl_mouth_shape">Форма рта</string>
     <string name="fxo_accessory">Аксессуар</string>
     <string name="fxo_left_arm">Левая рука</string>
     <string name="fxo_right_arm">Правая рука</string>
     <string name="fxo_left_leg">Левая нога</string>
     <string name="fxo_right_leg">Правая нога</string>
+    <string name="mat3d_picker_hint">Нажмите, чтобы выбрать другой материал</string>
+    <string name="mat3d_face">Грань</string>
 </resources>

@@ -15,6 +15,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <memory>
 #include <new>
 
 namespace aurea {
@@ -134,15 +136,72 @@ void move_handle(Anchors& a, u32 handle, Vec2 p) noexcept {
 
 } // namespace
 
-void Engine::face_rig_seed_locked(const Layer& l, EffectInstance& e) noexcept {
+struct Engine::FaceRigSeedTask {
+    Engine* engine = nullptr;
+    u64 session = 0;
+    CompositionId comp{};
+    u64 layer = 0;
+    u32 effect = 0;
+    std::shared_ptr<const ImagePixels> pixels;
+    Anchors initial;
+    f32 initialPlaced = 0.0f;
+};
+
+namespace {
+bool same_anchors(const Anchors& a, const Anchors& b) noexcept {
+    // Só Vec2 e os ossos dos membros (POD): igual byte a byte = ninguém mexeu.
+    return std::memcmp(&a, &b, sizeof(Anchors)) == 0;
+}
+} // namespace
+
+void Engine::face_rig_seed_locked(const Layer& l, EffectInstance& e, CompositionId comp, u64 layerId) noexcept {
     if (e.type != effect_type_id(kFaceRigKey) || e.params.size() < kParamCount || l.kind != LayerKind::Image) return;
     const auto it = images_.find(l.source.pack());
     if (it == images_.end() || !it->second) return;
     const ImagePixels& px = *it->second;
-    if (!px.width || !px.height || px.rgba.size() < static_cast<usize>(px.width) * px.height * 4) return;
+    if (!px.width || !px.height) return;
+    // A imagem vai junto (shared_ptr): o worker não toca no modelo até gravar.
+    auto* task = new (std::nothrow) FaceRigSeedTask{this, projectSession_, comp, layerId, e.id, it->second,
+                                                    read_anchors(e), e.params[kPlaced].constant.v[0]};
+    if (!task) return;
+    faceRigSeedsPending_.fetch_add(1, std::memory_order_acq_rel);
+    if (!jobs_.submit(JobPriority::Background, &Engine::face_rig_seed_job, task)) {
+        // Sem worker (motor parando): os pontos ficam nas proporções; "Detectar de novo" mede.
+        faceRigSeedsPending_.fetch_sub(1, std::memory_order_acq_rel);
+        delete task;
+    }
+}
+
+void Engine::face_rig_seed_job(void* raw, JobContext&) {
+    std::unique_ptr<FaceRigSeedTask> task(static_cast<FaceRigSeedTask*>(raw));
+    Engine& self = *task->engine;
+    struct Done {
+        Engine& e;
+        ~Done() { e.faceRigSeedsPending_.fetch_sub(1, std::memory_order_acq_rel); }
+    } done{self};
     Anchors a;
-    const u32 quality = place_anchors(px, a, false);
-    write_anchors(e, a, static_cast<f32>(quality));
+    u32 quality = 0;
+    try {
+        const auto pixels = load_image_pixels(task->pixels);   // a foto pode voltar do arquivo
+        if (!pixels || pixels->rgba.size() < static_cast<usize>(pixels->width) * pixels->height * 4) return;
+        quality = place_anchors(*pixels, a, false);
+    } catch (...) {
+        return;
+    }
+    task->pixels.reset();   // a imagem pode sair do projeto antes da gravação
+    std::lock_guard<std::mutex> lock(self.modelMutex_);
+    if (!self.project_ || task->session != self.projectSession_) return;
+    self.drain_commands_locked();
+    Composition* comp = self.project_->timeline().composition(task->comp);
+    Layer* l = comp ? comp->layer(LayerId::unpack(task->layer)) : nullptr;
+    EffectInstance* e = face_rig_effect(l, task->effect);
+    if (!e || l->locked) return;
+    // Ajustado à mão ou "Detectar de novo" nesse meio tempo: vale o do usuário.
+    if (e->params[kPlaced].constant.v[0] != task->initialPlaced || !same_anchors(read_anchors(*e), task->initial)) return;
+    self.bump_model_revision_locked();
+    write_anchors(*e, a, static_cast<f32>(quality));
+    self.project_->mark_dirty();
+    self.request_render();
 }
 
 u32 Engine::query_face_rig(u64 layerId, u32 effectId, f32* out, u32 capacity) noexcept {
@@ -157,28 +216,53 @@ u32 Engine::query_face_rig(u64 layerId, u32 effectId, f32* out, u32 capacity) no
     Vec2 h[kHandleCount];
     handles_of(read_anchors(*e), h);
     for (u32 i = 0; i < kHandleCount; ++i) { out[i * 2] = h[i].x; out[i * 2 + 1] = h[i].y; }
-    out[kFaceRigHandles * 2] = e->params[kPlaced].constant.v[0];
+    f32 placed = e->params[kPlaced].constant.v[0];
+    // Pontos ainda no padrão enquanto o worker mede: a UI diz "procurando", não "não achado".
+    if (placed == 0.0f && faceRigSeedsPending_.load(std::memory_order_acquire) > 0) placed = kFaceRigSearching;
+    out[kFaceRigHandles * 2] = placed;
     return kFaceRigQueryFloats;
 }
 
 i32 Engine::face_rig_auto_place(u64 layerId, u32 effectId) noexcept {
+    // 18/12/2026 (vitals da 1.2.2): a medição (rede de rosto + olho pixel a pixel)
+    // roda FORA da trava do modelo. Com ela dentro, a UI esperava segundos e o
+    // Android dava ANR. 1) acha a imagem; 2) mede; 3) grava num passo de desfazer.
+    std::shared_ptr<const ImagePixels> pixels;
+    u64 session = 0;
+    {
+        std::lock_guard<std::mutex> lock(modelMutex_);
+        drain_commands_locked();
+        InlineEditScope inlineScope(*this, layerId);
+        Composition* comp = project_ ? current_composition() : nullptr;
+        Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+        const EffectInstance* e = face_rig_effect(l, effectId);
+        if (!e || l->locked) return -1;
+        if (l->kind == LayerKind::Image) {
+            const auto it = images_.find(l->source.pack());
+            if (it != images_.end() && it->second && it->second->width && it->second->height) pixels = it->second;
+        }
+        session = projectSession_;
+    }
+    Anchors a = proportional_anchors(0.2f, 0.12f, 0.8f, 0.78f);
+    u32 quality = 0;
+    pixels = load_image_pixels(pixels);   // pode vir do arquivo: fora da trava do modelo
+    if (pixels && pixels->rgba.size() >= static_cast<usize>(pixels->width) * pixels->height * 4) {
+        try {
+            quality = place_anchors(*pixels, a, true);
+        } catch (...) {
+            a = proportional_anchors(0.2f, 0.12f, 0.8f, 0.78f);
+            quality = 0;
+        }
+        pixels.reset();
+    }
     std::lock_guard<std::mutex> lock(modelMutex_);
+    if (!project_ || session != projectSession_) return -1;
     drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
-    Composition* comp = project_ ? current_composition() : nullptr;
+    Composition* comp = current_composition();
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     EffectInstance* e = face_rig_effect(l, effectId);
     if (!e || l->locked) return -1;
-    Anchors a = proportional_anchors(0.2f, 0.12f, 0.8f, 0.78f);
-    u32 quality = 0;
-    if (l->kind == LayerKind::Image) {
-        const auto it = images_.find(l->source.pack());
-        if (it != images_.end() && it->second) {
-            const ImagePixels& px = *it->second;
-            if (px.width && px.height && px.rgba.size() >= static_cast<usize>(px.width) * px.height * 4)
-                quality = place_anchors(px, a, true);
-        }
-    }
     history_.before_mutation(*comp, project_->timeline().current(), "pontos do rosto");
     bump_model_revision_locked();
     write_anchors(*e, a, static_cast<f32>(quality));

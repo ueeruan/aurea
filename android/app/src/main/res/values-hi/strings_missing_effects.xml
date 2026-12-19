@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.2: इफ़ेक्ट स्टैक में अनुपलब्ध इफ़ेक्ट या प्लगइन। -->
+<resources>
+    <string name="fx_missing_effect_name">इफ़ेक्ट अनुपलब्ध: %1$s</string>
+    <string name="fx_missing_plugin_name">प्लगइन अनुपलब्ध: %1$s</string>
+    <string name="fx_missing_effect_message">यह इफ़ेक्ट Aurea के इस वर्ज़न में नहीं है और दिखाया नहीं जाता। इसकी वैल्यू प्रोजेक्ट में सेव रहती हैं; लेयर के बाकी इफ़ेक्ट सामान्य रूप से काम करते हैं।</string>
+    <string name="fx_missing_plugin_message">यह प्लगइन इस डिवाइस पर इंस्टॉल नहीं है, इसलिए इफ़ेक्ट दिखाया नहीं जाता। वैल्यू सेव रहती हैं: प्लगइन इंस्टॉल करें और इफ़ेक्ट पहले जैसा वापस आ जाएगा।</string>
+    <string name="fx_missing_install">इंस्टॉल करें</string>
+</resources>

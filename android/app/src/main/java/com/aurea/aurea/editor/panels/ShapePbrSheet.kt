@@ -62,10 +62,8 @@ import com.aurea.aurea.state.PbrArchiveMaterial
 @Composable
 internal fun ShapePbrEntry(store: EditorStore, layer: Long) {
     var open by remember(layer) { mutableStateOf(false) }
-    TextButton(
-        onClick = { open = true },
-        modifier = Modifier.fillMaxWidth().testTag("shape3d.pbr"),
-    ) { Text(stringResource(R.string.pbr_title)) }
+    // 18/12/2026: linha de navegação (ícone, nome, ›) no lugar do texto solto.
+    NavRow3D(com.aurea.aurea.ui.theme.CupertinoGlyph.SquareOnSquare, stringResource(R.string.pbr_title), "shape3d.pbr") { open = true }
     if (open) {
         val options = remember(layer) { FloatArray(8) }
         val installed = remember(layer) { store.shapePbrOptions(layer, options) }

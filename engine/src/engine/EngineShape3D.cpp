@@ -786,9 +786,8 @@ bool Engine::material_preview(u64 layerId, u32 material, u32 size, std::vector<u
             // cor branca como no render (salvo cor ajustada à mão).
             if (over.textureImage) {
                 if (const auto px = images_.find(over.textureImage); px != images_.end() && px->second
-                    && !px->second->rgba.empty()) {
-                    ownImage = px->second;
-                    ball.image = ownImage->rgba.data();
+                    && px->second->width) {
+                    ownImage = px->second;   // os pixels entram depois da trava
                     ball.imageWidth = ownImage->width;
                     ball.imageHeight = ownImage->height;
                     ball.authoredBaseColorTexture = true;
@@ -829,6 +828,10 @@ bool Engine::material_preview(u64 layerId, u32 material, u32 size, std::vector<u
             }
         if (glowEdited)
             ball.emissive = Vec3{glow[0], glow[1], glow[2]} * std::clamp(glow[3], 0.0f, kMaterialEmissionMax);
+    }
+    if (ownImage) {   // pode vir do arquivo: fora da trava do modelo
+        ownImage = load_image_pixels(ownImage);
+        ball.image = ownImage && !ownImage->rgba.empty() ? ownImage->rgba.data() : nullptr;
     }
     out = scene3d::material_ball_cached(ball, size);
     return !out.empty();

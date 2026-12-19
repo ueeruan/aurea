@@ -113,6 +113,8 @@ struct BuildContext {
     FrameIndex time{0};
     const ImagePixels* (*imageLookup)(void*, AssetId) = nullptr;
     void* imageCtx = nullptr;
+    bool waitImages = false;         ///< RenderSettings::waitImages
+    u32* imagesPending = nullptr;    ///< fotos a caminho: o quadro volta quando chegarem
     std::shared_ptr<const scene3d::SceneAsset> (*modelLookup)(void*, AssetId) = nullptr;
     void* modelCtx = nullptr;
     u64 frameNumber = 0;

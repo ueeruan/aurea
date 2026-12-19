@@ -502,11 +502,36 @@ struct EffectsView: View {
         open(effect.effectId, animated: true)
     }
 
-    /// Efeito que saiu do catálogo: só entender e tirar (A.01).
+    /// Efeito AUSENTE (A.01; 1.2.2): "Plugin/Efeito ausente: <id>". Remover sempre;
+    /// Instalar só quando o motor diz que é plugin (leva à aba Plugins). O que fica
+    /// guardado (tipo, valores, keyframes) volta sozinho quando o plugin é instalado.
     private func confirmUnknown(_ effect: EffectItem) {
-        model.actionSheet = ActionSheetRequest(title: AureaText.t("panel_efeito_removido"),
-                                               message: AureaText.t("panel_este_efeito_saiu_aurea_nao_desenha"),
-                                               actions: [SheetAction(AureaText.t("panel_remover_efeito"), destructive: true, enabled: !locked) { remove(effect) }])
+        let plugin = missingSource(effect) == Self.missingPlugin
+        var actions: [SheetAction] = []
+        if plugin {
+            actions.append(SheetAction(AureaText.t("fx_missing_install"), enabled: !locked) { showPluginInstall() })
+        }
+        actions.append(SheetAction(AureaText.t("panel_remover"), destructive: true, enabled: !locked) {
+            model.removeEffectWithUndo(effect.effectId)
+        })
+        model.actionSheet = ActionSheetRequest(title: displayName(effect),
+                                               message: AureaText.t(plugin ? "fx_missing_plugin_message" : "fx_missing_effect_message"),
+                                               actions: actions)
+    }
+    /// Engine::kMissingEffectPlugin (o mesmo número do Android).
+    private static let missingPlugin: UInt32 = 2
+    private func missingSource(_ effect: EffectItem) -> UInt32 {
+        guard !effect.known, let layer = model.primarySelection else { return 0 }
+        return model.engine.missingEffectSource(layer, effectId: effect.effectId)
+    }
+    /// O navegador de efeitos aberto na aba Plugins: lá se instala o .aureaplugin;
+    /// instalado, o efeito ausente volta na pilha com os valores guardados.
+    private func showPluginInstall() {
+        guard model.primarySelection != nil, model.effectSearch == nil else { return }
+        model.effectSearch = EffectSearchRequest(
+            prefs: prefs, sorted: fxPickerEntries(model, layerHasAudio: hasAudio), onPick: pick,
+            onFavorite: { entry in _ = prefs.toggleFavorite(entry.typeId) }, browse: true,
+            onTool: { tool in fxOpenEffectTool(tool, in: model) }, plugins: true)
     }
 
     private func currentParam(_ index: UInt32) -> EffectParamItem? { model.effectParams.first { $0.index == index } }
@@ -553,8 +578,12 @@ struct EffectsView: View {
         return s > 0 && s.isFinite ? s : 1
     }
     private func displayName(_ effect: EffectItem) -> String {
-        let name = fxEffectDisplayName(effect.typeId, effect.name)
-        return effect.known || name.hasPrefix("?") ? name : "?" + name
+        // 1.2.2: ausente = "Plugin/Efeito ausente: <id>" (o nome do motor é o id).
+        guard effect.known else {
+            return AureaText.t(missingSource(effect) == Self.missingPlugin ? "fx_missing_plugin_name" : "fx_missing_effect_name",
+                               effect.name)
+        }
+        return fxEffectDisplayName(effect.typeId, effect.name)
     }
     /// A linha responde agora? (motor: habilitação cruzada e interruptor da seção).
     private func rowEnabled(_ param: EffectParamItem) -> Bool { param.enabled && param.flags & 16 == 0 && !locked }
@@ -1268,9 +1297,18 @@ struct EffectsView: View {
         let control = FxParamMath.controlFor(param.control, Int(param.type))
         switch Int(param.type) {
         case fxParamFloat, fxParamInt, fxParamAngle:
-            numberRow(param, effect: effect, control: control, disabledBy: disabledBy).id(rowIdentity(effect, param.index))
+            // Otimização geral: a linha só se refaz quando o que ela MOSTRA muda (`FxRowGate`).
+            FxRowGate(token: rowToken(param, effect: effect, disabledBy: disabledBy, vector: false)) {
+                numberRow(param, effect: effect, control: control, disabledBy: disabledBy)
+            }
+            .equatable()
+            .id(rowIdentity(effect, param.index))
         case fxParamPoint2D, fxParamPoint3D:
-            vectorRow(param, effect: effect, control: control, disabledBy: disabledBy).id(rowIdentity(effect, param.index))
+            FxRowGate(token: rowToken(param, effect: effect, disabledBy: disabledBy, vector: true)) {
+                vectorRow(param, effect: effect, control: control, disabledBy: disabledBy)
+            }
+            .equatable()
+            .id(rowIdentity(effect, param.index))
         case fxParamBool:
             boolRow(param, effect: effect, disabledBy: disabledBy)
         case fxParamEnum:
@@ -1310,6 +1348,29 @@ struct EffectsView: View {
             }
             .frame(height: FxParamMath.ROW_SMALL)
         }
+    }
+
+    /// Otimização geral: tudo o que `numberRow`/`vectorRow` mostram e que não vem só
+    /// da identidade da linha (`rowIdentity`: projeto, composição, camada, efeito e
+    /// índice). Igual ao da última vez = a linha não roda o corpo de novo; os
+    /// toques dela leem o modelo e o estado na hora (`writeGuard`, `currentParam`).
+    private func rowToken(_ param: EffectParamItem, effect: UInt32, disabledBy: String?, vector: Bool) -> FxRowToken {
+        let component: Int
+        let active: Int
+        if vector {
+            // O mesmo eixo de `vectorRow` (o escolhido, preso aos eixos da linha).
+            let comps = Swift.min(Swift.max(fxComponentCount(Int(param.type)), 2), 3)
+            let own = selected?.effect == effect && selected?.param == param.index
+            component = own ? Swift.min(comps - 1, Swift.max(0, selected?.component ?? 0)) : 0
+            active = own ? component : -1
+        } else {
+            component = 0
+            active = selected == EffectParamSelection(effect: effect, param: param.index, component: 0) ? 1 : 0
+        }
+        return FxRowToken(param: param, typeId: typeOf(effect), active: active,
+                          look: look(effect: effect, param: param.index, component: component),
+                          expression: expressionLooks[param.index] ?? .none, locked: locked,
+                          disabledBy: disabledBy, animV2: UiV2.shared.animV2)
     }
 
     /// NÚMERO (Float / Int / Ângulo): slider (51) ou régua (57), pelo controle do
@@ -2399,6 +2460,31 @@ struct CubeLutImportRow: View {
         }
     }
 }
+/// Otimização geral: o que decide o desenho de uma linha de número/vetor (`rowToken`).
+private struct FxRowToken: Equatable {
+    let param: EffectParamItem
+    let typeId: UInt32
+    /// Número: 1 = linha escolhida. Vetor: o eixo escolhido, -1 = outra linha.
+    let active: Int
+    let look: KeyframeLook
+    let expression: ExpressionLook
+    let locked: Bool
+    let disabledBy: String?
+    let animV2: Bool
+}
+
+/// Otimização geral: com centenas de parâmetros abertos, cada publicação do modelo
+/// (cabeçote, status) refazia o corpo de TODAS as linhas. Atrás deste portão, a
+/// linha só roda o corpo quando o `token` muda; o conteúdo é montado só aqui dentro.
+private struct FxRowGate<Content: View>: View, Equatable {
+    let token: FxRowToken
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
+
+    nonisolated static func == (lhs: FxRowGate, rhs: FxRowGate) -> Bool { lhs.token == rhs.token }
+}
+
 private struct EffectParamSelection: Identifiable, Equatable {
     let effect: UInt32
     let param: UInt32

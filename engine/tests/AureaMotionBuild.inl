@@ -1,0 +1,727 @@
+// =============================================================================
+//  Aurea / tests / AureaMotionBuild.inl  (incluído no fim de test_editor_reference.cpp)
+//
+//  Ferramenta, não verificação: monta pelo motor um projeto editável de motion
+//  do AureaOS a partir de um plano de texto e grava o .aureaproj com a mídia e
+//  as fontes dentro. Generaliza o AureaPindownBuild (imagens + exposição) com
+//  formas, texto, desfoque gaussiano, recorte (máscara de recorte), pai/filho,
+//  inclinação e motion blur. Sem as variáveis abaixo, não faz nada.
+//
+//    AUREA_MOTION_PLAN     plano (build/agents/<proj>/plan.py)
+//    AUREA_MOTION_AUREA    onde gravar o .aurea montado
+//    AUREA_MOTION_PACKAGE  onde gravar o .aureaproj
+//    AUREA_MOTION_TITLE    título do projeto (opcional)
+//    AUREA_MOTION_CHECK    pasta de conferência: o pacote é importado de novo e
+//                          os quadros saem em PNG (f_00000.png…)
+//    AUREA_MOTION_CHECK_ONLY=1  só a conferência de um pacote já gravado
+//
+//  Plano (uma linha por instrução; '_' no texto vira espaço):
+//    COMP w h fps quadros r g b        SHUTTER graus (liga o motion blur da comp)
+//    LAYER id image|shape|text|null nome início fim
+//      PNG caminho escalaBase | SHAPE preset | SP param valor | FILL r g b a
+//      TEXT fonte tamanho tracking r g b conteúdo | ALIGN 0|1|2
+//      ANCH ax ay | PARENT id | CLIP | MB | STATIC prop v
+//      KEY prop quadro valor L|B|H [x1 y1 x2 y2]
+//    props: px py sx sy rot opa skx sky (transform), sw sh cr (forma: largura,
+//    altura, canto), blur (Desfoque gaussiano, px).
+//
+//  3D (riot-vandal, 15/12): cena da composição — STUDIO n | HDRI caminho fundo
+//  intensidade giro | ENV intensidade giro | TONEMAP op exp | BLOOM 0|1 força
+//  limiar | FOG 0|1 densidade raios r g b | QUALITY n | AO 0|1 força raio |
+//  FLOOR modo r g b rug refl contato fade | VFX p v | RT modo gi.
+//  Camadas model|camera|light|shape3d|particles|adjust: MODEL caminho |
+//  LIGHTKIND k | S3D tipo | S3DCOLOR r g b a | PART preset | ADJ chave 0|1 |
+//  D3 | BLEND modo | CAM p v | LP p v | MAT m p v | POI x y z |
+//  FX chave | FXP id v [v v v] | FXK id comp quadro valor L|B|H [bezier].
+//  props 3D: pz rx ry rz sz sc (escala nos 3 eixos), fov foc fd ap cb
+//  poix poiy poiz (câmera), li lr lg lb lcone (luz).
+//  AUREA_MOTION_CHECK_STEP / _FIRST / _LAST: quais quadros conferir.
+//
+//  Tudo passa pela API do app (new_project, import_image, add_shape, add_text,
+//  add_null, comandos); nada do formato é escrito à mão.
+// =============================================================================
+
+#include <iomanip>
+
+namespace motionbuild {
+
+namespace fs = std::filesystem;
+using pindown::Key;
+using pindown::load_image;
+using pindown::s8;
+
+struct FxPlan {
+    std::string key;
+    std::vector<std::pair<std::string, std::vector<f32>>> sets;
+    std::map<std::pair<std::string, u32>, std::vector<Key>> keys;
+};
+struct LayerPlan {
+    std::string id, kind, name, png, parent;
+    f32 base = 1, ax = 0, ay = 0;
+    bool hasAnchor = false, clip = false, mb = false;
+    i64 start = 0, end = 0;
+    u32 preset = 13, align = 1;
+    f32 fill[4]{1, 1, 1, 1};
+    bool hasFill = false;
+    std::vector<std::pair<u32, f32>> shapeParams;
+    std::string font, content;
+    f32 size = 0, tracking = 0, rgb[3]{1, 1, 1};
+    std::map<std::string, f32> statics;
+    std::map<std::string, std::vector<Key>> keys;
+    // 3D
+    std::string model, adjKey, s3dImage;
+    f32 s3dRough = -1, s3dMetal = -1;
+    u32 lightKind = 1, s3dKind = 0, particlePreset = 0, blend = 0;
+    bool adj3d = false, d3 = false, hasS3dColor = false, hasPoi = false, hasBlend = false;
+    f32 s3dColor[4]{1, 1, 1, 1}, poi[3]{0, 0, 0};
+    std::vector<std::pair<u32, f32>> camParams, lightParams;
+    std::vector<std::tuple<u32, u32, f32>> matParams;
+    std::vector<FxPlan> fx;
+};
+struct Plan {
+    u32 w = 0, h = 0, frames = 0;
+    f64 fps = 30;
+    f32 bg[4]{0, 0, 0, 1};
+    f32 shutter = -1;
+    std::vector<LayerPlan> layers;
+    std::vector<std::string> scene;
+};
+
+std::string spaced(std::string s) { for (char& c : s) if (c == '_') c = ' '; return s; }
+
+bool read_plan(const std::string& path, Plan& plan) {
+    std::ifstream f(fs::u8path(path));
+    if (!f) return false;
+    std::string line;
+    while (std::getline(f, line)) {
+        std::istringstream s(line);
+        std::string tag;
+        s >> tag;
+        LayerPlan* l = plan.layers.empty() ? nullptr : &plan.layers.back();
+        if (tag == "COMP") {
+            u32 r, g, b;
+            s >> plan.w >> plan.h >> plan.fps >> plan.frames >> r >> g >> b;
+            plan.bg[0] = r / 255.f; plan.bg[1] = g / 255.f; plan.bg[2] = b / 255.f;
+        } else if (tag == "SHUTTER") {
+            s >> plan.shutter;
+        } else if (tag == "STUDIO" || tag == "HDRI" || tag == "ENV" || tag == "TONEMAP" || tag == "BLOOM" ||
+                   tag == "FOG" || tag == "QUALITY" || tag == "AO" || tag == "FLOOR" || tag == "VFX" || tag == "RT") {
+            plan.scene.push_back(line);
+        } else if (tag == "LAYER") {
+            LayerPlan n;
+            s >> n.id >> n.kind >> n.name >> n.start >> n.end;
+            n.name = spaced(n.name);
+            plan.layers.push_back(std::move(n));
+        } else if (!l) {
+            continue;
+        } else if (tag == "PNG") {
+            s >> l->png >> l->base;
+        } else if (tag == "SHAPE") {
+            s >> l->preset;
+        } else if (tag == "SP") {
+            u32 p; f32 v; s >> p >> v; l->shapeParams.emplace_back(p, v);
+        } else if (tag == "FILL") {
+            f32 r, g, b, a; s >> r >> g >> b >> a;
+            l->fill[0] = r / 255.f; l->fill[1] = g / 255.f; l->fill[2] = b / 255.f; l->fill[3] = a / 255.f;
+            l->hasFill = true;
+        } else if (tag == "TEXT") {
+            u32 r, g, b;
+            s >> l->font >> l->size >> l->tracking >> r >> g >> b >> l->content;
+            l->content = spaced(l->content);
+            l->rgb[0] = r / 255.f; l->rgb[1] = g / 255.f; l->rgb[2] = b / 255.f;
+        } else if (tag == "ALIGN") {
+            s >> l->align;
+        } else if (tag == "ANCH") {
+            s >> l->ax >> l->ay; l->hasAnchor = true;
+        } else if (tag == "PARENT") {
+            s >> l->parent;
+        } else if (tag == "CLIP") {
+            l->clip = true;
+        } else if (tag == "MB") {
+            l->mb = true;
+        } else if (tag == "STATIC") {
+            std::string prop; f32 v; s >> prop >> v; l->statics[prop] = v;
+        } else if (tag == "KEY") {
+            std::string prop; Key k;
+            s >> prop >> k.frame >> k.value >> k.interp;
+            if (k.interp == 'B') s >> k.b[0] >> k.b[1] >> k.b[2] >> k.b[3];
+            if (prop == "sc") {
+                for (const char* p : {"sx", "sy", "sz"}) l->keys[p].push_back(k);
+            } else {
+                l->keys[prop].push_back(k);
+            }
+        } else if (tag == "MODEL") {
+            s >> std::quoted(l->model);
+        } else if (tag == "LIGHTKIND") {
+            s >> l->lightKind;
+        } else if (tag == "S3D") {
+            s >> l->s3dKind;
+        } else if (tag == "S3DCOLOR") {
+            for (f32& c : l->s3dColor) { s >> c; c /= 255.f; }
+            l->hasS3dColor = true;
+        } else if (tag == "S3DIMG") {
+            s >> std::quoted(l->s3dImage);
+        } else if (tag == "S3DPBR") {
+            s >> l->s3dRough >> l->s3dMetal;
+        } else if (tag == "PART") {
+            s >> l->particlePreset;
+        } else if (tag == "ADJ") {
+            s >> l->adjKey >> l->adj3d;
+        } else if (tag == "D3") {
+            l->d3 = true;
+        } else if (tag == "BLEND") {
+            s >> l->blend; l->hasBlend = true;
+        } else if (tag == "CAM") {
+            u32 p; f32 v; s >> p >> v; l->camParams.emplace_back(p, v);
+        } else if (tag == "LP") {
+            u32 p; f32 v; s >> p >> v; l->lightParams.emplace_back(p, v);
+        } else if (tag == "MAT") {
+            u32 m, p; f32 v; s >> m >> p >> v; l->matParams.emplace_back(m, p, v);
+        } else if (tag == "POI") {
+            s >> l->poi[0] >> l->poi[1] >> l->poi[2]; l->hasPoi = true;
+        } else if (tag == "FX") {
+            FxPlan f; s >> f.key; l->fx.push_back(std::move(f));
+        } else if (tag == "FXP" && !l->fx.empty()) {
+            std::string id; s >> id;
+            std::vector<f32> v; f32 x;
+            while (s >> x) v.push_back(x);
+            l->fx.back().sets.emplace_back(id, v);
+        } else if (tag == "FXK" && !l->fx.empty()) {
+            std::string id; u32 comp; Key k;
+            s >> id >> comp >> k.frame >> k.value >> k.interp;
+            if (k.interp == 'B') s >> k.b[0] >> k.b[1] >> k.b[2] >> k.b[3];
+            l->fx.back().keys[{id, comp}].push_back(k);
+        }
+    }
+    return plan.w && plan.h && plan.frames && !plan.layers.empty();
+}
+
+bool transform_prop(const std::string& p, TrackRef& ref) {
+    if (p == "px") ref.property = TrackProperty::PositionX;
+    else if (p == "py") ref.property = TrackProperty::PositionY;
+    else if (p == "sx") ref.property = TrackProperty::ScaleX;
+    else if (p == "sy") ref.property = TrackProperty::ScaleY;
+    else if (p == "rot") ref.property = TrackProperty::RotationZ;
+    else if (p == "opa") ref.property = TrackProperty::Opacity;
+    else if (p == "skx") ref.property = TrackProperty::SkewX;
+    else if (p == "sky") ref.property = TrackProperty::SkewY;
+    else if (p == "pz") ref.property = TrackProperty::PositionZ;
+    else if (p == "sz") ref.property = TrackProperty::ScaleZ;
+    else if (p == "rx") ref.property = TrackProperty::RotationX;
+    else if (p == "ry") ref.property = TrackProperty::RotationY;
+    else if (p == "rz") ref.property = TrackProperty::RotationZ;
+    else if (p == "fov") ref.property = TrackProperty::Fov;
+    else if (p == "foc") ref.property = TrackProperty::FocalLength;
+    else if (p == "fd") ref.property = TrackProperty::FocusDistance;
+    else if (p == "ap") ref.property = TrackProperty::Aperture;
+    else if (p == "cb") ref.property = TrackProperty::CameraBlur;
+    else if (p == "poix") ref.property = TrackProperty::CameraPoiX;
+    else if (p == "poiy") ref.property = TrackProperty::CameraPoiY;
+    else if (p == "poiz") ref.property = TrackProperty::CameraPoiZ;
+    else if (p == "li") ref.property = TrackProperty::LightIntensity;
+    else if (p == "lr") ref.property = TrackProperty::LightColorR;
+    else if (p == "lg") ref.property = TrackProperty::LightColorG;
+    else if (p == "lb") ref.property = TrackProperty::LightColorB;
+    else if (p == "lcone") ref.property = TrackProperty::LightConeAngle;
+    else return false;
+    return true;
+}
+
+u32 shape_param(const std::string& p) { return p == "sw" ? 5u : p == "sh" ? 6u : p == "cr" ? 1u : kInvalidIndex; }
+
+bool is_3d_kind(const std::string& k) {
+    return k == "model" || k == "camera" || k == "light" || k == "shape3d" || k == "particles" || k == "adjust";
+}
+
+/// Uma linha de cena (STUDIO, FOG...) na composição atual.
+bool apply_scene_line(Engine& e, const std::string& line) {
+    std::istringstream s(line);
+    std::string tag;
+    s >> tag;
+    if (tag == "STUDIO") { u32 n = 0; s >> n; return e.set_studio_environment(n).ok(); }
+    if (tag == "HDRI") {
+        std::string path; bool bg = false; f32 in = 1, rot = 0;
+        s >> std::quoted(path) >> bg >> in >> rot;
+        return e.import_hdri(path.c_str(), 0, bg).ok() && e.set_environment_params(in, rot);
+    }
+    if (tag == "ENV") { f32 in = 1, rot = 0; s >> in >> rot; return e.set_environment_params(in, rot); }
+    if (tag == "TONEMAP") { u32 op = 0; f32 ex = 1; s >> op >> ex; return e.set_scene3d_tonemap(op, ex); }
+    if (tag == "BLOOM") { bool on = false; f32 a = 0, b = 0; s >> on >> a >> b; return e.set_scene3d_bloom(on, a, b); }
+    if (tag == "FOG") {
+        bool on = false; f32 d = 0, r = 0, c[3]{};
+        s >> on >> d >> r >> c[0] >> c[1] >> c[2];
+        return e.set_scene3d_fog(on, d, r, c[0], c[1], c[2]);
+    }
+    if (tag == "QUALITY") { u32 q = 0; s >> q; return e.set_scene3d_quality(q); }
+    if (tag == "AO") { bool on = false; f32 a = 0, b = 0; s >> on >> a >> b; return e.set_scene3d_ao(on, a, b); }
+    if (tag == "FLOOR") {
+        u32 m = 0; f32 f[7]{};
+        s >> m; for (f32& v : f) s >> v;
+        return e.set_scene_floor(m, f[0], f[1], f[2], f[3], f[4], f[5], f[6]);
+    }
+    if (tag == "VFX") { u32 p = 0; f32 v = 0; s >> p >> v; return e.set_scene3d_vfx_setting(p, v); }
+    if (tag == "RT") { u32 m = 0; f32 g = 0; s >> m >> g; return e.set_scene3d_raytracing(m, g); }
+    return false;
+}
+
+} // namespace motionbuild
+
+AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
+    using namespace motionbuild;
+    const char* planPath = std::getenv("AUREA_MOTION_PLAN");
+    const char* aureaPath = std::getenv("AUREA_MOTION_AUREA");
+    const char* packagePath = std::getenv("AUREA_MOTION_PACKAGE");
+    const char* checkDir = std::getenv("AUREA_MOTION_CHECK");
+    const char* titleEnv = std::getenv("AUREA_MOTION_TITLE");
+    if (!planPath || !aureaPath || !packagePath || !*planPath || !*aureaPath || !*packagePath) return;
+    const std::string title = titleEnv && *titleEnv ? titleEnv : "Aurea";
+    Plan plan;
+    AUREA_CHECK(read_plan(planPath, plan));
+    if (plan.layers.empty()) return;
+
+    pindown::WavProbe wav;
+    const char* checkOnly = std::getenv("AUREA_MOTION_CHECK_ONLY");
+    const bool build = !(checkOnly && *checkOnly == '1');
+    if (build) {
+        Engine e;
+        AUREA_CHECK(pindown::init_engine(e, wav));
+        AUREA_CHECK(e.new_project(plan.w, plan.h, plan.fps, title.c_str(), plan.bg).ok());
+        Composition* comp = pindown::current(e);
+        AUREA_CHECK(comp != nullptr);
+        if (!comp) return;
+        Command dur;
+        dur.type = CommandType::CompositionSetDuration;
+        dur.comp_duration.comp = e.project()->timeline().current();
+        dur.comp_duration.duration = FrameIndex{static_cast<i64>(plan.frames)};
+        AUREA_CHECK(e.apply_command(dur).ok());
+        if (plan.shutter >= 0) {
+            AUREA_CHECK(e.set_composition_motion_blur(true));
+            AUREA_CHECK(e.set_shutter_angle(plan.shutter));
+        }
+        for (const std::string& line : plan.scene) {
+            const bool ok = apply_scene_line(e, line);
+            if (!ok) std::printf("    cena: falhou '%s'\n", line.c_str());
+            AUREA_CHECK(ok);
+        }
+
+        std::map<std::string, u64> ids;
+        u32 keyCount = 0;
+        for (const LayerPlan& lp : plan.layers) {
+            u64 idv = 0;
+            if (lp.kind == "text") {
+                const auto font = e.import_font(lp.font.c_str());
+                AUREA_CHECK(font.ok());
+                if (!font.ok()) return;
+                const auto id = e.add_text(lp.content.c_str());
+                AUREA_CHECK(id.ok());
+                if (!id.ok()) return;
+                idv = *id;
+                AUREA_CHECK(e.set_text_font(idv, font->family, font->weight, font->italic, font->path));
+                Command c;
+                c.type = CommandType::TextSetAlignment;
+                c.text_align.layer = LayerId::unpack(idv);
+                c.text_align.alignment = lp.align;
+                AUREA_CHECK(e.apply_command(c).ok());
+                c = Command{};
+                c.type = CommandType::TextSetSize;
+                c.text_size.layer = LayerId::unpack(idv);
+                c.text_size.size = lp.size;
+                AUREA_CHECK(e.apply_command(c).ok());
+                c = Command{};
+                c.type = CommandType::TextSetColor;
+                c.text_color.layer = LayerId::unpack(idv);
+                c.text_color.r = lp.rgb[0]; c.text_color.g = lp.rgb[1]; c.text_color.b = lp.rgb[2]; c.text_color.a = 1.0f;
+                AUREA_CHECK(e.apply_command(c).ok());
+                if (lp.tracking != 0) {
+                    f32 style[22]{};
+                    AUREA_CHECK(e.query_text_style(idv, style, 22));
+                    style[19] = lp.tracking;
+                    AUREA_CHECK(e.set_text_style(idv, style, 20));
+                }
+            } else if (lp.kind == "shape") {
+                const auto id = e.add_shape(lp.preset);
+                AUREA_CHECK(id.ok());
+                if (!id.ok()) return;
+                idv = *id;
+                for (const auto& [p, v] : lp.shapeParams) {
+                    Command c;
+                    c.type = CommandType::ShapeSetParam;
+                    c.shape_param.layer = LayerId::unpack(idv);
+                    c.shape_param.param = p;
+                    c.shape_param.value = v;
+                    AUREA_CHECK(e.apply_command(c).ok());
+                }
+                if (lp.hasFill) {
+                    Command c;
+                    c.type = CommandType::ShapeSetFill;
+                    c.text_color.layer = LayerId::unpack(idv);
+                    c.text_color.r = lp.fill[0]; c.text_color.g = lp.fill[1]; c.text_color.b = lp.fill[2]; c.text_color.a = lp.fill[3];
+                    AUREA_CHECK(e.apply_command(c).ok());
+                }
+            } else if (lp.kind == "null") {
+                const auto id = e.add_null(lp.d3);
+                AUREA_CHECK(id.ok());
+                if (!id.ok()) return;
+                idv = *id;
+            } else if (lp.kind == "model") {
+                ModelImport mi;
+                mi.path = lp.model;
+                mi.displayName = lp.name;
+                std::string detail;
+                const auto id = e.import_model(mi, nullptr, &detail);
+                if (!id.ok()) std::printf("    %s: import_model falhou: %s\n", lp.id.c_str(), detail.c_str());
+                AUREA_CHECK(id.ok());
+                if (!id.ok()) return;
+                idv = *id;
+            } else if (lp.kind == "camera") {
+                const auto id = e.add_camera();
+                AUREA_CHECK(id.ok());
+                if (!id.ok()) return;
+                idv = *id;
+            } else if (lp.kind == "light") {
+                const auto id = e.add_light(lp.lightKind);
+                AUREA_CHECK(id.ok());
+                if (!id.ok()) return;
+                idv = *id;
+            } else if (lp.kind == "shape3d") {
+                const auto id = e.add_shape3d(lp.s3dKind, lp.name.c_str());
+                AUREA_CHECK(id.ok());
+                if (!id.ok()) return;
+                idv = *id;
+                if (lp.hasS3dColor || !lp.s3dImage.empty()) {
+                    const Status st = e.set_shape3d_part_style(idv, -1, lp.hasS3dColor ? lp.s3dColor : nullptr,
+                                                               lp.s3dImage.empty() ? nullptr : lp.s3dImage.c_str());
+                    if (!st.ok()) std::printf("    %s: estilo da forma: %s\n", lp.id.c_str(), std::string(st.message()).c_str());
+                    AUREA_CHECK(st.ok());
+                }
+                if (lp.s3dRough >= 0) {
+                    scene3d::Shape3DSpec spec;
+                    AUREA_CHECK(e.query_shape3d(idv, spec));
+                    spec.roughness = lp.s3dRough;
+                    if (lp.s3dMetal >= 0) spec.metallic = lp.s3dMetal;
+                    AUREA_CHECK(e.set_shape3d(idv, spec).ok());
+                }
+            } else if (lp.kind == "particles") {
+                const auto id = e.add_particles(lp.particlePreset);
+                AUREA_CHECK(id.ok());
+                if (!id.ok()) return;
+                idv = *id;
+            } else if (lp.kind == "adjust") {
+                const auto id = e.add_effect_adjustment_layer(lp.name.c_str(), lp.adjKey.c_str(), lp.adj3d);
+                if (!id.ok()) std::printf("    %s: ajuste %s falhou\n", lp.id.c_str(), lp.adjKey.c_str());
+                AUREA_CHECK(id.ok());
+                if (!id.ok()) return;
+                idv = *id;
+            } else {
+                ImagePixels px;
+                AUREA_CHECK(load_image(lp.png.c_str(), px, nullptr));
+                const auto id = e.import_image(px.rgba.data(), px.width, px.height, lp.name.c_str(), lp.png.c_str());
+                AUREA_CHECK(id.ok());
+                if (!id.ok()) return;
+                idv = *id;
+                const Layer* l = pindown::current(e)->layer(LayerId::unpack(idv));
+                const Asset* a = l ? e.project()->asset(l->source) : nullptr;
+                AUREA_CHECK(a && a->video.width == px.width && a->video.height == px.height);
+            }
+            ids[lp.id] = idv;
+            const LayerId lid = LayerId::unpack(idv);
+            {
+                Command name;
+                name.type = CommandType::LayerSetName;
+                name.layer_ref.layer = lid;
+                AUREA_CHECK(e.apply_command(name, lp.name.c_str()).ok());
+            }
+            Command range;
+            range.type = CommandType::LayerSetTimeRange;
+            range.layer_range.layer = lid;
+            range.layer_range.start = FrameIndex{lp.start};
+            range.layer_range.end = FrameIndex{lp.end};
+            range.layer_range.offset = FrameIndex{lp.start};
+            range.layer_range.setOffset = 1;
+            AUREA_CHECK(e.apply_command(range).ok());
+            if (lp.clip) AUREA_CHECK(e.set_layer_clip_to_below(idv, true));
+            if (!lp.parent.empty()) {
+                auto p = ids.find(lp.parent);
+                AUREA_CHECK(p != ids.end());
+                if (p != ids.end()) {
+                    Command c;
+                    c.type = CommandType::LayerSetParent;
+                    c.layer_parent.layer = lid;
+                    c.layer_parent.parent = LayerId::unpack(p->second);
+                    AUREA_CHECK(e.apply_command(c).ok());
+                }
+            }
+            if (lp.mb) AUREA_CHECK(e.set_motion_blur(idv, true));
+            if (lp.d3 && lp.kind != "null") AUREA_CHECK(e.set_layer_3d(idv, true));
+            if (lp.hasBlend) {
+                Command c;
+                c.type = CommandType::LayerSetBlendMode;
+                c.layer_blend.layer = lid;
+                c.layer_blend.mode = static_cast<BlendMode>(lp.blend);
+                AUREA_CHECK(e.apply_command(c).ok());
+            }
+            for (const auto& [p, v] : lp.camParams) {
+                Command c;
+                c.type = CommandType::LayerSetCameraParam;
+                c.shape_param.layer = lid; c.shape_param.param = p; c.shape_param.value = v;
+                const Status st = e.apply_command(c);
+                if (!st.ok()) std::printf("    %s: CAM %u falhou\n", lp.id.c_str(), p);
+                AUREA_CHECK(st.ok());
+            }
+            for (const auto& [p, v] : lp.lightParams) {
+                Command c;
+                c.type = CommandType::LayerSetLightParam;
+                c.shape_param.layer = lid; c.shape_param.param = p; c.shape_param.value = v;
+                const Status st = e.apply_command(c);
+                if (!st.ok()) std::printf("    %s: LP %u falhou\n", lp.id.c_str(), p);
+                AUREA_CHECK(st.ok());
+            }
+            for (const auto& [m, p, v] : lp.matParams) {
+                const Status st = e.set_material_param(idv, m, p, v);
+                if (!st.ok()) std::printf("    %s: MAT %u %u falhou: %s\n", lp.id.c_str(), m, p, std::string(st.message()).c_str());
+                AUREA_CHECK(st.ok());
+            }
+            if (lp.hasPoi) {
+                AUREA_CHECK(e.set_camera_two_node(idv, true));
+                AUREA_CHECK(e.set_camera_poi(idv, lp.poi[0], lp.poi[1], lp.poi[2], false));
+            }
+
+            // Valor parado de cada propriedade = a primeira chave (ou STATIC).
+            auto first = [&](const char* p, f32 fallback) {
+                if (auto k = lp.keys.find(p); k != lp.keys.end() && !k->second.empty()) return k->second.front().value;
+                if (auto s = lp.statics.find(p); s != lp.statics.end()) return s->second;
+                return fallback;
+            };
+            const Layer* cur = pindown::current(e)->layer(lid);
+            Command t;
+            t.type = CommandType::LayerSetTransform;
+            t.transform.layer = lid;
+            if (is_3d_kind(lp.kind) || lp.d3) {
+                // 3D: o que não vem no plano fica como o motor criou (câmera
+                // recuada em Z, modelo enquadrado, escala do import).
+                const Transform tr = cur ? cur->transform : Transform{};
+                t.transform.x = first("px", tr.position.x); t.transform.y = first("py", tr.position.y);
+                t.transform.z = first("pz", tr.position.z);
+                t.transform.sx = first("sx", tr.scale.x); t.transform.sy = first("sy", tr.scale.y);
+                t.transform.sz = first("sz", tr.scale.z);
+                t.transform.rx = first("rx", tr.rotation.x); t.transform.ry = first("ry", tr.rotation.y);
+                t.transform.rz = first("rz", first("rot", tr.rotation.z));
+                t.transform.ax = lp.hasAnchor ? lp.ax : tr.anchor.x;
+                t.transform.ay = lp.hasAnchor ? lp.ay : tr.anchor.y;
+                t.transform.az = tr.anchor.z;
+            } else {
+                t.transform.x = first("px", plan.w * 0.5f); t.transform.y = first("py", plan.h * 0.5f); t.transform.z = 0;
+                t.transform.sx = first("sx", lp.base); t.transform.sy = first("sy", lp.base); t.transform.sz = 1;
+                t.transform.rx = 0; t.transform.ry = 0; t.transform.rz = first("rot", 0);
+                t.transform.ax = lp.hasAnchor ? lp.ax : (cur ? cur->transform.anchor.x : 0);
+                t.transform.ay = lp.hasAnchor ? lp.ay : (cur ? cur->transform.anchor.y : 0);
+                t.transform.az = 0;
+            }
+            t.transform.opacity = first("opa", cur ? cur->transform.opacity : 1);
+            AUREA_CHECK(e.apply_command(t).ok());
+
+            // Efeitos com nome de parâmetro (FX/FXP/FXK).
+            for (u32 fi = 0; fi < lp.fx.size(); ++fi) {
+                const FxPlan& fp = lp.fx[fi];
+                const EffectTypeId type = e.effects().find_key(fp.key);
+                const ParameterRegistry* reg = e.effects().params(type);
+                if (!reg) std::printf("    %s: efeito desconhecido %s\n", lp.id.c_str(), fp.key.c_str());
+                AUREA_CHECK(reg != nullptr);
+                if (!reg) continue;
+                u32 fxId = kInvalidIndex;
+                const Layer* l = pindown::current(e)->layer(lid);
+                // A camada já nasce com o efeito (ajuste, Nuvem 3D)? Usa esse.
+                const EffectInstance* existing = nullptr;
+                if (l && fi == 0)
+                    for (const EffectInstance& fx : l->effects)
+                        if (fx.type == type) { existing = &fx; break; }
+                if (existing) {
+                    fxId = existing->id;
+                } else {
+                    Command add;
+                    add.type = CommandType::EffectAdd;
+                    add.effect_add.layer = lid;
+                    add.effect_add.effectType = type;
+                    add.effect_add.index = kInvalidIndex;
+                    AUREA_CHECK(e.apply_command(add).ok());
+                    l = pindown::current(e)->layer(lid);
+                    AUREA_CHECK(l && !l->effects.empty());
+                    if (!l || l->effects.empty()) continue;
+                    fxId = l->effects.back().id;
+                }
+                auto index_of = [&](const std::string& id) {
+                    const u32 i = reg->find(id);
+                    if (i == kInvalidIndex) {
+                        std::printf("    %s/%s: parâmetro desconhecido %s (tem:", lp.id.c_str(), fp.key.c_str(), id.c_str());
+                        for (u32 k = 0; k < reg->count(); ++k) std::printf(" %s", reg->at(k).id);
+                        std::printf(")\n");
+                    }
+                    return i;
+                };
+                for (const auto& [id, v] : fp.sets) {
+                    const u32 pi = index_of(id);
+                    AUREA_CHECK(pi != kInvalidIndex && !v.empty());
+                    if (pi == kInvalidIndex || v.empty()) continue;
+                    Command c;
+                    if (v.size() == 1) {
+                        c.type = CommandType::EffectSetParam;
+                        c.effect_param.layer = lid;
+                        c.effect_param.effect = EffectId{fxId, 0};
+                        c.effect_param.paramIndex = pi;
+                        c.effect_param.value = v[0];
+                    } else {
+                        c.type = CommandType::EffectSetColorParam;
+                        c.effect_color.layer = lid;
+                        c.effect_color.effect = EffectId{fxId, 0};
+                        c.effect_color.paramIndex = pi;
+                        c.effect_color.r = v[0];
+                        c.effect_color.g = v.size() > 1 ? v[1] : 0.f;
+                        c.effect_color.b = v.size() > 2 ? v[2] : 0.f;
+                        c.effect_color.a = v.size() > 3 ? v[3] : 1.f;
+                    }
+                    const Status st = e.apply_command(c);
+                    if (!st.ok()) std::printf("    %s/%s.%s: %s\n", lp.id.c_str(), fp.key.c_str(), id.c_str(), std::string(st.message()).c_str());
+                    AUREA_CHECK(st.ok());
+                }
+                for (const auto& [idc, keys] : fp.keys) {
+                    const u32 pi = index_of(idc.first);
+                    AUREA_CHECK(pi != kInvalidIndex);
+                    if (pi == kInvalidIndex) continue;
+                    TrackRef ref;
+                    ref.layer = lid;
+                    ref.property = TrackProperty::EffectParam;
+                    ref.effectIndex = fxId;
+                    ref.effectParamIndex = param_track_key(pi, idc.second);
+                    const Status st = pindown::insert_keys(e, ref, keys);
+                    if (!st.ok()) std::printf("    %s/%s.%s: %s\n", lp.id.c_str(), fp.key.c_str(), idc.first.c_str(), std::string(st.message()).c_str());
+                    AUREA_CHECK(st.ok());
+                    keyCount += static_cast<u32>(keys.size());
+                }
+            }
+
+            u32 blurFx = kInvalidIndex;
+            if (lp.keys.count("blur") || lp.statics.count("blur")) {
+                Command add;
+                add.type = CommandType::EffectAdd;
+                add.effect_add.layer = lid;
+                add.effect_add.effectType = e.effects().find_key(effect_keys::kGaussianBlur);
+                add.effect_add.index = kInvalidIndex;
+                AUREA_CHECK(e.apply_command(add).ok());
+                const Layer* l = pindown::current(e)->layer(lid);
+                AUREA_CHECK(l && !l->effects.empty());
+                if (!l || l->effects.empty()) return;
+                blurFx = l->effects.back().id;
+                Command v;
+                v.type = CommandType::EffectSetParam;
+                v.effect_param.layer = lid;
+                v.effect_param.effect = EffectId{blurFx, 0};
+                v.effect_param.paramIndex = 0;
+                v.effect_param.value = first("blur", 0);
+                AUREA_CHECK(e.apply_command(v).ok());
+            }
+            for (const auto& [prop, keys] : lp.keys) {
+                TrackRef ref;
+                ref.layer = lid;
+                if (prop == "blur") {
+                    ref.property = TrackProperty::EffectParam;
+                    ref.effectIndex = blurFx;
+                    ref.effectParamIndex = param_track_key(0, 0);
+                } else if (prop.rfind("mat.", 0) == 0) {
+                    // mat.<material>.<canal>: Layer.hpp (6..8 cor da emissão, 9 força).
+                    u32 m = 0, ch = 0;
+                    std::sscanf(prop.c_str() + 4, "%u.%u", &m, &ch);
+                    ref.property = TrackProperty::MaterialParam;
+                    ref.effectIndex = m;
+                    ref.effectParamIndex = ch;
+                } else if (const u32 sp = shape_param(prop); sp != kInvalidIndex) {
+                    ref.property = TrackProperty::ShapeParam;
+                    ref.effectIndex = 0;
+                    ref.effectParamIndex = sp;
+                } else if (!transform_prop(prop, ref)) {
+                    std::printf("    %s: propriedade desconhecida %s\n", lp.id.c_str(), prop.c_str());
+                    AUREA_CHECK(false);
+                    continue;
+                }
+                const Status s = pindown::insert_keys(e, ref, keys);
+                if (!s.ok()) std::printf("    %s.%s: %s\n", lp.id.c_str(), prop.c_str(), std::string(s.message()).c_str());
+                AUREA_CHECK(s.ok());
+                keyCount += static_cast<u32>(keys.size());
+            }
+        }
+        AUREA_CHECK_EQ(pindown::current(e)->duration().value, static_cast<i64>(plan.frames));
+        Command seek;
+        seek.type = CommandType::PlaybackSeek;
+        seek.seek.time = tick_at(FrameIndex{0}, plan.fps);
+        AUREA_CHECK(e.apply_command(seek).ok());
+        std::error_code ec;
+        fs::create_directories(fs::u8path(aureaPath).parent_path(), ec);
+        fs::remove(fs::u8path(aureaPath), ec);
+        AUREA_CHECK(e.save_project(aureaPath).ok());
+        std::printf("    %u camadas, %u keys, salvo em %s\n", pindown::current(e)->layers().count(), keyCount, aureaPath);
+        e.shutdown();
+
+        std::vector<package::MediaRef> refs;
+        AUREA_CHECK(package::list_media(aureaPath, refs).ok());
+        std::vector<package::MediaFile> files;
+        for (const auto& m : refs) files.push_back({m.stored, m.stored, s8(fs::u8path(m.stored).filename())});
+        package::ExportResult ex;
+        AUREA_CHECK(package::write_package(aureaPath, packagePath, title, AUREA_VERSION_LABEL, files, &ex).ok());
+        std::printf("    pacote %s: %u mídias, %u puladas, %llu bytes\n", packagePath, ex.included, ex.skipped,
+                    static_cast<unsigned long long>(ex.bytes));
+        AUREA_CHECK_EQ(ex.skipped, 0u);
+    }
+
+    if (!checkDir || !*checkDir) return;
+    const fs::path check = fs::u8path(checkDir);
+    std::error_code ec;
+    fs::remove_all(check / "import", ec);
+    fs::remove_all(check / "frames", ec);
+    fs::create_directories(check / "import", ec);
+    fs::create_directories(check / "frames", ec);
+    const std::string reopened = s8(check / "import" / "projeto.aurea");
+    package::ImportResult in;
+    AUREA_CHECK(package::read_package(packagePath, reopened, s8(check / "import" / "media"), in).ok());
+    std::printf("    importado: %u mídias religadas, %u ausentes\n", in.relinked, in.missing);
+    AUREA_CHECK_EQ(in.missing, 0u);
+
+    Engine e;
+    AUREA_CHECK(pindown::init_engine(e, wav));
+    AUREA_CHECK(e.load_project(reopened.c_str()).ok());
+    AUREA_CHECK_EQ(e.last_load_missing_assets(), 0u);
+    Composition* comp = pindown::current(e);
+    AUREA_CHECK(comp != nullptr);
+    if (!comp) return;
+    u32 layers = 0, keys = 0;
+    comp->layers().for_each([&](LayerId, const Layer& l) {
+        ++layers;
+        for (u32 i = 0; i < l.tracks.size(); ++i) keys += static_cast<u32>(l.tracks.at(i).keys.size());
+    });
+    std::printf("    reaberto: %u camadas, %u keys, %lld quadros\n", layers, keys, static_cast<long long>(comp->duration().value));
+    auto env_u32 = [](const char* name, u32 fallback) {
+        const char* v = std::getenv(name);
+        return v && *v ? static_cast<u32>(std::strtoul(v, nullptr, 10)) : fallback;
+    };
+    const u32 step = std::max(1u, env_u32("AUREA_MOTION_CHECK_STEP", 1));
+    const u32 firstFrame = env_u32("AUREA_MOTION_CHECK_FIRST", 0);
+    const u32 lastFrame = std::min(plan.frames, env_u32("AUREA_MOTION_CHECK_LAST", plan.frames - 1) + 1);
+    for (u32 f = firstFrame; f < lastFrame; f += step) {
+        Command seek;
+        seek.type = CommandType::PlaybackSeek;
+        seek.seek.time = tick_at(FrameIndex{static_cast<i64>(f)}, plan.fps);
+        AUREA_CHECK(e.apply_command(seek).ok());
+        std::vector<u8> rgba;
+        u32 w = 0, h = 0;
+        const u32 maxDim = std::min(std::max(plan.w, plan.h), env_u32("AUREA_MOTION_CHECK_MAX", 1u << 30));
+        const Status s = e.capture_frame_rgba(maxDim, rgba, w, h);
+        if (!s.ok()) std::printf("    quadro %u: %s\n", f, std::string(s.message()).c_str());
+        AUREA_CHECK(s.ok() && std::max(w, h) == maxDim);
+        if (!s.ok()) break;
+        std::vector<u8> png;
+        AUREA_CHECK(encode_png(rgba.data(), w, h, false, png).ok());
+        char name[32];
+        std::snprintf(name, sizeof name, "f_%05u.png", f);
+        std::ofstream o(check / "frames" / name, std::ios::binary);
+        o.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+    }
+    e.shutdown();
+}

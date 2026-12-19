@@ -154,6 +154,9 @@ object AppConfigPolicy {
 
     fun updateRequired(config: AppConfig?, versionCode: Long): Boolean = config != null && versionCode < config.minVersionCode
 
+    /** Há versão mais nova na loja (aviso com botão na Home; nunca bloqueia). */
+    fun updateAvailable(config: AppConfig?, versionCode: Long): Boolean = config != null && versionCode < config.latestVersionCode
+
     fun fresh(config: AppConfig?, nowSeconds: Long): Boolean = config != null && nowSeconds < config.expiresAt &&
         nowSeconds - config.issuedAt <= FREE_WINDOW_S && config.issuedAt - nowSeconds <= AppConfigVerifier.CLOCK_SKEW_S
 

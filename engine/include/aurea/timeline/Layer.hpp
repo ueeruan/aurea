@@ -938,6 +938,10 @@ struct MotionSculptTake {
 struct Layer {
     LayerKind kind = LayerKind::Unknown;
     std::string name;
+    /// 18/12/2026 (otimização geral): marca da última edição que mexeu SÓ nesta
+    /// camada (contador global do motor, nunca repete; não vai para o arquivo).
+    /// O renderer guarda o resultado dos efeitos de camadas que não mudaram.
+    u64 renderEpoch = 0;
 
     // --- Tempo ---------------------------------------------------------------
     FrameIndex start{0};

@@ -518,6 +518,7 @@ Result<u32> Engine::auto_trace(u64 layerId, const AutoTraceOptions& options, u64
         }
     }
     if (!(layerW > 0.0f) || !(layerH > 0.0f)) return Status{Errc::InvalidState, "camada sem tamanho"};
+    if (image && !(image = load_image_pixels(image))) return Status{Errc::MediaSourceMissing, "imagem da camada indisponivel"};
 
     // 2. Os contornos de cada quadro (sem o lock: decodifica e ajusta curvas).
     masktrace::Options to;

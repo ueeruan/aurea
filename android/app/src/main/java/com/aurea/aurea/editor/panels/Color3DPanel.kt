@@ -47,6 +47,9 @@ import com.aurea.aurea.ui.theme.CupertinoGlyph
 import com.aurea.aurea.ui.theme.tocavel
 
 // =============================================================================
+// 18/12/2026: as partes e as faces escolhem-se no SELETOR DE MATERIAL (MaterialPicker.kt) e as
+// réguas usam a linha enxuta (rótulo e valor numa linha, régua embaixo).
+//
 // COR 3D (refeita em 16/12/2026 a pedido do dono: "tudo mal feito, ninguém
 // consegue usar"). As MESMAS quatro abas em todo objeto 3D — modelo, forma,
 // texto e imagem 3D —, uma pergunta em cada uma, sem sanfona:
@@ -149,15 +152,22 @@ private fun PartColors(env: PanelEnv, shape: Shape3DInfo?) {
     var chosen by rememberSaveable(layer) { mutableIntStateOf(-1) }
     // Na forma 3D a parte é a mesma do palco (o gizmo vai junto).
     val target = (if (shape != null) store.shapePartOf(layer) else chosen).takeIf { t -> t < 0 || materials.any { it[0].toInt() == t } } ?: -1
-    if (materials.size > 1) ChipRow {
-        KitChip(stringResource(R.string.shape3d_whole), target < 0, Modifier.testTag("panel3d.adjust.all")) {
-            if (shape != null) store.chooseShapePart(-1) else chosen = -1
+    // 18/12/2026: o seletor de material (rascunho do dono) no lugar da fileira de fichas cortada.
+    if (materials.size > 1) {
+        val first = materials.first()
+        val options = buildList {
+            add(MaterialOption(-1, stringResource(R.string.shape3d_whole),
+                rememberMaterialThumb(store, layer, first[0].toInt(), revision to first.contentHashCode()),
+                swatchColor(first[2], first[3], first[4]), "panel3d.adjust.all"))
+            materials.forEach { m ->
+                val id = m[0].toInt()
+                val label = if (shape != null) shapePartLabel(shape, id) else stringResource(R.string.m3d_material_n, id + 1)
+                add(MaterialOption(id, label, rememberMaterialThumb(store, layer, id, revision to m.contentHashCode()),
+                    swatchColor(m[2], m[3], m[4]), "panel3d.adjust.$id"))
+            }
         }
-        materials.forEach { m ->
-            val id = m[0].toInt()
-            val label = if (shape != null) shapePartLabel(shape, id) else stringResource(R.string.m3d_material_n, id + 1)
-            MaterialChip(label, target == id, rememberMaterialThumb(store, layer, id, revision to m.contentHashCode()), swatchColor(m[2], m[3], m[4]),
-                Modifier.testTag("panel3d.adjust.$id")) { if (shape != null) store.chooseShapePart(id) else chosen = id }
+        MaterialPicker(stringResource(R.string.ui3d_tab_material), options, target, "panel3d.materialPicker") { id ->
+            if (shape != null) store.chooseShapePart(id) else chosen = id
         }
     }
     val values = materials.firstOrNull { it[0].toInt() == target } ?: materials.first()
@@ -268,11 +278,13 @@ private fun TextColors(env: PanelEnv, info: Text3DInfo) {
 private fun ImageColors(env: PanelEnv, f: FloatArray) {
     val store = env.store
     var face by rememberSaveable(store.primary) { mutableIntStateOf(0) }
-    ChipRow {
-        listOf(R.string.image3d_front, R.string.pn_t3d_region_side, R.string.pn_t3d_region_bevel, R.string.image3d_back).forEachIndexed { i, label ->
-            KitChip(stringResource(label), on = face == i, modifier = Modifier.testTag("image3d.face.$i")) { face = i }
-        }
+    // As faces no mesmo seletor do material (a frente é a própria foto: bola branca).
+    val faceAt = intArrayOf(-1, Image3DField.SIDE, Image3DField.BEVEL_REGION, Image3DField.BACK)
+    val faces = listOf(R.string.image3d_front, R.string.pn_t3d_region_side, R.string.pn_t3d_region_bevel, R.string.image3d_back).mapIndexed { i, label ->
+        val at = faceAt[i]
+        MaterialOption(i, stringResource(label), null, if (at < 0) Color.White else swatchColor(f[at], f[at + 1], f[at + 2]), "image3d.face.$i")
     }
+    MaterialPicker(stringResource(R.string.mat3d_face), faces, face, "image3d.facePicker") { face = it }
     if (face == 0) {
         I3DRow(env, stringResource(R.string.pn_t3d_metallic), f, Image3DField.FRONT_METALLIC, 1f, 0f, "metalico da frente")
         I3DRow(env, stringResource(R.string.pn_t3d_roughness), f, Image3DField.FRONT_ROUGHNESS, 1f, 0.45f, "rugosidade da frente")
@@ -398,13 +410,18 @@ private fun ShapeImage(env: PanelEnv, shape: Shape3DInfo) {
     val layer = store.primary ?: return
     val part = store.shapePartOf(layer)
     Spacer(Modifier.height(6.dp))
-    if (shape.partCount > 1) ChipRow {
-        KitChip(stringResource(R.string.shape3d_whole), part < 0, Modifier.testTag("shape3d.image.all")) { store.chooseShapePart(-1) }
-        for (i in 0 until shape.partCount) {
-            val c = shape.colors.getOrNull(i) ?: floatArrayOf(1f, 1f, 1f, 1f)
-            MaterialChip(shapePartLabel(shape, i), part == i, rememberMaterialThumb(store, layer, i, store.curveRevision), swatchColor(c[0], c[1], c[2]),
-                Modifier.testTag("shape3d.image.part.$i")) { store.chooseShapePart(i) }
+    if (shape.partCount > 1) {
+        val first = shape.colors.firstOrNull() ?: floatArrayOf(1f, 1f, 1f, 1f)
+        val options = buildList {
+            add(MaterialOption(-1, stringResource(R.string.shape3d_whole), rememberMaterialThumb(store, layer, 0, store.curveRevision),
+                swatchColor(first[0], first[1], first[2]), "shape3d.image.all"))
+            for (i in 0 until shape.partCount) {
+                val c = shape.colors.getOrNull(i) ?: floatArrayOf(1f, 1f, 1f, 1f)
+                add(MaterialOption(i, shapePartLabel(shape, i), rememberMaterialThumb(store, layer, i, store.curveRevision),
+                    swatchColor(c[0], c[1], c[2]), "shape3d.image.part.$i"))
+            }
         }
+        MaterialPicker(stringResource(R.string.ui3d_tab_material), options, part, "shape3d.image.picker") { store.chooseShapePart(it) }
     }
     val has = if (part >= 0) shape.images.getOrElse(part) { false } else shape.images.any { it }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> if (uri != null) store.setShapePartImage(part, uri) }
@@ -446,9 +463,8 @@ internal fun Light3DTab(env: PanelEnv) {
             }
         }
         Spacer(Modifier.height(6.dp))
-        Box(Modifier.testTag("panel3d.openScene")) {
-            ActionCard(stringResource(R.string.s3d_env_title), stringResource(R.string.c3d_open_scene_hint)) { Element3DRequest.face = Face3D.Scene }
-        }
+        NavRow3D(CupertinoGlyph.Lightbulb, stringResource(R.string.s3d_env_title), "panel3d.openScene",
+            stringResource(R.string.c3d_open_scene_hint)) { Element3DRequest.face = Face3D.Scene }
     }
 }
 

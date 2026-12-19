@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.2: missing effect or plugin in the effect stack. -->
+<resources>
+    <string name="fx_missing_effect_name">Missing effect: %1$s</string>
+    <string name="fx_missing_plugin_name">Missing plugin: %1$s</string>
+    <string name="fx_missing_effect_message">This effect does not exist in this version of Aurea and is not drawn. Its values stay saved in the project; the other effects on the layer work normally.</string>
+    <string name="fx_missing_plugin_message">This plugin is not installed on this device, so the effect is not drawn. Its values stay saved: install the plugin and the effect comes back as it was.</string>
+    <string name="fx_missing_install">Install</string>
+</resources>

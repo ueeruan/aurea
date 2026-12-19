@@ -768,7 +768,18 @@ struct Shape3DPanelSection: View {
                     Text(title + " · " + AureaText.t("shape3d_parts"))
                         .font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.muted).padding(.bottom, 6)
                 }
-                if page == .shape || (page == .image && info.colors.count > 1) {
+                if page == .image && info.colors.count > 1 {
+                    // 18/12/2026: o seletor de material (rascunho do dono) no lugar da fileira cortada.
+                    MaterialPickerView(
+                        title: AureaText.t("ui3d_tab_material"),
+                        options: [MaterialOption(id: -1, label: AureaText.t("shape3d_whole"), image: partThumb(0),
+                                                 fallback: AureaColorSpace.color(info.colors[0]), tag: "shape3d.image.all")]
+                            + info.colors.indices.map { i in
+                                MaterialOption(id: i, label: Shape3DState.partLabel(kind: info.kind, part: i), image: partThumb(i),
+                                               fallback: AureaColorSpace.color(info.colors[i]), tag: "shape3d.image.part.\(i)")
+                            },
+                        selected: part, tag: "shape3d.image.picker") { choose($0) }
+                } else if page == .shape {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         chip(AureaText.t("shape3d_whole"), on: part < 0) { choose(-1) }
@@ -788,7 +799,7 @@ struct Shape3DPanelSection: View {
                         Text(AureaText.t("panel_cor")).font(.aurea(size: 13))
                         Spacer()
                         Button { openColor(cloud ? 0 : part, shown) } label: {
-                            AureaColorSwatch(color: AureaColorSpace.color(shown)).frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 6))
+                            ColorDot3D(rgba: shown)
                         }.buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t("panel_cor"))
                     }.frame(height: 44)
                     if cloud { cloudMaterialControls() }
@@ -808,13 +819,8 @@ struct Shape3DPanelSection: View {
                         }
                     }.padding(.vertical, 8)
 
-                    Button {
-                        showPbr = true
-                    } label: {
-                        Label(AureaText.t("pbr_title"), systemImage: "square.3.layers.3d")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .frame(minHeight: 44)
-                    }.buttonStyle(AureaPressStyle()).accessibilityIdentifier("shape3d.pbr")
+                    // 18/12/2026: linha de navegação (ícone, nome, ›) no lugar do texto solto.
+                    NavRow3D(glyph: CupertinoGlyph.SquareOnSquare, title: AureaText.t("pbr_title"), id: "shape3d.pbr") { showPbr = true }
                     .sheet(isPresented: $showPbr) {
                         ShapePbrSheet(layer: layerId, state: model.engine.shapePbr(layerId))
                             .environmentObject(model)

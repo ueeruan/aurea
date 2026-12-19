@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.2: отсутствующий эффект или плагин в стеке эффектов. -->
+<resources>
+    <string name="fx_missing_effect_name">Эффект отсутствует: %1$s</string>
+    <string name="fx_missing_plugin_name">Плагин отсутствует: %1$s</string>
+    <string name="fx_missing_effect_message">Этого эффекта нет в этой версии Aurea, и он не отрисовывается. Его значения сохранены в проекте; остальные эффекты слоя работают как обычно.</string>
+    <string name="fx_missing_plugin_message">Этот плагин не установлен на устройстве, поэтому эффект не отрисовывается. Значения сохранены: установите плагин, и эффект вернётся как был.</string>
+    <string name="fx_missing_install">Установить</string>
+</resources>

@@ -36,7 +36,8 @@ internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, va
     val headerColumn = dp(if (referenceTrial) 62f else AureaTimeline.HeaderColumn.value)
     /** A pílula: 28 de altura, começa 2 dp acima da barra, raio 14 só à direita. */
     val pillInset = if (referenceTrial) dp(1.5f) else dp(AureaTimeline.RowPillInset.value)
-    val pillHeight = if (referenceTrial) row - dp(2f) else dp(AureaTimeline.RowPillHeight.value)
+    // 17/12 (vídeo do Alight no iPhone): pílula de 28 com 4 de vão entre as linhas de 32.
+    val pillHeight = if (referenceTrial) row - dp(4f) else dp(AureaTimeline.RowPillHeight.value)
     val pillRadius = pillHeight / 2f
     /** Centro vertical da pílula, medido do topo da barra. */
     val pillCy = pillHeight / 2f - pillInset
@@ -191,7 +192,7 @@ internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, va
     /** Pílula do cabeçalho: começa 8 dp fora da tela (x −8) e vai até [headerColumn]. */
     val omegaPillLeft = dp(-8f)
     /** Topo da pílula medido do topo da LINHA (1 dp de margem em cima e embaixo). */
-    val omegaPillTop = dp(1f)
+    val omegaPillTop = dp(2f)
     val omegaPillBorder = dp(0.5f)
     /** Faixa da etiqueta à esquerda: 2 dp à vista, de y 1,8 até 2 dp antes do fim da linha. */
     val omegaTagWidth = dp(2f)
@@ -202,7 +203,7 @@ internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, va
     /** Miniatura da camada no cabeçalho: 20 × 23 em x 34..54 (ajustada). */
     val omegaThumbLeft = dp(34f)
     val omegaThumbWidth = dp(20f)
-    val omegaThumbHeight = dp(23f)
+    val omegaThumbHeight = dp(20f)   // 17/12: cabe na pílula de 28 com folga (o Alight usa 18)
     /** Recorte: a miniatura anda 7 dp para a esquerda e fica com 83 %. */
     val omegaClipShift = dp(7f)
     val omegaClipScale = 0.83f
@@ -238,8 +239,19 @@ internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, va
     val omegaMarkerFlagLarge = dp(4f)
     /** Toque na régua: até 21 dp de um marcador vai até ele. */
     val omegaMarkerNear = dp(8f)   // relatório #11: só em cima do marcador; o resto da régua busca
-    /** Rótulo do clipe: 14 dp para dentro do cartão. */
-    val omegaLabelInset = dp(14f)
+    /** Rótulo do clipe: 6 dp para dentro do cartão, nome inteiro cortado no fim do clipe (vídeo de 17/12). */
+    val omegaLabelInset = dp(6f)
+    /** Faixa clara onde o cursor cruza o clipe: 12 dp centrada no cursor, branco 45 % (vídeo de 17/12). */
+    val omegaNowBand = dp(12f)
+    /**
+     * Losango "levantado" no arrasto (vídeo de 17/12): 15 × 22 dp, 42 dp acima do
+     * centro da barra (sobre a régua), sem cair abaixo de [omegaKeyLiftMinCy].
+     */
+    val omegaKeyLift = dp(22f)
+    val omegaKeyLiftRise = dp(42f)
+    val omegaKeyLiftMinCy = dp(13f)
+    /** Marca na régua do início do clipe que está sendo movido: 2 × 14 dp. */
+    val omegaMoveMark = dp(2f)
     /** Losangos: 0,65 × barra em edição, 0,4 × barra nos outros parâmetros (proporção 2:3). */
     val omegaKeyEdit = bar * 0.65f
     val omegaKeyAlt = bar * 0.4f

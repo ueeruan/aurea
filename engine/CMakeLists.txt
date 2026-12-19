@@ -312,6 +312,7 @@ set(AUREA_CORE_SOURCES
     src/media/MediaRelink.cpp   # 1.0.8: mídia ausente religada antes do erro 18
     src/media/ThumbnailService.cpp
     src/media/PreviewProxy.cpp
+    src/media/ImageCache.cpp   # fotos residentes com despejo LRU
     src/ai/DepthMapService.cpp
     src/ai/RotoMatte.cpp
     src/ai/RotoService.cpp
@@ -598,6 +599,7 @@ set(AUREA_IMPORT_BOUNDARIES
     src/plugins/script/ScriptBuiltins.cpp
     src/engine/EngineImageSequence.cpp
     src/media/ImageSequence.cpp
+    src/media/ImageCache.cpp
     src/engine/EnginePsd.cpp
     src/engine/EngineRoto.cpp
     src/render/RendererRoto.cpp

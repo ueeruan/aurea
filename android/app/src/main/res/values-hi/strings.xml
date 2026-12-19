@@ -5641,6 +5641,7 @@
     <string name="face_rig_found">इमेज में आँखें और मुँह मिल गए।</string>
     <string name="face_rig_found_eyes">आँखें मिल गईं; मुँह चेहरे के अनुपात से रखा गया।</string>
     <string name="face_rig_not_found">चेहरा नहीं मिला: पॉइंट सामान्य अनुपात में हैं। पॉइंट समायोजित करें इस्तेमाल करें।</string>
+    <string name="face_rig_detecting">चेहरा खोजा जा रहा है…</string>
     <string name="face_rig_handle_a11y">चेहरे का पॉइंट: %1$s</string>
     <string name="face_rig_h_face">चेहरा</string>
     <string name="face_rig_h_face_size">चेहरे का आकार</string>
@@ -6248,9 +6249,12 @@
     <string name="fxl_right_foot">दायाँ पाँव</string>
     <string name="fxl_pull_hair_sideways">बाल दाएँ-बाएँ खींचना</string>
     <string name="fxl_pull_hair_up_and_down">बाल ऊपर-नीचे खींचना</string>
+    <string name="fxl_mouth_shape">मुँह का आकार</string>
     <string name="fxo_accessory">एक्सेसरी</string>
     <string name="fxo_left_arm">बायाँ हाथ</string>
     <string name="fxo_right_arm">दायाँ हाथ</string>
     <string name="fxo_left_leg">बायाँ पैर</string>
     <string name="fxo_right_leg">दायाँ पैर</string>
+    <string name="mat3d_picker_hint">दूसरी सामग्री चुनने के लिए टैप करें</string>
+    <string name="mat3d_face">फलक</string>
 </resources>

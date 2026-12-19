@@ -289,6 +289,7 @@ RotoImagePtr RotoService::image_frame(u64 key, const u8* rgba, u32 width, u32 he
         std::lock_guard<std::mutex> lock(mutex_);
         if (imageSlot_.image && imageSlot_.key == key && imageSlot_.maxSide == maxSide) return imageSlot_.image;
     }
+    if (!rgba) return nullptr;
     auto image = std::make_shared<RotoImage>();
     roto_image_from(rgba, width, height, stride, 4, maxSide, *image);
     if (!image->width) return nullptr;

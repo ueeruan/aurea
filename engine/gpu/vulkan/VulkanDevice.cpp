@@ -813,6 +813,7 @@ void Backend::fill_capabilities() noexcept {
     caps_.driverInfo = drv;
     caps_.vendorId = p.vendorID;
     caps_.deviceId = p.deviceID;
+    caps_.boundedPipelinePrewarm = p.vendorID == 0x13B5u;   // ARM (Mali)
     switch (p.deviceType) {
         case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: caps_.deviceType = GpuDeviceType::Integrated; break;
         case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU:   caps_.deviceType = GpuDeviceType::Discrete; break;
@@ -1107,7 +1108,15 @@ void Backend::save_pipeline_cache() noexcept {
     h.checksum = fnv1a(file.get() + sizeof(CacheFileHeader), size);
     std::memcpy(file.get(), &h, sizeof(h));
 
-    if (!fileio::write_atomic(cachePath_, file.get(), sizeof(CacheFileHeader) + size).ok()) return;
+    // 18/12/2026 (Wipe Clock: aplicar e remover congelava por segundos): esta
+    // gravação roda na aurea-render com o renderMutex_ preso, logo depois de cada
+    // pipeline novo, e reescreve o cache inteiro (até 64 MB). O fsync do arquivo e
+    // da pasta parava o quadro seguinte (e o disco do aparelho) no eMMC barato.
+    // O cache só acelera a próxima abertura: um arquivo cortado por queda de
+    // energia não passa no checksum (Load::Rejected) e é refeito. Sem fsync.
+    fileio::AtomicWriteOptions cacheWrite;
+    cacheWrite.fsync = false;
+    if (!fileio::write_atomic(cachePath_, file.get(), sizeof(CacheFileHeader) + size, cacheWrite).ok()) return;
     pipelineCacheDirty_ = false;
     cacheInfo_.savedBytes = size;
     ++cacheInfo_.saves;

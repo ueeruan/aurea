@@ -462,7 +462,22 @@ struct PreviewMetalView: UIViewRepresentable {
             return SIMD3(v.count > 0 ? v[0] : 0, v.count > 1 ? v[1] : 0, v.count > 2 ? v[2] : 0)
         }
         private func active(_ row: LayerItem) -> Bool { Int64(row.startFrame) <= model.status.playhead && model.status.playhead < Int64(row.endFrame) }
-        private func hitLayer(_ point: SIMD2<Float>, slack: Float, includeLocked: Bool) -> Int64? {
+        /// A camada de cima no ponto. Otimização geral (par do `hitTestStage` do Android):
+        /// uma chamada ao motor (`hit_test_layers`, um lock e nenhum dicionário) com a
+        /// mesma regra do laço de antes; sem acerto e `fallbackSlack` >= 0, a segunda
+        /// passada com essa folga. O laço fica de reserva se a chamada falhar.
+        private func hitLayer(_ point: SIMD2<Float>, slack: Float, includeLocked: Bool, fallbackSlack: Float = -1) -> Int64? {
+            var hit: Int64 = 0
+            if model.engine.hitTestLayers(x: point.x, y: point.y, slack: slack, fallbackSlack: fallbackSlack,
+                                          frame: Int32(clamping: model.status.playhead), flags: includeLocked ? 1 : 0,
+                                          only: nil, onlyCount: 0, result: &hit) {
+                return hit != 0 ? hit : nil
+            }
+            if let found = hitLayerLoop(point, slack: slack, includeLocked: includeLocked) { return found }
+            return fallbackSlack >= 0 ? hitLayerLoop(point, slack: fallbackSlack, includeLocked: includeLocked) : nil
+        }
+        /// O laço de antes (reserva do `hitLayer`).
+        private func hitLayerLoop(_ point: SIMD2<Float>, slack: Float, includeLocked: Bool) -> Int64? {
             for row in model.layers where row.visible && row.kind != 3 && active(row) && (includeLocked || !row.locked) {
                 guard let detail = model.engine.layerDetail(row.id), (detail["opacity"] as? NSNumber)?.floatValue ?? 0 > 0.01 else { continue }
                 if StageGeom.contains(detail, point.x, point.y, slack: slack) { return row.id }
@@ -858,7 +873,7 @@ struct PreviewMetalView: UIViewRepresentable {
                                   StageGeom.contains(model.detail, point.x, point.y, slack: scaleFactor(view) * 20) else { return nil }
                             return row.id
                         }
-                        let hit = selected3D ?? hitLayer(point, slack: 0, includeLocked: false) ?? hitLayer(point, slack: scaleFactor(view) * 12, includeLocked: false)
+                        let hit = selected3D ?? hitLayer(point, slack: 0, includeLocked: false, fallbackSlack: Float(scaleFactor(view) * 12))
                         // Segurar uma camada soma (ou tira) ela da seleção e liga o modo de
                         // escolher várias — a barra de grupo/máscara aparece no topo (Stage.kt).
                         let held = CACurrentMediaTime() - stageDownTime >= 0.5
@@ -974,7 +989,19 @@ struct PreviewMetalView: UIViewRepresentable {
                 targetLayer = row.id
             }
         }
+        /// A escolhida (numa seleção múltipla) no ponto: travadas contam e a opacidade não
+        /// importa. Otimização geral: uma chamada ao motor só com as escolhidas (flags 1|2);
+        /// o laço fica de reserva.
         private func hitSelected(_ point: SIMD2<Float>) -> Int64? {
+            let ids = Array(model.selection)
+            guard !ids.isEmpty else { return nil }
+            var hit: Int64 = 0
+            let ok = ids.withUnsafeBufferPointer { buffer in
+                model.engine.hitTestLayers(x: point.x, y: point.y, slack: 0, fallbackSlack: -1,
+                                           frame: Int32(clamping: model.status.playhead), flags: 1 | 2,
+                                           only: buffer.baseAddress, onlyCount: UInt32(buffer.count), result: &hit)
+            }
+            if ok { return hit != 0 ? hit : nil }
             for row in model.layers where model.selection.contains(row.id) && row.visible && row.kind != 3 && active(row) {
                 if let detail = model.engine.layerDetail(row.id), StageGeom.contains(detail, point.x, point.y, slack: 0) { return row.id }
             }

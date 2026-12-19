@@ -258,6 +258,377 @@ struct KeyframeItem: Identifiable, Equatable {
     var id: String { "\(property)-\(effectIndex)-\(paramIndex)-\(time)" }
 }
 
+/// Otimização geral (par do `KeyframeSnapshot.kt`): keyframes de TODAS as camadas
+/// numa consulta em bytes crus (`AureaEngine.queryAllKeyframes`), sem o
+/// NSDictionary com 8 NSNumber por keyframe de `-allKeyframes`. Cada camada guarda
+/// as palavras cruas da última leitura; bytes iguais = a MESMA lista de antes (o
+/// mesmo buffer), então o mapa novo compara igual ao velho sem olhar keyframe por
+/// keyframe e a timeline reaproveita as linhas (`TimelineRowCache`). Só a camada
+/// que mudou é decodificada. Os buffers crescem com o projeto e são reaproveitados
+/// (o tamanho da última leitura vale para a próxima).
+final class KeyframeSnapshot {
+    /// `bridge::KeyframeIndexRow` (id u64, quantidade u32, reservado) e `bridge::KeyframeRow`.
+    static let indexBytes = 16
+    static let rowBytes = 28
+    private static let rowWords = rowBytes / 4
+
+    private struct Entry {
+        let raw: [UInt32]
+        let list: [KeyframeItem]
+    }
+    private var entries: [Int64: Entry] = [:]
+    /// Ordem da última leitura e a entrada de cada posição (a comparação sem alocar).
+    private var order: [Int64] = []
+    private var ordered: [Entry] = []
+    /// Camada → keyframes (tempo local), como a timeline os mostra.
+    private(set) var map: [Int64: [KeyframeItem]] = [:]
+
+    private var indexCapacity = 256
+    private var rowCapacity = 4096
+    private var index = UnsafeMutableRawPointer.allocate(byteCount: 256 * KeyframeSnapshot.indexBytes, alignment: 16)
+    private var rows = UnsafeMutableRawPointer.allocate(byteCount: 4096 * KeyframeSnapshot.rowBytes, alignment: 16)
+
+    deinit {
+        index.deallocate()
+        rows.deallocate()
+    }
+
+    /// Revisão dos keyframes do motor que o `map` reflete (0 = nenhuma ainda).
+    private var revision: UInt64 = 0
+
+    /// Relê do motor; devolve se o `map` mudou (senão ele é o MESMO de antes e nada foi alocado).
+    /// Otimização geral (par do `queryKeyframesSince` do Android): só as camadas cujos
+    /// keyframes mudaram desde a última leitura vêm do motor; a leitura inteira fica de reserva.
+    func update(_ engine: AureaEngine) -> Bool {
+        if let changed = updateSince(engine) { return changed }
+        return updateAll(engine)
+    }
+
+    /// nil = a consulta incremental não serviu (sem motor, ou o estado guardado não
+    /// fecha com o índice): quem chama faz a leitura inteira.
+    private func updateSince(_ engine: AureaEngine) -> Bool? {
+        var since = revision
+        while true {
+            var total: UInt32 = 0
+            var layers: UInt32 = 0
+            var now: UInt64 = 0
+            guard engine.queryKeyframes(since: since, index: index, layerCapacity: UInt32(indexCapacity), rows: rows,
+                                        capacity: UInt32(rowCapacity), total: &total, layers: &layers, revision: &now) else { return nil }
+            let count = Int(layers)
+            let rowsTotal = Int(total)
+            if since != 0 && now == since {
+                // Nada mudou (o motor não escreveu nada). Outro número de camadas = estado
+                // guardado de outra sessão do motor: relê tudo.
+                if count == order.count { return false }
+                since = 0
+                continue
+            }
+            if count > indexCapacity || rowsTotal > rowCapacity {
+                grow(layers: count, rows: rowsTotal)
+                continue
+            }
+            if let changed = applySince(count, total: rowsTotal) {
+                revision = now
+                return changed
+            }
+            if since == 0 { return nil }
+            since = 0
+        }
+    }
+
+    /// Aplica a leitura incremental: camada marcada (`reserved` = 1) vem decodificada
+    /// (ou a MESMA entrada, se os bytes não mudaram); as outras ficam como estavam.
+    /// nil = camada não marcada que não está guardada (refazer com `since` 0).
+    private func applySince(_ count: Int, total: Int) -> Bool? {
+        var next: [Int64: Entry] = [:]
+        next.reserveCapacity(count)
+        var out: [Int64: [KeyframeItem]] = [:]
+        out.reserveCapacity(count)
+        var ids: [Int64] = []
+        ids.reserveCapacity(count)
+        var byPos: [Entry] = []
+        byPos.reserveCapacity(count)
+        var changed = count != order.count
+        var cursor = 0
+        for i in 0..<count {
+            let id = layerId(i)
+            let entry: Entry
+            if marked(i) {
+                let n = keyCount(i, cursor: cursor, total: total)
+                if let prev = entries[id], same(cursor, n, prev.raw) { entry = prev } else {
+                    entry = decode(cursor, n)
+                    changed = true
+                }
+                cursor += n
+            } else {
+                guard let prev = entries[id] else { return nil }
+                entry = prev
+            }
+            if !changed && order[i] != id { changed = true }
+            next[id] = entry
+            out[id] = entry.list
+            ids.append(id)
+            byPos.append(entry)
+        }
+        if !changed { return false }
+        entries = next
+        order = ids
+        ordered = byPos
+        map = out
+        return true
+    }
+
+    private func marked(_ i: Int) -> Bool {
+        UnsafeRawPointer(index).load(fromByteOffset: i * Self.indexBytes + 12, as: UInt32.self) == 1
+    }
+
+    private func grow(layers count: Int, rows total: Int) {
+        if count > indexCapacity {
+            while indexCapacity < count { indexCapacity *= 2 }
+            index.deallocate()
+            index = UnsafeMutableRawPointer.allocate(byteCount: indexCapacity * Self.indexBytes, alignment: 16)
+        }
+        if total > rowCapacity {
+            while rowCapacity < total { rowCapacity *= 2 }
+            rows.deallocate()
+            rows = UnsafeMutableRawPointer.allocate(byteCount: rowCapacity * Self.rowBytes, alignment: 16)
+        }
+    }
+
+    /// A leitura inteira (`query_all_keyframes`): o caminho de antes, agora de reserva.
+    private func updateAll(_ engine: AureaEngine) -> Bool {
+        while true {
+            let r = engine.queryAllKeyframes(index: index, layerCapacity: UInt32(indexCapacity), rows: rows, capacity: UInt32(rowCapacity))
+            let count = Int(r >> 32)
+            let total = Int(r & 0xFFFF_FFFF)
+            if count <= indexCapacity && total <= rowCapacity { return apply(count, total: total) }
+            // Não coube: o motor não escreveu nada. Cresce e pergunta de novo.
+            grow(layers: count, rows: total)
+        }
+    }
+
+    private func layerId(_ i: Int) -> Int64 {
+        Int64(bitPattern: UnsafeRawPointer(index).load(fromByteOffset: i * Self.indexBytes, as: UInt64.self))
+    }
+
+    /// Quantos keyframes da camada `i` a partir de `cursor` (nunca além do total
+    /// escrito: o mesmo `cursor < total` de `-allKeyframes`).
+    private func keyCount(_ i: Int, cursor: Int, total: Int) -> Int {
+        let n = Int(UnsafeRawPointer(index).load(fromByteOffset: i * Self.indexBytes + 8, as: UInt32.self))
+        return Swift.max(0, Swift.min(n, total - cursor))
+    }
+
+    private func apply(_ count: Int, total: Int) -> Bool {
+        if unchanged(count, total: total) { return false }
+        var next: [Int64: Entry] = [:]
+        next.reserveCapacity(count)
+        var out: [Int64: [KeyframeItem]] = [:]
+        out.reserveCapacity(count)
+        var ids: [Int64] = []
+        ids.reserveCapacity(count)
+        var byPos: [Entry] = []
+        byPos.reserveCapacity(count)
+        var cursor = 0
+        for i in 0..<count {
+            let id = layerId(i)
+            let n = keyCount(i, cursor: cursor, total: total)
+            let entry: Entry
+            if let prev = entries[id], same(cursor, n, prev.raw) { entry = prev } else { entry = decode(cursor, n) }
+            next[id] = entry
+            out[id] = entry.list
+            ids.append(id)
+            byPos.append(entry)
+            cursor += n
+        }
+        entries = next
+        order = ids
+        ordered = byPos
+        map = out
+        return true
+    }
+
+    /// Mesmas camadas, na mesma ordem, com os mesmos bytes: sem alocar nada.
+    private func unchanged(_ count: Int, total: Int) -> Bool {
+        guard count == order.count else { return false }
+        var cursor = 0
+        for i in 0..<count {
+            if layerId(i) != order[i] { return false }
+            let n = keyCount(i, cursor: cursor, total: total)
+            if !same(cursor, n, ordered[i].raw) { return false }
+            cursor += n
+        }
+        return true
+    }
+
+    private func same(_ first: Int, _ count: Int, _ raw: [UInt32]) -> Bool {
+        guard raw.count == count * Self.rowWords else { return false }
+        let base = UnsafeRawPointer(rows).advanced(by: first * Self.rowBytes)
+        for w in 0..<raw.count where base.load(fromByteOffset: w * 4, as: UInt32.self) != raw[w] { return false }
+        return true
+    }
+
+    /// As linhas `bridge::KeyframeRow` (BridgePods.hpp; os deslocamentos têm
+    /// static_assert em AureaEngine.mm) viram `KeyframeItem`, como `keyframe_row_dict`.
+    private func decode(_ first: Int, _ count: Int) -> Entry {
+        let base = UnsafeRawPointer(rows).advanced(by: first * Self.rowBytes)
+        let raw: [UInt32] = (0..<(count * Self.rowWords)).map { base.load(fromByteOffset: $0 * 4, as: UInt32.self) }
+        let list: [KeyframeItem] = (0..<count).map { k in
+            let o = k * Self.rowBytes
+            let flags = base.load(fromByteOffset: o + 24, as: UInt32.self)
+            return KeyframeItem(property: base.load(fromByteOffset: o, as: UInt32.self),
+                                paramIndex: base.load(fromByteOffset: o + 20, as: UInt32.self),
+                                effectIndex: base.load(fromByteOffset: o + 4, as: UInt32.self),
+                                time: base.load(fromByteOffset: o + 8, as: Int32.self),
+                                value: base.load(fromByteOffset: o + 12, as: Float.self),
+                                interpolation: base.load(fromByteOffset: o + 16, as: UInt32.self),
+                                timelineVisible: (flags & 1) == 0)
+        }
+        return Entry(raw: raw, list: list)
+    }
+}
+
+/// Otimização geral (par do `queryLayers` do EditorStore.kt): as camadas em bytes
+/// crus (`AureaEngine.queryLayerRows`), sem um NSDictionary por camada a cada
+/// revisão. Bytes iguais aos da última leitura = nada a fazer (`update` devolve
+/// nil); senão só as linhas que mudaram viram `LayerItem` de novo, as outras são
+/// as MESMAS de antes. Mesmo resultado de `LayerItem.from(row:)` sobre `-layers`.
+final class LayerRowSnapshot {
+    /// `bridge::LayerRow` (BridgePods.hpp; deslocamentos com static_assert em AureaEngine.mm).
+    static let rowBytes = 72
+    private static let rowWords = rowBytes / 4
+    /// Palavra do `nameOffset`: muda quando um nome ANTES muda, sem mudar esta camada.
+    private static let nameOffsetWord = 11
+    /// `kLayerRowNameBufferFull` em `reserved0` (+68): o blob de nomes não coube.
+    private static let nameBufferFull: UInt32 = 1 << 1
+    /// Os mesmos tetos de `read_layer_rows` (AureaEngine.mm).
+    private static let maxRows = 65536
+    private static let maxNameBytes = 8 * 1024 * 1024
+
+    private var rowCapacity = 256
+    private var nameCapacity = 64 * 1024
+    private var rows = UnsafeMutableRawPointer.allocate(byteCount: 256 * LayerRowSnapshot.rowBytes, alignment: 16)
+    private var names = UnsafeMutableRawPointer.allocate(byteCount: 64 * 1024, alignment: 16)
+    /// A última leitura: palavras de cada linha, os nomes usados e os itens.
+    private var lastWords: [UInt32] = []
+    private var lastNames: [UInt8] = []
+    private var lastCount = 0
+    private var items: [LayerItem] = []
+
+    deinit {
+        rows.deallocate()
+        names.deallocate()
+    }
+
+    /// As camadas da frente para o fundo, ou nil quando nada mudou desde a última leitura.
+    func update(_ engine: AureaEngine) -> [LayerItem]? {
+        var written = 0
+        while true {
+            written = Int(engine.queryLayerRows(rows, capacity: UInt32(rowCapacity), names: names, nameBytes: UInt32(nameCapacity)))
+            let growRows = written == rowCapacity && rowCapacity < Self.maxRows
+            var growNames = false
+            if nameCapacity < Self.maxNameBytes {
+                for i in 0..<written where word(i, 17) & Self.nameBufferFull != 0 {
+                    growNames = true
+                    break
+                }
+            }
+            if !growRows && !growNames { break }
+            if growRows {
+                rowCapacity *= 2
+                rows.deallocate()
+                rows = UnsafeMutableRawPointer.allocate(byteCount: rowCapacity * Self.rowBytes, alignment: 16)
+            }
+            if growNames {
+                nameCapacity *= 2
+                names.deallocate()
+                names = UnsafeMutableRawPointer.allocate(byteCount: nameCapacity, alignment: 16)
+            }
+        }
+        if written == lastCount {
+            var same = true
+            for i in 0..<written where !sameRow(i) {
+                same = false
+                break
+            }
+            if same { return nil }
+        }
+        var next: [LayerItem] = []
+        next.reserveCapacity(written)
+        var used = 0
+        for i in 0..<written {
+            let span = nameSpan(word(i, 11), word(i, 12), limit: nameCapacity)
+            used = max(used, span.offset + span.length)
+            if i < lastCount && i < items.count && sameRow(i) { next.append(items[i]); continue }
+            next.append(decode(i, span: span))
+        }
+        lastWords = (0..<(written * Self.rowWords)).map { UnsafeRawPointer(rows).load(fromByteOffset: $0 * 4, as: UInt32.self) }
+        lastNames = Array(UnsafeRawBufferPointer(start: UnsafeRawPointer(names), count: used))
+        lastCount = written
+        items = next
+        return next
+    }
+
+    private func word(_ row: Int, _ w: Int) -> UInt32 {
+        UnsafeRawPointer(rows).load(fromByteOffset: row * Self.rowBytes + w * 4, as: UInt32.self)
+    }
+
+    /// O pedaço do blob que `slice` (AureaEngine.mm) lê: vazio fora do blob, cortado no fim dele.
+    private func nameSpan(_ offset: UInt32, _ length: UInt32, limit: Int) -> (offset: Int, length: Int) {
+        let o = Int(offset), n = Int(length)
+        guard n > 0, o < limit else { return (0, 0) }
+        return (o, min(n, limit - o))
+    }
+
+    /// A linha `i` é igual à da última leitura na mesma posição (bytes e nome).
+    private func sameRow(_ i: Int) -> Bool {
+        guard i < lastCount else { return false }
+        let base = i * Self.rowWords
+        for w in 0..<Self.rowWords where w != Self.nameOffsetWord && word(i, w) != lastWords[base + w] { return false }
+        let now = nameSpan(word(i, 11), word(i, 12), limit: nameCapacity)
+        let before = nameSpan(lastWords[base + 11], lastWords[base + 12], limit: lastNames.count)
+        guard now.length == before.length else { return false }
+        let blob = UnsafeRawPointer(names)
+        for k in 0..<now.length where blob.load(fromByteOffset: now.offset + k, as: UInt8.self) != lastNames[before.offset + k] { return false }
+        return true
+    }
+
+    private func decode(_ i: Int, span: (offset: Int, length: Int)) -> LayerItem {
+        let p = UnsafeRawPointer(rows).advanced(by: i * Self.rowBytes)
+        let name = span.length == 0 ? ""
+            : (String(bytes: UnsafeRawBufferPointer(start: UnsafeRawPointer(names).advanced(by: span.offset), count: span.length), encoding: .utf8) ?? "")
+        let flags = p.load(fromByteOffset: 28, as: UInt32.self)
+        return LayerItem(id: Int64(bitPattern: p.load(fromByteOffset: 0, as: UInt64.self)),
+                         kind: p.load(fromByteOffset: 8, as: UInt32.self),
+                         name: name,
+                         startFrame: p.load(fromByteOffset: 16, as: Int32.self),
+                         endFrame: p.load(fromByteOffset: 20, as: Int32.self),
+                         offsetFrames: p.load(fromByteOffset: 60, as: Int32.self),
+                         // `-layers` não manda o pai: o mesmo -1 de `LayerItem.from(row:)`.
+                         parentIndex: -1,
+                         opacity: p.load(fromByteOffset: 24, as: Float.self),
+                         effectCount: p.load(fromByteOffset: 32, as: UInt32.self),
+                         maskCount: p.load(fromByteOffset: 36, as: UInt32.self),
+                         keyframeCount: p.load(fromByteOffset: 40, as: UInt32.self),
+                         blendMode: p.load(fromByteOffset: 52, as: UInt32.self),
+                         selected: flags & (1 << 4) != 0,
+                         visible: flags & (1 << 0) != 0,
+                         locked: flags & (1 << 1) != 0,
+                         solo: flags & (1 << 2) != 0,
+                         animated: flags & (1 << 3) != 0,
+                         threeD: flags & (1 << 5) != 0,
+                         label: (flags & (0xF << 8)) >> 8,
+                         adjustment: flags & (1 << 6) != 0,
+                         guide: flags & (1 << 7) != 0,
+                         magnetic: flags & (1 << 13) != 0,
+                         trackId: p.load(fromByteOffset: 64, as: UInt32.self),
+                         clipToBelow: flags & (1 << 14) != 0,
+                         clipCandidate: flags & (1 << 15) != 0,
+                         shy: flags & (1 << 16) != 0,
+                         preserveTransparency: flags & (1 << 17) != 0,
+                         cutAdjustment: flags & (1 << 22) != 0)
+    }
+}
+
 struct MaskItem: Identifiable {
     var id: UInt32
     var operation: UInt32
@@ -1122,7 +1493,19 @@ final class AureaModel: ObservableObject {
         didSet {
             timelineRowsRevision &+= 1
             timelineLayerIDs = layers.map(\.id)
+            if Self.layerA11yChanged(oldValue, layers) { layerA11yRevision &+= 1 }
         }
+    }
+    /// Otimização geral: muda só quando o que os filhos de acessibilidade da timeline
+    /// dizem por camada muda (ordem, nome, visível, recorte). A timeline refaz esses
+    /// filhos por esta revisão e pela seleção, não a cada publicação do modelo.
+    private(set) var layerA11yRevision: UInt64 = 0
+    private static func layerA11yChanged(_ old: [LayerItem], _ new: [LayerItem]) -> Bool {
+        guard old.count == new.count else { return true }
+        for (a, b) in zip(old, new) where a.id != b.id || a.name != b.name || a.visible != b.visible || a.clipToBelow != b.clipToBelow {
+            return true
+        }
+        return false
     }
     @Published private(set) var captionTracks: [NativeCaptionTrack] = []
     /// 0.5.3: os blocos escolhidos na aba Legendas (a aba Estilo aplica neles e a timeline os marca).
@@ -1130,6 +1513,10 @@ final class AureaModel: ObservableObject {
     @Published private(set) var keyframes: [Int64: [KeyframeItem]] = [:] {
         didSet { timelineRowsRevision &+= 1 }
     }
+    /// Otimização geral: as leituras em bytes crus das camadas e dos keyframes
+    /// (buffers reaproveitados entre as revisões; ver `refreshModel`).
+    private let layerRowSnapshot = LayerRowSnapshot()
+    private let keyframeSnapshot = KeyframeSnapshot()
     @Published private(set) var selection: Set<Int64> = []
     @Published private(set) var composition: [String: Any] = [:]
     @Published private(set) var effectCatalog: [EffectCatalogItem] = []
@@ -1390,7 +1777,19 @@ final class AureaModel: ObservableObject {
     @Published var timelineFocus: [TimelineTrack]? = nil
     /// Keyframes escolhidos na timeline (várias trilhas de UMA camada; ações em
     /// TimelineModel.swift). nil = barra de ações fechada.
-    @Published var timelineKeySelection: TimelineKeySelection? = nil
+    @Published var timelineKeySelection: TimelineKeySelection? = nil {
+        didSet { if (oldValue == nil) != (timelineKeySelection == nil) { refreshKeyClipboard() } }
+    }
+    /// Otimização geral: há keyframes copiados (bit 8 do `clipboardState`) para o
+    /// "Colar" da barra de keyframes. A barra lia o motor (com o lock do modelo)
+    /// dentro do `body`; agora lê isto, relido com a barra aberta (`refreshStatus`)
+    /// e logo depois de copiar.
+    @Published private(set) var keyClipboardReady = false
+    func refreshKeyClipboard() {
+        guard timelineKeySelection != nil, started, !openingProject else { return }
+        let ready = engine.clipboardState & 8 != 0
+        if ready != keyClipboardReady { keyClipboardReady = ready }
+    }
     /// Modo "Selecionar": tocar num losango soma/tira em vez de trocar.
     @Published var timelineKeySelectMode = false
     /// Modo "Selecionar várias camadas" (do app antigo): tocar num clipe da
@@ -2581,6 +2980,7 @@ final class AureaModel: ObservableObject {
             lastThumbGeneration = out.thumbnailGeneration
         }
         if showPerf { perf = engine.perf() }
+        if timelineKeySelection != nil { refreshKeyClipboard() }
         checkMemoryPressure()
         autosaveIfIdle()
     }
@@ -2688,12 +3088,12 @@ final class AureaModel: ObservableObject {
         // lista local não pode ficar velha (a âncora acendia numa marca extinta).
         refreshMarkers()
         refreshAeTimeline()   // timeline do AE: marcas de camada e área de trabalho
-        let rows = engine.layers()
         // Cada atribuição a um @Published redesenha TODA tela que observa o
         // modelo (a timeline inteira, o preview por cima): só publica o que
         // mudou de verdade. Era o grosso da timeline lenta no iOS.
-        let nextLayers = rows.map { LayerItem.from(row: $0) }
-        if nextLayers != layers {
+        // Otimização geral: as linhas vêm em bytes crus (`LayerRowSnapshot`); bytes
+        // iguais aos da última leitura = nada a decodificar nem comparar.
+        if let nextLayers = layerRowSnapshot.update(engine), nextLayers != layers {
             layers = nextLayers
         }
         refreshGroupRows()
@@ -2702,22 +3102,22 @@ final class AureaModel: ObservableObject {
         let nextSelection = Set(layers.filter(\.selected).map(\.id))
         if nextSelection != selection { selection = nextSelection }
 
-        // Keyframes: uma travessia para a composição inteira.
-        var byLayer: [Int64: [KeyframeItem]] = [:]
-        for entry in engine.allKeyframes() {
-            guard let layerId = (entry["layerId"] as? NSNumber)?.int64Value,
-                  let keys = entry["keys"] as? [[String: Any]] else { continue }
-            byLayer[layerId] = keys.map { key in
-                KeyframeItem(property: (key["property"] as? NSNumber)?.uint32Value ?? 0,
-                             paramIndex: (key["paramIndex"] as? NSNumber)?.uint32Value ?? 0,
-                             effectIndex: (key["effectIndex"] as? NSNumber)?.uint32Value ?? 0,
-                             time: (key["time"] as? NSNumber)?.int32Value ?? 0,
-                             value: (key["value"] as? NSNumber)?.floatValue ?? 0,
-                             interpolation: (key["interpolation"] as? NSNumber)?.uint32Value ?? 0,
-                             timelineVisible: (key["timelineVisible"] as? NSNumber)?.boolValue ?? true)
-            }
+        // Keyframes: uma travessia para a composição inteira, em bytes crus
+        // (`KeyframeSnapshot`, par do Android). Só a camada que mudou é
+        // decodificada; as outras voltam com a MESMA lista (o `!=` é imediato).
+        let keysChanged = keyframeSnapshot.update(engine)
+        if keysChanged {
+            let byLayer = keyframeSnapshot.map
+            if byLayer != keyframes { keyframes = byLayer }
         }
-        if byLayer != keyframes { keyframes = byLayer }
+        // Otimização geral (par do `curveRevision` do EditorStore.kt): os painéis que
+        // consultam o motor (material do 3D, curva, gráfico das trilhas) releem por
+        // `curveRevision`. Fora de um gesto sobe sempre; no meio de um, só quando o
+        // conteúdo (`content_revision`, que o arrasto do transform não muda) ou algum
+        // keyframe mudou. O fim do gesto e a releitura completa de 1 s sobem.
+        let content = engine.contentRevision
+        if !light || keysChanged || content == 0 || content != lastContentRevision { curveRevision &+= 1 }
+        lastContentRevision = content
         validateTimelineKeySelection()
         let nextComposition = engine.composition() ?? [:]
         if !NSDictionary(dictionary: nextComposition).isEqual(to: composition) { composition = nextComposition }
@@ -2738,6 +3138,9 @@ final class AureaModel: ObservableObject {
 
     /// 1.1.4: quando rodou o último `refreshModel` completo (fora do modo leve do gesto).
     private var lastFullModelRefresh: TimeInterval = 0
+    /// Otimização geral: ver `refreshModel` (par do `curveRevision` do Android).
+    @Published private(set) var curveRevision: UInt64 = 0
+    private var lastContentRevision: UInt64 = 0
     private static let gestureFullRefreshInterval: TimeInterval = 1
     /// Comando de legenda no meio de um gesto (borda do bloco na timeline): relê a faixa.
     private var captionsStale = true
@@ -2808,8 +3211,21 @@ final class AureaModel: ObservableObject {
             if !selectionDetails.isEmpty { selectionDetails = [:] }
             return
         }
+        // Otimização geral (par do `queryDetails` do Android): as outras escolhidas num
+        // lock só (`query_layer_details`), com o mesmo dicionário de `layerDetail`. O
+        // laço de uma em uma fica de reserva.
+        let others: [Int64] = Array(selection.filter { $0 != primary })
+        if !others.isEmpty, let batch = others.withUnsafeBufferPointer({ buffer in
+            engine.layerDetails(buffer.baseAddress!, count: UInt32(buffer.count))
+        }) {
+            var next: [Int64: [String: Any]] = [:]
+            next.reserveCapacity(batch.count)
+            for (id, detail) in batch { next[id.int64Value] = detail }
+            selectionDetails = next
+            return
+        }
         var next: [Int64: [String: Any]] = [:]
-        for id in selection where id != primary {
+        for id in others {
             if let d = engine.layerDetail(id) { next[id] = d }
         }
         selectionDetails = next
@@ -3051,12 +3467,23 @@ final class AureaModel: ObservableObject {
     /// 10 alças (u, v) e o estado dos pontos (0 proporções, 1 só olhos, 2 olhos e boca, 3 à mão).
     func faceRigHandles(_ layer: Int64, effect: Int32) -> [Float] { engine.faceRigHandles(layer, effect: effect).map(\.floatValue) }
     /// Acha os pontos de novo nos pixels (um passo de desfazer): 2 olhos e boca, 1 só olhos, 0 proporções.
-    @discardableResult
-    func faceRigAutoPlace(_ layer: Int64, effect: Int32) -> Int32 {
+    /// 18/12/2026 (par do Android, vitals da 1.2.2): a rede de rosto leva segundos no
+    /// aparelho fraco; na main, travava a tela. Roda fora da main; `done` volta na main.
+    private var faceRigDetecting = false
+    func faceRigAutoPlace(_ layer: Int64, effect: Int32, done: (() -> Void)? = nil) {
+        guard !faceRigDetecting else { return }
         if status.playing != 0 { playPause() }
-        let quality = engine.faceRigAutoPlace(layer, effect: effect)
-        if quality >= 0 { refreshModel(force: true) }
-        return quality
+        faceRigDetecting = true
+        let native = engine
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let quality = native.faceRigAutoPlace(layer, effect: effect)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.faceRigDetecting = false
+                if quality >= 0 { self.refreshModel(force: true) }
+                done?()
+            }
+        }
     }
     /// Arrasto de uma alça; `continuing` = mesmo gesto (um passo de desfazer).
     func faceRigMoveHandle(_ layer: Int64, effect: Int32, handle: Int32, u: Float, v: Float, continuing: Bool) -> Bool {
@@ -4095,6 +4522,7 @@ final class AureaModel: ObservableObject {
         timelineOnlySelection = []
         timelineLayerSelectMode = false
         panel = .none
+        fullscreen = false
         screen = .editor
     }
 
@@ -4113,8 +4541,15 @@ final class AureaModel: ObservableObject {
         areaDeepLightTarget = nil
         areaDeepLightAfterCatalog = nil
         screen = .home
-        fullscreen = false
-        panel = .none
+        // 18/12 (item 10, "zoom sozinho ao sair"; par do Android EditorScreen): a troca de
+        // tela é animada (ContentView, 0,5 s) e fechar o painel/tela cheia na MESMA troca
+        // animava a prévia do editor que sai (mudava de tamanho = zoom). Fecham depois da
+        // saída; o enterEditor também zera os dois, caso outro projeto abra antes.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
+            guard let self, self.screen != .editor else { return }
+            self.fullscreen = false
+            self.panel = .none
+        }
         refreshProjectList()
     }
 
@@ -9340,6 +9775,7 @@ extension AureaModel {
             let count: NSString = NSString(string: String(copied))
             toast = AureaText.t("msg_keyframe_s_copiado_s", count)
         }
+        refreshKeyClipboard()
     }
 
     /// Colar no cabeçote (o caminho de sempre), na camada da seleção.
@@ -9363,6 +9799,7 @@ extension AureaModel {
         engine.pasteKeyframes([NSNumber(value: sel.layer)], atFrame: Int32(target))
         timelineKeySelection = sel.shifted(delta)
         refreshModel(force: true)
+        refreshKeyClipboard()
     }
 
     /// Excluir a seleção inteira (um passo de desfazer); a barra fecha.

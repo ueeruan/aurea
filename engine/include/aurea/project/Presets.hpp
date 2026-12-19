@@ -83,7 +83,9 @@
 //
 //  Leitura DEFENSIVA: arquivo malformado, versão futura, tipo errado ou número
 //  fora da faixa → false, sem tocar em nada (a camada só muda depois que o
-//  preset inteiro foi lido e validado).
+//  preset inteiro foi lido e validado). EXCEÇÃO (1.2.2): efeito que este
+//  aparelho não tem (plugin não instalado, efeito que saiu do catálogo) não
+//  derruba o preset — vira `Preset::missing` e entra na pilha sem desenhar.
 // =============================================================================
 #pragma once
 
@@ -178,6 +180,15 @@ struct AnimTrack {
     Track track;             ///< tempos relativos ao primeiro keyframe do preset
 };
 
+/// 1.2.2: efeito do preset que este aparelho não tem (plugin não instalado,
+/// efeito que saiu do catálogo). O preset NÃO é recusado por isso: o efeito
+/// entra na pilha como veio (tipo, valores por índice, curvas, keyframes),
+/// não desenha, e a pilha o mostra como ausente (Remover / Instalar).
+struct MissingEffect {
+    u32         index = 0;   ///< posição em Preset::effects
+    std::string key;         ///< "plugin.<id>" ou "aurea.x.y"; vazio = o preset só trazia o número do tipo
+};
+
 /// Preset lido (ou montado de uma camada), pronto para aplicar.
 struct Preset {
     PresetKind  kind = PresetKind::Invalid;
@@ -188,6 +199,11 @@ struct Preset {
     // tempos relativos ao início da camada.
     std::vector<EffectInstance> effects;
     std::vector<Track>          effectTracks;
+    /// Efeitos de `effects` que o registro não conhece (só com registro na
+    /// leitura). Flow Retime / Flow Motion Blur (1.2.0) não entram aqui: quem
+    /// aplica os converte (migrate_flow_time_effects), como ao abrir projeto.
+    /// Na escrita, a chave daqui vai no "key" do efeito desconhecido.
+    std::vector<MissingEffect>  missing;
 
     // text
     u32                       textParts = 0;   ///< TextPresetParts presentes

@@ -129,8 +129,8 @@ internal data class AppCustomization(
             "edit", "presets", "cutTransition", "effects", "lyricEdits", "cameraSculpt",
         )
 
-        /** A barra de reprodução de hoje. */
-        val TRANSPORT_DEFAULT = listOf("undo", "redo", "previous", "play", "next", "marker", "copyPaste", "viewModes")
+        /** A barra de reprodução de hoje (18/12: a qualidade do preview em tempo real fica depois do ↷). */
+        val TRANSPORT_DEFAULT = listOf("undo", "redo", "quality", "previous", "play", "next", "marker", "copyPaste", "viewModes")
 
         /** O ▶ fica sempre à vista. */
         val TRANSPORT_LOCKED = setOf("play")

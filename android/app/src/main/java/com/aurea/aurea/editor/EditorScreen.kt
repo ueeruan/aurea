@@ -258,6 +258,8 @@ fun EditorScreen(store: EditorStore) {
         if (store.engineReady) store.setContentBoundedPlayback(EditorTimelineRefresh.enabled)
     }
     val ui = rememberSaveable(saver = EditorUi.Saver) { EditorUi() }
+    // Aurea PC (interface do iPad): os atalhos do teclado abrem painéis desta casca.
+    PanelRouting.onEditorUi?.let { hook -> DisposableEffect(ui) { hook(ui); onDispose { hook(null) } } }
     // 0.5.3 (P1-4): a Activity foi recriada (escala da fonte, idioma) com um export
     // do editor em curso. Ele continua no ViewModel, mas `exporting` não é salvo:
     // ficava sem progresso nem Cancelar na tela. A tela Exportar volta a aparecer.
@@ -272,6 +274,9 @@ fun EditorScreen(store: EditorStore) {
     // (as setas ‹ › da timeline compacta) mantém o painel: o painel lê a
     // camada nova do store.
     LaunchedEffect(selectionSize) {
+        // 18/12 (item 10): saindo do projeto (a seleção é limpa com a Home já na tela), o
+        // painel fica até o editor sumir: fechá-lo mudava a altura da prévia na saída.
+        if (store.screen != com.aurea.aurea.state.Screen.Editor) return@LaunchedEffect
         if (selectionSize != 1 && ui.panel != EditorPanel.Captions) ui.panel = null
     }
     // Omega conteúdo (área 06, P0-7): o editor que a camada recém-criada pede
@@ -333,7 +338,7 @@ fun EditorScreen(store: EditorStore) {
     // fica alta (sem barra).
     val timelineOnly = store.groupInnerSelection == null && store.editingSelection.isNotEmpty() && store.selection == store.timelineOnlySelection
     val addBarState = selectionSize == 0 || (timelineOnly && !store.keySelectMode)
-    val content = when {
+    val liveContent = when {
         // Omega adicionar (área 08, P0-1): o conteúdo embutido acima da barra.
         ui.adding && addBarState -> SheetContent.Adding
         ui.adding -> SheetContent.None
@@ -347,6 +352,13 @@ fun EditorScreen(store: EditorStore) {
         selectionSize == 1 -> SheetContent.Dock
         else -> SheetContent.AddBar
     }
+    // 18/12 (item 10, "zoom sozinho ao sair"): o closeProject limpa a seleção no mesmo
+    // passo em que a Home vira a tela, e o editor ainda desliza para fora por 500 ms
+    // (AureaApp). Sem seleção o conteúdo de baixo trocava (painel/doca → barra de
+    // adicionar) e a prévia mudava de tamanho no meio da saída. Saindo, fica o último layout.
+    val heldContent = remember { arrayOfNulls<SheetContent>(1) }
+    val content = if (store.screen != com.aurea.aurea.state.Screen.Editor) heldContent[0] ?: liveContent
+        else liveContent.also { heldContent[0] = it }
     // Keep the native surface across fullscreen and panel changes (same parent).
     // A workspace transition must dispose its whole layout instead: moving the
     // AndroidView out of the removed scene Column leaves its trailing controls
@@ -850,6 +862,10 @@ internal fun TimelineHost(store: EditorStore, ui: EditorUi, modifier: Modifier, 
         // Doca aberta: fileira única só sem trilhas abertas nem escolha de
         // keyframes; o ícone do tipo abre as trilhas (timeline inteira).
         compactDock = compactDock && !floatingCurve,
+        // 17/12 (pedido do dono, como no Alight): com qualquer painel aberto — também a curva
+        // flutuante, que deixa a timeline inteira — tocar na régua só fecha o painel.
+        panelOpen = ui.panel != null,
+        onClosePanel = { ui.panel = null },
         // Redesenho 2026-09-29 (Efeitos.dc.html): uma camada escolhida = relógio
         // em caixa (e cabeçote em destaque); sem seleção, o sublinhado.
         timecodeStyle = if (store.editingSelection.size == 1) TimecodeStyle.Box else TimecodeStyle.Underline,

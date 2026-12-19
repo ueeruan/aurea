@@ -170,6 +170,132 @@ u8 to_srgb(f32 v) noexcept {
     return static_cast<u8>(std::clamp(v * 255.0f + 0.5f, 0.0f, 255.0f));
 }
 
+
+/// O que estava atrás do membro, no jeito do desenho: as cores chapadas que já
+/// existem em volta (16, por k-means), cada pixel com a do vizinho limpo mais perto
+/// e a forma alisada pela moda num disco. Sem borrão e sem nada inventado.
+void cel_fill(std::vector<f32>& rgb, const std::vector<u8>& known, const std::vector<u8>& hole, u32 w, u32 h) {
+    const usize n = static_cast<usize>(w) * h;
+    if (rgb.size() < n * 3 || known.size() < n || hole.size() < n) return;
+    usize count = 0;
+    for (usize i = 0; i < n; ++i) count += known[i] != 0;
+    if (count < 16) return;
+    constexpr u32 kColors = 16;
+    std::array<std::array<f32, 3>, kColors> pal{};
+    {
+        std::vector<std::array<f32, 3>> sample;
+        const usize stride = std::max<usize>(1, count / 20000);
+        usize k = 0;
+        for (usize i = 0; i < n; ++i)
+            if (known[i] && (k++ % stride) == 0) sample.push_back({rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]});
+        for (u32 c = 0; c < kColors; ++c) pal[c] = sample[(static_cast<usize>(c) * sample.size()) / kColors];
+        for (u32 it = 0; it < 10; ++it) {
+            std::array<std::array<f64, 4>, kColors> acc{};
+            for (const auto& s : sample) {
+                u32 best = 0;
+                f32 bd = 1e30f;
+                for (u32 c = 0; c < kColors; ++c) {
+                    const f32 d = (s[0] - pal[c][0]) * (s[0] - pal[c][0]) + (s[1] - pal[c][1]) * (s[1] - pal[c][1]) + (s[2] - pal[c][2]) * (s[2] - pal[c][2]);
+                    if (d < bd) { bd = d; best = c; }
+                }
+                for (u32 q = 0; q < 3; ++q) acc[best][q] += s[q];
+                acc[best][3] += 1.0;
+            }
+            for (u32 c = 0; c < kColors; ++c)
+                if (acc[c][3] > 0.0) for (u32 q = 0; q < 3; ++q) pal[c][q] = static_cast<f32>(acc[c][q] / acc[c][3]);
+        }
+    }
+    // Rótulo e distância (chanfro 3-4) a partir dos pixels limpos.
+    constexpr u8 kNone = 255;
+    std::vector<u8> label(n, kNone);
+    std::vector<u32> dist(n, 0xFFFFFFFFu);
+    for (usize i = 0; i < n; ++i) {
+        if (!known[i]) continue;
+        u32 best = 0;
+        f32 bd = 1e30f;
+        for (u32 c = 0; c < kColors; ++c) {
+            f32 d = 0.0f;
+            for (u32 q = 0; q < 3; ++q) d += (rgb[i * 3 + q] - pal[c][q]) * (rgb[i * 3 + q] - pal[c][q]);
+            if (d < bd) { bd = d; best = c; }
+        }
+        label[i] = static_cast<u8>(best);
+        dist[i] = 0;
+    }
+    const auto relax = [&](usize i, usize j, u32 step) {
+        if (dist[j] != 0xFFFFFFFFu && dist[j] + step < dist[i]) { dist[i] = dist[j] + step; label[i] = label[j]; }
+    };
+    for (u32 y = 0; y < h; ++y)
+        for (u32 x = 0; x < w; ++x) {
+            const usize i = static_cast<usize>(y) * w + x;
+            if (x) relax(i, i - 1, 3);
+            if (y) {
+                relax(i, i - w, 3);
+                if (x) relax(i, i - w - 1, 4);
+                if (x + 1 < w) relax(i, i - w + 1, 4);
+            }
+        }
+    for (u32 y = h; y-- > 0;)
+        for (u32 x = w; x-- > 0;) {
+            const usize i = static_cast<usize>(y) * w + x;
+            if (x + 1 < w) relax(i, i + 1, 3);
+            if (y + 1 < h) {
+                relax(i, i + w, 3);
+                if (x + 1 < w) relax(i, i + w + 1, 4);
+                if (x) relax(i, i + w - 1, 4);
+            }
+        }
+    // Moda num quadrado de raio R: as fronteiras entre as cores ficam lisas.
+    u32 x0 = w, y0 = h, x1 = 0, y1 = 0;
+    for (u32 y = 0; y < h; ++y)
+        for (u32 x = 0; x < w; ++x)
+            if (hole[static_cast<usize>(y) * w + x]) { x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x + 1); y1 = std::max(y1, y + 1); }
+    if (x1 <= x0) return;
+    const i32 R = std::max(3, static_cast<i32>(std::lround(0.02f * static_cast<f32>(std::max(w, h)))));
+    const i32 bx0 = std::max(0, static_cast<i32>(x0) - R), by0 = std::max(0, static_cast<i32>(y0) - R);
+    const i32 bx1 = std::min(static_cast<i32>(w), static_cast<i32>(x1) + R), by1 = std::min(static_cast<i32>(h), static_cast<i32>(y1) + R);
+    const i32 bw = bx1 - bx0, bh = by1 - by0;
+    std::vector<u32> sat(static_cast<usize>(bw + 1) * static_cast<usize>(bh + 1));
+    std::vector<u32> bestN(n, 0);
+    std::vector<u8> mode = label;
+    for (u32 c = 0; c < kColors; ++c) {
+        for (i32 y = 0; y < bh; ++y) {
+            u32 row = 0;
+            for (i32 x = 0; x < bw; ++x) {
+                row += label[static_cast<usize>(y + by0) * w + static_cast<usize>(x + bx0)] == c ? 1u : 0u;
+                sat[static_cast<usize>(y + 1) * static_cast<usize>(bw + 1) + static_cast<usize>(x + 1)] = sat[static_cast<usize>(y) * static_cast<usize>(bw + 1) + static_cast<usize>(x + 1)] + row;
+            }
+        }
+        for (u32 y = y0; y < y1; ++y)
+            for (u32 x = x0; x < x1; ++x) {
+                const usize i = static_cast<usize>(y) * w + x;
+                if (!hole[i]) continue;
+                const i32 ax = std::max(0, static_cast<i32>(x) - bx0 - R), ay = std::max(0, static_cast<i32>(y) - by0 - R);
+                const i32 cx = std::min(bw, static_cast<i32>(x) - bx0 + R + 1), cy = std::min(bh, static_cast<i32>(y) - by0 + R + 1);
+                const usize W1 = static_cast<usize>(bw + 1);
+                const u32 v = sat[static_cast<usize>(cy) * W1 + static_cast<usize>(cx)] + sat[static_cast<usize>(ay) * W1 + static_cast<usize>(ax)]
+                            - sat[static_cast<usize>(ay) * W1 + static_cast<usize>(cx)] - sat[static_cast<usize>(cy) * W1 + static_cast<usize>(ax)];
+                if (v > bestN[i]) { bestN[i] = v; mode[i] = static_cast<u8>(c); }
+            }
+    }
+    for (usize i = 0; i < n; ++i)
+        if (hole[i] && mode[i] != kNone) for (u32 q = 0; q < 3; ++q) rgb[i * 3 + q] = pal[mode[i]][q];
+    // Borda das cores sem serrilhado: duas passadas de média 3x3, só no buraco.
+    for (u32 pass = 0; pass < 2; ++pass) {
+        const std::vector<f32> was = rgb;
+        for (u32 y = std::max(1u, y0); y + 1 < std::min(h, y1 + 1); ++y)
+            for (u32 x = std::max(1u, x0); x + 1 < std::min(w, x1 + 1); ++x) {
+                const usize i = static_cast<usize>(y) * w + x;
+                if (!hole[i]) continue;
+                for (u32 q = 0; q < 3; ++q) {
+                    f32 s = 0.0f;
+                    for (i32 b = -1; b <= 1; ++b)
+                        for (i32 a = -1; a <= 1; ++a) s += was[(static_cast<usize>(static_cast<i32>(y) + b) * w + static_cast<usize>(static_cast<i32>(x) + a)) * 3 + q];
+                    rgb[i * 3 + q] = s / 9.0f;
+                }
+            }
+    }
+}
+
 } // namespace
 
 // =============================================================================
@@ -223,6 +349,10 @@ u32 split_limbs(const u8* rgba, u32 w, u32 h, const Anchors& anchors, const Body
         o.radius = leg ? 1.2f * reach : reach;
         const f32 upper = (o.mid - o.root).length();
         if (upper < 0.35f * shoulders || upper > 2.8f * shoulders) continue;
+        // Cotovelo ou joelho fora do quadro (busto, foto cortada): o que se vê é só o
+        // ombro ou a coxa cortados pela borda; girar mostraria o corte e um buraco.
+        const f32 edge = 0.12f * upper;
+        if (o.mid.x < edge || o.mid.y < edge || o.mid.x > static_cast<f32>(w) - edge || o.mid.y > static_cast<f32>(h) - edge) continue;
         // O osso tem de cair em cima do corpo à vista.
         u32 hit = 0;
         for (u32 k = 0; k < 9; ++k) hit += solid(o.root + (o.mid - o.root) * (0.2f + 0.1f * static_cast<f32>(k))) ? 1u : 0u;
@@ -485,6 +615,20 @@ u32 split_limbs(const u8* rgba, u32 w, u32 h, const Anchors& anchors, const Body
                 }
                 last = r;
             }
+            // Altura em que o braço cobre quase todo o lado do tronco: a largura vem
+            // das vizinhas de cima e de baixo (sem isto ficava um degrau, e o braço que
+            // sai do lugar deixava um retângulo sem tronco atrás).
+            {
+                const std::vector<f32> was = v;
+                for (i32 r = 0; r < static_cast<i32>(kRows); ++r) {
+                    f32 up = -1.0f, down = -1.0f;
+                    for (i32 k = 1; k <= 8; ++k) {
+                        if (r - k >= 0) up = std::max(up, was[static_cast<usize>(r - k)]);
+                        if (r + k < static_cast<i32>(kRows)) down = std::max(down, was[static_cast<usize>(r + k)]);
+                    }
+                    v[static_cast<usize>(r)] = std::max(was[static_cast<usize>(r)], std::min(up, down));
+                }
+            }
             std::vector<f32> w2 = v;
             for (i32 r = 0; r < static_cast<i32>(kRows); ++r) {
                 std::array<f32, 7> near7{};
@@ -500,17 +644,22 @@ u32 split_limbs(const u8* rgba, u32 w, u32 h, const Anchors& anchors, const Body
         }
     }
     std::vector<u8> under(bn, 0);      // 1 = membro com tronco atrás
+    // Quanto o ponto passa da silhueta do tronco (<= 0 = dentro); fora das alturas do
+    // tronco, muito.
+    const auto outside = [&](i32 x, i32 y) {
+        f32 t = 0.0f, s = 0.0f;
+        spot(image_point(x, y), t, s);
+        if (t < -0.3f || t > 1.4f) return 1e9f;
+        const f32 r = clampf(row_of(t), 0.0f, static_cast<f32>(kRows) - 1.001f);
+        const std::vector<f32>& v = half[s < 0.0f ? 0 : 1];
+        const usize r0 = static_cast<usize>(r);
+        return std::fabs(s) - (v[r0] + (v[r0 + 1] - v[r0]) * (r - static_cast<f32>(r0)));
+    };
     for (i32 y = 0; y < fine.h; ++y)
         for (i32 x = 0; x < fine.w; ++x) {
             const usize i = fine.at(x, y);
             if (mine[i] >= kLegLeft) continue;
-            f32 t = 0.0f, s = 0.0f;
-            spot(image_point(x, y), t, s);
-            const f32 r = clampf(row_of(t), 0.0f, static_cast<f32>(kRows) - 1.001f);
-            if (t < -0.3f || t > 1.4f) continue;
-            const std::vector<f32>& v = half[s < 0.0f ? 0 : 1];
-            const usize r0 = static_cast<usize>(r);
-            if (std::fabs(s) < v[r0] + (v[r0 + 1] - v[r0]) * (r - static_cast<f32>(r0))) under[i] = 1;
+            if (outside(x, y) < 0.0f) under[i] = 1;
         }
     // Braço entre dois pedaços do corpo (cruzado na frente da roupa): há corpo atrás
     // dele, mesmo fora da silhueta do tronco.
@@ -530,6 +679,34 @@ u32 split_limbs(const u8* rgba, u32 w, u32 h, const Anchors& anchors, const Body
         };
         for (i32 y = 0; y < fine.h; ++y) between(fine.w, [&](i32 k) { return fine.at(k, y); });
         for (i32 x = 0; x < fine.w; ++x) between(fine.h, [&](i32 k) { return fine.at(x, k); });
+    }
+    // Braço colado ao corpo (manga larga, braço ao longo do tronco): abaixo do ombro,
+    // no mesmo trecho opaco da linha em que está o tronco e perto dele, há roupa atrás.
+    // Sem isto o braço que sobe deixa um buraco no formato dele e o fundo aparece.
+    {
+        const f32 near = 0.45f * shoulders;
+        std::vector<f32> gap(static_cast<usize>(fine.w));
+        for (i32 y = 0; y < fine.h; ++y)
+            for (i32 x0 = 0; x0 < fine.w;) {
+                if (body.rgba[fine.at(x0, y) * 4 + 3] < 250) { ++x0; continue; }
+                i32 x1 = x0;
+                while (x1 < fine.w && body.rgba[fine.at(x1, y) * 4 + 3] >= 250) ++x1;
+                // Distância até o tronco mais perto no trecho (duas varridas).
+                f32 d = 1e9f;
+                const auto anchor = [&](i32 x) { const usize i = fine.at(x, y); return mine[i] == kTorso || (under[i] && mine[i] < kLegLeft); };
+                for (i32 x = x0; x < x1; ++x) { d = anchor(x) ? 0.0f : d + 1.0f; gap[static_cast<usize>(x)] = d; }
+                d = 1e9f;
+                for (i32 x = x1; x-- > x0;) { d = anchor(x) ? 0.0f : d + 1.0f; gap[static_cast<usize>(x)] = std::min(gap[static_cast<usize>(x)], d); }
+                for (i32 x = x0; x < x1; ++x) {
+                    const usize i = fine.at(x, y);
+                    const u8 o = mine[i];
+                    if (o >= kLegLeft || under[i] || !bones[o].on || gap[static_cast<usize>(x)] > near) continue;
+                    // Só um pouco além da silhueta: a manga larga que cai ao lado do
+                    // corpo tem fundo atrás, não roupa.
+                    if (image_point(x, y).y > bones[o].b.root.y && outside(x, y) < 0.16f * shoulders) under[i] = 1;
+                }
+                x0 = x1;
+            }
     }
     // O tronco continua um pouco por baixo da borda do membro: a emenda nunca mostra
     // o fundo, nem com o braço balançando. Sob a perna que está atrás, só dois pixels
@@ -575,6 +752,34 @@ u32 split_limbs(const u8* rgba, u32 w, u32 h, const Anchors& anchors, const Body
         for (usize i = 0; i < bn; ++i)
             if (solid[i] && mine[i] < kLimbCount && !behind[mine[i]] && body.rgba[i * 4 + 3] >= 250) under[i] = 1;
     }
+    // Pedaço do braço sem tronco atrás que não chega ao fundo transparente nem à
+    // borda: está cercado de corpo, então há corpo atrás. Sem isto o braço que sai
+    // do lugar deixava um retângulo preto no meio da barriga.
+    {
+        std::vector<u8> open(bn, 0);
+        std::vector<usize> stack;
+        const auto loose = [&](usize i) { return mine[i] < kLegLeft && !under[i] && body.rgba[i * 4 + 3] >= 250; };
+        for (i32 y = 0; y < fine.h; ++y)
+            for (i32 x = 0; x < fine.w; ++x) {
+                const usize i = fine.at(x, y);
+                const bool rim = x == 0 || y == 0 || x + 1 == fine.w || y + 1 == fine.h;
+                if (body.rgba[i * 4 + 3] < 250 || (rim && loose(i))) { open[i] = 1; stack.push_back(i); }
+            }
+        while (!stack.empty()) {
+            const usize i = stack.back();
+            stack.pop_back();
+            const i32 x = static_cast<i32>(i % static_cast<usize>(fine.w)), y = static_cast<i32>(i / static_cast<usize>(fine.w));
+            static constexpr i32 kStep[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+            for (const auto& s : kStep) {
+                const i32 nx = x + s[0], ny = y + s[1];
+                if (nx < 0 || ny < 0 || nx >= fine.w || ny >= fine.h) continue;
+                const usize j = fine.at(nx, ny);
+                if (!open[j] && loose(j)) { open[j] = 1; stack.push_back(j); }
+            }
+        }
+        for (usize i = 0; i < bn; ++i)
+            if (loose(i) && !open[i] && bones[mine[i]].on) under[i] = 1;
+    }
     std::vector<f32> rgb(bn * 3);
     for (usize i = 0; i < bn; ++i) for (u32 k = 0; k < 3; ++k) rgb[i * 3 + k] = linear_of(static_cast<f32>(body.rgba[i * 4 + k]) / 255.0f);
     // Fonte do preenchimento: cor limpa do dono, um pixel para dentro.
@@ -618,7 +823,13 @@ u32 split_limbs(const u8* rgba, u32 w, u32 h, const Anchors& anchors, const Body
                     if (mine[i] != kTorso || body.rgba[i * 4 + 3] < 250) continue;
                     if (to_segment(image_point(x, y), b.root + (b.mid - b.root) * 0.25f, b.mid) < 0.85f * b.radius) { hole[i] = 1; any = true; }
                 }
-            if (any) { fill = rgb; membrane_fill(fill, sources(static_cast<u8>(l)), hole, body.w, body.h); }
+            if (any) {
+                fill = rgb;
+                const std::vector<u8> known = sources(static_cast<u8>(l));
+                membrane_fill(fill, known, hole, body.w, body.h);
+                if (set.drawing) cel_fill(fill, known, hole, body.w, body.h);
+                else (void)inpaint_fill(fill, known, hole, body.w, body.h);
+            }
         }
         for (i32 y = 0; y < fine.h; ++y)
             for (i32 x = 0; x < fine.w; ++x) {
@@ -665,7 +876,12 @@ u32 split_limbs(const u8* rgba, u32 w, u32 h, const Anchors& anchors, const Body
         if (any) {
             std::vector<u8> known = sources(kTorso);
             if (std::none_of(known.begin(), known.end(), [](u8 k) { return k != 0; })) for (usize i = 0; i < bn; ++i) known[i] = mine[i] == kTorso ? 1 : 0;
+            // A roupa atrás do braço, nas cores chapadas do próprio tronco. A rede de
+            // preenchimento inventava coisas (olho, prédio) num buraco grande de
+            // desenho; o borrão liso parecia mancha.
             membrane_fill(rgb, known, hole, body.w, body.h);
+            if (set.drawing) cel_fill(rgb, known, hole, body.w, body.h);
+            else (void)inpaint_fill(rgb, known, hole, body.w, body.h);
             for (usize i = 0; i < bn; ++i) if (hole[i])
                 for (u32 k = 0; k < 3; ++k) out[i * 4 + k] = static_cast<u8>(std::lround(static_cast<f32>(to_srgb(rgb[i * 3 + k])) * (1.0f - keep[i]) + static_cast<f32>(out[i * 4 + k]) * keep[i]));
         }

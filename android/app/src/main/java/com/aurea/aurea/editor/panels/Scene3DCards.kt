@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -89,18 +90,20 @@ internal fun SceneCardTile(
             .tocavel(shrink = 0.97f, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val shape = RoundedCornerShape(10.dp)
+        // 18/12/2026 (painéis 3D refeitos): cantos 12, sem moldura em repouso; aceso = borda destaque.
+        val shape = RoundedCornerShape(12.dp)
         Box(
-            Modifier.fillMaxWidth().aspectRatio(SCENE_CARD_W.toFloat() / SCENE_CARD_H).clip(shape).background(AureaColors.Chip)
-                .border(if (on) 2.5.dp else 1.dp, if (on) AureaColors.Accent else AureaColors.Border, shape),
+            Modifier.fillMaxWidth().aspectRatio(SCENE_CARD_W.toFloat() / SCENE_CARD_H).clip(shape)
+                .background(if (on) AureaColors.AccentDim else AureaColors.Chip)
+                .border(if (on) 1.5.dp else 0.dp, if (on) AureaColors.Accent else Color.Transparent, shape),
             contentAlignment = Alignment.Center,
         ) {
-            if (thumb != null) Image(thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().padding(if (on) 2.dp else 0.dp).clip(shape))
-            else if (glyph != null) CupertinoIcon(glyph, 24.dp, if (on) AureaColors.Accent else AureaColors.Text)
+            if (thumb != null) Image(thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().padding(if (on) 3.dp else 0.dp).clip(RoundedCornerShape(if (on) 9.dp else 12.dp)))
+            else if (glyph != null) CupertinoIcon(glyph, 20.dp, if (on) AureaColors.Accent else AureaColors.Muted)
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(5.dp))
         Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-            style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, fontWeight = if (on) FontWeight.W700 else FontWeight.W500,
+            style = AureaType.Base.merge(TextStyle(fontSize = 11.5.sp, fontWeight = if (on) FontWeight.W700 else FontWeight.W500,
                 color = if (on) AureaColors.Accent else AureaColors.Text)))
     }
 }
@@ -113,7 +116,7 @@ internal fun SceneCardRow(content: @Composable RowScope.() -> Unit) {
 }
 
 /** Largura do cartão na fileira. */
-internal val SceneCardWidth = 96.dp
+internal val SceneCardWidth = 84.dp
 
 /** Grade de [columns] colunas iguais. */
 @Composable

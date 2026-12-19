@@ -120,8 +120,10 @@ Status Engine::import_color_lut(u64 layerId, u32 effectId, const char* path) noe
 namespace {
 /// A imagem do arquivo em RGBA8: o decodificador da plataforma ou, sem ele
 /// (testes no PC), PNG/JPEG pelo stb. Falso = ilegível ou fora dos limites.
-bool decode_image_file(ImageLoaderFn loader, void* context, const std::string& resolved, ImagePixels& px) {
+/// `fromLoader` = saiu do decodificador da plataforma: o cache pode reler igual.
+bool decode_image_file(ImageLoaderFn loader, void* context, const std::string& resolved, ImagePixels& px, bool& fromLoader) {
     bool decoded = loader && loader(resolved.c_str(), px, context);
+    fromLoader = decoded;
     if (!decoded) {
         std::vector<u8> file;
         if (std::FILE* f = std::fopen(resolved.c_str(), "rb")) {
@@ -177,6 +179,7 @@ Status Engine::set_effect_image(u64 layerId, u32 effectId, const char* path) noe
     ImagePixels px;
     const std::string resolved = resolve_asset_path(path);
     bool decoded = config_.imageLoader && config_.imageLoader(resolved.c_str(), px, config_.imageLoaderContext);
+    const bool fromLoader = decoded;
     if (!decoded) {
         // Sem decodificador da plataforma (testes no PC): PNG/JPEG pelo stb.
         std::vector<u8> file;
@@ -229,7 +232,8 @@ Status Engine::set_effect_image(u64 layerId, u32 effectId, const char* path) noe
     asset.video.width = px.width;
     asset.video.height = px.height;
     const AssetId id = project_->add_asset(std::move(asset));
-    images_[id.pack()] = std::make_shared<const ImagePixels>(std::move(px));
+    images_[id.pack()] = fromLoader ? hold_image_locked(std::move(px), store_asset_path(path), false)
+                                    : std::make_shared<const ImagePixels>(std::move(px));
     effect->params[1].constant.ref = id.pack();
     bump_model_revision_locked();
     project_->mark_dirty();
@@ -276,7 +280,8 @@ std::vector<std::string> Engine::model_part_names(u64 layerId, bool includeJoint
 Status Engine::set_material_texture_image(u64 layerId, u32 material, const char* path) noexcept {
     if (!path || !*path) return Errc::InvalidArgument;
     ImagePixels px;
-    if (!decode_image_file(config_.imageLoader, config_.imageLoaderContext, resolve_asset_path(path), px))
+    bool fromLoader = false;
+    if (!decode_image_file(config_.imageLoader, config_.imageLoaderContext, resolve_asset_path(path), px, fromLoader))
         return Status{Errc::InvalidArgument, "imagem ilegivel"};
     std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
     std::lock_guard<std::mutex> lock(modelMutex_);
@@ -298,7 +303,8 @@ Status Engine::set_material_texture_image(u64 layerId, u32 material, const char*
     asset.video.width = px.width;
     asset.video.height = px.height;
     const AssetId id = project_->add_asset(std::move(asset));
-    images_[id.pack()] = std::make_shared<const ImagePixels>(std::move(px));
+    images_[id.pack()] = fromLoader ? hold_image_locked(std::move(px), store_asset_path(path), false)
+                                    : std::make_shared<const ImagePixels>(std::move(px));
     MaterialOverride& over = material_override(*layer, material);
     over.textureImage = id.pack();
     over.textureLayer = 0;
@@ -907,7 +913,7 @@ Result<u64> Engine::replace_layer_image_impl(u64 layerId, const u8* rgba, u32 wi
     asset.video.width = target.width;
     asset.video.height = target.height;
     asset.profile.profile = image::kDisplayOriented;   // reabrir gira/reduz igual
-    auto resident = std::make_shared<const ImagePixels>(std::move(px));
+    auto resident = hold_image_locked(std::move(px), asset.sourcePath, true);
     ReplacementAsset replacement{*project_, images_};
     replacement.id = project_->add_asset(std::move(asset));
     if (!replacement.id.valid()) return Status{Errc::OutOfMemory};
@@ -1026,7 +1032,8 @@ bool Engine::query_text_texture(u64 layerId, f32* out, u32 capacity) noexcept {
 Status Engine::set_text_texture_image(u64 layerId, const char* path) noexcept {
     if (!path || !*path) return Errc::InvalidArgument;
     ImagePixels px;
-    if (!decode_image_file(config_.imageLoader, config_.imageLoaderContext, resolve_asset_path(path), px))
+    bool fromLoader = false;
+    if (!decode_image_file(config_.imageLoader, config_.imageLoaderContext, resolve_asset_path(path), px, fromLoader))
         return Status{Errc::InvalidArgument, "imagem ilegivel"};
     std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
     std::lock_guard<std::mutex> lock(modelMutex_);
@@ -1048,7 +1055,8 @@ Status Engine::set_text_texture_image(u64 layerId, const char* path) noexcept {
     asset.video.width = px.width;
     asset.video.height = px.height;
     const AssetId id = project_->add_asset(std::move(asset));
-    images_[id.pack()] = std::make_shared<const ImagePixels>(std::move(px));
+    images_[id.pack()] = fromLoader ? hold_image_locked(std::move(px), store_asset_path(path), false)
+                                    : std::make_shared<const ImagePixels>(std::move(px));
     layer->text.texture.kind = kTextTextureImage;
     layer->text.texture.image = id.pack();
     bump_model_revision_locked();

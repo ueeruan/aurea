@@ -442,4 +442,6 @@ AUREA_TEST(EditorReferenceGpu, GroupMaskCutsCompositeAlphaOnceForOverlappingCont
 }
 // Ferramenta do projeto aurea-pindown (só roda com AUREA_PINDOWN_*).
 #include "AureaPindownBuild.inl"
+// Ferramenta dos motions do AureaOS (só roda com AUREA_MOTION_*).
+#include "AureaMotionBuild.inl"
 #endif

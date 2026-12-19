@@ -12,10 +12,19 @@
 #include "aurea/core/Math.hpp"
 #include "aurea/core/Types.hpp"
 
+#include <chrono>
 #include <cmath>
+#include <thread>
 #include <vector>
 
 namespace face_rig_fixture {
+
+/// 18/12/2026: pôr o Rig de rosto mede os pontos num worker, fora da trava do
+/// modelo (ANR da 1.2.2). Os testes esperam a medição antes de ler os pontos.
+template <class EngineT>
+inline void wait_seeds(EngineT& e) {
+    for (int i = 0; i < 5000 && e.face_rig_seeds_pending(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+}
 
 struct Truth {
     aurea::Vec2 eye[2];   ///< centros (px)

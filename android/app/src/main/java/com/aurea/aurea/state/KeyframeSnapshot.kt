@@ -60,6 +60,52 @@ internal class KeyframeSnapshot {
         return true
     }
 
+    /**
+     * Revisão do motor (`Engine::keyframes_revision`) que este mapa reflete; 0 =
+     * nenhuma (a próxima leitura pede todas as camadas).
+     */
+    var revision = 0L
+
+    /**
+     * 18/12/2026: lê o resultado de `queryKeyframesSince`. Só as camadas com
+     * `reserved` = 1 no índice trazem linhas; as outras ficam com a lista de
+     * antes. Devolve se o [map] mudou, ou null quando falta a lista de antes de
+     * alguma camada (o chamador relê tudo com revisão 0).
+     */
+    fun updateDelta(index: ByteBuffer, layerCount: Int, rows: ByteBuffer, revision: Long): Boolean? {
+        var cursor = 0
+        var same = layerCount == order.size
+        val next = HashMap<Long, Entry>(layerCount * 2)
+        val ids = LongArray(layerCount)
+        val byPos = arrayOfNulls<Entry>(layerCount)
+        for (i in 0 until layerCount) {
+            val id = index.getLong(i * INDEX_BYTES)
+            val included = index.getInt(i * INDEX_BYTES + 12) != 0
+            val prev = entries[id]
+            val e = if (included) {
+                val n = index.getInt(i * INDEX_BYTES + 8)
+                val fresh = if (prev != null && sameRows(rows, cursor, n, prev.raw)) prev else decode(rows, cursor, n)
+                cursor += n
+                fresh
+            } else {
+                prev ?: return null
+            }
+            next[id] = e
+            ids[i] = id
+            byPos[i] = e
+            if (same && (order[i] != id || ordered[i] !== e)) same = false
+        }
+        this.revision = revision
+        if (same) return false
+        val out = LinkedHashMap<Long, List<KeyframeRow>>(layerCount * 2)
+        for (i in 0 until layerCount) out[ids[i]] = byPos[i]!!.list
+        entries = next
+        order = ids
+        ordered = byPos
+        map = out
+        return true
+    }
+
     /** Mesmas camadas, na mesma ordem, com os mesmos bytes — sem alocar. */
     private fun unchanged(index: ByteBuffer, layerCount: Int, rows: ByteBuffer): Boolean {
         if (layerCount != order.size) return false
@@ -76,6 +122,7 @@ internal class KeyframeSnapshot {
     }
 
     fun clear() {
+        revision = 0L
         entries = HashMap()
         order = LongArray(0)
         ordered = arrayOfNulls(0)

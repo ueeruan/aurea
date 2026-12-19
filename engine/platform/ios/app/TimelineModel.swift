@@ -36,7 +36,7 @@ struct TimelineMetrics {
     var rowsTop: CGFloat { dp(reference ? AureaTimeline.referenceRowsTop + 14 * textScale : AureaTimeline.rulerTicks + AureaTimeline.rulerGap) }
     var row: CGFloat { dp(reference ? AureaTimeline.referenceRow + 24 * textScale : AureaTimeline.row) }
     var pillTop: CGFloat { dp(reference ? 1 : 4) }
-    var pillHeight: CGFloat { reference ? row - dp(2) : dp(32) }
+    var pillHeight: CGFloat { reference ? row - dp(4) : dp(32) }   // 17/12: pílula de 28 com vão de 4 (vídeo do Alight)
     var pillRadius: CGFloat { pillHeight / 2 }
     var barTop: CGFloat { reference ? dp(AureaTimeline.referenceBarTop) : pillTop + dp(2) }
     var bar: CGFloat { dp(reference ? AureaTimeline.referenceBar + 20 * textScale : AureaTimeline.bar) }
@@ -203,7 +203,7 @@ struct TimelineMetrics {
     /// Pílula do cabeçalho: começa 8 fora da tela (x −8) e vai até `headerColumn`.
     var omegaPillLeft: CGFloat { dp(-8) }
     /// Topo da pílula medido do topo da LINHA (1 de margem em cima e embaixo).
-    var omegaPillTop: CGFloat { dp(1) }
+    var omegaPillTop: CGFloat { dp(2) }
     var omegaPillBorder: CGFloat { dp(0.5) }
     /// Faixa da etiqueta à esquerda: 2 à vista, de y 1,8 até 2 antes do fim da linha.
     var omegaTagWidth: CGFloat { dp(2) }
@@ -214,7 +214,7 @@ struct TimelineMetrics {
     /// Miniatura da camada no cabeçalho: 20 × 23 em x 34..54 (ajustada).
     var omegaThumbLeft: CGFloat { dp(34) }
     var omegaThumbWidth: CGFloat { dp(20) }
-    var omegaThumbHeight: CGFloat { dp(23) }
+    var omegaThumbHeight: CGFloat { dp(20) }
     /// Recorte: a miniatura anda 7 para a esquerda e fica com 83 %.
     var omegaClipShift: CGFloat { dp(7) }
     var omegaClipScale: CGFloat { 0.83 }
@@ -247,7 +247,14 @@ struct TimelineMetrics {
     var omegaMarkerFlagLarge: CGFloat { dp(4) }
     var omegaMarkerNear: CGFloat { dp(8) }   // relatório #11: só em cima do marcador
     /// Rótulo do clipe: 14 para dentro do cartão.
-    var omegaLabelInset: CGFloat { dp(14) }
+    var omegaLabelInset: CGFloat { dp(6) }
+    /// 17/12 (vídeo do Alight no iPhone): faixa do cursor sobre o clipe, losango na mão
+    /// (22 de altura, sobe 42 acima do centro da barra, nunca acima de 13) e a marca do mover na régua.
+    var omegaNowBand: CGFloat { dp(12) }
+    var omegaKeyLift: CGFloat { dp(22) }
+    var omegaKeyLiftRise: CGFloat { dp(42) }
+    var omegaKeyLiftMinCy: CGFloat { dp(13) }
+    var omegaMoveMark: CGFloat { dp(2) }
     /// Losangos: 0,65 × barra em edição, 0,4 × barra nos outros parâmetros (2:3).
     var omegaKeyEdit: CGFloat { bar * 0.65 }
     var omegaKeyAlt: CGFloat { bar * 0.4 }

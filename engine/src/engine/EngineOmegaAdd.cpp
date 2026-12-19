@@ -351,26 +351,10 @@ Result<u64> Engine::insert_project_as_layer(const char* projectPath, const char*
             const auto it = bundle.assets.find(key);
             if (it == bundle.assets.end()) continue;
             const Asset& a = it->second;
-            ImagePixels px;
-            const std::string resolved = resolve_asset_path(stored);
-            if (!config_.imageLoader(resolved.c_str(), px, config_.imageLoaderContext) || px.width == 0 || px.height == 0
-                || px.width > 65536 || px.height > 65536 || px.rgba.size() != static_cast<u64>(px.width) * px.height * 4) {
-                ++missing;
-                continue;
-            }
-            const bool oriented = a.profile.profile == image::kDisplayOriented;
-            const u32 savedW = a.video.width, savedH = a.video.height;
-            if (oriented && savedW && savedH && !(px.orientation <= 1 && px.width == savedW && px.height == savedH)) {
-                std::vector<u8> shown;
-                bool ok = false;
-                try { ok = image::reopen_pixels(px.rgba.data(), px.width, px.height, px.orientation, savedW, savedH, shown); }
-                catch (const std::bad_alloc&) { ok = false; }
-                if (!ok) { ++missing; continue; }
-                px.rgba = std::move(shown);
-                px.width = savedW; px.height = savedH; px.orientation = 1;
-            }
-            if ((savedW && px.width != savedW) || (savedH && px.height != savedH)) { ++missing; continue; }
-            bundle.images.emplace(key, std::make_shared<const ImagePixels>(std::move(px)));
+            auto opened = open_saved_image(resolve_asset_path(stored), a.video.width, a.video.height,
+                                           a.profile.profile == image::kDisplayOriented);
+            if (!opened) { ++missing; continue; }
+            bundle.images.emplace(key, std::move(opened));
         }
     }
     std::sort(fonts.begin(), fonts.end());

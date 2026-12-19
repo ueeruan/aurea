@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.2: efek atau plugin yang tidak ada di tumpukan efek. -->
+<resources>
+    <string name="fx_missing_effect_name">Efek tidak ada: %1$s</string>
+    <string name="fx_missing_plugin_name">Plugin tidak ada: %1$s</string>
+    <string name="fx_missing_effect_message">Efek ini tidak ada di versi Aurea ini dan tidak digambar. Nilainya tetap tersimpan di proyek; efek lain di lapisan ini berfungsi normal.</string>
+    <string name="fx_missing_plugin_message">Plugin ini belum terpasang di perangkat ini, jadi efeknya tidak digambar. Nilainya tetap tersimpan: pasang plugin dan efek akan kembali seperti semula.</string>
+    <string name="fx_missing_install">Pasang</string>
+</resources>

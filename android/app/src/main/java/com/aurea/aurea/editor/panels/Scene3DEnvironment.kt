@@ -507,6 +507,17 @@ internal fun EnvSection(
 ) {
     var open by rememberSaveable(title) { mutableStateOf(startOpen) }
     val turn by animateFloatAsState(if (open) 90f else 0f, tween(300), label = "env.section")
+    // 18/12/2026: no painel 3D, título pequeno em maiúsculas sem a faixa (Panel3DStyle.kt).
+    if (Panel3DStyle.current) {
+        Column(modifier.fillMaxWidth()) {
+            Section3DHeader(title, open, turn, on, onSwitch) { open = !open }
+            if (open && on != false) Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp)) {
+                if (hint != null) EnvHint(hint)
+                content()
+            }
+        }
+        return
+    }
     Column(modifier.fillMaxWidth().padding(bottom = 1.dp)) {
         Row(
             Modifier.fillMaxWidth().height(43.dp).background(AureaColors.PanelFrameContent)
@@ -610,15 +621,23 @@ private fun EnvColorRow(
 ) {
     val store = env.store
     val display = com.aurea.aurea.ui.ds.engineToDisplay(floatArrayOf(settings[first], settings[first + 1], settings[first + 2], 1f))
+    val open = {
+        store.beginGesture(gesture)
+        env.openColor(ColorRequest(display.copyOf(), onChange = { r, g, b, _ ->
+            val next = com.aurea.aurea.ui.ds.displayToEngine(r, g, b, 1f)
+            for (c in 0..2) change(parameter + c, next[c])
+        }, onDone = { store.endGesture() }, withAlpha = false))
+    }
+    // 18/12/2026: no painel 3D, código + bolinha (Panel3DStyle.kt).
+    if (Panel3DStyle.current) {
+        EnvLine(label) {
+            ColorSwatch3D(com.aurea.aurea.ui.ds.rgbaColor(display), Modifier.testTag(tag).semantics { contentDescription = label }) { open() }
+        }
+        return
+    }
     EnvLine(label) {
         com.aurea.aurea.ui.ds.ColorWell(com.aurea.aurea.ui.ds.rgbaColor(display),
-            Modifier.padding(vertical = 4.dp).height(36.dp).width(52.dp).testTag(tag).semantics { contentDescription = label }) {
-            store.beginGesture(gesture)
-            env.openColor(ColorRequest(display.copyOf(), onChange = { r, g, b, _ ->
-                val next = com.aurea.aurea.ui.ds.displayToEngine(r, g, b, 1f)
-                for (c in 0..2) change(parameter + c, next[c])
-            }, onDone = { store.endGesture() }, withAlpha = false))
-        }
+            Modifier.padding(vertical = 4.dp).height(36.dp).width(52.dp).testTag(tag).semantics { contentDescription = label }) { open() }
     }
 }
 
@@ -626,7 +645,8 @@ private fun EnvColorRow(
 @Composable
 private fun EnvLine(label: String, trailing: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp)))
+        Text(label, modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = if (Panel3DStyle.current) 14.sp else 13.5.sp,
+            fontWeight = if (Panel3DStyle.current) FontWeight.W500 else null)))
         trailing()
     }
 }

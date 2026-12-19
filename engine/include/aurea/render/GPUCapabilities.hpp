@@ -67,6 +67,12 @@ struct GPUCapabilities {
     /// memoryless): anexo MSAA transitório de graça em GPU móvel.
     bool lazyAttachments = false;
 
+    /// Cada pipeline compilado prende memória/mapeamentos do driver até o fim
+    /// do processo (Mali: vitals da 1.2.x com Scudo "internal map failure" em
+    /// create_pipeline < prewarm, em aparelhos de 8 GB). O pré-aquecimento do
+    /// projeto fica limitado como no aparelho de pouca memória.
+    bool boundedPipelinePrewarm = false;
+
     /// Maior contagem de amostras ≤ `wanted` que cor e profundidade suportam
     /// (potência de 2; 1 quando não há MSAA).
     [[nodiscard]] u32 msaa_samples(u32 wanted) const noexcept {

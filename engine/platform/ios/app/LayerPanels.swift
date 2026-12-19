@@ -453,6 +453,7 @@ struct NativePanelRuler: View {
     @State private var live: Float = 0
     private var shown: Float { dragging ? live : value }
     @Environment(\.paramRowStacked) private var stacked
+    @Environment(\.paramRowMinimal) private var minimalRow
     private var labelChip: some View {
         PropertyLabelChip(label, expression: expression, keyframe: look, onTap: { onSelect?() })
             .transformEnvironment(\.aureaSelectedProperty) { if onSelect != nil { $0 = selected ? label : nil } }
@@ -468,13 +469,25 @@ struct NativePanelRuler: View {
     var body: some View {
         // Em seção estreita o rótulo sobe e a régua fica com a largura toda.
         let onTop = stacked && plainLabelWidth == nil
+        let minimal = onTop && minimalRow
+        let valueText = compactUnit ? numeroPtBr(shown, casas: decimals) + unit : comUnidade(numeroPtBr(shown, casas: decimals), unit)
         VStack(spacing: 0) {
-        if onTop { labelChip }
+        if minimal {
+            MinimalParamHeader(label: label, selected: selected || dragging, keyframe: look, value: valueText, enabled: enabled,
+                               onSelect: { onSelect?() }, onTapValue: keypad ? openKeypad : nil)
+                .contextMenu {
+                    if let reset {
+                        Button(AureaText.t("panel_voltar_padrao")) { set(reset) }
+                            .disabled(abs(shown - reset) <= 0.001 * max(1, abs(reset)))
+                    }
+                }
+                .accessibilityIdentifier(identifier.isEmpty ? "" : identifier + ".value")
+        } else if onTop { labelChip }
         HStack(spacing: 0) {
             if let plainLabelWidth { Text(label).font(.aurea(size: 13)).frame(width: plainLabelWidth, alignment: .leading) }
             else if !onTop { labelChip }
             Color.clear.frame(width: plainLabelWidth != nil || onTop ? 0 : keypad ? 6 : 8)
-            TickRuler(value: { shown }, unitsPerDp: step, active: enabled && (selected || dragging), height: ParamRowDims.labelH).frame(maxWidth: .infinity).frame(minWidth: 30, minHeight: ParamRowDims.labelH)
+            TickRuler(value: { shown }, unitsPerDp: step, active: enabled && (selected || dragging), height: minimal ? 40 : ParamRowDims.labelH).frame(maxWidth: .infinity).frame(minWidth: 30, minHeight: minimal ? 40 : ParamRowDims.labelH)
                 .valueDrag(enabled: enabled, start: { value }, unitsPerDp: { step }, min: range.lowerBound, max: range.upperBound,
                            onStart: { live = value; dragging = true; onSelect?(); model.beginGesture(label) }, onValue: { live = $0; set($0) }, onEnd: finish,
                            // Ímã: o zero e, quando a linha sabe, o valor padrão (`reset`).
@@ -488,18 +501,20 @@ struct NativePanelRuler: View {
                     onSelect?(); model.beginGesture(label); set((value + delta).clamped(to: range)); model.endGesture()
                 }
                 .accessibilityIdentifier(identifier)
-            Color.clear.frame(width: keypad ? 6 : 8)
-            ParamValueBox(compactUnit ? numeroPtBr(shown, casas: decimals) + unit : comUnidade(numeroPtBr(shown, casas: decimals), unit), enabled: enabled, onTap: keypad ? openKeypad : nil)
-                .accessibilityLabel(accessibilityName ?? label)
-                .accessibilityValue(comUnidade(numeroPtBr(shown, casas: decimals), unit))
-                .accessibilityIdentifier(identifier.isEmpty ? "" : identifier + ".value")
+            if !minimal {
+                Color.clear.frame(width: keypad ? 6 : 8)
+                ParamValueBox(valueText, enabled: enabled, onTap: keypad ? openKeypad : nil)
+                    .accessibilityLabel(accessibilityName ?? label)
+                    .accessibilityValue(comUnidade(numeroPtBr(shown, casas: decimals), unit))
+                    .accessibilityIdentifier(identifier.isEmpty ? "" : identifier + ".value")
+            }
             if let toggleKey {
                 Color.clear.frame(width: 4)
                 Button(action: toggleKey) { KeyframeDiamondIcon(look: look, enabled: enabled).frame(width: max(44, controlHeight), height: ParamRowDims.labelH) }.buttonStyle(.plain)
                     .accessibilityLabel(AureaText.t(look == .keyHere ? "panel_tirar_keyframe_daqui" : "panel_marcar_keyframe_aqui") + " · " + label)
             }
-        }.frame(height: onTop ? 44 : ParamRowDims.row)
-        }.padding(.vertical, onTop ? 3 : 0).onDisappear(perform: finish)
+        }.frame(height: minimal ? 40 : onTop ? 44 : ParamRowDims.row)
+        }.padding(.vertical, minimal ? 4 : onTop ? 3 : 0).onDisappear(perform: finish)
     }
     private func finish() { if dragging { dragging = false; model.endGesture() } }
     private func openKeypad() {

@@ -65,6 +65,7 @@ internal class TimelineController(
 
     init { LaneNames.app = store.getApplication<Application>() }
     var onEmptyTap: () -> Unit = {}
+    var onClosePanel: () -> Unit = {}
     /** Omega (P1-3): segurar o tempo atual abre o menu ancorado na aba (a casca o mostra). */
     var onTimeMenu: () -> Unit = { store.openMarkerEditor(store.playhead) }
     var onKeyframeTap: (Long, KeyframeRow) -> Unit = { _, _ -> }
@@ -855,7 +856,12 @@ internal class TimelineController(
             }
         }
         when (hit.kind) {
-            HitKind.RULER -> rulerTap(p.x)
+            HitKind.RULER -> when {
+                state.panelOpen -> closePanelFromRuler()
+                // 18/12 (pedido do dono): com camada escolhida, a régua só desfaz a seleção.
+                selectionToLeave() -> leaveSelectionFromRuler()
+                else -> rulerTap(p.x)
+            }
             HitKind.NONE -> {
                 store.clearSelectedKeyframe()
                 // Escolhendo várias camadas, errar o clipe não desfaz o lote
@@ -1166,12 +1172,10 @@ internal class TimelineController(
             return
         }
         when (hit.kind) {
-            HitKind.CURRENT_TIME -> {
-                tick()
-                store.toggleMarker()
-                return
-            }
-            HitKind.RULER -> {
+            // 18/12 (pedido do dono): o toque no tempo atual não liga mais marcador — cada
+            // toque perto do cabeçote deixava um "do nada". Vale o mesmo da régua, sem
+            // levar o cursor; o marcador fica no botão do transporte e no segurar do tempo.
+            HitKind.RULER, HitKind.CURRENT_TIME -> {
                 // 0.3.6: com a barra da camada ou um painel aberto por cima (foco), o
                 // toque na régua é o de SAIR dela: fecha como o resto do foco e não
                 // leva o cabeçote (antes o tempo pulava para onde a pessoa tocou).
@@ -1181,10 +1185,22 @@ internal class TimelineController(
                     onEmptyTap()
                     return
                 }
+                // 17/12 (pedido do dono, como no Alight): painel aberto com a timeline inteira
+                // (curva de easing flutuante) — o toque na régua só fecha o painel; o tempo fica.
+                if (state.panelOpen) {
+                    closePanelFromRuler()
+                    return
+                }
+                // 18/12 (pedido do dono, como no Alight): com camada escolhida (também no
+                // "Todas" da timeline inteira), o toque na régua só desfaz a seleção.
+                if (selectionToLeave()) {
+                    leaveSelectionFromRuler()
+                    return
+                }
                 // 0.3.3 recursos: a régua da 0.3.2 — leva o cabeçote ao instante do
                 // dedo; em cima de uma marca (12 dp) vai até ela e abre o editor
                 // (nome, quadro e cor).
-                rulerTap(p.x)
+                if (hit.kind == HitKind.RULER) rulerTap(p.x)
                 return
             }
             HitKind.HEADER_EYE -> if (r != null) {
@@ -1299,6 +1315,27 @@ internal class TimelineController(
      * quadro tocado (relatório #11 — antes só navegava entre marcadores). Depois,
      * o mesmo que tocar no vazio.
      */
+    /** Toque na régua com um painel aberto: fecha o painel e é consumido (o cursor não anda). */
+    private fun closePanelFromRuler() {
+        if (System.currentTimeMillis() - eyeToggledAt < EYE_GRACE_MS) return
+        tick()
+        store.clearSelectedKeyframe()
+        onClosePanel()
+        requestRedraw()
+    }
+
+    /** Há camada escolhida para desfazer (escolhendo várias, o lote só sai pelo "Concluir"). */
+    private fun selectionToLeave(): Boolean = store.selection.isNotEmpty() && !store.layerSelectMode
+
+    /** Toque na régua ou no tempo com camada escolhida: desfaz a seleção; o cursor não anda. */
+    private fun leaveSelectionFromRuler() {
+        if (System.currentTimeMillis() - eyeToggledAt < EYE_GRACE_MS) return
+        tick()
+        store.clearSelectedKeyframe()
+        onEmptyTap()
+        requestRedraw()
+    }
+
     private fun omegaRulerTap(x: Float) {
         val frames = store.markers.frames
         val marker = MarkerNav.target(frames, x, state.width.toFloat(), store.playhead, metrics.omegaMarkerNear) { xOf(it) }
@@ -1327,8 +1364,10 @@ internal class TimelineController(
                 trimDrag(r, hit.kind == HitKind.TRIM_START, down)
             r != null && store.layerSelectMode && hit.kind == HitKind.HEADER && r.track == null && !state.compact && !horizontal ->
                 sweepSelect(down.id, slopAt, r)
-            // No foco da camada e nas trilhas, o losango anda sem toque longo.
-            r != null && hit.kind == HitKind.KEYFRAME && (state.compact || r.track != null || store.keySelectMode || adjustmentSummary(r)) &&
+            // No foco da camada e nas trilhas, o losango anda sem toque longo. 17/12 (vídeo do
+            // Alight no iPhone): com a UI v2, também na visão geral — o losango da camada
+            // escolhida já sai andando (antes o arrasto sem segurar rolava a timeline).
+            r != null && hit.kind == HitKind.KEYFRAME && (state.compact || UiV2.ligada || r.track != null || store.keySelectMode || adjustmentSummary(r)) &&
                 Press.timeEdit(d.x, d.y) -> keyframeDrag(r, hit.keyIndex, down)
             horizontal -> scrub(down.id, slopAt, tracker)
             !state.compact -> scroll(down.id, slopAt, tracker)
@@ -1735,9 +1774,12 @@ internal class TimelineController(
             if (pressedCount(ev) < 2) break
             val factor = ev.calculateZoom()
             if (TimelinePlatform.anchorAtStart) aeZoom(factor)
-            else if (UiV2.ligada) {
-                // UI v2 (teste): o instante sob os dedos fica sob os dedos (T3 do AM).
-                // Com o cabeçote fixo no meio, a vista anda pelo scrub do motor.
+            else if (UiV2.animV2) {
+                // UI v2 com a "Animação clássica" desligada: o instante sob os dedos fica sob
+                // os dedos (T3 do AM); com o cabeçote fixo no meio, a vista anda pelo scrub.
+                // 18/12 (item 9): com a v2 de fábrica (clássica ligada, padrão da 1.2.0) a
+                // pinça volta a ampliar em volta do cabeçote, como a correção da v1: ancorar
+                // nos dedos fazia a timeline rolar sozinha (e pausar) a cada zoom.
                 val focus = ev.calculateCentroid(useCurrent = true)
                 if (focus == Offset.Unspecified) state.pps = Zoom.clamp(state.pps * factor)
                 else {

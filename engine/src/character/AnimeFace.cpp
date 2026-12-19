@@ -356,7 +356,7 @@ void AnimeFaceFinder::search(const Picture& picture, std::vector<Candidate>& out
     out = std::move(groups);
 }
 
-bool AnimeFaceFinder::find(const Picture& picture, const face_rig::Anchors* hint, AnimeFace& out, u32 threads) {
+bool AnimeFaceFinder::find(const Picture& picture, const face_rig::Anchors* hint, AnimeFace& out, u32 threads, Vec3 seed) {
     out = AnimeFace{};
     if (!load() || !picture.width()) return false;
     const f32 w = static_cast<f32>(picture.width()), h = static_cast<f32>(picture.height());
@@ -377,6 +377,8 @@ bool AnimeFaceFinder::find(const Picture& picture, const face_rig::Anchors* hint
     }
     std::vector<Candidate> list;
     search(picture, list);
+    // Entre os 4 primeiros, que a etapa 2 sonda de perto.
+    if (seed.z > 8.0f) list.insert(list.begin() + static_cast<std::ptrdiff_t>(std::min<usize>(list.size(), 3)), Candidate{Vec2{seed.x, seed.y}, seed.z, 0.0f, 1});
     AnimeFace best;
     f32 bestRank = 0.0f;
     const auto consider = [&](Vec2 center, f32 side, f32 angle) {
@@ -401,9 +403,13 @@ bool AnimeFaceFinder::find(const Picture& picture, const face_rig::Anchors* hint
         //    sonda em volta dos melhores candidatos.
         for (usize i = 0; i < std::min<usize>(list.size(), 4) && !best.found; ++i) {
             Start top{};
+            // Desenho de traço simples engana a inclinação da cascata (45° num rosto
+            // em pé): candidato muito inclinado também é lido de pé.
+            const bool steep = std::fabs(list[i].angle) > 25.0f * kDeg2Rad;
             for (const f32 zoom : {0.65f, 0.9f})
-                for (const f32 turn : {0.0f, -20.0f, 20.0f}) {
-                    const f32 side = kSide * zoom * list[i].size, angle = list[i].angle + turn * kDeg2Rad, low = zoom < 0.8f ? 0.08f * side : 0.0f;
+                for (const f32 turn : {0.0f, -20.0f, 20.0f, 999.0f}) {
+                    if (turn > 900.0f && !steep) continue;
+                    const f32 side = kSide * zoom * list[i].size, angle = turn > 900.0f ? 0.0f : list[i].angle + turn * kDeg2Rad, low = zoom < 0.8f ? 0.08f * side : 0.0f;
                     const Start q{Vec2{list[i].center.x - std::sin(angle) * low, list[i].center.y + std::cos(angle) * low}, side, angle, 0.0f};
                     if (measure(picture, q.center, q.side, q.angle, probe, threads) && probe.found && probe.confidence > top.confidence)
                         top = Start{q.center, q.side, q.angle, probe.confidence};
@@ -413,23 +419,40 @@ bool AnimeFaceFinder::find(const Picture& picture, const face_rig::Anchors* hint
         for (const Start& q : starts) if (!best.found && q.confidence > 0.3f) (void)consider(q.center, q.side, q.angle);
     }
     if (!best.found) {
-        // 3) A cascata não viu: a própria rede varre a imagem, do rosto grande ao pequeno.
+        // 3) A cascata não viu (perfil, traço simples): a própria rede varre a
+        //    imagem INTEIRA, do rosto grande ao pequeno. Antes as posições paravam
+        //    nas 3 primeiras da grade e um rosto no lado direito nunca era lido.
         const f32 small = std::min(w, h);
-        for (const f32 side : {1.0f * small, 0.55f * small}) {
-            const u32 nx = std::max(1u, static_cast<u32>(std::ceil((w - side) / (0.45f * side))) + 1), ny = std::max(1u, static_cast<u32>(std::ceil((h - side) / (0.45f * side))) + 1);
+        // Traço bem simples (olho de risco, rosto sem nariz) a rede lê com menos
+        // certeza: vale o mais nítido com os dois olhos claros, se nada passar.
+        AnimeFace loose;
+        const auto weak = [&](Vec2 center, f32 side) {
+            AnimeFace f;
+            if (!refine(picture, center, side, 0.0f, f, threads) || !f.found) return;
+            f32 eyes = 0.0f;
+            for (u32 i = 11; i < 23; ++i) eyes += f.score[i] / 12.0f;
+            if (f.confidence > 0.4f && eyes > 0.5f && f.confidence > loose.confidence) loose = f;
+        };
+        for (const f32 side : {1.0f * small, 0.7f * small, 0.5f * small, 0.38f * small}) {
+            const auto count = [&](f32 length) { return std::clamp(static_cast<u32>(std::ceil((length - side) / (0.5f * side))) + 1, 1u, 4u); };
+            const u32 nx = count(w), ny = count(h);
             struct Spot { Vec2 c; f32 a, s; };
             std::vector<Spot> spots;
-            for (u32 y = 0; y < std::min(ny, 3u); ++y)
-                for (u32 x = 0; x < std::min(nx, 3u); ++x) {
+            for (u32 y = 0; y < ny; ++y)
+                for (u32 x = 0; x < nx; ++x) {
                     const Vec2 c{nx == 1 ? 0.5f * w : 0.5f * side + (w - side) * static_cast<f32>(x) / static_cast<f32>(nx - 1),
                                  ny == 1 ? 0.5f * h : 0.5f * side + (h - side) * static_cast<f32>(y) / static_cast<f32>(ny - 1)};
                     if (measure(picture, c, side, 0.0f, probe, threads) && probe.confidence > 0.15f) spots.push_back({c, 0.0f, probe.confidence});
                 }
             std::sort(spots.begin(), spots.end(), [](const Spot& a, const Spot& b) { return a.s > b.s; });
-            if (spots.size() > 2) spots.resize(2);
-            for (const Spot& q : spots) if (consider(q.c, side, q.a)) break;
+            if (spots.size() > 3) spots.resize(3);
+            for (const Spot& q : spots) {
+                if (consider(q.c, side, q.a)) break;
+                if (!best.found) weak(q.c, side);
+            }
             if (best.found) break;
         }
+        if (!best.found && loose.found) best = loose;
     }
     if (!best.found) return false;
     out = best;

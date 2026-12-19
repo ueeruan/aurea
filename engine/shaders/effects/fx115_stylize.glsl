@@ -1,8 +1,12 @@
-#version 450
 // =============================================================================
-//  Aurea / fx115_stylize.frag: efeitos de pixel dos lotes Estilizar e seguintes
-//  (FxStylize.cpp), modo em p[0].x. Cor CODIFICADA reta; a saída volta para o
-//  linear pré-multiplicado do motor.
+//  Aurea / fx115_stylize.glsl: efeitos de pixel dos lotes Estilizar e seguintes.
+//  Cor CODIFICADA reta; a saída volta para o linear pré-multiplicado do motor.
+//
+//  Este arquivo é o corpo comum: quem compila é effects/stylize/<efeito>.frag, que define
+//  STY_MODE (o modo abaixo) e, nos modos com mais de um efeito, STY_KIND (o tipo). Os dois
+//  são constantes, então cada pipeline leva só o código do seu efeito. NUNCA voltar a
+//  escolher modo ou tipo por uniform: o shader único tinha 75 mil instruções e 435 laços, e o
+//  compilador da Mali levava segundos e centenas de MB nele (Wipe Clock, 1.2.x).
 //
 //  1 solarizar   2 bleach bypass   3 pseudocor   4 vinheta   5 mosaico   6 bordas
 //  10 cortinas (FxWipe.cpp; u_tex1 = camada de fundo)   11 dissolver
@@ -10,10 +14,20 @@
 //  14 gradientes, grade e forma (FxRender.cpp)   15 transições de movimento (FxMotionTransition.cpp)
 //  16 relevo, posterizar, difusão e neblina (FxStylize3.cpp)   17 meio-tom, linhas e grão (FxStylize4.cpp)
 //  18 composição: Layer, MathOps, MatteOps, ZComp, EdgeFlash (FxComposite.cpp; u_tex3 = profundidade de A)
+//  19 a 22 tempo (FxTime.cpp)   23 a 27 luz (FxLight.cpp)   28 e 29 faixas e cortes (FxStrip.cpp)
+//  30 nuvens (FxClouds.cpp)   31 texturas (FxTexture.cpp)
 //
 //  Especificação pelo comportamento medido numa imagem de rampas (cinza, matiz e
 //  blocos de cor) e em imagens de teste no After Effects (LOTE_STYLIZE1.md).
 // =============================================================================
+#ifndef STY_MODE
+#error "defina STY_MODE (effects/stylize/*.frag)"
+#endif
+#ifndef STY_KIND
+#define STY_KIND 0 // modo de um efeito só
+#endif
+#extension GL_EXT_control_flow_attributes : require
+
 #include "fx115_common.glsl"
 
 layout(set = 0, binding = AUREA_TEX1) uniform sampler2D u_tex1;
@@ -611,13 +625,16 @@ vec4 wp_background(vec2 px) {
 }
 
 void main() {
-    const int mode = int(u.p[0].x + 0.5);
-    if (mode == 19) { // Tempo (FxTime.cpp): Flicker = ganho por canal deste quadro em p[1].xyz (cor codificada reta)
+    const int mode = STY_MODE;
+#if STY_MODE == 19
+    { // Tempo (FxTime.cpp): Flicker = ganho por canal deste quadro em p[1].xyz (cor codificada reta)
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         o_color = fx_out(vec4(clamp(f.rgb * u.p[1].xyz, 0.0, 1.0) * f.a, f.a));
         return;
     }
-    if (mode == 20) { // Tempo 2 (FxTime.cpp): média da cor reta num retângulo ou sob um fosco → alvo 1×1 (rgb, luma)
+#endif
+#if STY_MODE == 20
+    { // Tempo 2 (FxTime.cpp): média da cor reta num retângulo ou sob um fosco → alvo 1×1 (rgb, luma)
         // p[0].y = fonte (0 a entrada, 1 a camada de referência em u_tex1); p[1] = retângulo em px da camada;
         // p[2] = (fosco ligado, usar alfa, inverter); fosco em u_tex2; p[10].zw / p[11].zw = tamanhos das outras camadas.
         const vec2 L = ae_layer_size();
@@ -646,7 +663,9 @@ void main() {
         o_color = vec4(mean, fx_luma(mean));
         return;
     }
-    if (mode == 23) { // Iluminação (FxLight.cpp): limiar do brilho → cor CRUA codificada pré-multiplicada (para desfocar)
+#endif
+#if STY_MODE == 23
+    { // Iluminação (FxLight.cpp): limiar do brilho → cor CRUA codificada pré-multiplicada (para desfocar)
         // p[1] = (limiar, do alfa); p[2].rgb = cor somada ao limiar. Medido: o excesso somado, redistribuído pela cor.
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) f.a = 1.0;
@@ -659,7 +678,9 @@ void main() {
         o_color = vec4(th * f.a, f.a);
         return;
     }
-    if (mode == 24) { // Iluminação: juntar o brilho (u_tex1..3 = desfoques R, G, B crus, uv·p[5].xy + p[5].zw) com a fonte
+#endif
+#if STY_MODE == 24
+    { // Iluminação: juntar o brilho (u_tex1..3 = desfoques R, G, B crus, uv·p[5].xy + p[5].zw) com a fonte
         // p[0].y = 1 mostrar o limiar; p[1] = (cor × brilho, juntar 0..4); p[2] = (afetar alfa, sob a fonte, opacidade da fonte, -)
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) f.a = 1.0;
@@ -693,11 +714,13 @@ void main() {
         o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
         return;
     }
-    if (mode == 31) { // Renderizar 4 (FxTexture.cpp): texturas — p[0].y = tipo; parâmetros em ordem a partir de p[1] (índices em tex_spec.py)
+#endif
+#if STY_MODE == 31
+    { // Renderizar 4 (FxTexture.cpp): texturas — p[0].y = tipo; parâmetros em ordem a partir de p[1] (índices em tex_spec.py)
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) f.a = 1.0;
         if (u.c[2].w >= 0.0) f = tx_src(ae_px()); // dissolução: a frente misturada ao fundo
-        const int kind = int(u.p[0].y + 0.5);
+        const int kind = STY_KIND;
         const float T = u.p[0].z;
         const vec2 L = ae_layer_size(), px = ae_px();
         vec3 col = vec3(0.0);
@@ -709,7 +732,8 @@ void main() {
             const float th = tp(3) + tp(4) * 0.0174533 * T;
             const vec2 ip = floor(q);
             float d1 = 9.0, d2 = 9.0;
-            for (int j = -2; j <= 2; ++j) for (int i = -2; i <= 2; ++i) {
+            // Sem desenrolar: desenrolado, o driver reassocia c + semente e o hash (sensível ao último bit) sorteia outras células.
+            [[dont_unroll]] for (int j = -2; j <= 2; ++j) [[dont_unroll]] for (int i = -2; i <= 2; ++i) {
                 const vec2 c = ip + vec2(float(i), float(j));
                 const float h1 = wp_hash(c + 13.7 * tp(2)), h2 = wp_hash(c.yx + 7.1 + 5.3 * tp(2));
                 const vec2 o = c + 0.5 + 0.42 * h2 * vec2(cos(th + 6.2831853 * h1), sin(th + 6.2831853 * h1));
@@ -1742,11 +1766,13 @@ void main() {
         o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
         return;
     }
-    if (mode == 30) { // Renderizar 3 (FxClouds.cpp): nuvens — p[0].y = variante 0 Clouds, 1 ColorSmooth, 2 MultColor, 3 Psyko, 4 Vortex, 5 Perspective
+#endif
+#if STY_MODE == 30
+    { // Renderizar 3 (FxClouds.cpp): nuvens — p[0].y = variante 0 Clouds, 1 ColorSmooth, 2 MultColor, 3 Psyko, 4 Vortex, 5 Perspective
         // p[1] = (célula px, esticar X, oitavas, semente); p[2] = deslocamento px (xy), centro (zw); p[3..8] = cores e variante
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) f.a = 1.0;
-        const int v = int(u.p[0].y + 0.5);
+        const int v = STY_KIND;
         const vec2 L = ae_layer_size(), px = ae_px();
         vec2 q = px - u.p[2].zw;
         float fade = 1.0;
@@ -1814,7 +1840,9 @@ void main() {
         o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
         return;
     }
-    if (mode == 29) { // FlutterCut (FxStrip.cpp): p[1].x = 0 saída, 1 entrada (u_tex1, tamanho p[10].zw), 2/3 cor p[2]; p[1].y = inverter
+#endif
+#if STY_MODE == 29
+    { // FlutterCut (FxStrip.cpp): p[1].x = 0 saída, 1 entrada (u_tex1, tamanho p[10].zw), 2/3 cor p[2]; p[1].y = inverter
         const int what = int(u.p[1].x + 0.5);
         vec4 r;
         if (what == 0) r = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
@@ -1826,7 +1854,9 @@ void main() {
         o_color = fx_out(vec4(clamp(r.rgb, 0.0, 1.0) * r.a, r.a));
         return;
     }
-    if (mode == 28) { // Faixas que deslizam (FxStrip.cpp): StripSlide e StripSlideTransition
+#endif
+#if STY_MODE == 28
+    { // Faixas que deslizam (FxStrip.cpp): StripSlide e StripSlideTransition
         // p[1] = (ângulo rad, largura da faixa px, deslocamento das fronteiras px, duração de cada faixa = 1/velocidade)
         // p[2] = (progresso, partida lenta, ordem 0..4, semente); p[3] = (estilo 0 sair/1 entrar/2 lado a lado, sortear tamanho, -, -)
         // u_tex1 = a outra camada (tamanho p[10].zw; p[10].x = existe)
@@ -1884,7 +1914,9 @@ void main() {
         o_color = fx_out(vec4(clamp(res.rgb, 0.0, 1.0) * res.a, res.a));
         return;
     }
-    if (mode == 27) { // DissolveGlow (FxLight.cpp): mix(frente + brilho_f, fundo + brilho_b, m); u_tex1 = fundo no plano, u_tex2/u_tex3 = brilhos crus
+#endif
+#if STY_MODE == 27
+    { // DissolveGlow (FxLight.cpp): mix(frente + brilho_f, fundo + brilho_b, m); u_tex1 = fundo no plano, u_tex2/u_tex3 = brilhos crus
         // p[0].y = há fundo; p[1] = (cor × brilho da saída, m); p[2].rgb = cor × brilho da entrada
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) f.a = 1.0;
@@ -1901,7 +1933,9 @@ void main() {
         o_color = fx_out(vec4(clamp(r.rgb, 0.0, 1.0), a));
         return;
     }
-    if (mode == 26) { // Iluminação (GlowRings): canal p[1].x do anel = max(desfoque externo − interno, 0) (u_tex1, u_tex2), sobre o acumulado (u_tex3)
+#endif
+#if STY_MODE == 26
+    { // Iluminação (GlowRings): canal p[1].x do anel = max(desfoque externo − interno, 0) (u_tex1, u_tex2), sobre o acumulado (u_tex3)
         const vec2 uv = ae_in_uv() * u.p[5].xy + u.p[5].zw;
         vec4 acc = u.p[1].y > 0.5 ? textureLod(u_tex3, ae_in_uv(), 0.0) : vec4(0.0);
         const int c = int(u.p[1].x + 0.5);
@@ -1910,7 +1944,9 @@ void main() {
         o_color = acc;
         return;
     }
-    if (mode == 25) { // Iluminação: a fonte (× opacidade p[2].z) sobre o fundo (u_tex1 × p[2].w; tamanho p[10].zw)
+#endif
+#if STY_MODE == 25
+    { // Iluminação: a fonte (× opacidade p[2].z) sobre o fundo (u_tex1 × p[2].w; tamanho p[10].zw)
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) f.a = 1.0;
         const vec2 L = ae_layer_size(), os = max(u.p[10].zw, vec2(1.0));
@@ -1921,7 +1957,9 @@ void main() {
         o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
         return;
     }
-    if (mode == 22) { // Tempo 3 (FxTime.cpp): MotionDetect — u_tex1 = a camada N quadros antes (uv = uv·p[5].xy + p[5].zw)
+#endif
+#if STY_MODE == 22
+    { // Tempo 3 (FxTime.cpp): MotionDetect — u_tex1 = a camada N quadros antes (uv = uv·p[5].xy + p[5].zw)
         // p[1] = (brilho, clarear escuros, saturação, movimento 0 tudo/1 mais claro/2 mais escuro); p[2].x = juntar (0..6), y = 1 há passado
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) f.a = 1.0;
@@ -1942,7 +1980,9 @@ void main() {
         o_color = fx_out(vec4(clamp(r, 0.0, 1.0) * a, a));
         return;
     }
-    if (mode == 21) { // Tempo 2: ganho pela média (u_tex3, 1×1): p[3].x = 0 manter luma, 1 manter cor, 2 casar luma, 3 casar cor; p[4] = nível/cor
+#endif
+#if STY_MODE == 21
+    { // Tempo 2: ganho pela média (u_tex3, 1×1): p[3].x = 0 manter luma, 1 manter cor, 2 casar luma, 3 casar cor; p[4] = nível/cor
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) f.a = 1.0;
         const vec4 s = texelFetch(u_tex3, ivec2(0), 0);
@@ -1955,9 +1995,11 @@ void main() {
         o_color = fx_out(vec4(clamp(f.rgb * g, 0.0, 1.0) * f.a, f.a));
         return;
     }
-    if (mode == 18) { // Composição (FxComposite.cpp): p[0].y = efeito; u_tex1 = outra camada
+#endif
+#if STY_MODE == 18
+    { // Composição (FxComposite.cpp): p[0].y = efeito; u_tex1 = outra camada
         const vec2 px = ae_px(), L = ae_layer_size();
-        const int kind = int(u.p[0].y + 0.5);
+        const int kind = STY_KIND;
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0)); // reta codificada
         if (u.p[0].w < 0.5) f.a = 1.0;
         vec4 b = vec4(0.0);
@@ -2032,9 +2074,11 @@ void main() {
         o_color = fx_out(vec4(clamp(r.rgb, 0.0, 1.0) * r.a, r.a));
         return;
     }
-    if (mode == 17) { // Estilizar 4 (FxStylize4.cpp): p[0].y = efeito; u_tex2 = fonte suavizada (codificada)
+#endif
+#if STY_MODE == 17
+    { // Estilizar 4 (FxStylize4.cpp): p[0].y = efeito; u_tex2 = fonte suavizada (codificada)
         const vec2 px = ae_px(), L = ae_layer_size();
-        const int kind = int(u.p[0].y + 0.5);
+        const int kind = STY_KIND;
         vec4 src = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) src.a = 1.0;
         const vec3 v = fx_straight(textureLod(u_tex2, ae_in_uv(), 0.0));
@@ -2098,9 +2142,11 @@ void main() {
         o_color = fx_out(vec4(clamp(res, 0.0, 1.0) * src.a, src.a));
         return;
     }
-    if (mode == 16) { // Estilizar 3 (FxStylize3.cpp): p[0].y = efeito
+#endif
+#if STY_MODE == 16
+    { // Estilizar 3 (FxStylize3.cpp): p[0].y = efeito
         const vec2 px = ae_px(), L = ae_layer_size();
-        const int kind = int(u.p[0].y + 0.5);
+        const int kind = STY_KIND;
         vec4 src = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) src.a = 1.0;
         if (kind == 0) { // relevo: Lambert com a luma suavizada (u_tex2); variações com reflexo e distorção
@@ -2175,9 +2221,11 @@ void main() {
         o_color = fx_out(vec4(clamp(c, 0.0, 1.0) * src.a, src.a));
         return;
     }
-    if (mode == 15) { // transições de movimento (FxMotionTransition.cpp): p[0].y = efeito
+#endif
+#if STY_MODE == 15
+    { // transições de movimento (FxMotionTransition.cpp): p[0].y = efeito
         const vec2 px = ae_px(), L = ae_layer_size();
-        const int kind = int(u.p[0].y + 0.5);
+        const int kind = STY_KIND;
         if (kind == 0) { // SwishPan: a camada sai deslizando L × curva, o fundo entra do outro lado
             const float c = u.p[1].x, ov = u.p[1].w;
             const vec2 dir = u.p[1].yz, span = dir * L;
@@ -2232,9 +2280,11 @@ void main() {
         o_color = fx_out(r);
         return;
     }
-    if (mode == 14) { // Renderizar 1 (FxRender.cpp): p[0].y = efeito, z = combinar, w = opacidade da entrada; p[11].x = opacidade da saída
+#endif
+#if STY_MODE == 14
+    { // Renderizar 1 (FxRender.cpp): p[0].y = efeito, z = combinar, w = opacidade da entrada; p[11].x = opacidade da saída
         const vec2 px = ae_px(), L = ae_layer_size();
-        const int kind = int(u.p[0].y + 0.5), comb = int(u.p[0].z + 0.5);
+        const int kind = STY_KIND, comb = int(u.p[0].z + 0.5);
         vec4 src = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) src.a = 1.0;
         vec3 res;
@@ -2316,9 +2366,11 @@ void main() {
         o_color = fx_out(vec4(clamp(res, 0.0, 1.0) * alpha, alpha));
         return;
     }
-    if (mode == 12 || mode == 13) {
+#endif
+#if STY_MODE == 12 || STY_MODE == 13
+    {
         const vec2 px = ae_px(), L = ae_layer_size();
-        const int kind = int(u.p[1].x + 0.5);
+        const int kind = STY_KIND;
         const float t = u.p[1].y;
         if (mode == 13) {
             const float e = u.p[1].z;
@@ -2366,20 +2418,33 @@ void main() {
         o_color = fx_out(r);
         return;
     }
-    if (mode == 10 || mode == 11) {
+#endif
+#if STY_MODE == 10 || STY_MODE == 11
+    {
         const vec2 px = ae_px(), L = ae_layer_size();
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) f.a = 1.0; // tudo opaco
         vec4 fg = vec4(f.rgb * f.a, f.a);
         const vec4 bg = wp_background(px);
         if (mode == 11) { o_color = fx_out(mix(bg, fg, u.p[1].x)); return; }
-        const int kind = int(u.p[1].x + 0.5);
+        const int kind = STY_KIND;
         const float t = u.p[1].y;
         const vec2 pxs = vec2(length(dFdx(px)), length(dFdy(px)));
-        float d;
+        float d, m = 0.0;
         if (kind == 2) d = wp_clock(px, t);
         else {
-            const float m = wp_m(kind, px, L);
+            // O campo no pixel (k = 0) e nos quatro vizinhos num laço só: cinco chamadas soltas viravam cinco cópias do ruído
+            // no pipeline. Inclinação pelo maior lado (nas cristas e vales dos padrões a diferença central se anula).
+            const vec2 h = max(pxs, vec2(1e-3));
+            float gx = 0.0, gy = 0.0;
+            if (kind == 13 || kind == 14 || kind == 19) m = wp_m(kind, px, L); // corte seco: não usam a inclinação
+            else [[dont_unroll]] for (int k = 0; k < 5; ++k) {
+                const vec2 o = k == 1 ? vec2(h.x, 0.0) : k == 2 ? vec2(-h.x, 0.0) : k == 3 ? vec2(0.0, h.y) : k == 4 ? vec2(0.0, -h.y) : vec2(0.0);
+                const float f = wp_m(kind, px + o, L);
+                if (k == 0) m = f;
+                else if (k < 3) gx = max(gx, abs(f - m));
+                else gy = max(gy, abs(f - m));
+            }
             if (kind == 19) d = m > t ? 1e4 : -1e4; // pontilhar: corte seco por célula
             else if (kind == 13 || kind == 14) {
                 d = m > t ? 1e4 : -1e4;
@@ -2387,20 +2452,14 @@ void main() {
                 if (u.p[0].w < 0.5) g.a = 1.0;
                 fg = vec4(g.rgb * g.a, g.a);
             }
-            else {
-                // Inclinação pelo maior lado (nas cristas e vales dos padrões a diferença central se anula).
-                const vec2 h = max(pxs, vec2(1e-3));
-                const float gx = max(abs(wp_m(kind, px + vec2(h.x, 0.0), L) - m), abs(m - wp_m(kind, px - vec2(h.x, 0.0), L))) / h.x;
-                const float gy = max(abs(wp_m(kind, px + vec2(0.0, h.y), L) - m), abs(m - wp_m(kind, px - vec2(0.0, h.y), L))) / h.y;
-                d = (m - t) / max(length(vec2(gx, gy)), 1e-6);
-            }
+            else d = (m - t) / max(length(vec2(gx, gy) / h), 1e-6);
         }
         if (u.p[1].z > 0.5) d = -d; // entrar do fundo: o primeiro plano aparece onde m < t
         float keep = clamp(0.5 + d / max(2.0 * u.p[4].x, pxs.x), 0.0, 1.0);
-        if (kind == 16) keep = clamp(0.5 + (wp_m(kind, px, L) - t) / 0.3, 0.0, 1.0); // nuvens: troca suave pelo próprio ruído
+        if (kind == 16) keep = clamp(0.5 + (m - t) / 0.3, 0.0, 1.0); // nuvens: troca suave pelo próprio ruído
         if (kind == 20) { // bolhas: frente larga (a largura da frente em px)
             const float sp = max(u.c[0].y - u.c[0].x, 1e-4), E = max(u.p[3].z, 1.0);
-            keep = clamp(0.5 + (wp_m(kind, px, L) - t) * (sp + E) / E, 0.0, 1.0);
+            keep = clamp(0.5 + (m - t) * (sp + E) / E, 0.0, 1.0);
         }
         if (t <= 0.0) keep = u.p[1].z > 0.5 ? 0.0 : 1.0;
         if (t >= 1.0) keep = u.p[1].z > 0.5 ? 1.0 : 0.0;
@@ -2430,6 +2489,8 @@ void main() {
         o_color = fx_out(r);
         return;
     }
+#endif
+#if STY_MODE <= 6
     const vec2 uv = ae_in_uv();
     const vec4 s = ae_decode(textureLod(u_tex0, uv, 0.0)); // reta codificada
     vec3 c = s.rgb;
@@ -2505,4 +2566,5 @@ void main() {
         return;
     }
     o_color = fx_out(vec4(clamp(c, 0.0, 1.0) * s.a, s.a));
+#endif
 }

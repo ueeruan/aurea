@@ -104,7 +104,8 @@ struct AppCustomization: Equatable {
     static let layerToolsDefault = ["colorFill", "live2d", "ungroup", "borderShadow", "environment", "blendOpacity", "mask", "moveTransform", "motionSculpt",
                                     "edit", "presets", "cutTransition", "effects", "lyricEdits"]
     /// A barra de reprodução de hoje.
-    static let transportDefault = ["undo", "redo", "previous", "play", "next", "marker", "copyPaste", "viewModes"]
+    /// 18/12: a qualidade do preview em tempo real fica depois do ↷ (par do Android).
+    static let transportDefault = ["undo", "redo", "quality", "previous", "play", "next", "marker", "copyPaste", "viewModes"]
     /// O ▶ fica sempre à vista.
     static let transportLocked: Set<String> = ["play"]
 
@@ -366,6 +367,7 @@ struct CustomizeAppView: View {
             switch id {
             case "undo": pair = ("editor_desfazer", .undo)
             case "redo": pair = ("editor_refazer", .redo)
+            case "quality": pair = ("studio_quality", .speed)
             case "previous": pair = ("cust_tr_previous", .previous)
             case "play": pair = ("editor_reproduzir", .play)
             case "next": pair = ("cust_tr_next", .next)

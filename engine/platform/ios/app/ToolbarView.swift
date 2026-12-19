@@ -894,7 +894,10 @@ struct TransportView: View {
     @ObservedObject private var custom = AppCustomizationStore.shared
     var body: some View {
         Group {
-            if model.stageManipulating { StageInfoBar() } else { buttons }
+            // 17/12 (vídeo do Alight no iPhone): arrastando clipe, alça ou losango na
+            // timeline, a barra de reprodução vira a leitura do gesto (par do Android).
+            if let info = model.timelineInfo { TimelineDragReadout(info: info) }
+            else if model.stageManipulating { StageInfoBar() } else { buttons }
         }.frame(height: EditorLayout.transport).background(OmegaChrome.bar)
         // 0.4.1 (mockup "interface 03"): a pílula da divisa palco/timeline (42 × 4, branco
         // a 28 %) no topo do transporte, que é onde o arrasto vertical já troca as alturas.
@@ -943,6 +946,10 @@ struct TransportView: View {
             TransportIconButton(icon: .redo, description: AureaText.t("editor_refazer"),
                                 enabled: model.status.canRedo != 0) { model.redo() }
                 .accessibilityIdentifier("transport.redo")
+        case "quality":
+            // 18/12 (pedido do dono): a qualidade do preview em tempo real (Auto · Total ·
+            // 1/2 · 1/4 · 1/8) no vão depois do ↷. Par do Android.
+            PreviewQualityButton()
         case "previous":
             // 0.3.3 recursos: segurar ⇤ vai ao início e ⇥ ao fim (como na 0.3.2).
             TransportIconButton(icon: .previous, description: AureaText.t("r33_tr_previous_hold"), tint: AureaColors.muted,
@@ -984,7 +991,7 @@ struct TransportView: View {
 /// 0.4.1 (mockup "interface 03"): os ícones da barra de reprodução, os mesmos traços
 /// do mockup (caixa 24 × 24; contorno de 1,8 ou preenchidos). Par do TransportIcons.kt.
 enum TransportIcon {
-    case undo, redo, previous, play, pause, next, bookmark, bookmarkFill, copy, sidebar
+    case undo, redo, previous, play, pause, next, bookmark, bookmarkFill, copy, sidebar, speed
 
     /// O mesmo botão no conjunto encorpado da UI v2.
     var bold: BoldGlyph {
@@ -999,6 +1006,7 @@ enum TransportIcon {
         case .bookmarkFill: return .bookmarkFill
         case .copy: return .copy
         case .sidebar: return .sidebar
+        case .speed: return .speed
         }
     }
 
@@ -1063,6 +1071,10 @@ enum TransportIcon {
         case .sidebar:
             roundRect(3, 4, 18, 16, 3)
             p.move(to: pt(7, 4)); p.addLine(to: pt(7, 20))
+        case .speed:
+            // M4 18a8 8 0 1 1 16 0 · M12 18l4.5-5.5 (o velocímetro do Pre Render)
+            p.addArc(center: pt(12, 18), radius: 8, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+            p.move(to: pt(12, 18)); p.addLine(to: pt(16.5, 12.5))
         }
         return p
     }
@@ -1290,6 +1302,89 @@ private struct StageInfoBar: View {
     }
 }
 
+/// Leitura do arrasto na timeline, no lugar da barra de reprodução (vídeo de 17/12;
+/// par do `TimelineDragReadout` do Android): `⇤ 00:00:10   ⇄ +00:00:00` ao mover e
+/// `◆ 00:00:24 (25,2 %)   ⇄ +00:00:06` no losango. Aparar mostra os pares com rótulo.
+private struct TimelineDragReadout: View {
+    let info: [TimelineInfoItem]
+    private enum Glyph { case start, offset, key }
+    private func glyph(_ label: String) -> Glyph? {
+        switch label {
+        case AureaText.t("om_tl_info_start"): return .start
+        case AureaText.t("om_tl_info_offset"): return .offset
+        case AureaText.t("om_tl_info_key"): return .key
+        default: return nil
+        }
+    }
+    var body: some View {
+        let glyphs = info.map { glyph($0.label) }
+        Group {
+            if info.count <= 3 && glyphs.allSatisfy({ $0 != nil }) {
+                HStack(spacing: 0) {
+                    ForEach(Array(info.enumerated()), id: \.offset) { index, item in
+                        if index > 0 { Spacer().frame(width: 22) }
+                        icon(glyphs[index] ?? .key).frame(width: 16, height: 16)
+                        Spacer().frame(width: 3)
+                        Text(item.value).font(.aurea(size: 15, weight: .bold)).monospacedDigit()
+                            .foregroundStyle(Color.white).lineLimit(1)
+                    }
+                }.frame(maxWidth: .infinity)
+            } else {
+                let lines = stride(from: 0, to: min(6, info.count), by: 3).map { Array(info[$0..<min($0 + 3, info.count)]) }
+                VStack(spacing: 0) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        HStack(spacing: 0) {
+                            ForEach(Array(line.enumerated()), id: \.offset) { _, item in
+                                HStack(spacing: 6) {
+                                    Text(item.label).foregroundStyle(AureaColors.text.opacity(0.5))
+                                    Text(item.value).monospacedDigit().foregroundStyle(AureaColors.text)
+                                }.font(.aurea(size: 12)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            ForEach(0..<(3 - line.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity) }
+                        }.frame(maxHeight: .infinity)
+                    }
+                }.padding(.horizontal, 12).padding(.vertical, 4)
+            }
+        }
+        .frame(height: EditorLayout.transport).frame(maxWidth: .infinity).background(OmegaChrome.bar)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(info.map { $0.label + " " + $0.value }.joined(separator: ", "))
+        .accessibilityIdentifier("transport.timelineInfo")
+        .allowsHitTesting(false)
+    }
+
+    /// Os três símbolos desenhados (16 pt, traço de 1,6 em branco).
+    private func icon(_ g: Glyph) -> some View {
+        Canvas { context, size in
+            let s = min(size.width, size.height)
+            var path = Path()
+            switch g {
+            case .key:
+                path.move(to: CGPoint(x: s / 2, y: s * 0.04))
+                path.addLine(to: CGPoint(x: s * 0.84, y: s / 2))
+                path.addLine(to: CGPoint(x: s / 2, y: s * 0.96))
+                path.addLine(to: CGPoint(x: s * 0.16, y: s / 2))
+                path.closeSubpath()
+                context.fill(path, with: .color(.white))
+                return
+            case .start:
+                let y = s / 2
+                path.move(to: CGPoint(x: s * 0.12, y: s * 0.2)); path.addLine(to: CGPoint(x: s * 0.12, y: s * 0.8))
+                path.move(to: CGPoint(x: s * 0.18, y: y)); path.addLine(to: CGPoint(x: s * 0.95, y: y))
+                path.move(to: CGPoint(x: s * 0.42, y: y - s * 0.22)); path.addLine(to: CGPoint(x: s * 0.18, y: y))
+                path.addLine(to: CGPoint(x: s * 0.42, y: y + s * 0.22))
+            case .offset:
+                let y1 = s * 0.32, y2 = s * 0.7
+                path.move(to: CGPoint(x: s * 0.08, y: y1)); path.addLine(to: CGPoint(x: s * 0.92, y: y1))
+                path.addLine(to: CGPoint(x: s * 0.72, y: y1 - s * 0.18))
+                path.move(to: CGPoint(x: s * 0.92, y: y2)); path.addLine(to: CGPoint(x: s * 0.08, y: y2))
+                path.addLine(to: CGPoint(x: s * 0.28, y: y2 + s * 0.18))
+            }
+            context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+        }
+    }
+}
+
 struct FullscreenTimeBar: View {
     @EnvironmentObject private var model: AureaModel
     @State private var dragging = false
@@ -1331,6 +1426,51 @@ struct FullscreenTimeBar: View {
     }
 }
 
+/// 18/12: o selo da qualidade do preview em tempo real na barra (abre a lista).
+private struct PreviewQualityButton: View {
+    @EnvironmentObject private var model: AureaModel
+    @State private var menu = false
+
+    private var shown: String {
+        if model.status.previewAuto != 0 { return "Auto" }
+        let num = max(1, model.status.previewNumerator), den = max(1, model.status.previewDenominator)
+        return num >= den ? AureaText.t("i18n_preview_full") : "1/\(den / num)"
+    }
+
+    var body: some View {
+        ChromeTapHold(enabled: true, onLongPress: nil, action: { menu = true }) {
+            Text(shown)
+                .font(.aurea(size: 10.5, weight: .bold)).lineLimit(1)
+                .foregroundStyle(AureaColors.text)
+                .padding(.horizontal, 4).padding(.vertical, 1)
+                .overlay(RoundedRectangle(cornerRadius: 5).stroke(AureaColors.text, lineWidth: 1.5))
+                .frame(width: 44, height: EditorLayout.transport)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(AureaText.t("studio_quality"))
+        .accessibilityValue(shown)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("transport.quality")
+        .aureaAnchoredMenu(isPresented: $menu, tag: "quality.menu") { entries() }
+    }
+
+    private func entries() -> [MenuEntry] {
+        var out: [MenuEntry] = [.header(AureaText.t("studio_quality"))]
+        let names = ["Auto", AureaText.t("i18n_preview_full"), "1/2", "1/4", "1/8"]
+        let denominators: [UInt32] = [1, 1, 2, 4, 8]
+        let tags = ["quality.auto", "quality.full", "quality.2", "quality.4", "quality.8"]
+        for index in names.indices {
+            let denominator = denominators[index]
+            let on = index == 0 ? model.status.previewAuto != 0
+                : model.status.previewAuto == 0 && model.status.previewDenominator == denominator
+            out.append(.item(names[index], selected: on, tag: tags[index]) {
+                model.setPreviewScale(num: 1, den: denominator, auto: index == 0)
+            })
+        }
+        return out
+    }
+}
+
 /// Omega chrome (área 02, P0-6/P1-3): o 6º botão do transporte e o popup dele
 /// (`layer_copy_paste_menu_popup`), ancorado no botão. Itens na ordem da
 /// referência: selecionar todas (ou limpar, com todas escolhidas) · duplicar ·
@@ -1347,11 +1487,15 @@ private struct CopyPasteButton: View {
 
     var body: some View {
         // 0.4.1 (mockup "interface 03"): o ícone de copiar do mockup (dois quadrados).
-        TransportIconButton(icon: .copy, description: AureaText.t("om_tr_copy_paste"), width: side) {
+        // 18/12 (pedido do dono, par do Android): só vale com uma camada escolhida; sem
+        // seleção fica apagado e não reage.
+        TransportIconButton(icon: .copy, description: AureaText.t("om_tr_copy_paste"), width: side,
+                            enabled: !model.selection.isEmpty) {
             if model.status.playing != 0 { model.playPause() }
             menu = true
         }
         .accessibilityIdentifier("transport.copyPaste")
+        .onChange(of: model.selection.isEmpty) { empty in if empty { menu = false } }
         .background(GeometryReader { g in
             Color.clear
                 .onAppear { anchor = g.frame(in: .global) }

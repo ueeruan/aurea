@@ -19,13 +19,21 @@ using namespace fxblur;
 const char* const kCloudCombine[] = {"Só as nuvens", "Multiplicar", "Somar", "Tela", "Diferença", "Sobrepor"};
 const char* const kCloudOut[] = {"Tudo opaco", "Copiar da entrada"};
 
+// Um shader por efeito (effects/stylize), na ordem de Clouds::V.
+constexpr ShaderId kCloudShaders[] = {ShaderId::effects_stylize_clouds_frag,
+                                      ShaderId::effects_stylize_clouds_color_smooth_frag,
+                                      ShaderId::effects_stylize_clouds_mult_color_frag,
+                                      ShaderId::effects_stylize_clouds_psyko_frag,
+                                      ShaderId::effects_stylize_clouds_vortex_frag,
+                                      ShaderId::effects_stylize_clouds_perspective_frag};
+
 class Clouds final : public FxBlur {
 public:
     enum class V : u32 { Plain = 0, ColorSmooth, MultColor, Psyko, Vortex, Perspective };
     Clouds(V v, const char* key, const char* name) : FxBlur({key, name, "Gerar", EffectClass::Neighborhood}), v_(v) {}
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         FxBlur::pipelines(out, work);
-        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+        out.push_back(PipelineKey::fullscreen(kCloudShaders[static_cast<u32>(v_)], work));
     }
     static void amount(ParameterRegistry& p, const char* id, const char* label, f32 def, f32 lo, f32 hi, f32 tlo = -32767.0f, f32 thi = 32767.0f) {
         p.add_float(id, label, def, lo, hi, kAnim);
@@ -144,7 +152,7 @@ public:
         u.p[6] = extra;
         u.p[7] = v_ == V::Psyko ? Vec4{off, sat, 0, 0} : mc;
         u.p[8] = Vec4{ncol.x, ncol.y, ncol.z, bg};
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "clouds", CommonSampler::LinearClamp, out);
+        return ae_pass(ctx, in, u, kCloudShaders[static_cast<u32>(v_)], "clouds", CommonSampler::LinearClamp, out);
     }
 
 private:

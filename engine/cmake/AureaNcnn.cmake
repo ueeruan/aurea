@@ -173,7 +173,7 @@ else()
         "${AI_ROTO_CLICK_ENCODER_BIN};${AI_ROTO_CLICK_ENCODER_PARAM};${AI_ROTO_CLICK_DECODER_BIN};${AI_ROTO_CLICK_DECODER_PARAM};${AI_ROTO_CLICK_PROMPT};${AI_ROTO_MEM_ENC_BIN};${AI_ROTO_MEM_ENC_PARAM};${AI_ROTO_MEM_ATTN_BIN};${AI_ROTO_MEM_ATTN_PARAM};${AI_ROTO_MEM_TABLES}")
 endif()
 target_sources(aurea_core PRIVATE src/ai/DepthEstimator.cpp src/ai/ForegroundEstimator.cpp src/ai/RotoClick.cpp
-               src/ai/IllustratedPose.cpp
+               src/ai/IllustratedPose.cpp src/ai/Inpaint.cpp
                "${ai_depth_cpp}" "${ai_foreground_cpp}" "${ai_click_cpp}")
 target_link_libraries(aurea_core PRIVATE ncnn)
 # Motion Capture do Aurea PC (BlazePose do MediaPipe em ncnn, modelos lidos de
@@ -187,9 +187,9 @@ include(${CMAKE_CURRENT_LIST_DIR}/AureaHyperNeural.cmake)
 # Model/vector allocation failures are translated to Status at this boundary.
 # The rest of the shared core retains its existing no-exceptions contract.
 if(MSVC)
-    set_source_files_properties(src/ai/DepthEstimator.cpp src/ai/ForegroundEstimator.cpp src/ai/DepthMapService.cpp src/ai/RotoService.cpp src/ai/RotoClick.cpp src/ai/IllustratedPose.cpp
+    set_source_files_properties(src/ai/DepthEstimator.cpp src/ai/ForegroundEstimator.cpp src/ai/DepthMapService.cpp src/ai/RotoService.cpp src/ai/RotoClick.cpp src/ai/IllustratedPose.cpp src/ai/Inpaint.cpp
                                 PROPERTIES COMPILE_OPTIONS /EHsc)
 else()
-    set_source_files_properties(src/ai/DepthEstimator.cpp src/ai/ForegroundEstimator.cpp src/ai/DepthMapService.cpp src/ai/RotoService.cpp src/ai/RotoClick.cpp src/ai/IllustratedPose.cpp
+    set_source_files_properties(src/ai/DepthEstimator.cpp src/ai/ForegroundEstimator.cpp src/ai/DepthMapService.cpp src/ai/RotoService.cpp src/ai/RotoClick.cpp src/ai/IllustratedPose.cpp src/ai/Inpaint.cpp
                                 PROPERTIES COMPILE_OPTIONS -fexceptions)
 endif()

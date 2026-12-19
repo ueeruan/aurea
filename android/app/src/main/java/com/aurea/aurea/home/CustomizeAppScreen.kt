@@ -219,6 +219,7 @@ private fun transportItems(): List<CustomItem> = AppCustomization.TRANSPORT_DEFA
     val (label, icon) = when (id) {
         "undo" -> R.string.editor_desfazer to TransportIcon.Undo
         "redo" -> R.string.editor_refazer to TransportIcon.Redo
+        "quality" -> R.string.studio_quality to TransportIcon.Speed
         "previous" -> R.string.cust_tr_previous to TransportIcon.Previous
         "play" -> R.string.editor_reproduzir to TransportIcon.Play
         "next" -> R.string.cust_tr_next to TransportIcon.Next

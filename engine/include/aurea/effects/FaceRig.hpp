@@ -77,6 +77,7 @@ enum Param : u32 {
     // --- Cabelo puxado (quadradinho do palco) ---------------------------------------
     kHairPullX,       ///< −1..1 (+ = direita da imagem)
     kHairPullY,       ///< −1..1 (+ = baixo)
+    kMouthForm,       ///< −1 redonda ("o", "u") .. 0 a do desenho .. 1 esticada ("i", "e")
     kParamCount,
 };
 
@@ -121,6 +122,7 @@ struct Pose {
     f32 turn = 0.0f, nod = 0.0f, tilt = 0.0f;
     f32 eyeOpen[2] = {1.0f, 1.0f};
     f32 mouthOpen = 0.0f, smile = 0.0f;
+    f32 mouthForm = 0.0f;   ///< −1 redonda .. 1 esticada
     f32 brow[2] = {0.0f, 0.0f};
     f32 sway = 0.0f;
     f32 breath = 0.0f;   ///< deslocamento da respiração agora, em fração do raio y do rosto
@@ -215,6 +217,7 @@ template <class Get>
     p.eyeOpen[1] = clampf(f(kEyeOpenRight), 0.0f, 1.5f) * open;
     p.mouthOpen = saturate(f(kMouthOpen));
     p.smile = clampf(f(kSmile), -1.0f, 1.0f);
+    p.mouthForm = clampf(f(kMouthForm), -1.0f, 1.0f);
     p.brow[0] = clampf(f(kBrowLeft), -1.0f, 1.0f);
     p.brow[1] = clampf(f(kBrowRight), -1.0f, 1.0f);
     p.sway = clampf(f(kBodySway), -30.0f, 30.0f) * kDeg2Rad;

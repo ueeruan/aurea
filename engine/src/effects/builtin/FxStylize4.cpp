@@ -25,10 +25,10 @@ const char* const kDotColorItems[] = {"CMY", "RGB"};
 
 class FxStylize4 : public FxBlur {
 public:
-    using FxBlur::FxBlur;
+    FxStylize4(EffectInfo i, ShaderId shader) noexcept : FxBlur(i), shader_(shader) {}
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         FxBlur::pipelines(out, work);
-        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+        out.push_back(PipelineKey::fullscreen(shader_, work));
     }
 
 protected:
@@ -36,26 +36,28 @@ protected:
         p.add_float(id, label, def, lo, hi, kAnim);
         p.typed_range(tlo, thi);
     }
-    /// Fonte suavizada (raio total das caixas) em u_tex2, codificada; p[0] = (17, efeito, 0, opacidade).
-    static Status pass(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, AeUniforms& u, u32 kind, u32 opacity, f32 smoothPx,
-                       LayerImage& out) {
+    /// Fonte suavizada (raio total das caixas) em u_tex2, codificada; p[0] = (17, 0, 0, opacidade).
+    Status pass(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, AeUniforms& u, u32 opacity, f32 smoothPx, LayerImage& out) const {
         Levels lv;
         if (Status s = encode(ctx, e, in, 0, lv); !s.ok()) return s;
         LayerImage smooth;
         const f64 r = std::max(smoothPx, 0.0f) * in.texel_scale_x();
         if (Status s = box_blur(ctx, lv.image[0], r, r, 3, smooth); !s.ok()) return s;
-        u.p[0] = Vec4{17.0f, static_cast<f32>(kind), 0.0f, static_cast<f32>(opacity)};
+        u.p[0] = Vec4{17.0f, 0.0f, 0.0f, static_cast<f32>(opacity)};
         const PassTexture tex[2] = {PassTexture{in.texture, {}, CommonSampler::LinearClamp}, PassTexture{smooth.texture, {}, CommonSampler::LinearClamp}};
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "stylize4", CommonSampler::LinearClamp, out, tex, 2);
+        return ae_pass(ctx, in, u, shader_, "stylize4", CommonSampler::LinearClamp, out, tex, 2);
     }
     static f32 sharp_slope(f32 s) noexcept { return 5.0f / 3.0f * std::max(s, 0.0f) + 4.0f / 3.0f; }
+
+private:
+    ShaderId shader_; ///< o shader só deste efeito (effects/stylize)
 };
 
 // --- HalfTone / HalfToneColor / HalfToneRings ------------------------------------
 class HalfTone final : public FxStylize4 {
 public:
     enum class V : u32 { Mono = 0, Color, Rings };
-    HalfTone(V v, const char* key, const char* name) : FxStylize4({key, name, "Estilizar", EffectClass::Neighborhood}), v_(v) {}
+    HalfTone(V v, const char* key, const char* name) : FxStylize4({key, name, "Estilizar", EffectClass::Neighborhood}, ShaderId::effects_stylize_halftone_frag), v_(v) {}
     void declare_parameters(ParameterRegistry& p) const override {
         const bool r = v_ == V::Rings;
         if (v_ == V::Color) p.add_enum("dots_color", "Cores dos pontos", kDotColorItems, 2, 0);
@@ -117,7 +119,7 @@ public:
         u.p[4] = Vec4{c0.x, c0.y, c0.z, static_cast<f32>(v_)};
         u.p[5] = Vec4{shR.x, shR.y, shG.x, shG.y};
         u.p[6] = Vec4{shB.x, shB.y, rings, phase};
-        return pass(ctx, e, in, u, 0, opacity, smooth, out);
+        return pass(ctx, e, in, u, opacity, smooth, out);
     }
 
 private:
@@ -129,7 +131,7 @@ class ScanLines final : public FxStylize4 {
 public:
     explicit ScanLines(bool mono)
         : FxStylize4({mono ? "aurea.stylize.scan_lines_mono" : "aurea.stylize.scan_lines_color", mono ? "ScanLinesMono" : "ScanLines", "Estilizar",
-                      EffectClass::Neighborhood}), mono_(mono) {}
+                      EffectClass::Neighborhood}, ShaderId::effects_stylize_scan_lines_frag), mono_(mono) {}
     void declare_parameters(ParameterRegistry& p) const override {
         amount(p, "lines_frequency", "Frequência", 50.0f, 1.0f, 300.0f, 0.01f, 32767.0f);
         amount(p, "lines_sharpness", "Nitidez", 1.0f, 0.0f, 20.0f, 0.0f, 32767.0f);
@@ -175,7 +177,7 @@ public:
         u.p[4] = Vec4{c0.x, c0.y, c0.z, offset};
         u.p[5] = Vec4{gamma, sat, noise, nf};
         u.p[6].w = static_cast<f32>(e.time_frames());
-        return pass(ctx, e, in, u, 1, opacity, smooth, out);
+        return pass(ctx, e, in, u, opacity, smooth, out);
     }
 
 private:
@@ -187,7 +189,7 @@ class Grain final : public FxStylize4 {
 public:
     explicit Grain(bool full)
         : FxStylize4({full ? "aurea.stylize.grain_film_noise" : "aurea.stylize.grain_static_noise", full ? "Grain" : "GrainStatic", "Estilizar",
-                      EffectClass::Neighborhood}), full_(full) {}
+                      EffectClass::Neighborhood}, ShaderId::effects_stylize_grain_frag), full_(full) {}
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_color("color_scale", "Escala da cor", Vec4{1, 1, 1, 1});
         amount(p, "color_amplitude", "Grão colorido", 0.1f, 0.0f, 1.0f, 0.0f, 32767.0f);
@@ -224,7 +226,7 @@ public:
             u.p[3] = Vec4{1.0f, fin(e.f(2), 0.0f), 1.0f, 1.0f};
             u.p[4] = Vec4{0.5f, static_cast<f32>(e.time_frames()), 0, 0};
         }
-        return pass(ctx, e, in, u, 2, 1, 0.0f, out);
+        return pass(ctx, e, in, u, 1, 0.0f, out);
     }
 
 private:

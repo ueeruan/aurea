@@ -204,7 +204,7 @@ bool is_neutral(const Pose& p) noexcept {
     for (const auto& limb : p.limb)
         for (const f32 angle : limb) if (angle != 0.0f) return false;
     return p.turn == 0.0f && p.nod == 0.0f && p.tilt == 0.0f && p.eyeOpen[0] == 1.0f && p.eyeOpen[1] == 1.0f
-        && p.mouthOpen <= 0.0f && p.smile == 0.0f && p.brow[0] == 0.0f && p.brow[1] == 0.0f && p.sway == 0.0f
+        && p.mouthOpen <= 0.0f && p.smile == 0.0f && p.mouthForm == 0.0f && p.brow[0] == 0.0f && p.brow[1] == 0.0f && p.sway == 0.0f
         && p.breath == 0.0f && p.gaze.x == 0.0f && p.gaze.y == 0.0f;
 }
 

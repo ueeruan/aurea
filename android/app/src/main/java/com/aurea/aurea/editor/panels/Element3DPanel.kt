@@ -59,6 +59,7 @@ import com.aurea.aurea.state.Text3DInfo
 import com.aurea.aurea.state.Text3DPreset
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
+import com.aurea.aurea.ui.theme.CupertinoGlyph
 import com.aurea.aurea.ui.theme.tocavel
 
 /**
@@ -157,10 +158,12 @@ internal fun Element3DPanel(env: PanelEnv) {
       Box(Modifier.width(0.7.dp).fillMaxHeight().background(AureaColors.ContentStrongLine))
       }
         // 13/11/2026 (pedido do dono: "os deslizantes tão muito compactos"): no 3D o rótulo fica
-        // EM CIMA e a régua ocupa a largura toda, com a altura da régua normal do AUREA.
+        // EM CIMA e a régua ocupa a largura toda. 18/12/2026: linha enxuta — rótulo e valor numa
+        // linha de texto, sem a pílula e a caixa grande (LocalParamRowMinimal).
         // O Céu tem o próprio rolar (o cartão do efeito embaixo das fichas).
         if (tab == Tab3D.Sky) Box(Modifier.weight(1f).fillMaxHeight()) { CloudSkyTab(env) } else
-        androidx.compose.runtime.CompositionLocalProvider(com.aurea.aurea.ui.ds.LocalParamRowStacked provides true) {
+        androidx.compose.runtime.CompositionLocalProvider(com.aurea.aurea.ui.ds.LocalParamRowStacked provides true,
+            com.aurea.aurea.ui.ds.LocalParamRowMinimal provides true) {
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(remember(tab) { ScrollState(0) }).padding(bottom = 24.dp)) {
             // 0.5.4: texto 3D é pago. O que já está no projeto segue como um efeito pago já
             // aplicado (abre, edita, prévia e export iguais); sem o acesso, só o cadeado (Text3DGate).
@@ -259,6 +262,8 @@ internal class PanelIconTab(val glyph: Char, val label: String, val tag: String)
 
 @Composable
 internal fun PanelIconTabs(tabs: List<PanelIconTab>, selected: Int, group: String, onSelect: (Int) -> Unit) {
+    // 18/12/2026: no painel 3D, controle segmentado (Panel3DStyle.kt).
+    if (true) { Segmented3DTabs(tabs, selected, group, onSelect); return }
     Box(Modifier.fillMaxWidth().semantics { contentDescription = group }) {
         InspectorTabs(
             tabs.map { PanelTab(it.tag, it.label, glyph = it.glyph, tag = it.tag) },
@@ -406,6 +411,9 @@ internal val Text3DPresetSwatch = mapOf(
     Text3DPreset.InkPoster to Color(0xFFFFFFFF),
 )
 
+/** Segmentos do chanfro oferecidos (texto e imagem 3D). */
+private val BevelSegments = listOf(1, 2, 3, 5, 8)
+
 internal val FinishLabels = listOf(
     R.string.ui3d_finish_smooth, R.string.ui3d_finish_brushed, R.string.ui3d_finish_scratched,
     R.string.ui3d_finish_hammered, R.string.ui3d_finish_weathered,
@@ -419,19 +427,20 @@ private fun Text3DShapeTab(env: PanelEnv, info: Text3DInfo) {
         store.importFonts(uris, forText3d = true)
     }
     EnvSection(stringResource(R.string.ui3d_text), null) {
-    ChipRow {
-        KitChip(stringResource(R.string.t3d_font), on = false) { store.loadFonts(); fontsOpen = true }
-        KitChip(stringResource(R.string.t3d_import_font), on = false) { importFont.launch(arrayOf("font/*", "application/octet-stream", "*/*")) }
-    }
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Text(stringResource(R.string.panel_alinhamento), style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp)))
-        Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(0 to R.string.panel_esquerda, 1 to R.string.panel_centro, 2 to R.string.panel_direita).forEach { (a, label) ->
-                KitChip(stringResource(label), on = info.alignment == a) { store.text3d?.let { store.setText3D(it.copy(alignment = a)) } }
-            }
+        // 18/12/2026: a fonte atual à vista; alinhamento num controle segmentado.
+        val fontName = info.fontPath.takeIf { it.isNotEmpty() }
+            ?.substringAfterLast('/')?.substringAfterLast('\\')?.substringAfterLast(':')?.substringBeforeLast('.')
+            ?: stringResource(R.string.t3d_default_font)
+        NavRow3D(CupertinoGlyph.Textformat, stringResource(R.string.t3d_font), "text3d.font", fontName) {
+            store.loadFonts(); fontsOpen = true
         }
-    }
+        NavRow3D(CupertinoGlyph.Plus, stringResource(R.string.t3d_import_font), "text3d.importFont") {
+            importFont.launch(arrayOf("font/*", "application/octet-stream", "*/*"))
+        }
+        ChoiceLine3D(stringResource(R.string.panel_alinhamento)) {
+            Segment3D(listOf(stringResource(R.string.panel_esquerda), stringResource(R.string.panel_centro), stringResource(R.string.panel_direita)),
+                info.alignment, "text3d.align") { a -> store.text3d?.let { store.setText3D(it.copy(alignment = a)) } }
+        }
     }
     if (fontsOpen) AlertDialog(
         onDismissRequest = { fontsOpen = false },
@@ -500,17 +509,14 @@ private fun Text3DShapeTab(env: PanelEnv, info: Text3DInfo) {
                 t.copy(bevelDepth = v)
             }
             T3DRow(env, stringResource(R.string.pn_t3d_bevel_roundness), info.bevelRoundness, 1f, 1f, "arredondamento") { t, v -> t.copy(bevelRoundness = v) }
-            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.pn_t3d_bevel_segments), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp)))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(1, 2, 3, 5, 8).forEach { n ->
-                        KitChip("$n", on = info.bevelSegments == n) { store.text3d?.let { store.setText3D(it.copy(bevelSegments = n)) } }
-                    }
+            ChoiceLine3D(stringResource(R.string.pn_t3d_bevel_segments)) {
+                Segment3D(BevelSegments.map { "$it" }, BevelSegments.indexOf(info.bevelSegments), "text3d.bevelSegments") { i ->
+                    store.text3d?.let { store.setText3D(it.copy(bevelSegments = BevelSegments[i])) }
                 }
             }
         }
     }
-    Box(Modifier.padding(10.dp)) {
+    Box(Modifier.padding(horizontal = 10.dp).padding(top = 12.dp)) {
     ActionCard(stringResource(R.string.ui3d_deform_letters), null) {
         val type = effectTypeId("aurea.text3d.layout")
         if (store.effects.none { it.typeId == type }) store.addEffect(type)
@@ -536,12 +542,9 @@ private fun Image3DShapeTab(env: PanelEnv, f: FloatArray) {
         I3DRow(env, stringResource(R.string.pn_t3d_bevel_width), f, Image3DField.BEVEL_WIDTH, 0.1f, 0.012f, "chanfro", step = 0.05f, decimals = 1)
         I3DRow(env, stringResource(R.string.pn_t3d_bevel_depth), f, Image3DField.BEVEL_DEPTH, 0.1f, 0.012f, "chanfro", step = 0.05f, decimals = 1)
         I3DRow(env, stringResource(R.string.pn_t3d_bevel_roundness), f, Image3DField.BEVEL_ROUNDNESS, 1f, 1f, "arredondamento")
-        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.pn_t3d_bevel_segments), modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp)))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(1, 2, 3, 5, 8).forEach { n ->
-                    KitChip("$n", on = f[Image3DField.BEVEL_SEGMENTS].toInt() == n) { store.setImage3D { it[Image3DField.BEVEL_SEGMENTS] = n.toFloat() } }
-                }
+        ChoiceLine3D(stringResource(R.string.pn_t3d_bevel_segments)) {
+            Segment3D(BevelSegments.map { "$it" }, BevelSegments.indexOf(f[Image3DField.BEVEL_SEGMENTS].toInt()), "image3d.bevelSegments") { i ->
+                store.setImage3D { it[Image3DField.BEVEL_SEGMENTS] = BevelSegments[i].toFloat() }
             }
         }
     }

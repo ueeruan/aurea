@@ -24,6 +24,8 @@ AUREA_TEST(PreviewGraphLifecycle, PendingPictureKeepsItsSnapshotAndSeekCancelsBe
     if (layer->effects.empty()) return;
     layer->effects[0].params[0].constant.v[0] = 3;
     engine.renderer().set_preview_cache_budget(0);
+    // O cache de efeitos por camada encolheria o grafo e tiraria o teste do caminho sem memória.
+    engine.renderer().set_layer_fx_cache_budget(0);
     // Visible blur bounds produce a 9,803,520-byte whole graph, while the
     // largest segmented source+horizontal pass needs 8,881,920 bytes.
     engine.renderer().set_transient_allocation_limit(9ull << 20);

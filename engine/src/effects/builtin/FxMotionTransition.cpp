@@ -40,10 +40,10 @@ f32 slow_curve(f32 t, f32 slowIn, f32 slowOut) noexcept {
 
 class MotionTr : public Effect {
 public:
-    explicit MotionTr(EffectInfo i) noexcept : info_(i) {}
+    MotionTr(EffectInfo i, ShaderId shader) noexcept : info_(i), shader_(shader) {}
     const EffectInfo& info() const noexcept override { return info_; }
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
-        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+        out.push_back(PipelineKey::fullscreen(shader_, work));
     }
     bool demo_values(EffectInstance&, std::vector<ParamValue>& v) const noexcept override {
         v[percent_index()] = ParamValue::scalar(40);
@@ -66,27 +66,28 @@ protected:
         const f32 t = std::clamp(e.b(1) ? fin(e.clipProgress, 0.0f) : fin(e.f(percent), 0.0f) * 0.01f, 0.0f, 1.0f);
         return e.e(0) == 1 ? 1.0f - t : t;
     }
-    Status run(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, u32 bgParam, AeUniforms& u, u32 kind, u32 opacity,
+    Status run(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, u32 bgParam, AeUniforms& u, u32 opacity,
                LayerImage& out) const {
         const u64 ref = e.value(bgParam).ref;
         const LayerImage* bg = ref ? ctx.layer_input(ref) : nullptr;
         const Vec2 ls = layer_size(e, in);
         u.p[10] = Vec4{bg ? 1.0f : 0.0f, 0.0f, bg ? std::max(bg->region.w, 1.0f) : ls.x, bg ? std::max(bg->region.h, 1.0f) : ls.y};
-        u.p[0] = Vec4{15.0f, static_cast<f32>(kind), 0.0f, static_cast<f32>(opacity)};
+        u.p[0] = Vec4{15.0f, 0.0f, 0.0f, static_cast<f32>(opacity)};
         const PassTexture tex[2] = {PassTexture{bg ? bg->texture : in.texture, {}, CommonSampler::LinearBorder},
                                     PassTexture{in.texture, {}, CommonSampler::LinearClamp}};
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "motion-tr", CommonSampler::LinearClamp, out, tex, 2);
+        return ae_pass(ctx, in, u, shader_, "motion-tr", CommonSampler::LinearClamp, out, tex, 2);
     }
 
 private:
     EffectInfo info_;
+    ShaderId shader_; ///< o shader só deste efeito (effects/stylize)
 };
 
 // --- SwishPan --------------------------------------------------------------------
 class SwishPan final : public MotionTr {
 public:
     enum : u32 { kDirT = 0, kAuto, kPercent, kDirection, kBlur, kOverlap, kSlowIn, kSlowOut, kOpacity, kSwishAuto, kBackground };
-    SwishPan() : MotionTr({"aurea.transition.swish_pan_slide", "SwishPan", "Transição", EffectClass::Domain}) {}
+    SwishPan() : MotionTr({"aurea.transition.swish_pan_slide", "SwishPan", "Transição", EffectClass::Domain}, ShaderId::effects_stylize_swish_pan_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         head(p, "wipe_percent");
         p.add_enum("direction", "Direção", kDirections, 4, 0);
@@ -105,7 +106,7 @@ public:
         const u32 d = std::min(e.e(kDirection), 3u);
         const Vec2 dir = d == 0 ? Vec2{1, 0} : d == 1 ? Vec2{-1, 0} : d == 2 ? Vec2{0, 1} : Vec2{0, -1};
         u.p[1] = Vec4{c, dir.x, dir.y, std::clamp(fin(e.f(kOverlap), 0.0f), 0.0f, 1.0f)};
-        return run(ctx, e, in, kBackground, u, 0, std::min(e.e(kOpacity), 2u), out);
+        return run(ctx, e, in, kBackground, u, std::min(e.e(kOpacity), 2u), out);
     }
 };
 
@@ -114,7 +115,7 @@ class CardFlip final : public MotionTr {
 public:
     enum : u32 { kDirT = 0, kAuto, kAmount, kSlowIn, kSlowOut, kRevs, kSpinDir, kShift, kShiftDir, kPersp, kShadowColor, kShadowOpacity,
                  kShadowBlur, kShadowX, kShadowY, kOpacity, kBackground };
-    CardFlip() : MotionTr({"aurea.transition.card_flip_spin", "CardFlip", "Transição", EffectClass::Domain}) {}
+    CardFlip() : MotionTr({"aurea.transition.card_flip_spin", "CardFlip", "Transição", EffectClass::Domain}, ShaderId::effects_stylize_card_flip_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         head(p, "amount");
         amount(p, "slow_in", "Devagar no início", 0.5f, 0.0f, 1.0f, 0.0f, 1.0f);
@@ -147,7 +148,7 @@ public:
         const f32 s = fin(e.f(kShift), 0.0f) * 4.0f * c * (1.0f - c);
         const Vec2 hv = hd == 0 ? Vec2{-1, 0} : hd == 1 ? Vec2{1, 0} : hd == 2 ? Vec2{0, -1} : Vec2{0, 1};
         u.p[2] = Vec4{hv.x * s * L.x, hv.y * s * L.y, 0, 0};
-        return run(ctx, e, in, kBackground, u, 1, std::min(e.e(kOpacity), 2u), out);
+        return run(ctx, e, in, kBackground, u, std::min(e.e(kOpacity), 2u), out);
     }
     u32 percent_index() const noexcept override { return kAmount; }
 };
@@ -158,7 +159,7 @@ public:
     enum : u32 { kMode = 0, kDirT, kAuto, kPercent, kCenter, kMotionBlur, kZ, kRotate, kSwivel, kTilt, kPersp, kShiftX, kShiftY, kScale, kScaleX,
                  kScaleY, kShearX, kShearY, kRelFrom, kRelTo, kFade, kFadeMid, kSlowIn, kSlowOut, kWrapFromX, kWrapFromY, kWrapToX, kWrapToY,
                  kFilter, kBright, kMidBright, kSwishAuto, kBackground };
-    Swish3D() : MotionTr({"aurea.transition.swish_3d_move", "Swish3D", "Transição", EffectClass::Domain}) {}
+    Swish3D() : MotionTr({"aurea.transition.swish_3d_move", "Swish3D", "Transição", EffectClass::Domain}, ShaderId::effects_stylize_swish_3d_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_enum("mode", "Modo", kSwishMode, 2, 0);
         p.add_enum("transition_dir", "Direção da transição", kTransitionDir, 2, 0);
@@ -220,7 +221,7 @@ public:
         u.p[6] = Vec4{C.x, C.y, fin(e.f(kSwivel), 0.0f) * kRad, fin(e.f(kTilt), 0.0f) * kRad};
         u.p[7] = Vec4{c * fin(e.f(kRelFrom), 1.0f), (1.0f - c) * fin(e.f(kRelTo), -1.0f), 0.5f * L.x / std::max(fin(e.f(kPersp), 1.0f), 1e-3f), 0};
         u.p[11] = Vec4{static_cast<f32>(std::min(e.e(kWrapFromX), 2u)), static_cast<f32>(std::min(e.e(kWrapFromY), 2u)), 0, 0};
-        return run(ctx, e, in, kBackground, u, 2, 1, out);
+        return run(ctx, e, in, kBackground, u, 1, out);
     }
 };
 

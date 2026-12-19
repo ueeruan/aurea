@@ -5760,6 +5760,7 @@
     <string name="face_rig_found">Olhos e boca achados na imagem.</string>
     <string name="face_rig_found_eyes">Olhos achados; a boca ficou pela proporção do rosto.</string>
     <string name="face_rig_not_found">Rosto não achado: os pontos seguem as proporções. Use Ajustar pontos.</string>
+    <string name="face_rig_detecting">Procurando o rosto…</string>
     <string name="face_rig_handle_a11y">Ponto do rosto: %1$s</string>
     <string name="face_rig_h_face">Rosto</string>
     <string name="face_rig_h_face_size">Tamanho do rosto</string>
@@ -6323,9 +6324,12 @@
     <string name="fxl_right_foot">Pé direito</string>
     <string name="fxl_pull_hair_sideways">Puxar o cabelo para os lados</string>
     <string name="fxl_pull_hair_up_and_down">Puxar o cabelo para cima e baixo</string>
+    <string name="fxl_mouth_shape">Formato da boca</string>
     <string name="fxo_accessory">Acessório</string>
     <string name="fxo_left_arm">Braço esquerdo</string>
     <string name="fxo_right_arm">Braço direito</string>
     <string name="fxo_left_leg">Perna esquerda</string>
     <string name="fxo_right_leg">Perna direita</string>
+    <string name="mat3d_picker_hint">Toque para escolher outro material</string>
+    <string name="mat3d_face">Face</string>
 </resources>

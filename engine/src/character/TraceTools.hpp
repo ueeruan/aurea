@@ -358,6 +358,108 @@ inline u32 components(const std::vector<u8>& m, u32 w, u32 h, std::vector<i32>& 
     return static_cast<u32>(area.size());
 }
 
+/// Distância (xadrez/4-vizinhos, 3-4) até o pixel mais perto fora da máscara, px.
+inline std::vector<f32> inner_distance(const std::vector<u8>& m, u32 w, u32 h) {
+    const i32 W = static_cast<i32>(w), H = static_cast<i32>(h);
+    std::vector<f32> d(m.size());
+    for (usize i = 0; i < m.size(); ++i) d[i] = m[i] ? 1e6f : 0.0f;
+    const auto relax = [&](i32 x, i32 y, i32 dx, i32 dy, f32 c) {
+        const i32 nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
+        f32& v = d[static_cast<usize>(y) * w + static_cast<usize>(x)];
+        v = std::min(v, d[static_cast<usize>(ny) * w + static_cast<usize>(nx)] + c);
+    };
+    for (i32 y = 0; y < H; ++y) for (i32 x = 0; x < W; ++x) { relax(x, y, -1, 0, 1.0f); relax(x, y, 0, -1, 1.0f); relax(x, y, -1, -1, 1.4f); relax(x, y, 1, -1, 1.4f); }
+    for (i32 y = H; y-- > 0;) for (i32 x = W; x-- > 0;) { relax(x, y, 1, 0, 1.0f); relax(x, y, 0, 1, 1.0f); relax(x, y, 1, 1, 1.4f); relax(x, y, -1, 1, 1.4f); }
+    return d;
+}
+
+/// As áreas de tinta chapada de um desenho: cada uma é cercada por traço ou por
+/// uma mudança de cor. `id` < 0 = traço ou borda suave (ainda sem dono).
+struct Flats {
+    std::vector<i32> id;
+    std::vector<u32> area;
+    std::vector<Lab> color;     ///< média
+    std::vector<f32> spread;    ///< desvio da cor: alto = degradê ou textura
+    std::vector<f32> core;      ///< maior distância até a borda, px: baixo = só uma tira
+};
+
+/// `wall` = traço. Um vão no traço menor que 2·ball não junta duas áreas.
+inline Flats flat_regions(const std::vector<Lab>& lab, const std::vector<u8>& vis, const std::vector<u8>& wall, u32 w, u32 h, f32 ball) {
+    const usize n = lab.size();
+    const i32 W = static_cast<i32>(w), H = static_cast<i32>(h);
+    std::vector<u8> open(n, 0);
+    for (i32 y = 0; y < H; ++y)
+        for (i32 x = 0; x < W; ++x) {
+            const usize i = static_cast<usize>(y) * w + static_cast<usize>(x);
+            if (!vis[i] || wall[i]) continue;
+            f32 step = 0.0f;
+            if (x + 1 < W) step = std::max(step, dist(lab[i], lab[i + 1]));
+            if (x > 0) step = std::max(step, dist(lab[i], lab[i - 1]));
+            if (y + 1 < H) step = std::max(step, dist(lab[i], lab[i + w]));
+            if (y > 0) step = std::max(step, dist(lab[i], lab[i - w]));
+            open[i] = step < 5.5f;
+        }
+    const std::vector<f32> depth = inner_distance(open, w, h);
+    Flats f;
+    f.id.assign(n, -1);
+    std::vector<u32> stack, edge, next;
+    for (f32 r = ball; ; r = r > 1.0f ? std::max(0.5f * r, 1.0f) : 0.0f) {
+        const i32 first = static_cast<i32>(f.area.size());
+        for (usize s = 0; s < n; ++s) {
+            if (f.id[s] >= 0 || !open[s] || depth[s] <= r) continue;
+            const i32 k = static_cast<i32>(f.area.size());
+            f.area.push_back(0);
+            f.id[s] = k;
+            stack.assign(1, static_cast<u32>(s));
+            while (!stack.empty()) {
+                const u32 i = stack.back();
+                stack.pop_back();
+                edge.push_back(i);
+                const i32 x = static_cast<i32>(i % w), y = static_cast<i32>(i / w);
+                const i32 nb[4][2] = {{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}};
+                for (const auto& p : nb) {
+                    if (p[0] < 0 || p[1] < 0 || p[0] >= W || p[1] >= H) continue;
+                    const usize q = static_cast<usize>(p[1]) * w + static_cast<usize>(p[0]);
+                    if (f.id[q] < 0 && open[q] && depth[q] > r) { f.id[q] = k; stack.push_back(static_cast<u32>(q)); }
+                }
+            }
+        }
+        // De volta até a parede, todas juntas e só o que a bola tirou.
+        for (i32 step = static_cast<i32>(std::ceil(r)) + 1; step > 0 && !edge.empty(); --step) {
+            next.clear();
+            for (const u32 i : edge) {
+                const i32 x = static_cast<i32>(i % w), y = static_cast<i32>(i / w);
+                const i32 nb[4][2] = {{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}};
+                for (const auto& p : nb) {
+                    if (p[0] < 0 || p[1] < 0 || p[0] >= W || p[1] >= H) continue;
+                    const usize q = static_cast<usize>(p[1]) * w + static_cast<usize>(p[0]);
+                    if (f.id[q] >= 0 || !open[q] || f.id[i] < first) continue;
+                    f.id[q] = f.id[i];
+                    next.push_back(static_cast<u32>(q));
+                }
+            }
+            edge.swap(next);
+        }
+        edge.clear();
+        if (r <= 0.0f) break;
+    }
+    f.color.assign(f.area.size(), Lab{});
+    f.core.assign(f.area.size(), 0.0f);
+    for (usize i = 0; i < n; ++i) if (f.id[i] >= 0) { f32& v = f.core[static_cast<usize>(f.id[i])]; v = std::max(v, depth[i]); }
+    f.spread.assign(f.area.size(), 0.0f);
+    for (usize i = 0; i < n; ++i) {
+        if (f.id[i] < 0) continue;
+        const usize k = static_cast<usize>(f.id[i]);
+        ++f.area[k];
+        f.color[k].l += lab[i].l; f.color[k].a += lab[i].a; f.color[k].b += lab[i].b;
+    }
+    for (usize k = 0; k < f.area.size(); ++k) { const f32 q = 1.0f / static_cast<f32>(std::max(f.area[k], 1u)); f.color[k] = Lab{f.color[k].l * q, f.color[k].a * q, f.color[k].b * q}; }
+    for (usize i = 0; i < n; ++i) if (f.id[i] >= 0) { const usize k = static_cast<usize>(f.id[i]); const f32 e = dist(lab[i], f.color[k]); f.spread[k] += e * e; }
+    for (usize k = 0; k < f.area.size(); ++k) f.spread[k] = std::sqrt(f.spread[k] / static_cast<f32>(std::max(f.area[k], 1u)));
+    return f;
+}
+
 /// Superpixels (SLIC em Lab), cada um ligado; a cor é a da tinta, sem o traço.
 struct Super {
     u32 count = 0;

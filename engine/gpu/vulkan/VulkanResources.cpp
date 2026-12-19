@@ -16,6 +16,14 @@
 namespace aurea::vk {
 namespace {
 
+// Quem lê uma textura subida: o fragmento, o compute E o VÉRTICE. A malha do
+// Live2D, do Puppet, da Malha e das partículas é lida no vertex shader
+// (texelFetch); com a barreira só até o fragmento, a Mali/PowerVR (que roda o
+// vértice adiantado, por tile) lia a textura antes da cópia: vértices com
+// lixo, a figura distorcia e piscava em preto.
+constexpr VkPipelineStageFlags kShaderReadStages =
+    VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+
 VkImageUsageFlags usage_for(const TextureDesc& d) noexcept {
     // Anexo transitório (alvo MSAA resolvido no passe, profundidade só de
     // teste): só o uso de anexo, que é o que deixa a memória ser LAZY.
@@ -1357,7 +1365,7 @@ Status Backend::upload_texture_level(TextureHandle dst, u32 mipLevel, u32 layer,
         b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
         b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        be.device_dispatch().vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr,
+        be.device_dispatch().vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, kShaderReadStages, 0, 0, nullptr,
                              0, nullptr, 1, &b);
         c->t->layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         c->t->state = ResourceState::ShaderRead;
@@ -1440,7 +1448,7 @@ Status Backend::generate_mipmaps(TextureHandle texture) noexcept {
         };
         // Nível 0 vem de amostragem (subido antes); vira origem de blit.
         barrier(0, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_READ_BIT, kShaderReadStages,
                 VK_PIPELINE_STAGE_TRANSFER_BIT);
         i32 w = static_cast<i32>(tx.desc.width), h = static_cast<i32>(tx.desc.height);
         for (u32 m = 1; m < c->levels; ++m) {
@@ -1463,7 +1471,7 @@ Status Backend::generate_mipmaps(TextureHandle texture) noexcept {
         for (u32 m = 0; m < c->levels; ++m) {
             barrier(m, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                     VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+                    kShaderReadStages);
         }
         tx.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         tx.state = ResourceState::ShaderRead;

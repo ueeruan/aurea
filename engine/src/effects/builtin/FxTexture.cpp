@@ -1,8 +1,8 @@
 // =============================================================================
 //  Lotes "Renderizar 4–6": texturas procedurais (Cells, Spots, Ridges, Folded, Flux,
 //  Loops, Plasma, Micro, NoiseEmboss, Weave, Tiles, ChromaSpiral, NoisePaint, Neurons)
-//  geradores (Caustics, LaserBeam), filtros de Estilizar 5 e Distorcer 2 no shader de
-//  estilizar (modo 31).
+//  geradores (Caustics, LaserBeam), filtros de Estilizar 5 e Distorcer 2 nos shaders de
+//  effects/stylize (fx115_stylize.glsl, modo 31).
 //
 //  A tabela de parâmetros vem de build/agents/tex_spec.py (FxTextureSpec.inl): os
 //  valores vão em ordem para p[1..11] e c[0..1] (cor = 3 números, ponto = 2 em px, ângulo em
@@ -48,12 +48,70 @@ const char* const kTexAuroraMode[] = {"Aurora", "Seguir o caminho"};
 const char* const kTexBokehShape[] = {"Círculo", "3 lados", "4 lados", "5 lados", "6 lados", "7 lados"};
 const char* const kTexOcio[] = {"sRGB", "sRGB linear", "Rec.709", "Rec.2020 linear", "Display P3", "ACEScg", "ACES2065-1", "ACEScct", "Cineon"};
 
+// Um shader por tipo (effects/stylize/*.frag com STY_MODE 31 e STY_KIND = kind). Tipo novo na tabela de
+// parâmetros: criar o .frag e acrescentar a linha aqui.
+struct TexShader { u32 kind; ShaderId shader; };
+constexpr TexShader kTexShaders[] = {
+    {0, ShaderId::effects_stylize_texture_cells_frag},
+    {1, ShaderId::effects_stylize_texture_spots_frag},
+    {2, ShaderId::effects_stylize_texture_ridges_frag},
+    {3, ShaderId::effects_stylize_texture_folded_frag},
+    {4, ShaderId::effects_stylize_texture_flux_frag},
+    {5, ShaderId::effects_stylize_texture_loops_frag},
+    {6, ShaderId::effects_stylize_texture_plasma_frag},
+    {7, ShaderId::effects_stylize_texture_micro_frag},
+    {8, ShaderId::effects_stylize_texture_noise_emboss_frag},
+    {9, ShaderId::effects_stylize_texture_weave_frag},
+    {10, ShaderId::effects_stylize_texture_tiles_frag},
+    {11, ShaderId::effects_stylize_texture_chroma_spiral_frag},
+    {12, ShaderId::effects_stylize_texture_noise_paint_frag},
+    {13, ShaderId::effects_stylize_texture_neurons_frag},
+    {14, ShaderId::effects_stylize_caustics_frag},
+    {15, ShaderId::effects_stylize_laser_beam_frag},
+    {19, ShaderId::effects_stylize_tile_scramble_frag},
+    {20, ShaderId::effects_stylize_ultra_grain_frag},
+    {21, ShaderId::effects_stylize_etching_frag},
+    {22, ShaderId::effects_stylize_sketch_frag},
+    {23, ShaderId::effects_stylize_distort_lens_frag},
+    {24, ShaderId::effects_stylize_distort_chroma_frag},
+    {25, ShaderId::effects_stylize_distort_rgb_frag},
+    {26, ShaderId::effects_stylize_warp_bubble_frag},
+    {27, ShaderId::effects_stylize_warp_bubble2_frag},
+    {28, ShaderId::effects_stylize_spot_light_frag},
+    {29, ShaderId::effects_stylize_drop_shadow_frag},
+    {33, ShaderId::effects_stylize_cartoon_frag},
+    {34, ShaderId::effects_stylize_roman_tile_frag},
+    {35, ShaderId::effects_stylize_crosshatch_frag},
+    {36, ShaderId::effects_stylize_auto_paint_frag},
+    {37, ShaderId::effects_stylize_cartoon_paint_frag},
+    {38, ShaderId::effects_stylize_flashbulbs_frag},
+    {39, ShaderId::effects_stylize_parallax_strips_frag},
+    {40, ShaderId::effects_stylize_edge_rays_frag},
+    {41, ShaderId::effects_stylize_streaks_frag},
+    {42, ShaderId::effects_stylize_dissolve_shake_frag},
+    {43, ShaderId::effects_stylize_dissolve_defocus_frag},
+    {44, ShaderId::effects_stylize_ocio_transform_frag},
+    {45, ShaderId::effects_stylize_night_sky_frag},
+    {46, ShaderId::effects_stylize_dust_particles_frag},
+    {47, ShaderId::effects_stylize_light_leak_elements_frag},
+    {48, ShaderId::effects_stylize_aurora_curtain_frag},
+    {49, ShaderId::effects_stylize_zap_bolts_frag},
+    {50, ShaderId::effects_stylize_dissolve_zap_frag},
+    {51, ShaderId::effects_stylize_bokeh_lights_frag},
+    {52, ShaderId::effects_stylize_sparkles_frag},
+    {53, ShaderId::effects_stylize_sparkles_color_frag},
+};
+constexpr ShaderId tex_shader(u32 kind) noexcept {
+    for (const TexShader& s : kTexShaders) if (s.kind == kind) return s.shader;
+    return ShaderId::Count;
+}
+
 class Texture final : public FxBlur {
 public:
-    explicit Texture(const TexSpec& s) : FxBlur({s.key, s.name, s.category, EffectClass::Neighborhood}), s_(s) {}
+    explicit Texture(const TexSpec& s) : FxBlur({s.key, s.name, s.category, EffectClass::Neighborhood}), s_(s), shader_(tex_shader(s.kind)) {}
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         FxBlur::pipelines(out, work);
-        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+        out.push_back(PipelineKey::fullscreen(shader_, work));
     }
     void declare_parameters(ParameterRegistry& p) const override {
         for (u32 i = 0; i < s_.count; ++i) {
@@ -227,7 +285,7 @@ public:
             }
             const PassTexture tex[2] = {PassTexture{bl.texture, {}, CommonSampler::LinearClamp},
                                         PassTexture{bgImage ? bgImage->texture : in.texture, {}, CommonSampler::LinearBorder}};
-            return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "texture-dissolve", CommonSampler::LinearClamp, out, tex, 2);
+            return ae_pass(ctx, in, u, shader_, "texture-dissolve", CommonSampler::LinearClamp, out, tex, 2);
         }
         if (e.aux.valid() && dPct < 0) { // efeito grande: u_tex1 = entrada (ou desfocada), u_tex2 = entrada, u_tex3 = números do 48º em diante
             u.p[0].x = 31.25f;
@@ -240,7 +298,7 @@ public:
             }
             const PassTexture tex[3] = {PassTexture{bl.texture, {}, CommonSampler::LinearClamp}, PassTexture{in.texture, {}, CommonSampler::LinearClamp},
                                         PassTexture{{}, e.aux, CommonSampler::NearestClamp}};
-            return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "texture-grande", CommonSampler::LinearClamp, out, tex, 3);
+            return ae_pass(ctx, in, u, shader_, "texture-grande", CommonSampler::LinearClamp, out, tex, 3);
         }
         if (blurLens >= 0) { // Distorcer 2 / DropShadow: a entrada desfocada (3 caixas), lida em u_tex1
             const f32 r = std::max(fin(e.f(static_cast<u32>(blurLens)), 96.0f), 0.0f);
@@ -250,13 +308,14 @@ public:
             }
             u.c[1] = EffectBuildContext::uv_map(in.region, bl.region);
             const PassTexture tex[1] = {PassTexture{bl.texture, {}, CommonSampler::LinearClamp}};
-            return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "texture-lente", CommonSampler::LinearClamp, out, tex, 1);
+            return ae_pass(ctx, in, u, shader_, "texture-lente", CommonSampler::LinearClamp, out, tex, 1);
         }
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "texture", CommonSampler::LinearClamp, out);
+        return ae_pass(ctx, in, u, shader_, "texture", CommonSampler::LinearClamp, out);
     }
 
 private:
     const TexSpec& s_;
+    ShaderId shader_;
 };
 
 } // namespace

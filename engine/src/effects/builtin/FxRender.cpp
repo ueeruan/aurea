@@ -1,6 +1,6 @@
 // =============================================================================
 //  Lote "Renderizar 1": Gradient, GradientRadial, GradientMulti, Grid e Shape,
-//  de um passe só no shader de estilizar (fx115_stylize.frag, modo 14).
+//  de um passe só nos shaders de effects/stylize (fx115_stylize.glsl, modo 14).
 //
 //  Especificação por COMPORTAMENTO medido no After Effects (LOTE_RENDER1.md).
 //   - gradiente: mistura em cor codificada; "curva suave" = cosseno (0,5 − 0,5·cos πt);
@@ -27,10 +27,10 @@ const char* const kOutputOpacity[] = {"Tudo opaco", "Copiar da entrada"};
 
 class FxRenderBase : public Fx115 {
 public:
-    using Fx115::Fx115;
+    FxRenderBase(EffectInfo i, ShaderId shader) noexcept : Fx115(i), shader_(shader) {}
 
 protected:
-    ShaderId main_shader() const noexcept override { return ShaderId::effects_fx115_stylize_frag; }
+    ShaderId main_shader() const noexcept override { return shader_; }
     static void amount(ParameterRegistry& p, const char* id, const char* label, f32 def, f32 lo, f32 hi, f32 tlo = -32767.0f, f32 thi = 32767.0f) {
         p.add_float(id, label, def, lo, hi, kAnim);
         p.typed_range(tlo, thi);
@@ -40,20 +40,22 @@ protected:
         p.typed_range(-10.0f, 11.0f);
     }
     static Vec4 enc(Vec4 c) noexcept { return encoded(c); }
-    /// p[0]: x = modo 14, y = qual efeito, z = combinar, w = opacidade (entrada); p[11].x = opacidade da saída.
-    static Status pass(EffectBuildContext& ctx, const LayerImage& in, AeUniforms& u, u32 kind, u32 combine, u32 inOpacity, u32 outOpacity,
-                       LayerImage& out) {
-        u.p[0] = Vec4{14.0f, static_cast<f32>(kind), static_cast<f32>(combine), static_cast<f32>(inOpacity)};
+    /// p[0]: x = modo 14, z = combinar, w = opacidade (entrada); p[11].x = opacidade da saída.
+    Status pass(EffectBuildContext& ctx, const LayerImage& in, AeUniforms& u, u32 combine, u32 inOpacity, u32 outOpacity, LayerImage& out) const {
+        u.p[0] = Vec4{14.0f, 0.0f, static_cast<f32>(combine), static_cast<f32>(inOpacity)};
         u.p[11].x = static_cast<f32>(outOpacity);
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "render1", CommonSampler::LinearClamp, out);
+        return ae_pass(ctx, in, u, shader_, "render1", CommonSampler::LinearClamp, out);
     }
+
+private:
+    ShaderId shader_; ///< o shader só deste efeito (effects/stylize)
 };
 
 // --- Gradient --------------------------------------------------------------------
 class Gradient final : public FxRenderBase {
 public:
     enum : u32 { kStart = 0, kEnd, kStartColor, kEndColor, kSwap, kBright, kNoise, kSmooth, kBgBright, kCombine, kInOpacity, kOutOpacity };
-    Gradient() : FxRenderBase({"aurea.generate.gradient_linear_two", "Gradient", "Gerar", EffectClass::Neighborhood}) {}
+    Gradient() : FxRenderBase({"aurea.generate.gradient_linear_two", "Gradient", "Gerar", EffectClass::Neighborhood}, ShaderId::effects_stylize_gradient_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         point(p, "start", "Início", Vec2{0.5f, 0.1029f});
         point(p, "end", "Fim", Vec2{0.5f, 0.8971f});
@@ -77,7 +79,7 @@ public:
         u.p[2] = c0;
         u.p[3] = c1;
         u.p[4] = Vec4{fin(e.f(kBright), 1.0f), fin(e.f(kNoise), 0.0f), std::clamp(fin(e.f(kSmooth), 0.0f), 0.0f, 1.0f), fin(e.f(kBgBright), 1.0f)};
-        return pass(ctx, in, u, 0, std::min(e.e(kCombine), 5u), std::min(e.e(kInOpacity), 2u), std::min(e.e(kOutOpacity), 1u), out);
+        return pass(ctx, in, u, std::min(e.e(kCombine), 5u), std::min(e.e(kInOpacity), 2u), std::min(e.e(kOutOpacity), 1u), out);
     }
 };
 
@@ -86,7 +88,7 @@ class GradientRadial final : public FxRenderBase {
 public:
     enum : u32 { kCenter = 0, kInner, kOuter, kRelH, kRelW, kRotate, kInnerColor, kOuterColor, kSwap, kBright, kNoise, kSmooth, kBgBright,
                  kCombine, kInOpacity, kOutOpacity };
-    GradientRadial() : FxRenderBase({"aurea.generate.gradient_radial_ellipse", "GradientRadial", "Gerar", EffectClass::Neighborhood}) {}
+    GradientRadial() : FxRenderBase({"aurea.generate.gradient_radial_ellipse", "GradientRadial", "Gerar", EffectClass::Neighborhood}, ShaderId::effects_stylize_gradient_radial_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         point(p, "center", "Centro", Vec2{0.5f, 0.5f});
         amount(p, "inner_radius", "Raio interno", 134.4f, 0.0f, 2000.0f, 0.0f, 32767.0f);
@@ -115,7 +117,7 @@ public:
         u.p[3] = c1;
         u.p[4] = Vec4{fin(e.f(kBright), 1.0f), fin(e.f(kNoise), 0.0f), std::clamp(fin(e.f(kSmooth), 0.0f), 0.0f, 1.0f), fin(e.f(kBgBright), 1.0f)};
         u.p[5] = Vec4{std::max(fin(e.f(kRelW), 1.0f), 0.01f), std::max(fin(e.f(kRelH), 0.75f), 0.01f), fin(e.f(kRotate), 0.0f) * kRad, 0};
-        return pass(ctx, in, u, 1, std::min(e.e(kCombine), 5u), std::min(e.e(kInOpacity), 2u), std::min(e.e(kOutOpacity), 1u), out);
+        return pass(ctx, in, u, std::min(e.e(kCombine), 5u), std::min(e.e(kInOpacity), 2u), std::min(e.e(kOutOpacity), 1u), out);
     }
 };
 
@@ -123,7 +125,7 @@ public:
 class GradientMulti final : public FxRenderBase {
 public:
     enum : u32 { kSoft = 0, kFalloff, kFirst = 2, kPerPoint = 5, kCombine = kFirst + 6 * kPerPoint, kBgBright, kInOpacity, kOutOpacity };
-    GradientMulti() : FxRenderBase({"aurea.generate.gradient_multi_point", "GradientMulti", "Gerar", EffectClass::Neighborhood}) {}
+    GradientMulti() : FxRenderBase({"aurea.generate.gradient_multi_point", "GradientMulti", "Gerar", EffectClass::Neighborhood}, ShaderId::effects_stylize_gradient_multi_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         amount(p, "softness", "Suavidade", 1.0f, 0.05f, 4.0f, 0.0f, 32767.0f);
         amount(p, "softness_falloff", "Queda da suavidade", 0.0f, 0.0f, 1.0f, 0.0f, 32767.0f);
@@ -163,7 +165,7 @@ public:
             else u.p[7 + (i - 3)] = col;
         }
         u.p[10] = Vec4{fin(e.f(kBgBright), 1.0f), 60.0f * soft, 0, 0};
-        return pass(ctx, in, u, 2, std::min(e.e(kCombine), 5u), std::min(e.e(kInOpacity), 2u), std::min(e.e(kOutOpacity), 1u), out);
+        return pass(ctx, in, u, std::min(e.e(kCombine), 5u), std::min(e.e(kInOpacity), 2u), std::min(e.e(kOutOpacity), 1u), out);
     }
 };
 
@@ -172,7 +174,7 @@ class Grid final : public FxRenderBase {
 public:
     enum : u32 { kBoxesX = 0, kBoxesY, kSize, kSizeX, kSizeY, kShift, kLineW, kHRel, kVRel, kMajorSpacing, kMajorW, kBright, kColor, kGridOpacity,
                  kLatitude, kSwing, kRoll, kZ, kTele, kBgBright, kCombine, kOpacity };
-    Grid() : FxRenderBase({"aurea.generate.grid_lines_plane", "Grid", "Gerar", EffectClass::Neighborhood}) {}
+    Grid() : FxRenderBase({"aurea.generate.grid_lines_plane", "Grid", "Gerar", EffectClass::Neighborhood}, ShaderId::effects_stylize_grid_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         amount(p, "boxes_x", "Caixas em X", 24.0f, 1.0f, 100.0f, 0.01f, 32767.0f);
         amount(p, "boxes_y", "Caixas em Y", 16.0f, 1.0f, 100.0f, 0.01f, 32767.0f);
@@ -215,7 +217,7 @@ public:
         u.p[4] = Vec4{lat, sw, ro, 0.5f * L.x * std::max(fin(e.f(kTele), 1.0f), 1e-3f)};
         u.p[5] = Vec4{0.5f * L.x * std::max(fin(e.f(kZ), 1.0f), 1e-3f) / std::max(fin(e.f(kTele), 1.0f), 1e-3f), fin(e.f(kBgBright), 1.0f),
                       std::round(fin(e.f(kBoxesX), 24.0f)), std::round(fin(e.f(kBoxesY), 16.0f))};
-        return pass(ctx, in, u, 3, std::min(e.e(kCombine), 2u), std::min(e.e(kOpacity), 2u), 1, out);
+        return pass(ctx, in, u, std::min(e.e(kCombine), 2u), std::min(e.e(kOpacity), 2u), 1, out);
     }
 };
 
@@ -224,7 +226,7 @@ class Shape final : public FxRenderBase {
 public:
     enum : u32 { kCenter = 0, kSize, kRelW, kRelH, kPoints, kPointiness, kRound, kSwirl, kRotate, kRotatePre, kBlur, kBright1, kColor1, kColor0,
                  kOffset0, kBgBright, kCombine, kOpacity };
-    Shape() : FxRenderBase({"aurea.generate.shape_star_polygon", "Shape", "Gerar", EffectClass::Neighborhood}) {}
+    Shape() : FxRenderBase({"aurea.generate.shape_star_polygon", "Shape", "Gerar", EffectClass::Neighborhood}, ShaderId::effects_stylize_shape_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         point(p, "center", "Centro", Vec2{0.5f, 0.5f});
         amount(p, "size", "Tamanho", 480.0f, 0.0f, 2000.0f, 0.0f, 32767.0f);
@@ -262,7 +264,7 @@ public:
         c0.w = fin(e.f(kOffset0), 0.0f);
         u.p[5] = c0;
         u.p[6] = Vec4{fin(e.f(kBgBright), 1.0f), 0, 0, 0};
-        return pass(ctx, in, u, 4, std::min(e.e(kCombine), 6u), std::min(e.e(kOpacity), 2u), 1, out);
+        return pass(ctx, in, u, std::min(e.e(kCombine), 6u), std::min(e.e(kOpacity), 2u), 1, out);
     }
 };
 

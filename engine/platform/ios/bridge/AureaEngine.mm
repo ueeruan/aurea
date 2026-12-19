@@ -625,6 +625,89 @@ NSDictionary<NSString*, id>* layer_row_dict(const aurea::bridge::LayerRow& r, NS
     };
 }
 
+// Otimização geral: o dicionário de `-layerDetail:` (o mesmo para `-layerDetails:count:`,
+// que lê várias camadas num lock só).
+NSDictionary<NSString*, id>* layer_detail_dict(const aurea::bridge::LayerDetailPOD& d) {
+    return @{
+        AureaDetailKind:           @(d.kind),
+        @"force2D":               @((d.flags & aurea::bridge::kLayerRowFlagForce2D) != 0),
+        AureaDetailStartFrame:     @(d.startFrame),
+        AureaDetailEndFrame:       @(d.endFrame),
+        @"offsetFrames":          @(d.offsetFrames),
+        @"sourceFrames":          @(d.sourceFrames),
+        @"audioFadeIn":           @(d.audioFadeIn),
+        @"audioFadeOut":          @(d.audioFadeOut),
+        AureaDetailPosition:       floats_to_array(d.position, 3),
+        AureaDetailScale:          floats_to_array(d.scale, 3),
+        AureaDetailRotation:       floats_to_array(d.rotation, 3),
+        AureaDetailAnchor:         floats_to_array(d.anchor, 3),
+        AureaDetailOpacity:        @(d.opacity),
+        AureaDetailSkew:           floats_to_array(d.skew, 2),
+        AureaDetailAnimatedMask:   @(d.animatedMask),
+        AureaDetailKeyAtPlayhead:  @(d.keyAtPlayheadMask),
+        AureaDetailSourceSize:     @[@(d.sourceWidth), @(d.sourceHeight)],
+        AureaDetailSourceFps:      @(d.sourceFps),
+        AureaDetailEffectCount:    @(d.effectCount),
+        AureaDetailMaskCount:      @(d.maskCount),
+        AureaDetailLocalPlayhead:  @(d.localPlayhead),
+        AureaDetailParentId:       @(d.parentId),
+        AureaDetailAudioGain:      @(d.audioGain),
+        AureaDetailAudioVolume:    @(d.audioVolume),
+        AureaDetailAudioPan:       @(d.audioPan),
+        AureaDetailAudioFlags:     @(d.audioFlags),
+        AureaDetailSpeed:          @(d.speed),
+        AureaDetailTimeFlags:      @(d.timeFlags),
+        @"shapeTypePoints":        @(d.shapeTypePoints),
+        AureaDetailShape:          @[@(d.shapeTypePoints), @(d.shapeFill), @(d.shapeStroke),
+                                     @(d.shapeStrokeWidth), @(d.shapeCorner), @(d.shapeInner)],
+        AureaDetailCorners:        floats_to_array(d.corners, 8),
+        AureaDetailParentAffine:   floats_to_array(d.parentAffine, 6),
+        AureaDetailGeomFlags:      @(d.geomFlags),
+        // Transições da camada (+252): tipo de entrada bits 0..3, de saída 4..7,
+        // quadros de entrada 8..19, de saída 20..31.
+    };
+}
+
+// Otimização geral: o Swift lê estas linhas em bytes crus (LayerRowSnapshot e
+// KeyframeSnapshot, AureaModel.swift). Os deslocamentos abaixo são os que ele usa.
+static_assert(sizeof(aurea::bridge::LayerRow) == 72);
+static_assert(offsetof(aurea::bridge::LayerRow, id) == 0);
+static_assert(offsetof(aurea::bridge::LayerRow, kind) == 8);
+static_assert(offsetof(aurea::bridge::LayerRow, startFrame) == 16);
+static_assert(offsetof(aurea::bridge::LayerRow, endFrame) == 20);
+static_assert(offsetof(aurea::bridge::LayerRow, opacity) == 24);
+static_assert(offsetof(aurea::bridge::LayerRow, flags) == 28);
+static_assert(offsetof(aurea::bridge::LayerRow, effectCount) == 32);
+static_assert(offsetof(aurea::bridge::LayerRow, maskCount) == 36);
+static_assert(offsetof(aurea::bridge::LayerRow, keyframeCount) == 40);
+static_assert(offsetof(aurea::bridge::LayerRow, nameOffset) == 44);
+static_assert(offsetof(aurea::bridge::LayerRow, nameLength) == 48);
+static_assert(offsetof(aurea::bridge::LayerRow, blendMode) == 52);
+static_assert(offsetof(aurea::bridge::LayerRow, offsetFrames) == 60);
+static_assert(offsetof(aurea::bridge::LayerRow, trackId) == 64);
+static_assert(offsetof(aurea::bridge::LayerRow, reserved0) == 68);
+static_assert(aurea::bridge::kLayerRowNameBufferFull == 2u);
+// Os bits de `flags` que `LayerRowSnapshot.decode` lê (os mesmos de `layer_row_dict`).
+static_assert(aurea::bridge::kLayerRowFlagVisible == 1u << 0);
+static_assert(aurea::bridge::kLayerRowFlagLocked == 1u << 1);
+static_assert(aurea::bridge::kLayerRowFlagSolo == 1u << 2);
+static_assert(aurea::bridge::kLayerRowFlagAnimated == 1u << 3);
+static_assert(aurea::bridge::kLayerRowFlagSelected == 1u << 4);
+static_assert(aurea::bridge::kLayerRowFlagThreeD == 1u << 5);
+static_assert(aurea::bridge::kLayerRowLabelShift == 8 && aurea::bridge::kLayerRowLabelMask == 0xFu << 8);
+static_assert(sizeof(aurea::bridge::KeyframeIndexRow) == 16);
+static_assert(offsetof(aurea::bridge::KeyframeIndexRow, layerId) == 0);
+static_assert(offsetof(aurea::bridge::KeyframeIndexRow, count) == 8);
+static_assert(sizeof(aurea::bridge::KeyframeRow) == 28);
+static_assert(offsetof(aurea::bridge::KeyframeRow, property) == 0);
+static_assert(offsetof(aurea::bridge::KeyframeRow, effectIndex) == 4);
+static_assert(offsetof(aurea::bridge::KeyframeRow, time) == 8);
+static_assert(offsetof(aurea::bridge::KeyframeRow, value) == 12);
+static_assert(offsetof(aurea::bridge::KeyframeRow, interpolation) == 16);
+static_assert(offsetof(aurea::bridge::KeyframeRow, paramIndex) == 20);
+static_assert(offsetof(aurea::bridge::KeyframeRow, timelineFlags) == 24);
+static_assert(aurea::bridge::kKeyframeTimelineHidden == 1u);
+
 NSDictionary<NSString*, id>* keyframe_row_dict(const aurea::bridge::KeyframeRow& k) {
     return @{
         AureaKeyframeProperty:      @(k.property),
@@ -4073,49 +4156,82 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
     return out;
 }
 
+- (uint32_t)queryLayerRows:(void*)rows capacity:(uint32_t)capacity names:(void*)names nameBytes:(uint32_t)nameBytes {
+    auto* e = self.engine;
+    if (!e || !rows || !names || capacity == 0) return 0;
+    return e->query_layers(static_cast<aurea::bridge::LayerRow*>(rows), capacity, static_cast<char*>(names), nameBytes);
+}
+
+- (uint64_t)queryAllKeyframesIndex:(void*)index layerCapacity:(uint32_t)layerCapacity rows:(void*)rows capacity:(uint32_t)capacity {
+    auto* e = self.engine;
+    if (!e || !index || !rows) return 0;
+    u32 layers = 0;
+    const u32 total = e->query_all_keyframes(static_cast<aurea::bridge::KeyframeIndexRow*>(index), layerCapacity,
+                                             static_cast<aurea::bridge::KeyframeRow*>(rows), capacity, &layers);
+    return (static_cast<uint64_t>(layers) << 32) | static_cast<uint64_t>(total);
+}
+
+- (BOOL)queryKeyframesSince:(uint64_t)since index:(void*)index layerCapacity:(uint32_t)layerCapacity
+                       rows:(void*)rows capacity:(uint32_t)capacity total:(uint32_t*)total
+                     layers:(uint32_t*)layers revision:(uint64_t*)revision {
+    auto* e = self.engine;
+    if (total) *total = 0;
+    if (layers) *layers = 0;
+    if (revision) *revision = 0;
+    if (!e || !index || !rows || !total || !layers || !revision) return NO;
+    u32 outLayers = 0;
+    u64 outRevision = 0;
+    *total = e->query_keyframes_since(since, static_cast<aurea::bridge::KeyframeIndexRow*>(index), layerCapacity,
+                                      static_cast<aurea::bridge::KeyframeRow*>(rows), capacity, &outLayers, &outRevision);
+    *layers = outLayers;
+    *revision = outRevision;
+    return YES;
+}
+
+- (uint64_t)keyframesRevision {
+    auto* e = self.engine;
+    return e ? e->keyframes_revision() : 0;
+}
+
+- (uint64_t)contentRevision {
+    auto* e = self.engine;
+    return e ? e->content_revision() : 0;
+}
+
+- (BOOL)hitTestLayersAtX:(float)x y:(float)y slack:(float)slack fallbackSlack:(float)fallbackSlack
+                   frame:(int32_t)frame flags:(uint32_t)flags
+                    only:(const long long*)only onlyCount:(uint32_t)onlyCount result:(long long*)result {
+    auto* e = self.engine;
+    if (result) *result = 0;
+    if (!e || !result) return NO;
+    static_assert(sizeof(long long) == sizeof(aurea::u64));
+    const auto* ids = only ? reinterpret_cast<const aurea::u64*>(only) : nullptr;
+    const aurea::u64 hit = e->hit_test_layers(x, y, slack, fallbackSlack, frame, flags, ids, only ? onlyCount : 0);
+    *result = static_cast<long long>(hit);
+    return YES;
+}
+
+- (NSDictionary<NSNumber*, NSDictionary<NSString*, id>*>*)layerDetails:(const long long*)ids count:(uint32_t)count {
+    auto* e = self.engine;
+    if (!e) return nil;
+    if (!ids || count == 0) return @{};
+    std::vector<aurea::bridge::LayerDetailPOD> out(count);
+    e->query_layer_details(reinterpret_cast<const aurea::u64*>(ids), count, out.data());
+    NSMutableDictionary<NSNumber*, NSDictionary<NSString*, id>*>* result = [NSMutableDictionary dictionaryWithCapacity:count];
+    for (u32 i = 0; i < count; ++i) {
+        // `query_layer_details` zera (id 0) a que não existe: igual ao nil de `-layerDetail:`.
+        if (out[i].id == 0) continue;
+        result[@(ids[i])] = layer_detail_dict(out[i]);
+    }
+    return result;
+}
+
 - (NSDictionary<NSString*, id>*)layerDetail:(long long)layerId {
     auto* e = self.engine;
     if (!e) return nil;
     aurea::bridge::LayerDetailPOD d;
     if (!e->query_layer_detail(static_cast<aurea::u64>(layerId), d)) return nil;
-    return @{
-        AureaDetailKind:           @(d.kind),
-        @"force2D":               @((d.flags & aurea::bridge::kLayerRowFlagForce2D) != 0),
-        AureaDetailStartFrame:     @(d.startFrame),
-        AureaDetailEndFrame:       @(d.endFrame),
-        @"offsetFrames":          @(d.offsetFrames),
-        @"sourceFrames":          @(d.sourceFrames),
-        @"audioFadeIn":           @(d.audioFadeIn),
-        @"audioFadeOut":          @(d.audioFadeOut),
-        AureaDetailPosition:       floats_to_array(d.position, 3),
-        AureaDetailScale:          floats_to_array(d.scale, 3),
-        AureaDetailRotation:       floats_to_array(d.rotation, 3),
-        AureaDetailAnchor:         floats_to_array(d.anchor, 3),
-        AureaDetailOpacity:        @(d.opacity),
-        AureaDetailSkew:           floats_to_array(d.skew, 2),
-        AureaDetailAnimatedMask:   @(d.animatedMask),
-        AureaDetailKeyAtPlayhead:  @(d.keyAtPlayheadMask),
-        AureaDetailSourceSize:     @[@(d.sourceWidth), @(d.sourceHeight)],
-        AureaDetailSourceFps:      @(d.sourceFps),
-        AureaDetailEffectCount:    @(d.effectCount),
-        AureaDetailMaskCount:      @(d.maskCount),
-        AureaDetailLocalPlayhead:  @(d.localPlayhead),
-        AureaDetailParentId:       @(d.parentId),
-        AureaDetailAudioGain:      @(d.audioGain),
-        AureaDetailAudioVolume:    @(d.audioVolume),
-        AureaDetailAudioPan:       @(d.audioPan),
-        AureaDetailAudioFlags:     @(d.audioFlags),
-        AureaDetailSpeed:          @(d.speed),
-        AureaDetailTimeFlags:      @(d.timeFlags),
-        @"shapeTypePoints":        @(d.shapeTypePoints),
-        AureaDetailShape:          @[@(d.shapeTypePoints), @(d.shapeFill), @(d.shapeStroke),
-                                     @(d.shapeStrokeWidth), @(d.shapeCorner), @(d.shapeInner)],
-        AureaDetailCorners:        floats_to_array(d.corners, 8),
-        AureaDetailParentAffine:   floats_to_array(d.parentAffine, 6),
-        AureaDetailGeomFlags:      @(d.geomFlags),
-        // Transições da camada (+252): tipo de entrada bits 0..3, de saída 4..7,
-        // quadros de entrada 8..19, de saída 20..31.
-    };
+    return layer_detail_dict(d);
 }
 
 - (NSDictionary<NSString*, id>*)composition {
@@ -4194,6 +4310,11 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
         [out addObject:effect_row_dict(rows[i], slice(blob, rows[i].nameOffset, rows[i].nameLength))];
     }
     return out;
+}
+
+- (uint32_t)missingEffectSource:(long long)layerId effectId:(uint32_t)effectId {
+    auto* e = self.engine;
+    return e ? e->missing_effect_source(static_cast<aurea::u64>(layerId), effectId) : 0;
 }
 
 - (NSArray<NSDictionary<NSString*, id>*>*)effectParamsForLayer:(long long)layerId effectId:(uint32_t)effectId {

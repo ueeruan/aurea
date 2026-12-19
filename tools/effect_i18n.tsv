@@ -6956,6 +6956,7 @@ aurea.rig.face	39	foot_left	-1	fxl_left_foot
 aurea.rig.face	40	foot_right	-1	fxl_right_foot
 aurea.rig.face	60	hair_pull_x	-1	fxl_pull_hair_sideways
 aurea.rig.face	61	hair_pull_y	-1	fxl_pull_hair_up_and_down
+aurea.rig.face	62	mouth_form	-1	fxl_mouth_shape
 aurea.rig.part	0	role	-1	fxl_part
 aurea.rig.part	0	role	0	fxo_background
 aurea.rig.part	0	role	1	fxo_back_hair

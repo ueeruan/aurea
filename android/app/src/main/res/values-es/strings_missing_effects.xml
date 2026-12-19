@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.2: efecto o plugin ausente en la pila de efectos. -->
+<resources>
+    <string name="fx_missing_effect_name">Efecto ausente: %1$s</string>
+    <string name="fx_missing_plugin_name">Plugin ausente: %1$s</string>
+    <string name="fx_missing_effect_message">Este efecto no existe en esta versión de Aurea y no se dibuja. Sus valores quedan guardados en el proyecto; los demás efectos de la capa funcionan con normalidad.</string>
+    <string name="fx_missing_plugin_message">Este plugin no está instalado en este dispositivo, así que el efecto no se dibuja. Sus valores quedan guardados: instala el plugin y el efecto vuelve como estaba.</string>
+    <string name="fx_missing_install">Instalar</string>
+</resources>

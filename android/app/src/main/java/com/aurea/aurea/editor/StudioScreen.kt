@@ -102,6 +102,7 @@ private val StudioToolPanels = mapOf(
     "transform" to EditorPanel.Transform, "fx" to EditorPanel.Effects, "preset" to EditorPanel.Presets, "blend" to EditorPanel.Appearance,
     "volume" to EditorPanel.Audio, "fade" to EditorPanel.Audio, "textMotion" to EditorPanel.Text, "speed" to EditorPanel.Speed,
     "filters" to EditorPanel.Filters, "adjust" to EditorPanel.Adjust, "lens" to EditorPanel.Camera, "mask" to EditorPanel.Mask,
+    "live2d" to EditorPanel.Character,
 )
 
 @Composable
@@ -109,8 +110,11 @@ internal fun StudioEditor(store: EditorStore, ui: EditorUi, stage: @Composable (
     LaunchedEffect(Unit) { ViewModes.columnOpen = false }
     val picking = store.layerSelectMode
     LaunchedEffect(picking) { if (picking) ui.panel = null }
-    val primary by remember { derivedStateOf { store.primary } }
-    val layer = store.layers.firstOrNull { it.id == primary }
+    // 18/12/2026: ler `store.layers` no corpo refazia a tela inteira a cada revisão;
+    // derivados só avisam quando o que se usa daqui muda.
+    val layer = remember(store) { derivedStateOf { store.layers.firstOrNull { it.id == store.primary } } }.value
+    val noLayers by remember(store) { derivedStateOf { store.layers.isEmpty() } }
+    val hasCamera by remember(store) { derivedStateOf { store.layers.any { it.kind == LayerType.Camera.kind } } }
     val actions = rememberStudioActions(store, ui)
     // Fica aqui para a rolagem das ferramentas sobreviver a abrir e fechar um painel.
     val tools = rememberLazyListState()
@@ -128,8 +132,8 @@ internal fun StudioEditor(store: EditorStore, ui: EditorUi, stage: @Composable (
         val preview: @Composable (Modifier) -> Unit = { modifier ->
             Box(modifier) {
                 KeepLtr { stage(Modifier.fillMaxSize().testTag("studio.preview")) }
-                if (store.layers.isEmpty() && !ui.fullscreen) StudioAddMedia(Modifier.align(Alignment.Center), actions.media)
-                if (!ui.fullscreen && panel == null && !texting && store.precompDepth == 0 && store.layers.any { it.kind == LayerType.Camera.kind })
+                if (noLayers && !ui.fullscreen) StudioAddMedia(Modifier.align(Alignment.Center), actions.media)
+                if (!ui.fullscreen && panel == null && !texting && store.precompDepth == 0 && hasCamera)
                     StudioSceneView(Modifier.align(Alignment.BottomStart)) { if (store.playing) store.pause(); store.enterSceneEditor() }
             }
         }
@@ -552,9 +556,18 @@ private fun StudioRail(store: EditorStore, ui: EditorUi, layer: LayerRow, action
         add(StudioTool("duplicate", EditIcon.Duplicate, R.string.edit_clip_duplicate) { store.duplicateLayers(); store.changeLayerSelectMode(false) })
         add(StudioTool("delete", EditIcon.Delete, R.string.edit_clip_delete) { store.deleteLayers(); store.changeLayerSelectMode(false) })
     }
-    androidx.compose.foundation.lazy.LazyColumn(modifier.background(AureaColors.EditorBar).testTag("studio.rail"), contentPadding = PaddingValues(vertical = 4.dp)) {
+    // Cada camada abre o trilho no topo: a lista se prende ao primeiro item visível e, ao trocar
+    // de camada, escondia as ferramentas novas em cima dele.
+    val tool3D = when (com.aurea.aurea.editor.panels.Element3DRequest.face) {
+        com.aurea.aurea.editor.panels.Face3D.Object -> "edit"
+        com.aurea.aurea.editor.panels.Face3D.Material -> "color3d"
+        com.aurea.aurea.editor.panels.Face3D.Scene -> "environment"
+        else -> null
+    }
+    val rail = androidx.compose.runtime.key(layer.id, many) { androidx.compose.foundation.lazy.rememberLazyListState() }
+    androidx.compose.foundation.lazy.LazyColumn(modifier.background(AureaColors.EditorBar).testTag("studio.rail"), state = rail, contentPadding = PaddingValues(vertical = 4.dp)) {
         items(tools, key = { it.id }) { tool ->
-            Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) { ToolButton(tool, active = !many && ui.panel != null && StudioToolPanels[tool.id] == ui.panel) }
+            Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) { ToolButton(tool, active = !many && ui.panel != null && (StudioToolPanels[tool.id] == ui.panel || ui.panel == EditorPanel.Element3D && tool.id == tool3D)) }
         }
     }
 }
@@ -600,11 +613,13 @@ private class StudioActions(val media: () -> Unit, val music: () -> Unit, val ad
 
 @Composable
 private fun rememberStudioActions(store: EditorStore, ui: EditorUi): StudioActions {
-    val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris: List<Uri> ->
+    // O seletor de fotos do sistema para em ~100 itens; o de documentos, o mesmo da
+    // galeria do editor, não tem teto (200 fotos de uma vez).
+    val media = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) store.importMediaBatch(uris)
     }
     // Sobreposição: luzes, poeira e vazamentos filmados no preto entram em Tela (Screen = 4).
-    val overlay = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris: List<Uri> ->
+    val overlay = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) store.importMediaBatch(uris, blendMode = 4)
     }
     val music = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> if (uri != null) store.importAudio(uri) }
@@ -612,11 +627,12 @@ private fun rememberStudioActions(store: EditorStore, ui: EditorUi): StudioActio
     val replace = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? -> if (uri != null && target != 0L) store.replaceMedia(target, uri) }
     val replaceSound = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> if (uri != null && target != 0L) store.replaceMedia(target, uri) }
     val visual = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+    val visuals = arrayOf("image/*", "video/*")
     return remember(store, ui) {
         lateinit var actions: StudioActions
         fun pause() { if (store.playing) store.pause() }
         fun open(panel: EditorPanel) = openPanel(store, ui, panel)
-        val pickMedia = { pause(); media.launch(visual) }
+        val pickMedia = { pause(); media.launch(visuals) }
         val pickMusic = { pause(); music.launch(arrayOf("audio/*")) }
         val add: () -> List<StudioTool> = {
             buildList {
@@ -629,7 +645,7 @@ private fun rememberStudioActions(store: EditorStore, ui: EditorUi): StudioActio
                 add(StudioTool("particles", EditIcon.Particles, R.string.panel_particulas) { pause(); if (store.addParticles(20) >= 0) open(EditorPanel.Particles) })
                 add(StudioTool("null", EditIcon.NullObject, R.string.sh_add_null) { pause(); store.addNull(false) })
                 add(StudioTool("camera", EditIcon.CameraView, R.string.app_layer_type_camera) { pause(); store.addCamera() })
-                add(StudioTool("overlays", EditIcon.Overlay, R.string.studio_overlays) { pause(); overlay.launch(visual) })
+                add(StudioTool("overlays", EditIcon.Overlay, R.string.studio_overlays) { pause(); overlay.launch(visuals) })
                 add(StudioTool("sounds", EditIcon.Waveform, R.string.studio_sounds) { pause(); ui.audioBrowser = true })
             }
         }
@@ -646,6 +662,13 @@ private fun rememberStudioActions(store: EditorStore, ui: EditorUi): StudioActio
                 if (layer.kind == LayerType.Audio.kind) replaceSound.launch(arrayOf("audio/*")) else replace.launch(visual)
             }
             val textMotion = StudioTool("textMotion", EditIcon.TextMotion, R.string.studio_text_animation) { StudioRequests.textTab = 3; StudioRequests.textMotion = 0; open(EditorPanel.Text) }
+            // Só no trilho do PC: no telefone os dois estão na grade da camada e no menu ⋯.
+            val pc = com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe
+            val live2d = StudioTool("live2d", EditIcon.Person, R.string.l2d_short) { pause(); open(EditorPanel.Character) }.takeIf { pc }
+            // O 3D do PC: um botão por assunto (Objeto, Cor, Ambiente), como na grade do telefone.
+            fun three(face: com.aurea.aurea.editor.panels.Face3D) { com.aurea.aurea.editor.panels.Element3DRequest.face = face; open(EditorPanel.Element3D) }
+            val color3D = StudioTool("color3d", EditIcon.Adjust, R.string.studio_color) { three(com.aurea.aurea.editor.panels.Face3D.Material) }.takeIf { pc }
+            val environment = StudioTool("environment", EditIcon.Bulb, R.string.sh_dock_environment) { three(com.aurea.aurea.editor.panels.Face3D.Scene) }.takeIf { pc }
             fun edit(action: () -> Unit) = StudioTool("edit", EditIcon.Pencil, R.string.studio_edit, action)
             buildList {
                 when {
@@ -655,7 +678,7 @@ private fun rememberStudioActions(store: EditorStore, ui: EditorUi): StudioActio
                         add(volume)
                     }
                     layer.adjustment || layer.kind == LayerType.Adjustment.kind -> addAll(listOf(fx, blend))
-                    layer.kind == LayerType.Image.kind -> addAll(listOf(transform, fx, preset, cutout, swap, blend))
+                    layer.kind == LayerType.Image.kind -> addAll(listOfNotNull(transform, fx, live2d, preset, cutout, swap, blend))
                     layer.kind == LayerType.Video.kind -> {
                         addAll(listOf(transform, fx, preset, cutout, swap))
                         add(StudioTool("speed", EditIcon.Speed, R.string.edit_clip_speed) { pause(); actions.sheet = StudioSheet.Speed })
@@ -674,12 +697,13 @@ private fun rememberStudioActions(store: EditorStore, ui: EditorUi): StudioActio
                         addAll(listOf(transform, fx, preset, blend))
                     }
                     layer.kind == LayerType.Group.kind -> {
+                        if (live2d != null && store.characterInfo(layer.id)?.exists == true) add(live2d)
                         add(StudioTool("enter", EditIcon.EnterGroup, R.string.studio_enter_group) { pause(); store.openPrecomp(layer.id) })
                         add(StudioTool("ungroup", EditIcon.Ungroup, R.string.studio_ungroup) { pause(); store.ungroupPrecomp(layer.id) })
                         addAll(listOf(transform, fx, preset, blend, volume))
                     }
                     layer.kind == LayerType.Particles.kind -> addAll(listOf(edit { open(EditorPanel.Particles) }, transform))
-                    layer.kind == LayerType.Model3D.kind -> addAll(listOfNotNull(edit { open(EditorPanel.Element3D) }, textMotion.takeIf { store.text3d != null }, transform, fx, preset, blend))
+                    layer.kind == LayerType.Model3D.kind -> addAll(listOfNotNull(edit { if (pc) three(com.aurea.aurea.editor.panels.Face3D.Object) else open(EditorPanel.Element3D) }, color3D, environment, textMotion.takeIf { store.text3d != null }, transform, fx, preset, blend))
                     else -> addAll(listOf(transform, fx, preset))
                 }
                 if (layer.kind != LayerType.Audio.kind && store.precompDepth < StudioMaxDepth)

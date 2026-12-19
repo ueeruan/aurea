@@ -16084,4 +16084,5 @@ FloatImage render_with_temporal_neighbors(Scene& scene, FrameIndex frame, bool f
 #include "FxWipeNoiseGpu.inl"
 #include "FxCloudsGpu.inl"
 #include "FxTextureGpu.inl"
+#include "FxStylizeSplitGpu.inl"
 #include "VectorOracleGpu.inl"

@@ -118,6 +118,13 @@ internal fun TransportBar(store: EditorStore, ui: EditorUi) {
 
 @Composable
 private fun TransportBarContent(store: EditorStore, ui: EditorUi) {
+    // 17/12 (vídeo do Alight no iPhone): enquanto um dedo arrasta clipe, alça ou
+    // losango na timeline, a barra de reprodução vira a leitura do gesto.
+    val dragInfo = store.timelineInfo
+    if (dragInfo != null) {
+        TimelineDragReadout(dragInfo)
+        return
+    }
     if (ui.manipulating) {
         InfoBar(store)
         return
@@ -170,6 +177,9 @@ private fun TransportSlot(id: String, store: EditorStore, ui: EditorUi, canUndo:
             onClick = if (canRedo) ({ store.redo() }) else null,
             modifier = Modifier.testTag("transport.redo"),
         )
+        // 18/12 (pedido do dono): a qualidade do preview em tempo real (Auto · Total ·
+        // 1/2 · 1/4 · 1/8) no vão depois do ↷, como a barra do Estúdio.
+        "quality" -> PreviewQualityButton(store)
         "previous" -> TransportIconButton(
             // 0.3.3 recursos: segurar vai ao início (como na 0.3.2).
             TransportIcon.Previous, stringResource(R.string.r33_tr_previous_hold),
@@ -385,6 +395,95 @@ private fun InfoBar(store: EditorStore) {
     }
 }
 
+/** O símbolo de um rótulo da leitura do arrasto: ⇤ início, ⇄ deslocamento, ◆ keyframe. */
+private enum class DragGlyph { Start, Offset, Key }
+
+/**
+ * Leitura do arrasto na timeline, no lugar da barra de reprodução (vídeo de
+ * 17/12): `⇤ 00:00:10   ⇄ +00:00:00` ao mover e `◆ 00:00:24 (25,2 %)   ⇄ +00:00:06`
+ * no losango, em branco e negrito. Aparar mostra os seis pares com rótulo (3 × 2).
+ */
+@Composable
+private fun TimelineDragReadout(info: List<Pair<String, String>>) {
+    val start = stringResource(R.string.om_tl_info_start)
+    val offset = stringResource(R.string.om_tl_info_offset)
+    val key = stringResource(R.string.om_tl_info_key)
+    fun glyphOf(label: String): DragGlyph? = when (label) {
+        start -> DragGlyph.Start
+        offset -> DragGlyph.Offset
+        key -> DragGlyph.Key
+        else -> null
+    }
+    val spoken = info.joinToString(", ") { (label, value) -> "$label $value" }
+    val modifier = Modifier
+        .fillMaxWidth()
+        .height(ShellDims.Transport)
+        .background(OmegaChrome.Bar)
+        .testTag("transport.timelineInfo")
+        .semantics(mergeDescendants = true) { contentDescription = spoken }
+    if (info.size <= 3 && info.all { glyphOf(it.first) != null }) {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            info.forEachIndexed { i, (label, value) ->
+                if (i > 0) Spacer(Modifier.width(22.dp))
+                DragGlyphIcon(glyphOf(label) ?: DragGlyph.Key)
+                Spacer(Modifier.width(3.dp))
+                Text(
+                    value,
+                    maxLines = 1,
+                    style = AureaType.Base.merge(TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White))
+                        .merge(AureaType.Tabular),
+                )
+            }
+        }
+        return
+    }
+    Column(modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.Center) {
+        info.take(6).chunked(3).forEach { line ->
+            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                line.forEach { (label, value) -> InfoPair(label, value) }
+                repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Os três símbolos da leitura, desenhados (16 dp, traço de 1,6 dp em branco). */
+@Composable
+private fun DragGlyphIcon(glyph: DragGlyph) {
+    Canvas(Modifier.size(16.dp)) {
+        val s = size.minDimension
+        val stroke = 1.6f * density
+        val white = Color.White
+        when (glyph) {
+            DragGlyph.Key -> {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(s / 2f, s * 0.04f)
+                    lineTo(s * 0.84f, s / 2f)
+                    lineTo(s / 2f, s * 0.96f)
+                    lineTo(s * 0.16f, s / 2f)
+                    close()
+                }
+                drawPath(p, white)
+            }
+            DragGlyph.Start -> {
+                val y = s / 2f
+                drawLine(white, Offset(s * 0.12f, s * 0.2f), Offset(s * 0.12f, s * 0.8f), stroke, StrokeCap.Round)
+                drawLine(white, Offset(s * 0.18f, y), Offset(s * 0.95f, y), stroke, StrokeCap.Round)
+                drawLine(white, Offset(s * 0.18f, y), Offset(s * 0.42f, y - s * 0.22f), stroke, StrokeCap.Round)
+                drawLine(white, Offset(s * 0.18f, y), Offset(s * 0.42f, y + s * 0.22f), stroke, StrokeCap.Round)
+            }
+            DragGlyph.Offset -> {
+                val y1 = s * 0.32f
+                val y2 = s * 0.7f
+                drawLine(white, Offset(s * 0.08f, y1), Offset(s * 0.92f, y1), stroke, StrokeCap.Round)
+                drawLine(white, Offset(s * 0.92f, y1), Offset(s * 0.72f, y1 - s * 0.18f), stroke, StrokeCap.Round)
+                drawLine(white, Offset(s * 0.08f, y2), Offset(s * 0.92f, y2), stroke, StrokeCap.Round)
+                drawLine(white, Offset(s * 0.08f, y2), Offset(s * 0.28f, y2 + s * 0.18f), stroke, StrokeCap.Round)
+            }
+        }
+    }
+}
+
 @Composable
 private fun RowScope.InfoPair(label: String, value: String) {
     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -514,13 +613,17 @@ private fun CopyPasteButton(store: EditorStore, ui: EditorUi, modifier: Modifier
     var pasteStyle by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
+    // 18/12 (pedido do dono): o botão só vale com uma camada escolhida; sem seleção fica
+    // apagado e não reage (abria "do nada" com toques perto da régua).
+    val hasLayer = store.selection.isNotEmpty()
+    LaunchedEffect(hasLayer) { if (!hasLayer) menu = false }
     Box(modifier) {
         TransportIconButton(
             TransportIcon.Copy, stringResource(R.string.om_tr_copy_paste),
-            onClick = {
+            onClick = if (hasLayer) ({
                 if (store.playing) store.pause()
                 menu = true
-            },
+            }) else null,
             modifier = Modifier.matchParentSize().testTag("transport.copyPaste"),
         )
         LocaleDirection {
@@ -540,6 +643,40 @@ private fun CopyPasteButton(store: EditorStore, ui: EditorUi, modifier: Modifier
             if (pasteStyle) PasteStylePage(store) { pasteStyle = false }
             if (picker) LayerPickerPopup(store) { picker = false }
             if (linking) LinkMenu(store, store.selection.toList()) { linking = false }
+        }
+    }
+}
+
+/** 18/12: o selo da qualidade do preview em tempo real na barra (abre a lista). */
+@Composable
+private fun PreviewQualityButton(store: EditorStore) {
+    var menu by remember { mutableStateOf(false) }
+    val scale = store.preview.scaleLabel
+    val full = stringResource(R.string.i18n_preview_full)
+    val title = stringResource(R.string.studio_quality)
+    val shown = if (scale == "FULL") full else if (scale == "AUTO") "Auto" else scale
+    Box {
+        Box(
+            Modifier.size(44.dp, ShellDims.Transport).testTag("transport.quality")
+                .semantics { contentDescription = title; stateDescription = shown }
+                .tocavel(haptic = true) { menu = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                shown, maxLines = 1,
+                style = AureaType.Base.merge(TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.W700, color = AureaColors.Text)),
+                modifier = Modifier.border(1.5.dp, AureaColors.Text, RoundedCornerShape(5.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
+            )
+        }
+        LocaleDirection {
+            AnchoredMenu(menu, { menu = false }, listOf(
+                MenuEntry.Header(title),
+                MenuEntry.Item("Auto", selected = scale == "AUTO", tag = "quality.auto") { store.setPreviewScale(true) },
+                MenuEntry.Item(full, selected = scale == "FULL", tag = "quality.full") { store.setPreviewScale(false, 1, 1) },
+                MenuEntry.Item("1/2", selected = scale == "1/2", tag = "quality.2") { store.setPreviewScale(false, 1, 2) },
+                MenuEntry.Item("1/4", selected = scale == "1/4", tag = "quality.4") { store.setPreviewScale(false, 1, 4) },
+                MenuEntry.Item("1/8", selected = scale == "1/8", tag = "quality.8") { store.setPreviewScale(false, 1, 8) },
+            ), width = 180.dp, tag = "quality.menu")
         }
     }
 }

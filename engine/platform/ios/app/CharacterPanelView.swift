@@ -17,9 +17,11 @@ enum CharacterParam {
     static let armLift = 29, elbow = 31, hand = 33, legLift = 35, knee = 37, foot = 39, limbsFound = 59
     /// Cabelo puxado pela mão; com keyframes, fica onde a pessoa deixou.
     static let hairPullX = 60, hairPullY = 61
-    static let count = 62
+    /// −1 redonda ("o") .. 1 esticada ("i"); só no personagem separado.
+    static let mouthForm = 62
+    static let count = 63
     /// O que "Gravar pose" grava (Engine::character_pose_key).
-    static let pose = [turn, nod, tilt, eyeLeft, eyeRight, mouth, smile, browLeft, browRight, sway, gazeX, gazeY] + Array(29..<41) + [60, 61]
+    static let pose = [turn, nod, tilt, eyeLeft, eyeRight, mouth, smile, browLeft, browRight, sway, gazeX, gazeY] + Array(29..<41) + [60, 61, 62]
 }
 
 private typealias P = CharacterParam
@@ -337,6 +339,10 @@ private enum BodyPart: String, CaseIterable {
     @ViewBuilder private var mouth: some View {
         Live2DRule(layer: layer, label: "l2d_mouth", value: info[P.mouth], range: 0...1, reset: 0, id: "live2d.boca", params: [P.mouth])
         Live2DRule(layer: layer, label: "l2d_smile", value: info[P.smile], range: -1...1, reset: 0, id: "live2d.sorriso", params: [P.smile])
+        // − = redonda ("o"), + = esticada ("i"): o desenho de uma folha só não tem como.
+        if info.split {
+            Live2DRule(layer: layer, label: "l2d_mouth_form", value: info[P.mouthForm], range: -1...1, reset: 0, id: "live2d.boca.formato", params: [P.mouthForm])
+        }
     }
 
     @ViewBuilder private var hair: some View {

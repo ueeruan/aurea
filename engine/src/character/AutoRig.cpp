@@ -12,7 +12,7 @@ namespace {
 using namespace face_rig;
 
 /// Canais na ordem de motion_params().
-enum Channel : u32 { cTurn = 0, cNod, cTilt, cEyeL, cEyeR, cMouth, cSmile, cBrowL, cBrowR, cGazeX, cGazeY, cSway };
+enum Channel : u32 { cTurn = 0, cNod, cTilt, cEyeL, cEyeR, cMouth, cSmile, cBrowL, cBrowR, cGazeX, cGazeY, cSway, cForm };
 
 f32 percentile(std::vector<f32> v, f32 p) {
     if (v.empty()) return 0.0f;
@@ -101,7 +101,7 @@ f32 soft_limit(f32 x, f32 knee, f32 limit) noexcept {
 
 const std::array<u32, kMotionChannels>& motion_params() noexcept {
     static constexpr std::array<u32, kMotionChannels> k{kTurn, kNod, kTilt, kEyeOpenLeft, kEyeOpenRight, kMouthOpen,
-                                                        kSmile, kBrowLeft, kBrowRight, kGazeX, kGazeY, kBodySway};
+                                                        kSmile, kBrowLeft, kBrowRight, kGazeX, kGazeY, kBodySway, kMouthForm};
     return k;
 }
 
@@ -109,7 +109,7 @@ bool motion_channel_on(u32 channel, const MotionOptions& o) noexcept {
     switch (channel) {
         case cTurn: case cNod: case cTilt: return o.head;
         case cEyeL: case cEyeR: case cGazeX: case cGazeY: return o.eyes;
-        case cMouth: case cSmile: return o.mouth;
+        case cMouth: case cSmile: case cForm: return o.mouth;
         case cBrowL: case cBrowR: return o.brows;
         default: return o.body;
     }
@@ -132,12 +132,21 @@ MotionSample measure(const Face& f) noexcept {
     s.blink[1] = x(kEyeBlinkLeft);
     const Vec2 top = f.at(10), chin = f.at(152), up = f.at(13), low = f.at(14);
     const f32 size = std::max(std::hypot(top.x - chin.x, top.y - chin.y), 1.0f);
-    // A abertura medida nos lábios e a da rede erram em casos diferentes.
-    s.mouth = 0.5f * (std::hypot(up.x - low.x, up.y - low.y) / (0.15f * size)) + 0.5f * x(kJawOpen) / 0.5f;
+    // A boca é a dos pontos: a rede de expressões quase não vê a fala (lábios
+    // abrindo sem o queixo descer). Medida no rosto, não muda com a distância.
+    s.mouth = std::hypot(up.x - low.x, up.y - low.y) / size;
+    // Formato: "o"/"u" juntam os cantos, "i"/"e" esticam. Contra a largura do rosto.
+    const Vec2 cornerL = f.at(61), cornerR = f.at(291), cheekL = f.at(234), cheekR = f.at(454);
+    s.width = std::hypot(cornerL.x - cornerR.x, cornerL.y - cornerR.y) / std::max(std::hypot(cheekL.x - cheekR.x, cheekL.y - cheekR.y), 1.0f);
+    s.round = std::max(x(kMouthFunnel), x(kMouthPucker));
     constexpr u32 kEyeAt[2][4] = {{159, 145, 33, 133}, {386, 374, 263, 362}};
+    // Pálpebras: dois pares por olho (meio e um pouco para o lado), contra o tremor de um ponto só.
+    constexpr u32 kLidAt[2][4] = {{159, 145, 158, 153}, {386, 374, 385, 380}};
     for (u32 e = 0; e < 2; ++e) {
         const Vec2 a = f.at(kEyeAt[e][0]), b = f.at(kEyeAt[e][1]), c = f.at(kEyeAt[e][2]), d = f.at(kEyeAt[e][3]);
         s.wide[e] = std::hypot(a.x - b.x, a.y - b.y) / std::max(std::hypot(c.x - d.x, c.y - d.y), 1.0f);
+        const Vec2 p = f.at(kLidAt[e][2]), q = f.at(kLidAt[e][3]);
+        s.lid[e] = 0.5f * (std::hypot(a.x - b.x, a.y - b.y) + std::hypot(p.x - q.x, p.y - q.y)) / size;
     }
     s.smile = 0.5f * (x(kMouthSmileLeft) + x(kMouthSmileRight)) - 0.5f * (x(kMouthFrownLeft) + x(kMouthFrownRight));
     // Bico fechado (bravo, beijo) puxa os cantos para dentro: no desenho, a boca vira para baixo.
@@ -178,6 +187,7 @@ bool solve_motion(const std::vector<MotionSample>& samples, f64 fps, const Motio
         v[cGazeX][i] = side * s.gaze.x;
         v[cGazeY][i] = s.gaze.y;
         v[cSway][i] = side * s.center.x;
+        v[cForm][i] = s.width;
     }
     const auto seen_only = [&](u32 c) {
         std::vector<f32> r;
@@ -191,40 +201,40 @@ bool solve_motion(const std::vector<MotionSample>& samples, f64 fps, const Motio
     const f32 f = static_cast<f32>(fps > 0.0 ? fps : 30.0), k = 0.35f + 1.9f * saturate(options.smoothing);
     const f32 head = 0.055f * f * k, soft = 0.045f * f * k, quickHead = 45.0f / f;
 
-    // Olhos primeiro: com a pálpebra fechada a rede chuta o olhar.
+    // Olhos pela geometria das pálpebras, contra o olho aberto DESTA pessoa: a
+    // rede de expressões nunca fecha de todo, não vê o arregalar e, em quem aperta
+    // os olhos ao sorrir, "pisca" um olho mais que o outro o vídeo inteiro.
     std::array<std::vector<f32>, 2> open;
     for (u32 e = 0; e < 2; ++e) {
-        const u32 c = cEyeL + e;
-        const std::vector<f32> all = seen_only(c);
-        const f32 rest = percentile(all, 0.25f), shut = std::max(percentile(all, 0.985f), rest + 0.38f);
+        const u32 c = cEyeL + e, from = e ? R : L;
+        std::vector<f32> lids;
+        lids.reserve(count);
+        for (usize i = 0; i < n; ++i) if (seen[i]) lids.push_back(samples[i].lid[from]);
+        // O olho fica aberto quase o tempo todo: o normal é um pouco acima da mediana.
+        const f32 usual = std::max(percentile(lids, 0.75f), 1e-4f);
         for (usize i = 0; i < n; ++i) {
-            const f32 closed = saturate((v[c][i] - rest - 0.06f) / (0.92f * (shut - rest) - 0.06f));
-            v[c][i] = 1.0f - closed;
+            if (!seen[i]) continue;
+            const f32 r = samples[i].lid[from] / usual;
+            // Apertar um pouco (sorrindo, sol) ainda é o olho aberto do desenho; abaixo de
+            // 70% do normal ele vai fechando, e some perto de 20%.
+            f32 q = r < 1.0f ? saturate((r - 0.2f) / 0.5f) : 1.0f + 0.5f * saturate((r - 1.08f) / 0.32f);
+            v[c][i] = q;
         }
         fill_gaps(v[c], seen, 1.0f, ease);
+        // Um quadro solto (pálpebra de poucos px) não é piscada; a piscada dura 2+ quadros.
+        despike(v[c]);
     }
     for (usize i = 0; i < n; ++i) {
-        // Os dois olhos piscam juntos; diferença grande é uma piscadela de verdade.
-        // Quase fechado é fechado: rindo, a fresta some (o olho feliz do desenho).
+        // Os dois olhos piscam juntos (o tremor de um não vira piscadela);
+        // diferença grande é uma piscadela de verdade. Fresta mínima fecha.
         f32 &a = v[cEyeL][i], &b = v[cEyeR][i];
-        const f32 d = std::fabs(a - b), t = saturate((d - 0.30f) / 0.25f), mean = 0.5f * (a + b);
-        const f32 slack = 0.16f + 0.14f * saturate((samples[i].smile - 0.3f) / 0.3f) * (seen[i] ? 1.0f : 0.0f);
-        for (f32* q : {&a, &b}) { *q = mean + (*q - mean) * t; *q = saturate((*q - slack) / (0.94f - slack)); }
+        const f32 d = std::fabs(a - b), t = saturate((d - 0.35f) / 0.25f), mean = 0.5f * (a + b);
+        for (f32* q : {&a, &b}) { *q = mean + (*q - mean) * t; if (*q < 0.08f) *q = 0.0f; }
     }
     for (u32 e = 0; e < 2; ++e) {
         const u32 c = cEyeL + e;
         open[e] = v[c];
-        // Arregalar: o olho mais alto do que o normal DESTA pessoa. De lado o olho
-        // encurta na largura, então só conta com a cabeça quase de frente.
-        std::vector<f32> tall(n, 1.0f), lively;
-        const u32 from = e ? R : L;
-        for (usize i = 0; i < n; ++i) if (seen[i] && open[e][i] > 0.6f) lively.push_back(samples[i].wide[from]);
-        const f32 usual = std::max(percentile(lively, 0.5f), 0.05f);
-        for (usize i = 0; i < n; ++i)
-            if (seen[i]) tall[i] = 1.0f + 0.5f * saturate((samples[i].wide[from] / usual - 1.10f) / 0.30f) * saturate((32.0f - std::fabs(samples[i].yaw)) / 12.0f);
-        fill_gaps(tall, seen, 1.0f, ease);
-        despike(tall);
-        for (usize i = 0; i < n; ++i) v[c][i] = saturate(1.0f - (1.0f - v[c][i]) * gain) + (tall[i] - 1.0f) * std::min(gain, 1.5f) * open[e][i];
+        for (f32& q : v[c]) q = q <= 1.0f ? saturate(1.0f - (1.0f - q) * gain) : std::min(1.0f + (q - 1.0f) * std::min(gain, 1.5f), 1.5f);
     }
     {
         std::vector<u8> look(n, 0);
@@ -249,16 +259,40 @@ bool solve_motion(const std::vector<MotionSample>& samples, f64 fps, const Motio
         // Suaviza na escala da pessoa e só depois amplia: o tremor da medição não
         // cresce a ponto de parecer gesto.
         smooth(v[c], 1.25f * head, quickHead);
-        // Um desenho plano mostra menos do que uma cabeça de verdade: o gesto cresce.
-        // Força abaixo de 1 encolhe a curva pronta, com a mesma forma.
-        const f32 stage = c == cTurn ? 1.75f : c == cNod ? 1.6f : 1.3f;
-        for (f32& q : v[c]) q = soft_limit((q - rest) * stage * std::max(gain, 1.0f), 20.0f, 30.0f) * std::min(gain, 1.0f);
+        // O ângulo da pessoa é o do personagem: inclinar é a mesma rotação; virar e
+        // acenar ganham só um pouco, porque o desenho plano mostra menos do que uma
+        // cabeça de verdade. Força abaixo de 1 encolhe a curva pronta, com a mesma forma.
+        const f32 stage = c == cTurn ? 1.2f : c == cNod ? 1.15f : 1.0f;
+        for (f32& q : v[c]) q = soft_limit((q - rest) * stage * std::max(gain, 1.0f), 24.0f, 30.0f) * std::min(gain, 1.0f);
     }
     {
         const std::vector<f32> all = seen_only(cMouth);
-        const f32 rest = std::min(percentile(all, 0.1f), 0.12f);
+        // Vão dos lábios ÷ rosto, na mesma proporção da pessoa: fechada (a dela) é 0,
+        // ~0,09 acima (queixo caído) é a boca toda aberta do desenho; a fala fica no meio.
+        const f32 rest = std::min(percentile(all, 0.05f), 0.015f);
         fill_gaps(v[cMouth], seen, rest, ease);
-        for (f32& q : v[cMouth]) { q = (q - rest) / (1.0f - rest) * gain; q = q < 0.04f ? 0.0f : std::min(q, 1.0f); }
+        for (f32& q : v[cMouth]) { q = (q - rest) / 0.09f * gain; q = q < 0.04f ? 0.0f : std::min(q, 1.0f); }
+    }
+    {
+        // Formato da boca contra a boca DESTA pessoa: abaixo do normal ela arredonda
+        // ("o", "u"), acima estica ("i", "e"). O sorriso também estica, mas ele tem
+        // canal próprio: esticar só conta o que passa do que o sorriso explica.
+        std::vector<f32> widths;
+        widths.reserve(count);
+        for (usize i = 0; i < n; ++i) if (seen[i] && samples[i].width > 0.0f) widths.push_back(samples[i].width);
+        const f32 usual = std::max(percentile(widths, 0.5f), 1e-4f);
+        for (usize i = 0; i < n; ++i) {
+            if (!seen[i] || !(samples[i].width > 0.0f)) continue;
+            const MotionSample& s = samples[i];
+            const f32 r = s.width / usual;
+            // "o" se vê pela boca mais estreita OU pelo bico da rede; os dois juntos, mais.
+            const f32 narrow = saturate((0.97f - r) / 0.16f), bico = saturate((s.round - 0.12f) / 0.35f);
+            const f32 round = saturate(std::max(narrow, bico) + 0.3f * std::min(narrow, bico));
+            const f32 stretch = saturate((r - 1.04f - 0.10f * std::max(s.smile, 0.0f)) / 0.14f);
+            v[cForm][i] = (stretch - round) * gain;
+        }
+        fill_gaps(v[cForm], seen, 0.0f, ease);
+        for (f32& q : v[cForm]) q = clampf(q, -1.0f, 1.0f);
     }
     for (u32 c : {u32{cSmile}, u32{cBrowL}, u32{cBrowR}}) {
         // Sorriso: quem sorri o vídeo inteiro continua sorrindo.
@@ -278,7 +312,8 @@ bool solve_motion(const std::vector<MotionSample>& samples, f64 fps, const Motio
     for (u32 c : {u32{cSmile}, u32{cBrowL}, u32{cBrowR}}) smooth(v[c], 1.3f * soft, 5.0f / f);
     for (u32 c : {u32{cGazeX}, u32{cGazeY}}) smooth(v[c], soft, 4.0f / f);
     smooth(v[cMouth], 0.5f * soft, 4.0f / f);
-    for (u32 c : {u32{cEyeL}, u32{cEyeR}}) smooth(v[c], 0.35f * soft, 3.0f / f);
+    smooth(v[cForm], 0.6f * soft, 4.0f / f);
+    for (u32 c : {u32{cEyeL}, u32{cEyeR}}) smooth(v[c], 0.6f * soft, 5.0f / f);
     return true;
 }
 

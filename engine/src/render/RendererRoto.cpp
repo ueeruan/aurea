@@ -183,16 +183,28 @@ DepthMapResult Renderer::roto_map(const DepthMapRequest& request, const std::vec
     i64 frame = 0, sourceTimeUs = -1;
     if (l.kind == LayerKind::Image) {
         const ImagePixels* px = planImageLookup_ ? planImageLookup_(planImageCtx_, l.source) : nullptr;
-        if (!px || !px->width || !px->height || px->rgba.size() < static_cast<usize>(px->width) * px->height * 4)
-            return none;
+        if (!px || !px->width || !px->height) return none;
+        std::shared_ptr<const ImagePixels> held;   // os pixels, só se o mapa ainda não existe
         // A mesma chave do Rotobrush sem traços: o mapa da rede é um só.
         const u64 frameKey = rmix(rmix(sourceKey, 0x1D), (static_cast<u64>(px->width) << 32) | px->height);
-        src.image = foreground_->image(frameKey, px->rgba.data(), px->width, px->height, px->width * 4, 4, wait);
+        src.image = foreground_->cached(frameKey);
+        if (!src.image) {
+            const u8* rgba = image_rgba(px, held);
+            if (!rgba) return none;
+            src.image = foreground_->image(frameKey, rgba, px->width, px->height, px->width * 4, 4, wait);
+        }
         src.layerW = static_cast<f32>(px->width);
         src.layerH = static_cast<f32>(px->height);
         src.frameCount = 1;
-        if (refine) src.imageFrame = roto_->image_frame(frameKey, px->rgba.data(), px->width, px->height, px->width * 4,
-                                                        src.refineMaxSide);
+        if (refine) {
+            // Sem pixels = só o que já está guardado (a foto não volta do arquivo à toa).
+            src.imageFrame = roto_->image_frame(frameKey, nullptr, px->width, px->height, px->width * 4, src.refineMaxSide);
+            if (!src.imageFrame) {
+                const u8* rgba = held ? held->rgba.data() : image_rgba(px, held);
+                if (!rgba) return none;
+                src.imageFrame = roto_->image_frame(frameKey, rgba, px->width, px->height, px->width * 4, src.refineMaxSide);
+            }
+        }
         if (!src.image) {
             if (planFinal_) { if (planDeferLocalAi_) localAiPending_ |= 2u; return none; }
             mark_incomplete(__FILE__, __LINE__);

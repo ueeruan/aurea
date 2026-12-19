@@ -122,14 +122,21 @@ bool locate(const u8* rgba, u32 w, u32 h, const face_rig::Anchors* hint, Face& o
     };
     Face person;
     f32 real = 0.0f;
-    if (find_person(rgba, w, h, picture, hint, person, threads) && parts(person, nearMap)) {
+    Vec3 seed{};
+    if (find_person(rgba, w, h, picture, hint, person, threads)) {
+        Vec2 c;
+        f32 size = 0.0f;
+        frame_of(person, c, size);
+        seed = Vec3{c.x, c.y, size};
+    }
+    if (seed.z > 0.0f && parts(person, nearMap)) {
         static constexpr u16 kCheeks[] = {50, 280, 101, 330, 205, 425, 4, 152, 9, 151};
         for (u16 i : kCheeks) real += nearMap.at(person.p[i].x, person.p[i].y)[kPersonFace] / static_cast<f32>(std::size(kCheeks));
         if (real > 0.6f) { out = person; return true; }
     }
     AnimeFaceFinder finder;
     AnimeFace drawn;
-    if (finder.find(picture, hint, drawn, threads)) {
+    if (finder.find(picture, hint, drawn, threads, seed)) {
         const Face face = face_from_anime(drawn);
         if (face.found && parts(face, nearMap)) { out = face; return true; }
     }

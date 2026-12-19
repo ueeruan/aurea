@@ -1915,7 +1915,8 @@ struct NativeCurvePanel: View {
         .onAppear { load(); loadSaved(); loadThumbnails() }
         .onChange(of: ease) { value in samples = freePoints.flatMap { freeSamples($0) } ?? engineSamples(value) }
         .onChange(of: freePoints) { points in samples = points.flatMap { freeSamples($0) } ?? engineSamples(ease) }
-        .onChange(of: model.status.modelRevision) { _ in load() }
+        // Otimização geral: relê pela `curveRevision` (no gesto, só com conteúdo ou keyframe novo).
+        .onChange(of: model.curveRevision) { _ in load() }
         .onChange(of: segment?.id) { _ in load() }
         .onChange(of: layer) { _ in load() }
         .onChange(of: model.primarySelection) { _ in followLayer() }
@@ -4035,7 +4036,8 @@ private struct NativeTrackGraph: View {
                 viewport = TrackGraphViewport(from: f - half, to: f + half, low: viewport.low, high: viewport.high)
             }
         }
-        .onChange(of: model.status.modelRevision) { _ in reload(); picked.formIntersection(Set(keys.map(\.time))) }
+        // Otimização geral: relê pela `curveRevision` (no gesto, só com conteúdo ou keyframe novo).
+        .onChange(of: model.curveRevision) { _ in reload(); picked.formIntersection(Set(keys.map(\.time))) }
         .onChange(of: touching) { active in if !active && drag?.began == true { finish() } }
         .onDisappear { finish() }
     }

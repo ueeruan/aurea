@@ -33,7 +33,10 @@ class AnimeFaceFinder {
 public:
     [[nodiscard]] bool load();
     /// Procura na imagem inteira. `hint` = pontos postos à mão (fração da imagem).
-    bool find(const Picture& picture, const face_rig::Anchors* hint, AnimeFace& out, u32 threads);
+    /// `seed` = onde outra rede viu um rosto (centro + tamanho em pixels; tamanho 0 = nenhum):
+    /// num desenho de perfil ou de traço simples a cascata não acha nada e o
+    /// detector de gente às vezes acha o lugar certo.
+    bool find(const Picture& picture, const face_rig::Anchors* hint, AnimeFace& out, u32 threads, Vec3 seed = {});
 
 private:
     struct Candidate { Vec2 center; f32 size = 0.0f, angle = 0.0f; u32 hits = 0; };

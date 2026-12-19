@@ -3443,6 +3443,9 @@ AUREA_TEST(ExportWatchdogRules, StreamEndsWithoutEosOnlyWhenEverythingCameOut) {
 #include "ExportDiagnosticsProbe.inl"
 #include "ExportDirectSurface.inl"
 #include "ExportSourceText.inl"
+#if !defined(AUREA_TEST_METAL) && !defined(AUREA_TEST_GLES)
+#include "ManyPhotosGpu.inl"
+#endif
 
 #if !defined(AUREA_TEST_METAL) && !defined(AUREA_TEST_GLES)
 // 1.0.6 (frente engine): guarda de travamento do driver. SIGSEGV dentro do

@@ -238,11 +238,40 @@ u32 Engine::paste_style_parts(const u64* ids, u32 count, u32 parts) noexcept {
     }
     if (targets.empty()) return 0;
     const Layer& s = clipboard_.style;
+    // 18/12 (item 11): a âncora do texto é o centro da caixa, que depende do conteúdo,
+    // da fonte, do tamanho e do contorno. Colar o estilo de um modelo em palavras soltas
+    // (legenda desagrupada) trocava o tamanho sem refazer a âncora — ou copiava a âncora
+    // do modelo, medida para OUTRO conteúdo — e cada palavra saía do centro. Agora a
+    // âncora é refeita no centro da caixa nova, com o deslocamento que a própria camada
+    // tinha (ou o do modelo, quando "Mover e transformar" vem junto).
+    const bool reanchorParts = (parts & (StyleText | StyleBorderShadow | StyleTransform)) != 0;
+    const bool pasteTransform = (parts & StyleTransform) != 0;
+    Vec3 sourceOffset{0.0f, 0.0f, 0.0f};
+    if (reanchorParts && pasteTransform && s.kind == LayerKind::Text) {
+        Layer probe = s;
+        recenter_text(probe);
+        sourceOffset = Vec3{s.transform.anchor.x - probe.transform.anchor.x, s.transform.anchor.y - probe.transform.anchor.y, 0.0f};
+    }
+    const auto reanchor = [&](Layer& l, const Vec3& offset) {
+        recenter_text(l);
+        if (offset.x == 0.0f && offset.y == 0.0f) return;
+        l.transform.anchor.x += offset.x;
+        l.transform.anchor.y += offset.y;
+        if (Track* ax = l.tracks.find(TrackProperty::AnchorX); ax && ax->keys.empty()) ax->staticValue = l.transform.anchor.x;
+        if (Track* ay = l.tracks.find(TrackProperty::AnchorY); ay && ay->keys.empty()) ay->staticValue = l.transform.anchor.y;
+    };
     history_.before_mutation(*comp, project_->timeline().current(), "colar estilo");
     u32 done = 0;
     for (const LayerId id : targets) {
         Layer& d = *comp->layer(id);
         bool changed = false;
+        const bool textPair = reanchorParts && d.kind == LayerKind::Text && s.kind == LayerKind::Text;
+        Vec3 ownOffset{0.0f, 0.0f, 0.0f};
+        if (textPair && !pasteTransform) {
+            const Vec3 was = d.transform.anchor;
+            recenter_text(d);
+            ownOffset = Vec3{was.x - d.transform.anchor.x, was.y - d.transform.anchor.y, 0.0f};
+        }
         if (parts & StyleColorFill) {
             if (d.kind == LayerKind::Shape && s.kind == LayerKind::Shape) {
                 d.shape.fillColor = s.shape.fillColor;
@@ -324,6 +353,7 @@ u32 Engine::paste_style_parts(const u64* ids, u32 count, u32 parts) noexcept {
             replace_track(d, s, TrackProperty::Speed);
             changed = true;
         }
+        if (textPair) reanchor(d, pasteTransform ? sourceOffset : ownOffset);
         if (changed) ++done;
     }
     bump_model_revision_locked();

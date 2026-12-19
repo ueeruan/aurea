@@ -143,6 +143,7 @@ internal const val PARAM_ROUGH = 5
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LookGrid(content: @Composable () -> Unit) {
+    if (Panel3DStyle.current) { LookGrid3D(content); return }
     FlowRow(
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -207,6 +208,7 @@ internal fun LookBall(
     label: String, thumb: ImageBitmap?, fallback: Color, on: Boolean, modifier: Modifier,
     wide: Boolean = false, enabled: Boolean = true, onClick: () -> Unit,
 ) {
+    if (Panel3DStyle.current) { LookTile3D(label, thumb, fallback, on, modifier, enabled, onClick); return }
     Column(
         modifier.width(if (wide) 92.dp else 70.dp)
             .semantics(mergeDescendants = true) { selected = on; role = Role.Button; contentDescription = label }
@@ -251,16 +253,15 @@ internal fun ModelColorRow(
     KeyRowSync(tag, look, toggle)
     val chosen = Model3DKeys.target == tag
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 60.dp).testTag(tag)
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-            .background(if (chosen) AureaColors.Accent.copy(alpha = 0.12f) else Color.Transparent)
-            .tocavel(shrink = 1f) { Model3DKeys.claim(tag, look, toggle) }
-            .padding(horizontal = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag(tag)
+            .tocavel(shrink = 1f) { Model3DKeys.claim(tag, look, toggle) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 14.sp, fontWeight = FontWeight.W600,
-            color = if (look != KeyframeLook.None) AureaColors.Accent else AureaColors.Text)))
-        ColorWell(rgbaColor(display), Modifier.size(44.dp).testTag("$tag.picker").semantics { contentDescription = label }) {
+        // 18/12/2026: o nome acende quando a linha é a escolhida (◆ da coluna); a cor vai em código + bola.
+        Text(label, modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 14.sp,
+            fontWeight = if (chosen) FontWeight.W700 else FontWeight.W500,
+            color = if (look != KeyframeLook.None || chosen) AureaColors.Accent else AureaColors.Text)))
+        ColorSwatch3D(rgbaColor(display), Modifier.testTag("$tag.picker").semantics { contentDescription = label }) {
             Model3DKeys.claim(tag, look, toggle); open()
         }
     }
@@ -291,6 +292,7 @@ internal fun MaterialSlider(env: PanelEnv, label: String, value01: Float, param:
 /** Um botão grande (ícone em cima, nome embaixo). */
 @Composable
 internal fun ActionTile(glyph: Char, label: String, tag: String, locked: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    if (Panel3DStyle.current) { ActionRow3D(glyph, label, tag, locked, modifier, onClick); return }
     Column(
         modifier.heightIn(min = 68.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
             .background(AureaColors.Chip).testTag(tag)

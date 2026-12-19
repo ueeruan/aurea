@@ -2157,6 +2157,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Algum gesto contínuo (arrasto, slider) aberto agora. */
     internal val gestureActive: Boolean get() = gestureDepth > 0
 
+    /** 18/12/2026: ids de [layers] (refeito só quando a lista troca). */
+    private var aliveOf: List<LayerRow>? = null
+    private var aliveIds: Set<Long> = emptySet()
+    /** `Engine::content_revision` da última releitura do modelo. */
+    private var lastContentRevision = -2L
+
     /**
      * Relê tudo o que depende do modelo. Barato: dezenas de linhas POD.
      *
@@ -2178,7 +2184,6 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val light = gestureDepth > 0 && !textEditing && now - lastFullModelNs < GESTURE_FULL_REFRESH_NS
         if (!light) lastFullModelNs = now
         detailPending = false   // o refreshDetail() do fim desta função já cobre o pedido
-        curveRevision++
         if (!light) uiMode = engine.projectUiMode()
         val fresh = readLayers()
         if (!LayerRow.sameRows(layers, fresh)) layers = fresh
@@ -2218,18 +2223,65 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             }
         }
         resolvePendingSplit()
-        val alive = layers.map { it.id }.toSet()
-        if (!alive.containsAll(selection)) {
-            selection = selection.filter { it in alive }.toCollection(LinkedHashSet())
-            engine.setSelection(selection.toLongArray())
+        // 18/12/2026: o conjunto de ids só é refeito quando a lista de camadas muda.
+        if (selection.isNotEmpty()) {
+            if (aliveOf !== layers) {
+                aliveIds = layers.mapTo(HashSet(layers.size * 2)) { it.id }
+                aliveOf = layers
+            }
+            val alive = aliveIds
+            if (!alive.containsAll(selection)) {
+                selection = selection.filter { it in alive }.toCollection(LinkedHashSet())
+                engine.setSelection(selection.toLongArray())
+            }
         }
-        // Uma consulta para todas as camadas; o mapa só troca se algum keyframe mudou.
-        if (readAllKeyframes()) keyframes = keySnapshot.map
+        // Só as camadas cujos keyframes mudaram vêm do motor; o mapa só troca se algum mudou.
+        val keysChanged = readAllKeyframes()
+        if (keysChanged) keyframes = keySnapshot.map
+        // 18/12/2026: `curveRevision` refaz os painéis que consultam o motor (material,
+        // partes do 3D, pinos, curvas). Fora de um gesto sobe sempre, como antes; no
+        // meio de um, só quando o conteúdo mudou (o arrasto do transform não muda) ou
+        // algum keyframe mudou. O fim do gesto e a releitura completa de 1 s sobem.
+        val content = engine.contentRevision()
+        if (!light || keysChanged || content < 0L || content != lastContentRevision) curveRevision++
+        lastContentRevision = content
         validateKeySelection()
         refreshGroupRows()
         refreshComposition()
         refreshDetail()
+        // 18/12/2026: no gesto de UM slider de efeito, só esse efeito é relido; a
+        // pilha inteira (e os outros efeitos) volta a ser lida no fim do gesto.
+        val touched = gestureEffect
+        if (light && touched >= 0 && gestureEffectLayer == primary && refreshTouchedEffect(touched)) return
         refreshEffects()
+    }
+
+    /** Efeito que o gesto aberto mexe (−1 = nenhum; −2 = mais de um). */
+    private var gestureEffect = -1
+    private var gestureEffectLayer = 0L
+
+    private fun noteGestureEffect(layer: Long, effect: Int) {
+        if (gestureDepth <= 0) return
+        gestureEffect = when (gestureEffect) {
+            -1 -> effect.also { gestureEffectLayer = layer }
+            effect -> if (gestureEffectLayer == layer) effect else -2
+            else -> -2
+        }
+    }
+
+    /** Relê só os parâmetros de [effectId]; false = não dá (o chamador relê a pilha). */
+    private fun refreshTouchedEffect(effectId: Int): Boolean {
+        val id = primary ?: return false
+        val current = effectParams
+        val row = effects.firstOrNull { it.effectId == effectId } ?: decorations.firstOrNull { it.effectId == effectId } ?: return false
+        if (!current.containsKey(effectId)) return false
+        lastEffectParamsNs = System.nanoTime()
+        effectParamsPlayhead = lastDetailPlayhead
+        val res = AppText.resources(getApplication())
+        val fresh = localizeEffectParams(res, row.typeId, readEffectParams(id, effectId))
+        if (fresh == current[effectId]) return true
+        effectParams = LinkedHashMap(current).apply { put(effectId, fresh) }
+        return true
     }
 
     /**
@@ -2286,8 +2338,41 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         return ByteBuffer.wrap(bytes).asReadOnlyBuffer()
     }
 
-    /** Keyframes de todas as camadas numa consulta; devolve se o mapa mudou. */
+    private val keyInfo = LongArray(2)
+
+    /**
+     * 18/12/2026 (otimização geral): o motor guarda uma revisão por camada e só
+     * manda as linhas das que mudaram desde a última leitura. Arrastar o que não
+     * tem keyframe não lê nada (a revisão é a mesma); arrastar uma camada animada
+     * lê só ela. Devolve se o mapa mudou.
+     */
     private fun readAllKeyframes(): Boolean {
+        var since = keySnapshot.revision
+        while (true) {
+            val total = engine.queryKeyframesSince(since, keyIndex, keyIndexCapacity, allKeys, allKeysCapacity, keyInfo)
+            if (total < 0) return readAllKeyframesFull()   // biblioteca nativa sem a função nova
+            val revision = keyInfo[0]
+            val count = keyInfo[1].toInt()
+            if (since != 0L && revision == since) return false
+            if (count <= keyIndexCapacity && total <= allKeysCapacity) {
+                val changed = keySnapshot.updateDelta(keyIndex, count, allKeys, revision)
+                if (changed != null) return changed
+                since = 0L   // faltou a lista de antes de alguma camada: relê todas
+                continue
+            }
+            if (count > keyIndexCapacity) {
+                while (keyIndexCapacity < count) keyIndexCapacity *= 2
+                keyIndex = directBuffer(keyIndexCapacity * KeyframeSnapshot.INDEX_BYTES)
+            }
+            if (total > allKeysCapacity) {
+                while (allKeysCapacity < total) allKeysCapacity *= 2
+                allKeys = directBuffer(allKeysCapacity * PodLayout.KEYFRAME_ROW_BYTES)
+            }
+        }
+    }
+
+    /** Keyframes de todas as camadas numa consulta; devolve se o mapa mudou. */
+    private fun readAllKeyframesFull(): Boolean {
         while (true) {
             val r = engine.queryAllKeyframes(keyIndex, keyIndexCapacity, allKeys, allKeysCapacity)
             val count = (r ushr 32).toInt()
@@ -2468,9 +2553,94 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             if (selectionDetails.isNotEmpty()) selectionDetails = emptyMap()
             return
         }
-        val next = HashMap<Long, LayerDetail>(chosen.size * 2)
-        for (layer in chosen) if (layer != primaryId) detailOf(layer)?.let { next[layer] = it }
-        selectionDetails = next
+        // 18/12/2026: as outras escolhidas numa consulta só (um lock); quem não mudou
+        // byte a byte fica com o MESMO objeto, e o mapa só troca se algo mudou.
+        val ids = LongArray(chosen.size - (if (primaryId != null && primaryId in chosen) 1 else 0))
+        var k = 0
+        for (layer in chosen) if (layer != primaryId && k < ids.size) ids[k++] = layer
+        val old = selectionDetails
+        val next = HashMap<Long, LayerDetail>(ids.size * 2)
+        var changed = old.size != ids.size
+        if (!readDetails(ids) { _, layer, buffer, offset ->
+                val prev = old[layer]
+                val raw = selectionRaw[layer]
+                val same = prev != null && raw != null && sameBytes(buffer, offset, raw)
+                val d = if (same && prev != null) prev else {
+                    val bytes = raw ?: ByteArray(LayerDetail.BYTES).also { selectionRaw[layer] = it }
+                    copyBytes(buffer, offset, bytes)
+                    LayerDetail.read(sliceAt(buffer, offset))
+                }
+                if (d !== prev) changed = true
+                next[layer] = d
+            }) {
+            for (layer in ids) detailOf(layer)?.let { next[layer] = it }
+            changed = true
+        }
+        if (selectionRaw.size > next.size * 2 + 8) selectionRaw.keys.retainAll(next.keys)
+        if (changed || next.size != old.size) selectionDetails = next
+    }
+
+    /** Bytes crus do último detalhe de cada camada do lote (para não refazer o objeto). */
+    private val selectionRaw = HashMap<Long, ByteArray>()
+    private var detailsBuffer = directBuffer(LayerDetail.BYTES * 8)
+
+    /**
+     * `queryLayerDetails`: um lock e uma travessia para várias camadas. [each]
+     * recebe (posição, id, buffer, offset) das que existem. false = a função
+     * nativa não existe (o chamador lê uma por uma).
+     */
+    private inline fun readDetails(ids: LongArray, each: (Int, Long, ByteBuffer, Int) -> Unit): Boolean {
+        if (ids.isEmpty()) return true
+        val need = ids.size * LayerDetail.BYTES
+        if (detailsBuffer.capacity() < need) detailsBuffer = directBuffer(maxOf(need, detailsBuffer.capacity() * 2))
+        if (engine.queryLayerDetails(ids, detailsBuffer) < 0) return false
+        for (i in ids.indices) {
+            val offset = i * LayerDetail.BYTES
+            if (detailsBuffer.getLong(offset) == 0L) continue   // não existe
+            each(i, ids[i], detailsBuffer, offset)
+        }
+        return true
+    }
+
+    private fun sliceAt(buffer: ByteBuffer, offset: Int): ByteBuffer =
+        buffer.duplicate().apply { position(offset); limit(offset + LayerDetail.BYTES) }.slice().order(buffer.order())
+
+    private fun sameBytes(buffer: ByteBuffer, offset: Int, raw: ByteArray): Boolean {
+        for (j in raw.indices) if (buffer.get(offset + j) != raw[j]) return false
+        return true
+    }
+
+    private fun copyBytes(buffer: ByteBuffer, offset: Int, out: ByteArray) {
+        for (j in out.indices) out[j] = buffer.get(offset + j)
+    }
+
+    /**
+     * Detalhe de várias camadas numa consulta (o mover em grupo do palco). Só
+     * as que existem entram no mapa.
+     */
+    internal fun queryDetails(ids: Collection<Long>): Map<Long, LayerDetail> {
+        val array = ids.toLongArray()
+        val out = HashMap<Long, LayerDetail>(array.size * 2)
+        if (!readDetails(array) { _, layer, buffer, offset -> out[layer] = LayerDetail.read(sliceAt(buffer, offset)) }) {
+            for (layer in array) detailOf(layer)?.let { out[layer] = it }
+        }
+        return out
+    }
+
+    /**
+     * Toque no palco (`Engine::hit_test_layers`): a camada de cima no ponto (px
+     * da composição) com a regra de sempre — visível, não é áudio, no tempo do
+     * cabeçote, opacidade > 1 % — numa consulta só. Sem acerto com [slack] e
+     * [fallbackSlack] ≥ 0, tenta de novo com ela. `only` restringe às camadas
+     * dadas. Devolve 0 quando nada foi tocado e null quando a função nativa
+     * não existe (o palco usa a conta antiga).
+     */
+    internal fun hitTestStage(
+        x: Float, y: Float, slack: Float, fallbackSlack: Float,
+        includeLocked: Boolean, ignoreOpacity: Boolean, only: Collection<Long>?,
+    ): Long? {
+        val flags = (if (includeLocked) 1 else 0) or (if (ignoreOpacity) 2 else 0)
+        return engine.hitTestLayers(x, y, slack, fallbackSlack, playhead, flags, only?.toLongArray())
     }
 
     // --- Releitura sem escrita à toa (fase 8D) ----------------------------------
@@ -2757,6 +2927,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Muda a cada edição do rig: o overlay do palco lê para redesenhar. */
     var rigRevision by mutableIntStateOf(0)
         private set
+
+    /** O Rig de rosto relê os pontos enquanto o motor mede o rosto num worker. */
+    fun refreshFaceRig() { rigRevision++ }
     private var rigBuf = FloatArray(5 * 16)
 
     /** Juntas do rig da camada (5 floats cada: id, pai ou −1, x, y na composição, key no cabeçote). */
@@ -2844,12 +3017,24 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val need = engine.queryFaceRig(layer, effect, buf)
         return if (need <= 0 || need > buf.size) FloatArray(0) else buf.copyOf(need)
     }
-    /** Acha os pontos de novo nos pixels (um passo de desfazer): 2 olhos e boca, 1 só olhos, 0 proporções. */
-    fun faceRigAutoPlace(layer: Long, effect: Int): Int {
+    /**
+     * Acha os pontos de novo nos pixels (um passo de desfazer): 2 olhos e boca, 1 só olhos, 0 proporções.
+     * 18/12/2026 (vitals da 1.2.2): a rede de rosto leva segundos no celular fraco; chamada
+     * na main, dava ANR. Roda fora da main; o palco atualiza quando termina.
+     */
+    private var faceRigDetecting = false
+    fun faceRigAutoPlace(layer: Long, effect: Int) {
+        if (faceRigDetecting) return
         if (playing) pause()
-        val quality = engine.faceRigAutoPlace(layer, effect)
-        if (quality >= 0) { rigRevision++; refreshNow() }
-        return quality
+        faceRigDetecting = true
+        viewModelScope.launch {
+            val quality = try {
+                withContext(Dispatchers.Default) { engine.faceRigAutoPlace(layer, effect) }
+            } finally {
+                faceRigDetecting = false
+            }
+            if (quality >= 0) { rigRevision++; refreshNow() }
+        }
     }
     /**
      * Rig 2D v2 "Separar em partes": a imagem vira uma pré-composição com uma
@@ -5019,14 +5204,20 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     // Comandos
     // =========================================================================
     private inline fun send(block: CommandBatch.() -> Unit) {
+        val effectSlider = notingEffect
+        notingEffect = false
         if (destroyed || !ready) return
         // "Desfazer" do aviso vale só para o último passo: comando novo o invalida.
         if (toastAction != null) toastAction = null
+        // Qualquer comando no gesto que não seja o do slider de efeito: a releitura
+        // volta a ser a da pilha inteira (ver noteGestureEffect).
+        if (gestureDepth > 0 && !effectSlider) gestureEffect = -2
         engine.beginCommandBatch()
         batch.block()
         engine.submitCommands()
         wakeStatusLoop()
     }
+    private var notingEffect = false
 
     /**
      * Um gesto contínuo (arrasto, slider) = UM passo de desfazer. Abra no
@@ -5035,15 +5226,17 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun beginGesture(label: String) {
         if (destroyed || !ready) return
         if (gestureDepth == 0) sceneDragSnapshot = null
+        val opening = gestureDepth == 0
         gestureDepth++
         send { beginUndoGroup(label) }
+        if (opening) gestureEffect = -1
     }
     fun endGesture() {
         if (destroyed || !ready) return
         flushText3D()
         flushImage3D()
         gestureDepth = max(0, gestureDepth - 1)
-        if (gestureDepth == 0) { shapeGestureSent = false; sceneDragSnapshot = null }
+        if (gestureDepth == 0) { shapeGestureSent = false; sceneDragSnapshot = null; gestureEffect = -1 }
         send { endUndoGroup() }
         refreshNow()
     }
@@ -5054,6 +5247,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Várias ações como UM passo de desfazer (ex.: apagar 3 camadas). */
     private inline fun group(label: String, block: CommandBatch.() -> Unit) {
         if (destroyed || !ready) return
+        if (gestureDepth > 0) gestureEffect = -2
         engine.beginCommandBatch()
         batch.beginUndoGroup(label)
         batch.block()
@@ -6118,6 +6312,16 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * 1.2.2: efeito AUSENTE da camada principal (um preset ou projeto o trouxe e
+     * este aparelho não o tem): [AureaEngine.MISSING_BUILTIN] só Remover,
+     * [AureaEngine.MISSING_PLUGIN] Remover ou Instalar. Regra do motor.
+     */
+    fun missingEffectSource(effectId: Int): Int {
+        val id = primary ?: return AureaEngine.MISSING_NONE
+        return engine.missingEffectSource(id, effectId)
+    }
+
+    /**
      * Deslizar o cartão para a esquerda: apaga o efeito (um passo) e oferece
      * "Desfazer" no aviso. Qualquer comando novo depois disso tira a ação do
      * aviso (`send`): o passo desfeito tem de ser o do apagar.
@@ -6177,6 +6381,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             return
         }
         val local = d.localFrame(playhead)
+        noteGestureEffect(id, effectId)
+        notingEffect = true
         send {
             if (param.animated) {
                 insertKeyframe(id, TrackProperty.EFFECT_PARAM, effectId, param.index * 4 + component, local, value)
@@ -6188,6 +6394,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 setEffectParam(id, effectId, param.index, value)
             }
         }
+        notingEffect = false
         refreshNow()
     }
 
@@ -6201,6 +6408,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val id = primary ?: return
         val d = detail ?: return
         val local = d.localFrame(playhead)
+        noteGestureEffect(id, effectId)
+        notingEffect = true
         send {
             if (param.animated) {
                 insertKeyframe(id, TrackProperty.EFFECT_PARAM, effectId, param.index * 4, local, x)
@@ -6210,6 +6419,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 setEffectVector(id, effectId, param.index, x, y, v.getOrElse(2) { 0f }, v.getOrElse(3) { 0f })
             }
         }
+        notingEffect = false
         refreshNow()
     }
 
@@ -6218,6 +6428,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     fun editEffectCurve(effect: Int, param: Int, channel: Int, action: Int, point: Int, x: Float, y: Float): Int {
         val layer = primary ?: return -1
+        noteGestureEffect(layer, effect)
         val result = engine.editEffectCurve(layer, effect, param, channel, action, point, x, y)
         if (result >= 0) { if (gestureDepth == 0) refreshNow() else wakeStatusLoop() }
         return result

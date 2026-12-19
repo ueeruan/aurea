@@ -27,7 +27,7 @@ public:
     using FxBlur::FxBlur;
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         FxBlur::pipelines(out, work);
-        out.push_back(PipelineKey::fullscreen(ShaderId::effects_fx115_stylize_frag, work));
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_stylize_glow_threshold_frag, work)); // os passes seguintes: cada efeito acrescenta os seus
     }
 
 protected:
@@ -43,7 +43,7 @@ protected:
         u.p[1] = Vec4{t, fromAlpha, static_cast<f32>(kind), extra};
         u.p[2] = Vec4{add.x, add.y, add.z, 0};
         if (noise) { u.p[3] = noise[0]; u.p[4] = noise[1]; }   // GlowNoise: (amplitude, célula px, Y relativa, oitavas), (deslocamento, semente)
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "glow-limiar", CommonSampler::LinearClamp, out);
+        return ae_pass(ctx, in, u, ShaderId::effects_stylize_glow_threshold_frag, "glow-limiar", CommonSampler::LinearClamp, out);
     }
     /// O desfoque de cada canal (3 caixas, raio total em px), reaproveitado quando as larguras coincidem.
     static Status blur_channels(EffectBuildContext& ctx, const LayerImage& th, const f32 rx[3], const f32 ry[3], LayerImage out[3]) {
@@ -65,6 +65,11 @@ public:
     explicit Glow(bool noise = false)
         : FxLight({noise ? "aurea.light.glow_noise_spread" : "aurea.light.glow_threshold", noise ? "GlowNoise" : "Glow", "Luz", EffectClass::Neighborhood}),
           noise_(noise) {}
+    void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
+        FxLight::pipelines(out, work);
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_stylize_glow_background_frag, work));
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_stylize_glow_combine_frag, work));
+    }
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_layer_ref("background", "Camada de fundo");
         amount(p, "brightness", "Brilho", 2.0f, 0.0f, 10.0f, 0.0f, 32767.0f);
@@ -152,16 +157,16 @@ public:
         u.p[5] = EffectBuildContext::uv_map(in.region, g[0].region);
         const PassTexture tex[3] = {PassTexture{g[0].texture, {}, CommonSampler::LinearClamp}, PassTexture{g[1].texture, {}, CommonSampler::LinearClamp},
                                     PassTexture{g[2].texture, {}, CommonSampler::LinearClamp}};
-        if (!bg) return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "glow", CommonSampler::LinearClamp, out, tex, 3);
+        if (!bg) return ae_pass(ctx, in, u, ShaderId::effects_stylize_glow_combine_frag, "glow", CommonSampler::LinearClamp, out, tex, 3);
         // Com fundo: primeiro a fonte (× opacidade) sobre o fundo (× brilho), depois o brilho sobre isso.
         AeUniforms ub = u;
         ub.p[0] = Vec4{25.0f, 0.0f, 0.0f, static_cast<f32>(opacity)};
         LayerImage base;
         const PassTexture texBg[1] = {PassTexture{bg->texture, {}, CommonSampler::LinearBorder}};
-        if (Status s = ae_pass(ctx, in, ub, ShaderId::effects_fx115_stylize_frag, "glow-fundo", CommonSampler::LinearClamp, base, texBg, 1); !s.ok()) return s;
+        if (Status s = ae_pass(ctx, in, ub, ShaderId::effects_stylize_glow_background_frag, "glow-fundo", CommonSampler::LinearClamp, base, texBg, 1); !s.ok()) return s;
         u.p[0].w = 1.0f;
         u.p[2].z = 1.0f;
-        return ae_pass(ctx, base, u, ShaderId::effects_fx115_stylize_frag, "glow", CommonSampler::LinearClamp, out, tex, 3);
+        return ae_pass(ctx, base, u, ShaderId::effects_stylize_glow_combine_frag, "glow", CommonSampler::LinearClamp, out, tex, 3);
     }
 
 private:
@@ -174,6 +179,10 @@ public:
     enum : u32 { kBackground = 0, kDarkness, kThreshold, kSaturation, kWidth, kWidthX, kWidthY, kSubpixel, kFromAlpha, kUnder, kSourceOpacity,
                  kBgBrightness, kShow, kOpacity };
     GlowDarks() : FxLight({"aurea.light.glow_darks_spread", "GlowDarks", "Luz", EffectClass::Neighborhood}) {}
+    void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
+        FxLight::pipelines(out, work);
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_stylize_glow_combine_frag, work));
+    }
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_layer_ref("background", "Camada de fundo");
         amount(p, "darkness", "Escuridão", 0.5f, 0.0f, 2.0f, 0.0f, 32767.0f);
@@ -215,7 +224,7 @@ public:
         const PassTexture tex[3] = {PassTexture{g[0].texture, {}, CommonSampler::LinearClamp}, PassTexture{g[1].texture, {}, CommonSampler::LinearClamp},
                                     PassTexture{g[2].texture, {}, CommonSampler::LinearClamp}};
         (void)ry; (void)rx;
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "glow-escuro", CommonSampler::LinearClamp, out, tex, 3);
+        return ae_pass(ctx, in, u, ShaderId::effects_stylize_glow_combine_frag, "glow-escuro", CommonSampler::LinearClamp, out, tex, 3);
     }
 };
 
@@ -225,6 +234,11 @@ public:
     enum : u32 { kBackground = 0, kBrightness, kColor, kThreshold, kThresholdAdd, kWidth, kWidthX, kWidthY, kWidthR, kWidthG, kWidthB, kSubpixel,
                  kThickR, kThickG, kThickB, kShow, kCombine, kAffectAlpha, kFromAlpha, kUnder, kLightBg, kSourceOpacity, kBgBrightness, kOpacity };
     GlowRings() : FxLight({"aurea.light.glow_rings_color", "GlowRings", "Luz", EffectClass::Neighborhood}) {}
+    void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
+        FxLight::pipelines(out, work);
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_stylize_glow_ring_frag, work));
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_stylize_glow_combine_frag, work));
+    }
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_layer_ref("background", "Camada de fundo");
         amount(p, "brightness", "Brilho", 1.0f, 0.0f, 10.0f, 0.0f, 32767.0f);
@@ -288,7 +302,7 @@ public:
                 const PassTexture rt[3] = {PassTexture{outer[c].texture, {}, CommonSampler::LinearClamp}, PassTexture{inner[c].texture, {}, CommonSampler::LinearClamp},
                                            PassTexture{acc.texture, {}, CommonSampler::NearestClamp}};
                 LayerImage next;
-                if (Status s = ae_pass(ctx, th, ur, ShaderId::effects_fx115_stylize_frag, kNames[c], CommonSampler::LinearClamp, next, rt, 3); !s.ok()) return s;
+                if (Status s = ae_pass(ctx, th, ur, ShaderId::effects_stylize_glow_ring_frag, kNames[c], CommonSampler::LinearClamp, next, rt, 3); !s.ok()) return s;
                 acc = next;
             }
             ring = acc;
@@ -303,7 +317,7 @@ public:
         u.p[5] = EffectBuildContext::uv_map(in.region, ring.region);
         const PassTexture tex[3] = {PassTexture{ring.texture, {}, CommonSampler::LinearClamp}, PassTexture{ring.texture, {}, CommonSampler::LinearClamp},
                                     PassTexture{ring.texture, {}, CommonSampler::LinearClamp}};
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "glow-aneis", CommonSampler::LinearClamp, out, tex, 3);
+        return ae_pass(ctx, in, u, ShaderId::effects_stylize_glow_combine_frag, "glow-aneis", CommonSampler::LinearClamp, out, tex, 3);
     }
 };
 
@@ -317,6 +331,12 @@ public:
     enum : u32 { kPercent = 0, kDir, kAuto, kSpeed, kBrightness, kThreshold, kColor, kWidth, kWidthX, kWidthY, kWidthR, kWidthG, kWidthB,
                  kFromB, kFromW, kFromT, kFromC, kToB, kToW, kToT, kToC, kOpacity, kBackground };
     DissolveGlow() : FxLight({"aurea.transition.dissolve_glow_flash", "DissolveGlow", "Transição", EffectClass::Neighborhood}) {}
+    void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
+        FxLight::pipelines(out, work);
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_stylize_glow_background_frag, work));
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_stylize_glow_ring_frag, work));
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_stylize_dissolve_glow_frag, work));
+    }
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_float("dissolve_percent", "Progresso", 0.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
         p.add_enum("transition_dir", "Direção da transição", kTransitionDirL, 2, 0);
@@ -380,7 +400,7 @@ public:
             const PassTexture rt[3] = {PassTexture{g[c].texture, {}, CommonSampler::LinearClamp}, PassTexture{g[c].texture, {}, CommonSampler::LinearClamp},
                                        PassTexture{acc.texture, {}, CommonSampler::NearestClamp}};
             LayerImage next;
-            if (Status s = ae_pass(ctx, th, ur, ShaderId::effects_fx115_stylize_frag, kNames[c], CommonSampler::LinearClamp, next, rt, 3); !s.ok()) return s;
+            if (Status s = ae_pass(ctx, th, ur, ShaderId::effects_stylize_glow_ring_frag, kNames[c], CommonSampler::LinearClamp, next, rt, 3); !s.ok()) return s;
             acc = next;
         }
         out = acc;
@@ -402,7 +422,7 @@ public:
         ub.p[10] = Vec4{bg ? 1.0f : 0.0f, 0.0f, bg ? std::max(bg->region.w, 1.0f) : ls.x, bg ? std::max(bg->region.h, 1.0f) : ls.y};
         LayerImage bgL;
         const PassTexture texBg[1] = {PassTexture{bg ? bg->texture : in.texture, {}, CommonSampler::LinearBorder}};
-        if (bg) { if (Status s = ae_pass(ctx, in, ub, ShaderId::effects_fx115_stylize_frag, "dglow-fundo", CommonSampler::LinearClamp, bgL, texBg, 1); !s.ok()) return s; }
+        if (bg) { if (Status s = ae_pass(ctx, in, ub, ShaderId::effects_stylize_glow_background_frag, "dglow-fundo", CommonSampler::LinearClamp, bgL, texBg, 1); !s.ok()) return s; }
         const f32 t = fin(e.f(kThreshold), 0.2f);
         LayerImage gF, gB;
         if (Status s = side_glow(ctx, e, in, t + fin(e.f(kFromT), 0.0f), fin(e.f(kFromW), 1.0f), opacity, gF); !s.ok()) return s;
@@ -418,7 +438,7 @@ public:
         const PassTexture tex[3] = {PassTexture{bg ? bgL.texture : in.texture, {}, CommonSampler::LinearClamp},
                                     PassTexture{gF.texture, {}, CommonSampler::LinearClamp},
                                     PassTexture{bg ? gB.texture : gF.texture, {}, CommonSampler::LinearClamp}};
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, "dglow", CommonSampler::LinearClamp, out, tex, 3);
+        return ae_pass(ctx, in, u, ShaderId::effects_stylize_dissolve_glow_frag, "dglow", CommonSampler::LinearClamp, out, tex, 3);
     }
 };
 

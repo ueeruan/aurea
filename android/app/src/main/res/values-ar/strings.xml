@@ -5683,6 +5683,7 @@
     <string name="face_rig_found">تم العثور على العينين والفم في الصورة.</string>
     <string name="face_rig_found_eyes">تم العثور على العينين؛ ووُضع الفم حسب نسب الوجه.</string>
     <string name="face_rig_not_found">لم يُعثر على الوجه: النقاط تتبع النسب المعتادة. استخدم ضبط النقاط.</string>
+    <string name="face_rig_detecting">جارٍ البحث عن الوجه…</string>
     <string name="face_rig_handle_a11y">نقطة الوجه: %1$s</string>
     <string name="face_rig_h_face">الوجه</string>
     <string name="face_rig_h_face_size">حجم الوجه</string>
@@ -6246,9 +6247,12 @@
     <string name="fxl_right_foot">القدم اليمنى</string>
     <string name="fxl_pull_hair_sideways">سحب الشعر إلى الجانبين</string>
     <string name="fxl_pull_hair_up_and_down">سحب الشعر لأعلى ولأسفل</string>
+    <string name="fxl_mouth_shape">شكل الفم</string>
     <string name="fxo_accessory">إكسسوار</string>
     <string name="fxo_left_arm">الذراع اليسرى</string>
     <string name="fxo_right_arm">الذراع اليمنى</string>
     <string name="fxo_left_leg">الساق اليسرى</string>
     <string name="fxo_right_leg">الساق اليمنى</string>
+    <string name="mat3d_picker_hint">اضغط لاختيار خامة أخرى</string>
+    <string name="mat3d_face">الوجه</string>
 </resources>

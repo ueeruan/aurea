@@ -220,6 +220,8 @@ private func faceHandleInk(_ handle: Int) -> Color {
 /// achados, "Ajustar pontos"/"Concluir" e "Detectar rosto de novo". Fechar o
 /// cartão sai do modo de pontos.
 @MainActor struct FaceRigCardTools: View {
+    /// Engine.kFaceRigSearching: o motor ainda mede o rosto num worker logo após pôr o efeito.
+    static let searching = 9
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var rig = FaceRigStageState.shared
     let effectId: UInt32
@@ -254,6 +256,12 @@ private func faceHandleInk(_ handle: Int) -> Color {
                     .foregroundStyle(placed == 0 ? AureaColors.text : AureaColors.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("fx.faceRig.status")
+                    // A medição roda fora da trava do modelo (ANR da 1.2.2): relê até ela terminar.
+                    .task(id: placed * 100_000 + rig.revision) {
+                        guard placed == Self.searching else { return }
+                        try? await Task.sleep(nanoseconds: 250_000_000)
+                        rig.revision += 1
+                    }
             }
             Text(AureaText.t("face_rig_hint"))
                 .font(.system(size: 11.5))
@@ -269,8 +277,7 @@ private func faceHandleInk(_ handle: Int) -> Color {
                 .accessibilityIdentifier("fx.faceRig.adjust")
                 chip(AureaText.t("face_rig_detect"), on: false) {
                     guard !locked, let layer = model.primarySelection else { return }
-                    model.faceRigAutoPlace(layer, effect: id32)
-                    rig.revision += 1
+                    model.faceRigAutoPlace(layer, effect: id32) { rig.revision += 1 }
                 }
                 .accessibilityIdentifier("fx.faceRig.detect")
             }
@@ -304,6 +311,7 @@ private func faceHandleInk(_ handle: Int) -> Color {
         case 2: return "face_rig_found"
         case 1: return "face_rig_found_eyes"
         case 0: return "face_rig_not_found"
+        case Self.searching: return "face_rig_detecting"
         default: return nil
         }
     }

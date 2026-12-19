@@ -212,22 +212,24 @@ DepthMapResult Renderer::bg_map(const DepthMapRequest& request) noexcept try {
     i64 frame = 0;
     if (l.kind == LayerKind::Image) {
         const ImagePixels* px = planImageLookup_ ? planImageLookup_(planImageCtx_, l.source) : nullptr;
-        if (!px || !px->width || !px->height || px->rgba.size() < static_cast<usize>(px->width) * px->height * 4)
-            return none;
+        if (!px || !px->width || !px->height) return none;
+        std::shared_ptr<const ImagePixels> held;   // os pixels, só se o mapa ainda não existe
         matteKey = bg_key_of(*asset, false, model);
         matte = bg_->cached(matteKey, 0);
         if (!matte) {
             // Uma foto: o recorte sai uma vez (a rede no worker do mapa; o
             // resto, rápido, aqui) e fica no cache/arquivo.
+            const u8* rgba = image_rgba(px, held);
+            if (!rgba) return none;
             ai::BgRawPtr raw;
             if (model == ai::kBgModelPerson) {
                 ai::RotoImage small;
-                ai::roto_image_from(px->rgba.data(), px->width, px->height, px->width * 4, 4, ai::kBgNativeSide, small);
+                ai::roto_image_from(rgba, px->width, px->height, px->width * 4, 4, ai::kBgNativeSide, small);
                 raw = ai::BgRemoveService::raw_from_native(model, small);
             }
             if (!raw) {
                 const u64 frameKey = bmix(bmix(rawKey, 0x1D), (static_cast<u64>(px->width) << 32) | px->height);
-                const ai::DepthMapPtr map = foreground_->image(frameKey, px->rgba.data(), px->width, px->height,
+                const ai::DepthMapPtr map = foreground_->image(frameKey, rgba, px->width, px->height,
                                                                px->width * 4, 4, wait);
                 if (!map || map->disparity.size() != static_cast<usize>(ai::kBgMatteSize) * ai::kBgMatteSize
                     || map->foregroundRgb.size() != map->disparity.size() * 3) {
@@ -248,8 +250,10 @@ DepthMapResult Renderer::bg_map(const DepthMapRequest& request) noexcept try {
         if (refine) {
             refined = bg_->cached_refined(matteKey, 0, refineKey);
             if (!refined) {
+                const u8* rgba = held ? held->rgba.data() : image_rgba(px, held);
+                if (!rgba) return none;
                 ai::RotoImage image;
-                ai::roto_image_from(px->rgba.data(), px->width, px->height, px->width * 4, 4, refineMaxSide, image);
+                ai::roto_image_from(rgba, px->width, px->height, px->width * 4, 4, refineMaxSide, image);
                 if (image.width) {
                     ai::RotoRefineSettings s = refineSettings;
                     const f32 side = static_cast<f32>(std::max(px->width, px->height));

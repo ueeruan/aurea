@@ -16,7 +16,8 @@ set(AUREA_HYPER_ASSETS
     ../character/face-detector.tnet ../character/face-landmarks.tnet
     ../character/face-blendshapes.tnet ../character/person-parts.tnet
     ../character/anime-landmarks.tnet ../character/anime-face.casc
-    ../character/body-joints.param ../character/body-joints.bin)
+    ../character/body-joints.param ../character/body-joints.bin
+    ../character/inpaint.param ../character/inpaint.bin)
 foreach(entry
         "face-detector.tnet=f387d7fcb33edfdb01ed8d672fc289ddc0c95a520d31179f74fd72f2acfc039d"
         "face-landmarks.tnet=84aaeb91dd8b383bba622b4ba7ef106e493d922cbaa02ead577bc345adbe9e0c"
@@ -25,7 +26,9 @@ foreach(entry
         "anime-landmarks.tnet=0c15c1f247f1ce515c050ffe82b934783b22d79054aa3ee5c212776d3335477a"
         "anime-face.casc=dbe4aa8ce94b9c693bdc6da999420907176b68ee25f024ed053091c3b7f1be49"
         "body-joints.param=6ac84f1c20562df2448cc4436312d5e820834421f1a5758e86153039068d519c"
-        "body-joints.bin=ea52d13f401f78bbec525af316a2d3b0574020a8b39658b73378d9ab7051a460")
+        "body-joints.bin=ea52d13f401f78bbec525af316a2d3b0574020a8b39658b73378d9ab7051a460"
+        "inpaint.param=71af1f59e02497eb5dc747eae88ae533715f8fd7d75206ab317df324944df0ae"
+        "inpaint.bin=f451aa2db922132cb86b1f914c2cfcad4dc87f71f8ee1ff8d0f6fa26ebab7b1f")
     string(REPLACE "=" ";" pair "${entry}")
     list(GET pair 0 character_file)
     list(GET pair 1 character_sha)

@@ -11,7 +11,7 @@
 namespace aurea::character {
 
 /// Versão do autotrace: entra na chave da pasta das partes (RIG-…).
-inline constexpr u32 kTraceVersion = 9;
+inline constexpr u32 kTraceVersion = 10;
 
 /// O rosto da imagem. Com `hint` (pontos postos à mão, fração), o rosto
 /// daquela pessoa, mesmo com outras na imagem. false = sem rosto.

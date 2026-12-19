@@ -16,6 +16,15 @@ struct WarmupPipelineTimes {
     void attach(ShaderLibrary& library) { library.set_pipeline_creation_probe(&record, this); }
 };
 
+PipelineKey key_for_samples(u32 samples) {
+    auto result = PipelineKey::graphics(ShaderId::scene3d_pbr_mesh_vert,
+        ShaderId::scene3d_pbr_pbr_frag, SurfaceFormat::RGBA16F);
+    result.mesh = MeshLayout::Static; result.hasDepth = true;
+    result.depthTest = result.depthWrite = true; result.cull = CullMode::Back;
+    result.sampleCount = static_cast<u8>(samples); result.hasColor1 = true;
+    return result;
+}
+
 FrameSnapshot warmup_scene(const std::shared_ptr<const scene3d::SceneAsset>& source, u32 mode, u32 quality) {
     FrameSnapshot snapshot; snapshot.compWidth = 320; snapshot.compHeight = 180;
     snapshot.background = Vec4{};
@@ -73,6 +82,17 @@ AUREA_TEST(SceneWarmupGpu, ExactCurrentSampleProfileWarmsEveryModelVariantBefore
         library.mark_steady_state();
         u32 warmCount = 0;
         AUREA_CHECK(warmup_render(fresh, snapshot, settings, warmCount));
+        // 18/12/2026: export (finalQuality) no longer warms the whole 3D
+        // matrix; it compiles exactly what the frame draws (slow PowerVR
+        // compilers sat at 0% and Mali ran out of memory warming unused
+        // variants). The frame still renders, and an unused variant stays cold.
+        if (settings.finalQuality) {
+            AUREA_CHECK(library.has_pipeline(key_for_samples(actual)));
+            auto skinned = key_for_samples(actual); skinned.mesh = MeshLayout::Skinned;
+            AUREA_CHECK(!library.has_pipeline(skinned));
+            library.set_pipeline_creation_probe(nullptr, nullptr);
+            continue;
+        }
         AUREA_CHECK_EQ(library.compiles_since_mark(), 0u);
         std::printf(" requested=%u actual=%u PBR calls=%u driverTotal=%.3f ms max=%.3f ms",
             requested, actual, creation.calls, creation.total / 1.e6, creation.maximum / 1.e6);

@@ -10,6 +10,7 @@
 #include "TestFramework.hpp"
 #include "FaceRigFixture.hpp"
 
+#include "aurea/ai/Inpaint.hpp"
 #include "aurea/effects/FaceRigLimbs.hpp"
 
 #include <algorithm>
@@ -518,4 +519,32 @@ AUREA_TEST(FaceRigParts, LimbsBendAtTheJointsAndPosesReachTheSameAngles) {
     AUREA_CHECK(elbow.x < b.root.x - 150.0f && std::fabs(elbow.y - b.root.y) < 60.0f);
     AUREA_CHECK(hand.x < elbow.x - 150.0f && std::fabs(hand.y - b.root.y) < 80.0f);
     AUREA_CHECK(!body_pose(rig_of(Anchors{}, 100.0f, 100.0f), 2, degrees, on));
+}
+
+// A rede de preenchimento (ai/Inpaint, MI-GAN embutida) continua o que está em volta:
+// buraco na divisa vermelho|azul sai vermelho à esquerda e azul à direita, e só o
+// buraco muda.
+AUREA_TEST(FaceRigParts, InpaintContinuesTheSurroundingsAndTouchesOnlyTheHole) {
+    constexpr u32 W = 256, H = 192;
+    std::vector<u8> rgb(W * H * 3), known(W * H, 1), paint(W * H, 0);
+    for (u32 y = 0; y < H; ++y)
+        for (u32 x = 0; x < W; ++x) {
+            u8* p = &rgb[(y * W + x) * 3];
+            p[0] = x < W / 2 ? 210 : 30; p[1] = 40; p[2] = x < W / 2 ? 40 : 200;
+            if (x >= 98 && x < 158 && y >= 66 && y < 126) { paint[y * W + x] = 1; known[y * W + x] = 0; p[0] = p[1] = p[2] = 0; }
+        }
+    const std::vector<u8> before = rgb;
+    AUREA_CHECK(ai::inpaint_rgb(rgb.data(), W, H, known.data(), paint.data()));
+    usize changedOutside = 0;
+    for (usize i = 0; i < static_cast<usize>(W) * H; ++i)
+        if (!paint[i]) for (u32 k = 0; k < 3; ++k) changedOutside += rgb[i * 3 + k] != before[i * 3 + k];
+    AUREA_CHECK(changedOutside == 0);
+    const u8* left = &rgb[(96u * W + 104u) * 3];
+    const u8* right = &rgb[(96u * W + 152u) * 3];
+    AUREA_CHECK(left[0] > 120 && left[2] < 110);
+    AUREA_CHECK(right[2] > 110 && right[0] < 120);
+    // Sem nada para pintar, nada muda.
+    std::vector<u8> none(W * H, 0), copy = before;
+    (void)ai::inpaint_rgb(copy.data(), W, H, known.data(), none.data());
+    AUREA_CHECK(copy == before);
 }

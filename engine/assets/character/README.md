@@ -37,14 +37,21 @@ Os três primeiros vêm dentro de `face_landmarker.task`.
 | anime-landmarks.tnet | 19.319.112 | 0c15c1f247f1ce515c050ffe82b934783b22d79054aa3ee5c212776d3335477a | hysts/anime-face-detector-hrnetv2 (MIT) |
 | body-joints.param | 12.320 | 6ac84f1c20562df2448cc4436312d5e820834421f1a5758e86153039068d519c | RTMPose-t Human-Art, MMPose (Apache-2.0) |
 | body-joints.bin | 6.677.192 | ea52d13f401f78bbec525af316a2d3b0574020a8b39658b73378d9ab7051a460 | idem |
+| inpaint.param | 33.804 | 71af1f59e02497eb5dc747eae88ae533715f8fd7d75206ab317df324944df0ae | MI-GAN (Picsart AI Research, MIT): gerador extraído, ncnn fp16 |
+| inpaint.bin | 17.564.280 | f451aa2db922132cb86b1f914c2cfcad4dc87f71f8ee1ff8d0f6fa26ebab7b1f | idem |
 
 **Pendente antes de publicar na loja:** os pesos da RTMPose são Apache-2.0, mas o
 conjunto de treino Human-Art é descrito pelos autores como de uso não comercial. A
 decisão de publicar com este modelo é do dono do projeto. Os dados de treino da
-rede de 28 pontos não são informados pelo autor.
+rede de 28 pontos não são informados pelo autor. A MI-GAN (preenchimento do cenário
+e do que fica atrás das partes; download autorizado pelo dono em 17/12/2026) tem
+pesos MIT, mas foi treinada no Places2, descrito para pesquisa não comercial: a
+mesma decisão vale para ela. Licença em `LICENSE-MI-GAN.txt`, o que mudamos em
+`NOTICE-MI-GAN.txt`.
 
 ## No motor
 
+`ai/Inpaint` (MI-GAN: cenário atrás do personagem e o que fica atrás do cabelo e do tronco),
 `character/FaceTrack` (detector, pontos, expressões), `character/CharacterTrace`
 (partes do desenho), `character/BodyPose` e `effects/FaceRigLimbs` (braços e
 pernas), `character/AutoRig` (medidas → controles) e

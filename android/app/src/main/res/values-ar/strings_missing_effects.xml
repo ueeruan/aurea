@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.2: تأثير أو إضافة مفقودة في قائمة التأثيرات. -->
+<resources>
+    <string name="fx_missing_effect_name">تأثير مفقود: %1$s</string>
+    <string name="fx_missing_plugin_name">إضافة مفقودة: %1$s</string>
+    <string name="fx_missing_effect_message">هذا التأثير غير موجود في هذا الإصدار من Aurea ولا يتم رسمه. تبقى قيمه محفوظة في المشروع، وتعمل باقي تأثيرات الطبقة بشكل طبيعي.</string>
+    <string name="fx_missing_plugin_message">هذه الإضافة غير مثبتة على هذا الجهاز، لذلك لا يتم رسم التأثير. تبقى القيم محفوظة: ثبّت الإضافة وسيعود التأثير كما كان.</string>
+    <string name="fx_missing_install">تثبيت</string>
+</resources>

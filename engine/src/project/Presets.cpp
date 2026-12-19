@@ -482,6 +482,13 @@ void write_effects(json::Writer& w, const Preset& p, const EffectRegistry* reg) 
         const ParameterRegistry* specs = reg ? reg->params(e.type) : nullptr;
         w.begin_object();
         if (fx) w.key("key").value(fx->info().key);
+        else {
+            // Efeito ausente (1.2.2): a chave lida volta ao arquivo, para que o
+            // preset salvo de novo continue dizendo QUAL plugin/efeito falta.
+            for (const MissingEffect& m : p.missing) {
+                if (m.index == ei && !m.key.empty()) { w.key("key").value(m.key); break; }
+            }
+        }
         w.key("type").value(static_cast<i64>(e.type));
         w.key("enabled").value(e.enabled);
         w.key("params").begin_array();
@@ -872,7 +879,16 @@ bool read_effects(Reader& r, const json::Value& root, const EffectRegistry* reg,
         if (!r.ok()) return false;
         if (e.type == 0) return r.fail("efeito sem tipo");
         const ParameterRegistry* specs = reg ? reg->params(e.type) : nullptr;
-        if (reg && !specs) return r.fail("efeito desconhecido: " + (key.empty() ? std::to_string(e.type) : key));
+        // 1.2.2: efeito que este aparelho não tem (plugin não instalado, efeito
+        // que saiu do catálogo) não derruba o preset inteiro. Antes daqui saía
+        // "efeito desconhecido" e NENHUM efeito do preset era aplicado. Agora
+        // ele é lido como sem registro (valores por índice, curvas, keyframes)
+        // e fica marcado como ausente; os outros efeitos aplicam normalmente.
+        // Flow Retime/Flow Motion Blur não são ausentes: quem aplica converte.
+        if (reg && !specs && e.type != effect_type_id(effect_keys::kFlowRetimeLegacy) &&
+            e.type != effect_type_id(effect_keys::kFlowMotionBlurLegacy)) {
+            p.missing.push_back(MissingEffect{ei, key});
+        }
         e.enabled = r.b(ev, "enabled", true);
         if (specs) initialize_instance(e, *specs);
 

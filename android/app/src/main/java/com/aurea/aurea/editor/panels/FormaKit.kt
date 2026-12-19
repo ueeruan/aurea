@@ -146,11 +146,13 @@ internal fun ResetButton(visible: Boolean, onClick: () -> Unit) {
 /** Linha "rótulo · interruptor", 48 dp. */
 @Composable
 internal fun ToggleLine(label: String, on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    val style3d = Panel3DStyle.current
     Row(
         modifier.fillMaxWidth().height(48.dp).tocavel(shrink = 1f) { onChange(!on) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 14.sp, fontWeight = FontWeight.W600)))
+        Text(label, modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 14.sp,
+            fontWeight = if (style3d) FontWeight.W500 else FontWeight.W600)))
         AureaToggle(checked = on, onCheckedChange = onChange)
     }
 }
@@ -158,6 +160,7 @@ internal fun ToggleLine(label: String, on: Boolean, modifier: Modifier = Modifie
 /** Linha "rótulo · amostra de cor" (tocar abre o seletor). */
 @Composable
 internal fun ColorLine(label: String, color: Color, onClick: () -> Unit) {
+    if (Panel3DStyle.current) { ColorLine3D(label, color, onClick); return }
     Row(
         Modifier.fillMaxWidth().height(48.dp).tocavel(shrink = 1f, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
@@ -170,6 +173,7 @@ internal fun ColorLine(label: String, color: Color, onClick: () -> Unit) {
 /** Subtítulo de seção (13 sp w700 muted). */
 @Composable
 internal fun KitTitle(text: String) {
+    if (Panel3DStyle.current) { Title3D(text); return }
     Spacer(Modifier.height(8.dp))
     Text(text, style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.W700, color = AureaColors.Muted)))
     Spacer(Modifier.height(4.dp))
@@ -248,6 +252,7 @@ internal fun ScrollTabs(labels: List<String>, selected: Int, onSelect: (Int) -> 
  */
 @Composable
 internal fun KitChip(label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    if (Panel3DStyle.current) { Chip3D(label, on, modifier, onClick); return }
     Box(
         modifier
             .heightIn(min = 48.dp)
@@ -324,6 +329,8 @@ internal fun RowScope.ToolTile(
 /** Botão largo de ação (título + detalhe). */
 @Composable
 internal fun ActionCard(title: String, detail: String?, danger: Boolean = false, onClick: () -> Unit) {
+    // 18/12/2026: no painel 3D, linha com seta (Panel3DStyle.kt).
+    if (Panel3DStyle.current && !danger) { NavRow3D(CupertinoGlyph.WandStars, title, "action.$title", detail, onClick); return }
     Column(
         Modifier
             .fillMaxWidth()

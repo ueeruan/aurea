@@ -32,6 +32,11 @@ class AureaEngine private constructor() {
         /** Floats por animador de camada (Engine::kLayerAnimFloats; 32..45 = a onda, 0.5.0). */
         const val LAYER_ANIM_FLOATS = 48
 
+        /** [missingEffectSource] (Engine::kMissingEffect*): não ausente, efeito do Aurea, plugin. */
+        const val MISSING_NONE = 0
+        const val MISSING_BUILTIN = 1
+        const val MISSING_PLUGIN = 2
+
         /**
          * Pasta padrão dos plugins de efeito: `files/plugins`, irmã da pasta de
          * projetos (`files/projetos`) que o app passa como `documentsDir`.
@@ -681,6 +686,14 @@ class AureaEngine private constructor() {
     fun queryLayerEffects(layer: Long, rows: ByteBuffer, capacity: Int, blob: ByteBuffer): Int =
         nativeQueryLayerEffects(nativeHandle, layer, rows, capacity, blob)
 
+    /**
+     * 1.2.2: de onde vem o efeito AUSENTE da pilha ([LayerEffect.known] falso;
+     * o nome da linha é o id dele): [MISSING_NONE], [MISSING_BUILTIN] (só
+     * Remover) ou [MISSING_PLUGIN] (Remover ou Instalar). Regra do motor
+     * (`Engine::missing_effect_source`), igual no iOS.
+     */
+    fun missingEffectSource(layer: Long, effectId: Int): Int = nativeMissingEffectSource(nativeHandle, layer, effectId)
+
     fun queryEffectParams(layer: Long, effectId: Int, rows: ByteBuffer, capacity: Int, blob: ByteBuffer): Int =
         nativeQueryEffectParams(nativeHandle, layer, effectId, rows, capacity, blob)
 
@@ -709,6 +722,40 @@ class AureaEngine private constructor() {
         nativeQueryEffectSpecs(nativeHandle, typeId, rows, capacity, blob)
 
     fun queryLayerDetail(layer: Long, out: ByteBuffer): Boolean = nativeQueryLayerDetail(nativeHandle, layer, out)
+
+    // --- 18/12/2026 (otimização geral): consultas da UI num lock só ---------------
+    // Uma biblioteca nativa antiga (cópia do PC sem a DLL nova) não tem estas
+    // funções: o chamador cai no caminho antigo, camada por camada.
+    @Volatile private var uiBatchMissing = false
+    val uiBatchQueries: Boolean get() = !uiBatchMissing
+    private inline fun <T> uiBatch(fallback: T, block: () -> T): T {
+        if (uiBatchMissing) return fallback
+        return try { block() } catch (_: UnsatisfiedLinkError) { uiBatchMissing = true; fallback }
+    }
+
+    /**
+     * Camada de cima no ponto (px da composição) com a regra do toque no palco
+     * (`Engine::hit_test_layers`): 0 = nenhuma; nulo = sem a função nativa.
+     */
+    fun hitTestLayers(x: Float, y: Float, slack: Float, fallbackSlack: Float, frame: Int, flags: Int, only: LongArray?): Long? =
+        uiBatch(null) { nativeHitTestLayers(nativeHandle, x, y, slack, fallbackSlack, frame, flags, only) }
+
+    /** Um `LayerDetail.BYTES` por id em [out] (id 0 = não existe); -1 = sem a função nativa. */
+    fun queryLayerDetails(ids: LongArray, out: ByteBuffer): Int =
+        uiBatch(-1) { nativeQueryLayerDetails(nativeHandle, ids, out) }
+
+    /** Revisão dos keyframes da composição aberta (só sobe quando algum muda); -1 = sem a função nativa. */
+    fun keyframesRevision(): Long = uiBatch(-1L) { nativeKeyframesRevision(nativeHandle) }
+
+    /** Revisão de conteúdo: sobe em toda edição menos as só de transform; -1 = sem a função nativa. */
+    fun contentRevision(): Long = uiBatch(-1L) { nativeContentRevision(nativeHandle) }
+
+    /**
+     * Keyframes das camadas que mudaram depois de [since] (`Engine::query_keyframes_since`).
+     * [info] recebe [revisão, camadas]; devolve o total de linhas, -1 = sem a função nativa.
+     */
+    fun queryKeyframesSince(since: Long, index: ByteBuffer, layerCapacity: Int, rows: ByteBuffer, capacity: Int, info: LongArray): Int =
+        uiBatch(-1) { nativeQueryKeyframesSince(nativeHandle, since, index, layerCapacity, rows, capacity, info) }
 
     /** Composição atual: devolve o id (0 = nenhuma); `out` = [w, h, fps, duração, r, g, b, a]. */
     fun queryComposition(out: DoubleArray): Long = nativeQueryComposition(nativeHandle, out)
@@ -2551,10 +2598,20 @@ class AureaEngine private constructor() {
     private external fun nativeQueryLayerEffects(
         handle: Long, layer: Long, rows: ByteBuffer, capacity: Int, blob: ByteBuffer,
     ): Int
+    private external fun nativeMissingEffectSource(handle: Long, layer: Long, effectId: Int): Int
     private external fun nativeQueryEffectParams(
         handle: Long, layer: Long, effectId: Int, rows: ByteBuffer, capacity: Int, blob: ByteBuffer,
     ): Int
     private external fun nativeQueryLayerDetail(handle: Long, layer: Long, out: ByteBuffer): Boolean
+    private external fun nativeHitTestLayers(
+        handle: Long, x: Float, y: Float, slack: Float, fallbackSlack: Float, frame: Int, flags: Int, only: LongArray?,
+    ): Long
+    private external fun nativeQueryLayerDetails(handle: Long, ids: LongArray, out: ByteBuffer): Int
+    private external fun nativeKeyframesRevision(handle: Long): Long
+    private external fun nativeContentRevision(handle: Long): Long
+    private external fun nativeQueryKeyframesSince(
+        handle: Long, since: Long, index: ByteBuffer, layerCapacity: Int, rows: ByteBuffer, capacity: Int, info: LongArray,
+    ): Int
     private external fun nativeQueryComposition(handle: Long, out: DoubleArray): Long
     private external fun nativeFrameTimeNs(handle: Long, frame: Long): Long
     private external fun nativeReadOffscreenMeasure(handle: Long, out: DoubleArray): Boolean

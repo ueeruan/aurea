@@ -1201,6 +1201,13 @@ AUREA_JNI jint AUREA_FN(nativeQueryLayerEffects)(JNIEnv* env, jclass, jlong hand
         static_cast<u32>(buffer_capacity(env, blob))));
 }
 
+// 1.2.2: efeito ausente da pilha — 0 não está ausente, 1 efeito do Aurea (só
+// Remover), 2 plugin não instalado (Remover ou Instalar). Engine::missing_effect_source.
+AUREA_JNI jint AUREA_FN(nativeMissingEffectSource)(JNIEnv*, jclass, jlong handle, jlong layer, jint effectId) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.missing_effect_source(static_cast<u64>(layer), static_cast<u32>(effectId))) : 0;
+}
+
 AUREA_JNI jint AUREA_FN(nativeQueryEffectParams)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effectId,
                                                  jobject rows, jint capacity, jobject blob) {
     NativeContext* c = ctx_of(handle);
@@ -1342,6 +1349,63 @@ AUREA_JNI jboolean AUREA_FN(nativeQueryLayerDetail)(JNIEnv* env, jclass, jlong h
     auto* pod = pod_buffer<bridge::LayerDetailPOD>(env, out, sizeof(bridge::LayerDetailPOD));
     if (!c || !pod) return JNI_FALSE;
     return c->engine.query_layer_detail(static_cast<u64>(layer), *pod) ? JNI_TRUE : JNI_FALSE;
+}
+
+// 18/12/2026 (otimização geral): toque no palco, detalhes em lote e keyframes
+// por revisão — uma travessia de JNI e um lock em vez de uma por camada.
+AUREA_JNI jlong AUREA_FN(nativeHitTestLayers)(JNIEnv* env, jclass, jlong handle, jfloat x, jfloat y, jfloat slack,
+                                              jfloat fallbackSlack, jint frame, jint flags, jlongArray only) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return 0;
+    std::vector<u64> ids;
+    if (only) {
+        const jsize n = env->GetArrayLength(only);
+        ids.resize(static_cast<usize>(n));
+        if (n > 0) env->GetLongArrayRegion(only, 0, n, reinterpret_cast<jlong*>(ids.data()));
+    }
+    return static_cast<jlong>(c->engine.hit_test_layers(x, y, slack, fallbackSlack, frame, static_cast<u32>(flags),
+                                                        only ? ids.data() : nullptr, static_cast<u32>(ids.size())));
+}
+
+/// `out` recebe um LayerDetailPOD por id, em sequência; devolve quantos existiam.
+AUREA_JNI jint AUREA_FN(nativeQueryLayerDetails)(JNIEnv* env, jclass, jlong handle, jlongArray ids, jobject out) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !ids) return 0;
+    const jsize n = env->GetArrayLength(ids);
+    if (n <= 0) return 0;
+    auto* pods = pod_buffer<bridge::LayerDetailPOD>(env, out, static_cast<jlong>(n) * static_cast<jlong>(sizeof(bridge::LayerDetailPOD)));
+    if (!pods) return 0;
+    std::vector<u64> list(static_cast<usize>(n));
+    env->GetLongArrayRegion(ids, 0, n, reinterpret_cast<jlong*>(list.data()));
+    return static_cast<jint>(c->engine.query_layer_details(list.data(), static_cast<u32>(n), pods));
+}
+
+AUREA_JNI jlong AUREA_FN(nativeKeyframesRevision)(JNIEnv*, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jlong>(c->engine.keyframes_revision()) : 0;
+}
+
+AUREA_JNI jlong AUREA_FN(nativeContentRevision)(JNIEnv*, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jlong>(c->engine.content_revision()) : 0;
+}
+
+/// Devolve o total de linhas que vêm; `outInfo[0]` = revisão atual, `outInfo[1]` = camadas
+/// (ver Engine::query_keyframes_since).
+AUREA_JNI jint AUREA_FN(nativeQueryKeyframesSince)(JNIEnv* env, jclass, jlong handle, jlong since, jobject index,
+                                                   jint layerCapacity, jobject rows, jint capacity, jlongArray outInfo) {
+    NativeContext* c = ctx_of(handle);
+    auto* idx = static_cast<bridge::KeyframeIndexRow*>(buffer_ptr(env, index));
+    auto* out = static_cast<bridge::KeyframeRow*>(buffer_ptr(env, rows));
+    if (!c || !idx || !out || !outInfo || env->GetArrayLength(outInfo) < 2) return 0;
+    u32 layers = 0;
+    u64 revision = 0;
+    const u32 total = c->engine.query_keyframes_since(static_cast<u64>(since), idx,
+        row_capacity<bridge::KeyframeIndexRow>(env, index, layerCapacity),
+        out, row_capacity<bridge::KeyframeRow>(env, rows, capacity), &layers, &revision);
+    const jlong info[2] = {static_cast<jlong>(revision), static_cast<jlong>(layers)};
+    env->SetLongArrayRegion(outInfo, 0, 2, info);
+    return static_cast<jint>(std::min<u32>(total, 0x7FFFFFFFu));
 }
 
 /// Miniatura RGBA8 em `out`; devolve os bytes (0 = ainda na fila). A largura

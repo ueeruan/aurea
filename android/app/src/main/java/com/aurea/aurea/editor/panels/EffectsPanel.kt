@@ -84,6 +84,7 @@ import com.aurea.aurea.effects.effectCardId
 import com.aurea.aurea.effects.effectPresetName
 import com.aurea.aurea.effects.toolGlyph
 import com.aurea.aurea.effects.toolLabelRes
+import com.aurea.aurea.engine.AureaEngine
 import com.aurea.aurea.engine.EffectCatalogEntry
 import com.aurea.aurea.engine.EffectParam
 import com.aurea.aurea.engine.LayerEffect
@@ -377,6 +378,8 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
     val hasAudio by remember(store) { derivedStateOf { store.detail?.hasAudio == true } }
     var aboutEntry by remember { mutableStateOf<EffectCatalogEntry?>(null) }
     var unknownMenu by remember { mutableStateOf<LayerEffect?>(null) }
+    // 1.2.2: "Instalar" de um plugin ausente abre o navegador na aba Plugins.
+    var installingPlugin by remember(layerId) { mutableStateOf(false) }
     var saveDialog by remember { mutableStateOf<Int?>(null) }        // -1 = Criar efeito (todos); id = só este efeito
     var paramMenu by remember { mutableStateOf<ParamMenuTarget?>(null) }
 
@@ -628,6 +631,23 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
             onDismiss = { adding = false },
         )
     }
+    if (installingPlugin) {
+        // Instalado, o efeito ausente volta sozinho (mesmo número de tipo) com os valores guardados.
+        EffectAddSheet(
+            store = store,
+            layerHasAudio = hasAudio,
+            onPick = { e ->
+                installingPlugin = false
+                store.addEffect(e.typeId)
+            },
+            onTool = { tool ->
+                installingPlugin = false
+                openEffectTool(env, tool)
+            },
+            onDismiss = { installingPlugin = false; store.refreshNow() },
+            openPlugins = true,
+        )
+    }
 
     // --- ⋯ da lista (coluna esquerda): inativo com os controles abertos ---------
     val anyOn = effects.any { it.enabled }
@@ -766,7 +786,14 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
                     }
                     items(order, key = { it.effectId }) { e ->
                         val dragged = reorder.dragging == e.effectId
-                        val name = effectDisplayName(e.typeId, e.name)
+                        // 1.2.2: efeito ausente = "Plugin/Efeito ausente: <id>" (o nome do motor é o id).
+                        val missing = if (e.known) AureaEngine.MISSING_NONE
+                            else remember(layerId, e.effectId, e.typeId, store.plugins) { store.missingEffectSource(e.effectId) }
+                        val name = when {
+                            e.known -> effectDisplayName(e.typeId, e.name)
+                            missing == AureaEngine.MISSING_PLUGIN -> stringResource(R.string.fx_missing_plugin_name, e.name)
+                            else -> stringResource(R.string.fx_missing_effect_name, e.name)
+                        }
                         FxSwipeToDelete(
                             enabled = openId == null && !dragged && !locked,
                             removeLabel = stringResource(R.string.fxui_a11y_remove, name),
@@ -895,12 +922,23 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
         )
     }
 
-    // Efeito que saiu do catálogo: só entender e tirar (A.01).
+    // Efeito AUSENTE (A.01; 1.2.2): "Plugin/Efeito ausente: <id>". Remover sempre;
+    // Instalar só quando o motor diz que é plugin (leva à aba Plugins). O que fica
+    // guardado (tipo, valores, keyframes) volta sozinho quando o plugin é instalado.
     unknownMenu?.let { e ->
+        val source = remember(e.effectId, store.plugins) { store.missingEffectSource(e.effectId) }
+        val plugin = source == AureaEngine.MISSING_PLUGIN
         AureaActionSheet(
-            title = stringResource(R.string.panel_efeito_removido),
-            message = stringResource(R.string.panel_este_efeito_saiu_aurea_nao_desenha),
-            actions = listOf(SheetAction(stringResource(R.string.panel_remover_efeito), destructive = true) { store.removeEffect(e.effectId) }),
+            title = stringResource(if (plugin) R.string.fx_missing_plugin_name else R.string.fx_missing_effect_name, e.name),
+            message = stringResource(if (plugin) R.string.fx_missing_plugin_message else R.string.fx_missing_effect_message),
+            actions = buildList {
+                if (plugin) add(SheetAction(stringResource(R.string.fx_missing_install), enabled = !locked, tag = "effects.missing.install") {
+                    installingPlugin = true
+                })
+                add(SheetAction(stringResource(R.string.panel_remover), destructive = true, enabled = !locked, tag = "effects.missing.remove") {
+                    store.removeEffectWithUndo(e.effectId)
+                })
+            },
             cancelLabel = stringResource(R.string.panel_manter),
             onDismiss = { unknownMenu = null },
         )
@@ -1218,7 +1256,8 @@ private fun FxListRow(
     val up = stringResource(R.string.panel_mover_cima)
     val down = stringResource(R.string.panel_mover_baixo)
     val remove = stringResource(R.string.fxui_a11y_remove, name)
-    val shownName = if (effect.known) name else "?$name"
+    // Ausente (1.2.2): quem chama já passa "Plugin/Efeito ausente: <id>".
+    val shownName = name
     val hyperLocked = HyperEffectGate.locked(effect.typeId)
     // Selo (35): cadeado Hyper, "!" de efeito pesado ou a peça do plugin (paridade com o iOS).
     val heavy = !hyperLocked && store.catalog.firstOrNull { it.typeId == effect.typeId }

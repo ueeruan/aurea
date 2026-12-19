@@ -29,7 +29,7 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     vec4 eye;       // centro xy, meia largura, meia altura (px de repouso da parte)
     vec4 lid;       // fechamento, topo e linha de baixo (frações do raio y), modo
     vec4 mouth;     // boca: centro xy, meia largura, meia altura; íris: xy = o olhar (px)
-    vec4 mouthK;    // abertura, topo e base da faixa da linha
+    vec4 mouthK;    // abertura, topo e base da faixa da linha; w = formato (−1 "o" .. 1 "i")
     vec4 mouthUv;   // linha da boca (uv); modo 3: meia largura, sorriso, traço, raio do rosto; modo 5: cor e traço
     vec4 mouthLine; // inclinação, curva, espessura do traço / altura dos lábios (px)
     vec4 frame;     // moldura da imagem (px da parte); z <= x = sem moldura
@@ -55,10 +55,17 @@ vec3 lin(vec3 srgb) { return pow(srgb, vec3(2.2)); }
 
 float lip_line(float u) { return p.mouth.y + p.mouth.z * (p.mouthLine.x * u + p.mouthLine.y * u * u); }
 
+// Boca redonda ("o", "u"): 0..1.
+float round_mouth() { return clamp(-p.mouthK.w, 0.0, 1.0); }
+
 // Borda de cima (x) e de baixo (y) do vão na coluna u (-1..1 = canto a canto).
+// Redonda, o vão vira uma elipse e o lábio de cima sobe tanto quanto o de baixo desce.
 vec2 lips_at(float u) {
-    const float k = max(1.0 - pow(abs(u), 2.3), 0.0);
-    return lip_line(u) + vec2(-p.mouthK.y * k, p.mouthK.z * pow(k, p.lid.w > 3.5 ? 0.85 : 0.6));
+    const float r = round_mouth();
+    const float k = max(1.0 - pow(abs(u), 2.3), 0.0), e = sqrt(max(1.0 - u * u, 0.0));
+    const float full = p.mouthK.y + p.mouthK.z;
+    const vec2 h = mix(p.mouthK.yz, vec2(0.42, 0.58) * full, r);
+    return lip_line(u) + vec2(-h.x * mix(k, e, r), h.y * mix(pow(k, p.lid.w > 3.5 ? 0.85 : 0.6), e, r));
 }
 
 vec4 open_mouth(bool lips) {
@@ -126,8 +133,10 @@ vec4 open_mouth(bool lips) {
 // Boca de desenho: uma curva de tinta no tamanho do rosto. Sorri, abre e fala;
 // em repouso é a própria imagem. mouthUv = meia largura, sorriso, traço, raio do rosto.
 vec4 drawn_mouth() {
-    const float open = clamp(p.mouthK.x, 0.0, 1.0), smile = clamp(p.mouthUv.y, -1.0, 1.0), happy = max(smile, 0.0);
-    const float act = max(open, abs(smile));
+    const float open = clamp(p.mouthK.x, 0.0, 1.0), rnd = round_mouth();
+    // "O" não sorri: os cantos se juntam e o arco do riso some.
+    const float smile = clamp(p.mouthUv.y, -1.0, 1.0) * (1.0 - 0.85 * rnd), happy = max(smile, 0.0);
+    const float act = max(max(open, abs(smile)), 0.6 * abs(p.mouthK.w));
     const float W = max(p.mouthUv.x, 1.0), w0 = max(p.mouth.z, 0.5);
     const float aa = max(0.5 * (fwidth(v_rest.x) + fwidth(v_rest.y)), 1e-3);
     const float grow = smoothstep(0.0, 0.25, act);
@@ -142,12 +151,14 @@ vec4 drawn_mouth() {
     // Distância verdadeira até as duas bordas (trechos retos, mais juntos nos cantos).
     float dist = 1e6, upper = line, lower = line;
     vec2 lastU = vec2(0.0), lastL = vec2(0.0);
+    const vec2 hgt = mix(p.mouthK.yz, vec2(0.45, 0.55) * full, rnd);
     for (int i = 0; i <= 18; ++i) {
-        const float ui = -cos(3.14159265 * float(i) / 18.0), ki = max(1.0 - pow(abs(ui), 2.4), 0.0);
+        const float ui = -cos(3.14159265 * float(i) / 18.0);
+        const float ki = mix(max(1.0 - pow(abs(ui), 2.4), 0.0), max(1.0 - ui * ui, 0.0), rnd);
         const float li = p.mouth.y + keep * (p.mouthLine.x * ui + p.mouthLine.y * ui * ui) - lift * (ui * ui - 0.4);
         // Rindo, o de cima fica reto e o de baixo arredonda (um "D" deitado).
-        const vec2 pu = vec2(ui * W, li - p.mouthK.y * (1.0 - 0.8 * happy) * sqrt(ki));
-        const vec2 pl = vec2(ui * W, li + p.mouthK.z * mix(sqrt(ki), pow(ki, 0.8), happy));
+        const vec2 pu = vec2(ui * W, li - hgt.x * (1.0 - 0.8 * happy) * sqrt(ki));
+        const vec2 pl = vec2(ui * W, li + hgt.y * mix(sqrt(ki), pow(ki, 0.8), happy));
         if (i > 0) {
             const vec2 eu = pu - lastU, el = pl - lastL, au = here - lastU, al = here - lastL;
             const float tu = clamp(dot(au, eu) / max(dot(eu, eu), 1e-6), 0.0, 1.0), tl = clamp(dot(al, el) / max(dot(el, el), 1e-6), 0.0, 1.0);
@@ -178,7 +189,7 @@ vec4 drawn_mouth() {
     const vec2 t = vec2(u / 0.72, (y - (lower + 0.10 * full)) / max(0.52 * full, 1e-3));
     m = mix(m, lin(vec3(0.93, 0.47, 0.48)), smoothstep(-0.5 * aa, 0.5 * aa, (1.0 - length(t)) * 0.5 * full) * wide);
     // Dentes: um filete falando, a fileira toda no riso.
-    const float teethH = mix(0.16, 0.42, happy) * gap;
+    const float teethH = mix(0.16, 0.42, happy) * (1.0 - 0.7 * rnd) * gap;
     m = mix(m, lin(vec3(0.99, 0.975, 0.965)), (1.0 - smoothstep(teethH - 0.5 * aa, teethH + 0.5 * aa, y - upper)) * max(wide, happy * smoothstep(0.05, 0.15, gap / W)));
     vec4 o = vec4(m, 1.0) * inMouth;
     // O traço: em volta da boca aberta; fechada, a própria linha, de pontas redondas.
@@ -225,7 +236,11 @@ void main() {
         // Olhando para o lado, a íris some no canto do olho, não passa por cima da pele.
         const vec2 e = abs(at - p.eye.xy) / max(p.eye.zw * 1.06, vec2(0.5));
         const float inside = 1.0 - smoothstep(0.92, 1.06, pow(pow(e.x, 2.6) + pow(e.y, 2.6), 1.0 / 2.6));
-        c *= mix(1.0, inside, smoothstep(0.0, 1.5, length(p.mouth.xy)));
+        // E só leva junto o que estava dentro do olho no repouso: a pele da pálpebra
+        // e o traço do canto que caíram na camada da íris não entram no olho.
+        const vec2 e0 = abs(v_rest - p.eye.xy) / max(p.eye.zw * 0.98, vec2(0.5));
+        const float home = 1.0 - smoothstep(0.86, 1.0, pow(pow(e0.x, 2.6) + pow(e0.y, 2.6), 1.0 / 2.6));
+        c *= mix(1.0, inside * home, smoothstep(0.0, 1.5, length(p.mouth.xy)));
     } else if (mode > 4.5) {
         c = drawn_lash();
     } else if (mode > 2.5) {

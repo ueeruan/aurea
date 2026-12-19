@@ -156,7 +156,9 @@ u32 Engine::rig_auto_humanoid(u64 layerId) noexcept {
     if (!l) return 0;
     const auto it = images_.find(l->source.pack());
     if (it == images_.end() || !it->second || !it->second->width || !it->second->height) return 0;
-    const ImagePixels& px = *it->second;
+    const auto loaded = load_image_pixels(it->second);
+    if (!loaded) return 0;
+    const ImagePixels& px = *loaded;
     // A caixa do que aparece (alfa > 16), amostrada em no máximo ~256×256;
     // foto sem transparência = a imagem inteira.
     const u32 w = px.width, h = px.height;

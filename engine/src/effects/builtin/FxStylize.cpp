@@ -1,6 +1,6 @@
 // =============================================================================
 //  Lote "Estilizar" (parte 1): Solarize, BleachBypass, PseudoColor, Vignette e
-//  Mosaic, de um passe só (shaders/effects/fx115_stylize.frag).
+//  Mosaic, de um passe só (shaders/effects/fx115_stylize.glsl).
 //
 //  Especificação por COMPORTAMENTO medido no After Effects numa imagem de rampas
 //  (cinza, matiz cheio, matiz suave e blocos de cor) e em imagens de teste
@@ -22,13 +22,12 @@ using namespace fx115;
 
 class FxStylize : public Fx115 {
 public:
-    using Fx115::Fx115;
+    FxStylize(EffectInfo i, ShaderId shader) noexcept : Fx115(i), shader_(shader) {}
 
 protected:
-    ShaderId main_shader() const noexcept override { return ShaderId::effects_fx115_stylize_frag; }
-    static Status pass(EffectBuildContext& ctx, const LayerImage& in, AeUniforms u, u32 mode, const char* name, LayerImage& out) {
-        u.p[0].x = static_cast<f32>(mode);
-        return ae_pass(ctx, in, u, ShaderId::effects_fx115_stylize_frag, name, CommonSampler::LinearClamp, out);
+    ShaderId main_shader() const noexcept override { return shader_; }
+    Status pass(EffectBuildContext& ctx, const LayerImage& in, const AeUniforms& u, const char* name, LayerImage& out) const {
+        return ae_pass(ctx, in, u, shader_, name, CommonSampler::LinearClamp, out);
     }
     static void add_amount(ParameterRegistry& p, const char* id, const char* label, f32 def, f32 lo, f32 hi,
                            f32 tlo = -32767.0f, f32 thi = 32767.0f) {
@@ -39,12 +38,14 @@ protected:
         return Vec4{Color::linear_to_srgb(std::max(fin(c.x, 0.0f), 0.0f)), Color::linear_to_srgb(std::max(fin(c.y, 0.0f), 0.0f)),
                     Color::linear_to_srgb(std::max(fin(c.z, 0.0f), 0.0f)), 1.0f};
     }
+
+    const ShaderId shader_; ///< o shader só deste efeito (effects/stylize)
 };
 
 class Solarize final : public FxStylize {
 public:
     enum : u32 { kThreshold = 0, kSaturation, kInvert, kBright, kOffset };
-    Solarize() : FxStylize({"aurea.stylize.solarize_fold", "Solarize", "Estilizar", EffectClass::Neighborhood}) {}
+    Solarize() : FxStylize({"aurea.stylize.solarize_fold", "Solarize", "Estilizar", EffectClass::Neighborhood}, ShaderId::effects_stylize_solarize_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         add_amount(p, "threshold", "Limiar", 0.5f, 0.0f, 1.0f);
         add_amount(p, "saturation", "Saturação", 1.0f, 0.0f, 3.0f);
@@ -56,7 +57,7 @@ public:
         AeUniforms u = ae_uniforms(e, in);
         u.p[1] = Vec4{fin(e.f(kThreshold), 0.5f), fin(e.f(kSaturation), 1.0f), flag(e.b(kInvert)), fin(e.f(kBright), 2.0f)};
         u.p[2] = Vec4{fin(e.f(kOffset), 0.0f), 0, 0, 0};
-        return pass(ctx, in, u, 1, "solarize", out);
+        return pass(ctx, in, u, "solarize", out);
     }
 };
 
@@ -64,7 +65,7 @@ class BleachBypass final : public FxStylize {
 public:
     enum : u32 { kAmount = 0, kSoft, kSharpen, kSaturation, kScale, kOffset, kGrain, kGrainR, kGrainG, kGrainB, kGrainDarks,
                  kGrainBrights, kGrainBlur, kGrainBlurR, kGrainBlurG, kGrainBlurB, kGrainMono, kGrainSeed, kScaleColors };
-    BleachBypass() : FxStylize({"aurea.stylize.bleach_bypass_luma", "BleachBypass", "Estilizar", EffectClass::Neighborhood}) {}
+    BleachBypass() : FxStylize({"aurea.stylize.bleach_bypass_luma", "BleachBypass", "Estilizar", EffectClass::Neighborhood}, ShaderId::effects_stylize_bleach_bypass_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         add_amount(p, "amount", "Quantidade", 1.0f, 0.0f, 1.0f);
         add_amount(p, "soft_focus", "Foco suave", 0.0f, 0.0f, 1.0f);
@@ -90,14 +91,14 @@ public:
         AeUniforms u = ae_uniforms(e, in);
         u.p[1] = Vec4{fin(e.f(kAmount), 1.0f), fin(e.f(kSaturation), 1.0f), fin(e.f(kScale), 1.0f), fin(e.f(kOffset), 0.0f)};
         u.c[0] = enc(e.color(kScaleColors));
-        return pass(ctx, in, u, 2, "bleach-bypass", out);
+        return pass(ctx, in, u, "bleach-bypass", out);
     }
 };
 
 class PseudoColor final : public FxStylize {
 public:
     enum : u32 { kFreq = 0, kHueShift, kSaturation, kBright, kBySource, kAmp, kMix };
-    PseudoColor() : FxStylize({"aurea.stylize.pseudo_color_hue", "PseudoColor", "Estilizar", EffectClass::Neighborhood}) {}
+    PseudoColor() : FxStylize({"aurea.stylize.pseudo_color_hue", "PseudoColor", "Estilizar", EffectClass::Neighborhood}, ShaderId::effects_stylize_pseudo_color_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         add_amount(p, "frequency", "Frequência", 2.0f, 0.0f, 10.0f);
         add_amount(p, "hue_shift", "Deslocar matiz", 0.0f, -1.0f, 1.0f, -1.0f, 1.0f);
@@ -111,7 +112,7 @@ public:
         AeUniforms u = ae_uniforms(e, in);
         u.p[1] = Vec4{fin(e.f(kFreq), 2.0f), fin(e.f(kHueShift), 0.0f), fin(e.f(kSaturation), 1.0f), fin(e.f(kBright), 1.0f)};
         u.p[2] = Vec4{fin(e.f(kBySource), 1.0f), fin(e.f(kAmp), 1.0f), fin(e.f(kMix), 0.0f), 0};
-        return pass(ctx, in, u, 3, "pseudo-color", out);
+        return pass(ctx, in, u, "pseudo-color", out);
     }
 };
 
@@ -120,7 +121,7 @@ const char* const kVignetteCombine[] = {"Compor", "Multiplicar", "Somar", "Tela"
 class Vignette final : public FxStylize {
 public:
     enum : u32 { kCenter = 0, kSquare, kRadius, kRelH, kRelW, kRotate, kSoft, kCurve, kColor, kOpacity, kBlur, kBlurInside, kBright, kCombine };
-    Vignette() : FxStylize({"aurea.stylize.vignette_ellipse", "Vignette", "Estilizar", EffectClass::Neighborhood}) {}
+    Vignette() : FxStylize({"aurea.stylize.vignette_ellipse", "Vignette", "Estilizar", EffectClass::Neighborhood}, ShaderId::effects_stylize_vignette_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_point2("center", "Centro", Vec2{0.5f, 0.5f}, 0.0f, 1.0f, kAnim | kParamRelative);
         p.typed_range(-10.0f, 11.0f);
@@ -147,14 +148,14 @@ public:
         const Vec4 col = enc(e.color(kColor));
         u.p[3] = Vec4{col.x, col.y, col.z, fin(e.f(kOpacity), 1.0f)};
         u.p[4] = Vec4{static_cast<f32>(std::min(e.e(kCombine), 6u)), fin(e.f(kBright), 1.0f), fin(e.f(kCurve), 0.4f), 0};
-        return pass(ctx, in, u, 4, "vignette", out);
+        return pass(ctx, in, u, "vignette", out);
     }
 };
 
 class Mosaic final : public FxStylize {
 public:
     enum : u32 { kFreq = 0, kRelH, kShiftX, kShiftY, kSmooth, kMix, kOpacity };
-    Mosaic() : FxStylize({"aurea.stylize.mosaic_center", "Mosaic", "Estilizar", EffectClass::Neighborhood}) {}
+    Mosaic() : FxStylize({"aurea.stylize.mosaic_center", "Mosaic", "Estilizar", EffectClass::Neighborhood}, ShaderId::effects_stylize_mosaic_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         add_amount(p, "pixel_frequency", "Blocos na largura", 40.0f, 1.0f, 200.0f, 0.01f, 32767.0f);
         add_amount(p, "pixel_rel_height", "Altura relativa", 1.0f, 0.1f, 4.0f, 0.01f, 32767.0f);
@@ -171,7 +172,7 @@ public:
         const f32 bw = layer_size(e, in).x / std::max(fin(e.f(kFreq), 40.0f), 0.01f);
         u.p[1] = Vec4{bw, bw * std::max(fin(e.f(kRelH), 1.0f), 0.01f), fin(e.f(kShiftX), 0.0f), fin(e.f(kShiftY), 0.0f)};
         u.p[2] = Vec4{fin(e.f(kSmooth), 0.0f), fin(e.f(kMix), 0.0f), 0, 0};
-        return pass(ctx, in, u, 5, "mosaic", out);
+        return pass(ctx, in, u, "mosaic", out);
     }
 };
 
@@ -183,7 +184,7 @@ const char* const kEdgeEffect[] = {"Cor", "Mono", "Croma"};
 class EdgeDetect final : public FxStylize {
 public:
     enum : u32 { kEffect = 0, kSmooth, kSubpixel, kBright, kSaturation, kThreshold, kWeightR, kWeightG, kWeightB, kOpacity };
-    EdgeDetect() : FxStylize({"aurea.stylize.edge_detect_single", "EdgeDetect", "Estilizar", EffectClass::Neighborhood}) {}
+    EdgeDetect() : FxStylize({"aurea.stylize.edge_detect_single", "EdgeDetect", "Estilizar", EffectClass::Neighborhood}, ShaderId::effects_stylize_edge_detect_frag) {}
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_enum("effect", "Efeito", kEdgeEffect, 3, 0);
         p.add_float("edge_smooth", "Suavizar bordas", 5.376f, 0.0f, 50.0f, kPx, "px");
@@ -211,9 +212,8 @@ public:
         AeUniforms f = ae_uniforms(e, colored);
         f.p[1] = Vec4{static_cast<f32>(std::min(e.e(kEffect), 2u)), fin(e.f(kSaturation), 1.0f), 0, 0};
         f.c[0] = Vec4{fin(e.f(kWeightR), 1.0f), fin(e.f(kWeightG), 1.0f), fin(e.f(kWeightB), 1.0f), 1};
-        f.p[0].x = 6.0f;
         const PassTexture extra{in.texture, {}, CommonSampler::LinearClamp};
-        return ae_pass(ctx, colored, f, ShaderId::effects_fx115_stylize_frag, "edge-detect", CommonSampler::LinearClamp, out, &extra, 1);
+        return ae_pass(ctx, colored, f, shader_, "edge-detect", CommonSampler::LinearClamp, out, &extra, 1);
     }
 };
 

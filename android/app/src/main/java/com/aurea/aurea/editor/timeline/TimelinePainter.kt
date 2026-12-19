@@ -68,6 +68,10 @@ private const val WAVE_MAX = 2048
  * um restore a mais derrubava o app no restore do Compose ("Underflow in restore").
  */
 private const val NO_FADE = -1
+/** 17/12 (vídeo do Alight): opacidade do clipe que está sendo movido. */
+private const val OMEGA_MOVE_GHOST = 0.5f
+/** Faixa do cursor nos clipes: branco 45 %. */
+private val OMEGA_NOW_BAND = androidx.compose.ui.graphics.Color(0x73FFFFFF)
 
 internal class TimelinePainter(
     private val m: TimelineMetrics,
@@ -79,6 +83,10 @@ internal class TimelinePainter(
     private val barClip = android.graphics.Path()
     private val rectF = RectF()
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    // 18/12/2026: o brilho do topo do cartão era um degradê NOVO por clipe visível
+    // por quadro. Agora um shader só (de 0 até a profundidade), posto no clipe.
+    private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var sheenDepth = Float.NaN
 
     // Waveform: janela por linha em grade fixa do tempo + um array de linhas reusado (nada de alocar por quadro).
     private val waves = WaveStrip(WAVE_MAX)
@@ -1424,11 +1432,18 @@ internal class TimelinePainter(
     private val omegaNames = LongSparseArray<NameLayout>()
     private val omegaLabelStyle = TextStyle(
         fontSize = 11.sp,
-        fontWeight = FontWeight.W500,
+        fontWeight = FontWeight.W700,
         platformStyle = PlatformTextStyle(includeFontPadding = false),
     )
     /** As quatro aparências dos marcadores em ARGB (para achar a de cada marca). */
     private val omegaRoles = IntArray(AureaTimeline.Bookmarks.size) { AureaTimeline.Bookmarks[it].toArgb() }
+    /** Losango na mão neste quadro (x e centro da barra); NaN = nenhum. Desenhado por cima da régua. */
+    private var liftX = Float.NaN
+    private var liftCy = 0f
+    /** Menor x de início dos clipes sendo movidos neste quadro (marca na régua); NaN = nenhum. */
+    private var moveMarkX = Float.NaN
+    /** Rótulos inteiros dos clipes (sem reticências): cortados pela borda do próprio clipe. */
+    private val omegaFullNames = LongSparseArray<NameLayout>()
 
     private fun markerColor(packed: Int): Color =
         AureaTimeline.Bookmarks[MarkerColors.appearance(packed, omegaRoles).coerceIn(0, AureaTimeline.Bookmarks.lastIndex)]
@@ -1450,10 +1465,16 @@ internal class TimelinePainter(
         thumbs.beginFrame(THUMB_QUERIES_PER_FRAME)
         frameNanos = System.nanoTime()
         playheadFrame = store.playhead
+        liftX = Float.NaN
+        moveMarkX = Float.NaN
         if (n > 0) omegaRows(c, rows, n, w, h, view, ppf, cx, fps, compact)
         // A régua é opaca: cobre os clipes que rolam para cima dela.
         drawRect(AureaColors.EditorCanvas, Offset.Zero, Size(w, m.rowsTop))
         omegaRuler(st, w, view, ppf, cx, fps)
+        // 17/12 (vídeo do Alight): marca verde na régua no início do clipe que está andando.
+        if (!moveMarkX.isNaN() && moveMarkX >= 0f && moveMarkX <= w) {
+            drawRect(AureaColors.Accent, Offset(moveMarkX - m.omegaMoveMark / 2f, 0f), Size(m.omegaMoveMark, m.rulerTicks))
+        }
         // Timeline do AE: a área de trabalho na régua (o rascunho do arrasto vale antes).
         drawWorkArea(c.workAreaDraft ?: store.workArea, w, view, ppf, cx)
         drawPreRenderSpans(store, w, view, ppf, cx)
@@ -1481,6 +1502,7 @@ internal class TimelinePainter(
         drawRect(color, Offset(playheadX - half, 0f), Size(m.playhead, m.omegaTabTop + m.density))
         val resume = m.omegaTabTop + m.omegaTabHeight - m.density
         drawRect(color, Offset(playheadX - half, resume), Size(m.playhead, max(0f, h - resume)))
+        omegaLiftedKey()
     }
 
     private fun DrawScope.omegaRows(
@@ -1614,18 +1636,14 @@ internal class TimelinePainter(
             val bottom = top + m.bar
             val radius = ClipGeometry.cornerRadius(right - left, m.bar, m.barRadius)
             val moving = !r.inner && st.isMoving(r.id)
-            val pulse = if (moving) LiftPulse.scale((frameNanos - st.liftStartNanos) / 1_000_000L) else 1f
-            // Sombra: leve sempre; mais forte e espalhada com o clipe levantado.
-            if (moving) {
-                val layer = AureaTimeline.ClipLiftShadow.copy(alpha = AureaTimeline.ClipLiftShadow.alpha / 3f)
-                for (k in 1..3) {
-                    val g = m.omegaLiftShadow * k / 3f
-                    drawRoundRect(layer, Offset(left - g / 2f, top - g / 4f + m.omegaShadow * 2f), Size(right - left + g, m.bar + g / 2f), CornerRadius(radius + g / 2f))
-                }
-            } else {
+            // 17/12 (vídeo do Alight no iPhone): o clipe que anda fica translúcido no lugar,
+            // sem sombra nem pulso, e a régua marca o começo dele em verde.
+            val ghost = if (moving) beginFade(OMEGA_MOVE_GHOST, top, m.bar, w) else NO_FADE
+            if (moving) moveMarkX = if (moveMarkX.isNaN()) x0 else min(moveMarkX, x0)
+            if (!moving) {
                 drawRoundRect(AureaTimeline.ClipShadow, Offset(left, top + m.omegaShadow), Size(right - left, m.bar), CornerRadius(radius))
             }
-            withTransform({ scale(pulse, pulse, Offset((left + right) / 2f, top + m.bar / 2f)) }) {
+            run {
                 val canvas = platformCanvas
                 rectF.set(left, top, right, bottom)
                 barClip.reset()
@@ -1641,12 +1659,25 @@ internal class TimelinePainter(
                 if (r.hasThumbs) drawThumbs(canvas, r, top, x0, x1, w, view, ppf, cx, fps, cache, generation, dividers = false)
                 // 4. Onda de 1 dp.
                 if (r.type == LayerType.Audio || r.type == LayerType.Video) omegaWave(canvas, r, top, x0, x1, w, view, ppf, cx)
+                // 17/12 (vídeo do Alight): faixa clara de 12 dp onde o cursor cruza o clipe.
+                if (playheadFrame in startF until endF) {
+                    val px = TimeAxis.xOf(playheadFrame.toDouble(), view, ppf, cx)
+                    drawRect(OMEGA_NOW_BAND, Offset(px - m.omegaNowBand / 2f, top), Size(m.omegaNowBand, m.bar))
+                }
                 // 0.3.4 (bugs-034, cores): realce sutil no topo do cartão (brilho que some até 45 % da
                 // altura e um fio de 1 dp), por cima das miniaturas e da onda.
-                drawRect(
-                    Brush.verticalGradient(listOf(AureaTimeline.ClipSheen, Color.Transparent), startY = top, endY = top + m.bar * AureaTimeline.ClipSheenDepth),
-                    Offset(left, top), Size(right - left, m.bar * AureaTimeline.ClipSheenDepth),
-                )
+                val sheen = m.bar * AureaTimeline.ClipSheenDepth
+                if (sheen != sheenDepth) {
+                    sheenDepth = sheen
+                    sheenPaint.shader = android.graphics.LinearGradient(
+                        0f, 0f, 0f, sheen, AureaTimeline.ClipSheen.toArgb(), Color.Transparent.toArgb(),
+                        android.graphics.Shader.TileMode.CLAMP,
+                    )
+                }
+                val sheenSave = canvas.save()
+                canvas.translate(left, top)
+                canvas.drawRect(0f, 0f, right - left, sheen, sheenPaint)
+                canvas.restoreToCount(sheenSave)
                 drawRect(AureaTimeline.ClipSheenLine, Offset(left, top), Size(right - left, m.omegaSheenLine))
                 // 5. Triângulo da etiqueta no canto de cima à esquerda (catetos de meia barra).
                 val tag = ShellColors.LabelPalette.getOrNull(r.label - 1)
@@ -1659,7 +1690,7 @@ internal class TimelinePainter(
                     omegaTriangle.close()
                     drawPath(omegaTriangle, tag)
                 }
-                // 6. Rótulo de 11 sp na borda do clipe (14 dp para dentro), reticências no meio.
+                // 6. Rótulo de 11 sp em negrito, 6 dp para dentro, cortado no fim do clipe (17/12).
                 omegaLabel(r, top, x0, x1)
                 // 7. Timeline do AE: as marcas da CAMADA (andam com o clipe). As de dentro de um grupo não vêm.
                 if (!r.inner) drawLayerMarkers(store.layerMarkers, r.id, top, left, right, view, ppf, cx)
@@ -1687,6 +1718,7 @@ internal class TimelinePainter(
             if ((compact || com.aurea.aurea.config.UiV2.ligada) && selected && c.selectionSize() == 1 && !r.locked && !r.inner) omegaHandles(st, x0, x1, top, w)
             // 0.5.3: a camada de dentro escolhida (grupo aberto) tem alças na visão geral.
             if (!compact && selected && r.inner && r.inlineEditable && !r.locked) omegaHandles(st, x0, x1, top, w)
+            endFade(ghost)
         }
         // Losangos (P0-6): em edição na camada escolhida; os outros, pequenos e a 160/255.
         if (!r.inner && KeyframeVisibility.visible(store.showAllKeyframes, false, selected)) {
@@ -1766,12 +1798,18 @@ internal class TimelinePainter(
         if (r.name.isEmpty()) return
         val avail = (x1 - x0) - 2f * m.omegaLabelInset
         if (avail < NAME_MIN_DP * m.density) return
-        val layout = omegaNameLayout(r, avail) ?: return
-        // 0.3.4 (bugs-034, cores): branco em todos os tipos, com sombra curta (legível sobre as miniaturas).
+        // 17/12 (vídeo do Alight no iPhone): o nome inteiro em negrito, 6 dp para dentro,
+        // cortado pela borda do próprio clipe (o desenho já está recortado no cartão).
+        val cached = omegaFullNames.get(r.id)
+        val layout = if (cached != null && cached.name == r.name) cached.layout else {
+            val measured = measurer.measure(r.name, omegaLabelStyle, softWrap = false, maxLines = 1)
+            if (omegaFullNames.size() > NAME_CACHE) omegaFullNames.clear()
+            omegaFullNames.put(r.id, NameLayout(r.name, 0, measured))
+            measured
+        }
         drawText(
             layout, color = AureaTimeline.ClipLabel,
             topLeft = Offset(x0 + m.omegaLabelInset, top + m.bar / 2f - layout.size.height / 2f),
-            shadow = Shadow(AureaTimeline.ClipLabelShadow, Offset(0f, m.omegaShadow), m.omegaLabelShadow),
         )
     }
 
@@ -1970,7 +2008,24 @@ internal class TimelinePainter(
                 }
             }
         }
-        if (!dragX.isNaN()) drawBalloon(dragX, cy, dragFrame, fps)
+        // 17/12 (vídeo do Alight): o losango na mão sobe por cima da régua (desenhado no fim
+        // de drawOmega, depois da régua opaca); o tempo vai para a barra de reprodução.
+        if (!dragX.isNaN()) {
+            liftX = dragX
+            liftCy = cy
+        }
+    }
+
+    /** O losango levantado do arrasto: 15 × 22 dp, branco com traço escuro, acima do dedo. */
+    private fun DrawScope.omegaLiftedKey() {
+        if (liftX.isNaN()) return
+        val h = m.omegaKeyLift
+        val cy = max(m.omegaKeyLiftMinCy, liftCy - m.omegaKeyLiftRise)
+        val path = omegaDiamond(h)
+        translate(liftX, cy) {
+            drawPath(path, AureaTimeline.KeyFill)
+            drawPath(path, AureaTimeline.KeyStroke, style = omegaKeyStroke)
+        }
     }
 
     /**

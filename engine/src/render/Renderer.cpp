@@ -13,6 +13,8 @@
 #include "aurea/effects/Particular.hpp"
 #include "aurea/render/MotionBlurBounds.hpp"
 #include "aurea/media/P010Upload.hpp"
+#include "aurea/media/ImageCache.hpp"
+#include "aurea/media/ImageResample.hpp"
 #include "aurea/ai/RotoMatte.hpp"
 #include "aurea/ai/RotoService.hpp"
 #include "aurea/ai/BackgroundRemoval.hpp"
@@ -1276,6 +1278,12 @@ void Renderer::warm_scene_pipelines(const FrameSnapshot& snapshot) noexcept {
         scene3d_.collect_pipelines(warmPending_);
         warmedSceneSamples_ |= bit;
     };
+    // 18/12/2026 (export com um objeto 3D parado em 0%; vitals da 1.2.2 com
+    // "Out of memory" em create_pipeline < prewarm < flush_warmup no export):
+    // o export não aquece a matriz inteira do 3D (~85 pipelines PBR em 4×/8×,
+    // a maior parte variantes que o projeto nunca desenha). Cada pipeline que
+    // o quadro usa compila na hora, no mesmo render — a imagem não muda.
+    if (heavyQ_.exportFrame) return;
     for (u32 tier = 0; tier < kScene3DQualityCount; ++tier) {
         if (!(warmSceneQualities_ & (1u << tier))) continue;
         HeavyQuality quality = heavyQ_;
@@ -1310,6 +1318,73 @@ void Renderer::flush_warmup() noexcept {
         return;
     }
     warmPending_.clear();
+}
+
+void Renderer::flush_warmup_preview(const RenderSettings& settings) noexcept {
+    // Export (finalQuality) pré-aquece a fila dele de uma vez (os efeitos do
+    // projeto; a matriz do 3D ele não enfileira — warm_scene_pipelines).
+    if (warmPending_.empty()) return;
+    const bool bounded = settings.prewarmLowMemory || (backend_ && backend_->capabilities().boundedPipelinePrewarm);
+    if (settings.finalQuality) {
+        // Na GPU que prende memória por pipeline, o export não compila a fila
+        // inteira antes do quadro 0: cada quadro compila só o que desenha.
+        if (backend_ && backend_->capabilities().boundedPipelinePrewarm) warmPending_.clear();
+        else flush_warmup();
+        return;
+    }
+    if (settings.prewarmHold) return;   // fica na fila; compila no uso ou no próximo quadro calmo
+    // Compilador lento (PowerVR): tocando, só o que o quadro usa; a fila espera
+    // o quadro parado.
+    if (settings.previewPlaying && warmSlowCompiler_) return;
+    const u64 budget = settings.previewPlaying ? kPreviewPrewarmPlayingNs : kPreviewPrewarmPausedNs;
+    // 18/12/2026 (fecha ao abrir projeto, 1.2.2: 53 quedas em create_pipeline <
+    // prewarm, quase todas Mali de 8 GB): o limite por projeto vale também na
+    // GPU que prende memória por pipeline (GPUCapabilities::boundedPipelinePrewarm).
+    if (!bounded) { flush_warmup_budget(budget); return; }
+    if (warmedForProject_ >= kLowMemoryPrewarmCap) { warmPending_.clear(); return; }
+    const usize room = kLowMemoryPrewarmCap - warmedForProject_;
+    if (warmPending_.size() <= room) { flush_warmup_budget(budget); return; }
+    // Só os primeiros da fila (os da cena aberta entram primeiro); o resto no uso.
+    std::vector<PipelineKey> rest(warmPending_.begin() + static_cast<std::ptrdiff_t>(room), warmPending_.end());
+    warmPending_.resize(room);
+    flush_warmup_budget(budget);
+    warmPending_.insert(warmPending_.end(), rest.begin(), rest.end());
+    if (warmedForProject_ >= kLowMemoryPrewarmCap) warmPending_.clear();
+}
+
+void Renderer::flush_warmup_budget(u64 budgetNs) noexcept {
+    if (warmPending_.empty()) return;
+    const u64 started = monotonic_ns();
+    usize done = 0;
+    u32 made = 0;
+    bool stopped = false;   // set_abort (export) ou set_yield (UI esperando o mutex)
+    while (done < warmPending_.size()) {
+        const u64 before = monotonic_ns();
+        u32 processed = 0;
+        const u32 created = shaders_.prewarm(warmPending_.data() + done, 1, &processed);
+        if (!processed) { stopped = true; break; }
+        done += processed;
+        if (created) {
+            made += created;
+            warmCompileNs_ += monotonic_ns() - before;
+            ++warmCompileCount_;
+        }
+        // Aprende uma vez por renderer (o driver não fica mais rápido no meio
+        // da sessão). Compilador rápido: tudo de uma vez, como antes.
+        if (!warmSlowCompiler_ && warmCompileCount_ >= 4 && warmCompileNs_ / warmCompileCount_ >= kSlowPipelineCompileNs) {
+            warmSlowCompiler_ = true;
+            AUREA_LOG_WARN("renderer: compilador de pipeline lento (%.0f ms em media); a previa pre-aquece aos poucos",
+                           static_cast<double>(warmCompileNs_ / warmCompileCount_) * 1e-6);
+        }
+        if (warmSlowCompiler_ && monotonic_ns() - started >= budgetNs) break;
+    }
+    warmedForProject_ += made;
+    if (made) AUREA_LOG_INFO("renderer: %u pipelines do projeto pre-aquecidos em %.1f ms (faltam %zu)", made,
+                             static_cast<double>(monotonic_ns() - started) * 1e-6, warmPending_.size() - done);
+    // Mesma regra do flush_warmup: parada do export descarta; a da UI e o
+    // fim do orçamento deixam o resto para o próximo quadro.
+    if (stopped && !shaders_.yield_requested()) { warmPending_.clear(); return; }
+    warmPending_.erase(warmPending_.begin(), warmPending_.begin() + static_cast<std::ptrdiff_t>(done));
 }
 
 void Renderer::shutdown() noexcept {
@@ -1385,6 +1460,8 @@ void Renderer::forget_device() noexcept {
     framesInFlight_.clear();
     planar_.clear();
     release_slice_cache(false);   // dispositivo perdido: os handles não valem mais
+    layerFxCache_.clear();
+    layerFxCacheBytes_ = 0;
     flowCache_.clear();
     heavyStats_.flowCacheBytes = 0;
     images_.clear();
@@ -1423,6 +1500,7 @@ void Renderer::release_project_resources_impl(bool gpuDone) noexcept {
     heldVideo_.clear();    // 0.5.4: quadros guardados das camadas do projeto que sai
     if (!backend_) return;
     incomplete_ = false;
+    incompleteMarks_ = pairWaitMarks_ = 0;
     // Called between frames under the engine's render mutex. Complete the old
     // project's submissions before releasing their imported images/buffers.
     if (!gpuDone) backend_->wait_idle();
@@ -1457,6 +1535,7 @@ void Renderer::release_project_resources_impl(bool gpuDone) noexcept {
     for (auto& [k, m] : maskCache_) for (TextureHandle& t : m.tex) if (t.valid()) backend_->destroy_texture(t);
     maskCache_.clear();
     release_slice_cache(true);
+    trim_layer_fx_cache(0, true);
     planar_.clear();
     images_.clear();
     luts_.clear();
@@ -2977,12 +3056,19 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         void* ctx;
         bool final;
         bool defer;
-        DepthScope(Renderer& self, const ImagePixels* (*l)(void*, AssetId), void* c, bool f, bool d)
-            : r(self), lookup(self.planImageLookup_), ctx(self.planImageCtx_), final(self.planFinal_), defer(self.planDeferLocalAi_) {
-            r.planImageLookup_ = l; r.planImageCtx_ = c; r.planFinal_ = f; r.planDeferLocalAi_ = d;
+        bool waitImages;
+        FrameSnapshot& snap;
+        DepthScope(Renderer& self, const ImagePixels* (*l)(void*, AssetId), void* c, bool f, bool d, bool w, FrameSnapshot& o)
+            : r(self), lookup(self.planImageLookup_), ctx(self.planImageCtx_), final(self.planFinal_), defer(self.planDeferLocalAi_),
+              waitImages(self.planWaitImages_), snap(o) {
+            r.planImageLookup_ = l; r.planImageCtx_ = c; r.planFinal_ = f; r.planDeferLocalAi_ = d; r.planWaitImages_ = w;
         }
-        ~DepthScope() { r.planImageLookup_ = lookup; r.planImageCtx_ = ctx; r.planFinal_ = final; r.planDeferLocalAi_ = defer; }
-    } depthScope{*this, imageLookup, imageCtx, settings.finalQuality, settings.deferLocalAi};
+        ~DepthScope() { r.planImageLookup_ = lookup; r.planImageCtx_ = ctx; r.planFinal_ = final; r.planDeferLocalAi_ = defer; r.planWaitImages_ = waitImages;
+            // Fotos a caminho (mapas, texturas 3D, partículas): o quadro espera
+            // por elas como espera o vídeo.
+            if (r.prepareDepth_ == 0) { snap.missingVideoFrames += r.imagesPending_; r.imagesPending_ = 0; }
+        }
+    } depthScope{*this, imageLookup, imageCtx, settings.finalQuality, settings.deferLocalAi, settings.waitImages, out};
     planPlayback_ = decodeMode == DecodeMode::Playback;
     // FUNDO DE UMA CAMADA DE AJUSTE noutro instante (efeitos de tempo): só as
     // camadas abaixo dela (no escopo dela). Vale só para ESTA composição: as
@@ -3006,6 +3092,9 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         });
         renderInstancePath_.assign(1, rootComposition.pack());
         localAiPending_ = 0;
+        ++imagePrepare_;
+        imageFrameBytes_ = 0;
+        imagesPending_ = 0;
         quality_ = effective_quality(settings);
         // Child snapshots and all of their uploads coexist until the same
         // frame fence. A per-composition budget would multiply with nesting.
@@ -3204,6 +3293,35 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
     };
     std::array<AreaVideoDecoder, 8> areaVideoDecoders{};
     usize areaVideoCount = 0;
+    // Muitas fotos empilhadas (200 importadas de uma vez): as que estão atrás de
+    // uma foto opaca não gastam leitura nem GPU. Só nas composições inteiras e
+    // simples, onde pular a de trás não muda nenhum pixel.
+    std::vector<u8> coveredImages;
+    if (imageLookup && n > 1 && inputLayers.empty() && sourceInputLayers.empty() && !anySolo && !instance
+        && stackLimit == ~0u && stackFrom == 0 && stackOnly.empty() && !stackBare && !prefixLayer.valid()
+        && settings.viewSelection == 0 && !settings.sceneEditor.enabled)
+        find_covered_images(comp, time, compositionTime, imageLookup, imageCtx, mattes, coveredImages);
+    // As fotos que entram nos próximos instantes já começam a ser lidas.
+    if (imageLookup && decodeMode == DecodeMode::Playback && playDirection >= 0 && stackOnly.empty() && !stackBare) {
+        struct Soon { i64 start; const ImagePixels* px; };
+        std::array<Soon, 6> soon{};
+        usize count = 0;
+        const i64 until = time.value + static_cast<i64>(std::llround(fps * 1.5 * std::clamp(static_cast<f64>(speed), 1.0, 4.0)));
+        for (u32 i = 0; i < n; ++i) {
+            const Layer* l = comp.layer(order.at(i));
+            if (!l || l->kind != LayerKind::Image || !l->visible || l->start.value <= time.value || l->start.value > until
+                || (l->guide && settings.finalQuality) || images_.contains(l->source.pack())) continue;
+            const ImagePixels* px = imageLookup(imageCtx, l->source);
+            if (!px || !px->backing) continue;
+            usize at = count;
+            while (at > 0 && soon[at - 1].start > l->start.value) --at;
+            if (at >= soon.size()) continue;
+            if (count < soon.size()) ++count;
+            for (usize k = count - 1; k > at; --k) soon[k] = soon[k - 1];
+            soon[at] = Soon{l->start.value, px};
+        }
+        for (usize k = 0; k < count; ++k) prefetch_image_pixels(soon[k].px);
+    }
     for (u32 i = 0; i < n && i < stackLimit; ++i) {
         const LayerId id = order.at(i);
         const bool temporalHost = id == prefixLayer && out.temporalPrefixLayer;
@@ -3266,6 +3384,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         const bool inputOnly = isInput && (!l->visible || (anySolo && !l->solo) || outsideStack || guideOnly);
         const bool mediaOnly = isSourceInput && inputOnly && !isMatte && !isCompositedInput;
         if (clipHidden && !isMatte && !isInput) continue;   // recortada sem base: nada aparece
+        if (!coveredImages.empty() && coveredImages[i] == 1) { ++out.culledLayers; continue; }
         if (editorialCut && !isMatte && !inputOnly && (l->transitionIn >= cut_transition::kFirstPreset
                                                      || l->transitionOut >= cut_transition::kFirstPreset)) {
             const auto sample = cut_transition::sample_for_clip(comp, *l, compositionTime, anySolo,
@@ -3425,6 +3544,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         text::CaptionMotionState captionMotion;
         f32 captionEm = 0.0f;
         rl.id = rid;
+        rl.renderEpoch = l->renderEpoch;
         rl.blend = l->blendMode;
         rl.preserveAlpha = l->preserveTransparency;
         // AE layers: QUALIDADE da camada, só na prévia (o export sai em Melhor).
@@ -6176,6 +6296,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                         // mesmo sem o par, é o que a tela mostra.
                         if (backward && b) rl.source.frame = std::move(b);
                         mark_incomplete(__FILE__, __LINE__);
+                        ++pairWaitMarks_;   // o A já é a imagem inteira: a tela pode mostrá-lo
                     } else {
                         exact = false;
                     }
@@ -6495,50 +6616,25 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         // Imagem nova: sobe uma vez (a cópia dos pixels só acontece aqui).
         if (rl.source.kind == LayerSource::Kind::Image && backend_ && l->kind == LayerKind::Image) {
             const u64 key = l->source.pack();
-            auto it = images_.find(key);
             // Rig posado: `width/height` viram a CAIXA da pose (maior que a
             // foto); a textura é a foto, no tamanho dos pixels. Com a caixa, o
             // envio lia além do fim dos pixels e o app fechava ao dobrar um osso.
-            const u32 imgW = rl.source.rigCount > 0 ? rl.source.rigImageW : rl.source.width;
-            const u32 imgH = rl.source.rigCount > 0 ? rl.source.rigImageH : rl.source.height;
-            // Mesmo id com outro tamanho = outro conteúdo (projeto trocado
-            // sem liberar, asset reimportado): a textura velha não serve.
-            if (it != images_.end()
-                && (it->second.width != imgW || it->second.height != imgH)) {
-                destroy_image_linear(it->second);
-                backend_->destroy_texture(it->second.texture);
-                images_.erase(it);
-                it = images_.end();
+            const bool posed = rl.source.rigCount > 0;
+            const u32 imgW = posed ? rl.source.rigImageW : rl.source.width;
+            const u32 imgH = posed ? rl.source.rigImageH : rl.source.height;
+            const ImageUpload sent = ensure_image_texture(key, rl.source.pixels, imgW, imgH,
+                                                          posed ? 4.0f : rl.texelScale, frameNumber, "imagem");
+            if (sent == ImageUpload::Pending || sent == ImageUpload::Missing) {
+                // A foto está vindo do arquivo: a camada fica de fora deste
+                // preparo, como o vídeo sem quadro (a tela segura a imagem
+                // anterior e o cache acorda o render quando ela chega).
+                if (sent == ImageUpload::Pending) ++out.missingVideoFrames;
+                else mark_incomplete(__FILE__, __LINE__);
+                continue;
             }
-            if (it == images_.end()) {
-                TextureDesc d;
-                d.width = imgW;
-                d.height = imgH;
-                d.format = SurfaceFormat::RGBA8;
-                d.sampled = true;
-                d.transferDst = true;
-                d.debugName = "imagem";
-                const bool enough = rl.source.pixels->rgba.size() >= static_cast<usize>(imgW) * imgH * 4;
-                auto tex = enough ? backend_->create_texture(d) : Result<TextureHandle>{Status{Errc::InvalidArgument}};
-                if (tex.ok()) {
-                    PendingUpload up;
-                    up.texture = *tex;
-                    up.bytesPerRow = imgW * 4;
-                    // 0.5.3: a cópia da foto para a fila de envio sem lançar (este
-                    // arquivo é -fno-exceptions no celular): sem memória, a textura
-                    // sai e a imagem tenta de novo no próximo quadro, em vez de
-                    // std::terminate com duas fotos grandes chegando juntas.
-                    if (try_assign_bytes(up.data, rl.source.pixels->rgba.data(), static_cast<usize>(imgW) * imgH * 4)) {
-                        uploads_.push_back(std::move(up));
-                        images_[key] = ImageTexture{*tex, imgW, imgH, frameNumber};
-                    } else {
-                        backend_->destroy_texture(*tex);
-                        AUREA_LOG_WARN("imagem: sem memoria para a copia de envio (%ux%u)", imgW, imgH);
-                    }
-                }
-            } else {
-                it->second.lastFrame = frameNumber;
-            }
+            // A foto que cobria as outras chegou e tem transparência: as de
+            // baixo ficaram de fora deste preparo, então ele não vale.
+            if (!coveredImages.empty() && coveredImages[i] == 2 && image_coverage(rl.source.pixels) != 1) ++out.missingVideoFrames;
             rl.source.pixels = nullptr;   // não vale fora do lock
         }
 
@@ -7785,11 +7881,11 @@ void Renderer::flush_uploads() noexcept {
         // The backend accepts a raw pointer, so only this owner can check the
         // allocation extent. Compare by division to avoid hostile-size overflow.
         const bool enough = desc.height && pixelBytes && stride >= rowBytes && stride % pixelBytes == 0
-            && rowBytes <= up.data.size()
-            && static_cast<u64>(desc.height - 1) <= (up.data.size() - rowBytes) / stride;
+            && rowBytes <= up.size()
+            && static_cast<u64>(desc.height - 1) <= (up.size() - rowBytes) / stride;
         if (!enough) AUREA_LOG_ERROR("upload com pixels insuficientes: %s %u x %u, passo %u, bytes %zu",
-            desc.debugName ? desc.debugName : "textura", desc.width, desc.height, up.bytesPerRow, up.data.size());
-        const Status s = enough ? backend_->upload_texture(up.texture, up.data.data(), up.bytesPerRow)
+            desc.debugName ? desc.debugName : "textura", desc.width, desc.height, up.bytesPerRow, up.size());
+        const Status s = enough ? backend_->upload_texture(up.texture, up.bytes(), up.bytesPerRow)
                                 : Status{Errc::InvalidArgument, "pixels insuficientes para a textura"};
         // Sem blit linear no formato: fica sem mips (correto, só mais serrilhado).
         if (s.ok() && up.mips && !backend_->generate_mipmaps(up.texture).ok())
@@ -8576,10 +8672,42 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
                 }
                 history.jitterPixels = jitter;
             }
+            // 18/12/2026 (otimização geral): a cena 3D parada que não mudou
+            // (editando camadas 2D por cima) vem pronta do cache — o passe PBR
+            // de dezenas de modelos é o maior custo da prévia.
+            LayerFxCacheEntry* sceneEntry = nullptr;
+            u64 sceneKey = 0;
+            if (layerFxCacheEpoch_ && !pluginDepth && compositionDepth_ == 0 && currentSnap_ && !planes && np == 0
+                && !group.velocity.enabled && group.planeLayers.empty() && group.particleLayers.empty()
+                && !scene3d::scene_uses_layer_textures(group)) {
+                sceneKey = scene_cache_key(group, layer.source.sceneGroup);
+                sceneEntry = &layerFxCache_[kSceneCacheTag + layer.source.sceneGroup];
+                sceneEntry->lastFrame = frameNumber;
+                if (sceneEntry->key == sceneKey && sceneEntry->tex.valid()) {
+                    if (sceneEntry->fgFrame != frameNumber) {
+                        sceneEntry->fg = graph_.import_texture("3d-cache", sceneEntry->tex, sceneEntry->desc);
+                        sceneEntry->fgFrame = frameNumber;
+                    }
+                    ++layerFxCacheHits_;
+                    out.texture = sceneEntry->fg;
+                    out.region = Rect{0.0f, 0.0f, static_cast<f32>(layer.source.width), static_cast<f32>(layer.source.height)};
+                    out.width = compTargetW_;
+                    out.height = compTargetH_;
+                    return true;
+                }
+            }
             FGTexture depth;
             if (!scene3d_.build(graph_, arena_, group, compTargetW_, compTargetH_, frameNumber, tex,
                     planes, parts, np, pluginDepth ? pluginDepth : temporal ? &depth : nullptr, nullptr, jitter)) return false;
             if (temporal && depth.valid()) tex = temporalPreview_.build(graph_, shaders_, tex, depth, history);
+            if (sceneEntry && layerFxCacheStore_ && jitter.x == 0.0f && jitter.y == 0.0f && tex.valid()
+                && !scene3d_.incomplete() && !incomplete_ && !environment_pending()) {
+                EffectBuildContext sctx(graph_, shaders_, arena_, *this, kWorkFormat,
+                                        std::min<u32>(backend_->capabilities().maxTexture2D, 8192));
+                const FGTexture stored = store_layer_fx_cache(*sceneEntry, kSceneCacheTag + layer.source.sceneGroup,
+                                                              sceneKey, tex, sctx, frameNumber);
+                if (stored.valid()) tex = stored;
+            }
         } else {
             // Desfoque: K cenas no obturador, média aditiva (peso 1/K, cor
             // pré-multiplicada) num alvo do tamanho da composição.
@@ -9230,7 +9358,7 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
             // (a cor guardada nos pixels transparentes não vaza para as bordas)
             // e, reduzindo 2× ou mais, usa as quatro amostras da sequência — um
             // toque só serrilhava o traço fino de um canvas grande.
-            const f32 iw = static_cast<f32>(std::max(1u, img.width)), ih = static_cast<f32>(std::max(1u, img.height));
+            const f32 iw = static_cast<f32>(std::max(1u, img.width >> img.level)), ih = static_cast<f32>(std::max(1u, img.height >> img.level));
             const bool shrink = iw / static_cast<f32>(std::max(1u, w)) >= 2.0f || ih / static_cast<f32>(std::max(1u, h)) >= 2.0f;
             const Vec4 flags[2]{Vec4{0.0f, 0.0f, 0.0f, shrink ? 1.0f : 0.0f},
                                 Vec4{1.0f / iw, 1.0f / ih, 1.0f / static_cast<f32>(std::max(1u, w)), 1.0f / static_cast<f32>(std::max(1u, h))}};
@@ -9427,6 +9555,8 @@ void Renderer::prepare_particle_extras(const Composition& comp, const Layer& lay
     ctx.time = time;
     ctx.imageLookup = imageLookup;
     ctx.imageCtx = imageCtx;
+    ctx.waitImages = planWaitImages_;
+    ctx.imagesPending = &imagesPending_;
     ctx.modelLookup = modelLookup_;
     ctx.modelCtx = modelCtx_;
     ctx.frameNumber = frameNumber;
@@ -9437,41 +9567,9 @@ void Renderer::prepare_particle_extras(const Composition& comp, const Layer& lay
     // sobe uma vez só. O shader converte para linear na hora de amostrar.
     if (fd->texture.valid() && backend_) {
         const ImagePixels* px = imageLookup ? imageLookup(imageCtx, fd->texture) : nullptr;
-        const u64 key = fd->texture.pack();
-        auto it = images_.find(key);
-        if (it != images_.end() && px && (it->second.width != px->width || it->second.height != px->height)) {
-            destroy_image_linear(it->second);
-            backend_->destroy_texture(it->second.texture);
-            images_.erase(it);
-            it = images_.end();
-        }
-        if (it == images_.end() && px && px->width && px->height) {
-            TextureDesc d;
-            d.width = px->width;
-            d.height = px->height;
-            d.format = SurfaceFormat::RGBA8;
-            d.sampled = true;
-            d.transferDst = true;
-            d.debugName = "imagem-particula";
-            auto tex = backend_->create_texture(d);
-            const usize pxBytes = static_cast<usize>(px->width) * px->height * 4;
-            if (tex.ok() && px->rgba.size() >= pxBytes) {
-                PendingUpload up;
-                up.texture = *tex;
-                up.bytesPerRow = px->width * 4;
-                // 0.5.3: sem lançar, como a imagem da camada (acima).
-                if (try_assign_bytes(up.data, px->rgba.data(), pxBytes)) {
-                    uploads_.push_back(std::move(up));
-                    images_[key] = ImageTexture{*tex, px->width, px->height, frameNumber};
-                } else {
-                    backend_->destroy_texture(*tex);
-                }
-            } else if (tex.ok()) {
-                backend_->destroy_texture(*tex);
-            }
-        } else if (it != images_.end()) {
-            it->second.lastFrame = frameNumber;
-        }
+        if (px && ensure_image_texture(fd->texture.pack(), px, px->width, px->height, 4.0f, frameNumber,
+                                       "imagem-particula") == ImageUpload::Pending)
+            ++imagesPending_;   // volta quando a foto chegar do arquivo
     }
     heavyStats_.particleExtraCpuBytes = particleStatics_.resident_bytes();
     src.particleExtras = std::move(fd);
@@ -10186,7 +10284,7 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
             }
             if (!periodicReady) {
                 const Status built=EffectGraph::build(plan,ctx,src,fin);
-                if(extrusionOptions.depth>0 && !built.ok()){incomplete_=true;continue;}
+                if(extrusionOptions.depth>0 && !built.ok()){mark_incomplete(__FILE__,__LINE__);continue;}
             }
         }
         scene3d::ScenePlane p;
@@ -10207,7 +10305,7 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
             p.clipFromLayer=p.clipFromLayer*fold;
             p.opacity*=plan.hasFold?plan.foldOpacity:1.f;
             if (!raster_extrude::build_volume(ctx,fin,extrusionOptions,p.clipFromLayer,layer.worldFromLayer*fold,p.extrusion)) {
-                incomplete_=true;continue;
+                mark_incomplete(__FILE__,__LINE__);continue;
             }
             if(!p.extrusion.count)continue;
         }
@@ -10318,7 +10416,50 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
         // Máscaras ANTES dos efeitos (como no AE): o blur vê a borda recortada.
         apply_masks(layer, src, frameNumber);
         LayerImage fin = src;
-        if (hasEffects) (void)EffectGraph::build(snap.plans[i], ctx, src, fin);
+        // 18/12/2026 (otimização geral): o resultado dos efeitos de uma camada que
+        // não mudou desde o quadro anterior vem do cache — arrastar UMA camada num
+        // projeto com milhares de efeitos refaz só os efeitos dela.
+        u64 fxKey = hasEffects && depth == 0 && layerFxCacheEpoch_ && currentSnap_ == &snap
+            ? layer_fx_cache_key(snap, i, src) : 0;
+        if (fxKey) {
+            // O tamanho do alvo (tela, captura) muda a densidade dos efeitos.
+            fxKey ^= (static_cast<u64>(compDesc.width) << 32 | compDesc.height) * 0x9e3779b97f4a7c15ull;
+            if (!fxKey) fxKey = 1;
+        }
+        LayerFxCacheEntry* fxEntry = nullptr;
+        if (fxKey) {
+            fxEntry = &layerFxCache_[layer.id.pack()];
+            fxEntry->lastFrame = frameNumber;
+        }
+        if (fxEntry && fxEntry->key == fxKey && fxEntry->tex.valid()) {
+            if (fxEntry->fgFrame != frameNumber) {
+                fxEntry->fg = graph_.import_texture("camada-efeitos-cache", fxEntry->tex, fxEntry->desc);
+                fxEntry->fgFrame = frameNumber;
+            }
+            fin = fxEntry->image;
+            fin.texture = fxEntry->fg;
+            ++layerFxCacheHits_;
+        } else if (hasEffects) {
+            const bool incompleteBefore = incomplete_;
+            incomplete_ = false;
+            (void)EffectGraph::build(snap.plans[i], ctx, src, fin);
+            const bool fxIncomplete = incomplete_;
+            incomplete_ = incomplete_ || incompleteBefore;
+            if (fxEntry) {
+                // Guarda no quadro da tela parada (não tocando nem preenchendo a
+                // prévia adiante): a cópia custa um passe só da camada refeita.
+                if (layerFxCacheStore_ && !fxIncomplete && fin.valid()) {
+                    const FGTexture stored = store_layer_fx_cache(*fxEntry, layer.id.pack(), fxKey, fin.texture, ctx, frameNumber);
+                    if (stored.valid()) {
+                        fxEntry->image = fin;
+                        fxEntry->image.texture = FGTexture{};
+                        fxEntry->image.history = FGTexture{};
+                        fxEntry->image.neighbors = TemporalNeighbors{};
+                        fin.texture = stored;
+                    }
+                }
+            }
+        }
         draw.texture = fin.texture;
         draw.region = fin.region;
         draw.compFromLayer = layer.compFromLayer;
@@ -11586,7 +11727,8 @@ Status Renderer::prepare_capture_resources(FrameSnapshot& snapshot, const Render
     heavyQ_ = resolve_heavy(settings);
     const u64 pipelinesStarted = traceEnabled ? monotonic_ns() : 0;
     warm_scene_pipelines(snapshot);
-    flush_warmup();
+    if (backend_->capabilities().boundedPipelinePrewarm) warmPending_.clear();   // Mali: compila no uso (flush_warmup_preview)
+    else flush_warmup();
     if (traceEnabled && monotonic_ns() - pipelinesStarted > 5000000ull)
         AUREA_LOG_INFO("capture-resource pipeline-warmup_ms=%.3f", static_cast<double>(monotonic_ns() - pipelinesStarted) * 1e-6);
     if (cancelled()) return Errc::Cancelled;
@@ -11659,7 +11801,42 @@ Status Renderer::render(FrameSnapshot& snap, const RenderSettings& settings,
                         const OffscreenTarget* offscreen, FrameStats& stats,
                         RenderTimings& timings) noexcept {
     if (!backend_) return Status{Errc::InvalidState, "renderer sem backend"};
-    CaptureRenderPhases capturePhases(offscreen && settings.offscreenFenceDeadline);
+    CaptureRenderPhases capturePhases((offscreen && settings.offscreenFenceDeadline) || std::getenv("AUREA_RENDER_PHASES") != nullptr);
+    // 18/12/2026: cache dos efeitos por camada — só na prévia do editor (o motor
+    // manda a época), nunca no export, com cabelo ao vivo ou sem orçamento.
+    layerFxCacheEpoch_ = (!settings.finalQuality && !settings.liveHair.on && layerFxCacheBudget_ > 0)
+        ? settings.layerFxCacheEpoch : 0;
+    // Grava só quando o MESMO instante volta a ser desenhado (editando parado):
+    // arrastar a agulha muda o instante a cada quadro e não ganharia nada.
+    const bool sameInstant = snap.time.value == layerFxLastTime_ && settings.previewCacheComposition == layerFxLastComp_;
+    layerFxLastTime_ = snap.time.value;
+    layerFxLastComp_ = settings.previewCacheComposition;
+    layerFxCacheStore_ = !settings.previewPlaying && !settings.previewCacheOnly && sameInstant;
+    settle_layer_fx_cache(false);   // nada de quadro anterior fica pela metade
+    if (layerFxCacheEpoch_) {
+        u64 h = 0xcbf29ce484222325ull;
+        auto mix = [&h](const void* p, usize n) {
+            const u8* b = static_cast<const u8*>(p);
+            for (usize k = 0; k < n; ++k) { h ^= b[k]; h *= 0x100000001b3ull; }
+        };
+        const HeavyQuality heavy = resolve_heavy(settings);
+        const u64 rig = rigSetupLayer_.load(std::memory_order_relaxed);
+        mix(&settings.layerFxCacheEpoch, sizeof(u64));
+        mix(&settings.previewCacheComposition, sizeof(u64));
+        mix(&settings.previewNumerator, sizeof(u32));
+        mix(&settings.previewDenominator, sizeof(u32));
+        mix(&settings.heavyScale, sizeof(f32));
+        mix(&settings.flowPolicyScale, sizeof(f32));
+        mix(&settings.quality, sizeof(settings.quality));
+        mix(&heavy, sizeof(heavy));
+        mix(&settings.approximateAhead, sizeof(bool));
+        mix(&settings.previewPlaying, sizeof(bool));
+        mix(&rig, sizeof(rig));
+        layerFxCacheSalt_ = h;
+    }
+    // Camadas apagadas ou de outra composição: saem depois de ~10 s sem uso.
+    if (!layerFxCache_.empty() && (frameNumber_ & 255u) == 0 && frameNumber_ > 600)
+        trim_layer_fx_cache(frameNumber_ - 600, false);
     struct EnvironmentTraceScope {
         scene3d::SceneRenderer& scene;
         bool previous;
@@ -11702,7 +11879,7 @@ Status Renderer::render(FrameSnapshot& snap, const RenderSettings& settings,
     heavyQ_ = resolve_heavy(settings);
     if (!settings.rawPlayback && !settings.cachedComposition.valid()) {
         warm_scene_pipelines(snap);
-        flush_warmup();
+        flush_warmup_preview(settings);
     }
     capturePhases.mark("pipeline-warmup");
     const u64 t0 = monotonic_ns();
@@ -12296,7 +12473,13 @@ Status Renderer::finish_render(FrameSnapshot& snap, const RenderSettings& settin
     // camada de fora (vídeo sem quadro, 3D ou efeito a caminho) ia para a tela assim
     // mesmo. Tocando, com um quadro completo já na tela, ele é descartado e a tela
     // repete o último bom — até 12 seguidos, para nunca congelar.
-    const bool incompleteNow = incomplete_ || scene3d_.incomplete() || snap.missingVideoFrames > 0
+    // 1.2.2: "o A na tela enquanto o B do par chega" (mistura/movimento de pixels,
+    // Retime óptico, Time Remap com mistura) não é quadro faltando: a imagem está
+    // inteira. Antes ele também era descartado, e tocando o par quase nunca vinha
+    // a tempo — a tela repetia o quadro velho até 12 vezes ("o app ficou lento").
+    // Ele segue fora do cache de prévia (incomplete_ abaixo); o export não passa aqui.
+    const bool onlyPairWait = incomplete_ && pairWaitMarks_ > 0 && pairWaitMarks_ == incompleteMarks_;
+    const bool incompleteNow = (incomplete_ && !onlyPairWait) || scene3d_.incomplete() || snap.missingVideoFrames > 0
         || EffectGraph::bypassed_total() != completion.effectsBefore;
     const bool holdLast = result.ok() && settings.previewPlaying && incompleteNow && presentedComplete_
         && heldIncomplete_ < 12;
@@ -12313,6 +12496,7 @@ Status Renderer::finish_render(FrameSnapshot& snap, const RenderSettings& settin
         settings.offscreenFenceSubmitted(settings.offscreenFenceContext, completion.frame.frameNumber);
     if (result.code() == Errc::OutOfDeviceMemory && endStatus.ok())
         failedGraphFrame_ = backend_->last_submitted_frame();
+    settle_layer_fx_cache(result.ok() && endStatus.ok());
     if (!endStatus.ok()) for (auto& target : completion.targets)
         if (target.texture.valid()) target.pendingFrame = completion.frame.frameNumber;
     // TimeSlice com faixa aproximada: parado (e no scrub, no preparo do buffer,
@@ -12817,7 +13001,7 @@ Status Renderer::render_effect_preview_impl(const EffectRegistry& effects, Effec
         usize keep = std::min(previewUploadsFrom, uploads_.size());
         for (usize i = keep; i < uploads_.size(); ++i) {
             PendingUpload& up = uploads_[i];
-            if (backend_->upload_texture(up.texture, up.data.data(), up.bytesPerRow).ok()) continue;
+            if (backend_->upload_texture(up.texture, up.bytes(), up.bytesPerRow).ok()) continue;
             if (keep != i) uploads_[keep] = std::move(up);
             ++keep;
         }
@@ -12889,6 +13073,232 @@ bool Renderer::has_slice_texture(u64 layer, i64 us) const noexcept {
     std::lock_guard<std::mutex> sl(sliceMutex_);
     for (const SliceTexture& s : sliceCache_) if (s.layer == layer && s.us == us && s.tex.valid()) return true;
     return false;
+}
+
+u64 Renderer::layer_fx_cache_key(const FrameSnapshot& snap, u32 index, const LayerImage& src) const noexcept {
+    // 18/12/2026: só o que é função PURA de (camada, instante, fonte, valores).
+    // Qualquer coisa que leia outros quadros, outras camadas ou estado vivo fica
+    // de fora (chave 0 = sem cache).
+    if (index >= snap.layers.size() || index >= snap.plans.size() || !effects_) return 0;
+    const RenderLayer& l = snap.layers[index];
+    const EffectPlan& plan = snap.plans[index];
+    const LayerSource& s = l.source;
+    switch (s.kind) {
+        case LayerSource::Kind::Video:
+            if (!s.frame || !s.frameExact || s.frameB || s.historyFrame || s.channelCount || s.blendMode || s.vectorBlur > 0.0f)
+                return 0;
+            break;
+        case LayerSource::Kind::Image:
+        case LayerSource::Kind::Solid:
+        case LayerSource::Kind::Shape:
+        case LayerSource::Kind::Vector:
+            break;
+        case LayerSource::Kind::Text:
+            if (s.glyphSets != 1) return 0;
+            break;
+        default:
+            return 0;
+    }
+    if (!l.temporal.empty() || !l.blurMatrices.empty() || !l.neighbors.empty() || l.planeGroup >= 0 || l.effectInScene
+        || l.windowOnly || l.windowIndex >= 0 || l.windowLocal || l.timeDisplaceMap || plan.evals.empty())
+        return 0;
+    u64 h = layerFxCacheSalt_ ^ 0x9e3779b97f4a7c15ull;
+    auto mix = [&h](const void* p, usize n) {
+        const u8* b = static_cast<const u8*>(p);
+        for (usize k = 0; k < n; ++k) { h ^= b[k]; h *= 0x100000001b3ull; }
+    };
+    const u64 id = l.id.pack();
+    mix(&id, sizeof(id));
+    mix(&l.renderEpoch, sizeof(l.renderEpoch));
+    mix(&l.compFromLayer, sizeof(l.compFromLayer));
+    mix(&l.texelScale, sizeof(l.texelScale));
+    mix(&snap.time, sizeof(snap.time));
+    mix(&snap.compWidth, sizeof(snap.compWidth));
+    mix(&snap.compHeight, sizeof(snap.compHeight));
+    mix(&src.region, sizeof(src.region));
+    mix(&src.width, sizeof(src.width));
+    mix(&src.height, sizeof(src.height));
+    mix(&src.virtualSourceRegion, sizeof(src.virtualSourceRegion));
+    mix(&src.tiled, sizeof(src.tiled));
+    if (src.history.valid() || src.neighbors.texture[0].valid()) return 0;
+    if (s.kind == LayerSource::Kind::Video) {
+        const u64 content = s.frame->content_id();
+        mix(&content, sizeof(content));
+    } else if (s.kind == LayerSource::Kind::Image) {
+        const u64 asset = s.image.pack();
+        mix(&asset, sizeof(asset));
+        mix(&s.width, sizeof(s.width));
+        mix(&s.height, sizeof(s.height));
+    } else if (s.kind == LayerSource::Kind::Solid) {
+        mix(&s.solid, sizeof(s.solid));
+    } else if (s.kind == LayerSource::Kind::Text) {
+        if (static_cast<usize>(s.glyphFirst) + s.glyphCount > snap.glyphs.size()) return 0;
+        if (s.glyphCount) mix(snap.glyphs.data() + s.glyphFirst, sizeof(GlyphInstance) * s.glyphCount);
+        mix(&s.textFillImage, sizeof(s.textFillImage));
+    }
+    for (const EffectEval& e : plan.evals) {
+        if (!e.effect || e.effect->wants_history() || e.effect->wants_neighbors()
+            || e.effect->effect_class() == EffectClass::Temporal) return 0;
+        if (e.simulation || e.simulationState.valid() || e.aux.valid() || e.auxExtra[0].valid() || e.auxExtra[1].valid()
+            || e.pathSamples || e.temporalSamples) return 0;
+        for (const TextureHandle& t : e.auxImages) if (t.valid()) return 0;
+        const EffectTypeId type = e.effect->type_id();
+        const ParameterRegistry* specs = effects_->params(type);
+        if (e.count && !e.values) return 0;
+        for (u32 p = 0; p < e.count; ++p)
+            if (specs && p < specs->count() && specs->at(p).type == ParamType::LayerReference && e.values[p].ref) return 0;
+        mix(&type, sizeof(type));
+        mix(&e.localTime, sizeof(e.localTime));
+        mix(&e.compositionTime, sizeof(e.compositionTime));
+        mix(&e.fractionalTime, sizeof(e.fractionalTime));
+        mix(&e.clipProgress, sizeof(e.clipProgress));
+        mix(&e.texelScale, sizeof(e.texelScale));
+        mix(&e.effectIndex, sizeof(e.effectIndex));
+        mix(&e.auxInfo, sizeof(e.auxInfo));
+        if (e.count) mix(e.values, sizeof(ParamValue) * e.count);
+    }
+    for (const EffectStage& st : plan.stages) {
+        mix(&st.kind, sizeof(st.kind)); mix(&st.begin, sizeof(st.begin)); mix(&st.count, sizeof(st.count));
+        mix(&st.margin, sizeof(st.margin)); mix(&st.after, sizeof(st.after)); mix(&st.hasAfter, sizeof(st.hasAfter));
+    }
+    mix(&plan.placement, sizeof(plan.placement));
+    return h ? h : 1;
+}
+
+FGTexture Renderer::store_layer_fx_cache(LayerFxCacheEntry& entry, u64 mapKey, u64 key, FGTexture image,
+                                         EffectBuildContext& ctx, u64 frameNumber) noexcept {
+    if (!image.valid() || !backend_) return {};
+    TextureDesc d = graph_.desc(image);
+    d.sampled = true;
+    d.renderTarget = true;
+    d.transferSrc = false;
+    const u64 bytes = static_cast<u64>(d.width) * d.height * 8u;
+    if (bytes > layerFxCacheBudget_ / 4) return {};
+    const bool sameShape = entry.tex.valid() && entry.desc.width == d.width && entry.desc.height == d.height
+        && entry.desc.format == d.format;
+    if (!sameShape) {
+        // Espaço só com o que não foi desenhado neste quadro nem no anterior:
+        // tirar uma camada que ainda vai ser desenhada faria o cache girar
+        // em falso (grava, apaga, grava...). Sem espaço, não guarda.
+        const u64 own = entry.tex.valid() ? static_cast<u64>(entry.desc.width) * entry.desc.height * 8u : 0;
+        while (layerFxCacheBytes_ - std::min(layerFxCacheBytes_, own) + bytes > layerFxCacheBudget_) {
+            auto oldest = layerFxCache_.end();
+            for (auto it = layerFxCache_.begin(); it != layerFxCache_.end(); ++it)
+                if (&it->second != &entry && it->second.tex.valid() && it->second.lastFrame + 1 < frameNumber
+                    && (oldest == layerFxCache_.end() || it->second.lastFrame < oldest->second.lastFrame))
+                    oldest = it;
+            if (oldest == layerFxCache_.end()) return {};
+            backend_->destroy_texture(oldest->second.tex);
+            layerFxCacheBytes_ -= std::min<u64>(layerFxCacheBytes_,
+                static_cast<u64>(oldest->second.desc.width) * oldest->second.desc.height * 8u);
+            layerFxCache_.erase(oldest);
+        }
+        if (entry.tex.valid()) {
+            backend_->destroy_texture(entry.tex);
+            layerFxCacheBytes_ -= std::min(layerFxCacheBytes_, own);
+            entry.tex = TextureHandle{};
+            entry.key = 0;
+        }
+    }
+    if (!entry.tex.valid()) {
+        auto t = backend_->create_texture(d);
+        if (!t.ok()) return {};
+        entry.tex = *t; entry.desc = d; layerFxCacheBytes_ += bytes;
+    }
+    const FGTexture stored = graph_.import_texture("camada-efeitos-cache", entry.tex, entry.desc);
+    const Vec4 copyMap{1.0f, 1.0f, 0.0f, 0.0f};   // uv inteiro, sem deslocamento
+    if (ctx.fullscreen_pass("camada-efeitos-cache", PassStage::Composite, stored, ShaderId::common_copy_frag,
+            {PassTexture{image, {}, CommonSampler::NearestClamp}}, &copyMap, sizeof(copyMap)) == kInvalidIndex) {
+        entry.key = 0;
+        return {};
+    }
+    // Só vale depois que o quadro termina na GPU (um grafo cancelado deixaria
+    // a textura sem conteúdo).
+    entry.key = 0;
+    entry.pendingKey = key;
+    layerFxCachePending_.push_back(mapKey);
+    entry.fg = stored;
+    entry.fgFrame = frameNumber;
+    ++layerFxCacheStores_;
+    return stored;
+}
+
+namespace {
+struct SceneKeyHash {
+    u64 h;
+    void bytes(const void* p, usize n) noexcept {
+        const u8* b = static_cast<const u8*>(p);
+        for (usize k = 0; k < n; ++k) { h ^= b[k]; h *= 0x100000001b3ull; }
+    }
+    template <class T> void pod(const T& v) noexcept {
+        static_assert(std::is_trivially_copyable_v<T>, "chave da cena: tipo com dono");
+        bytes(&v, sizeof(T));
+    }
+    template <class T> void list(const std::vector<T>& v) noexcept {
+        static_assert(std::is_trivially_copyable_v<T>, "chave da cena: tipo com dono");
+        const u64 n = v.size(); pod(n);
+        if (n) bytes(v.data(), n * sizeof(T));
+    }
+    void ptr(const void* p) noexcept { const auto v = reinterpret_cast<std::uintptr_t>(p); pod(v); }
+    void environment(const scene3d::SceneEnvironment& e) noexcept {
+        pod(e.showBackground); pod(e.hdriKey); ptr(e.hdri.get());
+        pod(e.intensity); pod(e.exposure); pod(e.rotation); pod(e.elevation); pod(e.backgroundBlur);
+        pod(e.sky); pod(e.ground);
+    }
+};
+} // namespace
+
+u64 Renderer::scene_cache_key(const scene3d::SceneFrame& f, u32 group) const noexcept {
+    if (!currentSnap_) return 0;
+    SceneKeyHash k{layerFxCacheSalt_ ^ 0x3d3d3d3d5ce5ce5cull};
+    k.pod(currentSnap_->time.value);
+    k.pod(compTargetW_); k.pod(compTargetH_); k.pod(group);
+    k.pod(f.camera); k.environment(f.environment); k.pod(f.post); k.pod(f.floor);
+    k.list(f.lights); k.pod(f.ambientLight); k.pod(f.planeLight); k.pod(f.shadow);
+    k.pod(f.velocity); k.pod(f.subFrame);
+    for (const scene3d::SceneInstance& inst : f.instances) {
+        const scene3d::SceneInstance& pose = inst.pose();
+        k.ptr(inst.sharedPose.get());
+        k.list(pose.nodeWorld); k.list(pose.jointMatrices); k.list(pose.skinJointOffset);
+        const u64 morphs = pose.morphWeights.size(); k.pod(morphs);
+        for (const auto& w : pose.morphWeights) k.list(w);
+        k.pod(inst.cameraOverride); k.pod(inst.sampleViewProj); k.pod(inst.sampleView); k.pod(inst.sampleCameraPosition);
+        k.ptr(inst.asset.get()); k.pod(inst.assetKey); k.pod(inst.world);
+        k.list(inst.materials);
+        k.pod(inst.outlineNdc); k.pod(inst.outlineColor);
+        k.list(inst.nodeOpacity); k.list(inst.nodeFill); k.list(inst.nodeTextures);
+        const u64 mats = inst.materialTextures.size(); k.pod(mats);
+        for (const auto& t : inst.materialTextures) { k.pod(t.material); k.pod(t.texture); k.pod(t.sourceLayer); k.pod(t.keepColor); }
+        k.pod(inst.castShadows); k.pod(inst.holdout); k.pod(inst.doubleSided); k.pod(inst.unlitColors);
+        k.pod(inst.sceneLightsFileUnlit); k.pod(inst.layerKey); k.pod(inst.replicaIndex); k.pod(inst.celBands);
+        k.ptr(inst.cloud.get()); k.pod(inst.replicaOpacity); k.pod(inst.replicaTint); k.pod(inst.motionBlur);
+        k.pod(inst.ownEnvironment); k.environment(inst.environment);
+        k.pod(inst.velocity); k.pod(inst.velocityBegin); k.pod(inst.velocityEnd);
+    }
+    return k.h ? k.h : 1;
+}
+
+void Renderer::settle_layer_fx_cache(bool ok) noexcept {
+    for (const u64 id : layerFxCachePending_) {
+        auto it = layerFxCache_.find(id);
+        if (it == layerFxCache_.end()) continue;
+        it->second.key = ok ? it->second.pendingKey : 0;
+        it->second.pendingKey = 0;
+    }
+    layerFxCachePending_.clear();
+}
+
+void Renderer::trim_layer_fx_cache(u64 frameNumber, bool all) noexcept {
+    for (auto it = layerFxCache_.begin(); it != layerFxCache_.end();) {
+        LayerFxCacheEntry& e = it->second;
+        if (all || e.lastFrame < frameNumber) {
+            if (e.tex.valid() && backend_) backend_->destroy_texture(e.tex);
+            it = layerFxCache_.erase(it);
+        } else ++it;
+    }
+    layerFxCacheBytes_ = 0;
+    for (const auto& [k, e] : layerFxCache_)
+        if (e.tex.valid()) layerFxCacheBytes_ += static_cast<u64>(e.desc.width) * e.desc.height * 8u;
 }
 
 void Renderer::release_slice_cache(bool destroy) noexcept {
@@ -13107,6 +13517,7 @@ void Renderer::collect_resources(u64 frameNumber) noexcept {
     // passo depende do teto de amostras do aparelho (8/16/32) — daí "só em alguns
     // aparelhos". Agora: a cada 120 quadros do backend desde a última varredura.
     // Mesmas regras de idade; só libera o que não é usado há 240+ quadros.
+    collect_images(frameNumber);
     if (!resource_sweep_due(frameNumber, lastCollectFrame_)) return;
     lastCollectFrame_ = frameNumber;
     {
@@ -13200,9 +13611,13 @@ TextureHandle Renderer::scene_image_texture(u64 key, const ImagePixels* px, u64 
     }
     if (it != sceneImages_.end()) {
         it->second.lastFrame = frameNumber;
+        note_image_use(it->second);
         return it->second.texture;
     }
-    if (!px || !px->width || !px->height || px->rgba.size() < static_cast<usize>(px->width) * px->height * 4) return TextureHandle{};
+    if (!px || !px->width || !px->height) return TextureHandle{};
+    const ImageCache::Lookup found = image_pixels(px, planWaitImages_);
+    if (found.result == ImageCache::Result::Pending) ++imagesPending_;   // volta quando a foto chegar
+    if (!found.pixels || found.pixels->rgba.size() < static_cast<usize>(px->width) * px->height * 4) return TextureHandle{};
     // O mesmo formato das texturas de cor dos modelos (GpuModel::upload).
     TextureDesc d;
     d.width = px->width;
@@ -13219,11 +13634,241 @@ TextureHandle Renderer::scene_image_texture(u64 key, const ImagePixels* px, u64 
     PendingUpload up;
     up.texture = *tex;
     up.bytesPerRow = px->width * 4;
-    up.data = px->rgba;
+    if (!hold_upload_pixels(up, *px, found.pixels)) { backend_->destroy_texture(*tex); return TextureHandle{}; }
     up.mips = true;
     uploads_.push_back(std::move(up));
-    sceneImages_[key] = ImageTexture{*tex, px->width, px->height, frameNumber};
+    ImageTexture& img = sceneImages_[key] = ImageTexture{*tex, px->width, px->height, frameNumber};
+    img.bytes = static_cast<u64>(px->width) * px->height * 4 * 4 / 3;   // com os mips
+    note_image_use(img);
     return *tex;
+}
+
+bool Renderer::hold_upload_pixels(PendingUpload& up, const ImagePixels& source,
+                                  const std::shared_ptr<const ImagePixels>& pixels) noexcept {
+    if (source.backing) { up.image = pixels; return true; }   // do cache: segura, sem copiar
+    // Pixels de quem chamou (valem só durante o preparo). 0.5.3: a cópia sem
+    // lançar (este arquivo é -fno-exceptions no celular): sem memória, a textura
+    // sai e a imagem tenta de novo no próximo quadro, em vez de std::terminate.
+    return try_assign_bytes(up.data, pixels->rgba.data(), static_cast<usize>(source.width) * source.height * 4);
+}
+
+const u8* Renderer::image_rgba(const ImagePixels* px, std::shared_ptr<const ImagePixels>& hold) noexcept {
+    const ImageCache::Lookup found = image_pixels(px, planWaitImages_);
+    if (found.result == ImageCache::Result::Pending) ++imagesPending_;
+    if (!found.pixels || found.pixels->rgba.size() < static_cast<usize>(px->width) * px->height * 4) return nullptr;
+    hold = found.pixels;
+    return hold->rgba.data();
+}
+
+void Renderer::note_image_use(ImageTexture& img) noexcept {
+    if (img.used == imagePrepare_) return;
+    img.used = imagePrepare_;
+    imageFrameBytes_ += img.bytes;
+}
+
+namespace {
+/// Chaves das texturas aposentadas em `images_` (um AssetId nunca usa este bit).
+constexpr u64 kRetiredImage = 1ull << 63;
+constexpr u64 kImageGracePrepares = 3;
+} // namespace
+
+Renderer::ImageUpload Renderer::ensure_image_texture(u64 key, const ImagePixels* px, u32 width, u32 height, f32 density,
+                                                     u64 frameNumber, const char* debugName) noexcept {
+    if (!px || !width || !height) return ImageUpload::Missing;
+    const auto level_for = [&]() noexcept {
+        u8 level = 0;
+        const f32 w = static_cast<f32>(width), h = static_cast<f32>(height);
+        while (level < 6 && (width >> (level + 1)) >= 16 && (height >> (level + 1)) >= 16
+               && std::ldexp(w, -(level + 1)) >= w * density && std::ldexp(h, -(level + 1)) >= h * density) ++level;
+        return level;
+    };
+    auto it = images_.find(key);
+    // Mesmo id com outro tamanho = outro conteúdo (projeto trocado sem liberar,
+    // asset reimportado): a textura velha não serve. E a que subiu reduzida não
+    // serve para uma camada que agora a mostra maior.
+    const bool crowded = imageFrameBytes_ + static_cast<u64>(width) * height * 4 > imageBudget_;
+    ImageCache::Lookup found;
+    if (it != images_.end()) {
+        ImageTexture& have = it->second;
+        const bool serves = have.width == width && have.height == height && (have.level == 0 || have.level <= level_for());
+        // Subiu inteira num quadro com poucas fotos e agora é uma de muitas: troca
+        // pela reduzida, uma vez, se os pixels estiverem à mão.
+        const bool shrink = serves && crowded && have.used != imagePrepare_ && level_for() > have.level;
+        // Reduzida que agora aparece maior: enquanto os pixels vêm do arquivo ela
+        // segue na tela, e o quadro conta como incompleto para ser refeito.
+        const bool grow = !serves && have.width == width && have.height == height;
+        if (shrink || grow) found = image_pixels(px, planWaitImages_);
+        const bool late = grow && found.result == ImageCache::Result::Pending;
+        if (late) ++imagesPending_;
+        if (late || (serves && !(shrink && found.pixels))) {
+            have.lastFrame = frameNumber;
+            note_image_use(have);
+            return ImageUpload::Ready;
+        }
+        // A textura trocada pode estar num plano ainda não gravado (a mesma foto
+        // pequena em outra camada deste quadro): fica aposentada por uns preparos
+        // e o collect_images a destrói.
+        u64 retired = kRetiredImage;
+        while (images_.contains(retired)) ++retired;
+        ImageTexture old = have;
+        images_.erase(it);
+        images_[retired] = old;
+    }
+    if (!found.pixels) found = image_pixels(px, planWaitImages_);
+    if (found.result == ImageCache::Result::Pending) return ImageUpload::Pending;
+    if (!found.pixels || found.pixels->rgba.size() < static_cast<usize>(width) * height * 4) return ImageUpload::Missing;
+    // O quadro inteiro ainda cabe: a foto sobe como é. Acima do orçamento sobe no
+    // menor tamanho que cobre o que a camada mostra (uma parede de 200 fotos).
+    const u8 level = crowded ? level_for() : u8{0};
+    TextureDesc d;
+    d.width = width >> level;
+    d.height = height >> level;
+    d.format = SurfaceFormat::RGBA8;
+    d.sampled = true;
+    d.transferDst = true;
+    d.debugName = debugName;
+    auto tex = backend_->create_texture(d);
+    if (!tex.ok()) return ImageUpload::Failed;
+    PendingUpload up;
+    up.texture = *tex;
+    up.bytesPerRow = d.width * 4;
+    const bool kept = level == 0 ? hold_upload_pixels(up, *px, found.pixels)
+        : try_resize_bytes(up.data, static_cast<usize>(d.width) * d.height * 4)
+          && image::resample_area(found.pixels->rgba.data(), width, height, up.data.data(), d.width, d.height);
+    if (!kept) {
+        backend_->destroy_texture(*tex);
+        AUREA_LOG_WARN("imagem: sem memoria para a copia de envio (%ux%u)", d.width, d.height);
+        return ImageUpload::Failed;
+    }
+    uploads_.push_back(std::move(up));
+    ImageTexture& img = images_[key] = ImageTexture{*tex, width, height, frameNumber};
+    img.level = level;
+    img.bytes = static_cast<u64>(d.width) * d.height * 4;
+    note_image_use(img);
+    return ImageUpload::Ready;
+}
+
+namespace {
+template <class Image> u64 image_gpu_bytes(const Image& img) noexcept {
+    u64 bytes = img.texture.valid() ? img.bytes : 0;
+    for (const auto& L : img.linear) if (L.tex.valid()) bytes += static_cast<u64>(L.w) * L.h * 8;   // RGBA16F
+    return bytes;
+}
+} // namespace
+
+Renderer::ImageTextureStats Renderer::image_texture_stats() const noexcept {
+    ImageTextureStats s;
+    s.budget = imageBudget_;
+    s.evictions = imageEvictions_;
+    for (const auto* map : {&images_, &sceneImages_})
+        for (const auto& [k, img] : *map) {
+            ++s.textures;
+            s.reduced += img.level > 0;
+            s.bytes += image_gpu_bytes(img);
+        }
+    return s;
+}
+
+void Renderer::collect_images(u64 frameNumber) noexcept {
+    // O quadro da prévia em etapas ainda lê as texturas dele.
+    if (preview_graph_pending()) return;
+    for (auto it = images_.begin(); it != images_.end();) {
+        if (!(it->first & kRetiredImage) || it->second.used + kImageGracePrepares >= imagePrepare_) { ++it; continue; }
+        destroy_image_linear(it->second);
+        if (it->second.texture.valid()) backend_->destroy_texture(it->second.texture);
+        it = images_.erase(it);
+    }
+    u64 total = 0;
+    for (const auto* map : {&images_, &sceneImages_})
+        for (const auto& [k, img] : *map) total += image_gpu_bytes(img);
+    constexpr u64 kGraceFrames = 8;
+    // 1) Versões lineares que nenhuma camada pediu há pouco (refeitas num passe).
+    for (auto& [k, img] : images_) {
+        if (total <= imageBudget_) return;
+        for (ImageTexture::Linear& L : img.linear) {
+            if (!L.tex.valid() || frameNumber <= L.lastFrame + kGraceFrames) continue;
+            total -= std::min<u64>(total, static_cast<u64>(L.w) * L.h * 8);
+            backend_->destroy_texture(L.tex);
+            L = ImageTexture::Linear{};
+        }
+    }
+    // 2) As fotos que não aparecem há mais tempo. A destruição espera a GPU.
+    while (total > imageBudget_) {
+        std::unordered_map<u64, ImageTexture>* from = nullptr;
+        u64 key = 0, oldest = ~0ull;
+        for (auto* map : {&images_, &sceneImages_})
+            for (const auto& [k, img] : *map)
+                if (img.used + kImageGracePrepares < imagePrepare_ && img.used < oldest) { oldest = img.used; key = k; from = map; }
+        if (!from) return;
+        const auto it = from->find(key);
+        total -= std::min(total, image_gpu_bytes(it->second));
+        destroy_image_linear(it->second);
+        if (it->second.texture.valid()) backend_->destroy_texture(it->second.texture);
+        from->erase(it);
+        ++imageEvictions_;
+    }
+}
+
+void Renderer::find_covered_images(const Composition& comp, FrameIndex time, f64 compositionTime,
+                                   const ImagePixels* (*imageLookup)(void*, AssetId), void* imageCtx,
+                                   const std::vector<u64>& mattes, std::vector<u8>& covered) const noexcept {
+    const OrderedIds<LayerId>& order = comp.order();
+    const u32 n = order.size();
+    u64 bytes = 0;
+    u32 images = 0;
+    for (u32 i = 0; i < n; ++i) {
+        const Layer* l = comp.layer(order.at(i));
+        if (!l || !contains_time_frac(*l, compositionTime)) continue;
+        // Ajuste e máscara de recorte leem uma camada de baixo: fica tudo.
+        if (l->visible && (l->adjustment || l->kind == LayerKind::Adjustment || l->clipToBelow)) return;
+        if (l->kind != LayerKind::Image || !l->visible) continue;
+        const ImagePixels* px = imageLookup(imageCtx, l->source);
+        if (!px) continue;
+        ++images;
+        bytes += static_cast<u64>(px->width) * px->height * 4;
+    }
+    if (images < 2 || bytes <= imageBudget_) return;
+    const f64 fps = comp.fps() > 0.0 ? comp.fps() : 30.0;
+    const f32 cw = static_cast<f32>(comp.width()), ch = static_cast<f32>(comp.height());
+    const auto covers = [&](const Layer& l) {
+        if (!l.visible || l.guide || !l.effects.empty() || !l.masks.empty() || l.matteMode != MatteMode::None
+            || l.blendMode != BlendMode::Normal || l.preserveTransparency || l.threeD || l.motionBlur || l.echoCount
+            || l.rgbDelay != 0.0f || l.transitionIn || l.transitionOut || l.rig.active() || l.quality > 1
+            || wants_3d(comp, l, time)) return false;
+        const FrameIndex local = l.local_time(time);
+        if (layer_opacity(l, local, fps) < 1.0f) return false;
+        const ImagePixels* px = imageLookup(imageCtx, l.source);
+        if (!px || !px->width || !px->height) return false;
+        const Mat4 m = world_2d_frac(comp, l, compositionTime);
+        const f32 a = m.col[0].x, b = m.col[0].y, c = m.col[1].x, d = m.col[1].y, det = a * d - b * c;
+        if (!std::isfinite(det) || std::fabs(det) < 1e-9f) return false;
+        const f32 w = static_cast<f32>(px->width), h = static_cast<f32>(px->height);
+        for (const Vec2 corner : {Vec2{0, 0}, Vec2{cw, 0}, Vec2{cw, ch}, Vec2{0, ch}}) {
+            const f32 x = corner.x - m.col[3].x, y = corner.y - m.col[3].y;
+            const f32 u = (d * x - c * y) / det, v = (a * y - b * x) / det;
+            // Folga de 1/20 de pixel da foto: a conta do encaixe arredonda.
+            if (!(u >= -0.05f && v >= -0.05f && u <= w + 0.05f && v <= h + 0.05f)) return false;
+        }
+        // Ainda não lida: conta como opaca até chegar. Ela mesma segura o quadro
+        // (Pending) e, se tiver transparência, o próximo preparo usa as de baixo.
+        return image_coverage(px) != 0;
+    };
+    for (u32 i = n; i-- > 1;) {
+        const LayerId id = order.at(i);
+        const Layer* l = comp.layer(id);
+        if (!l || l->kind != LayerKind::Image || !contains_time_frac(*l, compositionTime)
+            || std::binary_search(mattes.begin(), mattes.end(), id.pack()) || !covers(*l)) continue;
+        covered.assign(n, 0);
+        covered[i] = 2;   // a que cobre: o preparo confere quando ela chegar
+        for (u32 j = 0; j < i; ++j) {
+            const Layer* below = comp.layer(order.at(j));
+            // Transição de corte do catálogo vale para o quadro inteiro: fica.
+            covered[j] = below && below->kind == LayerKind::Image
+                && below->transitionIn < cut_transition::kFirstPreset && below->transitionOut < cut_transition::kFirstPreset
+                && !std::binary_search(mattes.begin(), mattes.end(), order.at(j).pack());
+        }
+        return;
+    }
 }
 
 void Renderer::destroy_image_linear(ImageTexture& img) noexcept {
@@ -13245,6 +13890,7 @@ u32 Renderer::trim_memory(u8 stage, u64 frameNumber) noexcept {
     }
     if (stage >= 4) cancel_preview_graph();
     if (stage >= 4) { staticPoses_.clear(); staticPoseBytes_ = 0; poseWorkspace_ = {}; }
+    if (stage >= 4) trim_layer_fx_cache(frameNumber, true);
     if (!backend_ || stage < 4) return 0;
     u32 n = static_cast<u32>(previewFrames_.size());
     clear_preview_cache();

@@ -5727,6 +5727,7 @@ to edit the curve.</string>
     <string name="face_rig_found">Eyes and mouth found in the image.</string>
     <string name="face_rig_found_eyes">Eyes found; the mouth was placed by face proportions.</string>
     <string name="face_rig_not_found">Face not found: the points follow standard proportions. Use Adjust points.</string>
+    <string name="face_rig_detecting">Looking for the face…</string>
     <string name="face_rig_handle_a11y">Face point: %1$s</string>
     <string name="face_rig_h_face">Face</string>
     <string name="face_rig_h_face_size">Face size</string>
@@ -6290,9 +6291,12 @@ to edit the curve.</string>
     <string name="fxl_right_foot">Right foot</string>
     <string name="fxl_pull_hair_sideways">Pull hair sideways</string>
     <string name="fxl_pull_hair_up_and_down">Pull hair up and down</string>
+    <string name="fxl_mouth_shape">Mouth shape</string>
     <string name="fxo_accessory">Accessory</string>
     <string name="fxo_left_arm">Left arm</string>
     <string name="fxo_right_arm">Right arm</string>
     <string name="fxo_left_leg">Left leg</string>
     <string name="fxo_right_leg">Right leg</string>
+    <string name="mat3d_picker_hint">Tap to choose another material</string>
+    <string name="mat3d_face">Face</string>
 </resources>

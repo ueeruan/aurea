@@ -1734,8 +1734,9 @@ private suspend fun PointerInputScope.stageGestures(
             val selected3D = store.detail?.takeIf { it.kind == LayerType.Model3D.kind && store.selection.size == 1
                 && activeAt(it, store.playhead) && store.layers.any { row -> row.id == it.id && row.visible && !row.locked }
                 && LayerGeometry.contains(it, cx, cy, if (m.fit > 0f) hitSlack * (20f / 12f) / m.fit else 0f) }?.id
-            val hit = selected3D ?: hitLayer(store, cx, cy, 0f, includeLocked = false)
-                ?: hitLayer(store, cx, cy, if (m.fit > 0f) hitSlack / m.fit else 0f, includeLocked = false)
+            // Exato primeiro; sem acerto, com a folga do dedo (uma consulta ao motor).
+            val hit = selected3D ?: hitLayer(store, cx, cy, 0f, includeLocked = false,
+                fallbackSlack = if (m.fit > 0f) hitSlack / m.fit else 0f)
             // Segurar uma camada no palco soma (ou tira) ela da seleção e liga o
             // modo de escolher várias — a barra de grupo/máscara aparece no topo.
             val held = lastTouchTime - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
@@ -1764,10 +1765,14 @@ private suspend fun PointerInputScope.stageGestures(
 private fun groupMovers(store: EditorStore): List<LayerDetail> {
     val t = store.playhead
     val byId = LinkedHashMap<Long, LayerDetail>()
+    // 18/12/2026: o detalhe das escolhidas numa consulta só (antes, uma por camada).
+    val rows = store.layers.associateBy { it.id }
+    val wanted = store.selection.filter { id -> rows[id]?.let { !it.locked && it.kind != LayerType.Audio.kind } == true }
+    val batch = store.queryDetails(wanted.filter { it != store.primary || store.detail == null })
     for (id in store.selection) {
-        val row = store.layers.firstOrNull { it.id == id } ?: continue
+        val row = rows[id] ?: continue
         if (row.locked || row.kind == LayerType.Audio.kind) continue
-        val d = (if (id == store.primary) store.detail else null) ?: store.queryDetail(id) ?: continue
+        val d = (if (id == store.primary) store.detail else null) ?: batch[id] ?: continue
         val animated = d.isAnimated(TrackProperty.POSITION_X) || d.isAnimated(TrackProperty.POSITION_Y)
         if (animated && !activeAt(d, t)) continue
         byId[id] = d
@@ -1781,6 +1786,9 @@ private fun groupMovers(store: EditorStore): List<LayerDetail> {
 
 /** A camada escolhida (de cima para baixo) sob o ponto, na seleção múltipla. */
 private fun hitSelected(store: EditorStore, cx: Float, cy: Float): Long? {
+    // Motor: um lock só; travada e opacidade não contam aqui (como abaixo).
+    store.hitTestStage(cx, cy, 0f, -1f, includeLocked = true, ignoreOpacity = true, only = store.selection)
+        ?.let { return it.takeIf { id -> id != 0L } }
     val t = store.playhead
     for (row in store.layers) {
         if (row.id !in store.selection || !row.visible || row.kind == LayerType.Audio.kind || !LayerGeometry.activeAt(row, t)) continue
@@ -2139,7 +2147,16 @@ private fun pickHandle(m: StageMapper, x: Float, y: Float, r: Float): Int {
  * fora do tempo, sem tamanho e opacidade ≤ 1 %. Travada só entra como alvo de
  * arrasto (para avisar); o toque passa por ela.
  */
-private fun hitLayer(store: EditorStore, cx: Float, cy: Float, slack: Float, includeLocked: Boolean): Long? {
+private fun hitLayer(store: EditorStore, cx: Float, cy: Float, slack: Float, includeLocked: Boolean, fallbackSlack: Float = -1f): Long? {
+    // 18/12/2026: o motor percorre as camadas num lock só (Engine::hit_test_layers,
+    // mesma regra daqui). Sem a função nativa, a conta antiga, camada por camada.
+    store.hitTestStage(cx, cy, slack, fallbackSlack, includeLocked, ignoreOpacity = false, only = null)
+        ?.let { return it.takeIf { id -> id != 0L } }
+    return hitLayerEach(store, cx, cy, slack, includeLocked)
+        ?: if (fallbackSlack >= 0f) hitLayerEach(store, cx, cy, fallbackSlack, includeLocked) else null
+}
+
+private fun hitLayerEach(store: EditorStore, cx: Float, cy: Float, slack: Float, includeLocked: Boolean): Long? {
     val t = store.playhead
     for (row in store.layers) {
         if (!row.visible || row.kind == LayerType.Audio.kind || !LayerGeometry.activeAt(row, t)) continue

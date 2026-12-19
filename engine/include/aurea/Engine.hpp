@@ -52,6 +52,7 @@ namespace aurea::ae { struct ProjectImportMedia; }
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/expr/Expression.hpp"
 #include "aurea/jobs/JobSystem.hpp"
+#include "aurea/media/ImageCache.hpp"
 #include "aurea/media/ImageSequence.hpp"
 #include "aurea/media/MediaManager.hpp"
 #include "aurea/media/ThumbnailService.hpp"
@@ -2002,8 +2003,10 @@ public:
     // --- Rig 2D de rosto (aurea.rig.face; effects/FaceRig.hpp) — EngineFaceRig.cpp.
     // u, v = fração da caixa da camada (como o Fantoche).
     /// Alças na ordem de face_rig::Handle, (u, v) cada, e no fim o estado dos
-    /// pontos (0 padrão, 1 só olhos, 2 olhos e boca, 3 ajustado à mão).
+    /// pontos (0 padrão, 1 só olhos, 2 olhos e boca, 3 ajustado à mão,
+    /// kFaceRigSearching = ainda medindo o rosto num worker logo após pôr o efeito).
     static constexpr u32 kFaceRigHandles = 10;
+    static constexpr f32 kFaceRigSearching = 9.0f;
     static constexpr u32 kFaceRigQueryFloats = kFaceRigHandles * 2 + 1;
     u32 query_face_rig(u64 layerId, u32 effectId, f32* out, u32 capacity) noexcept;
     /// Acha os pontos nos pixels da camada (sem IA): 2 olhos e boca, 1 só
@@ -2013,8 +2016,17 @@ public:
     bool face_rig_move_handle(u64 layerId, u32 effectId, u32 handle, f32 u, f32 v, bool continuing) noexcept;
     /// Todas as alças de uma vez (kFaceRigHandles × (u, v)). Um passo de desfazer.
     bool face_rig_set_handles(u64 layerId, u32 effectId, const f32* uv, u32 count) noexcept;
-    /// Pontos iniciais do efeito recém-posto, dentro do passo de quem o pôs.
-    void face_rig_seed_locked(const Layer& l, EffectInstance& e) noexcept;
+    /// Pontos iniciais do efeito recém-posto. 18/12/2026 (vitals da 1.2.2): a rede
+    /// de rosto leva segundos no celular fraco e rodava aqui, com o modelo travado —
+    /// a UI esperava a trava e o Android dava ANR. Agora a medição vai para um
+    /// worker (face_rig_seed_job) e grava os pontos sem passo novo de desfazer,
+    /// só se ninguém mexeu neles nesse meio tempo.
+    void face_rig_seed_locked(const Layer& l, EffectInstance& e, CompositionId comp, u64 layerId) noexcept;
+    struct FaceRigSeedTask;
+    static void face_rig_seed_job(void* task, JobContext& ctx);
+    std::atomic<u32> faceRigSeedsPending_{0};
+    /// Medições de rosto ainda rodando no worker (testes e diagnóstico).
+    [[nodiscard]] u32 face_rig_seeds_pending() const noexcept { return faceRigSeedsPending_.load(std::memory_order_acquire); }
     /// Rig 2D v2 — "Separar em partes" (effects/FaceRigParts.hpp; EngineFaceRigParts.cpp):
     /// a imagem da camada vira a pré-composição "Rig — <camada>" com uma camada
     /// por parte (PNG em Documents/Media: salva e reabre com o projeto), ligadas
@@ -2027,7 +2039,7 @@ public:
     // --- Aurea Live2D (EngineCharacter.cpp) ---------------------------------------
     // `layerId` = a camada que a pessoa tocou: a imagem com o rig ou a
     // pré-composição "Rig — …"; o motor acha o Controle lá dentro.
-    static constexpr u32 kCharacterHeader = 4, kCharacterParams = 62;
+    static constexpr u32 kCharacterHeader = 4, kCharacterParams = 63;
     static constexpr u32 kCharacterFloats = kCharacterHeader + 2 * kCharacterParams;
     /// [0] 0 sem rig, 1 imagem inteira, 2 em partes; [1] estado dos pontos;
     /// [2] quadros do vídeo copiado (0 = nenhum); [3] travado. Depois o valor de
@@ -3757,6 +3769,62 @@ public:
 
     /// Detalhe de uma camada no playhead. false = camada não existe.
     bool query_layer_detail(u64 layerId, bridge::LayerDetailPOD& out) noexcept;
+
+    // --- 18/12/2026 (otimização geral): consultas da UI num lock só ---------------
+    /// Bits de `hit_test_layers`.
+    static constexpr u32 kHitIncludeLocked = 1u;   ///< travada também é alvo
+    static constexpr u32 kHitIgnoreOpacity = 2u;   ///< não pula opacidade ≤ 1 %
+    /// A camada de CIMA no ponto (px da composição), com a regra do toque no
+    /// palco das duas telas: visível, não é áudio, `startFrame <= frame <
+    /// endFrame`, travada só com kHitIncludeLocked, opacidade > 1 % (salvo
+    /// kHitIgnoreOpacity) e o ponto dentro dos cantos de `query_layer_detail`
+    /// (ou do retângulo do transform 2D quando o motor não deu cantos), com
+    /// `slack` px de folga. Sem acerto e `fallbackSlack >= 0`, repete com essa
+    /// folga (mesma ordem). `only`/`onlyCount`: só essas camadas (nullptr =
+    /// todas). Devolve o id ou 0. Uma travessia, um lock.
+    u64 hit_test_layers(f32 x, f32 y, f32 slack, f32 fallbackSlack, i32 frame, u32 flags,
+                        const u64* only, u32 onlyCount) noexcept;
+    /// `query_layer_detail` de várias camadas num lock só. `out[i]` zerado
+    /// (id 0) quando a camada não existe. Devolve quantas existiam.
+    u32 query_layer_details(const u64* ids, u32 count, bridge::LayerDetailPOD* out) noexcept;
+    /// Revisão dos keyframes da composição aberta: só sobe quando as linhas de
+    /// `query_all_keyframes` de alguma camada mudam (ou camadas entram, saem ou
+    /// trocam de ordem). Arrastar o que não tem keyframe não a muda.
+    u64 keyframes_revision() noexcept;
+    /// Como `query_all_keyframes`, mas só escreve as linhas das camadas que
+    /// mudaram depois de `sinceRevision` (0 = todas). O índice vem completo, na
+    /// ordem de query_layers; `outIndex[i].reserved` = 1 quando as linhas
+    /// daquela camada vieram (concatenadas em `out`). `outRevision` recebe a
+    /// revisão atual: igual a `sinceRevision` = nada mudou e nada foi escrito.
+    /// Devolve o total de linhas que vêm; se não couber (ou camadas >
+    /// layerCapacity) nada é escrito e a UI cresce os buffers.
+    u32 query_keyframes_since(u64 sinceRevision, bridge::KeyframeIndexRow* outIndex, u32 layerCapacity,
+                              bridge::KeyframeRow* out, u32 capacity, u32* outLayers, u64* outRevision) noexcept;
+    /// Sobe a cada mudança do modelo, MENOS as que só mexem no transform de uma
+    /// camada (mover/escalar/girar/âncora/opacidade/inclinar no palco, também
+    /// pelo Auto-Key). A UI relê painéis de conteúdo (material, partes,
+    /// efeitos) por ela; o keyframe que o transform cria sobe a dos keyframes.
+    u64 content_revision() const noexcept { return contentRevision_.load(std::memory_order_acquire); }
+private:
+    /// Corpo de `query_layer_detail` (modelMutex_ já preso).
+    bool query_layer_detail_locked(u64 layerId, bridge::LayerDetailPOD& out) noexcept;
+    /// Recalcula as assinaturas de keyframe das camadas sujas (modelMutex_).
+    void refresh_keyframe_revisions_locked() noexcept;
+    struct KeySignature { u64 hash = 0; u32 count = 0; u64 revision = 0; };
+    std::unordered_map<u64, KeySignature> keySigs_;   ///< camada → assinatura das linhas
+    std::vector<u64> keyOrder_;                       ///< ordem da última travessia completa
+    std::vector<u64> keyDirtyLayers_;                 ///< sujas desde a última leitura
+    std::vector<bridge::KeyframeRow> keyScratch_;
+    std::vector<bridge::LayerDetailPOD> hitScratch_;
+    const void* keyComp_ = nullptr;
+    const void* keyProject_ = nullptr;
+    u64 keyRevision_ = 0;
+    bool keyDirtyAll_ = true;
+    /// Camada que o comando em aplicação muda SOZINHA (0 = qualquer uma pode mudar).
+    u64 keyScopeLayer_ = 0;
+    /// O comando em aplicação só mexe no transform (não sobe contentRevision_).
+    bool contentNeutralScope_ = false;
+    std::atomic<u64> contentRevision_{1};
 private:
     /// Caller holds modelMutex_. Sources retained for undo share this CPU quota.
     bool apply_motion_blur_settings_locked(Composition& comp, const MotionBlurSettings& settings) noexcept;
@@ -3832,9 +3900,20 @@ public:
     /// escreve agora. As interfaces alocam com isto: com buffer fixo (512/1024
     /// linhas, 64 KiB) os ÚLTIMOS do registro — os plugins — sumiam do catálogo.
     void effect_catalog_size(u32& rows, u32& blobBytes) noexcept;
-    /// Efeitos aplicados numa layer, na ordem.
+    /// Efeitos aplicados numa layer, na ordem. Efeito AUSENTE (known = 0):
+    /// o nome é o id dele (plugin: o id do plugin; efeito do Aurea: a chave;
+    /// sem registro: "#<número do tipo>").
     u32 query_layer_effects(u64 layerId, bridge::LayerEffectRow* out, u32 capacity,
                             char* blob, u32 blobCapacity) noexcept;
+    /// 1.2.2: de onde vem o efeito AUSENTE `effectId` da pilha (um preset ou
+    /// projeto o trouxe e este aparelho não o tem). As interfaces mostram
+    /// "Plugin ausente: <id>" / "Efeito ausente: <id>" com Remover e, só no
+    /// plugin, Instalar (abre a aba Plugins do navegador de efeitos; instalado,
+    /// o efeito volta com os valores guardados).
+    static constexpr u32 kMissingEffectNone = 0;      ///< não está ausente (ou não existe)
+    static constexpr u32 kMissingEffectBuiltin = 1;   ///< efeito do Aurea fora deste catálogo: só Remover
+    static constexpr u32 kMissingEffectPlugin = 2;    ///< plugin não instalado: Remover ou Instalar
+    [[nodiscard]] u32 missing_effect_source(u64 layerId, u32 effectId) noexcept;
     /// Parâmetros de um efeito aplicado, com o valor no playhead.
     u32 query_effect_params(u64 layerId, u32 effectId, bridge::EffectParamRow* out, u32 capacity,
                             char* blob, u32 blobCapacity) noexcept;
@@ -4111,6 +4190,10 @@ public:
     [[nodiscard]] EffectRegistry& effects() noexcept { return effectRegistry_; }
     [[nodiscard]] GPUBackend* gpu() noexcept { return gpu_.get(); }
     [[nodiscard]] Renderer& renderer() noexcept { return renderer_; }
+    /// Fotos na RAM agora, o teto delas e as releituras (testes e diagnóstico).
+    [[nodiscard]] ImageCache::Stats image_cache_stats() const noexcept {
+        return imageCache_ ? imageCache_->stats() : ImageCache::Stats{};
+    }
     [[nodiscard]] MediaManager& media() noexcept { return media_; }
     [[nodiscard]] PlaybackController& playback() noexcept { return playback_; }
     [[nodiscard]] audio::AudioEngine& audio() noexcept { return audio_; }
@@ -4169,6 +4252,7 @@ private:
                                                               u32 triangleCeiling = 0) const noexcept;
     /// Snapshot "antes" no histórico, se o comando altera a composição.
     void record_history_locked(CommandType type) noexcept;
+    void record_history_locked(const Command& cmd) noexcept;
     [[nodiscard]] static bool mutates_model(CommandType type) noexcept;
     /// Depois de desfazer/refazer: seleção sem layers mortas, fontes de mídia
     /// órfãs fechadas, playback no tamanho novo.
@@ -4415,7 +4499,24 @@ private:
     /// recuperação seguram ponteiros, não cópias — copiar todas as fotos do
     /// projeto na largada do export estourava o orçamento ("erro 9") em
     /// projetos com muitas imagens.
+    /// 18/12/2026 (200 fotos de uma vez): a foto que pode voltar do arquivo
+    /// entra aqui como CABEÇALHO (tamanho, `rgba` vazio, `backing`) e os pixels
+    /// moram no `imageCache_`, com despejo LRU. Quem lê `rgba` passa por
+    /// `load_image_pixels` (media/ImageCache.hpp), fora da trava do modelo.
     std::unordered_map<u64, std::shared_ptr<const ImagePixels>> images_;
+    std::shared_ptr<ImageCache> imageCache_;
+    std::atomic<bool> imageThumbWaiting_{false};   ///< uma miniatura espera a foto do cache
+    static bool decode_stored_image(const std::string& path, ImagePixels& out, void* self);
+    static void on_image_ready(void* self);
+    [[nodiscard]] u64 image_texture_budget_bytes() const noexcept;
+    /// Guarda os pixels de um asset recém-criado. `stored` = o caminho gravado.
+    [[nodiscard]] std::shared_ptr<const ImagePixels> hold_image_locked(ImagePixels&& px, const std::string& stored, bool oriented);
+    /// Uma foto do projeto salvo: lida agora enquanto cabe na RAM; depois disso
+    /// só o cabeçalho (vem quando aparecer). Fora das travas. nullptr = não abre.
+    [[nodiscard]] std::shared_ptr<const ImagePixels> open_saved_image(const std::string& resolved, u32 width, u32 height,
+                                                                      bool oriented) noexcept;
+    /// O espaço das fotos no cache = o que sobra do terço do orçamento.
+    void refresh_image_limit_locked() noexcept;
     // 1.2.0 (relatório #14): ligado em toda importação, não só pelo AureaMCP — um rig de
     // PNGs do tamanho da tela parava na ~34ª peça também importado à mão.
     std::atomic<bool> importTrimTransparent_{true};
@@ -4718,6 +4819,9 @@ private:
     bool cancel_prerender_for_export() noexcept;
     static Status export_too_long_status() noexcept;
     u32 bump_model_revision_locked() noexcept;
+    void note_render_epoch_locked() noexcept;
+    std::atomic<u64> renderEpochCounter_{1};
+    std::atomic<u64> globalRenderEpoch_{1};   ///< RenderSettings::layerFxCacheEpoch
     [[nodiscard]] bool prerender_valid_locked() noexcept; // modelMutex_
     void clear_prerender_gpu_locked() noexcept; // renderMutex_, backend owns deferred destruction
     std::unique_ptr<PreRenderCache> preRenderCache_;

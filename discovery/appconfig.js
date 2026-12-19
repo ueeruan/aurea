@@ -8,6 +8,7 @@
 //         → 400 plataforma_invalida · 503 config_indisponivel (sem chave)
 //    POST /api/admin/app-config    Bearer <AUREA_ADMIN_SECRET>
 //         {platform, minVersionCode?, latestVersionCode?, updateUrl?,
+//          latestVersionName?: "1.2.3",
 //          hyperMode?: "free"|"entitled"|"off", message?: {pt-BR,en,…}|null,
 //          ttlDays?: 1..30}
 //         → 200 {ok, platform, config} · 400 campo inválido · 401 · 429 · 503
@@ -24,6 +25,9 @@
 //  A chave privada é o secret AUREA_CONFIG_SIGNING_KEY (PKCS8 em base64, gerada
 //  por scripts/gen-config-key.mjs). Os apps embutem só a pública (SPKI).
 //  Sem nada guardado: minVersionCode 0, hyper "free", validade de 7 dias.
+//  ATUALIZAÇÃO DISPONÍVEL (1.2.3): quem consulta com uma versão da loja menor que
+//  latestVersionCode recebe o aviso da Home no lugar de `message`. Só mude o
+//  latestVersionCode depois que a versão estiver no ar na loja.
 //  O APK Beta legado fica isento do piso comum. O executável de migração
 //  pede explicitamente a campanha, com seu próprio fluxo de backup e prazo.
 // =============================================================================
@@ -44,6 +48,7 @@ const VERSAO_MAX = 2_100_000_000;
 export const ULTIMA_BETA_ANDROID = 2220;
 const PRIMEIRA_VERSAO_APP_STORE = 2221;
 const APP_STORE_AUREA = "https://apps.apple.com/br/app/aurea-video-editor/id6835459251";
+const NOME_VERSAO = /^\d{1,3}(\.\d{1,4}){1,3}$/;
 export const MIGRACAO_BETA_ID = "beta-1.0.0";
 const MIGRACAO_BETA_SEGUNDOS = 600;
 
@@ -58,6 +63,29 @@ function ehBetaIos(plataforma, versao) {
   // pública da App Store usou outro pacote e começou no build 2221.
   return plataforma === "ios" && /^\d{1,10}$/.test(versao ?? "") &&
     Number(versao) >= 2198 && Number(versao) < PRIMEIRA_VERSAO_APP_STORE;
+}
+
+/** O aviso da Home para quem está atrás da versão da loja. O texto leva o número: fechar vale até a próxima versão. */
+export function avisoDeAtualizacao(plataforma, nome) {
+  const loja = plataforma === "ios" ? "App Store" : "Google Play";
+  const app = nome ? `Aurea ${nome}` : "Aurea";
+  return {
+    "pt-BR": `Atualização disponível: ${app}. Atualize pela ${loja}.`,
+    en: `Update available: ${app}. Update it on the ${loja === "App Store" ? "App Store" : "Google Play Store"}.`,
+    es: `Actualización disponible: ${app}. Actualiza desde ${loja}.`,
+    hi: `अपडेट उपलब्ध है: ${app}। ${loja} से अपडेट करें।`,
+    id: `Pembaruan tersedia: ${app}. Perbarui lewat ${loja}.`,
+    ru: `Доступно обновление: ${app}. Обновите в ${loja}.`,
+    ar: `يتوفر تحديث: ${app}. حدّث التطبيق من ${loja}.`,
+    "zh-Hans": `有可用更新：${app}。请在 ${loja} 中更新。`,
+    "zh-CN": `有可用更新：${app}。请在 ${loja} 中更新。`,
+  };
+}
+
+/** Versões da loja (2221 em diante) atrás da última publicada. Sem número válido, não avisa. */
+export function atualizacaoDisponivel(versao, guardado) {
+  if (!/^\d{1,10}$/.test(versao ?? "")) return false;
+  return Number(versao) >= PRIMEIRA_VERSAO_APP_STORE && Number(versao) < guardado.latestVersionCode;
 }
 
 const ip = (req) => req.headers.get("cf-connecting-ip") ?? "local";
@@ -112,6 +140,7 @@ export function normalizarGuardado(plataforma, g) {
   return {
     minVersionCode: Number.isSafeInteger(o.minVersionCode) ? o.minVersionCode : 0,
     latestVersionCode: Number.isSafeInteger(o.latestVersionCode) ? o.latestVersionCode : 0,
+    latestVersionName: typeof o.latestVersionName === "string" && NOME_VERSAO.test(o.latestVersionName) ? o.latestVersionName : "",
     updateUrl: typeof o.updateUrl === "string" ? o.updateUrl : URL_PADRAO[plataforma],
     hyperMode: MODOS_HYPER.includes(o.hyperMode) ? o.hyperMode : "free",
     message: o.message && typeof o.message === "object" ? o.message : null,
@@ -170,6 +199,8 @@ async function consultar(req, env, url) {
   let guardado = normalizarGuardado(plataforma, await lerGuardado(env, plataforma));
   const migration = plataforma === "android" && url.searchParams.get("migration") === MIGRACAO_BETA_ID;
   const versao = url.searchParams.get("version");
+  // O Aurea PC consulta como "android", mas não se atualiza pela Google Play (o Java dele se identifica assim).
+  if (/^Java\//.test(req.headers.get("user-agent") ?? "")) guardado.latestVersionCode = 0;
   const betaAndroid = ehBetaAndroid(plataforma, versao);
   const betaIos = ehBetaIos(plataforma, versao);
   if (migration && guardado.betaMigrationEnabled) {
@@ -181,6 +212,10 @@ async function consultar(req, env, url) {
     if (betaIos && guardado.betaLegacyLock) {
       guardado.minVersionCode = Math.max(guardado.minVersionCode, PRIMEIRA_VERSAO_APP_STORE);
       guardado.updateUrl = APP_STORE_AUREA;
+    }
+    if (atualizacaoDisponivel(versao, guardado)) {
+      guardado.message = avisoDeAtualizacao(plataforma, guardado.latestVersionName);
+      if (!guardado.updateUrl && plataforma === "ios") guardado.updateUrl = APP_STORE_AUREA;
     }
   }
   const payload = montarPayload(plataforma, guardado, undefined, migration);
@@ -220,6 +255,11 @@ async function administrar(req, env) {
   if (valor.latestVersionCode !== undefined) {
     if (!versao(valor.latestVersionCode)) return json({ error: "versao_invalida" }, 400);
     atual.latestVersionCode = valor.latestVersionCode;
+  }
+  if (valor.latestVersionName !== undefined) {
+    const nome = valor.latestVersionName;
+    if (typeof nome !== "string" || (nome !== "" && !NOME_VERSAO.test(nome))) return json({ error: "versao_invalida" }, 400);
+    atual.latestVersionName = nome;
   }
   if (valor.updateUrl !== undefined) {
     const u = valor.updateUrl;

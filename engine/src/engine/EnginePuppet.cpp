@@ -242,8 +242,10 @@ bool Engine::puppet_capture_outline(const Composition& comp, const Layer& l, Fra
     }
     if (l.kind != LayerKind::Image) return false;
     const auto it = images_.find(l.source.pack());
-    if (it == images_.end() || !it->second) return false;
-    const ImagePixels& px = *it->second;
+    if (it == images_.end()) return false;
+    const auto loaded = load_image_pixels(it->second);
+    if (!loaded) return false;
+    const ImagePixels& px = *loaded;
     if (!px.width || !px.height || px.rgba.size() < static_cast<usize>(px.width) * px.height * 4) return false;
     // Cobertura 96×96: o maior alfa de 4×4 amostras por célula.
     constexpr u32 n = 96, sub = 4;
@@ -402,8 +404,10 @@ i32 Engine::puppet_auto_rig_image(u64 layerId, u32 effectId, const f32* pose, u3
         if (pin_on(*effect, slot)) return -2;
 
     const auto source = images_.find(layer->source.pack());
-    if (source == images_.end() || !source->second) return -1;
-    const auto& image = *source->second;
+    if (source == images_.end()) return -1;
+    const auto loaded = load_image_pixels(source->second);
+    if (!loaded) return -1;
+    const auto& image = *loaded;
     if (image.width == 0 || image.height == 0
         || image.rgba.size() / 4 < static_cast<usize>(image.width) * image.height) return -1;
     const f32 w = static_cast<f32>(image.width), h = static_cast<f32>(image.height);
@@ -568,8 +572,9 @@ i32 Engine::puppet_auto_rig_parts(u64 layerId, u32 effectId, const f32* pose, u3
         session = projectSession_;
     }
     const u32 w = image->width, h = image->height;
-    if (!w || !h || image->rgba.size() / 4 < static_cast<usize>(w) * h) return -1;
-    const auto cuts = autorig::cut(image->rgba.data(), w, h, pose);
+    const auto loaded = load_image_pixels(image);   // `image` segue o cabeçalho: identidade conferida abaixo
+    if (!w || !h || !loaded || loaded->rgba.size() / 4 < static_cast<usize>(w) * h) return -1;
+    const auto cuts = autorig::cut(loaded->rgba.data(), w, h, pose);
     if (cuts.empty()) return -1;
     usize masks = 0;
     for (const auto& cut : cuts) masks += cut.contours.size();

@@ -48,6 +48,7 @@ internal val TransportIcon.bold: BoldGlyph get() = when (this) {
     TransportIcon.BookmarkFill -> BoldGlyph.BookmarkFill
     TransportIcon.Copy -> BoldGlyph.Copy
     TransportIcon.Sidebar -> BoldGlyph.Sidebar
+    TransportIcon.Speed -> BoldGlyph.Speed
 }
 
 internal enum class TransportIcon(val filled: Boolean, vararg val paths: String) {
@@ -61,6 +62,8 @@ internal enum class TransportIcon(val filled: Boolean, vararg val paths: String)
     BookmarkFill(true, "M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"),
     Copy(false, "M11 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-9a2 2 0 0 1 -2-2v-9a2 2 0 0 1 2-2z", "M5 15H4a2 2 0 0 1 -2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"),
     Sidebar(false, "M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3H6a3 3 0 0 1 -3-3V7a3 3 0 0 1 3-3z", "M7 4v16"),
+    /** 18/12: o velocímetro da qualidade do preview (só na tela de personalizar). */
+    Speed(false, "M4 18a8 8 0 1 1 16 0", "M12 18l4.5-5.5", "M12 18h0"),
 }
 
 @Composable

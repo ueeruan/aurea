@@ -25,6 +25,12 @@ const chamar = async (env, caminho, opcoes) => {
 const config = (env, plataforma = "android", versao = 2226) => chamar(env, `/api/app-config?platform=${plataforma}&version=${versao}`);
 const admin = (env, corpo, token = SEGREDO, ip) => chamar(env, "/api/admin/app-config", { metodo: "POST", corpo, token, ip });
 
+const rotaPc = async (env) => {
+  const p = pedido("/api/app-config?platform=android&version=2247");
+  const r = await worker.fetch(new Request(p.url, { headers: { "user-agent": "Java/21.0.12" } }), env, ctx);
+  return JSON.parse((await r.json()).payload);
+};
+
 async function confere(resposta, chave = par.publicKey) {
   const assinatura = Buffer.from(resposta.signature, "base64");
   assert.equal(assinatura.length, 64, "assinatura crua r||s de 64 bytes");
@@ -102,6 +108,34 @@ test("bloqueio iOS encaminha apenas os Betas 2198–2220 para a App Store", asyn
   assert.equal(unlocked.minVersionCode, original.minVersionCode);
   assert.equal(unlocked.updateUrl, original.updateUrl);
   assert.deepEqual(unlocked.message, notice);
+});
+
+test("atualizacao disponivel: so as versoes da loja atras da ultima recebem o aviso", async () => {
+  const env = ambiente();
+  const aviso = { en: "Aviso comum" };
+  const ler = async (p, v) => {
+    const r = v === undefined ? await chamar(env, `/api/app-config?platform=${p}`) : await chamar(env, `/api/app-config?platform=${p}&version=${v}`);
+    assert.ok(await confere(r.corpo));
+    return JSON.parse(r.corpo.payload);
+  };
+  for (const p of ["android", "ios"]) {
+    await admin(env, { platform: p, message: aviso });
+    assert.deepEqual((await ler(p, 2247)).message, aviso);   // desligado: nada muda
+    assert.equal((await admin(env, { platform: p, latestVersionCode: 2248, latestVersionName: "1.2.3" })).status, 200);
+    for (const v of [2221, 2247]) {
+      const c = await ler(p, v);
+      assert.equal(c.message["pt-BR"], `Atualização disponível: Aurea 1.2.3. Atualize pela ${p === "ios" ? "App Store" : "Google Play"}.`);
+      for (const idioma of ["en", "es", "hi", "id", "ru", "ar", "zh-Hans"]) assert.match(c.message[idioma], /Aurea 1\.2\.3/);
+      assert.equal(c.minVersionCode, 0);   // aviso, nunca bloqueio
+      assert.match(c.updateUrl, p === "ios" ? /^https:\/\/apps\.apple\.com\// : /^https:\/\/play\.google\.com\//);
+    }
+    for (const v of [2248, 2300, "2247x", undefined]) assert.deepEqual((await ler(p, v)).message, aviso);
+  }
+  const pc = await rotaPc(env);
+  assert.deepEqual(pc.message, aviso);   // Aurea PC: sem aviso da Google Play
+  assert.equal(pc.latestVersionCode, 0);
+  assert.deepEqual((await ler("android", 2220)).message, aviso);   // Beta legado segue com o fluxo dele
+  assert.equal((await admin(env, { platform: "ios", latestVersionName: "1.2.3 <b>" })).status, 400);
 });
 
 test("app-config: sem nada guardado -> padroes assinados, validade de 7 dias, no-store", async () => {

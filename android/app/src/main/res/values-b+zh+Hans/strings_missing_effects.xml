@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.2: 效果堆栈中缺失的效果或插件。 -->
+<resources>
+    <string name="fx_missing_effect_name">缺失效果：%1$s</string>
+    <string name="fx_missing_plugin_name">缺失插件：%1$s</string>
+    <string name="fx_missing_effect_message">此版本的 Aurea 中没有这个效果，因此不会绘制。它的数值仍保存在项目中；图层上的其他效果正常工作。</string>
+    <string name="fx_missing_plugin_message">此设备上未安装这个插件，因此效果不会绘制。数值仍会保存：安装插件后，效果会恢复原样。</string>
+    <string name="fx_missing_install">安装</string>
+</resources>

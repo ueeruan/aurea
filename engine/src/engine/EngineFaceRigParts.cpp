@@ -141,8 +141,7 @@ Result<u64> Engine::split_character(u64 layerId, u32 effectId, u64* controllerOu
             e = &fresh;
         }
         const auto it = images_.find(l->source.pack());
-        if (it == images_.end() || !it->second || !it->second->width || !it->second->height
-            || it->second->rgba.size() < static_cast<usize>(it->second->width) * it->second->height * 4)
+        if (it == images_.end() || !it->second || !it->second->width || !it->second->height)
             return Status{Errc::MediaSourceMissing, "imagem da camada indisponível"};
         pixels = it->second;
         rigEffect = *e;
@@ -166,6 +165,10 @@ Result<u64> Engine::split_character(u64 layerId, u32 effectId, u64* controllerOu
         if (project_->timeline().composition_count() + 1 > 256 || comp->nesting_depth() + 2 > kMaxNestingDepth)
             return Status{Errc::BudgetExceeded, "composições demais"};
     }
+
+    pixels = load_image_pixels(pixels);   // pode vir do arquivo: fora da trava do modelo
+    if (!pixels || pixels->rgba.size() < static_cast<usize>(pixels->width) * pixels->height * 4)
+        return Status{Errc::MediaSourceMissing, "imagem da camada indisponível"};
 
     // Pouca memória livre: o personagem sai de uma cópia menor da imagem, no mesmo
     // tamanho na tela, em vez de ser recusado (as partes juntas pesam umas três
@@ -381,7 +384,7 @@ Result<u64> Engine::split_character(u64 layerId, u32 effectId, u64* controllerOu
         partPx.width = p.w;
         partPx.height = p.h;
         partPx.rgba = std::move(p.rgba);
-        images_[assetId.pack()] = std::make_shared<const ImagePixels>(std::move(partPx));
+        images_[assetId.pack()] = hold_image_locked(std::move(partPx), store_asset_path(sources[k]), false);
 
         const LayerId lid = inner->add_layer(LayerKind::Image, part_name(p.role));
         Layer* pl = inner->layer(lid);

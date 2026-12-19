@@ -93,6 +93,10 @@ fun Timeline(
     onEmptyTap: () -> Unit,
     modifier: Modifier = Modifier,
     compactDock: Boolean = false,
+    /** 17/12: há um painel aberto (também a curva flutuante, que deixa a timeline inteira). */
+    panelOpen: Boolean = compact,
+    /** Fecha só o painel (o toque na régua com painel aberto); sem ele, o mesmo de [onEmptyTap]. */
+    onClosePanel: () -> Unit = onEmptyTap,
     onTrackTap: (layer: Long, property: Int, effect: Int, param: Int) -> Unit = { _, _, _, _ -> },
     onKeyframeTap: (layer: Long, key: KeyframeRow) -> Unit = { _, _ -> },
     timecodeStyle: TimecodeStyle = TimecodeStyle.Underline,
@@ -140,12 +144,14 @@ fun Timeline(
     SideEffect {
         controller.metrics = metrics
         controller.onEmptyTap = onEmptyTap
+        controller.onClosePanel = onClosePanel
         controller.onTimeMenu = { timeMenu = true }
         controller.onKeyframeTap = onKeyframeTap
         controller.onTrackTap = onTrackTap
         controller.haptics = haptics
         controller.announce = { view.announceForAccessibility(it) }
         state.compact = shownCompact
+        state.panelOpen = panelOpen
         state.compactByDock = shownCompact && !compact
         state.timecodeBox = timecodeStyle == TimecodeStyle.Box
         state.speedHandles = speedHandles
@@ -192,7 +198,11 @@ fun Timeline(
         // Máscara de recorte: a pílula desenha o "↳"; o leitor de tela ouve
         // "Recortada pela camada abaixo" (mesmo id do iOS).
         val clippedDescription = stringResource(R.string.editor_recortada_camada_abaixo)
-        store.layers.forEach { l ->
+        // 18/12/2026: um nó por camada só existe com um serviço de acessibilidade
+        // ligado (TalkBack, automação) ou em teste instrumentado; sem ninguém para
+        // ler, eram centenas de nós refeitos a cada revisão das camadas.
+        val accessible = rememberAccessibilityActive()
+        if (accessible) store.layers.forEach { l ->
             if (l.clipToBelow) {
                 Box(Modifier.width(1.dp).height(1.dp).testTag("timeline.layer.${l.id}.clip")
                     .semantics { contentDescription = l.name + ": " + clippedDescription })
@@ -205,7 +215,7 @@ fun Timeline(
         }
         // Omega (P0-3, P2-4): cabeçalhos, régua e tempo atual para o leitor de tela.
         if (referenceTrial) {
-            OmegaLayerSemantics(store)
+            if (accessible) OmegaLayerSemantics(store)
             OmegaRulerSemantics(store, Modifier.fillMaxWidth().height((metrics.rowsTop / density.density).dp))
             if (shownCompact) OmegaTrimSemantics(store, speedHandles)
             // A âncora do menu do tempo atual: a zona de 100 × 38 dp da aba (sem toque próprio).
@@ -221,7 +231,7 @@ fun Timeline(
         // seleção múltipla (42 + 6 dp), que mora na base da zona.
         LayerPickBar(store, Modifier.align(Alignment.BottomCenter).padding(bottom = if (referenceTrial) 48.dp else 0.dp))
         // Omega (P1-5/P1-7): barra de info do gesto (início, deslocamento, corte).
-        store.timelineInfo?.let { info -> OmegaInfoBar(info, Modifier.align(Alignment.TopCenter)) }
+        // 17/12 (vídeo do Alight): a leitura do gesto mora na barra de reprodução (Transport.kt).
         // 0.3.3 recursos: o botão "Todas/Seleção" da 0.3.2 volta: com camada escolhida
         // (foco de uma linha), mostra todas as camadas e volta só à escolhida.
         if (store.selection.isNotEmpty() && (compact || compactDock)) {
@@ -511,6 +521,39 @@ private fun OmegaMarkerHint(store: EditorStore) {
  * seleção e mover para cima/baixo (quem não faz o gesto de reordenar). O olho
  * tem o seu elemento (`.eye`).
  */
+/** Algum serviço de acessibilidade lendo a tela (ou teste instrumentado); acompanha liga/desliga. */
+@Composable
+internal fun rememberAccessibilityActive(): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val manager = remember(context) {
+        context.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager
+    }
+    var active by remember(manager) { mutableStateOf(accessibilityActive(manager)) }
+    DisposableEffect(manager) {
+        if (manager == null) return@DisposableEffect onDispose { }
+        val stateListener = android.view.accessibility.AccessibilityManager.AccessibilityStateChangeListener { active = accessibilityActive(manager) }
+        val touchListener = android.view.accessibility.AccessibilityManager.TouchExplorationStateChangeListener { active = accessibilityActive(manager) }
+        manager.addAccessibilityStateChangeListener(stateListener)
+        manager.addTouchExplorationStateChangeListener(touchListener)
+        active = accessibilityActive(manager)
+        onDispose {
+            manager.removeAccessibilityStateChangeListener(stateListener)
+            manager.removeTouchExplorationStateChangeListener(touchListener)
+        }
+    }
+    return active
+}
+
+private fun accessibilityActive(manager: android.view.accessibility.AccessibilityManager?): Boolean =
+    manager == null || manager.isEnabled || manager.isTouchExplorationEnabled || UnderInstrumentation.value
+
+/** Testes instrumentados acham os nós pelo testTag sem serviço de acessibilidade. */
+private object UnderInstrumentation {
+    val value: Boolean by lazy {
+        runCatching { Class.forName("androidx.test.platform.app.InstrumentationRegistry") }.isSuccess
+    }
+}
+
 @Composable
 private fun OmegaLayerSemantics(store: EditorStore) {
     val show = stringResource(R.string.editor_mostrar_camada)

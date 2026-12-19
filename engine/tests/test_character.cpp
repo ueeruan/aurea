@@ -9,10 +9,12 @@
 
 #include "aurea/Engine.hpp"
 #include "aurea/character/AutoRig.hpp"
+#include "aurea/character/CharacterScan.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/effects/FaceRig.hpp"
 #include "aurea/effects/FaceRigParts.hpp"
 #include "FaceRigFixture.hpp"
+#include "../src/character/TraceTools.hpp"
 
 #include <array>
 #include <cmath>
@@ -39,7 +41,12 @@ std::vector<character::MotionSample> talker(u32 frames) {
         const f32 blink = i >= 60 && i < 64 ? 0.75f : 0.12f;
         m.blink[0] = blink + 0.01f * noise;
         m.blink[1] = blink + 0.01f * noise;
-        m.mouth = 0.25f + 0.22f * std::sin(t * 12.0f);
+        const f32 lid = i >= 60 && i < 64 ? 0.004f : 0.04f;
+        m.lid[0] = lid + 0.0006f * noise;
+        m.lid[1] = lid + 0.0006f * noise;
+        m.mouth = 0.03f + 0.025f * std::sin(t * 12.0f);
+        // Um "o" (boca 25% mais estreita) dos quadros 150 a 170; o resto, a boca dela.
+        m.width = (i >= 150 && i < 170 ? 0.27f : 0.36f) + 0.002f * noise;
         m.smile = 0.1f;
         m.brow[0] = m.brow[1] = 0.05f;
         m.center = Vec2{1.0f, 1.0f};
@@ -70,6 +77,7 @@ struct Studio {
         add.type = CommandType::EffectAdd;
         add.effect_add = EffectAddPayload{LayerId::unpack(layer), effect_type_id(face_rig::kFaceRigKey), kInvalidIndex};
         AUREA_CHECK(e.apply_command(add).ok());
+        face_rig_fixture::wait_seeds(e);
     }
     ~Studio() { e.shutdown(); }
     void seek(i64 frame) {
@@ -132,11 +140,20 @@ AUREA_TEST(Character, VideoMotionFollowsTheHeadKeepsTheBlinkAndHasNoDelay) {
         }
     std::printf("%zu keyframes de %zu, erro %.3f° ", keys.size(), turn.size(), worst);
     AUREA_CHECK(worst <= tol + 1e-3f);
+    // A boca arredonda no "o" e volta ao formato do desenho no resto da fala.
+    const std::vector<f32>& form = c.value[channel_of(face_rig::kMouthForm)];
+    AUREA_CHECK_EQ(form.size(), samples.size());
+    if (form.size() != samples.size()) return;
+    f32 calm = 0.0f;
+    for (usize i = 20; i < 140; ++i) calm = std::max(calm, std::fabs(form[i]));
+    std::printf("boca \"o\" %.2f, fora dele %.2f ", form[160], calm);
+    AUREA_CHECK(form[160] < -0.8f);
+    AUREA_CHECK(calm < 0.1f);
 }
 
 AUREA_TEST(Character, MirrorSwapsTheSidesAndStrengthScales) {
     std::vector<character::MotionSample> samples = talker(120);
-    for (u32 i = 60; i < 64; ++i) samples[i].blink[1] = 0.12f;   // só o olho da esquerda da imagem
+    for (u32 i = 60; i < 64; ++i) { samples[i].blink[1] = 0.12f; samples[i].lid[1] = 0.04f; }   // só o olho da esquerda da imagem
     character::MotionOptions o;
     character::MotionCurves a, b, half;
     AUREA_CHECK(character::solve_motion(samples, 30.0, o, a));
@@ -379,4 +396,265 @@ AUREA_TEST(Character, LowMemoryShrinksTheArtInsteadOfRefusingTheCharacter) {
     AUREA_CHECK(width[1] >= 480u && width[1] < W);
     AUREA_CHECK_NEAR(eye[0].x, eye[1].x, 0.012f);
     AUREA_CHECK_NEAR(eye[0].y, eye[1].y, 0.012f);
+}
+
+// -----------------------------------------------------------------------------
+//  Recorte de um desenho a traço (18/12/2026): um personagem com contorno preto
+//  cuja verdade se conhece ponto a ponto.
+// -----------------------------------------------------------------------------
+namespace {
+
+enum Ink : u8 { kInkBack, kInkHair, kInkFace, kInkEar, kInkRing, kInkNeck, kInkBody, kInkEye, kInkMouth, kInkStrand };
+
+/// Cabelo loiro, fundo vermelho, orelhas com contorno e brinco preto. `what` = o
+/// elemento de cada pixel (com o contorno dele); `line` = miolo do contorno. Com
+/// `strands`, duas mechas dos lados do pescoço: uma passa por trás dele, outra termina em ponta.
+std::vector<u8> lined_face(u32 W, u32 H, std::vector<u8>& what, std::vector<u8>& line, bool strands = false) {
+    constexpr f32 pen = 3.0f;
+    std::vector<u8> px(static_cast<usize>(W) * H * 4, 255);
+    what.assign(static_cast<usize>(W) * H, kInkBack);
+    line.assign(static_cast<usize>(W) * H, 0);
+    const f32 s = static_cast<f32>(W) / 360.0f;
+    const auto ball = [](f32 x, f32 y, f32 cx, f32 cy, f32 rx, f32 ry) {   // distância com sinal, aproximada
+        const f32 a = (x - cx) / rx, b = (y - cy) / ry, k = std::sqrt(a * a + b * b);
+        return k < 1e-4f ? -std::min(rx, ry) : (k - 1.0f) * k / std::sqrt(a * a / (rx * rx) + b * b / (ry * ry));
+    };
+    for (u32 y = 0; y < H; ++y)
+        for (u32 x = 0; x < W; ++x) {
+            f32 rgb[3]{};
+            for (u32 sub = 0; sub < 16; ++sub) {
+                const f32 fx = (x + (sub % 4 + 0.5f) / 4.0f) / s, fy = (y + (sub / 4 + 0.5f) / 4.0f) / s, t = pen / s;
+                u8 k = kInkBack;
+                f32 c[3] = {220, 20, 40};
+                bool ink = false;
+                const auto put = [&](f32 d, u8 who, f32 r, f32 g, f32 b) {
+                    if (d > t) return;
+                    k = who;
+                    ink = d > -t;
+                    c[0] = ink ? 12.0f : r; c[1] = ink ? 10.0f : g; c[2] = ink ? 12.0f : b;
+                };
+                put(ball(fx, fy, 180, 170, 140, 145), kInkHair, 235, 214, 160);
+                if (strands) {
+                    const f32 off = std::fabs(fx - 180);
+                    put(std::max({15 - off, off - 50, fy - 366, 300 - fy}), kInkStrand, 235, 214, 160);
+                    put(std::max(std::fabs(off - 62) - 18 * (392 - fy) / 92, 300 - fy), kInkStrand, 235, 214, 160);
+                }
+                put(std::max(std::fabs(fx - 180) - 120, (strands ? 410 : 372) - fy), kInkBody, 238, 238, 244);
+                put(std::max(std::fabs(fx - 180) - 30, std::fabs(fy - 345) - (strands ? 72 : 36)), kInkNeck, 232, 200, 190);
+                for (const f32 side : {-1.0f, 1.0f}) put(ball(fx, fy, 180 + side * 112, 236, 22, 34), kInkEar, 248, 226, 218);
+                for (const f32 side : {-1.0f, 1.0f}) put(ball(fx, fy, 180 + side * 118, 276, 9, 15), kInkRing, 40, 38, 46);
+                put(ball(fx, fy, 180, 220, 104, 118), kInkFace, 248, 226, 218);
+                if (ball(fx, fy, 180, 220, 104, 118) < t) put(fy - 150 - 16 * std::fabs(std::sin(fx * 0.05f)), kInkHair, 235, 214, 160);
+                if (strands) put(std::max(std::fabs(fx - 100) - std::min(14.0f, 0.42f * (284 - fy)), 150 - fy), kInkStrand, 235, 214, 160);   // ponta sobre a bochecha
+                for (const f32 side : {-1.0f, 1.0f}) {
+                    const f32 d = ball(fx, fy, 180 + side * 46, 232, 24, 22);
+                    if (d < 0) { k = kInkEye; ink = false; c[0] = c[1] = c[2] = 252; }
+                    if (ball(fx, fy, 180 + side * 46, 232, 13, 19) < 0) { c[0] = 60; c[1] = 90; c[2] = 170; }
+                    if (ball(fx, fy, 180 + side * 46, 232, 6, 9) < 0) c[0] = c[1] = c[2] = 14;
+                    if (std::fabs(d) < 3 && fy < 228) { k = kInkEye; c[0] = c[1] = c[2] = 14; }
+                    if (std::fabs(fy - 192 - 0.01f * (fx - 180 - side * 46) * (fx - 180 - side * 46)) < 2 && std::fabs(fx - 180 - side * 46) < 26) { k = kInkFace; c[0] = 90; c[1] = 60; c[2] = 40; }
+                }
+                if (std::fabs(fy - 296) < 1.6f && std::fabs(fx - 180) < 17) { k = kInkMouth; c[0] = 150; c[1] = 50; c[2] = 60; }
+                for (u32 q = 0; q < 3; ++q) rgb[q] += c[q] / 16.0f;
+                if (sub == 10) { what[static_cast<usize>(y) * W + x] = k; line[static_cast<usize>(y) * W + x] = ink; }
+            }
+            for (u32 q = 0; q < 3; ++q) px[(static_cast<usize>(y) * W + x) * 4 + q] = static_cast<u8>(rgb[q] + 0.5f);
+        }
+    return px;
+}
+
+} // namespace
+
+AUREA_TEST(Character, FlatAreasStopAtTheLineAndSmallGapsDoNotJoinThem) {
+    // Duas áreas da MESMA cor, separadas por um traço com um vão de 3 px.
+    constexpr u32 W = 120, H = 80;
+    std::vector<character::trace::Lab> lab(W * H, character::trace::to_lab(240, 210, 160));
+    std::vector<u8> vis(W * H, 1), wall(W * H, 0);
+    for (u32 y = 0; y < H; ++y) for (u32 x = 58; x < 62; ++x) if (y < 38 || y > 40) { wall[y * W + x] = 1; lab[y * W + x] = character::trace::to_lab(10, 10, 10); }
+    const character::trace::Flats f = character::trace::flat_regions(lab, vis, wall, W, H, 6.0f);
+    const i32 a = f.id[20 * W + 20], b = f.id[20 * W + 100];
+    AUREA_CHECK(a >= 0 && b >= 0 && a != b);
+    if (a < 0 || b < 0) return;
+    AUREA_CHECK(f.area[static_cast<usize>(a)] > 4000u && f.area[static_cast<usize>(b)] > 4000u);
+    AUREA_CHECK(f.core[static_cast<usize>(a)] > 20.0f);
+    for (u32 i = 0; i < W * H; ++i) if (wall[i]) AUREA_CHECK(f.id[i] < 0);
+}
+
+AUREA_TEST(Character, LinedDrawingGivesEachElementItsWholeOutline) {
+    constexpr u32 W = 720, H = 880;
+    std::vector<u8> what, line;
+    const std::vector<u8> px = lined_face(W, H, what, line);
+    face_rig::PartLabels labels;
+    face_rig::Anchors anchors;
+    const bool found = character::scan_character(px.data(), W, H, nullptr, labels, anchors);
+    AUREA_CHECK(found);
+    if (!found) return;
+    AUREA_CHECK(labels.drawing);
+    // Cada elemento no papel dele, inclusive o contorno e o brinco (que anda com a orelha).
+    const auto share = [&](u8 element, std::initializer_list<u32> roles) {
+        u32 all = 0, hit = 0;
+        for (usize i = 0; i < what.size(); ++i) {
+            if (what[i] != element) continue;
+            ++all;
+            for (const u32 r : roles) if (labels.role[i] == r) { ++hit; break; }
+        }
+        return static_cast<f32>(hit) / static_cast<f32>(std::max(all, 1u));
+    };
+    const f32 ear = share(kInkEar, {face_rig::kPartEars}), ring = share(kInkRing, {face_rig::kPartEars}), hair = share(kInkHair, {face_rig::kPartHairFront, face_rig::kPartHairBack}),
+              mouth = share(kInkMouth, {face_rig::kPartMouth}), face = share(kInkFace, {face_rig::kPartFace, face_rig::kPartBrowL, face_rig::kPartBrowR, face_rig::kPartNose}),
+              body = share(kInkBody, {face_rig::kPartBody}), back = share(kInkBack, {face_rig::kPartBackground, 255u});
+    // Traço rasgado: miolo do contorno de UM elemento com outra peça a 2 px, dentro do mesmo contorno.
+    u32 ink = 0, torn = 0;
+    const auto group = [](u8 r) { return r == face_rig::kPartHairFront || r == face_rig::kPartHairBack || r == face_rig::kPartSideLocks ? static_cast<u8>(face_rig::kPartHairBack) : r; };
+    for (u32 y = 2; y + 2 < H; ++y)
+        for (u32 x = 2; x + 2 < W; ++x) {
+            const usize i = static_cast<usize>(y) * W + x;
+            if (!line[i]) continue;
+            ++ink;
+            bool bad = false;
+            for (i32 dy = -2; dy <= 2; ++dy)
+                for (i32 dx = -2; dx <= 2; ++dx) {
+                    const usize q = static_cast<usize>(static_cast<i32>(y) + dy) * W + static_cast<usize>(static_cast<i32>(x) + dx);
+                    bad |= line[q] && what[q] == what[i] && group(labels.role[q]) != group(labels.role[i]);
+                }
+            torn += bad;
+        }
+    const f32 tear = static_cast<f32>(torn) / static_cast<f32>(std::max(ink, 1u));
+    std::printf("\n    orelha %.3f brinco %.3f cabelo %.3f rosto %.3f boca %.3f corpo %.3f fundo %.3f, traco rasgado %.2f%% ", ear, ring, hair, face, mouth, body, back, 100.0f * tear);
+    if (const char* f = std::getenv("AUREA_TEST_DUMP")) if (FILE* o = std::fopen(f, "wb")) { std::fwrite(px.data(), 1, px.size(), o); std::fwrite(labels.role.data(), 1, labels.role.size(), o); std::fclose(o); }
+    AUREA_CHECK(ear > 0.95f);
+    AUREA_CHECK(ring > 0.95f);
+    AUREA_CHECK(hair > 0.97f);
+    AUREA_CHECK(face > 0.95f);
+    AUREA_CHECK(mouth > 0.85f);
+    AUREA_CHECK(body > 0.97f);
+    AUREA_CHECK(back > 0.985f);
+    AUREA_CHECK(tear < 0.03f);
+
+    const std::vector<u8> role = labels.role;   // build_parts consome os rótulos
+    face_rig::PartSet set;
+    const bool built = face_rig::build_parts(px.data(), W, H, anchors, labels, set);
+    AUREA_CHECK(built && role.size() == what.size());
+    if (!built) return;
+    // Em repouso as peças somam de volta a imagem.
+    std::vector<f32> pm;
+    face_rig::composite_parts(set, pm);
+    f64 sum = 0.0;
+    for (usize i = 0; i < what.size(); ++i)
+        for (u32 k = 0; k < 3; ++k) {
+            const f32 c = px[i * 4 + k] / 255.0f;
+            sum += std::fabs(static_cast<f64>(pm[i * 4 + k]) - (c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f)));
+        }
+    AUREA_CHECK(sum / static_cast<f64>(what.size() * 3) < 5e-4);
+    // Reamostradas (qualquer giro ou movimento de meio pixel), duas peças que dividem o
+    // mesmo traço não deixam a de baixo riscar por entre elas.
+    std::vector<f32> moved(what.size() * 3, 0.0f);
+    for (const face_rig::Part& p : set.parts)
+        for (u32 y = p.y0; y < p.y0 + p.h + 1 && y < H; ++y)
+            for (u32 x = p.x0; x < p.x0 + p.w + 1 && x < W; ++x) {
+                f32 c[4] = {0, 0, 0, 0};
+                for (u32 k = 0; k < 4; ++k) {
+                    const i64 sx = static_cast<i64>(x) - (k & 1) - p.x0, sy = static_cast<i64>(y) - (k >> 1) - p.y0;
+                    if (sx < 0 || sy < 0 || sx >= p.w || sy >= p.h) continue;
+                    const u8* q = &p.rgba[(static_cast<usize>(sy) * p.w + static_cast<usize>(sx)) * 4];
+                    for (u32 j = 0; j < 3; ++j) c[j] += q[j] / 255.0f * (q[3] / 255.0f) / 4.0f;
+                    c[3] += q[3] / 255.0f / 4.0f;
+                }
+                f32* m = &moved[(static_cast<usize>(y) * W + x) * 3];
+                for (u32 j = 0; j < 3; ++j) m[j] = m[j] * (1.0f - c[3]) + c[j];
+            }
+    u32 inside = 0, leak = 0;
+    for (u32 y = 2; y + 2 < H; ++y)
+        for (u32 x = 2; x + 2 < W; ++x) {
+            bool dark = true;
+            for (i32 dy = -2; dy <= 1; ++dy)
+                for (i32 dx = -2; dx <= 1; ++dx) dark = dark && px[(static_cast<usize>(static_cast<i32>(y) + dy) * W + static_cast<usize>(static_cast<i32>(x) + dx)) * 4] < 40;
+            if (!dark) continue;
+            ++inside;
+            // Meio pixel entre duas peças deixa passar no máximo 25 % da camada de baixo.
+            leak += moved[(static_cast<usize>(y) * W + x) * 3] > 0.12f;
+        }
+    std::printf("vazamento no traco %u/%u ", leak, inside);
+    AUREA_CHECK(inside > 1000u);
+    AUREA_CHECK(leak == 0u);
+    // Giro: sob 6 px de orelha há rosto (sem fresta), e o cabelo escondido não tem a cor do fundo.
+    const auto at = [&](u32 role, u32 x, u32 y) -> const u8* {
+        for (const face_rig::Part& p : set.parts)
+            if (p.role == role) return x >= p.x0 && y >= p.y0 && x < p.x0 + p.w && y < p.y0 + p.h ? &p.rgba[(static_cast<usize>(y - p.y0) * p.w + (x - p.x0)) * 4] : nullptr;
+        return nullptr;
+    };
+    // Na ponta da orelha o rosto afina de propósito: ali ele apareceria do lado de fora.
+    std::vector<u8> closed(role.size());
+    for (usize i = 0; i < role.size(); ++i) closed[i] = role[i] == face_rig::kPartEars || role[i] == face_rig::kPartFace || role[i] == face_rig::kPartHairFront;
+    const std::vector<f32> tip = character::trace::inner_distance(closed, W, H);
+    u32 seam = 0, holes = 0, hidden = 0, red = 0;
+    for (u32 y = 0; y < H; ++y)
+        for (u32 x = 6; x + 6 < W; ++x) {
+            const usize i = static_cast<usize>(y) * W + x;
+            if (role[i] == face_rig::kPartEars && tip[i] > 12.0f && (role[i - 6] == face_rig::kPartFace || role[i + 6] == face_rig::kPartFace)) {
+                ++seam;
+                const u8* p = at(face_rig::kPartFace, x, y);
+                holes += !p || p[3] < 200;
+            }
+            if (role[i] == face_rig::kPartHairFront || role[i] == face_rig::kPartFace) {
+                const u8* p = at(face_rig::kPartHairBack, x, y);
+                if (!p || p[3] < 250) continue;
+                ++hidden;
+                red += p[0] > 150 && p[1] < 70;
+            }
+        }
+    std::printf("fresta %u/%u, fundo no cabelo escondido %u/%u ", holes, seam, red, hidden);
+    AUREA_CHECK(seam > 50u);
+    AUREA_CHECK(holes * 20u < seam);
+    AUREA_CHECK(hidden > 1000u);
+    AUREA_CHECK(red * 100u < hidden);
+}
+
+AUREA_TEST(Character, StrandsKeepTheirTipsAndGoOnBehindTheNeck) {
+    constexpr u32 W = 720, H = 880;
+    std::vector<u8> what, line;
+    const std::vector<u8> px = lined_face(W, H, what, line, true);
+    face_rig::PartLabels labels;
+    face_rig::Anchors anchors;
+    const bool found = character::scan_character(px.data(), W, H, nullptr, labels, anchors);
+    AUREA_CHECK(found);
+    if (!found) return;
+    if (const char* f = std::getenv("AUREA_TEST_DUMP2")) if (FILE* o = std::fopen(f, "wb")) { std::fwrite(px.data(), 1, px.size(), o); std::fwrite(labels.role.data(), 1, labels.role.size(), o); std::fclose(o); }
+    const auto hair = [](u8 r) { return r == face_rig::kPartHairFront || r == face_rig::kPartHairBack || r == face_rig::kPartSideLocks; };
+    // A ponta: os dois lados do contorno se juntam e não sobra área lisa dentro dela.
+    u32 tip = 0, kept = 0, cheek = 0, cheekKept = 0;
+    for (u32 y = 530; y < H; ++y)
+        for (u32 x = 0; x < W; ++x) {
+            const usize i = static_cast<usize>(y) * W + x;
+            if (what[i] != kInkStrand || (y >= 600 && y < 730)) continue;
+            const bool mine = hair(labels.role[i]);
+            if (y < 600) { ++cheek; cheekKept += mine; }
+            else { ++tip; kept += mine; }
+        }
+    face_rig::PartSet set;
+    const bool built = face_rig::build_parts(px.data(), W, H, anchors, labels, set);
+    AUREA_CHECK(built);
+    if (!built) return;
+    const auto solid = [&](u32 x, u32 y) {
+        for (const face_rig::Part& p : set.parts) {
+            if (p.role != face_rig::kPartHairBack && p.role != face_rig::kPartSideLocks) continue;
+            if (x >= p.x0 && y >= p.y0 && x < p.x0 + p.w && y < p.y0 + p.h && p.rgba[(static_cast<usize>(y - p.y0) * p.w + (x - p.x0)) * 4 + 3] > 200) return true;
+        }
+        return false;
+    };
+    // Atrás do pescoço, com mecha dos dois lados, não sobra furo por onde o fundo apareça.
+    u32 neck = 0, open = 0;
+    for (u32 y = 690; y < 720; ++y)
+        for (u32 x = 304; x < 416; ++x) {
+            if (what[static_cast<usize>(y) * W + x] != kInkNeck) continue;
+            ++neck;
+            open += !solid(x, y);
+        }
+    std::printf("\n    ponta %u/%u e %u/%u no cabelo, atras do pescoco %u/%u abertos ", kept, tip, cheekKept, cheek, open, neck);
+    AUREA_CHECK(cheek > 60u);
+    AUREA_CHECK(cheekKept * 100u > cheek * 90u);
+    AUREA_CHECK(tip > 100u);
+    AUREA_CHECK(kept * 100u > tip * 90u);
+    AUREA_CHECK(neck > 1000u);
+    AUREA_CHECK(open * 50u < neck);
 }

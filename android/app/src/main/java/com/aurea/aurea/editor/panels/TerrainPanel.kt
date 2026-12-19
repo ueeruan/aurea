@@ -115,8 +115,16 @@ private fun TRow(
 }
 
 @Composable
-private fun TChips(f: FloatArray, field: Int, names: IntArray, tag: String, values: List<Float>? = null) {
+private fun TChips(f: FloatArray, field: Int, names: IntArray, tag: String, values: List<Float>? = null, title: String? = null) {
     val terrain = com.aurea.aurea.editor.panels.LocalTerrain.current ?: return
+    if (title != null && com.aurea.aurea.ui.ds.LocalAmParams.current) {
+        fun at(i: Int) = values?.getOrNull(i) ?: i.toFloat()
+        AmChoiceRow(title, names.map { stringResource(it) }, names.indices.indexOfFirst { kotlin.math.abs(f[field] - at(it)) < 0.01f }, tag) { i ->
+            terrain.set { it[field] = at(i) }
+        }
+        return
+    }
+    if (title != null) KitTitle(title)
     ChipRow {
         names.forEachIndexed { i, name ->
             val value = values?.getOrNull(i) ?: i.toFloat()
@@ -132,6 +140,7 @@ internal val LocalTerrain = androidx.compose.runtime.compositionLocalOf<TerrainS
 
 @Composable
 private fun TerrainButton(label: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) { AmNavRow(null, label, tag, enabled = enabled, chevron = false, onClick = onClick); return }
     Box(
         Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag(tag)
             .semantics(mergeDescendants = true) { role = Role.Button }
@@ -157,17 +166,12 @@ internal fun TerrainShapeTab(env: PanelEnv, f: FloatArray) {
     androidx.compose.runtime.CompositionLocalProvider(LocalTerrain provides terrain) {
         TerrainBusy(terrain)
         EnvSection(stringResource(R.string.terrain_presets), null) {
-            ChipRow {
-                TerrainPresetNames.forEachIndexed { i, name ->
-                    KitChip(stringResource(name), on = f[TerrainField.PRESET].toInt() == i, Modifier.testTag("terrain.preset.$i")) {
-                        terrain.applyPreset(i)
-                    }
-                }
+            KitChoice(stringResource(R.string.terrain_presets), TerrainPresetNames.map { stringResource(it) }, f[TerrainField.PRESET].toInt(), "terrain.preset", titled = false) {
+                terrain.applyPreset(it)
             }
         }
         EnvSection(stringResource(R.string.terrain_generation), null) {
-            KitTitle(stringResource(R.string.terrain_noise))
-            TChips(f, TerrainField.NOISE_TYPE, NoiseNames, "terrain.noise")
+            TChips(f, TerrainField.NOISE_TYPE, NoiseNames, "terrain.noise", title = stringResource(R.string.terrain_noise))
             TRow(env, stringResource(R.string.terrain_scale), f, TerrainField.SCALE, 0.25f, 32f, "", 2, 3f, step = 0.05f)
             TRow(env, stringResource(R.string.terrain_octaves), f, TerrainField.OCTAVES, 1f, 10f, "", 0, 6f, step = 0.05f, integer = true)
             TRow(env, stringResource(R.string.terrain_persistence), f, TerrainField.PERSISTENCE, 5f, 95f, "%", 0, 0.5f, scale = 100f)
@@ -176,17 +180,13 @@ internal fun TerrainShapeTab(env: PanelEnv, f: FloatArray) {
             TRow(env, stringResource(R.string.terrain_seed), f, TerrainField.SEED, 0f, 999999f, "", 0, 1f, step = 5f, integer = true)
             TerrainButton(stringResource(R.string.terrain_new_seed), "terrain.reseed") { terrain.reseed() }
         }
-        EnvSection(stringResource(R.string.terrain_shape), null) {
+        EnvSection(stringResource(R.string.terrain_shape), null, startOpen = !com.aurea.aurea.ui.ds.LocalAmParams.current) {
             TRow(env, stringResource(R.string.terrain_size), f, TerrainField.SIZE, 1f, 100f, " m", 1, 10f, step = 0.1f)
             TRow(env, stringResource(R.string.terrain_max_height), f, TerrainField.MAX_HEIGHT, 0.05f, 50f, " m", 2, 2.5f, step = 0.02f)
-            KitTitle(stringResource(R.string.terrain_resolution))
             val cap = f[TerrainField.MAX_RESOLUTION].takeIf { it > 0f } ?: 512f
-            ChipRow {
-                listOf(64f, 128f, 256f, 512f).filter { it <= cap }.forEach { r ->
-                    KitChip("${r.toInt()}²", on = f[TerrainField.RESOLUTION] == r, Modifier.testTag("terrain.resolution.${r.toInt()}")) {
-                        terrain.set { it[TerrainField.RESOLUTION] = r }
-                    }
-                }
+            val sizes = listOf(64f, 128f, 256f, 512f).filter { it <= cap }
+            KitChoice(stringResource(R.string.terrain_resolution), sizes.map { "${it.toInt()}²" }, sizes.indexOf(f[TerrainField.RESOLUTION]), "terrain.resolution") { i ->
+                terrain.set { it[TerrainField.RESOLUTION] = sizes[i] }
             }
             TRow(env, stringResource(R.string.terrain_falloff), f, TerrainField.FALLOFF, 0f, 100f, "%", 0, 0f, scale = 100f)
             TRow(env, stringResource(R.string.terrain_exponent), f, TerrainField.EXPONENT, 0.3f, 4f, "×", 2, 1f, step = 0.02f)
@@ -195,7 +195,7 @@ internal fun TerrainShapeTab(env: PanelEnv, f: FloatArray) {
             if (f[TerrainField.TERRACES] >= 2f)
                 TRow(env, stringResource(R.string.terrain_terrace_strength), f, TerrainField.TERRACE_STRENGTH, 0f, 100f, "%", 0, 0.7f, scale = 100f)
         }
-        EnvSection(stringResource(R.string.terrain_erosion), stringResource(R.string.terrain_erosion_hint)) {
+        EnvSection(stringResource(R.string.terrain_erosion), stringResource(R.string.terrain_erosion_hint), startOpen = !com.aurea.aurea.ui.ds.LocalAmParams.current) {
             TRow(env, stringResource(R.string.terrain_hydraulic), f, TerrainField.HYDRAULIC, 0f, 100f, "%", 0, 0f, scale = 100f)
             TRow(env, stringResource(R.string.terrain_thermal), f, TerrainField.THERMAL, 0f, 100f, "%", 0, 0f, scale = 100f)
             TRow(env, stringResource(R.string.terrain_talus), f, TerrainField.TALUS, 10f, 70f, "°", 0, 35f)
@@ -212,8 +212,7 @@ internal fun TerrainShapeTab(env: PanelEnv, f: FloatArray) {
                 }, onDone = { terrain.endGesture() }))
             }
             // 1.2.0 (F5): tipos de água (o motor troca a cor pela do tipo).
-            KitTitle(stringResource(R.string.terrain_water_type))
-            TChips(f, TerrainField.WATER_TYPE, WaterTypeNames, "terrain.waterType")
+            TChips(f, TerrainField.WATER_TYPE, WaterTypeNames, "terrain.waterType", title = stringResource(R.string.terrain_water_type))
             val type = f[TerrainField.WATER_TYPE].toInt()
             if (type > 0) {
                 TRow(env, stringResource(R.string.terrain_wave_height), f, TerrainField.WAVE_HEIGHT, 0f, 200f, "%", 0, 1f, scale = 100f)
@@ -238,7 +237,7 @@ internal fun TerrainShapeTab(env: PanelEnv, f: FloatArray) {
         }
         // Vento: montes de neve e ondas (só aparece com uma das duas ligada).
         if (f[TerrainField.SNOW] > 0f || (f[TerrainField.WATER] >= 0.5f && f[TerrainField.WATER_TYPE] >= 0.5f)) {
-            EnvSection(stringResource(R.string.terrain_wind), null) {
+            EnvSection(stringResource(R.string.terrain_wind), null, startOpen = !com.aurea.aurea.ui.ds.LocalAmParams.current) {
                 TRow(env, stringResource(R.string.terrain_wind_dir), f, TerrainField.WIND_DIR, 0f, 359f, "°", 0, 45f, step = 1f)
                 TRow(env, stringResource(R.string.terrain_wind_strength), f, TerrainField.WIND_STRENGTH, 0f, 100f, "%", 0, 0.4f, scale = 100f)
             }
@@ -246,21 +245,18 @@ internal fun TerrainShapeTab(env: PanelEnv, f: FloatArray) {
         EnvSection(stringResource(R.string.terrain_blend), null, on = f[TerrainField.BLEND] >= 0.5f,
             onSwitch = { on -> terrain.set { it[TerrainField.BLEND] = if (on) 1f else 0f } }) {
             TRow(env, stringResource(R.string.terrain_blend_weight), f, TerrainField.BLEND_WEIGHT, 0f, 100f, "%", 0, 0.5f, scale = 100f)
-            KitTitle(stringResource(R.string.terrain_blend_mask))
-            TChips(f, TerrainField.BLEND_MASK, intArrayOf(R.string.terrain_mask_uniform, R.string.terrain_mask_height, R.string.terrain_mask_painted), "terrain.mask")
-            KitTitle(stringResource(R.string.terrain_blend_mode))
-            TChips(f, TerrainField.BLEND_MODE, intArrayOf(R.string.terrain_mode_mix, R.string.terrain_mode_add, R.string.terrain_mode_max), "terrain.blendMode")
-            KitTitle(stringResource(R.string.terrain_second_noise))
-            TChips(f, TerrainField.SECOND_TYPE, NoiseNames, "terrain.secondNoise")
+            TChips(f, TerrainField.BLEND_MASK, intArrayOf(R.string.terrain_mask_uniform, R.string.terrain_mask_height, R.string.terrain_mask_painted), "terrain.mask", title = stringResource(R.string.terrain_blend_mask))
+            TChips(f, TerrainField.BLEND_MODE, intArrayOf(R.string.terrain_mode_mix, R.string.terrain_mode_add, R.string.terrain_mode_max), "terrain.blendMode", title = stringResource(R.string.terrain_blend_mode))
+            TChips(f, TerrainField.SECOND_TYPE, NoiseNames, "terrain.secondNoise", title = stringResource(R.string.terrain_second_noise))
             TRow(env, stringResource(R.string.terrain_scale), f, TerrainField.SECOND_SCALE, 0.25f, 32f, "", 2, 3f, step = 0.05f)
             TRow(env, stringResource(R.string.terrain_octaves), f, TerrainField.SECOND_OCTAVES, 1f, 10f, "", 0, 6f, step = 0.05f, integer = true)
             TRow(env, stringResource(R.string.terrain_persistence), f, TerrainField.SECOND_PERSISTENCE, 5f, 95f, "%", 0, 0.5f, scale = 100f)
             TerrainButton(stringResource(R.string.terrain_new_seed), "terrain.reseed2") { terrain.reseed(second = true) }
         }
-        EnvSection(stringResource(R.string.terrain_sculpt), stringResource(R.string.terrain_sculpt_hint)) {
+        EnvSection(stringResource(R.string.terrain_sculpt), stringResource(R.string.terrain_sculpt_hint), startOpen = !com.aurea.aurea.ui.ds.LocalAmParams.current) {
             TerrainSculptPad(env, f)
         }
-        EnvSection(stringResource(R.string.terrain_heightmap), null) { TerrainHeightmapSection(env, f) }
+        EnvSection(stringResource(R.string.terrain_heightmap), null, startOpen = !com.aurea.aurea.ui.ds.LocalAmParams.current) { TerrainHeightmapSection(env, f) }
     }
 }
 
@@ -270,11 +266,7 @@ private fun TerrainSculptPad(env: PanelEnv, f: FloatArray) {
     var brush by rememberSaveable { mutableIntStateOf(0) }
     var radius by rememberSaveable { mutableFloatStateOf(0.08f) }
     var strength by rememberSaveable { mutableFloatStateOf(0.5f) }
-    ChipRow {
-        BrushNames.forEachIndexed { i, name ->
-            KitChip(stringResource(name), on = brush == i, Modifier.testTag("terrain.brush.$i")) { brush = i }
-        }
-    }
+    KitChoice(stringResource(R.string.terrain_paint_brush), BrushNames.map { stringResource(it) }, brush, "terrain.brush", titled = false) { brush = it }
     if (brush >= 4 && (f[TerrainField.BLEND] < 0.5f || f[TerrainField.BLEND_MASK].toInt() != 2)) {
         // A máscara só vale com "Misturar outro terreno" em "Onde pintar": liga os dois num toque.
         TerrainButton(stringResource(R.string.terrain_mask_painted), "terrain.maskOn") {
@@ -360,16 +352,9 @@ private fun TerrainPaintSection(env: PanelEnv, f: FloatArray) {
     var radius by rememberSaveable { mutableFloatStateOf(0.08f) }
     var strength by rememberSaveable { mutableFloatStateOf(0.5f) }
     var softness by rememberSaveable { mutableFloatStateOf(0.5f) }
-    KitTitle(stringResource(R.string.terrain_paint_layer))
-    ChipRow {
-        SlotNames.forEachIndexed { i, name ->
-            KitChip(stringResource(name), on = slot == i, Modifier.testTag("terrain.paintLayer.$i")) { slot = i }
-        }
-    }
-    ChipRow {
-        KitChip(stringResource(R.string.terrain_paint_brush), on = !erase, Modifier.testTag("terrain.paintBrush.0")) { erase = false }
-        KitChip(stringResource(R.string.terrain_paint_erase), on = erase, Modifier.testTag("terrain.paintBrush.1")) { erase = true }
-    }
+    KitChoice(stringResource(R.string.terrain_paint_layer), SlotNames.map { stringResource(it) }, slot, "terrain.paintLayer") { slot = it }
+    KitChoice(stringResource(R.string.terrain_paint), listOf(stringResource(R.string.terrain_paint_brush), stringResource(R.string.terrain_paint_erase)),
+        if (erase) 1 else 0, "terrain.paintBrush", titled = false) { erase = it == 1 }
     HumanRow(env, stringResource(R.string.terrain_brush_size), radius * 100f, 0.2f, 1f, 50f, "%", 0, 8f,
         onStart = {}, onValue = { radius = it / 100f }, onEnd = {}, onCommit = { radius = it / 100f }, keyTag = "terrain.paintSize")
     HumanRow(env, stringResource(R.string.terrain_brush_strength), strength * 100f, 0.5f, 1f, 100f, "%", 0, 50f,
@@ -380,8 +365,7 @@ private fun TerrainPaintSection(env: PanelEnv, f: FloatArray) {
         terrain.paint(slot, erase, u, v, radius, strength, softness, phase)
     }
     // A máscara da camada escolhida: só onde a altura/inclinação/curvatura está na faixa.
-    KitTitle(stringResource(R.string.terrain_paint_mask))
-    TChips(f, TerrainField.PAINT_MASK_BY0 + slot, PaintMaskNames, "terrain.paintMask")
+    TChips(f, TerrainField.PAINT_MASK_BY0 + slot, PaintMaskNames, "terrain.paintMask", title = stringResource(R.string.terrain_paint_mask))
     if (f[TerrainField.PAINT_MASK_BY0 + slot] >= 0.5f) {
         TRow(env, stringResource(R.string.terrain_paint_min), f, TerrainField.PAINT_MIN0 + slot, 0f, 100f, "%", 0, 0f, scale = 100f)
         TRow(env, stringResource(R.string.terrain_paint_max), f, TerrainField.PAINT_MAX0 + slot, 0f, 100f, "%", 0, 1f, scale = 100f)
@@ -423,24 +407,22 @@ internal fun TerrainMaterialTab(env: PanelEnv, f: FloatArray) {
             val bits = f[TerrainField.CUSTOM_MAPS].toInt()
             SlotNames.forEachIndexed { slot, name ->
                 if (slot == 3 && f[TerrainField.WATER] < 0.5f) return@forEachIndexed
-                KitTitle(stringResource(name))
-                TChips(f, TerrainField.SLOT0 + slot, MaterialNames, "terrain.slot$slot")
+                TChips(f, TerrainField.SLOT0 + slot, MaterialNames, "terrain.slot$slot", title = stringResource(name))
                 TerrainSlotMaps(slot, bits)
             }
         }
         // 1.2.0 (F3): superfície (relevo do material, anti-repetição, detalhe) e qualidade.
-        EnvSection(stringResource(R.string.terrain_surface), stringResource(R.string.terrain_surface_hint)) {
-            KitTitle(stringResource(R.string.terrain_quality))
-            TChips(f, TerrainField.SURFACE_QUALITY, QualityNames, "terrain.quality")
-            Text(stringResource(R.string.terrain_quality_hint), Modifier.padding(bottom = 4.dp),
+        EnvSection(stringResource(R.string.terrain_surface), stringResource(R.string.terrain_surface_hint), startOpen = !com.aurea.aurea.ui.ds.LocalAmParams.current) {
+            TChips(f, TerrainField.SURFACE_QUALITY, QualityNames, "terrain.quality", title = stringResource(R.string.terrain_quality))
+            if (!com.aurea.aurea.ui.ds.LocalAmParams.current) Text(stringResource(R.string.terrain_quality_hint), Modifier.padding(bottom = 4.dp),
                 style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
             TRow(env, stringResource(R.string.terrain_displacement), f, TerrainField.DISPLACEMENT, 0f, 100f, "%", 0, 0f, scale = 100f, step = 1f)
             TRow(env, stringResource(R.string.terrain_anti_tiling), f, TerrainField.ANTI_TILING, 0f, 100f, "%", 0, 0f, scale = 100f)
             TRow(env, stringResource(R.string.terrain_detail_normal), f, TerrainField.DETAIL_NORMAL, 0f, 100f, "%", 0, 0f, scale = 100f)
         }
         // 1.2.0 (F6): pintar materiais em camadas.
-        EnvSection(stringResource(R.string.terrain_paint), stringResource(R.string.terrain_paint_hint)) { TerrainPaintSection(env, f) }
-        EnvSection(stringResource(R.string.panel_material), null) {
+        EnvSection(stringResource(R.string.terrain_paint), stringResource(R.string.terrain_paint_hint), startOpen = !com.aurea.aurea.ui.ds.LocalAmParams.current) { TerrainPaintSection(env, f) }
+        EnvSection(stringResource(R.string.panel_material), null, startOpen = !com.aurea.aurea.ui.ds.LocalAmParams.current) {
             if (f[TerrainField.SNOW_LINE] <= 1f)
                 TRow(env, stringResource(R.string.terrain_snow_line), f, TerrainField.SNOW_LINE, 0f, 100f, "%", 0, 0.72f, scale = 100f)
             TRow(env, stringResource(R.string.terrain_rock_slope), f, TerrainField.ROCK_SLOPE, 5f, 85f, "°", 0, 32f)
@@ -452,13 +434,9 @@ internal fun TerrainMaterialTab(env: PanelEnv, f: FloatArray) {
             ToggleLine(stringResource(R.string.terrain_triplanar), f[TerrainField.TRIPLANAR] >= 0.5f, Modifier.testTag("terrain.triplanar")) { on ->
                 terrain.set { it[TerrainField.TRIPLANAR] = if (on) 1f else 0f }
             }
-            KitTitle(stringResource(R.string.terrain_texture_size))
-            ChipRow {
-                listOf(512f to "512", 1024f to "1K", 2048f to "2K").forEach { (v, label) ->
-                    KitChip(label, on = f[TerrainField.TEXTURE_SIZE] == v, Modifier.testTag("terrain.texture.${v.toInt()}")) {
-                        terrain.set { it[TerrainField.TEXTURE_SIZE] = v }
-                    }
-                }
+            val textures = listOf(512f, 1024f, 2048f)
+            KitChoice(stringResource(R.string.terrain_texture_size), listOf("512", "1K", "2K"), textures.indexOf(f[TerrainField.TEXTURE_SIZE]), "terrain.texture") { i ->
+                terrain.set { it[TerrainField.TEXTURE_SIZE] = textures[i] }
             }
         }
     }
@@ -474,9 +452,9 @@ private fun TerrainSlotMaps(slot: Int, bits: Int) {
         picking = -1
     }
     val maps = listOf(0 to R.string.pbr_base_color, 1 to R.string.pbr_normal, 2 to R.string.pbr_roughness)
-    Text(stringResource(R.string.terrain_custom_maps), Modifier.padding(top = 4.dp),
+    Text(stringResource(R.string.terrain_custom_maps), Modifier.padding(top = 4.dp, start = kitInset()),
         style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp - kitSide(8.dp)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         maps.forEach { (map, label) ->
             val has = bits and (1 shl (slot * 6 + map)) != 0
             Box(Modifier.weight(1f)) {

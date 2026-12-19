@@ -20,6 +20,8 @@
 		CC5140000000000000000001 /* CharacterPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5140000000000000000002 /* CharacterPanelView.swift */; };
 		CC5160000000000000000001 /* CharacterPads.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5160000000000000000002 /* CharacterPads.swift */; };
 		CC5150000000000000000001 /* Scene3DPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5150000000000000000002 /* Scene3DPanels.swift */; };
+		CC5170000000000000000001 /* AmParams.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5170000000000000000002 /* AmParams.swift */; };
+		CC5180000000000000000001 /* CaptionAmPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5180000000000000000002 /* CaptionAmPanel.swift */; };
 		CC5120000000000000000003 /* MotionSculptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5120000000000000000004 /* MotionSculptView.swift */; };
 		CC5120000000000000000005 /* TouchIndicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5120000000000000000006 /* TouchIndicator.swift */; };
 		CC5130000000000000000001 /* UiV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5130000000000000000002 /* UiV2.swift */; };
@@ -188,6 +190,8 @@
 		CC5140000000000000000002 /* CharacterPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterPanelView.swift; sourceTree = "<group>"; };
 		CC5160000000000000000002 /* CharacterPads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterPads.swift; sourceTree = "<group>"; };
 		CC5150000000000000000002 /* Scene3DPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scene3DPanels.swift; sourceTree = "<group>"; };
+		CC5170000000000000000002 /* AmParams.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmParams.swift; sourceTree = "<group>"; };
+		CC5180000000000000000002 /* CaptionAmPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptionAmPanel.swift; sourceTree = "<group>"; };
 		CC5120000000000000000004 /* MotionSculptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionSculptView.swift; sourceTree = "<group>"; };
 		CC5120000000000000000006 /* TouchIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchIndicator.swift; sourceTree = "<group>"; };
 		CC5130000000000000000002 /* UiV2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiV2.swift; sourceTree = "<group>"; };
@@ -396,6 +400,8 @@
 				CC5140000000000000000002 /* CharacterPanelView.swift */,
 				CC5160000000000000000002 /* CharacterPads.swift */,
 				CC5150000000000000000002 /* Scene3DPanels.swift */,
+				CC5170000000000000000002 /* AmParams.swift */,
+				CC5180000000000000000002 /* CaptionAmPanel.swift */,
 				CC5120000000000000000006 /* TouchIndicator.swift */,
 				CC5130000000000000000002 /* UiV2.swift */,
 				CC4610000000000000000002 /* StoreView.swift */,
@@ -788,6 +794,8 @@
 				CC5140000000000000000001 /* CharacterPanelView.swift in Sources */,
 				CC5160000000000000000001 /* CharacterPads.swift in Sources */,
 				CC5150000000000000000001 /* Scene3DPanels.swift in Sources */,
+				CC5170000000000000000001 /* AmParams.swift in Sources */,
+				CC5180000000000000000001 /* CaptionAmPanel.swift in Sources */,
 				CC5120000000000000000005 /* TouchIndicator.swift in Sources */,
 				CC5130000000000000000001 /* UiV2.swift in Sources */,
 				CC4610000000000000000001 /* StoreView.swift in Sources */,
@@ -965,8 +973,8 @@
 				CODE_SIGN_ENTITLEMENTS = app/Aurea.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2248;
-				MARKETING_VERSION = 1.2.3;
+				CURRENT_PROJECT_VERSION = 2249;
+				MARKETING_VERSION = 1.2.4;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
@@ -1043,8 +1051,8 @@
 				CODE_SIGN_ENTITLEMENTS = app/Aurea.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2248;
-				MARKETING_VERSION = 1.2.3;
+				CURRENT_PROJECT_VERSION = 2249;
+				MARKETING_VERSION = 1.2.4;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",

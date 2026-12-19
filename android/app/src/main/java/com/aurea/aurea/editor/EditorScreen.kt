@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -418,7 +419,8 @@ fun EditorScreen(store: EditorStore) {
                 val m = EditorLayout.solve(h, if (layoutContent == SheetContent.Batch) SheetContent.None else layoutContent, ui.fullscreen, w, aspect,
                     preferred = previewPreference.floatValue,  // 0.3.3 recursos: a divisa
                     fontScale = fontScale,
-                    fixedPreview = com.aurea.aurea.config.UiV2.animV2)
+                    // 19/12/2026 (idêntico ao AM): abrir um painel não muda o tamanho da prévia.
+                    fixedPreview = com.aurea.aurea.config.UiV2.animV2 || amFlowOn)
                 if (store.sceneEditor) {
                     // Aurea PC: a Cena 3D do PC (SceneWorkspaceHost); nulo no celular = a de sempre.
                     val platformScene = SceneWorkspaceHost.workspace
@@ -613,8 +615,16 @@ private fun NarrowEditor(
         KeepLtr {
             stage(
                 Modifier.fillMaxWidth()
-                    .padding(horizontal = if (ui.fullscreen) 0.dp else ShellDims.PreviewMargin)
-                    .height(previewH.dp),
+                    .padding(horizontal = if (ui.fullscreen || amFlowOn) 0.dp else ShellDims.PreviewMargin)
+                    .height(previewH.dp)
+                    // UI v2 (imagem do dono): a prévia de borda a borda entre dois fios.
+                    .then(if (ui.fullscreen || !amFlowOn) Modifier else Modifier.drawWithContent {
+                        drawContent()
+                        val line = 1.dp.toPx()
+                        val ink = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f)
+                        drawRect(ink, size = androidx.compose.ui.geometry.Size(size.width, line))
+                        drawRect(ink, androidx.compose.ui.geometry.Offset(0f, size.height - line), androidx.compose.ui.geometry.Size(size.width, line))
+                    }),
             )
         }
         if (ui.fullscreen) {
@@ -636,7 +646,9 @@ private fun NarrowEditor(
             val reset by rememberUpdatedState(onPreviewReset)
             Column(
                 Modifier.fillMaxWidth().testTag("editor.previewDivider")
-                    .pointerInput(Unit) {
+                    .then(if (amFlowOn) Modifier.previewDividerDrag(
+                        start = { preview }, move = { resize(it.coerceIn(EditorLayout.PREVIEW_MIN, max)) }, end = { commit() },
+                    ) else Modifier.pointerInput(Unit) {
                         var start = 0f
                         var travel = 0f
                         detectVerticalDragGestures(
@@ -649,7 +661,7 @@ private fun NarrowEditor(
                                 resize((start + travel).coerceIn(EditorLayout.PREVIEW_MIN, max))
                             },
                         )
-                    }
+                    })
                     .pointerInput(Unit) { detectTapGestures(onDoubleTap = { reset() }) },
             ) {
                 TransportBar(store, ui)
@@ -986,15 +998,17 @@ internal fun ContextArea(store: EditorStore, ui: EditorUi, content: SheetContent
         // das ferramentas da camada, e o ‹ volta deslizando (iOS, ~300 ms).
         val showPanel = (content == SheetContent.Panel || content == SheetContent.Curve) && panel != null
         val reduce = com.aurea.aurea.effects.rememberReduceMotion()
+        // UI v2: a gravação do dono no AM mostra a troca inteira em ~0,12 s (35,46 → 35,58 s).
+        val slideMs = if (amFlowOn) PANEL_SLIDE_MS else 300
         androidx.compose.animation.AnimatedContent(
             targetState = showPanel,
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
                 if (reduce) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                else if (targetState) androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(300)) { it } togetherWith
-                    androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(300)) { -it / 3 }
-                else androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(300)) { -it / 3 } togetherWith
-                    androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(300)) { it }
+                else if (targetState) androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(slideMs)) { it } togetherWith
+                    androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(slideMs)) { -it / 3 }
+                else androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(slideMs)) { -it / 3 } togetherWith
+                    androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(slideMs)) { it }
             },
             label = "inspector.page",
         ) { panelPage ->
@@ -1163,3 +1177,6 @@ fun PreviewSurface(store: EditorStore, modifier: Modifier = Modifier) {
 
 /** 1.1.6: o que a barra de várias camadas cobre embaixo da timeline (42 + 6 + folga). */
 private const val MULTI_SELECT_BAR_COVER = 56f
+
+/** UI v2: duração da troca lateral entre a grade da camada e um painel. */
+private const val PANEL_SLIDE_MS = 150

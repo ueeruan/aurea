@@ -70,7 +70,7 @@ internal fun CaptionTranscriptTab(cap: CaptionsState, store: EditorStore) {
     }
     val range = anchor?.let { a -> val r = reach ?: a; minOf(a, r)..maxOf(a, r) } ?: chosen?.let { it..it }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = if (com.aurea.aurea.ui.ds.LocalAmParams.current) 11.dp else 18.dp, vertical = 10.dp)) {
         item(key = "status") { CaptionJobStatus(cap) }
         if (words.isEmpty()) {
             item(key = "vazio") { CapNote(stringResource(R.string.cap053_no_transcript), AureaColors.Muted) }
@@ -152,7 +152,8 @@ private fun WordEditor(initial: String, time: String, onDone: (String) -> Unit, 
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(time, style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(AureaColors.Chip).padding(10.dp)) {
+            val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(if (am) 5.dp else 8.dp)).background(if (am) AureaColors.FxLowSurface else AureaColors.Chip).padding(10.dp)) {
                 BasicTextField(text, onValueChange = { text = it }, singleLine = true, cursorBrush = SolidColor(AureaColors.Accent),
                     textStyle = AureaType.Base.merge(TextStyle(fontSize = 14.sp, color = AureaColors.Text)), modifier = Modifier.fillMaxWidth())
             }

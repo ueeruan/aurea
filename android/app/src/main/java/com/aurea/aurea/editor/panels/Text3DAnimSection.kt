@@ -72,6 +72,24 @@ internal fun Text3DAnimSection(env: PanelEnv, parts: Boolean = false) {
     }
     val reapply = { if (current >= 0) store.applyText3DAnim(current, mode, unit, duration, stagger) }
 
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) {
+        AmCard(stringResource(if (parts) R.string.s3a_title else R.string.t3a_title), tag = "panel3d.textAnim", startOpen = !parts) {
+            // O • marca o modo que já tem animação.
+            AmChoiceRow(stringResource(R.string.am3d_anim_when), listOf(R.string.t3a_in, R.string.t3a_out, R.string.t3a_loop).mapIndexed { i, res ->
+                stringResource(res) + if (anim[i * AnimFloats] >= 0f) " •" else ""
+            }, mode, "panel3d.textAnim.mode") { mode = it }
+            AmChoiceRow(stringResource(R.string.ui3d_tab_anim), (listOf(R.string.t3a_none) + Text3DAnimPresets).map { stringResource(it) }, current + 1,
+                "panel3d.textAnim.preset") { store.applyText3DAnim(it - 1, mode, unit, duration, stagger) }
+            if (!parts) AmChoiceRow(stringResource(R.string.panel_anima_cada),
+                listOf(stringResource(R.string.panel_letra), stringResource(R.string.panel_palavra), stringResource(R.string.panel_linha)),
+                unit - 1, "panel3d.textAnim.unit") { unit = it + 1; reapply() }
+            AnimSlider(stringResource(R.string.t3a_duration), duration, 0.1f..3f, "${com.aurea.aurea.ui.ds.numeroPtBr(duration, 1)} s",
+                onChange = { duration = it }, onDone = reapply)
+            AnimSlider(stringResource(R.string.t3a_stagger), stagger, 0f..500f, "${stagger.roundToInt()} ms",
+                onChange = { stagger = it }, onDone = reapply)
+        }
+        return
+    }
     Spacer(Modifier.height(14.dp))
     Text(stringResource(if (parts) R.string.s3a_title else R.string.t3a_title), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.W700, color = AureaColors.Muted)))
     Text(

@@ -36,6 +36,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Arrays
+import androidx.compose.animation.core.animateTo
+import androidx.compose.animation.core.spring
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -244,7 +246,8 @@ internal class TimelineController(
     private fun maxScroll(n: Int): Float =
         max(0f, rowTop(n) + metrics.bottomPad - (state.height - metrics.rowsTop - state.obscuredBottom.coerceAtLeast(0f)))
 
-    fun clampedScroll(n: Int): Float = if (state.compact) 0f else state.scrollY.coerceIn(0f, maxScroll(n))
+    /** A rolagem à vista: presa aos limites, mais o elástico da ponta enquanto ele dura (UI v2). */
+    fun clampedScroll(n: Int): Float = if (state.compact) 0f else state.scrollY.coerceIn(0f, maxScroll(n)) + state.overY
 
     private fun clampScroll(v: Float): Float = v.coerceIn(0f, maxScroll(rowCount(rows.value)))
 
@@ -254,6 +257,12 @@ internal class TimelineController(
     private val fps: Float get() = TimeAxis.safeFps(store.project.fps)
     fun pxPerFrame(): Float = TimeAxis.pxPerFrame(state.pps, metrics.density, fps)
     fun view(): Double {
+        val over = state.overX
+        return if (over == 0f) restView() else restView() + over / pxPerFrame()
+    }
+
+    /** A vista sem o elástico: o tempo sob o cabeçote. */
+    fun restView(): Double {
         // Modo AE: a vista é a rolagem própria (o 0 à esquerda das trilhas); o cabeçote anda.
         if (TimelinePlatform.anchorAtStart) return state.aeOrigin + (centerX() - aeLeft()) / pxPerFrame()
         val held = state.heldView
@@ -293,6 +302,43 @@ internal class TimelineController(
 
     private var scrubOpen = false
 
+    /** Fim do conteúdo em quadros (a barra de rolagem do tempo). */
+    fun contentEnd(): Float {
+        val nav = store.navigationEnd
+        return (if (nav == Int.MAX_VALUE) store.project.durationFrames else nav).toFloat()
+    }
+
+    private fun limitView(v: Double): Double =
+        TimeAxis.clampView(v, store.project.durationFrames).coerceAtMost(store.navigationEnd.toDouble())
+
+    // --- UI v2: elástico das pontas ([Elastic]) ---------------------------------------
+    private var springX: Job? = null
+    private var springY: Job? = null
+
+    /** Velocidade de entrada da mola, presa para o pico não passar de ~1/3 da vista. */
+    private fun bounceVelocity(v: Float, size: Float): Float {
+        val cap = size * 0.35f * kotlin.math.sqrt(Elastic.STIFFNESS) * 2.718f
+        return v.coerceIn(-cap, cap)
+    }
+
+    private fun bounceX(v: Float) {
+        springX?.cancel()
+        springX = scope.launch {
+            AnimationState(state.overX, bounceVelocity(v, state.width.toFloat()))
+                .animateTo(0f, spring(1f, Elastic.STIFFNESS, 0.5f)) { state.overX = value }
+            state.overX = 0f
+        }
+    }
+
+    private fun bounceY(v: Float) {
+        springY?.cancel()
+        springY = scope.launch {
+            AnimationState(state.overY, bounceVelocity(v, state.height.toFloat()))
+                .animateTo(0f, spring(1f, Elastic.STIFFNESS, 0.5f)) { state.overY = value }
+            state.overY = 0f
+        }
+    }
+
     /** Leva a vista a `v` pelo scrub do motor (o 1º passo abre o scrub e pausa). */
     private fun holdView(v: Double) {
         // Modo AE: segurar a vista (arrasto no vazio, inércia, auto-rolagem) só rola.
@@ -300,7 +346,7 @@ internal class TimelineController(
             state.aeOrigin = max(0.0, v - (centerX() - aeLeft()) / pxPerFrame())
             return
         }
-        val c = TimeAxis.clampView(v, store.project.durationFrames).coerceAtMost(store.navigationEnd.toDouble())
+        val c = limitView(v)
         val f = c.toFrame()
         state.heldView = c
         if (!scrubOpen) {
@@ -964,6 +1010,14 @@ internal class TimelineController(
 
     private fun selectTap(r: RowModel) {
         tick()
+        // UI v2 (medido no AM 5.0.273): na seleção múltipla, tocar no CLIPE sai do modo e escolhe só
+        // ele; somar e tirar camadas é pelo cabeçalho.
+        if (metrics.am && store.layerSelectMode) {
+            pauseIfPlaying()
+            store.changeLayerSelectMode(false)
+            store.select(r.id)
+            return
+        }
         val timelineOnly = store.selection.isNotEmpty() && store.selection == store.timelineOnlySelection
         when (layerTap(store.layerSelectMode, state.compact, selectionSize(), isSelected(r.id), timelineOnly)) {
             // A.01: no compacto, tocar na barra sai do painel (a casca decide pelo toque no vazio).
@@ -1102,6 +1156,7 @@ internal class TimelineController(
         if (compact && (hit.kind == HitKind.TRIM_START || hit.kind == HitKind.TRIM_END)) state.handleState = 1
         var phase = Phase.CANCEL
         var slopAt = down.position
+        var slopMs = 0L
         val stillness = Press.Stillness(metrics.holdJitter)
         stillness.down(down.position.x, down.position.y, down.uptimeMillis)
         var last = down.position
@@ -1128,6 +1183,7 @@ internal class TimelineController(
                 if ((ch.position - down.position).getDistance() > slop) {
                     ch.consume()
                     slopAt = ch.position
+                    slopMs = ch.uptimeMillis - down.uptimeMillis
                     phase = Phase.DRAG
                     break
                 }
@@ -1142,7 +1198,9 @@ internal class TimelineController(
             // O toque que só para a inércia não escolhe nada — exceto no losango:
             // ali o alvo é claro (antes o toque "não pegava" logo depois de rolar).
             Phase.TAP -> if (!stoppedFling || hit.kind == HitKind.KEYFRAME) omegaTap(hit, down.position)
-            Phase.DRAG -> omegaDrag(hit, down, slopAt, tracker)
+            Phase.DRAG -> if (slopMs >= ScrollBars.GRAB_MS && !Press.horizontal(slopAt.x - down.position.x, slopAt.y - down.position.y) &&
+                onScrollBar(down.position)) scrollBarDrag(down.id, down.position)
+            else omegaDrag(hit, down, slopAt, tracker)
             Phase.PINCH -> pinch()
             Phase.LONG_PRESS -> omegaHold(hit, down, last, tracker, stoppedFling)
             Phase.SLOW -> awaitSlop(hit, down, tracker)
@@ -1221,6 +1279,7 @@ internal class TimelineController(
             }
             else -> {}
         }
+        if (r != null && hit.kind == HitKind.HEADER && headerSwitchTap(r, p)) return
         // Dois toques no clipe: revela as trilhas de todas as propriedades da camada.
         if (r != null && r.track == null && hit.kind == HitKind.BODY && !multiActive()) {
             val now = System.currentTimeMillis()
@@ -1279,6 +1338,26 @@ internal class TimelineController(
             }
             else -> {}
         }
+    }
+
+    /**
+     * Símbolos de 3D e de desfoque de movimento no cabeçalho (19/12/2026, pedido do dono): tocar
+     * liga ou desliga na própria camada, sem mudar a seleção; cada toque é um passo de desfazer.
+     */
+    private fun headerSwitchTap(r: RowModel, p: Offset): Boolean {
+        if (!r.hasSwitches || (!state.compact && multiActive() && selectionSize() > 0)) return false
+        val which = HeaderSwitch.at(metrics, p.x) ?: return false
+        eyeToggledAt = System.currentTimeMillis()
+        light()
+        if (r.locked) {
+            store.showToast(AppText.get(store.getApplication<Application>(), R.string.editor_camada_bloqueada_desbloqueie_editar))
+            return true
+        }
+        when (which) {
+            HeaderSwitch.THREE_D -> if (!r.intrinsic3D) store.setLayer3D(r.id, !r.threeD)
+            HeaderSwitch.MOTION_BLUR -> store.setLayerMotionBlur(r.id, !r.motionBlur)
+        }
+        return true
     }
 
     /** 0.5.3: o toque caiu no chevron do grupo (a caixa da miniatura na pílula, com folga de 6 dp)? */
@@ -1692,12 +1771,15 @@ internal class TimelineController(
 
     /** Scrub: o tempo anda sob o cabeçote fixo; arrastar para a DIREITA traz o passado. */
     private suspend fun AwaitPointerEventScope.scrub(id: PointerId, start: Offset, tracker: VelocityTracker) {
-        val view0 = view()
         val ppf = pxPerFrame()
+        // UI v2: a vista pega no meio da volta do elástico continua de onde está.
+        val elastic = metrics.am && !TimelinePlatform.anchorAtStart
+        springX?.cancel()
+        val view0 = if (elastic) restView() + Elastic.unrubber(state.overX, state.width.toFloat()) / ppf else view()
         holdView(view0)
         while (true) {
             val ev = awaitPointerEvent()
-            if (pressedCount(ev) >= 2) return pinch()
+            if (pressedCount(ev) >= 2) { if (state.overX != 0f) bounceX(0f); return pinch() }
             val ch = changeOf(ev, id)
             // Soltou: o tempo fica onde o dedo parou (sem inércia — o dono
             // pediu; o quadro escolhido é o que estava sob o cabeçote).
@@ -1705,16 +1787,21 @@ internal class TimelineController(
             // mexe sozinho"; o cabeçote fica no quadro em que o dedo soltou.
             // UI v2 (teste): a inércia volta só na v2, com o decaimento medido no AM (T1).
             if (ch == null || !ch.pressed) {
-                if (ch != null && UiV2.animV2) {
+                // 19/12/2026 (estudo novo do AM 5.0.273, pedido do dono: idêntico): a inércia vale
+                // com a v2 ligada, também com a "Animação clássica".
+                if (ch != null && UiV2.ligada) {
                     // O soltar entra no rastreador: um dedo que parou antes de soltar não desliza.
                     tracker.addPointerInputChange(ch)
-                    startScrubFling(tracker.calculateVelocity().x, ppf)
-                }
+                    val vx = tracker.calculateVelocity().x
+                    if (state.overX != 0f) bounceX(-vx * Elastic.RESISTANCE) else startScrubFling(vx, ppf)
+                } else if (state.overX != 0f) bounceX(0f)
                 return
             }
             if (omega || UiV2.animV2) tracker.addPointerInputChange(ch)
             ch.consume()
-            holdView(view0 - (ch.position.x - start.x) / ppf)
+            val raw = view0 - (ch.position.x - start.x) / ppf
+            holdView(raw)
+            if (elastic) state.overX = Elastic.rubber(((raw - limitView(raw)) * ppf).toFloat(), state.width.toFloat())
         }
     }
 
@@ -1734,7 +1821,14 @@ internal class TimelineController(
         val job = scope.launch {
             AnimationState(0f, -vx).animateDecay(decay) {
                 val before = view()
-                holdView(start + value / ppf)
+                val raw = start + value / ppf
+                holdView(raw)
+                // UI v2: bateu na ponta com velocidade → passa um pouco e volta.
+                if (metrics.am && raw != limitView(raw)) {
+                    cancelAnimation()
+                    bounceX(velocity)
+                    return@animateDecay
+                }
                 // Bateu no começo da composição (ou no fim da navegação): para.
                 if (view() == before && abs(velocity) > 0f && abs(value) > 0f) cancelAnimation()
             }
@@ -1749,18 +1843,72 @@ internal class TimelineController(
     }
 
     private suspend fun AwaitPointerEventScope.scroll(id: PointerId, start: Offset, tracker: VelocityTracker) {
-        val s0 = clampedScroll(rowCount(rows.value))
+        springY?.cancel()
+        val size = state.height.toFloat()
+        val s0 = clampedScroll(rowCount(rows.value)) - state.overY + Elastic.unrubber(state.overY, size)
         while (true) {
             val ev = awaitPointerEvent()
-            if (pressedCount(ev) >= 2) return pinch()
+            if (pressedCount(ev) >= 2) { if (state.overY != 0f) bounceY(0f); return pinch() }
             val ch = changeOf(ev, id)
             if (ch == null || !ch.pressed) {
-                if (ch != null) startScrollFling(tracker.calculateVelocity().y)
+                val vy = if (ch != null) tracker.calculateVelocity().y else 0f
+                if (state.overY != 0f) bounceY(-vy * Elastic.RESISTANCE)
+                else if (ch != null) startScrollFling(vy)
                 return
             }
             tracker.addPointerInputChange(ch)
             ch.consume()
-            state.scrollY = clampScroll(s0 - (ch.position.y - start.y))
+            scrollTo(s0 - (ch.position.y - start.y), size)
+        }
+    }
+
+    /** Rola a lista até [raw]; na UI v2 o que passa da ponta vira elástico. */
+    private fun scrollTo(raw: Float, size: Float) {
+        val rest = clampScroll(raw)
+        state.scrollY = rest
+        if (metrics.am) state.overY = Elastic.rubber(raw - rest, size)
+    }
+
+    // --- UI v2: barra de rolagem da direita ---------------------------------------------
+    /** Faixa vertical da barra desenhada neste quadro (o pintor escreve; NaN = escondida). */
+    var barTop = Float.NaN
+    var barBottom = Float.NaN
+    /** px de lista por px de barra. */
+    var barRatio = 0f
+
+    private var barWake: Job? = null
+
+    /** As barras ficam paradas [afterMs] antes de sumir: um único redesenho marcado, não um por quadro. */
+    fun wakeBars(afterMs: Long) {
+        if (barWake?.isActive == true) return
+        barWake = scope.launch { kotlinx.coroutines.delay(afterMs); requestRedraw() }
+    }
+
+    private fun onScrollBar(p: Offset): Boolean = metrics.am && !state.compact && !barTop.isNaN() && barRatio > 0f &&
+        p.x >= state.width - metrics.barReach && p.y in (barTop - metrics.barReach)..(barBottom + metrics.barReach)
+
+    /** Segurar a barra e arrastar leva a lista inteira por ela (a barra engrossa). */
+    private suspend fun AwaitPointerEventScope.scrollBarDrag(id: PointerId, start: Offset) {
+        springY?.cancel()
+        tick()
+        val size = state.height.toFloat()
+        val s0 = clampedScroll(rowCount(rows.value)) - state.overY
+        val ratio = barRatio
+        state.barHeld = true
+        try {
+            while (true) {
+                val ev = awaitPointerEvent()
+                val ch = changeOf(ev, id)
+                if (ch == null || !ch.pressed || pressedCount(ev) >= 2) {
+                    consumeAll(ev)
+                    if (state.overY != 0f) bounceY(0f)
+                    return consumeUntilUp()
+                }
+                consumeAll(ev)
+                scrollTo(s0 + (ch.position.y - start.y) * ratio, size)
+            }
+        } finally {
+            state.barHeld = false
         }
     }
 
@@ -1774,12 +1922,11 @@ internal class TimelineController(
             if (pressedCount(ev) < 2) break
             val factor = ev.calculateZoom()
             if (TimelinePlatform.anchorAtStart) aeZoom(factor)
-            else if (UiV2.animV2) {
-                // UI v2 com a "Animação clássica" desligada: o instante sob os dedos fica sob
-                // os dedos (T3 do AM); com o cabeçote fixo no meio, a vista anda pelo scrub.
-                // 18/12 (item 9): com a v2 de fábrica (clássica ligada, padrão da 1.2.0) a
-                // pinça volta a ampliar em volta do cabeçote, como a correção da v1: ancorar
-                // nos dedos fazia a timeline rolar sozinha (e pausar) a cada zoom.
+            else if (UiV2.ligada) {
+                // UI v2: o instante sob os dedos fica sob os dedos (âncora no foco da pinça,
+                // lida no código do AM 5.0.273); com o cabeçote fixo no meio, a vista anda
+                // pelo scrub. Em 18/12 (item 9) isso tinha saído da v2 de fábrica; em 19/12 o
+                // dono pediu a linha do tempo idêntica à do AM e a âncora voltou.
                 val focus = ev.calculateCentroid(useCurrent = true)
                 if (focus == Offset.Unspecified) state.pps = Zoom.clamp(state.pps * factor)
                 else {
@@ -2266,7 +2413,8 @@ internal class TimelineController(
             return consumeUntilUp()
         }
         heavy()
-        pauseIfPlaying()
+        // UI v2 (gravação do dono no AM): a reprodução continua enquanto a camada troca de lugar.
+        if (!metrics.am) pauseIfPlaying()
         if (omega) {
             // Omega (P1-6): reordenar pelo fundo da linha ou pela alça ≡ não mexe na seleção.
         } else if (grabbed != null) {
@@ -2515,7 +2663,10 @@ internal class TimelineController(
                 val after = clampScroll(before + (value - last))
                 last = value
                 state.scrollY = after
-                if (after == before) cancelAnimation()
+                if (after == before) {
+                    cancelAnimation()
+                    if (metrics.am) bounceY(velocity)
+                }
             }
         }
     }

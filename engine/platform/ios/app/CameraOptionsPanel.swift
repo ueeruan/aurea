@@ -503,9 +503,9 @@ struct CameraOptionsPanel: View {
                 .frame(height: 37.5)
                 .accessibilityAddTraits(.isHeader)
             // 0.4.6: a névoa que a câmera vê (a volumetria da cena, com raios do sol).
-            ScrollView { SceneFogControls().accessibilityIdentifier("camera.fog") }
+            ScrollView { SceneFogControls().amParams(UiV2.shared.ligada).accessibilityIdentifier("camera.fog") }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, UiV2.shared.ligada ? 6 : 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 

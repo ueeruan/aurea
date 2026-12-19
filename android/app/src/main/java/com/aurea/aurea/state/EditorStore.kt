@@ -171,6 +171,8 @@ private const val ERRC_UNSUPPORTED_FORMAT = 17L
 private const val ERRC_BUDGET_EXCEEDED = 9L
 /** Linhas de parâmetro lidas por efeito (o iOS dobra o buffer quando enche; aqui cabe o maior efeito). */
 private const val MAX_EFFECT_PARAM_ROWS = 1024
+/** UI v2: duração da camada nova, medida no Alight Motion 5.0.273 (texto, forma e nulo = 2 s). Par: AureaModel.swift. */
+private const val NEW_LAYER_SECONDS_V2 = 2f
 private const val MAX_LAYER_NAME_BUFFER = 8 * 1024 * 1024
 /** Quadros que o leitor de sequência do motor abre (media/ImageSequence.hpp). */
 private val SEQUENCE_FRAME_EXTENSIONS = setOf("png", "exr", "tga", "jpg", "jpeg", "bmp")
@@ -1402,6 +1404,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 if (ok) proxies.pushModeToEngine()
                 // UI v2 (teste): a qualidade cheia volta mais cedo depois do gesto.
                 if (ok) engine.setQuickRefine(com.aurea.aurea.config.UiV2.ligada)
+                // UI v2 (fluxo do Alight Motion, 19/12/2026): a camada nova entra com 2 s no cabeçote.
+                // Só no toque: o Aurea PC segue o After Effects e nem chama o nativo novo.
+                if (ok && com.aurea.aurea.config.UiV2.ligada && !com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe) {
+                    engine.setNewLayerSeconds(NEW_LAYER_SECONDS_V2)
+                    engine.setSplitToTop(true)
+                }
                 if (ok) ExitDiagnostics.mark(app, Phase.ENGINE_READY, "init_ms=$initializeMs")
                 if (ok) pendingSurface?.let { (s, w, h) -> engine.attachSurface(s, w, h) }
                 pendingSurface = null
@@ -5756,7 +5764,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         engine.beginCommandBatch()
         if (live) batch.pause()
         batch.beginUndoGroup("dividir")
-        targets.forEach { if (live) batch.splitLayerAtPlayhead(it.id) else batch.splitLayer(it.id, t) }
+        // Do fundo para a frente: com a metade direita indo ao topo (UI v2), a ordem entre elas se mantém.
+        targets.asReversed().forEach { if (live) batch.splitLayerAtPlayhead(it.id) else batch.splitLayer(it.id, t) }
         batch.endUndoGroup()
         engine.submitCommands()
         wakeStatusLoop()
@@ -10149,6 +10158,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (engine.setLayer3D(id, on)) { refreshNow(); refreshDetail() }
     }
 
+    /** Liga ou desliga o 3D de uma camada qualquer (o símbolo dela no cabeçalho da linha do tempo). */
+    fun setLayer3D(layer: Long, on: Boolean) {
+        if (!ready) return
+        if (engine.setLayer3D(layer, on)) { refreshNow(); refreshDetail() }
+    }
+
     fun enableLayer3D() {
         val id = primary ?: return
         if (engine.enableLayer3D(id)) {
@@ -10592,7 +10607,18 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     // --- Modo Edição (timeline magnética) -------------------------------------------
     /** Aparar empurra/puxa as seguintes; excluir fecha o buraco. */
     var autoKeyTransforms by mutableStateOf(true)
-    var snapping by mutableStateOf(true)
+    /** A escolha do ímã nesta sessão; null = o padrão do modo ([snapping]). */
+    private var snappingChoice by mutableStateOf<Boolean?>(null)
+    /**
+     * Ímã da linha do tempo. 19/12/2026 (pedido do dono: idêntico ao AM 5.0.273): na
+     * Composição com a v2 no toque ele vem DESLIGADO — no Alight Motion mover, aparar e
+     * arrastar keyframe não têm ímã. Na Edição (trilha magnética) e no Aurea PC continua
+     * ligado. A opção dos ajustes do projeto troca nos dois casos.
+     */
+    var snapping: Boolean
+        get() = snappingChoice ?: !(com.aurea.aurea.config.UiV2.ligada &&
+            !com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe && uiMode != UI_MODE_EDIT)
+        set(value) { snappingChoice = value }
     /**
      * Losangos de keyframe em TODAS as linhas da timeline (padrão). Desligado,
      * só as camadas escolhidas mostram (e deixam tocar) os seus — com muitas
@@ -12247,6 +12273,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * [3..6] cor, [7..10] início, [11..14] fim, [15..18] pontas, [19] animados, [20] keyframe aqui,
      * [21] 1 = forma aceita, [22..23] caixa. Nulo fora de forma SDF.
      */
+    /** Preenchimento de qualquer forma (o quadradinho do cabeçalho na timeline da UI v2). */
+    internal fun shapeFillOf(layer: Long): FloatArray? = if (destroyed || !ready) null else engine.queryShapeFill(layer)
+    /** Parâmetros de qualquer forma viva ([0] tipo, [2] lados), para a silhueta do mesmo cabeçalho. */
+    internal fun shapeParamsOf(layer: Long): FloatArray? = if (destroyed || !ready) null else engine.queryShapeParams(layer)
     var shapeFill by mutableStateOf<FloatArray?>(null)
         private set
 

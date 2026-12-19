@@ -230,6 +230,9 @@ internal fun RotationDial(
     ) {
         val a = read().let { if (it.isFinite()) it else 0f }
         val (turns, rest) = rotationTurns(a)
+        // UI v2 (disco do AM 5.0.273): o botão fica à DIREITA em 0° (3 h) e anda no sentido
+        // horário; antes ficava no alto (12 h). Só o desenho muda: o arrasto é relativo.
+        val zero = if (com.aurea.aurea.editor.amFlowOn) 90.0 else 0.0
         val handleR = 17.5.dp.toPx()
         val radius = min(size.width, size.height) / 2f - 2.dp.toPx() - handleR
         if (radius <= 4.dp.toPx()) return@Canvas
@@ -240,7 +243,7 @@ internal fun RotationDial(
         drawCircle(Color.White.copy(alpha = 0.25f), radius, c,
             style = Stroke(2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
         run {
-            val t0 = Math.toRadians(rest.toDouble())
+            val t0 = Math.toRadians(rest.toDouble() + zero)
             drawLine(AureaColors.Accent, c, Offset(c.x + radius * sin(t0).toFloat(), c.y - radius * cos(t0).toFloat()),
                 2.5.dp.toPx(), cap = StrokeCap.Round)
         }
@@ -248,7 +251,7 @@ internal fun RotationDial(
         if (kotlin.math.abs(a) > 360f && rest != 0f) {
             drawArc(
                 AureaColors.Accent,
-                startAngle = -90f,
+                startAngle = -90f + zero.toFloat(),
                 sweepAngle = rest,
                 useCenter = false,
                 topLeft = Offset(c.x - radius, c.y - radius),
@@ -277,7 +280,7 @@ internal fun RotationDial(
             }
         }
         // Alça: sombra suave + disco claro.
-        val t = Math.toRadians(rest.toDouble())
+        val t = Math.toRadians(rest.toDouble() + zero)
         val h = Offset(c.x + radius * sin(t).toFloat(), c.y - radius * cos(t).toFloat())
         val shadow = 4.dp.toPx()
         drawCircle(

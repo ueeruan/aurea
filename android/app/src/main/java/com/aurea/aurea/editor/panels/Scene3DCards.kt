@@ -91,14 +91,16 @@ internal fun SceneCardTile(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // 18/12/2026 (painéis 3D refeitos): cantos 12, sem moldura em repouso; aceso = borda destaque.
-        val shape = RoundedCornerShape(12.dp)
+        val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+        val corner = if (am) 6.dp else 12.dp
+        val shape = RoundedCornerShape(corner)
         Box(
             Modifier.fillMaxWidth().aspectRatio(SCENE_CARD_W.toFloat() / SCENE_CARD_H).clip(shape)
-                .background(if (on) AureaColors.AccentDim else AureaColors.Chip)
+                .background(if (on) AureaColors.AccentDim else if (am) AureaColors.FxLowSurface else AureaColors.Chip)
                 .border(if (on) 1.5.dp else 0.dp, if (on) AureaColors.Accent else Color.Transparent, shape),
             contentAlignment = Alignment.Center,
         ) {
-            if (thumb != null) Image(thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().padding(if (on) 3.dp else 0.dp).clip(RoundedCornerShape(if (on) 9.dp else 12.dp)))
+            if (thumb != null) Image(thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().padding(if (on) 3.dp else 0.dp).clip(RoundedCornerShape(if (on) corner - 3.dp else corner)))
             else if (glyph != null) CupertinoIcon(glyph, 20.dp, if (on) AureaColors.Accent else AureaColors.Muted)
         }
         Spacer(Modifier.height(5.dp))
@@ -111,7 +113,7 @@ internal fun SceneCardTile(
 /** Cartões numa fileira que rola para o lado: sobra lugar para os ajustes logo abaixo. */
 @Composable
 internal fun SceneCardRow(content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = if (com.aurea.aurea.ui.ds.LocalAmParams.current) 4.dp else 8.dp, horizontal = 8.dp - kitSide(8.dp)),
         horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
@@ -121,7 +123,7 @@ internal val SceneCardWidth = 84.dp
 /** Grade de [columns] colunas iguais. */
 @Composable
 internal fun <T> SceneCardGrid(items: List<T>, columns: Int = 3, tile: @Composable (T, Modifier) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = if (com.aurea.aurea.ui.ds.LocalAmParams.current) 4.dp else 8.dp, horizontal = 8.dp - kitSide(8.dp)), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items.chunked(columns).forEach { line ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 line.forEach { tile(it, Modifier.weight(1f)) }
@@ -136,6 +138,7 @@ internal fun <T> SceneCardGrid(items: List<T>, columns: Int = 3, tile: @Composab
 internal fun SceneSwitchBlock(
     title: String, hint: String, on: Boolean, tag: String, onSwitch: (Boolean) -> Unit, content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) { AmCard(title, Modifier.testTag(tag), tag, on = on, onSwitch = onSwitch, content = content); return }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(AureaColors.Chip).testTag(tag)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp)

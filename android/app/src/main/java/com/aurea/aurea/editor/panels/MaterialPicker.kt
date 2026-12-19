@@ -93,6 +93,44 @@ internal fun MaterialPicker(
     val current = options.firstOrNull { it.id == selected } ?: options.first()
     val turn by animateFloatAsState(if (open) 180f else 0f, tween(180), label = "chevron")
     val hint = stringResource(R.string.mat3d_picker_hint)
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) {
+        // Jeito do Alight Motion: rótulo na coluna dos nomes, caixa com a bola e o nome; a lista abre embaixo.
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = com.aurea.aurea.ui.ds.FxRow.List).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                AmLabel(title)
+                Row(
+                    Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(6.dp)).background(AureaColors.FxLowSurface).testTag(tag)
+                        .semantics(mergeDescendants = true) { role = Role.DropdownList; contentDescription = "$title: ${current.label}. $hint"; stateDescription = current.label }
+                        .tocavel(shrink = 1f) { open = !open }.padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MaterialBall(current.thumb, current.fallback, 26.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(current.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = AureaColors.Text)))
+                    Box(Modifier.rotate(turn)) { CupertinoIcon(CupertinoGlyph.ChevronDown, 12.dp, AureaColors.FxListIcon) }
+                }
+            }
+            if (open) Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp).clip(RoundedCornerShape(5.dp))
+                .background(AureaColors.FxLowSurface).heightIn(max = 264.dp).verticalScroll(rememberScrollState()).testTag("$tag.card")) {
+                options.forEach { option ->
+                    val on = option.id == current.id
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp).background(if (on) AureaColors.FxSegmentPick else Color.Transparent).testTag(option.tag)
+                            .semantics(mergeDescendants = true) { this.selected = on; role = Role.RadioButton; contentDescription = option.label }
+                            .tocavel(shrink = 1f) { open = false; if (!on) onPick(option.id) }.padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MaterialBall(option.thumb, option.fallback, 28.dp)
+                        Text(option.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 10.dp),
+                            style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp, color = if (on) AureaColors.Accent else AureaColors.Text)))
+                        if (on) CupertinoIcon(CupertinoGlyph.CheckmarkAlt, 14.dp, AureaColors.Accent)
+                    }
+                }
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
         // A LINHA: "Material" à esquerda, a escolhida (bola + nome + ▾) à direita.
         Row(
@@ -209,6 +247,7 @@ private fun Modifier.drawBehindDashed(color: Color): Modifier = this.drawBehind 
 /** Linha que abre outra tela (ícone, nome e ›), 52 dp — a "PBR", o "Ambiente 3D". */
 @Composable
 internal fun NavRow3D(glyph: Char, label: String, tag: String, detail: String? = null, onClick: () -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) { AmNavRow(glyph, label, tag, detail, onClick = onClick); return }
     Row(
         Modifier
             .fillMaxWidth()

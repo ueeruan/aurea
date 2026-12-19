@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,15 +85,15 @@ internal fun MocapSection(env: PanelEnv, onAutoRig: () -> Unit = { env.store.sta
     }
     fun pickVideo() = gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
 
-    Spacer(Modifier.height(12.dp))
-    KitTitle(stringResource(R.string.mocap_title))
+    Spacer(Modifier.height(kitSide(12.dp)))
+    KitGroup(stringResource(R.string.mocap_title), "panel3d.mocap") {
     when (flow.step) {
         // Esqueleto do arquivo que não é humanoide (1): associar os ossos; nenhum (0): AutoRig.
         MocapFlow.Step.NeedRig -> if (flow.status == 1) KitHint(stringResource(R.string.mocap_need_map)) else {
             KitHint(stringResource(R.string.mocap_need_rig))
             Spacer(Modifier.height(8.dp))
             if (store.autoRigState == 1) {
-                LinearProgressIndicator(progress = { store.autoRigProgress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(),
+                LinearProgressIndicator(progress = { store.autoRigProgress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(horizontal = kitInset()),
                     color = AureaColors.Accent, trackColor = AureaColors.Chip)
             } else {
                 Box(Modifier.testTag("panel3d.mocap.autorig")) {
@@ -120,11 +121,11 @@ internal fun MocapSection(env: PanelEnv, onAutoRig: () -> Unit = { env.store.sta
             val pct = (flow.progress * 100f).roundToInt().coerceIn(0, 100)
             val label = stringResource(R.string.mocap_analyzing, pct)
             Text(label, style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)),
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                modifier = Modifier.padding(horizontal = kitInset()).semantics { liveRegion = LiveRegionMode.Polite })
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(
                 progress = { flow.progress.coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().testTag("panel3d.mocap.progress").semantics {
+                modifier = Modifier.fillMaxWidth().padding(horizontal = kitInset()).testTag("panel3d.mocap.progress").semantics {
                     contentDescription = label
                     progressBarRangeInfo = ProgressBarRangeInfo(flow.progress.coerceIn(0f, 1f), 0f..1f)
                 },
@@ -143,7 +144,7 @@ internal fun MocapSection(env: PanelEnv, onAutoRig: () -> Unit = { env.store.sta
                 Spacer(Modifier.height(6.dp))
                 Text(stringResource(R.string.mocap_low_conf, names),
                     style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = AureaColors.Warning)),
-                    modifier = Modifier.testTag("panel3d.mocap.lowconf").semantics { liveRegion = LiveRegionMode.Polite })
+                    modifier = Modifier.padding(horizontal = kitInset()).testTag("panel3d.mocap.lowconf").semantics { liveRegion = LiveRegionMode.Polite })
             }
             Box(Modifier.testTag("panel3d.mocap.preview")) {
                 ToggleLine(stringResource(R.string.mocap_preview), flow.previewOn) { flow.setPreview(it) }
@@ -166,7 +167,7 @@ internal fun MocapSection(env: PanelEnv, onAutoRig: () -> Unit = { env.store.sta
             if (flow.applied >= 0) {
                 Spacer(Modifier.height(6.dp))
                 Text(stringResource(R.string.mocap_applied, flow.applied), style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Accent)),
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    modifier = Modifier.padding(horizontal = kitInset()).semantics { liveRegion = LiveRegionMode.Polite })
             }
             MocapError(flow.error)
             Spacer(Modifier.height(6.dp))
@@ -175,8 +176,9 @@ internal fun MocapSection(env: PanelEnv, onAutoRig: () -> Unit = { env.store.sta
             }
         }
     }
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(kitSide(6.dp)))
     KitHint(stringResource(R.string.mocap_limits))
+    }
 }
 
 /**
@@ -211,7 +213,7 @@ private fun MocapError(code: Int) {
     }
     Spacer(Modifier.height(6.dp))
     Text(stringResource(id), style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Warning)),
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        modifier = Modifier.padding(horizontal = kitInset()).semantics { liveRegion = LiveRegionMode.Polite })
 }
 
 private fun limbName(i: Int): Int = when (i) {

@@ -189,6 +189,11 @@ internal fun TransformPanel(env: PanelEnv, tab: TransformTab, onTab: (TransformT
             else -> com.aurea.aurea.state.GIZMO_MOVE
         })
     }
+    // UI v2: o palco sabe a aba aberta (StageMath.flowFaceGestures decide os gestos da prévia).
+    DisposableEffect(face) {
+        com.aurea.aurea.editor.StageTransformFace.id = face.id
+        onDispose { com.aurea.aurea.editor.StageTransformFace.id = null }
+    }
     LaunchedEffect(tab, isCamera) {
         if (face != tab) {
             onTab(face)
@@ -337,6 +342,7 @@ internal fun TransformPanel(env: PanelEnv, tab: TransformTab, onTab: (TransformT
             onTab = { id -> TransformTab.byId(id)?.let(onTab) },
             scrollContent = false,
             tallHeader = { TransformSummary(store, tabs, onTab) },
+            iconTabs = com.aurea.aurea.editor.amFlowOn,
         ) {
             // O Mover não depende do 3D: arrastar o Z de uma camada 2D liga o "3D em uso"
             // no meio do gesto, e recriar a face cancelaria o arrasto.
@@ -362,7 +368,7 @@ internal fun TransformPanel(env: PanelEnv, tab: TransformTab, onTab: (TransformT
             add("transform.tab.rotate")
             add("transform.tab.scale")
             if (!isCamera) add("transform.tab.skew")
-        })
+        }, if (com.aurea.aurea.editor.amFlowOn && !LocalTallPanel.current) iconTabsWidth() else PanelFrameDefaults.RailWidth)
     }
 }
 
@@ -462,7 +468,7 @@ private fun transformMoreEntries(
         add(MenuEntry.Item(next, enabled = navigation?.hasNext == true) {
             navigation?.takeIf { it.hasNext }?.let { store.pause(); store.seek(it.nextFrame) }
         })
-        if (onExpression != null) add(MenuEntry.Item(expression) { onExpression() })
+        if (onExpression != null) add(MenuEntry.Item(expression, tag = "transform.more.expression") { onExpression() })
         if (face == TransformTab.Girar && !show3D) {
             // O antigo botão "Girar em 3D" da face (2D): liga X/Y/Z na camada.
             add(MenuEntry.Item(rotate3D, glyph = CupertinoGlyph.Cube, tag = "transform.enable3d") { store.enableLayer3D() })
@@ -685,11 +691,11 @@ internal fun TfPillGap() {
  * na aba de baixo; o id serve aos testes de UI, iguais ao iOS.
  */
 @Composable
-internal fun BoxScope.PanelTabTags(tags: List<String>) {
+internal fun BoxScope.PanelTabTags(tags: List<String>, width: androidx.compose.ui.unit.Dp = PanelFrameDefaults.RailWidth) {
     if (tags.size < 2) return
     Row(Modifier.matchParentSize()) {
         Spacer(Modifier.weight(1f))
-        Column(Modifier.width(PanelFrameDefaults.RailWidth).fillMaxHeight()) {
+        Column(Modifier.width(width).fillMaxHeight()) {
             tags.forEach { tag ->
                 Box(Modifier.weight(1f).fillMaxWidth().testTag(tag))
             }

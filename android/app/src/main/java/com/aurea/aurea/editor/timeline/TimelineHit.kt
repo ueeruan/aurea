@@ -11,6 +11,20 @@ internal enum class HitKind {
     CURRENT_TIME,
 }
 
+/** Símbolos do cabeçalho da camada ([TimelineMetrics.switch3dLeft]). */
+internal enum class HeaderSwitch {
+    THREE_D, MOTION_BLUR;
+
+    companion object {
+        /** O símbolo sob o dedo em [x] (null = olho, miniatura ou fora do cabeçalho). */
+        fun at(m: TimelineMetrics, x: Float): HeaderSwitch? = when {
+            !m.am || x < m.switch3dLeft || x >= m.headerColumn -> null
+            x < m.switchBlurLeft -> THREE_D
+            else -> MOTION_BLUR
+        }
+    }
+}
+
 /** Omega (área 03, P1-3): o dedo está na zona do tempo atual (centrada no cabeçote)? */
 internal fun omegaCurrentTimeHit(m: TimelineMetrics, x: Float, y: Float, centerX: Float): Boolean =
     m.referenceTrial && y >= m.omegaTimeTouchTop && y <= m.omegaTimeTouchBottom &&

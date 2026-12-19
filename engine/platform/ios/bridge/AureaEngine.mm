@@ -1534,6 +1534,12 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 - (void)setQuickRefine:(BOOL)on {
     if (auto* e = self.engine) e->set_quick_refine(on == YES);
 }
+- (void)setSplitToTop:(BOOL)on {
+    if (auto* e = self.engine) e->set_split_to_top(on == YES);
+}
+- (void)setNewLayerSeconds:(float)seconds {
+    if (auto* e = self.engine) e->set_new_layer_seconds(seconds);
+}
 
 - (uint32_t)proxyMode {
     auto* e = self.engine;

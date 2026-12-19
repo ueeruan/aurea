@@ -356,6 +356,7 @@ struct MocapSection: View {
     let onAutoRig: (() -> Void)?
     @State private var picking = false
     @State private var recording = false
+    @Environment(\.amParams) private var am
 
     /// Uso: `MocapSection(engine: model.engine, layer: layerId).id(layerId)` no painel 3D.
     init(engine: AureaEngine, layer: Int64, onAutoRig: (() -> Void)? = nil) {
@@ -366,9 +367,11 @@ struct MocapSection: View {
     private static let limbKeys = ["mocap_limb_torso", "mocap_limb_head", "mocap_limb_left_arm",
                                    "mocap_limb_right_arm", "mocap_limb_left_leg", "mocap_limb_right_leg"]
 
+    private func gap(_ height: CGFloat) -> some View { Color.clear.frame(height: am ? 0 : height) }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Spacer().frame(height: 12)
+        AmGroup("mocap_title", id: "panel3d.mocap") {
+            gap(12)
             title("mocap_title")
             switch flow.step {
             case .needRig:
@@ -377,9 +380,9 @@ struct MocapSection: View {
                     note(AureaText.t("mocap_need_map"))
                 } else {
                     note(AureaText.t("mocap_need_rig"))
-                    Spacer().frame(height: 8)
+                    gap(8)
                     if model.autoRigState == 1 {
-                        ProgressView(value: Double(min(1, max(0, model.autoRigProgress)))).tint(AureaColors.accent)
+                        ProgressView(value: Double(min(1, max(0, model.autoRigProgress)))).tint(AureaColors.accent).kitInset()
                     } else {
                         card("mocap_autorig", nil, id: "panel3d.mocap.autorig") {
                             if let onAutoRig { onAutoRig() } else { model.startAutoRig() }
@@ -388,7 +391,7 @@ struct MocapSection: View {
                 }
             case .choose:
                 note(AureaText.t("mocap_intro"))
-                Spacer().frame(height: 8)
+                gap(8)
                 card("mocap_import", "mocap_import_hint", id: "panel3d.mocap.import") { picking = true }
                 card("mocap_record", "mocap_record_hint", id: "panel3d.mocap.record") {
                     if UIImagePickerController.isSourceTypeAvailable(.camera) { recording = true }
@@ -399,16 +402,17 @@ struct MocapSection: View {
             case .analyzing:
                 let pct = Int((flow.progress * 100).rounded())
                 Text(AureaText.t("mocap_analyzing", max(0, min(100, pct))))
-                    .font(.aurea(size: 13)).foregroundStyle(AureaColors.text)
+                    .font(.aurea(size: 13)).foregroundStyle(AureaColors.text).kitInset()
                 Spacer().frame(height: 8)
                 ProgressView(value: Double(min(1, max(0, flow.progress))))
                     .tint(AureaColors.accent)
                     .accessibilityIdentifier("panel3d.mocap.progress")
                     .accessibilityLabel(AureaText.t("mocap_analyze"))
                     .accessibilityValue("\(pct)%")
+                    .kitInset()
                 Button(AureaText.t("mocap_cancel")) { flow.cancel() }
                     .font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.accent)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: 44).kitInset()
                     .accessibilityIdentifier("panel3d.mocap.cancel")
             case .ready:
                 if flow.report.count >= 2 {
@@ -417,27 +421,29 @@ struct MocapSection: View {
                 if !flow.uncertainLimbs.isEmpty {
                     let names = flow.uncertainLimbs.map { AureaText.t(Self.limbKeys[$0]) }.joined(separator: ", ")
                     Text(AureaText.t("mocap_low_conf", names)).font(.aurea(size: 12)).foregroundStyle(AureaColors.warning)
-                        .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 6).kitInset()
                         .accessibilityIdentifier("panel3d.mocap.lowconf")
                 }
+                Group {
                 toggle("mocap_preview", on: flow.previewOn) { flow.setPreview($0) }
                     .accessibilityIdentifier("panel3d.mocap.preview")
-                slider("mocap_intensity", value: flow.intensity * 100, range: 0...150, unit: "%", decimals: 0, id: "intensity") { flow.intensity = $0 / 100 }
-                slider("mocap_smoothing", value: flow.smoothing * 100, range: 0...100, unit: "%", decimals: 0, id: "smoothing") { flow.smoothing = $0 / 100 }
-                slider("mocap_speed", value: flow.speed, range: 0.25...4, unit: "×", decimals: 2, step: 0.05, id: "speed") { flow.speed = $0 }
-                slider("mocap_yaw", value: flow.yaw, range: -180...180, unit: "°", decimals: 0, id: "yaw") { flow.yaw = $0 }
-                slider("mocap_floor", value: flow.floor * 100, range: -50...50, unit: "%", decimals: 0, id: "floor") { flow.floor = $0 / 100 }
+                slider("mocap_intensity", value: flow.intensity * 100, range: 0...150, unit: "%", decimals: 0, reset: 100, id: "intensity") { flow.intensity = $0 / 100 }
+                slider("mocap_smoothing", value: flow.smoothing * 100, range: 0...100, unit: "%", decimals: 0, reset: 50, id: "smoothing") { flow.smoothing = $0 / 100 }
+                slider("mocap_speed", value: flow.speed, range: 0.25...4, unit: "×", decimals: 2, step: 0.05, reset: 1, id: "speed") { flow.speed = $0 }
+                slider("mocap_yaw", value: flow.yaw, range: -180...180, unit: "°", decimals: 0, reset: 0, id: "yaw") { flow.yaw = $0 }
+                slider("mocap_floor", value: flow.floor * 100, range: -50...50, unit: "%", decimals: 0, reset: 0, id: "floor") { flow.floor = $0 / 100 }
                 toggle("mocap_foot_lock", on: flow.footLock) { flow.footLock = $0; flow.retune() }
-                Spacer().frame(height: 8)
+                }
+                gap(8)
                 card("mocap_apply", "mocap_apply_hint", id: "panel3d.mocap.apply") { flow.apply() }
                 if flow.applied >= 0 {
                     Text(AureaText.t("mocap_applied", flow.applied)).font(.aurea(size: 12)).foregroundStyle(AureaColors.accent)
-                        .padding(.bottom, 6)
+                        .padding(.bottom, 6).kitInset()
                 }
                 errorLine
                 card("mocap_new_video", nil, id: "panel3d.mocap.another") { picking = true }
             }
-            Spacer().frame(height: 6)
+            gap(6)
             note(AureaText.t("mocap_limits"))
         }
         .onAppear { flow.onChanged = { [weak model] in model?.refreshModel(force: true) } }
@@ -459,22 +465,28 @@ struct MocapSection: View {
             : flow.error == 3 ? "mocap_err_apply" : nil
         if let key {
             Text(AureaText.t(key)).font(.aurea(size: 12)).foregroundStyle(AureaColors.warning)
-                .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
+                .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6).kitInset()
         }
     }
 
-    private func title(_ key: String) -> some View {
-        Text(AureaText.t(key)).font(.aurea(size: 13, weight: .bold))
-            .foregroundStyle(AureaColors.muted).padding(.top, 8).padding(.bottom, 4)
-            .accessibilityAddTraits(.isHeader)
+    @ViewBuilder private func title(_ key: String) -> some View {
+        if !am {
+            Text(AureaText.t(key)).font(.aurea(size: 13, weight: .bold))
+                .foregroundStyle(AureaColors.muted).padding(.top, 8).padding(.bottom, 4)
+                .accessibilityAddTraits(.isHeader)
+        }
     }
 
     private func note(_ text: String) -> some View {
         Text(text).font(.aurea(size: 12)).lineSpacing(2)
             .foregroundStyle(AureaColors.muted).fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, am ? 6 : 0).kitInset()
     }
 
-    private func card(_ key: String, _ detail: String?, id: String, action: @escaping () -> Void) -> some View {
+    @ViewBuilder private func card(_ key: String, _ detail: String?, id: String, action: @escaping () -> Void) -> some View {
+        if am { AmNavRow(label: AureaText.t(key), tag: id, action: action) } else { classicCard(key, detail, id: id, action: action) }
+    }
+    private func classicCard(_ key: String, _ detail: String?, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(AureaText.t(key)).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.text)
@@ -493,7 +505,10 @@ struct MocapSection: View {
         .accessibilityIdentifier(id)
     }
 
-    private func toggle(_ key: String, on: Bool, change: @escaping (Bool) -> Void) -> some View {
+    @ViewBuilder private func toggle(_ key: String, on: Bool, change: @escaping (Bool) -> Void) -> some View {
+        if am { AmToggleRow(label: AureaText.t(key), on: on, onChange: change) } else { classicToggle(key, on: on, change: change) }
+    }
+    private func classicToggle(_ key: String, on: Bool, change: @escaping (Bool) -> Void) -> some View {
         HStack {
             Text(AureaText.t(key)).font(.aurea(size: 13)).foregroundStyle(AureaColors.text)
             Spacer(minLength: 8)
@@ -507,8 +522,17 @@ struct MocapSection: View {
     }
 
     /// Régua do mocap: ao soltar, o motor resolve de novo e a prévia acompanha.
-    private func slider(_ key: String, value: Float, range: ClosedRange<Float>, unit: String, decimals: Int,
-                        step: Float = 1, id: String, onValue: @escaping (Float) -> Void) -> some View {
+    @ViewBuilder private func slider(_ key: String, value: Float, range: ClosedRange<Float>, unit: String, decimals: Int,
+                                     step: Float = 1, reset: Float, id: String, onValue: @escaping (Float) -> Void) -> some View {
+        if am {
+            T3DRow(label: AureaText.t(key), value: value, step: (range.upperBound - range.lowerBound) / 220, range: range, unit: unit, decimals: decimals,
+                   reset: reset, rowTag: "mocap.\(id)", onStart: {}, onValue: onValue, onEnd: { flow.retune() },
+                   onCommit: { onValue($0); flow.retune() })
+                .accessibilityIdentifier("panel3d.mocap.\(id)")
+        } else { classicSlider(key, value: value, range: range, unit: unit, decimals: decimals, step: step, id: id, onValue: onValue) }
+    }
+    private func classicSlider(_ key: String, value: Float, range: ClosedRange<Float>, unit: String, decimals: Int,
+                               step: Float, id: String, onValue: @escaping (Float) -> Void) -> some View {
         let label = AureaText.t(key)
         let shown = String(format: "%.\(decimals)f", value) + unit
         return HStack(spacing: 10) {

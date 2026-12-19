@@ -490,6 +490,9 @@ private struct ValueDragModifier: ViewModifier {
     let onValue: (Float) -> Void
     let onEnd: () -> Void
     var snaps: [Float] = FxParamRowMath.defaultSnaps
+    /// Ganho CONSTANTE: o arrasto devagar não reduz o passo. UI v2: as réguas de Escalar e
+    /// Inclinar andam assim, como a régua do Alight Motion (par do `valueDrag` do Android).
+    var steady: Bool = false
 
     // O gesto entrega PONTOS e no iOS o ponto é a unidade densidade-independente
     // (o "dp" do Android): o `dx / density` do Kotlin já vem pronto.
@@ -544,7 +547,7 @@ private struct ValueDragModifier: ViewModifier {
                 guard dx != 0 else { return }
                 speed = FxParamRowMath.smoothSpeed(previous: speed, dx: dx, dt: dt)
                 let units = unitsPerDp()
-                if detent.step(-dx, gain: FxParamRowMath.scrubGain(pointers: 1, speed: speed),
+                if detent.step(-dx, gain: steady ? 1 : FxParamRowMath.scrubGain(pointers: 1, speed: speed),
                                from: from, unitsPerDp: units, min: min, max: max) {
                     haptic.impactOccurred(intensity: 0.6)
                 }
@@ -567,13 +570,14 @@ extension View {
                    unitsPerDp: @escaping () -> Float,
                    min: Float,
                    max: Float,
+                   steady: Bool = false,
                    onStart: @escaping () -> Void,
                    onValue: @escaping (Float) -> Void,
                    onEnd: @escaping () -> Void,
                    snaps: [Float] = FxParamRowMath.defaultSnaps) -> some View {
         modifier(ValueDragModifier(enabled: enabled, start: start, unitsPerDp: unitsPerDp,
                                    min: min, max: max, onStart: onStart,
-                                   onValue: onValue, onEnd: onEnd, snaps: snaps))
+                                   onValue: onValue, onEnd: onEnd, snaps: snaps, steady: steady))
     }
 }
 
@@ -1847,6 +1851,9 @@ private struct AureaDropdownMenuRow: View {
 enum PanelFrameMetrics {
     static let height: CGFloat = 200
     static let railWidth: CGFloat = PanelMetrics.railWidth
+    /// UI v2: as duas colunas quando as abas são de ícone à direita (medida no Alight Motion 5.0.273).
+    /// Abaixo de 400 pt de tela ficam em `railWidth` (com 60 a fileira do Pivô era cortada). Par do PanelChrome.kt.
+    static var iconTabsWidth: CGFloat { UIScreen.main.bounds.width >= 400 ? 60 : railWidth }
     static let divider: CGFloat = 0.7
     static let tabRadius: CGFloat = PanelMetrics.tabRadius
     static let disabledAlpha: Double = 0.15
@@ -2019,6 +2026,10 @@ struct PanelFrame<Content: View>: View {
     private let trailing: AnyView?
     /// Painel alto (`tallPanel`): isto fica em cima e os controles descem, com as abas numa coluna à direita.
     private let tallHeader: AnyView?
+    /// UI v2 (19/12/2026, Alight Motion 5.0.273): as abas viram uma coluna de ícones à direita,
+    /// sem a faixa de cima, e as duas colunas passam a `iconTabsWidth`. O nome da aba continua
+    /// no VoiceOver. O painel alto não muda. Par do `iconTabs` do PanelChrome.kt.
+    private let iconTabs: Bool
     private let content: () -> Content
     @Environment(\.tallPanel) private var tallPanel
     /// F11: 0 = a moldura inteira; 1 = só a coluna esquerda (`LeftRail`); 2 = só as abas (`PanelIconTabs`).
@@ -2031,8 +2042,9 @@ struct PanelFrame<Content: View>: View {
     /// - `scrollContent`: o conteúdo rola por dentro (padrão); falso para listas próprias.
     init(rail: PanelRail, tabs: [PanelTab] = [], selectedTab: String? = nil, onTab: @escaping (String) -> Void = { _ in },
          scrollContent: Bool = true, leftColumn: AnyView? = nil, trailing: AnyView? = nil, tallHeader: AnyView? = nil,
-         @ViewBuilder content: @escaping () -> Content) {
+         iconTabs: Bool = UiV2.shared.ligada, @ViewBuilder content: @escaping () -> Content) {
         self.tallHeader = tallHeader
+        self.iconTabs = iconTabs
         self.rail = rail; self.tabs = tabs; self.selectedTab = selectedTab; self.onTab = onTab
         self.scrollContent = scrollContent; self.leftColumn = leftColumn; self.trailing = trailing; self.content = content
     }
@@ -2052,7 +2064,7 @@ struct PanelFrame<Content: View>: View {
                 ScrollView(.vertical) { tallHeader }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("panel.tall.header")
-            } else if tabs.count >= 2 { tabStrip }
+            } else if tabs.count >= 2 && !sideIcons { tabStrip }
             HStack(spacing: 0) {
                 if let leftColumn { leftColumn } else { leftRail }
                 divider
@@ -2071,7 +2083,7 @@ struct PanelFrame<Content: View>: View {
                     divider
                     trailing
                 }
-                if tall && tabs.count >= 2 {
+                if (tall || sideIcons) && tabs.count >= 2 {
                     divider
                     sideTabs
                 }
@@ -2082,6 +2094,18 @@ struct PanelFrame<Content: View>: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.frame")
     }
+
+    /// Aba sem ícone não cabe numa coluna só de ícones: aí a faixa com rótulo continua.
+    private var sideIcons: Bool { iconTabs && !(tallPanel && tallHeader != nil) && tabs.allSatisfy { $0.glyph != nil || $0.icon != nil } }
+    /// UI v2: quatro células de 50, como no Alight Motion; o "=" fica no ⋯ quando o menu já o tem.
+    private var hidesExpression: Bool {
+        guard UiV2.shared.ligada, !tallPanel, rail.expression == .none, let entries = rail.moreEntries?() else { return false }
+        return entries.contains { entry in
+            if case .row(let item) = entry { return item.tag?.contains("expression") == true }
+            return false
+        }
+    }
+    private var columnWidth: CGFloat { sideIcons ? PanelFrameMetrics.iconTabsWidth : PanelFrameMetrics.railWidth }
 
     private var divider: some View {
         Rectangle().fill(AureaColors.panelFrameDivider).frame(width: PanelFrameMetrics.divider).frame(maxHeight: .infinity)
@@ -2097,11 +2121,11 @@ struct PanelFrame<Content: View>: View {
             }
             .scrollDisabled(!overflow)
         }
-        .frame(width: PanelFrameMetrics.railWidth)
+        .frame(width: columnWidth)
     }
 
     private var leftRail: some View {
-        let count = 4 + (rail.supportsAnimation && rail.onExpression != nil ? 1 : 0)
+        let count = 4 + (rail.supportsAnimation && rail.onExpression != nil && !hidesExpression ? 1 : 0)
         return railLayout(count) { height in
             cell("panel.rail.back", label: AureaText.t("panel_voltar_ferramentas"), enabled: true, height: height, action: rail.onBack) {
                 CupertinoGlyph.text(CupertinoGlyph.ChevronLeft, size: PanelMetrics.railIcon, color: AureaColors.railIconInk).mirrorsInRtl()
@@ -2141,7 +2165,7 @@ struct PanelFrame<Content: View>: View {
     }
 
     @ViewBuilder private func expressionCell(_ height: CGFloat) -> some View {
-        if let onExpression = rail.onExpression {
+        if let onExpression = rail.onExpression, !hidesExpression {
             cell("panel.rail.expression",
                  label: AureaText.t(rail.expression == .none ? "panel_adicionar_expressao" : "panel_editar_expressao"),
                  enabled: true, height: height, action: onExpression) {
@@ -2195,7 +2219,7 @@ struct PanelFrame<Content: View>: View {
                 sideTab(tab, index: index)
             }
         }
-        .frame(width: PanelFrameMetrics.railWidth)
+        .frame(width: columnWidth)
         .frame(maxHeight: .infinity)
     }
 
@@ -2210,7 +2234,9 @@ struct PanelFrame<Content: View>: View {
         } label: {
             VStack(spacing: 4) {
                 tabIcon(shown, tint: tint).accessibilityHidden(true)
-                Text(shown.label).font(.aurea(size: 11)).foregroundColor(tint).lineLimit(1).minimumScaleFactor(0.7)
+                if !sideIcons {
+                    Text(shown.label).font(.aurea(size: 11)).foregroundColor(tint).lineLimit(1).minimumScaleFactor(0.7)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(fill, in: RoundedRectangle(cornerRadius: 10))
@@ -2921,8 +2947,19 @@ struct FxDropdownBox: View {
     var enabled = true
     var tag: String? = nil
     var label = ""
+    /// Título de grupo antes da opção (índice → título).
+    var headers: [Int: String] = [:]
     let onPick: (Int) -> Void
     @State private var open = false
+
+    private var entries: [MenuEntry] {
+        var out: [MenuEntry] = []
+        for (index, option) in options.enumerated() {
+            if let title = headers[index] { out.append(.header(title)) }
+            out.append(.item(option, selected: index == selected, tag: tag.map { "\($0).\(index)" }) { onPick(index) })
+        }
+        return out
+    }
 
     var body: some View {
         let ink = enabled ? AureaColors.accent : AureaColors.fxDisabledText
@@ -2944,11 +2981,7 @@ struct FxDropdownBox: View {
         }
         .buttonStyle(AureaPressStyle(shrink: 1))
         .disabled(!enabled)
-        .aureaAnchoredMenu(isPresented: $open, matchAnchorWidth: true, tag: tag.map { "\($0).menu" }) {
-            options.enumerated().map { (index, option) -> MenuEntry in
-                .item(option, selected: index == selected, tag: tag.map { "\($0).\(index)" }) { onPick(index) }
-            }
-        }
+        .aureaAnchoredMenu(isPresented: $open, matchAnchorWidth: true, tag: tag.map { "\($0).menu" }) { entries }
         .accessibilityLabel(label.isEmpty ? text : label)
         .accessibilityValue(text)
         .modifier(OptionalIdentifier(tag: tag))

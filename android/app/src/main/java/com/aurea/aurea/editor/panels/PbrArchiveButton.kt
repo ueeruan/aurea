@@ -76,13 +76,15 @@ internal fun PbrArchiveButton(
             }
         }
     }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        KitChip(stringResource(if (busy) R.string.pbr_applying else R.string.f7_import_zip), on = false,
+    Column(Modifier.fillMaxWidth().padding(vertical = kitSide(4.dp))) {
+        if (com.aurea.aurea.ui.ds.LocalAmParams.current) AmNavRow(com.aurea.aurea.ui.theme.CupertinoGlyph.Plus, stringResource(if (busy) R.string.pbr_applying else R.string.f7_import_zip), tag, enabled = enabled && !busy) {
+            picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+        } else KitChip(stringResource(if (busy) R.string.pbr_applying else R.string.f7_import_zip), on = false,
             Modifier.testTag(tag)) {
             if (enabled && !busy) picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
         }
         summary?.let {
-            Text(it, Modifier.padding(top = 4.dp).testTag("$tag.summary"),
+            Text(it, Modifier.padding(top = 4.dp, start = kitInset(), end = kitInset()).testTag("$tag.summary"),
                 style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
         }
     }

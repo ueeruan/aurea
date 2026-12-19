@@ -393,6 +393,10 @@ NS_SWIFT_NAME(AureaEngine)
 - (void)setProxyMode:(uint32_t)mode NS_SWIFT_NAME(setProxyMode(_:));
 /// UI v2 (teste): refino da prévia parada em 100 ms (v1: 250 ms). Par do aurea_jni.cpp.
 - (void)setQuickRefine:(BOOL)on NS_SWIFT_NAME(setQuickRefine(_:));
+/// UI v2: dividir leva a metade da direita ao topo da pilha, com o mesmo nome. Par do aurea_jni.cpp.
+- (void)setSplitToTop:(BOOL)on NS_SWIFT_NAME(setSplitToTop(_:));
+/// UI v2: a camada nova entra com `seconds` de duração (0 = regra de antes). Par do aurea_jni.cpp.
+- (void)setNewLayerSeconds:(float)seconds NS_SWIFT_NAME(setNewLayerSeconds(_:));
 - (uint32_t)proxyMode NS_SWIFT_NAME(proxyMode());
 /// Pedidos desta sessão de projeto: "queued", "generating", "ready", "failed"
 /// e "progress" (0..1, do vídeo sendo otimizado).

@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.aurea.aurea.R
+import com.aurea.aurea.config.UiV2
 import com.aurea.aurea.editor.panels.EditorPanel
 import com.aurea.aurea.editor.panels.TrackingStageProgress
 import com.aurea.aurea.ui.i18n.AppText
@@ -1615,12 +1616,30 @@ private suspend fun PointerInputScope.stageGestures(
             store.primary?.let { store.previewGestureBasis(it) } != null) {
             target = TARGET_LAYER; targetLayer = store.primary ?: 0L
         }
+        // UI v2 — fluxo de mover medido no Alight Motion 5.0.273 (19/12/2026,
+        // docs/rea/AM_fluxo_edicao_5.0.273.md): com camada escolhida o arrasto é DELA,
+        // comece no vazio ou sobre outra camada; sem nada escolhido, arrastar sobre uma
+        // camada só a escolhe. O toque parado continua igual (escolhe / limpa a seleção).
+        var selectOnly = false
+        if (m.valid) {
+            val sel = store.selection
+            val chosen = store.detail
+            val movable = if (sel.size == 1) chosen != null && !chosen.locked && activeAt(chosen, store.playhead) else sel.size >= 2
+            when (StageMath.flowDrag(stageFlowOn, StageView.zoomLock, target == TARGET_HANDLE, sel.size, movable,
+                target == TARGET_LAYER, target == TARGET_LAYER && (targetLayer in sel || targetLayer == store.primary))) {
+                StageMath.FLOW_SELECTION -> { target = TARGET_LAYER; targetLayer = store.primary ?: sel.first() }
+                StageMath.FLOW_SELECT_ONLY -> selectOnly = true
+            }
+        }
+        // UI v2: o que a prévia aceita na aba aberta do Mover e transformar.
+        val faceGestures = StageMath.flowFaceGestures(stageFlowOn, StageTransformFace.id)
         var mode = MODE_PENDING
         val anchorDistance = hypot(downX - m.markerAnchorX, downY - m.markerAnchorY)
         // A âncora só marca se o dedo não caiu sobre OUTRA camada visível por
         // cima: tocar num texto no meio de um vídeo selecionado é selecionar o
         // texto, não marcar o vídeo (era marca "do nada").
-        val anchorTap = m.markerAnchorValid && anchorDistance <= 24.dp.toPx() &&
+        // UI v2: tocar no meio da camada não marca o instante (o marcador mora no relógio da timeline).
+        val anchorTap = !stageFlowOn && m.markerAnchorValid && anchorDistance <= 24.dp.toPx() &&
             (handle < 0 || anchorDistance < hypot(downX - m.handles[handle * 2], downY - m.handles[handle * 2 + 1])) &&
             (!m.valid || hitLayer(store, m.cx(downX), m.cy(downY), 0f, includeLocked = false).let { it == null || it == store.primary })
         var lastTouchTime = down.uptimeMillis
@@ -1652,9 +1671,13 @@ private suspend fun PointerInputScope.stageGestures(
                     val midY = (a.position.y + b.position.y) / 2
                     // Lupa ligada: a pinça é SEMPRE da vista. Senão, só é da
                     // camada escolhida quando os dedos estão sobre ela.
-                    if (!StageView.zoomLock && d != null && m.valid && store.selection.size == 1 && !d.locked &&
+                    if (!StageView.zoomLock && store.selection.size == 1 && faceGestures and StageMath.FACE_PINCH == 0) {
+                        // UI v2: nesta aba do Mover e transformar dois dedos não escalam (nem a vista).
+                        mode = MODE_IDLE
+                    } else if (!StageView.zoomLock && d != null && m.valid && store.selection.size == 1 && !d.locked &&
                         activeAt(d, store.playhead) &&
-                        (store.previewGestureBasis(d.id) != null || LayerGeometry.contains(d, m.cx(a.position.x), m.cy(a.position.y), slack) ||
+                        (StageMath.flowPinchAnywhere(stageFlowOn, StageView.zoomLock, store.selection.size) ||
+                            store.previewGestureBasis(d.id) != null || LayerGeometry.contains(d, m.cx(a.position.x), m.cy(a.position.y), slack) ||
                             LayerGeometry.contains(d, m.cx(b.position.x), m.cy(b.position.y), slack) ||
                             LayerGeometry.contains(d, m.cx(midX), m.cy(midY), slack))
                     ) {
@@ -1684,8 +1707,11 @@ private suspend fun PointerInputScope.stageGestures(
                                 view.startPan()
                                 mode = MODE_PAN
                                 view.pan(c.position.x - downX, c.position.y - downY)
+                            } else if (moved > threshold && target == TARGET_LAYER && faceGestures and StageMath.FACE_DRAG == 0) {
+                                // UI v2: nesta aba do Mover e transformar o arrasto não move a camada.
+                                mode = MODE_IDLE
                             } else if (moved > threshold) {
-                                mode = startDrag(store, edit, target, handle, targetLayer, downX, downY)
+                                mode = startDrag(store, edit, target, handle, targetLayer, downX, downY, selectOnly)
                                 // O 1º passo aplica a folga inteira: o objeto fica sob o dedo.
                                 edit.step(mode, c.position.x, c.position.y)
                             }
@@ -1747,7 +1773,10 @@ private suspend fun PointerInputScope.stageGestures(
             } else if (hit != null) {
                 // Omega conteúdo (área 06, P0-7): o segundo toque na mesma camada abre o editor do tipo.
                 if (!omegaContentDoubleTap(store, ui, hit, down.uptimeMillis, viewConfiguration.doubleTapTimeoutMillis)) {
-                    if (store.primary != hit || store.selection.size != 1) store.select(hit)
+                    // UI v2 (medido no AM 5.0.273): com uma camada escolhida, tocar em OUTRA só solta a
+                    // seleção; o toque seguinte escolhe.
+                    if (StageMath.flowTapClears(stageFlowOn, store.selection.size, hit == store.primary || hit in store.selection)) store.clearSelection()
+                    else if (store.primary != hit || store.selection.size != 1) store.select(hit)
                 }
             } else if (!held) {
                 store.clearSelection()
@@ -1798,8 +1827,28 @@ private fun hitSelected(store: EditorStore, cx: Float, cy: Float): Long? {
     return null
 }
 
+/**
+ * O fluxo de mover da UI v2 (StageMath.flowDrag) vale no toque do celular e do tablet.
+ * No Aurea PC o ponteiro segue o After Effects: clicar no vazio não leva a camada.
+ */
+private val stageFlowOn: Boolean
+    get() = amFlowOn
+
+/** O fluxo do Alight Motion (UI v2 no toque): lido pelo palco e pelos painéis. */
+internal val amFlowOn: Boolean
+    get() = UiV2.ligada && !com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe
+
+/**
+ * A aba aberta do "Mover e transformar" (`TransformTab.id`), ou null com o painel fechado.
+ * O painel escreve, o gesto do palco lê ([StageMath.flowFaceGestures]).
+ */
+internal object StageTransformFace {
+    @Volatile var id: String? = null
+}
+
 /** Começa o arrasto do alvo anotado no toque; devolve o modo. */
-private fun startDrag(store: EditorStore, edit: StageEdit, target: Int, handle: Int, layer: Long, downX: Float, downY: Float): Int {
+private fun startDrag(store: EditorStore, edit: StageEdit, target: Int, handle: Int, layer: Long, downX: Float, downY: Float,
+                      selectOnly: Boolean = false): Int {
     return when (target) {
         TARGET_HANDLE -> {
             // Seta do eixo: o mesmo mover, travado em X (0) ou Y (1) desde o toque.
@@ -1818,6 +1867,11 @@ private fun startDrag(store: EditorStore, edit: StageEdit, target: Int, handle: 
                 }
                 edit.startGroupMove(movers, downX, downY)
                 return MODE_MOVE
+            }
+            // UI v2: sem nada escolhido, o arrasto só escolhe (StageMath.flowDrag).
+            if (selectOnly) {
+                store.select(layer)
+                return MODE_IDLE
             }
             // Arrastar escolhe a camada no COMEÇO do gesto.
             if (store.primary != layer || store.selection.size != 1) store.select(layer)
@@ -1876,6 +1930,8 @@ private class StageEdit(
     private var pinchLayer = 0L
     private var rotActive = false
     private var rotOffset = 0f
+    /** UI v2 (AM 5.0.273): pinça 2D = escala em torno do foco dos dedos, sem giro e sem encaixe. */
+    private var focalPinch = false
     // Encaixes da pinça (NaN = solto): giro em múltiplos de 45°, escala em 100%.
     private var rotSnap = Float.NaN
     private var scaleSnap = Float.NaN
@@ -1982,6 +2038,13 @@ private class StageEdit(
         previewBasis = if (threeD) store.previewGestureBasis(d.id) else null
         pinchCx = m.cx((ax + bx) * .5f); pinchCy = m.cy((ay + by) * .5f)
         pinchLayer = d.id
+        focalPinch = stageFlowOn && !threeD && previewBasis == null
+        if (focalPinch) {
+            moveDetail = d
+            d.parentToComp(d.position[0], d.position[1], pt)
+            pos0x = pt[0]
+            pos0y = pt[1]
+        }
         pinchTracker.start(ax, ay, bx, by, snapTol * (16f / 6f))
         rotActive = false
         // Já parado num encaixe: fica preso sem tique até sair e voltar.
@@ -2013,7 +2076,7 @@ private class StageEdit(
         val tol = if (m.fit > 0f) snapTol / m.fit else 0f
         var snapX = Float.NaN
         var snapY = Float.NaN
-        if (!groupCx0.isNaN()) {
+        if (!groupCx0.isNaN() && !stageFlowOn) {
             snapX = anchorSnap(groupCx0 + dx, m.compW / 2, tol)
             snapY = anchorSnap(groupCy0 + dy, m.compH / 2, tol)
             if (!snapX.isNaN()) dx = snapX - groupCx0
@@ -2044,8 +2107,10 @@ private class StageEdit(
         // posição) no centro da composição, a poucos dp de tela. Um alvo só:
         // nada de ímãs nas bordas e nas outras camadas puxando o dedo.
         val tol = if (m.fit > 0f) snapTol / m.fit else 0f
-        val snapX = if (axisLock != 2) anchorSnap(nx, m.compW / 2, tol) else Float.NaN
-        val snapY = if (axisLock != 1) anchorSnap(ny, m.compH / 2, tol) else Float.NaN
+        // UI v2: o arrasto na prévia é livre, sem ímã (lido no código e medido no AM 5.0.273).
+        val free = stageFlowOn && axisLock == 0
+        val snapX = if (axisLock != 2 && !free) anchorSnap(nx, m.compW / 2, tol) else Float.NaN
+        val snapY = if (axisLock != 1 && !free) anchorSnap(ny, m.compH / 2, tol) else Float.NaN
         if (!snapX.isNaN()) nx = snapX
         if (!snapY.isNaN()) ny = snapY
         if ((!snapX.isNaN() && snapX != ui.snapX) || (!snapY.isNaN() && snapY != ui.snapY)) {
@@ -2078,13 +2143,13 @@ private class StageEdit(
         var f = pinchTracker.factor
         val deg = pinchTracker.degrees
         // Zona morta de 4°: sem ela toda pinça de escala entortava a camada.
-        if (!rotActive && abs(deg) > 4f) {
+        if (!focalPinch && !rotActive && abs(deg) > 4f) {
             rotActive = true
             rotOffset = 4f * sign(deg)
         }
         // Escala 100%: a escala X (em módulo) prende em 1 perto dele.
         val ref = abs(sx0)
-        if (ref > 1e-4f) {
+        if (ref > 1e-4f && !focalPinch) {
             val s = StageMath.snapTarget(ref * f, 1f, scaleSnap, StageMath.SCALE_ENTER, StageMath.SCALE_EXIT)
             if (StageMath.snapEntered(scaleSnap, s)) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             scaleSnap = s
@@ -2096,6 +2161,17 @@ private class StageEdit(
         if (threeD) store.gizmoSetComponents(TrackProperty.SCALE_X,
             com.aurea.aurea.engine.AureaEngine.gestureScale3D(kind0, sx0, sy0, sz0, 3, f))
         else store.setTransform2(TrackProperty.SCALE_X, sx0 * f, TrackProperty.SCALE_Y, sy0 * f)
+        if (focalPinch) {
+            // O ponto sob os dedos fica sob os dedos: a camada cresce em torno do foco e
+            // acompanha o deslocamento dele (como no Alight Motion).
+            val nx = m.cx((ax + bx) * .5f) + (pos0x - pinchCx) * f
+            val ny = m.cy((ay + by) * .5f) + (pos0y - pinchCy) * f
+            val d = moveDetail
+            if (d != null) {
+                d.compToParent(nx, ny, pt)
+                store.setTransform2(TrackProperty.POSITION_X, pt[0], TrackProperty.POSITION_Y, pt[1])
+            }
+        }
         if (rotActive) {
             // Giro: prende nos múltiplos de 45° (0, 45, 90…) com um tique.
             var r = rot0 + deg - rotOffset

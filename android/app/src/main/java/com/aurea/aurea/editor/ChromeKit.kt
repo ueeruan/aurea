@@ -98,6 +98,8 @@ internal fun ChromeButton(
     height: Dp = 44.dp,
     tint: Color? = null,
     onLongClick: (() -> Unit)? = null,
+    /** UI v2: o desenho próprio no lugar do [glyph]. */
+    bold: com.aurea.aurea.ui.theme.BoldGlyph? = null,
 ) {
     Box(
         modifier
@@ -106,7 +108,8 @@ internal fun ChromeButton(
             .tocavel(enabled = onClick != null, haptic = true, onLongClick = onLongClick) { onClick?.invoke() },
         contentAlignment = Alignment.Center,
     ) {
-        CupertinoIcon(glyph, size, tint ?: if (onClick == null) AureaColors.Disabled else AureaColors.Text)
+        val ink = tint ?: if (onClick == null) AureaColors.Disabled else AureaColors.Text
+        if (bold != null) com.aurea.aurea.ui.theme.BoldIcon(bold, size, ink) else CupertinoIcon(glyph, size, ink)
     }
 }
 

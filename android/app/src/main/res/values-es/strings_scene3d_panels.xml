@@ -54,4 +54,12 @@
     <string name="c3d_more">Más</string>
     <string name="c3d_unlit">Solo color, sin luz ni sombra</string>
     <string name="c3d_open_scene_hint">La luz, el suelo y el clima de toda la escena.</string>
+    <string name="am3d_anim_when">Momento</string>
+    <string name="cap_am_margin">Margen</string>
+    <string name="cap_am_corners">Esquinas</string>
+    <string name="cap_am_blur">Desenfoque</string>
+    <string name="cap_am_position">Posición</string>
+    <string name="cap_am_height">Altura</string>
+    <string name="cap_am_quality">Calidad</string>
+    <string name="cap_am_gap">Intervalo</string>
 </resources>

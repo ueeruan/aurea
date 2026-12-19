@@ -31,6 +31,39 @@ def _prev():
 ICONS["Next"] = mirror_parts(ICONS["Previous"])
 
 
+# Tela no desenho da UI v2 (19/12/2026): pular até a borda, sair do projeto e exportar.
+@icon("JumpStart")
+def _jump_start():
+    return [
+        ("line", P().poly([(4.4, 5), (4.4, 19)])),
+        ("line", P().poly([(20, 12), (8.6, 12)])),
+        ("line", P().poly([(13, 7.4), (8.4, 12), (13, 16.6)])),
+    ]
+
+
+ICONS["JumpEnd"] = mirror_parts(ICONS["JumpStart"])
+
+
+@icon("ExitProject")
+def _exit_project():
+    return [
+        ("line", P().M(9.4, 6.6).L(9.4, 5.6).C(9.4, 4.4, 10.2, 3.6, 11.4, 3.6).L(18.4, 3.6).C(19.6, 3.6, 20.4, 4.4, 20.4, 5.6)
+         .L(20.4, 18.4).C(20.4, 19.6, 19.6, 20.4, 18.4, 20.4).L(11.4, 20.4).C(10.2, 20.4, 9.4, 19.6, 9.4, 18.4).L(9.4, 17.4)),
+        ("line", P().poly([(15.4, 12), (3.8, 12)])),
+        ("line", P().poly([(7.8, 8), (3.8, 12), (7.8, 16)])),
+    ]
+
+
+@icon("ExportBox")
+def _export_box():
+    return [
+        ("line", P().M(11, 4.4).L(6.4, 4.4).C(5, 4.4, 4, 5.4, 4, 6.8).L(4, 17.6).C(4, 19, 5, 20, 6.4, 20).L(17.2, 20)
+         .C(18.6, 20, 19.6, 19, 19.6, 17.6).L(19.6, 13)),
+        ("line", P().poly([(11.6, 12.4), (20, 4)])),
+        ("line", P().poly([(14.8, 4), (20, 4), (20, 9.2)])),
+    ]
+
+
 @icon("Play")
 def _play():
     return [("solid", P().poly([(7.2, 4.8), (19.6, 12), (7.2, 19.2)], close=True))]

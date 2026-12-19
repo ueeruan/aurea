@@ -218,3 +218,50 @@ AUREA_TEST(Beta008, FirstPuppetKeyAfterSeekPreservesInitialPoseAndInterpolates) 
     undo.type = CommandType::Redo; AUREA_CHECK(e.apply_command(undo).ok());
     e.query_puppet(*id, fx, pins, Engine::kPuppetPinFloats); AUREA_CHECK_NEAR(pins[1], .75f, 1e-5f);
 }
+
+// UI v2 (19/12/2026, fluxo do Alight Motion 5.0.273): a camada nova entra com a duração
+// pedida a partir do início, sem passar da composição; 0 volta à regra de antes.
+AUREA_TEST(NewLayerSeconds, NewLayersGetTheRequestedSpanInsideTheComposition) {
+    Engine e; AUREA_CHECK(e.initialize(headless_config()).ok());
+    AUREA_CHECK(e.new_project(320, 180, 30, "new layer seconds").ok());
+    auto* comp = e.project()->timeline().composition(e.project()->timeline().root());
+    AUREA_CHECK(comp != nullptr); if (!comp) return;
+    const auto duration = comp->duration().value;
+    const auto before = e.add_shape(0); AUREA_CHECK(before.ok()); if (!before.ok()) return;
+    AUREA_CHECK(comp->layer(LayerId::unpack(*before))->end.value == duration);
+    e.set_new_layer_seconds(2.f);
+    const auto shape = e.add_shape(0); AUREA_CHECK(shape.ok()); if (!shape.ok()) return;
+    const auto* shapeLayer = comp->layer(LayerId::unpack(*shape));
+    AUREA_CHECK(shapeLayer->end.value - shapeLayer->start.value == std::min<decltype(duration)>(60, duration - shapeLayer->start.value));
+    const auto text = e.add_text("oi"); AUREA_CHECK(text.ok()); if (!text.ok()) return;
+    const auto* textLayer = comp->layer(LayerId::unpack(*text));
+    AUREA_CHECK(textLayer->end.value - textLayer->start.value == std::min<decltype(duration)>(60, duration - textLayer->start.value));
+    e.set_new_layer_seconds(0.f);
+    const auto after = e.add_shape(0); AUREA_CHECK(after.ok()); if (!after.ok()) return;
+    AUREA_CHECK(comp->layer(LayerId::unpack(*after))->end.value > comp->layer(LayerId::unpack(*after))->start.value + 60 || duration <= 60);
+    e.shutdown();
+}
+
+// UI v2 (19/12/2026): dividir como no Alight Motion — a metade da direita vai ao topo com o mesmo nome.
+AUREA_TEST(SplitToTop, RightHalfGoesToTheTopOnlyWhenAskedAndOutsideClips) {
+    Engine e; AUREA_CHECK(e.initialize(headless_config()).ok());
+    AUREA_CHECK(e.new_project(320, 180, 30, "split to top").ok());
+    auto* comp = e.project()->timeline().composition(e.project()->timeline().root());
+    AUREA_CHECK(comp != nullptr); if (!comp) return;
+    const auto bottom = e.add_shape(0), middle = e.add_shape(0), top = e.add_shape(0);
+    AUREA_CHECK(bottom.ok() && middle.ok() && top.ok()); if (!top.ok()) return;
+    Command split; split.type = CommandType::LayerSplit;
+    split.layer_split.layer = LayerId::unpack(*bottom); split.layer_split.at = FrameIndex{30};
+    AUREA_CHECK(e.apply_command(split).ok());
+    AUREA_CHECK(comp->order().index_of(LayerId::unpack(*bottom)) == 0);
+    AUREA_CHECK(comp->order().index_of(LayerId::unpack(*middle)) == 2);   // desligado: logo acima da original
+    e.set_split_to_top(true);
+    split.layer_split.layer = LayerId::unpack(*middle);
+    AUREA_CHECK(e.apply_command(split).ok());
+    const Layer* piece = comp->layer(comp->order().at(static_cast<u32>(comp->order().size()) - 1));
+    const Layer* source = comp->layer(LayerId::unpack(*middle));
+    AUREA_CHECK(piece && source); if (!piece || !source) return;
+    AUREA_CHECK(piece->start.value == 30 && source->end.value == 30 && piece->name == source->name);
+    AUREA_CHECK(comp->order().index_of(LayerId::unpack(*top)) == static_cast<i32>(comp->order().size()) - 2);
+    e.shutdown();
+}

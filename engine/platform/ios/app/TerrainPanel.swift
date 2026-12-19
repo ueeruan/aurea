@@ -379,7 +379,15 @@ private struct TerrainSection<Content: View>: View {
     var onSwitch: ((Bool) -> Void)? = nil
     @ViewBuilder let content: () -> Content
     @State private var open = true
+    @Environment(\.amParams) private var am
+    /// Fluxo novo: as seções longas e menos usadas começam recolhidas (par do TerrainPanel.kt).
+    private static let closed: Set<String> = ["terrain_shape", "terrain_erosion", "terrain_wind", "terrain_sculpt", "terrain_heightmap"]
     var body: some View {
+        if am {
+            AnyView(AmCard(AureaText.t(title), id: id, startOpen: !Self.closed.contains(title), on: on, onSwitch: onSwitch, content: content))
+        } else { AnyView(classic) }
+    }
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 12, color: AureaColors.muted)
@@ -419,12 +427,22 @@ private struct TerrainChips: View {
     let field: Int
     let keys: [String]
     let tag: String
-    var values: [Float]? = nil
+    /// O nome da escolha (a linha do fluxo novo o leva dentro; fora dele fica o título em cima).
+    var title: String
+    @Environment(\.amParams) private var am
     var body: some View {
+        if am {
+            AmChoiceRow(label: AureaText.t(title), options: keys.map { AureaText.t($0) },
+                        selected: keys.indices.first { abs(terrain.value(field) - Float($0)) < 0.01 } ?? -1, tag: tag) { i in
+                terrain.set { $0[field] = Float(i) }
+            }
+        } else { classic }
+    }
+    private var classic: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(keys.indices, id: \.self) { i in
-                    let value = values?[i] ?? Float(i)
+                    let value = Float(i)
                     T3DChip(label: AureaText.t(keys[i]), on: abs(terrain.value(field) - value) < 0.01) {
                         terrain.set { $0[field] = value }
                     }.accessibilityIdentifier("\(tag).\(i)")
@@ -438,7 +456,11 @@ private struct TerrainButton: View {
     let key: String
     let tag: String
     let action: () -> Void
+    @Environment(\.amParams) private var am
     var body: some View {
+        if am { AmNavRow(label: AureaText.t(key), tag: tag, chevron: false, action: action) } else { classic }
+    }
+    private var classic: some View {
         Button(action: action) {
             Text(AureaText.t(key)).font(.aurea(size: 13.5, weight: .semibold)).foregroundColor(AureaColors.accent)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
@@ -448,8 +470,34 @@ private struct TerrainButton: View {
 
 private struct TerrainTitle: View {
     let key: String
+    @Environment(\.amParams) private var am
     var body: some View {
-        Text(AureaText.t(key)).font(.aurea(size: 13, weight: .bold)).foregroundColor(AureaColors.muted).padding(.top, 8).padding(.bottom, 4)
+        if !am {
+            Text(AureaText.t(key)).font(.aurea(size: 13, weight: .bold)).foregroundColor(AureaColors.muted).padding(.top, 8).padding(.bottom, 4)
+        }
+    }
+}
+
+/// Escolha solta do terreno (resolução, pincel, camada): fichas numa fileira ou a linha do fluxo novo.
+private struct TerrainPick: View {
+    let title: String
+    let options: [String]
+    let selected: Int
+    let tag: String
+    var tags: [String]? = nil
+    let pick: (Int) -> Void
+    @Environment(\.amParams) private var am
+    var body: some View {
+        if am { AmChoiceRow(label: AureaText.t(title), options: options, selected: selected, tag: tag, onPick: pick) } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(options.indices, id: \.self) { i in
+                        T3DChip(label: options[i], on: selected == i) { pick(i) }
+                            .accessibilityIdentifier("\(tag).\(tags?[i] ?? "\(i)")")
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -467,7 +515,7 @@ private struct TerrainRow: View {
     var integer = false
     var body: some View {
         T3DRow(label: AureaText.t(key), value: terrain.value(field) * scale, step: step, range: range, unit: unit, decimals: decimals,
-               reset: reset * scale, onStart: { terrain.beginGesture() },
+               reset: reset * scale, rowTag: "terrain.\(field)", onStart: { terrain.beginGesture() },
                onValue: { v in terrain.set(lazy: true) { $0[field] = stored(v) } },
                onEnd: { terrain.endGesture() },
                onCommit: { v in terrain.set { $0[field] = stored(v) } })
@@ -492,6 +540,7 @@ private struct TerrainBusyBar: View {
 struct TerrainShapeView: View {
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var terrain = TerrainModel.shared
+    @Environment(\.amParams) private var am
     @State private var brush = 0
     @State private var radius: Float = 0.08
     @State private var strength: Float = 0.5
@@ -502,19 +551,12 @@ struct TerrainShapeView: View {
         VStack(alignment: .leading, spacing: 0) {
             TerrainBusyBar(terrain: terrain)
             TerrainSection(title: "terrain_presets", id: "terrain.presets") {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(terrainPresetKeys.indices, id: \.self) { i in
-                            T3DChip(label: AureaText.t(terrainPresetKeys[i]), on: Int(terrain.value(TerrainField.preset)) == i) {
-                                terrain.applyPreset(i)
-                            }.accessibilityIdentifier("terrain.preset.\(i)")
-                        }
-                    }
-                }
+                TerrainPick(title: "terrain_presets", options: terrainPresetKeys.map { AureaText.t($0) },
+                            selected: Int(terrain.value(TerrainField.preset)), tag: "terrain.preset") { terrain.applyPreset($0) }
             }
             TerrainSection(title: "terrain_generation", id: "terrain.generation") {
                 TerrainTitle(key: "terrain_noise")
-                TerrainChips(terrain: terrain, field: TerrainField.noiseType, keys: terrainNoiseKeys, tag: "terrain.noise")
+                TerrainChips(terrain: terrain, field: TerrainField.noiseType, keys: terrainNoiseKeys, tag: "terrain.noise", title: "terrain_noise")
                 TerrainRow(terrain: terrain, key: "terrain_scale", field: TerrainField.scale, range: 0.25...32, decimals: 2, reset: 3, step: 0.05)
                 TerrainRow(terrain: terrain, key: "terrain_octaves", field: TerrainField.octaves, range: 1...10, reset: 6, step: 0.05, integer: true)
                 TerrainRow(terrain: terrain, key: "terrain_persistence", field: TerrainField.persistence, range: 5...95, unit: "%", reset: 0.5, scale: 100)
@@ -528,15 +570,10 @@ struct TerrainShapeView: View {
                 TerrainRow(terrain: terrain, key: "terrain_max_height", field: TerrainField.maxHeight, range: 0.05...50, unit: " m", decimals: 2, reset: 2.5, step: 0.02)
                 TerrainTitle(key: "terrain_resolution")
                 let cap = terrain.value(TerrainField.maxResolution) > 0 ? terrain.value(TerrainField.maxResolution) : 512
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach([Float(64), 128, 256, 512].filter { $0 <= cap }, id: \.self) { r in
-                            T3DChip(label: "\(Int(r))²", on: terrain.value(TerrainField.resolution) == r) {
-                                terrain.set { $0[TerrainField.resolution] = r }
-                            }.accessibilityIdentifier("terrain.resolution.\(Int(r))")
-                        }
-                    }
-                }
+                let sizes = [Float(64), 128, 256, 512].filter { $0 <= cap }
+                TerrainPick(title: "terrain_resolution", options: sizes.map { "\(Int($0))²" },
+                            selected: sizes.firstIndex(of: terrain.value(TerrainField.resolution)) ?? -1, tag: "terrain.resolution",
+                            tags: sizes.map { "\(Int($0))" }) { i in terrain.set { $0[TerrainField.resolution] = sizes[i] } }
                 TerrainRow(terrain: terrain, key: "terrain_falloff", field: TerrainField.falloff, range: 0...100, unit: "%", reset: 0, scale: 100)
                 TerrainRow(terrain: terrain, key: "terrain_exponent", field: TerrainField.exponent, range: 0.3...4, unit: "×", decimals: 2, reset: 1, step: 0.02)
                 TerrainRow(terrain: terrain, key: "terrain_plateau", field: TerrainField.plateau, range: 0...100, unit: "%", reset: 1, scale: 100)
@@ -557,7 +594,7 @@ struct TerrainShapeView: View {
                 waterColorRow
                 // 1.2.0 (F5): tipos de água (o motor troca a cor pela do tipo).
                 TerrainTitle(key: "terrain_water_type")
-                TerrainChips(terrain: terrain, field: TerrainField.waterType, keys: terrainWaterTypeKeys, tag: "terrain.waterType")
+                TerrainChips(terrain: terrain, field: TerrainField.waterType, keys: terrainWaterTypeKeys, tag: "terrain.waterType", title: "terrain_water_type")
                 let type = Int(terrain.value(TerrainField.waterType))
                 if type > 0 {
                     TerrainRow(terrain: terrain, key: "terrain_wave_height", field: TerrainField.waveHeight, range: 0...200, unit: "%", reset: 1, scale: 100)
@@ -595,11 +632,11 @@ struct TerrainShapeView: View {
                            onSwitch: { on in terrain.set { $0[TerrainField.blend] = on ? 1 : 0 } }) {
                 TerrainRow(terrain: terrain, key: "terrain_blend_weight", field: TerrainField.blendWeight, range: 0...100, unit: "%", reset: 0.5, scale: 100)
                 TerrainTitle(key: "terrain_blend_mask")
-                TerrainChips(terrain: terrain, field: TerrainField.blendMask, keys: ["terrain_mask_uniform", "terrain_mask_height", "terrain_mask_painted"], tag: "terrain.mask")
+                TerrainChips(terrain: terrain, field: TerrainField.blendMask, keys: ["terrain_mask_uniform", "terrain_mask_height", "terrain_mask_painted"], tag: "terrain.mask", title: "terrain_blend_mask")
                 TerrainTitle(key: "terrain_blend_mode")
-                TerrainChips(terrain: terrain, field: TerrainField.blendMode, keys: ["terrain_mode_mix", "terrain_mode_add", "terrain_mode_max"], tag: "terrain.blendMode")
+                TerrainChips(terrain: terrain, field: TerrainField.blendMode, keys: ["terrain_mode_mix", "terrain_mode_add", "terrain_mode_max"], tag: "terrain.blendMode", title: "terrain_blend_mode")
                 TerrainTitle(key: "terrain_second_noise")
-                TerrainChips(terrain: terrain, field: TerrainField.secondType, keys: terrainNoiseKeys, tag: "terrain.secondNoise")
+                TerrainChips(terrain: terrain, field: TerrainField.secondType, keys: terrainNoiseKeys, tag: "terrain.secondNoise", title: "terrain_second_noise")
                 TerrainRow(terrain: terrain, key: "terrain_scale", field: TerrainField.secondScale, range: 0.25...32, decimals: 2, reset: 3, step: 0.05)
                 TerrainRow(terrain: terrain, key: "terrain_octaves", field: TerrainField.secondOctaves, range: 1...10, reset: 6, step: 0.05, integer: true)
                 TerrainRow(terrain: terrain, key: "terrain_persistence", field: TerrainField.secondPersistence, range: 5...95, unit: "%", reset: 0.5, scale: 100)
@@ -610,19 +647,28 @@ struct TerrainShapeView: View {
         }
     }
 
-    private var waterColorRow: some View {
+    private func pickWaterColor() {
+        let at = TerrainField.waterR
+        terrain.beginGesture()
+        model.colorSheet = ColorSheetRequest(title: AureaText.t("terrain_water_color"),
+                                             initial: [terrain.value(at), terrain.value(at + 1), terrain.value(at + 2), 1],
+                                             withAlpha: false,
+                                             onChange: { r, g, b, _ in terrain.set(lazy: true) { $0[at] = r; $0[at + 1] = g; $0[at + 2] = b } },
+                                             onDone: { terrain.endGesture() })
+    }
+    @ViewBuilder private var waterColorRow: some View {
+        if am {
+            let at = TerrainField.waterR
+            AmColorRow(label: AureaText.t("terrain_water_color"), rgba: [terrain.value(at), terrain.value(at + 1), terrain.value(at + 2), 1],
+                       tag: "terrain.waterColor", onTap: pickWaterColor)
+        } else { classicWaterColor }
+    }
+    private var classicWaterColor: some View {
         let at = TerrainField.waterR
         return HStack(spacing: 0) {
             Text(AureaText.t("terrain_water_color")).font(.aurea(size: 13)).foregroundColor(AureaColors.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                terrain.beginGesture()
-                model.colorSheet = ColorSheetRequest(title: AureaText.t("terrain_water_color"),
-                                                     initial: [terrain.value(at), terrain.value(at + 1), terrain.value(at + 2), 1],
-                                                     withAlpha: false,
-                                                     onChange: { r, g, b, _ in terrain.set(lazy: true) { $0[at] = r; $0[at + 1] = g; $0[at + 2] = b } },
-                                                     onDone: { terrain.endGesture() })
-            } label: {
+            Button(action: pickWaterColor) {
                 AureaColorSwatch(color: AureaColorSpace.color([terrain.value(at), terrain.value(at + 1), terrain.value(at + 2), 1]))
                     .frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 6))
             }.buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t("terrain_water_color"))
@@ -630,14 +676,7 @@ struct TerrainShapeView: View {
     }
 
     @ViewBuilder private var sculptSection: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(terrainBrushKeys.indices, id: \.self) { i in
-                    T3DChip(label: AureaText.t(terrainBrushKeys[i]), on: brush == i) { brush = i }
-                        .accessibilityIdentifier("terrain.brush.\(i)")
-                }
-            }
-        }
+        TerrainPick(title: "terrain_paint_brush", options: terrainBrushKeys.map { AureaText.t($0) }, selected: brush, tag: "terrain.brush") { brush = $0 }
         if brush >= 4 && (terrain.value(TerrainField.blend) < 0.5 || Int(terrain.value(TerrainField.blendMask)) != 2) {
             // A máscara só vale com "Misturar outro terreno" em "Onde pintar": liga os dois num toque.
             TerrainButton(key: "terrain_mask_painted", tag: "terrain.maskOn") {
@@ -747,6 +786,7 @@ private struct TerrainSculptPad: View {
 /// pico, praia), mapas PBR próprios e as regras por altura, inclinação e curvatura.
 struct TerrainMaterialView: View {
     @ObservedObject private var terrain = TerrainModel.shared
+    @Environment(\.amParams) private var am
 
     init() {}
 
@@ -758,7 +798,7 @@ struct TerrainMaterialView: View {
                 ForEach(terrainSlotKeys.indices, id: \.self) { slot in
                     if slot != 3 || terrain.value(TerrainField.water) >= 0.5 {
                         TerrainTitle(key: terrainSlotKeys[slot])
-                        TerrainChips(terrain: terrain, field: TerrainField.slot0 + slot, keys: terrainMaterialKeys, tag: "terrain.slot\(slot)")
+                        TerrainChips(terrain: terrain, field: TerrainField.slot0 + slot, keys: terrainMaterialKeys, tag: "terrain.slot\(slot)", title: terrainSlotKeys[slot])
                         slotMaps(slot, bits: bits)
                     }
                 }
@@ -766,9 +806,11 @@ struct TerrainMaterialView: View {
             // 1.2.0 (F3): superfície (relevo do material, anti-repetição, detalhe) e qualidade.
             TerrainSection(title: "terrain_surface", hint: "terrain_surface_hint", id: "terrain.surface") {
                 TerrainTitle(key: "terrain_quality")
-                TerrainChips(terrain: terrain, field: TerrainField.surfaceQuality, keys: terrainQualityKeys, tag: "terrain.quality")
-                Text(AureaText.t("terrain_quality_hint")).font(.aurea(size: 12)).foregroundColor(AureaColors.muted)
-                    .fixedSize(horizontal: false, vertical: true).padding(.bottom, 4)
+                TerrainChips(terrain: terrain, field: TerrainField.surfaceQuality, keys: terrainQualityKeys, tag: "terrain.quality", title: "terrain_quality")
+                if !am {
+                    Text(AureaText.t("terrain_quality_hint")).font(.aurea(size: 12)).foregroundColor(AureaColors.muted)
+                        .fixedSize(horizontal: false, vertical: true).padding(.bottom, 4)
+                }
                 TerrainRow(terrain: terrain, key: "terrain_displacement", field: TerrainField.displacement, range: 0...100, unit: "%", decimals: 0, reset: 0, scale: 100, step: 1)
                 TerrainRow(terrain: terrain, key: "terrain_anti_tiling", field: TerrainField.antiTiling, range: 0...100, unit: "%", reset: 0, scale: 100)
                 TerrainRow(terrain: terrain, key: "terrain_detail_normal", field: TerrainField.detailNormal, range: 0...100, unit: "%", reset: 0, scale: 100)
@@ -788,27 +830,33 @@ struct TerrainMaterialView: View {
                 TerrainRow(terrain: terrain, key: "terrain_curvature", field: TerrainField.curvature, range: -100...100, unit: "%", reset: 0.4, scale: 100)
                 TerrainRow(terrain: terrain, key: "terrain_sharpness", field: TerrainField.sharpness, range: 0...100, unit: "%", reset: 0.5, scale: 100)
                 TerrainRow(terrain: terrain, key: "terrain_tiling", field: TerrainField.tiling, range: 1...128, unit: "×", reset: 16, step: 0.2)
-                Toggle(isOn: Binding(get: { terrain.value(TerrainField.triplanar) >= 0.5 },
-                                     set: { on in terrain.set { $0[TerrainField.triplanar] = on ? 1 : 0 } })) {
-                    Text(AureaText.t("terrain_triplanar")).font(.aurea(size: 14, weight: .semibold)).foregroundColor(AureaColors.text)
-                }
-                .tint(AureaColors.accent).frame(minHeight: 48).accessibilityIdentifier("terrain.triplanar")
+                triplanarRow
                 TerrainTitle(key: "terrain_texture_size")
-                HStack(spacing: 6) {
-                    ForEach([Float(512), 1024, 2048], id: \.self) { size in
-                        T3DChip(label: size >= 2048 ? "2K" : size >= 1024 ? "1K" : "512", on: terrain.value(TerrainField.textureSize) == size) {
-                            terrain.set { $0[TerrainField.textureSize] = size }
-                        }.accessibilityIdentifier("terrain.texture.\(Int(size))")
-                    }
-                }
+                TerrainPick(title: "terrain_texture_size", options: ["512", "1K", "2K"],
+                            selected: [Float(512), 1024, 2048].firstIndex(of: terrain.value(TerrainField.textureSize)) ?? -1, tag: "terrain.texture",
+                            tags: ["512", "1024", "2048"]) { i in terrain.set { $0[TerrainField.textureSize] = [512, 1024, 2048][i] } }
             }
+        }
+    }
+
+    @ViewBuilder private var triplanarRow: some View {
+        let on = terrain.value(TerrainField.triplanar) >= 0.5
+        if am {
+            AmToggleRow(label: AureaText.t("terrain_triplanar"), on: on, id: "terrain.triplanar") { next in
+                terrain.set { $0[TerrainField.triplanar] = next ? 1 : 0 }
+            }
+        } else {
+            Toggle(isOn: Binding(get: { on }, set: { next in terrain.set { $0[TerrainField.triplanar] = next ? 1 : 0 } })) {
+                Text(AureaText.t("terrain_triplanar")).font(.aurea(size: 14, weight: .semibold)).foregroundColor(AureaColors.text)
+            }
+            .tint(AureaColors.accent).frame(minHeight: 48).accessibilityIdentifier("terrain.triplanar")
         }
     }
 
     /// Mapas PBR próprios (cor base, normal, rugosidade — os mesmos das texturas PBR).
     private func slotMaps(_ slot: Int, bits: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(AureaText.t("terrain_custom_maps")).font(.aurea(size: 12)).foregroundColor(AureaColors.muted).padding(.top, 4)
+            Text(AureaText.t("terrain_custom_maps")).font(.aurea(size: 12)).foregroundColor(AureaColors.muted).padding(.top, 4).kitInset()
             HStack(spacing: 8) {
                 ForEach(0..<3, id: \.self) { map in
                     let has = bits & (1 << (slot * 6 + map)) != 0
@@ -822,7 +870,7 @@ struct TerrainMaterialView: View {
                         }
                     }.accessibilityIdentifier("terrain.slot\(slot).map\(map)")
                 }
-            }
+            }.kitInset()
             // 1.2.0 (F7): o pacote PBR em ZIP inteiro de uma vez (os 6 mapas do slot).
             PbrArchiveButton(tag: "terrain.slot\(slot).zip") { m in terrain.applyPbrMaterial(slot: slot, m) }
         }
@@ -842,20 +890,9 @@ private struct TerrainPaintSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             TerrainTitle(key: "terrain_paint_layer")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(terrainSlotKeys.indices, id: \.self) { i in
-                        T3DChip(label: AureaText.t(terrainSlotKeys[i]), on: slot == i) { slot = i }
-                            .accessibilityIdentifier("terrain.paintLayer.\(i)")
-                    }
-                }
-            }
-            HStack(spacing: 6) {
-                T3DChip(label: AureaText.t("terrain_paint_brush"), on: !erase) { erase = false }
-                    .accessibilityIdentifier("terrain.paintBrush.0")
-                T3DChip(label: AureaText.t("terrain_paint_erase"), on: erase) { erase = true }
-                    .accessibilityIdentifier("terrain.paintBrush.1")
-            }.padding(.top, 6)
+            TerrainPick(title: "terrain_paint_layer", options: terrainSlotKeys.map { AureaText.t($0) }, selected: slot, tag: "terrain.paintLayer") { slot = $0 }
+            TerrainPick(title: "terrain_paint", options: [AureaText.t("terrain_paint_brush"), AureaText.t("terrain_paint_erase")],
+                        selected: erase ? 1 : 0, tag: "terrain.paintBrush") { erase = $0 == 1 }
             T3DRow(label: AureaText.t("terrain_brush_size"), value: radius * 100, step: 0.2, range: 1...50, unit: "%", reset: 8,
                    onStart: {}, onValue: { radius = $0 / 100 }, onEnd: {}, onCommit: { radius = $0 / 100 })
                 .accessibilityIdentifier("terrain.paintSize")
@@ -875,7 +912,7 @@ private struct TerrainPaintSection: View {
             // A máscara da camada escolhida: só onde a altura/inclinação/curvatura está na faixa.
             Group {
             TerrainTitle(key: "terrain_paint_mask")
-            TerrainChips(terrain: terrain, field: TerrainField.paintMaskBy0 + slot, keys: terrainPaintMaskKeys, tag: "terrain.paintMask")
+            TerrainChips(terrain: terrain, field: TerrainField.paintMaskBy0 + slot, keys: terrainPaintMaskKeys, tag: "terrain.paintMask", title: "terrain_paint_mask")
             if terrain.value(TerrainField.paintMaskBy0 + slot) >= 0.5 {
                 TerrainRow(terrain: terrain, key: "terrain_paint_min", field: TerrainField.paintMin0 + slot, range: 0...100, unit: "%", reset: 0, scale: 100)
                 TerrainRow(terrain: terrain, key: "terrain_paint_max", field: TerrainField.paintMax0 + slot, range: 0...100, unit: "%", reset: 1, scale: 100)

@@ -221,6 +221,8 @@ struct ShellBarButton: View {
     /// Cor do ícone apagado (nil = o `disabled` de sempre).
     var disabledTint: Color? = nil
     var mirror = false
+    /// UI v2: o desenho próprio no lugar do glifo.
+    var bold: BoldGlyph? = nil
     var onLongPress: (() -> Void)?
     var action: () -> Void
 
@@ -230,7 +232,10 @@ struct ShellBarButton: View {
         // TapGesture())`, que no motor de gestos do SwiftUI anterior ao iOS 18 terminava
         // como "segurar" (ramo `.first`) e o toque nunca chegava ao `.second`.
         ChromeTapHold(enabled: enabled, onLongPress: onLongPress, action: action) {
-            CupertinoGlyph.text(glyph, size: size, color: enabled ? (tint ?? AureaColors.text) : (disabledTint ?? AureaColors.disabled))
+            let ink: Color = enabled ? (tint ?? AureaColors.text) : (disabledTint ?? AureaColors.disabled)
+            Group {
+                if let bold { BoldIcon(glyph: bold, size: size, tint: ink) } else { CupertinoGlyph.text(glyph, size: size, color: ink) }
+            }
                 .scaleEffect(x: mirror ? -1 : 1, y: 1)
                 // Voltar/chevrons/desfazer espelham em árabe; dentro de `keepLtr()`
                 // (transporte, timeline) o ambiente é LTR e nada vira.

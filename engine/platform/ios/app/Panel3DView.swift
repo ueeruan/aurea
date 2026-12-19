@@ -189,7 +189,45 @@ struct Panel3DView: View {
         return face == .object && isText ? "text_options" : face.titleKey
     }
 
-    var body: some View {
+    /// Fluxo novo: a moldura dos parâmetros do Alight Motion (AmParams.swift).
+    private var am: Bool { UiV2.shared.ligada }
+    private func tabLabel(_ t: Panel3DTab) -> String { AureaText.t(t == .material && isTerrain ? "ui3d_tab_material" : t.key) }
+    private func pickTab(_ id: String) { if let next = tabs.first(where: { $0.id == id }) { tab = next } }
+    private func close() { finishEditing(); model.panel = .none }
+
+    /// Trilho ‹ ◆ à esquerda, cartões no meio e as abas numa coluna de ícones à direita (par do Element3DPanel.kt).
+    private var amFrame: some View {
+        let frameTabs = tabs.map { PanelTab(id: $0.id, label: tabLabel($0), glyph: $0.glyph, tag: "panel3d.tab.\($0.id)") }
+        let sky = currentTab == .sky && model.effects.contains { $0.typeId == CloudSkyTab.effectType }
+        var mark: (() -> Void)? = nil
+        if let toggle = keyTarget.toggle { mark = { finishEditing(); toggle() } }
+        let rail = PanelRail(onBack: close, keyframeLook: keyTarget.look, onKeyframe: mark)
+        return Group {
+            if sky {
+                // O Céu da nuvem é o efeito Nuvem 3D: o ◆ e a curva do trilho são os dele.
+                CloudSkyTab(layerId: layerId, hostTabs: frameTabs, hostTab: currentTab.id, onHostTab: pickTab)
+            } else {
+                PanelFrame(rail: rail, tabs: frameTabs, selectedTab: currentTab.id, onTab: pickTab, scrollContent: false) {
+                    if currentTab == .sky { CloudSkyTab(layerId: layerId) }
+                    else {
+                        ScrollView {
+                            AnyView(tabContent).padding(.horizontal, 6).padding(.bottom, 24)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .id(currentTab)
+                        .accessibilityIdentifier("text3d.materialScroll")
+                    }
+                }
+            }
+        }
+        .amParams(true)
+        .onAppear { keyTarget.clear() }
+        .onDisappear { keyTarget.clear() }
+        .onChange(of: currentTab) { _ in keyTarget.clear() }
+        .onChange(of: layerId) { _ in keyTarget.clear() }
+    }
+
+    private var classicFrame: some View {
         VStack(spacing: 0) {
             PanelHeader(title: AureaText.t(title), onBack: {
                 finishEditing(); model.panel = .none
@@ -209,36 +247,7 @@ struct Panel3DView: View {
                 CloudSkyTab(layerId: layerId)
             } else {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    // 0.5.4: texto 3D é pago. O que já está no projeto segue como um efeito pago já
-                    // aplicado (abre, edita, prévia e export iguais); sem o acesso, só o cadeado (Text3DGate).
-                    if isText && Text3DGate.locked() { text3DLockedNotice }
-                    switch currentTab {
-                    case .look: AnyView(lookTab.padding(.horizontal, 12))
-                    case .material: AnyView(colorTab)
-                    case .texture: AnyView(imageTab)
-                    case .shadow: AnyView(lightTab.padding(.horizontal, 12))
-                    case .mood, .light, .floor, .fx, .render:
-                        Environment3DView(tab: currentTab)
-                    case .shape:
-                        AnyView(Group {
-                        if isTerrain { TerrainShapeView() }
-                        else if isImage { imageShapeTab }
-                        else if isText {
-                            textShapeTab
-                            actionCard("la_animators") { finishEditing(); AnimationPanelRequest.tab = .text; model.openPanel(.animation) }.padding(10)
-                        }
-                        })
-                    case .anim:
-                        if isImported { Model3DAnimationView(layerId: layerId) }
-                    case .parts:
-                        partsTab.padding(.horizontal, 10)
-                    case .rig:
-                        Rig3DSection(layerId: layerId).padding(.horizontal, 10)
-                    case .sky:
-                        EmptyView()
-                    }
-                }
+                AnyView(tabContent)
                 .padding(.bottom, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -249,13 +258,51 @@ struct Panel3DView: View {
             }
             }
         }
+    }
+
+    /// O conteúdo da aba, igual nas duas molduras.
+    private var tabContent: some View {
+                VStack(alignment: .leading, spacing: 0) {
+                    // 0.5.4: texto 3D é pago. O que já está no projeto segue como um efeito pago já
+                    // aplicado (abre, edita, prévia e export iguais); sem o acesso, só o cadeado (Text3DGate).
+                    if isText && Text3DGate.locked() { text3DLockedNotice }
+                    switch currentTab {
+                    case .look: AnyView(lookTab.kitSide(12))
+                    case .material: AnyView(colorTab)
+                    case .texture: AnyView(imageTab)
+                    case .shadow: AnyView(lightTab.kitSide(12))
+                    case .mood, .light, .floor, .fx, .render:
+                        Environment3DView(tab: currentTab)
+                    case .shape:
+                        AnyView(Group {
+                        if isTerrain { TerrainShapeView() }
+                        else if isImage { imageShapeTab }
+                        else if isText {
+                            textShapeTab
+                            actionCard("la_animators") { finishEditing(); AnimationPanelRequest.tab = .text; model.openPanel(.animation) }.padding(am ? 0 : 10)
+                        }
+                        })
+                    case .anim:
+                        if isImported { Model3DAnimationView(layerId: layerId) }
+                    case .parts:
+                        AnyView(partsTab.kitSide(10))
+                    case .rig:
+                        AnyView(Rig3DSection(layerId: layerId).kitSide(10))
+                    case .sky:
+                        EmptyView()
+                    }
+                }
+    }
+
+    var body: some View {
+        Group { if am { AnyView(amFrame) } else { AnyView(classicFrame) } }
         .id("panel3d:\(model.projectGeneration):\(model.composition[AureaCompositionId] ?? ""):\(layerId)")
         .background(AureaColors.background)
         // 13/11/2026 (pedido do dono: deslizantes do 3D compactos): no 3D o rótulo fica em cima e
         // a régua ocupa a largura toda (par do Element3DPanel.kt, LocalParamRowStacked).
-        .environment(\.paramRowStacked, true)
+        .environment(\.paramRowStacked, !am)
         // 18/12/2026: linha enxuta (rótulo e valor numa linha, régua embaixo).
-        .environment(\.paramRowMinimal, true)
+        .environment(\.paramRowMinimal, !am)
         .sheet(isPresented: $pickingTextTexture) {
             ShellMediaPicker(selectionLimit: 1, filter: .images) { items in
                 pickingTextTexture = false
@@ -314,7 +361,7 @@ struct Panel3DView: View {
     private var lookTab: some View {
         let look = model.engine.modelMaterialPreset(layerId)
         return VStack(alignment: .leading, spacing: 0) {
-            Panel3DTitle("ui3d_ready_materials")
+            AmGroup("ui3d_ready_materials", id: "panel3d.readyMaterials", classicTitle: true) {
             if isText || isImage {
                 // O Cartoon e o Pôster são só do texto 3D (o motor recusa na Imagem 3D).
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 5), spacing: 10) {
@@ -322,17 +369,16 @@ struct Panel3DView: View {
                         LookBall(label: AureaText.t(presetKeys[index]), image: presetThumb(index), fallback: presetSwatches[index] + [1], on: false,
                                  id: "\(isText ? "text3d" : "image3d").materialPreset.\(index)", paid: index == 15 && Text3DGate.locked()) { applyPreset(index) }
                     }
-                }.padding(.vertical, 8)
-                if isText && !isCartoon {
-                    Panel3DTitle("m3d_metal_finishes")
-                    ModelLookGallery(layerId: layerId, look: look, presets: [0] + Array(8..<18)) { applyLook($0) }
-                        .accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.metalFinishes")
-                }
+                }.padding(.vertical, am ? 4 : 8).padding(.horizontal, am ? 8 : 0)
             } else {
                 ModelLookGallery(layerId: layerId, look: look, presets: Array(0..<8), compact: true) { applyLook($0) }
-                Panel3DTitle("m3d_metal_finishes")
-                ModelLookGallery(layerId: layerId, look: look, presets: Array(8..<18)) { applyLook($0) }
-                    .accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.metalFinishes")
+            }
+            }
+            if !isImage && !isCartoon {
+                AmGroup("m3d_metal_finishes", id: "panel3d.metals", classicTitle: true) {
+                    ModelLookGallery(layerId: layerId, look: look, presets: (isText ? [0] : []) + Array(8..<18)) { applyLook($0) }
+                        .accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.metalFinishes")
+                }
             }
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.lookTab")
@@ -354,18 +400,20 @@ struct Panel3DView: View {
     @ViewBuilder private var colorTab: some View {
         if isTerrain {
             TerrainMaterialView()
-            AnyView(lightTab.padding(.horizontal, 12))
+            AnyView(lightTab.kitSide(12))
         } else if isText {
-            AnyView((isCartoon ? AnyView(textCartoonSection) : AnyView(textColors)).padding(.horizontal, 12).padding(.top, 6))
+            AnyView((isCartoon ? AnyView(textCartoonSection) : AnyView(textColors)).kitSide(12).padding(.top, am ? 0 : 6))
         } else if isImage {
-            AnyView(imageColors.padding(.horizontal, 12).padding(.top, 6))
+            AnyView(imageColors.kitSide(12).padding(.top, am ? 0 : 6))
         } else if isCloud {
-            Shape3DPanelSection(layerId: layerId, page: .material).padding(.horizontal, 12).padding(.top, 6)
+            Shape3DPanelSection(layerId: layerId, page: .material).kitSide(12).padding(.top, am ? 0 : 6)
         } else {
             Model3DColorView(layerId: layerId, shapeKind: isShape ? model.shape3DInfo(layerId)?.kind : nil) { material in
                 let values = importedMaterials.first(where: { UInt32($0[0]) == material }) ?? [Float](repeating: 1, count: 8)
-                return AnyView(materialTextureRow(material, thumb: layerMaterialThumb(material),
-                                                  fallback: AureaColorSpace.color([values[2], values[3], values[4], 1])))
+                return AnyView(AmGroup("env3d_texture", id: "panel3d.materialTexture") {
+                    materialTextureRow(material, thumb: layerMaterialThumb(material),
+                                       fallback: AureaColorSpace.color([values[2], values[3], values[4], 1]))
+                })
             }
         }
     }
@@ -375,32 +423,27 @@ struct Panel3DView: View {
         if isText {
             let has = !(text3D["texturePath"] as? String ?? "").isEmpty
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 8) {
-                    Panel3DActionTile(glyph: CupertinoGlyph.Photo, key: has ? "shape3d_image_change" : "shape3d_image_pick", id: "text3d.texture.pick") {
-                        finishEditing(); pickingTextTexture = true
+                AmGroup("c3d_tab_image", id: "text3d.image") {
+                    ImagePickRows(has: has, tag: "text3d.texture", onPick: { finishEditing(); pickingTextTexture = true }) {
+                        finishEditing()
+                        _ = model.engine.setText3D(forLayer: layerId, property: "texturePath", stringValue: "", numberValue: 0)
+                        refresh()
                     }
-                    if has {
-                        Panel3DActionTile(glyph: CupertinoGlyph.Trash, key: "shape3d_image_clear", id: "text3d.texture.clear") {
-                            finishEditing()
-                            _ = model.engine.setText3D(forLayer: layerId, property: "texturePath", stringValue: "", numberValue: 0)
-                            refresh()
-                        }
-                    }
-                }.padding(.vertical, 8)
-                Panel3DNote("c3d_image_hint")
-            }.padding(.horizontal, 12)
+                }
+                if !am { Panel3DNote("c3d_image_hint") }
+            }.kitSide(12)
         } else if isShape {
             // Uma camada da timeline (vídeo, texto…) cobre uma parte de cada vez; objeto de uma parte só: ela.
             let part = shapeState.part(model)
             let covered = part < 0 && model.shape3DInfo(layerId)?.colors.count == 1 ? 0 : part
-            VStack(alignment: .leading, spacing: 0) {
+            AmGroup("c3d_tab_image", id: "shape3d.imageCard") {
                 Shape3DPanelSection(layerId: layerId, page: .image)
                 if covered >= 0 {
                     materialTextureRow(UInt32(covered), thumb: layerMaterialThumb(UInt32(covered)), fallback: AureaColors.chip, allowFile: false)
                 } else {
                     Panel3DNote("c3d_image_part_hint")
                 }
-            }.padding(.horizontal, 12).padding(.top, 6)
+            }.kitSide(12).padding(.top, am ? 0 : 6)
         } else {
             Model3DTextureView(layerId: layerId)
         }
@@ -411,7 +454,7 @@ struct Panel3DView: View {
         VStack(alignment: .leading, spacing: 0) {
             AnyView(objectLightSection)
             AnyView(objectShadowSection)
-            Panel3DTitle("c3d_more")
+            AmGroup("c3d_more", id: "panel3d.more", classicTitle: true) {
             if interior >= 0 {
                 // MOSTRAR INTERIOR (dupla face): as faces de dentro com a mesma textura.
                 Panel3DToggle(key: "ui3d_show_interior", on: interior == 1, id: "panel3d.interior") { value in
@@ -426,9 +469,10 @@ struct Panel3DView: View {
                     if model.engine.setModelUnlitColors(layerId, enabled: value) { refresh() }
                 }
             }
-            NavRow3D(glyph: CupertinoGlyph.Lightbulb, title: AureaText.t("s3d_env_title"), detail: AureaText.t("c3d_open_scene_hint"),
+            NavRow3D(glyph: CupertinoGlyph.Lightbulb, title: AureaText.t("s3d_env_title"), detail: am ? nil : AureaText.t("c3d_open_scene_hint"),
                      id: "panel3d.openScene") { finishEditing(); model.face3D = .scene }
-                .padding(.top, 2)
+                .padding(.top, am ? 0 : 2)
+            }
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.lightTab")
     }
@@ -444,6 +488,7 @@ struct Panel3DView: View {
         let width = outline.count >= 6 ? outline[0] : number("outlineWidth")
         let ink: [Float] = outline.count >= 6 ? [outline[1], outline[2], outline[3], 1] : colorValues("outlineColor")
         return VStack(alignment: .leading, spacing: 0) {
+            AmGroup("ui3d_tab_material", id: "text3d.material") {
             colorRow("panel_cor", key: "color", region: 0, height: 48)
             toggleRow("t3d_cartoon_side_auto", on: number("toonSideAuto") > 0.5) { set3D("toonSideAuto", value: $0 ? 1 : 0) }
                 .accessibilityIdentifier("text3d.cartoon.sideAuto")
@@ -452,6 +497,12 @@ struct Panel3DView: View {
             }
             textRow("t3d_cartoon_highlight", key: "toonHighlight", max: 1, reset: 0.45, gesture: "brilho do cartoon")
                 .accessibilityIdentifier("text3d.cartoon.highlight")
+            }
+            AmGroup("t3d_cartoon_outline_width", id: "text3d.cartoon.outline") {
+            if am {
+                AmColorRow(label: AureaText.t("panel_cor"), rgba: ink, tag: "text3d.cartoon.outlineColor", look: colorLook,
+                           onKey: { toggleOutlineKey(1) }, onTap: { openOutlineColor(ink, keyed: colorLook != .none) })
+            } else {
             HStack(spacing: 0) {
                 row("t3d_cartoon_outline_color", height: 48) {
                     Button { openOutlineColor(ink, keyed: colorLook != .none) } label: {
@@ -460,14 +511,17 @@ struct Panel3DView: View {
                 }
                 outlineKeyButton(colorLook, label: "t3d_cartoon_outline_color", id: "text3d.cartoon.outlineColor.key") { toggleOutlineKey(1) }
             }
+            }
             HStack(alignment: .bottom, spacing: 0) {
                 T3DRow(label: AureaText.t("t3d_cartoon_outline_width"), value: width, step: 0.5, range: 0...64, unit: "px", decimals: 1,
-                       reset: 8, selected: selectedScalar == "outlineWidth", onSelect: { selectedScalar = "outlineWidth" },
+                       reset: 8, selected: selectedScalar == "outlineWidth", look: widthLook, toggleKey: { toggleOutlineKey(0) }, rowTag: "outlineWidth",
+                       onSelect: { selectedScalar = "outlineWidth" },
                        onStart: { beginContinuous("largura do contorno") },
                        onValue: { setOutlineWidth($0, keyed: widthLook != .none, lazy: true) }, onEnd: finishEditing,
                        onCommit: { value in beginContinuous("largura do contorno"); setOutlineWidth(value, keyed: widthLook != .none, lazy: false); finishEditing() })
                     .accessibilityIdentifier("text3d.cartoon.outlineWidth")
-                outlineKeyButton(widthLook, label: "t3d_cartoon_outline_width", id: "text3d.cartoon.outlineWidth.key") { toggleOutlineKey(0) }
+                if !am { outlineKeyButton(widthLook, label: "t3d_cartoon_outline_width", id: "text3d.cartoon.outlineWidth.key") { toggleOutlineKey(0) } }
+            }
             }
             note("t3d_cartoon_hint")
         }
@@ -481,6 +535,11 @@ struct Panel3DView: View {
     private func keyedTextRow(_ label: String, key: String, reset: Float, gesture: String, row: Int, at: Int, id: String,
                               localized: Bool = false) -> AnyView {
         let look = materialLook(row)
+        if am {
+            return AnyView(textRow(label, key: key, max: 1, reset: reset, gesture: gesture, localized: localized,
+                                   shown: look != .none ? materialKeys[at] : nil, look: look,
+                                   toggle: materialKeys.count >= 16 ? { toggleMaterialKey(UInt32(row)) } : nil))
+        }
         return AnyView(HStack(alignment: .bottom, spacing: 0) {
             textRow(label, key: key, max: 1, reset: reset, gesture: gesture, localized: localized,
                     shown: look != .none ? materialKeys[at] : nil)
@@ -494,6 +553,10 @@ struct Panel3DView: View {
     private func keyedColorRow(_ title: String, key: String, region: UInt32, row: Int, at: Int, id: String) -> AnyView {
         let look = materialLook(row)
         let shown: [Float]? = look != .none ? [materialKeys[at], materialKeys[at + 1], materialKeys[at + 2], 1] : nil
+        if am {
+            return AnyView(colorRow(title, key: key, region: region, shown: shown, look: look,
+                                    toggle: materialKeys.count >= 16 ? { toggleMaterialKey(UInt32(row)) } : nil))
+        }
         return AnyView(HStack(spacing: 0) {
             colorRow(title, key: key, region: region, height: 48, shown: shown)
             if materialKeys.count >= 16 {
@@ -557,16 +620,21 @@ struct Panel3DView: View {
     // 1.1.6 (2242): o tipo aninhado destas seções estourava a pilha principal do iPhone ao
     // abrir Cor e preenchimento do texto 3D (recursão do runtime montando o tipo genérico).
     // AnyView corta o aninhamento em cada seção e linha com ◆.
-    @ViewBuilder private var textColors: some View {
+    private var textColors: some View {
+        VStack(alignment: .leading, spacing: 0) {
             // 1.1.6: ◆ do material (trilhas MaterialParam da malha). Com keyframe a linha mostra o
             // valor no cabeçote e a régua grava no keyframe (o motor segue a receita).
-            AnyView(VStack(alignment: .leading, spacing: 0) {
+            AnyView(AmGroup("ui3d_tab_material", id: "text3d.material") {
             keyedColorRow("panel_cor", key: "color", region: 0, row: 0, at: 6, id: "text3d.material.color.key")
             keyedTextRow("pn_t3d_metallic", key: "metallic", reset: 0, gesture: "metalico", row: 1, at: 9,
                          id: "text3d.material.metallic.key")
             keyedTextRow("pn_t3d_roughness", key: "roughness", reset: 0.35, gesture: "rugosidade", row: 2, at: 10,
                          id: "text3d.material.roughness.key")
             textRow("pn_t3d_specular", key: "specular", max: 1, reset: 1, gesture: "especular")
+            if am {
+                AmChoiceRow(label: AureaText.t("ui3d_finish"), options: finishKeys.map { AureaText.t($0) }, selected: Int(number("surfaceFinish")),
+                            tag: "text3d.finish") { set3D("surfaceFinish", value: Float($0)) }
+            } else {
             Panel3DTitle("ui3d_finish")
             horizontal {
                 ForEach(Array(finishKeys.enumerated()), id: \.offset) { item in
@@ -575,15 +643,25 @@ struct Panel3DView: View {
                     }
                 }
             }
+            }
             })
-            AnyView(VStack(alignment: .leading, spacing: 0) {
-            Panel3DTitle("m3d_glow")
+            AnyView(AmGroup("m3d_glow", id: "text3d.glow", classicTitle: true) {
             colorRow("m3d_glow_color", key: "emissive", region: 3)
             textRow("panel_intensidade", key: "emissiveStrength", max: 8, reset: 1, gesture: "forca da emissao", step: 2)
-            toggleRow("c3d_sides", on: number("regionMaterials") > 0.5) { set3D("regionMaterials", value: $0 ? 1 : 0) }
-                .accessibilityIdentifier("text3d.regions")
-            if number("regionMaterials") > 0.5 {
-                // Frente = a cor acima. Aqui vão o chanfro e a lateral.
+            })
+            if am {
+                AnyView(AmCard(AureaText.t("c3d_sides"), id: "text3d.regions", on: number("regionMaterials") > 0.5,
+                               onSwitch: { set3D("regionMaterials", value: $0 ? 1 : 0) }) { sideRows })
+            } else {
+                toggleRow("c3d_sides", on: number("regionMaterials") > 0.5) { set3D("regionMaterials", value: $0 ? 1 : 0) }
+                    .accessibilityIdentifier("text3d.regions")
+                if number("regionMaterials") > 0.5 { sideRows }
+            }
+        }
+    }
+    /// Frente = a cor do material. Aqui vão o chanfro e a lateral.
+    private var sideRows: some View {
+            VStack(alignment: .leading, spacing: 0) {
                 keyedColorRow("pn_t3d_region_bevel", key: "bevelColor", region: 2, row: 4, at: 12, id: "text3d.material.bevelColor.key")
                 keyedTextRow(AureaText.t("pn_t3d_metallic") + " · " + AureaText.t("pn_t3d_region_bevel"), key: "bevelMetallic",
                              reset: 0, gesture: "metalico do chanfro", row: 5, at: 15, id: "text3d.material.bevelMetallic.key",
@@ -592,7 +670,6 @@ struct Panel3DView: View {
                              reset: 0.35, gesture: "rugosidade da lateral", row: 3, at: 11, id: "text3d.material.sideRoughness.key",
                              localized: true)
             }
-            })
     }
 
     private var textShapeTab: some View {
@@ -609,10 +686,8 @@ struct Panel3DView: View {
                         FontPrefs.shared.offerGrouping(urls.compactMap { importFont($0, target: urls.count == 1 ? target : nil) })
                     }
                 }
-                ChoiceLine3D(title: AureaText.t("panel_alinhamento")) {
-                    Segment3D(options: ["panel_esquerda", "panel_centro", "panel_direita"].map { AureaText.t($0) },
-                              selected: Int(number("alignment")), id: "text3d.align") { set3D("alignment", value: Float($0)) }
-                }
+                choiceLine("panel_alinhamento", ["panel_esquerda", "panel_centro", "panel_direita"].map { AureaText.t($0) },
+                           selected: Int(number("alignment")), id: "text3d.align") { set3D("alignment", value: Float($0)) }
             }
             textPathSections
             if number("tubular") <= 0.5 {
@@ -626,11 +701,9 @@ struct Panel3DView: View {
                     textRow("pn_t3d_bevel_width", key: "bevelWidth", max: 0.2, reset: 0.02, gesture: "chanfro", step: 0.05, decimals: 1)
                     textRow("pn_t3d_bevel_depth", key: "bevelDepth", max: 0.2, reset: 0.02, gesture: "chanfro", step: 0.05, decimals: 1)
                     textRow("pn_t3d_bevel_roundness", key: "bevelRoundness", max: 1, reset: 1, gesture: "arredondamento")
-                    ChoiceLine3D(title: AureaText.t("pn_t3d_bevel_segments")) {
-                        Segment3D(options: Self.bevelSegments.map { "\($0)" },
-                                  selected: Self.bevelSegments.firstIndex(of: Int(number("bevelSegments"))) ?? -1,
-                                  id: "text3d.bevelSegments") { set3D("bevelSegments", value: Float(Self.bevelSegments[$0])) }
-                    }
+                    choiceLine("pn_t3d_bevel_segments", Self.bevelSegments.map { "\($0)" },
+                               selected: Self.bevelSegments.firstIndex(of: Int(number("bevelSegments"))) ?? -1,
+                               id: "text3d.bevelSegments") { set3D("bevelSegments", value: Float(Self.bevelSegments[$0])) }
                 }
             }
             actionCard("ui3d_deform_letters") {
@@ -642,9 +715,14 @@ struct Panel3DView: View {
                 }
                 model.openPanel(.effects)
             }
-            .padding(.horizontal, 10).padding(.top, 12)
-            Explode3DCard(layerId: layerId, beforeAction: finishEditing).padding(.horizontal, 10)
+            .kitSide(10).padding(.top, am ? 6 : 12)
+            Explode3DCard(layerId: layerId, beforeAction: finishEditing).kitSide(10)
         }
+    }
+    /// Uma escolha entre poucas opções: segmentos no visual antigo, a linha do Alight Motion no novo.
+    @ViewBuilder private func choiceLine(_ title: String, _ options: [String], selected: Int, id: String, pick: @escaping (Int) -> Void) -> some View {
+        if am { AmChoiceRow(label: AureaText.t(title), options: options, selected: selected, tag: id, onPick: pick) }
+        else { ChoiceLine3D(title: AureaText.t(title)) { Segment3D(options: options, selected: selected, id: id, onPick: pick) } }
     }
     /// Segmentos do chanfro oferecidos (texto e imagem 3D).
     private static let bevelSegments = [1, 2, 3, 5, 8]
@@ -682,7 +760,7 @@ struct Panel3DView: View {
 
     /// Uma face por vez (a cor da frente é a própria foto, então ela só tem as réguas).
     private var imageColors: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        AmGroup("ui3d_tab_material", id: "image3d.material") {
             // 18/12/2026: as faces no mesmo seletor do material (a frente é a própria foto: bola branca).
             MaterialPickerView(
                 title: AureaText.t("mat3d_face"),
@@ -698,10 +776,15 @@ struct Panel3DView: View {
                 imageRow("pn_t3d_roughness", field: 8, max: 1, reset: 0.45, gesture: "rugosidade da frente")
             } else {
                 let at = [0, 9, 14, 19][imageFace]
+                if am {
+                    AmColorRow(label: AureaText.t("panel_cor"), rgba: [imageNumber(at), imageNumber(at + 1), imageNumber(at + 2), 1],
+                               tag: "image3d.color") { openImageColor(at: at) }
+                } else {
                 row("panel_cor", height: 48) {
                     Button { openImageColor(at: at) } label: {
                         ColorDot3D(rgba: [imageNumber(at), imageNumber(at + 1), imageNumber(at + 2), 1])
                     }.buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t("panel_cor"))
+                }
                 }
                 imageRow("pn_t3d_metallic", field: at + 3, max: 1, reset: 0, gesture: "metalico da imagem 3D")
                 imageRow("pn_t3d_roughness", field: at + 4, max: 1, reset: 0.35, gesture: "rugosidade da imagem 3D")
@@ -723,11 +806,9 @@ struct Panel3DView: View {
                 imageRow("pn_t3d_bevel_width", field: 3, max: 0.1, reset: 0.012, gesture: "chanfro", step: 0.05, decimals: 1)
                 imageRow("pn_t3d_bevel_depth", field: 4, max: 0.1, reset: 0.012, gesture: "chanfro", step: 0.05, decimals: 1)
                 imageRow("pn_t3d_bevel_roundness", field: 5, max: 1, reset: 1, gesture: "arredondamento")
-                ChoiceLine3D(title: AureaText.t("pn_t3d_bevel_segments")) {
-                    Segment3D(options: Self.bevelSegments.map { "\($0)" },
-                              selected: Self.bevelSegments.firstIndex(of: Int(imageNumber(6))) ?? -1,
-                              id: "image3d.bevelSegments") { i in setImage { $0[6] = Float(Self.bevelSegments[i]) } }
-                }
+                choiceLine("pn_t3d_bevel_segments", Self.bevelSegments.map { "\($0)" },
+                           selected: Self.bevelSegments.firstIndex(of: Int(imageNumber(6))) ?? -1,
+                           id: "image3d.bevelSegments") { i in setImage { $0[6] = Float(Self.bevelSegments[i]) } }
             }
         }
     }
@@ -736,7 +817,7 @@ struct Panel3DView: View {
                           step: Float = 0.5, decimals: Int = 0) -> some View {
         let key = "image3d.\(field)"
         return T3DRow(label: AureaText.t(label), value: imageNumber(field) * 100, step: step, range: 0...(max * 100),
-               unit: "%", decimals: decimals, reset: reset * 100, selected: selectedScalar == key, onSelect: { selectedScalar = key },
+               unit: "%", decimals: decimals, reset: reset * 100, selected: selectedScalar == key, rowTag: key, onSelect: { selectedScalar = key },
                onStart: { beginContinuous(gesture) }, onValue: { value in lazyImage { $0[field] = value / 100 } }, onEnd: finishEditing,
                onCommit: { value in beginContinuous(gesture); lazyImage { $0[field] = value / 100 }; finishEditing() })
     }
@@ -766,9 +847,11 @@ struct Panel3DView: View {
     /// malha acompanha), um passo de desfazer por gesto; teclado e ↺ gravam.
     private func textRow(_ label: String, key: String, max: Float, reset: Float, gesture: String,
                          step: Float = 0.5, decimals: Int = 0, localized: Bool = false, min: Float = 0,
-                         factor: Float = 100, unit: String = "%", shown: Float? = nil) -> some View {
+                         factor: Float = 100, unit: String = "%", shown: Float? = nil,
+                         look: KeyframeLook = .none, toggle: (() -> Void)? = nil) -> some View {
         return T3DRow(label: localized ? label : AureaText.t(label), value: (shown ?? number(key)) * factor, step: step, range: (min * factor)...(max * factor),
-               unit: unit, decimals: decimals, reset: reset * factor, selected: selectedScalar == key, onSelect: { selectedScalar = key },
+               unit: unit, decimals: decimals, reset: reset * factor, selected: selectedScalar == key,
+               look: look, toggleKey: toggle, rowTag: key, onSelect: { selectedScalar = key },
                onStart: { beginContinuous(gesture) }, onValue: { lazyNumber(key, $0 / factor) }, onEnd: finishEditing,
                onCommit: { value in beginContinuous(gesture); lazyNumber(key, value / factor); finishEditing() })
     }
@@ -778,7 +861,7 @@ struct Panel3DView: View {
     /// SOMBRA do objeto: projeta e recebe. Par do Android: `ObjectShadowSection`.
     @ViewBuilder private var objectShadowSection: some View {
         if !isCamera && shadows.count == 2 {
-            Panel3DTitle("m3d_tab_shadow")
+            AmGroup("m3d_tab_shadow", id: "panel3d.shadow", classicTitle: true) {
             Panel3DToggle(key: "pn_t3d_cast_shadow", on: shadows[0] > 0.5, id: "panel3d.shadow.cast") { value in
                 finishEditing()
                 _ = model.engine.setModelShadows(layerId, cast: value, receive: shadows[1] > 0.5)
@@ -788,6 +871,7 @@ struct Panel3DView: View {
                 finishEditing()
                 _ = model.engine.setModelShadows(layerId, cast: shadows[0] > 0.5, receive: value)
                 refresh()
+            }
             }
         }
     }
@@ -801,7 +885,7 @@ struct Panel3DView: View {
             // Estúdio pronto: a chave "STUD" + o número do estúdio (1..5) no lugar do asset.
             let studio = own && (asset & 0xFFFF_FFFF_0000_0000) == objectStudioKey ? Int(asset & 0xFFFF_FFFF) : 0
             let hdr = own && studio == 0 && asset != 0
-            Panel3DTitle("m3d_obj_light")
+            AmGroup("m3d_obj_light", id: "env3d.objectLight", classicTitle: true) {
             SceneCardRow {
                 SceneCardTile(label: AureaText.t("s3d_light_scene"), glyph: CupertinoGlyph.Cube, on: !own, id: "panel3d.objlight.scene",
                               width: SceneCardTile.rowWidth) { if own { finishEditing(); setObjectEnvironment(0) } }
@@ -825,6 +909,7 @@ struct Panel3DView: View {
                 objectLightRow(2, key: "s3d_brightness", value: lightValue(2, objectNumber(4)) * 100,
                                range: 5...400, unit: "%", reset: 100, scale: 100, id: "panel3d.objlight.exposure")
             }
+            }
         }
     }
 
@@ -840,10 +925,11 @@ struct Panel3DView: View {
     private func objectLightRow(_ param: Int, key: String, value: Float, range: ClosedRange<Float>, unit: String,
                                 reset: Float, scale: Float, id: String) -> some View {
         HStack(alignment: .bottom, spacing: 0) {
-            sceneRow(key, value: value, range: range, unit: unit, reset: reset, gesture: "luz do objeto") { v in
+            sceneRow(key, value: value, range: range, unit: unit, reset: reset, gesture: "luz do objeto",
+                     look: lightLook(param), toggle: { toggleObjectLightKey(UInt32(param)) }) { v in
                 setObjectLightParam(UInt32(param), v / scale)
             }.accessibilityIdentifier(id)
-            outlineKeyButton(lightLook(param), label: key, id: id + ".key") { toggleObjectLightKey(UInt32(param)) }
+            if !am { outlineKeyButton(lightLook(param), label: key, id: id + ".key") { toggleObjectLightKey(UInt32(param)) } }
         }
     }
     private func setObjectLightParam(_ param: UInt32, _ value: Float) {
@@ -872,7 +958,29 @@ struct Panel3DView: View {
         let value: String = kind == 1 ? AureaText.t("env3d_texture_image")
             : kind == 2 ? AureaText.t("env3d_texture_layer_value", name.isEmpty ? AureaText.t("env3d_layer_unnamed") : name)
             : AureaText.t("env3d_texture_original")
-        return VStack(alignment: .leading, spacing: 4) {
+        let fromFile = { finishEditing(); materialTextureTarget = material; pickingTextTexture = true }
+        let remove = {
+            finishEditing()
+            _ = model.engine.clearMaterialTexture(layerId, material: material)
+            refresh()
+        }
+        if am {
+            return AnyView(VStack(spacing: 0) {
+                if allowFile {
+                    AmNavRow(glyph: CupertinoGlyph.Photo, label: AureaText.t("env3d_texture_from_file"), tag: "panel3d.texture.file",
+                             value: kind == 1 ? value : nil, action: fromFile)
+                }
+                AmNavRow(glyph: CupertinoGlyph.SquareOnSquare, label: AureaText.t("env3d_texture_from_timeline"), tag: "panel3d.texture.timeline",
+                         value: kind == 2 ? value : nil) { chooseTextureLayer(material) }
+                if kind != 0 {
+                    AmNavRow(glyph: CupertinoGlyph.Trash, label: AureaText.t("env3d_texture_remove"), tag: "panel3d.texture.remove",
+                             chevron: false, action: remove)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("panel3d.texture.\(material)"))
+        }
+        return AnyView(VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
                 MaterialBallView(image: thumb, fallback: fallback, size: 44)
                 VStack(alignment: .leading, spacing: 1) {
@@ -887,25 +995,19 @@ struct Panel3DView: View {
             .accessibilityLabel(AureaText.t("env3d_texture_desc", Int(material) + 1) + ": " + value)
             HStack(spacing: 8) {
                 if allowFile {
-                    envChoice(AureaText.t("env3d_texture_from_file"), on: false, id: "panel3d.texture.file") {
-                        finishEditing(); materialTextureTarget = material; pickingTextTexture = true
-                    }
+                    envChoice(AureaText.t("env3d_texture_from_file"), on: false, id: "panel3d.texture.file", action: fromFile)
                 }
                 envChoice(AureaText.t("env3d_texture_from_timeline"), on: kind == 2, id: "panel3d.texture.timeline") {
                     chooseTextureLayer(material)
                 }
                 if kind != 0 {
-                    envChoice(AureaText.t("env3d_texture_remove"), on: false, id: "panel3d.texture.remove") {
-                        finishEditing()
-                        _ = model.engine.clearMaterialTexture(layerId, material: material)
-                        refresh()
-                    }
+                    envChoice(AureaText.t("env3d_texture_remove"), on: false, id: "panel3d.texture.remove", action: remove)
                 }
             }
         }
         .padding(.top, 6)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("panel3d.texture.\(material)")
+        .accessibilityIdentifier("panel3d.texture.\(material)"))
     }
 
     /// As camadas que podem cobrir o material (o motor filtra: nunca o próprio
@@ -932,9 +1034,15 @@ struct Panel3DView: View {
 
     /// Seção do painel: uma faixa de 43 pt com a seta, o título e, se a seção liga e
     /// desliga, o interruptor. Tocar recolhe; os controles ficam soltos embaixo dela.
-    private func envSection<Content: View>(_ title: String, hint: String? = nil, id: String, startsClosed: Bool = false,
+    @ViewBuilder private func envSection<Content: View>(_ title: String, hint: String? = nil, id: String, startsClosed: Bool = false,
                                            on: Bool? = nil, onSwitch: ((Bool) -> Void)? = nil,
-                                           @ViewBuilder content: () -> Content) -> some View {
+                                           @ViewBuilder content: @escaping () -> Content) -> some View {
+        if am { AnyView(AmCard(AureaText.t(title), id: id, startOpen: !startsClosed, on: on, onSwitch: onSwitch, content: content)) }
+        else { classicSection(title, hint: hint, id: id, startsClosed: startsClosed, on: on, onSwitch: onSwitch, content: content) }
+    }
+    private func classicSection<Content: View>(_ title: String, hint: String?, id: String, startsClosed: Bool,
+                                               on: Bool?, onSwitch: ((Bool) -> Void)?,
+                                               @ViewBuilder content: () -> Content) -> some View {
         let open = flippedSections.contains(title) == startsClosed
         return VStack(alignment: .leading, spacing: 0) {
             // 18/12/2026: título pequeno em maiúsculas, sem a faixa; seta só com a seção ligada
@@ -996,6 +1104,7 @@ struct Panel3DView: View {
     /// pôr um efeito nela. Os ajustes e keyframes ficam no painel de Efeitos.
     @ViewBuilder private var partsTab: some View {
         let names = isShape ? [] : model.engine.modelPartNames(layerId, includeJoints: true)
+        if am { AnyView(amParts(names)) } else {
         VStack(alignment: .leading, spacing: 0) {
             ModelPlaceRow(layerId: layerId)
             partEffectCard("aurea.3d.spacing", name: "fx3d_name_spacing", detail: "fx3d_desc_spacing", wholeModel: true)
@@ -1024,20 +1133,50 @@ struct Panel3DView: View {
                 Text3DAnimSection(layerId: layerId, parts: true)
             }
         }
+        }
+    }
+    /// Jeito do Alight Motion: as partes em cima, os efeitos delas num cartão recolhido.
+    private func amParts(_ names: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ModelPlaceRow(layerId: layerId)
+            if isShape {
+                Shape3DPanelSection(layerId: layerId, page: .shape)
+                Text3DAnimSection(layerId: layerId, parts: true)
+            } else if !names.isEmpty {
+                Parts3DEditor(layerId: layerId, names: names, animationOnly: true)
+            }
+            AmCard(AureaText.t("panel_efeitos"), id: "panel3d.partEffects", startOpen: false) {
+                if isShape || names.isEmpty {
+                    partEffectRow("aurea.3d.part_transform", "fx3d_name_part_transform")
+                    partEffectRow("aurea.3d.part_hide", "fx3d_name_part_hide")
+                    partEffectRow("aurea.3d.part_texture", "fx3d_name_part_texture")
+                }
+                partEffectRow("aurea.3d.spacing", "fx3d_name_spacing", wholeModel: true)
+                if isShape { AmNavRow(label: AureaText.t("shape3d_layout_effect"), tag: "panel3d.fx.layout") { addWholeEffect("aurea.shape3d.layout") } }
+                Explode3DCard(layerId: layerId, beforeAction: finishEditing)
+            }
+        }
+    }
+    private func partEffectRow(_ key: String, _ name: String, wholeModel: Bool = false) -> some View {
+        AmNavRow(label: AureaText.t(name), tag: "panel3d.fx.\(key.replacingOccurrences(of: "aurea.3d.", with: ""))") {
+            if wholeModel { addWholeEffect(key) } else { addPart(key) }
+        }
+    }
+    /// Efeito do objeto inteiro (uma vez por camada); já aplicado, só abre os Efeitos.
+    private func addWholeEffect(_ key: String) {
+        finishEditing()
+        let type = fxEffectTypeId(key)
+        if !model.effects.contains(where: { $0.typeId == type }) { model.addCatalogEffect(type, layers: [layerId]) }
+        model.openPanel(.effects)
+    }
+    private func addPart(_ key: String) {
+        finishEditing()
+        let part = isShape ? max(0, Shape3DState.shared.part(model)) : modelPart
+        if model.addPartEffect(key, part: part) { model.openPanel(.effects) }
     }
 
     private func partEffectCard(_ key: String, name: String, detail: String, wholeModel: Bool = false) -> some View {
-        Button {
-            finishEditing()
-            if wholeModel {
-                let type = fxEffectTypeId(key)
-                if !model.effects.contains(where: { $0.typeId == type }) { model.addCatalogEffect(type, layers: [layerId]) }
-                model.openPanel(.effects)
-            } else {
-                let part = isShape ? max(0, Shape3DState.shared.part(model)) : modelPart
-                if model.addPartEffect(key, part: part) { model.openPanel(.effects) }
-            }
-        } label: {
+        Button { if wholeModel { addWholeEffect(key) } else { addPart(key) } } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(AureaText.t(name)).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.text)
                 Text(AureaText.t(detail)).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
@@ -1055,9 +1194,10 @@ struct Panel3DView: View {
     /// Linha de valor da cena/ambiente: um passo de desfazer por arrasto (quando há `gesture`).
     private func sceneRow(_ key: String, value: Float, range: ClosedRange<Float>, unit: String, reset: Float,
                           gesture: String?, step: Float = 1, decimals: Int = 0,
+                          look: KeyframeLook = .none, toggle: (() -> Void)? = nil,
                           onValue: @escaping (Float) -> Void) -> some View {
         T3DRow(label: AureaText.t(key), value: value, step: step, range: range, unit: unit, decimals: decimals, reset: reset,
-               selected: selectedScalar == key, onSelect: { selectedScalar = key },
+               selected: selectedScalar == key, look: look, toggleKey: toggle, rowTag: key, onSelect: { selectedScalar = key },
                onStart: { if let gesture { beginContinuous(gesture) } }, onValue: onValue,
                onEnd: { if gesture != nil { finishEditing() } },
                onCommit: { v in if let gesture { beginContinuous(gesture) }; onValue(v); if gesture != nil { finishEditing() } })
@@ -1065,9 +1205,12 @@ struct Panel3DView: View {
 
     // --- Peças comuns ---------------------------------------------------------
 
-    private func note(_ key: String) -> some View {
-        Text(AureaText.t(key)).font(.aurea(size: 12)).lineSpacing(2)
-            .foregroundStyle(AureaColors.muted).fixedSize(horizontal: false, vertical: true)
+    /// Explicação de um ajuste: no fluxo novo a linha fala por si (par do `KitNote`).
+    @ViewBuilder private func note(_ key: String) -> some View {
+        if !am {
+            Text(AureaText.t(key)).font(.aurea(size: 12)).lineSpacing(2)
+                .foregroundStyle(AureaColors.muted).fixedSize(horizontal: false, vertical: true)
+        }
     }
     private func gap(_ height: CGFloat) -> some View { Spacer().frame(height: height) }
     private func actionCard(_ key: String, action: @escaping () -> Void) -> some View {
@@ -1091,7 +1234,10 @@ struct Panel3DView: View {
         }
         return thumbs.image(key)
     }
-    private func toggleRow(_ key: String, on: Bool, onChange: @escaping (Bool) -> Void) -> some View {
+    @ViewBuilder private func toggleRow(_ key: String, on: Bool, onChange: @escaping (Bool) -> Void) -> some View {
+        if am { AmToggleRow(label: AureaText.t(key), on: on, onChange: onChange) } else { classicToggle(key, on: on, onChange: onChange) }
+    }
+    private func classicToggle(_ key: String, on: Bool, onChange: @escaping (Bool) -> Void) -> some View {
         HStack(spacing: 0) {
             Text(AureaText.t(key)).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1132,12 +1278,19 @@ struct Panel3DView: View {
             content().fixedSize(horizontal: true, vertical: false)
         }.frame(height: height)
     }
-    private func colorRow(_ title: String, key: String, region: UInt32, height: CGFloat = 48, shown: [Float]? = nil) -> some View {
+    @ViewBuilder private func colorRow(_ title: String, key: String, region: UInt32, height: CGFloat = 48, shown: [Float]? = nil,
+                                       look: KeyframeLook = .none, toggle: (() -> Void)? = nil) -> some View {
+        if am {
+            AmColorRow(label: AureaText.t(title), rgba: shown ?? colorValues(key), tag: "text3d.color.\(key)", look: look, onKey: toggle) {
+                openColor(key, region: region, initial: shown)
+            }
+        } else {
         row(title, height: height) {
             // Element3DPanel passes these material channels directly as sRGB.
             Button { openColor(key, region: region, initial: shown) } label: {
                 ColorDot3D(rgba: shown ?? colorValues(key))
             }.buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t(title))
+        }
         }
     }
 
@@ -1317,12 +1470,19 @@ struct T3DRow: View {
     let onValue: (Float) -> Void
     let onEnd: () -> Void
     let onCommit: (Float) -> Void
+    /// Fluxo novo: o ◆ desta linha (vai para o trilho) e o nome dela quando o rótulo se repete na aba.
+    private let look: KeyframeLook
+    private let toggleKey: (() -> Void)?
+    private let rowTag: String
+    @Environment(\.amParams) private var am
     @State private var dragging = false
     @State private var live: Float = 0
     /// Explícito: com as propriedades privadas o memberwise ficaria restrito a este arquivo.
     init(label: String, value: Float, step: Float, range: ClosedRange<Float>, unit: String = "", decimals: Int = 0, reset: Float,
-         selected: Bool = false, onSelect: @escaping () -> Void = {}, onStart: @escaping () -> Void,
+         selected: Bool = false, look: KeyframeLook = .none, toggleKey: (() -> Void)? = nil, rowTag: String = "",
+         onSelect: @escaping () -> Void = {}, onStart: @escaping () -> Void,
          onValue: @escaping (Float) -> Void, onEnd: @escaping () -> Void, onCommit: @escaping (Float) -> Void) {
+        self.look = look; self.toggleKey = toggleKey; self.rowTag = rowTag
         self.label = label; self.value = value; self.step = step; self.range = range; self.unit = unit; self.decimals = decimals
         self.reset = reset; self.selected = selected; self.onSelect = onSelect; self.onStart = onStart; self.onValue = onValue
         self.onEnd = onEnd; self.onCommit = onCommit
@@ -1332,6 +1492,30 @@ struct T3DRow: View {
     // 13/11/2026 (pedido do dono: "os deslizantes tão muito compactos"): o rótulo fica EM CIMA
     // e a régua (52) ocupa a largura toda, como a linha empilhada do AUREA (par do Android).
     var body: some View {
+        if am { AnyView(amRow) } else { AnyView(classicRow) }
+    }
+    private var amRow: some View {
+        AmRowHost(row: "row.\(label).\(rowTag)", look: look, toggle: toggleKey) { lit, focus in
+            AmRuler(label: label, value: shown, step: step, range: range, text: comUnidade(numeroPtBr(shown, casas: decimals), unit),
+                    reset: reset, selected: lit || dragging, look: look, onSelect: { focus(); onSelect() },
+                    onBegin: { live = value; dragging = true; onStart() }, onValue: { live = $0; onValue($0) }, onEnd: finish,
+                    onKeypad: { focus(); openKeypad() }, onReset: { if resetVisible { onCommit(reset) } })
+        }
+        .onDisappear(perform: finish)
+    }
+    private func openKeypad() {
+        guard !dragging else { return }
+        onSelect()
+        let project = model.projectGeneration, layer = model.primarySelection
+        let composition = (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value
+        model.numericKeypad = KeypadRequest(title: label, value: value, unit: unit, min: range.lowerBound, max: range.upperBound,
+                                            decimals: decimals) {
+            guard model.projectGeneration == project, model.primarySelection == layer,
+                  (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value == composition else { return }
+            onCommit($0.clamped(to: range))
+        }
+    }
+    private var classicRow: some View {
         VStack(alignment: .leading, spacing: 2) {
             PropertyLabelChip(label, expression: .none, keyframe: .none, onTap: onSelect).aureaSelectedProperty(selected ? label : nil)
                 .contextMenu { Button(AureaText.t("panel_voltar_padrao")) { onCommit(reset) }.disabled(!resetVisible) }
@@ -1349,18 +1533,7 @@ struct T3DRow: View {
                     onSelect(); onCommit((value + delta).clamped(to: range))
                 }
             Color.clear.frame(width: 6)
-            ParamValueBox(comUnidade(numeroPtBr(shown, casas: decimals), unit), onTap: {
-                guard !dragging else { return }
-                onSelect()
-                let project = model.projectGeneration, layer = model.primarySelection
-                let composition = (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value
-                model.numericKeypad = KeypadRequest(title: label, value: value, unit: unit, min: range.lowerBound, max: range.upperBound,
-                                                    decimals: decimals) {
-                    guard model.projectGeneration == project, model.primarySelection == layer,
-                          (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value == composition else { return }
-                    onCommit($0.clamped(to: range))
-                }
-            })
+            ParamValueBox(comUnidade(numeroPtBr(shown, casas: decimals), unit), onTap: openKeypad)
         }.frame(height: ParamRowDims.row)
         }.padding(.vertical, 3).environment(\.paramRowStacked, true).onDisappear(perform: finish)
     }
@@ -1378,7 +1551,13 @@ struct T3DChip: View {
     let label: String
     var on: Bool = false
     let action: () -> Void
+    @Environment(\.amParams) private var am
+    /// Explícito: o `@Environment` privado deixaria o memberwise restrito a este arquivo.
+    init(label: String, on: Bool = false, action: @escaping () -> Void) { self.label = label; self.on = on; self.action = action }
     var body: some View {
+        if am { AmChip(label: label, on: on, action: action) } else { classic }
+    }
+    private var classic: some View {
         Button(action: action) {
             Text(label).font(.aurea(size: 12)).foregroundStyle(on ? AureaColors.accent : AureaColors.text)
                 .padding(.horizontal, 12).padding(.vertical, 6)
@@ -1471,11 +1650,37 @@ struct Text3DAnimSection: View {
     @State private var stagger: Float = 60
 
     private static let floats = 5   // Engine::kText3DAnimFloats
+    @Environment(\.amParams) private var am
     private let presetKeys = ["t3a_none", "t3a_fade", "t3a_rise", "t3a_drop", "t3a_pop", "t3a_spin_y", "t3a_flip_x",
                               "t3a_typewriter", "t3a_wave", "t3a_cascade", "t3a_zoom", "t3a_swing"]
     private var current: Int { anim.count >= 15 ? Int((anim[mode * Self.floats]).rounded()) : -1 }
 
     var body: some View {
+        Group { if am { AnyView(amCard) } else { AnyView(classic) } }
+        .onAppear { load() }
+        .onChange(of: layerId) { _ in load() }
+        .onChange(of: model.status.modelRevision) { _ in load() }
+    }
+    private func modeLabel(_ index: Int) -> String {
+        let used = anim.count >= 15 && anim[index * Self.floats] >= 0
+        return AureaText.t(["t3a_in", "t3a_out", "t3a_loop"][index]) + (used ? " \u{2022}" : "")
+    }
+    private var amCard: some View {
+        AmCard(AureaText.t(parts ? "s3a_title" : "t3a_title"), id: "panel3d.textAnim", startOpen: !parts) {
+            AmChoiceRow(label: AureaText.t("am3d_anim_when"), options: (0..<3).map(modeLabel), selected: mode, tag: "panel3d.textAnim.mode") { mode = $0; sync() }
+            AmChoiceRow(label: AureaText.t("ui3d_tab_anim"), options: presetKeys.map { AureaText.t($0) }, selected: current + 1,
+                        tag: "panel3d.textAnim.preset") { apply($0 - 1) }
+            if !parts {
+                AmChoiceRow(label: AureaText.t("panel_anima_cada"), options: ["panel_letra", "panel_palavra", "panel_linha"].map { AureaText.t($0) },
+                            selected: unit - 1, tag: "panel3d.textAnim.unit") { unit = $0 + 1; reapply() }
+            }
+            T3DRow(label: AureaText.t("t3a_duration"), value: duration, step: 0.015, range: 0.1...3, unit: "s", decimals: 1, reset: 0.6,
+                   onStart: {}, onValue: { duration = $0 }, onEnd: reapply, onCommit: { duration = $0; reapply() })
+            T3DRow(label: AureaText.t("t3a_stagger"), value: stagger, step: 2.5, range: 0...500, unit: "ms", reset: 60,
+                   onStart: {}, onValue: { stagger = $0 }, onEnd: reapply, onCommit: { stagger = $0; reapply() })
+        }
+    }
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 6) {
             Spacer().frame(height: 14)
             Text(AureaText.t(parts ? "s3a_title" : "t3a_title")).font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.muted)
@@ -1512,9 +1717,6 @@ struct Text3DAnimSection: View {
             slider("t3a_duration", value: $duration, range: 0.1...3, shown: String(format: "%.1f s", duration))
             slider("t3a_stagger", value: $stagger, range: 0...500, shown: "\(Int(stagger.rounded())) ms")
         }
-        .onAppear { load() }
-        .onChange(of: layerId) { _ in load() }
-        .onChange(of: model.status.modelRevision) { _ in load() }
     }
 
     /// 13/11/2026: a régua do AUREA no lugar do Slider de sistema (par do `AnimSlider` do
@@ -1635,18 +1837,23 @@ struct EnvColorRow: View {
     let gesture: String
     let tag: String
     let write: (UInt32, Float) -> Void
+    @Environment(\.amParams) private var am
+    private func pick(_ display: [Float]) {
+        model.beginGesture(gesture)
+        model.colorSheet = ColorSheetRequest(title: AureaText.t(key), initial: display, withAlpha: false, onChange: { r, g, b, _ in
+            let next = AureaColorSpace.displayToEngine(r, g, b, 1)
+            for c in 0..<3 { write(parameter + UInt32(c), next[c]) }
+        }, onDone: { model.endGesture() })
+    }
     var body: some View {
         let display = AureaColorSpace.engineToDisplay([linear[0], linear[1], linear[2], 1])
+        if am { AmColorRow(label: AureaText.t(key), rgba: display, tag: tag) { pick(display) } } else { classic(display) }
+    }
+    private func classic(_ display: [Float]) -> some View {
         HStack {
             Text(AureaText.t(key)).font(.aurea(size: 14, weight: .medium)).frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityHidden(true)
-            Button {
-                model.beginGesture(gesture)
-                model.colorSheet = ColorSheetRequest(title: AureaText.t(key), initial: display, withAlpha: false, onChange: { r, g, b, _ in
-                    let next = AureaColorSpace.displayToEngine(r, g, b, 1)
-                    for c in 0..<3 { write(parameter + UInt32(c), next[c]) }
-                }, onDone: { model.endGesture() })
-            } label: {
+            Button { pick(display) } label: {
                 // 18/12/2026: código + bolinha, como as outras cores do painel 3D (par do Android).
                 ColorDot3D(rgba: display)
             }
@@ -1688,6 +1895,8 @@ final class Model3DKeyTarget: ObservableObject {
     }
     /// Mantém o ◆ do trilho em dia com a linha escolhida (o estado muda com o cabeçote).
     func sync(_ tag: String, look: KeyframeLook, toggle: @escaping () -> Void) {
+        // Fluxo novo (AmParams.swift): sem nenhuma linha escolhida, a primeira animável vem escolhida.
+        if self.tag == nil && UiV2.shared.ligada { claim(tag, look: look, toggle: toggle); return }
         guard self.tag == tag else { return }
         if self.look != look { self.look = look }
         self.toggle = toggle
@@ -1699,12 +1908,20 @@ struct Model3DTextureView: View {
     let layerId: Int64
     @EnvironmentObject private var model: AureaModel
     @State private var onePart = false
+    @Environment(\.amParams) private var am
     var body: some View {
         let names = model.engine.modelPartNames(layerId)
         VStack(alignment: .leading, spacing: 0) {
             if names.isEmpty {
                 Text(AureaText.t("m3d_texture_no_parts")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
-                    .fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 10).kitInset()
+            } else if am {
+                AmCard(AureaText.t("c3d_tab_image"), id: "panel3d.texture.card") {
+                    AmChoiceRow(label: AureaText.t("m3d_apply_to"), options: [AureaText.t("m3d_whole_model"), AureaText.t("m3d_one_part")],
+                                selected: onePart ? 1 : 0, tag: "panel3d.texture.target") { onePart = $0 == 1 }
+                    if !onePart { Parts3DEditor(layerId: layerId, names: names, wholeModel: true) }
+                }
+                if onePart { Parts3DEditor(layerId: layerId, names: names) }
             } else {
                 Text(AureaText.t("m3d_apply_to")).font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.muted)
                     .padding(.top, 8).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
@@ -1719,7 +1936,7 @@ struct Model3DTextureView: View {
                 Parts3DEditor(layerId: layerId, names: names, wholeModel: !onePart)
             }
         }
-        .padding(.horizontal, 12)
+        .kitSide(12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel3d.modelTexture")
         .onChange(of: layerId) { _ in onePart = false }
@@ -1732,15 +1949,21 @@ struct Model3DAnimationView: View {
     @EnvironmentObject private var model: AureaModel
     @State private var clips: [String] = []
     @State private var anim: [Float] = []
+    @Environment(\.amParams) private var am
     private var locked: Bool { model.selectedLayer?.locked == true }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            title("ae_model_clip")
+        AmGroup("ae_model_clip", id: "panel3d.modelAnim.card") {
+            if !am { title("ae_model_clip") }
             if clips.isEmpty {
-                note("ae_model_clip_empty")
+                note2(AureaText.t("ae_model_clip_empty"))
             } else if anim.count >= 8 {
                 let clip = Int(anim[0])
+                if am {
+                    AmChoiceRow(label: AureaText.t("ui3d_tab_anim"),
+                                options: [AureaText.t("ae_model_clip_none")] + clips.indices.map { clips[$0].isEmpty ? AureaText.t("ae_model_clip_n", $0 + 1) : clips[$0] },
+                                selected: clip + 1, tag: "model3d.clip") { setClip(Int32($0 - 1)) }
+                } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         clipChip(AureaText.t("ae_model_clip_none"), on: clip < 0, id: "model3d.clip.none") { setClip(-1) }
@@ -1749,11 +1972,14 @@ struct Model3DAnimationView: View {
                         }
                     }
                 }
+                }
                 if clip < 0 {
                     note("m3d_anim_pick_clip").padding(.top, 6)
                 } else {
-                    note2(AureaText.t("m3d_anim_duration", numeroPtBr(anim[1], casas: 2)))
-                    Color.clear.frame(height: 10)
+                    if !am {
+                        note2(AureaText.t("m3d_anim_duration", numeroPtBr(anim[1], casas: 2)))
+                        Color.clear.frame(height: 10)
+                    }
                     // EVOLUÇÃO: onde o clipe está (0–100 %), com ◆ — a animação do arquivo por keyframes.
                     let keyed = anim[6] > 0.5
                     let look: KeyframeLook = anim[7] > 0.5 ? .keyHere : keyed ? .animated : .none
@@ -1764,13 +1990,13 @@ struct Model3DAnimationView: View {
                         else { keys.sync("panel3d.anim.progress", look: look, toggle: { toggleKey() }) }
                     }
                     NativePanelRuler(label: AureaText.t("m3d_anim_progress"), value: anim[3] * 100, step: 0.25, range: 0...100, unit: "%", decimals: 1,
-                                     keypad: true, look: look, selected: keys.tag == "panel3d.anim.progress",
+                                     keypad: true, look: look, toggleKey: am ? { toggleKey() } : nil, selected: keys.tag == "panel3d.anim.progress",
                                      onSelect: { keys.claim("panel3d.anim.progress", look: look, toggle: { toggleKey() }) },
                                      identifier: "panel3d.anim.progress") {
                         keys.claim("panel3d.anim.progress", look: look, toggle: { toggleKey() }); set(0, $0 / 100)
                     }
                     note("m3d_anim_progress_hint")
-                    Color.clear.frame(height: 10)
+                    if !am { Color.clear.frame(height: 10) }
                     if anim[2] >= 0 || keyed {
                         PanelItemRow(glyph: CupertinoGlyph.PlayFill, title: AureaText.t("m3d_anim_auto"), tag: "panel3d.anim.auto") { set(0, -1) }
                         note("m3d_anim_auto_hint")
@@ -1784,7 +2010,7 @@ struct Model3DAnimationView: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
+        .kitSide(12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel3d.modelAnim")
         .onAppear(perform: load)
@@ -1800,7 +2026,7 @@ struct Model3DAnimationView: View {
         let speedLook: KeyframeLook = extras && anim[12] > 0.5 ? .keyHere : extras && anim[11] > 0.5 ? .animated : .none
         let _ = DispatchQueue.main.async { keys.sync(speedTag, look: speedLook, toggle: { toggleSpeedKey() }) }
         NativePanelRuler(label: AureaText.t("m3d_anim_speed"), value: (extras ? anim[13] : anim[5]) * 100, step: 1, range: 5...400, unit: "%", decimals: 0,
-                         reset: 100, keypad: true, look: speedLook, selected: keys.tag == speedTag,
+                         reset: 100, keypad: true, look: speedLook, toggleKey: am ? { toggleSpeedKey() } : nil, selected: keys.tag == speedTag,
                          onSelect: { keys.claim(speedTag, look: speedLook, toggle: { toggleSpeedKey() }) },
                          identifier: speedTag) {
             keys.claim(speedTag, look: speedLook, toggle: { toggleSpeedKey() }); set(2, $0 / 100)
@@ -1849,9 +2075,9 @@ struct Model3DAnimationView: View {
         Text(AureaText.t(key)).font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.muted)
             .padding(.top, 8).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
     }
-    private func note(_ key: String) -> some View { note2(AureaText.t(key)) }
+    @ViewBuilder private func note(_ key: String) -> some View { if !am { note2(AureaText.t(key)) } }
     private func note2(_ text: String) -> some View {
-        Text(text).font(.aurea(size: 12)).lineSpacing(2).foregroundStyle(AureaColors.muted).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.aurea(size: 12)).lineSpacing(2).foregroundStyle(AureaColors.muted).fixedSize(horizontal: false, vertical: true).kitInset()
     }
 }
 
@@ -1872,6 +2098,7 @@ struct Parts3DEditor: View {
     @EnvironmentObject private var model: AureaModel
     @State private var open: Int?
     @State private var picking = false
+    @Environment(\.amParams) private var am
     private static let textureKey = "aurea.3d.part_texture"
     private static let hideKey = "aurea.3d.part_hide"
 
@@ -1953,8 +2180,10 @@ struct Parts3DEditor: View {
 
     // ---- Modelo inteiro --------------------------------------------------------------
     @ViewBuilder private var wholeBody: some View {
-        Text(AureaText.t("m3d_texture_hint")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
-            .fixedSize(horizontal: false, vertical: true).padding(.bottom, 6)
+        if !am {
+            Text(AureaText.t("m3d_texture_hint")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
+                .fixedSize(horizontal: false, vertical: true).padding(.bottom, 6)
+        }
         textureRows(whole, tag: "panel3d.texture.whole")
     }
 
@@ -1982,8 +2211,10 @@ struct Parts3DEditor: View {
                              id: "\(tag).scrollX", keyable: false)
                 textureRuler(fx.effectId, ps, index: 8, key: "m3d_tex_scroll_y", unit: "%/s", step: 1, decimals: 0, reset: 0,
                              id: "\(tag).scrollY", keyable: false)
-                Text(AureaText.t("m3d_tex_scroll_hint")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !am {
+                    Text(AureaText.t("m3d_tex_scroll_hint")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             PanelItemRow(glyph: CupertinoGlyph.ArrowCounterclockwise, title: AureaText.t("m3d_texture_original"), tag: "\(tag).remove") {
                 model.engine.removeEffect(fx.effectId, fromLayer: layerId); model.refreshModel(force: true)
@@ -2004,7 +2235,7 @@ struct Parts3DEditor: View {
             let _ = { if keyable { DispatchQueue.main.async { keys.sync(id, look: look, toggle: toggle) } } }()
             NativePanelRuler(label: AureaText.t(key), value: value(p, reset), step: step,
                              range: number(p, AureaParamMin, -100)...number(p, AureaParamMax, 100), unit: unit, decimals: decimals,
-                             reset: reset, keypad: true, look: look, selected: keyable && keys.tag == id,
+                             reset: reset, keypad: true, look: look, toggleKey: am && keyable ? toggle : nil, selected: keyable && keys.tag == id,
                              onSelect: keyable ? ({ keys.claim(id, look: look, toggle: toggle) } as () -> Void) : nil,
                              identifier: id) {
                 if keyable { keys.claim(id, look: look, toggle: toggle) }
@@ -2042,14 +2273,30 @@ struct Parts3DEditor: View {
     // ---- Lista -------------------------------------------------------------------
 
     @ViewBuilder private var listBody: some View {
+        if am {
+            AmCard(AureaText.t("shape3d_parts"), id: "panel3d.parts") {
+                ForEach(Array(names.enumerated()), id: \.offset) { i, n in
+                    let state = stateOf(i)
+                    AmNavRow(glyph: CupertinoGlyph.CubeBox, label: n.isEmpty ? AureaText.t("fx3d_part_n", i + 1) : n, tag: "panel3d.part.\(i)",
+                             value: state.isEmpty ? nil : state) { open = i }
+                }
+            }
+        } else { classicList }
+    }
+    /// O que a parte tem: textura própria, escondida.
+    private func stateOf(_ i: Int) -> String {
+        let textured = effect(Self.textureKey, part: i) != nil
+        let hidden = effect(Self.hideKey, part: i)?.enabled == true
+        return [textured ? AureaText.t("m3d_part_own_texture") : nil, hidden ? AureaText.t("m3d_part_hidden") : nil]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+    @ViewBuilder private var classicList: some View {
         Text(AureaText.t("fn_part_list_hint")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
             .fixedSize(horizontal: false, vertical: true).padding(.bottom, 4)
         ForEach(Array(names.enumerated()), id: \.offset) { i, n in
             let name = n.isEmpty ? AureaText.t("fx3d_part_n", i + 1) : n
-            let textured = effect(Self.textureKey, part: i) != nil
             let hidden = effect(Self.hideKey, part: i)?.enabled == true
-            let state = [textured ? AureaText.t("m3d_part_own_texture") : nil, hidden ? AureaText.t("m3d_part_hidden") : nil]
-                .compactMap { $0 }.joined(separator: " · ")
+            let state = stateOf(i)
             Button { open = i } label: {
                 HStack(spacing: 10) {
                     CupertinoGlyph.text(CupertinoGlyph.CubeBox, size: 18, color: hidden ? AureaColors.muted : AureaColors.text)
@@ -2077,19 +2324,27 @@ struct Parts3DEditor: View {
             }.buttonStyle(.plain).accessibilityLabel(AureaText.t("fn_part_back")).accessibilityIdentifier("panel3d.part.back")
             Text(name).font(.aurea(size: 15, weight: .bold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
         }.accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.part.open")
+        AmGroup("fx3d_name_part_transform", id: "panel3d.part.transformCard") { transformRows(part) }
+        if !animationOnly {
+            AmGroup("c3d_tab_image", id: "panel3d.part.textureCard") { textureBody(part) }
+        }
+    }
+    @ViewBuilder private func transformRows(_ part: Int) -> some View {
         let transformKey = "aurea.3d.part_transform"
         if let transform = effect(transformKey, part: part) {
             let ps = params(transform.effectId)
-            sectionTitle("fx3d_name_part_transform")
+            if !am { sectionTitle("fx3d_name_part_transform") }
             ForEach(Array(ps.indices.dropFirst()), id: \.self) { index in
                 let parameter = ps[index]
                 partTransformRuler(transform.effectId, parameter, index: index)
             }
         } else {
-            Button(AureaText.t("fx3d_name_part_transform")) { _ = ensure(transformKey, part: part) }
-                .frame(minHeight: 48).accessibilityIdentifier("panel3d.part.animate")
+            PanelItemRow(glyph: CupertinoGlyph.CubeBox, title: AureaText.t("fx3d_name_part_transform"), tag: "panel3d.part.animate") {
+                _ = ensure(transformKey, part: part)
+            }
         }
-        if !animationOnly {
+    }
+    @ViewBuilder private func textureBody(_ part: Int) -> some View {
         textureRows(effect(Self.textureKey, part: part), tag: "panel3d.part.texture")
         let hide = effect(Self.hideKey, part: part)
         NativePanelToggle(AureaText.t("fn_part_hide"), checked: hide?.enabled == true) { on in
@@ -2101,8 +2356,7 @@ struct Parts3DEditor: View {
             } else if let hide {
                 model.engine.setEffect(hide.effectId, forLayer: layerId, enabled: on); model.refreshModel(force: true)
             }
-        }.padding(.top, 6).accessibilityIdentifier("panel3d.part.hide")
-        }
+        }.padding(.top, am ? 0 : 6).accessibilityIdentifier("panel3d.part.hide")
     }
 
     private func partTransformRuler(_ effect: UInt32, _ parameter: [String: Any], index: Int) -> some View {
@@ -2124,7 +2378,7 @@ struct Parts3DEditor: View {
             step: (4...6).contains(index) ? 1 : 0.5,
             range: number(parameter, AureaParamMin, -300)...number(parameter, AureaParamMax, 400),
             unit: (4...6).contains(index) ? "°" : "%", decimals: 1,
-            reset: (index == 7 || index >= 11) ? 100 : 0, keypad: true, look: look,
+            reset: (index == 7 || index >= 11) ? 100 : 0, keypad: true, look: look, toggleKey: am ? toggle : nil,
             selected: keys.tag == id, onSelect: { keys.claim(id, look: look, toggle: toggle) }, identifier: id) {
                 keys.claim(id, look: look, toggle: toggle)
                 write(effect, index: UInt32(index), $0)
@@ -2142,24 +2396,37 @@ private struct Explode3DCard: View {
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var entitlements = HyperEntitlements.shared
     @State private var paywall: PaidItem?
-    let layerId: Int64
-    var beforeAction: () -> Void = {}
+    @Environment(\.amParams) private var am
+    private let layerId: Int64
+    private let beforeAction: () -> Void
+    init(layerId: Int64, beforeAction: @escaping () -> Void = {}) { self.layerId = layerId; self.beforeAction = beforeAction }
 
     private var type: UInt32 { fxEffectTypeId("aurea.3d.explode") }
+    private func press(_ locked: Bool) {
+        beforeAction()
+        if model.effects.contains(where: { $0.typeId == type }) {
+            model.openPanel(.effects)
+        } else if locked {
+            paywall = .effect(type, name: AureaText.t("fx3d_name_explode"))
+        } else {
+            model.addCatalogEffect(type, layers: [layerId])
+            model.openPanel(.effects)
+        }
+    }
 
     var body: some View {
         let locked = HyperEffectGate.locked(typeId: type)
-        Button {
-            beforeAction()
-            if model.effects.contains(where: { $0.typeId == type }) {
-                model.openPanel(.effects)
-            } else if locked {
-                paywall = .effect(type, name: AureaText.t("fx3d_name_explode"))
-            } else {
-                model.addCatalogEffect(type, layers: [layerId])
-                model.openPanel(.effects)
-            }
-        } label: {
+        Group { if am { AnyView(amRow(locked)) } else { AnyView(classic(locked)) } }
+            .sheet(item: $paywall) { item in PaywallSheet(item: item) { paywall = nil } }
+    }
+    /// A linha acaba numa seta: o cadeado fica antes dela, não por cima.
+    private func amRow(_ locked: Bool) -> some View {
+        AmNavRow(label: AureaText.t("fx3d_name_explode"), tag: "panel3d.fx.explode") { press(locked) }
+            .overlay(alignment: .trailing) { if locked { HyperLockBadge().padding(.trailing, 38).allowsHitTesting(false) } }
+            .accessibilityValue(locked ? AureaText.t("hyper_effect_locked") : "")
+    }
+    private func classic(_ locked: Bool) -> some View {
+        Button { press(locked) } label: {
             // 18/12/2026: linha com ícone e seta (par do `ActionCard` 3D no Android).
             HStack(spacing: 12) {
                 Text(String(CupertinoGlyph.WandStars)).font(CupertinoFont.font(18)).foregroundStyle(AureaColors.accent).accessibilityHidden(true)
@@ -2181,7 +2448,6 @@ private struct Explode3DCard: View {
         .accessibilityLabel(AureaText.t("fx3d_name_explode") + (locked ? " · " + AureaText.t("hyper_effect_locked") : ""))
         .accessibilityHint(AureaText.t("fx3d_desc_explode"))
         .accessibilityIdentifier("panel3d.fx.explode")
-        .sheet(item: $paywall) { item in PaywallSheet(item: item) { paywall = nil } }
     }
 }
 
@@ -2207,11 +2473,16 @@ private let cloudSkyGroups: [(key: String, types: [(value: Int, key: String)])] 
 struct CloudSkyTab: View {
     @EnvironmentObject private var model: AureaModel
     let layerId: Int64
+    /// Fluxo novo: as abas do painel 3D, levadas para a moldura do efeito.
+    var hostTabs: [PanelTab] = []
+    var hostTab: String? = nil
+    var onHostTab: (String) -> Void = { _ in }
     @State private var shownGroup: Int?
     @State private var pending: Int?
+    @Environment(\.amParams) private var am
 
-    private static let effectKey = "aurea.shape3d.cloud"
-    private var type: UInt32 { fxEffectTypeId(Self.effectKey) }
+    static var effectType: UInt32 { fxEffectTypeId("aurea.shape3d.cloud") }
+    private var type: UInt32 { Self.effectType }
     private var effect: EffectItem? { model.effects.first { $0.typeId == type } }
 
     /// (valor, animado) do parâmetro `index` do efeito da nuvem.
@@ -2246,12 +2517,61 @@ struct CloudSkyTab: View {
         pending = nil
         write(0, Float(value))
     }
+    private func reroll(_ value: Int) {
+        var next = Int.random(in: 1...99_999)
+        if next == value { next = next % 99_999 + 1 }
+        write(1, Float(next))
+    }
 
     var body: some View {
+        Group { if am { AnyView(amBody) } else { AnyView(classic) } }
+            .onChange(of: model.effects) { _ in applyPending() }
+            .onChange(of: layerId) { _ in pending = nil; shownGroup = nil }
+    }
+    /// Jeito do Alight Motion: o tipo numa faixa no alto e, embaixo, as seções do efeito.
+    @ViewBuilder private var amBody: some View {
+        if effect != nil {
+            EffectsView(focusedType: type, embedded: true, hostTabs: hostTabs, hostTab: hostTab, onHostTab: onHostTab, hostHead: AnyView(amHead))
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                amHead
+                AmNote(text: AureaText.t("cloud3d_legacy_hint"))
+                Spacer(minLength: 0)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+    private var amHead: some View {
+        let current = pending ?? Int((param(0)?.value ?? -1).rounded())
+        let types = cloudSkyGroups.flatMap { $0.types }
+        let at = types.firstIndex { $0.value == current } ?? -1
+        var headers: [Int: String] = [:]
+        var start = 0
+        for group in cloudSkyGroups { headers[start] = AureaText.t(group.key); start += group.types.count }
+        let names = types.map { AureaText.t($0.key) }
+        return HStack(spacing: 0) {
+            AmLabel(label: AureaText.t("cloud3d_type_title"))
+            FxDropdownBox(text: names.indices.contains(at) ? names[at] : "—", options: names, selected: at, tag: "panel3d.sky.type",
+                          label: AureaText.t("cloud3d_type_title"), headers: headers) { pick(types[$0].value) }
+            if effect != nil, let seed = param(1) {
+                Button { reroll(Int(seed.value.rounded())) } label: {
+                    CupertinoGlyph.text(CupertinoGlyph.Arrow2Squarepath, size: 19, color: AureaColors.accent)
+                        .frame(width: 48, height: AmMetrics.row).contentShape(Rectangle())
+                }
+                .buttonStyle(AureaPressStyle())
+                .accessibilityLabel(AureaText.t("cloud3d_reroll")).accessibilityHint(AureaText.t("cloud3d_reroll_desc"))
+                .accessibilityIdentifier("panel3d.sky.reroll")
+            } else { Color.clear.frame(width: 6, height: 1) }
+        }
+        .frame(minHeight: AmMetrics.row)
+        .background(AureaColors.fxListSurface, in: RoundedRectangle(cornerRadius: AmMetrics.radius))
+        .padding(.horizontal, 6).padding(.top, 6)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.sky")
+    }
+    private var classic: some View {
         let current = Int((param(0)?.value ?? -1).rounded())
         let currentGroup = cloudSkyGroups.firstIndex { $0.types.contains { $0.value == current || $0.value == pending } } ?? 0
         let shown = shownGroup ?? currentGroup
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text(AureaText.t("cloud3d_type_title"))
@@ -2261,11 +2581,7 @@ struct CloudSkyTab: View {
                         let value = Int(seed.value.rounded())
                         Text("\(AureaText.t("cloud3d_seed")) \(value)")
                             .font(.aurea(size: 11.5)).foregroundStyle(AureaColors.muted)
-                        Button {
-                            var next = Int.random(in: 1...99_999)
-                            if next == value { next = next % 99_999 + 1 }
-                            write(1, Float(next))
-                        } label: {
+                        Button { reroll(value) } label: {
                             Text(AureaText.t("cloud3d_reroll"))
                                 .font(.aurea(size: 12)).foregroundStyle(AureaColors.text)
                                 .padding(.horizontal, 12).padding(.vertical, 6)
@@ -2340,7 +2656,5 @@ struct CloudSkyTab: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityIdentifier("panel3d.sky")
-        .onChange(of: model.effects) { _ in applyPending() }
-        .onChange(of: layerId) { _ in pending = nil; shownGroup = nil }
     }
 }

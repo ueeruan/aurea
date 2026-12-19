@@ -17318,6 +17318,7 @@ u32 Engine::query_layers(bridge::LayerRow* out, u32 capacity, char* outNameBlob,
         }
         if (l->muted) flags |= bridge::kLayerRowFlagMuted;
         if (l->soundSolo) flags |= bridge::kLayerRowFlagSoundSolo;
+        if (l->motionBlur) flags |= bridge::kLayerRowFlagMotionBlur;
         flags |= (static_cast<u32>(l->label) << bridge::kLayerRowLabelShift) & bridge::kLayerRowLabelMask;
         row.flags = flags;
         row.parentIndex = kInvalidIndex;
@@ -19140,6 +19141,13 @@ bool Engine::is_selected(u64 layerId) const noexcept {
 i64 Engine::new_layer_end_locked(const Composition* comp, const Layer* self, i64 start) const noexcept {
     if (!comp) return start + 1;
     const i64 duration = comp->duration().value;
+    // UI v2 (set_new_layer_seconds): duração fixa a partir do início, como no Alight
+    // Motion (2 s para texto, forma e nulo), sem passar do fim da composição.
+    if (const f32 seconds = newLayerSeconds_.load(std::memory_order_relaxed); seconds > 0.f) {
+        const f64 fps = comp->fps() > 0.0 ? comp->fps() : 30.0;
+        const i64 span = std::max<i64>(1, static_cast<i64>(std::llround(static_cast<f64>(seconds) * fps)));
+        return std::max(start + 1, std::min(start + span, std::max(duration, start + 1)));
+    }
     i64 content = 0;
     comp->layers().for_each([&](LayerId, const Layer& layer) {
         if (&layer == self) return;
@@ -23824,6 +23832,19 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
                     if (l->trackId == 0) l->trackId = comp->new_track_id();
                     s->trackId = l->trackId;
                     s->name = l->name;
+                } else if (splitToTop_.load(std::memory_order_relaxed)) {
+                    // UI v2: a metade da direita vai para o topo da pilha (set_split_to_top).
+                    // Quem participa de um recorte fica onde está.
+                    s->name = l->name;
+                    const auto& order = comp->order();
+                    const i32 at0 = order.index_of(cmd.layer_ref.layer);
+                    bool inClip = l->clipToBelow;
+                    // Alguma recortada encostada em cima da original ou do pedaço novo?
+                    for (i32 k = at0 + 1; !inClip && at0 >= 0 && k <= at0 + 2 && k < static_cast<i32>(order.size()); ++k) {
+                        const Layer* above = comp->layer(order.at(static_cast<u32>(k)));
+                        inClip = above && above->clipToBelow;
+                    }
+                    if (!inClip && order.size() > 0) (void)comp->reorder_layer(second, static_cast<u32>(order.size()) - 1);
                 }
             }
             return OkStatus;

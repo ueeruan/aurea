@@ -108,6 +108,7 @@ struct CaptionFindReplace: View {
     @State private var with = ""
     @State private var exact = false
     @State private var result: String?
+    @Environment(\.amParams) private var am
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             field($find, AureaText.t("cap053_find"))
@@ -125,7 +126,7 @@ struct CaptionFindReplace: View {
     }
     private func field(_ text: Binding<String>, _ hint: String) -> some View {
         TextField(hint, text: text).font(.aurea(size: 14)).foregroundStyle(AureaColors.text).tint(AureaColors.accent)
-            .padding(10).background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
+            .padding(10).background(am ? AureaColors.fxLowSurface : AureaColors.chip, in: RoundedRectangle(cornerRadius: am ? AmMetrics.radius : 8))
             .accessibilityLabel(hint)
     }
 }
@@ -141,6 +142,7 @@ struct CaptionListView: View {
     @State private var text = ""
     @State private var cursor = 0
     @State private var shareURL: URL?
+    @Environment(\.amParams) private var am
     private var fps: Double { model.compositionFps > 0 ? Double(model.compositionFps) : 30 }
     private var shift: Int { Int(track.shift ?? 0) }
     private var chosen: Set<Int64> { model.captionSelection }
@@ -204,7 +206,8 @@ struct CaptionListView: View {
             if multi { Text(on ? "●" : "○").font(.aurea(size: 16)).foregroundStyle(on ? AureaColors.accent : AureaColors.muted) }
         }
         .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 52)
-        .background(on ? AureaColors.accentDim : AureaColors.chip.opacity(playing ? 0.9 : 0.45), in: RoundedRectangle(cornerRadius: 10))
+        .background(am ? (on ? AureaColors.fxLabelLit : AureaColors.fxListSurface) : on ? AureaColors.accentDim : AureaColors.chip.opacity(playing ? 0.9 : 0.45),
+                    in: RoundedRectangle(cornerRadius: am ? AmMetrics.radius : 10))
         .contentShape(Rectangle())
         .onTapGesture {
             if multi {
@@ -232,7 +235,7 @@ struct CaptionListView: View {
         return VStack(alignment: .leading, spacing: 6) {
             CaptionCursorInput(text: $text, cursor: $cursor)
                 .frame(height: 96)
-                .padding(10).background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
+                .padding(10).background(am ? AureaColors.fxLowSurface : AureaColors.chip, in: RoundedRectangle(cornerRadius: am ? AmMetrics.radius : 8))
                 .onAppear { text = block.text; cursor = 0 }
             CaptionAction(label: AureaText.t("edt_cap_apply_text"), primary: true,
                           enabled: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && text != block.text) {
@@ -259,7 +262,9 @@ struct CaptionListView: View {
                     CaptionAction(label: AureaText.t("common_delete")) { _ = edit("delete", ids) }
                 }
             }
-        }.padding(.leading, 8).padding(.bottom, 10)
+        }
+        .padding(.leading, am ? 6 : 8).padding(.trailing, am ? 6 : 0).padding(.top, am ? 6 : 0).padding(.bottom, am ? 6 : 10)
+        .background(am ? AureaColors.fxListSurface : Color.clear, in: RoundedRectangle(cornerRadius: AmMetrics.radius))
     }
 
     private func edge(_ key: String, frame: Int, back: @escaping () -> Void, forward: @escaping () -> Void) -> some View {

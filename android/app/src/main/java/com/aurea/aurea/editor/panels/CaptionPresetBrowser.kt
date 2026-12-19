@@ -1,4 +1,6 @@
 package com.aurea.aurea.editor.panels
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.Alignment
 import com.aurea.aurea.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
@@ -76,9 +78,17 @@ internal fun CaptionPresetBrowser(captions: CaptionsState) {
     val reportedMsg=stringResource(R.string.mod_report_thanks)
     fun load(){scope.launch{busy=true;runCatching{withContext(Dispatchers.IO){when(tab){0->library.local(true,search);4->library.local(false,search);else->library.community(search,tab==2)}}}.onSuccess{items=it;message=null}.onFailure{message=it.message};busy=false}}
     LaunchedEffect(Unit) { load() }
-    CapSection(stringResource(R.string.edt_cp_title))
-    FlowRow { listOf(R.string.edt_cp_tab_mine,R.string.home_community_title,R.string.edt_cp_tab_popular,R.string.effect_recentes,R.string.home_downloaded).forEachIndexed { i,t -> FilterChip(selected=tab==i,onClick={tab=i;load()},label={Text(stringResource(t))}) } }
-    Row { OutlinedTextField(search,{search=it},label={Text(stringResource(R.string.home_search_presets))},modifier=Modifier.weight(1f));TextButton(onClick={load()},enabled=!busy){Text(stringResource(R.string.common_search))} }
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+    if (!am) CapSection(stringResource(R.string.edt_cp_title))
+    if (am) {
+        CapChips(listOf(R.string.edt_cp_tab_mine, R.string.home_community_title, R.string.edt_cp_tab_popular, R.string.effect_recentes, R.string.home_downloaded).map { stringResource(it) }, tab) { tab = it; load() }
+        Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { CapTextField(search, stringResource(R.string.home_search_presets)) { search = it } }
+            CapAction(stringResource(R.string.common_search), enabled = !busy) { load() }
+        }
+    }
+    if (!am) FlowRow { listOf(R.string.edt_cp_tab_mine,R.string.home_community_title,R.string.edt_cp_tab_popular,R.string.effect_recentes,R.string.home_downloaded).forEachIndexed { i,t -> FilterChip(selected=tab==i,onClick={tab=i;load()},label={Text(stringResource(t))}) } }
+    if (!am) Row { OutlinedTextField(search,{search=it},label={Text(stringResource(R.string.home_search_presets))},modifier=Modifier.weight(1f));TextButton(onClick={load()},enabled=!busy){Text(stringResource(R.string.common_search))} }
     if (tab == 0) {
         CaptionSavePresetButton(captions) { load() }
         if (items.isEmpty() && !busy) CapNote(stringResource(R.string.caption_star_empty_presets), AureaColors.Muted)
@@ -86,25 +96,33 @@ internal fun CaptionPresetBrowser(captions: CaptionsState) {
         CapAction(stringResource(R.string.edt_cp_publish)) { publishing = !publishing }
     }
     if(publishing && tab != 0 && captions.track!=null){
-        OutlinedTextField(name,{name=it.take(80)},label={Text(stringResource(R.string.edt_cp_name))},modifier=Modifier.fillMaxWidth())
-        OutlinedTextField(author,{author=it.take(60)},label={Text(stringResource(R.string.edt_cp_author))},modifier=Modifier.fillMaxWidth())
+        if (am) { CapTextField(name, stringResource(R.string.edt_cp_name)) { name = it.take(80) }; androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 6.dp)); CapTextField(author, stringResource(R.string.edt_cp_author)) { author = it.take(60) } }
+        else OutlinedTextField(name,{name=it.take(80)},label={Text(stringResource(R.string.edt_cp_name))},modifier=Modifier.fillMaxWidth())
+        if (!am) OutlinedTextField(author,{author=it.take(60)},label={Text(stringResource(R.string.edt_cp_author))},modifier=Modifier.fillMaxWidth())
         Row {
-            TextButton(enabled=name.isNotBlank()&&author.isNotBlank()&&!busy,onClick={val data=captions.capturePreset(name.trim());scope.launch{busy=true;runCatching{withContext(Dispatchers.IO){library.publish(library.save(data),author.trim())}}.onSuccess{message=publishedMsg;tab=1;load()}.onFailure{message=it.message};busy=false}}){Text(stringResource(R.string.edt_cp_publish))}
+            PresetButton(stringResource(R.string.edt_cp_publish),name.isNotBlank()&&author.isNotBlank()&&!busy){val data=captions.capturePreset(name.trim());scope.launch{busy=true;runCatching{withContext(Dispatchers.IO){library.publish(library.save(data),author.trim())}}.onSuccess{message=publishedMsg;tab=1;load()}.onFailure{message=it.message};busy=false}}
         }
     }
     if(busy)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
-    message?.let{Text(it)}
+    message?.let{ if (am) CapNote(it, AureaColors.Muted) else Text(it) }
     items.forEach { entry ->
         Column(Modifier.fillMaxWidth().padding(vertical=8.dp)) {
-            Text(entry.optString("name"),style=MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.edt_cp_meta,entry.optString("author",onDevice),entry.optInt("version",1),entry.optInt("likes"),entry.optInt("downloads")))
-            FlowRow {
-                TextButton(enabled=captions.track!=null&&!busy,onClick={scope.launch{busy=true;runCatching{withContext(Dispatchers.IO){library.download(entry)}}.onSuccess{captions.applyPreset(it.getJSONObject("preset").toString());message=appliedMsg}.onFailure{message=it.message};busy=false}}){Text(stringResource(R.string.edt_cp_use))}
-                TextButton(enabled=!busy,onClick={scope.launch{busy=true;runCatching{withContext(Dispatchers.IO){library.download(entry)}}.onSuccess{message=offlineMsg}.onFailure{message=it.message};busy=false}}){Text(stringResource(R.string.edt_cp_download))}
-                if(tab in 1..3)TextButton(enabled=!busy,onClick={scope.launch{busy=true;runCatching{withContext(Dispatchers.IO){library.like(entry)}}.onSuccess{message=likedMsg}.onFailure{message=it.message};busy=false}}){Text(stringResource(R.string.edt_cp_like))}
+            Text(entry.optString("name"),style=if (am) com.aurea.aurea.ui.theme.AureaType.BodySmall else MaterialTheme.typography.titleMedium)
+            Text(style = if (am) com.aurea.aurea.ui.theme.AureaType.BodySmall.copy(color = AureaColors.FxTipText, fontSize = 11.5.sp) else androidx.compose.material3.LocalTextStyle.current, text = stringResource(R.string.edt_cp_meta,entry.optString("author",onDevice),entry.optInt("version",1),entry.optInt("likes"),entry.optInt("downloads")))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(if (am) 6.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(if (am) 6.dp else 0.dp)) {
+                PresetButton(stringResource(R.string.edt_cp_use),captions.track!=null&&!busy){scope.launch{busy=true;runCatching{withContext(Dispatchers.IO){library.download(entry)}}.onSuccess{captions.applyPreset(it.getJSONObject("preset").toString());message=appliedMsg}.onFailure{message=it.message};busy=false}}
+                PresetButton(stringResource(R.string.edt_cp_download),!busy){scope.launch{busy=true;runCatching{withContext(Dispatchers.IO){library.download(entry)}}.onSuccess{message=offlineMsg}.onFailure{message=it.message};busy=false}}
+                if(tab in 1..3)PresetButton(stringResource(R.string.edt_cp_like),!busy){scope.launch{busy=true;runCatching{withContext(Dispatchers.IO){library.like(entry)}}.onSuccess{message=likedMsg}.onFailure{message=it.message};busy=false}}
                 // Comunidade e baixados vieram de outra pessoa: dá para denunciar ("Meus" não).
                 if(tab!=0)CaptionPresetReportAction(entry,library,enabled=!busy){message=reportedMsg}
             }
         }
     }
+}
+
+/** Ação de um modelo: no jeito do AM é o botão baixo do painel; fora dele, o botão de texto de antes. */
+@Composable
+private fun PresetButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) CapAction(label, enabled = enabled, onClick = onClick)
+    else TextButton(enabled = enabled, onClick = onClick) { Text(label) }
 }

@@ -696,15 +696,16 @@ struct StageFloatPills: View {
     @ObservedObject private var view = StageViewZoom.shared
 
     var body: some View {
-        if !modes.columnOpen {
+        // UI v2 (imagem do dono): palco limpo. O olho mora na coluna de modos; o zoom só aparece ampliado.
+        if !modes.columnOpen && !(UiV2.shared.ligada && view.zoom == 1) {
             let on = AureaText.t("common_on"), off = AureaText.t("common_off")
             let percent = AureaText.t("common_percent", StageZoomMath.percent(view.zoom))
             VStack(alignment: .trailing, spacing: 6) {
                 // 0.4.1 (mockup "interface 03"): o "olho" esconde o contorno e as alças da seleção (aceso = escondido).
-                pill("stage.pill.overlay", label: AureaText.t("om_vm_overlay"), state: modes.hideOverlay ? on : off, active: modes.hideOverlay,
+                if !UiV2.shared.ligada { pill("stage.pill.overlay", label: AureaText.t("om_vm_overlay"), state: modes.hideOverlay ? on : off, active: modes.hideOverlay,
                      action: { modes.hideOverlay.toggle() }) { tint in
                     CupertinoGlyph.text(modes.hideOverlay ? CupertinoGlyph.EyeSlash : CupertinoGlyph.Eye, size: 16, color: tint)
-                }
+                } }
                 pill("stage.pill.zoom", label: percent, state: nil, active: view.zoom != 1, wide: true,
                      action: { view.zoomTo(1, engine: model.engine) }) { tint in
                     Text(percent).font(.aurea(size: 10, weight: .semibold).monospacedDigit())

@@ -119,6 +119,8 @@ inline constexpr u32 kLayerRowFlagCutAdjustment = 1u << 22;
 inline constexpr u32 kLayerRowFlagSound = 1u << 23;
 inline constexpr u32 kLayerRowFlagMuted = 1u << 24;
 inline constexpr u32 kLayerRowFlagSoundSolo = 1u << 25;
+/// Desfoque de movimento ligado na camada (o símbolo dele no cabeçalho da linha do tempo).
+inline constexpr u32 kLayerRowFlagMotionBlur = 1u << 26;
 /// Etiqueta de cor (0 = nenhuma) nos bits 8..11.
 inline constexpr u32 kLayerRowLabelShift   = 8;
 inline constexpr u32 kLayerRowLabelMask    = 0xFu << kLayerRowLabelShift;

@@ -411,6 +411,7 @@ struct PbrArchiveButton: View {
     @State private var busy = false
     @State private var summary: String?
     @State private var choices: [PbrArchiveMaterial] = []
+    @Environment(\.amParams) private var am
 
     private func use(_ m: PbrArchiveMaterial) {
         apply(m)
@@ -422,11 +423,15 @@ struct PbrArchiveButton: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            T3DChip(label: AureaText.t(busy ? "pbr_applying" : "f7_import_zip"), on: false) {
-                if !busy { picking = true }
-            }.accessibilityIdentifier(tag)
+            if am {
+                AmNavRow(glyph: CupertinoGlyph.Plus, label: AureaText.t(busy ? "pbr_applying" : "f7_import_zip"), tag: tag, enabled: !busy) { picking = true }
+            } else {
+                T3DChip(label: AureaText.t(busy ? "pbr_applying" : "f7_import_zip"), on: false) {
+                    if !busy { picking = true }
+                }.accessibilityIdentifier(tag)
+            }
             if let summary {
-                Text(summary).font(.aurea(size: 12)).foregroundColor(AureaColors.muted).accessibilityIdentifier("\(tag).summary")
+                Text(summary).font(.aurea(size: 12)).foregroundColor(AureaColors.muted).kitInset().accessibilityIdentifier("\(tag).summary")
             }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { result in
@@ -754,6 +759,44 @@ struct Shape3DPanelSection: View {
     @State private var rotationAxis = 0
     @State private var selectedVector: String?
     @State private var activeScalar: String?
+    @Environment(\.amParams) private var am
+
+    /// Jeito do Alight Motion (par do Shape3DSection.kt): partes num cartão, dividir noutro.
+    @ViewBuilder private func amShape(_ info: Shape3DInfo, _ part: Int, _ title: String) -> some View {
+        AmCard(title + " · " + AureaText.t("shape3d_parts"), id: "shape3d.parts") {
+            partChips(info, part).padding(.horizontal, 8)
+            if part >= 0, let values = model.shapePartValues(layerId, part: part) { amPart(part, values) }
+        }
+        if part < 0 && info.kind == 0 {
+            // Só o cubo (e as fatias dele) divide em partes.
+            AmCard(AureaText.t("shape3d_split_title"), id: "shape3d.split") {
+                AmChoiceRow(label: AureaText.t("shape3d_split_axis"), options: ["X", "Y", "Z"], selected: splitAxis, tag: "shape3d.split.axis") { splitAxis = $0 }
+                T3DRow(label: AureaText.t("shape3d_split_count"), value: Float(splitCount), step: 0.08, range: 2...16, reset: 3, rowTag: "split",
+                       onStart: {}, onValue: { splitCount = Int($0.rounded()) }, onEnd: {}, onCommit: { splitCount = Int($0.rounded()) })
+                AmNavRow(label: AureaText.t("shape3d_split_apply"), tag: "shape3d.split.apply", chevron: false) {
+                    model.splitShape3D(layerId, axis: splitAxis, count: splitCount)
+                }
+            }
+        }
+    }
+    /// A parte escolhida: o ◆ do trilho marca as 9 trilhas dela.
+    private func amPart(_ part: Int, _ v: [Float]) -> some View {
+        let animated = UInt32(v[9]), here = UInt32(v[10])
+        let mark = {
+            _ = model.engine.toggleShape3DPartKey(layerId, part: Int32(part))
+            state.revision += 1
+            model.refreshModel(force: true)
+        }
+        return AmRowHost(row: "shape3d.part.\(part)", look: here != 0 ? .keyHere : animated != 0 ? .animated : .none, toggle: mark) { _, focus in
+            partRows(part, v, focus: focus)
+            AmNavRow(glyph: CupertinoGlyph.ArrowCounterclockwise, label: AureaText.t("shape3d_reset"), tag: "shape3d.part.reset", chevron: false) { resetPart(part) }
+        }
+    }
+    private func resetPart(_ part: Int) {
+        _ = model.engine.resetShape3DPart(layerId, part: Int32(part))
+        state.revision += 1
+        model.refreshModel(force: true)
+    }
 
     var body: some View {
         let _ = model.status.modelRevision
@@ -763,6 +806,7 @@ struct Shape3DPanelSection: View {
             let part = state.part(model)
             let cloud = info.kind == Shape3DState.cloud
             let title = AureaText.t(Shape3DState.names.indices.contains(info.kind) ? Shape3DState.names[info.kind] : "shape3d_title")
+            if am && page == .shape { AnyView(VStack(alignment: .leading, spacing: 0) { amShape(info, part, title) }) } else {
             VStack(alignment: .leading, spacing: 0) {
                 if page == .shape {
                     Text(title + " · " + AureaText.t("shape3d_parts"))
@@ -779,22 +823,15 @@ struct Shape3DPanelSection: View {
                                                fallback: AureaColorSpace.color(info.colors[i]), tag: "shape3d.image.part.\(i)")
                             },
                         selected: part, tag: "shape3d.image.picker") { choose($0) }
-                } else if page == .shape {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        chip(AureaText.t("shape3d_whole"), on: part < 0) { choose(-1) }
-                        ForEach(0..<info.colors.count, id: \.self) { i in
-                            // A bola do material da parte (cor + imagem da galeria), feita pelo motor.
-                            chip(Shape3DState.partLabel(kind: info.kind, part: i), on: part == i, dot: AureaColorSpace.color(info.colors[i]),
-                                 thumb: partThumb(i)) {
-                                choose(part == i ? -1 : i)
-                            }.accessibilityIdentifier("shape3d.part.\(i)")
-                        }
-                    }
-                }
-                }
+                } else if page == .shape { partChips(info, part) }
                 if page == .material {
                     let shown = part >= 0 && part < info.colors.count ? info.colors[part] : (info.colors.first ?? [1, 1, 1, 1])
+                    if am {
+                        AmCard(AureaText.t("ui3d_tab_material"), id: "panel3d.material") {
+                            AmColorRow(label: AureaText.t("panel_cor"), rgba: shown, tag: "shape3d.color") { openColor(cloud ? 0 : part, shown) }
+                            if cloud { cloudMaterialControls() }
+                        }
+                    } else {
                     HStack {
                         Text(AureaText.t("panel_cor")).font(.aurea(size: 13))
                         Spacer()
@@ -803,21 +840,16 @@ struct Shape3DPanelSection: View {
                         }.buttonStyle(AureaPressStyle()).accessibilityLabel(AureaText.t("panel_cor"))
                     }.frame(height: 44)
                     if cloud { cloudMaterialControls() }
+                    }
                 } else if page == .image {
                     // Imagem no material da parte (ou de todas, "Tudo"): a textura de cor base da
                     // forma; o efeito "Trocar textura 3D" continua para trocar por parte.
                     let hasImage = part >= 0 ? (part < info.images.count && info.images[part]) : info.images.contains(true)
-                    HStack(spacing: 8) {
-                        Panel3DActionTile(glyph: CupertinoGlyph.Photo, key: hasImage ? "shape3d_image_change" : "shape3d_image_pick",
-                                          id: "shape3d.image.pick") { picking = true }
-                        if hasImage {
-                            Panel3DActionTile(glyph: CupertinoGlyph.Trash, key: "shape3d_image_clear", id: "shape3d.image.clear") {
-                                _ = model.engine.setShape3DPartStyle(layerId, part: Int32(part), color: nil, image: "")
-                                state.revision += 1
-                                model.refreshModel(force: true)
-                            }
-                        }
-                    }.padding(.vertical, 8)
+                    ImagePickRows(has: hasImage, tag: "shape3d.image", onPick: { picking = true }) {
+                        _ = model.engine.setShape3DPartStyle(layerId, part: Int32(part), color: nil, image: "")
+                        state.revision += 1
+                        model.refreshModel(force: true)
+                    }
 
                     // 18/12/2026: linha de navegação (ícone, nome, ›) no lugar do texto solto.
                     NavRow3D(glyph: CupertinoGlyph.SquareOnSquare, title: AureaText.t("pbr_title"), id: "shape3d.pbr") { showPbr = true }
@@ -832,11 +864,27 @@ struct Shape3DPanelSection: View {
                     splitControls()
                 }
             }
-            .padding(.bottom, 14)
+            .padding(.bottom, am ? 0 : 14)
             .sheet(isPresented: $picking) {
                 ShellMediaPicker(selectionLimit: 1, filter: .images) { items in
                     picking = false
                     if let (url, _) = items.first { model.setShapePartImage(layerId, part: state.part(model), url: url) }
+                }
+            }
+            }
+        }
+    }
+
+    /// As fichas das partes (a bola é o material da parte, feita pelo motor).
+    private func partChips(_ info: Shape3DInfo, _ part: Int) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                chip(AureaText.t("shape3d_whole"), on: part < 0) { choose(-1) }.accessibilityIdentifier("shape3d.part.all")
+                ForEach(0..<info.colors.count, id: \.self) { i in
+                    chip(Shape3DState.partLabel(kind: info.kind, part: i), on: part == i, dot: AureaColorSpace.color(info.colors[i]),
+                         thumb: partThumb(i)) {
+                        choose(part == i ? -1 : i)
+                    }.accessibilityIdentifier("shape3d.part.\(i)")
                 }
             }
         }
@@ -861,27 +909,28 @@ struct Shape3DPanelSection: View {
     /// Numeric part controls read the same native pose and keyframe flags as
     /// the stage gizmo; the reset button remains in the existing part panel.
     @ViewBuilder private func partControls(_ part: Int, _ v: [Float]) -> some View {
-        let animated = UInt32(v[9]), here = UInt32(v[10])
         HStack(spacing: 6) {
-            chip(AureaText.t("shape3d_reset"), on: false) {
-                _ = model.engine.resetShape3DPart(layerId, part: Int32(part))
-                state.revision += 1
-                model.refreshModel(force: true)
-            }.accessibilityIdentifier("shape3d.reset")
+            chip(AureaText.t("shape3d_reset"), on: false) { resetPart(part) }.accessibilityIdentifier("shape3d.reset")
         }.padding(.vertical, 4)
+        partRows(part, v)
+        hint("shape3d_part_hint")
+    }
+    @ViewBuilder private func partRows(_ part: Int, _ v: [Float], focus: @escaping () -> Void = {}) -> some View {
+        let animated = UInt32(v[9]), here = UInt32(v[10])
         partVector(part, values: Array(v[0..<3]), base: 0, label: AureaText.t("fx_posicao"), step: 0.005,
-                   range: -5...5, unit: "", decimals: 2, animated: animated, here: here)
+                   range: -5...5, unit: "", decimals: 2, animated: animated, here: here, focus: focus)
         partVector(part, values: Array(v[3..<6]), base: 3, label: AureaText.t("panel_rotacao"), step: 1,
-                   range: -3600...3600, unit: "°", decimals: 0, animated: animated, here: here)
+                   range: -3600...3600, unit: "°", decimals: 0, animated: animated, here: here, focus: focus)
         ruler(AureaText.t("panel_escala"), value: v[6], step: 0.005, min: 0.01, max: 20,
-              shown: "\(Int((v[6] * 100).rounded()))%", animated: animated & (0b111 << 6) != 0) { value in
+              shown: "\(Int((v[6] * 100).rounded()))%", animated: animated & (0b111 << 6) != 0,
+              look: here & (0b111 << 6) != 0 ? .keyHere : animated & (0b111 << 6) != 0 ? .animated : .none, focus: focus) { value in
             model.setShapePart(layerId, part: part, values: (0..<9).map { $0 >= 6 ? value : 0 }, mask: 0b111 << 6, inGesture: true)
         }
-        hint("shape3d_part_hint")
     }
 
     private func partVector(_ part: Int, values: [Float], base: Int, label: String, step: Float,
-                            range: ClosedRange<Float>, unit: String, decimals: Int, animated: UInt32, here: UInt32) -> some View {
+                            range: ClosedRange<Float>, unit: String, decimals: Int, animated: UInt32, here: UInt32,
+                            focus: @escaping () -> Void) -> some View {
         let project = model.projectGeneration, composition = (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value
         let key = base == 0 ? "position" : "rotation"
         let axis = base == 0 ? positionAxis : rotationAxis
@@ -898,6 +947,7 @@ struct Shape3DPanelSection: View {
             enabled: !(model.layers.first { $0.id == layerId }?.locked ?? true),
             selected: selectedVector == key, look: here & mask != 0 ? .keyHere : animated & mask != 0 ? .animated : .none,
             identifier: "shape3d.part.\(key)", onSelect: { index in
+                focus()
                 selectedVector = key
                 if base == 0 { positionAxis = index } else { rotationAxis = index }
             }, onKeypad: { index in
@@ -992,14 +1042,14 @@ struct Shape3DPanelSection: View {
                 Text(label).font(.aurea(size: 12)).foregroundStyle(on ? AureaColors.accent : AureaColors.text)
             }
             .padding(.leading, dot == nil ? 12 : 6).padding(.trailing, 12).padding(.vertical, dot == nil ? 6 : 3)
-            .frame(minHeight: 44)
-            .background(on ? AureaColors.accentDim : AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
+            .frame(minHeight: am ? 38 : 44)
+            .background(on ? AureaColors.accentDim : am ? AureaColors.fxLowSurface : AureaColors.chip, in: RoundedRectangle(cornerRadius: am ? AmMetrics.radius : 8))
             .contentShape(Rectangle())
         }.buttonStyle(AureaPressStyle())
     }
 
     private func ruler(_ label: String, value: Float, step: Float, min: Float, max: Float, shown: String, animated: Bool,
-                       control: String = "scale",
+                       control: String = "scale", look: KeyframeLook = .none, focus: @escaping () -> Void = {},
                        onValue: @escaping (Float) -> Void) -> some View {
         let project = model.projectGeneration, composition = (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value
         let locked = model.selectedLayer?.locked == true
@@ -1009,22 +1059,33 @@ struct Shape3DPanelSection: View {
                   (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value == composition else { return }
             onValue(amount)
         }
-        return PropertyCustomRow(label, selected: selectedVector == control, onSelect: { selectedVector = control }) {
+        let choose = { focus(); selectedVector = control }
+        let begin = { choose(); activeScalar = control; model.beginShapeGesture(label) }
+        let typed = {
+            guard !locked, activeScalar == nil else { return }; choose()
+            model.numericKeypad = KeypadRequest(title: label, value: value * 100, unit: "%", min: min * 100, max: max * 100, decimals: 1) { amount in
+                guard model.projectGeneration == project, model.primarySelection == layerId,
+                      (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value == composition else { return }
+                model.beginShapeGesture(label); send(amount / 100); model.endShapeGesture()
+            }
+        }
+        return Group {
+        if am {
+            AmRuler(label: label, value: value, step: step, range: min...max, text: shown, selected: selectedVector == control || activeScalar == control,
+                    enabled: !locked, look: look, identifier: "shape3d.part.\(control)", onSelect: choose, onBegin: begin, onValue: send, onEnd: finish,
+                    onKeypad: typed)
+        } else {
+        PropertyCustomRow(label, selected: selectedVector == control, onSelect: { selectedVector = control }) {
             HStack(spacing: 8) {
                 TickRuler(value: { value }, unitsPerDp: step, active: selectedVector == control || activeScalar == control, height: ParamRowDims.labelH)
                     .frame(maxWidth: .infinity)
                     .valueDrag(enabled: !locked, start: { value }, unitsPerDp: { step }, min: min, max: max,
-                               onStart: { selectedVector = control; activeScalar = control; model.beginShapeGesture(label) }, onValue: send,
+                               onStart: begin, onValue: send,
                                onEnd: finish)
-                ParamValueBox(shown, onTap: {
-                    guard !locked, activeScalar == nil else { return }; selectedVector = control
-                    model.numericKeypad = KeypadRequest(title: label, value: value * 100, unit: "%", min: min * 100, max: max * 100, decimals: 1) { amount in
-                        guard model.projectGeneration == project, model.primarySelection == layerId,
-                              (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value == composition else { return }
-                        model.beginShapeGesture(label); send(amount / 100); model.endShapeGesture()
-                    }
-                })
+                ParamValueBox(shown, onTap: typed)
             }
+        }
+        }
         }.onDisappear(perform: finish)
          .id("shape.\(control):\(project):\(composition ?? 0):\(layerId):\(state.part(model))")
     }

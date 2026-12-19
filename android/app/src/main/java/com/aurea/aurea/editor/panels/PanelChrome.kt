@@ -339,6 +339,10 @@ internal fun PanelNotice(text: String, modifier: Modifier = Modifier) {
 internal object PanelFrameDefaults {
     val Height = 200.dp
     val RailWidth = PanelMetrics.RailWidth
+    /** UI v2: as duas colunas quando as abas são de ícone à direita (medida no Alight Motion 5.0.273). */
+    val IconTabsWidth = 60.dp
+    /** Abaixo desta largura de tela as colunas ficam em [RailWidth]: com 60 a fileira do Pivô era cortada em 360 dp. */
+    const val ICON_TABS_WIDE_SCREEN = 400
     val Divider = 0.7.dp
     const val DISABLED_ALPHA = 0.15f
 }
@@ -487,6 +491,13 @@ internal class PanelRail(
  * "=" (o ◆ fica embaixo, perto da mão) e o Transformar desce os controles.
  */
 internal val LocalTallPanel = androidx.compose.runtime.compositionLocalOf { false }
+/** A largura das colunas laterais da moldura em volta ([PanelFrameDefaults.IconTabsWidth] com as abas de ícone). */
+private val LocalRailWidth = androidx.compose.runtime.compositionLocalOf { PanelFrameDefaults.RailWidth }
+/** A largura das colunas com as abas de ícone à direita, nesta tela. */
+@Composable
+internal fun iconTabsWidth(): Dp =
+    if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= PanelFrameDefaults.ICON_TABS_WIDE_SCREEN) PanelFrameDefaults.IconTabsWidth
+    else PanelFrameDefaults.RailWidth
 /** Altura do bloco de controles que desce no painel alto. */
 private val TallControls = 380.dp
 
@@ -517,9 +528,18 @@ internal fun PanelFrame(
     trailing: (@Composable () -> Unit)? = null,
     /** Painel alto ([LocalTallPanel]): isto fica em cima e os controles descem, com as abas numa coluna à direita. */
     tallHeader: (@Composable ColumnScope.() -> Unit)? = null,
+    /**
+     * UI v2 (19/12/2026, Alight Motion 5.0.273): as abas viram uma coluna de ícones à direita,
+     * sem a faixa de cima, e as duas colunas passam a [PanelFrameDefaults.IconTabsWidth].
+     * O nome da aba continua na descrição para o TalkBack. O painel alto não muda.
+     */
+    iconTabs: Boolean = com.aurea.aurea.editor.amFlowOn,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tall = tallHeader != null && LocalTallPanel.current
+    // Aba sem ícone não cabe numa coluna só de ícones: aí a faixa com rótulo continua.
+    val side = iconTabs && !tall && tabs.all { it.glyph != null || it.icon != null }
+    val railWidth = if (side) iconTabsWidth() else PanelFrameDefaults.RailWidth
     var askDeleteAll by remember { mutableStateOf(false) }
     var curveWarning by remember { mutableStateOf(false) }
     Column(
@@ -529,10 +549,12 @@ internal fun PanelFrame(
             .testTag("panel.frame"),
     ) {
         if (tall) Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).testTag("panel.tall.header"), content = tallHeader!!)
-        else if (tabs.size >= 2) InspectorTabs(tabs, selectedTab, onTab)
+        else if (tabs.size >= 2 && !side) InspectorTabs(tabs, selectedTab, onTab)
         Row(if (tall) Modifier.fillMaxWidth().heightIn(max = TallControls) else Modifier.fillMaxWidth().weight(1f)) {
             if (leftColumn != null) leftColumn()
-            else FrameLeftRail(rail, onAskDeleteAll = { askDeleteAll = true }, onCurveWarning = { curveWarning = true })
+            else androidx.compose.runtime.CompositionLocalProvider(LocalRailWidth provides railWidth) {
+                FrameLeftRail(rail, onAskDeleteAll = { askDeleteAll = true }, onCurveWarning = { curveWarning = true })
+            }
             FrameDivider()
             Column(
                 Modifier
@@ -547,9 +569,9 @@ internal fun PanelFrame(
                 FrameDivider()
                 trailing()
             }
-            if (tall && tabs.size >= 2) {
+            if ((tall || side) && tabs.size >= 2) {
                 FrameDivider()
-                SideTabs(tabs, selectedTab, onTab)
+                SideTabs(tabs, selectedTab, onTab, railWidth, labels = !side)
             }
         }
     }
@@ -573,10 +595,14 @@ internal fun PanelFrame(
     }
 }
 
-/** As abas numa coluna à direita do painel alto: ícone e nome, o segundo toque troca para a irmã. */
+/**
+ * As abas numa coluna à direita: no painel alto com ícone e nome; com [labels] falso só o ícone
+ * (o nome vai na descrição). O segundo toque troca para a irmã.
+ */
 @Composable
-private fun SideTabs(tabs: List<PanelTab>, selectedId: String?, onTab: (String) -> Unit) {
-    Column(Modifier.width(PanelFrameDefaults.RailWidth).fillMaxHeight().selectableGroup()) {
+private fun SideTabs(tabs: List<PanelTab>, selectedId: String?, onTab: (String) -> Unit, width: Dp, labels: Boolean) {
+    val icon = if (labels) 22.dp else 24.dp
+    Column(Modifier.width(width).fillMaxHeight().selectableGroup()) {
         tabs.forEachIndexed { index, tab ->
             val alt = tab.alt
             val shown = if (alt != null && selectedId == alt.id) alt else tab
@@ -586,13 +612,14 @@ private fun SideTabs(tabs: List<PanelTab>, selectedId: String?, onTab: (String) 
                 Modifier.weight(1f).fillMaxWidth().padding(3.dp).clip(RoundedCornerShape(10.dp))
                     .background(if (selected) AureaColors.Accent.copy(alpha = 0.14f) else Color.Transparent)
                     .testTag(tab.tag ?: "panel.tab.$index")
+                    .then(if (labels) Modifier else Modifier.semantics { contentDescription = shown.label })
                     .selectable(selected = selected, role = Role.Tab) { onTab(if (selectedId == tab.id && alt != null) alt.id else tab.id) },
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                shown.glyph?.let { CupertinoIcon(it, 22.dp, tint) }
-                shown.icon?.let { Icon(it, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp)) }
-                Text(shown.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = AureaType.Base.merge(TextStyle(fontSize = 11.sp, color = tint)))
+                shown.glyph?.let { CupertinoIcon(it, icon, tint) }
+                shown.icon?.let { Icon(it, contentDescription = null, tint = tint, modifier = Modifier.size(icon)) }
+                if (labels) Text(shown.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = AureaType.Base.merge(TextStyle(fontSize = 11.sp, color = tint)))
             }
         }
     }
@@ -635,7 +662,7 @@ private fun FrameDivider() {
 
 @Composable
 private fun RailColumn(rows: Int, content: @Composable (Dp) -> Unit) {
-    BoxWithConstraints(Modifier.width(PanelFrameDefaults.RailWidth).fillMaxHeight()) {
+    BoxWithConstraints(Modifier.width(LocalRailWidth.current).fillMaxHeight()) {
         val count = rows.coerceAtLeast(1)
         val overflow = constraints.hasBoundedHeight && maxHeight < PanelMetrics.Touch * count
         val height = if (constraints.hasBoundedHeight) maxOf(PanelMetrics.Touch, maxHeight / count) else PanelMetrics.Touch
@@ -649,7 +676,10 @@ private fun RailColumn(rows: Int, content: @Composable (Dp) -> Unit) {
 private fun FrameLeftRail(rail: PanelRail, onAskDeleteAll: () -> Unit, onCurveWarning: () -> Unit) {
     var moreOpen by remember { mutableStateOf(false) }
     val tall = LocalTallPanel.current
-    val count = 4 + if (rail.supportsAnimation && rail.onExpression != null) 1 else 0
+    // UI v2: quatro células de 50 dp, como no Alight Motion; o "=" fica no ⋯ quando o menu já o tem.
+    val hideExpression = com.aurea.aurea.editor.amFlowOn && !tall && rail.expression == ExpressionLook.None &&
+        rail.moreEntries.orEmpty().any { it is MenuEntry.Item && it.tag?.contains("expression") == true }
+    val count = 4 + if (rail.supportsAnimation && rail.onExpression != null && !hideExpression) 1 else 0
     RailColumn(count) { height ->
         FrameCell("panel.rail.back", stringResource(R.string.panel_voltar_ferramentas), height, enabled = true, onClick = rail.onBack) {
             CupertinoIcon(CupertinoGlyph.ChevronLeft, PanelMetrics.RailIcon, AureaColors.RailIconInk)
@@ -674,7 +704,7 @@ private fun FrameLeftRail(rail: PanelRail, onAskDeleteAll: () -> Unit, onCurveWa
         }
         val expressionCell = @Composable {
             val onExpression = rail.onExpression
-            if (onExpression != null) {
+            if (onExpression != null && !hideExpression) {
                 FrameCell(
                     "panel.rail.expression",
                     stringResource(if (rail.expression == ExpressionLook.None) R.string.panel_adicionar_expressao else R.string.panel_editar_expressao),

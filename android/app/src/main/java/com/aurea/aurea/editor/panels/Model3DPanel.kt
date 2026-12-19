@@ -131,6 +131,7 @@ internal object Model3DKeys {
 /** Mantém o ◆ do trilho em dia com a linha escolhida (o estado muda com o cabeçote). */
 @Composable
 internal fun KeyRowSync(tag: String, keyLook: KeyframeLook, onToggle: () -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) { AmKeySync(tag, keyLook, onToggle); return }
     androidx.compose.runtime.SideEffect {
         if (Model3DKeys.target == tag) { Model3DKeys.look = keyLook; Model3DKeys.toggle = onToggle }
     }
@@ -190,8 +191,8 @@ internal fun ModelPlaceRow(env: PanelEnv) {
     val store = env.store
     val layer = store.primary ?: return
     val locked = store.detail?.locked == true
-    KitTitle(stringResource(R.string.m3d_place))
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    KitGroup(stringResource(R.string.m3d_place), "panel3d.place") {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 6.dp - kitSide(6.dp)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(
             Triple(CupertinoGlyph.ArrowDownToLine, R.string.m3d_place_ground, "ground"),
             Triple(CupertinoGlyph.SmallcircleCircle, R.string.m3d_place_center, "center"),
@@ -199,6 +200,7 @@ internal fun ModelPlaceRow(env: PanelEnv) {
         ).forEachIndexed { i, (glyph, label, tag) ->
             ActionTile(glyph, stringResource(label), "panel3d.place.$tag", locked, Modifier.weight(1f)) { store.placeModel(layer, i) }
         }
+    }
     }
 }
 
@@ -251,6 +253,14 @@ internal fun ModelColorRow(
     }
     val toggle = { if (!locked) store.toggleModelMaterialKeys(target, mask) }
     KeyRowSync(tag, look, toggle)
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) {
+        Row(Modifier.fillMaxWidth().heightIn(min = com.aurea.aurea.ui.ds.FxRow.List).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+            AmLabel(label, Model3DKeys.target == tag, look) { Model3DKeys.claim(tag, look, toggle) }
+            AmColorCode(rgbaColor(display), Modifier.weight(1f))
+            AmSwatch(label, rgbaColor(display), Modifier.testTag("$tag.picker")) { Model3DKeys.claim(tag, look, toggle); open() }
+        }
+        return
+    }
     val chosen = Model3DKeys.target == tag
     Row(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag(tag)
@@ -292,6 +302,7 @@ internal fun MaterialSlider(env: PanelEnv, label: String, value01: Float, param:
 /** Um botão grande (ícone em cima, nome embaixo). */
 @Composable
 internal fun ActionTile(glyph: Char, label: String, tag: String, locked: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) { AmTile(glyph, label, tag, locked, modifier, onClick); return }
     if (Panel3DStyle.current) { ActionRow3D(glyph, label, tag, locked, modifier, onClick); return }
     Column(
         modifier.heightIn(min = 68.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
@@ -317,13 +328,23 @@ internal fun ModelTextureTab(env: PanelEnv) {
     val store = env.store
     val layer = store.primary ?: return
     val names = remember(layer, store.curveRevision) { store.modelPartNames() }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("panel3d.modelTexture")) {
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = kitSide(12.dp)).testTag("panel3d.modelTexture")) {
         if (names.isEmpty()) {
             Spacer(Modifier.height(10.dp))
             KitHint(stringResource(R.string.m3d_texture_no_parts))
             return@Column
         }
         var onePart by rememberSaveable(layer) { mutableStateOf(false) }
+        if (am) {
+            AmCard(stringResource(R.string.c3d_tab_image), tag = "panel3d.texture.card") {
+                AmChoiceRow(stringResource(R.string.m3d_apply_to), listOf(stringResource(R.string.m3d_whole_model), stringResource(R.string.m3d_one_part)),
+                    if (onePart) 1 else 0, "panel3d.texture.target") { onePart = it == 1 }
+                if (!onePart) WholeModelTexture(env)
+            }
+            if (onePart) Parts3DEditor(env, names)
+            return@Column
+        }
         KitTitle(stringResource(R.string.m3d_apply_to))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             KitChip(stringResource(R.string.m3d_whole_model), !onePart, Modifier.testTag("panel3d.texture.whole")) { onePart = false }
@@ -347,14 +368,18 @@ internal fun ModelAnimationTab(env: PanelEnv) {
     val clips = remember(layer, clipRevision, revision) { store.modelAnimationClips(layer) }
     val anim = remember(layer, clipRevision, revision, playhead, detail) { store.modelAnimation(layer) } ?: return
     val locked = detail?.locked == true
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("panel3d.modelAnim")) {
-        KitTitle(stringResource(R.string.ae_model_clip))
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+    AmGroup(stringResource(R.string.ae_model_clip), "panel3d.modelAnim", Modifier.padding(horizontal = kitSide(12.dp)).testTag("panel3d.modelAnim")) {
+        if (!am) KitTitle(stringResource(R.string.ae_model_clip))
         if (clips.isEmpty()) {
             KitHint(stringResource(R.string.ae_model_clip_empty))
-            return@Column
+            return@AmGroup
         }
         val clip = anim[0].toInt()
-        ChipRow {
+        if (am) AmChoiceRow(stringResource(R.string.ui3d_tab_anim), listOf(stringResource(R.string.ae_model_clip_none)) +
+            clips.mapIndexed { i, name -> name.ifBlank { stringResource(R.string.ae_model_clip_n, i + 1) } }, clip + 1, "model3d.clip", enabled = !locked) {
+            store.setModelAnimationClip(layer, it - 1)
+        } else ChipRow {
             Box(Modifier.testTag("model3d.clip.none")) {
                 KitChip(stringResource(R.string.ae_model_clip_none), on = clip < 0) { if (!locked) store.setModelAnimationClip(layer, -1) }
             }
@@ -369,10 +394,10 @@ internal fun ModelAnimationTab(env: PanelEnv) {
         if (clip < 0) {
             Spacer(Modifier.height(6.dp))
             KitHint(stringResource(R.string.m3d_anim_pick_clip))
-            return@Column
+            return@AmGroup
         }
         KitHint(stringResource(R.string.m3d_anim_duration, numeroPtBr(anim[1], 2)))
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(kitSide(10.dp)))
         // EVOLUÇÃO: onde o clipe está (0–100 %), com ◆ — a animação do arquivo por keyframes.
         val keyed = anim[6] > 0.5f
         val look = when { anim[7] > 0.5f -> KeyframeLook.KeyHere; keyed -> KeyframeLook.Animated; else -> KeyframeLook.None }
@@ -394,14 +419,14 @@ internal fun ModelAnimationTab(env: PanelEnv) {
                 keyframe = look,
             )
         }
-        KitHint(stringResource(R.string.m3d_anim_progress_hint))
-        Spacer(Modifier.height(10.dp))
+        KitNote(stringResource(R.string.m3d_anim_progress_hint))
+        Spacer(Modifier.height(kitSide(10.dp)))
         val playsAlone = anim[2] < 0f && !keyed
         if (!playsAlone) {
             PanelItemRow(CupertinoGlyph.PlayFill, stringResource(R.string.m3d_anim_auto), "panel3d.anim.auto") {
                 if (!locked) store.setModelAnimationParam(layer, 0, -1f)
             }
-            KitHint(stringResource(R.string.m3d_anim_auto_hint))
+            KitNote(stringResource(R.string.m3d_anim_auto_hint))
         } else {
             // Tocando sozinho: Repetir, Velocidade (com ◆), Começar em, De trás para frente e
             // Ida e volta (com a Evolução marcada, quem manda é ela).
@@ -432,7 +457,7 @@ internal fun ModelAnimationTab(env: PanelEnv) {
                     keyframe = speedLook,
                 )
             }
-            KitHint(stringResource(R.string.m3d_anim_speed_hint))
+            KitNote(stringResource(R.string.m3d_anim_speed_hint))
             if (extras) {
                 // Começar em: em segundos do clipe (o motor guarda a fração).
                 val duration = anim[1].coerceAtLeast(0.01f)

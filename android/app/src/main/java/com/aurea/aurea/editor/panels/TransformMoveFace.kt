@@ -231,7 +231,9 @@ internal fun ColumnScope.PivotFace(env: PanelEnv, depth: Boolean) {
             ) {
                 Box(
                     Modifier.heightIn(min = TfFieldDims.Height).clip(RoundedCornerShape(TfFieldDims.Radius))
-                        .background(AureaColors.ControlButton).padding(horizontal = PanelMetrics.ChipPad),
+                        .background(AureaColors.ControlButton)
+                        // Duas colunas de 46 numa tela de 360 dp: com menos respiro a fileira do Pivô cabe inteira.
+                        .padding(horizontal = if (com.aurea.aurea.editor.amFlowOn && iconTabsWidth() < PanelFrameDefaults.IconTabsWidth) 8.dp else PanelMetrics.ChipPad),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(centerLabel, maxLines = 1, style = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.ChipText, fontWeight = FontWeight.W600, color = AureaColors.Text)))
@@ -554,7 +556,10 @@ private class PadDrag private constructor(
             val d = store.detail ?: return null
             if (d.locked) return null
             if (store.playing || store.preview.buffering) store.pause()
-            val perDp = max(1, store.project.width) / PadDefaults.DP_PER_WIDTH * (if (fine) PadDefaults.FINE_GAIN else 1f)
+            // UI v2 (ControlPad do AM 5.0.273, lido no código e medido): 1 px do dedo = 1 unidade
+            // da cena, seja qual for o tamanho do projeto. Antes: largura do projeto / 360 por dp.
+            val base = if (com.aurea.aurea.editor.amFlowOn) density else max(1, store.project.width) / PadDefaults.DP_PER_WIDTH
+            val perDp = base * (if (fine) PadDefaults.FINE_GAIN else 1f)
             store.beginGesture(when (mode) {
                 PadMode.Pivot -> "mover pivô"
                 PadMode.Depth -> "profundidade"

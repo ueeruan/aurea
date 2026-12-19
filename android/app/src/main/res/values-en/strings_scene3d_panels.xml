@@ -54,4 +54,12 @@
     <string name="c3d_more">More</string>
     <string name="c3d_unlit">Flat color, no light or shadow</string>
     <string name="c3d_open_scene_hint">Light, floor and weather for the whole scene.</string>
+    <string name="am3d_anim_when">When</string>
+    <string name="cap_am_margin">Padding</string>
+    <string name="cap_am_corners">Corners</string>
+    <string name="cap_am_blur">Blur</string>
+    <string name="cap_am_position">Position</string>
+    <string name="cap_am_height">Height</string>
+    <string name="cap_am_quality">Quality</string>
+    <string name="cap_am_gap">Gap</string>
 </resources>

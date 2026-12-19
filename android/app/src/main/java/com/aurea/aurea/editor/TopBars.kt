@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -494,9 +496,14 @@ internal fun ProjectTopBar(store: EditorStore, ui: EditorUi) {
             ChromeButton(
                 CupertinoGlyph.ChevronBack, stringResource(R.string.om_tb_exit),
                 onClick = { shellBack(store, ui) },
-                modifier = Modifier.testTag("editor.topbar.exit"), size = 19.dp, height = ShellDims.TopBar,
+                modifier = Modifier.testTag("editor.topbar.exit"), size = if (amFlowOn) 22.dp else 19.dp, height = ShellDims.TopBar,
+                bold = if (amFlowOn) com.aurea.aurea.ui.theme.BoldGlyph.ExitProject else null,
             )
-            Box(Modifier.weight(1f).testTag("editor.topbar.title")) {
+            // UI v2 (imagem do dono): o fio embaixo do nome diz que ele é editável.
+            Box(Modifier.weight(1f).testTag("editor.topbar.title").then(if (!amFlowOn) Modifier else Modifier.drawBehind {
+                val y = size.height / 2f + 15.dp.toPx()
+                drawLine(Color.White.copy(alpha = 0.18f), Offset(4.dp.toPx(), y), Offset(size.width - 4.dp.toPx(), y), 1.dp.toPx())
+            })) {
                 val title by remember { derivedStateOf { store.project.title } }
                 InlineName(
                     key = 0L,
@@ -529,7 +536,8 @@ internal fun ProjectTopBar(store: EditorStore, ui: EditorUi) {
                 CupertinoGlyph.SquareArrowUp, stringResource(R.string.om_tb_share),
                 onClick = { if (store.playing) store.pause(); ui.exporting = true },
                 modifier = Modifier.testTag("editor.export").semantics { role = androidx.compose.ui.semantics.Role.Button },
-                size = 23.dp, width = 44.dp, height = ShellDims.TopBar, tint = AureaColors.Accent,
+                size = if (amFlowOn) 21.dp else 23.dp, width = 44.dp, height = ShellDims.TopBar, tint = AureaColors.Accent,
+                bold = if (amFlowOn) com.aurea.aurea.ui.theme.BoldGlyph.ExportBox else null,
             )
         }
     }

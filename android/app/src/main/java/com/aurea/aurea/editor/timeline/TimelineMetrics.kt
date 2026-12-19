@@ -11,7 +11,11 @@ import kotlin.math.min
  * densidade. Classe pura (só floats) para os testes de JVM rodarem com
  * densidade 1.
  */
-internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, val referenceTrial: Boolean = false) {
+internal class TimelineMetrics(
+    val density: Float, val fontScale: Float = 1f, val referenceTrial: Boolean = false,
+    /** UI v2 no toque (19/12/2026): os tamanhos medidos na linha do tempo do Alight Motion 5.0.273. */
+    val am: Boolean = false,
+) {
     private fun dp(v: Float) = v * density
 
     // --- Régua e linhas -------------------------------------------------------
@@ -20,8 +24,8 @@ internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, va
     val rowsTop = if (referenceTrial) dp(42f + 14f * (fontScale.coerceIn(1f, 2f) - 1f)) else dp(AureaTimeline.RulerTicks.value + AureaTimeline.RulerGap.value)
     val barTop = dp(if (referenceTrial) 2.5f else 0f)
     // Reference density, expanded for larger system text; drawing and hits share it.
-    val row = dp(if (referenceTrial) 32f + 24f * (fontScale.coerceIn(1f, 2f) - 1f) else AureaTimeline.Row.value)
-    val bar = dp(if (referenceTrial) 27f + 20f * (fontScale.coerceIn(1f, 2f) - 1f) else AureaTimeline.Bar.value)
+    val row = dp(if (am) 28f + 24f * (fontScale.coerceIn(1f, 2f) - 1f) else if (referenceTrial) 32f + 24f * (fontScale.coerceIn(1f, 2f) - 1f) else AureaTimeline.Row.value)
+    val bar = dp(if (am) 23f + 20f * (fontScale.coerceIn(1f, 2f) - 1f) else if (referenceTrial) 27f + 20f * (fontScale.coerceIn(1f, 2f) - 1f) else AureaTimeline.Bar.value)
     // Omega (área 03): cartão com cantos de 3 dp (antes 1,5).
     val barRadius = dp(if (referenceTrial) 3f else AureaTimeline.BarRadius.value)
     val track = dp(AureaTimeline.KeyframeTrack.value)
@@ -33,11 +37,11 @@ internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, va
     // --- Pílula da fileira (olho + miniatura/tipo), colada à esquerda -----------
     /** Largura da pílula; as barras passam por baixo dela. */
     // Omega: a pílula vai de x −8 a 62; só 62 dp ficam à vista e as barras passam por baixo.
-    val headerColumn = dp(if (referenceTrial) 62f else AureaTimeline.HeaderColumn.value)
+    val headerColumn = dp(if (am) 96f else if (referenceTrial) 62f else AureaTimeline.HeaderColumn.value)
     /** A pílula: 28 de altura, começa 2 dp acima da barra, raio 14 só à direita. */
     val pillInset = if (referenceTrial) dp(1.5f) else dp(AureaTimeline.RowPillInset.value)
     // 17/12 (vídeo do Alight no iPhone): pílula de 28 com 4 de vão entre as linhas de 32.
-    val pillHeight = if (referenceTrial) row - dp(4f) else dp(AureaTimeline.RowPillHeight.value)
+    val pillHeight = if (am) row - dp(2f) else if (referenceTrial) row - dp(4f) else dp(AureaTimeline.RowPillHeight.value)
     val pillRadius = pillHeight / 2f
     /** Centro vertical da pílula, medido do topo da barra. */
     val pillCy = pillHeight / 2f - pillInset
@@ -45,7 +49,7 @@ internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, va
     val gutterIconCx = dp(17f)
     val gutterEye = AureaTimeline.GutterEyeSize.value
     /** Olho de 20, centrado em x 16. */
-    val gutterEyeCx = dp(if (referenceTrial) 17f else 16f)
+    val gutterEyeCx = dp(if (am) 15f else if (referenceTrial) 17f else 16f)
     /** Miniatura / "T" / ponto / nota de 20, de x 38 a 58. */
     val glyphBox = dp(AureaTimeline.GlyphBox.value)
     val glyphBoxLeft = dp(if (referenceTrial) 34f else 38f)
@@ -55,7 +59,22 @@ internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, va
     val gutterLock = 10f
     val gutterLockCx = dp(66f)
     /** Toque do olho: o começo da pílula até antes do quadradinho; o resto é do tipo (abre as trilhas). */
-    val eyeHitRight = dp(if (referenceTrial) 36f else 28f)
+    val eyeHitRight = dp(if (am) 28f else if (referenceTrial) 36f else 28f)
+    /**
+     * Símbolos de 3D e de desfoque de movimento no cabeçalho de cada camada (19/12/2026, pedido
+     * do dono): olho 0–28 · miniatura 28–51 · 3D 51–73,5 · desfoque 73,5–96. Só na UI v2 ([am]).
+     */
+    val switch3dLeft = dp(51f)
+    val switchBlurLeft = dp(73.5f)
+    val switch3dCx = dp(62f)
+    val switchBlurCx = dp(83.5f)
+    val switchGlyph = 15f
+    /** Barras finas de rolagem (UI v2): 2,5 dp (6 na mão), a 2 dp da borda; alcance do dedo 16 dp. */
+    val barThin = dp(2.5f)
+    val barThick = dp(6f)
+    val barInset = dp(2f)
+    val barMin = dp(32f)
+    val barReach = dp(16f)
     /** Onde começa o nome de uma trilha de propriedade (depois do chevron). */
     val laneLabelLeft = dp(30f)
 
@@ -192,7 +211,7 @@ internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, va
     /** Pílula do cabeçalho: começa 8 dp fora da tela (x −8) e vai até [headerColumn]. */
     val omegaPillLeft = dp(-8f)
     /** Topo da pílula medido do topo da LINHA (1 dp de margem em cima e embaixo). */
-    val omegaPillTop = dp(2f)
+    val omegaPillTop = dp(if (am) 1f else 2f)
     val omegaPillBorder = dp(0.5f)
     /** Faixa da etiqueta à esquerda: 2 dp à vista, de y 1,8 até 2 dp antes do fim da linha. */
     val omegaTagWidth = dp(2f)
@@ -201,22 +220,22 @@ internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, va
     val omegaEyeGlyph = 18f
     val omegaCheckGlyph = 16f
     /** Miniatura da camada no cabeçalho: 20 × 23 em x 34..54 (ajustada). */
-    val omegaThumbLeft = dp(34f)
+    val omegaThumbLeft = dp(if (am) 29f else 34f)
     val omegaThumbWidth = dp(20f)
-    val omegaThumbHeight = dp(20f)   // 17/12: cabe na pílula de 28 com folga (o Alight usa 18)
+    val omegaThumbHeight = dp(if (am) 17f else 20f)   // 17/12: cabe na pílula de 28 com folga (o Alight usa 18)
     /** Recorte: a miniatura anda 7 dp para a esquerda e fica com 83 %. */
     val omegaClipShift = dp(7f)
     val omegaClipScale = 0.83f
     /** Indicador "↳" de 14 × 16 no canto de baixo à direita do cabeçalho. */
-    val omegaClipIndicatorCx = dp(55f)
+    val omegaClipIndicatorCx = dp(if (am) 48f else 55f)
     val omegaClipIndicatorCy = dp(20f)
     /** Cadeado no canto de cima à direita da miniatura. */
-    val omegaLockCx = dp(50f)
+    val omegaLockCx = dp(if (am) 45f else 50f)
     val omegaLockCy = dp(7f)
     /** Alça ≡ da linha: 8 × 7 dp a 5 dp da borda direita; o toque longo nela reordena. */
     val omegaGripRight = dp(5f)
     val omegaGripWidth = dp(8f)
-    val omegaGripZone = dp(30f)
+    val omegaGripZone = dp(if (am) 35f else 30f)
     /** Tempo atual: aba de 70 × 18 com o canto de cima à esquerda chanfrado. */
     val omegaTabTop = dp(18f + 7f * textScale)
     val omegaTabHeight = dp(18f + 7f * textScale)
@@ -240,7 +259,7 @@ internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, va
     /** Toque na régua: até 21 dp de um marcador vai até ele. */
     val omegaMarkerNear = dp(8f)   // relatório #11: só em cima do marcador; o resto da régua busca
     /** Rótulo do clipe: 6 dp para dentro do cartão, nome inteiro cortado no fim do clipe (vídeo de 17/12). */
-    val omegaLabelInset = dp(6f)
+    val omegaLabelInset = dp(if (am) 14f else 6f)
     /** Faixa clara onde o cursor cruza o clipe: 12 dp centrada no cursor, branco 45 % (vídeo de 17/12). */
     val omegaNowBand = dp(12f)
     /**
@@ -269,7 +288,7 @@ internal class TimelineMetrics(val density: Float, val fontScale: Float = 1f, va
     val omegaSheenLine = dp(1f)
     val omegaLabelShadow = dp(1.5f)
     /** Alças do foco: pílula de 26 × barra com a ponta de fora redonda. */
-    val omegaHandle = dp(26f)
+    val omegaHandle = dp(if (am) 30f else 26f)
     val omegaHandleChevron = dp(5f)
     val omegaHandleStroke = dp(2f)
 }

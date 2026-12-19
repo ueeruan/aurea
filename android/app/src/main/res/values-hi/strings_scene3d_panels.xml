@@ -54,4 +54,12 @@
     <string name="c3d_more">और</string>
     <string name="c3d_unlit">सिर्फ़ रंग, बिना रोशनी या छाया</string>
     <string name="c3d_open_scene_hint">पूरे सीन की रोशनी, फ़र्श और मौसम।</string>
+    <string name="am3d_anim_when">कब</string>
+    <string name="cap_am_margin">मार्जिन</string>
+    <string name="cap_am_corners">कोने</string>
+    <string name="cap_am_blur">ब्लर</string>
+    <string name="cap_am_position">स्थिति</string>
+    <string name="cap_am_height">ऊँचाई</string>
+    <string name="cap_am_quality">गुणवत्ता</string>
+    <string name="cap_am_gap">अंतराल</string>
 </resources>

@@ -135,11 +135,34 @@ private fun TransportBarContent(store: EditorStore, ui: EditorUi) {
     Box(Modifier.fillMaxWidth().height(h).background(OmegaChrome.Bar)) {
     // 0.4.1 (mockup "interface 03"): a pílula da divisa palco/timeline (42 × 4, branco
     // a 28 %) no topo do transporte, que é onde o arrasto vertical já troca as alturas.
+    // 19/12/2026 (pedido do dono): o tracinho de volta também na UI v2, mais à vista; arrastar
+    // qualquer ponto da barra para cima ou para baixo troca as alturas ([previewDividerDrag]).
     Box(
-        Modifier.align(Alignment.TopCenter).padding(top = 3.dp).size(42.dp, 4.dp)
-            .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.28f)),
+        Modifier.align(Alignment.TopCenter).padding(top = 3.dp).size(if (amFlowOn) 48.dp else 42.dp, 4.dp)
+            .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = if (amFlowOn) 0.5f else 0.28f)),
     )
-    Row(
+    if (amFlowOn) Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        // UI v2 (19/12/2026, pedido do dono): ⇤ ▶ ⇥ no meio exato, na linha do cabeçote; os
+        // outros dividem por igual o lado deles, com qualquer quantidade de botões.
+        val (start, center, end) = AppCustomization.transportGroups(appCustomization().transport.visible)
+        val side = TransportLayout.sideCells(start.size, end.size)
+        @Composable fun RowScope.group(ids: List<String>, cells: Float) {
+            if (ids.isEmpty()) androidx.compose.foundation.layout.Spacer(Modifier.weight(cells))
+            ids.forEach { id ->
+                androidx.compose.runtime.key(id) {
+                    Box(Modifier.weight(cells / ids.size).fillMaxHeight(), contentAlignment = Alignment.Center) { TransportSlot(id, store, ui, canUndo, canRedo) }
+                }
+            }
+        }
+        group(start, side)
+        // Só um dos dois saltos à vista: o lado vazio guarda o lugar dele, e o ▶ não sai do meio.
+        val play = center.indexOf("play")
+        val arms = max(play, center.lastIndex - play).coerceAtLeast(0)
+        repeat(arms - play.coerceAtLeast(0)) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+        if (center.isNotEmpty()) group(center, center.size.toFloat())
+        repeat(arms - (center.lastIndex - play)) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+        group(end, side)
+    } else Row(
         Modifier
             .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
@@ -184,14 +207,14 @@ private fun TransportSlot(id: String, store: EditorStore, ui: EditorUi, canUndo:
             // 0.3.3 recursos: segurar vai ao início (como na 0.3.2).
             TransportIcon.Previous, stringResource(R.string.r33_tr_previous_hold),
             onClick = { store.stepTransportEdges(-1) }, onLongClick = { store.seek(0) },
-            modifier = Modifier.testTag("transport.previous"), tint = AureaColors.Muted,
+            modifier = Modifier.testTag("transport.previous"), tint = if (amFlowOn) AureaColors.Text else AureaColors.Muted,
         )
         "play" -> PlayButton(store, Modifier.width(48.dp))
         "next" -> TransportIconButton(
             // 0.3.3 recursos: segurar vai ao fim (como na 0.3.2).
             TransportIcon.Next, stringResource(R.string.r33_tr_next_hold),
             onClick = { store.stepTransportEdges(1) }, onLongClick = { store.seek(store.project.durationFrames) },
-            modifier = Modifier.testTag("transport.next"), tint = AureaColors.Muted,
+            modifier = Modifier.testTag("transport.next"), tint = if (amFlowOn) AureaColors.Text else AureaColors.Muted,
         )
         "marker" -> {
             // 0.3.3 recursos: o marcador da 0.3.2 volta ao transporte — tocar marca ou
@@ -235,6 +258,9 @@ private fun TransportSlot(id: String, store: EditorStore, ui: EditorUi, canUndo:
 internal object TransportLayout {
     const val CENTER_WEIGHT = 3f
     const val SIDE_WEIGHT = (8f - CENTER_WEIGHT) / 2f
+
+    /** UI v2: células de cada lado do ⇤ ▶ ⇥ — iguais, pelo lado que tem mais botões. */
+    fun sideCells(start: Int, end: Int): Float = max(1, max(start, end)).toFloat()
 
     /** O centro do ▶ (fração da largura): sempre o meio. */
     fun playCenter(): Float = (SIDE_WEIGHT + CENTER_WEIGHT / 2f) / (2f * SIDE_WEIGHT + CENTER_WEIGHT)
@@ -937,3 +963,43 @@ private fun PasteStylePage(store: EditorStore, onDismiss: () -> Unit) {
         }
     }
 }
+
+/**
+ * UI v2 (19/12/2026, pedido do dono): puxar a barra de reprodução para cima ou para baixo divide a
+ * tela entre a prévia e a linha do tempo, começando em QUALQUER ponto dela, inclusive em cima de um
+ * botão (antes só pegava no topo). O arrasto vertical rápido é tirado do botão; tocar, segurar e
+ * arrastar de lado continuam dele. Quem já segurou um botão por [DIVIDER_STEAL_MS] fica com ele.
+ */
+internal fun Modifier.previewDividerDrag(start: () -> Float, move: (Float) -> Unit, end: () -> Unit): Modifier =
+    pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            // Soma dos passos, e não a distância até o pouso: a barra anda junto com o dedo.
+            var dx = 0f
+            var dy = 0f
+            var from = 0f
+            var dragging = false
+            var lost = false
+            while (true) {
+                val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                val ch = ev.changes.firstOrNull { it.id == down.id }
+                if (ch == null || !ch.pressed) {
+                    if (dragging) { ch?.consume(); end() }
+                    break
+                }
+                dx += ch.position.x - ch.previousPosition.x
+                dy += ch.position.y - ch.previousPosition.y
+                if (!dragging && !lost) {
+                    if (kotlin.math.hypot(dx, dy) <= viewConfiguration.touchSlop) continue
+                    val onButton = down.isConsumed && ch.uptimeMillis - down.uptimeMillis >= DIVIDER_STEAL_MS
+                    if (abs(dy) > abs(dx) && !onButton) { dragging = true; from = start() - dy / density } else lost = true
+                }
+                if (dragging) {
+                    ch.consume()
+                    move(from + dy / density)
+                }
+            }
+        }
+    }
+
+private const val DIVIDER_STEAL_MS = 400L

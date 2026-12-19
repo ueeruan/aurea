@@ -466,16 +466,21 @@ private fun ShapeRow(
     )
 }
 
-/** Silhueta de cada forma simples (miniatura da troca). */
-internal fun DrawScope.drawShapeGlyph(type: Int, color: Color) {
+/** Silhueta de cada forma simples (miniatura da troca e do cabeçalho na timeline da UI v2). */
+internal fun DrawScope.drawShapeGlyph(type: Int, color: Color, sides: Int = 5, aspect: Float = 1.25f) {
     val s = min(size.width, size.height)
     val c = Offset(size.width / 2f, size.height / 2f)
     val r = s / 2f
     when (type) {
-        0 -> drawRoundRect(color, Offset(c.x - r, c.y - r * 0.8f), Size(2 * r, 1.6f * r), CornerRadius(r * 0.25f))
-        1 -> drawOval(color, Offset(c.x - r, c.y - r * 0.8f), Size(2 * r, 1.6f * r))
-        3 -> drawPath(polygon(c, r, 5, 1f), color)
-        4 -> drawPath(polygon(c, r, 5, 0.45f), color)
+        // `aspect` = largura ÷ altura da caixa (retângulo e elipse).
+        0, 1 -> {
+            val w = r * min(1f, aspect)
+            val h = r * min(1f, 1f / aspect)
+            if (type == 0) drawRoundRect(color, Offset(c.x - w, c.y - h), Size(2 * w, 2 * h), CornerRadius(min(w, h) * 0.25f))
+            else drawOval(color, Offset(c.x - w, c.y - h), Size(2 * w, 2 * h))
+        }
+        3 -> drawPath(polygon(c, r, sides, 1f), color)
+        4 -> drawPath(polygon(c, r, sides, 0.45f), color)
         5 -> {
             val t = r * 0.36f
             drawRect(color, Offset(c.x - t, c.y - r), Size(2 * t, 2 * r))

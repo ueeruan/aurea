@@ -18,9 +18,11 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import com.aurea.aurea.editor.panels.drawShapeGlyph
 import com.aurea.aurea.ui.platform.platformCanvas
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -1431,8 +1433,8 @@ internal class TimelinePainter(
     private val omegaDiamonds = HashMap<Int, Path>()
     private val omegaNames = LongSparseArray<NameLayout>()
     private val omegaLabelStyle = TextStyle(
-        fontSize = 11.sp,
-        fontWeight = FontWeight.W700,
+        fontSize = if (m.am) 12.sp else 11.sp,
+        fontWeight = if (m.am) FontWeight.W500 else FontWeight.W700,
         platformStyle = PlatformTextStyle(includeFontPadding = false),
     )
     /** As quatro aparências dos marcadores em ARGB (para achar a de cada marca). */
@@ -1479,7 +1481,8 @@ internal class TimelinePainter(
         drawWorkArea(c.workAreaDraft ?: store.workArea, w, view, ppf, cx)
         drawPreRenderSpans(store, w, view, ppf, cx)
         val buffer = 3f * m.density
-        for (range in store.previewBufferRanges) {
+        // UI v2: sem a faixa do cache da prévia sob a régua (não existe na imagem do dono).
+        if (!m.am) for (range in store.previewBufferRanges) {
             val left = TimeAxis.xOf(range.startFrame.toDouble(), view, ppf, cx).coerceAtLeast(0f)
             val right = TimeAxis.xOf(range.endFrame.toDouble(), view, ppf, cx).coerceAtMost(w)
             if (right > left) drawRect(PREVIEW_BUFFER, Offset(left, m.rowsTop - buffer), Size(right - left, buffer))
@@ -1490,12 +1493,14 @@ internal class TimelinePainter(
         // bandeirola, o contorno da aba e o cursor na cor da marca saíram.
         drawMarkers(mk, w, view, ppf, cx)
         omegaTimeTab(cx, store.playhead, fps, false)
+        if (m.am) omegaScrollBars(c, n, w, h, ppf)
         if (thumbs.starved) c.requestRedraw()
         c.settleFades(frameNanos)
         // Pulso de 130 ms do clipe levantado: mais quadros enquanto ele dura.
         if (st.movingIds.isNotEmpty() && (frameNanos - st.liftStartNanos) / 1_000_000L < LiftPulse.DURATION_MS) c.requestRedraw()
         // Cursor de 1,5 dp, interrompido na aba; a 50 % movendo.
-        val playheadX = TimeAxis.xOf(store.playhead.toDouble(), view, ppf, cx)
+        // O elástico mexe os clipes, não o cabeçote.
+        val playheadX = TimeAxis.xOf(store.playhead.toDouble(), c.restView(), ppf, cx)
         var color = AureaColors.Playhead
         if (st.moveOrigStart != Snap.NONE) color = color.copy(alpha = color.alpha * 0.5f)
         val half = m.playhead / 2f
@@ -1503,6 +1508,77 @@ internal class TimelinePainter(
         val resume = m.omegaTabTop + m.omegaTabHeight - m.density
         drawRect(color, Offset(playheadX - half, resume), Size(m.playhead, max(0f, h - resume)))
         omegaLiftedKey()
+    }
+
+    /** UI v2: onde cada fileira está agora a caminho do lugar dela (coordenadas da lista). */
+    private val rowGlide = HashMap<Long, Float>()
+    private var glideNanos = 0L
+
+    /** Os topos animados das fileiras enquanto uma camada troca de lugar ([RowGlide]); null = parados. */
+    private fun glideTops(c: TimelineController, rows: List<RowModel>, n: Int, preview: Reorder.Preview?): FloatArray? {
+        if (!m.am || (preview == null && rowGlide.isEmpty())) return null
+        val keys = timelineGroupKeys(rows, byLine = false)
+        val dt = if (rowGlide.isEmpty()) 0f else (frameNanos - glideNanos) / 1e9f
+        glideNanos = frameNanos
+        val out = FloatArray(n)
+        var moving = false
+        var ordinal = 0
+        for (i in 0 until n) {
+            ordinal = if (i > 0 && keys[i] == keys[i - 1]) ordinal + 1 else 0
+            val key = (keys[i] * 64L + ordinal) xor (rows[i].group * 1_000_003L)
+            val target = c.rowTop(i) + (preview?.offsets?.get(i) ?: 0f)
+            val before = rowGlide[key]
+            val held = preview != null && i in preview.sourceStart until preview.sourceEnd
+            val y = if (before == null || held) target else RowGlide.step(before, target, dt)
+            rowGlide[key] = y
+            out[i] = y
+            if (y != target) moving = true
+        }
+        if (moving) c.requestRedraw() else if (preview == null) rowGlide.clear()
+        return out
+    }
+
+    private var barNanos = 0L
+    private var barView = Double.NaN
+    private var barScroll = Float.NaN
+
+    /** UI v2: as barras finas de rolagem; aparecem quando a lista ou o tempo andam e somem sozinhas. */
+    private fun DrawScope.omegaScrollBars(c: TimelineController, n: Int, w: Float, h: Float, ppf: Float) {
+        val st = c.state
+        val scroll = c.clampedScroll(n)
+        val view = c.view()
+        if (barScroll.isNaN()) barNanos = frameNanos - (ScrollBars.HOLD_MS + ScrollBars.FADE_MS) * 1_000_000L
+        else if (scroll != barScroll || view != barView || st.barHeld) barNanos = frameNanos
+        barScroll = scroll
+        barView = view
+        val since = (frameNanos - barNanos) / 1_000_000L
+        val alpha = ScrollBars.alpha(since)
+        if (alpha <= 0f || st.compact) {
+            c.barTop = Float.NaN
+            return
+        }
+        if (since < ScrollBars.HOLD_MS) c.wakeBars(ScrollBars.HOLD_MS - since) else c.requestRedraw()
+        val ink = Color.White.copy(alpha = 0.45f * alpha)
+        val bottom = h - max(0f, st.obscuredBottom)
+        // Vertical, à direita.
+        val viewport = bottom - m.rowsTop
+        val content = c.rowTop(n) + m.bottomPad
+        val thick = if (st.barHeld) m.barThick else m.barThin
+        val track = viewport - m.barInset * 2f - m.barThin * 2f
+        val (top, length) = ScrollBars.thumb(track, viewport, content, scroll - st.overY, st.overY, m.barMin)
+        if (length > 0f && (content > viewport || st.overY != 0f)) {
+            val y = m.rowsTop + m.barInset + top
+            drawRoundRect(ink, Offset(w - m.barInset - thick, y), Size(thick, length), CornerRadius(thick / 2f))
+            c.barTop = y
+            c.barBottom = y + length
+            c.barRatio = if (track > length) max(0f, content - viewport) / (track - length) else 0f
+        } else c.barTop = Float.NaN
+        // Horizontal, embaixo: o tempo à vista na composição inteira.
+        val left = m.headerColumn + m.barInset
+        val wide = w - left - m.barInset * 2f - m.barThin
+        val span = c.contentEnd() * ppf
+        val (x, size) = ScrollBars.thumb(wide, w, w + span, (c.restView() * ppf).toFloat(), st.overX, m.barMin)
+        if (size > 0f && span > 0f) drawRoundRect(ink, Offset(left + x, bottom - m.barInset - m.barThin), Size(size, m.barThin), CornerRadius(m.barThin / 2f))
     }
 
     private fun DrawScope.omegaRows(
@@ -1518,13 +1594,14 @@ internal class TimelinePainter(
             FloatArray(n + 1) { c.rowTop(it) }, timelineGroupKeys(rows, byLine = false),
             st.reorderSource, st.reorderTarget, st.reorderTop - m.rowsTop + scroll,
         ) else null
-        val indices = if (preview != null) 0 until n else first..last
+        val glide = if (compact) { rowGlide.clear(); null } else glideTops(c, rows, n, preview)
+        val indices = if (preview != null || glide != null) 0 until n else first..last
         val passes = if (preview != null) 0..1 else 0..0
         val cache = store.thumbnails
         val generation = store.thumbnailGeneration
         val multi = omegaMultiSelection(store.layerSelectMode, c.selectionSize())
         val hideEyes = multi && c.selectionSize() > 0
-        fun topOf(i: Int): Float = m.rowsTop + c.rowTop(i) - scroll + (preview?.offsets?.get(i) ?: 0f)
+        fun topOf(i: Int): Float = m.rowsTop - scroll + (glide?.get(i) ?: (c.rowTop(i) + (preview?.offsets?.get(i) ?: 0f)))
 
         // 1) Fundo da linha da câmera principal (vermelho 10 %).
         val camera = if (compact) -1 else c.mainCameraRow()
@@ -1543,8 +1620,8 @@ internal class TimelinePainter(
             val top = topOf(i)
             val rh = c.rowHeight(r)
             if (top + rh < m.rowsTop || top > h) continue
-            if (lifted) drawRect(AureaTimeline.OmegaDragRow, Offset(0f, top), Size(w, rh))
-            val fade = c.rowAlpha(r, frameNanos)
+            if (lifted && !m.am) drawRect(AureaTimeline.OmegaDragRow, Offset(0f, top), Size(w, rh))
+            val fade = c.rowAlpha(r, frameNanos) * (if (lifted && m.am) RowGlide.LIFTED_ALPHA else 1f)
             val fadeDepth = if (fade < 1f) beginFade(fade, top, rh, w) else NO_FADE
             if (r.track != null) omegaLane(c, r, top, w, view, ppf, cx, fps)
             else for (s in r.segments) omegaClip(c, s, top, w, view, ppf, cx, fps, compact, cache, generation)
@@ -1558,7 +1635,7 @@ internal class TimelinePainter(
             val top = topOf(i)
             val rh = c.rowHeight(r)
             if (top + rh < m.rowsTop || top > h) continue
-            val fade = c.rowAlpha(r, frameNanos)
+            val fade = c.rowAlpha(r, frameNanos) * (if (lifted && m.am) RowGlide.LIFTED_ALPHA else 1f)
             val fadeDepth = if (fade < 1f) beginFade(fade, top, rh, w) else NO_FADE
             val track = r.track
             if (track != null) {
@@ -1640,7 +1717,7 @@ internal class TimelinePainter(
             // sem sombra nem pulso, e a régua marca o começo dele em verde.
             val ghost = if (moving) beginFade(OMEGA_MOVE_GHOST, top, m.bar, w) else NO_FADE
             if (moving) moveMarkX = if (moveMarkX.isNaN()) x0 else min(moveMarkX, x0)
-            if (!moving) {
+            if (!moving && !m.am) {
                 drawRoundRect(AureaTimeline.ClipShadow, Offset(left, top + m.omegaShadow), Size(right - left, m.bar), CornerRadius(radius))
             }
             run {
@@ -1651,7 +1728,8 @@ internal class TimelinePainter(
                 val clipDepth = canvas.save()
                 canvas.clipPath(barClip)
                 // 1. 0.3.4 (bugs-034, cores): cor SÓLIDA do tipo, um pouco dessaturada (ClipColors.solid).
-                drawRect(Color(ClipColors.solid(r.type.color.toArgb())), Offset(left, top), Size(right - left, m.bar))
+                // UI v2: os tons claros da imagem do dono (AmClipColors), sem realce nem faixa do cursor.
+                drawRect(Color(if (m.am) AmClipColors.of(r.type.kind, r.id) else ClipColors.solid(r.type.color.toArgb())), Offset(left, top), Size(right - left, m.bar))
                 // 2. Zebra de quadros.
                 omegaZebra(startF, top, left, right, view, ppf, cx)
                 // 3. Tira de miniaturas, sem véu nem divisórias.
@@ -1660,25 +1738,27 @@ internal class TimelinePainter(
                 // 4. Onda de 1 dp.
                 if (r.type == LayerType.Audio || r.type == LayerType.Video) omegaWave(canvas, r, top, x0, x1, w, view, ppf, cx)
                 // 17/12 (vídeo do Alight): faixa clara de 12 dp onde o cursor cruza o clipe.
-                if (playheadFrame in startF until endF) {
+                if (!m.am && playheadFrame in startF until endF) {
                     val px = TimeAxis.xOf(playheadFrame.toDouble(), view, ppf, cx)
                     drawRect(OMEGA_NOW_BAND, Offset(px - m.omegaNowBand / 2f, top), Size(m.omegaNowBand, m.bar))
                 }
                 // 0.3.4 (bugs-034, cores): realce sutil no topo do cartão (brilho que some até 45 % da
                 // altura e um fio de 1 dp), por cima das miniaturas e da onda.
                 val sheen = m.bar * AureaTimeline.ClipSheenDepth
-                if (sheen != sheenDepth) {
+                if (!m.am && sheen != sheenDepth) {
                     sheenDepth = sheen
                     sheenPaint.shader = android.graphics.LinearGradient(
                         0f, 0f, 0f, sheen, AureaTimeline.ClipSheen.toArgb(), Color.Transparent.toArgb(),
                         android.graphics.Shader.TileMode.CLAMP,
                     )
                 }
-                val sheenSave = canvas.save()
-                canvas.translate(left, top)
-                canvas.drawRect(0f, 0f, right - left, sheen, sheenPaint)
-                canvas.restoreToCount(sheenSave)
-                drawRect(AureaTimeline.ClipSheenLine, Offset(left, top), Size(right - left, m.omegaSheenLine))
+                if (!m.am) {
+                    val sheenSave = canvas.save()
+                    canvas.translate(left, top)
+                    canvas.drawRect(0f, 0f, right - left, sheen, sheenPaint)
+                    canvas.restoreToCount(sheenSave)
+                    drawRect(AureaTimeline.ClipSheenLine, Offset(left, top), Size(right - left, m.omegaSheenLine))
+                }
                 // 5. Triângulo da etiqueta no canto de cima à esquerda (catetos de meia barra).
                 val tag = ShellColors.LabelPalette.getOrNull(r.label - 1)
                 if (tag != null) {
@@ -1807,8 +1887,9 @@ internal class TimelinePainter(
             omegaFullNames.put(r.id, NameLayout(r.name, 0, measured))
             measured
         }
+        // Sobre as miniaturas o nome segue branco; nos tons claros da UI v2, tinta escura.
         drawText(
-            layout, color = AureaTimeline.ClipLabel,
+            layout, color = if (m.am && !r.hasThumbs) Color(AmClipColors.INK) else AureaTimeline.ClipLabel,
             topLeft = Offset(x0 + m.omegaLabelInset, top + m.bar / 2f - layout.size.height / 2f),
         )
     }
@@ -2088,7 +2169,16 @@ internal class TimelinePainter(
                 val layout = glyphT ?: measurer.measure("T", glyphTextStyle).also { glyphT = it }
                 drawText(layout, color = ink, alpha = alpha, topLeft = Offset(bcx - layout.size.width / 2f, cy - layout.size.height / 2f))
             }
-            LayerType.Shape -> drawCircle(tinted, m.glyphDot / 2f * scale, Offset(bcx, cy))
+            LayerType.Shape -> if (m.am && !activated) {
+                // UI v2: a silhueta da forma na cor dela (a do preenchimento; sem ela, a do clipe).
+                val side = m.omegaThumbHeight * scale
+                val color = Color(shapeSwatch(c, r)).copy(alpha = alpha)
+                val shape = swatchShapes.get(r.id)
+                val x = bcx - side / 2f
+                val y = cy - side / 2f
+                if (shape == null) drawRoundRect(color, Offset(x, y), Size(side, side), CornerRadius(m.glyphBoxRadius))
+                else inset(x, y, size.width - x - side, size.height - y - side) { drawShapeGlyph(shape[0].toInt(), color, shape[1].toInt(), shape[2]) }
+            } else drawCircle(tinted, m.glyphDot / 2f * scale, Offset(bcx, cy))
             else -> drawGlyph(r.type.glyph, m.glyphIcon, tinted, bcx, cy)
         }
         if (clipped) {
@@ -2098,7 +2188,46 @@ internal class TimelinePainter(
                 topLeft = Offset(m.omegaClipIndicatorCx - layout.size.width / 2f, rowTop + m.omegaClipIndicatorCy - layout.size.height / 2f),
             )
         }
+        // Símbolos de 3D e de desfoque de movimento (19/12/2026, pedido do dono): acesos no destaque.
+        if (m.am && !hideEye && !activated && r.hasSwitches) {
+            fun switchInk(on: Boolean) = if (on) AureaColors.Accent.copy(alpha = alpha) else AureaTimeline.GutterEye.copy(alpha = 0.38f * alpha)
+            drawGlyph(CupertinoGlyph.Cube, m.switchGlyph, switchInk(r.threeD || r.intrinsic3D), m.switch3dCx, cy)
+            drawGlyph(CupertinoGlyph.MotionBlur, m.switchGlyph, switchInk(r.motionBlur), m.switchBlurCx, cy)
+        }
         if (r.locked) drawGlyph(CupertinoGlyph.LockFill, 9f, AureaColors.Muted, m.omegaLockCx, rowTop + m.omegaLockCy)
+    }
+
+    private val swatches = LongSparseArray<Int>()
+    /** Tipo, lados e largura ÷ altura da forma, lidos junto com a cor; sem forma viva, ausente. */
+    private val swatchShapes = LongSparseArray<FloatArray>()
+    private var swatchRows: Any? = null
+    private var swatchNanos = 0L
+
+    /**
+     * A cor do preenchimento da forma, guardada: só é relida quando as linhas mudam e no máximo
+     * 2 vezes por segundo (a consulta pega a trava do modelo, e isto roda dentro do desenho).
+     */
+    private fun shapeSwatch(c: TimelineController, r: RowModel): Int {
+        val rows = c.rows.value
+        if (rows !== swatchRows && frameNanos - swatchNanos > SWATCH_REFRESH_NANOS) {
+            swatchRows = rows; swatchNanos = frameNanos; swatches.clear(); swatchShapes.clear()
+        }
+        swatches.get(r.id)?.let { return it }
+        val fallback = AmClipColors.of(r.type.kind, r.id)
+        if (r.inner) return fallback
+        val fill = c.store.shapeFillOf(r.id)
+        // [0] 1 = degradê · [2] preenchida · [3..] cor · [7..] cor do início do degradê (Engine::query_shape_fill).
+        val at = if (fill != null && fill.size >= 11 && fill[0] >= 0.5f) 7 else 3
+        val argb = if (fill != null && fill.size >= 11 && fill[2] >= 0.5f && (at until at + 3).all { fill[it].isFinite() }) {
+            Color(fill[at].coerceIn(0f, 1f), fill[at + 1].coerceIn(0f, 1f), fill[at + 2].coerceIn(0f, 1f)).toArgb()
+        } else fallback
+        swatches.put(r.id, argb)
+        val params = c.store.shapeParamsOf(r.id)
+        if (params != null && params.size > 6 && (0..6).all { params[it].isFinite() }) {
+            val aspect = if (params[5] > 0f && params[6] > 0f) (params[5] / params[6]).coerceIn(0.2f, 5f) else 1f
+            swatchShapes.put(r.id, floatArrayOf(params[0], params[2].coerceIn(3f, 24f), aspect))
+        }
+        return argb
     }
 
     /** Miniatura da mídia AJUSTADA na caixa (sem cortar), da mesma tira em cache da barra. */
@@ -2357,6 +2486,8 @@ internal class TimelinePainter(
     }
 
     private companion object {
+        /** A cor das formas no cabeçalho é relida no máximo a cada 500 ms. */
+        const val SWATCH_REFRESH_NANOS = 500_000_000L
         /** Faixa da prévia já calculada (a mesma cor do desenho de antes). */
         val PREVIEW_BUFFER = Color(0xFF4DA3FF)
         /** Timeline do AE: área de trabalho (faixa, alças e o véu fora dela). */

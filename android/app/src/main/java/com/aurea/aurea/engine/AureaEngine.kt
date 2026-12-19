@@ -493,6 +493,10 @@ class AureaEngine private constructor() {
     fun setProxyMode(mode: Int) = nativeWork.run(Unit) { nativeSetProxyMode(nativeHandle, mode) }
     /** UI v2 (teste): refino da prévia parada em 100 ms em vez de 250 ms. */
     fun setQuickRefine(on: Boolean) = nativeWork.run(Unit) { nativeSetQuickRefine(nativeHandle, on) }
+    /** UI v2: dividir leva a metade da direita ao topo da pilha, com o mesmo nome. Par do iOS. */
+    fun setSplitToTop(on: Boolean) = nativeWork.run(Unit) { nativeSetSplitToTop(nativeHandle, on) }
+    /** UI v2: a camada nova entra com [seconds] de duração (0 = regra de antes). Par do iOS. */
+    fun setNewLayerSeconds(seconds: Float) = nativeWork.run(Unit) { nativeSetNewLayerSeconds(nativeHandle, seconds) }
     fun proxyMode(): Int = nativeWork.run(0) { nativeProxyMode(nativeHandle) }
     /** Pedidos desta sessão de projeto. Nulo = motor fora do ar. */
     fun proxySummary(): ProxySummary? = nativeWork.run<ProxySummary?>(null) {
@@ -510,6 +514,8 @@ class AureaEngine private constructor() {
     fun clearProxyCache(): Long = nativeWork.run(0L) { nativeClearProxyCache(nativeHandle) }
     private external fun nativeSetProxyMode(handle: Long, mode: Int)
     private external fun nativeSetQuickRefine(handle: Long, on: Boolean)
+    private external fun nativeSetSplitToTop(handle: Long, on: Boolean)
+    private external fun nativeSetNewLayerSeconds(handle: Long, seconds: Float)
     private external fun nativeProxyMode(handle: Long): Int
     private external fun nativeProxySummary(handle: Long, out: LongArray): Boolean
     private external fun nativeProxyStatus(handle: Long, layer: Long): Int

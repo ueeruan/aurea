@@ -54,4 +54,12 @@
     <string name="c3d_more">Lainnya</string>
     <string name="c3d_unlit">Warna saja, tanpa cahaya atau bayangan</string>
     <string name="c3d_open_scene_hint">Cahaya, lantai, dan cuaca untuk seluruh adegan.</string>
+    <string name="am3d_anim_when">Waktu</string>
+    <string name="cap_am_margin">Margin</string>
+    <string name="cap_am_corners">Sudut</string>
+    <string name="cap_am_blur">Blur</string>
+    <string name="cap_am_position">Posisi</string>
+    <string name="cap_am_height">Tinggi</string>
+    <string name="cap_am_quality">Kualitas</string>
+    <string name="cap_am_gap">Jeda</string>
 </resources>

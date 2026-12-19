@@ -54,4 +54,12 @@
     <string name="c3d_more">更多</string>
     <string name="c3d_unlit">仅颜色，无光影</string>
     <string name="c3d_open_scene_hint">整个场景的光线、地面和天气。</string>
+    <string name="am3d_anim_when">时机</string>
+    <string name="cap_am_margin">边距</string>
+    <string name="cap_am_corners">圆角</string>
+    <string name="cap_am_blur">模糊</string>
+    <string name="cap_am_position">位置</string>
+    <string name="cap_am_height">高度</string>
+    <string name="cap_am_quality">质量</string>
+    <string name="cap_am_gap">间隔</string>
 </resources>

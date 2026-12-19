@@ -76,7 +76,7 @@ struct AppButtonOrder: Equatable {
 struct AppCustomization: Equatable {
     var addBar = AppButtonOrder(order: AppCustomization.addBarDefault)
     var layerTools = AppButtonOrder(order: AppCustomization.layerToolsDefault)
-    var transport = AppButtonOrder(order: AppCustomization.transportDefault)
+    var transport = AppCustomization.transportStart
     var buttonSize: AppButtonSize = .normal
     var showLabels = true
 
@@ -106,6 +106,15 @@ struct AppCustomization: Equatable {
     /// A barra de reprodução de hoje.
     /// 18/12: a qualidade do preview em tempo real fica depois do ↷ (par do Android).
     static let transportDefault = ["undo", "redo", "quality", "previous", "play", "next", "marker", "copyPaste", "viewModes"]
+    /// UI v2 (19/12/2026, imagem do dono): os sete botões dela mais o marcador das batidas, que o
+    /// dono pediu de volta. Só a qualidade começa escondida; ela mora nos Ajustes e volta em
+    /// Ajustes › Personalizar o app. Par do AppCustomization.kt.
+    static let transportAmHidden: Set<String> = ["quality"]
+    static var transportStart: AppButtonOrder {
+        var order = AppButtonOrder(order: transportDefault)
+        if UiV2.shared.ligada { order.hidden = transportAmHidden }
+        return order
+    }
     /// O ▶ fica sempre à vista.
     static let transportLocked: Set<String> = ["play"]
 
@@ -269,7 +278,7 @@ struct CustomizeAppView: View {
                 reorderSection("cust_group_transport", note: "cust_transport_note", tag: "customize.transport", items: transportItems,
                                order: custom.transport, locked: AppCustomization.transportLocked,
                                change: { order in save { $0.transport = order } },
-                               reset: { save { $0.transport = AppButtonOrder(order: AppCustomization.transportDefault) } })
+                               reset: { save { $0.transport = AppCustomization.transportStart } })
 
                 // Favoritos: os que o app já tem (efeitos e busca de comandos), sem sistema paralelo.
                 Section {

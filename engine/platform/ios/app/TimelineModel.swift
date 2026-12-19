@@ -31,15 +31,17 @@ struct TimelineMetrics {
     // --- Régua e linhas (redesenho 2026-09-29) -----------------------------------
     private var textScale: CGFloat { min(max(fontScale, 1), 2) - 1 }
     private var reference: Bool { EditorTimelineRefresh.enabled }
+    /// UI v2 (19/12/2026): os tamanhos medidos na linha do tempo do Alight Motion 5.0.273. Par do `am` do TimelineMetrics.kt.
+    var am: Bool { reference && UiV2.shared.ligada }
     /// Large text grows rows without overlapping neighboring interactions.
     var rulerTicks: CGFloat { dp(AureaTimeline.rulerTicks) }
     var rowsTop: CGFloat { dp(reference ? AureaTimeline.referenceRowsTop + 14 * textScale : AureaTimeline.rulerTicks + AureaTimeline.rulerGap) }
-    var row: CGFloat { dp(reference ? AureaTimeline.referenceRow + 24 * textScale : AureaTimeline.row) }
+    var row: CGFloat { dp(reference ? (am ? 28 : AureaTimeline.referenceRow) + 24 * textScale : AureaTimeline.row) }
     var pillTop: CGFloat { dp(reference ? 1 : 4) }
-    var pillHeight: CGFloat { reference ? row - dp(4) : dp(32) }   // 17/12: pílula de 28 com vão de 4 (vídeo do Alight)
+    var pillHeight: CGFloat { reference ? row - dp(am ? 2 : 4) : dp(32) }   // 17/12: pílula de 28 com vão de 4 (vídeo do Alight)
     var pillRadius: CGFloat { pillHeight / 2 }
     var barTop: CGFloat { reference ? dp(AureaTimeline.referenceBarTop) : pillTop + dp(2) }
-    var bar: CGFloat { dp(reference ? AureaTimeline.referenceBar + 20 * textScale : AureaTimeline.bar) }
+    var bar: CGFloat { dp(reference ? (am ? 23 : AureaTimeline.referenceBar) + 20 * textScale : AureaTimeline.bar) }
     // Omega (área 03): cartão com cantos de 3 (antes 1,5).
     var barRadius: CGFloat { dp(reference ? AureaTimeline.omegaBarRadius : AureaTimeline.barRadius) }
     var track: CGFloat { dp(11) }
@@ -51,11 +53,24 @@ struct TimelineMetrics {
     // --- Pílula da fileira (olho + quadradinho do glifo, colada à esquerda) -------
     /// Largura da pílula; as barras passam por BAIXO dela (ela é opaca).
     /// Omega: a pílula vai de x −8 a 62; só 62 ficam à vista.
-    var headerColumn: CGFloat { dp(reference ? AureaTimeline.omegaHeaderColumn : AureaTimeline.headerColumn) }
+    var headerColumn: CGFloat { dp(reference ? (am ? 96 : AureaTimeline.omegaHeaderColumn) : AureaTimeline.headerColumn) }
     /// Visibility occupies the first 44pt; the thumbnail opens layer tracks.
     var eyeIcon: CGFloat { reference ? 18 : 20 }
-    var eyeCx: CGFloat { dp(reference ? 17 : 16) }
-    var eyeHitRight: CGFloat { dp(reference ? 36 : 28) }
+    var eyeCx: CGFloat { dp(am ? 15 : (reference ? 17 : 16)) }
+    var eyeHitRight: CGFloat { dp(am ? 28 : (reference ? 36 : 28)) }
+    /// Símbolos de 3D e de desfoque de movimento no cabeçalho de cada camada (19/12/2026, pedido do
+    /// dono): olho 0–28 · miniatura 28–51 · 3D 51–73,5 · desfoque 73,5–96. Só na UI v2 (`am`).
+    var switch3dLeft: CGFloat { dp(51) }
+    var switchBlurLeft: CGFloat { dp(73.5) }
+    var switch3dCx: CGFloat { dp(62) }
+    var switchBlurCx: CGFloat { dp(83.5) }
+    let switchGlyph: CGFloat = 15
+    /// Barras finas de rolagem (UI v2): 2,5 (6 na mão), a 2 da borda; alcance do dedo 16.
+    var barThin: CGFloat { dp(2.5) }
+    var barThick: CGFloat { dp(6) }
+    var barInset: CGFloat { dp(2) }
+    var barMin: CGFloat { dp(32) }
+    var barReach: CGFloat { dp(16) }
     /// Thumbnail 20 × 20 at x42..62 in the expanded 70pt header.
     var glyphBoxLeft: CGFloat { dp(reference ? 34 : 38) }
     var glyphBox: CGFloat { dp(20) }
@@ -203,7 +218,7 @@ struct TimelineMetrics {
     /// Pílula do cabeçalho: começa 8 fora da tela (x −8) e vai até `headerColumn`.
     var omegaPillLeft: CGFloat { dp(-8) }
     /// Topo da pílula medido do topo da LINHA (1 de margem em cima e embaixo).
-    var omegaPillTop: CGFloat { dp(2) }
+    var omegaPillTop: CGFloat { dp(am ? 1 : 2) }
     var omegaPillBorder: CGFloat { dp(0.5) }
     /// Faixa da etiqueta à esquerda: 2 à vista, de y 1,8 até 2 antes do fim da linha.
     var omegaTagWidth: CGFloat { dp(2) }
@@ -212,20 +227,20 @@ struct TimelineMetrics {
     var omegaEyeGlyph: CGFloat { 18 }
     var omegaCheckGlyph: CGFloat { 16 }
     /// Miniatura da camada no cabeçalho: 20 × 23 em x 34..54 (ajustada).
-    var omegaThumbLeft: CGFloat { dp(34) }
+    var omegaThumbLeft: CGFloat { dp(am ? 29 : 34) }
     var omegaThumbWidth: CGFloat { dp(20) }
-    var omegaThumbHeight: CGFloat { dp(20) }
+    var omegaThumbHeight: CGFloat { dp(am ? 17 : 20) }
     /// Recorte: a miniatura anda 7 para a esquerda e fica com 83 %.
     var omegaClipShift: CGFloat { dp(7) }
     var omegaClipScale: CGFloat { 0.83 }
-    var omegaClipIndicatorCx: CGFloat { dp(55) }
+    var omegaClipIndicatorCx: CGFloat { dp(am ? 48 : 55) }
     var omegaClipIndicatorCy: CGFloat { dp(20) }
-    var omegaLockCx: CGFloat { dp(50) }
+    var omegaLockCx: CGFloat { dp(am ? 45 : 50) }
     var omegaLockCy: CGFloat { dp(7) }
     /// Alça ≡ da linha: 8 × 7 a 5 da borda direita; o toque longo nela reordena.
     var omegaGripRight: CGFloat { dp(5) }
     var omegaGripWidth: CGFloat { dp(8) }
-    var omegaGripZone: CGFloat { dp(30) }
+    var omegaGripZone: CGFloat { dp(am ? 35 : 30) }
     /// Tempo atual: aba de 70 × 18 com o canto de cima à esquerda chanfrado.
     var omegaTabTop: CGFloat { dp(18 + 7 * textScale) }
     var omegaTabHeight: CGFloat { dp(18 + 7 * textScale) }
@@ -247,7 +262,7 @@ struct TimelineMetrics {
     var omegaMarkerFlagLarge: CGFloat { dp(4) }
     var omegaMarkerNear: CGFloat { dp(8) }   // relatório #11: só em cima do marcador
     /// Rótulo do clipe: 14 para dentro do cartão.
-    var omegaLabelInset: CGFloat { dp(6) }
+    var omegaLabelInset: CGFloat { dp(am ? 14 : 6) }
     /// 17/12 (vídeo do Alight no iPhone): faixa do cursor sobre o clipe, losango na mão
     /// (22 de altura, sobe 42 acima do centro da barra, nunca acima de 13) e a marca do mover na régua.
     var omegaNowBand: CGFloat { dp(12) }
@@ -381,7 +396,14 @@ struct TimelineRow {
     var group: Int64 = 0
     /// Linha de dentro que dá para mover/aparar no lugar (o grupo anda 1:1).
     var inlineEditable: Bool = true
+    /// Símbolos do cabeçalho (19/12/2026, pedido do dono): camada 3D e desfoque de movimento.
+    var threeD: Bool = false
+    var motionBlur: Bool = false
     var inner: Bool { group != 0 }
+    /// A camada tem os símbolos de 3D e desfoque no cabeçalho? (som, trilha e linha de dentro não).
+    var hasSwitches: Bool { track == nil && group == 0 && type != .audio }
+    /// Sempre 3D (modelo, câmera e luz): o símbolo fica aceso e não desliga, como na barra da camada.
+    var intrinsic3D: Bool { (8...10).contains(Int(type.kind)) }
 
     /// Os trechos desenhados e tocados nesta fileira: os da linha, ou só ela.
     var segments: [TimelineRow] { shared ?? [self] }
@@ -429,7 +451,8 @@ func buildTimelineRow(_ l: LayerItem, _ all: [KeyframeItem]) -> TimelineRow {
                        keysAt: groups,
                        line: l.trackId,
                        clipToBelow: l.clipToBelow,
-                       shy: l.shy)
+                       shy: l.shy,
+                       threeD: l.threeD, motionBlur: l.motionBlur)
     for key in all where !key.timelineVisible {
         let t = Keyframes.toTimeline(key.time, l.startFrame, l.offsetFrames)
         if t < l.startFrame { row.hiddenBefore = true } else if t > l.endFrame { row.hiddenAfter = true }
@@ -556,7 +579,8 @@ private func timelineSharedRow(line: UInt32, _ segments: [TimelineRow]) -> Timel
     return TimelineRow(id: head.id, type: head.type, start: start, end: end, offset: 0,
                        visible: visible, locked: locked, magnetic: magnetic, animated: animated,
                        name: head.name, label: head.label, instants: [], keysAt: [],
-                       line: line, shared: segments, clipToBelow: head.clipToBelow)
+                       line: line, shared: segments, clipToBelow: head.clipToBelow,
+                       threeD: head.threeD, motionBlur: head.motionBlur)
 }
 
 /// Chave de GRUPO de cada fileira para reordenar na vertical (o mesmo do
@@ -703,7 +727,8 @@ struct TimelineRowLayout {
                 visible == l.visible && locked == l.locked && animated == l.animated &&
                 name == l.name && row.label == l.label &&
                 row.magnetic == l.magnetic && row.line == l.trackId &&
-                row.clipToBelow == l.clipToBelow && row.shy == l.shy
+                row.clipToBelow == l.clipToBelow && row.shy == l.shy &&
+                row.threeD == l.threeD && row.motionBlur == l.motionBlur
         }
     }
 

@@ -162,6 +162,15 @@ struct PreviewMetalView: UIViewRepresentable {
         private var markerHold: DispatchWorkItem?
         private var pinchFingers: [ObjectIdentifier] = []
         private var targetLayer: Int64?
+        /// UI v2: sem nada escolhido, o arrasto só escolhe a camada (`StageMath.flowDrag`).
+        private var selectOnly: Bool = false
+        /// UI v2 (AM 5.0.273): pinça 2D = escala em torno do foco dos dedos, sem giro e sem encaixe.
+        private var focalPinch: Bool = false
+        private var pinchFocusComp = SIMD2<Float>.zero
+        /// UI v2: o que a prévia aceita na aba aberta do Mover e transformar.
+        private var faceGestures: (drag: Bool, pinch: Bool) {
+            StageMath.flowFaceGestures(on: UiV2.shared.ligada, tab: model.panel == .transform ? model.transformTab : nil)
+        }
         private var hadMultipleTouches = false
         private var editBegan = false
         private var moveWorld = SIMD2<Float>.zero
@@ -740,7 +749,7 @@ struct PreviewMetalView: UIViewRepresentable {
             if stageFinger == nil {
                 guard let first = pressed.first else { return }
                 stageFinger = first.id; stageDown = first.position; stageDownTime = CACurrentMediaTime(); hadMultipleTouches = false
-                stageMode = .pending; handle = -1; shapeHandle = -1; gizmoAxis = -1; targetLayer = nil
+                stageMode = .pending; handle = -1; shapeHandle = -1; gizmoAxis = -1; targetLayer = nil; selectOnly = false
                 sceneMode = .pending; scenePair = nil
                 axisLock = 0; pinchRotationActive = false
                 rotationSnap = nil; scaleSnap = nil; groupMove = []; groupCentre = nil
@@ -794,7 +803,8 @@ struct PreviewMetalView: UIViewRepresentable {
                     stageMode = .viewNav; sceneLast = first.position; viewNavSpan = 0
                 }
                 else { recordTarget(first.position, view: view) }
-                if stageMode == .pending && handle < 0, let anchor = model.previewMarkerAnchor {
+                // UI v2: tocar no meio da camada não marca o instante (o marcador mora no relógio da timeline).
+                if !UiV2.shared.ligada && stageMode == .pending && handle < 0, let anchor = model.previewMarkerAnchor {
                     let p = screenPoint(anchor.x, anchor.y, view: view)
                     // Outra camada visível por cima do ponto tocado ganha: tocar
                     // num texto sobre o vídeo selecionado seleciona o texto, não
@@ -883,8 +893,13 @@ struct PreviewMetalView: UIViewRepresentable {
                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         } else if let hit {
                             // Omega conteúdo (área 06, P0-7): o segundo toque na MESMA camada abre o editor do tipo dela.
-                            if !OmegaContentEditors.doubleTap(model, hit: hit),
-                               model.primarySelection != hit || model.selection.count != 1 { model.select(layerId: hit, additive: false) }
+                            if !OmegaContentEditors.doubleTap(model, hit: hit) {
+                                // UI v2 (medido no AM 5.0.273): com uma camada escolhida, tocar em OUTRA só
+                                // solta a seleção; o toque seguinte escolhe.
+                                let mine: Bool = hit == model.primarySelection || model.selection.contains(hit)
+                                if StageMath.flowTapClears(on: UiV2.shared.ligada, selectionCount: model.selection.count, hitIsSelected: mine) { model.clearSelection() }
+                                else if model.primarySelection != hit || model.selection.count != 1 { model.select(layerId: hit, additive: false) }
+                            }
                         } else if !held { model.clearSelection() }
                     }
                 }
@@ -909,7 +924,12 @@ struct PreviewMetalView: UIViewRepresentable {
                 // Lupa ligada: a pinça é SEMPRE da vista. Senão, só é da camada
                 // escolhida quando os dedos estão sobre ela; no vazio amplia a vista.
                 let selected3D = model.primarySelection.map { !model.engine.previewGestureBasis($0).isEmpty } ?? false
-                if !StageViewZoom.shared.zoomLock && editableSelection() && (over || selected3D) {
+                let anywhere: Bool = StageMath.flowPinchAnywhere(on: UiV2.shared.ligada, viewLocked: StageViewZoom.shared.zoomLock,
+                                                                 selectionCount: model.selection.count)
+                if !StageViewZoom.shared.zoomLock && model.selection.count == 1 && !faceGestures.pinch {
+                    // UI v2: nesta aba do Mover e transformar dois dedos não escalam (nem a vista).
+                    stageMode = .idle
+                } else if !StageViewZoom.shared.zoomLock && editableSelection() && (over || selected3D || anywhere) {
                     startLayerPinch(a, b, view: view); stageMode = .pinch
                 } else {
                     pinchFingers = [a.id, b.id]; startView(a.position, b.position); stageMode = .view
@@ -926,6 +946,12 @@ struct PreviewMetalView: UIViewRepresentable {
                         // Vazio com a vista ampliada: um dedo passeia a vista.
                         markerHold?.cancel(); markerHold = nil; markerAnchorLayer = nil
                         startViewPan(); stageMode = .viewPan; stepViewPan(first.position, view: view)
+                        return
+                    }
+                    if handle < 0 && targetLayer != nil && !faceGestures.drag {
+                        // UI v2: nesta aba do Mover e transformar o arrasto não move a camada.
+                        markerHold?.cancel(); markerHold = nil; markerAnchorLayer = nil
+                        stageMode = .idle
                         return
                     }
                     startDrag(view: view)
@@ -987,6 +1013,19 @@ struct PreviewMetalView: UIViewRepresentable {
             if targetLayer == nil, let row = model.selectedLayer, model.selection.count == 1,
                (row.kind == 6 || row.kind == 8 || row.kind == 9), !model.engine.previewGestureBasis(row.id).isEmpty {
                 targetLayer = row.id
+            }
+            // UI v2 — fluxo de mover medido no Alight Motion 5.0.273 (19/12/2026,
+            // docs/rea/AM_fluxo_edicao_5.0.273.md): com camada escolhida o arrasto é DELA,
+            // comece no vazio ou sobre outra camada; sem nada escolhido, arrastar sobre uma
+            // camada só a escolhe. O toque parado continua igual. Par: Stage.kt.
+            let count: Int = model.selection.count
+            let movable: Bool = count == 1 ? editableSelection() : count >= 2
+            let hitInSelection: Bool = targetLayer.map { model.selection.contains($0) || $0 == model.primarySelection } ?? false
+            switch StageMath.flowDrag(on: UiV2.shared.ligada, viewLocked: StageViewZoom.shared.zoomLock, onHandle: handle >= 0,
+                                      selectionCount: count, selectionMovable: movable, hit: targetLayer != nil, hitInSelection: hitInSelection) {
+            case .selection: targetLayer = model.primarySelection ?? model.selection.first
+            case .selectOnly: selectOnly = true
+            case .keep: break
             }
         }
         /// A escolhida (numa seleção múltipla) no ponto: travadas contam e a opacidade não
@@ -1058,6 +1097,8 @@ struct PreviewMetalView: UIViewRepresentable {
                 return
             }
             if let id = targetLayer {
+                // UI v2: sem nada escolhido, o arrasto só escolhe (StageMath.flowDrag).
+                if selectOnly { model.select(layerId: id, additive: false); stageMode = .idle; return }
                 if model.primarySelection != id || model.selection.count != 1 { model.select(layerId: id, additive: false) }
                 guard let row = model.selectedLayer, row.id == id else { stageMode = .idle; return }
                 guard !row.locked else { model.toast = AureaText.t("sh_layer_locked_unlock_to_move"); stageMode = .idle; return }
@@ -1089,6 +1130,12 @@ struct PreviewMetalView: UIViewRepresentable {
             pinchCenter = CGPoint(x: (a.position.x+b.position.x)*0.5, y: (a.position.y+b.position.y)*0.5)
             pinchPointScale = scaleFactor(view); pinchPanActive = false
             pinchRotationActive = false; pinchRotationOffset = 0
+            focalPinch = UiV2.shared.ligada && !pinchThreeD
+            if focalPinch {
+                moveAffine = StageGeom.floats(model.detail["parentAffine"])
+                moveWorld = worldPosition(startPosition, affine: moveAffine)
+                pinchFocusComp = compositionPoint(pinchCenter, view: view)
+            }
             rotationSnap = StageMath.snapStep(startRotation.z, step: StageMath.rotStep, current: nil, enter: StageMath.rotEnter, exit: StageMath.rotExit)
             scaleSnap = StageMath.snapTarget(abs(startScale.x), target: 1, current: nil, enter: StageMath.scaleEnter, exit: StageMath.scaleExit)
             engage()
@@ -1112,10 +1159,10 @@ struct PreviewMetalView: UIViewRepresentable {
             }) else { return }
             var f = pinchTracker.factor
             let degrees = pinchTracker.degrees
-            if !pinchRotationActive && abs(degrees) > 4 { pinchRotationActive = true; pinchRotationOffset = degrees < 0 ? -4 : 4 }
+            if !focalPinch && !pinchRotationActive && abs(degrees) > 4 { pinchRotationActive = true; pinchRotationOffset = degrees < 0 ? -4 : 4 }
             // Escala 100%: a escala X (em módulo) prende em 1 perto dele.
             let ref = abs(startScale.x)
-            if ref > 0.0001 {
+            if ref > 0.0001 && !focalPinch {
                 let s = StageMath.snapTarget(ref * f, target: 1, current: scaleSnap, enter: StageMath.scaleEnter, exit: StageMath.scaleExit)
                 if StageMath.snapEntered(scaleSnap, s) { snapFeedback.selectionChanged() }
                 scaleSnap = s
@@ -1129,6 +1176,14 @@ struct PreviewMetalView: UIViewRepresentable {
                                                                                          scaleZ: startScale.z, axis: 3, factor: f).map(\.floatValue))
             }
             else { model.setTransform2(3, startScale.x * f, 4, startScale.y * f, layer: id) }
+            if focalPinch {
+                // O ponto sob os dedos fica sob os dedos: a camada cresce em torno do foco e
+                // acompanha o deslocamento dele (como no Alight Motion). Par: Stage.kt.
+                let shift = SIMD2<Float>(Float((a.x + b.x) * 0.5 - pinchCenter.x), Float((a.y + b.y) * 0.5 - pinchCenter.y)) * pinchPointScale
+                let next: SIMD2<Float> = pinchFocusComp + shift + (moveWorld - pinchFocusComp) * f
+                let local = localPosition(next, affine: moveAffine)
+                model.setTransform2(0, local.x, 1, local.y, layer: id)
+            }
             if pinchRotationActive {
                 // Giro: prende nos múltiplos de 45° (0, 45, 90…) com um tique.
                 var r = startRotation.z + degrees - pinchRotationOffset
@@ -1146,7 +1201,7 @@ struct PreviewMetalView: UIViewRepresentable {
             var delta = c - moveDown
             let tolerance = scaleFactor(view) * 6
             var snapX: Float?, snapY: Float?
-            if let centre = groupCentre {
+            if let centre = groupCentre, !UiV2.shared.ligada {
                 if let snap = stageAnchorSnap(centre.x + delta.x, centre: Float(compositionSize.width / 2), tolerance: tolerance) { delta.x = snap - centre.x; snapX = snap }
                 if let snap = stageAnchorSnap(centre.y + delta.y, centre: Float(compositionSize.height / 2), tolerance: tolerance) { delta.y = snap - centre.y; snapY = snap }
             }
@@ -1177,8 +1232,10 @@ struct PreviewMetalView: UIViewRepresentable {
             // a 6 pt de tela (Stage.kt `anchorSnap`).
             let tolerance = scaleFactor(view) * 6
             var snapX: Float?, snapY: Float?
-            if axisLock != 2, let snap = stageAnchorSnap(next.x, centre: Float(compositionSize.width / 2), tolerance: tolerance) { next.x = snap; snapX = snap }
-            if axisLock != 1, let snap = stageAnchorSnap(next.y, centre: Float(compositionSize.height / 2), tolerance: tolerance) { next.y = snap; snapY = snap }
+            // UI v2: o arrasto na prévia é livre, sem ímã (lido no código e medido no AM 5.0.273).
+            let free: Bool = UiV2.shared.ligada && axisLock == 0
+            if axisLock != 2, !free, let snap = stageAnchorSnap(next.x, centre: Float(compositionSize.width / 2), tolerance: tolerance) { next.x = snap; snapX = snap }
+            if axisLock != 1, !free, let snap = stageAnchorSnap(next.y, centre: Float(compositionSize.height / 2), tolerance: tolerance) { next.y = snap; snapY = snap }
             moveLast = c
             if (snapX != nil && snapX != shell.snapX) || (snapY != nil && snapY != shell.snapY) { snapFeedback.selectionChanged() }
             shell.snapX = snapX; shell.snapY = snapY
@@ -1513,6 +1570,49 @@ enum StageMath {
         guard abs(det) >= 1e-9 else { return SIMD2(wx, wy) }
         let rx = wx - a[4], ry = wy - a[5]
         return SIMD2((a[3] * rx - a[2] * ry) / det, (-a[1] * rx + a[0] * ry) / det)
+    }
+
+    /// De quem é o arrasto de um dedo no palco (UI v2). Par de `StageMath.flowDrag` (Kotlin).
+    enum Flow { case keep, selection, selectOnly }
+
+    /// Comportamento medido no Alight Motion 5.0.273 em 19/12/2026
+    /// (docs/rea/AM_fluxo_edicao_5.0.273.md): com camada escolhida o arrasto move A
+    /// ESCOLHIDA, comece no vazio ou sobre outra camada; sem nada escolhido, arrastar
+    /// sobre uma camada só a escolhe. A lupa (`viewLocked`) devolve o gesto à vista e as
+    /// alças (`onHandle`) continuam com a vez.
+    static func flowDrag(on: Bool, viewLocked: Bool, onHandle: Bool, selectionCount: Int,
+                         selectionMovable: Bool, hit: Bool, hitInSelection: Bool) -> Flow {
+        if !on || viewLocked || onHandle { return .keep }
+        if selectionCount == 0 { return hit ? .selectOnly : .keep }
+        if hitInSelection { return .keep }
+        return selectionMovable ? .selection : .keep
+    }
+
+    /// O que a prévia aceita com o "Mover e transformar" aberto (UI v2), medido no Alight
+    /// Motion 5.0.273 em 19/12/2026: na aba Mover só o arrasto (dois dedos não escalam), na
+    /// Escalar só a pinça (o arrasto não move), na Girar e na Inclinar nada. `tab` = a aba do
+    /// painel (0 Mover, 1 Escalar, 2 Girar, 8 Inclinar) ou nil com ele fechado; as outras
+    /// faces seguem a regra de sempre. Par de `StageMath.flowFaceGestures` (Kotlin).
+    static func flowFaceGestures(on: Bool, tab: Int?) -> (drag: Bool, pinch: Bool) {
+        guard on, let tab else { return (true, true) }
+        switch tab {
+        case 0: return (true, false)
+        case 1: return (false, true)
+        case 2, 8: return (false, false)
+        default: return (true, true)
+        }
+    }
+
+    /// Toque parado sobre uma camada que NÃO é a escolhida (UI v2): com uma escolhida ele só solta
+    /// a seleção. Par de `StageMath.flowTapClears` (Kotlin).
+    static func flowTapClears(on: Bool, selectionCount: Int, hitIsSelected: Bool) -> Bool {
+        on && selectionCount == 1 && !hitIsSelected
+    }
+
+    /// Pinça do palco (UI v2, mesma medição): com UMA camada escolhida a pinça é dela em
+    /// qualquer ponto do palco; a lupa devolve a pinça à vista.
+    static func flowPinchAnywhere(on: Bool, viewLocked: Bool, selectionCount: Int) -> Bool {
+        on && !viewLocked && selectionCount == 1
     }
 
     /// Tira quem tem um ancestral (qualquer nível) também no conjunto: o pai já

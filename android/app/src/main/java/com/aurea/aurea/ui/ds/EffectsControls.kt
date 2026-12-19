@@ -192,11 +192,19 @@ fun FxParamLabel(
             .padding(start = 8.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
+        // Uma palavra comprida ("Rugosidade") encolhe para caber inteira em vez de quebrar no meio.
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer(1)
+        val room = with(androidx.compose.ui.platform.LocalDensity.current) { (width - 12.dp).toPx() }
+        val fit = remember(label, room, measurer) {
+            val widest = label.split(' ').maxByOrNull { it.length }.orEmpty()
+            val w = measurer.measure(widest, AureaType.Base.merge(TextStyle(fontSize = FxRow.LabelText)), maxLines = 1, softWrap = false).size.width
+            if (w > room) (FxRow.LabelText.value * room / w).coerceAtLeast(8.5f).sp else FxRow.LabelText
+        }
         BasicText(
             text = label,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = FxRow.LabelText, stepSize = 0.5.sp),
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = fit, stepSize = 0.5.sp),
             style = AureaType.Base.merge(
                 TextStyle(fontSize = FxRow.LabelText, lineHeight = 1.1.em, color = textColor, textAlign = TextAlign.Start),
             ),

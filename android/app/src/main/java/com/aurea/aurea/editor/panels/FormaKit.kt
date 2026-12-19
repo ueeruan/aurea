@@ -102,17 +102,26 @@ internal fun HumanRow(
     fun currentOwner() = env.store.primary == owner && env.store.projectGeneration == generation && env.store.composition?.id == composition
     androidx.compose.runtime.key(generation, composition, owner, label, keyTag) {
     var menu by remember { mutableStateOf(false) }
+    // Jeito do Alight Motion: o ◆ é o do trilho; a linha com keyframe próprio se apresenta a ele.
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+    val row = "row.$label.$keyTag"
+    if (am && onKeyframe != null) AmKeySync(row, keyframe, onKeyframe)
+    val choose: () -> Unit = {
+        if (onSelect != null) onSelect()
+        else if (am) { if (onKeyframe != null) Model3DKeys.claim(row, keyframe, onKeyframe) else focusAmRow(row) }
+    }
+    val lit = selected || (am && onSelect == null && Model3DKeys.target == row)
     // heightIn: com o rótulo em cima (painéis 3D, seções) a linha cresce em vez de cortar.
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = if (am) com.aurea.aurea.ui.ds.FxRow.Ruler else 56.dp), verticalAlignment = Alignment.CenterVertically) {
         com.aurea.aurea.ui.ds.PropertyRow(label, value, step, min, max,
-            { comUnidade(numeroPtBr(it, decimals), unit) }, selected, { onSelect?.invoke() },
+            { comUnidade(numeroPtBr(it, decimals), unit) }, lit, choose,
             onStart, { if (currentOwner()) onValue(it) }, onEnd, onTapValue = {
                 env.openKeypad(KeypadRequest(label, value, unit, min, max, decimals) { if (currentOwner()) onCommit(it.coerceIn(min, max)) })
             }, modifier = Modifier.weight(1f), keyframe = keyframe,
             onExpression = if (default != null) ({ menu = true }) else null,
             // Ímã: o zero e o padrão da linha (par do `reset` da NativePanelRuler do iOS).
             snaps = com.aurea.aurea.ui.ds.ParamRowMath.snapPoints(default ?: 0f))
-        if (onKeyframe != null) {
+        if (onKeyframe != null && !am) {
             val action = stringResource(if (keyframe == KeyframeLook.KeyHere) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui)
             Box(Modifier.size(44.dp, 52.dp).testTag(keyTag).semantics { contentDescription = "$action · $label" }.tocavel(onClick = onKeyframe), contentAlignment = Alignment.Center) {
                 com.aurea.aurea.ui.ds.KeyframeDiamondIcon(keyframe, enabled = true)
@@ -146,6 +155,7 @@ internal fun ResetButton(visible: Boolean, onClick: () -> Unit) {
 /** Linha "rótulo · interruptor", 48 dp. */
 @Composable
 internal fun ToggleLine(label: String, on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) { AmToggleRow(label, on, modifier, onChange = onChange); return }
     val style3d = Panel3DStyle.current
     Row(
         modifier.fillMaxWidth().height(48.dp).tocavel(shrink = 1f) { onChange(!on) },
@@ -160,6 +170,7 @@ internal fun ToggleLine(label: String, on: Boolean, modifier: Modifier = Modifie
 /** Linha "rótulo · amostra de cor" (tocar abre o seletor). */
 @Composable
 internal fun ColorLine(label: String, color: Color, onClick: () -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) { AmColorRow(label, color, onClick = onClick); return }
     if (Panel3DStyle.current) { ColorLine3D(label, color, onClick); return }
     Row(
         Modifier.fillMaxWidth().height(48.dp).tocavel(shrink = 1f, onClick = onClick),
@@ -173,6 +184,11 @@ internal fun ColorLine(label: String, color: Color, onClick: () -> Unit) {
 /** Subtítulo de seção (13 sp w700 muted). */
 @Composable
 internal fun KitTitle(text: String) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) {
+        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 11.dp, top = 8.dp, bottom = 2.dp),
+            style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.FxTipText)))
+        return
+    }
     if (Panel3DStyle.current) { Title3D(text); return }
     Spacer(Modifier.height(8.dp))
     Text(text, style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.W700, color = AureaColors.Muted)))
@@ -182,7 +198,7 @@ internal fun KitTitle(text: String) {
 /** Dica curta em muted. */
 @Composable
 internal fun KitHint(text: String) {
-    Text(text, style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = AureaColors.Muted)))
+    Text(text, modifier = if (com.aurea.aurea.ui.ds.LocalAmParams.current) Modifier.padding(horizontal = 11.dp, vertical = 6.dp) else Modifier, style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = AureaColors.Muted)))
 }
 
 /**
@@ -252,6 +268,7 @@ internal fun ScrollTabs(labels: List<String>, selected: Int, onSelect: (Int) -> 
  */
 @Composable
 internal fun KitChip(label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) { AmChip(label, on, modifier, onClick); return }
     if (Panel3DStyle.current) { Chip3D(label, on, modifier, onClick); return }
     Box(
         modifier
@@ -277,7 +294,7 @@ internal fun KitChip(label: String, on: Boolean, modifier: Modifier = Modifier, 
 @Composable
 internal fun ChipRow(content: @Composable RowScope.() -> Unit) {
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).then(if (com.aurea.aurea.ui.ds.LocalAmParams.current) Modifier.padding(horizontal = 8.dp) else Modifier.padding(vertical = 4.dp)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         content = content,
@@ -329,6 +346,7 @@ internal fun RowScope.ToolTile(
 /** Botão largo de ação (título + detalhe). */
 @Composable
 internal fun ActionCard(title: String, detail: String?, danger: Boolean = false, onClick: () -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) { AmNavRow(null, title, "action.$title", danger = danger, onClick = onClick); return }
     // 18/12/2026: no painel 3D, linha com seta (Panel3DStyle.kt).
     if (Panel3DStyle.current && !danger) { NavRow3D(CupertinoGlyph.WandStars, title, "action.$title", detail, onClick); return }
     Column(

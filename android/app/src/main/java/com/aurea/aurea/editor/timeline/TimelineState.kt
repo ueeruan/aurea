@@ -29,6 +29,14 @@ internal class TimelineState {
      * playhead do motor (um só "agora"; spec §8.3-1).
      */
     var heldView by mutableDoubleStateOf(Double.NaN)
+    /**
+     * UI v2: o elástico das pontas, em px já amortecidos ([Elastic]). overX < 0 = a vista passou
+     * do começo; overY < 0 = a lista passou do topo. O tempo e o cabeçote não saem do lugar.
+     */
+    var overX by mutableFloatStateOf(0f)
+    var overY by mutableFloatStateOf(0f)
+    /** O dedo segurou a barra de rolagem da direita (ela engrossa e leva a lista). */
+    var barHeld by mutableStateOf(false)
     /** Modo AE ([TimelinePlatform.anchorAtStart]): o quadro na borda esquerda das trilhas. */
     var aeOrigin by mutableDoubleStateOf(0.0)
     var compact by mutableStateOf(false)

@@ -3531,6 +3531,21 @@ public:
     /// ≤ 150 ms + o tempo do quadro depois de soltar o scrub ou o slider. Desligado = v1.
     void set_quick_refine(bool on) noexcept { quickRefine_.store(on, std::memory_order_relaxed); }
     [[nodiscard]] bool quick_refine() const noexcept { return quickRefine_.load(std::memory_order_relaxed); }
+    /// UI v2 — fluxo medido no Alight Motion 5.0.273 (19/12/2026,
+    /// docs/rea/AM_fluxo_edicao_5.0.273.md): a camada nova (texto, forma, nulo, luz,
+    /// partículas, imagem, modelo) entra com este tanto de segundos a partir do início,
+    /// sem passar da duração da composição. 0 (padrão) = a regra de antes: até o fim do
+    /// conteúdo ou da composição. Vídeo e áudio continuam com a duração da mídia.
+    void set_new_layer_seconds(f32 seconds) noexcept {
+        newLayerSeconds_.store(seconds > 0.f ? seconds : 0.f, std::memory_order_relaxed);
+    }
+    [[nodiscard]] f32 new_layer_seconds() const noexcept { return newLayerSeconds_.load(std::memory_order_relaxed); }
+    /// UI v2 — dividir como no Alight Motion 5.0.273 (medido em 19/12/2026): na Composição
+    /// a metade da DIREITA vai para o topo da pilha com o mesmo nome. Desligado (padrão) =
+    /// logo acima da original, com " copia". Na Edição os dois pedaços dividem a faixa.
+    /// Camada de um recorte fica onde está: os grupos de recorte não se desfazem.
+    void set_split_to_top(bool on) noexcept { splitToTop_.store(on, std::memory_order_relaxed); }
+    [[nodiscard]] bool split_to_top() const noexcept { return splitToTop_.load(std::memory_order_relaxed); }
     /// Intervalo de assentamento antes do refino (ns).
     [[nodiscard]] static constexpr u64 still_refine_delay_ns(bool quick) noexcept {
         return quick ? 100'000'000ull : 250'000'000ull;
@@ -4680,6 +4695,8 @@ private:
     std::atomic<u32> interactionDepth_{0};
     std::atomic<bool> lastFrameDrafted_{false};
     std::atomic<bool> quickRefine_{false};    ///< UI v2 (teste): set_quick_refine
+    std::atomic<bool> splitToTop_{false};     ///< UI v2: set_split_to_top
+    std::atomic<f32> newLayerSeconds_{0.f};   ///< UI v2: set_new_layer_seconds (0 = regra de antes)
     bool contentBoundedPlayback_ = false;
     std::atomic<bool> exportWorkAreaOnly_{false};   ///< timeline do AE: exportar só a área de trabalho
     // A paused transport jump may target a project marker after the last clip.

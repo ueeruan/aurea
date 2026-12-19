@@ -107,7 +107,9 @@ fun Timeline(
 ) {
     val density = LocalDensity.current
     val referenceTrial = com.aurea.aurea.editor.EditorTimelineRefresh.enabled
-    val metrics = remember(density.density, density.fontScale, referenceTrial) { TimelineMetrics(density.density, density.fontScale, referenceTrial) }
+    val metrics = remember(density.density, density.fontScale, referenceTrial, com.aurea.aurea.editor.amFlowOn) {
+        TimelineMetrics(density.density, density.fontScale, referenceTrial, am = com.aurea.aurea.editor.amFlowOn)
+    }
     val measurer = rememberTextMeasurer(cacheSize = 16)
     val haptics = LocalHapticFeedback.current
     val view = androidx.compose.ui.platform.LocalView.current
@@ -135,7 +137,10 @@ fun Timeline(
     // Escolhendo keyframes ou várias camadas, a timeline fica inteira.
     // 1.1.6 ("quando eu clico só em uma camada as outras somem"): com uma camada
     // escolhida a timeline continua com todas; "Seleção" no chip mostra só ela.
-    var showAllLayers by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(true) }
+    // 19/12/2026 (pedido do dono: idêntico ao AM 5.0.273): com a v2 no toque, escolher uma camada
+    // recolhe a timeline para a faixa dela, como no Alight Motion; o chip volta a mostrar todas.
+    val onlyChosenByDefault = com.aurea.aurea.config.UiV2.ligada && !com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe
+    var showAllLayers by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(!onlyChosenByDefault) }
     // Omega (P1-3): o menu ancorado na aba do tempo atual (segurar o relógio).
     var timeMenu by remember { androidx.compose.runtime.mutableStateOf(false) }
     val shownCompact = !showAllLayers && timelineCompact(compact, compactDock, tracksOpen, store.keySelectMode || store.layerSelectMode)
@@ -563,6 +568,10 @@ private fun OmegaLayerSemantics(store: EditorStore) {
     val down = stringResource(R.string.om_tl_move_down)
     val visibleText = stringResource(R.string.om_tl_visible)
     val hiddenText = stringResource(R.string.om_tl_hidden)
+    val switch3d = stringResource(R.string.sh_add_tab_3d)
+    val switchBlur = stringResource(R.string.editor_desfoque_movimento)
+    val onText = stringResource(R.string.common_on)
+    val offText = stringResource(R.string.common_off)
     val layers = store.layers
     val selection = store.selection
     layers.forEachIndexed { index, l ->
@@ -570,6 +579,7 @@ private fun OmegaLayerSemantics(store: EditorStore) {
         val visible = l.visible
         val name = l.name
         val count = layers.size
+        val hasSwitches = com.aurea.aurea.config.UiV2.ligada && !l.locked && l.kind != com.aurea.aurea.ui.theme.LayerType.Audio.kind
         Box(
             Modifier.size(1.dp).testTag("timeline.layer.$id").semantics {
                 contentDescription = name
@@ -589,6 +599,12 @@ private fun OmegaLayerSemantics(store: EditorStore) {
                             store.toggleLayerPick(id)
                         }
                         true
+                    })
+                    if (hasSwitches && l.kind !in 8..10) add(CustomAccessibilityAction("$switch3d: " + if (l.isThreeD) onText else offText) {
+                        store.setLayer3D(id, !l.isThreeD); true
+                    })
+                    if (hasSwitches) add(CustomAccessibilityAction("$switchBlur: " + if (l.motionBlur) onText else offText) {
+                        store.setLayerMotionBlur(id, !l.motionBlur); true
                     })
                     if (index > 0) add(CustomAccessibilityAction(up) { store.reorderLayer(id, index - 1); true })
                     if (index < count - 1) add(CustomAccessibilityAction(down) { store.reorderLayer(id, index + 1); true })

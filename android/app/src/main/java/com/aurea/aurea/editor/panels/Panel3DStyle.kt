@@ -190,7 +190,7 @@ internal fun Chip3D(label: String, on: Boolean, modifier: Modifier = Modifier, o
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LookGrid3D(content: @Composable () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp, horizontal = if (com.aurea.aurea.ui.ds.LocalAmParams.current) 8.dp else 0.dp)) {
         val gap = 8.dp
         val columns = ((maxWidth + gap) / (54.dp + gap)).toInt().coerceIn(4, 8)
         // −1 dp: o arredondamento para pixel não pode empurrar o último ladrilho para a linha de baixo.
@@ -206,7 +206,8 @@ internal fun LookGrid3D(content: @Composable () -> Unit) {
 @Composable
 internal fun LookTile3D(label: String, thumb: ImageBitmap?, fallback: Color, on: Boolean, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
     val width = LocalLookTileWidth.current ?: 76.dp
-    val shape = RoundedCornerShape(14.dp)
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+    val shape = RoundedCornerShape(if (am) 6.dp else 14.dp)
     Column(
         modifier.width(width)
             .semantics(mergeDescendants = true) { selected = on; role = Role.Button; contentDescription = label }
@@ -215,7 +216,7 @@ internal fun LookTile3D(label: String, thumb: ImageBitmap?, fallback: Color, on:
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
-                .background(if (on) AureaColors.AccentDim else AureaColors.Chip)
+                .background(if (on) AureaColors.AccentDim else if (am) AureaColors.FxLowSurface else AureaColors.Chip)
                 .border(if (on) 1.5.dp else 0.dp, if (on) AureaColors.Accent else Color.Transparent, shape),
             contentAlignment = Alignment.Center,
         ) { MaterialBall(thumb, fallback, width * 0.66f) }
@@ -250,6 +251,10 @@ internal fun ActionRow3D(glyph: Char, label: String, tag: String, locked: Boolea
  */
 @Composable
 internal fun Segment3D(options: List<String>, selected: Int, tag: String, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) {
+        com.aurea.aurea.ui.ds.FxSegmented(options, selected, onPick, modifier.fillMaxWidth().padding(end = 6.dp), tag = tag)
+        return
+    }
     Row(
         modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).background(AureaColors.Chip)
             .selectableGroup().padding(3.dp).testTag(tag),
@@ -277,6 +282,13 @@ internal fun Segment3D(options: List<String>, selected: Int, tag: String, modifi
 /** Linha "rótulo à esquerda, escolha à direita" do 3D (48 dp). */
 @Composable
 internal fun ChoiceLine3D(label: String, content: @Composable () -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) {
+        Row(Modifier.fillMaxWidth().heightIn(min = com.aurea.aurea.ui.ds.FxRow.List), verticalAlignment = Alignment.CenterVertically) {
+            AmLabel(label)
+            Box(Modifier.weight(1f)) { content() }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f).padding(end = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = AureaType.Base.merge(TextStyle(fontSize = 14.sp, fontWeight = FontWeight.W500, color = AureaColors.Text)))

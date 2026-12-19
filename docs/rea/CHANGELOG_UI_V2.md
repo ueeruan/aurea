@@ -112,6 +112,74 @@ Pedido do dono: todos os ícones do app no estilo da barra e do painel. Agora s�
   - **Emulador (Pixel 6 API 35, n=1):** conferi a tela inicial, o editor, a timeline, o painel da camada e o de presets. `assembleBeta` passou.
   - **iOS:** não compilado.
 
+## Fluxo de mover do palco, do estudo novo do Alight Motion 5.0.273 (19/12)
+
+Pedido do dono: refazer o estudo com o pacote 5.0.273 que ele mandou e trazer o fluxo de
+edição. O estudo está em `AM_fluxo_edicao_5.0.273.md` (código lido pelo REA + gestos gravados
+no emulador). A estrutura do editor já era a mesma; a diferença medida estava nos gestos da
+prévia.
+
+- **Com camada escolhida, o arrasto é dela.** Comece no vazio ou em cima de outra camada: a
+  escolhida anda junto com o dedo. Antes, no vazio não acontecia nada e sobre outra camada o
+  gesto trocava a seleção e movia a outra.
+- **Com camada escolhida, a pinça é dela** em qualquer ponto da prévia. Antes, fora da camada
+  a pinça ampliava a vista. A lupa continua devolvendo a pinça (e o arrasto) à vista.
+- **Sem nada escolhido, arrastar sobre uma camada só a escolhe.** O arrasto seguinte move.
+- **Mantido de propósito:** tocar em outra camada troca a seleção (no Alight Motion não
+  trocou) e a pinça escala a camada no lugar (no Alight Motion ela escala em torno dos dedos
+  e a camada foge deles).
+- **Onde:** a regra é `StageMath.flowDrag` / `StageMath.flowPinchAnywhere`, igual em
+  `StageMath.kt` e no `StageMath` do fim de `PreviewMetalView.swift`; quem chama é `Stage.kt`
+  e o `PreviewMetalView.swift`. Só com `ui_v2` ligada. O Aurea PC fica de fora (o ponteiro
+  segue o After Effects). Travada ou fora do tempo: vale a regra antiga.
+
+## Linha do tempo idêntica à do Alight Motion 5.0.273 (19/12, 2ª rodada)
+
+Pedido do dono: "tudo deve ser idêntico ao do AM". A bateria mostrou que rolagem, escala,
+prazo de segurar, aparar, toque na régua e reordenar já batiam. Mudaram as quatro diferenças
+que sobraram (detalhe e medidas em `AM_fluxo_edicao_5.0.273.md`, §9 e §10):
+
+- **Camada nova com 2 s** a partir do cabeçote (texto, forma, nulo, luz, partículas, imagem,
+  modelo, texto 3D, imagem 3D), sem passar do fim da composição. É uma opção nova do motor
+  (`Engine::set_new_layer_seconds`), ligada pelo Android e pelo iOS com a v2. O Aurea PC não usa.
+- **Camada escolhida = só a faixa dela.** O chip da linha do tempo mostra todas de novo.
+  Desfaz, com a v2, a mudança da 1.1.6.
+- **Inércia ao soltar e pinça ancorada nos dedos** com a v2 ligada, também com a "Animação
+  clássica". Desfaz, com a v2, os pedidos da 1.1.6 e de 18/12 (item 9).
+- **Ímã desligado por padrão** na Composição com a v2; a opção "Ímã" dos ajustes do projeto
+  religa. A Edição e o Aurea PC não mudam.
+- **Prazo de segurar o clipe sem a "Animação clássica":** 95 % do toque longo (~380 ms), não
+  mais ~220 ms.
+
+Android: compilado, 168 testes de unidade sem falha, quatro casos vistos no emulador.
+iOS: escrito, não compilado. Teste do motor escrito, não rodado.
+
+## Move & Transform idêntico ao do Alight Motion 5.0.273 (19/12, 3ª rodada)
+
+O painel já tinha as mesmas peças; mudaram os números e o que a prévia aceita em cada aba
+(medidas em `AM_fluxo_edicao_5.0.273.md`, §11). Tudo só com a v2 no toque:
+
+- **Trackpad:** 1 px do dedo = 1 unidade da cena (antes dependia da largura do projeto).
+- **Disco de girar:** o botão fica à direita em 0°, como no Alight Motion.
+- **Réguas:** Escalar anda 1 px de tamanho por risco de 5 dp e Inclinar 0,1° por risco, com
+  ganho constante (o arrasto lento não reduz mais o passo nessas duas réguas).
+- **Prévia por aba:** Mover = só arrasto; Escalar = só pinça; Girar e Inclinar = nada.
+- **Pinça da camada 2D:** escala em torno do ponto entre os dedos e acompanha os dedos, sem
+  giro e sem grudar em 100 %. Isto substitui o "mantido de propósito" da 1ª rodada. Girar
+  com dois dedos deixou de existir com a v2 (no Alight Motion não existe); gira-se pelo disco.
+
+Android: compilado, 262 testes sem falha, nove casos vistos no emulador. iOS: escrito, não
+compilado.
+
+## Abas do Mover e transformar em coluna de ícones (19/12, 4ª rodada)
+
+Pedido do dono: trocar o desenho. Com a v2 no toque, as abas saem da faixa de cima e viram uma
+coluna de ícones à direita, como no Alight Motion (ícones do AUREA, nome mantido na
+acessibilidade). Colunas de 60 dp; 46 dp em telas com menos de 400 dp. Só neste painel: os
+outros, o tablet deitado, a v1 e o Aurea PC não mudam. Detalhe em `AM_fluxo_edicao_5.0.273.md`, §12.
+
+Android: compilado, 288 testes sem falha, visto em 411 e 360 dp. iOS: escrito, não compilado.
+
 ## O que continua de fora (e por quê)
 
 - **Auto-rolagem sem mover o playhead:** na Composição a vista é o próprio playhead, que fica fixo no meio. Separar os dois muda a timeline inteira. Está registrado como conflito em `AUREA_gap_report.md` e espera decisão do dono.

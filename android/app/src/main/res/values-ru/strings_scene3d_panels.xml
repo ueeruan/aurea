@@ -54,4 +54,12 @@
     <string name="c3d_more">Ещё</string>
     <string name="c3d_unlit">Только цвет, без света и тени</string>
     <string name="c3d_open_scene_hint">Свет, пол и погода для всей сцены.</string>
+    <string name="am3d_anim_when">Когда</string>
+    <string name="cap_am_margin">Отступ</string>
+    <string name="cap_am_corners">Углы</string>
+    <string name="cap_am_blur">Размытие</string>
+    <string name="cap_am_position">Позиция</string>
+    <string name="cap_am_height">Высота</string>
+    <string name="cap_am_quality">Качество</string>
+    <string name="cap_am_gap">Интервал</string>
 </resources>

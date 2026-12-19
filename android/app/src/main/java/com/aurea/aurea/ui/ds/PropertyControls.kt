@@ -165,6 +165,13 @@ val LocalParamRowStacked = androidx.compose.runtime.compositionLocalOf { false }
  */
 val LocalParamRowMinimal = androidx.compose.runtime.compositionLocalOf { false }
 
+/**
+ * 19/12/2026 (UI v2): dentro do painel 3D e das Legendas as linhas usam o desenho dos
+ * parâmetros do Alight Motion — rótulo 74 · régua · valor 56, 52 dp, como os Efeitos
+ * ([FxParamLabel]/[FxValueBox]). Vale acima de [LocalParamRowStacked]/[LocalParamRowMinimal].
+ */
+val LocalAmParams = androidx.compose.runtime.compositionLocalOf { false }
+
 /** O rótulo da linha enxuta: texto, ◆ pequeno quando tem keyframe; tocar escolhe a linha. */
 @Composable
 fun MinimalParamHeader(
@@ -345,7 +352,13 @@ fun Modifier.valueDrag(
     onValue: (Float) -> Unit,
     onEnd: () -> Unit,
     snaps: FloatArray = ParamRowMath.DEFAULT_SNAPS,
+    /**
+     * Ganho CONSTANTE: o arrasto devagar não reduz o passo (dois dedos continuam em 1/10).
+     * UI v2: as réguas de Escalar e Inclinar andam assim, como a régua do Alight Motion.
+     */
+    steady: Boolean = false,
 ): Modifier = if (!enabled) this else composed {
+    val readSteady by rememberUpdatedState(steady)
     val readStart by rememberUpdatedState(start)
     val readUnits by rememberUpdatedState(unitsPerDp)
     val begin by rememberUpdatedState(onStart)
@@ -381,7 +394,8 @@ fun Modifier.valueDrag(
                 val dxDp = dxPx / density
                 speed = ParamRowMath.smoothSpeed(speed, dxDp, dtMs)
                 val units = readUnits()
-                if (detent.step(-dxDp, ParamRowMath.scrubGain(pointers, speed), from, units, lo, hi)) {
+                val gain = if (readSteady) (if (pointers >= 2) ParamRowMath.TWO_FINGER_GAIN else 1f) else ParamRowMath.scrubGain(pointers, speed)
+                if (detent.step(-dxDp, gain, from, units, lo, hi)) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
                 val v = detent.value(from, units, lo, hi)
@@ -565,6 +579,11 @@ fun PropertyLabelChip(
     onClick: (() -> Unit)? = null,
     width: Dp = ParamRowDims.LabelW,
 ) {
+    if (LocalAmParams.current) {
+        FxParamLabel(label, FxRow.Ruler - 7.dp, modifier.padding(FxRow.Margin), width = width, active = selected, keyframe = keyframe,
+            expression = expression, onClick = onClick, onLongClick = onLongClick)
+        return
+    }
     val stacked = LocalParamRowStacked.current
     Box(
         modifier
@@ -733,8 +752,10 @@ fun PropertyRow(
     val send by rememberUpdatedState(onValue)
     val end by rememberUpdatedState(onGestureEnd)
     val shown = if (dragging) live else value
-    val stacked = LocalParamRowStacked.current
+    val am = LocalAmParams.current
+    val stacked = !am && LocalParamRowStacked.current
     val minimal = stacked && LocalParamRowMinimal.current
+    val rulerHeight = if (am) FxRow.Ruler - 12.dp else if (minimal) 40.dp else ParamRowDims.LabelH
     Column(modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f).padding(vertical = if (minimal) 4.dp else if (stacked) 3.dp else 0.dp)) {
     if (minimal) MinimalParamHeader(label, selected || dragging, keyframe, format(shown), enabled, onSelect, onExpression, onTapValue)
     else if (stacked) PropertyLabelChip(label, selected, keyframe = keyframe, expression = expression, onLongClick = onExpression, onClick = onSelect)
@@ -743,10 +764,12 @@ fun PropertyRow(
             .fillMaxWidth()
             // 13/11/2026 (pedido do dono: deslizantes do 3D compactos): a régua empilhada tem a
             // altura da régua normal (52), par do iOS (`NativePanelRuler` empilhada).
-            .height(if (minimal) 40.dp else if (stacked) ParamRowDims.LabelH else ParamRowDims.Row),
+            .height(if (am) FxRow.Ruler else if (minimal) 40.dp else if (stacked) ParamRowDims.LabelH else ParamRowDims.Row),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!stacked) {
+        if (am) FxParamLabel(label, FxRow.Ruler - 7.dp, Modifier.padding(FxRow.Margin), active = selected || dragging, enabled = enabled,
+            keyframe = keyframe, expression = expression, onClick = onSelect, onLongClick = onExpression)
+        else if (!stacked) {
             PropertyLabelChip(label, selected, keyframe = keyframe, expression = expression, onLongClick = onExpression, onClick = onSelect)
             Spacer(Modifier.width(ParamRowDims.Gap))
         }
@@ -759,7 +782,15 @@ fun PropertyRow(
             max = max,
             modifier = Modifier
                 .weight(1f)
-                .height(if (minimal) 40.dp else ParamRowDims.LabelH)
+                .height(rulerHeight)
+                .then(if (am) Modifier.semantics {
+                    contentDescription = label
+                    stateDescription = format(shown)
+                    if (min.isFinite() && max.isFinite() && max > min && !shown.isNaN()) progressBarRangeInfo = ProgressBarRangeInfo(shown.coerceIn(min, max), min..max)
+                    if (!enabled) disabled() else setProgress { next ->
+                        if (next.isFinite()) { begin(); send(next.coerceIn(min, max)); end(); true } else false
+                    }
+                } else Modifier)
                 .valueDrag(
                     enabled = enabled,
                     start = { current },
@@ -783,8 +814,9 @@ fun PropertyRow(
                     snaps = snaps,
                 ),
         )
-        if (!minimal) Spacer(Modifier.width(ParamRowDims.Gap))
-        if (!minimal) ParamValueBox(format(shown), enabled = enabled, onTap = onTapValue)
+        if (am) FxValueBox(format(shown), FxRow.Ruler - 7.dp, Modifier.padding(FxRow.Margin), enabled = enabled, onClick = onTapValue)
+        if (!am && !minimal) Spacer(Modifier.width(ParamRowDims.Gap))
+        if (!am && !minimal) ParamValueBox(format(shown), enabled = enabled, onTap = onTapValue)
     }
     }
 }
@@ -933,7 +965,7 @@ fun PropertyCustomRow(
     onExpression: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    if (LocalParamRowStacked.current) {
+    if (LocalParamRowStacked.current && !LocalAmParams.current) {
         Column(modifier.fillMaxWidth().padding(vertical = 3.dp)) {
             if (LocalParamRowMinimal.current) MinimalParamHeader(label, selected, keyframe, null, true, onSelect, onExpression, null)
             else PropertyLabelChip(label, selected, keyframe = keyframe, expression = expression, onLongClick = onExpression, onClick = onSelect)

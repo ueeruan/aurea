@@ -736,6 +736,6 @@ private fun ColumnScope.CameraFocusTab(env: PanelEnv, lens: FloatArray) {
 private fun ColumnScope.CameraFogTab(env: PanelEnv) {
     // 0.4.6: a névoa que a câmera vê (a volumetria da cena, com raios do sol).
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp).testTag("camera.fog")) {
-        SceneFogSection(env)
+        AmParams(com.aurea.aurea.editor.amFlowOn) { SceneFogSection(env) }
     }
 }

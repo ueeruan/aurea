@@ -110,4 +110,54 @@ class StageMathTest {
         assertFalse(StageMath.snapEntered(45f, Float.NaN))
         assertTrue(StageMath.snapEntered(45f, 90f))
     }
+
+    // UI v2 — fluxo de mover medido no Alight Motion 5.0.273 (19/12/2026).
+    @Test
+    fun flowDragMovesTheSelectionFromAnywhere() {
+        // Uma escolhida, dedo no vazio ou sobre OUTRA camada: o arrasto é da escolhida.
+        assertEquals(StageMath.FLOW_SELECTION, StageMath.flowDrag(true, false, false, 1, true, hit = false, hitInSelection = false))
+        assertEquals(StageMath.FLOW_SELECTION, StageMath.flowDrag(true, false, false, 1, true, hit = true, hitInSelection = false))
+        // Várias escolhidas: o grupo anda de qualquer ponto.
+        assertEquals(StageMath.FLOW_SELECTION, StageMath.flowDrag(true, false, false, 3, true, hit = false, hitInSelection = false))
+        // Dedo sobre a própria escolhida: o mover de sempre.
+        assertEquals(StageMath.FLOW_KEEP, StageMath.flowDrag(true, false, false, 1, true, hit = true, hitInSelection = true))
+    }
+
+    @Test
+    fun flowDragWithoutSelectionOnlySelects() {
+        assertEquals(StageMath.FLOW_SELECT_ONLY, StageMath.flowDrag(true, false, false, 0, false, hit = true, hitInSelection = false))
+        assertEquals(StageMath.FLOW_KEEP, StageMath.flowDrag(true, false, false, 0, false, hit = false, hitInSelection = false))
+    }
+
+    @Test
+    fun flowDragKeepsTheOldRuleWhenOffLockedOrOnHandle() {
+        // v1, lupa ligada, alça sob o dedo, escolhida travada ou fora do tempo: nada muda.
+        assertEquals(StageMath.FLOW_KEEP, StageMath.flowDrag(false, false, false, 1, true, hit = false, hitInSelection = false))
+        assertEquals(StageMath.FLOW_KEEP, StageMath.flowDrag(false, false, false, 0, false, hit = true, hitInSelection = false))
+        assertEquals(StageMath.FLOW_KEEP, StageMath.flowDrag(true, true, false, 1, true, hit = false, hitInSelection = false))
+        assertEquals(StageMath.FLOW_KEEP, StageMath.flowDrag(true, false, true, 1, true, hit = false, hitInSelection = false))
+        assertEquals(StageMath.FLOW_KEEP, StageMath.flowDrag(true, false, false, 1, false, hit = true, hitInSelection = false))
+    }
+
+    @Test
+    fun flowPinchBelongsToTheSingleSelection() {
+        assertTrue(StageMath.flowPinchAnywhere(true, false, 1))
+        assertFalse(StageMath.flowPinchAnywhere(true, true, 1))   // lupa: a pinça é da vista
+        assertFalse(StageMath.flowPinchAnywhere(true, false, 0))
+        assertFalse(StageMath.flowPinchAnywhere(true, false, 2))
+        assertFalse(StageMath.flowPinchAnywhere(false, false, 1))
+    }
+
+    // UI v2 — Mover e transformar do Alight Motion 5.0.273 (19/12/2026): o que a prévia aceita por aba.
+    @Test
+    fun flowFaceGesturesFollowTheOpenTab() {
+        val both = StageMath.FACE_DRAG or StageMath.FACE_PINCH
+        assertEquals(both, StageMath.flowFaceGestures(true, null))            // painel fechado
+        assertEquals(StageMath.FACE_DRAG, StageMath.flowFaceGestures(true, "move"))
+        assertEquals(StageMath.FACE_PINCH, StageMath.flowFaceGestures(true, "scale"))
+        assertEquals(0, StageMath.flowFaceGestures(true, "rotate"))
+        assertEquals(0, StageMath.flowFaceGestures(true, "skew"))
+        assertEquals(both, StageMath.flowFaceGestures(true, "pivot"))         // as outras faces não mudam
+        assertEquals(both, StageMath.flowFaceGestures(false, "rotate"))       // v1 ou Aurea PC
+    }
 }

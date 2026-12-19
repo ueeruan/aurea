@@ -54,7 +54,8 @@ struct EditorView: View {
             let curveAlignment: Alignment = textLayoutBeside ? .bottomTrailing : .bottomLeading
             let aspect: CGFloat = model.compositionHeight > 0 ? CGFloat(model.compositionWidth) / CGFloat(model.compositionHeight) : 0
             // Fora da tela cheia o palco tem 8 pt de margem de cada lado.
-            let sideMargin: CGFloat = model.fullscreen ? 0 : EditorLayout.previewSideMargin
+            // UI v2 (imagem do dono): a prévia vai de borda a borda.
+            let sideMargin: CGFloat = model.fullscreen || uiV2.ligada ? 0 : EditorLayout.previewSideMargin
             // A zona inferior cresce ao abrir o inspetor e a divisa permite ajustá-la.
             // Omega chrome (área 02, P0-4): com a seleção múltipla a timeline fica com a zona
             // inteira e a barra inferior flutua por cima dela (sem o painel de lote).
@@ -62,7 +63,8 @@ struct EditorView: View {
                                              width: max(0, geometry.size.width - sideMargin * 2), aspect: aspect,
                                              preferred: CGFloat(previewPreference),  // 0.3.3 recursos: a divisa
                                              fontScale: UIFont.preferredFont(forTextStyle: .body).pointSize / 17,
-                                             fixedPreview: uiV2.animV2)
+                                             // 19/12/2026 (idêntico ao AM): abrir um painel não muda o tamanho da prévia.
+                                             fixedPreview: uiV2.animV2 || uiV2.ligada)
             Group {
                 if model.sceneEditor {
                     SceneLayoutWorkspace(height: geometry.size.height, width: geometry.size.width)
@@ -99,6 +101,9 @@ struct EditorView: View {
                         if !model.fullscreen { TopBarView(height: metrics.topBar) }
                         PreviewStage(height: max(0, metrics.preview - (model.fullscreen ? StageDim.fullscreenTimeBar : 0)))
                             .padding(.horizontal, sideMargin)
+                            // UI v2 (imagem do dono): a prévia entre dois fios.
+                            .overlay(alignment: .top) { PreviewHairline() }
+                            .overlay(alignment: .bottom) { PreviewHairline() }
                             // Omega adicionar (área 08, P0-1): adicionar aberto, tocar no palco fecha.
                             .overlay { if model.sheetContent == .adding { Color.clear.contentShape(Rectangle()).onTapGesture { model.showAddLayer = false } } }
                         if model.fullscreen {
@@ -1278,7 +1283,8 @@ private struct InspectorPageSlide<Tools: View, Panel: View>: View {
             }
             .frame(width: width, height: height)
             .clipped()
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: panelPage)
+            // UI v2: a gravação do dono no AM mostra a troca inteira em ~0,12 s.
+            .animation(reduceMotion ? nil : .easeInOut(duration: UiV2.shared.ligada ? 0.15 : 0.3), value: panelPage)
         }
     }
 }
@@ -4254,6 +4260,16 @@ struct SceneSheetLive: ViewModifier {
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         } else {
             content.presentationDetents(detents)
+        }
+    }
+}
+
+/// UI v2: o fio de 1 pt em cima e embaixo da prévia. Par do `drawWithContent` do EditorScreen.kt.
+private struct PreviewHairline: View {
+    @EnvironmentObject private var model: AureaModel
+    var body: some View {
+        if UiV2.shared.ligada && !model.fullscreen {
+            Rectangle().fill(Color.white.opacity(0.35)).frame(height: 1).allowsHitTesting(false).accessibilityHidden(true)
         }
     }
 }

@@ -313,6 +313,9 @@ private fun effectPresetLabel(id: String): Int? = when (id) {
     else -> null
 }
 
+/** Um efeito mostrado dentro de outro painel (o Céu da nuvem 3D): as abas de lá e o que vai em cima do cartão. */
+internal class FxHost(val tabs: List<PanelTab>, val selectedTab: String?, val onTab: (String) -> Unit, val header: @Composable () -> Unit)
+
 /**
  * O PAINEL "EFEITOS" — Omega 0.3.2 (área 07), no formato da referência
  * (`fragment_effects` / `WHy.lG`), dentro da moldura comum de 200 dp
@@ -337,7 +340,7 @@ private fun effectPresetLabel(id: String): Int? = when (id) {
  * Par do iOS: `EffectsView.swift` (mesmos ids e regras).
  */
 @Composable
-internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
+internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost? = null) {
     val store = env.store
     val context = androidx.compose.ui.platform.LocalContext.current
     val layerId = store.primary
@@ -746,11 +749,15 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null) {
             moreEntries = keyNavMenu ?: if (tabbed) listMenu else null,
             moreEnabled = keyNavMenu != null || openId == null,
         ),
+        tabs = host?.tabs.orEmpty(),
+        selectedTab = host?.selectedTab,
+        onTab = { host?.onTab?.invoke(it) },
         scrollContent = false,
     ) {
+        host?.header?.invoke()
         Box(
             Modifier
-                .fillMaxSize()
+                .fillMaxWidth().weight(1f)
                 .background(AureaColors.FxPanel)
                 .onGloballyPositioned { containerTop = it.positionInRoot().y },
         ) {

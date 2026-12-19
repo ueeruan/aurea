@@ -510,7 +510,11 @@ private fun LayerTimeRow(
                         }
                         RowDivider()
                         TimeButton(TimeGlyph.Split, R.string.editor_dividir_cabecote, "timeline.cut.split", 1f) {
-                            insideEdit(store, l, locked) { store.splitAtPlayhead(listOf(l.id)) }
+                            insideEdit(store, l, locked) {
+                                store.splitAtPlayhead(listOf(l.id))
+                                // UI v2 (medido no AM 5.0.273): dividir solta a seleção.
+                                if (amFlowOn) store.clearSelection()
+                            }
                         }
                         RowDivider()
                         TimeButton(TimeGlyph.TrimEnd, R.string.editor_aparar_fim_cabecote, "timeline.cut.end", 1f) {

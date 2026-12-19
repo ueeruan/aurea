@@ -70,7 +70,15 @@ internal class RowModel(
     val group: Long = 0L,
     /** Linha de dentro que dá para mover/aparar no lugar (o grupo anda 1:1 com o tempo de dentro). */
     val inlineEditable: Boolean = true,
+    /** Símbolos do cabeçalho (19/12/2026, pedido do dono): camada 3D e desfoque de movimento. */
+    val threeD: Boolean = false,
+    val motionBlur: Boolean = false,
 ) {
+    /** A camada tem os símbolos de 3D e desfoque no cabeçalho? (som, trilha e linha de dentro não). */
+    val hasSwitches: Boolean get() = track == null && group == 0L && type != LayerType.Audio
+    /** Sempre 3D (modelo, câmera e luz): o símbolo fica aceso e não desliga, como na barra da camada. */
+    val intrinsic3D: Boolean get() = type.kind in 8..10
+
     /** Tem losango à vista, forte ou esmaecido (o trilho e o nome sobem). */
     val hasKeys: Boolean get() = instants.isNotEmpty() || dimInstants.isNotEmpty()
 
@@ -128,6 +136,7 @@ internal fun buildFocusedRow(l: LayerRow, all: List<KeyframeRow>, focus: List<Tr
         visible = strong.visible, locked = strong.locked, magnetic = strong.magnetic, animated = strong.animated,
         name = strong.name, label = strong.label, instants = strong.instants, keysAt = strong.keysAt,
         line = strong.line, dimInstants = dim, clipToBelow = strong.clipToBelow, shy = strong.shy,
+        threeD = strong.threeD, motionBlur = strong.motionBlur,
     )
 }
 
@@ -238,6 +247,8 @@ internal fun buildRow(l: LayerRow, all: List<KeyframeRow>, name: String = l.name
         shy = l.shy,
         hiddenBefore = hiddenBefore,
         hiddenAfter = hiddenAfter,
+        threeD = l.isThreeD,
+        motionBlur = l.motionBlur,
     )
 }
 
@@ -364,6 +375,7 @@ private fun sharedRow(line: Int, segs: Array<RowModel>): RowModel {
         visible = visible, locked = locked, magnetic = magnetic, animated = animated,
         name = head.name, label = head.label, instants = IntArray(0), keysAt = emptyArray(),
         line = line, shared = segs, clipToBelow = head.clipToBelow, shy = head.shy,
+        threeD = head.threeD, motionBlur = head.motionBlur,
     )
 }
 

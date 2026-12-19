@@ -63,8 +63,9 @@ internal fun Shape3DSection(env: PanelEnv, info: Shape3DInfo) {
     val store = env.store
     val part = store.shapePartOf(store.primary)
     val title = stringResource(Shape3DCatalog.names.getOrElse(info.kind) { R.string.shape3d_title })
-    ShapeTitle(title + " · " + stringResource(R.string.shape3d_parts))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    AmGroup(title + " · " + stringResource(R.string.shape3d_parts), "shape3d.parts") {
+    if (!com.aurea.aurea.ui.ds.LocalAmParams.current) ShapeTitle(title + " · " + stringResource(R.string.shape3d_parts))
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp - kitSide(8.dp)), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ShapeChip(stringResource(R.string.shape3d_whole), on = part < 0, modifier = Modifier.testTag("shape3d.part.all")) { store.chooseShapePart(-1) }
         val layer = store.primary
         for (i in 0 until info.partCount) {
@@ -78,17 +79,25 @@ internal fun Shape3DSection(env: PanelEnv, info: Shape3DInfo) {
             }
         }
     }
-    Spacer(Modifier.height(10.dp))
-    if (part < 0) {
-        // Só o cubo (e as fatias dele) divide em partes.
-        if (info.kind == 0) SplitCubeBox(store)
-        Spacer(Modifier.height(8.dp))
-        return
+    Spacer(Modifier.height(kitSide(10.dp)))
+    if (part >= 0) ShapePartRows(env, part)
     }
+    // Só o cubo (e as fatias dele) divide em partes.
+    if (part < 0 && info.kind == 0) SplitCubeBox(env)
+    Spacer(Modifier.height(kitSide(8.dp)))
+}
+
+/** A parte escolhida: ◆ das 9 trilhas, voltar ao padrão e as réguas de posição, giro e escala. */
+@Composable
+private fun ShapePartRows(env: PanelEnv, part: Int) {
+    val store = env.store
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
     val values = store.shapePartValues(part) ?: return
     val (animated, here) = store.shapePartKeyBits(part)
     // Preserve existing part tracks alongside the part effects below.
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Fluxo novo: o ◆ da parte é o do trilho.
+    if (am) AmKeySync("shape3d.part.$part", if (here != 0) KeyframeLook.KeyHere else if (animated != 0) KeyframeLook.Animated else KeyframeLook.None) { store.toggleShapePartKey(part) }
+    else Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ShapeChip((if (here != 0) "◆ " else "◇ ") + stringResource(if (here != 0) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui),
             on = here != 0, modifier = Modifier.testTag("shape3d.key")) { store.toggleShapePartKey(part) }
         ShapeChip(stringResource(R.string.shape3d_reset), on = false) { store.resetShapePart(part) }
@@ -111,8 +120,11 @@ internal fun Shape3DSection(env: PanelEnv, info: Shape3DInfo) {
             keyframe = if (here and (0b111 shl 6) != 0) KeyframeLook.KeyHere else if (animated and (0b111 shl 6) != 0) KeyframeLook.Animated else KeyframeLook.None,
             enabled = store.detail?.locked != true, modifier = Modifier.testTag("shape3d.part.scale"))
     }
-    ShapeHint(stringResource(R.string.shape3d_part_hint))
-    Spacer(Modifier.height(8.dp))
+    if (am) AmNavRow(com.aurea.aurea.ui.theme.CupertinoGlyph.ArrowCounterclockwise, stringResource(R.string.shape3d_reset), "shape3d.part.reset", chevron = false) { store.resetShapePart(part) }
+    else {
+        ShapeHint(stringResource(R.string.shape3d_part_hint))
+        Spacer(Modifier.height(8.dp))
+    }
 }
 
 @Composable
@@ -145,9 +157,20 @@ internal fun CloudMaterialControls(env: PanelEnv) {
  * padrão 3) e o botão. Quem divide é o motor (Engine::split_shape3d).
  */
 @Composable
-private fun SplitCubeBox(store: EditorStore) {
+private fun SplitCubeBox(env: PanelEnv) {
+    val store = env.store
     var axis by rememberSaveable { mutableIntStateOf(0) }
     var count by rememberSaveable { mutableIntStateOf(3) }
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) {
+        AmCard(stringResource(R.string.shape3d_split_title), tag = "shape3d.split") {
+            AmChoiceRow(stringResource(R.string.shape3d_split_axis), listOf("X", "Y", "Z"), axis, "shape3d.split.axis") { axis = it }
+            val setCount: (Float) -> Unit = { count = kotlin.math.round(it).toInt().coerceIn(2, 16) }
+            HumanRow(env, stringResource(R.string.shape3d_split_count), count.toFloat(), .08f, 2f, 16f, "", 0, 3f,
+                onStart = {}, onValue = setCount, onEnd = {}, onCommit = setCount, keyTag = "shape3d.split.count")
+            AmNavRow(null, stringResource(R.string.shape3d_split_apply), "shape3d.split.apply", chevron = false) { store.splitShape3D(axis, count) }
+        }
+        return
+    }
     Spacer(Modifier.height(14.dp))
     ShapeTitle(stringResource(R.string.shape3d_split_title))
     Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -203,8 +226,10 @@ private fun ShapeChip(
     thumb: ImageBitmap? = null,
     onClick: () -> Unit,
 ) {
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
     Row(
-        modifier.clip(RoundedCornerShape(8.dp)).background(if (on) AureaColors.AccentDim else AureaColors.Chip)
+        modifier.then(if (am) Modifier.height(38.dp) else Modifier).clip(RoundedCornerShape(if (am) 5.dp else 8.dp))
+            .background(if (on) AureaColors.AccentDim else if (am) AureaColors.FxLowSurface else AureaColors.Chip)
             .tocavel(onClick = onClick).padding(start = if (dot != null) 6.dp else 12.dp, end = 12.dp, top = if (dot != null) 3.dp else 6.dp,
                 bottom = if (dot != null) 3.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -110,6 +110,7 @@ internal fun MarkedRuler(
                 enabled = enabled,
                 start = value,
                 unitsPerDp = { unitsPerDp },
+                steady = com.aurea.aurea.editor.amFlowOn,
                 min = min,
                 max = max,
                 onStart = onStart,
@@ -233,7 +234,8 @@ internal fun ColumnScope.ScaleFace(env: PanelEnv, depth: Boolean) {
     val snapW = remember(d.id) { RulerSnap { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } }
     val snapH = remember(d.id) { RulerSnap { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } }
     val from = remember(d.id) { FloatArray(3) }
-    val unitsPerDp = if (inPx) max(baseW, baseH) * 0.005f else 0.5f
+    // UI v2 (régua do AM 5.0.273, medida em 19/12/2026): 1 px de tamanho por risco de 5 dp.
+    val unitsPerDp = if (inPx) (if (com.aurea.aurea.editor.amFlowOn) 0.2f else max(baseW, baseH) * 0.005f) else 0.5f
     val tolerance = 6f * unitsPerDp
     // Ímã (05/12/2026, testadora: "snap ... at the 0 value, right before it goes negative"):
     // o zero e o tamanho original (escala 100 %) grudam com um toque de vibração.
@@ -441,6 +443,8 @@ internal fun ColumnScope.CameraScaleFace(env: PanelEnv) {
  */
 @Composable
 internal fun ColumnScope.SkewFace(env: PanelEnv) {
+    // UI v2 (régua do AM 5.0.273, medida em 19/12/2026): 0,1° por risco de 5 dp. Antes: 0,2° por dp.
+    val skewUnitsPerDp = if (com.aurea.aurea.editor.amFlowOn) 0.02f else 0.2f
     val store = env.store
     val kx by remember(store) { derivedStateOf { store.detail?.skew?.getOrNull(0) ?: 0f } }
     val ky by remember(store) { derivedStateOf { store.detail?.skew?.getOrNull(1) ?: 0f } }
@@ -469,7 +473,7 @@ internal fun ColumnScope.SkewFace(env: PanelEnv) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
             MarkedRuler(
                 value = { kx },
-                unitsPerDp = 0.2f,
+                unitsPerDp = skewUnitsPerDp,
                 active = true,
                 tag = "transform.skew.ruler.x",
                 description = xLabel,
@@ -487,7 +491,7 @@ internal fun ColumnScope.SkewFace(env: PanelEnv) {
             Spacer(Modifier.height(PanelMetrics.RulerGap))
             MarkedRuler(
                 value = { ky },
-                unitsPerDp = 0.2f,
+                unitsPerDp = skewUnitsPerDp,
                 active = false,
                 tag = "transform.skew.ruler.y",
                 description = yLabel,

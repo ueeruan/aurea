@@ -64,11 +64,13 @@ import com.aurea.aurea.ui.theme.tocavel
 @Composable
 internal fun StageFloatPills(store: EditorStore, modifier: Modifier) {
     if (ViewModes.columnOpen) return
+    // UI v2 (imagem do dono): palco limpo. O olho mora na coluna de modos; o zoom só aparece ampliado.
+    if (amFlowOn && StageView.zoom == 1f) return
     val on = stringResource(R.string.common_on)
     val off = stringResource(R.string.common_off)
     Column(modifier.padding(top = 12.dp, end = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
         // O "olho": esconde o contorno e as alças da seleção (aceso = escondido).
-        FloatPill("stage.pill.overlay", stringResource(R.string.om_vm_overlay), if (ViewModes.hideOverlay) on else off, ViewModes.hideOverlay, {
+        if (!amFlowOn) FloatPill("stage.pill.overlay", stringResource(R.string.om_vm_overlay), if (ViewModes.hideOverlay) on else off, ViewModes.hideOverlay, {
             ViewModes.hideOverlay = !ViewModes.hideOverlay
         }) { tint -> CupertinoIcon(if (ViewModes.hideOverlay) CupertinoGlyph.EyeSlash else CupertinoGlyph.Eye, 16.dp, tint) }
         val percent = stringResource(R.string.common_percent, StageZoomMath.percent(StageView.zoom))

@@ -53,6 +53,7 @@ import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.ds.AureaActionSheet
 import com.aurea.aurea.ui.ds.AureaToggle
 import com.aurea.aurea.ui.ds.SheetAction
+import com.aurea.aurea.ui.ds.LocalAmParams
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.CupertinoGlyph
@@ -150,7 +151,13 @@ internal fun Render3DTab(env: PanelEnv) {
 
 @Composable
 private fun KitBlock(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), content = content)
+    Column(Modifier.fillMaxWidth().padding(horizontal = kitSide(12.dp)), content = content)
+
+/** Uma aba de um assunto só: um cartão no fluxo novo, o bloco solto fora dele. */
+@Composable
+private fun SceneCardBlock(title: Int, tag: String, content: @Composable ColumnScope.() -> Unit) {
+    if (LocalAmParams.current) AmCard(stringResource(title), tag = tag, content = content) else KitBlock(content)
+}
 
 /** PRONTOS: um toque muda a luz, o chão e o clima juntos (um passo de desfazer). */
 @Composable
@@ -159,14 +166,20 @@ internal fun SceneMoodTab(env: PanelEnv) {
     val (settings, change) = rememberSceneSettings(store)
     val now = settings.getOrNull(AT_MOOD)?.toInt() ?: -1
     KitBlock {
-        Spacer(Modifier.height(6.dp))
-        KitHint(stringResource(R.string.s3d_moods_hint))
-        SceneCardGrid(SceneMoodOrder) { i, modifier ->
-            SceneCardTile(stringResource(SceneMoods[i]), rememberSceneCard(store, SCENE_CARD_MOOD, i), now == i, "env3d.mood.$i", modifier) {
-                change(SET_MOOD, i.toFloat())
+        val moods: @Composable () -> Unit = {
+            SceneCardGrid(SceneMoodOrder) { i, modifier ->
+                SceneCardTile(stringResource(SceneMoods[i]), rememberSceneCard(store, SCENE_CARD_MOOD, i), now == i, "env3d.mood.$i", modifier) {
+                    change(SET_MOOD, i.toFloat())
+                }
             }
+            SceneBackgroundSwitch(store)
         }
-        SceneBackgroundSwitch(store)
+        if (LocalAmParams.current) AmCard(stringResource(R.string.s3d_tab_moods), tag = "env3d.moods") { moods() }
+        else {
+            Spacer(Modifier.height(6.dp))
+            KitHint(stringResource(R.string.s3d_moods_hint))
+            moods()
+        }
     }
 }
 
@@ -186,7 +199,7 @@ internal fun SceneLightTab(env: PanelEnv) {
     val (settings, change) = rememberSceneSettings(store)
     if (settings.size < 8) return
     val hdr = e[0] >= 0.5f
-    KitBlock {
+    SceneCardBlock(R.string.s3d_tab_light, "env3d.light") {
         SceneCardRow {
             EnvStudios.forEachIndexed { i, label ->
                 val on = !hdr && settings[0].toInt() == i
@@ -215,7 +228,7 @@ internal fun SceneFloorTab(env: PanelEnv) {
     val (settings, change) = rememberSceneSettings(store)
     if (settings.size <= AT_FLOOR_LOOK) return
     val look = settings[AT_FLOOR_LOOK].toInt()
-    KitBlock {
+    SceneCardBlock(R.string.s3d_tab_floor, "env3d.floor") {
         SceneCardRow {
             EnvFloors.forEachIndexed { i, label ->
                 SceneCardTile(stringResource(label), rememberSceneCard(store, SCENE_CARD_FLOOR, i), look == i, "panel3d.floor.$i", Modifier.width(SceneCardWidth)) {
@@ -225,7 +238,7 @@ internal fun SceneFloorTab(env: PanelEnv) {
         }
         if (look == 0) {
             KitHint(stringResource(R.string.s3d_floor_none_hint))
-            return@KitBlock
+            return@SceneCardBlock
         }
         if (look >= 2) {
             EnvColorRow(env, stringResource(R.string.fxl_floor_color), settings, change, 20, 18, "env3d.floor.color", "cor do chao")
@@ -248,7 +261,7 @@ internal fun SceneEffectsTab(env: PanelEnv) {
     val (settings, change) = rememberSceneSettings(store)
     if (settings.size < 29) return
     KitBlock {
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(kitSide(4.dp)))
         SceneSwitchBlock(stringResource(R.string.s3d_fx_fog), stringResource(R.string.s3d_fx_fog_hint), settings[9] > 0.5f, "env3d.fog",
             { change(9, if (it) 1f else 0f) }) { SceneFogControls(env, settings, change) }
         SceneSwitchBlock(stringResource(R.string.s3d_fx_glow), stringResource(R.string.s3d_fx_glow_hint), settings[5] > 0.5f, "env3d.bloom",
@@ -272,7 +285,9 @@ internal fun SceneEffectsTab(env: PanelEnv) {
         val rays = settings[27].toInt().coerceIn(0, 2)
         SceneSwitchBlock(stringResource(R.string.s3d_fx_rays), stringResource(R.string.s3d_fx_rays_hint), rays > 0, "env3d.rt",
             { change(28, if (it) 1f else 0f) }) {
-            EnvChoices {
+            if (LocalAmParams.current) AmChoiceRow(stringResource(R.string.s3d_tab_quality),
+                listOf(stringResource(R.string.f2_rt_medium), stringResource(R.string.f2_rt_high)), rays - 1, "env3d.rt.mode") { if (rays != it + 1) change(28, it + 1f) }
+            else EnvChoices {
                 listOf(1 to R.string.f2_rt_medium, 2 to R.string.f2_rt_high).forEach { (mode, label) ->
                     val name = stringResource(label)
                     EnvChoice(name, rays == mode, "env3d.rt.$mode", description = stringResource(R.string.f2_rt_mode_a11y, name)) { if (rays != mode) change(28, mode.toFloat()) }
@@ -280,8 +295,12 @@ internal fun SceneEffectsTab(env: PanelEnv) {
             }
             EnvValueRow(env, stringResource(R.string.f2_rt_gi), settings[28] * 100f, 5f, 0f, 200f, "%", 100f, "tracado de raios 3D") { change(29, it / 100f) }
         }
-        KitTitle(stringResource(R.string.s3d_fx_particles))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (LocalAmParams.current) AmCard(stringResource(R.string.s3d_fx_particles), tag = "env3d.particles") {
+            listOf(100 to R.string.scene3d_vfx_snow, 101 to R.string.scene3d_vfx_surface_spray).forEach { (preset, label) ->
+                AmNavRow(CupertinoGlyph.Plus, stringResource(label), "env3d.vfx.$preset") { if (store.addParticles(preset) >= 0) env.onOpenPanel(EditorPanel.Particles) }
+            }
+        } else KitTitle(stringResource(R.string.s3d_fx_particles))
+        if (!LocalAmParams.current) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(100 to R.string.scene3d_vfx_snow, 101 to R.string.scene3d_vfx_surface_spray).forEach { (preset, label) ->
                 EnvButton(stringResource(label), "env3d.vfx.$preset") { if (store.addParticles(preset) >= 0) env.onOpenPanel(EditorPanel.Particles) }
             }
@@ -294,6 +313,13 @@ internal fun SceneEffectsTab(env: PanelEnv) {
 internal fun SceneQualityTab(env: PanelEnv) {
     val (settings, change) = rememberSceneSettings(env.store)
     if (settings.size < 8) return
+    if (LocalAmParams.current) {
+        AmCard(stringResource(R.string.s3d_tab_quality), tag = "env3d.quality") {
+            AmChoiceRow(stringResource(R.string.s3d_sharpness), EnvQualities.map { stringResource(it) }, settings[2].toInt(), "env3d.quality") { change(2, it.toFloat()) }
+            AmChoiceRow(stringResource(R.string.s3d_tone), EnvToneMaps.map { stringResource(it) }, settings[3].toInt(), "env3d.tonemap") { change(3, it.toFloat()) }
+        }
+        return
+    }
     KitBlock {
         KitTitle(stringResource(R.string.s3d_sharpness))
         EnvChoices {
@@ -356,7 +382,7 @@ private fun SceneFogHeightControls(env: PanelEnv) {
     EnvValueRow(env, stringResource(R.string.scene3d_vfx_fog_base), settings[base.parameter], .1f, -50f, 50f, "m", 0f, "nevoa por altura", decimals = 1) {
         change(base, it)
     }
-    EnvHint(stringResource(R.string.scene3d_vfx_fog_base_hint))
+    if (!LocalAmParams.current) EnvHint(stringResource(R.string.scene3d_vfx_fog_base_hint))
 }
 
 /**
@@ -378,8 +404,7 @@ internal fun ObjectLightSection(env: PanelEnv) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) store.importObjectHdri(uri)
     }
-    Column(Modifier.fillMaxWidth().testTag("env3d.objectLight")) {
-        KitTitle(stringResource(R.string.m3d_obj_light))
+    KitGroup(stringResource(R.string.m3d_obj_light), "env3d.objectLight") {
         SceneCardRow {
             SceneCardTile(stringResource(R.string.s3d_light_scene), null, !own, "panel3d.objlight.scene", Modifier.width(SceneCardWidth), CupertinoGlyph.Cube) {
                 if (own) store.setObjectEnvironment(0)
@@ -458,6 +483,11 @@ internal fun MaterialTextureRow(env: PanelEnv, material: Int, fallback: Color, a
         else -> stringResource(R.string.env3d_texture_original)
     }
     val desc = stringResource(R.string.env3d_texture_desc, material + 1)
+    if (LocalAmParams.current) Column(Modifier.fillMaxWidth().testTag("panel3d.texture.$material")) {
+        if (allowFile) AmNavRow(CupertinoGlyph.Photo, stringResource(R.string.env3d_texture_from_file), "panel3d.texture.file", value.takeIf { kind == 1 }) { picker.launch(arrayOf("image/*")) }
+        AmNavRow(CupertinoGlyph.SquareOnSquare, stringResource(R.string.env3d_texture_from_timeline), "panel3d.texture.timeline", value.takeIf { kind == 2 }) { choosing = true }
+        if (kind != 0) AmNavRow(CupertinoGlyph.Trash, stringResource(R.string.env3d_texture_remove), "panel3d.texture.remove", chevron = false) { store.clearMaterialTexture(material) }
+    } else
     Column(Modifier.fillMaxWidth().padding(top = 6.dp).testTag("panel3d.texture.$material")) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.semantics { contentDescription = "$desc: $value" }) { MaterialBall(thumb, fallback, 44.dp) }
@@ -505,6 +535,7 @@ internal fun EnvSection(
     onSwitch: ((Boolean) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (LocalAmParams.current) { AmCard(title, modifier, title, startOpen, on, onSwitch, content); return }
     var open by rememberSaveable(title) { mutableStateOf(startOpen) }
     val turn by animateFloatAsState(if (open) 90f else 0f, tween(300), label = "env.section")
     // 18/12/2026: no painel 3D, título pequeno em maiúsculas sem a faixa (Panel3DStyle.kt).
@@ -599,6 +630,7 @@ internal fun EnvButton(label: String, tag: String, on: Boolean = false, onClick:
 /** Linha "rótulo · interruptor" de 44 dp (a linha toda toca). */
 @Composable
 internal fun EnvToggle(label: String, on: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    if (LocalAmParams.current) { AmToggleRow(label, on, Modifier.testTag(tag), onChange = onChange); return }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag(tag)
             .semantics(mergeDescendants = true) {}
@@ -628,6 +660,7 @@ private fun EnvColorRow(
             for (c in 0..2) change(parameter + c, next[c])
         }, onDone = { store.endGesture() }, withAlpha = false))
     }
+    if (LocalAmParams.current) { AmColorRow(label, com.aurea.aurea.ui.ds.rgbaColor(display), Modifier.testTag(tag), tag) { open() }; return }
     // 18/12/2026: no painel 3D, código + bolinha (Panel3DStyle.kt).
     if (Panel3DStyle.current) {
         EnvLine(label) {

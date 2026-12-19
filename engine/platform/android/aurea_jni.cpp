@@ -3994,6 +3994,16 @@ AUREA_JNI void AUREA_FN(nativeSetQuickRefine)(JNIEnv*, jclass, jlong handle, jbo
     if (NativeContext* c = ctx_of(handle)) c->engine.set_quick_refine(on == JNI_TRUE);
 }
 
+/// UI v2: dividir leva a metade da direita ao topo da pilha. Par do AureaEngine.mm.
+AUREA_JNI void AUREA_FN(nativeSetSplitToTop)(JNIEnv*, jclass, jlong handle, jboolean on) {
+    if (NativeContext* c = ctx_of(handle)) c->engine.set_split_to_top(on == JNI_TRUE);
+}
+
+/// UI v2: duração da camada nova em segundos (0 = regra de antes). Par do AureaEngine.mm.
+AUREA_JNI void AUREA_FN(nativeSetNewLayerSeconds)(JNIEnv*, jclass, jlong handle, jfloat seconds) {
+    if (NativeContext* c = ctx_of(handle)) c->engine.set_new_layer_seconds(static_cast<f32>(seconds));
+}
+
 /// 0 Automático · 1 Sempre · 2 Desligado.
 AUREA_JNI void AUREA_FN(nativeSetProxyMode)(JNIEnv*, jclass, jlong handle, jint mode) {
     if (NativeContext* c = ctx_of(handle)) c->engine.set_proxy_mode(static_cast<u32>(std::max(0, mode)));

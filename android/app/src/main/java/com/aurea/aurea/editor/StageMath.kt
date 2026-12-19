@@ -62,6 +62,67 @@ internal object StageMath {
         out[1] = (-a[1] * rx + a[0] * ry) / det
     }
 
+    /** [flowDrag]: vale a regra de sempre (a camada sob o dedo). */
+    const val FLOW_KEEP = 0
+    /** [flowDrag]: o arrasto é da seleção, comece onde começar. */
+    const val FLOW_SELECTION = 1
+    /** [flowDrag]: nada escolhido — o arrasto só escolhe a camada sob o dedo. */
+    const val FLOW_SELECT_ONLY = 2
+
+    /**
+     * De quem é o arrasto de um dedo no palco (UI v2). Comportamento medido no
+     * Alight Motion 5.0.273 em 19/12/2026 (docs/rea/AM_fluxo_edicao_5.0.273.md):
+     * com camada escolhida o arrasto move A ESCOLHIDA, comece no vazio ou sobre
+     * outra camada; sem nada escolhido, arrastar sobre uma camada só a escolhe
+     * (o arrasto seguinte move). A lupa ([viewLocked]) devolve o gesto à vista e
+     * as alças ([onHandle]) continuam com a vez.
+     *
+     * [hit] = há camada sob o dedo; [hitInSelection] = ela já é uma das
+     * escolhidas (aí o mover de sempre já serve, grupo incluído);
+     * [selectionMovable] = a seleção pode andar agora (destravada e no tempo).
+     */
+    fun flowDrag(on: Boolean, viewLocked: Boolean, onHandle: Boolean, selectionSize: Int,
+                 selectionMovable: Boolean, hit: Boolean, hitInSelection: Boolean): Int = when {
+        !on || viewLocked || onHandle -> FLOW_KEEP
+        selectionSize == 0 -> if (hit) FLOW_SELECT_ONLY else FLOW_KEEP
+        hitInSelection -> FLOW_KEEP
+        selectionMovable -> FLOW_SELECTION
+        else -> FLOW_KEEP
+    }
+
+    /**
+     * Toque parado sobre uma camada que NÃO é a escolhida (UI v2): com uma escolhida ele só solta
+     * a seleção, como no Alight Motion 5.0.273 (lido no código e medido em 19/12/2026).
+     */
+    fun flowTapClears(on: Boolean, selectionSize: Int, hitIsSelected: Boolean): Boolean = on && selectionSize == 1 && !hitIsSelected
+
+    /** [flowFaceGestures]: a prévia aceita o arrasto de um dedo. */
+    const val FACE_DRAG = 1
+    /** [flowFaceGestures]: a prévia aceita a pinça da camada. */
+    const val FACE_PINCH = 2
+
+    /**
+     * O que a prévia aceita com o "Mover e transformar" aberto (UI v2), medido no Alight
+     * Motion 5.0.273 em 19/12/2026: na aba Mover só o arrasto (dois dedos não escalam), na
+     * Escalar só a pinça (o arrasto não move), na Girar e na Inclinar nada — o giro é pelo
+     * disco e a inclinação pelas réguas. [face] = id da aba (`TransformTab.id`) ou null com
+     * o painel fechado; as outras faces (pivô, animadores…) seguem a regra de sempre.
+     */
+    fun flowFaceGestures(on: Boolean, face: String?): Int = when {
+        !on || face == null -> FACE_DRAG or FACE_PINCH
+        face == "move" -> FACE_DRAG
+        face == "scale" -> FACE_PINCH
+        face == "rotate" || face == "skew" -> 0
+        else -> FACE_DRAG or FACE_PINCH
+    }
+
+    /**
+     * Pinça do palco (UI v2, mesma medição): com UMA camada escolhida a pinça é
+     * dela em qualquer ponto do palco; a lupa devolve a pinça à vista.
+     */
+    fun flowPinchAnywhere(on: Boolean, viewLocked: Boolean, selectionSize: Int): Boolean =
+        on && !viewLocked && selectionSize == 1
+
     /**
      * Quem anda de verdade num mover em grupo: tira quem tem um ancestral
      * (em qualquer nível) também no conjunto — o pai já leva o filho, mover

@@ -30,15 +30,22 @@ struct CaptionBlockStyleView: View {
     @State private var blockUppercase = false
     @State private var blockLook = CaptionLook()
     @State private var fontsOpen = false
+    @StateObject private var live = CaptionLive()
+    /// O que este painel mandou por último (no fluxo novo, desfazer relê o bloco).
+    @State private var sentLook: String?
+    @Environment(\.amParams) private var am
     private func edit(_ op: String, _ fields: [String: Any] = [:]) {
         error = captionEdit(model, layer: track.layer, op: op, ids: Array(selected), fields: fields) ? nil : AureaText.t("ios_caption_edit_invalid")
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            blockStyleControls
+            if am { amControls } else { blockStyleControls }
             if let error { Text(error).font(.aurea(size: 13)).foregroundStyle(AureaColors.danger) }
-        }.padding(.vertical, 6)
+        }.padding(.vertical, am ? 0 : 6)
         .onAppear { loadBlockStyle() }
+        .onChange(of: blockSource) { source in
+            if am && !live.dragging && source != sentLook { loadBlockStyle() }
+        }
         .onChange(of: selected) { _ in loadBlockStyle() }
         .fullScreenCover(isPresented: $fontsOpen) {
             FontBrowserView(onPick: { f in
@@ -50,6 +57,19 @@ struct CaptionBlockStyleView: View {
         }
     }
 
+    /// O estilo guardado do primeiro bloco marcado (nulo = o da faixa).
+    private var blockSource: String? { track.segments.first { selected.contains($0.id) }?.look }
+    /// Fluxo novo: os mesmos cartões da faixa.
+    private var amControls: some View {
+        let own = track.segments.contains { selected.contains($0.id) && $0.look != nil }
+        return VStack(alignment: .leading, spacing: 0) {
+            CaptionStyleAm(look: $blockLook, style: $blockStyle, motion: $blockMotion, highlight: $blockHighlight, uppercase: $blockUppercase,
+                           preview: CaptionPreview(json: model.engine.captionPreview(blockOptionsJSON)), enabled: true, live: live,
+                           openFonts: { fontsOpen = true }, commit: { _ in live.send { pushBlockStyle() } })
+            AmNavRow(glyph: CupertinoGlyph.ArrowCounterclockwise, label: AureaText.t("cap046_block_use_track"), tag: "captions.useTrack",
+                     enabled: own, chevron: false) { edit("clear_look"); loadBlockStyle() }
+        }
+    }
     /// Aparência só dos blocos marcados.
     private var blockStyleControls: some View {
         let own = track.segments.contains { selected.contains($0.id) && $0.look != nil }
@@ -99,6 +119,7 @@ struct CaptionBlockStyleView: View {
     private func pushBlockStyle() {
         guard !selected.isEmpty else { return }
         edit("look", ["options": blockOptionsJSON])
+        if am { sentLook = model.captionTracks.first { $0.layer == track.layer }?.segments.first { selected.contains($0.id) }?.look }
     }
     private func blockCustomized() { pushBlockStyle() }
     private func applyBlockTemplate(_ id: String) {
@@ -1235,18 +1256,275 @@ struct CaptionsPanel: View {
     @State private var fontsOpen = false
     /// 0.4.1: "Mais opções" e a lista de idiomas começam fechadas.
     @State private var moreOptions = false
+    @StateObject private var live = CaptionLive()
+    /// As opções da faixa como o motor as tem (no fluxo novo, desfazer relê o painel).
+    @State private var seenOptions = ""
+    private var am: Bool { UiV2.shared.ligada }
+    private var usable: Bool { model.primarySelection != nil && ([1, 3].contains(model.selectedLayer?.kind ?? 0) || captionTrack != nil) }
     private var captionTrack: NativeCaptionTrack? { model.captionTracks.first { $0.layer == model.primarySelection || $0.source == model.primarySelection } }
     private var id: Int64 { captionTrack?.source ?? model.primarySelection ?? 0 }
     private var path: String { model.engine.layerMediaPath(id) }
     var body: some View {
+        Group {
+            if am { AnyView(amFrame) } else { AnyView(classicFrame) }
+        }
+        .foregroundStyle(AureaColors.text).background(AureaColors.editorPanel)
+        .onAppear { loadOptions() }
+        .modifier(PanelEvents(id: id, revision: model.status.modelRevision, onOpen: opened, onRevision: revised))
+        .alert(AureaText.t("caption_star_save"), isPresented: $savePresetOpen) {
+            TextField(AureaText.t("edt_cp_name"), text: $presetName)
+                .accessibilityIdentifier("captions.preset.name")
+            Button(AureaText.t("edt_cp_save_private"), action: savePreset)
+                .disabled(presetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button(AureaText.t("common_cancel"), role: .cancel) { }
+        }
+        .sheet(isPresented: $communityOpen) { communitySheet }
+        .fullScreenCover(isPresented: $fontsOpen) {
+            FontBrowserView(onPick: { f in
+                let path = (f.imported || f.path.hasPrefix(AureaPaths.documents.path)) ? f.path : ""
+                look.font(family: f.family, weight: Int(f.weight), italic: f.italic, path: path)
+                FontPrefs.shared.recordUse(f)
+                fontsOpen = false; customized()
+            }, onDismiss: { fontsOpen = false }).environmentObject(model)
+        }
+        .onChange(of: language) { CaptionLanguages.save($0) }
+        .onChange(of: quality) { notice = nil; WhisperQuality.save($0) }
+        .onDisappear { _ = model.engine.captionProgress(true); job?.cancel(); loading?.cancel(); persist(); model.captionOptions = options; CaptionLook.draft = optionsJSON }
+        .onChange(of: srtPick) { picked in
+            guard let url = picked else { return }
+            srtPick = nil
+            importSRT(.success(url))
+        }
+    }
+    /// Os dois avisos do modelo num só lugar (o `body` já tem muitos modificadores para o compilador).
+    private struct PanelEvents: ViewModifier {
+        let id: Int64
+        let revision: UInt32
+        let onOpen: () -> Void
+        let onRevision: () -> Void
+        func body(content: Content) -> some View {
+            content.task(id: id) { onOpen() }.onChange(of: revision) { _ in onRevision() }
+        }
+    }
+    private func opened() {
+        communityOpen = false; showTranscript = false; presetsOnBlocks = false; capTab = 0
+        open(); loadTrackOptions()
+    }
+    private func revised() {
+        captionCount = Int(model.engine.captionCount(id))
+        // Desfazer, refazer ou outra tela mudou a faixa: o painel mostra o que o motor tem.
+        guard am, !live.dragging, busy == nil, let track = captionTrack else { return }
+        if model.engine.captionOptions(track.layer) != seenOptions { loadTrackOptions() }
+    }
+    private var communitySheet: some View {
+        let project = model.projectGeneration
+        let target = captionTrack?.layer
+        return NavigationStack {
+            HomeCommunityPresets(onUse: { bundle in
+                guard model.projectGeneration == project, target == captionTrack?.layer, let target else { return }
+                if model.engine.applyCaptionBundle(target, data: bundle) {
+                    model.refreshModel(force: true); loadTrackOptions(); communityOpen = false
+                } else { error = AureaText.t("app_caption_preset_incompatible"); communityOpen = false }
+            })
+            .toolbar { ToolbarItem(placement: .cancellationAction) {
+                Button(AureaText.t("common_close")) { communityOpen = false }
+            } }
+        }
+    }
+
+    // MARK: fluxo novo (moldura e parâmetros do Alight Motion; peças em CaptionAmPanel.swift)
+
+    private var amFrame: some View {
+        let tabs: [PanelTab] = usable ? [
+            PanelTab(id: "0", label: AureaText.t("fn_cap_tab_list"), glyph: CupertinoGlyph.CaptionsBubble, tag: "captions.tab.list"),
+            PanelTab(id: "1", label: AureaText.t("tx_tab_style"), glyph: CupertinoGlyph.Paintbrush, tag: "captions.tab.style"),
+            PanelTab(id: "2", label: AureaText.t("caption_star_setup"), glyph: CupertinoGlyph.Gear, tag: "captions.tab.setup"),
+            PanelTab(id: "3", label: AureaText.t("home_presets_short"), glyph: CupertinoGlyph.Sparkles, tag: "captions.tab.presets"),
+        ] : []
+        return PanelFrame(rail: PanelRail(onBack: { model.panel = .none }, supportsAnimation: false), tabs: tabs, selectedTab: String(capTab),
+                          onTab: { capTab = Int($0) ?? 0 }, scrollContent: false) { amContent }
+            .amParams(true)
+            .accessibilityIdentifier("captions.panel")
+            // As linhas daqui não têm keyframe: o ◆ de outro painel não pode ficar aceso no trilho.
+            .onAppear { Model3DKeyTarget.shared.clear() }
+            .onDisappear { Model3DKeyTarget.shared.clear() }
+    }
+    private var amContent: AnyView {
+        guard usable else { return AnyView(amPickLayer) }
+        switch capTab {
+        case 0: return AnyView(amList)
+        case 1: return AnyView(CapPage("style") { amStatus; amStyle })
+        case 2: return AnyView(CapPage("setup") { amStatus; AnyView(amSpeech); AnyView(amLayout) })
+        default: return AnyView(CapPage("presets") { amStatus; AnyView(amTemplates); AnyView(amLibrary) })
+        }
+    }
+    /// Andamento, erro e aviso (o mesmo em todas as abas).
+    @ViewBuilder private var amStatus: some View {
+        if let busy {
+            AmNote(text: busy)
+            AmNavRow(glyph: CupertinoGlyph.Xmark, label: AureaText.t("common_cancel"), tag: "captions.cancel", chevron: false) {
+                _ = model.engine.captionProgress(true); job?.cancel()
+            }
+        }
+        if let error { AmNote(text: error, color: AureaColors.danger) }
+        if let notice { AmNote(text: notice, color: AureaColors.fxTipText) }
+    }
+    /// Nenhuma camada com fala escolhida: as faixas de legenda e os clipes, uma linha para cada.
+    private var amPickLayer: some View {
+        let tracks = Set(model.captionTracks.map(\.layer))
+        let layers = model.editingLayers.filter { tracks.contains($0.id) } + model.editingLayers.filter { !tracks.contains($0.id) && ($0.kind == 1 || $0.kind == 3) }
+        return CapPage("pick") {
+            AmCard(AureaText.t("cap053_create_title"), id: "captions.pick") {
+                AmNote(text: AureaText.t("sh_add_captions_need_speech"))
+                ForEach(layers) { layer in
+                    AmNavRow(glyph: tracks.contains(layer.id) ? CupertinoGlyph.CaptionsBubble : nil, label: layer.name, tag: "captions.pick.\(layer.id)") {
+                        model.select(layerId: layer.id); model.panel = .captions
+                    }
+                }
+            }
+        }
+    }
+    private var amList: some View {
+        VStack(spacing: 0) {
+            if !words.isEmpty {
+                FxSegmented(options: [AureaText.t("fn_cap_tab_list"), AureaText.t("fn_cap_tab_transcript")], selected: showTranscript ? 1 : 0,
+                            identifier: "captions.list.mode") { showTranscript = $0 == 1 }
+                    .padding(.horizontal, 6).padding(.top, FxParamMath.LIST_GAP)
+            }
+            CapPage(showTranscript && !words.isEmpty ? "transcript" : captionTrack != nil ? "list" : "prepare") {
+                amStatus
+                if captionTrack != nil || (showTranscript && !words.isEmpty) { captionsTab.padding(.vertical, 6) } else { amPrepare }
+            }
+        }
+    }
+    /// Sem legendas ainda: gerar pela fala ou trazer um arquivo.
+    private var amPrepare: some View {
+        AmCard(AureaText.t("cap053_create_title"), id: "captions.create") {
+            AmNote(text: AureaText.t("cap053_no_captions"))
+            AmNavRow(glyph: CupertinoGlyph.CaptionsBubble, label: AureaText.t("panel_gerar_legendas"), tag: "captions.generate", enabled: busy == nil, chevron: false) {
+                if words.isEmpty { transcribe() } else { apply() }
+            }
+            AmNavRow(glyph: CupertinoGlyph.ArrowDownToLine, label: AureaText.t("cap053_import"), tag: "captions.import", enabled: busy == nil, action: pickSRT)
+        }
+    }
+    @ViewBuilder private var amStyle: some View {
+        let chosen = model.captionSelection
+        let onChosen = styleOnChosen && !chosen.isEmpty && captionTrack != nil
+        if captionTrack != nil && !chosen.isEmpty {
+            CapScope(count: chosen.count, onBlocks: onChosen, tag: "captions.scope") { styleOnChosen = $0 }
+                .background(AureaColors.fxListSurface, in: RoundedRectangle(cornerRadius: AmMetrics.radius))
+                .padding(.top, FxParamMath.LIST_GAP)
+        }
+        if onChosen, let captionTrack {
+            AnyView(CaptionBlockStyleView(track: captionTrack, selected: chosen))
+        } else {
+            AnyView(CaptionStyleAm(look: $look, style: $style, motion: $motion, highlight: $highlight, uppercase: $uppercase,
+                                   preview: preview, enabled: busy == nil, live: live,
+                                   track: CaptionStyleAm.Track(size: $size, posY: $posY, words: mode == 1 ? 1 : maxWords, onWords: setWordsPerBlock),
+                                   openFonts: { fontsOpen = true }, commit: commitStyle))
+            amSavePreset
+        }
+    }
+    private func commitStyle(_ custom: Bool) {
+        if custom { templateId = nil }
+        live.send { pushLive() }
+    }
+    private var amSavePreset: some View {
+        AmNavRow(glyph: CupertinoGlyph.Bookmark, label: AureaText.t("caption_star_save"), tag: "captions.savePreset", enabled: busy == nil && captionTrack != nil) {
+            presetName = ""; savePresetOpen = true
+        }
+    }
+    private var amSpeech: some View {
+        let idle = busy == nil
+        let qualities = WhisperQuality.allCases
+        return AmCard(AureaText.t("cap053_transcribe_title"), id: "captions.speech") {
+            CaptionSpeechLanguagePicker(language: language, enabled: idle) { language = $0 }.padding(.horizontal, AmMetrics.inset)
+            AmChoiceRow(label: AureaText.t("cap_am_quality"), options: qualities.map(\.label), selected: quality.rawValue, tag: "captions.quality", enabled: idle) { i in
+                if qualities[i].fits { quality = qualities[i] }
+            }
+            if !quality.fits { AmNote(text: AureaText.t("cap025_quality_unavailable"), color: AureaColors.danger) }
+            else if !quality.downloaded { AmNote(text: AureaText.t("cap025_quality_needs_download", quality.megabytes), color: AureaColors.fxTipText) }
+            AmToggleRow(label: AureaText.t("beta_translate_english"), on: translateEnglish, id: "captions.translate", enabled: idle) { translateEnglish = $0 }
+            AmNavRow(glyph: CupertinoGlyph.CaptionsBubble, label: AureaText.t(words.isEmpty ? "panel_gerar_legendas" : "panel_transcrever_novo"),
+                     tag: "captions.transcribe", enabled: idle, chevron: false, action: transcribe)
+            AmNavRow(glyph: CupertinoGlyph.ArrowDownToLine, label: AureaText.t("cap053_import"), tag: "captions.import", enabled: idle, action: pickSRT)
+        }
+    }
+    private var amLayout: some View {
+        let idle = busy == nil
+        return AmCard(AureaText.t("cap053_create_title"), id: "captions.layout") {
+            if mode == 0 {
+                AmChoiceRow(label: AureaText.t("pn_caption_lines"), options: ["1", "2"], selected: maxLines - 1, tag: "captions.lines") { maxLines = $0 + 1; commitStyle(false) }
+                CapCount(label: AureaText.t("pn_caption_chars_per_line"), value: maxChars, range: 8...60, reset: 18, tag: "captions.chars",
+                         gesture: "letras por linha", live: live) { maxChars = $0; commitStyle(false) }
+            }
+            CapRuler(label: AureaText.t("cap053_min_duration"), value: minDurationSec, range: 0.1...5, reset: 0.8, tag: "captions.minDuration",
+                     gesture: "duração mínima da legenda", live: live, scale: 1, unit: "s", decimals: 1, step: 0.01) {
+                minDurationSec = ($0 * 10).rounded() / 10; commitStyle(false)
+            }
+            CapCount(label: AureaText.t("cap_am_gap"), value: gapFrames, range: 0...30, reset: 0, tag: "captions.gap",
+                     gesture: "intervalo entre legendas", live: live) { gapFrames = $0; commitStyle(false) }
+            AmToggleRow(label: AureaText.t("cap053_break_sentence"), on: breakOnSentence, id: "captions.breakSentence") { breakOnSentence = $0; commitStyle(false) }
+            AmToggleRow(label: AureaText.t("pn_caption_break_pauses"), on: breakOnPause, id: "captions.breakPause") { breakOnPause = $0; commitStyle(false) }
+            AmToggleRow(label: AureaText.t("pn_caption_remove_fillers"), on: removeFillers, id: "captions.fillers") { removeFillers = $0; commitStyle(false) }
+            // Linhas, duração e intervalo só valem ao criar ou refazer: o botão fica junto delas.
+            AmNavRow(glyph: CupertinoGlyph.Arrow2Squarepath, label: AureaText.t(captionCount == 0 ? "pn_caption_create" : "pn_caption_redo"), tag: "captions.redo",
+                     enabled: !words.isEmpty && idle, chevron: false, action: apply)
+            if captionCount > 0 {
+                AmNavRow(glyph: CupertinoGlyph.Trash, label: AureaText.t("pn_caption_remove_n", captionCount), tag: "captions.removeAll",
+                         enabled: idle, danger: true, chevron: false, action: removeAll)
+            }
+        }
+    }
+    private func removeAll() {
+        model.engine.removeCaptions(id); model.refreshModel(force: true)
+        captionCount = Int(model.engine.captionCount(id)); model.captionSelection = []
+    }
+    private var amTemplates: some View {
+        let chosen = model.captionSelection
+        let onBlocks = presetsOnBlocks && !chosen.isEmpty && captionTrack != nil
+        return AmCard(AureaText.t("cap046_templates"), id: "captions.templates") {
+            if !chosen.isEmpty { CapScope(count: chosen.count, onBlocks: onBlocks, tag: "captions.templates.scope") { presetsOnBlocks = $0 } }
+            CaptionTemplateGrid(selected: onBlocks ? nil : templateId, enabled: busy == nil) { pickTemplate($0, onBlocks: onBlocks) }
+        }
+    }
+    private var amLibrary: some View {
+        let ready = busy == nil && captionTrack != nil
+        return AmCard(AureaText.t("edt_cp_title"), id: "captions.library") {
+            amSavePreset
+            if personalPresets.isEmpty { AmNote(text: AureaText.t("caption_star_empty_presets"), color: AureaColors.fxTipText) }
+            ForEach(personalPresets) { preset in
+                AmNavRow(label: preset.name, tag: "captions.mine." + preset.id, enabled: ready, chevron: false) { usePersonal(preset) }
+            }
+            AmNavRow(glyph: CupertinoGlyph.Sparkles, label: AureaText.t("home_community_title"), tag: "captions.community", enabled: ready) { communityOpen = true }
+        }
+        .task { personalPresets = await Task.detached(priority: .utility) { CaptionLocalPreset.list() }.value }
+    }
+    private func pickTemplate(_ template: String, onBlocks: Bool) {
+        guard onBlocks, let track = captionTrack else { applyTemplate(template); return }
+        let chosen = model.captionSelection
+        let base = track.segments.first { chosen.contains($0.id) }?.look ?? model.engine.captionOptions(track.layer)
+        let options = model.engine.captionOptions(base, withTemplate: template)
+        error = captionEdit(model, layer: track.layer, op: "look", ids: Array(chosen), fields: ["options": options])
+            ? nil : AureaText.t("ios_caption_edit_invalid")
+    }
+    private func usePersonal(_ preset: CaptionLocalPreset) {
+        guard let track = captionTrack else { return }
+        if model.engine.applyCaptionBundle(track.layer, data: preset.bundle) {
+            error = nil; model.captionSelection = []
+            model.refreshModel(force: true); loadTrackOptions()
+        } else { error = AureaText.t("app_caption_preset_incompatible") }
+    }
+
+    // MARK: fluxo de antes
+
+    private var classicFrame: some View {
         VStack(spacing: 0) {
             PanelHeader(title: AureaText.t("caption_star_title"), onBack: { model.panel = .none })
-            if model.primarySelection != nil && ([1, 3].contains(model.selectedLayer?.kind ?? 0) || captionTrack != nil) {
-                captionTabs
-            }
+            if usable { captionTabs }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if model.primarySelection == nil || (![1, 3].contains(model.selectedLayer?.kind ?? 0) && captionTrack == nil) {
+                    if !usable {
                         Text(AureaText.t("sh_add_captions_need_speech")).font(.aurea(size: 13))
                         let tracks = Set(model.captionTracks.map(\.layer))
                         ForEach(model.editingLayers.filter { tracks.contains($0.id) || $0.kind == 1 || $0.kind == 3 }) { layer in
@@ -1259,50 +1537,6 @@ struct CaptionsPanel: View {
                     Spacer().frame(height: 24)
                 }.padding(.horizontal, 18).padding(.vertical, 10)
             }
-        }.foregroundStyle(AureaColors.text).background(AureaColors.editorPanel)
-        .onAppear { loadOptions() }
-        .task(id: id) {
-            communityOpen = false; showTranscript = false; presetsOnBlocks = false; capTab = 0
-            open(); loadTrackOptions()
-        }
-        .alert(AureaText.t("caption_star_save"), isPresented: $savePresetOpen) {
-            TextField(AureaText.t("edt_cp_name"), text: $presetName)
-                .accessibilityIdentifier("captions.preset.name")
-            Button(AureaText.t("edt_cp_save_private"), action: savePreset)
-                .disabled(presetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button(AureaText.t("common_cancel"), role: .cancel) { }
-        }
-        .sheet(isPresented: $communityOpen) {
-            let project = model.projectGeneration
-            let target = captionTrack?.layer
-            NavigationStack {
-                HomeCommunityPresets(onUse: { bundle in
-                    guard model.projectGeneration == project, target == captionTrack?.layer, let target else { return }
-                    if model.engine.applyCaptionBundle(target, data: bundle) {
-                        model.refreshModel(force: true); loadTrackOptions(); communityOpen = false
-                    } else { error = AureaText.t("app_caption_preset_incompatible"); communityOpen = false }
-                })
-                .toolbar { ToolbarItem(placement: .cancellationAction) {
-                    Button(AureaText.t("common_close")) { communityOpen = false }
-                } }
-            }
-        }
-        .fullScreenCover(isPresented: $fontsOpen) {
-            FontBrowserView(onPick: { f in
-                let path = (f.imported || f.path.hasPrefix(AureaPaths.documents.path)) ? f.path : ""
-                look.font(family: f.family, weight: Int(f.weight), italic: f.italic, path: path)
-                FontPrefs.shared.recordUse(f)
-                fontsOpen = false; customized()
-            }, onDismiss: { fontsOpen = false }).environmentObject(model)
-        }
-        .onChange(of: model.status.modelRevision) { _ in captionCount = Int(model.engine.captionCount(id)) }
-        .onChange(of: language) { CaptionLanguages.save($0) }
-        .onChange(of: quality) { notice = nil; WhisperQuality.save($0) }
-        .onDisappear { _ = model.engine.captionProgress(true); job?.cancel(); loading?.cancel(); persist(); model.captionOptions = options; CaptionLook.draft = optionsJSON }
-        .onChange(of: srtPick) { picked in
-            guard let url = picked else { return }
-            srtPick = nil
-            importSRT(.success(url))
         }
     }
     private var captionTabs: some View {
@@ -1350,7 +1584,7 @@ struct CaptionsPanel: View {
     }
     private var captionsTab: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !words.isEmpty {
+            if !words.isEmpty && !am {
                 CaptionChips(options: [AureaText.t("fn_cap_tab_list"), AureaText.t("fn_cap_tab_transcript")],
                              selected: showTranscript ? 1 : 0) { showTranscript = $0 == 1 }
             }
@@ -1440,8 +1674,8 @@ struct CaptionsPanel: View {
                     style = [0, 2, 5][index]; motion = 0; highlight = index != 0; customized()
                 }
                 CaptionAction(label: AureaText.t("caption_star_impact"), enabled: idle) { applyTemplate("comic") }
-                captionToggle("pn_caption_highlight_word", value: live($highlight))
-                captionToggle("pn_caption_uppercase", value: live($uppercase))
+                captionToggle("pn_caption_highlight_word", value: instant($highlight))
+                captionToggle("pn_caption_uppercase", value: instant($uppercase))
                 CaptionCustomizeView(look: $look, highlight: highlight, preview: preview, openFonts: { fontsOpen = true }, onChange: customized, startOpen: true)
                 sectionTitle("cap053_text_box")
                 CaptionTextBoxView(look: $look, onChange: customized)
@@ -1811,7 +2045,7 @@ struct CaptionsPanel: View {
         maxWords = (v["maxWords"]?.intValue ?? 4).clamped(to: 1...12); maxChars = (v["maxChars"]?.intValue ?? 18).clamped(to: 6...60); maxLines = (v["maxLines"]?.intValue ?? 2).clamped(to: 1...4)
         highlight = v["highlight"]?.boolValue ?? true; uppercase = v["uppercase"]?.boolValue ?? false
         breakOnPause = v["breakOnPause"]?.boolValue ?? true; removeFillers = v["removeFillers"]?.boolValue ?? true
-        posY = (v["posY"]?.floatValue ?? 0.78).clamped(to: 0.1...0.9); size = (v["sizeFrac"]?.floatValue ?? 0.065).clamped(to: 0.02...0.15)
+        posY = (v["posY"]?.floatValue ?? 0.78).clamped(to: 0.1...0.9); size = (v["sizeFrac"]?.floatValue ?? 0.065).clamped(to: 0.02...0.25)
         if let draft = CaptionLook.draft { load(json: draft) }
     }
 
@@ -1837,7 +2071,7 @@ struct CaptionsPanel: View {
         maxLines = int("maxLines", maxLines).clamped(to: 1...4)
         highlight = bool("highlight", highlight); uppercase = bool("uppercase", uppercase); breakOnPause = bool("breakOnPause", breakOnPause)
         posY = ((v["posY"] as? NSNumber)?.floatValue ?? posY).clamped(to: 0.1...0.9)
-        size = ((v["sizeFrac"] as? NSNumber)?.floatValue ?? size).clamped(to: 0.02...0.15)
+        size = ((v["sizeFrac"] as? NSNumber)?.floatValue ?? size).clamped(to: 0.02...0.25)
         minDurationSec = ((v["minDurationSec"] as? NSNumber)?.floatValue ?? minDurationSec).clamped(to: 0.1...10)
         gapFrames = int("gapFrames", gapFrames).clamped(to: 0...600)
         breakOnSentence = bool("breakOnSentence", breakOnSentence)
@@ -1848,9 +2082,12 @@ struct CaptionsPanel: View {
     /// Com a faixa pronta, estilo, aparência, tamanho e altura mudam na hora (um passo de desfazer).
     private func pushLive() {
         guard let track = captionTrack else { return }
-        if model.engine.setCaptionOptions(track.layer, json: optionsJSON) { model.refreshModel(force: true) }
+        if model.engine.setCaptionOptions(track.layer, json: optionsJSON) {
+            if am { seenOptions = model.engine.captionOptions(track.layer); error = nil }
+            model.refreshModel(force: true)
+        }
     }
-    private func live(_ value: Binding<Bool>) -> Binding<Bool> {
+    private func instant(_ value: Binding<Bool>) -> Binding<Bool> {
         Binding(get: { value.wrappedValue }, set: { value.wrappedValue = $0; pushLive() })
     }
     private func customized() { templateId = nil; pushLive() }
@@ -1864,6 +2101,7 @@ struct CaptionsPanel: View {
         guard let track = captionTrack else { return }
         let json = model.engine.captionOptions(track.layer)
         guard !json.isEmpty else { return }
+        seenOptions = json
         let before = optionsJSON
         let keep = removeFillers
         load(json: json); removeFillers = keep
@@ -2276,6 +2514,7 @@ struct CaptionSpeechLanguagePicker: View {
     let onPick: (String) -> Void
     @State private var expanded = false
     @State private var query = ""
+    @Environment(\.amParams) private var am
 
     private var auto: String { AureaText.t("cap025_lang_auto") }
     private func name(_ code: String) -> String { code.isEmpty ? auto : CaptionLanguages.endonym(code) }
@@ -2299,8 +2538,8 @@ struct CaptionSpeechLanguagePicker: View {
                     Text(name(language) + "  ▾").font(.aurea(size: 12))
                         .foregroundStyle(expanded ? AureaColors.accent : enabled ? AureaColors.text : AureaColors.muted)
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(expanded ? AureaColors.accentDim : AureaColors.chip.opacity(enabled ? 1 : 0.4),
-                                    in: RoundedRectangle(cornerRadius: 8))
+                        .background(am ? AureaColors.fxLowSurface : expanded ? AureaColors.accentDim : AureaColors.chip.opacity(enabled ? 1 : 0.4),
+                                    in: RoundedRectangle(cornerRadius: am ? AmMetrics.radius : 8))
                 }
                 .buttonStyle(AureaPressStyle()).disabled(!enabled)
                 .accessibilityLabel(label).accessibilityValue(spoken(language))
@@ -2310,7 +2549,7 @@ struct CaptionSpeechLanguagePicker: View {
                 TextField(AureaText.t("common_search"), text: $query)
                     .font(.aurea(size: 13)).foregroundStyle(AureaColors.text).tint(AureaColors.accent)
                     .padding(.horizontal, 10).frame(minHeight: 44)
-                    .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
+                    .background(am ? AureaColors.fxLowSurface : AureaColors.chip, in: RoundedRectangle(cornerRadius: am ? AmMetrics.radius : 8))
                 let choices = matches
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -2349,6 +2588,7 @@ struct CaptionChips: View {
     /// Quebra em linhas (a lista de idiomas inteira à vista) em vez de rolar.
     var wrap = false
     let onPick: (Int) -> Void
+    @Environment(\.amParams) private var am
     var body: some View {
         if wrap {
             AureaFlowLayout(hGap: 6, vGap: 6) { chips }.padding(.vertical, 6)
@@ -2364,7 +2604,8 @@ struct CaptionChips: View {
             Button { onPick(index) } label: {
                 Text(title).font(.aurea(size: 12)).foregroundStyle(on ? AureaColors.accent : active ? AureaColors.text : AureaColors.muted)
                     .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(on ? AureaColors.accentDim : AureaColors.chip.opacity(active ? 1 : 0.4), in: RoundedRectangle(cornerRadius: 8))
+                    .background(am ? (on ? AureaColors.fxSegmentPick : AureaColors.fxLowSurface) : on ? AureaColors.accentDim : AureaColors.chip.opacity(active ? 1 : 0.4),
+                                in: RoundedRectangle(cornerRadius: am ? AmMetrics.radius : 8))
             }.buttonStyle(AureaPressStyle()).disabled(!active)
             .accessibilityLabel(descriptions.flatMap { index < $0.count ? $0[index] : nil } ?? title)
             .accessibilityAddTraits(on ? .isSelected : [])
@@ -2377,12 +2618,17 @@ struct CaptionAction: View {
     var primary = false
     var enabled = true
     let action: () -> Void
+    @Environment(\.amParams) private var am
+    private var fill: Color {
+        if am { return primary && enabled ? AureaColors.fxSegmentPick : AureaColors.fxLowSurface }
+        return !enabled ? AureaColors.chip.opacity(0.4) : primary ? AureaColors.accentDim : AureaColors.chip
+    }
     var body: some View {
         Button(action: action) {
-            Text(label).font(.aurea(size: 13, weight: .semibold))
+            Text(label).font(.aurea(size: 13, weight: am ? .medium : .semibold))
                 .foregroundStyle(!enabled ? AureaColors.muted : primary ? AureaColors.accent : AureaColors.text)
                 .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(!enabled ? AureaColors.chip.opacity(0.4) : primary ? AureaColors.accentDim : AureaColors.chip, in: RoundedRectangle(cornerRadius: 10))
+                .background(fill, in: RoundedRectangle(cornerRadius: am ? AmMetrics.radius : 10))
         }.buttonStyle(AureaPressStyle()).disabled(!enabled)
     }
 }
@@ -2393,12 +2639,14 @@ struct CaptionWordEditor: View {
     let onDone: (String) -> Void
     var onExtend: (() -> Void)? = nil
     @State private var text = ""
+    @Environment(\.amParams) private var am
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(ltrIsolado(numeroPtBr(Float(word.start), casas: 2) + " s")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
                 TextField("", text: $text).font(.aurea(size: 14)).foregroundStyle(AureaColors.text)
-                    .tint(AureaColors.accent).padding(10).background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 8))
+                    .tint(AureaColors.accent).padding(10)
+                    .background(am ? AureaColors.fxLowSurface : AureaColors.chip, in: RoundedRectangle(cornerRadius: am ? AmMetrics.radius : 8))
                     .submitLabel(.done).onSubmit { onDone(text) }
             }
             HStack(spacing: 6) {

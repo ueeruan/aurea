@@ -178,6 +178,7 @@ internal fun PanelItemRow(
     chevron: Boolean = false,
     onClick: () -> Unit,
 ) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current && !on) { AmNavRow(glyph, title, tag, detail, danger = danger, chevron = chevron, onClick = onClick); return }
     val tint = when { danger -> AureaColors.Danger; on -> AureaColors.Accent; else -> AureaColors.Text }
     Row(
         Modifier

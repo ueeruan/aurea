@@ -76,13 +76,13 @@ internal data class ButtonOrder(val order: List<String>, val hidden: Set<String>
 internal data class AppCustomization(
     val addBar: ButtonOrder = ButtonOrder(ADD_BAR_DEFAULT),
     val layerTools: ButtonOrder = ButtonOrder(LAYER_TOOLS_DEFAULT),
-    val transport: ButtonOrder = ButtonOrder(TRANSPORT_DEFAULT),
+    val transport: ButtonOrder = transportStart(),
     val buttonSize: ButtonSize = ButtonSize.Normal,
     val showLabels: Boolean = true,
 ) {
     val addBarDefault get() = addBar.isDefault(ADD_BAR_DEFAULT)
     val layerToolsDefault get() = layerTools.isDefault(LAYER_TOOLS_DEFAULT)
-    val transportDefault get() = transport.isDefault(TRANSPORT_DEFAULT)
+    val transportDefault get() = transport == transportStart()
     val looksDefault get() = buttonSize == ButtonSize.Normal && showLabels
     val isDefault get() = addBarDefault && layerToolsDefault && transportDefault && looksDefault
 
@@ -135,7 +135,15 @@ internal data class AppCustomization(
         /** O ▶ fica sempre à vista. */
         val TRANSPORT_LOCKED = setOf("play")
 
-        val DEFAULT = AppCustomization()
+        /**
+         * UI v2 no toque (19/12/2026, imagem do dono): os sete botões dela mais o marcador das
+         * batidas, que o dono pediu de volta. Só a qualidade começa escondida; ela mora nos
+         * Ajustes e volta em Ajustes › Personalizar o app.
+         */
+        val TRANSPORT_AM_HIDDEN = setOf("quality")
+        fun transportStart(): ButtonOrder = ButtonOrder(TRANSPORT_DEFAULT, if (amFlowOn) TRANSPORT_AM_HIDDEN else emptySet())
+
+        val DEFAULT get() = AppCustomization()
 
         /** Lê o que foi gravado ([get] devolve nulo para a chave ausente). */
         fun decode(get: (String) -> String?): AppCustomization {

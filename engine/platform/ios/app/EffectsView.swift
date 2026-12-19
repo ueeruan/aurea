@@ -23,6 +23,11 @@ import UniformTypeIdentifiers
 struct EffectsView: View {
     var focusedType: UInt32? = nil
     var embedded = false
+    /// Fluxo novo: as abas do painel que hospeda este (o Céu da nuvem) e a faixa no alto do conteúdo.
+    var hostTabs: [PanelTab] = []
+    var hostTab: String? = nil
+    var onHostTab: (String) -> Void = { _ in }
+    var hostHead: AnyView? = nil
     @EnvironmentObject private var model: AureaModel
     @StateObject private var prefs = FxEffectPrefs()
     @ObservedObject private var puppet = PuppetStageState.shared
@@ -211,7 +216,9 @@ struct EffectsView: View {
             if !embedded && !tabbed {
                 PanelHeader(title: AureaText.t("panel_efeitos"), onBack: { model.panel = .none })
             }
-            PanelFrame(rail: panelRail, scrollContent: false) {
+            PanelFrame(rail: panelRail, tabs: hostTabs, selectedTab: hostTab, onTab: onHostTab, scrollContent: false) {
+                VStack(spacing: 0) {
+                if let hostHead { hostHead }
                 GeometryReader { geometry in
                     ZStack(alignment: .top) {
                         list
@@ -234,6 +241,7 @@ struct EffectsView: View {
                 // abertura/fechamento continuavam tocáveis FORA do painel, por cima da
                 // coluna ‹ ◆ Curva ⋯ do canto inferior esquerdo. O toque fica no painel.
                 .contentShape(Rectangle())
+                }
             }
         }
         .onAppear {

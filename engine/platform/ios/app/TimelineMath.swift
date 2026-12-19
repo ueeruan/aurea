@@ -672,6 +672,35 @@ enum GestureLimit {
 //  "Omega" de TimelineMath.kt; os mesmos números (verify/check_timeline_omega.py).
 // =============================================================================
 
+/// As cores dos clipes na UI v2 (19/12/2026): tons claros com o nome em tinta escura, como na
+/// imagem que o dono mandou. Par de `AmClipColors` (TimelineMath.kt): os mesmos valores.
+enum AmClipColors {
+    /// A forma alterna três tons vizinhos, um por camada.
+    static let shape: [UInt32] = [0xFF48B3CE, 0xFF4EC4C1, 0xFF4CBDC6]
+    /// O nome do clipe.
+    static let ink: UInt32 = 0xFF14181F
+
+    /// `kind` = o tipo da camada no motor; `id` escolhe o tom da forma.
+    static func of(kind: Int, id: Int64) -> UInt32 {
+        switch kind {
+        case 5:
+            let count = Int64(shape.count)
+            return shape[Int(((id % count) + count) % count)]
+        case 4: return 0xFFF9B048            // texto
+        case 6, 7: return 0xFFBCC2CD         // nulo e ajuste
+        case 12: return 0xFFE8838A           // grupo
+        case 1: return 0xFF8FA6F0            // vídeo
+        case 2: return 0xFF86C7F0            // imagem
+        case 3: return 0xFF7FD19B            // áudio
+        case 8: return 0xFFB7A6F2            // câmera
+        case 9: return 0xFFF2D06B            // luz
+        case 10: return 0xFFF29A6B           // objeto 3D
+        case 11: return 0xFFE79AC8           // partículas
+        default: return 0xFFBCC2CD
+        }
+    }
+}
+
 /// 0.3.4 (bugs-034, cores): cor do cartão do clipe, identidade própria do AUREA
 /// (par do `ClipColors` do Android, a mesma conta inteira). Cor SÓLIDA do tipo
 /// (`TimelineLayerType.argb`), 1/5 dessaturada rumo ao cinza de mesma luma e 1/8
@@ -895,7 +924,8 @@ enum UiV2Gestures {
     static func flingDecay(dt: Double) -> Double { exp(-dt / flingTau) }
     /// Segurar para pegar o clipe na visão geral: ~220 ms com o toque longo de 400 ms (T6: 200–225 ms no AM).
     static func holdFraction(_ target: OmegaHold.Target, compact: Bool) -> Double {
-        if !compact && target == .body { return 0.55 }
+        // 19/12/2026: o AM 5.0.273 usa 95 % do toque longo (~380 ms; "250 ms não pega,
+        // 400 ms pega"). Os 55 % (~220 ms) do estudo de 10/12 saíram. Par: TimelineMath.kt.
         return OmegaHold.fraction(target, compact: compact)
     }
     /// A vista (quadro sob o cabeçote, no meio) que mantém `focusFrame` sob `focusX` com o `pxPerFrame` novo.
@@ -952,3 +982,115 @@ enum MiddleEllipsis {
 
 /// Duas camadas ou mais escolhidas, ou o modo de escolher várias: a "seleção múltipla" da referência.
 func omegaMultiSelection(layerSelectMode: Bool, selected: Int) -> Bool { layerSelectMode || selected >= 2 }
+
+// MARK: - UI v2: elástico, barras de rolagem e fileiras que deslizam (par do TimelineMath.kt)
+
+/// O elástico das pontas da linha do tempo (gravação do dono no Alight Motion, 19/12/2026).
+/// Passar do limite anda cada vez menos e, ao soltar, volta numa mola sem balanço (ω ≈ 9,5 rad/s).
+enum Elastic {
+    static let resistance: CGFloat = 0.55
+    /// Rigidez da mola de volta (ω²), criticamente amortecida.
+    static let stiffness: CGFloat = 90
+
+    /// O quanto aparece para um dedo que passou `raw` px do limite numa vista de `size` px.
+    static func rubber(_ raw: CGFloat, size: CGFloat) -> CGFloat {
+        guard raw != 0, size > 0, raw.isFinite else { return 0 }
+        let shown = (1 - 1 / (abs(raw) * resistance / size + 1)) * size
+        return raw < 0 ? -shown : shown
+    }
+
+    /// O inverso: quanto o dedo teria passado para aparecer `shown` (pegar a vista no meio da volta).
+    static func unrubber(_ shown: CGFloat, size: CGFloat) -> CGFloat {
+        guard shown != 0, size > 0 else { return 0 }
+        let d = min(abs(shown), size * 0.95)
+        let raw = (1 / (1 - d / size) - 1) * size / resistance
+        return shown < 0 ? -raw : raw
+    }
+
+    /// Velocidade de entrada da mola, presa para o pico não passar de ~1/3 da vista.
+    static func bounceVelocity(_ v: CGFloat, size: CGFloat) -> CGFloat {
+        let cap = size * 0.35 * stiffness.squareRoot() * 2.718
+        return min(max(v, -cap), cap)
+    }
+
+    /// Um passo exato da mola de volta ao zero; (0, 0) quando ela assenta.
+    static func spring(_ x: CGFloat, _ v: CGFloat, dt: CGFloat) -> (x: CGFloat, v: CGFloat) {
+        let w = stiffness.squareRoot()
+        let b = v + w * x
+        let e = CGFloat(exp(-Double(w * dt)))
+        let nx = (x + b * dt) * e
+        let nv = (v - w * b * dt) * e
+        return abs(nx) < 0.5 && abs(nv) < 12 ? (0, 0) : (nx, nv)
+    }
+}
+
+/// As barras finas de rolagem da linha do tempo (mesma gravação).
+enum ScrollBars {
+    static let hold: TimeInterval = 0.8
+    static let fade: TimeInterval = 0.25
+    /// Segurar a barra este tanto antes de arrastar leva a lista por ela.
+    static let grab: TimeInterval = 0.18
+
+    static func alpha(_ since: TimeInterval) -> Double {
+        if since < hold { return 1 }
+        return since >= hold + fade ? 0 : 1 - (since - hold) / fade
+    }
+
+    /// Começo e tamanho da barra num trilho de `track`; o elástico (`over`) encolhe a barra.
+    static func thumb(track: CGFloat, viewport: CGFloat, content: CGFloat, scroll: CGFloat, over: CGFloat,
+                      minLength: CGFloat) -> (at: CGFloat, length: CGFloat) {
+        guard track > 0, viewport > 0 else { return (0, 0) }
+        let full = max(viewport, content)
+        let length = max(min(minLength, track), track * viewport / full - abs(over) * track / full)
+        let range = max(0, full - viewport)
+        let at = range <= 0 ? (over > 0 ? 1 : 0) : min(max(scroll / range, 0), 1)
+        return ((track - length) * at, length)
+    }
+}
+
+/// As fileiras andam até o lugar em vez de pular enquanto uma camada é arrastada na pilha.
+enum RowGlide {
+    static let tau: Double = 0.065
+    static let settled: CGFloat = 0.5
+    /// Opacidade da camada na mão: dá para ver as de baixo.
+    static let liftedAlpha = 0.5
+
+    static func step(_ current: CGFloat, _ target: CGFloat, dt: TimeInterval) -> CGFloat {
+        let next = current + (target - current) * CGFloat(1 - exp(-min(max(dt, 0), 0.05) / tau))
+        return abs(target - next) < settled ? target : next
+    }
+}
+
+/// Símbolos do cabeçalho da camada (`TimelineMetrics.switch3dLeft`).
+enum HeaderSwitch {
+    case threeD, motionBlur
+
+    /// O símbolo sob o dedo em `x` (nil = olho, miniatura ou fora do cabeçalho).
+    static func at(_ m: TimelineMetrics, x: CGFloat) -> HeaderSwitch? {
+        guard m.am, x >= m.switch3dLeft, x < m.headerColumn else { return nil }
+        return x < m.switchBlurLeft ? .threeD : .motionBlur
+    }
+}
+
+/// O que o desenho da UI v2 guarda entre um quadro e outro (fora do estado do SwiftUI: escrever
+/// nele não redesenha; quem pede o próximo quadro é o relógio da linha do tempo).
+final class TimelineMotionV2 {
+    /// Onde cada fileira está agora a caminho do lugar dela (coordenadas da lista).
+    var glide: [String: CGFloat] = [:]
+    var glideAt: TimeInterval = 0
+    var gliding = false
+    /// Última vez que a lista ou o tempo andaram (as barras somem a partir daqui).
+    var barMovedAt: TimeInterval = -10
+    var barView = Double.nan
+    var barScroll = CGFloat.nan
+    /// Faixa vertical da barra desenhada neste quadro (nil = escondida) e px de lista por px de barra.
+    var barFrame: ClosedRange<CGFloat>?
+    var barRatio: CGFloat = 0
+    /// Quando o dedo desceu (segurar a barra antes de arrastar).
+    var touchDownAt: TimeInterval = 0
+    /// Altura da linha do tempo no último toque.
+    var height: CGFloat = 0
+
+    func barShowing(_ now: TimeInterval) -> Bool { now - barMovedAt < ScrollBars.hold + ScrollBars.fade }
+    func needsFrame(_ now: TimeInterval) -> Bool { gliding || (barShowing(now) && now - barMovedAt >= ScrollBars.hold) }
+}

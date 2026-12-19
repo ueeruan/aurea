@@ -14,30 +14,37 @@ struct Rig3DSection: View {
     let layerId: Int64
     @State private var assignList: Bool?
     @State private var assigning: Int?
+    @Environment(\.amParams) private var am
 
     private static let limbKeys = ["rig3d_limb_0", "rig3d_limb_1", "rig3d_limb_2", "rig3d_limb_3"]
 
-    private func title(_ key: String) -> some View {
-        Text(AureaText.t(key)).font(.aurea(size: 13, weight: .bold))
-            .foregroundStyle(AureaColors.muted).padding(.top, 8).padding(.bottom, 4)
+    @ViewBuilder private func title(_ key: String) -> some View {
+        if !am {
+            Text(AureaText.t(key)).font(.aurea(size: 13, weight: .bold))
+                .foregroundStyle(AureaColors.muted).padding(.top, 8).padding(.bottom, 4)
+        }
     }
+    private func gap() -> some View { Color.clear.frame(height: am ? 0 : 6) }
 
     var body: some View {
         let status = model.humanoidStatus
         VStack(alignment: .leading, spacing: 0) {
+            AmGroup("rig3d_tab", id: "rig3d.card") {
             title("rig3d_tab")
             Text(AureaText.t(["rig3d_status_none", "rig3d_status_other", "rig3d_status_compatible", "rig3d_status_auto"][min(3, max(0, status))]))
-                .font(.aurea(size: 13)).foregroundStyle(AureaColors.muted).padding(.bottom, 6)
+                .font(.aurea(size: 13)).foregroundStyle(AureaColors.muted).padding(.bottom, 6).kitInset()
                 .accessibilityIdentifier("rig3d.status")
             if model.autoRigState == 1 {
                 working
             } else if status == 0 {
                 card("rig3d_autorig", "rig3d_autorig_desc", id: "rig3d.autorig") { model.startAutoRig() }
-                Spacer().frame(height: 6)
+                gap()
                 note("rig3d_tpose_hint")
             } else {
-                rigged(status)
+                rigActions(status)
             }
+            }
+            if model.autoRigState != 1 && status != 0 { AnyView(rigged(status)) }
         }
         .sheet(item: Binding(get: { assigning.map { AssignTarget(bone: $0) } }, set: { assigning = $0?.bone })) { target in
             assignSheet(target.bone)
@@ -54,26 +61,31 @@ struct Rig3DSection: View {
             ProgressView(value: Double(model.autoRigProgress), total: 1).tint(AureaColors.accent)
                 .accessibilityLabel(label)
             chip("rig3d_cancel", on: false) { model.cancelAutoRig() }.accessibilityIdentifier("rig3d.cancel")
-        }
+        }.kitInset()
     }
 
-    @ViewBuilder private func rigged(_ status: Int) -> some View {
+    @ViewBuilder private func rigActions(_ status: Int) -> some View {
         let showList = assignList ?? (status == 1)
         card("rig3d_fix", "rig3d_fix_desc", id: "rig3d.fix") {
             if status == 3 { model.setRigFix(true) } else { assignList = !showList }
         }
         if status >= 2 {
-            Spacer().frame(height: 6)
+            gap()
             card("rig3d_animate", "rig3d_animate_desc", id: "rig3d.animate") { model.animateBones() }
         }
         // 0.4.5: o painel Esqueleto (árvore de ossos, rotação numérica, espelhar L/R) —
         // também para esqueleto do arquivo que não é humanoide.
-        Spacer().frame(height: 6)
+        gap()
         card("skeleton_open", "skeleton_desc", id: "rig3d.skeleton") { model.openSkeletonPanel(true) }
+    }
+
+    @ViewBuilder private func rigged(_ status: Int) -> some View {
+        let showList = assignList ?? (status == 1)
         let joints = model.humanoidJoints
         let f = AureaModel.humanoidJointFloats
         if !joints.isEmpty {
             if status != 3 && showList {
+                AmGroup("rig3d_bones", id: "rig3d.bones") {
                 title("rig3d_bones")
                 note("rig3d_fix_assign_hint")
                 horizontal {
@@ -81,7 +93,9 @@ struct Rig3DSection: View {
                         chip(AureaModel.humanoidBoneKeys[b], on: joints[b * f] >= 0) { assigning = b }
                     }
                 }
+                }
             } else if status >= 2 {
+                AmGroup("rig3d_bones", id: "rig3d.bones") {
                 title("rig3d_bones")
                 horizontal {
                     ForEach(0..<min(17, joints.count / f), id: \.self) { b in
@@ -92,11 +106,13 @@ struct Rig3DSection: View {
                         }
                     }
                 }
+                }
             }
         }
         let ik = model.humanoidIk
         let g = AureaModel.humanoidIkFloats
         if status >= 2 && ik.count >= 4 * g {
+            AmGroup("rig3d_ik", id: "rig3d.ik") {
             title("rig3d_ik")
             horizontal {
                 ForEach(0..<4, id: \.self) { limb in
@@ -116,6 +132,7 @@ struct Rig3DSection: View {
                         }
                     }
                 }
+            }
             }
         }
         // Motion Capture (BETA) logo abaixo, no mesmo painel (MocapSection.kt). Também com
@@ -156,11 +173,17 @@ struct Rig3DSection: View {
     private func note(_ key: String) -> some View {
         Text(AureaText.t(key)).font(.aurea(size: 12)).lineSpacing(2)
             .foregroundStyle(AureaColors.muted).fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, am ? 6 : 0).kitInset()
     }
-    private func horizontal<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 6, content: content) }
+    /// As fichas quebram linha no fluxo novo; numa fileira que rola fora dele.
+    @ViewBuilder private func horizontal<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        if am { AureaFlowLayout(hGap: 6, vGap: 0) { content() }.padding(.horizontal, 8) }
+        else { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 6, content: content) } }
     }
-    private func chip(_ key: String, prefix: String = "", on: Bool, action: @escaping () -> Void) -> some View {
+    @ViewBuilder private func chip(_ key: String, prefix: String = "", on: Bool, action: @escaping () -> Void) -> some View {
+        if am { AmChip(label: prefix + AureaText.t(key), on: on, action: action) } else { classicChip(key, prefix: prefix, on: on, action: action) }
+    }
+    private func classicChip(_ key: String, prefix: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(prefix + AureaText.t(key)).font(.aurea(size: 12)).foregroundStyle(on ? AureaColors.accent : AureaColors.text)
                 .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 44)
@@ -170,7 +193,10 @@ struct Rig3DSection: View {
         .buttonStyle(AureaPressStyle())
         .accessibilityAddTraits(on ? [.isSelected] : [])
     }
-    private func card(_ name: String, _ detail: String, id: String, action: @escaping () -> Void) -> some View {
+    @ViewBuilder private func card(_ name: String, _ detail: String, id: String, action: @escaping () -> Void) -> some View {
+        if am { AmNavRow(label: AureaText.t(name), tag: id, action: action) } else { classicCard(name, detail, id: id, action: action) }
+    }
+    private func classicCard(_ name: String, _ detail: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(AureaText.t(name)).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.text)

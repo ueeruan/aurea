@@ -105,9 +105,10 @@ internal fun CaptionListTab(cap: CaptionsState, store: EditorStore, onOwnStyle: 
     fun edit(op: String, ids: Collection<Long>, failure: Int = R.string.app_caption_edit_overlap, extra: JSONObject.() -> Unit = {}): Boolean =
         cap.editBlocks(JSONObject().put("op", op).put("ids", JSONArray(ids.toList())).apply(extra), failure)
 
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = if (am) PaddingValues(horizontal = 6.dp, vertical = 6.dp) else PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
         stickyHeader(key = "status") {
-            Column(Modifier.fillMaxWidth().background(AureaColors.EditorPanel).padding(bottom = 6.dp)) {
+            Column(Modifier.fillMaxWidth().background(if (am) AureaColors.PanelFrameContent else AureaColors.EditorPanel).padding(bottom = 6.dp)) {
                 CaptionJobStatus(cap)
                 if (track != null) {
                     CapAction(stringResource(R.string.caption_star_to_layers), primary = true, enabled = cap.lookEnabled) {
@@ -192,9 +193,10 @@ private fun CaptionRow(
     val time = ltrPlain(CaptionWorkspace.timecode(block.start + track.shift, fps) + " – " + CaptionWorkspace.timecode(block.end + track.shift, fps))
     val ownStyle = stringResource(R.string.cap046_block_own_style)
     val chooseMany = stringResource(R.string.cap053_choose_many)
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (chosen) AureaColors.AccentDim else if (playing) AureaColors.Chip.copy(alpha = 0.9f) else AureaColors.Chip.copy(alpha = 0.45f))
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(if (am) 5.dp else 10.dp))
+            .background(if (am) (if (chosen) AureaColors.FxLabelLit else AureaColors.FxListSurface) else if (chosen) AureaColors.AccentDim else if (playing) AureaColors.Chip.copy(alpha = 0.9f) else AureaColors.Chip.copy(alpha = 0.45f))
             .combinedClickable(onClick = onTap, onLongClick = onLongTap, onLongClickLabel = chooseMany)
             .semantics(mergeDescendants = true) { selected = chosen }
             .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -229,8 +231,11 @@ private fun CaptionRowEditor(
     var field by remember(block.id, block.text) { mutableStateOf(TextFieldValue(block.text, TextRange(block.text.length))) }
     val ids = listOf(block.id)
     val overlap = R.string.app_caption_edit_overlap
-    Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, bottom = 10.dp)) {
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).background(AureaColors.Chip).padding(10.dp)) {
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+    Column(if (am) Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(AureaColors.FxListSurface).padding(6.dp)
+        else Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, bottom = 10.dp)) {
+        Box(Modifier.fillMaxWidth().padding(top = if (am) 0.dp else 4.dp).clip(RoundedCornerShape(if (am) 5.dp else 8.dp))
+            .background(if (am) AureaColors.FxLowSurface else AureaColors.Chip).padding(10.dp)) {
             BasicTextField(field, onValueChange = { field = it }, cursorBrush = SolidColor(AureaColors.Accent), maxLines = 4,
                 textStyle = AureaType.Base.merge(TextStyle(fontSize = 15.sp, color = AureaColors.Text)), modifier = Modifier.fillMaxWidth())
         }
@@ -306,7 +311,8 @@ internal fun FindReplaceBox(onReplace: (find: String, with: String, matchCase: B
 /** Campo de uma linha com o rótulo por dentro quando vazio (cara do AUREA). */
 @Composable
 internal fun CapTextField(value: String, hint: String, onChange: (String) -> Unit) {
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AureaColors.Chip).padding(10.dp)
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(if (am) 5.dp else 8.dp)).background(if (am) AureaColors.FxLowSurface else AureaColors.Chip).padding(10.dp)
         .semantics { contentDescription = hint }) {
         if (value.isEmpty()) Text(hint, style = AureaType.Base.merge(TextStyle(fontSize = 14.sp, color = AureaColors.Muted)))
         BasicTextField(value, onValueChange = onChange, singleLine = true, cursorBrush = SolidColor(AureaColors.Accent),

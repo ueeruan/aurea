@@ -67,7 +67,10 @@ internal fun Rig3DTab(env: PanelEnv) {
     val store = env.store
     val status = store.humanoidStatus
     val working = store.autoRigState == 1
-    KitTitle(stringResource(R.string.rig3d_tab))
+    // Rig do arquivo: "Corrigir" abre a lista dos ossos canônicos (tocar = escolher a junta).
+    var assignList by rememberSaveable(store.primary, status) { mutableStateOf(status == 1) }
+    var assigning by rememberSaveable(store.primary) { mutableIntStateOf(-1) }
+    KitGroup(stringResource(R.string.rig3d_tab), "rig3d.card") {
     val statusText = stringResource(when (status) {
         3 -> R.string.rig3d_status_auto
         2 -> R.string.rig3d_status_compatible
@@ -75,15 +78,15 @@ internal fun Rig3DTab(env: PanelEnv) {
         else -> R.string.rig3d_status_none
     })
     Text(statusText, style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = AureaColors.Muted)),
-        modifier = Modifier.padding(bottom = 6.dp).testTag("rig3d.status"))
+        modifier = Modifier.padding(horizontal = kitInset()).padding(bottom = 6.dp).testTag("rig3d.status"))
     if (working) {
         val pct = (store.autoRigProgress * 100f).toInt().coerceIn(0, 100)
         val label = stringResource(R.string.rig3d_working, pct)
-        Text(label, style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = AureaColors.Text)))
+        Text(label, Modifier.padding(horizontal = kitInset()), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = AureaColors.Text)))
         Spacer(Modifier.height(6.dp))
         LinearProgressIndicator(
             progress = { store.autoRigProgress },
-            modifier = Modifier.fillMaxWidth().semantics {
+            modifier = Modifier.fillMaxWidth().padding(horizontal = kitInset()).semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(store.autoRigProgress.takeIf { !it.isNaN() } ?: 0f, 0f..1f)
             },
@@ -91,20 +94,14 @@ internal fun Rig3DTab(env: PanelEnv) {
             trackColor = AureaColors.Chip,
         )
         Spacer(Modifier.height(6.dp))
-        Box(Modifier.testTag("rig3d.cancel")) { KitChip(stringResource(R.string.rig3d_cancel), on = false) { store.cancelAutoRig() } }
-        return
-    }
-    if (status == 0) {
+        Box(Modifier.padding(horizontal = kitInset()).testTag("rig3d.cancel")) { KitChip(stringResource(R.string.rig3d_cancel), on = false) { store.cancelAutoRig() } }
+    } else if (status == 0) {
         Box(Modifier.testTag("rig3d.autorig")) {
             ActionCard(stringResource(R.string.rig3d_autorig), stringResource(R.string.rig3d_autorig_desc)) { store.startAutoRig() }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(kitSide(6.dp)))
         KitHint(stringResource(R.string.rig3d_tpose_hint))
-        return
-    }
-    // Rig do arquivo: "Corrigir" abre a lista dos ossos canônicos (tocar = escolher a junta).
-    var assignList by rememberSaveable(store.primary) { mutableStateOf(status == 1) }
-    var assigning by rememberSaveable(store.primary) { mutableIntStateOf(-1) }
+    } else {
     Box(Modifier.testTag("rig3d.fix")) {
         ActionCard(stringResource(R.string.rig3d_fix), stringResource(R.string.rig3d_fix_desc)) {
             if (status == 3) store.setRigFix(true) else assignList = !assignList
@@ -124,32 +121,35 @@ internal fun Rig3DTab(env: PanelEnv) {
             ActionCard(stringResource(R.string.skeleton_open), stringResource(R.string.skeleton_desc)) { store.openSkeletonPanel(true) }
         }
     }
+    }
+    }
+    if (working || status == 0) return
     val joints = store.humanoidJoints
     if (status != 3 && assignList && joints != null) {
         // Lista dos ossos canônicos: tocar escolhe a junta do arquivo.
-        KitTitle(stringResource(R.string.rig3d_bones))
+        KitGroup(stringResource(R.string.rig3d_bones), "rig3d.bones") {
         KitHint(stringResource(R.string.rig3d_fix_assign_hint))
-        ChipRow {
+        BoneChips {
             HumanoidBoneNames.forEachIndexed { b, res ->
                 val node = joints.getOrNull(b * HUMANOID_JOINT_FLOATS)?.toInt() ?: -1
                 KitChip(stringResource(res), on = node >= 0) { assigning = b }
             }
         }
+        }
     } else if (status >= 2 && joints != null) {
-        KitTitle(stringResource(R.string.rig3d_bones))
-        ChipRow {
+        KitGroup(stringResource(R.string.rig3d_bones), "rig3d.bones") { BoneChips {
             HumanoidBoneNames.forEachIndexed { b, res ->
                 val node = joints.getOrNull(b * HUMANOID_JOINT_FLOATS)?.toInt() ?: -1
                 if (node >= 0) Box(Modifier.testTag("rig3d.bone.$b")) {
                     KitChip(stringResource(res), on = store.rigPoseMode && store.poseBone == node) { store.animateBones(node) }
                 }
             }
-        }
+        } }
     }
     val ik = store.humanoidIk
     if (status >= 2 && ik != null) {
-        KitTitle(stringResource(R.string.rig3d_ik))
-        ChipRow {
+        KitGroup(stringResource(R.string.rig3d_ik), "rig3d.ik") {
+        BoneChips {
             for (limb in 0 until 4) {
                 val on = ik.getOrNull(limb * HUMANOID_IK_FLOATS) ?: -1f
                 if (on < 0f) continue
@@ -161,13 +161,14 @@ internal fun Rig3DTab(env: PanelEnv) {
         val anyOn = (0 until 4).any { (ik.getOrNull(it * HUMANOID_IK_FLOATS) ?: 0f) > .5f }
         if (anyOn) {
             KitHint(stringResource(R.string.rig3d_ik_hint))
-            ChipRow {
+            BoneChips {
                 for (limb in 0 until 4) {
                     if ((ik.getOrNull(limb * HUMANOID_IK_FLOATS) ?: 0f) <= .5f) continue
                     val keyed = (ik.getOrNull(limb * HUMANOID_IK_FLOATS + 5) ?: 0f) > .5f
                     KitChip("◆ " + stringResource(LimbNames[limb]), on = keyed) { store.toggleHumanoidIkKey(limb) }
                 }
             }
+        }
         }
     }
     if (assigning >= 0) AssignBoneDialog(env, assigning) { assigning = -1 }
@@ -178,6 +179,16 @@ internal fun Rig3DTab(env: PanelEnv) {
         val pcHost = MocapSectionHost.override
         if (pcHost != null) pcHost(env) else MocapSection(env)
     }
+}
+
+/** Ossos e membros: no fluxo novo quebram linha (todos à vista); fora dele, a fileira que rola. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoneChips(content: @Composable () -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+    ) { content() } else ChipRow { content() }
 }
 
 /** Escolher a junta do arquivo para o osso canônico [bone] (rig importado). */

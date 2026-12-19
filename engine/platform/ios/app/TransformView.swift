@@ -158,11 +158,12 @@ struct TransformView: View {
     // =========================================================================
 
     var body: some View {
-        PanelFrame(rail: rail, tabs: tabs, selectedTab: selectedTabId, onTab: selectTab, scrollContent: false, tallHeader: AnyView(summary)) {
+        PanelFrame(rail: rail, tabs: tabs, selectedTab: selectedTabId, onTab: selectTab, scrollContent: false, tallHeader: AnyView(summary),
+                   iconTabs: UiV2.shared.ligada) {
             content
         }
         // Ids próprios das abas (além de `panel.tab.<i>` da moldura); Pivô ocupa a célula 0.
-        .overlay(alignment: .bottom) { PanelTabTags(tags: tabTags).frame(maxHeight: tallPanel ? tallPanelControls : .infinity) }
+        .overlay(alignment: .bottom) { PanelTabTags(tags: tabTags, width: UiV2.shared.ligada && !tallPanel ? PanelFrameMetrics.iconTabsWidth : PanelFrameMetrics.railWidth).frame(maxHeight: tallPanel ? tallPanelControls : .infinity) }
         .id("transform:\(model.projectGeneration):\(model.composition[AureaCompositionId] ?? ""):\(id)")
         .foregroundStyle(AureaColors.text)
         .onAppear {
@@ -468,7 +469,7 @@ struct TransformView: View {
                 }
                 Button { write([9: sourceSize[0] / 2, 10: sourceSize[1] / 2]) } label: {
                     Text(AureaText.t("panel_centro")).font(.aurea(size: PanelMetrics.chipText, weight: .semibold)).foregroundStyle(AureaColors.text)
-                        .lineLimit(1).padding(.horizontal, PanelMetrics.chipPad).frame(minHeight: PanelMetrics.fieldHeight)
+                        .lineLimit(1).padding(.horizontal, UiV2.shared.ligada && PanelFrameMetrics.iconTabsWidth < 60 ? 8 : PanelMetrics.chipPad).frame(minHeight: PanelMetrics.fieldHeight)
                         .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: PanelMetrics.fieldRadius))
                         .frame(minHeight: PanelMetrics.touch, alignment: .top).contentShape(Rectangle())
                 }
@@ -498,7 +499,10 @@ struct TransformView: View {
         gestureValues = pivot ? [value(9), value(10), value(11)] : [value(0), value(1), value(2)]
         pivotDrag = pivot ? PivotDragSession.pivotPoint(model).flatMap { PivotDragSession(model: model, pivot: $0) } : nil
         var state = TransformPadState()
-        state.gain = Float(max(1, model.compositionWidth)) / 360 * (fineMove && !pivot ? 0.25 : 1)
+        // UI v2 (ControlPad do AM 5.0.273): 1 px do dedo = 1 unidade da cena, seja qual for o
+        // tamanho do projeto. Antes: largura do projeto / 360 por ponto. Par: TransformMoveFace.kt.
+        let base: Float = UiV2.shared.ligada ? Float(UIScreen.main.scale) : Float(max(1, model.compositionWidth)) / 360
+        state.gain = base * (fineMove && !pivot ? 0.25 : 1)
         state.lastTime = event.time.addingTimeInterval(-0.016)
         if !pivot {
             state.finger = SIMD3(value(0), value(1), value(2))
@@ -770,7 +774,8 @@ struct TransformView: View {
         let sized = w > 0 && h > 0
         let side = axisY ? h : w
         // Passo constante no gesto (px por pt): ~300 pt de dedo atravessam a mídia.
-        let units: Float = sized ? max(0.5, max(w, h) / 300) : 0.5
+        // UI v2 (régua do AM 5.0.273, medida em 19/12/2026): 1 px de tamanho por risco de 5 pt.
+        let units: Float = sized ? (UiV2.shared.ligada ? 0.2 : max(0.5, max(w, h) / 300)) : 0.5
         let property: UInt32 = axisY ? 4 : 3
         let marks = sized ? (axisY ? scaleMarksH : scaleMarksW) : []
         let current = sized ? side * value(property) : value(property) * 100
@@ -779,7 +784,7 @@ struct TransformView: View {
                       active: primary, height: bounds.size.height)
                 .overlay { TransformRulerMarks(value: current, unitsPerDp: units, marks: marks, zero: false) }
                 .valueDrag(enabled: !locked, start: { sized ? side * value(property) : value(property) * 100 },
-                           unitsPerDp: { units }, min: -.infinity, max: .infinity,
+                           unitsPerDp: { units }, min: -.infinity, max: .infinity, steady: UiV2.shared.ligada,
                            onStart: {
                                gestureValues = [value(3) * 100, value(4) * 100, value(5) * 100]
                                rulerSnapIndex = -1
@@ -1001,12 +1006,14 @@ struct TransformView: View {
     }
     /// Régua da inclinação: passo 0,1° por pt e linha do zero.
     private func skewRuler(_ property: UInt32, primary: Bool, identifier: String, height: CGFloat = PanelMetrics.ruler) -> some View {
-        let units: Float = 0.1
+        // UI v2 (régua do AM 5.0.273): 0,1° por risco de 5 pt. Antes: 0,1° por ponto.
+        let units: Float = UiV2.shared.ligada ? 0.02 : 0.1
         let current = value(property)
         return GeometryReader { bounds in
             TickRuler(value: { value(property) }, unitsPerDp: units, active: primary, height: bounds.size.height)
                 .overlay { TransformRulerMarks(value: current, unitsPerDp: units, marks: [], zero: true) }
                 .valueDrag(enabled: !locked, start: { value(property) }, unitsPerDp: { units }, min: -.infinity, max: .infinity,
+                           steady: UiV2.shared.ligada,
                            onStart: { beginGesture() }, onValue: { writeSkew([property: $0]) }, onEnd: { endGesture() })
         }
         .frame(height: height)
@@ -1210,7 +1217,7 @@ struct TransformView: View {
         entries.append(.item(AureaText.t("panel_keyframe_anterior")) { model.engine.run { $0.pause() }; _ = model.stepToKeyframe(-1) })
         entries.append(.item(AureaText.t("panel_proximo_keyframe")) { model.engine.run { $0.pause() }; _ = model.stepToKeyframe(1) })
         if !exprProps.isEmpty {
-            entries.append(.item(AureaText.t(expressionLook == .none ? "panel_adicionar_expressao" : "panel_editar_expressao")) { openExpression() })
+            entries.append(.item(AureaText.t(expressionLook == .none ? "panel_adicionar_expressao" : "panel_editar_expressao"), tag: "transform.more.expression") { openExpression() })
         }
         let intrinsic3D = [8, 9, 10].contains(model.selectedLayer?.kind ?? 0)
         if tab == 2 && !threeD {
@@ -1591,6 +1598,7 @@ struct TransformRulerMarks: View {
 /// baixo; o id serve aos testes de UI (`transform.tab.*`, `camera.tab.*`).
 struct PanelTabTags: View {
     let tags: [String]
+    var width: CGFloat = PanelFrameMetrics.railWidth
     var body: some View {
         if tags.count >= 2 {
             HStack(spacing: 0) {
@@ -1603,7 +1611,7 @@ struct PanelTabTags: View {
                             .accessibilityIdentifier(tag)
                     }
                 }
-                .frame(width: PanelFrameMetrics.railWidth)
+                .frame(width: width)
                 .frame(maxHeight: .infinity)
             }
             .allowsHitTesting(false)
@@ -1696,7 +1704,9 @@ struct TransformDial: View {
                     // centro até a alça no destaque.
                     context.stroke(Path(ellipseIn: rect), with: .color(Color.white.opacity(0.25)),
                                    style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
-                    let pointerRadians = Double(within) * .pi / 180
+                    // UI v2 (disco do AM 5.0.273): o botão fica à DIREITA em 0° (3 h); antes, no alto.
+                    let zero: Double = UiV2.shared.ligada ? 90 : 0
+                    let pointerRadians = (Double(within) + zero) * .pi / 180
                     var pointer = Path()
                     pointer.move(to: center)
                     pointer.addLine(to: CGPoint(x: center.x + CGFloat(sin(pointerRadians)) * radius,
@@ -1705,11 +1715,11 @@ struct TransformDial: View {
                     if turns != 0 && abs(within) > 0.05 {
                         // Arco do excedente: a volta em andamento depois de ±360°.
                         var arc = Path()
-                        arc.addArc(center: center, radius: radius, startAngle: .degrees(-90),
-                                   endAngle: .degrees(-90 + Double(within)), clockwise: within < 0)
+                        arc.addArc(center: center, radius: radius, startAngle: .degrees(-90 + zero),
+                                   endAngle: .degrees(-90 + zero + Double(within)), clockwise: within < 0)
                         context.stroke(arc, with: .color(AureaColors.accent), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
                     }
-                    let radians = Double(finite) * .pi / 180
+                    let radians = (Double(finite) + zero) * .pi / 180
                     let knob = CGPoint(x: center.x + CGFloat(sin(radians)) * radius, y: center.y - CGFloat(cos(radians)) * radius)
                     let half = TransformDial.knob / 2
                     let disk = Path(ellipseIn: CGRect(x: knob.x - half, y: knob.y - half, width: half * 2, height: half * 2))

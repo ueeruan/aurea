@@ -9,9 +9,10 @@ import kotlin.math.exp
  * O par do iOS fica em `engine/platform/ios/app/TimelineMath.swift` (`UiV2Gestures`).
  */
 class UiV2GesturesTest {
-    @Test fun `segurar o clipe na visao geral leva cerca de 220 ms`() {
-        assertEquals(220L, OmegaHold.millis(400, HitKind.BODY, compact = false, v2 = true))
-        // A v1 continua igual (95 % do toque longo).
+    // 19/12/2026 (estudo novo do AM 5.0.273): o código do AM usa 95 % do toque longo e a medida
+    // deu "250 ms não pega, 400 ms pega"; os ~220 ms do estudo de 10/12 saíram.
+    @Test fun `segurar o clipe na visao geral leva 95 por cento do toque longo`() {
+        assertEquals(380L, OmegaHold.millis(400, HitKind.BODY, compact = false, v2 = true))
         assertEquals(380L, OmegaHold.millis(400, HitKind.BODY, compact = false))
         // Os outros alvos não mudam na v2.
         assertEquals(380L, OmegaHold.millis(400, HitKind.HEADER, compact = false, v2 = true))

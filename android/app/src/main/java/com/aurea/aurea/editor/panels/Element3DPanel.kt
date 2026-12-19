@@ -131,6 +131,35 @@ internal fun Element3DPanel(env: PanelEnv) {
     // Aurea PC (Cena 3D): o editor de propriedades de lá pede UMA aba, sem trilho nem coluna de abas.
     val only = LocalElement3DOnly.current
     val tab = only?.takeIf { it in allTabs } ?: tabs.firstOrNull { it.ordinal == chosen } ?: tabs.first()
+    // 19/12/2026 (UI v2): a moldura dos parâmetros do Alight Motion — trilho ‹ ◆ à esquerda, cartões
+    // no meio e as abas numa coluna de ícones à direita. O Aurea PC e o visual antigo seguem abaixo.
+    if (com.aurea.aurea.editor.amFlowOn && only == null) {
+        androidx.compose.runtime.LaunchedEffect(tab, store.primary) { Model3DKeys.clear() }
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Model3DKeys.clear() } }
+        AmParams {
+            val frameTabs = tabs.map {
+                PanelTab(it.name, stringResource(if (it == Tab3D.Material && terrain != null) R.string.ui3d_tab_material else it.label),
+                    glyph = it.glyph, tag = "panel3d.tab.${it.name.lowercase()}")
+            }
+            val pickTab: (String) -> Unit = { id -> tabs.firstOrNull { it.name == id }?.let { chosen = it.ordinal } }
+            // O Céu da nuvem é o efeito Nuvem 3D: o ◆ e a curva do trilho são os dele.
+            if (tab == Tab3D.Sky && store.effects.any { it.typeId == effectTypeId(CLOUD3D_KEY) }) CloudSkyTab(env, FxHost(frameTabs, tab.name, pickTab) {})
+            else PanelFrame(
+                rail = PanelRail(onBack = env.onClose, keyframeLook = Model3DKeys.look, onKeyframe = Model3DKeys.toggle),
+                modifier = Modifier.testTag("panel3d"),
+                tabs = frameTabs,
+                selectedTab = tab.name,
+                onTab = pickTab,
+                scrollContent = false,
+            ) {
+                if (tab == Tab3D.Sky) CloudSkyTab(env)
+                else Column(Modifier.fillMaxSize().verticalScroll(remember(tab) { ScrollState(0) }).padding(horizontal = 6.dp).padding(bottom = 24.dp)) {
+                    Tab3DContent(env, tab, objectTabs, null, text, image, shape, terrain, imported)
+                }
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().testTag("panel3d")) {
       if (tabs.size > 1 && only == null) {
           PanelIconTabs(tabs.map { PanelIconTab(it.glyph, stringResource(if (it == Tab3D.Material && terrain != null) R.string.ui3d_tab_material else it.label), "panel3d.tab.${it.name.lowercase()}") }, tabs.indexOf(tab),
@@ -165,44 +194,54 @@ internal fun Element3DPanel(env: PanelEnv) {
         androidx.compose.runtime.CompositionLocalProvider(com.aurea.aurea.ui.ds.LocalParamRowStacked provides true,
             com.aurea.aurea.ui.ds.LocalParamRowMinimal provides true) {
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(remember(tab) { ScrollState(0) }).padding(bottom = 24.dp)) {
-            // 0.5.4: texto 3D é pago. O que já está no projeto segue como um efeito pago já
-            // aplicado (abre, edita, prévia e export iguais); sem o acesso, só o cadeado (Text3DGate).
-            if (text != null && com.aurea.aurea.effects.Text3DGate.locked()) Text3DLockedNotice { store.hyperLockedPrompt = true }
-            when (tab) {
-                Tab3D.Look -> Look3DTab(env, text, image)
-                Tab3D.Material -> when {
-                    terrain != null -> { TerrainMaterialTab(env, terrain); Light3DTab(env) }
-                    // O Aurea PC tem uma aba só para o material: lá as quatro vêm em sequência.
-                    only != null -> {
-                        if (Tab3D.Look in objectTabs) Look3DTab(env, text, image)
-                        Color3DTab(env, text, image, shape)
-                        if (Tab3D.Texture in objectTabs) Image3DTab(env, text, shape)
-                        if (Tab3D.Shadow in objectTabs) Light3DTab(env)
-                    }
-                    else -> Color3DTab(env, text, image, shape)
-                }
-                Tab3D.Texture -> Image3DTab(env, text, shape)
-                Tab3D.Shadow -> Light3DTab(env)
-                Tab3D.Shape -> {
-                    if (terrain != null) TerrainShapeTab(env, terrain) else if (image != null) Image3DShapeTab(env, image)
-                    else if (text != null) {
-                        Text3DShapeTab(env, text)
-                        Box(Modifier.padding(10.dp)) { ActionCard(stringResource(R.string.la_animators), null) { env.onOpenAnimators() } }
-                    }
-                }
-                Tab3D.Mood -> SceneMoodTab(env)
-                Tab3D.Light -> SceneLightTab(env)
-                Tab3D.Floor -> SceneFloorTab(env)
-                Tab3D.Fx -> SceneEffectsTab(env)
-                Tab3D.Render -> SceneQualityTab(env)
-                Tab3D.Anim -> if (imported) ModelAnimationTab(env)
-                Tab3D.Parts -> Column(Modifier.padding(horizontal = 10.dp)) { PartsTab(env, shape) }
-                Tab3D.Rig -> Column(Modifier.padding(horizontal = 10.dp)) { Rig3DTab(env) }
-                Tab3D.Sky -> Unit
-            }
+            Tab3DContent(env, tab, objectTabs, only, text, image, shape, terrain, imported)
         }
         }
       }
+    }
+}
+
+/** O conteúdo de uma aba do painel 3D (as duas molduras usam o mesmo). */
+@Composable
+private fun Tab3DContent(
+    env: PanelEnv, tab: Tab3D, objectTabs: List<Tab3D>, only: Tab3D?, text: Text3DInfo?, image: FloatArray?,
+    shape: com.aurea.aurea.state.Shape3DInfo?, terrain: FloatArray?, imported: Boolean,
+) {
+    val store = env.store
+    // 0.5.4: texto 3D é pago. O que já está no projeto segue como um efeito pago já
+    // aplicado (abre, edita, prévia e export iguais); sem o acesso, só o cadeado (Text3DGate).
+    if (text != null && com.aurea.aurea.effects.Text3DGate.locked()) Text3DLockedNotice { store.hyperLockedPrompt = true }
+    when (tab) {
+        Tab3D.Look -> Look3DTab(env, text, image)
+        Tab3D.Material -> when {
+            terrain != null -> { TerrainMaterialTab(env, terrain); Light3DTab(env) }
+            // O Aurea PC tem uma aba só para o material: lá as quatro vêm em sequência.
+            only != null -> {
+                if (Tab3D.Look in objectTabs) Look3DTab(env, text, image)
+                Color3DTab(env, text, image, shape)
+                if (Tab3D.Texture in objectTabs) Image3DTab(env, text, shape)
+                if (Tab3D.Shadow in objectTabs) Light3DTab(env)
+            }
+            else -> Color3DTab(env, text, image, shape)
+        }
+        Tab3D.Texture -> Image3DTab(env, text, shape)
+        Tab3D.Shadow -> Light3DTab(env)
+        Tab3D.Shape -> {
+            if (terrain != null) TerrainShapeTab(env, terrain) else if (image != null) Image3DShapeTab(env, image)
+            else if (text != null) {
+                Text3DShapeTab(env, text)
+                Box(Modifier.padding(kitSide(10.dp))) { ActionCard(stringResource(R.string.la_animators), null) { env.onOpenAnimators() } }
+            }
+        }
+        Tab3D.Mood -> SceneMoodTab(env)
+        Tab3D.Light -> SceneLightTab(env)
+        Tab3D.Floor -> SceneFloorTab(env)
+        Tab3D.Fx -> SceneEffectsTab(env)
+        Tab3D.Render -> SceneQualityTab(env)
+        Tab3D.Anim -> if (imported) ModelAnimationTab(env)
+        Tab3D.Parts -> Column(Modifier.padding(horizontal = kitSide(10.dp))) { PartsTab(env, shape) }
+        Tab3D.Rig -> Column(Modifier.padding(horizontal = kitSide(10.dp))) { Rig3DTab(env) }
+        Tab3D.Sky -> Unit
     }
 }
 
@@ -232,7 +271,9 @@ private fun Explode3DCard(env: PanelEnv) {
                 }
             }
         }
-        if (locked) com.aurea.aurea.effects.HyperLockBadge(Modifier.align(Alignment.TopEnd).padding(6.dp))
+        // No jeito do AM a linha acaba numa seta: o cadeado fica antes dela, não por cima.
+        val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+        if (locked) com.aurea.aurea.effects.HyperLockBadge(if (am) Modifier.align(Alignment.CenterEnd).padding(end = 38.dp) else Modifier.align(Alignment.TopEnd).padding(6.dp))
     }
     if (paywall) com.aurea.aurea.hyper.PaywallDialog(com.aurea.aurea.hyper.PaidItem.effect(type), name) { paywall = false }
 }
@@ -338,7 +379,8 @@ private fun PartsTab(env: PanelEnv, shape: com.aurea.aurea.state.Shape3DInfo?) {
     val store = env.store
     var modelPart by rememberSaveable(store.primary) { mutableIntStateOf(0) }
     ModelPlaceRow(env)
-    Box(Modifier.testTag("panel3d.fx.spacing")) {
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+    if (!am) Box(Modifier.testTag("panel3d.fx.spacing")) {
         ActionCard(stringResource(R.string.fx3d_name_spacing), stringResource(R.string.fx3d_desc_spacing)) {
             val type = effectTypeId("aurea.3d.spacing")
             if (store.effects.none { it.typeId == type }) store.addEffect(type, listOfNotNull(store.primary))
@@ -358,6 +400,26 @@ private fun PartsTab(env: PanelEnv, shape: com.aurea.aurea.state.Shape3DInfo?) {
             Explode3DCard(env)
             return
         }
+    }
+    if (am) {
+        // Jeito do Alight Motion: as partes em cima, os efeitos delas num cartão recolhido.
+        val chosenPart = if (shape != null) store.shapePartOf(store.primary).coerceAtLeast(0) else modelPart
+        val effect: (String) -> Unit = { key -> if (store.addPartEffect(key, chosenPart)) env.onOpenPanel(EditorPanel.Effects) }
+        val whole: (String) -> Unit = { key ->
+            val type = effectTypeId(key)
+            if (store.effects.none { it.typeId == type }) store.addEffect(type, listOfNotNull(store.primary))
+            env.onOpenPanel(EditorPanel.Effects)
+        }
+        if (shape != null) Text3DAnimSection(env, parts = true)
+        AmCard(stringResource(R.string.panel_efeitos), tag = "panel3d.partEffects", startOpen = false) {
+            AmNavRow(null, stringResource(R.string.fx3d_name_part_transform), "panel3d.fx.part_transform") { effect("aurea.3d.part_transform") }
+            AmNavRow(null, stringResource(R.string.fx3d_name_part_hide), "panel3d.fx.part_hide") { effect("aurea.3d.part_hide") }
+            AmNavRow(null, stringResource(R.string.fx3d_name_part_texture), "panel3d.fx.part_texture") { effect("aurea.3d.part_texture") }
+            AmNavRow(null, stringResource(R.string.fx3d_name_spacing), "panel3d.fx.spacing") { whole("aurea.3d.spacing") }
+            if (shape != null) AmNavRow(null, stringResource(R.string.shape3d_layout_effect), "panel3d.fx.layout") { whole("aurea.shape3d.layout") }
+            Explode3DCard(env)
+        }
+        return
     }
     val part = if (shape != null) store.shapePartOf(store.primary).coerceAtLeast(0) else modelPart
     Spacer(Modifier.height(6.dp))
@@ -498,7 +560,7 @@ private fun Text3DShapeTab(env: PanelEnv, info: Text3DInfo) {
         EnvSection(stringResource(R.string.ui3d_extrusion), null) {
             // 100 % = a altura da letra (a malha é gerada de novo a cada passo).
             T3DRow(env, stringResource(R.string.pn_depth), info.depth, 3f, 0.25f, "profundidade do texto 3D", step = 0.5f) { t, v -> t.copy(depth = v) }
-            KitHint(stringResource(R.string.ui3d_depth_hint))
+            KitNote(stringResource(R.string.ui3d_depth_hint))
         }
         // O chanfro é GEOMETRIA: frente/fundo recuados e o anel do chanfro.
         EnvSection(stringResource(R.string.pn_t3d_bevel), null, on = info.bevel, onSwitch = { on -> store.text3d?.let { store.setText3D(it.copy(bevel = on)) } }) {
@@ -516,14 +578,14 @@ private fun Text3DShapeTab(env: PanelEnv, info: Text3DInfo) {
             }
         }
     }
-    Box(Modifier.padding(horizontal = 10.dp).padding(top = 12.dp)) {
+    Box(Modifier.padding(horizontal = kitSide(10.dp)).padding(top = kitSide(12.dp))) {
     ActionCard(stringResource(R.string.ui3d_deform_letters), null) {
         val type = effectTypeId("aurea.text3d.layout")
         if (store.effects.none { it.typeId == type }) store.addEffect(type)
         env.onOpenPanel(EditorPanel.Effects)
     }
     }
-    Box(Modifier.padding(horizontal = 10.dp)) { Explode3DCard(env) }
+    Box(Modifier.padding(horizontal = kitSide(10.dp))) { Explode3DCard(env) }
 }
 
 @Composable
@@ -531,11 +593,11 @@ private fun Image3DShapeTab(env: PanelEnv, f: FloatArray) {
     val store = env.store
     EnvSection(stringResource(R.string.ui3d_extrusion), null) {
         I3DRow(env, stringResource(R.string.pn_depth), f, Image3DField.DEPTH, 2f, 0.14f, "profundidade da imagem 3D")
-        KitHint(stringResource(R.string.image3d_depth_hint))
+        KitNote(stringResource(R.string.image3d_depth_hint))
     }
     EnvSection(stringResource(R.string.image3d_silhouette), null) {
         I3DRow(env, stringResource(R.string.image3d_threshold), f, Image3DField.THRESHOLD, 0.95f, 0.5f, "corte do alfa")
-        KitHint(stringResource(R.string.image3d_threshold_hint))
+        KitNote(stringResource(R.string.image3d_threshold_hint))
     }
     EnvSection(stringResource(R.string.pn_t3d_bevel), null, on = f[Image3DField.BEVEL] >= 0.5f,
         onSwitch = { on -> store.setImage3D { it[Image3DField.BEVEL] = if (on) 1f else 0f } }) {

@@ -246,7 +246,9 @@ struct TimelineView: View {
     /// a camada escolhida rola para ficar à vista acima dele (par do `obscuredBottom` do Android).
     var obscuredBottom: CGFloat = 0
     /// 1.1.6: com uma camada escolhida a timeline continua com todas ("as outras somem").
-    @State private var showAllLayers = true
+    // 19/12/2026 (pedido do dono: idêntico ao AM 5.0.273): com a v2, escolher uma camada recolhe
+    // a timeline para a faixa dela, como no Alight Motion; o chip volta a mostrar todas.
+    @State private var showAllLayers = !UiV2.shared.ligada
     /// Estilo do relógio sobre o cabeçote (o mesmo parâmetro do Android).
     var timecodeStyle: TimecodeStyle = .underline
     var floatingCurve = false
@@ -255,6 +257,15 @@ struct TimelineView: View {
     @State private var pps = Zoom.defaultPPS
     @State private var scrollY: CGFloat = 0
     @State private var heldView: Double?
+    /// UI v2: o elástico das pontas, em px já amortecidos (`Elastic`). overX < 0 = a vista passou do
+    /// começo; overY < 0 = a lista passou do topo. O tempo e o cabeçote não saem do lugar.
+    @State private var overX: CGFloat = 0
+    @State private var overY: CGFloat = 0
+    @State private var springX = false
+    @State private var springY = false
+    @State private var springVX: CGFloat = 0
+    @State private var springVY: CGFloat = 0
+    @State private var motion = TimelineMotionV2()
     @State private var gesture: Interaction?
     @State private var pinchPPS = Zoom.defaultPPS
     @State private var pinching = false
@@ -349,7 +360,7 @@ struct TimelineView: View {
     /// `.lift`: toque longo + vertical num trecho — só ELE sobe/desce (a linha não vai junto).
     /// `.stretch`: Omega (P1-8) — a alça de velocidade do foco (prévia; o motor estica ao soltar).
     /// `.workArea`: timeline do AE — uma alça da área de trabalho na régua.
-    private enum Mode { case scrub, scroll, step, move, trimStart, trimEnd, key, keys, reorder, hold, blocked, box, lift, sweep, stretch, workArea }
+    private enum Mode { case scrub, scroll, step, move, trimStart, trimEnd, key, keys, reorder, hold, blocked, box, lift, sweep, stretch, workArea, bar }
     /// Timeline do AE: rascunho do arrasto da alça (−1 início, 1 fim) que o pintor desenha.
     @State private var workAreaDraft: [Int64]?
     @State private var workAreaHandle = 0
@@ -477,7 +488,11 @@ struct TimelineView: View {
     /// Chave do zoom/rolagem guardados: o projeto aberto.
     private var memoryKey: String { model.projectURL?.path ?? model.projectName }
     private var ppf: CGFloat { TimeAxis.pxPerFrame(pps: pps, density: 1, fps: fps) }
-    private var viewFrame: Double { heldView ?? clock.view }
+    /// A vista sem o elástico: o tempo sob o cabeçote.
+    private var restFrame: Double { heldView ?? clock.view }
+    private var viewFrame: Double { overX == 0 ? restFrame : restFrame + Double(overX / max(0.0001, ppf)) }
+    /// A rolagem à vista: a da lista mais o elástico da ponta enquanto ele dura.
+    private var shownScroll: CGFloat { compact ? 0 : scrollY + overY }
     private var focusTracks: [TimelineTrack]? {
         model.panel == .curve ? [TimelineTrack(property: Int(model.curveProperty), effect: model.curveEffect, param: model.curveParam)] : model.timelineFocus
     }
@@ -621,7 +636,12 @@ struct TimelineView: View {
                     hold: { state, start, point in hold(state, start: start, point: point, size: size) },
                     pinch: { state, scale, focus, touches in pinch(state, scale, focus, touches: touches, width: size.width) },
                     // Omega (P1-1/P1-7): o prazo do toque longo depende do alvo.
-                    holdDuration: { point in omegaHoldDuration(point, width: size.width) }
+                    holdDuration: { point in
+                        // O dedo acabou de descer: a barra de rolagem pede um instante parado antes do arrasto.
+                        motion.touchDownAt = ProcessInfo.processInfo.systemUptime
+                        motion.height = size.height
+                        return omegaHoldDuration(point, width: size.width)
+                    }
                 )
             }
             // Por cima da superfície de gestos: o toque num botão não chega à timeline.
@@ -1009,7 +1029,7 @@ struct TimelineView: View {
         let visibleRows = layout.rows
         let tops = layout.tops
         let rowsTop = m.rowsTop
-        let scroll: CGFloat = compact ? 0 : scrollY
+        let scroll: CGFloat = shownScroll
         let preview = reorderSource >= 0 && !compact ? Reorder.preview(tops: tops, ids: timelineGroupKeys(visibleRows), source: reorderSource, target: reorderTarget, dragTop: reorderTop - rowsTop + scroll) : nil
         let lifted = preview.flatMap { $0.sourceStart >= 0 ? $0.sourceStart..<$0.sourceEnd : nil }
         let paintIndices = layout.paintOrder(from: scroll, to: scroll + size.height - rowsTop, lifted: lifted)
@@ -1599,7 +1619,7 @@ struct TimelineView: View {
         // de antes, e só o trecho que mudou de lugar (chave com início e deslocamento) refaz.
         if gesture == nil { waveCache.heldRevision = model.status.modelRevision }
         let layout = rowLayout
-        let scroll: CGFloat = compact ? 0 : scrollY
+        let scroll: CGFloat = shownScroll
         let viewport = layout.visibleRows(from: scroll, to: scroll + size.height - m.rowsTop)
         let visible = layout.rows[viewport.lowerBound..<min(layout.rows.count, viewport.upperBound + 2)]
         var next: [Int64: [MediaTile]] = [:], nextWaves: [Int64: TimelineWaveStrip.Entry] = [:]
@@ -1795,7 +1815,7 @@ struct TimelineView: View {
         guard point.x >= m.headerColumn else { return nil }
         let current = rows
         guard !current.isEmpty else { return nil }
-        let scroll: CGFloat = compact ? 0 : scrollY
+        let scroll: CGFloat = shownScroll
         let center = rowIndex(point.y - m.rowsTop + scroll)
         var best: (TimelineRow?, TimelineHit)?
         var bestDy = CGFloat.greatestFiniteMagnitude
@@ -1822,7 +1842,7 @@ struct TimelineView: View {
         if point.y < m.rowsTop { return (nil, TimelineHit(kind: .ruler)) }
         let layout = rowLayout
         let compact = self.compact
-        let contentY = point.y - m.rowsTop + (compact ? 0 : scrollY)
+        let contentY = point.y - m.rowsTop + shownScroll
         let index = layout.rowIndex(at: contentY)
         let current = layout.rows
         guard current.indices.contains(index) else { return (nil, TimelineHit(kind: .none)) }
@@ -2160,6 +2180,16 @@ struct TimelineView: View {
         if mode == .move, let row, !insideGroup, !selected.contains(where: { $0.id == row.id }), let item = model.layers.first(where: { $0.id == row.id }) { selected = [item] }
         var next = Interaction(mode: mode, start: start, view: viewFrame, scroll: scrollY, row: row, hit: touched, selection: selected, snapTargets: [])
         if mode == .step { next.scroll = 0 }
+        if m.am && mode == .scrub {
+            // A vista pega no meio da volta do elástico continua de onde está.
+            next.view = restFrame + Double(Elastic.unrubber(overX, size: width) / max(0.0001, ppf))
+            springX = false
+        }
+        if m.am && mode == .scroll {
+            next.scroll = scrollY + Elastic.unrubber(overY, size: viewHeight)
+            springY = false
+        }
+        if mode == .bar { springY = false; haptics.tick() }
         if mode == .move || mode == .key || mode == .keys || mode == .trimStart || mode == .trimEnd || mode == .box || mode == .stretch {
             let nav = model.navigationEnd
             // Sem a leitura do motor (navigationEnd = Int64.max), usa o fim das camadas.
@@ -2260,7 +2290,9 @@ struct TimelineView: View {
             liftDrop = .none
             if !model.selection.contains(row.id) { model.select(layerId: row.id, additive: false, openOptions: false) }
         }
-        if next.mode != .hold && next.mode != .blocked && next.mode != .scroll && next.mode != .step { pause() }
+        // UI v2 (gravação do dono no AM): a reprodução continua enquanto a camada troca de lugar.
+        if next.mode != .hold && next.mode != .blocked && next.mode != .scroll && next.mode != .step && next.mode != .bar
+            && !(m.am && next.mode == .reorder) { pause() }
         // O dedo pegou algo para editar: um toque leve (par do Android `light()`).
         switch next.mode {
         case .move, .trimStart, .trimEnd, .key, .keys: haptics.light()
@@ -2268,7 +2300,7 @@ struct TimelineView: View {
         default: break
         }
         if next.mode == .scrub {
-            heldView = next.view; model.engine.run { $0.scrubBegin() }
+            heldView = m.am ? limitView(next.view) : next.view; model.engine.run { $0.scrubBegin() }
         }
         // Omega (P1-7/P1-8): a alça arrastada a 50 % e a duração de partida (a "Mudança").
         if next.mode == .trimStart || next.mode == .trimEnd || next.mode == .stretch, let row {
@@ -2377,6 +2409,8 @@ struct TimelineView: View {
             else if (compact || UiV2.shared.ligada || row?.track != nil || row.map(allowsAdjustmentSummary) == true) &&
                         touched.kind == .key && TimelinePress.timeEdit(dx, dy) { mode = .key }
             else if boxStarts(row, touched) { mode = .box }
+            // UI v2: segurar a barra de rolagem um instante e arrastar leva a lista por ela.
+            else if !horizontal && onScrollBar(start, width: size.width) { mode = .bar }
             else { mode = horizontal ? .scrub : (compact ? .blocked : .scroll) }
             begin(mode, start: start, width: size.width)
             if mode == .sweep { sweepSeen = []; sweep(at: start, start: start, width: size.width) }
@@ -2409,11 +2443,15 @@ struct TimelineView: View {
             // 1.1.6: sem a inércia do scrub da Omega (P1-4): "solto e ele se mexe
             // sozinho"; o cabeçote fica no quadro em que o dedo soltou.
             // UI v2 (teste): a inércia volta só na v2, com τ ≈ 156 ms (T1 do AM).
-            if gesture?.mode == .scrub && UiV2.shared.animV2 && abs(velocity.x) >= m.flingMin {
+            // 19/12/2026 (estudo novo do AM 5.0.273, pedido do dono: idêntico): a inércia vale
+            // com a v2 ligada, também com a "Animação clássica" (par do TimelineController.kt).
+            if gesture?.mode == .scrub && overX != 0 { bounceX(-velocity.x * Elastic.resistance, width: size.width) }
+            else if gesture?.mode == .scroll && overY != 0 { bounceY(-velocity.y * Elastic.resistance, height: size.height) }
+            else if gesture?.mode == .scrub && UiV2.shared.ligada && abs(velocity.x) >= m.flingMin {
                 scrubFlinging = true; scrubVelocity = -velocity.x
             }
             finish(cancelled: false)
-            if wasScroll && abs(velocity.y) >= m.flingMin { scrollVelocity = -velocity.y }
+            if wasScroll && overY == 0 && abs(velocity.y) >= m.flingMin { scrollVelocity = -velocity.y }
         } else if state == .cancelled || state == .failed { finish(cancelled: true) }
     }
 
@@ -2494,8 +2532,11 @@ struct TimelineView: View {
         case .scrub:
             let desired = g.view - Double((point.x - g.start.x) / ppf)
             holdView(desired)
+            if m.am { overX = Elastic.rubber(CGFloat(desired - limitView(desired)) * ppf, size: size.width) }
         case .scroll:
-            scrollY = min(maxScroll(size.height), max(0, g.scroll - (point.y - g.start.y)))
+            scrollList(to: g.scroll - (point.y - g.start.y), height: size.height)
+        case .bar:
+            scrollList(to: g.scroll + (point.y - g.start.y) * motion.barRatio, height: size.height)
         case .step:
             // Fileira compacta: sem lista para rolar, o arrasto vertical troca de
             // camada como as setas ‹ › (dedo para cima = a de baixo). `scroll`
@@ -2709,8 +2750,31 @@ struct TimelineView: View {
     private func openUndo(_ g: inout Interaction) {
         if !g.undoOpen { model.beginGesture("timeline"); g.undoOpen = true }
     }
+    private func limitView(_ v: Double) -> Double {
+        min(TimeAxis.clampView(v, durationFrames: Int32(clamping: model.compositionDuration)), Double(model.navigationEnd))
+    }
+    // --- UI v2: elástico das pontas e barra de rolagem (par do TimelineController.kt) ---
+    private var viewHeight: CGFloat { max(1, motion.height) }
+    private func bounceX(_ v: CGFloat, width: CGFloat) {
+        springVX = Elastic.bounceVelocity(v, size: width); springX = true; ticker.wake()
+    }
+    private func bounceY(_ v: CGFloat, height: CGFloat) {
+        springVY = Elastic.bounceVelocity(v, size: height); springY = true; ticker.wake()
+    }
+    /// Rola a lista até `raw`; na UI v2 o que passa da ponta vira elástico.
+    private func scrollList(to raw: CGFloat, height: CGFloat) {
+        let rest = min(maxScroll(height), max(0, raw))
+        scrollY = rest
+        if m.am { overY = Elastic.rubber(raw - rest, size: height) }
+    }
+    /// O dedo segurou a barra fina da direita antes de arrastar?
+    private func onScrollBar(_ point: CGPoint, width: CGFloat) -> Bool {
+        guard m.am, !compact, let bar = motion.barFrame, motion.barRatio > 0,
+              ProcessInfo.processInfo.systemUptime - motion.touchDownAt >= ScrollBars.grab else { return false }
+        return point.x >= width - m.barReach && point.y >= bar.lowerBound - m.barReach && point.y <= bar.upperBound + m.barReach
+    }
     private func holdView(_ desired: Double) {
-        let target = min(TimeAxis.clampView(desired, durationFrames: Int32(clamping: model.compositionDuration)), Double(model.navigationEnd))
+        let target = limitView(desired)
         let frame = Int64(timelineFrame(target))
         heldView = target
         model.engine.run { $0.scrub(toFrame: frame) }; model.optimisticPlayhead(frame)
@@ -2718,6 +2782,9 @@ struct TimelineView: View {
     private func finish(cancelled: Bool) {
         pendingPointer = false
         guard let g = gesture else { return }
+        // Gesto cortado no meio do elástico (2º dedo, cancelado, barra solta): volta da mesma forma.
+        if overX != 0 && !springX { springVX = 0; springX = true }
+        if overY != 0 && !springY { springVY = 0; springY = true }
         // Timeline do AE: soltar a alça grava a área (um passo de desfazer no motor).
         if g.mode == .workArea {
             if !cancelled, let draft = workAreaDraft, draft.count == 2, draft != model.workArea {
@@ -2819,7 +2886,9 @@ struct TimelineView: View {
     /// a ampliar em volta do cabeçote (par do Android): ancorar nos dedos fazia a timeline
     /// rolar sozinha (e pausar) a cada zoom.
     private func pinch(_ state: UIGestureRecognizer.State, _ scale: CGFloat, _ focus: CGPoint, touches: Int, width: CGFloat) {
-        let anchored = UiV2.shared.animV2
+        // 19/12/2026: o dono pediu a linha do tempo idêntica à do AM 5.0.273 (âncora no foco
+        // da pinça, lida no código): a âncora nos dedos volta a valer com a v2 ligada.
+        let anchored = UiV2.shared.ligada
         if state == .began {
             finish(cancelled: true); endScrubFling(); scrollVelocity = 0; pinching = true
             pinchPPS = pps
@@ -2859,6 +2928,16 @@ struct TimelineView: View {
         }
         let dt = CGFloat(ticker.lastTick > 0 ? min(0.05, max(0, now - ticker.lastTick)) : 1.0 / 60)
         ticker.lastTick = now
+        if springX {
+            (overX, springVX) = Elastic.spring(overX, springVX, dt: dt)
+            if overX == 0 && springVX == 0 { springX = false }
+        }
+        if springY {
+            (overY, springVY) = Elastic.spring(overY, springVY, dt: dt)
+            if overY == 0 && springVY == 0 { springY = false }
+        }
+        // UI v2: fileiras a caminho do lugar e barras sumindo redesenham até terminar.
+        if motion.needsFrame(now) { fadeClock = now }
         // Touch delivery can exceed display cadence. Apply only the newest
         // sample each tick and always flush the release position in pan/hold.
         if pendingPointer {
@@ -2869,11 +2948,13 @@ struct TimelineView: View {
         if !movingIds.isEmpty && now - liftStart < LiftPulse.duration + 1.0 / 60 { pulseClock = now }
         // Omega (P1-4): inércia do scrub, com a desaceleração da rolagem vertical.
         if gesture == nil && scrubFlinging {
-            let desired = viewFrame + Double(scrubVelocity * dt / max(0.0001, ppf))
+            let desired = restFrame + Double(scrubVelocity * dt / max(0.0001, ppf))
             let clamped = min(TimeAxis.clampView(desired, durationFrames: Int32(clamping: model.compositionDuration)), Double(model.navigationEnd))
-            let advanced = abs(clamped - viewFrame) > 1e-6
+            let advanced = abs(clamped - restFrame) > 1e-6
             holdView(desired)
-            scrubVelocity *= UiV2.shared.animV2 ? CGFloat(UiV2Gestures.flingDecay(dt: Double(dt)))
+            // UI v2: bateu na ponta com velocidade, passa um pouco e volta.
+            if m.am && clamped != desired { bounceX(scrubVelocity, width: size.width) }
+            scrubVelocity *= UiV2.shared.ligada ? CGFloat(UiV2Gestures.flingDecay(dt: Double(dt)))
                 : CGFloat(pow(0.998, Double(dt) * 1000))
             // Bateu no começo da composição (ou no fim da navegação), ou parou: fecha o scrub.
             if abs(scrubVelocity) < 12 || !advanced { endScrubFling() }
@@ -2918,7 +2999,10 @@ struct TimelineView: View {
             let next = min(maxScroll(size.height), max(0, scrollY + scrollVelocity * dt))
             // Inércia com a desaceleração do UIScrollView (0,998 por ms): a lista
             // desliza como qualquer lista do iOS; 0,94 por quadro parava seco.
-            if next == scrollY { scrollVelocity = 0 } else {
+            if next == scrollY {
+                if m.am { bounceY(scrollVelocity, height: size.height) }
+                scrollVelocity = 0
+            } else {
                 scrollY = next; scrollVelocity *= CGFloat(pow(0.998, Double(dt) * 1000))
                 if abs(scrollVelocity) < 12 { scrollVelocity = 0 }
             }
@@ -2936,6 +3020,7 @@ struct TimelineView: View {
     private func tickNeeded(now: TimeInterval) -> Bool {
         gesture != nil || pendingPointer || scrubFlinging || abs(scrollVelocity) > 1 || !rowBorn.isEmpty
             || (!movingIds.isEmpty && now - liftStart < LiftPulse.duration + 1.0 / 60)
+            || springX || springY || motion.gliding || (m.am && motion.barShowing(now - 0.05))
             || mediaNeedsRefresh || thumbCache.starved || thumbCache.blocked
     }
     /// Desenha `body` com a opacidade `alpha` aplicada ao GRUPO (uma camada só,
@@ -3093,6 +3178,27 @@ enum TimelineViewMemory {
 /// UIKit only arbitrates touch ownership. All coordinates remain in the same
 /// point space as Canvas; it neither stores nor edits the project.
 @MainActor
+/// Leitor de tela: ligar e desligar o 3D e o desfoque pelo cabeçalho da camada (par do Android).
+private struct LayerSwitchActions: ViewModifier {
+    let layer: LayerItem
+    let model: AureaModel
+
+    private func label(_ key: String, _ on: Bool) -> Text {
+        Text(AureaText.t(key) + ": " + AureaText.t(on ? "common_on" : "common_off"))
+    }
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if UiV2.shared.ligada && !layer.locked && layer.kind != 3 {
+            let blur = content.accessibilityAction(named: label("editor_desfoque_movimento", layer.motionBlur)) {
+                model.setLayerMotionBlur(layer.id, on: !layer.motionBlur)
+            }
+            if (8...10).contains(Int(layer.kind)) { blur } else {
+                blur.accessibilityAction(named: label("sh_add_tab_3d", layer.threeD)) { model.setLayer3D(layer.id, on: !layer.threeD) }
+            }
+        } else { content }
+    }
+}
+
 private struct TimelineGestureSurface: UIViewRepresentable {
     /// (onde soltou, onde pousou)
     var tap: (CGPoint, CGPoint) -> Void
@@ -3263,6 +3369,38 @@ final class TimelineTicker {
     /// por cima da régua no fim do `drawOmega`; e o menor início dos clipes que andam (marca na régua).
     var liftPoint: CGPoint?
     var moveMarkX: CGFloat?
+    private var swatches: [Int64: UInt32] = [:]
+    private var shapeKinds: [Int64: (type: Int, sides: Int, aspect: CGFloat)] = [:]
+    /// Tipo, lados e largura ÷ altura da forma viva, lidos junto com a cor; nil = caminho livre ou vetorial.
+    func shapeKind(_ id: Int64) -> (type: Int, sides: Int, aspect: CGFloat)? { shapeKinds[id] }
+    private var swatchRevision: UInt64?
+    private var swatchTime: TimeInterval = 0
+
+    /// A cor do preenchimento da forma, guardada: relida quando o modelo muda e no máximo 2 vezes por
+    /// segundo (a consulta pega a trava do modelo, e isto roda dentro do desenho). Par do `shapeSwatch` do Kotlin.
+    func swatch(id: Int64, inner: Bool, revision: UInt64, read: (Int64) -> [Float], params: (Int64) -> [Float]) -> UInt32 {
+        let now = CACurrentMediaTime()
+        if swatchRevision != revision && now - swatchTime > 0.5 { swatchRevision = revision; swatchTime = now; swatches.removeAll(); shapeKinds.removeAll() }
+        if let hit = swatches[id] { return hit }
+        let fallback = AmClipColors.of(kind: 5, id: id)
+        guard !inner else { return fallback }
+        let fill = read(id)
+        var argb = fallback
+        // [0] 1 = degradê · [2] preenchida · [3..] cor · [7..] cor do início do degradê (Engine::query_shape_fill).
+        if fill.count >= 11 && fill[2] >= 0.5 {
+            let at = fill[0] >= 0.5 ? 7 : 3
+            func byte(_ v: Float) -> UInt32 { v.isFinite ? UInt32((min(max(v, 0), 1) * 255).rounded()) : 0 }
+            argb = 0xFF00_0000 | (byte(fill[at]) << 16) | (byte(fill[at + 1]) << 8) | byte(fill[at + 2])
+        }
+        swatches[id] = argb
+        // [0] tipo · [2] lados · [5] largura · [6] altura (Engine::query_shape_params).
+        let shape = params(id)
+        if shape.count > 6 && shape[0].isFinite && shape[2].isFinite && shape[5].isFinite && shape[6].isFinite {
+            let aspect: CGFloat = shape[5] > 0 && shape[6] > 0 ? min(max(CGFloat(shape[5] / shape[6]), 0.2), 5) : 1
+            shapeKinds[id] = (type: Int(shape[0]), sides: min(max(Int(shape[2].rounded()), 3), 24), aspect: aspect)
+        }
+        return argb
+    }
     func fitted(_ id: Int64, name: String, bucket: Int, width: CGFloat) -> String {
         if let hit = names[id], hit.bucket == bucket, hit.name == name { return hit.fitted }
         let font = UIFont.systemFont(ofSize: 11, weight: .medium)
@@ -3332,6 +3470,21 @@ extension TimelineView {
             && point.x < m.headerColumn
     }
 
+    /// Símbolos de 3D e de desfoque de movimento no cabeçalho (19/12/2026, pedido do dono): tocar
+    /// liga ou desliga na própria camada, sem mudar a seleção; cada toque é um passo de desfazer.
+    private func headerSwitchTap(_ row: TimelineRow, _ point: CGPoint) -> Bool {
+        guard row.hasSwitches, compact || !omegaMulti || model.selection.isEmpty,
+              let which = HeaderSwitch.at(m, x: point.x) else { return false }
+        eyeToggledAt = ProcessInfo.processInfo.systemUptime
+        haptics.light()
+        if row.locked { model.toast = AureaText.t("editor_camada_bloqueada_desbloqueie_editar"); return true }
+        switch which {
+        case .threeD: if !row.intrinsic3D { model.setLayer3D(row.id, on: !row.threeD) }
+        case .motionBlur: model.setLayerMotionBlur(row.id, on: !row.motionBlur)
+        }
+        return true
+    }
+
     /// Linha de dentro: o 1º toque escolhe; dois toques entram no grupo com ela escolhida.
     private func innerTap(_ row: TimelineRow) {
         UISelectionFeedbackGenerator().selectionChanged()
@@ -3388,6 +3541,7 @@ extension TimelineView {
             UIAccessibility.post(notification: .announcement, argument: AureaText.t(model.isInlineGroupOpen(row.id) ? "om_tl_group_contents_shown" : "om_tl_group_contents_hidden"))
             return
         }
+        if let row, touched.kind == .header, headerSwitchTap(row, point) { return }
         switch touched.kind {
         // 18/12 (pedido do dono): o toque no tempo atual não liga mais marcador — cada toque
         // perto do cabeçote deixava um "do nada". Vale o mesmo da régua, sem levar o cursor;
@@ -3483,6 +3637,15 @@ extension TimelineView {
             if model.timelineKeySelectMode && model.timelineKeySelection?.layer == row.id { return }
             if let track = row.track {
                 if !laneCurveTap(row, x: point.x, width: width) { trackTap(row, track) }
+                return
+            }
+            // UI v2 (medido no AM 5.0.273): na seleção múltipla, tocar no CLIPE sai do modo e escolhe só
+            // ele; somar e tirar camadas é pelo cabeçalho. Par do `selectTap` do Kotlin.
+            if m.am && model.timelineLayerSelectMode {
+                pause(); selectedKey = nil
+                model.changeTimelineLayerSelectMode(false)
+                model.selectTimelineLayer(row.id)
+                UISelectionFeedbackGenerator().selectionChanged()
                 return
             }
             let timelineOnly: Bool = !model.selection.isEmpty && model.selection == model.timelineOnlySelection
@@ -3784,6 +3947,7 @@ extension TimelineView {
                         model.toggleTimelineLayerPick(layer.id)
                     }
                 }
+                .modifier(LayerSwitchActions(layer: layer, model: model))
                 .accessibilityAction(named: Text(AureaText.t("om_tl_move_up"))) {
                     guard index > 0 else { return }
                     model.engine.run { $0.setLayerOrder(layer.id, newIndex: UInt32(count - index)) }
@@ -3907,12 +4071,13 @@ extension TimelineView {
         }
         // Timeline do AE: a área de trabalho na régua (o rascunho do arrasto vale antes).
         drawWorkArea(&context, size: size)
-        for range in model.previewBufferRanges {
+        // UI v2: sem a faixa do cache da prévia sob a régua (não existe na imagem do dono).
+        if !m.am { for range in model.previewBufferRanges {
             guard let span = TimelinePreviewBuffer.span(range, view: viewFrame, pxPerFrame: ppf, width: size.width) else { continue }
             let rect = CGRect(x: span.lowerBound, y: m.rowsTop - TimelinePreviewBuffer.height,
                               width: span.upperBound - span.lowerBound, height: TimelinePreviewBuffer.height)
             context.fill(Path(rect), with: .color(AureaTimeline.previewBuffer))
-        }
+        } }
         // 0.3.3 recursos: o marcador antigo da 0.3.2 na régua — triângulo na cor da
         // marca, fio até os tiques e o NOME à direita. A bandeirola, o contorno da
         // aba e o cursor na cor da marca saíram (par do Android).
@@ -3920,7 +4085,9 @@ extension TimelineView {
         omegaTimeTab(&context, size: size, marked: false)
         // Cursor de 1,5, interrompido na aba; a 50 % movendo.
         let tint: Color = AureaColors.playhead
-        let px = x(clock.view, width: size.width)
+        if m.am { omegaScrollBars(&context, size: size) }
+        // O elástico mexe os clipes, não o cabeçote.
+        let px = TimeAxis.xOf(frame: clock.view, view: restFrame, pxPerFrame: ppf, centerX: size.width / 2)
         var line = context
         if moveOrig != nil { line.opacity = 0.5 }
         line.fill(Path(CGRect(x: px - m.playhead / 2, y: 0, width: m.playhead, height: m.omegaTabTop + 1)), with: .color(tint))
@@ -3935,22 +4102,90 @@ extension TimelineView {
         }
     }
 
+    /// UI v2: os topos animados das fileiras enquanto uma camada troca de lugar (`RowGlide`); nil = parados.
+    private func glideTops(_ rows: [TimelineRow], tops: [CGFloat], preview: Reorder.Preview?) -> [CGFloat]? {
+        guard m.am, !compact, preview != nil || !motion.glide.isEmpty else {
+            if !motion.glide.isEmpty { motion.glide.removeAll() }
+            motion.gliding = false
+            return nil
+        }
+        let keys = timelineGroupKeys(rows, byLine: false)
+        let now = ProcessInfo.processInfo.systemUptime
+        let dt = motion.glide.isEmpty ? 0 : now - motion.glideAt
+        motion.glideAt = now
+        var out = [CGFloat](repeating: 0, count: rows.count)
+        var moving = false, ordinal = 0
+        for i in rows.indices {
+            ordinal = i > 0 && keys[i] == keys[i - 1] ? ordinal + 1 : 0
+            let key = "\(rows[i].group).\(keys[i]).\(ordinal)"
+            let target = tops[i] + (preview?.offsets[i] ?? 0)
+            let held = preview.map { $0.sourceStart >= 0 && i >= $0.sourceStart && i < $0.sourceEnd } ?? false
+            let y = held ? target : motion.glide[key].map { RowGlide.step($0, target, dt: dt) } ?? target
+            motion.glide[key] = y
+            out[i] = y
+            if y != target { moving = true }
+        }
+        motion.gliding = moving
+        if moving { ticker.wake() } else if preview == nil { motion.glide.removeAll() }
+        return out
+    }
+
+    /// UI v2: as barras finas de rolagem; aparecem quando a lista ou o tempo andam e somem sozinhas.
+    private func omegaScrollBars(_ context: inout GraphicsContext, size: CGSize) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let scroll = shownScroll, view = viewFrame
+        let held = gesture?.mode == .bar
+        if !motion.barScroll.isNaN && (scroll != motion.barScroll || view != motion.barView || held) { motion.barMovedAt = now }
+        motion.barScroll = scroll
+        motion.barView = view
+        let alpha = ScrollBars.alpha(now - motion.barMovedAt)
+        motion.barFrame = nil
+        guard alpha > 0, !compact else { return }
+        ticker.wake()
+        let ink = Color.white.opacity(0.45 * alpha)
+        let bottom = size.height - max(0, obscuredBottom)
+        // Vertical, à direita.
+        let viewport = bottom - m.rowsTop
+        let content = (rowLayout.tops.last ?? 0) + m.bottomPad
+        let thick = held ? m.barThick : m.barThin
+        let track = viewport - m.barInset * 2 - m.barThin * 2
+        let v = ScrollBars.thumb(track: track, viewport: viewport, content: content, scroll: scroll - overY, over: overY, minLength: m.barMin)
+        if v.length > 0 && (content > viewport || overY != 0) {
+            let y = m.rowsTop + m.barInset + v.at
+            context.fill(Path(roundedRect: CGRect(x: size.width - m.barInset - thick, y: y, width: thick, height: v.length), cornerRadius: thick / 2), with: .color(ink))
+            motion.barFrame = y...(y + v.length)
+            if !held { motion.barRatio = track > v.length ? max(0, content - viewport) / (track - v.length) : 0 }
+        }
+        // Horizontal, embaixo: o tempo à vista na composição inteira.
+        let left = m.headerColumn + m.barInset
+        let nav = model.navigationEnd
+        let span = CGFloat(nav == Int64.max ? model.compositionDuration : nav) * ppf
+        let h = ScrollBars.thumb(track: size.width - left - m.barInset * 2 - m.barThin, viewport: size.width, content: size.width + span,
+                                 scroll: CGFloat(restFrame) * ppf, over: overX, minLength: m.barMin)
+        if h.length > 0 && span > 0 {
+            context.fill(Path(roundedRect: CGRect(x: left + h.at, y: bottom - m.barInset - m.barThin, width: h.length, height: m.barThin), cornerRadius: m.barThin / 2), with: .color(ink))
+        }
+    }
+
     private func omegaRows(_ context: inout GraphicsContext, size: CGSize, now: TimeInterval) {
         let layout = rowLayout
         let visibleRows = layout.rows
         guard !visibleRows.isEmpty else { return }
         let tops = layout.tops
         let rowsTop = m.rowsTop
-        let scroll: CGFloat = compact ? 0 : scrollY
+        let scroll: CGFloat = shownScroll
         let preview: Reorder.Preview? = reorderSource >= 0 && !compact
             ? Reorder.preview(tops: tops, ids: timelineGroupKeys(visibleRows, byLine: false), source: reorderSource, target: reorderTarget, dragTop: reorderTop - rowsTop + scroll)
             : nil
         let lifted = preview.flatMap { $0.sourceStart >= 0 ? $0.sourceStart..<$0.sourceEnd : nil }
-        let order = layout.paintOrder(from: scroll, to: scroll + size.height - rowsTop, lifted: lifted)
+        let glide = glideTops(visibleRows, tops: tops, preview: preview)
+        let order = glide != nil && lifted == nil ? Array(visibleRows.indices)
+            : layout.paintOrder(from: glide == nil ? scroll : 0, to: glide == nil ? scroll + size.height - rowsTop : (tops.last ?? 0), lifted: lifted)
         let multi = omegaMulti
         let hideEyes = multi && !model.selection.isEmpty && !compact
-        func topOf(_ i: Int) -> CGFloat { rowsTop + tops[i] - scroll + (preview?.offsets[i] ?? 0) }
+        func topOf(_ i: Int) -> CGFloat { rowsTop - scroll + (glide?[i] ?? (tops[i] + (preview?.offsets[i] ?? 0))) }
         func heightOf(_ i: Int) -> CGFloat { tops[i + 1] - tops[i] }
+        func liftAlpha(_ i: Int) -> Double { m.am && lifted?.contains(i) == true ? RowGlide.liftedAlpha : 1 }
         // 1) Fundo da linha da câmera principal (vermelho 10 %).
         if !compact, let camera = layout.mainCamera {
             let top = topOf(camera), h = heightOf(camera)
@@ -3963,8 +4198,8 @@ extension TimelineView {
             let row = visibleRows[i]
             let top = topOf(i), h = heightOf(i)
             if top + h < rowsTop || top > size.height { continue }
-            if lifted?.contains(i) == true { context.fill(Path(CGRect(x: 0, y: top, width: size.width, height: h)), with: .color(AureaTimeline.omegaDragRow)) }
-            faded(&context, alpha: rowAlpha(row, now: now)) { rc in
+            if !m.am && lifted?.contains(i) == true { context.fill(Path(CGRect(x: 0, y: top, width: size.width, height: h)), with: .color(AureaTimeline.omegaDragRow)) }
+            faded(&context, alpha: rowAlpha(row, now: now) * liftAlpha(i)) { rc in
                 if row.track != nil { omegaLane(&rc, row: row, rowTop: top, width: size.width) }
                 else { for segment in row.segments { omegaClip(&rc, row: segment, rowTop: top, width: size.width) } }
             }
@@ -3974,7 +4209,7 @@ extension TimelineView {
             let row = visibleRows[i]
             let top = topOf(i), h = heightOf(i)
             if top + h < rowsTop || top > size.height { continue }
-            faded(&context, alpha: rowAlpha(row, now: now)) { pc in
+            faded(&context, alpha: rowAlpha(row, now: now) * liftAlpha(i)) { pc in
                 if let track = row.track {
                     // Trilha de GRUPO: ▸/▾ (tocar abre/fecha os eixos); eixo de grupo aberto sem glifo.
                     let cy = top + timelineLaneHeight / 2
@@ -4055,14 +4290,16 @@ extension TimelineView {
             // sem sombra nem pulso, e a régua marca o começo dele em verde.
             if moving {
                 omegaText.moveMarkX = min(omegaText.moveMarkX ?? x0, x0)
-            } else {
+            } else if !m.am {
                 context.fill(Path(roundedRect: rect.offsetBy(dx: 0, dy: m.omegaShadow), cornerRadius: radius), with: .color(AureaTimeline.clipShadow))
             }
             var bar = context
             if moving { bar.opacity = TimelineLook.moveGhost }
             bar.clip(to: shape)
             // 1. 0.3.4 (bugs-034, cores): cor SÓLIDA do tipo, um pouco dessaturada (ClipColors.solid).
-            bar.fill(Path(rect), with: .color(omegaColor(ClipColors.solid(row.type.argb))))
+            // UI v2: os tons claros da imagem do dono (AmClipColors), sem realce nem faixa do cursor.
+            let body: UInt32 = m.am ? AmClipColors.of(kind: row.type.kind, id: row.id) : ClipColors.solid(row.type.argb)
+            bar.fill(Path(rect), with: .color(omegaColor(body)))
             // 2. Zebra de quadros.
             omegaZebra(&bar, startFrame: startF, top: top, left: left, right: right, width: width)
             // 3. Tira de miniaturas, sem véu nem divisórias.
@@ -4076,17 +4313,17 @@ extension TimelineView {
             omegaWave(&bar, row: row, top: top, x0: x0, x1: x1, width: width)
             // 17/12 (vídeo do Alight): faixa clara de 12 onde o cursor cruza o clipe.
             let now = Int32(clamping: clock.frame)
-            if now >= startF && now < endF {
+            if !m.am && now >= startF && now < endF {
                 let px = x(Double(now), width: width)
                 bar.fill(Path(CGRect(x: px - m.omegaNowBand / 2, y: top, width: m.omegaNowBand, height: m.bar)), with: .color(TimelineLook.nowBand))
             }
             // 0.3.4 (bugs-034, cores): realce sutil no topo do cartão (brilho que some até 45 % da
             // altura e um fio de 1), por cima das miniaturas e da onda.
             let sheenDepth = m.bar * AureaTimeline.clipSheenDepth
-            bar.fill(Path(CGRect(x: left, y: top, width: right - left, height: sheenDepth)),
+            if !m.am { bar.fill(Path(CGRect(x: left, y: top, width: right - left, height: sheenDepth)),
                      with: .linearGradient(Gradient(colors: [AureaTimeline.clipSheen, AureaTimeline.clipSheen.opacity(0)]),
                                            startPoint: CGPoint(x: left, y: top), endPoint: CGPoint(x: left, y: top + sheenDepth)))
-            bar.fill(Path(CGRect(x: left, y: top, width: right - left, height: m.omegaSheenLine)), with: .color(AureaTimeline.clipSheenLine))
+            bar.fill(Path(CGRect(x: left, y: top, width: right - left, height: m.omegaSheenLine)), with: .color(AureaTimeline.clipSheenLine)) }
             // 5. Triângulo da etiqueta no canto de cima à esquerda (catetos de meia barra).
             if row.label > 0 && Int(row.label) <= AureaColors.labelPalette.count {
                 var tri = Path()
@@ -4181,7 +4418,10 @@ extension TimelineView {
         // 17/12 (vídeo do Alight no iPhone): o nome inteiro em negrito, 6 para dentro, cortado
         // pela borda do próprio clipe (o contexto já está recortado no cartão). Sem o filtro de
         // sombra: ele desenhava cada rótulo fora da tela a cada quadro e pesava na rolagem.
-        let text = context.resolve(Text(row.name).font(.aurea(size: 11, weight: .bold)).foregroundColor(AureaTimeline.clipLabel))
+        // Sobre as miniaturas o nome segue branco; nos tons claros da UI v2, tinta escura.
+        let overMedia = row.type == .video || row.type == .image
+        let ink: Color = m.am && !overMedia ? omegaColor(AmClipColors.ink) : AureaTimeline.clipLabel
+        let text = context.resolve(Text(row.name).font(.aurea(size: m.am ? 12 : 11, weight: m.am ? .medium : .bold)).foregroundColor(ink))
         context.draw(text, at: CGPoint(x: x0 + m.omegaLabelInset, y: top + m.bar / 2), anchor: .leading)
     }
 
@@ -4363,6 +4603,18 @@ extension TimelineView {
             glyph(&thumb, CupertinoGlyph.MusicNote, size: 10, tint: ink.opacity(0.8), x: center.x, y: center.y)
         case .text:
             thumb.draw(Text("T").font(.aurea(size: m.glyphText, weight: .bold)).foregroundColor(ink), at: center)
+        case .shape where m.am && !activated:
+            // UI v2: a silhueta da forma na cor dela (a do preenchimento; sem ela, a do clipe).
+            let side: CGFloat = m.omegaThumbHeight * scale
+            let box: CGRect = CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
+            let engine = model.engine
+            let swatch: UInt32 = omegaText.swatch(id: row.id, inner: row.inner, revision: UInt64(model.status.modelRevision),
+                                                  read: { engine.shapeFill($0).map(\.floatValue) }, params: { engine.shapeParams($0).map(\.floatValue) })
+            if let shape = omegaText.shapeKind(row.id) {
+                ShapeEditGlyph.draw(shape.type, sides: shape.sides, aspect: shape.aspect, color: omegaColor(swatch), in: thumb, rect: box)
+            } else {
+                thumb.fill(Path(roundedRect: box, cornerRadius: m.glyphBoxRadius), with: .color(omegaColor(swatch)))
+            }
         case .shape:
             let r: CGFloat = m.shapeDot / 2 * scale
             thumb.fill(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)), with: .color(ink))
@@ -4374,6 +4626,12 @@ extension TimelineView {
             indicator.opacity = row.visible ? 1 : 0.5
             indicator.draw(Text("\u{21B3}").font(.aurea(size: 11, weight: .bold)).foregroundColor(ink),
                            at: CGPoint(x: m.omegaClipIndicatorCx, y: rowTop + m.omegaClipIndicatorCy))
+        }
+        // Símbolos de 3D e de desfoque de movimento (19/12/2026, pedido do dono): acesos no destaque.
+        if m.am && !hideEye && !activated && row.hasSwitches {
+            func switchInk(_ on: Bool) -> Color { on ? AureaColors.accent.opacity(alpha) : AureaTimeline.gutterEye.opacity(0.38 * alpha) }
+            glyph(&context, CupertinoGlyph.Cube, size: m.switchGlyph, tint: switchInk(row.threeD || row.intrinsic3D), x: m.switch3dCx, y: cy)
+            glyph(&context, CupertinoGlyph.MotionBlur, size: m.switchGlyph, tint: switchInk(row.motionBlur), x: m.switchBlurCx, y: cy)
         }
         if row.locked {
             glyph(&context, CupertinoGlyph.LockFill, size: 9, tint: AureaColors.muted, x: m.omegaLockCx, y: rowTop + m.omegaLockCy)

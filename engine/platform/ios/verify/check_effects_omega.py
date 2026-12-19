@@ -203,8 +203,8 @@ def main() -> int:
     if '.advanced"' not in view:
         problems.append("EffectsView sem o id effects.section.<e>.advanced")
     checks = {
-        "P0-2 moldura comum, lista própria": "PanelFrame(rail: panelRail, scrollContent: false)" in view,
-        "P0-2 ⋯ inativo com os controles abertos": "moreEnabled: openId == nil" in view,
+        "P0-2 moldura comum, lista própria": "PanelFrame(rail: panelRail, tabs: hostTabs" in view and "onTab: onHostTab, scrollContent: false)" in view,
+        "P0-2 ⋯ inativo com os controles abertos": "moreEnabled: keyNavEnabled || openId == nil" in view,
         "P0-2 adicionar mantém a lista e revela a nova linha": "proxy.scrollTo(last, anchor: .bottom)" in view
             and "FxParamMath.opensAfterAdd(previousCount: seen.count" not in view,
         "P0-2 decorações fora da lista": "fxShownInEffectList($0)" in view and "!e.isDecoration" in human,

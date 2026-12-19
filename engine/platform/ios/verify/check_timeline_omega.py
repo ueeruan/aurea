@@ -127,7 +127,7 @@ def main() -> int:
         "0.3.3 cor do marcador com a correção": "MarkerColors.display(packed)" in view
             and "static func display(_ packed: UInt32) -> UInt32" in math,
         "P1-4 inércia do scrub": "scrubFlinging = true" in view,
-        "P1-7 prazo por alvo": "holdDuration: { point in omegaHoldDuration(point, width: size.width) }" in view,
+        "P1-7 prazo por alvo": "return omegaHoldDuration(point, width: size.width)" in view,
         "P1-8 alça de velocidade": "model.stretchLayerSpan(s.id, start: Int64(s.start), end: Int64(s.end))" in view,
         "Android tem as mesmas regras": all(name in android for name in (
             "object ClipColors", "object MarkerColors", "object OmegaRuler", "object OmegaScroll",

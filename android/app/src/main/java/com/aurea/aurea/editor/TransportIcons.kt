@@ -40,10 +40,10 @@ import com.aurea.aurea.ui.theme.tocavel
 internal val TransportIcon.bold: BoldGlyph get() = when (this) {
     TransportIcon.Undo -> BoldGlyph.Undo
     TransportIcon.Redo -> BoldGlyph.Redo
-    TransportIcon.Previous -> BoldGlyph.Previous
+    TransportIcon.Previous -> if (amFlowOn) BoldGlyph.JumpStart else BoldGlyph.Previous
     TransportIcon.Play -> BoldGlyph.Play
     TransportIcon.Pause -> BoldGlyph.Pause
-    TransportIcon.Next -> BoldGlyph.Next
+    TransportIcon.Next -> if (amFlowOn) BoldGlyph.JumpEnd else BoldGlyph.Next
     TransportIcon.Bookmark -> BoldGlyph.Bookmark
     TransportIcon.BookmarkFill -> BoldGlyph.BookmarkFill
     TransportIcon.Copy -> BoldGlyph.Copy

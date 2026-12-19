@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,7 +69,7 @@ private val CloudGroups: List<Pair<Int, List<Pair<Int, Int>>>> = listOf(
  * a pessoa escolher um tipo. Par do iOS: `CloudSkyTab` em Panel3DView.swift.
  */
 @Composable
-internal fun CloudSkyTab(env: PanelEnv) {
+internal fun CloudSkyTab(env: PanelEnv, host: FxHost? = null) {
     val store = env.store
     val type = effectTypeId(CLOUD3D_KEY)
     val effect = store.effects.firstOrNull { it.typeId == type }
@@ -93,6 +94,34 @@ internal fun CloudSkyTab(env: PanelEnv) {
         }
     }
     val rerollDesc = stringResource(R.string.cloud3d_reroll_desc)
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) {
+        val chosen = CloudGroups.flatMap { it.second }.firstOrNull { it.first == (if (pending >= 0) pending else current) }
+        val entries = CloudGroups.flatMap { (group, types) ->
+            listOf(com.aurea.aurea.ui.ds.MenuEntry.Header(stringResource(group))) + types.map { (value, res) ->
+                com.aurea.aurea.ui.ds.MenuEntry.Item(stringResource(res), selected = value == current, tag = "panel3d.sky.type.$value") { pick(value) }
+            }
+        }
+        val head: @Composable () -> Unit = {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 6.dp).clip(RoundedCornerShape(5.dp)).background(AureaColors.FxListSurface)
+                .testTag("panel3d.sky"), verticalAlignment = Alignment.CenterVertically) {
+                val title = stringResource(R.string.cloud3d_type_title)
+                AmLabel(title)
+                com.aurea.aurea.ui.ds.FxDropdownBox(chosen?.let { stringResource(it.second) } ?: "—", entries, Modifier.weight(1f), tag = "panel3d.sky.type", contentDescription = title)
+                if (effect != null && seedParam != null) Box(Modifier.size(48.dp, 44.dp).testTag("panel3d.sky.reroll").semantics { contentDescription = rerollDesc }
+                    .tocavel(onClick = {
+                        val seed = seedParam.value.getOrNull(0)?.roundToInt() ?: 0
+                        var next = (1..99_999).random()
+                        if (next == seed) next = next % 99_999 + 1
+                        store.setEffectParam(effect.effectId, seedParam, next.toFloat())
+                    }), contentAlignment = Alignment.Center) {
+                    com.aurea.aurea.ui.theme.CupertinoIcon(com.aurea.aurea.ui.theme.CupertinoGlyph.Arrow2Squarepath, 19.dp, AureaColors.Accent)
+                } else Spacer(Modifier.width(6.dp))
+            }
+        }
+        if (effect != null && host != null) EffectsPanel(env, focusedType = type, host = FxHost(host.tabs, host.selectedTab, host.onTab, head))
+        else Column(Modifier.fillMaxSize()) { head(); KitHint(stringResource(R.string.cloud3d_legacy_hint)) }
+        return
+    }
     Column(Modifier.fillMaxSize().testTag("panel3d.sky")) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

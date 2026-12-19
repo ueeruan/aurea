@@ -67,6 +67,7 @@ internal fun CaptionsPanel(env: PanelEnv) {
     val sourceLayers = store.editingLayers.filter { it.kind == 1 || it.kind == 3 }
     val selectedCaption = store.captionTracks.any { it.layer == store.primary }
     if (store.primary == null || (store.detail?.kind != 1 && store.detail?.kind != 3 && !selectedCaption)) {
+        if (com.aurea.aurea.editor.amFlowOn) { CaptionPickLayerAm(env, sourceLayers); return }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { CapNote(stringResource(R.string.sh_add_captions_need_speech), AureaColors.Muted) }
             val tracks = store.captionTracks.mapTo(HashSet()) { it.layer }
@@ -78,6 +79,8 @@ internal fun CaptionsPanel(env: PanelEnv) {
     }
     val layerId = store.primary ?: return
     LaunchedEffect(layerId, store.curveRevision) { cap.open(layerId) }
+    // Fluxo novo: a moldura e os parâmetros do Alight Motion (o Aurea PC e a Edição seguem com esta).
+    if (com.aurea.aurea.editor.amFlowOn) { CaptionAmPanel(env, layerId); return }
     var tab by androidx.compose.runtime.saveable.rememberSaveable(layerId) {
         androidx.compose.runtime.mutableIntStateOf(0)
     }
@@ -256,7 +259,8 @@ internal fun CaptionSpeechLanguagePicker(
     val name = language?.let(SpeechLanguages::endonym) ?: auto
     var expanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    Column(modifier.fillMaxWidth()) {
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+    Column(modifier.fillMaxWidth().padding(horizontal = if (am) 11.dp else 0.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), style = AureaType.BodySmall)
             val current = language?.let { SpeechLanguages.spoken(locale, it) } ?: auto
@@ -267,7 +271,8 @@ internal fun CaptionSpeechLanguagePicker(
             }
         }
         if (expanded && enabled) {
-            OutlinedTextField(
+            if (am) CapTextField(query, stringResource(R.string.common_search)) { query = it }
+            else OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text(stringResource(R.string.common_search)) },
@@ -289,8 +294,8 @@ internal fun CaptionSpeechLanguagePicker(
             ) {
                 items(codes, key = { it ?: "auto" }) { code ->
                     val selected = language == code
-                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
-                        .background(if (selected) AureaColors.AccentDim else AureaColors.Chip)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(if (am) 5.dp else 8.dp))
+                        .background(if (am) (if (selected) AureaColors.FxSegmentPick else AureaColors.FxLowSurface) else if (selected) AureaColors.AccentDim else AureaColors.Chip)
                         .tocavel(role = Role.RadioButton) {
                             onPick(code)
                             expanded = false
@@ -342,7 +347,9 @@ private fun SpeechControls(cap: CaptionsState) {
 
 @Composable
 internal fun CapNote(text: String, color: androidx.compose.ui.graphics.Color) {
-    Text(text, modifier = Modifier.padding(vertical = 6.dp), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = color)))
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+    Text(text, modifier = Modifier.padding(horizontal = if (am) 5.dp else 0.dp, vertical = 6.dp),
+        style = AureaType.Base.merge(TextStyle(fontSize = if (am) 12.5.sp else 13.sp, color = color)))
 }
 
 @Composable
@@ -380,9 +387,11 @@ internal fun CapChips(
 /** Escolha única: o leitor de tela ouve o nome, "selecionado" e se está desligada. */
 @Composable
 internal fun CapChip(label: String, on: Boolean, enabled: Boolean = true, description: String? = null, onClick: () -> Unit) {
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
     Box(
-        Modifier.clip(RoundedCornerShape(8.dp))
-            .background(if (on) AureaColors.AccentDim else if (enabled) AureaColors.Chip else AureaColors.Chip.copy(alpha = 0.4f))
+        Modifier.clip(RoundedCornerShape(if (am) 5.dp else 8.dp))
+            .background(if (am) (if (on) AureaColors.FxSegmentPick else AureaColors.FxLowSurface)
+                else if (on) AureaColors.AccentDim else if (enabled) AureaColors.Chip else AureaColors.Chip.copy(alpha = 0.4f))
             .tocavel(enabled = enabled, role = Role.RadioButton, onClick = { if (enabled) onClick() })
             .semantics {
                 selected = on
@@ -398,6 +407,7 @@ internal fun CapChip(label: String, on: Boolean, enabled: Boolean = true, descri
 
 @Composable
 internal fun CapToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) { AmToggleRow(label, checked, onChange = onChange); return }
     Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f), style = AureaType.Base.merge(TextStyle(fontSize = 13.sp)))
         AureaToggle(checked = checked, onCheckedChange = onChange)
@@ -406,9 +416,11 @@ internal fun CapToggle(label: String, checked: Boolean, onChange: (Boolean) -> U
 
 @Composable
 internal fun CapAction(label: String, primary: Boolean = false, enabled: Boolean = true, description: String? = null, onClick: () -> Unit) {
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
     Box(
-        Modifier.clip(RoundedCornerShape(10.dp))
-            .background(if (!enabled) AureaColors.Chip.copy(alpha = 0.4f) else if (primary) AureaColors.AccentDim else AureaColors.Chip)
+        Modifier.clip(RoundedCornerShape(if (am) 5.dp else 10.dp))
+            .background(if (am) (if (primary && enabled) AureaColors.FxSegmentPick else AureaColors.FxLowSurface)
+                else if (!enabled) AureaColors.Chip.copy(alpha = 0.4f) else if (primary) AureaColors.AccentDim else AureaColors.Chip)
             .tocavel(enabled = enabled, role = Role.Button, onClick = { if (enabled) onClick() })
             .semantics {
                 if (description != null) contentDescription = description
@@ -416,7 +428,7 @@ internal fun CapAction(label: String, primary: Boolean = false, enabled: Boolean
             }
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(label, style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.W600,
+        Text(label, style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, fontWeight = if (am) FontWeight.W500 else FontWeight.W600,
             color = if (!enabled) AureaColors.Muted else if (primary) AureaColors.Accent else AureaColors.Text)))
     }
 }

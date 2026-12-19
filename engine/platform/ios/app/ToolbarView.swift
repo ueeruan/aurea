@@ -215,9 +215,17 @@ struct TopBarView: View {
                     .accessibilityIdentifier("editor.topbar.groupSettings")
             } else {
                 // 0.4.1 (mockup "interface 03"): ‹ no lugar da caixa de saída.
-                ShellBarButton(glyph: CupertinoGlyph.ChevronBack, description: AureaText.t("om_tb_exit"), size: 19, width: 40, height: EditorLayout.topBar) { model.editorBack() }
+                ShellBarButton(glyph: CupertinoGlyph.ChevronBack, description: AureaText.t("om_tb_exit"), size: UiV2.shared.ligada ? 22 : 19, width: 40, height: EditorLayout.topBar,
+                               bold: UiV2.shared.ligada ? .exitProject : nil) { model.editorBack() }
                     .accessibilityIdentifier("editor.topbar.exit")
                 ShellInlineName(name: model.projectName, placeholder: AureaText.t("edt_untitled"), limit: 320) { model.renameCurrentProject(to: $0) }
+                    // UI v2 (imagem do dono): o fio embaixo do nome diz que ele é editável.
+                    .overlay(alignment: .bottom) {
+                        if UiV2.shared.ligada {
+                            Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1).padding(.horizontal, 4).padding(.bottom, 5)
+                                .allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
                     .accessibilityIdentifier("editor.topbar.title")
                 ShellBarButton(glyph: OmegaGlyph.ellipsisVertical, description: AureaText.t("editor_mais"), size: 20, width: 40, height: EditorLayout.topBar) {
                     model.pause(); projectMore = true
@@ -254,7 +262,10 @@ struct TopBarView: View {
                 ShellBarButton(glyph: CupertinoGlyph.Gear, description: AureaText.t("editor_ajustes_projeto"), width: 40, height: EditorLayout.topBar) { openSettings() }
                     .accessibilityIdentifier("editor.projectMenu")
                 Button { model.pause(); model.openExport() } label: {
-                    CupertinoGlyph.text(CupertinoGlyph.SquareArrowUp, size: 23, color: AureaColors.accent)
+                    Group {
+                        if UiV2.shared.ligada { BoldIcon(glyph: .exportBox, size: 21, tint: AureaColors.accent) }
+                        else { CupertinoGlyph.text(CupertinoGlyph.SquareArrowUp, size: 23, color: AureaColors.accent) }
+                    }
                         .frame(width: 44, height: EditorLayout.topBar)
                         .contentShape(Rectangle())
                 }
@@ -897,19 +908,53 @@ struct TransportView: View {
             // 17/12 (vídeo do Alight no iPhone): arrastando clipe, alça ou losango na
             // timeline, a barra de reprodução vira a leitura do gesto (par do Android).
             if let info = model.timelineInfo { TimelineDragReadout(info: info) }
-            else if model.stageManipulating { StageInfoBar() } else { buttons }
+            else if model.stageManipulating { StageInfoBar() } else if UiV2.shared.ligada { evenButtons } else { buttons }
         }.frame(height: EditorLayout.transport).background(OmegaChrome.bar)
         // 0.4.1 (mockup "interface 03"): a pílula da divisa palco/timeline (42 × 4, branco
         // a 28 %) no topo do transporte, que é onde o arrasto vertical já troca as alturas.
         .overlay(alignment: .top) {
-            RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.28))
-                .frame(width: 42, height: 4).padding(.top, 3)
+            // 19/12/2026 (pedido do dono): o tracinho de volta também na UI v2, mais à vista;
+            // arrastar qualquer ponto da barra para cima ou para baixo troca as alturas.
+            RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(UiV2.shared.ligada ? 0.5 : 0.28))
+                .frame(width: UiV2.shared.ligada ? 48 : 42, height: 4).padding(.top, 3)
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
         // Transporte em LTR mesmo em árabe (par do KeepLtr do Android): início
         // à esquerda, fim à direita, e os ícones (desfazer/refazer inclusive)
         // na mesma ordem e sentido da timeline logo abaixo.
         .keepLtr()
+    }
+
+    /// UI v2 (19/12/2026, pedido do dono): ⇤ ▶ ⇥ no meio exato, na linha do cabeçote; os outros
+    /// dividem por igual o lado deles, com qualquer quantidade de botões. Par do Transport.kt.
+    private var evenButtons: some View {
+        let groups = AppCustomization.transportGroups(custom.value.transport.visible)
+        let play = groups.center.firstIndex(of: "play") ?? 0
+        // Só um dos dois saltos à vista: o lado vazio guarda o lugar dele, e o ▶ não sai do meio.
+        let arms = max(play, groups.center.count - 1 - play, 0)
+        let side = CGFloat(max(1, groups.start.count, groups.end.count))
+        let middle = groups.center.isEmpty ? 0 : CGFloat(arms * 2 + 1)
+        return GeometryReader { geometry in
+            let cell = geometry.size.width / (side * 2 + middle)
+            HStack(spacing: 0) {
+                sideButtons(groups.start).frame(width: cell * side)
+                if !groups.center.isEmpty {
+                    ForEach(0..<(arms - play), id: \.self) { _ in Color.clear.frame(width: cell) }
+                    ForEach(groups.center, id: \.self) { id in slot(id).frame(width: cell) }
+                    ForEach(0..<(arms - (groups.center.count - 1 - play)), id: \.self) { _ in Color.clear.frame(width: cell) }
+                }
+                sideButtons(groups.end).frame(width: cell * side)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .frame(height: EditorLayout.transport)
+    }
+
+    private func sideButtons(_ ids: [String]) -> some View {
+        HStack(spacing: 0) {
+            if ids.isEmpty { Color.clear }
+            ForEach(ids, id: \.self) { id in slot(id).frame(maxWidth: .infinity) }
+        }
     }
 
     private var buttons: some View {
@@ -952,14 +997,14 @@ struct TransportView: View {
             PreviewQualityButton()
         case "previous":
             // 0.3.3 recursos: segurar ⇤ vai ao início e ⇥ ao fim (como na 0.3.2).
-            TransportIconButton(icon: .previous, description: AureaText.t("r33_tr_previous_hold"), tint: AureaColors.muted,
+            TransportIconButton(icon: .previous, description: AureaText.t("r33_tr_previous_hold"), tint: UiV2.shared.ligada ? AureaColors.text : AureaColors.muted,
                                 onLongPress: { model.seek(toFrame: 0) }) {
                 model.stepTransportEdges(-1)
             }.accessibilityIdentifier("transport.previous")
         case "play":
             PreRenderPlayControl(side: 48)
         case "next":
-            TransportIconButton(icon: .next, description: AureaText.t("r33_tr_next_hold"), tint: AureaColors.muted,
+            TransportIconButton(icon: .next, description: AureaText.t("r33_tr_next_hold"), tint: UiV2.shared.ligada ? AureaColors.text : AureaColors.muted,
                                 onLongPress: { model.seek(toFrame: Int64(model.compositionDuration)) }) {
                 model.stepTransportEdges(1)
             }.accessibilityIdentifier("transport.next")
@@ -998,10 +1043,10 @@ enum TransportIcon {
         switch self {
         case .undo: return .undo
         case .redo: return .redo
-        case .previous: return .previous
+        case .previous: return .jumpStart   // UI v2: seta até a barra (só o conjunto encorpado usa)
         case .play: return .play
         case .pause: return .pause
-        case .next: return .next
+        case .next: return .jumpEnd
         case .bookmark: return .bookmark
         case .bookmarkFill: return .bookmarkFill
         case .copy: return .copy

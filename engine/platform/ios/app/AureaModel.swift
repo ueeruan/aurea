@@ -191,6 +191,8 @@ struct LayerItem: Identifiable, Equatable {
     var preserveTransparency: Bool = false
     /// Camada de ajuste que possui uma transição entre dois clipes (bit 22).
     var cutAdjustment: Bool = false
+    /// Desfoque de movimento ligado (bit 26): o símbolo dele no cabeçalho da linha do tempo.
+    var motionBlur: Bool = false
 
     var duration: Int32 { max(0, endFrame - startFrame) }
     // A layer backed by a null can still process the composition when marked as an adjustment.
@@ -227,7 +229,8 @@ struct LayerItem: Identifiable, Equatable {
                   clipCandidate: flags & (1 << 15) != 0,
                   shy: flags & (1 << 16) != 0,
                   preserveTransparency: flags & (1 << 17) != 0,
-                  cutAdjustment: flags & (1 << 22) != 0)
+                  cutAdjustment: flags & (1 << 22) != 0,
+                  motionBlur: flags & (1 << 26) != 0)
     }
 }
 
@@ -625,7 +628,8 @@ final class LayerRowSnapshot {
                          clipCandidate: flags & (1 << 15) != 0,
                          shy: flags & (1 << 16) != 0,
                          preserveTransparency: flags & (1 << 17) != 0,
-                         cutAdjustment: flags & (1 << 22) != 0)
+                         cutAdjustment: flags & (1 << 22) != 0,
+                         motionBlur: flags & (1 << 26) != 0)
     }
 }
 
@@ -1111,7 +1115,16 @@ final class AureaModel: ObservableObject {
     @Published var shapeSelectedParam = 5
     @Published var liveNoticePopup: LiveNoticePopupRequest?
     @Published var vectorEditingPoints = false
-    @Published var snapping = true
+    /// A escolha do ímã nesta sessão; nil = o padrão do modo (`snapping`).
+    @Published private var snappingChoice: Bool? = nil
+    /// Ímã da linha do tempo. 19/12/2026 (pedido do dono: idêntico ao AM 5.0.273): na
+    /// Composição com a v2 ele vem DESLIGADO — no Alight Motion mover, aparar e arrastar
+    /// keyframe não têm ímã. Na Edição (trilha magnética) continua ligado. A opção dos
+    /// ajustes do projeto troca nos dois casos. Par: EditorStore.kt.
+    var snapping: Bool {
+        get { snappingChoice ?? !(UiV2.shared.ligada && uiMode != AureaUiMode.edit) }
+        set { snappingChoice = newValue }
+    }
     /// Losangos de keyframe em todas as linhas (padrão); desligado, só as escolhidas mostram e deixam tocar.
     @Published var showAllKeyframes: Bool = true
     @Published var autoKeyTransforms = true
@@ -2527,6 +2540,9 @@ final class AureaModel: ObservableObject {
             ProxyOptimizer.shared.attach(engine)
             // UI v2 (teste): a qualidade cheia volta mais cedo depois do gesto (par do EditorStore.kt).
             engine.setQuickRefine(UiV2.shared.ligada)
+            // UI v2 (fluxo do Alight Motion, 19/12/2026): a camada nova entra com 2 s no cabeçote (par do EditorStore.kt).
+            engine.setNewLayerSeconds(UiV2.shared.ligada ? 2 : 0)
+            engine.setSplitToTop(UiV2.shared.ligada)
             // 0.5.2 (StorageView.swift): caches acima do teto e sobras do tmp que
             // nenhum projeto usa saem na abertura, fora da main (par do Android).
             AureaStorage.launchCleanup(engine)
@@ -7191,6 +7207,19 @@ final class AureaModel: ObservableObject {
 
     func realCameraStatus() -> [NSNumber] { engine.realCameraStatus() }
 
+    /// Liga ou desliga o 3D de uma camada qualquer (o símbolo dela no cabeçalho da linha do tempo).
+    func setLayer3D(_ id: Int64, on: Bool) {
+        guard engine.setLayer3D(on, forLayer: id) else { return }
+        syncAfterEdit()
+    }
+
+    /// Liga ou desliga o desfoque de movimento de uma camada, com o aviso (par do Android).
+    func setLayerMotionBlur(_ id: Int64, on: Bool) {
+        mutate { $0.setMotionBlur(on, forLayer: id) }
+        syncAfterEdit()
+        toast = AureaText.t(on ? "msg_desfoque_de_movimento_ligado" : "msg_desfoque_de_movimento_desligado")
+    }
+
     func enableLayer3D() {
         guard let id = primarySelection, engine.enableLayer3D(id) else { return }
         syncAfterEdit()
@@ -9030,7 +9059,8 @@ final class AureaModel: ObservableObject {
         } else { pendingSplit = (Set(layers.map(\.id)), targets, frame) }
         mutate { engine in
             if live { engine.pause() }
-            for row in targets {
+            // Do fundo para a frente: com a metade direita indo ao topo (UI v2), a ordem entre elas se mantém.
+            for row in targets.reversed() {
                 if live { engine.splitLayer(atPlayhead: row.id) } else { engine.splitLayer(row.id, atFrame: frame) }
             }
         }

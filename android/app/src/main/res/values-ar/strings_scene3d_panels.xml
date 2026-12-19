@@ -54,4 +54,12 @@
     <string name="c3d_more">المزيد</string>
     <string name="c3d_unlit">لون فقط بلا ضوء أو ظل</string>
     <string name="c3d_open_scene_hint">الإضاءة والأرضية والأجواء للمشهد كله.</string>
+    <string name="am3d_anim_when">التوقيت</string>
+    <string name="cap_am_margin">الهامش</string>
+    <string name="cap_am_corners">الزوايا</string>
+    <string name="cap_am_blur">التمويه</string>
+    <string name="cap_am_position">الموضع</string>
+    <string name="cap_am_height">الارتفاع</string>
+    <string name="cap_am_quality">الجودة</string>
+    <string name="cap_am_gap">الفاصل</string>
 </resources>

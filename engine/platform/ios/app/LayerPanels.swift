@@ -372,6 +372,7 @@ struct NativePanelChip: View {
     /// Divide a largura da linha com os botões vizinhos.
     var fill = false
     let action: () -> Void
+    @Environment(\.amParams) private var am
     init(_ title: String, selected: Bool = false, horizontal: CGFloat = 10, height: CGFloat? = nil, radius: CGFloat = 8, fontSize: CGFloat = 12, bold: Bool = false, fill: Bool = false, action: @escaping () -> Void) {
         self.title = title; self.selected = selected; self.horizontal = horizontal; self.height = height; self.radius = radius; self.fontSize = fontSize; self.bold = bold; self.action = action
         self.fill = fill
@@ -380,7 +381,8 @@ struct NativePanelChip: View {
         Button(action: action) {
             Text(title).font(.aurea(size: fontSize, weight: bold ? (selected ? .bold : .medium) : .regular)).foregroundStyle(selected ? AureaColors.accent : AureaColors.text).lineLimit(1)
                 .padding(.horizontal, horizontal).padding(.vertical, height == nil ? 6 : 0).frame(maxWidth: fill ? .infinity : nil).frame(height: height)
-                .background(selected ? AureaColors.accentDim : surface ?? AureaColors.chip, in: RoundedRectangle(cornerRadius: radius))
+                .background(am ? (selected ? AureaColors.fxSegmentPick : AureaColors.fxLowSurface) : selected ? AureaColors.accentDim : surface ?? AureaColors.chip,
+                            in: RoundedRectangle(cornerRadius: am ? AmMetrics.radius : radius))
         }.buttonStyle(AureaPressStyle(shrink: 1))
     }
 }
@@ -407,7 +409,11 @@ struct NativePanelToggle: View {
     var weight: Font.Weight = .semibold
     let set: (Bool) -> Void
     init(_ title: String, checked: Bool, fontSize: CGFloat = 14, weight: Font.Weight = .semibold, set: @escaping (Bool) -> Void) { self.title = title; self.checked = checked; self.fontSize = fontSize; self.weight = weight; self.set = set }
+    @Environment(\.amParams) private var am
     var body: some View {
+        if am { AmToggleRow(label: title, on: checked, onChange: set) } else { classic }
+    }
+    private var classic: some View {
         HStack {
             Text(title).font(.aurea(size: fontSize, weight: weight)).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).onTapGesture { set(!checked) }
             AureaToggle(checked: checked, onCheckedChange: set)
@@ -454,6 +460,7 @@ struct NativePanelRuler: View {
     private var shown: Float { dragging ? live : value }
     @Environment(\.paramRowStacked) private var stacked
     @Environment(\.paramRowMinimal) private var minimalRow
+    @Environment(\.amParams) private var am
     private var labelChip: some View {
         PropertyLabelChip(label, expression: expression, keyframe: look, onTap: { onSelect?() })
             .transformEnvironment(\.aureaSelectedProperty) { if onSelect != nil { $0 = selected ? label : nil } }
@@ -467,11 +474,32 @@ struct NativePanelRuler: View {
             }
     }
     var body: some View {
+        if am && plainLabelWidth == nil { AnyView(amRow) } else { AnyView(classicRow) }
+    }
+    /// Jeito do Alight Motion (AmParams.swift): 74 · régua · 56, sem ◆ próprio (o do trilho vale).
+    private var amRow: some View {
+        AmRowHost(row: identifier.isEmpty ? "row.\(label)" : identifier, look: look, toggle: toggleKey) { lit, focus in
+            AmRuler(label: label, value: shown, step: step, range: range,
+                    text: compactUnit ? numeroPtBr(shown, casas: decimals) + unit : comUnidade(numeroPtBr(shown, casas: decimals), unit),
+                    reset: reset, selected: lit || selected || dragging, enabled: enabled, look: look, identifier: identifier, spokenName: accessibilityName,
+                    // Quem tem `onSelect` escolhe a linha por conta própria (com o ◆ dela).
+                    onSelect: { if let onSelect { onSelect() } else { focus() } },
+                    onBegin: { live = value; dragging = true; model.beginGesture(label) }, onValue: { live = $0; set($0) }, onEnd: finish,
+                    onKeypad: keypad ? openKeypad : nil,
+                    onReset: reset == nil ? nil : backToDefault)
+        }
+        .onDisappear(perform: finish)
+    }
+    private func backToDefault() {
+        guard let reset, abs(shown - reset) > 0.001 * max(1, abs(reset)) else { return }
+        model.beginGesture(label); set(reset); model.endGesture()
+    }
+    private var classicRow: some View {
         // Em seção estreita o rótulo sobe e a régua fica com a largura toda.
         let onTop = stacked && plainLabelWidth == nil
         let minimal = onTop && minimalRow
         let valueText = compactUnit ? numeroPtBr(shown, casas: decimals) + unit : comUnidade(numeroPtBr(shown, casas: decimals), unit)
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
         if minimal {
             MinimalParamHeader(label: label, selected: selected || dragging, keyframe: look, value: valueText, enabled: enabled,
                                onSelect: { onSelect?() }, onTapValue: keypad ? openKeypad : nil)
@@ -1992,18 +2020,27 @@ private struct ShapeHumanRow: View {
 }
 
 /// The original drawShapeGlyph silhouettes, independent of the layer renderer.
-private struct ShapeEditGlyph: View {
+struct ShapeEditGlyph: View {
     let type: Int
     var body: some View {
-        Canvas { context, size in
-            let r = min(size.width, size.height) / 2, c = CGPoint(x: size.width / 2, y: size.height / 2)
-            let box = CGRect(x: c.x - r, y: c.y - r * 0.8, width: 2 * r, height: 1.6 * r)
+        Canvas { context, size in ShapeEditGlyph.draw(type, color: AureaColors.text, in: context, rect: CGRect(origin: .zero, size: size)) }
+    }
+
+    /// A mesma silhueta dentro de `rect` (também no cabeçalho da timeline da UI v2).
+    static func draw(_ type: Int, sides: Int = 5, aspect: CGFloat = 1.25, color: Color, in context: GraphicsContext, rect: CGRect) {
+            let r: CGFloat = min(rect.width, rect.height) / 2
+            let c: CGPoint = CGPoint(x: rect.midX, y: rect.midY)
+            // `aspect` = largura ÷ altura da caixa (retângulo e elipse).
+            let halfW: CGFloat = r * min(1, aspect)
+            let halfH: CGFloat = r * min(1, 1 / aspect)
+            let box = CGRect(x: c.x - halfW, y: c.y - halfH, width: 2 * halfW, height: 2 * halfH)
+            let corner: CGFloat = min(halfW, halfH) * 0.25
             var path = Path()
             switch type {
-            case 0: path.addRoundedRect(in: box, cornerSize: CGSize(width: r * 0.25, height: r * 0.25))
+            case 0: path.addRoundedRect(in: box, cornerSize: CGSize(width: corner, height: corner))
             case 1: path.addEllipse(in: box)
             case 3, 4:
-                let count = type == 3 ? 5 : 10
+                let count: Int = type == 3 ? sides : sides * 2
                 for i in 0..<count {
                     let a = -.pi / 2 + CGFloat(i) * .pi * 2 / CGFloat(count), radius = type == 4 && i % 2 == 1 ? r * 0.45 : r
                     let p = CGPoint(x: c.x + radius * cos(a), y: c.y + radius * sin(a))
@@ -2015,7 +2052,7 @@ private struct ShapeEditGlyph: View {
                 path.addRect(CGRect(x: c.x - r, y: c.y - t, width: 2 * r, height: 2 * t))
             case 6:
                 path.addEllipse(in: CGRect(x: c.x - r * 0.78, y: c.y - r * 0.78, width: r * 1.56, height: r * 1.56))
-                context.stroke(path, with: .color(AureaColors.text), lineWidth: r * 0.36); return
+                context.stroke(path, with: .color(color), lineWidth: r * 0.36); return
             case 7:
                 path.move(to: c); path.addLine(to: CGPoint(x: c.x + r, y: c.y))
                 path.addArc(center: c, radius: r, startAngle: .degrees(0), endAngle: .degrees(270), clockwise: false); path.closeSubpath()
@@ -2036,7 +2073,7 @@ private struct ShapeEditGlyph: View {
             case 12: path = ShapeGlyphPaths.quad(center: c, radius: r, [-0.6, -0.7, 0.6, -0.7, 1, 0.7, -1, 0.7])
             case 13: path = ShapeGlyphPaths.quad(center: c, radius: r, [-0.5, -0.7, 1, -0.7, 0.5, 0.7, -1, 0.7])
             case 14:
-                context.fill(ShapeGlyphPaths.gear(center: c, radius: r, teeth: 10, hub: 0.3), with: .color(AureaColors.text), style: FillStyle(eoFill: true)); return
+                context.fill(ShapeGlyphPaths.gear(center: c, radius: r, teeth: 10, hub: 0.3), with: .color(color), style: FillStyle(eoFill: true)); return
             case 15: path = ShapeGlyphPaths.doubleArrow(center: c, radius: r)
             case 16: path.addRoundedRect(in: CGRect(x: c.x - r, y: c.y - r * 0.14, width: 2 * r, height: 0.28 * r), cornerSize: CGSize(width: r * 0.06, height: r * 0.06))
             case 17: path = ShapeGlyphPaths.diamond(center: c, radius: r)
@@ -2044,20 +2081,19 @@ private struct ShapeEditGlyph: View {
             case 19: path = ShapeGlyphPaths.seal(center: c, radius: r, bumps: 12)
             case 20:
                 path.addArc(center: c, radius: r * 0.82, startAngle: .degrees(0), endAngle: .degrees(270), clockwise: false)
-                context.stroke(path, with: .color(AureaColors.text), lineWidth: r * 0.36); return
+                context.stroke(path, with: .color(color), lineWidth: r * 0.36); return
             case 21:
-                for part in ShapeGlyphPaths.bubble(center: c, radius: r) { context.fill(part, with: .color(AureaColors.text)) }
+                for part in ShapeGlyphPaths.bubble(center: c, radius: r) { context.fill(part, with: .color(color)) }
                 return
             case 22: path = ShapeGlyphPaths.bolt(center: c, radius: r)
             case 23:
-                context.stroke(ShapeGlyphPaths.wave(center: c, radius: r, waves: 2), with: .color(AureaColors.text), lineWidth: r * 0.3); return
+                context.stroke(ShapeGlyphPaths.wave(center: c, radius: r, waves: 2), with: .color(color), lineWidth: r * 0.3); return
             case 24: path = ShapeGlyphPaths.blob(center: c, radius: r)
             case 25: path = ShapeGlyphPaths.moon(center: c, radius: r)
             case 26: path = ShapeGlyphPaths.teardrop(center: c, radius: r)
             default: path.addRect(CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
             }
-            context.fill(path, with: .color(AureaColors.text))
-        }
+            context.fill(path, with: .color(color))
     }
 }
 
@@ -2199,9 +2235,18 @@ struct PanelItemRow: View {
     var danger = false
     var chevron = false
     let action: () -> Void
+    @Environment(\.amParams) private var am
+    init(glyph: Character, title: String, tag: String, detail: String? = nil, on: Bool = false, danger: Bool = false, chevron: Bool = false,
+         action: @escaping () -> Void) {
+        self.glyph = glyph; self.title = title; self.tag = tag; self.detail = detail
+        self.on = on; self.danger = danger; self.chevron = chevron; self.action = action
+    }
     var body: some View {
+        if am && !on { AmNavRow(glyph: glyph, label: title, tag: tag, value: detail, danger: danger, chevron: chevron, action: action) } else { classic }
+    }
+    private var classic: some View {
         let tint = danger ? AureaColors.danger : on ? AureaColors.accent : AureaColors.text
-        Button(action: action) {
+        return Button(action: action) {
             HStack(spacing: 8) {
                 CupertinoGlyph.text(glyph, size: 18, color: tint)
                 Text(title).font(.aurea(size: 13)).foregroundStyle(tint).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)

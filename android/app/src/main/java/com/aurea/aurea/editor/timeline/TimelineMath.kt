@@ -510,6 +510,74 @@ internal object WaveGrid {
 }
 
 /** Reordenar: linha de destino sob o dedo (0 = topo = camada da frente). */
+/**
+ * UI v2: o elástico das pontas da linha do tempo (gravação do dono no Alight Motion, 19/12/2026).
+ * Passar do limite anda cada vez menos e, ao soltar, volta numa mola sem balanço: na gravação o
+ * pico vem ~0,11 s depois de bater e a sobra cai a ~55 % a cada 65 ms, o que dá ω ≈ 9,5 rad/s.
+ * Par do iOS (`Elastic` em TimelineMath.swift).
+ */
+internal object Elastic {
+    const val RESISTANCE = 0.55f
+    /** Rigidez da mola de volta (ω²), criticamente amortecida. */
+    const val STIFFNESS = 90f
+
+    /** O quanto aparece para um dedo que passou [raw] px do limite numa vista de [size] px. */
+    fun rubber(raw: Float, size: Float): Float {
+        if (raw == 0f || size <= 0f || !raw.isFinite()) return 0f
+        val d = abs(raw)
+        val shown = (1f - 1f / (d * RESISTANCE / size + 1f)) * size
+        return if (raw < 0f) -shown else shown
+    }
+
+    /** O inverso: quanto o dedo teria passado para aparecer [shown] (pegar a vista no meio da volta). */
+    fun unrubber(shown: Float, size: Float): Float {
+        if (shown == 0f || size <= 0f) return 0f
+        val d = min(abs(shown), size * 0.95f)
+        val raw = (1f / (1f - d / size) - 1f) * size / RESISTANCE
+        return if (shown < 0f) -raw else raw
+    }
+}
+
+/** UI v2: as barras finas de rolagem da linha do tempo (mesma gravação). */
+internal object ScrollBars {
+    const val HOLD_MS = 800L
+    const val FADE_MS = 250L
+    /** Segurar a barra este tanto antes de arrastar leva a lista por ela. */
+    const val GRAB_MS = 180L
+
+    fun alpha(sinceMs: Long): Float = when {
+        sinceMs < HOLD_MS -> 1f
+        sinceMs >= HOLD_MS + FADE_MS -> 0f
+        else -> 1f - (sinceMs - HOLD_MS) / FADE_MS.toFloat()
+    }
+
+    /** Começo e tamanho da barra num trilho de [track] px; o elástico ([over]) encolhe a barra. */
+    fun thumb(track: Float, viewport: Float, content: Float, scroll: Float, over: Float, minLength: Float): Pair<Float, Float> {
+        if (track <= 0f || viewport <= 0f) return 0f to 0f
+        val full = max(viewport, content)
+        val length = max(min(minLength, track), track * viewport / full - abs(over) * track / full)
+        val range = max(0f, full - viewport)
+        val at = if (range <= 0f) (if (over > 0f) 1f else 0f) else (scroll / range).coerceIn(0f, 1f)
+        return (track - length) * at to length
+    }
+}
+
+/**
+ * UI v2: as fileiras andam até o lugar em vez de pular enquanto uma camada é arrastada na pilha
+ * (mesma gravação: a vizinha cobre ~60 % do caminho em 0,1 s e chega em ~0,2 s).
+ */
+internal object RowGlide {
+    private const val TAU_SECONDS = 0.065f
+    const val SETTLED_PX = 0.5f
+    /** Opacidade da camada na mão: dá para ver as de baixo. */
+    const val LIFTED_ALPHA = 0.5f
+
+    fun step(current: Float, target: Float, dtSeconds: Float): Float {
+        val next = current + (target - current) * (1f - kotlin.math.exp(-dtSeconds.coerceIn(0f, 0.05f) / TAU_SECONDS))
+        return if (abs(target - next) < SETTLED_PX) target else next
+    }
+}
+
 internal object Reorder {
     /** Presentation only. Expanded property rows travel with their owning layer. */
     data class Preview(val offsets: FloatArray, val sourceStart: Int, val sourceEnd: Int, val gapTop: Float)
@@ -621,6 +689,34 @@ internal object GestureLimit {
  * variação por id: a mesma camada tem a cor do tipo dela. Conta inteira, igual
  * no iOS (`ClipColors.solid`).
  */
+/**
+ * As cores dos clipes na UI v2 (19/12/2026): tons claros com o nome em tinta escura, como na
+ * imagem que o dono mandou. Forma, texto e nulo foram medidos nela; o grupo veio do vídeo de
+ * 17/12; os tipos que só o AUREA tem seguem a mesma família. Par: `AmClipColors` (Swift).
+ */
+internal object AmClipColors {
+    /** A forma alterna três tons vizinhos, um por camada. */
+    val SHAPE: IntArray = intArrayOf(0xFF48B3CE.toInt(), 0xFF4EC4C1.toInt(), 0xFF4CBDC6.toInt())
+    /** O nome do clipe. */
+    const val INK: Int = 0xFF14181F.toInt()
+
+    /** [kind] = `LayerType.kind`; [id] escolhe o tom da forma (o mesmo enquanto a camada existir). */
+    fun of(kind: Int, id: Long): Int = when (kind) {
+        5 -> SHAPE[Math.floorMod(id, SHAPE.size.toLong()).toInt()]
+        4 -> 0xFFF9B048.toInt()                       // texto
+        6, 7 -> 0xFFBCC2CD.toInt()                    // nulo e ajuste
+        12 -> 0xFFE8838A.toInt()                      // grupo
+        1 -> 0xFF8FA6F0.toInt()                       // vídeo
+        2 -> 0xFF86C7F0.toInt()                       // imagem
+        3 -> 0xFF7FD19B.toInt()                       // áudio
+        8 -> 0xFFB7A6F2.toInt()                       // câmera
+        9 -> 0xFFF2D06B.toInt()                       // luz
+        10 -> 0xFFF29A6B.toInt()                      // objeto 3D
+        11 -> 0xFFE79AC8.toInt()                      // partículas
+        else -> 0xFFBCC2CD.toInt()
+    }
+}
+
 internal object ClipColors {
     /** Interpolação por canal ARGB, `num/den` de [a] para [b], arredondada. */
     fun mix(a: Int, b: Int, num: Int, den: Int): Int {
@@ -879,9 +975,12 @@ internal object UiV2Gestures {
     /** A inércia para abaixo desta velocidade (dp/s), como o iOS (12 pt/s). */
     const val FLING_STOP_DP = 12f
 
-    /** Segurar para pegar o clipe na visão geral: ~220 ms com o toque longo de 400 ms (T6: 200–225 ms no AM). */
-    fun holdFraction(kind: HitKind, compact: Boolean): Float =
-        if (!compact && kind == HitKind.BODY) 0.55f else OmegaHold.fraction(kind, compact)
+    /**
+     * Segurar para pegar o clipe: os mesmos prazos da [OmegaHold]. O estudo de 19/12/2026 do
+     * AM 5.0.273 leu 95 % do toque longo no código (~380 ms) e mediu "250 ms não pega, 400 ms
+     * pega"; os 55 % (~220 ms) do estudo de 10/12 saíram.
+     */
+    fun holdFraction(kind: HitKind, compact: Boolean): Float = OmegaHold.fraction(kind, compact)
 
     /** A vista (quadro sob o cabeçote, no meio) que mantém [focusFrame] sob [focusX] com [pxPerFrame] novo. */
     fun anchoredView(focusFrame: Double, focusX: Float, centerX: Float, pxPerFrame: Float): Double =

@@ -120,8 +120,8 @@ internal fun WholeModelTexture(env: PanelEnv) {
         if (uri != null) store.ensureWholeTexture()?.let { store.setEffectImage(uri, it) }
     }
     val imageName = fx?.let { store.effectImageName(it.effectId) }.orEmpty()
-    KitHint(stringResource(R.string.m3d_texture_hint))
-    Spacer(Modifier.height(6.dp))
+    KitNote(stringResource(R.string.m3d_texture_hint))
+    Spacer(Modifier.height(kitSide(6.dp)))
     TextureRows(env, fx, imageName, "panel3d.texture.whole", onPick = { picker.launch(arrayOf("image/*")) })
 }
 
@@ -150,7 +150,7 @@ private fun TextureRows(env: PanelEnv, fx: LayerEffect?, imageName: String, tag:
         KitTitle(stringResource(R.string.m3d_tex_scroll))
         TextureParamRow(env, fx, store.paramOf(fx.effectId, PT_SCROLL_X), stringResource(R.string.m3d_tex_scroll_x), "%/s", 1f, 0, 0f, "$tag.scrollX", false, "rolar textura 3D")
         TextureParamRow(env, fx, store.paramOf(fx.effectId, PT_SCROLL_Y), stringResource(R.string.m3d_tex_scroll_y), "%/s", 1f, 0, 0f, "$tag.scrollY", false, "rolar textura 3D")
-        KitHint(stringResource(R.string.m3d_tex_scroll_hint))
+        KitNote(stringResource(R.string.m3d_tex_scroll_hint))
     }
     PanelItemRow(CupertinoGlyph.ArrowCounterclockwise, stringResource(R.string.m3d_texture_original), "$tag.remove") {
         store.removeEffect(fx.effectId)
@@ -210,8 +210,10 @@ internal fun Parts3DEditor(env: PanelEnv, names: List<String>, animationOnly: Bo
 /** A lista: uma linha de 48 dp por parte, com o que a parte tem (textura própria, escondida). */
 @Composable
 private fun PartsList(store: EditorStore, names: List<String>, onOpen: (Int) -> Unit) {
-    KitHint(stringResource(R.string.fn_part_list_hint))
-    Spacer(Modifier.height(4.dp))
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+    AmGroup(stringResource(R.string.shape3d_parts), "panel3d.parts") {
+    KitNote(stringResource(R.string.fn_part_list_hint))
+    Spacer(Modifier.height(kitSide(4.dp)))
     val ownTexture = stringResource(R.string.m3d_part_own_texture)
     val hiddenLabel = stringResource(R.string.m3d_part_hidden)
     names.forEachIndexed { i, n ->
@@ -219,7 +221,7 @@ private fun PartsList(store: EditorStore, names: List<String>, onOpen: (Int) -> 
         val textured = store.partEffect(PART_TEXTURE, i) != null
         val hidden = store.partEffect(PART_HIDE, i)?.enabled == true
         val state = listOfNotNull(ownTexture.takeIf { textured }, hiddenLabel.takeIf { hidden }).joinToString(" · ")
-        Row(
+        if (am) AmNavRow(CupertinoGlyph.CubeBox, name, "panel3d.part.$i", state.ifEmpty { null }) { onOpen(i) } else Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 2.dp).clip(RoundedCornerShape(6.dp))
                 .background(AureaColors.FxLowSurface).testTag("panel3d.part.$i")
                 .semantics(mergeDescendants = true) { contentDescription = name; if (state.isNotEmpty()) stateDescription = state }
@@ -237,6 +239,7 @@ private fun PartsList(store: EditorStore, names: List<String>, onOpen: (Int) -> 
             CupertinoIcon(CupertinoGlyph.ChevronRight, 14.dp, AureaColors.Muted)
         }
     }
+    }
 }
 
 /** A parte aberta: ‹ nome; a textura dela e Esconder esta parte. */
@@ -251,12 +254,13 @@ private fun PartOpen(env: PanelEnv, part: Int, name: String, animationOnly: Bool
             style = AureaType.Base.merge(TextStyle(fontSize = 15.sp, fontWeight = FontWeight.W700, color = AureaColors.Text)))
     }
     val transform = store.partEffect(PART_TRANSFORM, part)
+    AmGroup(stringResource(R.string.fx3d_name_part_transform), "panel3d.part.transformCard") {
     if (transform == null) {
         PanelItemRow(CupertinoGlyph.CubeBox, stringResource(R.string.fx3d_name_part_transform), "panel3d.part.animate") {
             store.ensurePartEffect(PART_TRANSFORM, part)
         }
     } else {
-        KitTitle(stringResource(R.string.fx3d_name_part_transform))
+        if (!com.aurea.aurea.ui.ds.LocalAmParams.current) KitTitle(stringResource(R.string.fx3d_name_part_transform))
         store.effectParams[transform.effectId].orEmpty().drop(1).forEach { parameter ->
             val axis = "XYZ"[(parameter.index - 1).mod(3)].toString()
             val label = when (parameter.index) {
@@ -271,15 +275,17 @@ private fun PartOpen(env: PanelEnv, part: Int, name: String, animationOnly: Bool
                 parameter.defaultValue.getOrElse(0) { 0f }, "panel3d.part.transform.${parameter.index}", true, "animar parte 3D")
         }
     }
+    }
     if (animationOnly) return
     val fx = store.partEffect(PART_TEXTURE, part)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) store.ensurePartEffect(PART_TEXTURE, part)?.let { store.setEffectImage(uri, it) }
     }
+    AmGroup(stringResource(R.string.c3d_tab_image), "panel3d.part.textureCard") {
     TextureRows(env, fx, fx?.let { store.effectImageName(it.effectId) }.orEmpty(), "panel3d.part.texture",
         onPick = { picker.launch(arrayOf("image/*")) })
     // Esconder a parte: o efeito Esconder com primeira = última = a parte.
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(kitSide(6.dp)))
     val hide = store.partEffect(PART_HIDE, part)
     val hidden = hide != null && hide.enabled
     Box(Modifier.testTag("panel3d.part.hide")) {
@@ -291,5 +297,6 @@ private fun PartOpen(env: PanelEnv, part: Int, name: String, animationOnly: Bool
                 hide != null -> store.setEffectEnabled(hide.effectId, on)
             }
         }
+    }
     }
 }

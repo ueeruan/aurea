@@ -327,7 +327,11 @@ struct LayerPanelView: View {
                     }
                     rowDivider
                     timeButton(.split, "editor_dividir_cabecote", "timeline.cut.split") {
-                        insideEdit(l, locked) { model.splitAtPlayhead([l.id]) }
+                        insideEdit(l, locked) {
+                            model.splitAtPlayhead([l.id])
+                            // UI v2 (medido no AM 5.0.273): dividir solta a seleção.
+                            if UiV2.shared.ligada { model.clearSelection() }
+                        }
                     }
                     rowDivider
                     timeButton(.trimEnd, "editor_aparar_fim_cabecote", "timeline.cut.end") {

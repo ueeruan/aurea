@@ -161,6 +161,14 @@ enum FxParamRowMath {
         label.trimmingCharacters(in: .whitespacesAndNewlines).count <= labelOneLineMaxChars ? 1 : 2
     }
 
+    /// Passo da régua de Escalar, em px da caixa por pt: 0,5 % do lado maior, com piso de 0,5 px.
+    /// ~200 pt de dedo valem 100 % em qualquer tamanho de camada (pedido do dono, 19/12/2026:
+    /// o passo fixo de 0,2 px do fluxo novo era lento demais).
+    static func scaleRulerUnits(width: Float, height: Float) -> Float {
+        let side = max(abs(width), abs(height))
+        return side.isFinite ? max(0.5, side * 0.005) : 0.5
+    }
+
     /// Ganho do arrasto: dois dedos, lento (fino) ou rápido (1:1).
     static func scrubGain(pointers: Int, speed: Float) -> Float {
         if pointers >= 2 { return twoFingerGain }

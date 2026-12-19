@@ -773,9 +773,8 @@ struct TransformView: View {
         let w = StageGeom.width(d), h = StageGeom.height(d)
         let sized = w > 0 && h > 0
         let side = axisY ? h : w
-        // Passo constante no gesto (px por pt): ~300 pt de dedo atravessam a mídia.
-        // UI v2 (régua do AM 5.0.273, medida em 19/12/2026): 1 px de tamanho por risco de 5 pt.
-        let units: Float = sized ? (UiV2.shared.ligada ? 0.2 : max(0.5, max(w, h) / 300)) : 0.5
+        // Proporcional à camada; devagar, a régua anda 1/4 (FxParamRowMath.scrubGain), para o ajuste fino.
+        let units: Float = sized ? FxParamRowMath.scaleRulerUnits(width: w, height: h) : 0.5
         let property: UInt32 = axisY ? 4 : 3
         let marks = sized ? (axisY ? scaleMarksH : scaleMarksW) : []
         let current = sized ? side * value(property) : value(property) * 100
@@ -784,7 +783,7 @@ struct TransformView: View {
                       active: primary, height: bounds.size.height)
                 .overlay { TransformRulerMarks(value: current, unitsPerDp: units, marks: marks, zero: false) }
                 .valueDrag(enabled: !locked, start: { sized ? side * value(property) : value(property) * 100 },
-                           unitsPerDp: { units }, min: -.infinity, max: .infinity, steady: UiV2.shared.ligada,
+                           unitsPerDp: { units }, min: -.infinity, max: .infinity,
                            onStart: {
                                gestureValues = [value(3) * 100, value(4) * 100, value(5) * 100]
                                rulerSnapIndex = -1

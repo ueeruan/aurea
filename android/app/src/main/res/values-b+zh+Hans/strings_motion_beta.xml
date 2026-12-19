@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">正在等待视频解码器...</string>
     <string name="motion_link_media">重新链接媒体</string>
     <string name="motion_view_layer">查看图层</string>
-    <string name="motion_release_body">Aurea 1.2.2 (2247)\n• Aurea Live2D（免费）：让你的画变成会动的角色。自动分离脸、眼睛、嘴、头发、手臂和腿，用屏幕上的控制点就能移动。\n• 头发物理：拉一下就会摆动。\n• 把视频里的表情和头部动作复制到角色上。\n• 全新 AureaEnchance：边缘更平滑、更清晰，并保留原有色彩。\n• 3D 环境和 3D 颜色与填充全部重做，带预览，步骤更少。\n• 轻量效果列表：缩略图已预先做好，滚动时不再耗尽内存。\n• 使用复杂字体的文字不再卡住屏幕。\n• 安装插件、移除背景、返回应用和打开照片时卡顿更少。</string>
+    <string name="motion_release_body">Aurea 1.2.4 (2250)\n• 编辑更直接：选中图层后，在预览任意位置拖动或双指缩放。\n• 时间轴更流畅：惯性滚动、跟随手指的缩放，并聚焦所选图层。\n• 直接在图层标题上开启 3D 和动态模糊。\n• 播放按钮居中，并有小拉杆可上下移动屏幕。\n• 3D 面板改为卡片，标尺和数值在同一行。\n• 字幕全新设计：列表、样式、设置和模板集中在一处。\n• 节拍标记按钮回来了。</string>
     <string name="motion_export_checking_media">正在检查媒体...</string>
 </resources>

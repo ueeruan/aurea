@@ -54,4 +54,11 @@ class ParamRowMathTest {
         assertEquals(0.5f, ParamRowMath.tickBrightness(75f, 100f), 1e-6f)
         assertEquals(0f, ParamRowMath.tickBrightness(10f, 0f), 0f)
     }
+
+    @Test fun scaleRulerCoversTheLayerInAboutTwoHundredDp() {
+        assertEquals(9.6f, ParamRowMath.scaleRulerUnits(1080f, 1920f), 0.001f)
+        assertEquals(1920f, 200f * ParamRowMath.scaleRulerUnits(1920f, 1080f), 0.01f)
+        assertEquals(0.5f, ParamRowMath.scaleRulerUnits(20f, 10f), 0f)
+        assertEquals(0.5f, ParamRowMath.scaleRulerUnits(Float.NaN, 10f), 0f)
+    }
 }

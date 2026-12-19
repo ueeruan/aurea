@@ -60,7 +60,6 @@ import com.aurea.aurea.ui.theme.CupertinoIcon
 import com.aurea.aurea.ui.theme.LayerType
 import com.aurea.aurea.ui.theme.tocavel
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.roundToInt
 
 // =============================================================================
@@ -98,6 +97,8 @@ internal fun MarkedRuler(
     state: String? = null,
     /** Ímã da régua (zero e o padrão do parâmetro, ver [valueDrag]). */
     snaps: FloatArray = ParamRowMath.DEFAULT_SNAPS,
+    /** Passo constante na v2. A régua de Escalar desliga: rápido cobre muito, devagar ajusta fino. */
+    steady: Boolean = true,
 ) {
     Box(
         modifier
@@ -110,7 +111,7 @@ internal fun MarkedRuler(
                 enabled = enabled,
                 start = value,
                 unitsPerDp = { unitsPerDp },
-                steady = com.aurea.aurea.editor.amFlowOn,
+                steady = steady && com.aurea.aurea.editor.amFlowOn,
                 min = min,
                 max = max,
                 onStart = onStart,
@@ -234,8 +235,8 @@ internal fun ColumnScope.ScaleFace(env: PanelEnv, depth: Boolean) {
     val snapW = remember(d.id) { RulerSnap { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } }
     val snapH = remember(d.id) { RulerSnap { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } }
     val from = remember(d.id) { FloatArray(3) }
-    // UI v2 (régua do AM 5.0.273, medida em 19/12/2026): 1 px de tamanho por risco de 5 dp.
-    val unitsPerDp = if (inPx) (if (com.aurea.aurea.editor.amFlowOn) 0.2f else max(baseW, baseH) * 0.005f) else 0.5f
+    // Proporcional à camada; devagar, a régua anda 1/4 (ParamRowMath.scrubGain), para o ajuste fino.
+    val unitsPerDp = if (inPx) ParamRowMath.scaleRulerUnits(baseW, baseH) else 0.5f
     val tolerance = 6f * unitsPerDp
     // Ímã (05/12/2026, testadora: "snap ... at the 0 value, right before it goes negative"):
     // o zero e o tamanho original (escala 100 %) grudam com um toque de vibração.
@@ -317,6 +318,7 @@ internal fun ColumnScope.ScaleFace(env: PanelEnv, depth: Boolean) {
                     enabled = enabled,
                     marks = if (leadH) marksH else marksW,
                     snaps = if (leadH) detentH else detentW,
+                    steady = false,
                     onStart = {
                         current().copyInto(from)
                         refreshMarks()
@@ -339,6 +341,7 @@ internal fun ColumnScope.ScaleFace(env: PanelEnv, depth: Boolean) {
                     enabled = enabled,
                     marks = marksW,
                     snaps = detentW,
+                    steady = false,
                     onStart = {
                         current().copyInto(from)
                         refreshMarks()
@@ -361,6 +364,7 @@ internal fun ColumnScope.ScaleFace(env: PanelEnv, depth: Boolean) {
                     enabled = enabled,
                     marks = marksH,
                     snaps = detentH,
+                    steady = false,
                     onStart = {
                         current().copyInto(from)
                         refreshMarks()

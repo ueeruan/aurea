@@ -180,6 +180,35 @@ outros, o tablet deitado, a v1 e o Aurea PC não mudam. Detalhe em `AM_fluxo_edi
 
 Android: compilado, 288 testes sem falha, visto em 411 e 360 dp. iOS: escrito, não compilado.
 
+## Corte, reordenação, gravação do dono e símbolos na faixa (19/12, 5ª rodada)
+
+- Dividir leva a metade da direita ao topo da pilha; aparar mantém a seleção.
+- Elástico nas pontas, barras finas de rolagem, faixa translúcida ao reordenar, sem parar a reprodução.
+- Símbolos de 3D e desfoque no cabeçalho de cada faixa, ▶ no centro, tracinho da tela, botão de batidas.
+- Motor: `set_split_to_top`, `set_new_layer_seconds` e `kLayerRowFlagMotionBlur`, com teste de host.
+
+Android: compilado, testes de unidade sem falha, roteiros no emulador. Medidas em
+`AM_fluxo_edicao_5.0.273.md`, §13.
+
+## Painéis 3D e Legendas em cartões com réguas (19/12, 6ª rodada)
+
+- Todos os painéis 3D e as Legendas no formato de parâmetros (§14 da especificação).
+- Nomes trocados corrigidos nos 8 idiomas: o estilo Neon aparecia como "Destaque" e o Karaokê como "Neon".
+- O aviso de "sem legendas" não cita mais a aba "Criar", que não existe.
+
+Android: compilado e conferido no emulador. iOS: todas as rodadas compilaram no GitHub Actions em
+19/12 (1.2.4, build 2249); nenhuma tela foi vista em iPhone ou simulador.
+
+## Régua de Escalar mais rápida (19/12, depois da 1.2.4)
+
+O dono achou a régua lenta demais para aumentar e diminuir. Ela deixou o passo fixo de 0,2 px por dp e
+voltou a ser proporcional: 0,5 % do lado maior por dp, ¼ disso no arrasto lento, igual nas duas
+plataformas. Inclinar não mudou.
+
+Android: compilado, testes de unidade sem falha. No emulador (n = 1, círculo de 324 px): 200 dp rápidos
+levam a 645 px (antes, ~40 px a mais), 100 px de tela em 2 s somam 13 px, e um Desfazer volta a 324.
+iOS: escrito, não compilado. Não está no build 2249.
+
 ## O que continua de fora (e por quê)
 
 - **Auto-rolagem sem mover o playhead:** na Composição a vista é o próprio playhead, que fica fixo no meio. Separar os dois muda a timeline inteira. Está registrado como conflito em `AUREA_gap_report.md` e espera decisão do dono.

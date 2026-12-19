@@ -43,6 +43,16 @@ object ParamRowMath {
     fun labelMaxLines(label: String): Int =
         if (label.trim().length <= LABEL_ONE_LINE_MAX_CHARS) 1 else 2
 
+    /**
+     * Passo da régua de Escalar, em px da caixa por dp: 0,5 % do lado maior, com piso de 0,5 px.
+     * Assim ~200 dp de dedo valem 100 % em qualquer tamanho de camada (pedido do dono,
+     * 19/12/2026: o passo fixo de 0,2 px do fluxo novo era lento demais).
+     */
+    fun scaleRulerUnits(width: Float, height: Float): Float {
+        val side = maxOf(abs(width), abs(height))
+        return if (side.isFinite()) maxOf(0.5f, side * 0.005f) else 0.5f
+    }
+
     /** Ganho do arrasto: dois dedos, lento (fino) ou rápido (1:1). */
     fun scrubGain(pointers: Int, speedDpPerMs: Float): Float {
         if (pointers >= 2) return TWO_FINGER_GAIN

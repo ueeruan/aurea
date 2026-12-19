@@ -354,7 +354,7 @@ fun Modifier.valueDrag(
     snaps: FloatArray = ParamRowMath.DEFAULT_SNAPS,
     /**
      * Ganho CONSTANTE: o arrasto devagar não reduz o passo (dois dedos continuam em 1/10).
-     * UI v2: as réguas de Escalar e Inclinar andam assim, como a régua do Alight Motion.
+     * UI v2: a régua de Inclinar anda assim. A de Escalar, não (era lenta demais, 19/12/2026).
      */
     steady: Boolean = false,
 ): Modifier = if (!enabled) this else composed {

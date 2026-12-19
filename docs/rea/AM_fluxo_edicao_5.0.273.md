@@ -126,8 +126,8 @@ cada camada); pelo código, segurar uma camada na prévia sem nada escolhido tam
 - Barra de baixo (42 dp): estender até o começo, mover para a esquerda; alinhar à esquerda,
   distribuir e alinhar à direita **no tempo**.
 
-Reordenar faixas: arrastar o "≡" segurando 200 ms não reordenou. **Não comprovado** como se
-reordena.
+Reordenar faixas: arrastar o "≡" segurando 200 ms não reordenou. Medido depois: com ~500 ms no
+"≡" (35 dp) ou no fundo vazio da faixa, reordena (ver §13).
 
 ## 6. O que o código do pacote diz [código]
 
@@ -188,7 +188,7 @@ aconteceu o achado está marcado como incerto naquele arquivo.
 - Voltar: fecha o painel aberto → sai da tela cheia → sai da seleção múltipla → fecha um
   nível → salva e sai do projeto.
 
-**Não lido:** zoom máximo, gatilho da reordenação, alvos e distância do ímã da prévia
+**Não lido no código:** zoom máximo, gatilho da reordenação (medido por gesto, §13), alvos e distância do ímã da prévia
 (`SnapGuide`), alças de canto e giro na prévia, e o fragmento do Mover e transformar (ordem
 das abas, passo da régua, criação de keyframe).
 
@@ -204,7 +204,7 @@ AUREA Beta do emulador (build de 10/12) com a mesma bateria:
 | Arrastar sobre outra camada com uma escolhida | move a escolhida | escolhia e movia a outra | **move a escolhida** (v2) |
 | Pinça fora da camada escolhida | escala a escolhida | ampliava a vista | **escala a escolhida** (v2; a lupa devolve a vista) |
 | Arrastar sobre camada sem seleção | só escolhe | escolhia e movia | **só escolhe** (v2) |
-| Tocar em outra camada com uma escolhida | não troca | troca a seleção | troca a seleção (mantido de propósito) |
+| Tocar em outra camada com uma escolhida | não troca | trocava a seleção | **solta a seleção; o toque seguinte escolhe** (v2) |
 | Pinça: âncora da escala | ponto entre os dedos, sem giro | a própria camada, com giro | **ponto entre os dedos, sem giro** (v2; ver §11) |
 | Tocar no vazio da prévia | limpa a seleção | limpa a seleção | igual |
 | Trackpad do Mover | +100 px → +89 px do projeto | +100 px → +81 px | igual ao de antes |
@@ -328,7 +328,7 @@ com os mesmos "Reset"). O que mudou, com a v2 no toque:
 |---|---|---|---|
 | Ganho do trackpad | 1 px do dedo = 1 unidade da cena | largura do projeto / 360 por dp (1,14 un/px aqui; cresce com o projeto) | 1 px = 1 unidade |
 | Zero do disco | botão à direita | botão no alto | botão à direita |
-| Régua de Escalar | 1 px de tamanho por risco de 5 dp, ganho constante | 0,5 % do lado maior por dp, ¼ no arrasto lento | 0,2 px por dp, ganho constante |
+| Régua de Escalar | 1 px de tamanho por risco de 5 dp, ganho constante | 0,5 % do lado maior por dp, ¼ no arrasto lento | 0,5 % do lado maior por dp, ¼ no arrasto lento (a medida do Alight Motion foi usada na 1.2.4 e o dono achou lenta demais) |
 | Régua de Inclinar | 0,1° por risco de 5 dp | 0,2° por dp (0,1° por ponto no iOS), ¼ no arrasto lento | 0,02° por dp, ganho constante |
 | Prévia na aba Mover | um dedo move; dois dedos não escalam | um dedo movia; pinça escalava e girava | um dedo move; dois dedos não fazem nada |
 | Prévia na aba Girar | nada | movia e escalava | nada |
@@ -377,7 +377,8 @@ AUREA; nenhum foi copiado. O nome da aba continua na descrição (TalkBack/Voice
 - **Pivô:** continua no segundo toque na aba Mover.
 - **Onde:** opção `iconTabs` do `PanelFrame` (`PanelChrome.kt` / `DesignSystem.swift`), ligada só
   em `TransformPanel.kt` / `TransformView.swift`. Os outros painéis, o painel alto do tablet, a
-  v1 e o Aurea PC não mudam.
+  v1 e o Aurea PC não mudam. **Na 5ª rodada** (§13) a coluna de ícones passou a valer para os outros
+  painéis com abas.
 - **Ainda diferente:** a altura do painel. No Alight Motion são 200 dp; no AUREA o painel é mais
   alto e as células acompanham (~84 dp em vez de 50).
 
@@ -385,3 +386,49 @@ Validação (Android): build ok e 288 testes sem falha. No emulador, as quatro a
 conteúdo certo em 411 dp e em 360 dp, o segundo toque abre o Pivô e o seguinte volta ao Mover,
 e trocar de aba não altera a rotação. iOS: escrito, **não compilado**. Não testado: tablet,
 fonte grande do sistema, TalkBack, RTL e camada de câmera (três abas).
+
+## 13. Corte, reordenação e a gravação do dono (19/12/2026, 5ª rodada)
+
+Fontes: bateria de gestos no Alight Motion do emulador e uma gravação de tela do dono usando o
+Alight Motion no iPhone (384 × 832, 69,6 s; intervalo mediano entre quadros 16,7 ms, máximo
+51,7 ms). Medidas da gravação têm n = 1.
+
+| Comportamento | Alight Motion | AUREA (v2) |
+|---|---|---|
+| Dividir no cabeçote | a metade da direita vai para o topo da pilha, com o mesmo nome | igual (`Engine::set_split_to_top`); quem está num recorte fica no lugar |
+| Aparar no cabeçote | mantém a seleção; para no fim da mídia | igual |
+| Reordenar | ~500 ms no "≡" ou no fundo vazio | igual; a faixa levantada fica translúcida, as outras abrem espaço animadas e a reprodução não para |
+| Seleção múltipla | segurar o cabeçalho; tocar em outro cabeçalho soma | igual; tocar no clipe sai do modo |
+| Pontas da linha do tempo | elástico nos dois eixos, volta com ω ≈ 9–10/s | igual (mola com amortecimento 1, rigidez ≈ 90) |
+| Barras de rolagem | finas, somem sozinhas | igual |
+| Troca de painel | empurra da direita em 0,10–0,12 s | igual |
+| Arrastar na prévia | sem ímã | igual, com linhas-guia |
+
+Pedidos do dono que não vêm do Alight Motion: símbolos de **3D** e de **desfoque de movimento**
+no cabeçalho de cada faixa (o segundo lê `kLayerRowFlagMotionBlur`, novo), **▶ no centro da barra
+de reprodução**, **tracinho** para subir e descer a tela e a volta do botão de **marcar batidas**.
+
+Diferenças mantidas: as alças de redimensionar seguem 1:1 com o dedo (lá são 1,25–1,3×), o menu
+"⋮" continua, o botão de qualidade saiu da barra por padrão (volta em Personalizar o app).
+
+## 14. Painéis 3D e Legendas no formato de parâmetros (19/12/2026, 6ª rodada)
+
+O formato observado: trilho à esquerda com ‹, ◆, curva e ⋯; no meio, cartões com título que
+recolhe ("▼ Nome"); cada parâmetro é uma linha com rótulo, régua de riscos e caixa de valor; a
+linha tocada acende e o ◆ do trilho passa a ser dela; abas em coluna de ícones à direita.
+
+- **Componentes:** `AmParams.kt` e `AmParams.swift`, só com a v2 no toque. Painéis antigos leem
+  `LocalAmParams` / `\.amParams` e trocam de desenho sem duplicar a regra de edição.
+- **3D:** cor e material, imagem, luz, sombra, ambiente (pronto, luz, chão, efeitos, qualidade),
+  forma e partes, texto e imagem 3D, modelo importado, terreno, nuvem, Rig, captura de movimento
+  e névoa da câmera.
+- **Legendas:** `CaptionAmPanel.kt` e `CaptionAmPanel.swift`; abas Lista, Estilo, Ajustes e
+  Modelos. O arrasto inteiro de uma régua, ou a sessão do seletor de cor, é um passo de desfazer.
+- **Ficam como estavam:** modo Edição e Aurea PC.
+
+Validação Android (emulador, n = 1): forma, terreno, nuvem, câmera, imagem 3D e modelo com
+animação abertos em todas as abas; legenda criada de um SRT, tamanho 6,5 % → 5,5 % num arrasto,
+um Desfazer volta a 6,5 % e Refazer devolve 5,5 %. **Não testado:** Rig e captura de movimento num
+modelo humanoide, TalkBack, fonte grande, RTL, tablet e aparelho físico.
+
+iOS: ver o estado da compilação em `CHANGELOG_UI_V2.md`. Nenhuma tela foi vista num iPhone.

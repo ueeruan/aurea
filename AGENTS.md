@@ -21,3 +21,19 @@ plataformas. Regra solicitada pelo usuário em 29/09/2026.
 - Use referências externas para especificar comportamento. Não incorpore código,
   shaders ou assets extraídos de outro aplicativo no produto.
 - Guarde APKs extraídos e resultados brutos de inspeção somente em `build/reference/`.
+
+## Padrão de interface (sempre)
+
+Toda função nova com interface no celular e no tablet nasce no padrão de edição medido no
+Alight Motion. Regra solicitada pelo usuário em 19/12/2026. Referência de comportamento e
+medidas: `docs/rea/AM_fluxo_edicao_5.0.273.md` (§§ 9 a 14).
+
+- Painel: trilho à esquerda (‹, ◆, curva, ⋯), cartões que recolhem no meio e abas em coluna
+  de ícones à direita.
+- Parâmetro: uma linha com rótulo, régua de riscos e caixa de valor. O arrasto inteiro é um
+  passo de desfazer, e o ◆ do trilho vale para a linha tocada.
+- Use os componentes que já existem, `AmParams.kt` e `AmParams.swift` (`AmCard`, `AmToggleRow`,
+  `AmColorRow`, `AmChoiceRow`, `AmNavRow`), em vez de criar outro estilo.
+- Gestos da prévia e da linha do tempo seguem a mesma referência.
+- Cores, ícones e textos são do AUREA; nada é copiado do outro aplicativo.
+- O Aurea PC e o modo Edição mantêm a interface própria, salvo pedido do usuário.

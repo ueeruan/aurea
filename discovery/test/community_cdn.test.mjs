@@ -94,7 +94,8 @@ test('session and account come from one D1 query; a deleted account or a passwor
   const uid = crypto.randomUUID(), token = '7'.repeat(43);
   env.AUREA_DB.sqlite.prepare('INSERT INTO users(id,email,password_hash,created_at) VALUES(?,?,?,?)').run(uid, 'one@example.com', 'x', 1);
   env.AUREA_DB.sqlite.prepare('INSERT INTO sessions(token_hash,uid,email,created_at,expires_at) VALUES(?,?,?,?,?)')
-    .run(await sha256hex(token), uid, 'stale@example.com', Date.now() - 1000, Date.now() + 3600000);
+    // Sessão recém-renovada (30 dias): a renovação diária grava à parte e não entra nesta conta.
+    .run(await sha256hex(token), uid, 'stale@example.com', Date.now() - 1000, Date.now() + 30 * 86400000 - 1000);
   const req = () => pedido('/api/community/me', { token });
   let queries = 0;
   const prepare = env.AUREA_DB.prepare.bind(env.AUREA_DB);

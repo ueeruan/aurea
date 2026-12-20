@@ -27,7 +27,8 @@ async function fixture() {
 }
 
 test('security: expired and revoked D1 sessions never fall back to a stale KV session', async () => {
-  for (const expires of [0, Date.now() - 1]) {
+  // 0 = revogada; o outro venceu há mais que a folga (SESSAO_TTL_S + SESSAO_FOLGA_S sem uso).
+  for (const expires of [0, Date.now() - 31 * 86400000]) {
     const { env, users: [u], call } = await fixture();
     await env.AUREA_KV.put('sess:' + u.hash, JSON.stringify({ uid: u.uid, email: 'spoof@example.com', criado: Date.now() }));
     env.AUREA_DB.sqlite.prepare('UPDATE sessions SET expires_at=? WHERE token_hash=?').run(expires, u.hash);
@@ -75,9 +76,11 @@ test('security: storage failures deny login and existing sessions without leakin
   }
 });
 
-test('security: sessions cannot exceed 30 days or belong to a deleted account', async () => {
+// 20/12/2026: o teto era 30 dias desde o login e deslogou em massa quem usava o app todo dia; virou
+// renovação no uso com teto absoluto de 365 dias.
+test('security: sessions cannot exceed 365 days or belong to a deleted account', async () => {
   const { env, users: [u], call } = await fixture();
-  env.AUREA_DB.sqlite.prepare('UPDATE sessions SET created_at=? WHERE token_hash=?').run(Date.now() - 31 * 86400000, u.hash);
+  env.AUREA_DB.sqlite.prepare('UPDATE sessions SET created_at=? WHERE token_hash=?').run(Date.now() - 366 * 86400000, u.hash);
   assert.equal((await call('/api/auth/session', { token: u.token })).status, 401);
   env.AUREA_DB.sqlite.prepare('UPDATE sessions SET created_at=? WHERE token_hash=?').run(Date.now(), u.hash);
   env.AUREA_DB.sqlite.prepare('DELETE FROM users WHERE id=?').run(u.uid);
@@ -129,4 +132,32 @@ test('security: plaintext requests are rejected before credentials or payloads a
   const { env } = await fixture();
   const r = await worker.fetch(new Request('http://aurea.example/api/auth/login', { method: 'POST' }), env, ctx);
   assert.equal(r.status, 403); assert.equal((await r.json()).error, 'https_obrigatorio');
+});
+
+test('sessão: o uso renova, a folga segura quem não abriu e a revogação continua valendo', async () => {
+  const DIA = 86400000;
+  const { env, users: [u, v], call } = await fixture();
+  const exp = (x) => env.AUREA_DB.sqlite.prepare('SELECT expires_at FROM sessions WHERE token_hash=?').get(x.hash).expires_at;
+  const set = (x, e, c = Date.now() - 29 * DIA) =>
+    env.AUREA_DB.sqlite.prepare('UPDATE sessions SET expires_at=?, created_at=? WHERE token_hash=?').run(e, c, x.hash);
+  // Logado há 29 dias e usando: renova para mais 30 dias a partir de agora.
+  set(u, Date.now() + DIA);
+  assert.equal((await call('/api/auth/session', { token: u.token })).status, 200);
+  assert.ok(exp(u) > Date.now() + 29 * DIA);
+  // Logado há 40 dias e sem abrir há 10 (venceu pelo tempo): ainda entra e renova.
+  set(u, Date.now() - 10 * DIA, Date.now() - 40 * DIA);
+  assert.equal((await call('/api/auth/session', { token: u.token })).status, 200);
+  assert.ok(exp(u) > Date.now() + 29 * DIA);
+  // Renovada hoje: o pedido seguinte não grava de novo.
+  const antes = exp(u);
+  assert.equal((await call('/api/auth/session', { token: u.token })).status, 200);
+  assert.equal(exp(u), antes);
+  // Sem abrir há mais que a folga: recusada e não renovada.
+  set(v, Date.now() - 31 * DIA, Date.now() - 61 * DIA);
+  assert.equal((await call('/api/auth/session', { token: v.token })).status, 401);
+  assert.ok(exp(v) < Date.now());
+  // Logout grava 0 e nem a folga traz de volta.
+  assert.equal((await call('/api/auth/logout', { metodo: 'POST', token: u.token })).status, 200);
+  assert.equal((await call('/api/auth/session', { token: u.token })).status, 401);
+  assert.equal(exp(u), 0);
 });

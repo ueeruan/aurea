@@ -38,6 +38,14 @@ export const PBKDF2_ITERACOES = 100000;
 export const SENHA_MIN = 8;
 export const SENHA_MAX = 128;
 export const SESSAO_TTL_S = 30 * 24 * 3600;
+// 20/12/2026: a sessão vencia 30 dias depois do LOGIN, mesmo com uso diário, e a turma que entrou no
+// lançamento (18/11) foi deslogada em massa (442 contas em 19/12). Agora ela se renova no uso (no máximo
+// uma gravação por dia) e, vencida só pelo tempo (não revogada: logout e troca de senha gravam 0), ainda
+// vale por SESSAO_FOLGA_S antes de ser recusada. Ou seja: cai só depois de ~60 dias sem abrir o app.
+export const SESSAO_FOLGA_S = 30 * 24 * 3600;
+export const SESSAO_RENOVA_S = 24 * 3600;
+/** Teto absoluto desde o login (sessão roubada não vale para sempre), mesmo com uso. */
+export const SESSAO_MAX_S = 365 * 24 * 3600;
 const CORPO_MAX = 4096;
 
 // Limites (tentativas por janela). Contam TODAS as tentativas, certas ou não.
@@ -254,8 +262,17 @@ export async function lerSessao(env, req) {
     // A concurrent logout may have written a tombstone while KV was loading.
     d = await env.AUREA_DB.prepare(comConta).bind(hash).first();
   }
-  if (!d || d.expires_at <= now || d.created_at > now || d.created_at + SESSAO_TTL_S * 1000 <= now) return null;
-  return d.account && d.created_at >= d.password_changed_at ? { uid: d.uid, email: d.email, hash } : null;
+  // expires_at 0 = revogada (logout, troca de senha, exclusão): nunca volta.
+  if (!d || !(d.expires_at > 0) || d.created_at > now || d.expires_at + SESSAO_FOLGA_S * 1000 <= now ||
+      d.created_at + SESSAO_MAX_S * 1000 <= now) return null;
+  if (!(d.account && d.created_at >= d.password_changed_at)) return null;
+  if (d.expires_at - now < (SESSAO_TTL_S - SESSAO_RENOVA_S) * 1000) {
+    // Renova só se ninguém revogou no meio (o WHERE não ressuscita um 0 gravado agora).
+    await env.AUREA_DB.prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at > 0")
+      .bind(Math.min(now + SESSAO_TTL_S * 1000, d.created_at + SESSAO_MAX_S * 1000), hash).run()
+      .catch(() => console.error("contas: renovar sessão falhou"));
+  }
+  return { uid: d.uid, email: d.email, hash };
 }
 
 async function contarUsuarios(env) {

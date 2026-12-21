@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">Esperando al decodificador de vídeo…</string>
     <string name="motion_link_media">Vincular medio</string>
     <string name="motion_view_layer">Ver capa</string>
-    <string name="motion_release_body">Aurea 1.2.4 (2250)\n• Edición más directa: con una capa elegida, arrastra y pellizca en cualquier punto de la vista previa.\n• Línea de tiempo más fluida: desplazamiento con inercia, zoom que sigue tus dedos y foco en la capa elegida.\n• Activa el 3D y el desenfoque de movimiento en la cabecera de la capa.\n• Play en el centro y un tirador para subir o bajar la pantalla.\n• Paneles 3D rehechos en tarjetas, con regla y valor en la misma línea.\n• Subtítulos rehechos: lista, estilo, ajustes y plantillas en un solo lugar.\n• Vuelve el botón para marcar los golpes de la música.</string>
+    <string name="motion_release_body">Aurea 1.2.5 (2251)\n• Nueva pestaña Plantillas: descarga edits y efectos de la comunidad, totalmente editables, y publica los tuyos.\n• Proyectos en la primera pestaña y Papelera por 30 días.\n• Crea tus plugins y huesos 2D dentro de la app.\n• WebP animado sin pérdida; efectos Definir mate y Componer con original.\n• Panel inferior ajustable, fuente de la app y fondo en la línea de tiempo.\n• Time Slice y WideTime ya no cierran la app; retime y desenfoque de movimiento más ligeros.\n• Corregidos los reflejos 3D, pegar sin selección y los keyframes dentro de grupos.</string>
     <string name="motion_export_checking_media">Verificando archivos…</string>
 </resources>

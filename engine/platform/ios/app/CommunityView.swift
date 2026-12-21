@@ -1888,20 +1888,37 @@ struct TemplatesView: View {
 
 /// "Model Edit by Aurea": o modelo embutido no app, no topo da aba Modelos (o par do cartão
 /// do Android). Sem imagem própria: o ícone de mágica sobre o gradiente do acento.
+/// O preview do Model Edit by Aurea: data asset `modeledit` (Assets.xcassets), copiado
+/// uma vez para um arquivo que o AVPlayer abre (o mesmo caminho dos vídeos da Home).
+enum ModelEditPreviewVideo {
+    static let url: URL? = {
+        guard let data = NSDataAsset(name: "modeledit")?.data else { return nil }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("aurea-modeledit.mp4")
+        if (try? Data(contentsOf: file)) != data { try? data.write(to: file, options: .atomic) }
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }()
+}
+
 private struct ModelEditCard: View {
     let onUse: () -> Void
 
     var body: some View {
         let title = AureaText.t("modeledit_title")
         HStack(alignment: .center, spacing: 12) {
+            // O preview da edit (3:4, mudo, em laço); sem o data asset, a varinha no gradiente.
             ZStack {
                 LinearGradient(colors: [AureaColors.accent, AureaColors.accent.opacity(0.55)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
-                CupertinoGlyph.text(CupertinoGlyph.WandStars, size: 26, color: AureaColors.onAccent)
+                if let url = ModelEditPreviewVideo.url {
+                    HomeLoopingVideo(url: url)
+                } else {
+                    CupertinoGlyph.text(CupertinoGlyph.WandStars, size: 26, color: AureaColors.onAccent)
+                }
             }
-            .frame(width: 64, height: 64)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .frame(width: 96, height: 128)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
             .accessibilityHidden(true)
+            .accessibilityIdentifier("models.modelEdit.preview")
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.aurea(size: 15, weight: .bold)).foregroundStyle(AureaColors.lightText).lineLimit(1)
                 Text(AureaText.t("modeledit_subtitle")).font(OmegaHomeType.meta).foregroundStyle(AureaColors.lightTextMuted)

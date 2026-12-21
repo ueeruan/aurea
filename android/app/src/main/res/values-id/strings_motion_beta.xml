@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">Menunggu dekoder video…</string>
     <string name="motion_link_media">Tautkan ulang media</string>
     <string name="motion_view_layer">Lihat lapisan</string>
-    <string name="motion_release_body">Aurea 1.2.4 (2250)\n• Pengeditan lebih langsung: pilih layer, lalu geser dan cubit di mana saja pada pratinjau.\n• Timeline lebih mulus: gulir dengan momentum, zoom mengikuti jari, dan fokus pada layer terpilih.\n• Nyalakan 3D dan blur gerakan langsung di kepala layer.\n• Tombol putar di tengah dan pegangan kecil untuk menaikkan atau menurunkan layar.\n• Panel 3D dibuat ulang dalam kartu, penggaris dan nilai di baris yang sama.\n• Teks dibuat ulang: daftar, gaya, pengaturan, dan templat di satu tempat.\n• Tombol penanda ketukan kembali.</string>
+    <string name="motion_release_body">Aurea 1.2.5 (2251)\n• Tab Template baru: unduh edit dan efek komunitas, sepenuhnya dapat diedit, dan terbitkan milikmu.\n• Proyek di tab pertama dan Sampah selama 30 hari.\n• Buat plugin dan tulang 2D sendiri di dalam aplikasi.\n• WebP animasi tanpa kehilangan kualitas; efek Atur Matte dan Gabung dengan Asli.\n• Panel bawah yang bisa diatur, font aplikasi, dan latar timeline.\n• Time Slice dan WideTime tidak lagi menutup aplikasi; retime dan motion blur lebih ringan.\n• Perbaikan pantulan 3D, tempel tanpa pilihan, dan keyframe di dalam grup.</string>
     <string name="motion_export_checking_media">Memeriksa media…</string>
 </resources>

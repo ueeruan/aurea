@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">正在等待视频解码器...</string>
     <string name="motion_link_media">重新链接媒体</string>
     <string name="motion_view_layer">查看图层</string>
-    <string name="motion_release_body">Aurea 1.2.4 (2250)\n• 编辑更直接：选中图层后，在预览任意位置拖动或双指缩放。\n• 时间轴更流畅：惯性滚动、跟随手指的缩放，并聚焦所选图层。\n• 直接在图层标题上开启 3D 和动态模糊。\n• 播放按钮居中，并有小拉杆可上下移动屏幕。\n• 3D 面板改为卡片，标尺和数值在同一行。\n• 字幕全新设计：列表、样式、设置和模板集中在一处。\n• 节拍标记按钮回来了。</string>
+    <string name="motion_release_body">Aurea 1.2.5 (2251)\n• 全新模板标签：下载社区的剪辑和效果，完全可编辑，也可以发布你自己的作品。\n• 项目位于第一个标签，回收站保留 30 天。\n• 在应用内创建自己的插件和 2D 骨骼。\n• 无损动画 WebP；新增设置遮罩和与原图合成效果。\n• 可调节高度的底部面板、应用字体和时间线背景。\n• Time Slice 和 WideTime 不再导致应用关闭；重定时和动态模糊更轻快。\n• 修复 3D 反射、未选中时粘贴以及组内图层的关键帧。</string>
     <string name="motion_export_checking_media">正在检查媒体...</string>
 </resources>

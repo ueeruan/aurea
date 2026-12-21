@@ -1,5 +1,10 @@
 package com.aurea.aurea.community
 
+import com.aurea.aurea.home.assetExists
+import com.aurea.aurea.home.LoopingAssetVideo
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -454,6 +459,9 @@ private const val MODEL_EDIT_MAX_CLIPS = 8
  * 20/12 O cartão fixo do "Model Edit by Aurea": embutido no app (não vem do servidor), no
  * mesmo material dos cartões dos modelos, com a varinha num gradiente do acento e "Usar".
  */
+/** O preview do Model Edit by Aurea, embutido no app (assets/models). */
+private const val MODEL_EDIT_PREVIEW = "models/model_edit_aurea.mp4"
+
 @Composable
 private fun ModelEditCard(onUse: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
@@ -471,12 +479,19 @@ private fun ModelEditCard(onUse: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // O preview da edit (3:4, mudo, em laço); sem o asset, a varinha no gradiente.
+        val context = LocalContext.current
+        val hasPreview = remember { assetExists(context, MODEL_EDIT_PREVIEW) }
         Box(
-            Modifier.size(64.dp).clip(RoundedCornerShape(12.dp))
+            Modifier.width(96.dp).height(128.dp).clip(RoundedCornerShape(12.dp))
                 .background(Brush.linearGradient(listOf(AureaColors.LightAccentInk, AureaColors.Accent)))
+                .testTag("models.modelEdit.preview")
                 .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
-        ) { CupertinoIcon(CupertinoGlyph.WandStars, 28.dp, AureaColors.OnAccent) }
+        ) {
+            if (hasPreview) LoopingAssetVideo(MODEL_EDIT_PREVIEW, Modifier.fillMaxSize())
+            else CupertinoIcon(CupertinoGlyph.WandStars, 28.dp, AureaColors.OnAccent)
+        }
         Column(
             Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "$title. $subtitle" },
             verticalArrangement = Arrangement.spacedBy(3.dp),

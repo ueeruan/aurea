@@ -479,16 +479,35 @@ func timelineWithInlineGroups(_ rows: [TimelineRow], inner: [Int64: [TimelineRow
     return out
 }
 
-/// A linha recuada de uma camada de dentro de um grupo (sem losangos).
-func innerGroupTimelineRow(_ g: GroupInnerRow) -> TimelineRow {
+/// A linha recuada de uma camada de dentro de um grupo. 1.2.4 (Discord, item 6): a camada de
+/// dentro ESCOLHIDA mostra os losangos dela (`keys` = `AureaModel.keysForLayer`); as outras
+/// continuam sem. O motor manda o início no tempo de fora e o offset da própria camada.
+/// Par do `innerGroupRow` do Android.
+func innerGroupTimelineRow(_ g: GroupInnerRow, keys: [KeyframeItem] = []) -> TimelineRow {
     let l = g.layer
+    let k: TimelineRow? = keys.isEmpty ? nil : buildTimelineRow(l, keys)
     var row = TimelineRow(id: l.id, type: TimelineLayerType.of(l.kind), start: l.startFrame, end: l.endFrame,
                           offset: l.offsetFrames, visible: l.visible, locked: l.locked, magnetic: false,
-                          animated: l.animated, name: l.name, label: l.label, instants: [], keysAt: [])
+                          animated: k?.animated ?? l.animated, name: l.name, label: l.label,
+                          instants: k?.instants ?? [], keysAt: k?.keysAt ?? [])
+    row.hiddenBefore = k?.hiddenBefore ?? false
+    row.hiddenAfter = k?.hiddenAfter ?? false
     row.shy = l.shy
     row.group = g.group
     row.inlineEditable = g.editable
     return row
+}
+
+/// As linhas de dentro de cada grupo aberto; só a camada escolhida recebe `keys`.
+/// Par do `innerGroupModels` do Android.
+func innerGroupTimelineRows(_ map: [Int64: [GroupInnerRow]], selection: GroupInnerKey?, keys: [KeyframeItem]) -> [Int64: [TimelineRow]] {
+    var out: [Int64: [TimelineRow]] = [:]
+    for (group, list) in map {
+        out[group] = list.map { g in
+            innerGroupTimelineRow(g, keys: selection == GroupInnerKey(group: group, layer: g.layer.id) ? keys : [])
+        }
+    }
+    return out
 }
 
 /// AE "Ocultar camadas tímidas": com a chave da composição ligada, as fileiras

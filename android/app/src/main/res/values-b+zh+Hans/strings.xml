@@ -6245,4 +6245,12 @@
     <string name="fxo_right_leg">右腿</string>
     <string name="mat3d_picker_hint">点按以选择其他材质</string>
     <string name="mat3d_face">面</string>
+    <string name="fxl_take_matte_from_layer">遮罩来源图层</string>
+    <string name="fxl_use_for_matte">用作遮罩</string>
+    <string name="fxl_stretch_matte_to_fit">拉伸遮罩以适合</string>
+    <string name="fxl_composite_matte_with_original">与原始 Alpha 合成</string>
+    <string name="fxl_premultiply_matte_layer">预乘遮罩图层</string>
+    <string name="fxo_soft_overlay">柔和叠加</string>
+    <string name="fxo_luminescent_premultiplied">发光预乘</string>
+    <string name="fxl_rgb_only">仅 RGB</string>
 </resources>

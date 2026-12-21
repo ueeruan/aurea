@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026 (agente H): aba Modelos da Home (edits e presets da comunidade). -->
+<resources>
+    <string name="home_tab_models">Шаблоны</string>
+    <string name="models_edits">Эдиты</string>
+    <string name="models_effects">Эффекты и пресеты</string>
+    <string name="models_trending">Популярное</string>
+    <string name="models_recent">Новое</string>
+    <string name="models_use">Использовать</string>
+    <string name="models_use_a11y">Использовать %1$s</string>
+    <string name="models_publish">Опубликовать шаблон</string>
+    <string name="models_loading">Загрузка шаблонов…</string>
+    <string name="models_empty">Здесь пока нет шаблонов. Опубликуйте первый!</string>
+    <string name="models_error">Не удалось загрузить шаблоны. Попробуйте ещё раз.</string>
+    <string name="models_sign_in">Войдите в аккаунт, чтобы смотреть, использовать и публиковать шаблоны сообщества.</string>
+    <string name="models_use_failed">Не удалось использовать этот шаблон. Попробуйте ещё раз.</string>
+    <string name="models_preview_hint">Добавьте также фото или видео: это превью, которое видно в Шаблонах.</string>
+</resources>

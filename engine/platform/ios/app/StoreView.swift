@@ -490,6 +490,16 @@ struct StorePublishView: View {
         }
         .background(AureaColors.lightBackground.ignoresSafeArea()).foregroundStyle(AureaColors.lightText).tint(AureaColors.lightAccentInk)
         .accessibilityIdentifier("store.publish.sheet")
+        // 1.2.5: o pacote que o "Criar plugin" deixou pronto entra como o escolhido (mesmo envio de sempre).
+        .onAppear {
+            guard package == nil, let created = PluginCreatorHandoff.take() else { return }
+            run {
+                let file = try await api.upload(created, role: "package", name: created.lastPathComponent)
+                package = file
+                if name.isEmpty { name = String((file.meta?.name ?? "").prefix(64)) }
+                if description.isEmpty { description = file.meta?.description ?? "" }
+            }
+        }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.data, .json, .zip]) { result in
             guard case .success(let url) = result else { return }
             run {

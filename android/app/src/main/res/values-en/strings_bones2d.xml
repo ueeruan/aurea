@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026: criador de Ossos (BonesPanel.kt / RigStage.kt). Par do iOS: AureaStrings.swift. -->
+<resources>
+    <string name="bones2d_title">Bones</string>
+    <string name="bones2d_desc">Create bones in the preview, attach layers to them and animate each bone with keyframes.</string>
+    <string name="bones2d_tab_setup">Build</string>
+    <string name="bones2d_tab_animate">Animate</string>
+    <string name="bones2d_tab_attach">Attach</string>
+    <string name="bones2d_skeleton">Skeleton</string>
+    <string name="bones2d_empty">Tap the preview to create the root and drag to create each bone.</string>
+    <string name="bones2d_hint_setup">Tap: new joint · drag on empty space: new bone · drag the tip: rotate and stretch</string>
+    <string name="bones2d_hint_animate">Drag a bone tip: rotates with a keyframe (the end of a chain uses IK) · the root moves</string>
+    <string name="bones2d_root">Root</string>
+    <string name="bones2d_bone_n">Bone %1$d</string>
+    <string name="bones2d_a11y_level">level %1$d</string>
+    <string name="bones2d_a11y_attached">%1$d attached layers</string>
+    <string name="bones2d_selected">Selected bone</string>
+    <string name="bones2d_name">Name</string>
+    <string name="bones2d_rename">Rename bone</string>
+    <string name="bones2d_delete">Delete bone</string>
+    <string name="bones2d_pick_bone">Pick a bone in the preview or in the list.</string>
+    <string name="bones2d_skin">Skin</string>
+    <string name="bones2d_no_skin">This layer does not deform: its bones hold other layers.</string>
+    <string name="bones2d_influence">Influence radius</string>
+    <string name="bones2d_influence_auto">Automatic radius</string>
+    <string name="bones2d_ready">Ready-made skeleton</string>
+    <string name="bones2d_auto_skeleton">Automatic character skeleton</string>
+    <string name="bones2d_clear">Remove all bones</string>
+    <string name="bones2d_clear_confirm">The bones and their keyframes are removed from this layer. Attached layers are released.</string>
+    <string name="bones2d_rotation">Rotation</string>
+    <string name="bones2d_pos_x">Position X</string>
+    <string name="bones2d_pos_y">Position Y</string>
+    <string name="bones2d_animate_note">Without keyframes the value holds for the whole clip. With ◆, each change is keyed at the playhead.</string>
+    <string name="bones2d_attached">Attached to this bone</string>
+    <string name="bones2d_attach_none">No layer is attached to this bone.</string>
+    <string name="bones2d_release">Release</string>
+    <string name="bones2d_attach_layer">Attach a layer to this bone</string>
+    <string name="bones2d_attach_sheet_none">No rigged 3D model or layer with bones in this composition.</string>
+</resources>

@@ -27,7 +27,8 @@ extension Font {
     /// Android's default UI font, bundled from the reference system with its license.
     static func aurea(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
         if design == .monospaced { return .system(size: size, weight: weight, design: .monospaced) }
-        return .custom("Roboto-Regular", fixedSize: size).weight(weight)
+        // 1.2.5: a fonte da interface escolhida em Personalizar o app (fixa nesta abertura).
+        return .custom(AppUiFont.applied ?? "Roboto-Regular", fixedSize: size).weight(weight)
     }
 }
 
@@ -1517,6 +1518,33 @@ enum EditorLayout {
         layerPanel(fontScale: fontScale) + timelineFocusHeight(fontScale: fontScale)
     }
 
+    // --- 20/12/2026 (pedido dos usuários, aprovado pelo dono): o painel de baixo ajustável ----
+    // Só no fluxo novo (`solve` com `fixedPreview`). A pessoa arrasta a alça do painel (a doca da
+    // camada e os painéis de ferramenta têm a MESMA altura) e a prévia fica com o que ele soltar;
+    // a altura é guardada no aparelho. Par do `EditorLayout.PANEL_*` do Android.
+    /// A altura padrão (era 200): a menor em que o trilho ‹ ◆ curva ⋯ cabe sem rolar (4 × 44)
+    /// e as ferramentas da camada ainda ficam com 50 pt.
+    static let panelDefaultHeight: CGFloat = 184
+    /// A mais baixa: o título de um cartão (42) e uma linha de parâmetro (52) com as folgas.
+    static let panelMinHeight: CGFloat = 136
+    /// Passo do ajuste pelo VoiceOver.
+    static let panelStep: CGFloat = 24
+    /// A faixa de cima do painel que pega o arrasto da alça (8 de borda + 16 do conteúdo).
+    static let panelHandleTouch: CGFloat = 24
+    static func panelDefault(fontScale: CGFloat = 1) -> CGFloat { panelDefaultHeight + 40 * (min(max(fontScale, 1), 2) - 1) }
+    static func panelMin(fontScale: CGFloat = 1) -> CGFloat { panelMinHeight + 40 * (min(max(fontScale, 1), 2) - 1) }
+    /// O painel mais alto: a prévia fica com o piso dela à vista, e nunca passa de `panelMax`.
+    static func panelCeiling(total: CGFloat, fontScale: CGFloat = 1) -> CGFloat {
+        let ws = workspace(total)
+        return max(0, min(panelMax(fontScale: fontScale), ws - min(previewMin, ws * 0.25) - timelineFocusHeight(fontScale: fontScale)))
+    }
+    /// A altura do painel: a escolhida (`preferred` > 0) ou a padrão, dentro dos limites.
+    static func panelHeight(preferred: CGFloat, total: CGFloat, fontScale: CGFloat = 1) -> CGFloat {
+        let wanted = preferred > 0 && preferred.isFinite ? preferred : panelDefault(fontScale: fontScale)
+        let ceiling = panelCeiling(total: total, fontScale: fontScale)
+        return min(max(wanted, min(panelMin(fontScale: fontScale), ceiling)), ceiling)
+    }
+
     /// Folga do palco em volta do quadro ajustado (layout antigo; fica para quem lê o token).
     static let previewFitMargin: CGFloat = 16
     /// Fração do palco do layout antigo (fica para quem lê o token).
@@ -1545,7 +1573,9 @@ enum EditorLayout {
     /// `width` e `aspect` ficam para quem já chamava. Par do `EditorLayout.solve`.
     static func solve(total: CGFloat, content: SheetContent, fullscreen: Bool,
                       width: CGFloat = 0, aspect: CGFloat = 0, preferred: CGFloat = 0, dockRows: Int = 2,
-                      fontScale: CGFloat = 1, fixedPreview: Bool = false) -> EditorMetrics {
+                      fontScale: CGFloat = 1, fixedPreview: Bool = false,
+                      // 20/12/2026: a altura do painel escolhida na alça (0 = `panelDefaultHeight`); só com `fixedPreview`.
+                      panelPreferred: CGFloat = 0) -> EditorMetrics {
         if fullscreen {
             return EditorMetrics(topBar: 0, preview: max(0, total - transport), strip: 0,
                                  transport: transport, timeline: 0, sheet: 0)
@@ -1554,12 +1584,17 @@ enum EditorLayout {
         let panel = layerPanel(fontScale: fontScale)
         let focus = timelineFocusHeight(fontScale: fontScale)
         let previewFloor = min(previewMin, ws * 0.25)
+        // 20/12/2026: no fluxo novo a zona em repouso é o painel escolhido + a faixa de foco, e
+        // abrir a doca ou um painel continua sem mudar a prévia.
+        let restZone = fixedPreview
+            ? panelHeight(preferred: panelPreferred, total: total, fontScale: fontScale) + focus
+            : bottomZone(fontScale: fontScale)
         let targetZone: CGFloat
         switch content {
         case .adding: targetZone = addBar + addContentHeight + addTimelineVisible
         // UI v2 (teste, T5 do AM): o painel abre por cima da timeline e o preview fica do mesmo tamanho.
-        case .panel: targetZone = fixedPreview ? bottomZone(fontScale: fontScale) : inspectorHeight + (panel - layerPanelHeight) + focus
-        default: targetZone = bottomZone(fontScale: fontScale)
+        case .panel: targetZone = fixedPreview ? restZone : inspectorHeight + (panel - layerPanelHeight) + focus
+        default: targetZone = restZone
         }
         let automatic = min(max(previewFloor, ws - targetZone), ws)
         // 0.3.3 recursos: a altura arrastada na divisa (0 = automática).
@@ -1591,7 +1626,9 @@ enum EditorLayout {
         case .batch: return stacked(sheetHandle + batchBody)
         // A galeria cobre a parte de baixo da timeline, acima da barra.
         case .adding: return stacked(addBar)
-        case .dock: return over(min(dockHeight(rows: dockRows, fontScale: fontScale), panel))
+        // 20/12/2026: no fluxo novo a doca tem a altura do painel (a alça vale para os dois).
+        case .dock: return over(fixedPreview ? min(zone, panelMax(fontScale: fontScale))
+                                             : min(dockHeight(rows: dockRows, fontScale: fontScale), panel))
         // 0.3.4 painéis: o painel de propriedade ocupa a zona inteira até logo abaixo
         // da linha em foco (régua + linha + folga), também com a divisa no alto.
         // 0.3.6: até `panelMax`; o que passa disso fica com a timeline.

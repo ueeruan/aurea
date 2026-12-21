@@ -23,6 +23,7 @@
 #include "effects/builtin/BuiltinEffects.hpp"
 
 #include "aurea/core/Log.hpp"
+#include "aurea/plugins/PluginCreator.hpp"
 #include "aurea/plugins/PluginSimulation.hpp"
 #include "aurea/plugins/Script.hpp"
 
@@ -877,6 +878,11 @@ bool stackable(std::string_view key) noexcept {
 }
 
 } // namespace
+
+namespace creator {
+/// A mesma regra do instalador, para a tela "Criar plugin" listar só o que entra numa pilha.
+bool stackable_effect(std::string_view key) noexcept { return stackable(key); }
+} // namespace creator
 
 bool compile_stack(const Manifest& m, const EffectRegistry& registry, std::vector<CompiledStackStep>& out,
                    std::string& error) {

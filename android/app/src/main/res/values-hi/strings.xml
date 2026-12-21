@@ -6257,4 +6257,12 @@
     <string name="fxo_right_leg">दायाँ पैर</string>
     <string name="mat3d_picker_hint">दूसरी सामग्री चुनने के लिए टैप करें</string>
     <string name="mat3d_face">फलक</string>
+    <string name="fxl_take_matte_from_layer">इस लेयर से मैट लें</string>
+    <string name="fxl_use_for_matte">मैट के लिए उपयोग करें</string>
+    <string name="fxl_stretch_matte_to_fit">मैट को फ़िट करने के लिए खींचें</string>
+    <string name="fxl_composite_matte_with_original">मूल अल्फ़ा के साथ मिलाएँ</string>
+    <string name="fxl_premultiply_matte_layer">मैट लेयर को प्रीमल्टीप्लाई करें</string>
+    <string name="fxo_soft_overlay">सौम्य ओवरले</string>
+    <string name="fxo_luminescent_premultiplied">ल्यूमिनेसेंट प्रीमल्टिप्लाइड</string>
+    <string name="fxl_rgb_only">केवल RGB</string>
 </resources>

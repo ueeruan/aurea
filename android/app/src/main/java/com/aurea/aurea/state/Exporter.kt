@@ -58,6 +58,8 @@ enum class ExportFormat(val engineCode: Int, val extension: String, val mime: St
     Frame(0, "png", "image/png"),
     Sequence(1, "zip", "application/zip"),
     Gif(2, "gif", "image/gif"),
+    /** 1.2.5: WebP animado sem perda (alfa inteiro; motor export/WebpEncode.cpp). Mesmas medidas do GIF. */
+    Webp(3, "webp", "image/webp"),
 }
 
 /** O plano do export como imagem: dimensões, quadros, alfa, bytes estimados, fps. */
@@ -80,7 +82,7 @@ object ImageExportRules {
              shortSide: Int, gifWidth: Int, fps: Double): ImagePlan {
         if (compW <= 0 || compH <= 0 || format == ExportFormat.Video) return ImagePlan(0, 0, 0, false, 0, 0.0)
         val k = when {
-            format == ExportFormat.Gif -> min(1.0, (if (gifWidth > 0) gifWidth else GIF_DEFAULT_WIDTH).coerceIn(16, 1080).toDouble() / compW)
+            format == ExportFormat.Gif || format == ExportFormat.Webp -> min(1.0, (if (gifWidth > 0) gifWidth else GIF_DEFAULT_WIDTH).coerceIn(16, 1080).toDouble() / compW)
             shortSide > 0 -> shortSide.toDouble() / min(compW, compH)
             else -> 1.0
         }
@@ -88,7 +90,7 @@ object ImageExportRules {
         val h = max(1L, (compH * k).roundToLong()).toInt()
         val cfps = if (compFps > 0) compFps else 30.0
         if (format == ExportFormat.Frame) return ImagePlan(w, h, 1, transparent, estimateBytes(format, w, h, 1, transparent), cfps)
-        val outFps = if (format == ExportFormat.Gif) {
+        val outFps = if (format == ExportFormat.Gif || format == ExportFormat.Webp) {
             min((if (fps > 0) fps else GIF_DEFAULT_FPS).coerceIn(5.0, 50.0), max(5.0, cfps))
         } else if (fps > 0) fps else cfps
         val seconds = max(1L, durationFrames).toDouble() / cfps
@@ -103,13 +105,14 @@ object ImageExportRules {
             ExportFormat.Frame -> (px * (if (alpha) 2.0 else 1.6)).toLong() + 1024
             ExportFormat.Sequence -> (px * (if (alpha) 2.0 else 1.6) * n).toLong() + n * 120L + 1024
             ExportFormat.Gif -> (px * 0.55 * n).toLong() + n * 800L + 1024
+            ExportFormat.Webp -> (px * (if (alpha) 1.2 else 1.0) * n).toLong() + n * 64L + 1024
             ExportFormat.Video -> 0L
         }
     }
 
     /** O motor recusa trechos acima disto (o arquivo não serviria a ninguém). */
     fun tooLong(format: ExportFormat, frames: Int): Boolean = when (format) {
-        ExportFormat.Gif -> frames > GIF_MAX_FRAMES
+        ExportFormat.Gif, ExportFormat.Webp -> frames > GIF_MAX_FRAMES
         ExportFormat.Sequence -> frames > SEQUENCE_MAX_FRAMES
         else -> false
     }
@@ -117,7 +120,7 @@ object ImageExportRules {
     /** Onde o arquivo vai parar: Imagens/Aurea (PNG, GIF), Downloads/Aurea (.zip), Filmes/Aurea (vídeo). */
     fun galleryFolder(format: ExportFormat): String = when (format) {
         ExportFormat.Video -> "Movies/Aurea"
-        ExportFormat.Frame, ExportFormat.Gif -> "Pictures/Aurea"
+        ExportFormat.Frame, ExportFormat.Gif, ExportFormat.Webp -> "Pictures/Aurea"
         ExportFormat.Sequence -> "Download/Aurea"
     }
 }
@@ -271,7 +274,7 @@ class Exporter internal constructor(
             options.imageShortSide, options.gifWidth, imageFps(options))
 
     private fun imageFps(options: ExportOptions): Double = when (options.format) {
-        ExportFormat.Gif -> options.gifFps
+        ExportFormat.Gif, ExportFormat.Webp -> options.gifFps
         ExportFormat.Sequence -> options.fps
         else -> 0.0
     }
@@ -1375,7 +1378,7 @@ class Exporter internal constructor(
         OUT_OF_RANGE -> text(R.string.export_project_limit)
         NOT_SUPPORTED -> text(when {
             plannedSeconds > com.aurea.aurea.editor.EXPORT_MAX_SECONDS -> R.string.exp_too_long_3h
-            options.format == ExportFormat.Gif || options.format == ExportFormat.Sequence -> R.string.exp2_too_long
+            options.format == ExportFormat.Gif || options.format == ExportFormat.Webp || options.format == ExportFormat.Sequence -> R.string.exp2_too_long
             options.format == ExportFormat.Frame -> R.string.app_export_unsupported_res
             options.hevc -> R.string.app_export_no_hevc
             else -> R.string.app_export_unsupported_res

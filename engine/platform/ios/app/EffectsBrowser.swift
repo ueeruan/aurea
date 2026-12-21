@@ -218,6 +218,8 @@ enum FxEffectTool: CaseIterable {
     case depthScene
     /// Aurea Live2D: a imagem vira personagem (painel próprio).
     case live2d
+    /// 20/12/2026: criador de ossos 2D (imagem deforma; forma, texto, grupo e nulo seguram camadas).
+    case bones
     /// Chave falsa e estável: o `typeId` é o FNV dela, como o de um efeito.
     var key: String {
         switch self {
@@ -236,6 +238,7 @@ enum FxEffectTool: CaseIterable {
         case .areaDeepLight: return "aurea.tool.area_deep_light"
         case .depthScene: return "aurea.tool.depth_scene"
         case .live2d: return "aurea.tool.live2d"
+        case .bones: return "aurea.tool.bones"
         }
     }
     /// A categoria que manda a entrada para o grupo certo.
@@ -266,6 +269,7 @@ enum FxEffectTool: CaseIterable {
         case .areaDeepLight: return "area deep light luz iluminação relight depth profundidade fundo background subject separar cena scene"
         case .depthScene: return "cena 3d scene profundidade depth parallax paralaxe relevo relief camera câmera orbitar orbit dolly luz volumetrica volumetric light raios god rays nevoa fog poeira dust blender after effects 3д गहराई عمق kedalaman"
         case .live2d: return "live2d vtuber avatar personagem character anime rosto face rig autorig animar animate falar talk piscar blink cabeca head expressao expression персонаж лицо पात्र चेहरा شخصية وجه karakter wajah 角色 脸"
+        case .bones: return "ossos bones osso bone rig rigging esqueleto skeleton junta joint ik cinematica inversa inverse kinematics personagem character prender attach кости скелет हड्डी कंकाल عظام هيكل tulang kerangka 骨骼 骨头"
         }
     }
     /// A chave do rótulo (o mesmo `R.string` do Android).
@@ -286,6 +290,7 @@ enum FxEffectTool: CaseIterable {
         case .areaDeepLight: return "deep_light_title"
         case .depthScene: return "depth_scene_title"
         case .live2d: return "l2d_title"
+        case .bones: return "bones2d_title"
         }
     }
     var label: String { AureaText.t(labelKey) }
@@ -306,6 +311,7 @@ enum FxEffectTool: CaseIterable {
         case .areaDeepLight: return CupertinoGlyph.Sparkles
         case .depthScene: return CupertinoGlyph.Cube
         case .live2d: return CupertinoGlyph.PersonCropCircle
+        case .bones: return CupertinoGlyph.Person3
         }
     }
     /// O painel de sempre de cada ferramenta.
@@ -325,6 +331,7 @@ enum FxEffectTool: CaseIterable {
         case .textLayout: return .textLayout
         case .areaDeepLight, .depthScene: return .effects
         case .live2d: return .character
+        case .bones: return .bones
         }
     }
 }
@@ -349,6 +356,7 @@ func fxPickableTools(layerKind: UInt32, vector: Bool = false, importedModel: Boo
         case .textLayout: return layerKind == 4
         case .areaDeepLight: return layerKind == 1 || layerKind == 2 || layerKind == 12
         case .depthScene: return layerKind == 1 || layerKind == 2
+        case .bones: return layerKind == 2 || layerKind == 4 || layerKind == 5 || layerKind == 6 || layerKind == 12
         }
     }
 }
@@ -2942,6 +2950,7 @@ private struct PluginManagerView: View {
     @State private var removing: FxPluginInfo?
     @State private var removingTitle = ""
     @State private var help = false
+    @State private var creating = false   // 1.2.5: Criar plugin
     private var tag: String { FxPluginTexts.appTag }
 
     init() {}
@@ -2951,6 +2960,7 @@ private struct PluginManagerView: View {
         .accessibilityIdentifier("plugins.sheet")
         .background(AureaColors.fxListSurface)
         .overlay { PluginOverlays() }
+        .fullScreenCover(isPresented: $creating) { PluginCreatorView().environmentObject(model) }
         .onAppear { model.refreshPluginsOffMain() }
         // 1.2.2: conteúdo congelado pelo `presenting:`; mudar os botões/título com o aviso aberto aborta o app no UIKit.
         .alert(removingTitle, isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { p in
@@ -2974,6 +2984,21 @@ private struct PluginManagerView: View {
                         .frame(maxWidth: .infinity, minHeight: 46).background(AureaColors.accent, in: RoundedRectangle(cornerRadius: 12))
                 }.buttonStyle(.plain).disabled(model.importingMedia).accessibilityIdentifier("plugins.install")
                 Text(verbatim: ".aureaplugin · .fs · .zip").font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
+                // 1.2.5: criar um plugin aqui mesmo (shader ou pilha, com prévia ao vivo). Par do PluginManagerSheet.kt.
+                Button { creating = true } label: {
+                    HStack(spacing: 10) {
+                        CupertinoGlyph.text(CupertinoGlyph.WandStars, size: 18, color: AureaColors.accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(AureaText.t("pcr_create")).font(.aurea(size: 15, weight: .semibold)).foregroundStyle(AureaColors.text)
+                            Text(AureaText.t("pcr_create_hint")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, minHeight: 46).background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 12))
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(model.importingMedia)
+                    .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("plugins.create")
                 PluginPackDownloadButton(tag: "plugins.downloadKit")
                 if model.importingMedia { Text(model.operationMessage).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted) }
                 PluginSafeModeView()

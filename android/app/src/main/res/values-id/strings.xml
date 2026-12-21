@@ -6251,4 +6251,12 @@ untuk mengedit kurvanya.</string>
     <string name="fxo_right_leg">Kaki kanan</string>
     <string name="mat3d_picker_hint">Ketuk untuk memilih material lain</string>
     <string name="mat3d_face">Sisi</string>
+    <string name="fxl_take_matte_from_layer">Ambil matte dari layer</string>
+    <string name="fxl_use_for_matte">Gunakan sebagai matte</string>
+    <string name="fxl_stretch_matte_to_fit">Regangkan matte agar pas</string>
+    <string name="fxl_composite_matte_with_original">Gabungkan dengan alfa asli</string>
+    <string name="fxl_premultiply_matte_layer">Pra-kalikan layer matte</string>
+    <string name="fxo_soft_overlay">Hamparan lembut</string>
+    <string name="fxo_luminescent_premultiplied">Pra-kali bercahaya</string>
+    <string name="fxl_rgb_only">Hanya RGB</string>
 </resources>

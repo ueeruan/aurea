@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12: "Model Edit by Aurea" (aba Modelos) e AureaEdita (editor); motor: Engine::model_edit. -->
+<resources>
+    <string name="modeledit_title">Model Edit by Aurea</string>
+    <string name="modeledit_subtitle">स्पीड रैंप, बीट पर ज़ूम और व्हिप। क्लिप और संगीत चुनें — बाकी Aurea बना देगा।</string>
+    <string name="modeledit_music_title">एडिट का संगीत</string>
+    <string name="modeledit_music_message">संगीत चुनें: उसकी बीट से कट तय होते हैं। बिना संगीत के Aurea 108 BPM की बीट इस्तेमाल करता है।</string>
+    <string name="modeledit_music_pick">संगीत चुनें</string>
+    <string name="modeledit_music_skip">बिना संगीत के इस्तेमाल करें</string>
+    <string name="modeledit_building">Model Edit बनाया जा रहा है…</string>
+    <string name="modeledit_done">Model Edit तैयार: %1$d क्लिप, %2$d BPM</string>
+    <string name="modeledit_failed">एडिट नहीं बन सका: %1$s</string>
+    <string name="modeledit_failed_generic">एडिट नहीं बन सका।</string>
+    <string name="aureaedita_title">AureaEdita</string>
+    <string name="aureaedita_intro">सीन तैयार करें: क्लिप रखें और बीट मार्क करें। AureaEdita सब कुछ जाँचकर स्पीड रैंप, बीट पर ज़ूम, व्हिप, रंग और समय पर RGB एक साथ सिंक करके लगाता है।</string>
+    <string name="aureaedita_beats">कंपोज़िशन में बीट और मार्कर: %1$d</string>
+    <string name="aureaedita_no_beats">कोई बीट मार्क नहीं: Aurea संगीत से पहचानता है या 108 BPM इस्तेमाल करता है</string>
+    <string name="aureaedita_options">विकल्प</string>
+    <string name="aureaedita_enchance">AureaEnchance (Hyper)</string>
+    <string name="aureaedita_motion_tile">Motion Tile</string>
+    <string name="aureaedita_rgb_time">समय पर RGB</string>
+    <string name="aureaedita_mute">क्लिप की आवाज़ बंद करें</string>
+    <string name="aureaedita_apply">लागू करें</string>
+    <string name="aureaedita_applying">AureaEdita लागू हो रहा है…</string>
+    <string name="aureaedita_done">AureaEdita लागू: %1$d क्लिप, %2$d BPM</string>
+    <string name="aureaedita_locked">AureaEnchance AureaHyper का हिस्सा है: सदस्यता देखने के लिए टैप करें</string>
+</resources>

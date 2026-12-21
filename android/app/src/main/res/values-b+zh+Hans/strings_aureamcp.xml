@@ -51,7 +51,7 @@
     <string name="mcp_perm_export">导出视频</string>
     <string name="mcp_ask_every">每次编辑前询问</string>
     <string name="mcp_confirm_title">%1$s 想执行此操作</string>
-    <string name="mcp_confirm_delete">删除“%1$s”项目?这一点是无法撤销的。</string>
+    <string name="mcp_confirm_delete">删除“%1$s”项目？它会进入回收站，30 天内可以恢复。</string>
     <string name="mcp_confirm_edit">操作：%1$s</string>
     <string name="mcp_close">关闭</string>
     <string name="mcp_aureaos_title">AureaOS</string>

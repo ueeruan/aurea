@@ -470,3 +470,212 @@ AUREA_TEST(AeFxFinish, EchoCompositeInBackAndInFrontKeepTheirOrder) {
     AUREA_CHECK_NEAR(front.x, 0.4, 0.03);
     AUREA_CHECK_NEAR(front.y, 1.0, 0.03);
 }
+
+// =============================================================================
+// Compor com o original (1.2.5, o "CC Composite" do AE como especificação): o
+// resultado da pilha composto com a camada ANTES dos efeitos, pelos modos da
+// composição de camadas. Pixels conhecidos contra a referência independente
+// (BlendRef). Filtro: `CompositeOriginal`.
+// =============================================================================
+namespace {
+
+constexpr const char* kCompOrig = "aurea.composite.original";
+
+/// Opção do menu → o que faz (0 mesclar pelo modo, 1 atrás, 2 copiar). Cópia
+/// independente da tabela do efeito: trocar a ordem do menu quebra o teste.
+struct CompOrigMode {
+    u8 kind;
+    BlendMode blend;
+};
+const CompOrigMode kCompOrigModes[] = {
+    {0, BlendMode::Normal}, {1, BlendMode::Normal}, {2, BlendMode::Normal},
+    {0, BlendMode::Darken}, {0, BlendMode::Multiply}, {0, BlendMode::LinearBurn}, {0, BlendMode::ColorBurn},
+    {0, BlendMode::ClassicColorBurn}, {0, BlendMode::DarkerColor},
+    {0, BlendMode::Add}, {0, BlendMode::Lighten}, {0, BlendMode::Screen}, {0, BlendMode::LinearDodge},
+    {0, BlendMode::ColorDodge}, {0, BlendMode::ClassicColorDodge}, {0, BlendMode::LighterColor},
+    {0, BlendMode::Overlay}, {0, BlendMode::SoftLight}, {0, BlendMode::HardLight}, {0, BlendMode::LinearLight},
+    {0, BlendMode::VividLight}, {0, BlendMode::PinLight}, {0, BlendMode::HardMix}, {0, BlendMode::SoftOverlay},
+    {0, BlendMode::Difference}, {0, BlendMode::ClassicDifference}, {0, BlendMode::Exclusion},
+    {0, BlendMode::Subtract}, {0, BlendMode::Divide},
+    {0, BlendMode::Hue}, {0, BlendMode::Saturation}, {0, BlendMode::Color}, {0, BlendMode::Luminosity},
+    {0, BlendMode::Mask}, {0, BlendMode::StencilLuma}, {0, BlendMode::Exclude}, {0, BlendMode::SilhouetteLuma},
+    {0, BlendMode::AlphaAdd}, {0, BlendMode::LuminescentPremul},
+};
+constexpr u32 kCompOrigModeCount = static_cast<u32>(std::size(kCompOrigModes));
+
+/// O esperado, em linear PRÉ-multiplicado: `fx` = resultado dos efeitos,
+/// `orig` = a camada antes deles, `k` = opacidade do original.
+Vec4 comp_orig_expect(const CompOrigMode& m, Vec4 fx, Vec4 orig, f32 k, bool rgbOnly) {
+    const Vec4 src{orig.x * k, orig.y * k, orig.z * k, orig.w * k};
+    const f32 as = src.w, ab = fx.w;
+    auto scaled = [](Vec4 v, f32 s) { return Vec4{v.x * s, v.y * s, v.z * s, v.w * s}; };
+    Vec4 r;
+    if (m.kind == 1) {
+        r = Vec4{fx.x + src.x * (1 - ab), fx.y + src.y * (1 - ab), fx.z + src.z * (1 - ab), fx.w + src.w * (1 - ab)};
+    } else if (m.kind == 2) {
+        r = Vec4{fx.x + (orig.x - fx.x) * k, fx.y + (orig.y - fx.y) * k, fx.z + (orig.z - fx.z) * k, fx.w + (orig.w - fx.w) * k};
+    } else if (m.blend == BlendMode::Mask) {
+        r = scaled(fx, as);
+    } else if (m.blend == BlendMode::Exclude) {
+        r = scaled(fx, 1 - as);
+    } else if (m.blend == BlendMode::StencilLuma || m.blend == BlendMode::SilhouetteLuma) {
+        const f32 l = std::clamp(BlendRef::lum(Vec3{src.x, src.y, src.z}), 0.0f, 1.0f);
+        r = scaled(fx, m.blend == BlendMode::StencilLuma ? l : 1 - l);
+    } else if (m.blend == BlendMode::LuminescentPremul) {
+        r = Vec4{src.x + fx.x * (1 - as), src.y + fx.y * (1 - as), src.z + fx.z * (1 - as), std::min(1.0f, as + ab * (1 - as))};
+    } else if (m.blend == BlendMode::AlphaAdd) {
+        const f32 keep = ab > 1e-6f ? std::min(1.0f, (1 - as) / ab) : 0.0f;
+        r = Vec4{src.x + fx.x * keep, src.y + fx.y * keep, src.z + fx.z * keep, std::min(1.0f, as + ab)};
+    } else {
+        const Vec3 cs = as > 1e-6f ? Vec3{src.x / as, src.y / as, src.z / as} : Vec3{0, 0, 0};
+        const Vec3 cb = ab > 1e-6f ? Vec3{fx.x / ab, fx.y / ab, fx.z / ab} : Vec3{0, 0, 0};
+        const Vec3 B = m.blend == BlendMode::Add ? Vec3{cb.x + cs.x, cb.y + cs.y, cb.z + cs.z} : BlendRef::mix(m.blend, cb, cs);
+        r = Vec4{src.x * (1 - ab) + as * ab * B.x + fx.x * (1 - as), src.y * (1 - ab) + as * ab * B.y + fx.y * (1 - as),
+                 src.z * (1 - ab) + as * ab * B.z + fx.z * (1 - as), as + ab * (1 - as)};
+    }
+    if (rgbOnly) {
+        const f32 inv = r.w > 1e-6f ? 1.0f / r.w : 0.0f;
+        r = Vec4{r.x * inv * ab, r.y * inv * ab, r.z * inv * ab, ab};
+    }
+    return r;
+}
+
+/// A camada no ponto, pré-multiplicada, com o alfa: composta sobre preto (a
+/// cor) e sobre branco (o que sobra do fundo = 1 − alfa).
+Vec4 comp_orig_premul(Scene& s, u32 x, u32 y) {
+    s.comp->set_background(Color{0, 0, 0, 1});
+    const Vec4 b = s.render().v(x, y);
+    s.comp->set_background(Color{1, 1, 1, 1});
+    const Vec4 w = s.render().v(x, y);
+    s.comp->set_background(Color{0, 0, 0, 1});
+    return Vec4{b.x, b.y, b.z, 1.0f - ((w.x - b.x) + (w.y - b.y) + (w.z - b.z)) / 3.0f};
+}
+
+f32 comp_orig_err(Vec4 a, Vec4 b, bool alpha) {
+    const f32 e = std::max({std::fabs(a.x - b.x), std::fabs(a.y - b.y), std::fabs(a.z - b.z)});
+    return alpha ? std::max(e, std::fabs(a.w - b.w)) : e;
+}
+
+} // namespace
+
+// Os 39 modos depois de um efeito (Preencher): cada um dá o pixel da fórmula da
+// composição de camadas, com o original por cima a 60%.
+AUREA_TEST(CompositeOriginal, EveryModeMatchesTheLayerBlendFormulaAfterAnEffect) {
+    AUREA_REQUIRE_GPU();
+    // Pares (cor do Preencher, cor da camada) em sRGB 0..1: os dois lados de 0,5
+    // e 0,25 nos canais (ramos de Sobrepor/Luz suave) e fonte clara (Subexposição).
+    const f32 pairs[2][6] = {{0.80f, 0.35f, 0.10f, 0.30f, 0.70f, 0.90f}, {0.25f, 0.55f, 0.95f, 0.85f, 0.20f, 0.60f}};
+    const f32 k = 0.6f, tol = 3.0f / 255.0f;
+    f32 worst = 0.0f;
+    u32 worstMode = 0;
+    for (const auto& pc : pairs) {
+        Scene s(32, 32);
+        auto u8c = [](f32 v) { return static_cast<u8>(std::lround(v * 255.0f)); };
+        const LayerId id = s.image(uniform_image(32, 32, u8c(pc[3]), u8c(pc[4]), u8c(pc[5])), 16, 16);
+        const Vec4 o = s.render().v(16, 16);
+        const Vec4 orig{o.x, o.y, o.z, 1.0f};
+        ae26_add(s, id, effect_keys::kFill);
+        ae26_set(s, id, 0, effect_keys::kFill, "color", ParamValue::color(pc[0], pc[1], pc[2], 1.0f));
+        const Vec4 f = s.render().v(16, 16);
+        const Vec4 fx{f.x, f.y, f.z, 1.0f};
+        AUREA_CHECK(comp_orig_err(fx, orig, false) > 0.05f);   // o Preencher mudou a cor
+        ae26_add(s, id, kCompOrig);
+        ae26_set(s, id, 1, kCompOrig, "opacity", ParamValue::scalar(k * 100.0f));
+        for (u32 i = 0; i < kCompOrigModeCount; ++i) {
+            ae26_set(s, id, 1, kCompOrig, "mode", ParamValue::scalar(static_cast<f32>(i)));
+            const Vec4 got = s.render().v(16, 16);
+            const Vec4 want = comp_orig_expect(kCompOrigModes[i], fx, orig, k, false);
+            const f32 err = comp_orig_err(got, want, false);
+            if (err > worst) { worst = err; worstMode = i; }
+            if (err > tol)
+                std::printf("\n    modo %u (%s): obtido (%.4f %.4f %.4f) esperado (%.4f %.4f %.4f)", i,
+                            blend_name(kCompOrigModes[i].blend), got.x, got.y, got.z, want.x, want.y, want.z);
+            AUREA_CHECK_MSG(err <= tol, blend_name(kCompOrigModes[i].blend));
+        }
+    }
+    std::printf("    %u modos x 2 pares, pior erro %.5f (%.2f/255) no modo %u ", kCompOrigModeCount, worst, worst * 255.0f, worstMode);
+}
+
+// Sem efeito antes, o original é a própria entrada: Na frente a 100% não muda
+// nada, Multiplicar eleva ao quadrado, Diferença zera; opacidade 0 sai da cadeia.
+AUREA_TEST(CompositeOriginal, WithoutEffectsBeforeItCompositesTheLayerWithItself) {
+    AUREA_REQUIRE_GPU();
+    Scene s(32, 32);
+    const LayerId id = s.image(uniform_image(32, 32, 200, 120, 40), 16, 16);
+    const FloatImage plain = s.render();
+    const Vec4 c = plain.v(16, 16);
+    ae26_add(s, id, kCompOrig);
+    const f32 front = image_diff(s.render(), plain);
+    ae26_set(s, id, 0, kCompOrig, "mode", ParamValue::scalar(4.0f));   // Multiplicar
+    const Vec4 mul = s.render().v(16, 16);
+    ae26_set(s, id, 0, kCompOrig, "mode", ParamValue::scalar(24.0f));  // Diferença
+    const Vec4 diff = s.render().v(16, 16);
+    ae26_set(s, id, 0, kCompOrig, "opacity", ParamValue::scalar(0.0f));
+    const f32 off = image_diff(s.render(), plain);
+    std::printf("    na frente %.5f; multiplicar (%.4f %.4f %.4f) esperado (%.4f %.4f %.4f); diferença (%.4f %.4f %.4f); opacidade 0 %.5f\n",
+                front, mul.x, mul.y, mul.z, c.x * c.x, c.y * c.y, c.z * c.z, diff.x, diff.y, diff.z, off);
+    AUREA_CHECK(front < 0.004f);
+    AUREA_CHECK(near4(mul, Vec4{c.x * c.x, c.y * c.y, c.z * c.z, 1.0f}, 3.0f / 255.0f));
+    AUREA_CHECK(diff.x < 0.004f && diff.y < 0.004f && diff.z < 0.004f);
+    AUREA_CHECK(off < 1e-6f);
+}
+
+// Alfa: com efeitos que mudam a cor E o alfa antes, Atrás/Na frente/Copiar/
+// estêncil/silhueta/adição de alfa e "Apenas RGB" dão o pixel esperado (cor e
+// alfa); onde a camada é transparente tudo continua transparente.
+AUREA_TEST(CompositeOriginal, AlphaModesAndRgbOnlyAfterEffectsThatChangeAlpha) {
+    AUREA_REQUIRE_GPU();
+    Scene s(64, 32);
+    const u8 orange[4] = {230, 120, 30, 255}, clear[4] = {0, 0, 0, 0};
+    const LayerId id = s.image(ae26_split(64, 32, orange, clear), 32, 16);
+    const Vec4 orig = comp_orig_premul(s, 16, 16);
+    ae26_add(s, id, effect_keys::kFill);
+    ae26_set(s, id, 0, effect_keys::kFill, "color", ParamValue::color(0.2f, 0.7f, 0.4f, 1.0f));
+    ae26_add(s, id, "aurea.color.alpha_levels");
+    ae26_set(s, id, 1, "aurea.color.alpha_levels", "output_white", ParamValue::scalar(50.0f));
+    const Vec4 fx = comp_orig_premul(s, 16, 16);
+    std::printf("    original (%.3f %.3f %.3f a %.3f), efeitos (%.3f %.3f %.3f a %.3f)\n", orig.x, orig.y, orig.z, orig.w,
+                fx.x, fx.y, fx.z, fx.w);
+    AUREA_CHECK_NEAR(orig.w, 1.0, 0.01);
+    AUREA_CHECK_NEAR(fx.w, 0.5, 0.02);
+    ae26_add(s, id, kCompOrig);
+    struct Case { u32 mode; f32 k; bool rgb; };
+    const Case cases[] = {{1, 1.0f, false}, {0, 0.5f, false}, {0, 1.0f, true}, {2, 1.0f, false}, {2, 0.5f, false},
+                          {4, 0.7f, true}, {11, 0.8f, false}, {33, 0.5f, false}, {35, 0.5f, false}, {34, 1.0f, false},
+                          {37, 0.5f, false}, {38, 0.5f, false}, {16, 1.0f, true}};
+    for (const Case& c : cases) {
+        ae26_set(s, id, 2, kCompOrig, "mode", ParamValue::scalar(static_cast<f32>(c.mode)));
+        ae26_set(s, id, 2, kCompOrig, "opacity", ParamValue::scalar(c.k * 100.0f));
+        ae26_set(s, id, 2, kCompOrig, "rgb_only", ParamValue::scalar(c.rgb ? 1.0f : 0.0f));
+        const Vec4 got = comp_orig_premul(s, 16, 16);
+        const Vec4 want = comp_orig_expect(kCompOrigModes[c.mode], fx, orig, c.k, c.rgb);
+        const Vec4 empty = comp_orig_premul(s, 48, 16);
+        const f32 err = comp_orig_err(got, want, true);
+        std::printf("    modo %2u k %.1f rgb %d: (%.3f %.3f %.3f a %.3f) esperado (%.3f %.3f %.3f a %.3f), vazio a %.3f\n", c.mode,
+                    c.k, c.rgb ? 1 : 0, got.x, got.y, got.z, got.w, want.x, want.y, want.z, want.w, empty.w);
+        AUREA_CHECK_MSG(err <= 5.0f / 255.0f, blend_name(kCompOrigModes[c.mode].blend));
+        AUREA_CHECK(empty.w < 0.01f && empty.x < 0.004f && empty.y < 0.004f && empty.z < 0.004f);
+    }
+}
+
+// O original aparece onde os efeitos apagaram a camada: depois de Cortar bordas
+// (metade esquerda), Atrás devolve a camada inteira e Apenas RGB não.
+AUREA_TEST(CompositeOriginal, BehindRestoresWhatAnEarlierEffectCut) {
+    AUREA_REQUIRE_GPU();
+    Scene s(64, 32);
+    const LayerId id = s.image(uniform_image(64, 32, 40, 160, 220), 32, 16);
+    const FloatImage plain = s.render();
+    ae26_add(s, id, effect_keys::kCrop);
+    ae26_set(s, id, 0, effect_keys::kCrop, "left", ParamValue::scalar(50.0f));
+    const Vec4 cut = s.render().v(16, 16);
+    AUREA_CHECK(cut.x + cut.y + cut.z < 0.01f);   // a metade esquerda sumiu
+    ae26_add(s, id, kCompOrig);
+    ae26_set(s, id, 1, kCompOrig, "mode", ParamValue::scalar(1.0f));   // Atrás
+    const f32 back = image_diff(s.render(), plain);
+    ae26_set(s, id, 1, kCompOrig, "rgb_only", ParamValue::scalar(1.0f));
+    const Vec4 rgbOnly = s.render().v(16, 16);
+    std::printf("    atrás × camada sem efeitos %.5f; apenas RGB na parte cortada (%.3f %.3f %.3f)\n", back, rgbOnly.x,
+                rgbOnly.y, rgbOnly.z);
+    AUREA_CHECK(back < 0.004f);
+    AUREA_CHECK(rgbOnly.x + rgbOnly.y + rgbOnly.z < 0.01f);
+}

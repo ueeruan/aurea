@@ -63,6 +63,7 @@
 #include "aurea/export/ExportRate.hpp"
 #include "aurea/export/ExportRecovery.hpp"
 #include "aurea/export/ExportCheckpoint.hpp"
+#include "aurea/export/WebpEncode.hpp"
 #include "aurea/export/ExportPacketLog.hpp"
 #include "aurea/export/ExportPacketLog.hpp"
 #include "aurea/export/AndroidVideoEncoder.hpp"
@@ -1406,6 +1407,11 @@ void Engine::apply_memory_budgets() noexcept {
     if (std::getenv("AUREA_FXCACHE_OFF")) renderer_.set_layer_fx_cache_budget(0); else
     renderer_.set_layer_fx_cache_budget(lowMemory ?std::min<u64>(32ull << 20, std::max<u64>(budget / 16, 16ull << 20))
                                                   : std::clamp<u64>(budget / 16, 24ull << 20, 192ull << 20));
+    // 1.2.4 (bug 1 do Discord): os instantes guardados do TimeSlice/Tempo amplo
+    // na prévia eram 384 MB fixos em qualquer aparelho (o iPhone matava o app
+    // por memória). 1/8 do orçamento, entre 96 e 384 MB; aparelho fraco 96 MB.
+    // Acima disso as faixas perdem densidade, nunca o quadro. O export tem o seu.
+    renderer_.set_slice_cache_budget(lowMemory ? (96ull << 20) : std::clamp<u64>(budget / 8, 96ull << 20, 384ull << 20));
     // Aparelho de entrada (§107): cache de decode menor que o da tabela
     // (a fatia da tabela vale para o plano de sempre, 24 %).
     if (const u32 pct = caps_.policy().decodedFramesBudgetPercent; pct != 24) {
@@ -22536,7 +22542,7 @@ Status Engine::start_image_export_internal(const ImageExportSettings& settings, 
     if (state_ != EngineState::Ready && state_ != EngineState::Rendering) return Errc::InvalidState;
     if (!project_) return Errc::InvalidState;
     if (!outputPath || !*outputPath) return Errc::InvalidArgument;
-    if (static_cast<u32>(settings.format) > static_cast<u32>(ImageExportFormat::Gif)) return Errc::InvalidArgument;
+    if (static_cast<u32>(settings.format) > static_cast<u32>(ImageExportFormat::Webp)) return Errc::InvalidArgument;
     if (!gpu_ || !renderer_.ready()) return Status{Errc::NotSupported, "export precisa de GPU"};
     const bool preRenderStart = preRenderDirection != 0;
     const auto owns_prerender = [&] {
@@ -22778,7 +22784,7 @@ Status Engine::start_image_export_internal(const ImageExportSettings& settings, 
     if (!frozen.ok()) return frozen;
     ctx->frozenProject->set_path(ctx->rotoProjectPath);
     if (ctx->cancelRequested.load(std::memory_order_acquire)) return Errc::Cancelled;
-    if (settings.format == ImageExportFormat::Gif && ctx->frames > kGifMaxFrames)
+    if ((settings.format == ImageExportFormat::Gif || settings.format == ImageExportFormat::Webp) && ctx->frames > kGifMaxFrames)
         return Status{Errc::NotSupported, "GIF longo demais: use um trecho menor ou menos quadros por segundo"};
     if (!ctx->preRenderMode && settings.format == ImageExportFormat::PngSequence && ctx->frames > kSequenceMaxFrames)
         return Status{Errc::NotSupported, "sequencia longa demais: use um trecho menor ou menos quadros por segundo"};
@@ -22933,6 +22939,7 @@ void Engine::image_export_thread_main() noexcept {
     std::vector<u8> rgba(ctx.preRenderMode ? 0 : pixels * 4);
     std::vector<u8> png;
     GifWriter gif;
+    WebpWriter webp;   // 1.2.5
     StoredZipWriter zip;
     auto cancelled = [&] { return ctx.cancelRequested.load(std::memory_order_acquire)
         || (ctx.preRenderMode && preRenderCancel_.load(std::memory_order_acquire)); };
@@ -22952,6 +22959,8 @@ void Engine::image_export_thread_main() noexcept {
         // No public output/encoder. Frames remain linear premultiplied16F.
     } else if (format == ImageExportFormat::Gif) {
         result = gif.open(ctx.outputPath.c_str(), ctx.width, ctx.height, ctx.imageAlpha, ctx.image.dither);
+    } else if (format == ImageExportFormat::Webp) {
+        result = webp.open(ctx.outputPath.c_str(), ctx.width, ctx.height, ctx.imageAlpha);
     } else if (format == ImageExportFormat::PngSequence) {
         result = zip.open(ctx.outputPath.c_str());
     }
@@ -23025,6 +23034,9 @@ void Engine::image_export_thread_main() noexcept {
             case ImageExportFormat::Gif:
                 result = gif.add_frame(rgba.data(), gif_frame_delay_cs(i, ctx.fps));
                 break;
+            case ImageExportFormat::Webp:
+                result = webp.add_frame(rgba.data(), webp_frame_duration_ms(i, ctx.fps));
+                break;
         }
         ctx.writeNs.fetch_add(monotonic_ns() - w0, std::memory_order_relaxed);
         if (!result.ok()) break;
@@ -23050,6 +23062,9 @@ void Engine::image_export_thread_main() noexcept {
     } else if (format == ImageExportFormat::Gif) {
         if (result.ok()) result = gif.finish();
         else gif.abort();
+    } else if (format == ImageExportFormat::Webp) {
+        if (result.ok()) result = webp.finish();
+        else webp.abort();
     } else if (format == ImageExportFormat::PngSequence) {
         if (result.ok()) result = zip.finish();
         else zip.abort();

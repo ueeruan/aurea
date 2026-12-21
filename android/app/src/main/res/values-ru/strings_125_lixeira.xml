@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Lixeira de projetos (aba Projetos > Lixeira; motor project/ProjectTrash.hpp). -->
+<resources>
+    <string name="trash_tab">Корзина</string>
+    <string name="trash_tab_count">Корзина (%1$d)</string>
+    <string name="trash_title">Корзина</string>
+    <string name="trash_note">Удалённые проекты хранятся здесь 30 дней. Потом они удаляются навсегда вместе с медиа, которые использовали только они.</string>
+    <string name="trash_empty_state">Корзина пуста.</string>
+    <string name="trash_empty_action">Очистить</string>
+    <string name="trash_empty_title">Очистить корзину?</string>
+    <string name="trash_delete_forever">Удалить навсегда</string>
+    <string name="trash_delete_forever_message">Проект будет удалён навсегда вместе с медиа, которые использовал только он (%1$s). Это нельзя отменить.</string>
+    <string name="trash_restore">Восстановить</string>
+    <string name="trash_restore_a11y">Восстановить «%1$s»</string>
+    <string name="trash_delete_forever_a11y">Удалить «%1$s» навсегда</string>
+    <string name="trash_deleted_on">Удалён %1$s</string>
+    <string name="trash_moved">Перемещено в Корзину. Восстановить можно в течение 30 дней.</string>
+    <string name="trash_move_failed">Не удалось переместить в Корзину. Проект остался в списке.</string>
+    <string name="trash_restored">«%1$s» снова в проектах.</string>
+    <string name="trash_restore_failed">Не удалось восстановить проект.</string>
+    <string name="trash_delete_message">Проект попадёт в Корзину, его можно восстановить в течение 30 дней.</string>
+    <plurals name="trash_summary">
+        <item quantity="one">%1$d проект · %2$s</item>
+        <item quantity="few">%1$d проекта · %2$s</item>
+        <item quantity="many">%1$d проектов · %2$s</item>
+        <item quantity="other">%1$d проекта · %2$s</item>
+    </plurals>
+    <plurals name="trash_empty_message">
+        <item quantity="one">%1$d проект будет удалён навсегда (%2$s). Это нельзя отменить.</item>
+        <item quantity="few">%1$d проекта будут удалены навсегда (%2$s). Это нельзя отменить.</item>
+        <item quantity="many">%1$d проектов будут удалены навсегда (%2$s). Это нельзя отменить.</item>
+        <item quantity="other">%1$d проекта будут удалены навсегда (%2$s). Это нельзя отменить.</item>
+    </plurals>
+    <plurals name="trash_days_left">
+        <item quantity="one">Удалится через %1$d день</item>
+        <item quantity="few">Удалится через %1$d дня</item>
+        <item quantity="many">Удалится через %1$d дней</item>
+        <item quantity="other">Удалится через %1$d дня</item>
+    </plurals>
+</resources>

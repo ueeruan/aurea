@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Personalizar o app > Fonte e fundo (fonte da interface e imagem atras da linha do tempo e do grafico). -->
+<resources>
+    <string name="look_group">Font and background</string>
+    <string name="look_font_title">App font</string>
+    <string name="look_font">Font</string>
+    <string name="look_font_default">Default</string>
+    <string name="look_font_imported">%1$s (imported)</string>
+    <string name="look_font_preview">Aa Bb Cc · Projects · 0123456789</string>
+    <string name="look_font_note">Applies to the interface text. You can pick the app fonts and the ones you imported in the text editor, as long as their width and height are close to the default font (so no text gets cut off).</string>
+    <string name="look_font_skipped">Imported fonts left out (sizes outside the interface range): %1$d</string>
+    <string name="look_font_rejected">This font did not open or its sizes are outside the interface range.</string>
+    <string name="look_bg_title">Background image</string>
+    <string name="look_bg_opacity">Opacity</string>
+    <string name="look_bg_timeline">Behind the timeline</string>
+    <string name="look_bg_graph">Behind the curve graph</string>
+    <string name="look_bg_remove">Remove image</string>
+    <string name="look_bg_failed">Could not open this image.</string>
+    <string name="look_bg_preview">Background image preview</string>
+    <string name="look_bg_note">The image sits behind the timeline and the value and speed graph. The app keeps only a reduced copy.</string>
+</resources>

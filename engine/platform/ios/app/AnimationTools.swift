@@ -1974,6 +1974,8 @@ struct NativeCurvePanel: View {
                 NativeTrackGraph(layer: layer, keys: track, speed: graphMode == 2)
             }
         }
+        // 1.2.5: imagem de fundo dos Ajustes atrás do gráfico (só desenho).
+        .background(AppBackdropLayer(surface: .graph))
     }
 
     // MARK: Edição (gráfico sobre a prévia, ferramentas embaixo)

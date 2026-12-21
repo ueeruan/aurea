@@ -2367,6 +2367,13 @@ private fun MutableMap<Int, EffectHuman>.humanPart5() {
         keywords = "blend mesclar misturar camadas crossfade transicao cruzada so cor clarear escurecer"))
     put("aurea.key.difference_matte", EffectHuman(name = R.string.aefx_name_difference_matte,
         keywords = "difference matte fosco por diferenca chave recorte fundo limpo plate"))
+    // 1.2.5: o alfa vindo de um canal de outra camada.
+    put("aurea.key.set_matte", EffectHuman(name = R.string.aefx_name_set_matte,
+        keywords = "set matte definir fosco mascara alfa canal luminancia outra camada track matte recorte"))
+    // 1.2.5: a pilha de efeitos composta com a camada antes deles (busca acha "cc composite").
+    put("aurea.composite.original", EffectHuman(name = R.string.aefx_name_composite_original,
+        keywords = "composite original compor com o original cc composite antes dos efeitos mesclar modo de mesclagem opacidade apenas rgb atras na frente",
+        principal = listOf(0, 1, 2)))
     put("aurea.distort.warp_styles", EffectHuman(name = R.string.aefx_name_warp_styles,
         keywords = "warp styles deformar estilos arco bandeira onda peixe bojo torcer inflar espremer olho de peixe texto"))
     put("aurea.stylize.emboss", EffectHuman(name = R.string.aefx_name_emboss,

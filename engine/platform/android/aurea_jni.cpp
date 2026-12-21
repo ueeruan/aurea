@@ -22,6 +22,8 @@
 #include "aurea/DefaultNames.hpp"
 #if defined(__ANDROID__)
 #include <android/bitmap.h>
+#include <android/imagedecoder.h>
+#include <fcntl.h>
 #include <android/log.h>
 #include <android/native_window_jni.h>
 #include <sys/system_properties.h>
@@ -60,6 +62,7 @@ extern "C" {
 #include "aurea/export/ExportAttempts.hpp"
 #include "aurea/export/ExportWatchdog.hpp"
 #include "aurea/export/ExportCheckpoint.hpp"
+#include "aurea/project/ProjectTrash.hpp"
 #include "aurea/project/EffectCategories.hpp"
 #include "aurea/hyper/Hyper.hpp"
 #include "aurea/hyper/HyperNeural.hpp"
@@ -2367,6 +2370,70 @@ AUREA_JNI void AUREA_FN(nativeSetRigSetupLayer)(JNIEnv*, jclass, jlong handle, j
     if (c) c->engine.set_rig_setup_layer(static_cast<u64>(layer));
 }
 
+// --- 20/12/2026: criador de Ossos (Engine::query_rig_bones e família) --------
+AUREA_JNI jint AUREA_FN(nativeQueryRigBones)(JNIEnv* env, jclass, jlong handle, jlong layer, jfloatArray out) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return 0;
+    const jsize cap = out ? env->GetArrayLength(out) : 0;
+    std::vector<f32> v(static_cast<usize>(cap));
+    const u32 need = c->engine.query_rig_bones(static_cast<u64>(layer), cap ? v.data() : nullptr, static_cast<u32>(cap));
+    if (need && need <= static_cast<u32>(cap)) env->SetFloatArrayRegion(out, 0, static_cast<jsize>(need), v.data());
+    return static_cast<jint>(need);
+}
+
+AUREA_JNI jobjectArray AUREA_FN(nativeRigJointNames)(JNIEnv* env, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    const auto names = c ? c->engine.rig_joint_names(static_cast<u64>(layer)) : std::vector<std::string>{};
+    jclass stringClass = env->FindClass("java/lang/String");
+    jobjectArray out = env->NewObjectArray(static_cast<jsize>(names.size()), stringClass, nullptr);
+    if (!out) return nullptr;
+    for (jsize i = 0; i < static_cast<jsize>(names.size()); ++i) {
+        jstring s = utf_string(env, names[static_cast<usize>(i)].c_str());
+        env->SetObjectArrayElement(out, i, s);
+        env->DeleteLocalRef(s);
+    }
+    return out;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeRigRenameJoint)(JNIEnv* env, jclass, jlong handle, jlong layer, jint joint, jstring name) {
+    NativeContext* c = ctx_of(handle);
+    return c && joint >= 0 && c->engine.rig_rename_joint(static_cast<u64>(layer), static_cast<u32>(joint), to_string(env, name))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+/// Edições dos ossos numa porta só. op: 0 junta nova (joint = pai ou −1; a, b =
+/// x, y da composição; devolve o id), 1 mover a junta com as de baixo (a, b),
+/// 2 ângulo (a °), 3 deslocamento da raiz (a, b px), 4 ◆ no playhead,
+/// 5 raio de influência (a px; 0 = automático). Devolve ≥ 0 ok, −1 recusado.
+AUREA_JNI jint AUREA_FN(nativeRigBoneEdit)(JNIEnv*, jclass, jlong handle, jlong layer, jint op, jint joint, jfloat a, jfloat b,
+                                           jboolean continuing) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return -1;
+    const u64 l = static_cast<u64>(layer);
+    const bool cont = continuing == JNI_TRUE;
+    const u32 j = static_cast<u32>(joint < 0 ? 0 : joint);
+    auto ok = [](bool v) { return v ? 0 : -1; };
+    switch (op) {
+        case 0: return c->engine.rig_add_joint(l, joint, a, b, cont);
+        case 1: return joint >= 0 ? ok(c->engine.rig_move_joint_tree(l, j, a, b, cont)) : -1;
+        case 2: return joint >= 0 ? ok(c->engine.rig_set_joint_angle(l, j, a, cont)) : -1;
+        case 3: return joint >= 0 ? ok(c->engine.rig_set_root_move(l, j, a, b, cont)) : -1;
+        case 4: return joint >= 0 ? ok(c->engine.rig_toggle_joint_key(l, j)) : -1;
+        case 5: return ok(c->engine.rig_set_influence(l, a, cont));
+        default: return -1;
+    }
+}
+
+AUREA_JNI jlongArray AUREA_FN(nativeRigAttachedLayers)(JNIEnv* env, jclass, jlong handle, jlong layer, jint joint) {
+    NativeContext* c = ctx_of(handle);
+    const std::vector<u64> ids = c ? c->engine.rig_attached_layers(static_cast<u64>(layer), joint) : std::vector<u64>{};
+    jlongArray out = env->NewLongArray(static_cast<jsize>(ids.size()));
+    if (!out) return nullptr;
+    std::vector<jlong> v(ids.begin(), ids.end());
+    if (!v.empty()) env->SetLongArrayRegion(out, 0, static_cast<jsize>(v.size()), v.data());
+    return out;
+}
+
 // --- Malha de deformação (Engine::query_mesh_warp e família) ------------------
 AUREA_JNI jint AUREA_FN(nativeQueryMeshWarp)(JNIEnv* env, jclass, jlong handle, jlong layer, jint effect, jfloatArray out) {
     NativeContext* c = ctx_of(handle);
@@ -4489,6 +4556,60 @@ AUREA_JNI jlongArray AUREA_FN(nativeContentKeyFd)(JNIEnv* env, jclass, jint fd) 
     return out;
 }
 
+// --- Lixeira de projetos (1.2.5, project/ProjectTrash.hpp) ---------------------
+// A regra (o que anda com o projeto, o prazo de 30 dias, o nome livre ao
+// restaurar) é do motor; o Kotlin só passa as pastas e mostra.
+namespace {
+void flat_trash_entry(const storage::trash::Entry& e, std::vector<std::string>& out) {
+    out.push_back(e.id);
+    out.push_back(e.directory);
+    out.push_back(e.projectFile);
+    out.push_back(e.originalPath);
+    out.push_back(e.thumbnail);
+    out.push_back(e.metaFile);
+    out.push_back(std::to_string(e.deletedAt));
+    out.push_back(std::to_string(e.expiresAt));
+    out.push_back(std::to_string(e.bytes));
+}
+} // namespace
+
+/// Move o projeto para a lixeira: a entrada (9 campos, ver flat_trash_entry); null = falhou.
+AUREA_JNI jobjectArray AUREA_FN(nativeTrashMove)(JNIEnv* env, jclass, jstring project, jstring thumbs, jstring trash,
+                                                 jlong nowSeconds) {
+    storage::trash::Entry e;
+    if (!storage::trash::move_to_trash(to_string(env, project), to_string(env, thumbs), to_string(env, trash),
+                                       static_cast<i64>(nowSeconds), e).ok())
+        return nullptr;
+    std::vector<std::string> flat;
+    flat_trash_entry(e, flat);
+    return string_array(env, flat);
+}
+
+/// As entradas da lixeira, a mais recente primeiro: 9 campos por entrada.
+AUREA_JNI jobjectArray AUREA_FN(nativeTrashList)(JNIEnv* env, jclass, jstring trash) {
+    std::vector<storage::trash::Entry> all;
+    (void)storage::trash::list(to_string(env, trash), all);
+    std::vector<std::string> flat;
+    flat.reserve(all.size() * 9);
+    for (const auto& e : all) flat_trash_entry(e, flat);
+    return string_array(env, flat);
+}
+
+/// Restaura a entrada: o caminho do `.aurea` restaurado; null = falhou.
+AUREA_JNI jstring AUREA_FN(nativeTrashRestore)(JNIEnv* env, jclass, jstring trash, jstring id, jstring thumbs) {
+    std::string restored;
+    if (!storage::trash::restore(to_string(env, trash), to_string(env, id), to_string(env, thumbs), restored).ok())
+        return nullptr;
+    return utf_string(env, restored.c_str());
+}
+
+/// Apaga a entrada de vez: os bytes liberados; -1 = falhou (não era entrada).
+AUREA_JNI jlong AUREA_FN(nativeTrashRemove)(JNIEnv* env, jclass, jstring trash, jstring id) {
+    u64 freed = 0;
+    if (!storage::trash::remove(to_string(env, trash), to_string(env, id), &freed).ok()) return -1;
+    return static_cast<jlong>(freed);
+}
+
 /// [erro (0 = ok), reaproveitada (1/0), pasta, cópia (.parcial; vazia quando reaproveitada)].
 AUREA_JNI jobjectArray AUREA_FN(nativePlanSequenceFrames)(JNIEnv* env, jclass, jlong handle, jobjectArray names,
                                                           jlongArray hashes, jlongArray sizes) {
@@ -4718,6 +4839,11 @@ AUREA_JNI jbyteArray AUREA_FN(nativeAutoEdit)(JNIEnv* env, jclass, jlong handle,
 AUREA_JNI jbyteArray AUREA_FN(nativeLyricEdit)(JNIEnv* env, jclass, jlong handle, jlong layer, jbyteArray request) {
     auto* c = ctx_of(handle);
     return bytes_of(env, c ? c->engine.lyric_edit(static_cast<u64>(layer), utf8_of(env, request)) : std::string("{\"ok\":false,\"error\":\"engine\"}"));
+}
+// 20/12 "Model Edit by Aurea" (aba Modelos) e AureaEdita (editor): o estilo medido nos clipes da composição atual (relatório JSON).
+AUREA_JNI jbyteArray AUREA_FN(nativeModelEdit)(JNIEnv* env, jclass, jlong handle, jbyteArray request) {
+    auto* c = ctx_of(handle);
+    return bytes_of(env, c ? c->engine.model_edit(utf8_of(env, request)) : std::string("{\"ok\":false,\"error\":\"engine\"}"));
 }
 AUREA_JNI jint AUREA_FN(nativeAutoEditProgress)(JNIEnv*, jclass, jlong handle, jboolean cancel) {
     auto* c = ctx_of(handle); if (!c) return 0;
@@ -7706,7 +7832,7 @@ AUREA_JNI jlong AUREA_FN(nativePreExportDiskBytes)(JNIEnv*, jclass, jlong handle
 namespace {
 ImageExportSettings image_settings(jint format, jint shortSide, jint maxWidth, jdouble fps, jboolean trimToContent) {
     ImageExportSettings s;
-    s.format = static_cast<ImageExportFormat>(std::clamp<jint>(format, 0, 2));
+    s.format = static_cast<ImageExportFormat>(std::clamp<jint>(format, 0, 3));   // 3 = WebP (1.2.5)
     s.shortSide = shortSide > 0 ? static_cast<u32>(shortSide) : 0u;
     s.maxWidth = maxWidth > 0 ? static_cast<u32>(maxWidth) : 0u;
     s.fps = fps > 0.0 ? fps : 0.0;
@@ -8531,6 +8657,98 @@ AUREA_JNI jlong AUREA_FN(nativeImportGif)(JNIEnv* env, jclass, jlong handle, jst
     return result_id(c->engine.import_gif(p,n.c_str()));
 }
 
+// --- 1.2.5 WebP animado (Android 12+: AImageDecoder do sistema) ---------------
+// O NDK só tem a animação a partir da API 31 e o app roda desde a 26: as funções
+// vêm por dlsym (no aparelho antigo o WebP entra como imagem parada, como antes).
+namespace {
+struct AnimDecoderApi {
+    int (*createFromFd)(int, AImageDecoder**) = nullptr;
+    void (*destroy)(AImageDecoder*) = nullptr;
+    const AImageDecoderHeaderInfo* (*header)(const AImageDecoder*) = nullptr;
+    int32_t (*width)(const AImageDecoderHeaderInfo*) = nullptr;
+    int32_t (*height)(const AImageDecoderHeaderInfo*) = nullptr;
+    int (*setFormat)(AImageDecoder*, int32_t) = nullptr;
+    int (*setUnpremul)(AImageDecoder*, bool) = nullptr;
+    size_t (*stride)(AImageDecoder*) = nullptr;
+    int (*decode)(AImageDecoder*, void*, size_t, size_t) = nullptr;
+    bool (*isAnimated)(AImageDecoder*) = nullptr;
+    int (*advance)(AImageDecoder*) = nullptr;
+    AImageDecoderFrameInfo* (*infoCreate)() = nullptr;
+    void (*infoDelete)(AImageDecoderFrameInfo*) = nullptr;
+    int (*frameInfo)(AImageDecoder*, AImageDecoderFrameInfo*) = nullptr;
+    int64_t (*duration)(const AImageDecoderFrameInfo*) = nullptr;
+    bool ok = false;
+};
+
+const AnimDecoderApi& anim_decoder_api() {
+    static const AnimDecoderApi api = [] {
+        AnimDecoderApi a;
+        void* lib = ::dlopen("libjnigraphics.so", RTLD_NOW | RTLD_LOCAL);
+        if (!lib) return a;
+        const auto get = [lib](auto& fn, const char* symbol) { fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(::dlsym(lib, symbol)); return fn != nullptr; };
+        a.ok = get(a.createFromFd, "AImageDecoder_createFromFd") && get(a.destroy, "AImageDecoder_delete")
+            && get(a.header, "AImageDecoder_getHeaderInfo") && get(a.width, "AImageDecoderHeaderInfo_getWidth")
+            && get(a.height, "AImageDecoderHeaderInfo_getHeight") && get(a.setFormat, "AImageDecoder_setAndroidBitmapFormat")
+            && get(a.setUnpremul, "AImageDecoder_setUnpremultipliedRequired") && get(a.stride, "AImageDecoder_getMinimumStride")
+            && get(a.decode, "AImageDecoder_decodeImage") && get(a.isAnimated, "AImageDecoder_isAnimated")
+            && get(a.advance, "AImageDecoder_advanceFrame") && get(a.infoCreate, "AImageDecoderFrameInfo_create")
+            && get(a.infoDelete, "AImageDecoderFrameInfo_delete") && get(a.frameInfo, "AImageDecoder_getFrameInfo")
+            && get(a.duration, "AImageDecoderFrameInfo_getDuration");
+        return a;
+    }();
+    return api;
+}
+} // namespace
+
+/// Imagem animada (WebP) pelo decodificador do sistema → a pré-composição em loop
+/// do GIF (Engine::import_animated_frames). Id da camada; −código. −NotSupported =
+/// não é animada (ou o Android não anima): a casca importa como imagem comum.
+AUREA_JNI jlong AUREA_FN(nativeImportAnimatedImage)(JNIEnv* env, jclass, jlong handle, jstring path, jstring name) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return -static_cast<jlong>(Errc::InvalidState);
+    const AnimDecoderApi& api = anim_decoder_api();
+    if (!api.ok) return -static_cast<jlong>(Errc::NotSupported);
+    const std::string p = to_string(env, path), n = to_string(env, name);
+    const int fd = ::open(p.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -static_cast<jlong>(Errc::IoError);
+    AImageDecoder* dec = nullptr;
+    struct Closer {
+        const AnimDecoderApi& api; int fd; AImageDecoder*& dec; AImageDecoderFrameInfo* info = nullptr;
+        ~Closer() { if (info) api.infoDelete(info); if (dec) api.destroy(dec); ::close(fd); }
+    } closer{api, fd, dec};
+    if (api.createFromFd(fd, &dec) != ANDROID_IMAGE_DECODER_SUCCESS || !dec) return -static_cast<jlong>(Errc::UnsupportedFormat);
+    if (!api.isAnimated(dec)) return -static_cast<jlong>(Errc::NotSupported);
+    const AImageDecoderHeaderInfo* info = api.header(dec);
+    const i32 w = api.width(info), h = api.height(info);
+    if (w <= 0 || h <= 0 || w > 8192 || h > 8192) return -static_cast<jlong>(Errc::BudgetExceeded);
+    (void)api.setFormat(dec, ANDROID_BITMAP_FORMAT_RGBA_8888);
+    (void)api.setUnpremul(dec, true);   // o motor guarda alfa reto
+    const size_t stride = api.stride(dec);
+    const size_t rowBytes = static_cast<size_t>(w) * 4;
+    if (stride < rowBytes) return -static_cast<jlong>(Errc::UnsupportedFormat);
+    std::vector<u8> canvas(stride * static_cast<size_t>(h), 0);
+    std::vector<u8> frames;
+    std::vector<i32> durations;
+    closer.info = api.infoCreate();
+    constexpr u32 kMaxFrames = 600;
+    const u64 frameBytes = static_cast<u64>(rowBytes) * static_cast<u64>(h);
+    for (u32 i = 0; i < kMaxFrames; ++i) {
+        // O mesmo buffer em todos: o sistema mistura o quadro novo com o anterior.
+        if (api.decode(dec, canvas.data(), stride, canvas.size()) != ANDROID_IMAGE_DECODER_SUCCESS) break;
+        if (frameBytes * (i + 1) > (512ull << 20)) return -static_cast<jlong>(Errc::BudgetExceeded);
+        for (i32 y = 0; y < h; ++y)
+            frames.insert(frames.end(), canvas.begin() + static_cast<std::ptrdiff_t>(stride * y),
+                          canvas.begin() + static_cast<std::ptrdiff_t>(stride * y + rowBytes));
+        i64 ns = 100'000'000;
+        if (closer.info && api.frameInfo(dec, closer.info) == ANDROID_IMAGE_DECODER_SUCCESS) ns = api.duration(closer.info);
+        durations.push_back(static_cast<i32>(std::clamp<i64>(ns / 1'000'000, 0, 60'000)));
+        if (api.advance(dec) != ANDROID_IMAGE_DECODER_SUCCESS) break;
+    }
+    if (durations.empty()) return -static_cast<jlong>(Errc::DecodeFailed);
+    return result_id(c->engine.import_animated_frames(p, n.c_str(), static_cast<u32>(w), static_cast<u32>(h),
+                                                     static_cast<u32>(durations.size()), frames.data(), durations.data()));
+}
+
 AUREA_JNI jstring AUREA_FN(nativeForegroundModelDirectory)(JNIEnv* env,jclass,jlong handle) {
     auto* c=ctx_of(handle);return utf_string(env, c?c->engine.foreground_model_directory().c_str():"");
 }
@@ -9028,6 +9246,38 @@ AUREA_JNI jboolean AUREA_FN(nativeInstallPluginHost)(JNIEnv* env, jclass, jlong 
 AUREA_JNI jstring AUREA_FN(nativeInspectPlugin)(JNIEnv* env, jclass, jlong handle, jstring path) {
     NativeContext* c = ctx_of(handle);
     return utf8_jstring(env, c ? c->engine.inspect_plugin(plugin_utf8(env, path).c_str()) : std::string("{\"ok\":false,\"error\":\"motor\"}"));
+}
+
+// --- Criar plugin no app (1.2.5, plugins/PluginCreator.hpp) ------------------
+AUREA_JNI jstring AUREA_FN(nativePluginCreatorInfo)(JNIEnv* env, jclass, jlong handle) {
+    const NativeContext* c = ctx_of(handle);
+    return utf8_jstring(env, c ? c->engine.plugin_creator_info() : std::string("{\"templates\":[],\"icons\":[],\"stackable\":[]}"));
+}
+
+/// Confere o rascunho e desenha a prévia: RGBA8 em `out` (se couber), largura e
+/// altura em `outSize`; devolve o relatório em JSON (PluginCreator::report_json).
+AUREA_JNI jstring AUREA_FN(nativePreviewPluginDraft)(JNIEnv* env, jclass, jlong handle, jstring folder, jint width,
+                                                     jint height, jobject out, jintArray outSize) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return utf8_jstring(env, "{\"ok\":false,\"code\":\"engine\",\"message\":\"motor\",\"errors\":[]}");
+    std::vector<u8> rgba;
+    u32 w = 0, h = 0;
+    const std::string report = c->engine.preview_plugin_draft(plugin_utf8(env, folder).c_str(), static_cast<u32>(std::max(0, width)),
+                                                              static_cast<u32>(std::max(0, height)), rgba, w, h);
+    auto* dst = out ? static_cast<u8*>(buffer_ptr(env, out)) : nullptr;
+    const bool fits = dst && !rgba.empty() && static_cast<jlong>(rgba.size()) <= buffer_capacity(env, out);
+    if (fits) std::memcpy(dst, rgba.data(), rgba.size());
+    if (outSize && env->GetArrayLength(outSize) >= 2) {
+        const jint wh[2] = {fits ? static_cast<jint>(w) : 0, fits ? static_cast<jint>(h) : 0};
+        env->SetIntArrayRegion(outSize, 0, 2, wh);
+    }
+    return utf8_jstring(env, report);
+}
+
+AUREA_JNI jstring AUREA_FN(nativePackPluginDraft)(JNIEnv* env, jclass, jlong handle, jstring folder, jstring outPath) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return utf8_jstring(env, "{\"ok\":false,\"code\":\"engine\",\"message\":\"motor\",\"errors\":[]}");
+    return utf8_jstring(env, c->engine.pack_plugin_draft(plugin_utf8(env, folder).c_str(), plugin_utf8(env, outPath).c_str()));
 }
 
 AUREA_JNI jstring AUREA_FN(nativeEffectCategories)(JNIEnv* env, jclass, jlong handle, jstring request) {

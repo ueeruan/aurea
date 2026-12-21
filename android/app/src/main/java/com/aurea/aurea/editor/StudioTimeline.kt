@@ -348,12 +348,42 @@ private class StudioView(pxPerFrame: Float) {
     var tapClip = 0L
 }
 
+/**
+ * 1.2.4 (Discord, itens 10 e 11): zoom e rolagem da timeline inteira da Edição por projeto,
+ * fora da composição (par do `StudioTimelineMemory` do iOS). Vive só no processo.
+ */
+internal object StudioTimelineMemory {
+    data class View(val pxPerFrame: Float, val scrollY: Float)
+
+    private val views = HashMap<String, View>()
+
+    @Synchronized fun view(path: String?): View? = path?.let { views[it] }
+    @Synchronized fun save(path: String?, pxPerFrame: Float, scrollY: Float) {
+        if (path == null || !(pxPerFrame > 0f) || !pxPerFrame.isFinite() || !scrollY.isFinite()) return
+        views[path] = View(pxPerFrame, scrollY.coerceAtLeast(0f))
+    }
+
+    /** Só para os testes. */
+    @Synchronized internal fun clear() = views.clear()
+}
+
 /** [single]: só a faixa da camada escolhida (com um painel aberto embaixo). */
 @Composable
 internal fun StudioTimeline(store: EditorStore, modifier: Modifier, single: Boolean, bottomInset: Float = 0f, onMusic: (() -> Unit)? = null) {
     val density = LocalDensity.current
     val fps = store.project.fps.takeIf { it > 0f } ?: 30f
-    val view = remember(store) { StudioView(with(density) { 79.dp.toPx() } / fps) }
+    // 1.2.4 (Discord, itens 10 e 11): a timeline inteira da Edição some quando um painel abre
+    // (a faixa entra no lugar) e voltava no topo e no zoom padrão. Agora retoma zoom e rolagem
+    // do projeto. Só no celular e só a timeline inteira (o Aurea PC enquadra sozinho).
+    val remembers = !single && !TimelinePlatform.anchorAtStart
+    val view = remember(store) {
+        StudioView(with(density) { 79.dp.toPx() } / fps).also { v ->
+            if (remembers) StudioTimelineMemory.view(store.project.path)?.let { v.pxPerFrame = it.pxPerFrame; v.scrollY = it.scrollY }
+        }
+    }
+    if (remembers) LaunchedEffect(view) {
+        snapshotFlow { view.pxPerFrame to view.scrollY }.collect { (ppf, y) -> StudioTimelineMemory.save(store.project.path, ppf, y) }
+    }
     val name = stringResource(R.string.studio_timeline)
     val all = remember(store.layers) { studioRows(store.layers) }
     val primary = store.primary

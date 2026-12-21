@@ -69,6 +69,12 @@ class LayerFunctionsTest {
         // F4: Layout do texto (espaçamento, caixa, caminho, dinâmico) só no texto.
         assertTrue(EffectTool.TextLayout in pickableTools(LayerType.Text.kind))
         assertFalse(EffectTool.TextLayout in pickableTools(LayerType.Shape.kind))
+        // 20/12/2026: Ossos em imagem, texto, forma, nulo e grupo; não em vídeo nem áudio.
+        listOf(LayerType.Image, LayerType.Text, LayerType.Shape, LayerType.Null, LayerType.Group).forEach {
+            assertTrue("ossos sem $it", EffectTool.Bones in pickableTools(it.kind))
+        }
+        assertFalse(EffectTool.Bones in pickableTools(LayerType.Video.kind))
+        assertFalse(EffectTool.Bones in pickableTools(LayerType.Audio.kind))
         assertTrue(EffectTool.ShapeOperators in pickableTools(LayerType.Shape.kind, vector = true))
         assertFalse(EffectTool.ShapeOperators in pickableTools(LayerType.Shape.kind, vector = false))
         assertTrue(EffectTool.RigMocap in pickableTools(LayerType.Model3D.kind, importedModel = true))
@@ -87,7 +93,7 @@ class LayerFunctionsTest {
 
     @Test fun aureaFunctionsHaveTheirOwnGroupFirst() {
         val functions = EffectTool.entries.filter { it.category == "Ferramentas" }
-        assertEquals(11, functions.size)   // 1.1.6: + Cena 3D (IA); depois, + Live2D
+        assertEquals(12, functions.size)   // 1.1.6: + Cena 3D (IA); depois, + Live2D; 20/12/2026: + Ossos
         functions.forEach { tool ->
             val entry = toolCatalogEntry(tool, tool.name)
             assertEquals(EffectGroup.AureaTools, effectGroupOf(entry))

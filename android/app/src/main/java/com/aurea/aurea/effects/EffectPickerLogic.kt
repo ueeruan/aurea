@@ -130,6 +130,8 @@ enum class EffectTool(val key: String, val category: String) {
     Live2D("aurea.tool.live2d", "Ferramentas"),
     /** F4: espaçamento, caixa, texto no caminho e texto dinâmico (só texto). */
     TextLayout("aurea.tool.text_layout", "Ferramentas"),
+    /** 20/12/2026: criador de ossos 2D (imagem deforma; forma, texto, grupo e nulo seguram camadas). */
+    Bones("aurea.tool.bones", "Ferramentas"),
     ;
 
     val typeId: Int get() = effectTypeId(key)
@@ -159,6 +161,7 @@ fun pickableTools(layerKind: Int, vector: Boolean = false, importedModel: Boolea
             EffectTool.ShapeOperators -> layerKind == 5 && vector
             EffectTool.Animation, EffectTool.Layer3D -> layerKind != 3 && layerKind != 0
             EffectTool.TextLayout -> layerKind == 4
+            EffectTool.Bones -> layerKind == 2 || layerKind == 4 || layerKind == 5 || layerKind == 6 || layerKind == 12
         }
     }
 

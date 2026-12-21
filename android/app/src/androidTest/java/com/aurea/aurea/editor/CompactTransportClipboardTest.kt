@@ -100,4 +100,45 @@ class CompactTransportClipboardTest {
         compose.waitUntil(10000) { store.layers.size == 1 }
         assertEquals(original, store.layers.single().id)
     }
+
+    // 1.2.4 (Discord, itens 4 e 5): sem camada escolhida o botão abre; "Selecionar todas" e "Colar"
+    // ficam ativos, o que precisa de seleção fica apagado, e colar cai na composição aberta.
+    @Test fun menuOpensWithoutSelectionToSelectAllAndPaste() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assertTrue(context.packageName.endsWith(".uitest"))
+        compose.setContent {
+            store = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
+            AureaTheme { Box(Modifier.width(360.dp)) { EditorScreen(store) } }
+        }
+        compose.waitUntil(30000) { ::store.isInitialized && store.engineReady }
+        compose.runOnIdle { store.newProject(720, 720, 30f, "Paste without selection") }
+        compose.waitUntil(10000) { store.project.title == "Paste without selection" }
+        compose.runOnIdle { store.addShape(0) }
+        compose.waitUntil(10000) { store.layers.size == 1 && store.primary != null }
+        fun openClipboard() {
+            val back = compose.onAllNodesWithContentDescription(context.getString(R.string.pn_back_to_layer_tools))
+            if (back.fetchSemanticsNodes().isNotEmpty()) back.onFirst().performClick()
+            compose.onNodeWithTag("transport.copyPaste").assertIsEnabled().performClick()
+        }
+        // Sem seleção e nada copiado: abre para escolher; colar e copiar apagados.
+        compose.runOnIdle { store.clearSelection() }
+        compose.waitUntil(5000) { store.selection.isEmpty() }
+        openClipboard()
+        compose.onNodeWithTag("copyPaste.selectAll").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("copyPaste.copy").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("copyPaste.paste").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("copyPaste.selectAll").performClick()
+        compose.waitUntil(5000) { store.selection.size == 1 }
+        // Copia, limpa a seleção e cola: a cópia entra na raiz e fica escolhida.
+        openClipboard()
+        compose.onNodeWithTag("copyPaste.copy").performScrollTo().performClick()
+        compose.waitUntil(5000) { store.clipboard and 1 != 0 }
+        compose.runOnIdle { store.clearSelection() }
+        compose.waitUntil(5000) { store.selection.isEmpty() }
+        openClipboard()
+        compose.onNodeWithTag("copyPaste.duplicate").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("copyPaste.paste").performScrollTo().assertIsEnabled().performClick()
+        compose.waitUntil(10000) { store.layers.size == 2 }
+        assertEquals(2, store.layers.map { it.id }.toSet().size)
+    }
 }

@@ -102,6 +102,18 @@ class AureaEngine private constructor() {
         @JvmStatic external fun nativeContentKeyFd(fd: Int): LongArray?
 
         /**
+         * 1.2.5 Lixeira de projetos (motor: project/ProjectTrash.hpp). Não precisa do
+         * motor ligado (só arquivos). Entrada = 9 campos: id, pasta, .aurea, caminho
+         * original, miniatura, sidecar, apagado (s), expira (s), bytes.
+         */
+        @JvmStatic external fun nativeTrashMove(project: String, thumbs: String, trash: String, nowSeconds: Long): Array<String>?
+        @JvmStatic external fun nativeTrashList(trash: String): Array<String>?
+        /** O `.aurea` restaurado (nome livre ao lado se outro já usa o nome); null = falhou. */
+        @JvmStatic external fun nativeTrashRestore(trash: String, id: String, thumbs: String): String?
+        /** Apaga a entrada de vez: bytes liberados; -1 = falhou. */
+        @JvmStatic external fun nativeTrashRemove(trash: String, id: String): Long
+
+        /**
          * 1.0.2 "importar só o trecho cortado" (motor: media/MediaCut.hpp). Remuxa
          * [inUs, outUs] (com folga) de [source] para [directory], reaproveitando um
          * trecho do mesmo [originRef] que já cubra o corte. Bloqueia (pode levar
@@ -430,6 +442,15 @@ class AureaEngine private constructor() {
     fun installPluginHost(): Boolean = nativeWork.run(false) { nativeInstallPluginHost(nativeHandle) }
     /** Lê um pacote sem instalar: o que ele pede (folha de consentimento). */
     fun inspectPlugin(path: String): String = nativeWork.run("{\"ok\":false}") { nativeInspectPlugin(nativeHandle, path) }
+    // Criar plugin no app (1.2.5, engine/plugins/PluginCreator.hpp): modelos, a
+    // prévia ao vivo do rascunho e o empacotador. Relatórios em JSON.
+    private val draftEngineGone = "{\"ok\":false,\"code\":\"engine\",\"message\":\"motor encerrado\",\"errors\":[]}"
+    fun pluginCreatorInfo(): String = nativeWork.run("{\"templates\":[],\"icons\":[],\"stackable\":[]}") { nativePluginCreatorInfo(nativeHandle) }
+    /** Confere o rascunho e desenha a prévia em [out] (RGBA8); [outSize] = largura, altura (0 = sem imagem). */
+    fun previewPluginDraft(folder: String, width: Int, height: Int, out: ByteBuffer, outSize: IntArray): String =
+        nativeWork.run(draftEngineGone) { nativePreviewPluginDraft(nativeHandle, folder, width, height, out, outSize) }
+    fun packPluginDraft(folder: String, outPath: String): String =
+        nativeWork.run(draftEngineGone) { nativePackPluginDraft(nativeHandle, folder, outPath) }
     fun setPluginEnabled(id: String, on: Boolean): Boolean = nativeWork.run(false) { nativeSetPluginEnabled(nativeHandle, id, on) }
     /** Permissões concedidas: 1 rede, 2 área de transferência, 4 arquivos. */
     fun setPluginPermissions(id: String, mask: Int): Boolean = nativeWork.run(false) { nativeSetPluginPermissions(nativeHandle, id, mask) }
@@ -447,6 +468,9 @@ class AureaEngine private constructor() {
     fun pluginReload(id: String) = nativeWork.run(Unit) { nativePluginReload(nativeHandle, id) }
     private external fun nativeInstallPluginHost(handle: Long): Boolean
     private external fun nativeInspectPlugin(handle: Long, path: String): String
+    private external fun nativePluginCreatorInfo(handle: Long): String
+    private external fun nativePreviewPluginDraft(handle: Long, folder: String, width: Int, height: Int, out: ByteBuffer, outSize: IntArray): String
+    private external fun nativePackPluginDraft(handle: Long, folder: String, outPath: String): String
     private external fun nativeSetPluginEnabled(handle: Long, id: String, on: Boolean): Boolean
     private external fun nativeSetPluginPermissions(handle: Long, id: String, mask: Int): Boolean
     private external fun nativePluginCall(handle: Long, id: String, function: String, args: String, locale: String): String
@@ -1030,6 +1054,15 @@ class AureaEngine private constructor() {
     fun queryRig(layer: Long, bind: Boolean, out: FloatArray): Int = nativeQueryRig(nativeHandle, layer, bind, out)
     /** Id da junta nova (−1 = falhou). [parent] −1 = raiz solta. */
     fun rigAddJoint(layer: Long, parent: Int, x: Float, y: Float): Int = nativeRigAddJoint(nativeHandle, layer, parent, x, y)
+    // 20/12/2026: criador de Ossos (Engine::query_rig_bones; layout no Engine.hpp).
+    fun queryRigBones(layer: Long, out: FloatArray): Int = nativeQueryRigBones(nativeHandle, layer, out)
+    fun rigJointNames(layer: Long): Array<String> = nativeRigJointNames(nativeHandle, layer) ?: emptyArray()
+    fun rigRenameJoint(layer: Long, joint: Int, name: String): Boolean = nativeRigRenameJoint(nativeHandle, layer, joint, name)
+    /** op: 0 junta nova (joint = pai/−1; a, b = x, y da composição; devolve o id), 1 mover com as de baixo,
+     *  2 ângulo (a °), 3 deslocamento da raiz (a, b px), 4 ◆ no cabeçote, 5 raio (a px; 0 = automático). ≥ 0 = ok. */
+    fun rigBoneEdit(layer: Long, op: Int, joint: Int, a: Float, b: Float, continuing: Boolean): Int =
+        nativeRigBoneEdit(nativeHandle, layer, op, joint, a, b, continuing)
+    fun rigAttachedLayers(layer: Long, joint: Int): LongArray = nativeRigAttachedLayers(nativeHandle, layer, joint) ?: LongArray(0)
     fun rigMoveJoint(layer: Long, joint: Int, x: Float, y: Float, continuing: Boolean): Boolean =
         nativeRigMoveJoint(nativeHandle, layer, joint, x, y, continuing)
     fun rigRemoveJoint(layer: Long, joint: Int): Boolean = nativeRigRemoveJoint(nativeHandle, layer, joint)
@@ -1599,6 +1632,11 @@ class AureaEngine private constructor() {
     fun lyricEdit(layer: Long, request: String): String =
         nativeWork.run("{\"ok\":false,\"error\":\"engine\"}") { nativeLyricEdit(nativeHandle, layer, request.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8) }
     private external fun nativeLyricEdit(handle: Long, layer: Long, request: ByteArray): ByteArray
+    /** 20/12 "Model Edit by Aurea" (Modelos) e AureaEdita (editor): o estilo medido nos clipes e marcas da
+     *  composição atual, num passo de desfazer; relatório JSON (`{"ok":…}`). Demora — chamar fora da thread da UI. */
+    fun modelEdit(request: String): String =
+        nativeWork.run("{\"ok\":false,\"error\":\"engine\"}") { nativeModelEdit(nativeHandle, request.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8) }
+    private external fun nativeModelEdit(handle: Long, request: ByteArray): ByteArray
     private external fun nativeAutoEditProgress(handle: Long, cancel: Boolean): Int
 
     fun areaDeepLight(layer: Long, request: String): String =
@@ -3029,6 +3067,11 @@ class AureaEngine private constructor() {
     private external fun nativeQueryMasks(handle: Long, layer: Long, out: FloatArray): Int
     private external fun nativeTrackMask(handle: Long, layer: Long, mask: Int, mode: Int): Int
     private external fun nativeQueryRig(handle: Long, layer: Long, bind: Boolean, out: FloatArray): Int
+    private external fun nativeQueryRigBones(handle: Long, layer: Long, out: FloatArray): Int
+    private external fun nativeRigJointNames(handle: Long, layer: Long): Array<String>?
+    private external fun nativeRigRenameJoint(handle: Long, layer: Long, joint: Int, name: String): Boolean
+    private external fun nativeRigBoneEdit(handle: Long, layer: Long, op: Int, joint: Int, a: Float, b: Float, continuing: Boolean): Int
+    private external fun nativeRigAttachedLayers(handle: Long, layer: Long, joint: Int): LongArray?
     private external fun nativeRigAddJoint(handle: Long, layer: Long, parent: Int, x: Float, y: Float): Int
     private external fun nativeRigMoveJoint(handle: Long, layer: Long, joint: Int, x: Float, y: Float, continuing: Boolean): Boolean
     private external fun nativeRigRemoveJoint(handle: Long, layer: Long, joint: Int): Boolean
@@ -3304,6 +3347,12 @@ class AureaEngine private constructor() {
     fun importPsd(path: String, name: String): Long = nativeWork.run(-5L) { nativeImportPsd(nativeHandle, path, name) }
     /** GIF animado: pré-composição com os quadros, em loop (0.2.7). */
     fun importGif(path: String, name: String): Long = nativeWork.run(-5L) { nativeImportGif(nativeHandle, path, name) }
+    /**
+     * 1.2.5 WebP animado (Android 12+, decodificador do sistema): a mesma pré-composição
+     * em loop do GIF. [NOT_ANIMATED] = imagem parada (ou Android sem animação): importe
+     * como imagem comum.
+     */
+    fun importAnimatedImage(path: String, name: String): Long = nativeWork.run(-5L) { nativeImportAnimatedImage(nativeHandle, path, name) }
     fun foregroundModelDirectory(): String = nativeWork.run("") { nativeForegroundModelDirectory(nativeHandle) }
     fun createGrid(ids: LongArray): Long = nativeCreateGrid(nativeHandle, ids)
     // Omega grid (0.3.5): a grade "controlada por" um nulo (Engine::set_grid_control_null).
@@ -3323,6 +3372,7 @@ class AureaEngine private constructor() {
     private external fun nativeCreateGrid(handle: Long, ids: LongArray): Long
     private external fun nativeImportPsd(handle: Long, path: String, name: String): Long
     private external fun nativeImportGif(handle: Long, path: String, name: String): Long
+    private external fun nativeImportAnimatedImage(handle: Long, path: String, name: String): Long
     fun setTextPath(layer: Long, pathLayer: Long, offset: Float, perpendicular: Boolean, reverse: Boolean): Boolean =
         nativeSetTextPath(nativeHandle, layer, pathLayer, offset, perpendicular, reverse)
     /**

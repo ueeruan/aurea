@@ -11,7 +11,8 @@
   "mcp_bg_push_ready_ios": "\"O agente pode chamar você por notificação\"",
   "curve_repeat_easing": "\"Suavização do ciclo\"",
   "settings_plugin_pack_download": "\"Baixar kit de plugins (.zip)\"",
-  "settings_plugin_pack_detail": "\"Extraia o ZIP para acessar os guias e instalar os exemplos .aureaplugin.\""
+  "settings_plugin_pack_detail": "\"Extraia o ZIP para acessar os guias e instalar os exemplos .aureaplugin.\"",
+  "look_font_next_launch_ios": "\"A fonte nova vale na próxima vez que o app abrir.\""
  },
  "en": {
   "ios_export_background_title": "\"Exporting video\"",
@@ -24,7 +25,8 @@
   "mcp_bg_push_ready_ios": "\"The agent can reach you by notification\"",
   "curve_repeat_easing": "\"Cycle easing\"",
   "settings_plugin_pack_download": "\"Download plugin kit (.zip)\"",
-  "settings_plugin_pack_detail": "\"Unzip the kit to read the guides and install the .aureaplugin examples.\""
+  "settings_plugin_pack_detail": "\"Unzip the kit to read the guides and install the .aureaplugin examples.\"",
+  "look_font_next_launch_ios": "\"The new font applies the next time the app opens.\""
  },
  "es": {
   "ios_export_background_title": "\"Exportando video\"",
@@ -37,7 +39,8 @@
   "mcp_bg_push_ready_ios": "\"El agente puede avisarte por notificación\"",
   "curve_repeat_easing": "\"Suavizado del ciclo\"",
   "settings_plugin_pack_download": "\"Descargar kit de plugins (.zip)\"",
-  "settings_plugin_pack_detail": "\"Extrae el ZIP para leer las guías e instalar los ejemplos .aureaplugin.\""
+  "settings_plugin_pack_detail": "\"Extrae el ZIP para leer las guías e instalar los ejemplos .aureaplugin.\"",
+  "look_font_next_launch_ios": "\"La nueva fuente se aplica la próxima vez que se abra la app.\""
  },
  "ru": {
   "ios_export_background_title": "\"Экспорт видео\"",
@@ -50,7 +53,8 @@
   "mcp_bg_push_ready_ios": "\"Агент может позвать вас уведомлением\"",
   "curve_repeat_easing": "\"Сглаживание цикла\"",
   "settings_plugin_pack_download": "\"Скачать набор плагинов (.zip)\"",
-  "settings_plugin_pack_detail": "\"Распакуйте ZIP, чтобы открыть руководства и установить примеры .aureaplugin.\""
+  "settings_plugin_pack_detail": "\"Распакуйте ZIP, чтобы открыть руководства и установить примеры .aureaplugin.\"",
+  "look_font_next_launch_ios": "\"Новый шрифт применится при следующем запуске приложения.\""
  },
  "hi": {
   "ios_export_background_title": "\"वीडियो एक्सपोर्ट हो रहा है\"",
@@ -63,7 +67,8 @@
   "mcp_bg_push_ready_ios": "\"एजेंट सूचना से आपको बुला सकता है\"",
   "curve_repeat_easing": "\"चक्र की गति\"",
   "settings_plugin_pack_download": "\"प्लगइन किट डाउनलोड करें (.zip)\"",
-  "settings_plugin_pack_detail": "\"गाइड पढ़ने और .aureaplugin उदाहरण इंस्टॉल करने के लिए ZIP निकालें।\""
+  "settings_plugin_pack_detail": "\"गाइड पढ़ने और .aureaplugin उदाहरण इंस्टॉल करने के लिए ZIP निकालें।\"",
+  "look_font_next_launch_ios": "\"नया फ़ॉन्ट अगली बार ऐप खुलने पर लागू होगा।\""
  },
  "ar": {
   "ios_export_background_title": "\"جارٍ تصدير الفيديو\"",
@@ -76,7 +81,8 @@
   "mcp_bg_push_ready_ios": "\"يمكن للوكيل تنبيهك بإشعار\"",
   "curve_repeat_easing": "\"تنعيم الدورة\"",
   "settings_plugin_pack_download": "\"تنزيل حزمة الإضافات (.zip)\"",
-  "settings_plugin_pack_detail": "\"فُك ضغط الحزمة لقراءة الأدلة وتثبيت أمثلة .aureaplugin.\""
+  "settings_plugin_pack_detail": "\"فُك ضغط الحزمة لقراءة الأدلة وتثبيت أمثلة .aureaplugin.\"",
+  "look_font_next_launch_ios": "\"يُطبَّق الخط الجديد في المرة القادمة التي يُفتح فيها التطبيق.\""
  },
  "id": {
   "ios_export_background_title": "\"Mengekspor video\"",
@@ -89,7 +95,8 @@
   "mcp_bg_push_ready_ios": "\"Agen dapat memanggil Anda lewat notifikasi\"",
   "curve_repeat_easing": "\"Penghalusan siklus\"",
   "settings_plugin_pack_download": "\"Unduh kit plugin (.zip)\"",
-  "settings_plugin_pack_detail": "\"Ekstrak ZIP untuk membaca panduan dan memasang contoh .aureaplugin.\""
+  "settings_plugin_pack_detail": "\"Ekstrak ZIP untuk membaca panduan dan memasang contoh .aureaplugin.\"",
+  "look_font_next_launch_ios": "\"Font baru berlaku saat aplikasi dibuka lagi.\""
  },
  "zh": {
   "ios_export_background_title": "\"正在导出视频\"",
@@ -102,6 +109,7 @@
   "mcp_bg_push_ready_ios": "\"智能体可以通过通知联系你\"",
   "curve_repeat_easing": "\"循环缓动\"",
   "settings_plugin_pack_download": "\"下载插件工具包 (.zip)\"",
-  "settings_plugin_pack_detail": "\"解压工具包即可阅读指南并安装 .aureaplugin 示例插件。\""
+  "settings_plugin_pack_detail": "\"解压工具包即可阅读指南并安装 .aureaplugin 示例插件。\"",
+  "look_font_next_launch_ios": "\"新字体会在下次打开应用时生效。\""
  }
 }

@@ -630,6 +630,10 @@ struct CommunityView: View {
     @Environment(\.scenePhase) private var scenePhase
     let profileMode: Bool
     var onSignIn: (() -> Void)? = nil
+    /// 20/12/2026: o Mural abre pelas opções do feed; Modelos pede um perfil aberto aqui.
+    var onMural: (() -> Void)? = nil
+    var openProfile: String? = nil
+    var onOpenProfileConsumed: () -> Void = {}
     @StateObject private var state = SocialState()
     @State private var search = ""
     @State private var results: [SocialProfile] = []
@@ -719,6 +723,11 @@ struct CommunityView: View {
             .accessibilityIdentifier("social.screen")
             .task(id: [profileMode ? "profile" : "feed", conta.sessao()?.token ?? ""]) {
                 await state.start(conta.sessao(), own: profileMode)
+                // Modelos: tocar no autor de um modelo abre o perfil dele aqui, depois da primeira carga.
+                if let id = openProfile, state.me != nil, !Task.isCancelled {
+                    onOpenProfileConsumed()
+                    state.run { try await state.open(id) }
+                }
             }
             .task(id: state.activityAvailable && !activityOpen && scenePhase == .active) {
                 if state.activityAvailable && !activityOpen && scenePhase == .active { await state.pollActivity() }
@@ -895,6 +904,10 @@ struct CommunityView: View {
                     if storeReady { storeOpen = true } else { storeSoon = true }
                 }.lineLimit(1).truncationMode(.tail).frame(minHeight: 44).accessibilityIdentifier("social.store").disabled(state.busy)
                 Button(AureaText.t("pn_caption")) { legacy = true }.lineLimit(1).frame(minHeight: 44)
+                if let onMural {
+                    Button(AureaText.t("mural_title"), action: onMural).lineLimit(1).frame(minHeight: 44)
+                        .accessibilityIdentifier("social.mural")
+                }
             }
         }
     }
@@ -1107,24 +1120,34 @@ struct CommunityView: View {
     }
     private func download(_ asset: SocialAsset) {
         if asset.isMedia { saveMedia(asset); return }
-        state.run {
-            let file = try await state.api.download(asset)
-            if asset.kind == "project" {
-                model.importProjectFile(file) { try? FileManager.default.removeItem(at: file) }
-            } else {
-                defer { try? FileManager.default.removeItem(at: file) }
-                let data = try Data(contentsOf: file)
-                guard let value = try JSONSerialization.jsonObject(with: data) as? [String: Any], value["aurea_preset"] as? Int == 1,
-                      let raw = value["kind"] as? String,
-                      let kind = ["effects": PanelPresetKind.effects, "text": .text, "animation": .animation, "caption": .caption, "curve": .curve][raw] else { throw SocialFailure(code: "invalid_preset") }
-                try FileManager.default.createDirectory(at: kind.directory, withIntermediateDirectories: true)
-                let name = (value["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (asset.name as NSString).deletingPathExtension
-                var target = kind.directory.appendingPathComponent(PanelPresetKind.fileName(name)), index = 2
-                while FileManager.default.fileExists(atPath: target.path) { target = kind.directory.appendingPathComponent(PanelPresetKind.fileName("\(name) (\(index))")); index += 1 }
-                try data.write(to: target, options: .atomic); model.toast = AureaText.t("social_saved")
-            }
-        }
+        // 20/12/2026: a mesma importação do "Usar" de Modelos.
+        state.run { try await importSocialAsset(model: model, api: state.api, asset: asset) }
     }
+}
+
+/// Baixa o anexo de um post (projeto ou preset) e o põe no app: o projeto entra na lista pelo
+/// importador do "Importar arquivo do projeto" (totalmente editável) e o preset vai para a
+/// biblioteca. Usado pelo download da Comunidade e pelo "Usar" de Modelos (par do
+/// CommunityImport.kt). `onProject` recebe o projeto que entrou.
+@MainActor
+func importSocialAsset(model: AureaModel, api: SocialAPI, asset: SocialAsset,
+                       onProject: ((ProjectFile) -> Void)? = nil) async throws {
+    if asset.isMedia { throw SocialFailure(code: "invalid_file") }
+    let file = try await api.download(asset)
+    if asset.kind == "project" {
+        model.importProjectFile(file, onImported: onProject) { try? FileManager.default.removeItem(at: file) }
+        return
+    }
+    defer { try? FileManager.default.removeItem(at: file) }
+    let data = try Data(contentsOf: file)
+    guard let value = try JSONSerialization.jsonObject(with: data) as? [String: Any], value["aurea_preset"] as? Int == 1,
+          let raw = value["kind"] as? String,
+          let kind = ["effects": PanelPresetKind.effects, "text": .text, "animation": .animation, "caption": .caption, "curve": .curve][raw] else { throw SocialFailure(code: "invalid_preset") }
+    try FileManager.default.createDirectory(at: kind.directory, withIntermediateDirectories: true)
+    let name = (value["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (asset.name as NSString).deletingPathExtension
+    var target = kind.directory.appendingPathComponent(PanelPresetKind.fileName(name)), index = 2
+    while FileManager.default.fileExists(atPath: target.path) { target = kind.directory.appendingPathComponent(PanelPresetKind.fileName("\(name) (\(index))")); index += 1 }
+    try data.write(to: target, options: .atomic); model.toast = AureaText.t("social_saved")
 }
 
 func copySocialMedia(_ source: URL, maxBytes: Int, extension suffix: String) throws -> URL {
@@ -1177,10 +1200,17 @@ private struct SocialCompose: View {
     let feedFilters: Bool
     let canAnnounce: Bool
     let mediaPosts: Bool
+    /// "Publicar modelo" (20/12/2026): abre já na lista de projetos ("project") ou de presets ("preset").
+    var initialPicker: String? = nil
+    var titleKey = "social_create_post"
     let posted: () -> Void
     @State private var bodyText = ""
+    /// O arquivo (projeto ou preset) e, à parte, a foto ou o vídeo: o servidor aceita os dois no
+    /// mesmo post (20/12/2026), o vídeo vira a prévia do modelo e o projeto continua baixável.
     @State private var attachment: URL?
     @State private var kind = "preset"
+    @State private var media: URL?
+    @State private var mediaKind = "image"
     @State private var picker: String?
     @State private var pickedMedia: PhotosPickerItem?
     @State private var presets: [PanelPresetEntry] = []
@@ -1190,11 +1220,14 @@ private struct SocialCompose: View {
     @State private var error: String?
     @State private var category: SocialCategory
 
-    init(api: SocialAPI, feedFilters: Bool, canAnnounce: Bool, mediaPosts: Bool, initialCategory: SocialCategory, posted: @escaping () -> Void) {
+    init(api: SocialAPI, feedFilters: Bool, canAnnounce: Bool, mediaPosts: Bool, initialCategory: SocialCategory,
+         initialPicker: String? = nil, titleKey: String = "social_create_post", posted: @escaping () -> Void) {
         self.api = api
         self.feedFilters = feedFilters
         self.canAnnounce = canAnnounce
         self.mediaPosts = mediaPosts
+        self.initialPicker = initialPicker
+        self.titleKey = titleKey
         self.posted = posted
         _category = State(initialValue: initialCategory)
     }
@@ -1220,13 +1253,23 @@ private struct SocialCompose: View {
                     Spacer()
                     Button(AureaText.t("social_attach_project")) { projects = scanHomeProjects(); picker = "project" }.buttonStyle(.borderless)
                 }.disabled(busy)
+                if let media { HStack { Text(media.lastPathComponent); Spacer(); Button(AureaText.t("social_remove")) { self.media = nil }.disabled(busy) } }
                 if let attachment { HStack { Text(attachment.lastPathComponent); Spacer(); Button(AureaText.t("social_remove")) { self.attachment = nil }.disabled(busy) } }
-                Text(AureaText.t(kind == "image" || kind == "video" ? "social_media_limits" : "social_file_limit"))
-                    .font(.caption).foregroundStyle(AureaColors.lightTextMuted)
+                // Um projeto ou preset sem prévia aparece em Modelos só com o ícone: a dica sugere a prévia.
+                if mediaPosts && attachment != nil && media == nil {
+                    Text(AureaText.t("models_preview_hint")).font(.caption).foregroundStyle(AureaColors.lightAccentInk)
+                        .accessibilityIdentifier("social.preview.hint")
+                }
+                if media != nil {
+                    Text(AureaText.t("social_media_limits")).font(.caption).foregroundStyle(AureaColors.lightTextMuted)
+                }
+                if media == nil || attachment != nil {
+                    Text(AureaText.t("social_file_limit")).font(.caption).foregroundStyle(AureaColors.lightTextMuted)
+                }
                 if let error { Text(error).foregroundStyle(AureaColors.lightDanger) }
                 Button { publish() } label: { if busy { ProgressView() } else { Text(AureaText.t("social_publish")) } }
-                    .disabled(busy || bodyText.count > 2000 || (bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachment == nil)).accessibilityIdentifier("social.publish")
-            }.navigationTitle(AureaText.t("social_create_post")).navigationBarTitleDisplayMode(.inline)
+                    .disabled(busy || bodyText.count > 2000 || (bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachment == nil && media == nil)).accessibilityIdentifier("social.publish")
+            }.navigationTitle(AureaText.t(titleKey)).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(AureaText.t("editor_fechar")) { dismiss() }.disabled(busy) } }
                 .sheet(isPresented: Binding(get: { picker != nil }, set: { if !$0 { picker = nil } })) {
                     NavigationStack { List {
@@ -1271,7 +1314,7 @@ private struct SocialCompose: View {
                     else { url = try await item.loadTransferable(type: SocialImageFile.self)?.url }
                     guard let url else { throw SocialFailure(code: "invalid_file") }
                     if Task.isCancelled { try? FileManager.default.removeItem(at: url); return }
-                    temporary.append(url); attachment = url; kind = video ? "video" : "image"
+                    temporary.append(url); media = url; mediaKind = video ? "video" : "image"
                 } catch {
                     if !Task.isCancelled {
                         self.error = AureaText.t((error as? SocialFailure)?.code == "file_too_large" ? "social_media_limits" : "social_media_error")
@@ -1279,28 +1322,44 @@ private struct SocialCompose: View {
                 }
             }
             .onDisappear { if !busy { for file in temporary { try? FileManager.default.removeItem(at: file) } } }
+            .task {
+                // "Publicar modelo": a lista do tipo escolhido abre por cima, depois de a folha subir.
+                guard let initialPicker else { return }
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                guard !Task.isCancelled else { return }
+                if initialPicker == "preset" { presets = PanelPresetEntry.loadAll().filter { $0.textPreset == nil } }
+                else { projects = scanHomeProjects() }
+                picker = initialPicker
+            }
     }
     private func publish() {
         busy = true; error = nil
         Task { defer { busy = false }
+            var mediaFailed = false
             do {
-                var asset: String?
-                let media = kind == "image" || kind == "video"
-                if let attachment { asset = try await api.upload(attachment, kind: kind).id }
-                var post: [String: Any] = ["body": bodyText]
-                if let asset { post[media ? "media" : "asset"] = asset }
-                if feedFilters && category != .all { post["category"] = category.rawValue }
+                var mediaID: String?
+                if let media {
+                    mediaFailed = true
+                    mediaID = try await api.upload(media, kind: mediaKind).id
+                    mediaFailed = false
+                }
                 do {
+                    var asset: String?
+                    if let attachment { asset = try await api.upload(attachment, kind: kind).id }
+                    var post: [String: Any] = ["body": bodyText]
+                    if let asset { post["asset"] = asset }
+                    if let mediaID { post["media"] = mediaID }
+                    if feedFilters && category != .all { post["category"] = category.rawValue }
                     _ = try await api.call("/posts", method: "POST", body: post, as: SocialDone.self)
                 } catch {
-                    if media, let asset { _ = try? await api.call("/media/\(asset)", method: "DELETE", as: SocialDone.self) }
+                    if let mediaID { _ = try? await api.call("/media/\(mediaID)", method: "DELETE", as: SocialDone.self) }
                     throw error
                 }
                 for file in temporary { try? FileManager.default.removeItem(at: file) }; temporary = []; posted()
             } catch {
                 let code = (error as? SocialFailure)?.code
                 if code == "invalid_video" || code == "invalid_image" { self.error = AureaText.t("social_media_error") }
-                else if code == "file_too_large" && (kind == "image" || kind == "video") { self.error = AureaText.t("social_media_limits") }
+                else if code == "file_too_large" && mediaFailed { self.error = AureaText.t("social_media_limits") }
                 else { self.error = (error as? SocialFailure)?.message ?? AureaText.t("social_error") }
             }
         }
@@ -1458,5 +1517,413 @@ private struct SocialPeople: View {
                 items = more ? items + r.items : r.items; cursor = r.cursor
             } catch { self.error = true }
         }
+    }
+}
+
+// =============================================================================
+// Modelos (20/12/2026, par do TemplatesScreen.kt): edits e presets que a comunidade
+// publicou, para baixar e usar totalmente editáveis. Lê o feed que já existe
+// (GET /api/community/posts) com os filtros que o servidor indexa (category +
+// popularity/created_at) e páginas pequenas (compact=1, 12 por vez): o D1 está perto
+// do limite de leituras, então nada de varrer. Fica neste arquivo para usar a folha do
+// post (SocialComments) e o compositor (SocialCompose) sem duplicar.
+// =============================================================================
+enum TemplateKind: String, CaseIterable {
+    case edits = "project", effects = "preset"
+    var titleKey: String { self == .edits ? "models_edits" : "models_effects" }
+    var tag: String { self == .edits ? "models.kind.edits" : "models.kind.effects" }
+}
+
+enum TemplateSort: String, CaseIterable {
+    case trending = "popular", recent = "newest"
+    var titleKey: String { self == .trending ? "models_trending" : "models_recent" }
+    var tag: String { self == .trending ? "models.sort.trending" : "models.sort.recent" }
+}
+
+/// O caminho de uma página de Modelos (relativo a /api/community).
+func templatesPath(kind: TemplateKind, sort: TemplateSort, cursor: String?) -> String {
+    "/posts?compact=1&sort=\(sort.rawValue)&category=\(kind.rawValue)" + (cursor.map { "&cursor=" + SocialAPI.query($0) } ?? "")
+}
+
+/// O título do cartão: a primeira linha do texto do post ou, sem texto, o nome do arquivo.
+func templateTitle(_ post: SocialPost) -> String {
+    if let line = post.body.split(whereSeparator: \.isNewline).map({ $0.trimmingCharacters(in: .whitespaces) }).first(where: { !$0.isEmpty }) {
+        return line
+    }
+    return post.asset.map { ($0.name as NSString).deletingPathExtension } ?? ""
+}
+
+@MainActor
+struct TemplatesView: View {
+    @EnvironmentObject private var model: AureaModel
+    @EnvironmentObject private var conta: ContaModel
+    let onSignIn: () -> Void
+    let onOpenProject: (ProjectFile) -> Void
+    let onProfile: (String) -> Void
+    @State private var kind: TemplateKind = .edits
+    @State private var sort: TemplateSort = .trending
+    @State private var items: [SocialPost] = []
+    @State private var cursor: String?
+    @State private var loading = false
+    @State private var loadingMore = false
+    @State private var error: String?
+    @State private var reload = 0
+    @State private var using: String?
+    @State private var detail: SocialPost?
+    @State private var afterDetail: (() -> Void)?
+    @State private var reporting: SocialPost?
+    @State private var composing = false
+    @State private var api = SocialAPI(token: "")
+    /// Model Edit by Aurea: os vídeos (1 a 8, na ordem escolhida), a pergunta da música e o seletor de áudio.
+    @State private var modelEditPicking = false
+    @State private var modelEditClips: [URL] = []
+    @State private var modelEditAskMusic = false
+    @State private var modelEditMusicPicking = false
+
+    private var token: String { conta.sessao()?.token ?? "" }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            OmegaSubtabs(options: TemplateKind.allCases.map { (label: AureaText.t($0.titleKey), tag: $0.tag) },
+                         selected: TemplateKind.allCases.firstIndex(of: kind) ?? 0) { index in
+                let next = TemplateKind.allCases[index]
+                if next != kind { kind = next; items = []; cursor = nil }
+            }
+            .padding(.top, 18)
+            HStack(spacing: 8) {
+                ForEach(TemplateSort.allCases, id: \.self) { option in
+                    let on = option == sort
+                    Button {
+                        if !on { sort = option; items = []; cursor = nil }
+                    } label: {
+                        Text(AureaText.t(option.titleKey))
+                            .font(.aurea(size: 14, weight: on ? .bold : .medium))
+                            .foregroundStyle(on ? AureaColors.lightAccentInk : AureaColors.lightTextMuted)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(on ? AureaColors.accentDim : .clear, in: RoundedRectangle(cornerRadius: 10))
+                            .frame(minHeight: 48).contentShape(Rectangle())
+                    }
+                    .buttonStyle(AureaPressStyle(shrink: 1))
+                    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityIdentifier(option.tag)
+                }
+                Spacer(minLength: 4)
+                if !token.isEmpty { publishButton }
+            }
+            .padding(.leading, 16).padding(.trailing, 8).padding(.top, 4)
+            // Modelo FIXO do app (não vem do servidor): fica no topo em qualquer filtro e sem conta.
+            ModelEditCard {
+                modelEditClips = []
+                modelEditPicking = true
+            }
+            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 4)
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .accessibilityIdentifier("models.screen")
+        .background(Color.clear.sheet(isPresented: $modelEditPicking, onDismiss: {
+            if !modelEditClips.isEmpty { modelEditAskMusic = true }
+        }) {
+            ShellMediaPicker(selectionLimit: 8, filter: .videos) { items in
+                modelEditClips = Array(items.filter { $0.1 }.map { $0.0 }.prefix(8))
+                modelEditPicking = false
+            }
+        })
+        .background(Color.clear.confirmationDialog(AureaText.t("modeledit_music_title"), isPresented: $modelEditAskMusic,
+                                                   titleVisibility: .visible) {
+            Button(AureaText.t("modeledit_music_pick")) { modelEditMusicPicking = true }
+            Button(AureaText.t("modeledit_music_skip")) { startModelEdit(music: nil) }
+            Button(AureaText.t("common_cancel"), role: .cancel) { modelEditClips = [] }
+        } message: { Text(AureaText.t("modeledit_music_message")) })
+        // O mesmo seletor de música do "Edit de música" da Home (arquivos de áudio).
+        .background(Color.clear.fileImporter(isPresented: $modelEditMusicPicking, allowedContentTypes: [.audio]) { result in
+            guard case .success(let url) = result else { modelEditClips = []; return }
+            startModelEdit(music: url)
+        })
+        .task(id: "\(token)|\(kind.rawValue)|\(sort.rawValue)|\(reload)") { await loadFirst() }
+        .sheet(item: $detail, onDismiss: { let action = afterDetail; afterDetail = nil; action?() }) { post in
+            SocialComments(post: post, own: nil, replies: true, api: api,
+                           openProfile: { id in afterDetail = { onProfile(id) }; detail = nil },
+                           onCommentDelta: { delta in
+                               if let i = items.firstIndex(where: { $0.id == post.id }) { items[i].comments = max(0, items[i].comments + delta) }
+                           },
+                           onDownload: { _ in afterDetail = { use(post) }; detail = nil },
+                           menu: AnyView(reportMenu(post)))
+                .presentationDetents([.large])
+                .environmentObject(model)
+        }
+        .sheet(isPresented: $composing) {
+            SocialCompose(api: api, feedFilters: false, canAnnounce: false, mediaPosts: true, initialCategory: .all,
+                          initialPicker: kind.rawValue, titleKey: "models_publish") {
+                composing = false; sort = .recent; reload += 1
+            }.environmentObject(model)
+        }
+        .confirmationDialog(AureaText.t("mod_report_title"),
+            isPresented: Binding(get: { reporting != nil }, set: { if !$0 { reporting = nil } }),
+            titleVisibility: .visible, presenting: reporting) { post in
+            ForEach(socialReportReasons, id: \.0) { reason in
+                Button(AureaText.t(reason.1)) {
+                    Task {
+                        do {
+                            _ = try await api.call("/reports", method: "POST", body: ["kind": "post", "id": post.id, "reason": reason.0], as: SocialDone.self)
+                            model.toast = AureaText.t("mod_report_thanks")
+                        } catch { model.toast = (error as? SocialFailure)?.message ?? AureaText.t("social_error") }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if token.isEmpty {
+            message(CupertinoGlyph.PersonCropCircle, AureaText.t("models_sign_in"), AureaText.t("conta_entrar"), tag: "models.signIn", action: onSignIn)
+        } else if loading && items.isEmpty {
+            VStack {
+                Spacer()
+                ProgressView().tint(AureaColors.lightAccentInk)
+                    .accessibilityLabel(AureaText.t("models_loading")).accessibilityIdentifier("models.loading")
+                Spacer()
+            }
+        } else if let error, items.isEmpty {
+            message(CupertinoGlyph.ExclamationmarkTriangle, error, AureaText.t("home_retry"), tag: "models.error") { reload += 1 }
+        } else if items.isEmpty {
+            message(CupertinoGlyph.SquareGrid2x2, AureaText.t("models_empty"), AureaText.t("models_publish"), tag: "models.empty") { composing = true }
+        } else {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 156), spacing: 12)], spacing: 12) {
+                    ForEach(items) { post in card(post) }
+                }
+                .padding(.horizontal, 16).padding(.top, 8)
+                if cursor != nil || error != nil {
+                    Group {
+                        if error != nil {
+                            Button(AureaText.t("home_retry")) { error = nil; Task { await loadMore() } }
+                                .frame(minHeight: 48).accessibilityIdentifier("models.more.retry")
+                        } else {
+                            // Só carrega a próxima página quando a pessoa chega ao fim da grade.
+                            ProgressView().tint(AureaColors.lightAccentInk).frame(minHeight: 56)
+                                .task(id: cursor) { await loadMore() }
+                        }
+                    }.frame(maxWidth: .infinity)
+                }
+                Color.clear.frame(height: 24)
+            }
+            .refreshable { reload += 1 }
+            .accessibilityIdentifier("models.grid")
+        }
+    }
+
+    private var publishButton: some View {
+        Button { composing = true } label: {
+            HStack(spacing: 6) {
+                CupertinoGlyph.text(CupertinoGlyph.PlusSquare, size: 16, color: AureaColors.lightAccentInk).accessibilityHidden(true)
+                Text(AureaText.t("models_publish")).font(.aurea(size: 13, weight: .semibold))
+                    .foregroundStyle(AureaColors.lightText).lineLimit(1).frame(maxWidth: 140)
+            }
+            .padding(.horizontal, 10).frame(minHeight: 44)
+            .background(AureaColors.lightSurface, in: RoundedRectangle(cornerRadius: 11))
+        }
+        .buttonStyle(AureaPressStyle())
+        .accessibilityLabel(AureaText.t("models_publish"))
+        .accessibilityIdentifier("models.publish")
+    }
+
+    private func message(_ glyph: Character, _ text: String, _ action: String, tag: String, action run: @escaping () -> Void) -> some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                CupertinoGlyph.text(glyph, size: 44, color: AureaColors.lightTextMuted).accessibilityHidden(true)
+                Text(text).font(OmegaHomeType.body).foregroundStyle(AureaColors.lightTextMuted)
+                    .multilineTextAlignment(.center).frame(maxWidth: 320)
+                Button(action: run) {
+                    Text(action).font(.aurea(size: 15, weight: .semibold)).foregroundStyle(AureaColors.lightAccentInk)
+                        .frame(minHeight: 48).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("\(tag).action")
+            }.frame(maxWidth: .infinity).padding(.top, 96).padding(24)
+        }
+        .refreshable { if !token.isEmpty { reload += 1 } }
+        .accessibilityIdentifier(tag)
+    }
+
+    /// Cartão: a mídia do post (vídeo ou imagem; sem mídia, o ícone do tipo), título, autor,
+    /// curtidas e "Usar". Tocar na mídia abre o post (detalhes e comentários).
+    private func card(_ post: SocialPost) -> some View {
+        let title = templateTitle(post)
+        let author = post.author.username.isEmpty ? post.author.name : "@\(post.author.username)"
+        return VStack(alignment: .leading, spacing: 0) {
+            Group {
+                if let media = post.media {
+                    SocialPostMedia(asset: media, api: api, caption: [title, author].filter { !$0.isEmpty }.joined(separator: ", "),
+                                    onOpen: { detail = post })
+                } else {
+                    Button { detail = post } label: {
+                        VStack(spacing: 8) {
+                            CupertinoGlyph.text(post.category == "preset" ? CupertinoGlyph.Sparkles : CupertinoGlyph.RectangleStack,
+                                                size: 32, color: AureaColors.lightAccentInk)
+                            if let asset = post.asset {
+                                Text(asset.name).font(OmegaHomeType.meta).foregroundStyle(AureaColors.lightTextMuted)
+                                    .lineLimit(2).multilineTextAlignment(.center)
+                            }
+                        }
+                        .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .aspectRatio(1, contentMode: .fit)
+                        .background(AureaColors.lightAccentInk.opacity(0.10)).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel([title, author].filter { !$0.isEmpty }.joined(separator: ", "))
+                    .accessibilityHint(AureaText.t("social_open_post"))
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                if !title.isEmpty {
+                    Text(title).font(.aurea(size: 14, weight: .bold)).foregroundStyle(AureaColors.lightText).lineLimit(2)
+                        .accessibilityHidden(true)
+                }
+                HStack(spacing: 6) {
+                    SocialAvatar(profile: post.author, size: 20)
+                    Text(author).font(OmegaHomeType.meta).foregroundStyle(AureaColors.lightTextMuted).lineLimit(1)
+                }.accessibilityHidden(true)
+                HStack(spacing: 4) {
+                    AureaSymbol(systemName: post.liked ? "heart.fill" : "heart").font(.system(size: 13))
+                        .foregroundStyle(post.liked ? AureaColors.lightAccentInk : AureaColors.lightTextMuted)
+                    Text("\(post.likes)").font(OmegaHomeType.meta).foregroundStyle(AureaColors.lightTextMuted)
+                    Spacer(minLength: 4)
+                    if post.asset != nil { useButton(post, name: title.isEmpty ? (post.asset?.name ?? "") : title) }
+                }
+                .accessibilityElement(children: .contain)
+            }
+            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 10)
+        }
+        .background(AureaColors.lightSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .omegaShadow(12, AureaColors.homeShadowSoft)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("models.card.\(post.id)")
+    }
+
+    private func useButton(_ post: SocialPost, name: String) -> some View {
+        let busy = using == post.id
+        return Button { use(post) } label: {
+            Group {
+                if busy { ProgressView().tint(AureaColors.onAccent) }
+                else { Text(AureaText.t("models_use")).font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.onAccent) }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 7)
+            .background(using == nil || busy ? AureaColors.accent : AureaColors.accentDim, in: RoundedRectangle(cornerRadius: 10))
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle())
+        .disabled(using != nil)
+        .accessibilityLabel(AureaText.t("models_use_a11y", name))
+        .accessibilityIdentifier("models.use.\(post.id)")
+    }
+
+    private func reportMenu(_ post: SocialPost) -> some View {
+        Menu {
+            Button { afterDetail = { reporting = post }; detail = nil } label: { Label(AureaText.t("mod_report"), systemImage: "flag") }
+        } label: {
+            AureaSymbol(systemName: "ellipsis").font(.system(size: 21, weight: AureaIconWeight.symbol))
+                .foregroundStyle(AureaColors.lightTextMuted).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(AureaText.t("mod_more_actions"))
+        .accessibilityIdentifier("social.more.\(post.id)")
+    }
+
+    private func failure(_ error: Error) -> String {
+        let network: [URLError.Code] = [.notConnectedToInternet, .timedOut, .cannotFindHost, .cannotConnectToHost,
+                                        .networkConnectionLost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff]
+        if (error as? SocialFailure)?.code == "unauthorized" { return AureaText.t("social_session_error") }
+        if let url = error as? URLError, network.contains(url.code) { return AureaText.t("conta_erro_rede") }
+        return AureaText.t("models_error")
+    }
+
+    /// A primeira página (troca de filtro, ordem, conta ou "tentar de novo"); o `.task(id:)` cancela a anterior.
+    private func loadFirst() async {
+        api = SocialAPI(token: token)
+        guard !token.isEmpty else { items = []; cursor = nil; return }
+        loading = true; error = nil
+        defer { loading = false }
+        do {
+            let page = try await api.call(templatesPath(kind: kind, sort: sort, cursor: nil), as: SocialPage<SocialPost>.self)
+            try Task.checkCancellation()
+            items = page.items; cursor = page.cursor
+        } catch {
+            if !Task.isCancelled { self.error = failure(error) }
+        }
+    }
+
+    private func loadMore() async {
+        guard let after = cursor, !loading, !loadingMore, error == nil else { return }
+        let k = kind, s = sort
+        loadingMore = true
+        defer { loadingMore = false }
+        do {
+            let page = try await api.call(templatesPath(kind: k, sort: s, cursor: after), as: SocialPage<SocialPost>.self)
+            guard k == kind, s == sort, !Task.isCancelled else { return }
+            let shown = Set(items.map(\.id))
+            items += page.items.filter { !shown.contains($0.id) }
+            cursor = page.cursor
+        } catch {
+            if !Task.isCancelled { self.error = failure(error) }
+        }
+    }
+
+    /// Model Edit by Aurea: projeto novo com a música (opcional) e os clipes; o motor monta (ModelEditState).
+    private func startModelEdit(music: URL?) {
+        let clips = modelEditClips
+        modelEditClips = []
+        guard !clips.isEmpty else { return }
+        model.modelEdit.create(model: model, clips: clips, music: music)
+    }
+
+    private func use(_ post: SocialPost) {
+        guard let asset = post.asset, using == nil else { return }
+        using = post.id
+        Task {
+            defer { using = nil }
+            do { try await importSocialAsset(model: model, api: api, asset: asset, onProject: onOpenProject) }
+            catch { model.toast = AureaText.t("models_use_failed") }
+        }
+    }
+}
+
+/// "Model Edit by Aurea": o modelo embutido no app, no topo da aba Modelos (o par do cartão
+/// do Android). Sem imagem própria: o ícone de mágica sobre o gradiente do acento.
+private struct ModelEditCard: View {
+    let onUse: () -> Void
+
+    var body: some View {
+        let title = AureaText.t("modeledit_title")
+        HStack(alignment: .center, spacing: 12) {
+            ZStack {
+                LinearGradient(colors: [AureaColors.accent, AureaColors.accent.opacity(0.55)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                CupertinoGlyph.text(CupertinoGlyph.WandStars, size: 26, color: AureaColors.onAccent)
+            }
+            .frame(width: 64, height: 64)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.aurea(size: 15, weight: .bold)).foregroundStyle(AureaColors.lightText).lineLimit(1)
+                Text(AureaText.t("modeledit_subtitle")).font(OmegaHomeType.meta).foregroundStyle(AureaColors.lightTextMuted)
+                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            Button(action: onUse) {
+                Text(AureaText.t("models_use")).font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.onAccent)
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(AureaColors.accent, in: RoundedRectangle(cornerRadius: 10))
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(AureaPressStyle())
+            .accessibilityLabel(AureaText.t("models_use_a11y", title))
+            .accessibilityIdentifier("models.use.modelEdit")
+        }
+        .padding(12)
+        .background(AureaColors.lightSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .omegaShadow(12, AureaColors.homeShadowSoft)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("models.modelEdit")
     }
 }

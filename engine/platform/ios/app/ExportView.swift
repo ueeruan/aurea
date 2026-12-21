@@ -15,6 +15,8 @@ import ImageIO
 /// Os itens da lista (na ordem da referência, só o que o AUREA tem; D4).
 private enum ExportItem: String, CaseIterable {
     case video, package, frame, sequence, gif
+    /// 1.2.5: WebP animado sem perda (bordas e sombras com alfa inteiro).
+    case webp
     var kind: ExportKind? {
         switch self {
         case .video: return .video
@@ -22,6 +24,7 @@ private enum ExportItem: String, CaseIterable {
         case .frame: return .frame
         case .sequence: return .sequence
         case .gif: return .gif
+        case .webp: return .webp
         }
     }
     var nameKey: String {
@@ -31,6 +34,7 @@ private enum ExportItem: String, CaseIterable {
         case .frame: return "om_exp_opt_frame"
         case .sequence: return "om_exp_opt_sequence"
         case .gif: return "om_exp_opt_gif"
+        case .webp: return "om_exp_opt_webp"
         }
     }
     var noteKey: String { "om_exp_note_" + rawValue }
@@ -41,6 +45,7 @@ private enum ExportItem: String, CaseIterable {
         case .frame: return CupertinoGlyph.Photo
         case .sequence: return CupertinoGlyph.SquareStack3dUp
         case .gif: return CupertinoGlyph.PlayRectangle
+        case .webp: return CupertinoGlyph.Sparkles
         }
     }
 }
@@ -431,7 +436,7 @@ struct ExportView: View {
                     rangeRow
                 }
                 backgroundRow
-            case .gif:
+            case .gif, .webp:
                 label("exp2_gif_width")
                 segmented([320, 480, 720].map { ("\($0)", "\($0) px") }, selected: "\(model.exportOptions.gifWidth)", tag: "export.settings.gifWidth") {
                     model.exportOptions.gifWidth = UInt32($0) ?? 480
@@ -443,7 +448,7 @@ struct ExportView: View {
                 rangeRow
                 backgroundRow
             }
-            if which == .sequence || which == .gif, model.exportOptions.kind == which.kind, let plan = model.imageExportPlan() {
+            if which == .sequence || which == .gif || which == .webp, model.exportOptions.kind == which.kind, let plan = model.imageExportPlan() {
                 let frames = plan["frames"]?.intValue ?? 0
                 hint([ltrIsolado("\(plan["width"]?.intValue ?? 0) × \(plan["height"]?.intValue ?? 0)"), AureaText.t("exp2_frames_count", frames)].joined(separator: " · "))
                 if (which.kind ?? .gif).tooLong(frames) { hint(AureaText.t("exp2_too_long"), danger: true) }
@@ -702,10 +707,10 @@ struct ExportView: View {
         if model.layers.isEmpty { check = (AureaText.t("om_exp_empty_project"), false) }
         else if frames < 1 { check = (AureaText.t("om_exp_too_short"), false) }
         else if item == .video && seconds > AureaModel.exportMaxSeconds { check = (AureaText.t("exp_too_long_3h"), false) }
-        else if item == .gif || item == .sequence, let plan = model.imageExportPlan() {
+        else if item == .gif || item == .webp || item == .sequence, let plan = model.imageExportPlan() {
             let planned = plan["frames"]?.intValue ?? 0
             if model.exportOptions.kind.tooLong(planned) { check = (AureaText.t("exp2_too_long"), false) }
-            else if item == .gif && planned > Self.gifRecommendedFrames { check = (AureaText.t("om_exp_gif_heavy", Self.gifRecommendedFrames), true) }
+            else if (item == .gif || item == .webp) && planned > Self.gifRecommendedFrames { check = (AureaText.t("om_exp_gif_heavy", Self.gifRecommendedFrames), true) }
         }
         if check == nil && !(sourceIssues ?? []).isEmpty { check = (AureaText.t("motion_export_source_warning"), true) }
         guard let check else { start(); return }
@@ -935,6 +940,7 @@ private struct ExportProgressPanel: View {
         case .frame: return "exp2_rendering_frame"
         case .sequence: return "exp2_rendering_sequence"
         case .gif: return "exp2_rendering_gif"
+        case .webp: return "exp2_rendering_webp"
         }
     }
 
@@ -1014,7 +1020,7 @@ private struct ExportResultPage: View {
                         if let url = model.exportedURL {
                             switch model.exportedKind {
                             case .video: ResultVideoPlayer(url: url)
-                            case .gif: ResultGifView(url: url).padding(10)
+                            case .gif, .webp: ResultGifView(url: url).padding(10)
                             case .frame:
                                 ExportStillPreview(url: url).padding(10)
                             case .sequence:
@@ -1119,6 +1125,7 @@ private struct ExportResultPage: View {
         case .frame: return "exp2_done_frame"
         case .sequence: return "exp2_done_sequence"
         case .gif: return "exp2_done_gif"
+        case .webp: return "exp2_done_webp"
         }
     }
 }

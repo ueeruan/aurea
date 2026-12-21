@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: WebP animado sem perda (exportar/importar) e o efeito Definir fosco. -->
+<resources>
+    <string name="om_exp_opt_webp">Анимированный WebP</string>
+    <string name="om_exp_note_webp">Анимация без потерь, с мягкими краями и прозрачностью</string>
+    <string name="exp2_rendering_webp">Создаём WebP</string>
+    <string name="exp2_done_webp">WebP готов</string>
+    <string name="aefx_name_set_matte">Задать маску</string>
+</resources>

@@ -579,6 +579,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
         "area deep light iluminar relight separar camadas assunto sujeito subject fundo background recorte color luz luzes lights scene escena"))
     put(EffectTool.DepthScene.key, EffectMeta(R.string.depth_scene_intro, listOf(EffectTarget.Imagem, EffectTarget.Video, EffectTarget.Cena3D),
         "cena 3d scene profundidade depth parallax paralaxe relevo relief camera câmera orbitar orbit dolly luz volumetrica volumetric light raios god rays nevoa fog poeira dust blender after effects 3д गहराई عمق kedalaman"))
+    put(EffectTool.Bones.key, EffectMeta(R.string.bones2d_desc, listOf(EffectTarget.Imagem, EffectTarget.Texto, EffectTarget.Forma, EffectTarget.Vetor, EffectTarget.PreComposicao),
+        "ossos bones osso bone rig rigging esqueleto skeleton junta joint ik cinematica inversa inverse kinematics personagem character prender attach кости скелет हड्डी कंकाल عظام هيكل tulang kerangka 骨骼 骨头"))
     put(EffectTool.Live2D.key, EffectMeta(R.string.l2d_desc, listOf(EffectTarget.Imagem),
         "live2d vtuber avatar personagem character anime rosto face rig autorig animar animate falar talk piscar blink cabeca head expressao expression персонаж лицо पात्र चेहरा شخصية وجه karakter wajah 角色 脸"))
     // --- IA: a rede lê a FONTE da camada (foto ou vídeo) ---
@@ -673,6 +675,7 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.stylize.scan_lines_mono", EffectMeta(R.string.fx_desc_s4_scan_lines_mono, AllTargets, "scan lines mono linhas tv antiga monitor"))
     put("aurea.stylize.grain_film_noise", EffectMeta(R.string.fx_desc_s4_grain_film_noise, AllTargets, "grain grao filme ruido pelicula"))
     put("aurea.stylize.grain_static_noise", EffectMeta(R.string.fx_desc_s4_grain_static_noise, AllTargets, "grain static grao estatico ruido chuvisco"))
+    put("aurea.composite.original", EffectMeta(R.string.fx_desc_composite_original, AllTargets.filter { it != EffectTarget.Audio }, "composite original compor com o original antes dos efeitos mesclar modo opacidade apenas rgb atras na frente"))
     put("aurea.composite.layer_blend_modes", EffectMeta(R.string.fx_desc_cp_layer_blend_modes, AllTargets, "layer blend mesclar modo camada multiplicar tela sobrepor"))
     put("aurea.composite.math_ops_layers", EffectMeta(R.string.fx_desc_cp_math_ops_layers, AllTargets, "math ops matematica somar subtrair camadas"))
     put("aurea.composite.matte_ops_edges", EffectMeta(R.string.fx_desc_cp_matte_ops_edges, AllTargets, "matte ops fosco alfa borda crescer encolher chroma"))
@@ -853,6 +856,7 @@ fun effectCategoryLabel(category: String): String = when (normalizeSearch(catego
     "tempo" -> stringResource(R.string.cat_time)
     "transicao" -> stringResource(R.string.cat_transition)
     "recorte" -> stringResource(R.string.cat_cutout)
+    "composicao" -> stringResource(R.string.fxs_compositing)   // 1.2.5: Compor com o original e o lote Composição
     "gerar" -> stringResource(R.string.cat_generate)
     "utilitario" -> stringResource(R.string.cat_utility)
     "controles de expressao" -> stringResource(R.string.cat_expr)
@@ -1015,6 +1019,7 @@ fun toolLabelRes(tool: EffectTool): Int = when (tool) {
     EffectTool.DepthScene -> R.string.depth_scene_title
     EffectTool.Live2D -> R.string.l2d_title
     EffectTool.TextLayout -> R.string.fn_text_layout
+    EffectTool.Bones -> R.string.bones2d_title
 }
 
 /** O desenho da ferramenta no cartão (ela não tem prévia renderizada). */
@@ -1034,6 +1039,7 @@ fun toolGlyph(tool: EffectTool): Char = when (tool) {
     EffectTool.DepthScene -> CupertinoGlyph.Cube
     EffectTool.Live2D -> CupertinoGlyph.PersonCropCircle
     EffectTool.TextLayout -> CupertinoGlyph.DocText
+    EffectTool.Bones -> CupertinoGlyph.Person3
 }
 
 /** O nome que o cartão mostra: o da ferramenta traduzido, ou o do efeito. */

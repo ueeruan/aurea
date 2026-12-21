@@ -887,9 +887,11 @@ struct AureaMcpHost {
         case "delete_project":
             guard let id, let e = entry(id) else { return .fail("No project with that id.") }
             if model.screen == .editor, model.projectURL == e.file.url { return .fail("That project is open: close_project first.") }
-            deleteHomeProjects([e.file.url.path])
+            // 1.2.5: como na Home, vai para a Lixeira (30 dias), não sai de vez.
+            guard ProjectTrash.move([e.file.url.path]) == 0 else { return .fail("Could not delete the project.") }
             model.refreshProjectList()
-            return .done("Deleted.")
+            TrashScreen.shared.refresh(model: model)
+            return .done("Moved to the Trash (the person can restore it for 30 days).")
         case "save_project":
             guard model.screen == .editor else { return .fail("No project is open.") }
             return model.saveProject(writeThumbnail: !AureaMcpClient.shared.inBackground) ? .done("Saved.") : .fail(model.toast ?? "Could not save.")
@@ -913,7 +915,8 @@ struct AureaMcpHost {
             guard model.screen == .editor else { return .fail("No project is open.") }
             guard !model.exporting else { return .fail("An export is already running (export_status).") }
             var o = model.exportOptions
-            o.kind = (a["format"] as? String) == "gif" ? .gif : (a["format"] as? String) == "png" ? .frame : .video
+            o.kind = (a["format"] as? String) == "gif" ? .gif : (a["format"] as? String) == "webp" ? .webp
+                : (a["format"] as? String) == "png" ? .frame : .video
             if let s = (a["shortSide"] as? NSNumber)?.uint32Value, s > 0 { o.shortSide = s }
             if let f = (a["fps"] as? NSNumber)?.doubleValue, f >= 0 { o.fps = f }
             o.codec = (a["codec"] as? String) == "hevc" ? .hevc : .h264

@@ -37,6 +37,7 @@ import com.aurea.aurea.ui.theme.LayerType
 //
 //  A camada segue a posição e o giro de uma junta de um modelo 3D com rig
 //  (Engine::set_layer_parent_bone): partículas na mão, um objeto na cabeça.
+//  20/12/2026: também os OSSOS 2D de outra camada (painel Ossos, BonesPanel.kt).
 //  Os ossos de cada modelo com rig da composição, na ordem da hierarquia;
 //  escolher um prende (o modelo vira o pai); "Soltar do osso" volta a seguir
 //  o modelo inteiro.
@@ -62,18 +63,26 @@ internal fun BoneAttachSheet(store: EditorStore, layerId: Long, onDismiss: () ->
     }
     val currentModel = row?.let { rows.getOrNull(it.parentIndex)?.id } ?: 0L
     val currentBone = remember(rows, layerId) { store.layerParentBone(layerId) }
+    // Ossos 2D: as outras camadas com esqueleto (o pai atual primeiro), com os nomes das juntas.
+    val rigs = remember(rows, layerId, store.rigRevision) {
+        rows.filter { it.id != layerId && rigLayerKind(it.kind) }
+            .map { Triple(it, store.rigBones(it.id), store.rigJointNames(it.id)) }
+            .filter { it.second.size > 8 && it.second[1] > 0f }
+            .sortedBy { if (it.first.id == currentModel) 0 else 1 }
+    }
+    val rootLabel = stringResource(R.string.bones2d_root)
     com.aurea.aurea.ui.ds.AureaModalSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp).testTag("boneAttach.sheet")) {
             Text(stringResource(R.string.bone_attach_title), style = AureaType.of(16f, FontWeight.W700),
                 modifier = Modifier.semantics { heading() })
             Text(stringResource(R.string.bone_attach_hint), style = AureaType.of(13f, color = AureaColors.Muted),
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
-            if (models.isEmpty()) {
-                Text(stringResource(R.string.bone_attach_no_rig), style = AureaType.of(14f, color = AureaColors.Muted),
+            if (models.isEmpty() && rigs.isEmpty()) {
+                Text(stringResource(R.string.bones2d_attach_sheet_none), style = AureaType.of(14f, color = AureaColors.Muted),
                     modifier = Modifier.padding(vertical = 12.dp).testTag("boneAttach.empty"))
                 return@Column
             }
-            if (currentBone >= 0 && currentModel != 0L) {
+            if (currentBone >= 0 && currentModel != 0L && (models.any { it.first.id == currentModel } || rigs.any { it.first.id == currentModel })) {
                 BoneRow(stringResource(R.string.bone_attach_release), selected = false, tag = "boneAttach.release") {
                     store.setLayerParentBone(layerId, currentModel, -1)
                     onDismiss()
@@ -90,6 +99,24 @@ internal fun BoneAttachSheet(store: EditorStore, layerId: Long, onDismiss: () ->
                         val label = boneLabel(store.boneName(model.id, node), node)
                         BoneRow(label, selected = model.id == currentModel && node == currentBone, tag = "boneAttach.bone.$node") {
                             store.setLayerParentBone(layerId, model.id, node, label)
+                            onDismiss()
+                        }
+                    }
+                }
+                rigs.forEach { (owner, data, names) ->
+                    item(key = "r${owner.id}") {
+                        Text(owner.name.ifBlank { stringResource(LayerType.of(owner.kind).labelRes) },
+                            style = AureaType.of(13f, FontWeight.W700, color = AureaColors.Muted),
+                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() })
+                    }
+                    val count = data[1].toInt()
+                    items((0 until count).filter { 8 + (it + 1) * 11 <= data.size }, key = { "j${owner.id}.$it" }) { i ->
+                        val joint = data[8 + i * 11].toInt()
+                        val root = data[8 + i * 11 + 1] < 0f
+                        val label = names.getOrNull(i)?.takeIf { it.isNotBlank() }
+                            ?: if (root) rootLabel else stringResource(R.string.bones2d_bone_n, i)
+                        BoneRow(label, selected = owner.id == currentModel && joint == currentBone, tag = "boneAttach.joint.${owner.id}.$joint") {
+                            store.setLayerParentBone(layerId, owner.id, joint, label)
                             onDismiss()
                         }
                     }

@@ -825,6 +825,8 @@ private final class PreRenderStartupRequest: @unchecked Sendable {
 /// (export/ImageEncode.hpp); o vídeo usa o encoder da plataforma.
 enum ExportKind: Int, CaseIterable {
     case video = -1, frame = 0, sequence = 1, gif = 2
+    /// 1.2.5: WebP animado sem perda (motor export/WebpEncode.cpp); mesmas medidas do GIF.
+    case webp = 3
     var engineCode: UInt32 { UInt32(max(0, rawValue)) }
     var fileExtension: String {
         switch self {
@@ -832,12 +834,13 @@ enum ExportKind: Int, CaseIterable {
         case .frame: return "png"
         case .sequence: return "zip"
         case .gif: return "gif"
+        case .webp: return "webp"
         }
     }
     /// Limites do motor (kGifMaxFrames / kSequenceMaxFrames).
     func tooLong(_ frames: Int) -> Bool {
         switch self {
-        case .gif: return frames > 1800
+        case .gif, .webp: return frames > 1800
         case .sequence: return frames > 18000
         default: return false
         }
@@ -1601,6 +1604,10 @@ final class AureaModel: ObservableObject {
     /// música com a folha aberta (nil = fechada) e o estado (par de EditorStore.lyricEdits).
     @Published var lyricEditTarget: Int64?
     let lyricEdits = LyricEditState()
+    /// Model Edit by Aurea (aba Modelos) e AureaEdita (editor) — AutoEditView.swift, motor:
+    /// Engine::model_edit. A folha do AureaEdita aberta e o estado (par de EditorStore.modelEdit).
+    @Published var aureaEditaOpen = false
+    let modelEdit = ModelEditState()
     /// Aurea Live2D (CharacterPanelView.swift): a cópia do vídeo em curso e o contador que relê o personagem.
     let characterCopy = CharacterCopyState()
     @Published var characterRevision = 0
@@ -1785,7 +1792,9 @@ final class AureaModel: ObservableObject {
         // 1.1.1: Motion Sculpt (par de EditorPanel.MotionSculpt).
         motionSculpt,
         // Aurea Live2D (par de EditorPanel.Character).
-        character }
+        character,
+        // 20/12/2026: criador de ossos 2D (par de EditorPanel.Bones; BonesPanel.swift).
+        bones }
     @Published var curveProperty: UInt32 = 0
     @Published var timelineFocus: [TimelineTrack]? = nil
     /// Keyframes escolhidos na timeline (várias trilhas de UMA camada; ações em
@@ -4792,6 +4801,8 @@ final class AureaModel: ObservableObject {
     }
 
     func endProjectOperation(_ token: UUID) { projectOperations.remove(token) }
+    /// Há gravação/cópia do projeto em curso (o Model Edit espera antes de chamar o motor).
+    var projectOperationsBusy: Bool { !projectOperations.isEmpty }
     /// Atalho da Home: primeiro cria a composição na proporção da mídia e só
     /// depois a importa. O importador do editor pressupõe um projeto aberto.
     /// `ratio`: o formato do projeto quando a mídia não tem imagem (1.2.0: música de um edit = 16:9).
@@ -4881,7 +4892,7 @@ final class AureaModel: ObservableObject {
                                                        originRef: window?.originRef ?? "")
                         : ext == "gif" ? importer.importGIF(destination.path, name: name)
                         : ext == "psd" ? importer.importPSD(destination.path, name: name)
-                        : importer.importImageFile(destination.path, name: name)
+                        : AureaModel.importWebpOrImage(importer, destination, name: name)
                     if layered { try? FileManager.default.removeItem(at: destination) }
                     if result >= 0 {
                         // Corte do agente: a camada já sai cortada (o mesmo passo de desfazer da importação).
@@ -4994,7 +5005,7 @@ final class AureaModel: ObservableObject {
                                                                    originRef: pick.window?.originRef ?? "")
                         : ext == "gif" ? importer.importGIF(destination.path, name: name)
                         : ext == "psd" ? importer.importPSD(destination.path, name: name)
-                        : importer.importImageFile(destination.path, name: name)
+                        : AureaModel.importWebpOrImage(importer, destination, name: name)
                     if layered { try? FileManager.default.removeItem(at: destination) }
                     if result >= 0 {
                         // Duração e corte no MESMO passo (o lote está aberto).
@@ -5920,6 +5931,20 @@ final class AureaModel: ObservableObject {
 
     /// GIF animado (0.2.7, EditorStore.importGif): os quadros numa pré-composição, em loop.
     func importGif(url: URL) { importLayered(url: url, gif: true) }
+
+    /// 1.2.5: WebP ANIMADO vira a mesma pré-composição em loop do GIF (ImageIO decodifica);
+    /// parado (−6, NotSupported) entra como imagem comum, como antes. A cópia do WebP
+    /// animado sai depois (os quadros ficam na pasta derivada), como a do GIF.
+    nonisolated static func importWebpOrImage(_ importer: AureaEngine, _ destination: URL, name: String) -> Int64 {
+        if destination.pathExtension.lowercased() == "webp" {
+            let r = importer.importAnimatedImage(destination.path, name: name)
+            if r != -6 {
+                if r >= 0 { try? FileManager.default.removeItem(at: destination) }
+                return r
+            }
+        }
+        return importer.importImageFile(destination.path, name: name)
+    }
 
     /// PSD (camadas) ou GIF (quadros) — EditorStore.importLayeredFile. O motor lê o arquivo inteiro na importação.
     private func importLayered(url: URL, gif: Bool) {
@@ -7600,7 +7625,7 @@ final class AureaModel: ObservableObject {
 
     private func imageExportFps(_ options: ExportOptions) -> Double {
         switch options.kind {
-        case .gif: return options.gifFps
+        case .gif, .webp: return options.gifFps
         case .sequence: return options.fps
         default: return 0
         }
@@ -8169,11 +8194,12 @@ final class AureaModel: ObservableObject {
     private func publishExportToPhotos(_ url: URL) {
         exportPublishing = true
         // A sequência .zip não vai para Fotos: fica em Arquivos (Documents) e
-        // sai pela folha de compartilhamento.
-        if exportedKind == .sequence {
+        // sai pela folha de compartilhamento. 1.2.5: o WebP também (o app Fotos
+        // não guarda WebP animado de forma confiável; mensagens e navegadores abrem).
+        if exportedKind == .sequence || exportedKind == .webp {
             exportPublishing = false; exporting = false
             exportMessage = AureaText.t("exp2_saved_files")
-            toast = AureaText.t("exp2_done_sequence")
+            toast = AureaText.t(exportedKind == .webp ? "exp2_done_webp" : "exp2_done_sequence")
             return
         }
         let kind = exportedKind
@@ -10004,7 +10030,9 @@ extension AureaModel {
 
     /// "Importar arquivo do projeto": sempre um projeto NOVO (nome livre), a
     /// mídia do pacote em Media/Projetos/<nome>/. `done` roda na thread principal.
-    func importProjectFile(_ url: URL, done: @escaping () -> Void) {
+    /// `onImported` (20/12/2026, aba Modelos): o arquivo do projeto que entrou, depois de `done`
+    /// (a importação já soltou o app, então dá para abrir o projeto em seguida).
+    func importProjectFile(_ url: URL, onImported: ((ProjectFile) -> Void)? = nil, done: @escaping () -> Void) {
         guard canChangeProject() else { done(); return }
         importingMedia = true; operationMessage = AureaText.t("project_file_importing")
         let scoped = url.startAccessingSecurityScopedResource()
@@ -10041,6 +10069,9 @@ extension AureaModel {
                 else if missing > 0 { self.toast = AureaText.t("project_file_imported_missing", title, missing) }
                 else { self.toast = AureaText.t("project_file_imported", title) }
                 done()
+                if code == 0, let onImported {
+                    onImported(ProjectFile(url: project, name: title, modified: Date(), sizeBytes: 0))
+                }
             }
         }
     }

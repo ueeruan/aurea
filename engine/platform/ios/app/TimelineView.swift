@@ -471,7 +471,9 @@ struct TimelineView: View {
     }
 
     private var compact: Bool {
-        guard !floatingCurve, !showAllLayers else { return false }
+        // 1.2.4 (item 6, visto no emulador Android): a camada de dentro de um grupo aberto escolhida deixa a
+        // timeline inteira. A fileira única achava a camada pelo id e caía numa de FORA com o mesmo id.
+        guard !floatingCurve, !showAllLayers, model.groupInnerSelection == nil else { return false }
         let panel = model.sheetContent == .panel || model.sheetContent == .curve
         let dock = compactDock && model.sheetContent == .dock
         return timelineCompact(panel: panel, dock: dock, tracksOpen: dock && tracksOpen,
@@ -542,7 +544,10 @@ struct TimelineView: View {
         // 0.5.3: grupos abertos NA timeline (o conteúdo recuado embaixo de cada um).
         let inner = model.groupInnerRows
         guard !inner.isEmpty else { return withLanes }
-        return timelineWithInlineGroups(withLanes, inner: inner.mapValues { $0.map(innerGroupTimelineRow) })
+        // 1.2.4 (item 6): a camada de dentro escolhida mostra os losangos dela.
+        let innerSelection = model.groupInnerSelection
+        let innerKeys = innerSelection.flatMap { model.keysForLayer($0.layer) } ?? []
+        return timelineWithInlineGroups(withLanes, inner: innerGroupTimelineRows(inner, selection: innerSelection, keys: innerKeys))
     }
     /// 0.5.3: a linha está escolhida — a de dentro de um grupo pela seleção interna (os ids se repetem).
     private func isRowSelected(_ row: TimelineRow) -> Bool {
@@ -628,6 +633,8 @@ struct TimelineView: View {
                         .accessibilityIdentifier("timeline.preview.buffer")
                 }
             }
+            // 1.2.5: imagem de fundo dos Ajustes, só desenho, entre o fundo e as faixas.
+            .background(AppBackdropLayer(surface: .timeline))
             .background(EditorTimelineRefresh.enabled ? AureaColors.editorCanvas : AureaTimeline.background)
             .overlay {
                 TimelineGestureSurface(
@@ -681,6 +688,9 @@ struct TimelineView: View {
                 }
             }
             .onAppear {
+                // 1.2.4 (Discord, item 11): o chip Todas/Seleção também volta como estava no
+                // projeto (antes voltava ao padrão quando a timeline saía da tela). Par do Android.
+                if let saved = TimelineViewMemory.showAll[memoryKey], saved != showAllLayers { showAllLayers = saved }
                 // A timeline some e volta (painel, doca, rotação): o zoom e a
                 // rolagem do projeto voltam como estavam. Ajustar à duração só
                 // na PRIMEIRA vez de cada projeto (par do Android).
@@ -697,6 +707,7 @@ struct TimelineView: View {
             .onChange(of: guide) { snap in if snap != Snap.none { haptics.snap() } }
             .onChange(of: pps) { value in TimelineViewMemory.state[memoryKey] = (value, rememberedScroll) }
             .onChange(of: scrollY) { _ in TimelineViewMemory.state[memoryKey] = (pps, rememberedScroll) }
+            .onChange(of: showAllLayers) { value in TimelineViewMemory.showAll[memoryKey] = value }
             .onChange(of: model.timelineLayerIDs) { ids in noteLayers(ids) }
             .onChange(of: model.status.thumbnailGeneration) { _ in mediaNeedsRefresh = true }
             .onChange(of: model.memoryCacheEpoch) { _ in
@@ -3173,6 +3184,8 @@ final class TimelineHaptics {
 @MainActor
 enum TimelineViewMemory {
     static var state: [String: (pps: CGFloat, scrollY: CGFloat)] = [:]
+    /// 1.2.4 (item 11): o chip Todas/Seleção por projeto (par do `TimelineViewMemory` do Android).
+    static var showAll: [String: Bool] = [:]
 }
 
 /// UIKit only arbitrates touch ownership. All coordinates remain in the same
@@ -4361,7 +4374,8 @@ extension TimelineView {
             }
         }
         // Losangos (P0-6): em edição na camada escolhida; os outros, pequenos e a 160/255.
-        if !row.inner && KeyframeVisibility.visible(showAll: model.showAllKeyframes, isPropertyLane: false, selected: selected) {
+        // 1.2.4 (item 6): também na camada de dentro escolhida de um grupo aberto (só ela tem os keyframes lidos).
+        if (!row.inner || selected) && KeyframeVisibility.visible(showAll: model.showAllKeyframes, isPropertyLane: false, selected: selected) {
             let editing = KeyframeVisibility.editable(selected: selected, keySelectMode: model.timelineKeySelectMode) && model.selection.count < 2
             omegaKeys(&context, row: row, cy: top + m.bar / 2, width: width, editing: editing, editH: m.omegaKeyEdit, altH: m.omegaKeyAlt)
         }

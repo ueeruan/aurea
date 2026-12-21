@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026: criador de Ossos (BonesPanel.kt / RigStage.kt). Par do iOS: AureaStrings.swift. -->
+<resources>
+    <string name="bones2d_title">العظام</string>
+    <string name="bones2d_desc">أنشئ عظامًا في المعاينة واربط بها الطبقات وحرّك كل عظمة بإطارات مفتاحية.</string>
+    <string name="bones2d_tab_setup">تركيب</string>
+    <string name="bones2d_tab_animate">تحريك</string>
+    <string name="bones2d_tab_attach">ربط</string>
+    <string name="bones2d_skeleton">الهيكل</string>
+    <string name="bones2d_empty">المس المعاينة لإنشاء الجذر واسحب لإنشاء كل عظمة.</string>
+    <string name="bones2d_hint_setup">لمس: مفصل جديد · اسحب في الفراغ: عظمة جديدة · اسحب الطرف: تدوير ومط</string>
+    <string name="bones2d_hint_animate">اسحب طرف عظمة: تدور مع إطار مفتاحي (نهاية السلسلة تستخدم IK) · الجذر يتحرك</string>
+    <string name="bones2d_root">الجذر</string>
+    <string name="bones2d_bone_n">عظمة %1$d</string>
+    <string name="bones2d_a11y_level">المستوى %1$d</string>
+    <string name="bones2d_a11y_attached">%1$d طبقات مربوطة</string>
+    <string name="bones2d_selected">العظمة المختارة</string>
+    <string name="bones2d_name">الاسم</string>
+    <string name="bones2d_rename">إعادة تسمية العظمة</string>
+    <string name="bones2d_delete">حذف العظمة</string>
+    <string name="bones2d_pick_bone">اختر عظمة في المعاينة أو في القائمة.</string>
+    <string name="bones2d_skin">الجلد</string>
+    <string name="bones2d_no_skin">هذه الطبقة لا تتشوه: عظامها تمسك طبقات أخرى.</string>
+    <string name="bones2d_influence">نصف قطر التأثير</string>
+    <string name="bones2d_influence_auto">نصف قطر تلقائي</string>
+    <string name="bones2d_ready">هيكل جاهز</string>
+    <string name="bones2d_auto_skeleton">هيكل شخصية تلقائي</string>
+    <string name="bones2d_clear">إزالة كل العظام</string>
+    <string name="bones2d_clear_confirm">تُزال العظام وإطاراتها المفتاحية من هذه الطبقة. تُفك الطبقات المربوطة.</string>
+    <string name="bones2d_rotation">الدوران</string>
+    <string name="bones2d_pos_x">الموضع X</string>
+    <string name="bones2d_pos_y">الموضع Y</string>
+    <string name="bones2d_animate_note">بدون إطارات مفتاحية تبقى القيمة للمقطع كله. مع ◆ يُسجَّل كل تغيير عند رأس التشغيل.</string>
+    <string name="bones2d_attached">مربوطة بهذه العظمة</string>
+    <string name="bones2d_attach_none">لا توجد طبقة مربوطة بهذه العظمة.</string>
+    <string name="bones2d_release">فك</string>
+    <string name="bones2d_attach_layer">ربط طبقة بهذه العظمة</string>
+    <string name="bones2d_attach_sheet_none">لا يوجد نموذج ثلاثي الأبعاد بهيكل ولا طبقة بعظام في هذا التكوين.</string>
+</resources>

@@ -46,11 +46,37 @@ struct Affine {
 [[nodiscard]] i32 index_of(const RigData& rig, u32 id) noexcept;
 
 /// Ângulo de cada junta (graus, na ordem de `rig.joints`) no instante LOCAL
-/// da camada. Sem trilha, 0 (a montagem).
+/// da camada. Trilha com chave manda; sem chave, o ângulo parado da junta
+/// (`RigJoint::angle`, 0 na montagem).
 void sample_angles(const Layer& l, FrameIndex local, std::vector<f32>& deg);
+
+/// 20/12/2026 (Ossos): o deslocamento da RAIZ mora nas trilhas RigBone com
+/// estes `effectIndex` (paramIndex = id da raiz); sem chave, `RigJoint::move`.
+inline constexpr u32 kRootX = 1;
+inline constexpr u32 kRootY = 2;
+
+/// Pose inteira no instante LOCAL (fracionário): ângulos (graus) e o
+/// deslocamento de cada raiz (px; zero nas outras juntas).
+void sample_pose(const Layer& l, f64 local, std::vector<f32>& deg, std::vector<Vec2>& move);
 
 /// A transformação de cada osso (índice da junta da ponta; a raiz = identidade).
 void pose(const RigData& rig, const std::vector<f32>& deg, std::vector<Affine>& out);
+/// O mesmo com o deslocamento das raízes (a raiz = translação; o resto vai junto).
+void pose(const RigData& rig, const std::vector<f32>& deg, const std::vector<Vec2>& move, std::vector<Affine>& out);
+
+/// A pose mexe em algo (algum ângulo ou deslocamento fora do zero)?
+[[nodiscard]] bool posed(const std::vector<f32>& deg, const std::vector<Vec2>& move) noexcept;
+
+/// Raio de influência em uso (px): o do rig ou o automático da caixa.
+[[nodiscard]] f32 influence_radius(const RigData& rig, f32 width, f32 height) noexcept;
+
+/// "Prender a um osso" 2D: a transformação (montagem → pose) do osso que
+/// termina na junta `jointId` da camada `l` no instante LOCAL. A camada presa
+/// a ele anda e gira junto. false = junta inexistente.
+[[nodiscard]] bool joint_affine(const Layer& l, u32 jointId, f64 local, Affine& out);
+
+/// A junta `id` e as descendentes (ordem do vetor), para mover a montagem em bloco.
+void subtree(const RigData& rig, u32 id, std::vector<u32>& out);
 
 /// Posição de cada junta na pose (px da imagem).
 void posed_joints(const RigData& rig, const std::vector<Affine>& bones, std::vector<Vec2>& out);
@@ -64,7 +90,8 @@ struct SkinMesh {
     std::vector<f32>  weight;               ///< kMaxInfluences por vértice (soma 1)
 };
 
-/// Monta a grade (`cells` ao longo do lado maior) e os pesos automáticos.
+/// Monta a grade (`cells` ao longo do lado maior) e os pesos automáticos
+/// (a faixa de mistura entre ossos = `influence_radius`).
 /// Sem osso nenhum, a malha sai vazia.
 void build_skin(const RigData& rig, f32 width, f32 height, u32 cells, SkinMesh& out);
 

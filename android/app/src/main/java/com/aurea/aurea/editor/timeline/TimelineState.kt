@@ -115,6 +115,43 @@ internal class TimelineState {
 }
 
 /**
+ * 1.2.4 (Discord, itens 10 e 11): zoom, rolagem e o chip Todas/Seleção da timeline POR
+ * PROJETO, fora da composição. A timeline sai da tela e volta (modo de texto, tela cheia,
+ * troca de layout, Cena 3D) com um [TimelineState] novo: antes voltava no topo, com o zoom
+ * padrão ou o ajuste à duração, e com o chip no padrão. Par do `TimelineViewMemory` do iOS.
+ * Vive só no processo (como no iOS); o projeto é o caminho dele.
+ */
+internal object TimelineViewMemory {
+    data class View(val pps: Float, val scrollY: Float)
+
+    private val views = HashMap<String, View>()
+    private val showAll = HashMap<String, Boolean>()
+
+    @Synchronized fun view(path: String?): View? = path?.let { views[it] }
+    @Synchronized fun saveView(path: String?, pps: Float, scrollY: Float) {
+        if (path == null || !pps.isFinite() || !scrollY.isFinite()) return
+        views[path] = View(pps, scrollY.coerceAtLeast(0f))
+    }
+    @Synchronized fun showAll(path: String?): Boolean? = path?.let { showAll[it] }
+    @Synchronized fun saveShowAll(path: String?, value: Boolean) { if (path != null) showAll[path] = value }
+
+    /**
+     * Põe no [state] o que o projeto [path] tinha. true = havia memória: o projeto conta como
+     * já enquadrado e o ajuste à duração não roda de novo (nem zera a rolagem).
+     */
+    fun restore(state: TimelineState, path: String?): Boolean {
+        val saved = view(path) ?: return false
+        state.fittedPath = path
+        state.pps = Zoom.clamp(saved.pps)
+        state.scrollY = saved.scrollY
+        return true
+    }
+
+    /** Só para os testes. */
+    @Synchronized internal fun clear() { views.clear(); showAll.clear() }
+}
+
+/**
  * Miniaturas da tira, indexadas pelo balde de 250 ms da MÍDIA (não pelo frame
  * da timeline): mover ou aparar o clipe não troca a chave, então a tira não
  * pisca nem pede de novo ao motor. LRU limitado — as imagens são do cache do

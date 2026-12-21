@@ -1000,9 +1000,15 @@ fun aureaTracking(sp: Float): TextUnit = if (Locale.getDefault().language == "ar
 private class TrackedStyle(private val make: () -> TextStyle) : ReadOnlyProperty<Any?, TextStyle> {
     private var latin: TextStyle? = null
     private var arabic: TextStyle? = null
-    override fun getValue(thisRef: Any?, property: KProperty<*>): TextStyle =
-        if (Locale.getDefault().language == "ar") arabic ?: make().also { arabic = it }
+    /** 1.2.5: a fonte da interface (Personalizar o app) com que os dois foram montados. */
+    private var builtFor = -1
+    override fun getValue(thisRef: Any?, property: KProperty<*>): TextStyle {
+        // Leitura de estado: quem leu o estilo na composição recompõe quando a fonte troca.
+        val font = AppUiFont.version
+        if (font != builtFor) { latin = null; arabic = null; builtFor = font }
+        return if (Locale.getDefault().language == "ar") arabic ?: make().also { arabic = it }
         else latin ?: make().also { latin = it }
+    }
 }
 
 private fun styled(make: () -> TextStyle): ReadOnlyProperty<Any?, TextStyle> = TrackedStyle(make)
@@ -1017,7 +1023,7 @@ private fun styled(make: () -> TextStyle): ReadOnlyProperty<Any?, TextStyle> = T
 object AureaType {
     /** A base de tudo (15 sp, −0,1, altura 1,35). */
     val Base by styled { TextStyle(
-        fontFamily = com.aurea.aurea.ui.platform.PlatformFeatures.uiFontFamily ?: FontFamily.Default,
+        fontFamily = AppUiFont.family ?: com.aurea.aurea.ui.platform.PlatformFeatures.uiFontFamily ?: FontFamily.Default,
         fontSize = 15.sp,
         fontWeight = FontWeight.Normal,
         letterSpacing = aureaTracking(-0.1f),

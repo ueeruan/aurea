@@ -1075,6 +1075,43 @@ l.transform.rotation.expression = 'effect("Forca")("Slider") * 10';
     AUREA_CHECK_NEAR(info.value, 70.0, 1e-3);
 }
 
+// CC Composite → Compor com o original (1.2.5): opacidade, o menu do AE (que
+// conta os separadores "(-") na ordem do menu do Aurea e Apenas RGB.
+AUREA_TEST(AeImport, CcCompositeImportsIntoCompositeWithOriginal) {
+    const char* src = R"JS(var comp = app.project.activeItem;
+var l = comp.selectedLayers[0];
+var a = l.property("ADBE Effect Parade").addProperty("CS Composite");
+a.property("CS Composite-0001").setValue(40);
+a.property("CS Composite-0002").setValue(13);
+a.property("CS Composite-0003").setValue(1);
+var b = l.property("ADBE Effect Parade").addProperty("CS Composite");
+b.property("CS Composite-0002").setValue(2);
+var c = l.property("ADBE Effect Parade").addProperty("CS Composite");
+c.property("CS Composite-0002").setValue(35);
+)JS";
+    const char* key = "aurea.composite.original";
+    AeRig rig;
+    const u64 layer = rig.shape();
+    const ae::ImportReport r = rig.e.import_ae_data(src, "cc.jsx", layer);
+    if (!r.ok || !r.skipped.empty()) dump(r);
+    AUREA_CHECK(r.ok);
+    AUREA_CHECK_EQ(r.effects, 3u);
+    AUREA_CHECK(ae::aurea_effect_for("CS Composite") && std::strcmp(ae::aurea_effect_for("CS Composite"), key) == 0);
+    const Layer* l = rig.L(layer);
+    AUREA_CHECK(l && l->effects.size() == 3);
+    if (!l || l->effects.size() != 3) return;
+    for (const EffectInstance& fx : l->effects) AUREA_CHECK(fx.type == effect_type_id(key));
+    const u32 opacity = param_index(rig.e, key, "opacity"), mode = param_index(rig.e, key, "mode"),
+              rgb = param_index(rig.e, key, "rgb_only");
+    AUREA_CHECK_NEAR(l->effects[0].params[opacity].constant.v[0], 40.0, 1e-6);
+    AUREA_CHECK_NEAR(l->effects[0].params[mode].constant.v[0], 11.0, 1e-6);   // AE 13 Screen → Tela
+    AUREA_CHECK(l->effects[0].params[rgb].constant.as_bool());
+    AUREA_CHECK_NEAR(l->effects[1].params[opacity].constant.v[0], 100.0, 1e-6);
+    AUREA_CHECK_NEAR(l->effects[1].params[mode].constant.v[0], 1.0, 1e-6);    // AE 2 Behind → Atrás
+    AUREA_CHECK(!l->effects[1].params[rgb].constant.as_bool());
+    AUREA_CHECK_NEAR(l->effects[2].params[mode].constant.v[0], 33.0, 1e-6);   // AE 35 Stencil Alpha → Estêncil alfa
+}
+
 AUREA_TEST(AeImport, JsxCoreLanguage) {
     const char* src = R"JS(function fib(n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }
 var arr = [3, 1, 2];

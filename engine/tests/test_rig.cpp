@@ -8,6 +8,7 @@
 #include "aurea/Engine.hpp"
 #include "aurea/project/Project.hpp"
 #include "aurea/project/Serialization.hpp"
+#include "aurea/render/Renderer.hpp"
 #include "aurea/timeline/Rig.hpp"
 
 #include <algorithm>
@@ -386,6 +387,268 @@ AUREA_TEST(Rig, SerializationRoundTripKeepsJointsAndPose) {
     AUREA_CHECK_NEAR(deg[2], 16.75f, 1e-4f);
     AUREA_CHECK_NEAR(deg[1], 0.0f, 1e-6f);
 }
+
+// =============================================================================
+//  20/12/2026 — criador de OSSOS: raiz que anda, giro parado e ◆, raio de
+//  influência, mover a ponta com as de baixo, nomes, camadas presas a um
+//  osso 2D (seguem na cadeia de pais) e o arquivo (seção Bones2D).
+// =============================================================================
+
+namespace {
+
+/// Ponto (px da camada) levado à composição pela matriz da camada.
+Vec2 comp_point(const Composition& comp, const Layer& l, FrameIndex t, Vec2 p) {
+    const Mat4 m = layer_world_matrix(comp, l, t);
+    return Vec2{m.col[0].x * p.x + m.col[1].x * p.y + m.col[3].x, m.col[0].y * p.x + m.col[1].y * p.y + m.col[3].y};
+}
+
+std::vector<f32> bones_of(Engine& e, u64 layer) {
+    std::vector<f32> v(e.query_rig_bones(layer, nullptr, 0));
+    e.query_rig_bones(layer, v.data(), static_cast<u32>(v.size()));
+    return v;
+}
+
+f32* bone_row(std::vector<f32>& v, u32 i) { return v.data() + Engine::kRigBonesHeader + i * Engine::kRigBoneFloats; }
+
+} // namespace
+
+AUREA_TEST(Bones2D, RootMoveCarriesTheWholeSkeletonAndStaticAngleCounts) {
+    RigData r = arm();
+    std::vector<f32> deg{0.0f, 90.0f, 0.0f};
+    std::vector<Vec2> move{Vec2{5.0f, -3.0f}, Vec2{}, Vec2{}};
+    std::vector<rig::Affine> b;
+    std::vector<Vec2> p;
+    rig::pose(r, deg, move, b);
+    rig::posed_joints(r, b, p);
+    AUREA_CHECK_NEAR(p[0].x, 15.0f, 1e-4f);   // a raiz anda
+    AUREA_CHECK_NEAR(p[0].y, 47.0f, 1e-4f);
+    AUREA_CHECK_NEAR(p[1].x, 15.0f, 1e-3f);   // ombro girou 90°: cotovelo embaixo da raiz
+    AUREA_CHECK_NEAR(p[1].y, 137.0f, 1e-3f);
+    AUREA_CHECK_NEAR(p[2].y, 227.0f, 1e-3f);
+    AUREA_CHECK(rig::posed(deg, move));
+    AUREA_CHECK(!rig::posed(std::vector<f32>(3, 0.0f), std::vector<Vec2>(3)));
+    // Giro parado (sem chave) na junta; com chave, a trilha manda.
+    Layer l;
+    l.kind = LayerKind::Image;
+    l.rig = arm();
+    l.rig.joints[1].angle = 30.0f;
+    l.rig.joints[0].move = Vec2{2.0f, 4.0f};
+    std::vector<Vec2> m;
+    rig::sample_pose(l, 0.0, deg, m);
+    AUREA_CHECK_NEAR(deg[1], 30.0f, 1e-6f);
+    AUREA_CHECK_NEAR(m[0].x, 2.0f, 1e-6f);
+    AUREA_CHECK_NEAR(m[1].x, 0.0f, 1e-6f);   // só a raiz anda
+    l.tracks.get_or_create(TrackProperty::RigBone, kInvalidIndex, 1).set(FrameIndex{0}, -10.0f);
+    l.tracks.get_or_create(TrackProperty::RigBone, rig::kRootX, 0).set(FrameIndex{0}, 7.0f);
+    rig::sample_pose(l, 0.0, deg, m);
+    AUREA_CHECK_NEAR(deg[1], -10.0f, 1e-6f);
+    AUREA_CHECK_NEAR(m[0].x, 7.0f, 1e-6f);
+    AUREA_CHECK_NEAR(m[0].y, 4.0f, 1e-6f);   // y sem chave: o parado
+    rig::Affine a;
+    AUREA_CHECK(rig::joint_affine(l, 2, 0.0, a));
+    AUREA_CHECK(!rig::joint_affine(l, 9, 0.0, a));
+    std::vector<u32> tree;
+    rig::subtree(l.rig, 1, tree);
+    AUREA_CHECK_EQ(tree.size(), static_cast<usize>(2));
+}
+
+AUREA_TEST(Bones2D, InfluenceRadiusWidensTheBlendAroundTheJoint) {
+    RigData r = arm();
+    auto mixed = [&](f32 radius) {
+        r.influence = radius;
+        rig::SkinMesh m;
+        rig::build_skin(r, 200.0f, 100.0f, 32, m);
+        u32 n = 0;   // vértices que seguem mais de um osso
+        for (usize v = 0; v < m.rest.size(); ++v)
+            if (m.weight[v * rig::kMaxInfluences + 1] > 1e-3f) ++n;
+        return n;
+    };
+    const u32 thin = mixed(2.0f), wide = mixed(60.0f), automatic = mixed(0.0f);
+    std::printf("    vertices misturados: raio 2 = %u, 60 = %u, auto = %u\n", thin, wide, automatic);
+    AUREA_CHECK(wide > thin);
+    AUREA_CHECK(automatic > thin && automatic < wide);
+    r.influence = 60.0f;
+    AUREA_CHECK_NEAR(rig::influence_radius(r, 200.0f, 100.0f), 60.0f, 1e-6f);
+    r.influence = 0.0f;
+    AUREA_CHECK_NEAR(rig::influence_radius(r, 200.0f, 100.0f), 10.0f, 1e-6f);
+}
+
+AUREA_TEST(Bones2D, EngineCreatesChainsRenamesAnglesKeysAndOneUndoPerGesture) {
+    RigEngine r;
+    Command undo;
+    undo.type = CommandType::Undo;
+    // Arrastar no vazio: raiz + osso no MESMO desfazer.
+    const i32 root = r.e.rig_add_joint(r.layer, -1, 70, 90, false);
+    const i32 a = r.e.rig_add_joint(r.layer, root, 72, 90, true);
+    AUREA_CHECK(root >= 0 && a >= 0);
+    AUREA_CHECK(r.e.rig_move_joint_tree(r.layer, static_cast<u32>(a), 160, 90, true));
+    const i32 b = r.e.rig_add_joint(r.layer, a, 250, 90, false);
+    AUREA_CHECK(b >= 0);
+    std::vector<f32> v = bones_of(r.e, r.layer);
+    AUREA_CHECK_EQ(v.size(), static_cast<usize>(Engine::kRigBonesHeader + 3 * Engine::kRigBoneFloats));
+    AUREA_CHECK_NEAR(v[1], 3.0f, 1e-6f);
+    AUREA_CHECK_NEAR(v[3], 1.0f, 1e-6f);   // raio automático
+    AUREA_CHECK_NEAR(v[4], 1.0f, 1e-6f);   // imagem: deforma
+    AUREA_CHECK_NEAR(bone_row(v, 0)[1], -1.0f, 1e-6f);
+    AUREA_CHECK_NEAR(bone_row(v, 2)[2], 2.0f, 1e-6f);   // nível na árvore
+    AUREA_CHECK(r.e.apply_command(undo).ok());           // tira o 3º osso
+    AUREA_CHECK(r.e.apply_command(undo).ok());           // tira raiz e 1º osso juntos
+    AUREA_CHECK_EQ(r.e.query_rig(r.layer, true, nullptr, 0), 0u);
+    Command redo;
+    redo.type = CommandType::Redo;
+    AUREA_CHECK(r.e.apply_command(redo).ok());
+    AUREA_CHECK(r.e.apply_command(redo).ok());
+    AUREA_CHECK_EQ(r.e.query_rig(r.layer, true, nullptr, 0), static_cast<u32>(3 * Engine::kRigJointFloats));
+
+    // Mover a ponta do 1º osso na montagem: gira em volta da raiz e a junta de baixo vai junto.
+    AUREA_CHECK(r.e.rig_move_joint_tree(r.layer, static_cast<u32>(a), 70, 180, false));
+    std::vector<f32> j = r.joints(true);
+    AUREA_CHECK_NEAR(j[Engine::kRigJointFloats + 2], 70.0f, 0.05f);
+    AUREA_CHECK_NEAR(j[Engine::kRigJointFloats + 3], 180.0f, 0.05f);
+    AUREA_CHECK_NEAR(j[2 * Engine::kRigJointFloats + 2], 70.0f, 0.05f);    // girou 90° com o osso
+    AUREA_CHECK_NEAR(j[2 * Engine::kRigJointFloats + 3], 270.0f, 0.05f);
+    AUREA_CHECK(r.e.apply_command(undo).ok());
+
+    // Nome: limpo e com desfazer.
+    AUREA_CHECK(r.e.rig_rename_joint(r.layer, static_cast<u32>(a), "  Braço\n esquerdo "));
+    auto names = r.e.rig_joint_names(r.layer);
+    AUREA_CHECK_EQ(names.size(), static_cast<usize>(3));
+    AUREA_CHECK(names[1] == "Braço  esquerdo");
+
+    // Ângulo sem chave = parado (vale em qualquer quadro); ◆ grava a chave.
+    r.seek(10);
+    AUREA_CHECK(r.e.rig_set_joint_angle(r.layer, static_cast<u32>(b), 45.0f, false));
+    AUREA_CHECK(!r.e.rig_set_joint_angle(r.layer, static_cast<u32>(root), 45.0f, false));   // raiz não gira
+    r.seek(0);
+    v = bones_of(r.e, r.layer);
+    AUREA_CHECK_NEAR(bone_row(v, 2)[3], 45.0f, 1e-4f);
+    AUREA_CHECK_NEAR(bone_row(v, 2)[5], 0.0f, 1e-6f);   // não animado
+    AUREA_CHECK(r.e.rig_toggle_joint_key(r.layer, static_cast<u32>(b)));   // key em 0 com 45°
+    r.seek(20);
+    AUREA_CHECK(r.e.rig_set_joint_angle(r.layer, static_cast<u32>(b), -45.0f, false));   // animado: key em 20
+    r.seek(10);
+    v = bones_of(r.e, r.layer);
+    AUREA_CHECK_NEAR(bone_row(v, 2)[5], 1.0f, 1e-6f);
+    AUREA_CHECK_NEAR(bone_row(v, 2)[4], 0.0f, 1e-6f);
+    AUREA_CHECK(std::fabs(bone_row(v, 2)[3]) < 44.0f);   // interpolado entre +45 e −45
+    // Tirar as duas keys: a última deixa o valor parado (nada pula).
+    r.seek(0);
+    AUREA_CHECK(r.e.rig_toggle_joint_key(r.layer, static_cast<u32>(b)));
+    r.seek(20);
+    AUREA_CHECK(r.e.rig_toggle_joint_key(r.layer, static_cast<u32>(b)));
+    r.seek(5);
+    v = bones_of(r.e, r.layer);
+    AUREA_CHECK_NEAR(bone_row(v, 2)[3], -45.0f, 1e-4f);
+    AUREA_CHECK_NEAR(bone_row(v, 2)[5], 0.0f, 1e-6f);
+
+    // Raiz: deslocamento parado e, no Animar, arrastar a raiz grava key x/y.
+    AUREA_CHECK(r.e.rig_set_root_move(r.layer, static_cast<u32>(root), 10.0f, -5.0f, false));
+    v = bones_of(r.e, r.layer);
+    AUREA_CHECK_NEAR(bone_row(v, 0)[6], 10.0f, 1e-5f);
+    AUREA_CHECK_NEAR(bone_row(v, 0)[7], -5.0f, 1e-5f);
+    j = r.joints(false);
+    std::vector<f32> bind = r.joints(true);
+    AUREA_CHECK(std::fabs(j[2] - bind[2]) > 1.0f);   // a raiz posada saiu do lugar
+    AUREA_CHECK(r.e.rig_pose_joint(r.layer, static_cast<u32>(root), bind[2], bind[3], false));
+    v = bones_of(r.e, r.layer);
+    AUREA_CHECK_NEAR(bone_row(v, 0)[8], 1.0f, 1e-6f);   // key no playhead
+    AUREA_CHECK_NEAR(bone_row(v, 0)[6], 0.0f, 1e-3f);
+
+    // Raio de influência: régua (um passo) e volta ao automático.
+    AUREA_CHECK(r.e.rig_set_influence(r.layer, 33.0f, false));
+    AUREA_CHECK(r.e.rig_set_influence(r.layer, 40.0f, true));
+    v = bones_of(r.e, r.layer);
+    AUREA_CHECK_NEAR(v[2], 40.0f, 1e-5f);
+    AUREA_CHECK_NEAR(v[3], 0.0f, 1e-6f);
+    AUREA_CHECK(r.e.apply_command(undo).ok());
+    v = bones_of(r.e, r.layer);
+    AUREA_CHECK_NEAR(v[3], 1.0f, 1e-6f);
+}
+
+AUREA_TEST(Bones2D, LayerAttachedToABoneFollowsItsRotationAndTheFile) {
+    RigEngine r;
+    const i32 root = r.e.rig_add_joint(r.layer, -1, 70, 90);
+    const i32 a = r.e.rig_add_joint(r.layer, root, 160, 90);
+    AUREA_CHECK(root >= 0 && a >= 0);
+    auto shape = r.e.add_shape(0);
+    AUREA_CHECK(shape.ok());
+    if (!shape.ok()) return;
+    Composition* comp = r.e.project()->timeline().composition(r.e.project()->timeline().current());
+    const Layer* s = comp->layer(LayerId::unpack(*shape));
+    const Layer* img = comp->layer(LayerId::unpack(r.layer));
+    AUREA_CHECK(s && img);
+    if (!s || !img) return;
+    const Vec2 before = comp_point(*comp, *s, FrameIndex{0}, Vec2{0, 0});
+    AUREA_CHECK(r.e.set_layer_parent_bone(*shape, r.layer, a).ok());
+    AUREA_CHECK_EQ(r.e.layer_parent_bone(*shape), a);
+    AUREA_CHECK(!r.e.set_layer_parent_bone(*shape, r.layer, 77).ok());   // junta que não existe
+    s = comp->layer(LayerId::unpack(*shape));
+    // Na montagem (osso parado) a camada não anda ao ser presa.
+    const Vec2 attached = comp_point(*comp, *s, FrameIndex{0}, Vec2{0, 0});
+    AUREA_CHECK_NEAR(attached.x, before.x, 0.05f);
+    AUREA_CHECK_NEAR(attached.y, before.y, 0.05f);
+    AUREA_CHECK_EQ(r.e.rig_attached_layers(r.layer, a).size(), static_cast<usize>(1));
+    std::vector<f32> v = bones_of(r.e, r.layer);
+    AUREA_CHECK_NEAR(bone_row(v, 1)[10], 1.0f, 1e-6f);
+    // Girar o osso 90°: a camada gira em volta da raiz junto com ele.
+    AUREA_CHECK(r.e.rig_set_joint_angle(r.layer, static_cast<u32>(a), 90.0f, false));
+    s = comp->layer(LayerId::unpack(*shape));
+    img = comp->layer(LayerId::unpack(r.layer));
+    const std::vector<f32> bind = r.joints(true);
+    const Vec2 pivot{bind[2], bind[3]};
+    const Vec2 turned = comp_point(*comp, *s, FrameIndex{0}, Vec2{0, 0});
+    const Vec2 d0 = attached - pivot, d1 = turned - pivot;
+    std::printf("    presa: (%.1f, %.1f) -> (%.1f, %.1f), pivo (%.1f, %.1f)\n", static_cast<double>(attached.x),
+                static_cast<double>(attached.y), static_cast<double>(turned.x), static_cast<double>(turned.y),
+                static_cast<double>(pivot.x), static_cast<double>(pivot.y));
+    AUREA_CHECK_NEAR(d1.length(), d0.length(), 0.1f);
+    AUREA_CHECK_NEAR(d0.x * d1.x + d0.y * d1.y, 0.0f, 0.5f);   // 90°
+    // Arquivo: nome, giro parado, raio e o vínculo voltam iguais.
+    AUREA_CHECK(r.e.rig_rename_joint(r.layer, static_cast<u32>(a), "Braço"));
+    AUREA_CHECK(r.e.rig_set_influence(r.layer, 25.0f, false));
+    std::vector<u8> bytes;
+    AUREA_CHECK(ProjectSerializer::encode(*r.e.project(), SaveOptions{}, bytes).ok());
+    Project back;
+    LoadReport report;
+    AUREA_CHECK(ProjectSerializer::load_bytes(back, bytes.data(), bytes.size(), LoadOptions{}, &report).ok());
+    AUREA_CHECK(std::find(report.sectionsRead.begin(), report.sectionsRead.end(), SectionKind::Bones2D) != report.sectionsRead.end());
+    const Composition* bc = back.timeline().composition(back.timeline().current());
+    const Layer* bl = bc ? bc->layer(LayerId::unpack(r.layer)) : nullptr;
+    const Layer* bs = bc ? bc->layer(LayerId::unpack(*shape)) : nullptr;
+    AUREA_CHECK(bl && bs);
+    if (!bl || !bs) return;
+    img = comp->layer(LayerId::unpack(r.layer));
+    AUREA_CHECK(bl->rig == img->rig);
+    AUREA_CHECK(bl->rig.joints[1].name == "Braço");
+    AUREA_CHECK_NEAR(bl->rig.joints[1].angle, 90.0f, 1e-6f);
+    AUREA_CHECK_NEAR(bl->rig.influence, 25.0f, 1e-6f);
+    AUREA_CHECK_EQ(bs->parentBone, a);
+    const Vec2 reopened = comp_point(*bc, *bs, FrameIndex{0}, Vec2{0, 0});
+    AUREA_CHECK_NEAR(reopened.x, turned.x, 0.05f);
+    AUREA_CHECK_NEAR(reopened.y, turned.y, 0.05f);
+    // Apagar a junta: a camada passa para a junta de cima (a raiz).
+    AUREA_CHECK(r.e.rig_remove_joint(r.layer, static_cast<u32>(a)));
+    AUREA_CHECK_EQ(r.e.layer_parent_bone(*shape), root);
+    // Soltar.
+    AUREA_CHECK(r.e.set_layer_parent_bone(*shape, r.layer, -1).ok());
+    AUREA_CHECK_EQ(r.e.layer_parent_bone(*shape), -1);
+}
+
+AUREA_TEST(Bones2D, ShapeAndTextLayersCanHoldASkeleton) {
+    RigEngine r;
+    auto shape = r.e.add_shape(0);
+    AUREA_CHECK(shape.ok());
+    if (!shape.ok()) return;
+    const i32 root = r.e.rig_add_joint(*shape, -1, 100, 100);
+    const i32 tip = r.e.rig_add_joint(*shape, root, 150, 100);
+    AUREA_CHECK(root >= 0 && tip >= 0);
+    std::vector<f32> v = bones_of(r.e, *shape);
+    AUREA_CHECK_NEAR(v[4], 0.0f, 1e-6f);   // forma: esqueleto só para prender camadas
+    AUREA_CHECK(r.e.rig_set_joint_angle(*shape, static_cast<u32>(tip), 30.0f, false));
+    v = bones_of(r.e, *shape);
+    AUREA_CHECK_NEAR(bone_row(v, 1)[3], 30.0f, 1e-5f);
+}
+
 
 #if defined(AUREA_TEST_VULKAN)
 

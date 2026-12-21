@@ -62,7 +62,7 @@ private enum class CommunitySort(val wire: String, val title: Int) {
     Oldest("oldest", R.string.social_sort_oldest)
 }
 
-private enum class CommunityCategory(val wire: String, val title: Int) {
+internal enum class CommunityCategory(val wire: String, val title: Int) {
     All("", R.string.social_all_categories), Text("text", R.string.social_category_text),
     Showcase("showcase", R.string.social_category_showcase), Project("project", R.string.social_category_project),
     Preset("preset", R.string.social_category_preset), Official("announcement", R.string.social_category_announcement)
@@ -97,14 +97,19 @@ private fun <T> CommunityChoice(label: String, value: T, options: List<T>, title
  */
 @Composable
 internal fun CommunityScreen(store: EditorStore, conta: ContaViewModel, profileMode: Boolean,
-    suppliedApi: CommunityApi? = null, onSignIn: (() -> Unit)? = null) {
-    com.aurea.aurea.home.HomeMaterial { CommunityScreenContent(store, conta, profileMode, suppliedApi, onSignIn) }
+    suppliedApi: CommunityApi? = null, onSignIn: (() -> Unit)? = null,
+    // 20/12/2026: o Mural abre pelas opções do feed; Modelos pede um perfil aberto aqui.
+    onMural: (() -> Unit)? = null, openProfileId: String? = null, onOpenProfileConsumed: () -> Unit = {}) {
+    com.aurea.aurea.home.HomeMaterial {
+        CommunityScreenContent(store, conta, profileMode, suppliedApi, onSignIn, onMural, openProfileId, onOpenProfileConsumed)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, profileMode: Boolean,
-    suppliedApi: CommunityApi?, onSignIn: (() -> Unit)?) {
+    suppliedApi: CommunityApi?, onSignIn: (() -> Unit)?, onMural: (() -> Unit)?, openProfileId: String?,
+    onOpenProfileConsumed: () -> Unit) {
     val context = LocalContext.current
     val token = conta.sessao()?.token.orEmpty()
     val api = remember(token, suppliedApi) { suppliedApi ?: CommunityApi(token) }
@@ -284,21 +289,9 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
         peopleList = if (more) (peopleList + items).distinctBy { it.id } else items
         peopleCursor = r.nextCursor(); people = type
     }
+    // 20/12/2026: a mesma importação do "Usar" de Modelos (CommunityImport.kt).
     fun downloadAsset(asset: CommunityAsset) { if (asset.isMedia) saveMedia(asset) else work {
-            val target = File(context.cacheDir, "community-${UUID.randomUUID()}.${if (asset.kind == "project") "aureaproj" else "json"}")
-            withContext(Dispatchers.IO) { api.download(asset, target) }
-            if (asset.kind == "project") store.importProjectFile(Uri.fromFile(target))
-            else {
-                try {
-                    val source = withContext(Dispatchers.IO) { target.readText() }; val obj = JSONObject(source)
-                    val kind = when (obj.getString("kind")) { "effects" -> PresetKind.Effects; "text" -> PresetKind.Text; "animation" -> PresetKind.Animation; "caption" -> PresetKind.Caption; "curve" -> PresetKind.Curve; else -> throw CommunityFailure("invalid_preset") }
-                    val name = obj.optString("name").ifBlank { asset.name.removeSuffix(".json") }
-                    var free = name; var n = 2
-                    while (store.presets.exists(kind, free)) { free = "$name ($n)"; n++ }
-                    if (store.presets.save(kind, free, source) == null) throw CommunityFailure("invalid_file")
-                    store.showToast(context.getString(R.string.social_saved))
-                } finally { target.delete() }
-            }
+            importCommunityAsset(context, store, api, asset)
         } }
     /** 1.1.5: põe ou tira um post próprio da fileira "Destaques" do perfil (até 3). */
     fun highlight(post: CommunityPost) = work {
@@ -342,6 +335,13 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
         catch (e: CancellationException) { throw e } catch (e: Exception) { failure(e) }
     }
     LaunchedEffect(feedTools) { if (feedTools) feedList.scrollToItem(0) }
+    // Modelos: tocar no autor de um modelo abre o perfil dele aqui, depois da primeira carga.
+    LaunchedEffect(openProfileId, me, busy) {
+        val id = openProfileId ?: return@LaunchedEffect
+        if (me == null || busy) return@LaunchedEffect
+        onOpenProfileConsumed()
+        showProfile(id)
+    }
     val nestedProfile = profile != null && (!profileMode || profile?.id != me?.id)
     val official = profile == null && feedTab == CommunityFeedTab.Official
     BackHandler(nestedProfile && !busy) { leaveProfile() }
@@ -441,6 +441,9 @@ private fun CommunityScreenContent(store: EditorStore, conta: ContaViewModel, pr
                                 Text(stringResource(R.string.store_title) + if (storeReady) "" else " · " + stringResource(R.string.store_soon), maxLines = 1)
                             }
                             TextButton(onClick = { legacy = true }) { Text(stringResource(R.string.pn_caption), maxLines = 1) }
+                            if (onMural != null) TextButton(onClick = onMural, modifier = Modifier.testTag("social.mural")) {
+                                Text(stringResource(R.string.mural_title), maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -594,7 +597,7 @@ private val badgeOptions = listOf("blue" to R.string.social_badge_blue, "green" 
 }
 
 /** Menu "⋯" de um post: no cartão do feed e, com [overlay], sobre a miniatura da grade do perfil. */
-@Composable private fun CommunityPostMenu(post: CommunityPost, busy: Boolean, owned: Boolean, canModerate: Boolean, overlay: Boolean,
+@Composable internal fun CommunityPostMenu(post: CommunityPost, busy: Boolean, owned: Boolean, canModerate: Boolean, overlay: Boolean,
     onDownload: (CommunityAsset) -> Unit, onReport: () -> Unit, onDelete: () -> Unit, onHighlight: (() -> Unit)?) {
     Box {
         var menu by remember { mutableStateOf(false) }
@@ -703,11 +706,16 @@ private val badgeOptions = listOf("blue" to R.string.social_badge_blue, "green" 
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun CommunityCompose(store: EditorStore, api: CommunityApi, feedFilters: Boolean, canAnnounce: Boolean, mediaPosts: Boolean,
-    initialCategory: CommunityCategory, onDismiss: () -> Unit, onPosted: () -> Unit) {
+@Composable internal fun CommunityCompose(store: EditorStore, api: CommunityApi, feedFilters: Boolean, canAnnounce: Boolean, mediaPosts: Boolean,
+    initialCategory: CommunityCategory, onDismiss: () -> Unit, onPosted: () -> Unit,
+    /** "Publicar modelo" (20/12/2026): abre já na lista de projetos ("project") ou de presets ("preset"). */
+    initialPicker: String? = null, title: Int = R.string.social_create_post) {
     val context = LocalContext.current; val scope = rememberCoroutineScope()
+    // selected = o arquivo (projeto ou preset); media = a foto ou o vídeo. O servidor aceita os dois
+    // no mesmo post (20/12/2026): o vídeo vira a prévia do modelo e o projeto continua baixável.
     var body by remember { mutableStateOf("") }; var selected by remember { mutableStateOf<Pair<File, String>?>(null) }
-    var picker by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
+    var media by remember { mutableStateOf<Pair<File, String>?>(null) }
+    var picker by remember { mutableStateOf(initialPicker) }; var busy by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
     var category by remember { mutableStateOf(initialCategory) }
     val files = remember { mutableListOf<File>() }
     DisposableEffect(Unit) { onDispose { files.forEach { it.delete() } } }
@@ -717,7 +725,7 @@ private val badgeOptions = listOf("blue" to R.string.social_badge_blue, "green" 
             try {
                 val prepared = withContext(Dispatchers.IO) { prepareCommunityMedia(context, uri) }
                 files.add(prepared.first)
-                selected = prepared
+                media = prepared
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 error = context.getString(if ((e as? CommunityFailure)?.code == "file_too_large") R.string.social_media_limits else R.string.social_media_error)
@@ -726,7 +734,7 @@ private val badgeOptions = listOf("blue" to R.string.social_badge_blue, "green" 
     }
     ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, containerColor = AureaColors.LightBackground) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.social_create_post), style = LTitle)
+            Text(stringResource(title), style = LTitle)
             if (feedFilters) {
                 val categories = if (canAnnounce) listOf(CommunityCategory.All, CommunityCategory.Showcase, CommunityCategory.Official)
                     else listOf(CommunityCategory.All, CommunityCategory.Showcase)
@@ -742,27 +750,35 @@ private val badgeOptions = listOf("blue" to R.string.social_badge_blue, "green" 
                 Text(stringResource(R.string.social_attach_media))
             }
             Row { TextButton(enabled = !busy, onClick = { picker = "preset" }) { Text(stringResource(R.string.social_attach_preset)) }; TextButton(enabled = !busy, onClick = { picker = "project" }) { Text(stringResource(R.string.social_attach_project)) } }
+            media?.let { item -> Row(verticalAlignment = Alignment.CenterVertically) { Text(item.first.name, Modifier.weight(1f)); TextButton(enabled = !busy, onClick = { media = null }) { Text(stringResource(R.string.social_remove)) } } }
             selected?.let { item -> Row(verticalAlignment = Alignment.CenterVertically) { Text(item.first.name, Modifier.weight(1f)); TextButton(enabled = !busy, onClick = { selected = null }) { Text(stringResource(R.string.social_remove)) } } }
-            Text(stringResource(if (selected?.second in setOf("image", "video")) R.string.social_media_limits else R.string.social_file_limit),
-                style = LNote, color = AureaColors.LightTextMuted)
+            // Um projeto ou preset sem prévia aparece em Modelos só com o ícone: a dica sugere a prévia.
+            if (mediaPosts && selected != null && media == null) Text(stringResource(R.string.models_preview_hint), style = LNote,
+                color = AureaColors.LightAccentInk, modifier = Modifier.testTag("social.preview.hint"))
+            if (media != null) Text(stringResource(R.string.social_media_limits), style = LNote, color = AureaColors.LightTextMuted)
+            if (media == null || selected != null) Text(stringResource(R.string.social_file_limit), style = LNote, color = AureaColors.LightTextMuted)
             error?.let { Text(it, color = AureaColors.LightDanger) }
-            Button(enabled = !busy && (body.isNotBlank() || selected != null), modifier = Modifier.fillMaxWidth().testTag("social.publish"), onClick = {
+            Button(enabled = !busy && (body.isNotBlank() || selected != null || media != null), modifier = Modifier.fillMaxWidth().testTag("social.publish"), onClick = {
                 scope.launch { busy = true; error = null
+                    var mediaFailed = false
                     try { withContext(Dispatchers.IO) {
                         val item = selected
-                        val media = item?.second == "image" || item?.second == "video"
-                        val attachment = item?.let { if (media) api.uploadMedia(it.first, it.second) else api.upload(it.first, it.second) }
-                        val post = JSONObject().put("body", body)
-                            .put(if (media) "media" else "asset", attachment?.id ?: JSONObject.NULL)
-                        if (feedFilters && category != CommunityCategory.All) post.put("category", category.wire)
-                        try { api.request("/posts", "POST", post) }
-                        catch (e: Exception) {
-                            if (media && attachment != null) runCatching { api.request("/media/${attachment.id}", "DELETE") }
+                        val clip = media
+                        val uploadedMedia = clip?.let { mediaFailed = true; api.uploadMedia(it.first, it.second).also { mediaFailed = false } }
+                        try {
+                            val attachment = item?.let { api.upload(it.first, it.second) }
+                            val post = JSONObject().put("body", body)
+                                .put("asset", attachment?.id ?: JSONObject.NULL)
+                                .put("media", uploadedMedia?.id ?: JSONObject.NULL)
+                            if (feedFilters && category != CommunityCategory.All) post.put("category", category.wire)
+                            api.request("/posts", "POST", post)
+                        } catch (e: Exception) {
+                            if (uploadedMedia != null) runCatching { api.request("/media/${uploadedMedia.id}", "DELETE") }
                             throw e
                         }
                     }; onPosted() } catch (e: CancellationException) { throw e } catch (e: Exception) {
                         error = context.getString(when ((e as? CommunityFailure)?.code) {
-                            "file_too_large" -> if (selected?.second == "video" || selected?.second == "image") R.string.social_media_limits else R.string.social_file_limit
+                            "file_too_large" -> if (mediaFailed) R.string.social_media_limits else R.string.social_file_limit
                             "invalid_video", "invalid_image" -> R.string.social_media_error
                             else -> R.string.social_error
                         })
@@ -802,7 +818,7 @@ private val badgeOptions = listOf("blue" to R.string.social_badge_blue, "green" 
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun CommunityComments(post: CommunityPost, own: CommunityProfile?, canModerate: Boolean, replies: Boolean, api: CommunityApi,
+@Composable internal fun CommunityComments(post: CommunityPost, own: CommunityProfile?, canModerate: Boolean, replies: Boolean, api: CommunityApi,
     onDismiss: () -> Unit, onProfile: (String) -> Unit, menu: @Composable () -> Unit, onDownload: (CommunityAsset) -> Unit,
     onCommentDelta: (Int) -> Unit, onReport: (CommunityComment) -> Unit) {
     var items by remember { mutableStateOf(emptyList<CommunityComment>()) }; var cursor by remember { mutableStateOf<String?>(null) }

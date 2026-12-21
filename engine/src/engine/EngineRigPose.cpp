@@ -16,6 +16,7 @@
 #include "aurea/rig/Ik.hpp"
 #include "aurea/scene3d/Animation.hpp"
 #include "aurea/scene3d/RigPose.hpp"
+#include "aurea/timeline/Rig.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -91,6 +92,40 @@ Status Engine::set_layer_parent_bone(u64 layerId, u64 modelLayerId, i32 node) no
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
     const LayerId childId = LayerId::unpack(layerId), modelId = LayerId::unpack(modelLayerId);
+    // 20/12/2026 (Ossos 2D): pai com esqueleto 2D (timeline/Rig.hpp); `node` =
+    // id da junta. A ligação vale na MONTAGEM: sem pose a camada não anda.
+    if (const Layer* target = comp->layer(modelId); target && target->kind != LayerKind::Model3D) {
+        Layer* child = comp->layer(childId);
+        if (!child) return Status{Errc::NotFound, "camada nao encontrada"};
+        if (child->locked) return Status{Errc::InvalidState, "camada bloqueada"};
+        if (childId == modelId) return Status{Errc::InvalidArgument, "a camada nao pode seguir a si mesma"};
+        if (node >= 0 && rig::index_of(target->rig, static_cast<u32>(node)) < 0)
+            return Status{Errc::InvalidArgument, "junta fora do esqueleto"};
+        if (node < 0 && child->parent != modelId) return OkStatus;
+        if (child->parent == modelId && child->parentBone == node) return OkStatus;
+        const char* label = node >= 0 ? "prender ao osso" : "soltar do osso";
+        history_.begin_group(label);
+        history_.before_mutation(*comp, project_->timeline().current(), label);
+        bump_model_revision_locked();
+        if (child->parent != modelId) {
+            Command c;
+            c.type = CommandType::LayerSetParent;
+            c.layer_parent.layer = childId;
+            c.layer_parent.parent = modelId;
+            if (const Status s = apply_command_internal(c, nullptr, true); !s.ok()) {
+                history_.end_group();
+                return s;
+            }
+            child = comp->layer(childId);
+            if (!child) { history_.end_group(); return Errc::NotFound; }
+        }
+        child->parentBone = node;
+        history_.end_group();
+        project_->mark_dirty();
+        request_render();
+        AUREA_LOG_INFO("camada %llu %s 2D %d", static_cast<unsigned long long>(layerId), label, node);
+        return OkStatus;
+    }
     Layer* l = comp->layer(childId);
     const Layer* model = model_layer(comp, modelLayerId);
     if (!l || !model) return Status{Errc::NotFound, "camada ou modelo nao encontrado"};

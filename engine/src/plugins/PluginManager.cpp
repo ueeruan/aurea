@@ -750,6 +750,61 @@ Result<std::string> PluginManager::install(const std::string& path, const Instal
     return m.id;
 }
 
+Result<f32> PluginManager::check_draft(const std::string& folder, const InstallHooks& hooks) noexcept {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto reject = [&](Errc code, std::string message) -> Result<f32> {
+        return Status{code, intern(std::move(message))};
+    };
+    const fs::path root = path_of(folder);
+    std::error_code ec;
+    if (folder.empty() || !fs::is_directory(root, ec)) return reject(Errc::NotFound, "pasta do rascunho nao encontrada");
+    // O cache de SPIR-V do rascunho não acumula uma entrada por edição.
+    struct DropCache {
+        fs::path dir;
+        ~DropCache() { remove_tree(dir); }
+    } dropCache{root / ".cache"};
+
+    Prepared prepared;
+    Failure failure;
+    if (!prepare(root, registry_, prepared, failure)) return reject(failure.code, failure.message);
+    const Manifest& m = prepared.manifest;
+    if (m.kind == Kind::Panel || m.kind == Kind::Audio) return -1.0f;
+    if (hooks.compileOnBackend) {
+        const bool compute = !hooks.supportsCompute || hooks.supportsCompute(m.compute);
+        for (const auto& pass : prepared.spirv) {
+            if (pass.usesCompute && !compute) continue;
+            runtime_shaders::Source s;
+            s.stage = pass.stage;
+            s.spirv = pass.spirv;
+            s.name = "rascunho " + m.id + ": " + pass.file;
+            const std::string error = hooks.compileOnBackend(s);
+            if (!error.empty()) return reject(Errc::ShaderCompileFailed, pass.file + ": a GPU recusou o shader: " + error);
+        }
+    }
+    std::vector<ShaderId> shaders = register_shaders(prepared);
+    if (shaders.size() != prepared.spirv.size()) return reject(Errc::BudgetExceeded, "sem espaco para os shaders do plugin nesta sessao");
+    struct DropShaders {
+        std::vector<ShaderId>& ids;
+        ~DropShaders() { for (const ShaderId id : ids) runtime_shaders::unregister_shader(id); }
+    } dropShaders{shaders};
+    f32 testMs = -1.0f;
+    if (hooks.testRender) {
+        EffectRegistry probe;
+        if (!probe.add(make_effect(prepared, shaders)).ok()) return reject(Errc::InvalidState, "efeito de teste nao registrou");
+        std::string error;
+        if (!hooks.testRender(probe, effect_type_id(effect_key(m.id)), testMs, error))
+            return reject(Errc::PipelineCompileFailed, "o quadro de teste falhou: " + error);
+        if (testMs > kTestRenderBudgetMs) {
+            char buf[160];
+            std::snprintf(buf, sizeof(buf), "o quadro de teste levou %.0f ms (limite %.0f ms em %ux%u): "
+                          "simplifique o shader (lacos, amostras por pixel, passes)",
+                          static_cast<double>(testMs), static_cast<double>(kTestRenderBudgetMs), kTestRenderSize, kTestRenderSize);
+            return reject(Errc::Timeout, buf);
+        }
+    }
+    return testMs;
+}
+
 bool PluginManager::remove(std::string_view id) noexcept {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = std::find_if(plugins_.begin(), plugins_.end(), [&](const Installed& p) { return p.info.id == id; });

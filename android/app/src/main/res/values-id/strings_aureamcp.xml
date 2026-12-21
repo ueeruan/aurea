@@ -52,7 +52,7 @@
     <string name="mcp_perm_export">Mengekspor video</string>
     <string name="mcp_ask_every">Tanya sebelum setiap edit</string>
     <string name="mcp_confirm_title">%1$s ingin melakukan ini</string>
-    <string name="mcp_confirm_delete">Hapus proyek \"%1$s\"? Ini tidak bisa dibatalkan.</string>
+    <string name="mcp_confirm_delete">Hapus proyek \"%1$s\"? Proyek masuk ke Sampah dan bisa dipulihkan selama 30 hari.</string>
     <string name="mcp_confirm_edit">Tindakan: %1$s</string>
     <string name="mcp_close">Tutup</string>
     <string name="mcp_aureaos_title">AureaOS</string>

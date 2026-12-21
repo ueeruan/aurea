@@ -135,15 +135,28 @@ internal class TimelineController(
         // 0.5.3: grupos abertos NA timeline (o conteúdo recuado embaixo de cada um).
         val innerRows = store.groupInnerRows
         if (state.compact || innerRows.isEmpty()) expanded
-        else withInlineGroups(expanded, innerModels(innerRows))
+        else {
+            // 1.2.4 (item 6): a camada de dentro escolhida mostra os losangos dela.
+            val innerSel = store.groupInnerSelection
+            val innerKeys = innerSel?.let { store.keysForLayer(it.second) }.orEmpty()
+            withInlineGroups(expanded, innerModels(innerRows, innerSel, innerKeys))
+        }
     }
     private var innerInput: Map<Long, List<com.aurea.aurea.state.GroupInnerRow>>? = null
+    private var innerSelInput: Pair<Long, Long>? = null
+    private var innerKeysInput: List<KeyframeRow>? = null
     private var innerResult: Map<Long, List<RowModel>> = emptyMap()
-    /** As linhas de dentro viram RowModel uma vez por releitura do motor (não a cada quadro). */
-    private fun innerModels(map: Map<Long, List<com.aurea.aurea.state.GroupInnerRow>>): Map<Long, List<RowModel>> {
-        if (innerInput === map) return innerResult
+    /** As linhas de dentro viram RowModel uma vez por releitura do motor, escolha ou keyframes (não a cada quadro). */
+    private fun innerModels(
+        map: Map<Long, List<com.aurea.aurea.state.GroupInnerRow>>,
+        selection: Pair<Long, Long>?,
+        keys: List<KeyframeRow>,
+    ): Map<Long, List<RowModel>> {
+        if (innerInput === map && innerSelInput == selection && innerKeysInput === keys) return innerResult
         innerInput = map
-        innerResult = map.mapValues { (_, list) -> list.map { innerGroupRow(it) } }
+        innerSelInput = selection
+        innerKeysInput = keys
+        innerResult = innerGroupModels(map, selection, keys)
         return innerResult
     }
     // Seleção como LongArray ordenado: `Set<Long>.contains` encaixotaria o id a cada linha pintada.
@@ -2759,17 +2772,28 @@ internal class TimelineController(
     /** A.01: projeto de 20 s ou mais nasce enquadrado na largura (uma vez; depois a pinça manda). */
     fun autoFit() {
         val path = store.project.path ?: return
+        if (path == state.fittedPath) return
+        // 1.2.4 (itens 10 e 11): a timeline recriada (modo de texto, tela cheia...) volta
+        // com o zoom e a rolagem que o projeto tinha, sem enquadrar de novo nem ir ao topo.
+        if (TimelineViewMemory.restore(state, path)) return
         // 0.3.6: só com a timeline já medida de verdade (largura útil > 0): medida no
         // primeiro passe, logo depois de abrir o projeto, dava o zoom mínimo e os
         // clipes sumiam da tela; a medida certa chega pelo snapshotFlow da largura.
         val available = state.width / metrics.density - AUTO_FIT_MARGIN_DP
-        if (path == state.fittedPath || state.width <= 0 || state.height <= 0 || available <= 0f) return
+        if (state.width <= 0 || state.height <= 0 || available <= 0f) return
         state.fittedPath = path
         // Outro projeto: a rolagem vertical do anterior não vale aqui.
         state.scrollY = 0f
         val seconds = store.project.durationFrames / fps
-        if (seconds < Zoom.AUTO_FIT_MIN_SECONDS) return
-        state.pps = Zoom.autoFit(available, seconds)
+        if (seconds >= Zoom.AUTO_FIT_MIN_SECONDS) state.pps = Zoom.autoFit(available, seconds)
+        TimelineViewMemory.saveView(path, state.pps, state.scrollY)
+    }
+
+    /** 1.2.4: guarda zoom e rolagem do projeto enquadrado (o [TimelineViewMemory]). */
+    fun rememberView() {
+        val path = store.project.path ?: return
+        if (path != state.fittedPath) return
+        TimelineViewMemory.saveView(path, state.pps, state.scrollY)
     }
 
     // =========================================================================

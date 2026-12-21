@@ -48,9 +48,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     // --- Abas ------------------------------------------------------------------
-    // Omega home · P1-8 (D5): a primeira abertura é em Início; depois, sempre a
-    // última aba usada (gravada), inclusive na volta do editor.
-    var tab by mutableIntStateOf(prefs.getInt(KEY_TAB, HOME_TAB).takeIf { it in HOME_TABS } ?: HOME_TAB)
+    // Omega home · P1-8 (D5): a primeira abertura é em Projetos (20/12: a aba
+    // Início virou Projetos); depois, sempre a última aba usada (gravada),
+    // inclusive na volta do editor.
+    var tab by mutableIntStateOf(restoredTab(prefs.getInt(KEY_TAB, PROJECTS_TAB)))
         private set
 
     fun selectTab(i: Int) {
@@ -299,6 +300,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 20/12 Modelos › "Model Edit by Aurea": projeto novo 1080×1440 (3:4), 30 qps, com o
+     * nome do modelo; a música (opcional) e os clipes (1 a 8, na ordem escolhida) entram nele
+     * e o motor monta a edit (Engine::model_edit, via [EditorStore.modelEdit]).
+     */
+    internal fun createModelEdit(store: EditorStore, clips: List<Uri>, music: Uri?) {
+        if (clips.isEmpty()) return
+        val request = ++mediaCreation
+        val destination = store.projectGeneration
+        viewModelScope.launch {
+            val name = com.aurea.aurea.ui.i18n.AppText.get(getApplication(), R.string.modeledit_title)
+            if (!openMediaProject(store, name, 3f / 4f, request, destination)) return@launch
+            store.modelEdit.runFromHome(clips.take(8), music)
+        }
+    }
+
     private suspend fun openMediaProject(store: EditorStore, name: String, ratio: Float, request: Long, destination: Long): Boolean {
         if (!awaitEngine(store) || request != mediaCreation || destination != store.projectGeneration) return false
         val previousPath = store.project.path
@@ -357,16 +374,24 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        // IDs persistidos. 2 e 6 eram as abas de Presets e Modelos.
-        private const val TAB_COUNT = 6
-        const val HOME_TAB = 0
+        // IDs persistidos. 2 era a aba de Presets; 0 era o Início (até 20/12/2026).
+        // 6 foi a biblioteca de modelos antiga e agora é a aba Modelos da comunidade.
+        private const val TAB_COUNT = 7
+        /** O Início antigo: quem o tinha gravado volta em Projetos. */
+        private const val LEGACY_START_TAB = 0
+        /** 20/12/2026: a primeira aba do dock (todos os projetos, com a Lixeira). */
         const val PROJECTS_TAB = 1
         const val PROFILE_TAB = 3
-        /** 0.4.8: o Mural abre pela faixa grande do Início, não pelo dock. */
+        /** O Mural abre pelas opções do feed da Comunidade, não pelo dock. */
         const val MURAL_TAB = 4
-        /** Home nova: o feed da comunidade tem aba própria; o Início é Mural + Novidades. */
+        /** Home nova: o feed da comunidade tem aba própria. */
         const val COMMUNITY_TAB = 5
-        private val HOME_TABS = setOf(HOME_TAB, PROJECTS_TAB, PROFILE_TAB, MURAL_TAB, COMMUNITY_TAB)
+        /** 20/12/2026: Modelos (edits e presets da comunidade para usar). */
+        const val MODELS_TAB = 6
+        private val HOME_TABS = setOf(PROJECTS_TAB, PROFILE_TAB, MURAL_TAB, COMMUNITY_TAB, MODELS_TAB)
+
+        /** A aba gravada em [KEY_TAB] na versão atual: o Início (0) e valores estranhos caem em Projetos. */
+        internal fun restoredTab(saved: Int): Int = if (saved != LEGACY_START_TAB && saved in HOME_TABS) saved else PROJECTS_TAB
 
         private const val PREFS = "aurea.home"
         // Omega home.

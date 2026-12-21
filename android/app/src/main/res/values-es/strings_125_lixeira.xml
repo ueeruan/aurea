@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Lixeira de projetos (aba Projetos > Lixeira; motor project/ProjectTrash.hpp). -->
+<resources>
+    <string name="trash_tab">Papelera</string>
+    <string name="trash_tab_count">Papelera (%1$d)</string>
+    <string name="trash_title">Papelera</string>
+    <string name="trash_note">Los proyectos eliminados se quedan aquí 30 días. Después se borran del todo, con los archivos que solo ellos usaban.</string>
+    <string name="trash_empty_state">La papelera está vacía.</string>
+    <string name="trash_empty_action">Vaciar</string>
+    <string name="trash_empty_title">¿Vaciar la papelera?</string>
+    <string name="trash_delete_forever">Eliminar para siempre</string>
+    <string name="trash_delete_forever_message">Se borrará del todo, con los archivos que solo él usaba (%1$s). No se puede deshacer.</string>
+    <string name="trash_restore">Restaurar</string>
+    <string name="trash_restore_a11y">Restaurar %1$s</string>
+    <string name="trash_delete_forever_a11y">Eliminar %1$s para siempre</string>
+    <string name="trash_deleted_on">Eliminado el %1$s</string>
+    <string name="trash_moved">Se movió a la Papelera. Puedes restaurarlo durante 30 días.</string>
+    <string name="trash_move_failed">No se pudo mover a la Papelera. El proyecto sigue en la lista.</string>
+    <string name="trash_restored">%1$s volvió a tus proyectos.</string>
+    <string name="trash_restore_failed">No se pudo restaurar el proyecto.</string>
+    <string name="trash_delete_message">Va a la Papelera y se puede restaurar durante 30 días.</string>
+    <plurals name="trash_summary">
+        <item quantity="one">%1$d proyecto · %2$s</item>
+        <item quantity="other">%1$d proyectos · %2$s</item>
+    </plurals>
+    <plurals name="trash_empty_message">
+        <item quantity="one">%1$d proyecto se borrará del todo (%2$s). No se puede deshacer.</item>
+        <item quantity="other">%1$d proyectos se borrarán del todo (%2$s). No se puede deshacer.</item>
+    </plurals>
+    <plurals name="trash_days_left">
+        <item quantity="one">Se borra en %1$d día</item>
+        <item quantity="other">Se borra en %1$d días</item>
+    </plurals>
+</resources>

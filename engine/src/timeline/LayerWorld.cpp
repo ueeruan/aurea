@@ -15,6 +15,7 @@
 #include "aurea/timeline/GridLayout.hpp"
 #include "aurea/timeline/Layer.hpp"
 #include "aurea/timeline/LayerAnimator.hpp"
+#include "aurea/timeline/Rig.hpp"
 #include "aurea/timeline/SpatialPath.hpp"
 
 #include <algorithm>
@@ -499,8 +500,23 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
         const Mat4 bound = node.hasParentBasis ? node.parentBasis * own : own;
         const Mat4 m = grid::evaluate(comp,node,&node == &l ? time : parentTime).matrix * bound;
         // 0.5.2: preso a um osso do pai (modelo 3D): o osso entra entre o pai e a camada.
-        if (node3D && node.parentBone >= 0)
-            if (const Layer* p = parentOf(&node)) return bone_frame(comp, *p, node.parentBone, parentTime) * m;
+        // 20/12/2026 (Ossos 2D): pai com esqueleto 2D (timeline/Rig.hpp) — a
+        // transformação do osso (montagem → pose, px do pai) entra no mesmo lugar.
+        if (node.parentBone >= 0) {
+            if (const Layer* p = parentOf(&node)) {
+                if (p->kind != LayerKind::Model3D) {
+                    rig::Affine a;
+                    const f64 parentLocal = parentTime - static_cast<f64>(p->start.value) + static_cast<f64>(p->offset.value);
+                    if (p->rig.joints.empty() || !rig::joint_affine(*p, static_cast<u32>(node.parentBone), parentLocal, a)) return m;
+                    Mat4 b = Mat4::identity();
+                    b.col[0] = Vec4{a.a, a.b, 0.0f, 0.0f};
+                    b.col[1] = Vec4{a.c, a.d, 0.0f, 0.0f};
+                    b.col[3] = Vec4{a.tx, a.ty, 0.0f, 1.0f};
+                    return b * m;
+                }
+                if (node3D) return bone_frame(comp, *p, node.parentBone, parentTime) * m;
+            }
+        }
         return m;
     };
     auto hasHelper = [](const Layer& node) {

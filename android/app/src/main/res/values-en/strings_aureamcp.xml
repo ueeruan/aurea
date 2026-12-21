@@ -52,7 +52,7 @@
     <string name="mcp_perm_export">Export videos</string>
     <string name="mcp_ask_every">Ask before every edit</string>
     <string name="mcp_confirm_title">%1$s wants to do this</string>
-    <string name="mcp_confirm_delete">Delete the project \"%1$s\"? This cannot be undone.</string>
+    <string name="mcp_confirm_delete">Delete the project \"%1$s\"? It goes to the Trash and can be restored for 30 days.</string>
     <string name="mcp_confirm_edit">Action: %1$s</string>
     <string name="mcp_close">Close</string>
     <string name="mcp_aureaos_title">AureaOS</string>

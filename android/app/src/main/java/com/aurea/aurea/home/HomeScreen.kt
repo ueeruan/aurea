@@ -55,7 +55,8 @@ import com.aurea.aurea.ui.theme.*
 import kotlinx.coroutines.launch
 
 /**
- * A Home reúne Início, Comunidade, criar e Projetos no dock de 72 dp.
+ * A Home reúne Projetos, Comunidade, criar, Modelos e Perfil no dock de 72 dp
+ * (20/12/2026: o Início virou Projetos e a aba Projetos virou Modelos).
  * Selecionando projetos, os controles da seleção substituem as barras.
  *
  * Clara no Omega (D6): pinta só com os papéis claros e os da Home.
@@ -125,6 +126,15 @@ fun HomeScreen(store: EditorStore) {
             if (vm.lightPreview) store.setPreviewScale(false, 1, 2)
         }
     }
+    // Modelos: o projeto que o "Usar" importou abre no editor (pelo caminho).
+    val openProjectPath: (String) -> Unit = { path ->
+        vm.afterEngine(store) {
+            store.openProject(path)
+            if (vm.lightPreview) store.setPreviewScale(false, 1, 2)
+        }
+    }
+    // Modelos: o autor tocado abre no perfil da Comunidade.
+    var pendingProfile by rememberSaveable { mutableStateOf<String?>(null) }
     val selection = vm.selection
     val selecting = selection.isNotEmpty() && vm.tab == HomeViewModel.PROJECTS_TAB
     val drawerState = drawer
@@ -189,8 +199,8 @@ fun HomeScreen(store: EditorStore) {
                 .background(AureaColors.HomePage)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
-            // No Início os avisos estão no feed; em cima ficariam repetidos.
-            LiveNoticeBanners(vm.notices, banners = pluginTab || vm.tab != HomeViewModel.HOME_TAB)
+            // 20/12/2026: sem o Início (que tinha os avisos no feed), os avisos ficam no topo de todas as abas.
+            LiveNoticeBanners(vm.notices, banners = true)
             com.aurea.aurea.config.AppConfigBanner()
             val signedIn = (conta.estado as? ContaEstado.Dentro)?.email
             val communityChrome = !pluginTab && vm.tab == HomeViewModel.COMMUNITY_TAB && !selecting
@@ -239,20 +249,14 @@ fun HomeScreen(store: EditorStore) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (pluginTab) com.aurea.aurea.effects.PluginHomeTab(store)   // 0.3.4 plugins
                 else when (vm.tab) {
-                    HomeViewModel.HOME_TAB -> HomeWorkspace(
-                        service = vm.notices,
-                        projects = store.projects,
-                        projectsLoaded = store.projectsLoaded,
-                        thumbnails = vm.thumbnails,
-                        onCreate = { newProject = true },
-                        onProjects = { vm.selectTab(HomeViewModel.PROJECTS_TAB) },
-                        onOpen = openProject,
+                    HomeViewModel.COMMUNITY_TAB -> com.aurea.aurea.community.CommunityScreen(store, conta, false, onSignIn = ::signIn,
                         onMural = { vm.selectTab(HomeViewModel.MURAL_TAB) },
-                        communityToken = conta.sessao()?.token.orEmpty(),
-                        onCommunity = { vm.selectTab(HomeViewModel.COMMUNITY_TAB) },
-                    )
-                    HomeViewModel.COMMUNITY_TAB -> com.aurea.aurea.community.CommunityScreen(store, conta, false, onSignIn = ::signIn)
-                    HomeViewModel.MURAL_TAB -> com.aurea.aurea.community.MuralScreen(store, conta) { vm.selectTab(HomeViewModel.HOME_TAB) }
+                        openProfileId = pendingProfile, onOpenProfileConsumed = { pendingProfile = null })
+                    HomeViewModel.MURAL_TAB -> com.aurea.aurea.community.MuralScreen(store, conta) { vm.selectTab(HomeViewModel.COMMUNITY_TAB) }
+                    HomeViewModel.MODELS_TAB -> com.aurea.aurea.community.TemplatesScreen(store, conta, onSignIn = ::signIn,
+                        onOpenProject = openProjectPath,
+                        onProfile = { id -> pendingProfile = id; vm.selectTab(HomeViewModel.COMMUNITY_TAB) },
+                        onModelEdit = { clips, music -> vm.createModelEdit(store, clips, music) })
                     HomeViewModel.PROFILE_TAB -> com.aurea.aurea.community.CommunityScreen(store, conta, true)
                     else -> ProjectsTab(store, vm, projects, dialogs, openProject)
                 }
@@ -397,8 +401,8 @@ internal fun RegisteredUsersLine(count: Int?) {
 
 /**
  * Omega home · P0-2: o dock de 72 dp (branco, sombra de 30 dp para cima):
- * Início · Perfil · [+] · Projetos · Presets. O "+" é o do AUREA (D4), no centro
- * exato: os dois grupos laterais têm o mesmo peso em qualquer largura.
+ * Projetos · Comunidade · [+] · Modelos · Perfil (20/12/2026). O "+" é o do AUREA
+ * (D4), no centro exato: os dois grupos laterais têm o mesmo peso em qualquer largura.
  */
 @Composable
 internal fun HomeDock(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Unit, pluginTab: Pair<String, Char>? = null) {
@@ -415,9 +419,9 @@ internal fun HomeDock(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Un
                 .height(OmegaHomeDims.Dock).padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            DockLogoTab(stringResource(R.string.home_tab_start), selected == HomeViewModel.HOME_TAB, "home.start") {
-                onSelect(HomeViewModel.HOME_TAB)
-            }
+            // 20/12/2026: a primeira aba é Projetos (todos os projetos e a Lixeira), com o ícone de projetos.
+            DockTab(CupertinoGlyph.RectangleStack, CupertinoGlyph.RectangleStack, stringResource(R.string.home_tab_projects),
+                selected == HomeViewModel.PROJECTS_TAB, "home.projects") { onSelect(HomeViewModel.PROJECTS_TAB) }
             DockTab(CupertinoGlyph.Person3, CupertinoGlyph.Person3Fill, stringResource(R.string.social_community),
                 selected == HomeViewModel.COMMUNITY_TAB, "home.community") { onSelect(HomeViewModel.COMMUNITY_TAB) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -435,9 +439,10 @@ internal fun HomeDock(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Un
                     CupertinoIcon(CupertinoGlyph.Plus, 30.dp, AureaColors.OnAccent)
                 }
             }
-            DockTab(CupertinoGlyph.RectangleStack, CupertinoGlyph.RectangleStack, stringResource(R.string.home_tab_projects),
-                selected == HomeViewModel.PROJECTS_TAB, "home.projects") { onSelect(HomeViewModel.PROJECTS_TAB) }
-            // 1.2.0 (rascunho do dono): 2 abas de cada lado do "+": Início · Comunidade · + · Projetos · Perfil.
+            // Modelos: edits e presets da comunidade para usar (a grade de modelos).
+            DockTab(CupertinoGlyph.SquareGrid2x2, CupertinoGlyph.SquareGrid2x2, stringResource(R.string.home_tab_models),
+                selected == HomeViewModel.MODELS_TAB, "home.models") { onSelect(HomeViewModel.MODELS_TAB) }
+            // 1.2.0 (rascunho do dono): 2 abas de cada lado do "+": Projetos · Comunidade · + · Modelos · Perfil.
             DockTab(CupertinoGlyph.PersonCropCircle, CupertinoGlyph.PersonCropCircle, stringResource(R.string.social_profile),
                 selected == HomeViewModel.PROFILE_TAB, "home.profile") { onSelect(HomeViewModel.PROFILE_TAB) }
             pluginTab?.let { (label, glyph) ->
@@ -454,33 +459,6 @@ internal fun HomeDock(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Un
  * glifo cheio (quando o AUREA tem) e a cor plena; a apagada, o tom secundário.
  * A troca é um crossfade de 300 ms (a fileira da referência).
  */
-/** A aba Início do dock: o "A" do Aurea no lugar do ícone (apagado quando fora dela). */
-@Composable
-private fun RowScope.DockLogoTab(label: String, active: Boolean, tag: String, onClick: () -> Unit) {
-    val ink = if (active) AureaColors.LightAccentInk else AureaColors.LightTextMuted
-    Column(
-        Modifier
-            .weight(1f)
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (active) AureaColors.AccentDim else Color.Transparent)
-            .testTag(tag)
-            .semantics { selected = active; contentDescription = label }
-            .clickable(role = Role.Tab, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-    ) {
-        AureaLogo(24.dp, Modifier.alpha(if (active) 1f else 0.55f))
-        Text(
-            label,
-            style = OmegaHomeType.TabLabel.copy(color = ink, fontWeight = if (active) FontWeight.W600 else FontWeight.W500),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
 @Composable
 private fun RowScope.DockTab(icon: Char, iconOn: Char, label: String, active: Boolean, tag: String, onClick: () -> Unit) {
     val ink = if (active) AureaColors.LightAccentInk else AureaColors.LightTextMuted

@@ -467,13 +467,40 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
                 }
             }
             bool added = false;
+            std::vector<std::vector<u32>> around(N);
+            for (const Link& k : sp.links) { around[k.a].push_back(k.b); around[k.b].push_back(k.a); }
             for (usize c = 0; c < more.c.size(); ++c) {
                 if (std::getenv("AUREA_TRACE")) std::fprintf(stderr, "ponta: %.0f %.0f %.0f peso %.2f cabelo %.2f\n", static_cast<f64>(more.c[c].l), static_cast<f64>(more.c[c].a), static_cast<f64>(more.c[c].b), static_cast<f64>(more.w[c]), static_cast<f64>(touch[c] / std::max(rim[c], 1.0f)));
                 if (touch[c] < 0.2f * rim[c]) continue;
-                for (u32 j = 0; j < N; ++j) {
-                    if (shade_of(j) != static_cast<i32>(c) || uv[j].y > 2.2f) continue;
-                    f32* v = &cost[static_cast<usize>(j) * kKinds];
-                    v[kHair] = std::min(v[kHair], 0.15f);
+                // 20/12/2026 (Discord 1.2.4, item 8): a cor vale por PEDAÇO, não na
+                // imagem toda. Pedaço = a mancha dessa cor (o traço do contorno não
+                // corta a mecha). Só é cabelo o pedaço que fica ao lado da cabeça:
+                // a espada nas costas, da mesma cor de um reflexo da mecha, saía como
+                // cabelo e balançava com ele.
+                const auto mine = [&](u32 j) { return shade_of(j) == static_cast<i32>(c) && uv[j].y <= 2.2f; };
+                std::vector<u8> seen(N, 0);
+                std::vector<u32> piece;
+                for (u32 s0 = 0; s0 < N; ++s0) {
+                    if (seen[s0] || !mine(s0)) continue;
+                    piece.assign(1, s0);
+                    seen[s0] = 1;
+                    f32 area = 0.0f, across = 0.0f;
+                    for (usize k = 0; k < piece.size(); ++k) {
+                        const u32 j = piece[k];
+                        area += sp.area[j];
+                        across += sp.area[j] * uv[j].x;
+                        for (u32 a : around[j]) {
+                            if (!seen[a] && mine(a)) { seen[a] = 1; piece.push_back(a); continue; }
+                            if (sp.line[a] <= 0.45f) continue;
+                            for (u32 b : around[a]) if (!seen[b] && mine(b)) { seen[b] = 1; piece.push_back(b); }
+                        }
+                    }
+                    // O mesmo limite da moldura acima (|x| < 1,9 rosto).
+                    if (!(std::fabs(across / std::max(area, 1.0f)) < 1.9f)) continue;
+                    for (u32 j : piece) {
+                        f32* v = &cost[static_cast<usize>(j) * kKinds];
+                        v[kHair] = std::min(v[kHair], 0.15f);
+                    }
                     added = true;
                 }
             }

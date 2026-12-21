@@ -1475,11 +1475,11 @@ struct HomeProjectDialogs: View {
                         } + [DialogAction(AureaText.t("common_cancel"), role: .negative)],
                         onDismiss: close, tag: "home.exportFile")
         case .confirmDelete(let entry):
-            AureaAlert(title: entry.title, message: AureaText.t("common_irreversible"),
+            // 1.2.5: vai para a Lixeira (30 dias); apagar de vez (com a mídia) é só lá.
+            AureaAlert(title: entry.title, message: AureaText.t("trash_delete_message"),
                        confirmLabel: AureaText.t("project_delete"), destructive: true,
                        onConfirm: {
-                           // 0.5.2: a mídia que só ele usava sai junto (a lista vem do motor).
-                           model.deleteProjectsReleasingMedia([entry.id]) { library.refresh() }
+                           model.trashProjects([entry.id]) { library.refresh(); TrashScreen.shared.refresh(model: model) }
                        }, onDismiss: close)
         case .rename(let entry):
             AureaNamePrompt(title: AureaText.t("common_rename"), initial: entry.title,
@@ -1494,11 +1494,11 @@ struct HomeProjectDialogs: View {
                 library.refresh()
             }, onDismiss: close)
         case .batchDelete(let paths):
-            AureaAlert(title: AureaText.t("project_delete_many_title", paths.count), message: AureaText.t("common_irreversible"),
+            AureaAlert(title: AureaText.t("project_delete_many_title", paths.count), message: AureaText.t("trash_delete_message"),
                        confirmLabel: AureaText.t("common_delete"), destructive: true,
                        onConfirm: {
                            selection = []
-                           model.deleteProjectsReleasingMedia(Array(paths)) { library.refresh() }
+                           model.trashProjects(Array(paths)) { library.refresh(); TrashScreen.shared.refresh(model: model) }
                        }, onDismiss: close)
         }
     }
@@ -1730,5 +1730,166 @@ struct HomeRenamePrompt: View {
     private func dismiss() {
         onDismiss()
         onFinished()
+    }
+}
+
+// =============================================================================
+// 1.2.5 Lixeira de projetos (TrashTab.kt do Android): a segunda pílula da aba
+// Projetos. Cada linha mostra quando foi apagado, quantos dias faltam para sair
+// sozinho e quanto ocupa; "Restaurar" volta para a lista e "Apagar de vez"
+// pergunta antes. No topo, o total e "Esvaziar".
+// =============================================================================
+struct OmegaTrashTab: View {
+    @ObservedObject var library: HomeLibrary
+    @ObservedObject private var trash = TrashScreen.shared
+    @EnvironmentObject private var model: AureaModel
+    @State private var confirmOne: TrashEntry?
+    @State private var confirmAll = false
+
+    private var total: Int64 { trash.entries.reduce(0) { $0 + $1.bytes } }
+    private static let dayFormat: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .none
+        return f
+    }()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Text(AureaText.t("trash_note")).font(OmegaHomeType.meta).foregroundStyle(AureaColors.lightTextMuted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, OmegaHomeDims.gutter).padding(.vertical, 4)
+                .accessibilityIdentifier("home.trash.note")
+            if trash.entries.isEmpty {
+                Spacer(minLength: 0)
+                Text(AureaText.t("trash_empty_state")).font(OmegaHomeType.body).foregroundStyle(AureaColors.lightTextMuted)
+                    .multilineTextAlignment(.center).padding(.horizontal, 35)
+                    .accessibilityIdentifier("home.trash.emptyState")
+                Spacer(minLength: 0)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        ForEach(trash.entries) { e in row(e) }
+                    }
+                    .padding(.horizontal, OmegaHomeDims.gutter).padding(.top, 8).padding(.bottom, 16)
+                }
+                .accessibilityIdentifier("home.trash.list")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { trash.refresh(model: model) }
+        .overlay { dialogs }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("home.trash.tab")
+    }
+
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(AureaText.t("trash_title")).font(OmegaHomeType.listTitle).foregroundStyle(AureaColors.lightText)
+                    .accessibilityAddTraits(.isHeader)
+                if !trash.entries.isEmpty {
+                    Text(AureaText.plural("trash_summary", trash.entries.count, trash.entries.count, AureaStorage.size(total)))
+                        .font(OmegaHomeType.meta).foregroundStyle(AureaColors.lightTextMuted)
+                        .accessibilityIdentifier("home.trash.total")
+                }
+            }
+            Spacer(minLength: 8)
+            if !trash.entries.isEmpty {
+                Button { confirmAll = true } label: {
+                    Text(AureaText.t("trash_empty_action")).font(OmegaHomeType.small.weight(.medium))
+                        .foregroundStyle(AureaColors.lightDanger)
+                        .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(AureaPressStyle())
+                .accessibilityIdentifier("home.trash.emptyAll")
+            }
+        }
+        .frame(minHeight: 44)
+        .padding(.horizontal, OmegaHomeDims.gutter)
+        .accessibilityIdentifier("home.trash.header")
+    }
+
+    private func row(_ e: TrashEntry) -> some View {
+        let days = e.daysLeft(now: Date())
+        let left = AureaText.plural("trash_days_left", days, days)
+        let deleted = AureaText.t("trash_deleted_on", Self.dayFormat.string(from: e.deletedAt))
+        let size = AureaStorage.size(e.bytes)
+        return HStack(spacing: 0) {
+            HomeThumbnail(url: e.thumbnail.map { URL(fileURLWithPath: $0) }, stamp: e.deletedAt, maxPx: 256, ratio: 1, shimmer: false)
+                .frame(width: OmegaHomeDims.thumb, height: OmegaHomeDims.thumb)
+                .background(AureaColors.homeThumb)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(e.title.isEmpty ? AureaText.t("new_project_untitled") : e.title)
+                        .font(OmegaHomeType.rowTitle).foregroundStyle(AureaColors.lightText).lineLimit(1)
+                    Text(deleted).font(OmegaHomeType.meta).foregroundStyle(AureaColors.lightTextMuted).lineLimit(1)
+                    Text(left + " · " + size).font(OmegaHomeType.meta)
+                        .foregroundStyle(days <= 3 ? AureaColors.lightDanger : AureaColors.lightTextMuted).lineLimit(1)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(e.title). \(deleted). \(left). \(size)")
+                HStack(spacing: 4) {
+                    action(CupertinoGlyph.ArrowUturnLeft, AureaText.t("trash_restore"), AureaColors.lightAccentInk,
+                           a11y: AureaText.t("trash_restore_a11y", e.title), tag: "home.trash.restore") { restore(e) }
+                    action(CupertinoGlyph.Trash, AureaText.t("trash_delete_forever"), AureaColors.lightDanger,
+                           a11y: AureaText.t("trash_delete_forever_a11y", e.title), tag: "home.trash.delete") { confirmOne = e }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 16)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity)
+        .omegaCardBackground(AureaColors.lightSurface, AureaColors.homeShadowSoft)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("home.trash.row")
+    }
+
+    private func action(_ glyph: Character, _ label: String, _ color: Color, a11y: String, tag: String,
+                        _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: 6) {
+                CupertinoGlyph.text(glyph, size: 16, color: color)
+                Text(label).font(OmegaHomeType.small.weight(.medium)).foregroundStyle(color).lineLimit(1)
+            }
+            .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle())
+        .accessibilityLabel(a11y)
+        .accessibilityIdentifier(tag)
+    }
+
+    private func restore(_ e: TrashEntry) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let back = ProjectTrash.restore(e)
+            DispatchQueue.main.async {
+                model.toast = back == nil ? AureaText.t("trash_restore_failed") : AureaText.t("trash_restored", e.title)
+                library.refresh()
+                trash.refresh(model: model)
+            }
+        }
+    }
+
+    private func purge(_ entries: [TrashEntry]) {
+        if model.exporting { model.toast = AureaText.t("storage_busy"); return }
+        model.purgeTrash(entries) { freed in
+            model.toast = AureaText.t("storage_cleaned", AureaStorage.size(freed))
+            trash.refresh(model: model)
+        }
+    }
+
+    @ViewBuilder private var dialogs: some View {
+        if let e = confirmOne {
+            AureaAlert(title: e.title, message: AureaText.t("trash_delete_forever_message", AureaStorage.size(e.bytes)),
+                       confirmLabel: AureaText.t("trash_delete_forever"), destructive: true,
+                       onConfirm: { purge([e]) }, onDismiss: { confirmOne = nil })
+        } else if confirmAll {
+            AureaAlert(title: AureaText.t("trash_empty_title"),
+                       message: AureaText.plural("trash_empty_message", trash.entries.count, trash.entries.count, AureaStorage.size(total)),
+                       confirmLabel: AureaText.t("trash_empty_action"), destructive: true,
+                       onConfirm: { purge(trash.entries) }, onDismiss: { confirmAll = false })
+        }
     }
 }

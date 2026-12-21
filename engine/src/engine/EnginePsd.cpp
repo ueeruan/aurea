@@ -270,6 +270,43 @@ Result<u64> Engine::import_gif(const std::string& path, const char* name) noexce
     bytes.clear(); bytes.shrink_to_fit();
     if (!pixels || w <= 0 || h <= 0 || frames <= 0) return Status{Errc::UnsupportedFormat};
     if (w > 8192 || h > 8192 || frames > kMaxGifFrames) return Status{Errc::BudgetExceeded};
+    return import_frame_stack(room, session, composition, expansion, name, "GIF", w, h, frames, pixels, delays);
+} catch (const std::bad_alloc&) {
+    return Status{Errc::OutOfMemory};
+}
+
+// 1.2.5 WebP animado: a plataforma decodifica (Android AImageDecoder, iOS
+// ImageIO) e o resto é o mesmo caminho do GIF.
+Result<u64> Engine::import_animated_frames(const std::string& sourcePath, const char* name, u32 width, u32 height,
+                                           u32 frames, const u8* rgba, const i32* durationsMs) noexcept try {
+    std::lock_guard<std::recursive_mutex> admission(sourceImportMutex_);
+    if (!rgba || width == 0 || height == 0 || frames == 0) return Status{Errc::InvalidArgument};
+    if (width > 8192 || height > 8192 || frames > 600) return Status{Errc::BudgetExceeded};
+    u64 room = 0, session = 0;
+    CompositionId composition{};
+    {
+        std::lock_guard<std::mutex> lock(modelMutex_);
+        if (!project_ || !current_composition()) return Status{Errc::InvalidState};
+        session = projectSession_;
+        composition = project_->timeline().current();
+        room = source_asset_room_locked();
+    }
+    if (room < 2) return Status{Errc::BudgetExceeded};
+    std::vector<u8> bytes;
+    if (!fileio::read_all(sourcePath, bytes, static_cast<usize>(std::min<u64>(64u << 20, room / 2)))) return Status{Errc::IoError};
+    const std::string expansion = expansion_name("WEBP", bytes);
+    bytes.clear(); bytes.shrink_to_fit();
+    std::vector<int> delays(frames);
+    for (u32 i = 0; i < frames; ++i) delays[i] = durationsMs ? static_cast<int>(durationsMs[i]) : 100;
+    return import_frame_stack(room, session, composition, expansion, name, "WebP", static_cast<int>(width),
+                              static_cast<int>(height), static_cast<int>(frames), rgba, delays.data());
+} catch (const std::bad_alloc&) {
+    return Status{Errc::OutOfMemory};
+}
+
+Result<u64> Engine::import_frame_stack(u64 room, u64 session, CompositionId composition, const std::string& expansion,
+                                       const char* name, const char* fallbackTitle, int w, int h, int frames,
+                                       const u8* pixels, const int* delays) noexcept try {
     const u64 frameBytes = static_cast<u64>(w) * static_cast<u64>(h) * 4u;
     if (frameBytes * static_cast<u64>(frames) > room / 2) return Status{Errc::BudgetExceeded};
     namespace fs = std::filesystem; std::error_code error;
@@ -290,7 +327,7 @@ Result<u64> Engine::import_gif(const std::string& path, const char* name) noexce
     std::vector<u32> imageOf(static_cast<usize>(frames));
     std::vector<std::string> sources;
     for (int f = 0; f < frames; ++f) {
-        const stbi_uc* frame = pixels + frameBytes * static_cast<u64>(f);
+        const u8* frame = pixels + frameBytes * static_cast<u64>(f);
         if (!images.empty() && std::equal(frame, frame + frameBytes, images.back().rgba.begin())) {
             imageOf[static_cast<usize>(f)] = static_cast<u32>(images.size() - 1);
             continue;
@@ -348,7 +385,7 @@ Result<u64> Engine::import_gif(const std::string& path, const char* name) noexce
         decltype(rollback)& cleanup; bool committed = false;
         ~StagingGuard() noexcept { if (!committed) cleanup(); }
     } stagingGuard{rollback};
-    const std::string title = name && *name ? name : "GIF";
+    const std::string title = name && *name ? name : fallbackTitle;
     const auto root = timeline.create_composition(title, static_cast<u32>(w), static_cast<u32>(h), fps);
     if (!root.valid()) return Status{Errc::OutOfMemory};
     createdCompositions.push_back(root);
@@ -408,7 +445,7 @@ Result<u64> Engine::import_gif(const std::string& path, const char* name) noexce
     layer->transform.scale = {fit, fit, 1};
     auto* original = timeline.composition(composition);
     if (!original) return Status{Errc::Cancelled};
-    history_.before_mutation(*original, composition, "importar GIF");
+    history_.before_mutation(*original, composition, fallbackTitle[0] == 'G' ? "importar GIF" : "importar WebP");
     *original = std::move(*stagedParent);
     stagingGuard.committed = true; folderGuard.keep = true;
     bump_model_revision_locked(); project_->mark_dirty(); request_render();

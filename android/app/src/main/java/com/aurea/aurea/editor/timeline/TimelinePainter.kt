@@ -1801,7 +1801,8 @@ internal class TimelinePainter(
             endFade(ghost)
         }
         // Losangos (P0-6): em edição na camada escolhida; os outros, pequenos e a 160/255.
-        if (!r.inner && KeyframeVisibility.visible(store.showAllKeyframes, false, selected)) {
+        // 1.2.4 (item 6): também na camada de dentro escolhida de um grupo aberto (só ela tem os keyframes lidos).
+        if ((!r.inner || selected) && KeyframeVisibility.visible(store.showAllKeyframes, false, selected)) {
             val editing = KeyframeVisibility.editable(selected, store.keySelectMode) && c.selectionSize() < 2
             omegaKeys(c, r, top + m.bar / 2f, w, view, ppf, cx, fps, editing, m.omegaKeyEdit, m.omegaKeyAlt)
         }

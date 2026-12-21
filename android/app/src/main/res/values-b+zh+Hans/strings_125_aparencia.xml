@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Personalizar o app > Fonte e fundo (fonte da interface e imagem atras da linha do tempo e do grafico). -->
+<resources>
+    <string name="look_group">字体和背景</string>
+    <string name="look_font_title">应用字体</string>
+    <string name="look_font">字体</string>
+    <string name="look_font_default">默认</string>
+    <string name="look_font_imported">%1$s（已导入）</string>
+    <string name="look_font_preview">Aa Bb Cc · 项目 · 0123456789</string>
+    <string name="look_font_note">用于界面文字。可以选择应用自带的字体以及你在文字编辑器中导入的字体，前提是宽度和高度与默认字体接近（这样文字不会被截断）。</string>
+    <string name="look_font_skipped">未列出的导入字体（尺寸超出界面范围）：%1$d</string>
+    <string name="look_font_rejected">此字体无法打开，或尺寸超出界面范围。</string>
+    <string name="look_bg_title">背景图片</string>
+    <string name="look_bg_opacity">不透明度</string>
+    <string name="look_bg_timeline">在时间线后面</string>
+    <string name="look_bg_graph">在曲线图后面</string>
+    <string name="look_bg_remove">移除图片</string>
+    <string name="look_bg_failed">无法打开此图片。</string>
+    <string name="look_bg_preview">背景图片预览</string>
+    <string name="look_bg_note">图片显示在时间线以及数值和速度图的后面。应用只保存一份缩小的副本。</string>
+</resources>

@@ -6256,4 +6256,12 @@ para editar la curva.</string>
     <string name="fxo_right_leg">Pierna derecha</string>
     <string name="mat3d_picker_hint">Toca para elegir otro material</string>
     <string name="mat3d_face">Cara</string>
+    <string name="fxl_take_matte_from_layer">Tomar el mate de la capa</string>
+    <string name="fxl_use_for_matte">Usar como mate</string>
+    <string name="fxl_stretch_matte_to_fit">Estirar el mate para ajustar</string>
+    <string name="fxl_composite_matte_with_original">Combinar con el alfa original</string>
+    <string name="fxl_premultiply_matte_layer">Premultiplicar la capa del mate</string>
+    <string name="fxo_soft_overlay">Superposición suave</string>
+    <string name="fxo_luminescent_premultiplied">Premultiplicado luminiscente</string>
+    <string name="fxl_rgb_only">Solo RGB</string>
 </resources>

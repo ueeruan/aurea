@@ -62,13 +62,18 @@ class HomeNavigationTest {
             val store: EditorStore = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
             com.aurea.aurea.ui.AureaApp(store)
         }
-        compose.onNodeWithTag("home.start").assertIsSelected()
+        // 20/12/2026: a primeira abertura é em Projetos (o Início virou Projetos).
+        compose.onNodeWithTag("home.projects").assertIsSelected()
         compose.onNodeWithTag("conta.email").assertDoesNotExist()
         // Sem login, o avatar abre a tela de entrar (P0-4).
         compose.onNodeWithTag("home.account").performClick()
         compose.onNodeWithTag("conta.email").assertIsDisplayed()
         compose.onNodeWithTag("conta.fechar").performClick()
         compose.onNodeWithTag("conta.email").assertDoesNotExist()
+        // Sem login, Modelos pede para entrar (nada de rede).
+        compose.onNodeWithTag("home.models").performClick()
+        compose.onNodeWithTag("home.models").assertIsSelected()
+        compose.onNodeWithTag("models.signIn").assertIsDisplayed()
         compose.onNodeWithTag("home.projects").performClick()
         compose.onNodeWithTag("home.projects").assertIsSelected()
         compose.onNodeWithTag("home.create").performClick()
@@ -90,9 +95,9 @@ class HomeNavigationTest {
                 }
             }
         }
-        val tags = listOf("home.start", "home.community", "home.create", "home.projects")
+        val tags = listOf("home.projects", "home.community", "home.create", "home.models", "home.profile")
         compose.onNodeWithTag("home.presets").assertDoesNotExist()
-        compose.onNodeWithTag("home.models").assertDoesNotExist()
+        compose.onNodeWithTag("home.start").assertDoesNotExist()
         compose.onNodeWithTag("home.pluginsTab").assertDoesNotExist()
         fun verifySlots(visible: List<String>) {
             val bounds = visible.map {
@@ -111,7 +116,8 @@ class HomeNavigationTest {
         compose.onNodeWithTag("home.projects").assertIsSelected()
         tags.forEach { compose.onNodeWithTag(it).performClick() }
         compose.runOnIdle {
-            assertEquals(listOf(HomeViewModel.HOME_TAB, HomeViewModel.COMMUNITY_TAB, HomeViewModel.PROJECTS_TAB), picked)
+            assertEquals(listOf(HomeViewModel.PROJECTS_TAB, HomeViewModel.COMMUNITY_TAB, HomeViewModel.MODELS_TAB,
+                HomeViewModel.PROFILE_TAB), picked)
             assertEquals(1, created)
             showPlugin.value = true
         }
@@ -127,10 +133,16 @@ class HomeNavigationTest {
             val store: EditorStore = viewModel(factory = ViewModelProvider.AndroidViewModelFactory.getInstance(context.applicationContext as Application))
             AureaTheme { HomeScreen(store) }
         }
-        compose.onNodeWithTag("home.start").assertIsSelected()
-        compose.onNodeWithTag("home.hero").assertIsDisplayed()   // 1.2.0: o destaque no topo (o "+" do dock cria)
+        // 20/12/2026: abre em Projetos, com a pílula da Lixeira; Modelos é lembrada como última aba.
+        compose.onNodeWithTag("home.projects").assertIsSelected()
+        compose.onNodeWithTag("home.projects.subtab.trash").assertExists()
         compose.onNodeWithTag("home.profile").assertExists()
-        compose.onNodeWithTag("home.workspace.projects").performClick()
+        compose.onNodeWithTag("home.models").performClick()
+        compose.runOnIdle {
+            val saved = context.getSharedPreferences("aurea.home", android.content.Context.MODE_PRIVATE).getInt(HomeViewModel.KEY_TAB, -1)
+            assertEquals(HomeViewModel.MODELS_TAB, saved)
+        }
+        compose.onNodeWithTag("home.projects").performClick()
         compose.onNodeWithTag("home.projects").assertIsSelected()
         compose.runOnIdle {
             val saved = context.getSharedPreferences("aurea.home", android.content.Context.MODE_PRIVATE).getInt(HomeViewModel.KEY_TAB, -1)

@@ -6299,4 +6299,12 @@ to edit the curve.</string>
     <string name="fxo_right_leg">Right leg</string>
     <string name="mat3d_picker_hint">Tap to choose another material</string>
     <string name="mat3d_face">Face</string>
+    <string name="fxl_take_matte_from_layer">Take matte from layer</string>
+    <string name="fxl_use_for_matte">Use for matte</string>
+    <string name="fxl_stretch_matte_to_fit">Stretch matte to fit</string>
+    <string name="fxl_composite_matte_with_original">Composite matte with original</string>
+    <string name="fxl_premultiply_matte_layer">Premultiply matte layer</string>
+    <string name="fxo_soft_overlay">Soft overlay</string>
+    <string name="fxo_luminescent_premultiplied">Luminescent premultiplied</string>
+    <string name="fxl_rgb_only">RGB only</string>
 </resources>

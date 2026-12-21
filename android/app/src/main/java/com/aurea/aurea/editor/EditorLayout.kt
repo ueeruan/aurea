@@ -129,6 +129,39 @@ internal object EditorLayout {
     /** A zona da timeline em repouso, com espaço adicional para fontes maiores. */
     fun bottomZone(fontScale: Float = 1f): Float = layerPanel(fontScale) + timelineFocus(fontScale)
 
+    // --- 20/12/2026 (pedido dos usuários, aprovado pelo dono): o painel de baixo ajustável ----
+    // Só no fluxo novo ([solve] com `fixedPreview`). A pessoa arrasta a alça do painel (a doca da
+    // camada e os painéis de ferramenta têm a MESMA altura) e a prévia fica com o que ele soltar;
+    // a altura é guardada no aparelho. Medido no emulador (411 × 914 dp): o painel tinha 200 dp sem
+    // a divisa e 272 dp com a divisa arrastada para cima (cresce junto com a zona).
+    /**
+     * A altura padrão (era 200): a menor em que o trilho ‹ ◆ curva ⋯ cabe sem rolar (4 × 44 dp
+     * abaixo dos 8 dp de borda) e as ferramentas da camada ainda ficam com 50 dp (57 × 0,88).
+     */
+    const val PANEL_DEFAULT = 184f
+    /** A mais baixa: o título de um cartão (42) e uma linha de parâmetro (52) com as folgas. */
+    const val PANEL_MIN = 136f
+    /** Passo do ajuste pelo TalkBack/VoiceOver. */
+    const val PANEL_STEP = 24f
+    /** A faixa de cima do painel que pega o arrasto da alça (8 de borda + 16 do conteúdo). */
+    const val PANEL_HANDLE_TOUCH = 24f
+
+    fun panelDefault(fontScale: Float = 1f): Float = PANEL_DEFAULT + 40f * (fontScale.coerceIn(1f, 2f) - 1f)
+    fun panelMin(fontScale: Float = 1f): Float = PANEL_MIN + 40f * (fontScale.coerceIn(1f, 2f) - 1f)
+
+    /** O painel mais alto: a prévia fica com o piso dela à vista, e nunca passa de [panelMax]. */
+    fun panelCeiling(totalHeight: Float, fontScale: Float = 1f): Float {
+        val ws = workspace(totalHeight)
+        return max(0f, min(panelMax(fontScale), ws - min(PREVIEW_MIN, ws * 0.25f) - timelineFocus(fontScale)))
+    }
+
+    /** A altura do painel: a escolhida ([preferred] > 0) ou a padrão, dentro dos limites. */
+    fun panelHeight(preferred: Float, totalHeight: Float, fontScale: Float = 1f): Float {
+        val wanted = if (preferred > 0f && preferred.isFinite()) preferred else panelDefault(fontScale)
+        val ceiling = panelCeiling(totalHeight, fontScale)
+        return wanted.coerceIn(min(panelMin(fontScale), ceiling), ceiling)
+    }
+
     fun dockTile(fontScale: Float = 1f): Float = DOCK_TILE + 28f * (fontScale.coerceIn(1f, 2f) - 1f)
 
     /** A doca com [rows] fileiras de fichas (1 ou 2): a altura é a do conteúdo. */
@@ -177,6 +210,8 @@ internal object EditorLayout {
         dockRows: Int = 2,
         fontScale: Float = 1f,
         fixedPreview: Boolean = false,
+        // 20/12/2026: a altura do painel escolhida na alça (0 = [PANEL_DEFAULT]); só com [fixedPreview].
+        panelPreferred: Float = 0f,
     ): EditorMetrics {
         if (fullscreen) {
             return EditorMetrics(0f, max(0f, totalHeight - TRANSPORT), 0f, TRANSPORT, 0f, 0f)
@@ -185,11 +220,14 @@ internal object EditorLayout {
         val panel = layerPanel(fontScale)
         val focus = timelineFocus(fontScale)
         val previewFloor = min(PREVIEW_MIN, ws * 0.25f)
+        // 20/12/2026: no fluxo novo a zona em repouso é o painel escolhido + a faixa de foco, e
+        // abrir a doca ou um painel continua sem mudar a prévia.
+        val restZone = if (fixedPreview) panelHeight(panelPreferred, totalHeight, fontScale) + focus else bottomZone(fontScale)
         // UI v2 (teste, T5 do AM): o painel abre por cima da timeline e o preview fica do mesmo tamanho.
         val targetZone = when (content) {
-            SheetContent.Panel -> if (fixedPreview) bottomZone(fontScale) else INSPECTOR_PANEL + (panel - LAYER_PANEL) + focus
+            SheetContent.Panel -> if (fixedPreview) restZone else INSPECTOR_PANEL + (panel - LAYER_PANEL) + focus
             SheetContent.Adding -> ADD_BAR + ADD_CONTENT + ADD_TIMELINE_VISIBLE
-            else -> bottomZone(fontScale)
+            else -> restZone
         }
         val automatic = max(previewFloor, ws - targetZone).coerceAtMost(ws)
         // 0.3.3 recursos: a altura arrastada na divisa (0 = automática).
@@ -220,7 +258,9 @@ internal object EditorLayout {
             SheetContent.Batch -> stacked(SHEET_HANDLE + BATCH_BODY)
             // Omega adicionar: a mesma zona da barra (210 + 70); o conteúdo fica por cima da timeline.
             SheetContent.Adding -> stacked(ADD_BAR)
-            SheetContent.Dock -> over(min(dock(dockRows, fontScale), panel))
+            // 20/12/2026: no fluxo novo a doca tem a altura do painel (a alça vale para os dois e
+            // a troca doca ↔ ferramenta não pula); as ferramentas da camada escalam com ela.
+            SheetContent.Dock -> over(if (fixedPreview) min(zone, panelMax(fontScale)) else min(dock(dockRows, fontScale), panel))
             // 0.3.4 painéis: o painel de propriedade ocupa a zona inteira até logo abaixo
             // da linha em foco (régua + linha + folga), também com a divisa no alto:
             // nada de 200 fixo com um vazio de timeline por cima.

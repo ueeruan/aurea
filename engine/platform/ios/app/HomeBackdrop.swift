@@ -42,7 +42,7 @@ struct HomeBackdropSource: UIViewRepresentable {
 
 final class HomeBackdropMarker: UIView {
     weak var backdrop: HomeBackdrop?
-    var tab: HomeTabKind = .start
+    var tab: HomeTabKind = .projects
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false; accessibilityElementsHidden = true
@@ -139,7 +139,7 @@ private struct HomeBlurOutput {
 @MainActor final class HomeBackdrop: ObservableObject {
     private var sources: [HomeTabKind: HomeScrollReference] = [:]
     private var glasses: [HomeGlassKind: HomeGlassReference] = [:]
-    private var activeTab: HomeTabKind = .start
+    private var activeTab: HomeTabKind = .projects
     private var displayLink: CADisplayLink?
     private let target = HomeDisplayLinkTarget()
     private let queue = DispatchQueue(label: "com.aurea.home-backdrop", qos: .userInteractive)

@@ -84,6 +84,7 @@ add_executable(aurea_tests
     test_captions.cpp
     test_autoedit.cpp         # 1.0.8 Edição automática
     test_lyric_edit.cpp       # 1.2.0 Biblioteca de edits (edit de letra)
+    test_model_edit.cpp       # 20/12 Model Edit by Aurea / AureaEdita
     test_captions_quality.cpp
     test_cliptime.cpp
     test_omega_timeline.cpp
@@ -147,6 +148,7 @@ add_executable(aurea_tests
     test_offline_frame_queue.cpp
     test_offline_audio.cpp
     test_image_export.cpp
+    test_webp_export.cpp      # 1.2.5 WebP sem perda (animado)
     test_image_sequence.cpp
     test_project_settings.cpp
     test_perf.cpp
@@ -177,6 +179,7 @@ add_executable(aurea_tests
     legacy/terrain_v1_reference.cpp  # 1.2.0: o terreno de antes (projeto antigo idêntico)
     test_plugins.cpp
     test_plugins_v2.cpp   # 0.3.4 plugins
+    test_plugin_creator.cpp   # 1.2.5: criar plugin dentro do app
     test_hyper.cpp
 )
 

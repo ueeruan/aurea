@@ -10567,5 +10567,53 @@
  },
  "Perna direita": {
   "en": "Right leg", "es": "Pierna derecha", "ru": "Правая нога", "hi": "दायाँ पैर", "id": "Kaki kanan", "ar": "الساق اليمنى", "zh": "右腿"
+ },
+ "Tirar o fosco da camada": {
+  "en": "Take matte from layer", "es": "Tomar el mate de la capa", "ru": "Взять маску из слоя", "hi": "इस लेयर से मैट लें", "id": "Ambil matte dari layer", "ar": "أخذ القناع من الطبقة", "zh": "遮罩来源图层"
+ },
+ "Usar como fosco": {
+  "en": "Use for matte", "es": "Usar como mate", "ru": "Использовать как маску", "hi": "मैट के लिए उपयोग करें", "id": "Gunakan sebagai matte", "ar": "استخدام كقناع", "zh": "用作遮罩"
+ },
+ "Vermelho": {
+  "en": "Red", "es": "Rojo", "ru": "Красный", "hi": "लाल", "id": "Merah", "ar": "أحمر", "zh": "红色"
+ },
+ "Verde": {
+  "en": "Green", "es": "Verde", "ru": "Зелёный", "hi": "हरा", "id": "Hijau", "ar": "أخضر", "zh": "绿色"
+ },
+ "Azul": {
+  "en": "Blue", "es": "Azul", "ru": "Синий", "hi": "नीला", "id": "Biru", "ar": "أزرق", "zh": "蓝色"
+ },
+ "Matiz": {
+  "en": "Hue", "es": "Tono", "ru": "Оттенок", "hi": "ह्यू", "id": "Rona", "ar": "تدرج اللون", "zh": "色相"
+ },
+ "Luminosidade": {
+  "en": "Lightness", "es": "Luminosidad", "ru": "Светлота", "hi": "हल्कापन", "id": "Kecerahan", "ar": "الإضاءة", "zh": "明度"
+ },
+ "Saturação": {
+  "en": "Saturation", "es": "Saturación", "ru": "Насыщенность", "hi": "संतृप्ति", "id": "Saturasi", "ar": "التشبع", "zh": "饱和度"
+ },
+ "Cheio": {
+  "en": "Full", "es": "Lleno", "ru": "Полная", "hi": "पूर्ण", "id": "Penuh", "ar": "كامل", "zh": "完全"
+ },
+ "Desligado": {
+  "en": "Off", "es": "Desactivado", "ru": "Выкл.", "hi": "बंद", "id": "Mati", "ar": "متوقف", "zh": "关闭"
+ },
+ "Esticar o fosco para caber": {
+  "en": "Stretch matte to fit", "es": "Estirar el mate para ajustar", "ru": "Растянуть маску по размеру", "hi": "मैट को फ़िट करने के लिए खींचें", "id": "Regangkan matte agar pas", "ar": "تمديد القناع ليلائم", "zh": "拉伸遮罩以适合"
+ },
+ "Combinar com o alfa original": {
+  "en": "Composite matte with original", "es": "Combinar con el alfa original", "ru": "Совместить с исходной альфой", "hi": "मूल अल्फ़ा के साथ मिलाएँ", "id": "Gabungkan dengan alfa asli", "ar": "دمج مع ألفا الأصلي", "zh": "与原始 Alpha 合成"
+ },
+ "Pré-multiplicar a camada do fosco": {
+  "en": "Premultiply matte layer", "es": "Premultiplicar la capa del mate", "ru": "Предумножить слой маски", "hi": "मैट लेयर को प्रीमल्टीप्लाई करें", "id": "Pra-kalikan layer matte", "ar": "ضرب طبقة القناع مسبقًا", "zh": "预乘遮罩图层"
+ },
+ "Apenas RGB": {
+  "en": "RGB only", "es": "Solo RGB", "ru": "Только RGB", "hi": "केवल RGB", "id": "Hanya RGB", "ar": "RGB فقط", "zh": "仅 RGB"
+ },
+ "Sobreposição suave": {
+  "en": "Soft overlay", "es": "Superposición suave", "ru": "Мягкое перекрытие", "hi": "सौम्य ओवरले", "id": "Hamparan lembut", "ar": "تراكب ناعم", "zh": "柔和叠加"
+ },
+ "Luminescente pré-multiplicado": {
+  "en": "Luminescent premultiplied", "es": "Premultiplicado luminiscente", "ru": "Светящееся с предумножением", "hi": "ल्यूमिनेसेंट प्रीमल्टिप्लाइड", "id": "Pra-kali bercahaya", "ar": "مضيء مضروب مسبقًا", "zh": "发光预乘"
  }
 }

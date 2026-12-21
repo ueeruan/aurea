@@ -52,7 +52,7 @@
     <string name="mcp_perm_export">Экспортировать видео</string>
     <string name="mcp_ask_every">Спрашивать перед каждой правкой</string>
     <string name="mcp_confirm_title">%1$s хочет сделать это</string>
-    <string name="mcp_confirm_delete">Удалить проект «%1$s»? Это нельзя отменить.</string>
+    <string name="mcp_confirm_delete">Удалить проект «%1$s»? Он попадёт в Корзину, его можно восстановить в течение 30 дней.</string>
     <string name="mcp_confirm_edit">Действие: %1$s</string>
     <string name="mcp_close">Закрыть</string>
     <string name="mcp_aureaos_title">AureaOS</string>

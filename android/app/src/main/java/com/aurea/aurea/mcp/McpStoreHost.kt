@@ -132,9 +132,11 @@ class McpStoreHost(private val store: EditorStore, private val cacheDir: File) :
         val path = main { ensurePath(id) } ?: return McpReply.fail("No project with id $id.")
         return main {
             if (store.screen == Screen.Editor && store.project.path == path) return@main McpReply.fail("That project is open: close_project first.")
-            store.deleteProjects(listOf(path))
+            // 1.2.5: como na Home, o projeto vai para a Lixeira (30 dias), não sai de vez.
+            store.trashProjects(listOf(path))
             withTimeoutOrNull(10_000) { snapshotFlow { store.projects.none { it.path == path } }.first { it } }
-            if (store.projects.none { it.path == path }) McpReply.ok("Deleted.") else McpReply.fail("Could not delete the project.")
+            if (store.projects.none { it.path == path }) McpReply.ok("Moved to the Trash (the person can restore it for 30 days).")
+            else McpReply.fail("Could not delete the project.")
         }
     }
 
@@ -189,7 +191,7 @@ class McpStoreHost(private val store: EditorStore, private val cacheDir: File) :
         val p = store.project
         val compW = p.width; val compH = p.height; val compFps = p.fps.toDouble()
         if (compW <= 0 || compH <= 0) return@main McpReply.fail("The composition has no size yet.")
-        val format = when (args.optString("format", "video")) { "gif" -> ExportFormat.Gif; "png" -> ExportFormat.Frame; else -> ExportFormat.Video }
+        val format = when (args.optString("format", "video")) { "gif" -> ExportFormat.Gif; "webp" -> ExportFormat.Webp; "png" -> ExportFormat.Frame; else -> ExportFormat.Video }
         val short = args.optInt("shortSide", 0).takeIf { it > 0 } ?: min(1080, max(720, min(compW, compH)))
         val options = ExportOptions(
             shortSide = short,

@@ -131,6 +131,9 @@ internal fun CustomizeAppScreen(store: EditorStore, onDismiss: () -> Unit, onThe
                     }
                 }
 
+                // 1.2.5: fonte da interface e imagem atrás da linha do tempo e do gráfico.
+                AppAppearanceSection(store)
+
                 ReorderSection(
                     header = stringResource(R.string.cust_group_add), note = null, tag = "customize.addBar",
                     items = addItems, order = custom.addBar, locked = emptySet(),

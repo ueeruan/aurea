@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: efeito Compor com o original (a pilha de efeitos com a camada antes deles). -->
+<resources>
+    <string name="aefx_name_composite_original">与原图合成</string>
+    <string name="fx_desc_composite_original">用混合模式将效果的结果与应用效果之前的图层合成。</string>
+</resources>

@@ -315,3 +315,109 @@ AUREA_TEST(Scene3DRayTracingGpu, SaveOpenKeepsTheModeAndCapZeroFallsBackWithoutE
     AUREA_CHECK_MSG(capped.rgba == offReopened.rgba, "sem o tracado no aparelho: exatamente o renderizador de sempre");
     (void)off;
 }
+
+// 1.2.4 item 7 (Discord): "reflexos reais com linhas, baixa qualidade e
+// borrão". Chão de metal liso (espelho e polido) GRANDE, com cubos em pé e um
+// pilar, câmera pouco acima do chão. Sem os reflexos de tela (SSR desligado:
+// qualidade baixa, fora da tela, superfície áspera) o reflexo é só o traçado.
+// Antes: o reflexo dos cubos no chão não aparecia (a marcha começava a 1% da
+// caixa - num chão grande, já dentro do cubo - e os passos pulavam o cubo), as
+// faces dos cubos tinham faixas (acerto e erro alternados no chão visto de
+// lado), o Médio e o Alto davam chãos de brilho diferente (o céu da sonda saía
+// de um nível borrado do especular) e, com o SSR, o reflexo dobrava (linha
+// onde um acabava e o outro seguia). PNGs em tests/build/rt_e_*.png.
+namespace rt_test {
+void mirror_floor_scene(Scene3DRig& rig, f32 floorRoughness) {
+    AUREA_CHECK(rig.e.set_scene3d_tonemap(0, 1.f));
+    AUREA_CHECK(rig.e.set_studio_environment(1).ok());
+    (void)rig.e.add_light(0);
+    box(rig, "Chao espelho", Vec3{320, 300, 500}, Vec3{14.0f, 0.2f, 12.0f}, Vec3{}, Vec3{0.92f, 0.92f, 0.92f}, 1.0f, floorRoughness);
+    box(rig, "Vermelho", Vec3{200, 240, 420}, Vec3{1.0f, 1.0f, 1.0f}, Vec3{0, 30, 0}, Vec3{0.85f, 0.06f, 0.05f}, 0.0f, 0.5f);
+    box(rig, "Pilar", Vec3{330, 200, 450}, Vec3{0.25f, 1.8f, 0.25f}, Vec3{}, Vec3{0.9f, 0.9f, 0.9f}, 0.0f, 0.4f);
+    box(rig, "Azul", Vec3{450, 230, 560}, Vec3{1.2f, 1.2f, 1.2f}, Vec3{0, -20, 0}, Vec3{0.05f, 0.15f, 0.85f}, 0.0f, 0.5f);
+    seek_frame(rig.e, 0);
+}
+
+/// Média dos saltos de luminância entre linhas vizinhas que fogem da rampa
+/// (|segunda diferença| acima de 6 níveis), numa caixa: as LINHAS.
+f64 band_score(const Image8& img, u32 x0, u32 y0, u32 x1, u32 y1) {
+    auto luma = [&](u32 x, u32 y) {
+        const u8* p = img.at(x, y);
+        return 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+    };
+    f64 sum = 0;
+    u32 n = 0;
+    for (u32 x = x0; x < x1 && x < img.width; ++x)
+        for (u32 y = y0 + 1; y + 1 < y1 && y + 1 < img.height; ++y) {
+            const f64 d2 = std::fabs(luma(x, y - 1) - 2.0 * luma(x, y) + luma(x, y + 1));
+            if (d2 > 6.0) sum += d2;
+            ++n;
+        }
+    return n ? sum / n : 0.0;
+}
+} // namespace rt_test
+
+AUREA_TEST(Scene3DRayTracingGpu, MirrorFloorReflectionHasNoBandsAndStaysSharp) {
+    AUREA_REQUIRE_GPU();
+    using namespace rt_test;
+    for (const f32 rough : {0.03f, 0.25f}) {
+        Scene3DRig rig(640, 360);
+        mirror_floor_scene(rig, rough);
+        auto& sr = rig.e.renderer().scene_renderer();
+        const char* tag = rough < 0.1f ? "espelho" : "polido";
+        auto save = [&](const Image8& img, const char* what) {
+            char name[96];
+            std::snprintf(name, sizeof(name), "tests/build/rt_e_%s_%s.png", tag, what);
+            (void)write_png(name, img);
+        };
+        // Referência: sem traçado, com o SSR (o reflexo exato do que está na tela).
+        sr.set_screen_reflections(true);
+        set_rt(rig, 0);
+        const Image8 ref = rig.capture(640);
+        save(ref, "off");
+        sr.set_screen_reflections(false);
+        const Image8 offNoSsr = rig.capture(640);
+        save(offNoSsr, "off_semssr");
+        AUREA_CHECK(ref.width == 640 && offNoSsr.width == 640);
+        if (ref.width != 640 || offNoSsr.width != 640) return;
+        const Mean refRed = mean_rgb(ref, 215, 250, 290, 295), refBlue = mean_rgb(ref, 350, 245, 430, 290);
+        const f64 offBands = band_score(offNoSsr, 200, 160, 440, 285);
+        f64 floorLuma[2]{};
+        for (const u32 mode : {1u, 2u}) {
+            const char* tier = mode == 1 ? "medio" : "alto";
+            set_rt(rig, mode);
+            // Só o traçado (sem SSR).
+            const Image8 rt = rig.capture(640);
+            char what[48];
+            std::snprintf(what, sizeof(what), "%s_semssr", tier);
+            save(rt, what);
+            // Traçado + SSR (o que a prévia mostra nos aparelhos com SSR).
+            sr.set_screen_reflections(true);
+            const Image8 both = rig.capture(640);
+            save(both, tier);
+            sr.set_screen_reflections(false);
+            AUREA_CHECK(rt.width == 640 && both.width == 640);
+            if (rt.width != 640 || both.width != 640) continue;
+            // (1) O reflexo dos cubos no chão sai do traçado (antes: nada).
+            const Mean red = mean_rgb(rt, 215, 250, 290, 295), blue = mean_rgb(rt, 350, 245, 430, 290);
+            // (2) Sem faixas nas faces dos cubos nem no reflexo.
+            const f64 bands = band_score(rt, 200, 160, 440, 285);
+            const Mean floor = mean_rgb(rt, 20, 300, 150, 355);
+            floorLuma[mode - 1] = (floor.r + floor.g + floor.b) / 3.0;
+            std::printf("\n    %s %s: reflexo so tracado R-G %.1f / B-R %.1f (SSR %.1f / %.1f) | linhas %.2f (desligado %.2f) | chao %.1f",
+                        tag, tier, red.r - red.g, blue.b - blue.r, refRed.r - refRed.g, refBlue.b - refBlue.r, bands, offBands,
+                        floorLuma[mode - 1]);
+            AUREA_CHECK_MSG(red.r - red.g > 0.6 * (refRed.r - refRed.g), "o cubo vermelho aparece no chao pelo tracado");
+            AUREA_CHECK_MSG(blue.b - blue.r > 0.6 * (refBlue.b - refBlue.r), "o cubo azul aparece no chao pelo tracado");
+            AUREA_CHECK_MSG(bands < offBands * 1.1 + 0.05, "sem faixas a mais que o render sem tracado");
+            // (3) Espelho com o SSR junto: o reflexo de tela substitui o traçado (sem
+            // dobrar). No polido o chão em volta muda (o céu da sonda), não compara.
+            const Mean redBoth = mean_rgb(both, 215, 250, 290, 295);
+            if (rough < 0.1f)
+                AUREA_CHECK_MSG(std::fabs((redBoth.r - redBoth.g) - (refRed.r - refRed.g)) < 30.0, "SSR + tracado = o reflexo de tela");
+        }
+        // (4) Espelho: Médio e Alto com o mesmo chão (antes: céu da sonda borrado só no Médio).
+        if (rough < 0.1f) AUREA_CHECK_MSG(std::fabs(floorLuma[0] - floorLuma[1]) < 20.0, "Medio e Alto com o mesmo chao espelhado");
+        sr.set_screen_reflections(true);
+    }
+}

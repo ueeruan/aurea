@@ -273,14 +273,34 @@ internal fun withInlineGroups(rows: List<RowModel>, inner: Map<Long, List<RowMod
     return out
 }
 
-/** A linha recuada de uma camada de dentro de um grupo (sem losangos: os keyframes ficam no grupo aberto). */
-internal fun innerGroupRow(g: com.aurea.aurea.state.GroupInnerRow): RowModel {
+/**
+ * A linha recuada de uma camada de dentro de um grupo. 1.2.4 (Discord, item 6): a camada de
+ * dentro ESCOLHIDA mostra os losangos dela ([keys] = os keyframes que o motor lê para ela,
+ * `EditorStore.keysForLayer`); as outras continuam sem. O tempo já bate: o motor manda o início
+ * no tempo de fora e o offset da própria camada (`t_fora = local + início − offset`).
+ */
+internal fun innerGroupRow(g: com.aurea.aurea.state.GroupInnerRow, keys: List<KeyframeRow> = emptyList()): RowModel {
     val l = g.row
+    val k = if (keys.isEmpty()) null else buildRow(l, keys)
     return RowModel(
         id = l.id, type = LayerType.of(l.kind), start = l.startFrame, end = l.endFrame, offset = l.offsetFrames,
-        visible = l.visible, locked = l.locked, magnetic = false, animated = l.animated, name = l.name, label = l.label,
-        instants = IntArray(0), keysAt = emptyArray(), shy = l.shy, group = g.group, inlineEditable = g.editable,
+        visible = l.visible, locked = l.locked, magnetic = false, animated = k?.animated ?: l.animated, name = l.name, label = l.label,
+        instants = k?.instants ?: IntArray(0), keysAt = k?.keysAt ?: emptyArray(), shy = l.shy,
+        hiddenBefore = k?.hiddenBefore ?: false, hiddenAfter = k?.hiddenAfter ?: false,
+        group = g.group, inlineEditable = g.editable,
     )
+}
+
+/**
+ * As linhas de dentro de cada grupo aberto; só a camada escolhida ([selection] = grupo, camada)
+ * recebe [keys]. Par do `innerGroupTimelineRows` do iOS.
+ */
+internal fun innerGroupModels(
+    map: Map<Long, List<com.aurea.aurea.state.GroupInnerRow>>,
+    selection: Pair<Long, Long>?,
+    keys: List<KeyframeRow>,
+): Map<Long, List<RowModel>> = map.mapValues { (group, list) ->
+    list.map { g -> innerGroupRow(g, if (selection != null && selection.first == group && selection.second == g.row.id) keys else emptyList()) }
 }
 
 /**

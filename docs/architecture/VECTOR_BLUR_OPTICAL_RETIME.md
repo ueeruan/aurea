@@ -314,3 +314,33 @@ Sem o AE, contra a verdade física (média de 64 instantes no obturador,
 `truth_blur.py`, quadro 20, PSNR do quadro inteiro): Motion Blur por vetores
 44,3–56,6 dB (objeto rápido 0,5: 48,5 dB contra 41,4 dB sem desfoque; oclusão 1,0:
 45,2 contra 36,3).
+
+## 1.2.4 — leveza da deformação Inverso e reprodução (item 9 do Discord, 20/12/2026)
+
+* **Custo**: a deformação Inverso (padrão, aprovada em 14/12) refazia a média
+  3×3 dos vetores (`smooth_flow`) a cada passo do ponto fixo, por pixel do
+  vídeo: ~150 leituras do campo por pixel. Agora a média sai num passe só na
+  grade do campo (`flow_warp.frag`, `image.w = 3`, passe `flow-media`) e a
+  deformação lê a média pronta (`ctl.w ≥ 300`, em `u_tileF`, bilinear). Os passes
+  de blocos (só usados pelo Direto) não rodam no Inverso. Mesmo desenho: PSNR do
+  quadro novo × antigo 54,9 dB (export) e 56,8 dB (prévia parada); qualidade
+  contra a verdade (FlowLiveActionGpu, "melhor-inverso") igual em ±0,03 dB.
+* **Prévia tocando**: a 1.2.0.1 tirava a média ao tocar (raio 0) por custo, e
+  os "cacos" que o dono reprovou voltavam só na reprodução. Com o passe único a
+  média custa o mesmo: tocando usa o raio aprovado (4).
+* **Reprodução com o par atrasado** (`prepare`, `pairWaitMarks_`): com desfoque
+  vetorial, o quadro A cru (nítido) não vai mais para a tela no meio dos
+  borrados — a tela repete o último completo, como faz com o vídeo sem efeito.
+  No Rastrear › Quadro anterior, o quadro mostrado sem o B continua sendo o A
+  exato (antes ia o "mais próximo" do cache, que podia ser outro quadro).
+* `AUREA_FLOW_124_OFF=1` volta às regras da 1.2.3 (só para medir).
+  `tests/FlowCost124Gpu.inl` (`AUREA_FLOW_COST=1`) mede export, prévia parada e
+  prévia tocando (`AUREA_FLOW_AS_PLAYING`); números em `build/agents/RESULT_F.md`.
+* **Motion blur em meia resolução só na prévia tocando** (aprovado pelo dono em
+  20/12): `flow_vector_blur(..., half)` — desfoque num alvo de ½ e montagem no
+  mesmo shader (`flow_vblur.frag`, `extra.x = 1`: original onde nada anda,
+  detalhe fino de volta onde o próprio pixel não anda). Vale para o Motion Blur
+  por vetores e o desfoque vetorial da camada; o motion blur por amostras (2D/3D)
+  não passa por aqui. Prévia parada e export: idênticos (PSNR 99 dB). Tocando:
+  o passe de desfoque cai ~47 % no host; meia × inteira ~43–44 dB.
+  `AUREA_FLOW_HALF_BLUR_OFF=1` desliga (só medida).

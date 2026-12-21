@@ -261,6 +261,12 @@ struct TopBarView: View {
                 }
                 ShellBarButton(glyph: CupertinoGlyph.Gear, description: AureaText.t("editor_ajustes_projeto"), width: 40, height: EditorLayout.topBar) { openSettings() }
                     .accessibilityIdentifier("editor.projectMenu")
+                // AureaEdita (AutoEditView.swift): o estilo da edit sobre a cena montada, antes do exportar.
+                ShellBarButton(glyph: CupertinoGlyph.WandStars, description: AureaText.t("aureaedita_title"), width: 40, height: EditorLayout.topBar,
+                               bold: UiV2.shared.ligada ? .presets : nil) {
+                    model.pause(); model.modelEdit.open(model: model)
+                }
+                .accessibilityIdentifier("editor.aureaEdita")
                 Button { model.pause(); model.openExport() } label: {
                     Group {
                         if UiV2.shared.ligada { BoldIcon(glyph: .exportBox, size: 21, tint: AureaColors.accent) }
@@ -1516,6 +1522,15 @@ private struct PreviewQualityButton: View {
     }
 }
 
+/// Quando o botão Copiar e colar da barra vale (1.2.4, itens 4 e 5 do Discord): com camada
+/// escolhida, com camadas na área de transferência (bit 1 de `Engine::clipboard_state`) ou com
+/// camadas no projeto para escolher. Projeto vazio e nada copiado: apagado. Par do `CopyPasteRule` do Android.
+enum CopyPasteRule {
+    static func usable(selected: Int, clipboard: UInt32, layers: Int) -> Bool {
+        selected > 0 || clipboard & 1 != 0 || layers > 0
+    }
+}
+
 /// Omega chrome (área 02, P0-6/P1-3): o 6º botão do transporte e o popup dele
 /// (`layer_copy_paste_menu_popup`), ancorado no botão. Itens na ordem da
 /// referência: selecionar todas (ou limpar, com todas escolhidas) · duplicar ·
@@ -1532,15 +1547,21 @@ private struct CopyPasteButton: View {
 
     var body: some View {
         // 0.4.1 (mockup "interface 03"): o ícone de copiar do mockup (dois quadrados).
-        // 18/12 (pedido do dono, par do Android): só vale com uma camada escolhida; sem
-        // seleção fica apagado e não reage.
+        // 1.2.4 (Discord, itens 4 e 5; aprovado pelo dono em 20/12; par do Android): vale com
+        // camada escolhida, com camadas copiadas ou com camadas para escolher. Sem seleção o menu
+        // abre com "Selecionar todas" e "Colar" (na composição aberta); o que precisa de seleção
+        // fica apagado. O arrasto vertical da barra (highPriorityGesture no EditorView) segue
+        // evitando o toque sem querer de 18/12.
+        let usable = CopyPasteRule.usable(selected: model.selection.count,
+                                          clipboard: model.engine.clipboardState,
+                                          layers: model.layers.count)
         TransportIconButton(icon: .copy, description: AureaText.t("om_tr_copy_paste"), width: side,
-                            enabled: !model.selection.isEmpty) {
+                            enabled: usable) {
             if model.status.playing != 0 { model.playPause() }
             menu = true
         }
         .accessibilityIdentifier("transport.copyPaste")
-        .onChange(of: model.selection.isEmpty) { empty in if empty { menu = false } }
+        .onChange(of: usable) { ok in if !ok { menu = false } }
         .background(GeometryReader { g in
             Color.clear
                 .onAppear { anchor = g.frame(in: .global) }
@@ -2244,14 +2265,18 @@ struct BoneAttachSheet: View {
         let rigs = model.layers.filter { $0.id != layerId && $0.kind == 10 }
             .map { ($0, model.modelAttachBones($0.id)) }.filter { !$0.1.isEmpty }
         let models = rigs.filter { $0.0.id == parentId } + rigs.filter { $0.0.id != parentId }
+        // 20/12/2026: também os ossos 2D de outra camada (painel Ossos, BonesPanel.swift).
+        let skeletons = model.layers.filter { $0.id != layerId && RigStageState.accepts(kind: $0.kind) }
+            .map { ($0, BoneRows.read(model, layer: $0.id)) }.filter { !$0.1.rows.isEmpty }
+        let bones2d = skeletons.filter { $0.0.id == parentId } + skeletons.filter { $0.0.id != parentId }
         let currentBone = model.layerParentBone(layerId)
         VStack(alignment: .leading, spacing: 0) {
             Text(AureaText.t("bone_attach_title")).font(.system(size: 16, weight: .bold)).foregroundColor(AureaColors.text)
                 .accessibilityAddTraits(.isHeader)
             Text(AureaText.t("bone_attach_hint")).font(.system(size: 13)).foregroundColor(AureaColors.muted)
                 .padding(.top, 4).padding(.bottom, 12)
-            if models.isEmpty {
-                Text(AureaText.t("bone_attach_no_rig")).font(.system(size: 14)).foregroundColor(AureaColors.muted)
+            if models.isEmpty && bones2d.isEmpty {
+                Text(AureaText.t("bones2d_attach_sheet_none")).font(.system(size: 14)).foregroundColor(AureaColors.muted)
                     .padding(.vertical, 12).accessibilityIdentifier("boneAttach.empty")
             } else {
                 if currentBone >= 0 && parentId != 0 {
@@ -2270,6 +2295,19 @@ struct BoneAttachSheet: View {
                                 let label = boneLabel(model.boneName(entry.0.id, node), node)
                                 boneRow(label, selected: entry.0.id == parentId && node == currentBone, tag: "boneAttach.bone.\(node)") {
                                     model.setLayerParentBone(layerId, model: entry.0.id, node: node, label: label)
+                                    dismiss()
+                                }
+                            }
+                        }
+                        ForEach(bones2d, id: \.0.id) { entry in
+                            Text(entry.0.name.isEmpty ? AureaText.t("bones2d_title") : entry.0.name)
+                                .font(.system(size: 13, weight: .bold)).foregroundColor(AureaColors.muted)
+                                .padding(.top, 12).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+                            ForEach(entry.1.rows, id: \.id) { joint in
+                                let label = entry.1.label(joint)
+                                boneRow(label, selected: entry.0.id == parentId && joint.id == currentBone,
+                                        tag: "boneAttach.joint.\(entry.0.id).\(joint.id)") {
+                                    model.setLayerParentBone(layerId, model: entry.0.id, node: joint.id, label: label)
                                     dismiss()
                                 }
                             }
@@ -2386,6 +2424,7 @@ extension AureaModel {
         case .textLayout: return AureaText.t("fn_text_layout")
         case .animation: return AureaText.t("panel_animacao")
         case .character: return AureaText.t("l2d_title")
+        case .bones: return AureaText.t("bones2d_title")
         case .motionSculpt: return AureaText.t(selectedLayer?.kind == 8 ? "camera_sculpt_title" : "sculpt_title")
         }
     }

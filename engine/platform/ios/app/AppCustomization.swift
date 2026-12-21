@@ -1,4 +1,7 @@
 import SwiftUI
+import PhotosUI
+import UIKit
+import CoreText
 
 // =============================================================================
 // 1.1.5: Personalizar o app (Ajustes › Geral › Personalizar o app). Par do
@@ -267,6 +270,13 @@ struct CustomizeAppView: View {
                 } header: { sectionHeader("cust_group_look") }
                 .listRowBackground(AureaColors.lightSurfaceAlt)
 
+                // 1.2.5: fonte da interface e imagem atrás da linha do tempo e do gráfico.
+                Section {
+                    AppAppearanceSection(model: model)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+                } header: { sectionHeader("look_group") }
+                .listRowBackground(Color.clear)
+
                 reorderSection("cust_group_add", note: nil, tag: "customize.addBar", items: addItems,
                                order: custom.addBar, locked: [],
                                change: { order in save { $0.addBar = order } },
@@ -459,5 +469,455 @@ struct CustomizeAppView: View {
         .disabled(!enabled)
         .accessibilityLabel(label)
         .accessibilityIdentifier(tag)
+    }
+}
+
+// =============================================================================
+// 1.2.5 (pedido dos usuários, aprovado pelo dono em 20/12/2026): Personalizar o app ›
+// Fonte e fundo. Par do AppAppearance.kt + AppAppearanceSection.kt do Android: mesmas
+// chaves (UserDefaults "aurea.appearance.<chave>"), mesmas fontes oferecidas e as mesmas
+// regras de medida e de cópia da imagem.
+//
+//  · FONTE DA INTERFACE: a padrão (Roboto), uma das fontes que o app traz ou uma fonte
+//    importada no editor de texto, só com medidas parecidas com as da padrão
+//    (`AppFontRules`). No iOS os estilos do app são montados uma vez (`static let` de
+//    `AureaTextSpec`, `OmegaHomeType`…): a fonte escolhida passa a valer na próxima
+//    abertura do app (`AppUiFont.applied`, lido em `Font.aurea`), nunca pela metade.
+//  · IMAGEM DE FUNDO: cópia reduzida (≤ 1280 px, JPEG) em Application Support/aparencia,
+//    nunca o original, ATRÁS da linha do tempo e do gráfico, com a opacidade escolhida.
+//    Só desenho: gestos, medidas e faixas não mudam. Vale na hora.
+// =============================================================================
+
+/// A fonte da interface desta abertura do app (nome PostScript para `Font.custom`); nil = Roboto-Regular.
+enum AppUiFont {
+    static var applied: String? = nil
+}
+
+struct AppUiFontChoice: Equatable {
+    enum Kind: String { case system, bundled, imported }
+    var kind: Kind = .system
+    /// Id da embutida ou família da importada.
+    var id = ""
+    /// Arquivos da importada (a face principal primeiro).
+    var paths: [String] = []
+    var isDefault: Bool { kind == .system }
+    func same(_ other: AppUiFontChoice) -> Bool { kind == other.kind && (kind == .system || id == other.id) }
+}
+
+/// Uma fonte que o app traz (Fonts/), oferecida para a interface.
+struct AppBundledUiFont {
+    let id: String
+    let name: String
+    let file: String
+}
+
+enum AppBackdropSurface { case timeline, graph }
+
+struct AppBackdropSettings: Equatable {
+    var file: String? = nil
+    var timeline = true
+    var graph = true
+    var opacity: Float = AppBackdropRules.defaultOpacity
+    var hasImage: Bool { !(file ?? "").isEmpty }
+    func shows(_ surface: AppBackdropSurface) -> Bool { hasImage && (surface == .timeline ? timeline : graph) }
+}
+
+/// Medidas aceitas, relativas à fonte padrão (par do `AppFontRules` do Android).
+enum AppFontRules {
+    static let sample = "The quick brown fox jumps over 0123456789 Ajustes"
+    static let minWidth: CGFloat = 0.82
+    static let maxWidth: CGFloat = 1.18
+    static let minHeight: CGFloat = 0.95
+    static let maxHeight: CGFloat = 1.45
+    static func fits(width: CGFloat, height: CGFloat) -> Bool {
+        width.isFinite && height.isFinite && (minWidth...maxWidth).contains(width) && (minHeight...maxHeight).contains(height)
+    }
+}
+
+enum AppBackdropRules {
+    static let maxSide: CGFloat = 1280
+    static let maxBytes = 900_000
+    static let minOpacity: Float = 0.05
+    static let maxOpacity: Float = 0.8
+    static let defaultOpacity: Float = 0.3
+    static func clamp(_ value: Float) -> Float { value.isFinite ? min(max(value, minOpacity), maxOpacity) : defaultOpacity }
+    /// Só "fundo-<n>.jpg": o nome gravado nunca aponta para fora da pasta.
+    static func validName(_ name: String) -> Bool { name.range(of: #"^fundo-[0-9]{1,20}\.jpg$"#, options: .regularExpression) != nil }
+}
+
+/// O estado do aparelho, observável (a linha do tempo e o gráfico redesenham quando muda).
+final class AppAppearanceStore: ObservableObject {
+    static let shared = AppAppearanceStore()
+    static let prefix = "aurea.appearance."
+    static let bundled = [
+        AppBundledUiFont(id: "montserrat", name: "Montserrat", file: "Montserrat-SemiBold"),
+        AppBundledUiFont(id: "nunito", name: "Nunito", file: "Nunito-SemiBold"),
+        AppBundledUiFont(id: "barlow", name: "Barlow Semi Condensed", file: "BarlowSemiCondensed-Regular"),
+    ]
+    private static let keys = ["schema", "uiFont.kind", "uiFont.id", "uiFont.paths", "backdrop.file",
+                               "backdrop.timeline", "backdrop.graph", "backdrop.opacity"]
+
+    @Published private(set) var font: AppUiFontChoice
+    @Published private(set) var backdrop: AppBackdropSettings
+    @Published private(set) var image: UIImage? = nil
+    private var fitCache: [String: Bool] = [:]
+    private var names: [String: String] = [:]
+
+    /// Lê a escolha e fixa a fonte desta abertura. Chamado no `AureaApp.init`, antes da 1ª tela.
+    static func bootstrap() { _ = shared }
+
+    private init() {
+        let d = UserDefaults.standard
+        func get(_ key: String) -> String? { d.string(forKey: Self.prefix + key) }
+        var font = AppUiFontChoice()
+        var backdrop = AppBackdropSettings()
+        if get("schema") != nil {
+            let kind = AppUiFontChoice.Kind(rawValue: get("uiFont.kind") ?? "") ?? .system
+            let id = get("uiFont.id") ?? ""
+            let paths = (get("uiFont.paths") ?? "").split(separator: "\n").map { Self.absolute(String($0)) }.filter { !$0.isEmpty }
+            if kind == .bundled, Self.bundled.contains(where: { $0.id == id }) { font = AppUiFontChoice(kind: .bundled, id: id) }
+            else if kind == .imported, !id.isEmpty, !paths.isEmpty { font = AppUiFontChoice(kind: .imported, id: id, paths: paths) }
+            backdrop.file = get("backdrop.file").flatMap { AppBackdropRules.validName($0) ? $0 : nil }
+            backdrop.timeline = get("backdrop.timeline") != "0"
+            backdrop.graph = get("backdrop.graph") != "0"
+            backdrop.opacity = AppBackdropRules.clamp(Float(get("backdrop.opacity") ?? "") ?? AppBackdropRules.defaultOpacity)
+        }
+        self.font = font
+        self.backdrop = backdrop
+        // A fonte desta abertura: a gravada, se ainda abre e cabe; senão a padrão (e grava a padrão).
+        if !font.isDefault {
+            if let name = postScriptName(font), fits(name) { AppUiFont.applied = name }
+            else { self.font = AppUiFontChoice(); save() }
+        }
+        loadImage()
+    }
+
+    // MARK: gravação
+
+    private static var documentsPath: String { AureaPaths.documents.path }
+    /// Caminho dentro de Documents vira relativo ("docs:…"): o contêiner do app muda de caminho nas atualizações.
+    private static func portable(_ path: String) -> String {
+        let docs = documentsPath
+        return path.hasPrefix(docs + "/") ? "docs:" + String(path.dropFirst(docs.count + 1)) : path
+    }
+    private static func absolute(_ path: String) -> String {
+        path.hasPrefix("docs:") ? documentsPath + "/" + String(path.dropFirst(5)) : path
+    }
+
+    private var isDefault: Bool { font.isDefault && backdrop == AppBackdropSettings() }
+
+    private func save() {
+        let d = UserDefaults.standard
+        for key in Self.keys { d.removeObject(forKey: Self.prefix + key) }
+        guard !isDefault else { return }
+        var out: [String: String] = [
+            "schema": "1",
+            "uiFont.kind": font.kind.rawValue,
+            "backdrop.timeline": backdrop.timeline ? "1" : "0",
+            "backdrop.graph": backdrop.graph ? "1" : "0",
+            "backdrop.opacity": String(AppBackdropRules.clamp(backdrop.opacity)),
+        ]
+        if !font.isDefault {
+            out["uiFont.id"] = font.id
+            out["uiFont.paths"] = font.paths.map(Self.portable).joined(separator: "\n")
+        }
+        if let file = backdrop.file { out["backdrop.file"] = file }
+        for (key, value) in out { d.set(value, forKey: Self.prefix + key) }
+    }
+
+    // MARK: fonte
+
+    /// Registra os arquivos da escolha no CoreText (só neste processo) e devolve o nome da face principal.
+    func postScriptName(_ choice: AppUiFontChoice) -> String? {
+        let cacheKey = "\(choice.kind.rawValue):\(choice.id)"
+        if let name = names[cacheKey] { return name }
+        var urls: [URL] = []
+        switch choice.kind {
+        case .system: return nil
+        case .bundled:
+            guard let item = Self.bundled.first(where: { $0.id == choice.id }),
+                  let url = Bundle.main.url(forResource: item.file, withExtension: "ttf", subdirectory: "Fonts")
+                    ?? Bundle.main.url(forResource: item.file, withExtension: "ttf") else { return nil }
+            urls = [url]
+        case .imported:
+            urls = choice.paths.filter { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) }
+        }
+        guard let main = urls.first else { return nil }
+        for url in urls { CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil) }
+        let descriptors = CTFontManagerCreateFontDescriptorsFromURL(main as CFURL) as? [CTFontDescriptor] ?? []
+        guard let name = descriptors.first.flatMap({ CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String }),
+              UIFont(name: name, size: 12) != nil else { return nil }
+        names[cacheKey] = name
+        return name
+    }
+
+    /// A face cabe na interface? (largura de uma frase e altura de linha perto das da Roboto).
+    func fits(_ name: String) -> Bool {
+        if let cached = fitCache[name] { return cached }
+        guard let probe = UIFont(name: name, size: 100) else { return false }
+        let base = UIFont(name: "Roboto-Regular", size: 100) ?? UIFont.systemFont(ofSize: 100)
+        let sample = AppFontRules.sample as NSString
+        let baseWidth = sample.size(withAttributes: [.font: base]).width
+        guard baseWidth > 0 else { return false }
+        let ok = AppFontRules.fits(width: sample.size(withAttributes: [.font: probe]).width / baseWidth,
+                                   height: (probe.ascender - probe.descender) / 100)
+        fitCache[name] = ok
+        return ok
+    }
+
+    /// Serve para a interface? (abre e cabe).
+    func choiceFits(_ choice: AppUiFontChoice) -> Bool {
+        if choice.isDefault { return true }
+        guard let name = postScriptName(choice) else { return false }
+        return fits(name)
+    }
+
+    /// Grava a escolha; falso quando a fonte não abre ou não cabe (nada muda).
+    @discardableResult
+    func setFont(_ choice: AppUiFontChoice) -> Bool {
+        guard !choice.same(font) else { return true }
+        guard choiceFits(choice) else { return false }
+        font = choice
+        save()
+        return true
+    }
+
+    /// A escolha gravada ainda não é a desta abertura.
+    var fontWaitsForRestart: Bool {
+        (font.isDefault ? nil : postScriptName(font)) != AppUiFont.applied
+    }
+
+    /// A fonte da prévia (a escolhida, mesmo antes de valer no app).
+    func previewFont(size: CGFloat) -> Font {
+        if let name = font.isDefault ? "Roboto-Regular" : postScriptName(font) { return .custom(name, fixedSize: size) }
+        return .aurea(size: size)
+    }
+
+    /// As importadas por família, a face principal (regular, sem itálico) primeiro.
+    static func importedFamilies(_ items: [ContentFontItem]) -> [AppUiFontChoice] {
+        let faces = items.filter { $0.imported && !$0.family.trimmingCharacters(in: .whitespaces).isEmpty && !$0.path.isEmpty }
+        let grouped = Dictionary(grouping: faces) { $0.family.trimmingCharacters(in: .whitespaces) }
+        return grouped.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }.map { family in
+            let ordered = grouped[family]!.sorted {
+                ($0.italic ? 1 : 0, abs(Int($0.weight) - 400), $0.weight) < ($1.italic ? 1 : 0, abs(Int($1.weight) - 400), $1.weight)
+            }
+            var paths: [String] = []
+            for item in ordered where !paths.contains(item.path) { paths.append(item.path) }
+            return AppUiFontChoice(kind: .imported, id: family, paths: paths)
+        }
+    }
+
+    // MARK: imagem de fundo
+
+    private static var folder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("aparencia", isDirectory: true)
+    }
+
+    private func loadImage() {
+        guard let file = backdrop.file else { image = nil; return }
+        let url = Self.folder.appendingPathComponent(file)
+        if let loaded = UIImage(contentsOfFile: url.path) { image = loaded; return }
+        // A cópia sumiu: tira a imagem em vez de deixar um fundo vazio.
+        image = nil
+        backdrop.file = nil
+        save()
+    }
+
+    /// Guarda a cópia reduzida (≤ 1280 px, JPEG até 900 KB) e passa a usá-la. A anterior sai.
+    @discardableResult
+    func setImage(_ source: UIImage) -> Bool {
+        let side = max(source.size.width, source.size.height)
+        guard side > 0 else { return false }
+        let k = min(1, AppBackdropRules.maxSide / side)
+        let size = CGSize(width: max(1, (source.size.width * k).rounded()), height: max(1, (source.size.height * k).rounded()))
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1; format.opaque = true
+        // `draw` respeita a orientação da foto.
+        let scaled = UIGraphicsImageRenderer(size: size, format: format).image { _ in source.draw(in: CGRect(origin: .zero, size: size)) }
+        var data: Data? = nil
+        for quality in [0.82, 0.68, 0.55] as [CGFloat] {
+            data = scaled.jpegData(compressionQuality: quality)
+            if let bytes = data, bytes.count <= AppBackdropRules.maxBytes { break }
+        }
+        guard let data else { return false }
+        let name = "fundo-\(Int64(Date().timeIntervalSince1970 * 1000)).jpg"
+        do {
+            try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+            try data.write(to: Self.folder.appendingPathComponent(name), options: .atomic)
+        } catch { return false }
+        removeCopies(except: name)
+        backdrop.file = name
+        image = scaled
+        save()
+        return true
+    }
+
+    func clearImage() {
+        backdrop.file = nil
+        image = nil
+        removeCopies(except: nil)
+        save()
+    }
+
+    private func removeCopies(except keep: String?) {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: Self.folder.path)) ?? []
+        for file in files where file != keep { try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(file)) }
+    }
+
+    /// Opacidade e onde aparece (a imagem não muda). `persist: false` durante o arrasto da régua.
+    func setBackdrop(_ next: AppBackdropSettings, persist: Bool = true) {
+        var value = next
+        value.file = backdrop.file
+        value.opacity = AppBackdropRules.clamp(next.opacity)
+        backdrop = value
+        if persist { save() }
+    }
+}
+
+/// A imagem de fundo dos Ajustes ATRÁS do conteúdo (linha do tempo, gráfico): só desenho, sem toque,
+/// fora do leitor de tela e sem mudar medidas (use em `.background`).
+struct AppBackdropLayer: View {
+    let surface: AppBackdropSurface
+    @ObservedObject private var store = AppAppearanceStore.shared
+    var body: some View {
+        GeometryReader { geo in
+            if store.backdrop.shows(surface), let image = store.image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                    .opacity(Double(store.backdrop.opacity))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Personalizar o app › Fonte e fundo, no padrão de parâmetros do editor (cartões, escolha, régua
+/// e interruptores). Par do `AppAppearanceSection` do Android.
+struct AppAppearanceSection: View {
+    @ObservedObject var model: AureaModel
+    @ObservedObject private var store = AppAppearanceStore.shared
+    @ObservedObject private var library = FontLibrary.shared
+    @State private var usable: [AppUiFontChoice] = []
+    @State private var skipped = 0
+    @State private var photoItem: PhotosPickerItem?
+    @State private var busy = false
+
+    private var choices: [(AppUiFontChoice, String)] {
+        var out: [(AppUiFontChoice, String)] = [(AppUiFontChoice(), AureaText.t("look_font_default"))]
+        for item in AppAppearanceStore.bundled { out.append((AppUiFontChoice(kind: .bundled, id: item.id), item.name)) }
+        for item in usable { out.append((item, AureaText.t("look_font_imported", item.id))) }
+        if !out.contains(where: { $0.0.same(store.font) }) { out.append((store.font, AureaText.t("look_font_imported", store.font.id))) }
+        return out
+    }
+
+    var body: some View {
+        let list = choices
+        let selected = list.firstIndex { $0.0.same(store.font) } ?? 0
+        VStack(alignment: .leading, spacing: 0) {
+            AmCard(AureaText.t("look_font_title"), id: "customize.font") {
+                AmChoiceRow(label: AureaText.t("look_font"), options: list.map(\.1), selected: selected, tag: "customize.font.pick") { i in
+                    guard list.indices.contains(i) else { return }
+                    if !store.setFont(list[i].0) { model.toast = AureaText.t("look_font_rejected") }
+                }
+                Text(AureaText.t("look_font_preview")).font(store.previewFont(size: 17)).foregroundStyle(AureaColors.text)
+                    .lineLimit(1).truncationMode(.tail)
+                    .padding(.horizontal, AmMetrics.inset).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("customize.font.preview")
+                if store.fontWaitsForRestart { AmNote(text: AureaText.t("look_font_next_launch_ios"), color: AureaColors.accent) }
+                AmNote(text: AureaText.t("look_font_note"))
+                if skipped > 0 { AmNote(text: AureaText.t("look_font_skipped", skipped)) }
+                AmNavRow(glyph: CupertinoGlyph.ArrowCounterclockwise, label: AureaText.t("cust_reset_section"), tag: "customize.font.reset",
+                         enabled: !store.font.isDefault, chevron: false) {
+                    store.setFont(AppUiFontChoice())
+                    model.toast = AureaText.t("cust_reset_done")
+                }
+            }
+            AmCard(AureaText.t("look_bg_title"), id: "customize.backdrop") {
+                let b = store.backdrop
+                if b.hasImage, let image = store.image {
+                    ZStack {
+                        AureaColors.editorCanvas
+                        Image(uiImage: image).resizable().scaledToFill().opacity(Double(b.opacity))
+                    }
+                    .frame(height: 72).frame(maxWidth: .infinity).clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: AmMetrics.radius))
+                    .padding(.horizontal, AmMetrics.inset).padding(.vertical, 6)
+                    .accessibilityElement()
+                    .accessibilityLabel(AureaText.t("look_bg_preview"))
+                    .accessibilityIdentifier("customize.backdrop.preview")
+                }
+                PhotosPicker(selection: $photoItem, matching: .images) {
+                    HStack(spacing: 0) {
+                        CupertinoGlyph.text(CupertinoGlyph.Photo, size: 17, color: AureaColors.accent).padding(.trailing, 10)
+                        Text(AureaText.t(b.hasImage ? "shape3d_image_change" : "shape3d_image_pick")).font(.aurea(size: 14))
+                            .foregroundStyle(busy ? AureaColors.fxDisabledText : AureaColors.text)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+                        CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 12, color: AureaColors.fxListIcon).mirrorsInRtl()
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: AmMetrics.row)
+                    .background(AureaColors.fxLowSurface, in: RoundedRectangle(cornerRadius: AmMetrics.radius))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(AureaPressStyle(shrink: 1))
+                .disabled(busy)
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .accessibilityLabel(AureaText.t(b.hasImage ? "shape3d_image_change" : "shape3d_image_pick"))
+                .accessibilityIdentifier("customize.backdrop.pick")
+                if b.hasImage {
+                    AmRuler(label: AureaText.t("look_bg_opacity"), value: b.opacity * 100, step: 0.4,
+                            range: (AppBackdropRules.minOpacity * 100)...(AppBackdropRules.maxOpacity * 100),
+                            text: "\(Int((b.opacity * 100).rounded()))%", reset: AppBackdropRules.defaultOpacity * 100,
+                            identifier: "customize.backdrop.opacity",
+                            onBegin: {},
+                            onValue: { v in var next = store.backdrop; next.opacity = v / 100; store.setBackdrop(next, persist: false) },
+                            onEnd: { store.setBackdrop(store.backdrop) },
+                            onReset: { var next = store.backdrop; next.opacity = AppBackdropRules.defaultOpacity; store.setBackdrop(next) })
+                    AmToggleRow(label: AureaText.t("look_bg_timeline"), on: b.timeline, id: "customize.backdrop.timeline") { on in
+                        var next = store.backdrop; next.timeline = on; store.setBackdrop(next)
+                    }
+                    AmToggleRow(label: AureaText.t("look_bg_graph"), on: b.graph, id: "customize.backdrop.graph") { on in
+                        var next = store.backdrop; next.graph = on; store.setBackdrop(next)
+                    }
+                    AmNavRow(glyph: CupertinoGlyph.Trash, label: AureaText.t("look_bg_remove"), tag: "customize.backdrop.clear",
+                             danger: true, chevron: false) { store.clearImage() }
+                }
+                AmNote(text: AureaText.t("look_bg_note"))
+            }
+        }
+        .amParams(true)
+        .padding(.bottom, 6)
+        .accessibilityIdentifier("customize.look")
+        .onAppear {
+            if library.items.isEmpty { library.reload(model.engine) }
+            measure()
+        }
+        .onChange(of: library.items) { _ in measure() }
+        .onChange(of: photoItem) { item in
+            guard let item else { return }
+            busy = true
+            Task {
+                let data = try? await item.loadTransferable(type: Data.self)
+                let image = data.flatMap { UIImage(data: $0) }
+                await MainActor.run {
+                    if let image, store.setImage(image) {} else { model.toast = AureaText.t("look_bg_failed") }
+                    busy = false
+                    photoItem = nil
+                }
+            }
+        }
+    }
+
+    /// As importadas que cabem (abrir e medir cada família é rápido, mas não de graça: só ao abrir a tela).
+    private func measure() {
+        let families = AppAppearanceStore.importedFamilies(library.items)
+        let ok = families.filter { store.choiceFits($0) }
+        usable = ok
+        skipped = families.count - ok.count
     }
 }

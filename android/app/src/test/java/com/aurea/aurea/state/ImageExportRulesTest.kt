@@ -56,7 +56,9 @@ class ImageExportRulesTest {
         assertEquals("image/png", ExportFormat.Frame.mime)
         assertEquals("application/zip", ExportFormat.Sequence.mime)
         assertEquals("gif", ExportFormat.Gif.extension)
-        // O código atravessa a ponte como ImageExportFormat (0 PNG, 1 sequência, 2 GIF).
-        assertEquals(listOf(-1, 0, 1, 2), ExportFormat.entries.map { it.engineCode })
+        // O código atravessa a ponte como ImageExportFormat (0 PNG, 1 sequência, 2 GIF, 3 WebP).
+        assertEquals(listOf(-1, 0, 1, 2, 3), ExportFormat.entries.map { it.engineCode })
+        assertEquals("image/webp", ExportFormat.Webp.mime)
+        assertEquals("webp", ExportFormat.Webp.extension)
     }
 }

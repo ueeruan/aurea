@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Lixeira de projetos (aba Projetos > Lixeira; motor project/ProjectTrash.hpp). -->
+<resources>
+    <string name="trash_tab">المهملات</string>
+    <string name="trash_tab_count">المهملات (%1$d)</string>
+    <string name="trash_title">المهملات</string>
+    <string name="trash_note">تبقى المشاريع المحذوفة هنا 30 يومًا. بعد ذلك تُحذف نهائيًا مع الوسائط التي كانت تستخدمها وحدها.</string>
+    <string name="trash_empty_state">المهملات فارغة.</string>
+    <string name="trash_empty_action">إفراغ</string>
+    <string name="trash_empty_title">إفراغ المهملات؟</string>
+    <string name="trash_delete_forever">حذف نهائي</string>
+    <string name="trash_delete_forever_message">سيُحذف نهائيًا مع الوسائط التي كان يستخدمها وحده (%1$s). لا يمكن التراجع عن ذلك.</string>
+    <string name="trash_restore">استعادة</string>
+    <string name="trash_restore_a11y">استعادة %1$s</string>
+    <string name="trash_delete_forever_a11y">حذف %1$s نهائيًا</string>
+    <string name="trash_deleted_on">حُذف في %1$s</string>
+    <string name="trash_moved">نُقل إلى المهملات. يمكنك استعادته خلال 30 يومًا.</string>
+    <string name="trash_move_failed">تعذّر النقل إلى المهملات. المشروع ما زال في القائمة.</string>
+    <string name="trash_restored">عاد %1$s إلى المشاريع.</string>
+    <string name="trash_restore_failed">تعذّرت استعادة المشروع.</string>
+    <string name="trash_delete_message">سينتقل إلى المهملات ويمكن استعادته خلال 30 يومًا.</string>
+    <plurals name="trash_summary">
+        <item quantity="zero">%1$d مشروع · %2$s</item>
+        <item quantity="one">مشروع واحد · %2$s</item>
+        <item quantity="two">مشروعان · %2$s</item>
+        <item quantity="few">%1$d مشاريع · %2$s</item>
+        <item quantity="many">%1$d مشروعًا · %2$s</item>
+        <item quantity="other">%1$d مشروع · %2$s</item>
+    </plurals>
+    <plurals name="trash_empty_message">
+        <item quantity="zero">لا مشاريع (%2$s).</item>
+        <item quantity="one">سيُحذف مشروع واحد نهائيًا (%2$s). لا يمكن التراجع عن ذلك.</item>
+        <item quantity="two">سيُحذف مشروعان نهائيًا (%2$s). لا يمكن التراجع عن ذلك.</item>
+        <item quantity="few">ستُحذف %1$d مشاريع نهائيًا (%2$s). لا يمكن التراجع عن ذلك.</item>
+        <item quantity="many">سيُحذف %1$d مشروعًا نهائيًا (%2$s). لا يمكن التراجع عن ذلك.</item>
+        <item quantity="other">سيُحذف %1$d مشروع نهائيًا (%2$s). لا يمكن التراجع عن ذلك.</item>
+    </plurals>
+    <plurals name="trash_days_left">
+        <item quantity="zero">يُحذف اليوم</item>
+        <item quantity="one">يُحذف بعد يوم واحد</item>
+        <item quantity="two">يُحذف بعد يومين</item>
+        <item quantity="few">يُحذف بعد %1$d أيام</item>
+        <item quantity="many">يُحذف بعد %1$d يومًا</item>
+        <item quantity="other">يُحذف بعد %1$d يوم</item>
+    </plurals>
+</resources>

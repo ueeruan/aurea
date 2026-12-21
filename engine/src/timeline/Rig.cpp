@@ -65,15 +65,76 @@ i32 index_of(const RigData& rig, u32 id) noexcept {
     return -1;
 }
 
+namespace {
+
+/// Valor da trilha RigBone (com chave) no instante; sem chave, `fallback`.
+f32 rig_track(const Layer& l, u32 channel, u32 id, f64 local, f32 fallback) noexcept {
+    const Track* t = l.tracks.find(TrackProperty::RigBone, channel, id);
+    if (!t || t->keys.empty()) return std::isfinite(fallback) ? fallback : 0.0f;
+    const f32 v = t->value_or_f(local, fallback);
+    return std::isfinite(v) ? v : 0.0f;
+}
+
+} // namespace
+
 void sample_angles(const Layer& l, FrameIndex local, std::vector<f32>& deg) {
     deg.assign(l.rig.joints.size(), 0.0f);
     for (u32 i = 0; i < l.rig.joints.size(); ++i) {
-        const f32 v = l.tracks.sample_or(TrackProperty::RigBone, local, 0.0f, kInvalidIndex, l.rig.joints[i].id);
-        deg[i] = std::isfinite(v) ? v : 0.0f;
+        const RigJoint& j = l.rig.joints[i];
+        deg[i] = rig_track(l, kInvalidIndex, j.id, static_cast<f64>(local.value), j.angle);
     }
 }
 
+void sample_pose(const Layer& l, f64 local, std::vector<f32>& deg, std::vector<Vec2>& move) {
+    const u32 n = static_cast<u32>(l.rig.joints.size());
+    deg.assign(n, 0.0f);
+    move.assign(n, Vec2{0.0f, 0.0f});
+    for (u32 i = 0; i < n; ++i) {
+        const RigJoint& j = l.rig.joints[i];
+        deg[i] = rig_track(l, kInvalidIndex, j.id, local, j.angle);
+        if (parent_index(l.rig, i) < 0)
+            move[i] = Vec2{rig_track(l, kRootX, j.id, local, j.move.x), rig_track(l, kRootY, j.id, local, j.move.y)};
+    }
+}
+
+bool posed(const std::vector<f32>& deg, const std::vector<Vec2>& move) noexcept {
+    for (f32 a : deg) if (std::fabs(a) > 1e-4f) return true;
+    for (Vec2 m : move) if (std::fabs(m.x) > 1e-4f || std::fabs(m.y) > 1e-4f) return true;
+    return false;
+}
+
+f32 influence_radius(const RigData& rig, f32 width, f32 height) noexcept {
+    if (std::isfinite(rig.influence) && rig.influence > 0.0f) return std::max(1.0f, rig.influence);
+    return std::max(4.0f, 0.05f * std::max(width, height));
+}
+
+bool joint_affine(const Layer& l, u32 jointId, f64 local, Affine& out) {
+    const i32 i = index_of(l.rig, jointId);
+    if (i < 0) return false;
+    std::vector<f32> deg;
+    std::vector<Vec2> move;
+    std::vector<Affine> bones;
+    sample_pose(l, local, deg, move);
+    pose(l.rig, deg, move, bones);
+    out = bones[static_cast<u32>(i)];
+    return true;
+}
+
+void subtree(const RigData& rig, u32 id, std::vector<u32>& out) {
+    out.clear();
+    if (index_of(rig, id) < 0) return;
+    out.push_back(id);
+    // Em largura, sem repetir (dado corrompido com ciclo não trava).
+    for (usize k = 0; k < out.size() && out.size() <= kMaxJoints; ++k)
+        for (const RigJoint& j : rig.joints)
+            if (j.parent == out[k] && j.id != out[k] && std::find(out.begin(), out.end(), j.id) == out.end()) out.push_back(j.id);
+}
+
 void pose(const RigData& rig, const std::vector<f32>& deg, std::vector<Affine>& out) {
+    pose(rig, deg, std::vector<Vec2>{}, out);
+}
+
+void pose(const RigData& rig, const std::vector<f32>& deg, const std::vector<Vec2>& move, std::vector<Affine>& out) {
     const u32 n = static_cast<u32>(rig.joints.size());
     out.assign(n, Affine{});
     std::vector<u8> state(n, 0);   // 0 por fazer, 1 fazendo (ciclo), 2 pronto
@@ -88,6 +149,10 @@ void pose(const RigData& rig, const std::vector<f32>& deg, std::vector<Affine>& 
         if (p >= 0)
             m = compose(self(self, static_cast<u32>(p), depth + 1),
                         rotation_about(rig.joints[static_cast<u32>(p)].pos, j < deg.size() ? deg[j] : 0.0f));
+        else if (j < move.size() && std::isfinite(move[j].x) && std::isfinite(move[j].y)) {
+            m.tx = move[j].x;   // raiz: o esqueleto inteiro anda junto
+            m.ty = move[j].y;
+        }
         out[j] = m;
         state[j] = 2;
         return m;
@@ -137,7 +202,7 @@ void build_skin(const RigData& rig, f32 width, f32 height, u32 cells, SkinMesh& 
     // lado maior): perto de uma junta os dois ossos se misturam (a dobra fica
     // lisa) e longe dela só o osso da região manda (girar a mão não arrasta o
     // ombro). Até 4 ossos, normalizados.
-    const f32 blend = std::max(4.0f, 0.05f * longSide);
+    const f32 blend = influence_radius(rig, width, height);
     out.bone.assign(static_cast<usize>(vcount) * kMaxInfluences, 0u);
     out.weight.assign(static_cast<usize>(vcount) * kMaxInfluences, 0.0f);
     std::vector<f32> dist(segs.size());

@@ -313,6 +313,15 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 showToast(message)
             })
     }
+    /**
+     * 20/12 "Model Edit by Aurea" (aba Modelos) e AureaEdita (botão do editor): o estilo
+     * medido nos clipes e marcas da composição atual; a montagem é do motor (Engine::model_edit).
+     */
+    val modelEdit by lazy { com.aurea.aurea.autoedit.ModelEditState(app, engine, viewModelScope, this) }
+    /** Alguma importação ainda rodando (o Model Edit espera a música e os clipes entrarem). */
+    internal val importing: Boolean get() = activeImports > 0
+    /** O véu de trabalho do editor (Model Edit montando); nulo tira. */
+    internal fun setWorkVeil(message: String?) { busyMessage = message }
     internal val areaDeepLight by lazy {
         com.aurea.aurea.editor.AreaDeepLightState(app, engine, viewModelScope) { target ->
             screen == Screen.Editor && projectGeneration == target.project && composition?.id == target.composition
@@ -2967,6 +2976,52 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         rigRevision++
         refreshNow()
     }
+
+    // --- 20/12/2026: criador de Ossos (painel BonesPanel.kt, palco RigStage.kt) ---
+    private var rigBonesBuf = FloatArray(8 + 11 * 16)
+
+    /** Cabeçalho (8) + 11 floats por junta (Engine::query_rig_bones). Vazio = a camada não aceita ossos. */
+    fun rigBones(layer: Long): FloatArray {
+        var need = engine.queryRigBones(layer, rigBonesBuf)
+        if (need > rigBonesBuf.size) {
+            rigBonesBuf = FloatArray(need)
+            need = engine.queryRigBones(layer, rigBonesBuf)
+        }
+        return if (need <= 0) FloatArray(0) else rigBonesBuf.copyOf(need)
+    }
+    fun rigJointNames(layer: Long): Array<String> = engine.rigJointNames(layer)
+    fun rigRenameJoint(layer: Long, joint: Int, name: String) {
+        if (engine.rigRenameJoint(layer, joint, name)) { rigRevision++; refreshNow() }
+    }
+    /** Junta nova (raiz com [parent] −1); [continuing] = o mesmo arrasto (um desfazer). */
+    fun rigAddJoint(layer: Long, parent: Int, x: Float, y: Float, continuing: Boolean): Int {
+        val j = engine.rigBoneEdit(layer, 0, parent, x, y, continuing)
+        if (j >= 0) rigRevision++
+        return j
+    }
+    /** Montar: a ponta gira e estica o osso; as juntas de baixo vão junto. */
+    fun rigMoveJointTree(layer: Long, joint: Int, x: Float, y: Float, continuing: Boolean) {
+        if (engine.rigBoneEdit(layer, 1, joint, x, y, continuing) >= 0) rigRevision++
+    }
+    /** Régua do ângulo (°); com chave grava no cabeçote, sem chave é o valor parado. */
+    fun rigSetJointAngle(layer: Long, joint: Int, degrees: Float, continuing: Boolean) {
+        if (playing) pause()
+        if (engine.rigBoneEdit(layer, 2, joint, degrees, 0f, continuing) >= 0) rigRevision++
+    }
+    fun rigSetRootMove(layer: Long, joint: Int, dx: Float, dy: Float, continuing: Boolean) {
+        if (playing) pause()
+        if (engine.rigBoneEdit(layer, 3, joint, dx, dy, continuing) >= 0) rigRevision++
+    }
+    fun rigToggleJointKey(layer: Long, joint: Int) {
+        if (engine.rigBoneEdit(layer, 4, joint, 0f, 0f, false) >= 0) { rigRevision++; refreshNow() }
+    }
+    fun rigSetInfluence(layer: Long, radius: Float, continuing: Boolean) {
+        if (engine.rigBoneEdit(layer, 5, -1, radius, 0f, continuing) >= 0) rigRevision++
+    }
+    fun rigClear(layer: Long) {
+        if (engine.rigClear(layer)) { rigRevision++; refreshNow() }
+    }
+    fun rigAttachedLayers(layer: Long, joint: Int): LongArray = engine.rigAttachedLayers(layer, joint)
     // Malha de deformação no palco (editor/MeshWarpStage.kt). `rigRevision`
     // serve de relógio do desenho também (sobe a cada edição).
     fun meshWarp(layer: Long, effect: Int): FloatArray {
@@ -3320,6 +3375,18 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     /** GIF animado (0.2.7): os quadros numa pré-composição, em loop. */
     fun importGif(uri: Uri) = importLayeredFile(uri, gif = true)
+
+    /**
+     * 1.2.5: WebP ANIMADO vira a mesma pré-composição em loop do GIF (o sistema
+     * decodifica: Android 12+). null = não é WebP, é parado, o Android não anima ou
+     * a cópia do app falhou (URI): quem chama importa como imagem comum, como antes.
+     */
+    private fun importAnimatedWebp(source: String, name: String, mime: String?, ext: String): Long? {
+        if (mime != "image/webp" && ext != "webp") return null
+        if (source.startsWith("content:")) return null
+        val id = engine.importAnimatedImage(source, name)
+        return if (id == -NOT_ANIMATED) null else id
+    }
 
     private fun importLayeredFile(uri: Uri, gif: Boolean) {
         if (!acceptsImport()) return
@@ -7027,7 +7094,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                                 // Corte do agente: a camada já sai cortada (o mesmo passo de desfazer da importação).
                                 if (created >= 0 && trim != null) engine.applyImportTiming(created, 0, trim.first, trim.last)
                             }
-                            else {
+                            else importAnimatedWebp(source, name, mime, ext) ?: run {
                                 val orientation = AureaEngine.exifOrientation(app, uri)
                                 val bmp = AureaEngine.decodeBitmapRgba(app, uri) ?: return@withContext -1L
                                 try {
@@ -7128,7 +7195,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                                 audio -> engine.importAudio(source, display.substringBeforeLast('.').ifEmpty { appText(R.string.target_audio) })
                                 layered -> importLayeredNow(uri, mime == "image/gif" || ext == "gif")
                                 pick.video -> engine.importVideoWindow(source, name, media.windowStartUs, media.originRef)
-                                else -> {
+                                else -> importAnimatedWebp(source, name, mime, ext) ?: run {
                                     val orientation = AureaEngine.exifOrientation(app, uri)
                                     val bmp = AureaEngine.decodeBitmapRgba(app, uri) ?: return@withContext -1L
                                     try {
@@ -13561,6 +13628,81 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // =========================================================================
+    // 1.2.5 Lixeira de projetos (ProjectTrash.kt + motor: project/ProjectTrash.hpp)
+    // =========================================================================
+    /** As entradas da lixeira, a mais recente primeiro (lidas em [refreshTrash]). */
+    var trashEntries by mutableStateOf<List<TrashEntry>>(emptyList())
+        private set
+
+    /**
+     * "Apagar" na Home e no AureaMCP: o projeto vai para a lixeira (30 dias), com
+     * as cópias de recuperação, o sidecar e a miniatura. A mídia fica (só sai ao
+     * apagar de vez). O que o motor não conseguiu mover fica onde está e avisa.
+     */
+    fun trashProjects(paths: Collection<String>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val dirs = directories()
+            val failed = paths.count { !ProjectTrash.move(it, dirs.thumbs, dirs.projects) }
+            withContext(Dispatchers.Main) {
+                refreshProjects()
+                if (failed > 0) errorMessage = appText(R.string.trash_move_failed)
+                else showToast(appText(R.string.trash_moved, paths.size))
+            }
+        }
+    }
+
+    /** Relê a lixeira; com o motor pronto, o que passou de 30 dias sai de vez antes. */
+    fun refreshTrash() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val dirs = directories()
+            var list = ProjectTrash.list(dirs.projects)
+            val now = System.currentTimeMillis()
+            val expired = list.filter { it.expiresAtMs <= now }
+            // Sem o motor a mídia não seria liberada: espera a próxima leitura.
+            if (expired.isNotEmpty() && ready && !exporter.busy) {
+                purgeTrash(expired, dirs.projects)
+                list = ProjectTrash.list(dirs.projects)
+            }
+            withContext(Dispatchers.Main) { trashEntries = list }
+        }
+    }
+
+    fun restoreFromTrash(entry: TrashEntry) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val dirs = directories()
+            val back = ProjectTrash.restore(entry, dirs.thumbs, dirs.projects)
+            withContext(Dispatchers.Main) {
+                if (back == null) errorMessage = appText(R.string.trash_restore_failed)
+                else showToast(appText(R.string.trash_restored, entry.title))
+                refreshProjects()
+            }
+        }
+    }
+
+    /** "Apagar de vez" / "Esvaziar lixeira" (a pessoa já confirmou): com a mídia que só eles usavam. */
+    fun deleteFromTrash(entries: Collection<TrashEntry>) {
+        if (entries.isEmpty()) return
+        if (exporter.busy) { showToast(appText(R.string.storage_busy)); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            val freed = purgeTrash(entries, directories().projects)
+            withContext(Dispatchers.Main) {
+                showToast(appText(R.string.storage_cleaned, android.text.format.Formatter.formatShortFileSize(getApplication(), freed)))
+                refreshProjects()
+            }
+        }
+    }
+
+    /** Fora da main. O plano de mídia lê os `.aurea` da lixeira ANTES de sair; devolve os bytes. */
+    private fun purgeTrash(entries: Collection<TrashEntry>, projectsDir: File): Long {
+        val editorOpen = screen == Screen.Editor
+        val release = if (ready) runCatching { appStorage.planRelease(entries.map { it.projectFile }, editorOpen) }.getOrNull() else null
+        var freed = 0L
+        entries.forEach { e -> ProjectTrash.remove(e, projectsDir).takeIf { it > 0 }?.let { freed += it } }
+        release?.let { plan -> runCatching { freed += appStorage.release(plan) } }
+        return freed
+    }
+
     fun duplicateProject(path: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val src = File(path)
@@ -13644,11 +13786,17 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     }
 
     /** Lê um arquivo do projeto (ou um `.aurea`) como projeto NOVO — nunca por cima de outro. */
-    fun importProjectFile(uri: Uri) {
-        if (!acceptsImport()) return
+    /**
+     * [onDone] (20/12/2026, aba Modelos): o caminho do projeto importado, ou nulo se não
+     * entrou. Chega depois de a importação soltar o app, então já dá para abrir o projeto.
+     */
+    fun importProjectFile(uri: Uri, onDone: ((String?) -> Unit)? = null) {
+        if (!acceptsImport()) { onDone?.invoke(null); return }
         val app = getApplication<Application>()
         busyMessage = appText(R.string.project_file_importing)
         launchImport launch@{
+            var imported: String? = null
+            try {
             val fallback = (displayName(uri) ?: appText(R.string.project_file_imported_title))
                 .substringBeforeLast('.').ifBlank { appText(R.string.project_file_imported_title) }
             val r = withContext(Dispatchers.IO) {
@@ -13674,6 +13822,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 if (r.missing > 0) appText(R.string.project_file_imported_missing, r.title, r.missing)
                 else appText(R.string.project_file_imported, r.title),
             )
+            imported = r.path
+            } finally {
+                // Postado: roda depois do finally do launchImport (activeImports volta a 0).
+                if (onDone != null) android.os.Handler(android.os.Looper.getMainLooper()).post { onDone(imported) }
+            }
         }
     }
 
@@ -13800,6 +13953,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 projects = list
                 projectsLoaded = true
+                refreshTrash()   // 1.2.5: a contagem da aba Lixeira e o prazo de 30 dias
             }
         }
     }
@@ -14087,6 +14241,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         /** Espera depois de um autosave que falhou (ex.: armazenamento cheio). */
         const val AUTOSAVE_RETRY_NS = 30_000_000_000L
         const val META_SUFFIX = ".meta.json"
+        /** 1.2.5: Errc::NotSupported de nativeImportAnimatedImage = imagem parada (importa como imagem). */
+        const val NOT_ANIMATED = 6L
         /** Quanto tempo depois de abrir um crash ainda conta como "ao abrir" (ProjectGuard). */
         const val OPEN_GUARD_MS = 5_000L
         /** 1.0.8: motor que não ficou pronto em 30 s vira aviso na tela (era silêncio). */

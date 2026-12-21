@@ -801,3 +801,247 @@ private struct TipografiaFrame: View {
         }
     }
 }
+
+// =============================================================================
+// Model Edit by Aurea (aba Modelos) e AureaEdita (botão do editor): o estilo
+// medido de uma edit — rampa de velocidade por batida, zoom alternando, chicote
+// com borrão e queda de exposição no corte, cor que alterna, Motion Tile, RGB no
+// tempo numa camada de ajuste e o AureaEnchance opcional (Hyper). As regras e a
+// montagem moram no motor (Engine::model_edit, um passo de desfazer); a tela só
+// escolhe as opções e pede. Par do Android: autoedit/ModelEdit.kt e o cartão de
+// community/TemplatesScreen.kt, com as mesmas chaves (modeledit_*, aureaedita_*) e
+// identificadores ("models.modelEdit", "models.use.modelEdit", "editor.aureaEdita",
+// "studio.aureaEdita", "aureaEdita.sheet/.card/.beats/.toggle.*/.apply").
+// =============================================================================
+
+/// O efeito pago que o pedido liga com "enchance" (o portão é o do efeito).
+let modelEditEnchanceType = "aurea.hyper.enchance"
+
+/// As opções da folha do AureaEdita (= campos do pedido ao motor).
+struct AureaEditaOptions: Equatable {
+    var enchance = false
+    var motionTile = true
+    var rgbTime = true
+    var muteClips = true
+}
+
+@MainActor
+final class ModelEditState: ObservableObject {
+    @Published var options = AureaEditaOptions()
+    @Published private(set) var running = false
+    /// true = montando pela aba Modelos (projeto novo); false = AureaEdita no editor.
+    @Published private(set) var fromModels = false
+    /// A frase do alerta de erro (nil = sem alerta).
+    @Published var error: String?
+    private var task: Task<Void, Never>?
+
+    /// AureaEnchance é recurso Hyper pago: a interface decide (o motor só obedece ao pedido).
+    static var enchanceLocked: Bool { HyperEffectGate.locked(typeId: fxEffectTypeId(modelEditEnchanceType)) }
+
+    /// Abre a folha do AureaEdita. "Silenciar o som dos clipes" nasce ligado só com camada de áudio.
+    func open(model: AureaModel) {
+        guard !running else { return }
+        error = nil
+        options.muteClips = model.layers.contains { $0.kind == 3 }
+        if Self.enchanceLocked { options.enchance = false }
+        model.aureaEditaOpen = true
+    }
+
+    func close(model: AureaModel) {
+        guard !running else { return }
+        model.aureaEditaOpen = false
+    }
+
+    /// AureaEdita: os clipes ficam como estão e os cortes são puxados para a batida.
+    func apply(model: AureaModel) {
+        guard !running else { return }
+        let o = options
+        let body: [String: Any] = ["arrange": false, "enchance": o.enchance && !Self.enchanceLocked,
+                                   "motionTile": o.motionTile, "rgbTime": o.rgbTime, "muteClips": o.muteClips]
+        running = true; fromModels = false; error = nil
+        task = Task { @MainActor in
+            defer { running = false }
+            if await perform(model: model, body: body, doneKey: "aureaedita_done") { model.aureaEditaOpen = false }
+        }
+    }
+
+    /// Model Edit by Aurea (aba Modelos): projeto novo 1080×1440 a 30 qps, a música (se houver)
+    /// e os clipes na ordem escolhida; os clipes viram voltas de 4 batidas em ciclo.
+    func create(model: AureaModel, clips: [URL], music: URL?) {
+        guard !running, !clips.isEmpty else { return }
+        let hyper = !Self.enchanceLocked
+        guard model.newProject(width: 1080, height: 1440, fps: 30, title: AureaText.t("modeledit_title")) else { return }
+        running = true; fromModels = true; error = nil
+        let generation = model.projectGeneration
+        var items: [(URL, Bool)] = []
+        if let music { items.append((music, false)) }
+        items += clips.map { ($0, true) }
+        model.importMediaBatch(items)
+        task = Task { @MainActor in
+            defer { running = false }
+            // A importação (e a gravação que vem depois dela) corre na fila de mídia: espera as duas.
+            while model.importingMedia || model.projectOperationsBusy {
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                guard model.projectGeneration == generation else { return }
+            }
+            guard model.projectGeneration == generation else { return }
+            let imported = model.lastImportResult.imported
+            let videos = model.layers.filter { $0.kind == 1 }.count
+            guard imported > 0, videos > 0 else { error = AureaText.t("modeledit_failed_generic"); return }
+            let hasMusic = model.layers.contains { $0.kind == 3 }
+            let body: [String: Any] = ["arrange": true, "blocks": max(4, clips.count), "enchance": hyper, "muteClips": hasMusic]
+            if await perform(model: model, body: body, doneKey: "modeledit_done") {
+                _ = model.saveProject(writeThumbnail: false)
+            }
+        }
+    }
+
+    /// Manda o pedido ao motor fora da thread principal e atualiza o editor (o mesmo do AutoEdit).
+    private func perform(model: AureaModel, body: [String: Any], doneKey: String) async -> Bool {
+        guard let data = try? JSONSerialization.data(withJSONObject: body), let request = String(data: data, encoding: .utf8) else {
+            error = AureaText.t("modeledit_failed_generic"); return false
+        }
+        if model.status.playing != 0 { model.pause() }
+        let engine = model.engine
+        let raw = await Task.detached(priority: .userInitiated) { engine.modelEdit(request) }.value
+        let result = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any]
+        guard let result, (result["ok"] as? Bool) == true else {
+            let message = (result?["message"] as? String) ?? ""
+            error = message.isEmpty ? AureaText.t("modeledit_failed_generic") : AureaText.t("modeledit_failed", message)
+            return false
+        }
+        model.refreshModel(force: true)
+        model.seek(toFrame: 0)
+        let clips = (result["clips"] as? NSNumber)?.intValue ?? 0
+        let bpm = Int(((result["bpm"] as? NSNumber)?.doubleValue ?? 0).rounded())
+        model.toast = AureaText.t(doneKey, clips, bpm)
+        return true
+    }
+}
+
+/// A folha do AureaEdita, o aviso "montando" do Model Edit e o alerta de erro, no editor
+/// (a Composição e a Edição/Studio estão dentro dele).
+struct AureaEditaPresentation: ViewModifier {
+    @ObservedObject var model: AureaModel
+    @ObservedObject var state: ModelEditState
+    func body(content: Content) -> some View {
+        content
+            .background(Color.clear.sheet(isPresented: Binding(get: { model.aureaEditaOpen },
+                                                               set: { if !$0 { state.close(model: model) } })) {
+                AureaEditaSheet(state: state).environmentObject(model).presentationDetents([.medium, .large])
+            })
+            .overlay { if state.running && state.fromModels { ModelEditBusy() } }
+            .alert(AureaText.t(state.fromModels ? "modeledit_title" : "aureaedita_title"),
+                   isPresented: Binding(get: { state.error != nil && !model.aureaEditaOpen }, set: { if !$0 { state.error = nil } })) {
+                Button(AureaText.t("common_ok"), role: .cancel) { state.error = nil }
+            } message: { Text(state.error ?? "") }
+    }
+}
+
+/// O Model Edit montando: o editor fica coberto até o motor responder.
+private struct ModelEditBusy: View {
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea()
+            VStack(spacing: 12) {
+                ProgressView().tint(AureaColors.accent)
+                Text(AureaText.t("modeledit_building")).font(.aurea(size: 14, weight: .semibold)).foregroundStyle(AureaColors.text)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(22)
+            .background(AureaColors.editorPanel, in: RoundedRectangle(cornerRadius: 14))
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isModal)
+            .accessibilityIdentifier("models.modelEdit.progress")
+        }
+    }
+}
+
+/// A folha "AureaEdita" no padrão dos parâmetros (cartões que recolhem e linhas de 52).
+struct AureaEditaSheet: View {
+    @EnvironmentObject private var model: AureaModel
+    @ObservedObject var state: ModelEditState
+    /// Relê o cadeado do AureaEnchance quando a assinatura muda (compra no paywall).
+    @ObservedObject private var entitlements = HyperEntitlements.shared
+    @State private var paywall: PaidItem?
+
+    var body: some View {
+        let locked = ModelEditState.enchanceLocked
+        let beats = model.markerFrames.count
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    CupertinoGlyph.text(CupertinoGlyph.WandStars, size: 18, color: AureaColors.accent).accessibilityHidden(true)
+                    Text(AureaText.t("aureaedita_title")).font(.aurea(size: 17, weight: .semibold)).foregroundStyle(AureaColors.text)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 6).padding(.top, 16).padding(.bottom, 4)
+                AmNote(text: AureaText.t("aureaedita_intro"))
+                    .accessibilityIdentifier("aureaEdita.intro")
+                AmCard(AureaText.t("aureaedita_options"), id: "aureaEdita.card") {
+                    AmNote(text: beats > 0 ? AureaText.t("aureaedita_beats", beats) : AureaText.t("aureaedita_no_beats"),
+                           color: beats > 0 ? AureaColors.accent : AureaColors.fxTipText)
+                        .accessibilityIdentifier("aureaEdita.beats")
+                    if locked {
+                        // Sem o acesso: o cadeado e o paywall de sempre (a assinatura do efeito ou o AureaHyper).
+                        AmNavRow(glyph: CupertinoGlyph.LockFill, label: AureaText.t("aureaedita_enchance"), tag: "aureaEdita.toggle.enchance",
+                                 enabled: !state.running) {
+                            paywall = PaidItem.effect(fxEffectTypeId(modelEditEnchanceType), name: "AureaEnchance")
+                        }
+                        AmNote(text: AureaText.t("aureaedita_locked"), color: AureaColors.fxTipText)
+                    } else {
+                        AmToggleRow(label: AureaText.t("aureaedita_enchance"), on: state.options.enchance, id: "aureaEdita.toggle.enchance",
+                                    enabled: !state.running) { state.options.enchance = $0 }
+                    }
+                    AmToggleRow(label: AureaText.t("aureaedita_motion_tile"), on: state.options.motionTile, id: "aureaEdita.toggle.motionTile",
+                                enabled: !state.running) { state.options.motionTile = $0 }
+                    AmToggleRow(label: AureaText.t("aureaedita_rgb_time"), on: state.options.rgbTime, id: "aureaEdita.toggle.rgbTime",
+                                enabled: !state.running) { state.options.rgbTime = $0 }
+                    AmToggleRow(label: AureaText.t("aureaedita_mute"), on: state.options.muteClips, id: "aureaEdita.toggle.mute",
+                                enabled: !state.running) { state.options.muteClips = $0 }
+                }
+                if state.running {
+                    HStack(spacing: 10) {
+                        ProgressView().tint(AureaColors.accent)
+                        Text(AureaText.t("aureaedita_applying")).font(.aurea(size: 13)).foregroundStyle(AureaColors.text)
+                    }
+                    .padding(.horizontal, AmMetrics.inset).padding(.top, 14)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("aureaEdita.progress")
+                }
+                HStack(spacing: 10) {
+                    button("autoedit_close", "aureaEdita.close", primary: false, enabled: !state.running) { state.close(model: model) }
+                    button("aureaedita_apply", "aureaEdita.apply", primary: true, enabled: !state.running) {
+                        state.apply(model: model)
+                    }
+                }
+                .padding(.top, 14)
+            }
+            .padding(.horizontal, 10).padding(.bottom, 16)
+        }
+        .background(AureaColors.fxPanel.ignoresSafeArea())
+        .amParams(true)
+        .interactiveDismissDisabled(state.running)
+        .sheet(item: $paywall) { item in PaywallSheet(item: item) { paywall = nil } }
+        .alert(AureaText.t("aureaedita_title"), isPresented: Binding(get: { state.error != nil }, set: { if !$0 { state.error = nil } })) {
+            Button(AureaText.t("common_ok"), role: .cancel) { state.error = nil }
+        } message: { Text(state.error ?? "") }
+        .accessibilityIdentifier("aureaEdita.sheet")
+    }
+
+    private func button(_ key: String, _ id: String, primary: Bool, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(AureaText.t(key)).font(.system(size: 15, weight: .semibold))
+                .foregroundColor(primary ? AureaColors.onAccent : AureaColors.text)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .background(RoundedRectangle(cornerRadius: 12).fill(primary ? AureaColors.accent : AureaColors.chip))
+                .opacity(enabled ? 1 : 0.45)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle(shrink: 1))
+        .disabled(!enabled)
+        .accessibilityLabel(AureaText.t(key))
+        .accessibilityIdentifier(id)
+    }
+}

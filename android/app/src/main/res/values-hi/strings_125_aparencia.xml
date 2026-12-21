@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Personalizar o app > Fonte e fundo (fonte da interface e imagem atras da linha do tempo e do grafico). -->
+<resources>
+    <string name="look_group">फ़ॉन्ट और बैकग्राउंड</string>
+    <string name="look_font_title">ऐप का फ़ॉन्ट</string>
+    <string name="look_font">फ़ॉन्ट</string>
+    <string name="look_font_default">डिफ़ॉल्ट</string>
+    <string name="look_font_imported">%1$s (इंपोर्ट किया गया)</string>
+    <string name="look_font_preview">Aa Bb Cc · प्रोजेक्ट · 0123456789</string>
+    <string name="look_font_note">इंटरफ़ेस के टेक्स्ट पर लागू होता है। आप ऐप के फ़ॉन्ट और टेक्स्ट एडिटर में इंपोर्ट किए गए फ़ॉन्ट चुन सकते हैं, अगर उनकी चौड़ाई और ऊँचाई डिफ़ॉल्ट जैसी हो (ताकि कोई टेक्स्ट कटे नहीं)।</string>
+    <string name="look_font_skipped">सूची से बाहर रखे गए इंपोर्ट किए गए फ़ॉन्ट (इंटरफ़ेस की सीमा से बाहर माप): %1$d</string>
+    <string name="look_font_rejected">यह फ़ॉन्ट नहीं खुला या इसके माप इंटरफ़ेस की सीमा से बाहर हैं।</string>
+    <string name="look_bg_title">बैकग्राउंड इमेज</string>
+    <string name="look_bg_opacity">अपारदर्शिता</string>
+    <string name="look_bg_timeline">टाइमलाइन के पीछे</string>
+    <string name="look_bg_graph">कर्व ग्राफ़ के पीछे</string>
+    <string name="look_bg_remove">इमेज हटाएँ</string>
+    <string name="look_bg_failed">यह इमेज नहीं खुल सकी।</string>
+    <string name="look_bg_preview">बैकग्राउंड इमेज का प्रीव्यू</string>
+    <string name="look_bg_note">इमेज टाइमलाइन और वैल्यू व स्पीड ग्राफ़ के पीछे रहती है। ऐप सिर्फ़ एक छोटी कॉपी रखता है।</string>
+</resources>

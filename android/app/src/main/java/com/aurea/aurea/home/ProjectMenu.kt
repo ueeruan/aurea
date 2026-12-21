@@ -72,10 +72,11 @@ internal fun ProjectDialogs(
         null -> Unit
         is ProjectDialog.ConfirmDelete -> AureaAlert(
             title = d.entry.title,
-            message = stringResource(R.string.common_irreversible),
+            // 1.2.5: vai para a Lixeira (30 dias); apagar de vez é só lá.
+            message = stringResource(R.string.trash_delete_message),
             confirmLabel = stringResource(R.string.project_delete),
             destructive = true,
-            onConfirm = { store.deleteProjects(listOf(d.entry.path)) },
+            onConfirm = { store.trashProjects(listOf(d.entry.path)) },
             onDismiss = close,
         )
         is ProjectDialog.ExportFile -> AureaDialog(
@@ -110,11 +111,11 @@ internal fun ProjectDialogs(
         )
         is ProjectDialog.BatchDelete -> AureaAlert(
             title = stringResource(R.string.project_delete_many_title, d.paths.size),
-            message = stringResource(R.string.common_irreversible),
+            message = stringResource(R.string.trash_delete_message),
             confirmLabel = stringResource(R.string.common_delete),
             destructive = true,
             onConfirm = {
-                store.deleteProjects(d.paths)
+                store.trashProjects(d.paths)
                 vm.clearSelection()
             },
             onDismiss = close,

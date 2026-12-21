@@ -37,6 +37,13 @@
 //  poix poiy poiz (câmera), li lr lg lb lcone (luz).
 //  AUREA_MOTION_CHECK_STEP / _FIRST / _LAST: quais quadros conferir.
 //
+//  Vídeo e som (edit do Paquetá, 20/12): LAYER id video|audio … + MEDIA
+//  "caminho" (import_video/import_audio; a composição mantém o tamanho e a
+//  duração do plano) | REMAP quadro_da_comp quadro_da_fonte (liga o
+//  remapeamento; chaves lineares) | FBLEND 0|1|2 (repetir, misturar, optical
+//  flow) | VBLUR quantidade (desfoque pelo movimento do vídeo). Depois de um
+//  FX aurea.color.cube_lut: LUT "arquivo.cube" (vai para dentro do pacote).
+//
 //  Tudo passa pela API do app (new_project, import_image, add_shape, add_text,
 //  add_null, comandos); nada do formato é escrito à mão.
 // =============================================================================
@@ -53,6 +60,7 @@ using pindown::s8;
 struct FxPlan {
     std::string key;
     std::vector<std::pair<std::string, std::vector<f32>>> sets;
+    std::string lut;
     std::map<std::pair<std::string, u32>, std::vector<Key>> keys;
 };
 struct LayerPlan {
@@ -77,6 +85,11 @@ struct LayerPlan {
     std::vector<std::pair<u32, f32>> camParams, lightParams;
     std::vector<std::tuple<u32, u32, f32>> matParams;
     std::vector<FxPlan> fx;
+    // vídeo/som
+    std::string media;
+    std::vector<std::pair<i64, f32>> remap;
+    i32 frameBlend = -1;
+    f32 vectorBlur = -1;
 };
 struct Plan {
     u32 w = 0, h = 0, frames = 0;
@@ -85,7 +98,125 @@ struct Plan {
     f32 shutter = -1;
     std::vector<LayerPlan> layers;
     std::vector<std::string> scene;
+    std::string modelEdit;   ///< MODELEDIT {json}: Engine::model_edit depois das camadas
 };
+
+/// Vídeo no host (sem decoder da plataforma): os quadros NV12 que o FFmpeg
+/// extraiu (`ffmpeg -i x.mp4 -pix_fmt nv12 -f rawvideo x.mp4.nv12`, com
+/// "largura altura quadros fps" em x.mp4.nv12.txt) na pasta AUREA_MOTION_NV12_DIR,
+/// achados pelo nome do arquivo. Cor do bruto: BT.709, faixa limitada. WAV vai
+/// para a sonda de sempre.
+class Nv12Frame final : public DecodedFrame {
+public:
+    std::vector<u8> data;
+    bool owns_cpu_backing() const noexcept override { return !data.empty(); }
+};
+
+struct Nv12Clip {
+    std::string path;
+    u32 w = 0, h = 0, frames = 0;
+    f64 fps = 30;
+};
+
+bool nv12_clip(const char* source, Nv12Clip& clip) {
+    const char* dir = std::getenv("AUREA_MOTION_NV12_DIR");
+    if (!dir || !*dir || !source) return false;
+    const std::string name = s8(fs::u8path(source).filename());
+    clip.path = s8(fs::u8path(dir) / fs::u8path(name + ".nv12"));
+    std::ifstream meta(fs::u8path(clip.path + ".txt"));
+    return meta && (meta >> clip.w >> clip.h >> clip.frames >> clip.fps) && clip.w && clip.h && clip.frames;
+}
+
+class Nv12Decoder final : public VideoDecoderBackend {
+public:
+    explicit Nv12Decoder(const Nv12Clip& c) : clip_(c), file_(fs::u8path(c.path), std::ios::binary) {
+        info_.codedWidth = c.w;
+        info_.codedHeight = c.h;
+        info_.fps = c.fps;
+        info_.durationUs = static_cast<i64>(std::llround(c.frames * 1e6 / c.fps));
+        info_.color.matrix = YCbCrMatrix::BT709;
+        info_.color.fullRange = false;
+        info_.color.primaries = ColorPrimaries::BT709;
+        info_.color.transfer = TransferFunction::SRGB;
+        info_.color.fromStream = true;
+        std::snprintf(info_.codec, sizeof(info_.codec), "%s", "video/avc");
+        std::snprintf(info_.decoderName, sizeof(info_.decoderName), "%s", "nv12-host");
+    }
+    const VideoStreamInfo& info() const noexcept override { return info_; }
+    Status seek_to_keyframe(i64 targetUs) noexcept override {
+        const f64 f = static_cast<f64>(targetUs) * clip_.fps / 1e6 + 0.5;
+        pos_ = std::min<u32>(f <= 0 ? 0u : static_cast<u32>(f), clip_.frames - 1);
+        return OkStatus;
+    }
+    Status next_frame(i64 deliverFromUs, FrameRef& out, i64& outPtsUs, bool& eos) noexcept override {
+        eos = false;
+        if (pos_ >= clip_.frames) { eos = true; outPtsUs = pts(clip_.frames - 1); return OkStatus; }
+        const u32 index = pos_++;
+        outPtsUs = pts(index);
+        eos = pos_ >= clip_.frames;
+        if (outPtsUs < deliverFromUs) return OkStatus;
+        const usize ySize = static_cast<usize>(clip_.w) * clip_.h;
+        const usize uvSize = static_cast<usize>((clip_.w + 1) / 2) * ((clip_.h + 1) / 2) * 2;
+        auto* f = new Nv12Frame();
+        f->data.resize(ySize + uvSize);
+        file_.clear();
+        file_.seekg(static_cast<std::streamoff>(index) * static_cast<std::streamoff>(ySize + uvSize));
+        file_.read(reinterpret_cast<char*>(f->data.data()), static_cast<std::streamsize>(f->data.size()));
+        f->ptsUs = outPtsUs;
+        f->width = clip_.w; f->height = clip_.h; f->visibleWidth = clip_.w; f->visibleHeight = clip_.h;
+        f->format = PixelFormat::NV12;
+        f->bufferId = index;
+        f->planes[0] = f->data.data();
+        f->planes[1] = f->data.data() + ySize;
+        f->strides[0] = clip_.w;
+        f->strides[1] = ((clip_.w + 1) / 2) * 2;
+        f->planeCount = 2;
+        out = FrameRef::adopt(f);
+        return OkStatus;
+    }
+    u32 max_live_frames() const noexcept override { return 16; }
+    i64 keyframe_interval_us() const noexcept override { return static_cast<i64>(std::llround(1e6 / clip_.fps)); }
+
+private:
+    i64 pts(u32 i) const { return static_cast<i64>(std::llround(i * 1e6 / clip_.fps)); }
+    Nv12Clip clip_;
+    std::ifstream file_;
+    VideoStreamInfo info_{};
+    u32 pos_ = 0;
+};
+
+class HostMedia final : public VideoSourceFactory {
+public:
+    bool probe(const char* path, MediaProbe& out) override {
+        Nv12Clip c;
+        if (!nv12_clip(path, c)) return wav_.probe(path, out);
+        Nv12Decoder d(c);
+        out.video = d.info();
+        out.hasVideo = true;
+        std::error_code ec;
+        out.fileBytes = static_cast<u64>(fs::file_size(fs::u8path(path), ec));
+        return true;
+    }
+    std::unique_ptr<VideoDecoderBackend> open_video(const Asset& asset, MediaPriority) override {
+        Nv12Clip c;
+        if (!nv12_clip(asset.sourcePath.c_str(), c)) return nullptr;
+        return std::make_unique<Nv12Decoder>(c);
+    }
+
+private:
+    pindown::WavProbe wav_;
+};
+
+bool init_host(Engine& e, HostMedia& media) {
+    EngineConfig config;
+    config.backend = new vk::Backend();
+    config.backendConfig.enableValidation = false;
+    config.disableAutosave = true;
+    config.workerCount = 2;
+    config.mediaFactory = &media;
+    config.imageLoader = &load_image;
+    return e.initialize(config).ok();
+}
 
 std::string spaced(std::string s) { for (char& c : s) if (c == '_') c = ' '; return s; }
 
@@ -98,7 +229,9 @@ bool read_plan(const std::string& path, Plan& plan) {
         std::string tag;
         s >> tag;
         LayerPlan* l = plan.layers.empty() ? nullptr : &plan.layers.back();
-        if (tag == "COMP") {
+        if (tag == "MODELEDIT") {
+            std::getline(s, plan.modelEdit);
+        } else if (tag == "COMP") {
             u32 r, g, b;
             s >> plan.w >> plan.h >> plan.fps >> plan.frames >> r >> g >> b;
             plan.bg[0] = r / 255.f; plan.bg[1] = g / 255.f; plan.bg[2] = b / 255.f;
@@ -179,6 +312,16 @@ bool read_plan(const std::string& path, Plan& plan) {
             u32 m, p; f32 v; s >> m >> p >> v; l->matParams.emplace_back(m, p, v);
         } else if (tag == "POI") {
             s >> l->poi[0] >> l->poi[1] >> l->poi[2]; l->hasPoi = true;
+        } else if (tag == "MEDIA") {
+            s >> std::quoted(l->media);
+        } else if (tag == "REMAP") {
+            i64 at; f32 v; s >> at >> v; l->remap.emplace_back(at, v);
+        } else if (tag == "FBLEND") {
+            s >> l->frameBlend;
+        } else if (tag == "VBLUR") {
+            s >> l->vectorBlur;
+        } else if (tag == "LUT" && !l->fx.empty()) {
+            s >> std::quoted(l->fx.back().lut);
         } else if (tag == "FX") {
             FxPlan f; s >> f.key; l->fx.push_back(std::move(f));
         } else if (tag == "FXP" && !l->fx.empty()) {
@@ -279,12 +422,12 @@ AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
     AUREA_CHECK(read_plan(planPath, plan));
     if (plan.layers.empty()) return;
 
-    pindown::WavProbe wav;
+    HostMedia wav;
     const char* checkOnly = std::getenv("AUREA_MOTION_CHECK_ONLY");
     const bool build = !(checkOnly && *checkOnly == '1');
     if (build) {
         Engine e;
-        AUREA_CHECK(pindown::init_engine(e, wav));
+        AUREA_CHECK(init_host(e, wav));
         AUREA_CHECK(e.new_project(plan.w, plan.h, plan.fps, title.c_str(), plan.bg).ok());
         Composition* comp = pindown::current(e);
         AUREA_CHECK(comp != nullptr);
@@ -406,6 +549,16 @@ AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
                 AUREA_CHECK(id.ok());
                 if (!id.ok()) return;
                 idv = *id;
+            } else if (lp.kind == "video" || lp.kind == "audio") {
+                VideoImport vi;
+                vi.sourcePath = lp.media;
+                vi.displayName = s8(fs::u8path(lp.media).filename());   // o nome do arquivo; a camada leva o nome do plano
+                const auto id = lp.kind == "video" ? e.import_video(vi) : e.import_audio(vi);
+                if (!id.ok()) std::printf("    %s: importar %s falhou: %s\n", lp.id.c_str(), lp.media.c_str(),
+                                          std::string(id.status().message()).c_str());
+                AUREA_CHECK(id.ok());
+                if (!id.ok()) return;
+                idv = *id;
             } else if (lp.kind == "adjust") {
                 const auto id = e.add_effect_adjustment_layer(lp.name.c_str(), lp.adjKey.c_str(), lp.adj3d);
                 if (!id.ok()) std::printf("    %s: ajuste %s falhou\n", lp.id.c_str(), lp.adjKey.c_str());
@@ -439,6 +592,36 @@ AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
             range.layer_range.offset = FrameIndex{lp.start};
             range.layer_range.setOffset = 1;
             AUREA_CHECK(e.apply_command(range).ok());
+            if (!lp.remap.empty()) {
+                AUREA_CHECK(e.set_time_remap(idv, true));
+                const Layer* rl = pindown::current(e)->layer(lid);
+                AUREA_CHECK(rl != nullptr);
+                if (!rl) return;
+                // Pontos que a curva já tinha (início/fim do clipe) saem depois.
+                std::vector<i64> stale;
+                {
+                    std::vector<f32> q(5 + 7 * 4096);
+                    const u32 n = e.query_time_remap(idv, q.data(), static_cast<u32>(q.size()));
+                    for (u32 w = 5; w + 7 <= n; w += 7) stale.push_back(static_cast<i64>(q[w]));
+                }
+                std::vector<i64> mine;
+                for (const auto& [f, v] : lp.remap) {
+                    const i64 local = rl->local_time(FrameIndex{f}).value;
+                    const bool ok = e.set_time_remap_value(idv, local, v);
+                    if (!ok) std::printf("    %s: REMAP %lld -> %.2f falhou\n", lp.id.c_str(), static_cast<long long>(f), v);
+                    AUREA_CHECK(ok);
+                    mine.push_back(local);
+                }
+                for (i64 old : stale) {
+                    if (std::find(mine.begin(), mine.end(), old) != mine.end()) continue;
+                    std::vector<f32> q(5 + 7 * 4096);
+                    const u32 n = e.query_time_remap(idv, q.data(), static_cast<u32>(q.size()));
+                    for (u32 w = 5, k = 0; w + 7 <= n; w += 7, ++k)
+                        if (static_cast<i64>(q[w]) == old) { AUREA_CHECK(e.remove_time_remap_key(idv, k)); break; }
+                }
+            }
+            if (lp.frameBlend >= 0) AUREA_CHECK(e.set_frame_blend(idv, static_cast<u32>(lp.frameBlend)));
+            if (lp.vectorBlur >= 0) AUREA_CHECK(e.set_vector_blur(idv, lp.vectorBlur));
             if (lp.clip) AUREA_CHECK(e.set_layer_clip_to_below(idv, true));
             if (!lp.parent.empty()) {
                 auto p = ids.find(lp.parent);
@@ -597,6 +780,11 @@ AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
                     AUREA_CHECK(st.ok());
                     keyCount += static_cast<u32>(keys.size());
                 }
+                if (!fp.lut.empty()) {
+                    const Status st = e.import_color_lut(idv, fxId, fp.lut.c_str());
+                    if (!st.ok()) std::printf("    %s: LUT %s: %s\n", lp.id.c_str(), fp.lut.c_str(), std::string(st.message()).c_str());
+                    AUREA_CHECK(st.ok());
+                }
             }
 
             u32 blurFx = kInvalidIndex;
@@ -648,6 +836,14 @@ AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
                 keyCount += static_cast<u32>(keys.size());
             }
         }
+        if (!plan.modelEdit.empty()) {
+            const std::string r = e.model_edit(plan.modelEdit);
+            std::printf("    model_edit: %s\n", r.c_str());
+            AUREA_CHECK(r.find("\"ok\":true") != std::string::npos);
+            plan.frames = static_cast<u32>(pindown::current(e)->duration().value);
+        }
+        // Importar vídeo estica a composição até o fim do clipe: volta à do plano.
+        if (pindown::current(e)->duration().value != static_cast<i64>(plan.frames)) AUREA_CHECK(e.apply_command(dur).ok());
         AUREA_CHECK_EQ(pindown::current(e)->duration().value, static_cast<i64>(plan.frames));
         Command seek;
         seek.type = CommandType::PlaybackSeek;
@@ -685,7 +881,7 @@ AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
     AUREA_CHECK_EQ(in.missing, 0u);
 
     Engine e;
-    AUREA_CHECK(pindown::init_engine(e, wav));
+    AUREA_CHECK(init_host(e, wav));
     AUREA_CHECK(e.load_project(reopened.c_str()).ok());
     AUREA_CHECK_EQ(e.last_load_missing_assets(), 0u);
     Composition* comp = pindown::current(e);

@@ -613,6 +613,23 @@ constexpr PRule kSolidComposite[] = {
     P(3, "Opacity", "opacity"),
     U(4, "Blending Mode", 1),
 };
+// CC Composite → Compor com o original (1.2.5). Menu do AE (pdnm, com os "(-"):
+// Copy, Behind, In front, (-, Darken, Multiply, Linear Burn, Color Burn, Classic
+// Color Burn, (-, Add, Lighten, Screen, Linear Dodge, Color Dodge, Classic Color
+// Dodge, (-, Overlay, Soft Light, Hard Light, Linear Light, Vivid Light, Pin Light,
+// Hard Mix, (-, Difference, Classic Difference, Exclusion, (-, Hue, Saturation,
+// Color, Luminosity, (-, Stencil Alpha, Stencil Luma, Silhouette Alpha, Silhouette
+// Luma, (-, Add Alpha, Luminescent Premul → a ordem do menu do Aurea
+// (Na frente, Atrás, Copiar, ...; ver CompositeOriginal em AeEffects2026Color.cpp).
+constexpr i8 kCompositeOriginalMode[] = {-1, 2, 1, 0, -1, 3, 4, 5, 6, 7, -1, 9, 10, 11, 12, 13, 14, -1, 16, 17, 18, 19, 20, 21, 22,
+                                         -1, 24, 25, 26, -1, 29, 30, 31, 32, -1, 33, 34, 35, 36, -1, 37, 38};
+static_assert(std::size(kCompositeOriginalMode) == 42, "um item por opção do menu do AE, com os separadores");
+constexpr PRule kCompositeOriginal[] = {
+    P(1, "Opacity", "opacity"),
+    E(2, "Transfer Mode", "mode", kCompositeOriginalMode),
+    P(3, "RGB Only", "rgb_only", PConv::Bool),
+    I(4, "Top Layer"),
+};
 
 constexpr PRule kChannelMixer[] = {
     P(1, "Red-Red", "rr", PConv::Same, 0.01), P(2, "Red-Green", "rg", PConv::Same, 0.01),
@@ -4071,7 +4088,7 @@ const ERule kRules[] = {
     // os 30 modos do menu do AE não têm leitura confiável (os testes AeImport usam este como "desconhecido").
     NONE("ADBE Calculations", "Calculations", "a importação de Cálculos não lê a segunda camada nem os modos do AE: aplique Cálculos no Aurea"),
     NONE("ADBE Set Matte3", "Set Matte", "fosco de outra camada: use o recorte (track matte) do Aurea"),
-    NONE("CS Composite", "CC Composite", "composição com o original não existe no Aurea"),
+    RULE("CS Composite", "CC Composite", "aurea.composite.original", kCompositeOriginal),
     NONE("ADBE Layer Control", "Layer Control", "controle de camada não existe no Aurea"),
     RULE("APC CardWipeCam", "Card Wipe", "aurea.transition.card_wipe_reference", kCardWipeReference),
     RULE("APC CardDanceCam", "Card Dance", "aurea.3d.card_dance_reference", kCardDanceReference),

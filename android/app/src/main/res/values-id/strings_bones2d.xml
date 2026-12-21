@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026: criador de Ossos (BonesPanel.kt / RigStage.kt). Par do iOS: AureaStrings.swift. -->
+<resources>
+    <string name="bones2d_title">Tulang</string>
+    <string name="bones2d_desc">Buat tulang di pratinjau, tempelkan lapisan ke tulang, dan animasikan tiap tulang dengan keyframe.</string>
+    <string name="bones2d_tab_setup">Rakit</string>
+    <string name="bones2d_tab_animate">Animasi</string>
+    <string name="bones2d_tab_attach">Tempel</string>
+    <string name="bones2d_skeleton">Kerangka</string>
+    <string name="bones2d_empty">Ketuk pratinjau untuk membuat akar dan seret untuk membuat tiap tulang.</string>
+    <string name="bones2d_hint_setup">Ketuk: sendi baru · seret di ruang kosong: tulang baru · seret ujung: putar dan rentangkan</string>
+    <string name="bones2d_hint_animate">Seret ujung tulang: berputar dengan keyframe (ujung rantai memakai IK) · akar bergerak</string>
+    <string name="bones2d_root">Akar</string>
+    <string name="bones2d_bone_n">Tulang %1$d</string>
+    <string name="bones2d_a11y_level">tingkat %1$d</string>
+    <string name="bones2d_a11y_attached">%1$d lapisan ditempel</string>
+    <string name="bones2d_selected">Tulang terpilih</string>
+    <string name="bones2d_name">Nama</string>
+    <string name="bones2d_rename">Ganti nama tulang</string>
+    <string name="bones2d_delete">Hapus tulang</string>
+    <string name="bones2d_pick_bone">Pilih tulang di pratinjau atau di daftar.</string>
+    <string name="bones2d_skin">Kulit</string>
+    <string name="bones2d_no_skin">Lapisan ini tidak berubah bentuk: tulangnya memegang lapisan lain.</string>
+    <string name="bones2d_influence">Radius pengaruh</string>
+    <string name="bones2d_influence_auto">Radius otomatis</string>
+    <string name="bones2d_ready">Kerangka siap</string>
+    <string name="bones2d_auto_skeleton">Kerangka karakter otomatis</string>
+    <string name="bones2d_clear">Hapus semua tulang</string>
+    <string name="bones2d_clear_confirm">Tulang dan keyframe-nya dihapus dari lapisan ini. Lapisan yang ditempel dilepas.</string>
+    <string name="bones2d_rotation">Rotasi</string>
+    <string name="bones2d_pos_x">Posisi X</string>
+    <string name="bones2d_pos_y">Posisi Y</string>
+    <string name="bones2d_animate_note">Tanpa keyframe, nilai berlaku untuk seluruh klip. Dengan ◆, tiap perubahan dicatat di playhead.</string>
+    <string name="bones2d_attached">Ditempel ke tulang ini</string>
+    <string name="bones2d_attach_none">Tidak ada lapisan yang ditempel ke tulang ini.</string>
+    <string name="bones2d_release">Lepas</string>
+    <string name="bones2d_attach_layer">Tempelkan lapisan ke tulang ini</string>
+    <string name="bones2d_attach_sheet_none">Tidak ada model 3D dengan rig atau lapisan bertulang di komposisi ini.</string>
+</resources>

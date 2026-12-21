@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026: criador de Ossos (BonesPanel.kt / RigStage.kt). Par do iOS: AureaStrings.swift. -->
+<resources>
+    <string name="bones2d_title">Кости</string>
+    <string name="bones2d_desc">Создавайте кости в превью, прикрепляйте к ним слои и анимируйте каждую кость ключевыми кадрами.</string>
+    <string name="bones2d_tab_setup">Сборка</string>
+    <string name="bones2d_tab_animate">Анимация</string>
+    <string name="bones2d_tab_attach">Прикрепить</string>
+    <string name="bones2d_skeleton">Скелет</string>
+    <string name="bones2d_empty">Коснитесь превью, чтобы создать корень, и тяните, чтобы создать каждую кость.</string>
+    <string name="bones2d_hint_setup">Касание: новый сустав · тяните по пустому месту: новая кость · тяните конец: поворот и растяжение</string>
+    <string name="bones2d_hint_animate">Тяните конец кости: поворот с ключом (конец цепочки использует IK) · корень двигается</string>
+    <string name="bones2d_root">Корень</string>
+    <string name="bones2d_bone_n">Кость %1$d</string>
+    <string name="bones2d_a11y_level">уровень %1$d</string>
+    <string name="bones2d_a11y_attached">прикреплено слоёв: %1$d</string>
+    <string name="bones2d_selected">Выбранная кость</string>
+    <string name="bones2d_name">Имя</string>
+    <string name="bones2d_rename">Переименовать кость</string>
+    <string name="bones2d_delete">Удалить кость</string>
+    <string name="bones2d_pick_bone">Выберите кость в превью или в списке.</string>
+    <string name="bones2d_skin">Кожа</string>
+    <string name="bones2d_no_skin">Этот слой не деформируется: его кости держат другие слои.</string>
+    <string name="bones2d_influence">Радиус влияния</string>
+    <string name="bones2d_influence_auto">Автоматический радиус</string>
+    <string name="bones2d_ready">Готовый скелет</string>
+    <string name="bones2d_auto_skeleton">Автоматический скелет персонажа</string>
+    <string name="bones2d_clear">Убрать все кости</string>
+    <string name="bones2d_clear_confirm">Кости и их ключевые кадры будут удалены из этого слоя. Прикреплённые слои освободятся.</string>
+    <string name="bones2d_rotation">Поворот</string>
+    <string name="bones2d_pos_x">Позиция X</string>
+    <string name="bones2d_pos_y">Позиция Y</string>
+    <string name="bones2d_animate_note">Без ключей значение действует на весь клип. С ◆ каждое изменение записывается на плейхеде.</string>
+    <string name="bones2d_attached">Прикреплены к этой кости</string>
+    <string name="bones2d_attach_none">К этой кости не прикреплено ни одного слоя.</string>
+    <string name="bones2d_release">Открепить</string>
+    <string name="bones2d_attach_layer">Прикрепить слой к этой кости</string>
+    <string name="bones2d_attach_sheet_none">В этой композиции нет 3D-модели с ригом или слоя с костями.</string>
+</resources>

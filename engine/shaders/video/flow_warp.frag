@@ -42,6 +42,14 @@
 //    y = alcance máximo do vetor (Sensibilidade), px do nível base (0 = sem limite);
 //    z = mistura inteligente: a origem a menos de 2 px da borda não vale (o
 //        que entra ou sai do quadro numa panorâmica não estica a borda).
+//
+//  1.2.4 (leveza, item 9 do Discord): a média dos vetores da deformação pura
+//  (smooth_flow, 9 leituras) era refeita a cada passo do ponto fixo, por pixel
+//  do VÍDEO: ~150 leituras do campo por pixel. Agora sai num passe só, na grade
+//  do campo (image.w = 3 grava RG = média A→B, BA = média B→A), e a deformação
+//  (ctl.w ≥ 300) lê essa média pronta em u_tileF com uma leitura bilinear. O
+//  resultado é o mesmo desenho aprovado (só a interpolação da média muda), e a
+//  prévia tocando volta a usar a média (sem os "cacos").
 // =============================================================================
 #include "../common/bindings.glsl"
 #include "flow_common.glsl"
@@ -89,8 +97,16 @@ vec2 raw_flow(int side, vec2 uv) { const vec4 f = textureLod(u_flow, uv, 0.0); r
 vec2 smooth_flow(int side, vec2 uv, float r);
 // ctl.w: 0 = vetor do pixel; 0 < w < 100 = média adaptativa de raio w (px do
 // nível base) onde os vizinhos discordam; ≥ 100 = deformação pura (raio w − 100).
-float flow_radius() { return p.ctl.w >= 100.0 ? p.ctl.w - 100.0 : p.ctl.w; }
-vec2 own_flow(int side, vec2 uv) { return flow_radius() > 0.0 ? smooth_flow(side, uv, flow_radius()) : raw_flow(side, uv); }
+// ≥ 300: deformação pura com a média já pronta em u_tileF (1.2.4).
+bool presmoothed() { return p.ctl.w >= 300.0; }
+float flow_radius() { return presmoothed() ? 0.0 : (p.ctl.w >= 100.0 ? p.ctl.w - 100.0 : p.ctl.w); }
+vec2 own_flow(int side, vec2 uv) {
+    if (presmoothed()) {
+        const vec4 m = textureLod(u_tileF, uv, 0.0);
+        return reach(side == 0 ? m.rg : m.ba);
+    }
+    return flow_radius() > 0.0 ? smooth_flow(side, uv, flow_radius()) : raw_flow(side, uv);
+}
 vec2 back_flow(int side, vec2 uv) { const vec4 f = textureLod(u_flow, uv, 0.0); return reach(side == 0 ? f.ba : f.rg); }
 
 // O algoritmo de antes (0.1.8), para comparação.
@@ -235,6 +251,14 @@ vec4 coherent_warp(vec4 localFlow, float t, vec4 fallback) {
 }
 
 void main() {
+    if (p.image.w > 2.5) {
+        // 1.2.4: o passe da média (alvo do tamanho do campo). Corte de cena
+        // passa como está; raio = ctl.w − 100.
+        const vec4 f = textureLod(u_flow, v_uv, 0.0);
+        const float r = p.ctl.w - 100.0;
+        o_color = f.r > 5000.0 ? f : vec4(smooth_flow(0, v_uv, r), smooth_flow(1, v_uv, r));
+        return;
+    }
     const float t = p.blend.x;
     const float tw = side_weight(t);
     vec4 localFlow = textureLod(u_flow, v_uv, 0.0);

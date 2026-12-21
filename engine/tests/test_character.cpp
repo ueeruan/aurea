@@ -352,6 +352,40 @@ AUREA_TEST(Character, StagePadsMoveThePartsAndPulledHairNeverTouchesTheProject) 
     e.shutdown();
 }
 
+AUREA_TEST(Character, PartLayerLeadsToItsControlNotToANewRig) {
+    // Discord 1.2.4 (item 2): dentro do "Rig — …", tocar numa parte e abrir o Live2D
+    // oferecia "Criar personagem"/"Ajustar pontos" de novo. A parte é do personagem.
+    Engine e;
+    EngineConfig ec;
+    ec.workerCount = 1;
+    ec.disableAutosave = true;
+    AUREA_CHECK(e.initialize(ec).ok());
+    AUREA_CHECK(e.new_project(360, 440, 30.0, nullptr).ok());
+    face_rig_fixture::Truth truth;
+    const std::vector<u8> px = face_rig_fixture::anime_face(360, 440, truth);
+    const auto img = e.import_image(px.data(), 360, 440, "personagem");
+    AUREA_CHECK(img.ok());
+    if (!img.ok()) { e.shutdown(); return; }
+    const auto made = e.character_create(*img);
+    AUREA_CHECK(made.ok());
+    if (!made.ok()) { e.shutdown(); return; }
+    AUREA_CHECK(e.open_precomp(*made));
+    const std::vector<u64> faces = e.search_layers("Rosto");
+    AUREA_CHECK(!faces.empty());
+    if (faces.empty()) { e.shutdown(); return; }
+    std::array<f32, Engine::kCharacterFloats> q{};
+    AUREA_CHECK_EQ(e.query_character(faces.front(), q.data(), Engine::kCharacterFloats), Engine::kCharacterFloats);
+    AUREA_CHECK(q[0] > 1.5f);   // existe e está separado: o painel mostra os controles
+    // Mexer pela parte grava no Controle (o mesmo que a pré-composição lê).
+    const u32 turn = face_rig::kTurn;
+    const f32 v = 12.0f;
+    AUREA_CHECK(e.character_set(faces.front(), &turn, &v, 1, false, false));
+    AUREA_CHECK(e.close_precomp());
+    AUREA_CHECK_EQ(e.query_character(*made, q.data(), Engine::kCharacterFloats), Engine::kCharacterFloats);
+    AUREA_CHECK_NEAR(q[Engine::kCharacterHeader + face_rig::kTurn], 12.0f, 1e-3f);
+    e.shutdown();
+}
+
 AUREA_TEST(Character, LowMemoryShrinksTheArtInsteadOfRefusingTheCharacter) {
     // A mesma arte, com muita e com pouca memória: o personagem sai nos dois casos e no mesmo lugar.
     constexpr u32 W = 1080, H = 1320;

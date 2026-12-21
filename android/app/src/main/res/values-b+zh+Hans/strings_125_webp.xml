@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: WebP animado sem perda (exportar/importar) e o efeito Definir fosco. -->
+<resources>
+    <string name="om_exp_opt_webp">动态 WebP</string>
+    <string name="om_exp_note_webp">无损动画，边缘和透明度平滑</string>
+    <string name="exp2_rendering_webp">正在生成 WebP</string>
+    <string name="exp2_done_webp">WebP 已就绪</string>
+    <string name="aefx_name_set_matte">设置遮罩</string>
+</resources>

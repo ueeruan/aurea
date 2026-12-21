@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: WebP animado sem perda (exportar/importar) e o efeito Definir fosco. -->
+<resources>
+    <string name="om_exp_opt_webp">WebP متحرك</string>
+    <string name="om_exp_note_webp">رسوم متحركة بلا فقد، بحواف وشفافية ناعمة</string>
+    <string name="exp2_rendering_webp">جارٍ إنشاء ملف WebP</string>
+    <string name="exp2_done_webp">ملف WebP جاهز</string>
+    <string name="aefx_name_set_matte">تعيين القناع</string>
+</resources>

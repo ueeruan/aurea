@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026 (agente H): aba Modelos da Home (edits e presets da comunidade). -->
+<resources>
+    <string name="home_tab_models">القوالب</string>
+    <string name="models_edits">التعديلات</string>
+    <string name="models_effects">التأثيرات والإعدادات المسبقة</string>
+    <string name="models_trending">الأكثر رواجًا</string>
+    <string name="models_recent">الأحدث</string>
+    <string name="models_use">استخدام</string>
+    <string name="models_use_a11y">استخدام %1$s</string>
+    <string name="models_publish">نشر قالب</string>
+    <string name="models_loading">جارٍ تحميل القوالب…</string>
+    <string name="models_empty">لا توجد قوالب هنا بعد. انشر أول قالب!</string>
+    <string name="models_error">تعذّر تحميل القوالب. حاول مرة أخرى.</string>
+    <string name="models_sign_in">سجّل الدخول لعرض قوالب المجتمع واستخدامها ونشرها.</string>
+    <string name="models_use_failed">تعذّر استخدام هذا القالب. حاول مرة أخرى.</string>
+    <string name="models_preview_hint">أضف صورة أو فيديو أيضًا: هذه هي المعاينة التي تظهر في القوالب.</string>
+</resources>

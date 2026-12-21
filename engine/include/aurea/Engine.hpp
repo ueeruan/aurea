@@ -909,6 +909,12 @@ public:
     /// imagem, cada um com a sua duração, tocando em loop até o fim da
     /// composição. GIF de um quadro só vira imagem do mesmo jeito.
     [[nodiscard]] Result<u64> import_gif(const std::string& path, const char* name) noexcept;
+    /// 1.2.5 WebP animado (e outro formato que só a plataforma decodifica):
+    /// `frames` quadros RGBA8 de alfa reto, contíguos, e o tempo de cada um em
+    /// ms viram a MESMA pré-composição em loop do GIF. `sourcePath` é o arquivo
+    /// de origem (a chave da pasta dos quadros é o conteúdo dele).
+    [[nodiscard]] Result<u64> import_animated_frames(const std::string& sourcePath, const char* name, u32 width, u32 height,
+                                                     u32 frames, const u8* rgba, const i32* durationsMs) noexcept;
     [[nodiscard]] Result<u64> create_grid(const u64* ids, u32 count) noexcept;
     // Omega grid (0.3.5): a grade "controlada por" um nulo. A camada
     // controladora da grade vira filha do nulo (com a compensação do vincular:
@@ -1503,6 +1509,15 @@ public:
     /// de desfazer. Devolve {"ok":true,"layer","states","phrases",...} ou
     /// {"ok":false,"error","message"}.
     [[nodiscard]] std::string lyric_edit(u64 audioLayer, const std::string& requestJson) noexcept;
+    /// "Model Edit by Aurea" (aba Modelos) e AureaEdita (editor), 20/12/2026: o
+    /// estilo medido da edit do Paquetá (autoedit/ModelEdit.hpp) nos clipes de
+    /// vídeo e nas marcas da composição atual. Pedido: {"arrange": os clipes
+    /// viram `blocks` voltas de 4 batidas em ciclo (Modelos) | false = como estão
+    /// (AureaEdita), "blocks", "enchance" (AureaEnchance; a interface checa o
+    /// Hyper), "motionTile", "rgbTime", "muteClips" (a música manda)}. Sem marcas, as batidas vêm da música
+    /// (detect_beats) ou da grade de 108 BPM. Um passo de desfazer. Devolve
+    /// {"ok":true,"blocks","clips","bpm","end"} ou {"ok":false,"error","message"}.
+    [[nodiscard]] std::string model_edit(const std::string& requestJson) noexcept;
     /// Split a media layer, or the visible scene at the playhead when sourceLayer is zero.
     [[nodiscard]] std::string area_deep_light(u64 sourceLayer, const std::string& requestJson) noexcept;
     /// 1.1.6 "Cena 3D (IA)": a imagem/PNG/vídeo vira relevo 3D pelo mapa de
@@ -1849,8 +1864,15 @@ public:
     /// Nova junta em (x, y) da composição ligada a `parentId` (−1 = raiz
     /// solta). Devolve o id da junta (−1 = falhou). Um passo de desfazer.
     i32 rig_add_joint(u64 layerId, i32 parentId, f32 compX, f32 compY) noexcept;
+    /// 20/12/2026 (Ossos): o mesmo, sem passo novo com `continuing` (arrastar
+    /// no vazio cria raiz e osso no MESMO desfazer).
+    i32 rig_add_joint(u64 layerId, i32 parentId, f32 compX, f32 compY, bool continuing) noexcept;
     /// Move a junta na MONTAGEM. `continuing` = o mesmo arrasto (um desfazer).
     bool rig_move_joint(u64 layerId, u32 jointId, f32 compX, f32 compY, bool continuing) noexcept;
+    /// 20/12/2026 (Ossos): mover a ponta na montagem GIRA e estica o osso em
+    /// volta da junta pai; as descendentes vão junto (giram em volta do pai e
+    /// andam com a ponta). Raiz = o esqueleto inteiro anda.
+    bool rig_move_joint_tree(u64 layerId, u32 jointId, f32 compX, f32 compY, bool continuing) noexcept;
     /// Apaga a junta (e os keyframes do osso dela); os filhos passam ao pai dela.
     bool rig_remove_joint(u64 layerId, u32 jointId) noexcept;
     /// Tira o rig inteiro da camada (juntas e keyframes dos ossos).
@@ -1863,6 +1885,33 @@ public:
     /// playhead. A ponta usa IK de dois ou mais ossos conforme a cadeia;
     /// juntas com filhos ou um só osso acima giram por FK.
     bool rig_pose_joint(u64 layerId, u32 jointId, f32 compX, f32 compY, bool continuing) noexcept;
+    // --- 20/12/2026: criador de OSSOS (camadas de imagem, forma, texto, grupo e nulo) ---
+    /// Painel dos ossos. Cabeçalho kRigBonesHeader: [0] 1 = pronto, [1] nº de
+    /// juntas, [2] raio de influência em uso (px da camada), [3] 1 = raio
+    /// automático, [4] 1 = a camada deforma (imagem), [5] largura e [6] altura
+    /// da camada (px). Por junta kRigBoneFloats: id, pai (−1 raiz), nível na
+    /// árvore, ângulo no playhead (°), 1 = key de ângulo no playhead, 1 =
+    /// ângulo animado, deslocamento x, y da raiz (px), 1 = key da raiz no
+    /// playhead, 1 = raiz animada, nº de camadas presas a esta junta.
+    static constexpr u32 kRigBonesHeader = 8;
+    static constexpr u32 kRigBoneFloats = 11;
+    u32 query_rig_bones(u64 layerId, f32* out, u32 capacity) noexcept;
+    /// Nomes das juntas, na ordem de `query_rig_bones` (vazio = sem nome).
+    std::vector<std::string> rig_joint_names(u64 layerId) noexcept;
+    bool rig_rename_joint(u64 layerId, u32 jointId, const std::string& name) noexcept;
+    /// Ângulo do osso (°). Trilha com chave = key no playhead; sem chave = o
+    /// valor parado. `continuing` = a mesma régua (um desfazer).
+    bool rig_set_joint_angle(u64 layerId, u32 jointId, f32 degrees, bool continuing) noexcept;
+    /// Deslocamento da raiz (px da camada), mesma regra de key do ângulo.
+    bool rig_set_root_move(u64 layerId, u32 jointId, f32 dx, f32 dy, bool continuing) noexcept;
+    /// ◆: liga/desliga a key no playhead (ângulo; na raiz, x e y juntos). Tirar
+    /// a última key guarda o valor como parado (nada pula). Um desfazer.
+    bool rig_toggle_joint_key(u64 layerId, u32 jointId) noexcept;
+    /// Raio de influência (px da camada; 0 = automático). `continuing` = régua.
+    bool rig_set_influence(u64 layerId, f32 radius, bool continuing) noexcept;
+    /// Camadas presas (Prender a um osso) à junta `jointId` da camada; -1 = a
+    /// qualquer junta dela.
+    std::vector<u64> rig_attached_layers(u64 layerId, i32 jointId) noexcept;
     /// Montagem aberta nesta camada: o preview a mostra sem deformação (0 = nenhuma).
     void set_rig_setup_layer(u64 layerId) noexcept;
     /// MALHA DE DEFORMAÇÃO no palco (EngineMeshWarp.cpp). Cabeçalho de
@@ -3654,6 +3703,20 @@ public:
     /// O app abriu e ficou de pé: esta sessão não conta como queda.
     void mark_plugins_healthy() noexcept;
 
+    // Criar plugin no app (plugins/PluginCreator.hpp, src/engine/EnginePluginCreator.cpp).
+    // O rascunho é uma pasta comum de plugin (plugin.json + main.frag); a tela
+    // só monta o plugin.json. Respostas em JSON (PluginCreator::report_json).
+    /// Modelos por tipo, ícones e os embutidos que entram numa pilha.
+    [[nodiscard]] std::string plugin_creator_info() const;
+    /// Confere o rascunho como a instalação confere (manifesto, glslang, backend,
+    /// quadro de teste) e desenha a prévia com os padrões sobre a foto/cartela
+    /// das prévias de efeito: RGBA8 sRGB de alfa reto, até `width`×`height`.
+    /// Nada muda na pasta de plugins nem no catálogo. Sem GPU: só a conferência.
+    [[nodiscard]] std::string preview_plugin_draft(const char* folder, u32 width, u32 height, std::vector<u8>& out,
+                                                   u32& outWidth, u32& outHeight) noexcept;
+    /// Confere o rascunho (sem GPU) e grava o pacote `.aureaplugin` em `outPath`.
+    [[nodiscard]] std::string pack_plugin_draft(const char* folder, const char* outPath) noexcept;
+
     // 0.3.4 plugins: interface, scripts e APIs (src/engine/EnginePluginsV2.cpp) --
     // Plugins do formato 2 trazem painéis/ações declarados e um script
     // (AureaScript) com a API de objetos do AUREA no estilo do After Effects.
@@ -3846,6 +3909,10 @@ private:
     [[nodiscard]] u64 source_asset_room_locked() const noexcept;
     /// Acquire BEFORE modelMutex_; slow imports must not overlap their peaks.
     std::recursive_mutex sourceImportMutex_;
+    /// GIF/WebP animado já decodificado → pré-composição em loop (sourceImportMutex_ tomado).
+    Result<u64> import_frame_stack(u64 room, u64 session, CompositionId composition, const std::string& expansion,
+                                   const char* name, const char* fallbackTitle, int w, int h, int frames,
+                                   const u8* pixels, const int* delaysMs) noexcept;
     Status ensure_text3d_layout(Layer& layer) noexcept; // modelMutex_ held; caller owns undo.
     Status set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec, bool resetMetalFinish) noexcept;
     Result<u64> replace_layer_image_impl(u64 layerId, const u8* rgba, u32 width, u32 height, const char* name,

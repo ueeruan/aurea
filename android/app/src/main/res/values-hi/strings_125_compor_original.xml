@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: efeito Compor com o original (a pilha de efeitos com a camada antes deles). -->
+<resources>
+    <string name="aefx_name_composite_original">मूल के साथ कंपोज़िट</string>
+    <string name="fx_desc_composite_original">इफ़ेक्ट्स के नतीजे को ब्लेंड मोड से उसी लेयर के साथ मिलाता है, जैसी वह इफ़ेक्ट्स से पहले थी।</string>
+</resources>

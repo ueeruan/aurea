@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: efeito Compor com o original (a pilha de efeitos com a camada antes deles). -->
+<resources>
+    <string name="aefx_name_composite_original">Componer con el original</string>
+    <string name="fx_desc_composite_original">Combina el resultado de los efectos con la capa tal como era antes de ellos, con un modo de fusión.</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026 (agente H): aba Modelos da Home (edits e presets da comunidade). -->
+<resources>
+    <string name="home_tab_models">模板</string>
+    <string name="models_edits">剪辑</string>
+    <string name="models_effects">特效和预设</string>
+    <string name="models_trending">热门</string>
+    <string name="models_recent">最新</string>
+    <string name="models_use">使用</string>
+    <string name="models_use_a11y">使用 %1$s</string>
+    <string name="models_publish">发布模板</string>
+    <string name="models_loading">正在加载模板…</string>
+    <string name="models_empty">这里还没有模板。来发布第一个吧！</string>
+    <string name="models_error">无法加载模板。请重试。</string>
+    <string name="models_sign_in">登录后即可查看、使用和发布社区模板。</string>
+    <string name="models_use_failed">无法使用此模板。请重试。</string>
+    <string name="models_preview_hint">再加一张照片或一段视频：它就是在模板中显示的预览。</string>
+</resources>

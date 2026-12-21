@@ -328,6 +328,18 @@ Status Engine::start_preexport(u32 divisor) noexcept {
     settings.videoBitrateMbps = 0;
     settings.quality = 2;              // taxa automática "Alta": o vídeo é para conferir a edição
     settings.trimToContent = false;    // o trecho já vem aparado (start_export_checked)
+#if defined(__ANDROID__)
+    // 1.2.4 (bug 3 do Discord, Poco X6 Pro / Dimensity 8300 com Mali-G615): o
+    // pré-export fica fora do caminho portátil do export (vc.portableFrames) e
+    // abria o encoder pela Surface GLES (direta ou NV12). É o caminho em que o
+    // driver GLES desse Mali cai (glTexSubImage2D na thread aurea-enc-surface,
+    // 1.0.7.1): tela com glitch e o app reinicia em segundos. O export normal
+    // começa pelo buffer e só desce de degrau depois de um crash; o pré-export
+    // não tem escada. Aqui ele já parte do degrau 1 (mesmo encoder de hardware,
+    // mesmo perfil e taxa, entrada por buffer, sem Surface): no tamanho
+    // reduzido do pré-export a cópia extra não pesa.
+    settings.safeMode = 1;
+#endif
     // Um pré-export por vez no disco: o anterior sai antes do novo.
     std::string previous;
     {

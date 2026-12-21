@@ -472,6 +472,23 @@ bool Engine::character_control_locked(u64 layerId, CharacterControl& out) noexce
         out.effect = e;
         return true;
     }
+    // 20/12/2026 (Discord 1.2.4, item 2): uma PARTE do personagem (dentro do
+    // "Rig — …") manda no Controle dela. Antes o painel Live2D tratava a parte
+    // como imagem solta e oferecia "Criar personagem"/"Ajustar pontos" nela,
+    // empilhando um segundo rig numa peça já recortada.
+    for (const EffectInstance& part : l->effects) {
+        if (part.type != effect_type_id(kFaceRigPartKey) || part.params.size() <= kPartParamController) continue;
+        const u64 ref = part.params[kPartParamController].constant.ref;
+        Layer* c = ref ? comp->layer(LayerId::unpack(ref)) : nullptr;
+        EffectInstance* e = c && c != l && c->kind == LayerKind::Null ? rig_effect(*c) : nullptr;
+        if (!e || e->params[kPartsRig].constant.v[0] < 0.5f) break;
+        out.comp = comp;
+        out.compId = timeline.current();
+        out.layerId = LayerId::unpack(ref);
+        out.layer = c;
+        out.effect = e;
+        return true;
+    }
     if (l->kind != LayerKind::Composition) return false;
     Composition* inner = timeline.composition(l->nested.composition);
     if (!inner || inner == comp || !(comp->fps() > 0.0)) return false;

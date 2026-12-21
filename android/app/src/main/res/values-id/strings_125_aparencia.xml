@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Personalizar o app > Fonte e fundo (fonte da interface e imagem atras da linha do tempo e do grafico). -->
+<resources>
+    <string name="look_group">Font dan latar</string>
+    <string name="look_font_title">Font aplikasi</string>
+    <string name="look_font">Font</string>
+    <string name="look_font_default">Bawaan</string>
+    <string name="look_font_imported">%1$s (diimpor)</string>
+    <string name="look_font_preview">Aa Bb Cc · Proyek · 0123456789</string>
+    <string name="look_font_note">Berlaku untuk teks antarmuka. Kamu bisa memilih font aplikasi dan font yang kamu impor di editor teks, asalkan lebar dan tingginya mirip dengan font bawaan (agar tidak ada teks yang terpotong).</string>
+    <string name="look_font_skipped">Font impor di luar daftar (ukuran di luar batas antarmuka): %1$d</string>
+    <string name="look_font_rejected">Font ini tidak terbuka atau ukurannya di luar batas antarmuka.</string>
+    <string name="look_bg_title">Gambar latar</string>
+    <string name="look_bg_opacity">Opasitas</string>
+    <string name="look_bg_timeline">Di belakang linimasa</string>
+    <string name="look_bg_graph">Di belakang grafik kurva</string>
+    <string name="look_bg_remove">Hapus gambar</string>
+    <string name="look_bg_failed">Gambar ini tidak bisa dibuka.</string>
+    <string name="look_bg_preview">Pratinjau gambar latar</string>
+    <string name="look_bg_note">Gambar ada di belakang linimasa dan grafik nilai dan kecepatan. Aplikasi hanya menyimpan salinan yang diperkecil.</string>
+</resources>

@@ -6255,4 +6255,12 @@
     <string name="fxo_right_leg">الساق اليمنى</string>
     <string name="mat3d_picker_hint">اضغط لاختيار خامة أخرى</string>
     <string name="mat3d_face">الوجه</string>
+    <string name="fxl_take_matte_from_layer">أخذ القناع من الطبقة</string>
+    <string name="fxl_use_for_matte">استخدام كقناع</string>
+    <string name="fxl_stretch_matte_to_fit">تمديد القناع ليلائم</string>
+    <string name="fxl_composite_matte_with_original">دمج مع ألفا الأصلي</string>
+    <string name="fxl_premultiply_matte_layer">ضرب طبقة القناع مسبقًا</string>
+    <string name="fxo_soft_overlay">تراكب ناعم</string>
+    <string name="fxo_luminescent_premultiplied">مضيء مضروب مسبقًا</string>
+    <string name="fxl_rgb_only">RGB فقط</string>
 </resources>

@@ -16,6 +16,7 @@
 #include "aurea/export/ImageEncode.hpp"
 #include "aurea/project/FileIO.hpp"
 #include "aurea/project/MediaStorage.hpp"
+#include "aurea/project/ProjectTrash.hpp"
 #include "aurea/project/Project.hpp"
 #include "aurea/project/Serialization.hpp"
 #include "aurea/render/PreRenderCache.hpp"
@@ -967,4 +968,120 @@ AUREA_TEST(ExportCheckpoint, StaleCheckpointsLeaveAtEngineStartAndResumableOnesS
     AUREA_CHECK(fs::exists(fs::u8path(failedResumable)));
     AUREA_CHECK(fs::exists(fs::u8path(live)));
     AUREA_CHECK(fs::exists(dir / "arquivo-da-pessoa.mp4"));
+}
+
+// =============================================================================
+//  Lixeira de projetos (1.2.5, project/ProjectTrash.cpp): apagar na Home move
+//  para `lixeira/`, a mídia continua usada enquanto ele está lá, restaurar
+//  volta com as cópias, o sidecar e a miniatura, e 30 dias depois sai de vez.
+// =============================================================================
+AUREA_TEST(ProjectTrash, MoveKeepsMediaUsedAndRestoreBringsEverythingBack) {
+    const fs::path docs = scratch("lixeira-volta");
+    const fs::path thumbs = docs / ".miniaturas";
+    const fs::path clip = docs / "import-sources" / "dia-inteiro.mp4";
+    write_file(clip, "um dia de edicao");
+    age(clip);
+    save_project(docs / "Dia.aurea", {{AssetKind::Video, "docs:import-sources/dia-inteiro.mp4"}});
+    // Cópia de recuperação de verdade (uma ilegível bloquearia a varredura inteira).
+    save_project(docs / "Dia.aurea.bak", {{AssetKind::Video, "docs:import-sources/dia-inteiro.mp4"}});
+    write_file(docs / "Dia.aurea.meta.json", "{\"title\":\"Dia\"}");
+    write_file(thumbs / "Dia.jpg", "jpg");
+    const std::string trashDir = storage::trash::folder_for(s8(docs));
+    storage::trash::Entry moved;
+    AUREA_CHECK(storage::trash::move_to_trash(s8(docs / "Dia.aurea"), s8(thumbs), trashDir, 1000, moved).ok());
+    AUREA_CHECK(!fs::exists(docs / "Dia.aurea"));
+    AUREA_CHECK(!fs::exists(docs / "Dia.aurea.bak"));
+    AUREA_CHECK(!fs::exists(docs / "Dia.aurea.meta.json"));
+    AUREA_CHECK(!fs::exists(thumbs / "Dia.jpg"));
+    AUREA_CHECK(fs::exists(fs::u8path(moved.projectFile)));
+    AUREA_CHECK(!moved.metaFile.empty() && !moved.thumbnail.empty());
+    AUREA_CHECK_EQ(moved.deletedAt, i64{1000});
+    AUREA_CHECK_EQ(moved.expiresAt, i64{1000 + 30 * 24 * 3600});
+    AUREA_CHECK(moved.bytes > 0);
+
+    // Na lixeira a mídia não é órfã: nada sai na limpeza.
+    {
+        Rig rig(docs);
+        storage::ScanResult scan;
+        Engine::MediaStorageRequest r = rig.request();
+        r.minAgeSeconds = 0;
+        AUREA_CHECK(rig.e.media_storage_scan(r, scan).ok());
+        AUREA_CHECK(!scan.blocked);
+        AUREA_CHECK_EQ(scan.orphanFiles, 0u);
+        AUREA_CHECK_EQ(scan.referencedFiles, 1u);
+    }
+
+    std::vector<storage::trash::Entry> all;
+    AUREA_CHECK(storage::trash::list(trashDir, all).ok());
+    AUREA_CHECK_EQ(all.size(), usize{1});
+    std::string back;
+    AUREA_CHECK(storage::trash::restore(trashDir, all[0].id, s8(thumbs), back).ok());
+    AUREA_CHECK(fs::exists(docs / "Dia.aurea"));
+    AUREA_CHECK(fs::exists(docs / "Dia.aurea.bak"));
+    AUREA_CHECK(fs::exists(docs / "Dia.aurea.meta.json"));
+    AUREA_CHECK(fs::exists(thumbs / "Dia.jpg"));
+    AUREA_CHECK(!fs::exists(fs::u8path(all[0].directory)));
+    AUREA_CHECK(storage::trash::list(trashDir, all).ok());
+    AUREA_CHECK(all.empty());
+}
+
+AUREA_TEST(ProjectTrash, RestoreNextToAProjectWithTheSameNameGetsAFreeName) {
+    const fs::path docs = scratch("lixeira-nome");
+    const fs::path thumbs = docs / ".miniaturas";
+    save_project(docs / "Reel.aurea", {});
+    write_file(docs / "Reel.aurea.meta.json", "{}");
+    write_file(thumbs / "Reel.jpg", "antiga");
+    const std::string trashDir = storage::trash::folder_for(s8(docs));
+    storage::trash::Entry moved;
+    AUREA_CHECK(storage::trash::move_to_trash(s8(docs / "Reel.aurea"), s8(thumbs), trashDir, 50, moved).ok());
+    // Um projeto novo ganha o mesmo nome enquanto o antigo está na lixeira.
+    save_project(docs / "Reel.aurea", {});
+    write_file(thumbs / "Reel.jpg", "nova");
+    std::string back;
+    AUREA_CHECK(storage::trash::restore(trashDir, moved.id, s8(thumbs), back).ok());
+    AUREA_CHECK(fs::u8path(back).filename() == fs::path("Reel (2).aurea"));
+    AUREA_CHECK(fs::exists(docs / "Reel (2).aurea.meta.json"));
+    AUREA_CHECK(fs::exists(thumbs / "Reel (2).jpg"));
+    std::ifstream kept(thumbs / "Reel.jpg");
+    std::string text;
+    std::getline(kept, text);
+    AUREA_CHECK(text == "nova");   // a miniatura do projeto novo não foi trocada
+}
+
+AUREA_TEST(ProjectTrash, ExpiredAfterThirtyDaysAndRemoveOnlyTouchesEntries) {
+    const fs::path docs = scratch("lixeira-prazo");
+    save_project(docs / "Velho.aurea", {});
+    save_project(docs / "Novo.aurea", {});
+    const std::string trashDir = storage::trash::folder_for(s8(docs));
+    storage::trash::Entry a, b;
+    const i64 day = 24 * 3600;
+    AUREA_CHECK(storage::trash::move_to_trash(s8(docs / "Velho.aurea"), "", trashDir, 0, a).ok());
+    AUREA_CHECK(storage::trash::move_to_trash(s8(docs / "Novo.aurea"), "", trashDir, 20 * day, b).ok());
+    std::vector<storage::trash::Entry> all;
+    AUREA_CHECK(storage::trash::list(trashDir, all).ok());
+    AUREA_CHECK_EQ(all.size(), usize{2});
+    AUREA_CHECK(all[0].id == b.id);   // mais recente primeiro
+    AUREA_CHECK(storage::trash::expired(all, 29 * day).empty());
+    const auto gone = storage::trash::expired(all, 30 * day);
+    AUREA_CHECK_EQ(gone.size(), usize{1});
+    AUREA_CHECK(gone[0].id == a.id);
+    // O plano de mídia do apagado de vez lê o .aurea de dentro da lixeira.
+    {
+        Rig rig(docs);
+        storage::ReleasePlan plan;
+        AUREA_CHECK(rig.e.media_release_plan(rig.request({fs::u8path(gone[0].projectFile)}), plan).ok());
+        AUREA_CHECK(!plan.blocked);
+    }
+    u64 freed = 0;
+    AUREA_CHECK(storage::trash::remove(trashDir, gone[0].id, &freed).ok());
+    AUREA_CHECK(freed > 0);
+    AUREA_CHECK(!fs::exists(fs::u8path(a.directory)));
+    // Nada fora das entradas: id com barra, "..", pasta sem lixeira.info.
+    AUREA_CHECK(!storage::trash::remove(trashDir, "..", nullptr).ok());
+    AUREA_CHECK(!storage::trash::remove(trashDir, "../Novo.aurea", nullptr).ok());
+    write_file(fs::u8path(trashDir) / "solta" / "x.txt", "x");
+    AUREA_CHECK(!storage::trash::remove(trashDir, "solta", nullptr).ok());
+    AUREA_CHECK(fs::exists(fs::u8path(trashDir) / "solta" / "x.txt"));
+    AUREA_CHECK(storage::trash::list(trashDir, all).ok());
+    AUREA_CHECK_EQ(all.size(), usize{1});
 }

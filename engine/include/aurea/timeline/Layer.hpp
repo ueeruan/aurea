@@ -889,6 +889,15 @@ struct RigJoint {
     u32  id = 0;                   ///< estável (é a chave da trilha)
     u32  parent = kInvalidIndex;   ///< id da junta pai; kInvalidIndex = raiz
     Vec2 pos{0.0f, 0.0f};          ///< posição de MONTAGEM, px da imagem
+    // --- 20/12/2026 (criador de Ossos; seção Bones2D do arquivo) -------------
+    /// Nome dado pela pessoa (vazio = "Osso N" na interface).
+    std::string name;
+    /// Rotação do osso SEM keyframe (graus): vale enquanto a trilha RigBone
+    /// dele não tem chave nenhuma.
+    f32  angle = 0.0f;
+    /// Só raiz: deslocamento sem keyframe (px da camada). Com chave, as
+    /// trilhas RigBone de `effectIndex` rig::kRootX / rig::kRootY mandam.
+    Vec2 move{0.0f, 0.0f};
 
     [[nodiscard]] bool operator==(const RigJoint&) const noexcept = default;
 };
@@ -899,6 +908,10 @@ struct RigJoint {
 struct RigData {
     std::vector<RigJoint> joints;
     u32 nextJointId = 0;
+    /// 20/12/2026: raio de influência dos ossos na pele (px da camada): a
+    /// faixa em que dois ossos vizinhos se misturam. 0 = automático (5 % do
+    /// lado maior).
+    f32 influence = 0.0f;
 
     [[nodiscard]] bool active() const noexcept { return joints.size() >= 2; }
     [[nodiscard]] bool operator==(const RigData&) const noexcept = default;

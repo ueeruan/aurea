@@ -224,12 +224,13 @@ enum HomeType {
 }
 
 // =============================================================================
-// As abas (o rawValue é o MESMO índice do Android: Início 0, Projetos 1,
-// Presets 2, Perfil 3 — é o que fica gravado em "aurea.home.tab").
+// As abas (o rawValue é o MESMO índice do Android: Projetos 1, Perfil 3, Mural 4,
+// Comunidade 5, Modelos 6 — é o que fica gravado em "aurea.home.tab"; 0 era o Início).
 // =============================================================================
 enum HomeTabKind: Int, CaseIterable, Identifiable {
-    /// Home nova: o Início é Mural + Novidades; a Comunidade tem aba própria.
-    case start = 0, projects = 1, profile = 3, mural = 4, community = 5
+    /// 20/12/2026: o Início (0) virou Projetos e a aba Projetos virou Modelos (6). Quem tinha
+    /// 0 gravado cai em Projetos (rawValue desconhecido → `.projects`, ver `tab`).
+    case projects = 1, profile = 3, mural = 4, community = 5, models = 6
     var id: Int { rawValue }
 }
 
@@ -259,8 +260,10 @@ struct HomeView: View {
     @Environment(\.layoutDirection) private var direction
     @Environment(\.scenePhase) private var scenePhase
 
-    /// P1-8 (D5): primeira abertura em Início; depois, a última aba usada.
-    @AppStorage("aurea.home.tab") private var savedTab = HomeTabKind.start.rawValue
+    /// P1-8 (D5): primeira abertura em Projetos (20/12/2026); depois, a última aba usada.
+    @AppStorage("aurea.home.tab") private var savedTab = HomeTabKind.projects.rawValue
+    /// Modelos: o autor tocado abre no perfil da Comunidade.
+    @State private var pendingProfile: String?
     /// 0.3.4 plugins: a aba dos plugins com "home.tab" (fora de HomeTabKind).
     @State private var pluginTab = false
     @ObservedObject private var pluginRuntime = PluginRuntime.shared
@@ -294,7 +297,7 @@ struct HomeView: View {
     private var releaseNotesEdition: String {
         "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"):\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown")"
     }
-    private var tab: HomeTabKind { HomeTabKind(rawValue: savedTab) ?? .start }
+    private var tab: HomeTabKind { HomeTabKind(rawValue: savedTab) ?? .projects }
     private var selecting: Bool { !selection.isEmpty && tab == .projects }
     private var drawerWidth: CGFloat { min(416, UIScreen.main.bounds.width * 0.92) }
 
@@ -423,7 +426,8 @@ struct HomeView: View {
 
     private var main: some View {
         VStack(spacing: 0) {
-            LiveNoticeBanners(notices: notices, banners: pluginTab || tab != .start)
+            // 20/12/2026: sem o Início (que tinha os avisos no feed), os avisos ficam no topo de todas as abas.
+            LiveNoticeBanners(notices: notices, banners: true)
             AppConfigBanner()
             ZStack {
                 if selecting {
@@ -436,6 +440,7 @@ struct HomeView: View {
                                     onMenu: openDrawer,
                                     onImportAurea: pickProjectFile,
                                     onImportAe: pickAeProjectFile,
+                                    onWhatsNew: { showReleaseNotes = true },
                                     onAccount: {
                                         if conta.logado { accountMenu = true }
                                         else { communitySignIn() }
@@ -450,15 +455,15 @@ struct HomeView: View {
                     PluginHomeTab()   // 0.3.4 plugins
                 } else {
                 switch tab {
-                case .mural: MuralView(onBack: { select(.start) })
-                case .start:
-                    // 1.2.0 (rascunho do dono): o destaque no topo e TODOS os projetos embaixo.
-                    HomeWorkspace(notices: notices, recent: library.all, loaded: library.loaded,
-                                  onCreate: { showNewProject = true }, onProjects: { select(.projects) },
-                                  onOpen: openProject, onMural: { select(.mural) },
-                                  onReleaseNotes: { showReleaseNotes = true },
-                                  communityToken: conta.sessao()?.token ?? "", onCommunity: { select(.community) })
-                case .community: CommunityView(profileMode: false, onSignIn: communitySignIn)
+                case .mural: MuralView(onBack: { select(.community) })
+                case .community:
+                    CommunityView(profileMode: false, onSignIn: communitySignIn, onMural: { select(.mural) },
+                                  openProfile: pendingProfile, onOpenProfileConsumed: { pendingProfile = nil })
+                case .models:
+                    // 20/12/2026: edits e presets da comunidade; "Usar" importa e abre o projeto.
+                    TemplatesView(onSignIn: communitySignIn,
+                                  onOpenProject: { file in library.refresh(); openProjectFile(file) },
+                                  onProfile: { id in pendingProfile = id; select(.community) })
                 case .profile: CommunityView(profileMode: true)
                 case .projects:
                     OmegaProjectsTab(library: library, defaults: defaults, searching: $projectsSearching,
@@ -660,8 +665,12 @@ struct HomeView: View {
 
     /// P2-1: "Prévia leve" abre o editor com a prévia em 1/2.
     private func openProject(_ entry: HomeProjectEntry) {
+        openProjectFile(entry.file)
+    }
+
+    private func openProjectFile(_ file: ProjectFile) {
         Task { @MainActor in
-            if await model.open(entry.file), defaults.lightPreview {
+            if await model.open(file), defaults.lightPreview {
                 model.setPreviewScale(num: 1, den: 2, auto: false)
             }
         }
@@ -713,6 +722,8 @@ struct OmegaHomeTopBar: View {
     let onMenu: () -> Void
     let onImportAurea: () -> Void
     let onImportAe: () -> Void
+    /// 20/12/2026: as Novidades (o destaque do Início, que tinha o botão, saiu da Home).
+    var onWhatsNew: (() -> Void)? = nil
     let onAccount: () -> Void
     let accountEntries: () -> [MenuEntry]
     @State private var importMenu = false
@@ -750,6 +761,15 @@ struct OmegaHomeTopBar: View {
                     .item(AureaText.t("home_project_import_aep"), glyph: CupertinoGlyph.Film,
                           tag: "home.import.aep", onClick: onImportAe),
                 ]
+            }
+            if let onWhatsNew {
+                Button(action: onWhatsNew) {
+                    CupertinoGlyph.text(CupertinoGlyph.Sparkles, size: 22, color: AureaColors.lightText)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(AureaPressStyle()).padding(.leading, 4)
+                .accessibilityLabel(AureaText.t("release_notes_title"))
+                .accessibilityIdentifier("home.releaseNotes")
             }
             Button(action: onAccount) { avatar.frame(width: 44, height: 44).contentShape(Rectangle()) }
                 .buttonStyle(AureaPressStyle()).padding(.leading, 4)
@@ -924,10 +944,11 @@ struct OmegaHomeDock: View {
     var onPlugin: () -> Void = {}
     var body: some View {
         GeometryReader { geometry in
-            // 1.2.0 (rascunho do dono): 2 abas de cada lado do "+": Início · Comunidade · + · Projetos · Perfil.
+            // 1.2.0 (rascunho do dono): 2 abas de cada lado do "+". 20/12/2026: Projetos · Comunidade · + · Modelos · Perfil.
             let width = geometry.size.width / (pluginTab == nil ? 5 : 6)
             HStack(spacing: 0) {
-                logoTab.frame(width: width)
+                tab(.projects, CupertinoGlyph.RectangleStack, CupertinoGlyph.RectangleStack, "home_tab_projects", "home.projects")
+                    .frame(width: width)
                 tab(.community, CupertinoGlyph.Person3, CupertinoGlyph.Person3Fill, "social_community", "home.community")
                     .frame(width: width)
                 Button(action: onCreate) {
@@ -940,7 +961,7 @@ struct OmegaHomeDock: View {
                 .accessibilityLabel(AureaText.t("home_new_project"))
                 .accessibilityIdentifier("home.create")
                 .frame(width: width)
-                tab(.projects, CupertinoGlyph.RectangleStack, CupertinoGlyph.RectangleStack, "home_tab_projects", "home.projects")
+                tab(.models, CupertinoGlyph.SquareGrid2x2, CupertinoGlyph.SquareGrid2x2, "home_tab_models", "home.models")
                     .frame(width: width)
                 tab(.profile, CupertinoGlyph.PersonCropCircle, CupertinoGlyph.PersonCropCircle, "social_profile", "home.profile")
                     .frame(width: width)
@@ -971,23 +992,6 @@ struct OmegaHomeDock: View {
         .overlay(alignment: .top) { AureaColors.lightDivider.frame(height: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.dock")
-    }
-
-    private var logoTab: some View {
-        let on = selected == .start
-        let ink = on ? AureaColors.lightAccentInk : AureaColors.lightTextMuted
-        return Button { onSelect(.start) } label: {
-            VStack(spacing: 2) {
-                HomeBrandLogo().frame(width: 24, height: 24).clipShape(RoundedRectangle(cornerRadius: 5)).opacity(on ? 1 : 0.55)
-                Text(AureaText.t("home_tab_start")).font(.aurea(size: 12, weight: on ? .semibold : .medium)).foregroundStyle(ink)
-                    .lineLimit(1).truncationMode(.tail)
-            }
-            .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
-            .background(on ? AureaColors.accentDim : .clear, in: RoundedRectangle(cornerRadius: 12))
-        }.buttonStyle(.plain).padding(.horizontal, 2)
-            .accessibilityLabel(AureaText.t("home_tab_start"))
-            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-            .accessibilityIdentifier("home.start")
     }
 
     private func tab(_ kind: HomeTabKind, _ glyph: Character, _ glyphOn: Character, _ label: String, _ tag: String) -> some View {
@@ -1065,6 +1069,10 @@ struct OmegaProjectsTab: View {
     @State private var areaBottom: CGFloat = .greatestFiniteMagnitude
     /// 1.2.0 (F12): Todos, Favoritos ou uma tag (da sessão).
     @State private var filter: HomeProjectFilter = .all
+    /// 1.2.5: 0 = Projetos, 1 = Lixeira.
+    @State private var page = 0
+    @ObservedObject private var trash = TrashScreen.shared
+    @EnvironmentObject private var trashModel: AureaModel
 
     private var tags: [String] { homeProjectTags(library.all) }
     private var anyFavorite: Bool { library.all.contains(where: \.favorite) }
@@ -1082,9 +1090,18 @@ struct OmegaProjectsTab: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            OmegaSubtabs(options: [(AureaText.t("home_tab_projects"), "home.projects.subtab.projects")], selected: 0) { _ in }
+            // 1.2.5: a segunda pílula é a Lixeira (projetos apagados ficam 30 dias).
+            OmegaSubtabs(options: [(AureaText.t("home_tab_projects"), "home.projects.subtab.projects"),
+                                   (trash.entries.isEmpty ? AureaText.t("trash_tab") : AureaText.t("trash_tab_count", trash.entries.count),
+                                    "home.projects.subtab.trash")],
+                         selected: page) { index in
+                page = index
+                if index == 1 { selection = [] }
+            }
                 .padding(.top, 18).padding(.bottom, 8)
-            if library.loaded {
+            if page == 1 {
+                OmegaTrashTab(library: library)
+            } else if library.loaded {
                 if library.all.isEmpty {
                     Spacer(minLength: 0)
                     OmegaProjectsEmptyState()
@@ -1104,6 +1121,7 @@ struct OmegaProjectsTab: View {
                 .onAppear { areaBottom = geometry.frame(in: .global).maxY }
                 .onChange(of: geometry.frame(in: .global).maxY) { areaBottom = $0 }
         })
+        .onAppear { trash.refresh(model: trashModel) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.projects.tab")
     }

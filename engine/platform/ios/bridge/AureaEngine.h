@@ -1178,6 +1178,14 @@ NS_SWIFT_NAME(AureaEngine)
 - (int32_t)rigAutoHumanoid:(long long)layerId NS_SWIFT_NAME(rigAutoHumanoid(_:));
 - (BOOL)rigPoseJoint:(long long)layerId joint:(int32_t)joint x:(float)x y:(float)y continuing:(BOOL)continuing;
 - (void)setRigSetupLayer:(long long)layerId;
+// 20/12/2026: criador de Ossos (Engine::query_rig_bones e família; layout no Engine.hpp).
+- (NSArray<NSNumber*>*)rigBones:(long long)layerId NS_SWIFT_NAME(rigBones(_:));
+- (NSArray<NSString*>*)rigJointNames:(long long)layerId NS_SWIFT_NAME(rigJointNames(_:));
+- (BOOL)rigRenameJoint:(long long)layerId joint:(int32_t)joint name:(NSString*)name;
+/// op: 0 junta nova (joint = pai/−1; a, b = x, y da composição; devolve o id), 1 mover com as de baixo,
+/// 2 ângulo (a °), 3 deslocamento da raiz (a, b px), 4 ◆ no playhead, 5 raio (a px; 0 = automático).
+- (int32_t)rigBoneEdit:(long long)layerId op:(int32_t)op joint:(int32_t)joint a:(float)a b:(float)b continuing:(BOOL)continuing;
+- (NSArray<NSNumber*>*)rigAttachedLayers:(long long)layerId joint:(int32_t)joint;
 // Malha de deformação (Engine::query_mesh_warp e família): 4 floats de cabeçalho
 // {linhas, colunas, key no cabeçote, animada} + 10 por vértice, normalizados à
 // caixa da camada. `grip` 0 = vértice, 1..4 = alça esquerda, direita, cima, baixo.
@@ -1427,6 +1435,19 @@ NS_SWIFT_NAME(AureaEngine)
 // cópia vai para uma `.parcial` que só vira a pasta depois de conferida.
 /// Chave do conteúdo de um arquivo (MediaStorage): [hash (UInt64), bytes]. nil = ilegível.
 + (nullable NSArray<NSNumber*>*)contentKeyOfFile:(NSString*)path NS_SWIFT_NAME(contentKey(ofFile:));
+// 1.2.5 Lixeira de projetos (project/ProjectTrash.hpp): só arquivos, sem motor
+// ligado. Entrada = dicionário: id, directory, projectFile, originalPath,
+// thumbnail, metaFile (vazios = sem), deletedAt, expiresAt (segundos), bytes.
+/// Move o projeto (com as cópias, o sidecar e a miniatura) para a lixeira. nil = falhou.
++ (nullable NSDictionary<NSString*, id>*)trashMoveProject:(NSString*)project thumbs:(NSString*)thumbs trash:(NSString*)trash
+    now:(int64_t)nowSeconds NS_SWIFT_NAME(trashMove(project:thumbs:trash:now:));
+/// As entradas, a mais recente primeiro.
++ (NSArray<NSDictionary<NSString*, id>*>*)trashList:(NSString*)trash NS_SWIFT_NAME(trashList(_:));
+/// Restaura (nome livre ao lado se outro já usa o nome): o `.aurea` restaurado. nil = falhou.
++ (nullable NSString*)trashRestore:(NSString*)trash entry:(NSString*)entryId thumbs:(NSString*)thumbs
+    NS_SWIFT_NAME(trashRestore(_:entry:thumbs:));
+/// Apaga a entrada de vez: bytes liberados; -1 = não era entrada.
++ (int64_t)trashRemove:(NSString*)trash entry:(NSString*)entryId NS_SWIFT_NAME(trashRemove(_:entry:));
 /// Chaves: error (0 = ok), reuse (BOOL: a pasta pronta, nada a copiar), directory, staging
 /// (a `.parcial` vazia onde copiar). nil = sem motor.
 - (nullable NSDictionary<NSString*, id>*)planSequenceFrames:(NSArray<NSString*>*)names hashes:(NSArray<NSNumber*>*)hashes
@@ -1462,6 +1483,9 @@ NS_SWIFT_NAME(AureaEngine)
 - (int)autoEditProgress:(BOOL)cancel;
 /// 1.2.0 Biblioteca de edits (Engine::lyric_edit): o edit de letra sobre a música; relatório JSON ({"ok":…}).
 - (NSString*)lyricEdit:(long long)layer request:(NSString*)request;
+/// Model Edit by Aurea (aba Modelos) e AureaEdita (editor) — Engine::model_edit: o estilo medido de uma edit
+/// nos clipes e marcas da composição atual, num passo de desfazer; relatório JSON ({"ok":…}). Demora: fora da main.
+- (NSString*)modelEdit:(NSString*)request;
 /// Área Deep Light analisa uma mídia ou o quadro da composição (layer = 0).
 - (NSString*)areaDeepLight:(long long)layer request:(NSString*)request;
 - (int)areaDeepLightProgress:(BOOL)cancel;
@@ -1653,6 +1677,9 @@ NS_SWIFT_NAME(AureaEngine)
 - (long long)importPSD:(NSString*)path name:(NSString*)name;
 /// GIF animado (0.2.7, AureaEngine.kt `importGif`): os quadros numa pré-composição em loop. Id ou −código.
 - (long long)importGIF:(NSString*)path name:(NSString*)name;
+/// 1.2.5 WebP animado (ImageIO): a mesma pré-composição em loop do GIF. Id ou −código;
+/// −6 (NotSupported) = imagem parada: importe como imagem comum.
+- (long long)importAnimatedImage:(NSString*)path name:(NSString*)name;
 - (NSString*)foregroundModelDirectory;
 - (long long)createGrid:(NSArray<NSNumber*>*)layers;
 // Omega grid (0.3.5): a grade "controlada por" um nulo (AureaEngine.kt `setGridControlNull` e família).
@@ -1827,6 +1854,16 @@ NS_SWIFT_NAME(AureaEngine)
 @property (nonatomic, copy, nullable) NSArray<NSString*>* _Nullable (^pluginPickFile)(NSString* pluginId, NSArray<NSString*>* types);
 /// Lê um pacote sem instalar: o que ele pede (folha de consentimento).
 - (NSString*)inspectPlugin:(NSString*)path NS_SWIFT_NAME(inspectPlugin(_:));
+// --- Criar plugin no app (1.2.5, plugins/PluginCreator.hpp) -------------------
+/// Modelos por tipo, ícones e os embutidos que entram numa pilha (JSON).
+@property (nonatomic, readonly, copy) NSString* pluginCreatorInfo;
+/// Confere o rascunho (pasta com plugin.json) e desenha a prévia. Chaves:
+/// "report" (JSON: ok, code, message, errors[{file,line,text}], ms), "rgba"
+/// (NSData RGBA8 sRGB, só com imagem), "width", "height".
+- (NSDictionary<NSString*, id>*)previewPluginDraft:(NSString*)folder width:(uint32_t)width height:(uint32_t)height
+    NS_SWIFT_NAME(previewPluginDraft(_:width:height:));
+/// Confere sem GPU e grava o `.aureaplugin` em `outPath`. Relatório em JSON.
+- (NSString*)packPluginDraft:(NSString*)folder to:(NSString*)outPath NS_SWIFT_NAME(packPluginDraft(_:to:));
 - (BOOL)setPluginEnabled:(NSString*)pluginId on:(BOOL)on NS_SWIFT_NAME(setPluginEnabled(_:on:));
 /// Permissões concedidas: 1 rede, 2 área de transferência, 4 arquivos.
 - (BOOL)setPluginPermissions:(NSString*)pluginId mask:(uint32_t)mask NS_SWIFT_NAME(setPluginPermissions(_:mask:));

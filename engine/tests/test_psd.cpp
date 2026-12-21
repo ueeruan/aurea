@@ -289,3 +289,27 @@ AUREA_TEST(Gif, AnimatedGifBecomesFramesInAPrecompThatLoops) {
     AUREA_CHECK(timeline.composition(timeline.root())->order().empty());
     e.shutdown(); fileio::remove_file(path);
 }
+
+AUREA_TEST(Gif, AnimatedWebpFramesFromThePlatformBecomeTheSameLoopingPrecomp) {
+    // 1.2.5: o WebP animado chega já decodificado pela plataforma (Android
+    // AImageDecoder, iOS ImageIO): 3 quadros 2x1, 100/100/200 ms; o 2º repete o
+    // 1º e vira um trecho só. A 30 qps: 0..6 o primeiro, 6..12 o último.
+    const std::string path = "aurea_test_anim.webp";
+    const Bytes fake = {'R','I','F','F',0,0,0,0,'W','E','B','P'};   // a chave da pasta é o conteúdo
+    PSD_REQUIRE(fileio::write_atomic(path, fake.data(), fake.size()).ok());
+    const u8 px[3 * 8] = {255,0,0,255, 0,255,0,128,   255,0,0,255, 0,255,0,128,   0,0,255,255, 0,0,0,0};
+    const i32 ms[3] = {100, 100, 200};
+    Engine e; EngineConfig cfg; cfg.disableAutosave = true; cfg.workerCount = 1;
+    PSD_REQUIRE(e.initialize(cfg).ok()); PSD_REQUIRE(e.new_project(8, 4, 30., "webp").ok());
+    auto& timeline = e.project()->timeline();
+    const auto imported = e.import_animated_frames(path, "Anim", 2, 1, 3, px, ms); PSD_REQUIRE(imported.ok());
+    const auto* parent = timeline.composition(timeline.root());
+    const auto* outer = parent->layer(LayerId::unpack(*imported)); PSD_REQUIRE(outer);
+    const auto* frames = timeline.composition(outer->nested.composition); PSD_REQUIRE(frames);
+    AUREA_CHECK_EQ(frames->order().size(), 2u);
+    AUREA_CHECK_EQ(frames->duration().value, i64{12});
+    AUREA_CHECK(!e.import_animated_frames(path, "x", 0, 1, 3, px, ms).ok());
+    PSD_REQUIRE(e.history().undo(timeline));
+    AUREA_CHECK(timeline.composition(timeline.root())->order().empty());
+    e.shutdown(); fileio::remove_file(path);
+}

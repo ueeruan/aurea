@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Personalizar o app > Fonte e fundo (fonte da interface e imagem atras da linha do tempo e do grafico). -->
+<resources>
+    <string name="look_group">Fuente y fondo</string>
+    <string name="look_font_title">Fuente de la app</string>
+    <string name="look_font">Fuente</string>
+    <string name="look_font_default">Predeterminada</string>
+    <string name="look_font_imported">%1$s (importada)</string>
+    <string name="look_font_preview">Aa Bb Cc · Proyectos · 0123456789</string>
+    <string name="look_font_note">Se aplica a los textos de la interfaz. Puedes elegir las fuentes de la app y las que importaste en el editor de texto, si su ancho y altura se parecen a los de la predeterminada (así ningún texto queda cortado).</string>
+    <string name="look_font_skipped">Fuentes importadas fuera de la lista (medidas fuera del rango de la interfaz): %1$d</string>
+    <string name="look_font_rejected">Esta fuente no se abrió o sus medidas están fuera del rango de la interfaz.</string>
+    <string name="look_bg_title">Imagen de fondo</string>
+    <string name="look_bg_opacity">Opacidad</string>
+    <string name="look_bg_timeline">Detrás de la línea de tiempo</string>
+    <string name="look_bg_graph">Detrás del gráfico de curvas</string>
+    <string name="look_bg_remove">Quitar imagen</string>
+    <string name="look_bg_failed">No se pudo abrir esta imagen.</string>
+    <string name="look_bg_preview">Vista previa de la imagen de fondo</string>
+    <string name="look_bg_note">La imagen queda detrás de la línea de tiempo y del gráfico de valor y velocidad. La app guarda solo una copia reducida.</string>
+</resources>

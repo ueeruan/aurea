@@ -1143,6 +1143,7 @@ private fun categoryLabelRes(category: String): Int? = when (normalizeSearch(cat
     "tempo" -> R.string.cat_time
     "transicao" -> R.string.cat_transition
     "recorte" -> R.string.cat_cutout
+    "composicao" -> R.string.fxs_compositing
     "gerar" -> R.string.cat_generate
     "utilitario" -> R.string.cat_utility
     "controles de expressao" -> R.string.cat_expr

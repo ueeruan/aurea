@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Lixeira de projetos (aba Projetos > Lixeira; motor project/ProjectTrash.hpp). -->
+<resources>
+    <string name="trash_tab">Trash</string>
+    <string name="trash_tab_count">Trash (%1$d)</string>
+    <string name="trash_title">Trash</string>
+    <string name="trash_note">Deleted projects stay here for 30 days. After that they are removed for good, along with media only they used.</string>
+    <string name="trash_empty_state">The trash is empty.</string>
+    <string name="trash_empty_action">Empty</string>
+    <string name="trash_empty_title">Empty the trash?</string>
+    <string name="trash_delete_forever">Delete forever</string>
+    <string name="trash_delete_forever_message">It will be removed for good, with media only it used (%1$s). This cannot be undone.</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_restore_a11y">Restore %1$s</string>
+    <string name="trash_delete_forever_a11y">Delete %1$s forever</string>
+    <string name="trash_deleted_on">Deleted on %1$s</string>
+    <string name="trash_moved">Moved to the Trash. You can restore it for 30 days.</string>
+    <string name="trash_move_failed">Could not move it to the Trash. The project is still in the list.</string>
+    <string name="trash_restored">%1$s is back in your projects.</string>
+    <string name="trash_restore_failed">Could not restore the project.</string>
+    <string name="trash_delete_message">It goes to the Trash and can be restored for 30 days.</string>
+    <plurals name="trash_summary">
+        <item quantity="one">%1$d project · %2$s</item>
+        <item quantity="other">%1$d projects · %2$s</item>
+    </plurals>
+    <plurals name="trash_empty_message">
+        <item quantity="one">%1$d project will be removed for good (%2$s). This cannot be undone.</item>
+        <item quantity="other">%1$d projects will be removed for good (%2$s). This cannot be undone.</item>
+    </plurals>
+    <plurals name="trash_days_left">
+        <item quantity="one">Removed in %1$d day</item>
+        <item quantity="other">Removed in %1$d days</item>
+    </plurals>
+</resources>

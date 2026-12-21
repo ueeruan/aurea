@@ -521,3 +521,124 @@ struct StorageDialog: View {
         .accessibilityIdentifier("storage.row.\(line.id)")
     }
 }
+
+// MARK: - Lixeira de projetos (1.2.5) — par do ProjectTrash.kt do Android
+
+/// Uma entrada da lixeira (motor: project/ProjectTrash.hpp).
+struct TrashEntry: Identifiable, Equatable {
+    let id: String
+    let directory: String
+    /// O `.aurea` dentro da lixeira (é ele que o plano de mídia lê ao apagar de vez).
+    let projectFile: String
+    let originalPath: String
+    let thumbnail: String?
+    let title: String
+    let deletedAt: Date
+    let expiresAt: Date
+    let bytes: Int64
+
+    /// Dias inteiros que faltam até sair sozinho (0 = sai hoje).
+    func daysLeft(now: Date) -> Int { max(0, Int((expiresAt.timeIntervalSince(now) / 86_400).rounded(.up))) }
+}
+
+/// "Apagar" na Home move o projeto para `Documents/lixeira/<id>/` (o que anda com
+/// ele, o prazo de 30 dias e o nome livre ao restaurar são regra do motor). Na
+/// lixeira a mídia continua contando como usada; só "Apagar de vez" (ou o prazo)
+/// a libera, pela mesma porta do motor do apagar antigo.
+enum ProjectTrash {
+    /// O mesmo nome de `trash::kFolder` (ProjectTrash.hpp).
+    static var folder: String { AureaPaths.documents.appendingPathComponent("lixeira", isDirectory: true).path }
+
+    /// Move para a lixeira; devolve quantos NÃO foram (ficam onde estão).
+    static func move(_ paths: [String]) -> Int {
+        let now = Int64(Date().timeIntervalSince1970)
+        var failed = 0
+        for path in paths where AureaEngine.trashMove(project: path, thumbs: AureaPaths.thumbs.path, trash: folder, now: now) == nil {
+            NSLog("AureaTrash: nao foi para a lixeira: %@", (path as NSString).lastPathComponent)
+            failed += 1
+        }
+        return failed
+    }
+
+    static func list() -> [TrashEntry] {
+        AureaEngine.trashList(folder).map { d in
+            let file = d["projectFile"] as? String ?? ""
+            let meta = d["metaFile"] as? String ?? ""
+            let thumb = d["thumbnail"] as? String ?? ""
+            return TrashEntry(id: d["id"] as? String ?? "", directory: d["directory"] as? String ?? "", projectFile: file,
+                              originalPath: d["originalPath"] as? String ?? "", thumbnail: thumb.isEmpty ? nil : thumb,
+                              title: title(meta: meta, projectFile: file),
+                              deletedAt: Date(timeIntervalSince1970: (d["deletedAt"] as? NSNumber)?.doubleValue ?? 0),
+                              expiresAt: Date(timeIntervalSince1970: (d["expiresAt"] as? NSNumber)?.doubleValue ?? 0),
+                              bytes: (d["bytes"] as? NSNumber)?.int64Value ?? 0)
+        }
+    }
+
+    /// O `.aurea` restaurado; nil = falhou. A miniatura do iOS segue o nome do arquivo (nada a regravar).
+    static func restore(_ entry: TrashEntry) -> String? {
+        AureaEngine.trashRestore(folder, entry: entry.id, thumbs: AureaPaths.thumbs.path)
+    }
+
+    /// Apaga de vez: bytes liberados (-1 = não era entrada).
+    static func remove(_ entry: TrashEntry) -> Int64 { AureaEngine.trashRemove(folder, entry: entry.id) }
+
+    private static func title(meta: String, projectFile: String) -> String {
+        let fallback = ((projectFile as NSString).lastPathComponent as NSString).deletingPathExtension
+        guard !meta.isEmpty, let data = FileManager.default.contents(atPath: meta), data.count <= 256 * 1024,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let t = json["title"] as? String, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return fallback }
+        return t
+    }
+}
+
+extension AureaModel {
+    /// "Apagar" na Home e no AureaMCP: vai para a lixeira (30 dias). `done` roda na main.
+    func trashProjects(_ paths: [String], done: @escaping () -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let failed = ProjectTrash.move(paths)
+            DispatchQueue.main.async {
+                self.toast = AureaText.t(failed > 0 ? "trash_move_failed" : "trash_moved")
+                done()
+            }
+        }
+    }
+
+    /// "Apagar de vez" / "Esvaziar" / prazo vencido: com a mídia que só eles usavam
+    /// (o plano lê os `.aurea` da lixeira ANTES de sair). `done` recebe os bytes, na main.
+    func purgeTrash(_ entries: [TrashEntry], done: @escaping (Int64) -> Void) {
+        let importer = engine
+        let editorOpen = screen == .editor
+        let ready = started && !exporting
+        DispatchQueue.global(qos: .userInitiated).async {
+            let plan = ready ? AureaStorage.planRelease(importer, projects: entries.map(\.projectFile), editorOpen: editorOpen) : nil
+            var freed: Int64 = 0
+            for e in entries { let n = ProjectTrash.remove(e); if n > 0 { freed += n } }
+            if let plan { freed += AureaStorage.release(importer, plan) }
+            DispatchQueue.main.async { done(freed) }
+        }
+    }
+}
+
+/// A lista da aba Lixeira (lida fora da main). Com o motor pronto, o que passou
+/// de 30 dias sai de vez antes de a lista aparecer.
+@MainActor
+final class TrashScreen: ObservableObject {
+    static let shared = TrashScreen()
+    @Published private(set) var entries: [TrashEntry] = []
+
+    func refresh(model: AureaModel, purge: Bool = true) {
+        let canPurge = purge && model.started && !model.exporting
+        DispatchQueue.global(qos: .userInitiated).async {
+            let list = ProjectTrash.list()
+            let now = Date()
+            let expired = list.filter { $0.expiresAt <= now }
+            DispatchQueue.main.async {
+                if !expired.isEmpty && canPurge {
+                    model.purgeTrash(expired) { _ in self.refresh(model: model, purge: false) }
+                } else {
+                    self.entries = list
+                }
+            }
+        }
+    }
+}

@@ -18,6 +18,7 @@
 		C115A0000000000000000001 /* PresetShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = C115A0000000000000000002 /* PresetShare.swift */; };
 		CC5120000000000000000001 /* MotionSculptModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5120000000000000000002 /* MotionSculptModel.swift */; };
 		CC5140000000000000000001 /* CharacterPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5140000000000000000002 /* CharacterPanelView.swift */; };
+		B0E520DEC2026000000000A1 /* BonesPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E520DEC2026000000000A2 /* BonesPanel.swift */; };
 		CC5160000000000000000001 /* CharacterPads.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5160000000000000000002 /* CharacterPads.swift */; };
 		CC5150000000000000000001 /* Scene3DPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5150000000000000000002 /* Scene3DPanels.swift */; };
 		CC5170000000000000000001 /* AmParams.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5170000000000000000002 /* AmParams.swift */; };
@@ -87,6 +88,7 @@
 		AE00000000000000000000F4 /* RealCameraStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000000F3 /* RealCameraStage.swift */; };
 		AE0000000000000000000E02 /* VoiceRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000000E01 /* VoiceRecorder.swift */; };
 		AE0000000000000000003402 /* PluginsV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000003401 /* PluginsV2.swift */; };
+		AE0000000000000000125C02 /* PluginCreator.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000125C01 /* PluginCreator.swift */; };
 		AE0000000000000000000044 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000000000C /* Theme.swift */; };
 		AE0000000000000000000045 /* AureaModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000000000D /* AureaModel.swift */; };
 		AE0000000000000000000046 /* AureaStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000000000E /* AureaStrings.swift */; };
@@ -188,6 +190,7 @@
 		C115A0000000000000000002 /* PresetShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetShare.swift; sourceTree = "<group>"; };
 		CC5120000000000000000002 /* MotionSculptModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionSculptModel.swift; sourceTree = "<group>"; };
 		CC5140000000000000000002 /* CharacterPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterPanelView.swift; sourceTree = "<group>"; };
+		B0E520DEC2026000000000A2 /* BonesPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BonesPanel.swift; sourceTree = "<group>"; };
 		CC5160000000000000000002 /* CharacterPads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterPads.swift; sourceTree = "<group>"; };
 		CC5150000000000000000002 /* Scene3DPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scene3DPanels.swift; sourceTree = "<group>"; };
 		CC5170000000000000000002 /* AmParams.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmParams.swift; sourceTree = "<group>"; };
@@ -259,6 +262,7 @@
 		AE00000000000000000000F3 /* RealCameraStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealCameraStage.swift; sourceTree = "<group>"; };
 		AE0000000000000000000E01 /* VoiceRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceRecorder.swift; sourceTree = "<group>"; };
 		AE0000000000000000003401 /* PluginsV2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginsV2.swift; sourceTree = "<group>"; };
+		AE0000000000000000125C01 /* PluginCreator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginCreator.swift; sourceTree = "<group>"; };
 		AE000000000000000000000C /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		AE000000000000000000000D /* AureaModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaModel.swift; sourceTree = "<group>"; };
 		AE000000000000000000000E /* AureaStrings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaStrings.swift; sourceTree = "<group>"; };
@@ -398,6 +402,7 @@
 				CC5120000000000000000002 /* MotionSculptModel.swift */,
 				CC5120000000000000000004 /* MotionSculptView.swift */,
 				CC5140000000000000000002 /* CharacterPanelView.swift */,
+				B0E520DEC2026000000000A2 /* BonesPanel.swift */,
 				CC5160000000000000000002 /* CharacterPads.swift */,
 				CC5150000000000000000002 /* Scene3DPanels.swift */,
 				CC5170000000000000000002 /* AmParams.swift */,
@@ -483,6 +488,7 @@
 				AE00000000000000000000F3 /* RealCameraStage.swift */,
 				AE0000000000000000000E01 /* VoiceRecorder.swift */,
 				AE0000000000000000003401 /* PluginsV2.swift */,
+				AE0000000000000000125C01 /* PluginCreator.swift */,
 				AE000000000000000000000C /* Theme.swift */,
 				AE000000000000000000000D /* AureaModel.swift */,
 				AE000000000000000000000E /* AureaStrings.swift */,
@@ -792,6 +798,7 @@
 				CC5120000000000000000001 /* MotionSculptModel.swift in Sources */,
 				CC5120000000000000000003 /* MotionSculptView.swift in Sources */,
 				CC5140000000000000000001 /* CharacterPanelView.swift in Sources */,
+				B0E520DEC2026000000000A1 /* BonesPanel.swift in Sources */,
 				CC5160000000000000000001 /* CharacterPads.swift in Sources */,
 				CC5150000000000000000001 /* Scene3DPanels.swift in Sources */,
 				CC5170000000000000000001 /* AmParams.swift in Sources */,
@@ -863,6 +870,7 @@
 				AE00000000000000000000F4 /* RealCameraStage.swift in Sources */,
 				AE0000000000000000000E02 /* VoiceRecorder.swift in Sources */,
 				AE0000000000000000003402 /* PluginsV2.swift in Sources */,
+				AE0000000000000000125C02 /* PluginCreator.swift in Sources */,
 				AE0000000000000000000044 /* Theme.swift in Sources */,
 				AE0000000000000000000045 /* AureaModel.swift in Sources */,
 				AE00000000000000000000A1 /* DesignSystem.swift in Sources */,

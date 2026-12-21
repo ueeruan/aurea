@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Lixeira de projetos (aba Projetos > Lixeira; motor project/ProjectTrash.hpp). -->
+<resources>
+    <string name="trash_tab">ट्रैश</string>
+    <string name="trash_tab_count">ट्रैश (%1$d)</string>
+    <string name="trash_title">ट्रैश</string>
+    <string name="trash_note">मिटाए गए प्रोजेक्ट 30 दिन यहाँ रहते हैं। फिर वे हमेशा के लिए हट जाते हैं, साथ में वह मीडिया भी जो सिर्फ़ वे इस्तेमाल करते थे।</string>
+    <string name="trash_empty_state">ट्रैश खाली है।</string>
+    <string name="trash_empty_action">खाली करें</string>
+    <string name="trash_empty_title">ट्रैश खाली करें?</string>
+    <string name="trash_delete_forever">हमेशा के लिए मिटाएँ</string>
+    <string name="trash_delete_forever_message">यह हमेशा के लिए हट जाएगा, साथ में वह मीडिया भी जो सिर्फ़ यही इस्तेमाल करता था (%1$s)। इसे वापस नहीं किया जा सकता।</string>
+    <string name="trash_restore">वापस लाएँ</string>
+    <string name="trash_restore_a11y">%1$s वापस लाएँ</string>
+    <string name="trash_delete_forever_a11y">%1$s को हमेशा के लिए मिटाएँ</string>
+    <string name="trash_deleted_on">%1$s को मिटाया गया</string>
+    <string name="trash_moved">ट्रैश में भेजा गया। 30 दिन तक वापस ला सकते हैं।</string>
+    <string name="trash_move_failed">ट्रैश में नहीं भेजा जा सका। प्रोजेक्ट सूची में ही है।</string>
+    <string name="trash_restored">%1$s प्रोजेक्ट में वापस आ गया।</string>
+    <string name="trash_restore_failed">प्रोजेक्ट वापस नहीं लाया जा सका।</string>
+    <string name="trash_delete_message">यह ट्रैश में जाएगा और 30 दिन तक वापस लाया जा सकता है।</string>
+    <plurals name="trash_summary">
+        <item quantity="one">%1$d प्रोजेक्ट · %2$s</item>
+        <item quantity="other">%1$d प्रोजेक्ट · %2$s</item>
+    </plurals>
+    <plurals name="trash_empty_message">
+        <item quantity="one">%1$d प्रोजेक्ट हमेशा के लिए हट जाएगा (%2$s)। इसे वापस नहीं किया जा सकता।</item>
+        <item quantity="other">%1$d प्रोजेक्ट हमेशा के लिए हट जाएँगे (%2$s)। इसे वापस नहीं किया जा सकता।</item>
+    </plurals>
+    <plurals name="trash_days_left">
+        <item quantity="one">%1$d दिन में हट जाएगा</item>
+        <item quantity="other">%1$d दिन में हट जाएगा</item>
+    </plurals>
+</resources>

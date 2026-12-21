@@ -639,14 +639,17 @@ private fun CopyPasteButton(store: EditorStore, ui: EditorUi, modifier: Modifier
     var pasteStyle by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
-    // 18/12 (pedido do dono): o botão só vale com uma camada escolhida; sem seleção fica
-    // apagado e não reage (abria "do nada" com toques perto da régua).
-    val hasLayer = store.selection.isNotEmpty()
-    LaunchedEffect(hasLayer) { if (!hasLayer) menu = false }
+    // 1.2.4 (Discord, itens 4 e 5; aprovado pelo dono em 20/12): vale com camada escolhida, com
+    // camadas copiadas ou com camadas para escolher ([CopyPasteRule]). Sem seleção o menu abre com
+    // "Selecionar todas" e "Colar" (na composição aberta); o que precisa de seleção fica apagado.
+    // O toque sem querer de 18/12 ("abria do nada perto da régua") fica com o [previewDividerDrag],
+    // que tira do botão o arrasto vertical.
+    val usable = CopyPasteRule.usable(store.selection.size, store.clipboard, store.layers.size)
+    LaunchedEffect(usable) { if (!usable) menu = false }
     Box(modifier) {
         TransportIconButton(
             TransportIcon.Copy, stringResource(R.string.om_tr_copy_paste),
-            onClick = if (hasLayer) ({
+            onClick = if (usable) ({
                 if (store.playing) store.pause()
                 menu = true
             }) else null,
@@ -671,6 +674,16 @@ private fun CopyPasteButton(store: EditorStore, ui: EditorUi, modifier: Modifier
             if (linking) LinkMenu(store, store.selection.toList()) { linking = false }
         }
     }
+}
+
+/**
+ * Quando o botão Copiar e colar da barra vale (1.2.4, itens 4 e 5 do Discord): com camada
+ * escolhida, com camadas na área de transferência (bit 1 de `Engine::clipboard_state`) ou com
+ * camadas no projeto para escolher. Projeto vazio e nada copiado: apagado. Par do iOS.
+ */
+internal object CopyPasteRule {
+    fun usable(selected: Int, clipboard: Int, layers: Int): Boolean =
+        selected > 0 || (clipboard and 1) != 0 || layers > 0
 }
 
 /** 18/12: o selo da qualidade do preview em tempo real na barra (abre a lista). */

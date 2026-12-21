@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026: criador de Ossos (BonesPanel.kt / RigStage.kt). Par do iOS: AureaStrings.swift. -->
+<resources>
+    <string name="bones2d_title">हड्डियाँ</string>
+    <string name="bones2d_desc">प्रीव्यू में हड्डियाँ बनाएँ, उनसे लेयर जोड़ें और हर हड्डी को कीफ़्रेम से एनिमेट करें।</string>
+    <string name="bones2d_tab_setup">बनाएँ</string>
+    <string name="bones2d_tab_animate">एनिमेट</string>
+    <string name="bones2d_tab_attach">जोड़ें</string>
+    <string name="bones2d_skeleton">कंकाल</string>
+    <string name="bones2d_empty">रूट बनाने के लिए प्रीव्यू पर टैप करें और हर हड्डी बनाने के लिए खींचें।</string>
+    <string name="bones2d_hint_setup">टैप: नया जोड़ · खाली जगह पर खींचें: नई हड्डी · सिरा खींचें: घुमाएँ और खींचें</string>
+    <string name="bones2d_hint_animate">हड्डी का सिरा खींचें: कीफ़्रेम के साथ घूमती है (चेन का अंत IK इस्तेमाल करता है) · रूट हिलता है</string>
+    <string name="bones2d_root">रूट</string>
+    <string name="bones2d_bone_n">हड्डी %1$d</string>
+    <string name="bones2d_a11y_level">स्तर %1$d</string>
+    <string name="bones2d_a11y_attached">%1$d जुड़ी लेयर</string>
+    <string name="bones2d_selected">चुनी हुई हड्डी</string>
+    <string name="bones2d_name">नाम</string>
+    <string name="bones2d_rename">हड्डी का नाम बदलें</string>
+    <string name="bones2d_delete">हड्डी हटाएँ</string>
+    <string name="bones2d_pick_bone">प्रीव्यू या सूची में एक हड्डी चुनें।</string>
+    <string name="bones2d_skin">त्वचा</string>
+    <string name="bones2d_no_skin">यह लेयर विकृत नहीं होती: इसकी हड्डियाँ दूसरी लेयर पकड़ती हैं।</string>
+    <string name="bones2d_influence">प्रभाव त्रिज्या</string>
+    <string name="bones2d_influence_auto">स्वचालित त्रिज्या</string>
+    <string name="bones2d_ready">तैयार कंकाल</string>
+    <string name="bones2d_auto_skeleton">स्वचालित किरदार कंकाल</string>
+    <string name="bones2d_clear">सभी हड्डियाँ हटाएँ</string>
+    <string name="bones2d_clear_confirm">इस लेयर से हड्डियाँ और उनके कीफ़्रेम हट जाएँगे। जुड़ी लेयर छूट जाएँगी।</string>
+    <string name="bones2d_rotation">घुमाव</string>
+    <string name="bones2d_pos_x">स्थिति X</string>
+    <string name="bones2d_pos_y">स्थिति Y</string>
+    <string name="bones2d_animate_note">बिना कीफ़्रेम के मान पूरे क्लिप पर लागू होता है। ◆ के साथ हर बदलाव प्लेहेड पर दर्ज होता है।</string>
+    <string name="bones2d_attached">इस हड्डी से जुड़ी</string>
+    <string name="bones2d_attach_none">इस हड्डी से कोई लेयर नहीं जुड़ी।</string>
+    <string name="bones2d_release">छोड़ें</string>
+    <string name="bones2d_attach_layer">इस हड्डी से एक लेयर जोड़ें</string>
+    <string name="bones2d_attach_sheet_none">इस कंपोज़िशन में रिग वाला 3D मॉडल या हड्डियों वाली लेयर नहीं है।</string>
+</resources>

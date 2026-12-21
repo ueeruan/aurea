@@ -3851,6 +3851,15 @@ enum EffectI18nTable {
     aurea.key.difference_matte|3|tolerance|fxl_tolerance|
     aurea.key.difference_matte|4|softness|fxl_softness|
     aurea.key.difference_matte|5|blur|fxl_blur_before_difference|
+    aurea.key.set_matte|0|matte_layer|fxl_take_matte_from_layer|
+    aurea.key.set_matte|1|channel|fxl_use_for_matte|fx_vermelho_c031,fx_verde_14e6,fx_azul_582d,fxo_alpha_2,fxo_luminance,fx_matiz,fxl_lightness,fx_saturacao,fx045g_opt_full,fxo_off
+    aurea.key.set_matte|2|invert|fxl_s3_invert_matte|
+    aurea.key.set_matte|3|stretch|fxl_stretch_matte_to_fit|
+    aurea.key.set_matte|4|composite|fxl_composite_matte_with_original|
+    aurea.key.set_matte|5|premultiply|fxl_premultiply_matte_layer|
+    aurea.composite.original|0|opacity|fxl_original_opacity|
+    aurea.composite.original|1|mode|fxl_blend_mode_2|fxo_on_top,fxo_behind,fxo_copy,fxo_darker,fxo_multiply,fxo_linear_burn,fxo_color_burn,fxo_classic_color_burn,fxo_darker_color,fxo_add,fxo_lighter,fxo_screen,fxo_linear_dodge,fxo_color_dodge,fxo_classic_color_dodge,fxo_lighter_color,fxo_overlay,fxo_soft_light,fxo_hard_light,fxo_linear_light,fxo_vivid_light,fxo_pin_light,fxo_hard_mix,fxo_soft_overlay,fxo_difference,fxo_classic_difference,fxo_exclusion,fxo_subtract,fxo_divide,fx_matiz,fx_saturacao,fxl_color,fxl_lightness,fxo_stencil_alpha,fxo_stencil_luma,fxo_silhouette_alpha,fxo_silhouette_luma,fxo_alpha_add,fxo_luminescent_premultiplied
+    aurea.composite.original|2|rgb_only|fxl_rgb_only|
     aurea.distort.warp_styles|0|style|fxl_warp_style|fxl_arc,fxo_arc_lower,fxo_arc_upper,fxo_arch,fx_name_bulge,fxo_shell_lower,fxo_shell_upper,fxo_flag,fxl_wave,fxo_fish,fxo_rise,fxo_fisheye,fxo_inflate,fxo_squeeze,fxo_twist
     aurea.distort.warp_styles|1|axis|fxl_warp_axis|fxo_horizontal,fxo_vertical
     aurea.distort.warp_styles|2|bend|fx3_curvatura|

@@ -163,14 +163,28 @@ internal fun Layer3DPanel(env: PanelEnv) {
                     enabled = !row.locked,
                 ) { store.layerTo3DObject(row.id, row.name) }
             }
+            // 20/12/2026: também com outra camada com ossos 2D (painel Ossos).
+            val rigOwners = remember(store.editingLayers, store.rigRevision, row.id) {
+                store.editingLayers.filter { it.id != row.id && com.aurea.aurea.editor.rigLayerKind(it.kind) && store.rigJoints(it.id, true).isNotEmpty() }.map { it.id }.toSet()
+            }
             if (row.kind != LayerType.Model3D.kind && row.kind != LayerType.Audio.kind &&
-                store.editingLayers.any { it.kind == LayerType.Model3D.kind && it.id != row.id }) {
+                (store.editingLayers.any { it.kind == LayerType.Model3D.kind && it.id != row.id } || rigOwners.isNotEmpty())) {
                 val bone = store.layerParentBone(row.id)
-                val parentModel = store.editingLayers.getOrNull(row.parentIndex)?.takeIf { it.kind == LayerType.Model3D.kind }
+                val parentRow = store.editingLayers.getOrNull(row.parentIndex)
+                val parentModel = parentRow?.takeIf { it.kind == LayerType.Model3D.kind }
+                val parentRig = parentRow?.takeIf { it.id in rigOwners }
+                val rigJoint = if (bone >= 0 && parentRig != null) {
+                    val data = store.rigBones(parentRig.id)
+                    val names = store.rigJointNames(parentRig.id)
+                    val i = (0 until (if (data.size > 8) data[1].toInt() else 0)).firstOrNull { data[8 + it * 11].toInt() == bone }
+                    if (i == null) null else names.getOrNull(i)?.takeIf { it.isNotBlank() }
+                        ?: if (data[8 + i * 11 + 1] < 0f) stringResource(R.string.bones2d_root) else stringResource(R.string.bones2d_bone_n, i)
+                } else null
                 FunctionAction(
                     stringResource(R.string.bone_attach_title),
                     if (bone >= 0 && parentModel != null)
                         stringResource(R.string.bone_attach_current, com.aurea.aurea.editor.boneLabel(store.boneName(parentModel.id, bone), bone))
+                    else if (rigJoint != null) stringResource(R.string.bone_attach_current, rigJoint)
                     else stringResource(R.string.bone_attach_menu_hint),
                     "layer3d.boneAttach", enabled = !row.locked,
                 ) { showBones = true }

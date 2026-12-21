@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Lixeira de projetos (aba Projetos > Lixeira; motor project/ProjectTrash.hpp). -->
+<resources>
+    <string name="trash_tab">回收站</string>
+    <string name="trash_tab_count">回收站（%1$d）</string>
+    <string name="trash_title">回收站</string>
+    <string name="trash_note">删除的项目会在这里保留 30 天，之后会连同只有它们使用的媒体一起被永久删除。</string>
+    <string name="trash_empty_state">回收站是空的。</string>
+    <string name="trash_empty_action">清空</string>
+    <string name="trash_empty_title">清空回收站？</string>
+    <string name="trash_delete_forever">永久删除</string>
+    <string name="trash_delete_forever_message">它将连同只有它使用的媒体一起被永久删除（%1$s）。此操作无法撤销。</string>
+    <string name="trash_restore">恢复</string>
+    <string name="trash_restore_a11y">恢复 %1$s</string>
+    <string name="trash_delete_forever_a11y">永久删除 %1$s</string>
+    <string name="trash_deleted_on">删除于 %1$s</string>
+    <string name="trash_moved">已移到回收站，30 天内可以恢复。</string>
+    <string name="trash_move_failed">无法移到回收站，项目仍在列表中。</string>
+    <string name="trash_restored">%1$s 已回到项目中。</string>
+    <string name="trash_restore_failed">无法恢复项目。</string>
+    <string name="trash_delete_message">它会进入回收站，30 天内可以恢复。</string>
+    <plurals name="trash_summary">
+        <item quantity="other">%1$d 个项目 · %2$s</item>
+    </plurals>
+    <plurals name="trash_empty_message">
+        <item quantity="other">%1$d 个项目将被永久删除（%2$s）。此操作无法撤销。</item>
+    </plurals>
+    <plurals name="trash_days_left">
+        <item quantity="other">%1$d 天后删除</item>
+    </plurals>
+</resources>

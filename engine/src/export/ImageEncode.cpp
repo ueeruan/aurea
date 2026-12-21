@@ -23,7 +23,8 @@ ImageExportPlan plan_image_export(const ImageExportSettings& s, u32 compW, u32 c
     if (compW == 0 || compH == 0) return p;
     p.alpha = transparentBackground;
     f64 k = 1.0;
-    if (s.format == ImageExportFormat::Gif) {
+    // 1.2.5: o WebP animado usa as mesmas medidas do GIF (largura e fps).
+    if (s.format == ImageExportFormat::Gif || s.format == ImageExportFormat::Webp) {
         const u32 maxW = std::clamp<u32>(s.maxWidth ? s.maxWidth : kGifDefaultWidth, 16u, kGifMaxWidth);
         k = std::min(1.0, static_cast<f64>(maxW) / static_cast<f64>(compW));
     } else if (s.shortSide > 0) {
@@ -37,7 +38,7 @@ ImageExportPlan plan_image_export(const ImageExportSettings& s, u32 compW, u32 c
         p.frames = 1;
         return p;
     }
-    if (s.format == ImageExportFormat::Gif) {
+    if (s.format == ImageExportFormat::Gif || s.format == ImageExportFormat::Webp) {
         p.fps = std::clamp(s.fps > 0.0 ? s.fps : kGifDefaultFps, kGifMinFps, kGifMaxFps);
         p.fps = std::min(p.fps, std::max(kGifMinFps, cfps));   // nunca mais quadros que a composição tem
     } else {
@@ -63,6 +64,11 @@ u64 estimate_image_export_bytes(ImageExportFormat format, u32 width, u32 height,
         case ImageExportFormat::Gif:
             return static_cast<u64>(px * 0.55 * std::max<u32>(1u, frames)) +
                    static_cast<u64>(std::max<u32>(1u, frames)) * 800u + 1024u;
+        case ImageExportFormat::Webp:
+            // Sem perda: ~1 byte/pixel num quadro de foto; arte chapada e quadro
+            // parado saem muito menores (cópias do LZ77 e quadro repetido somado).
+            return static_cast<u64>(px * (alpha ? 1.2 : 1.0) * std::max<u32>(1u, frames)) +
+                   static_cast<u64>(std::max<u32>(1u, frames)) * 64u + 1024u;
     }
     return 0;
 }

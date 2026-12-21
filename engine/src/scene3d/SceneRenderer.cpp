@@ -3422,7 +3422,13 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 faceVP[f] = faceProj * view;
                 // O céu do grupo (o especular nítido, com giro e intensidade) atrás
                 // dos objetos; e a irradiância estática para a força do GI.
-                pcap->skyU[f] = ProbeSky{view, Vec4{1.0f, 1.0f, 1.0f, 0.0f},
+                // 1.2.4: derivadas zeradas (projection.z = 0) = nível 0 do
+                // especular, nítido. Antes o nível saía da pegada do texel da
+                // face: os níveis do pré-filtrado são de RUGOSIDADE, então o
+                // Médio (faces de 128 px) via o céu já borrado (espelho com
+                // reflexo borrado e chão claro) e o Alto não. O desfoque pela
+                // rugosidade vem dos níveis da sonda.
+                pcap->skyU[f] = ProbeSky{view, Vec4{1.0f, 1.0f, 0.0f, 0.0f},
                                          Vec4{frame.environment.rotation, frame.environment.intensity, 1.0f, 0.0f}, Vec4{},
                                          Vec4{1, 0, 0, 0}, Vec4{0, 1, 0, 0}};
                 pcap->skyIrrU[f] = pcap->skyU[f];
@@ -4150,12 +4156,19 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             graph.read(spass, sceneHdr);
             if (holdoutLit.valid()) graph.read(spass, holdoutLit);
             litScene = graph.create_texture("3d-hdr-ssr", graph.desc(sceneHdr));
-            struct RCap { PipelineHandle p; FGTexture scene, ssr; u64 nearest, linear; } rcap{*ssrApply, sceneHdr, ssr, nearest, linear};
+            // 1.2.4 (item 7): com o traçado de raios a cena já traz o reflexo
+            // traçado; o de tela o SUBSTITUI por inteiro onde acerta (antes
+            // tirava metade: reflexo dobrado, mais claro, e uma linha onde um
+            // acabava e o outro seguia). Sem traçado, a metade de sempre.
+            struct ApplyParams { Vec4 cfg; };
+            struct RCap { PipelineHandle p; FGTexture scene, ssr; u64 nearest, linear; ApplyParams u; } rcap{
+                *ssrApply, sceneHdr, ssr, nearest, linear, ApplyParams{Vec4{cap.probe.valid() ? 1.0f : 0.5f, 0.0f, 0.0f, 0.0f}}};
             const u32 rpass = graph.add_raster_pass("3d-ssr-aplica", PassStage::Scene3D, litScene, LoadOp::DontCare, Vec4{},
                                                     [rcap](PassContext& pc) {
                 pc.cmds.bind_pipeline(rcap.p);
                 pc.cmds.bind_texture(0, pc.texture(rcap.scene), SamplerHandle{rcap.nearest});
                 pc.cmds.bind_texture(1, pc.texture(rcap.ssr), SamplerHandle{rcap.linear});
+                pc.cmds.set_uniforms(&rcap.u, sizeof(rcap.u));
                 pc.cmds.draw(3);
             });
             graph.read(rpass, sceneHdr);

@@ -66,6 +66,14 @@ public:
     /// `detail()` (válida enquanto o gerenciador viver).
     [[nodiscard]] Result<std::string> install(const std::string& path, const InstallHooks& hooks) noexcept;
 
+    /// "Criar plugin" (PluginCreator.hpp): confere um RASCUNHO (pasta com
+    /// plugin.json) como a instalação confere — manifesto, glslang, backend e o
+    /// quadro de teste de `hooks.testRender` — sem tocar na pasta de plugins
+    /// nem no catálogo: o efeito vive num registro de prova e os shaders saem
+    /// do registro ao fim. Devolve o tempo do quadro de teste (-1 sem GPU); na
+    /// recusa, `detail()` traz a mesma mensagem da instalação (arquivo:linha).
+    [[nodiscard]] Result<f32> check_draft(const std::string& folder, const InstallHooks& hooks) noexcept;
+
     /// Desinstala: o efeito sai do catálogo (projetos guardam a instância e os
     /// valores, como efeito desconhecido), os shaders saem do registro e a
     /// pasta é apagada. Falso = não havia plugin com esse id.

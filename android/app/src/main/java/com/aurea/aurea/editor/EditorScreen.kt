@@ -382,6 +382,8 @@ fun EditorScreen(store: EditorStore) {
     // guardada no aparelho como na 0.3.2.
     val previewPrefs = androidx.compose.ui.platform.LocalContext.current.let { context -> remember { context.getSharedPreferences(PREVIEW_PREFS, android.content.Context.MODE_PRIVATE) } }
     val previewPreference = remember { mutableFloatStateOf(previewPrefs.getFloat(PREVIEW_HEIGHT_KEY, 0f)) }
+    // 20/12/2026 (pedido dos usuários): a altura do painel de baixo escolhida na alça (0 = padrão).
+    val panelPreference = remember { mutableFloatStateOf(previewPrefs.getFloat(PANEL_HEIGHT_KEY, 0f)) }
     // A Edição vale em todos os níveis (dentro de grupo também).
     val studioWorkspace = store.uiMode == com.aurea.aurea.state.UI_MODE_EDIT
     Box(Modifier.fillMaxSize().background(AureaColors.EditorCanvas)) {
@@ -420,7 +422,8 @@ fun EditorScreen(store: EditorStore) {
                     preferred = previewPreference.floatValue,  // 0.3.3 recursos: a divisa
                     fontScale = fontScale,
                     // 19/12/2026 (idêntico ao AM): abrir um painel não muda o tamanho da prévia.
-                    fixedPreview = com.aurea.aurea.config.UiV2.animV2 || amFlowOn)
+                    fixedPreview = com.aurea.aurea.config.UiV2.animV2 || amFlowOn,
+                    panelPreferred = panelPreference.floatValue)
                 if (store.sceneEditor) {
                     // Aurea PC: a Cena 3D do PC (SceneWorkspaceHost); nulo no celular = a de sempre.
                     val platformScene = SceneWorkspaceHost.workspace
@@ -440,7 +443,23 @@ fun EditorScreen(store: EditorStore) {
                         onPreviewReset = {
                             previewPreference.floatValue = 0f
                             previewPrefs.edit().remove(PREVIEW_HEIGHT_KEY).apply()
-                        }, floatingText = floatingText)
+                        }, floatingText = floatingText,
+                        // 20/12/2026: a alça do painel (fluxo novo). Arrastar escolhe a altura do painel e
+                        // devolve a prévia à automática (zona = painel + faixa de foco): fechar o painel
+                        // depois não muda a prévia. A divisa da barra de reprodução continua igual.
+                        panelResize = if (amFlowOn && m.overlay && m.sheet > 0f) PanelResize(
+                            height = m.sheet,
+                            min = minOf(EditorLayout.panelMin(fontScale), EditorLayout.panelCeiling(h, fontScale)),
+                            max = EditorLayout.panelCeiling(h, fontScale),
+                            set = {
+                                panelPreference.floatValue = it
+                                previewPreference.floatValue = 0f
+                            },
+                            commit = {
+                                previewPrefs.edit().putFloat(PANEL_HEIGHT_KEY, panelPreference.floatValue)
+                                    .remove(PREVIEW_HEIGHT_KEY).apply()
+                            },
+                        ) else null)
                 }
 
                 if (floatingCurve && store.textEditLayer == null) {
@@ -524,6 +543,8 @@ fun EditorScreen(store: EditorStore) {
     if (store.autoEdit.target != null) com.aurea.aurea.autoedit.AutoEditSheet(store)
     // 1.2.0: Biblioteca de edits (dock da música, ou a música que a Home acabou de importar).
     if (store.lyricEdits.target != null) com.aurea.aurea.autoedit.LyricEditsSheet(store)
+    // 20/12: AureaEdita (botão ao lado do Exportar): o estilo do Model Edit nos clipes e batidas da cena.
+    if (store.modelEdit.open) com.aurea.aurea.autoedit.AureaEditaSheet(store)
     if (store.areaDeepLight.target != null) {
         AreaDeepLightSheet(store.areaDeepLight, onMaps = { layer ->
             val applied = store.applyAreaDeepLightMaps(layer)
@@ -604,6 +625,7 @@ private fun NarrowEditor(
     onPreviewCommit: () -> Unit = {},
     onPreviewReset: () -> Unit = {},
     floatingText: Boolean = false,
+    panelResize: PanelResize? = null,
 ) {
     Column(Modifier.fillMaxSize().background(AureaColors.EditorCanvas)) {
         // Omega conteúdo (área 06): os popups da barra de estilo descem por cima do palco.
@@ -705,7 +727,8 @@ private fun NarrowEditor(
                     // foco (régua + linha em foco + folga; EditorLayout.timelineFocus).
                     ContextArea(
                         store, ui, content,
-                        Modifier
+                        resize = panelResize,
+                        modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .height(m.sheet.dp)
@@ -858,6 +881,8 @@ internal fun TopBarHost(store: EditorStore, ui: EditorUi) {
 // 0.3.3 recursos: a altura escolhida na divisa (as mesmas chaves da 0.3.2).
 private const val PREVIEW_PREFS = "aurea.editor.layout"
 private const val PREVIEW_HEIGHT_KEY = "preview_height_dp"
+// 20/12/2026: a altura do painel de baixo (alça), no mesmo arquivo de preferências.
+private const val PANEL_HEIGHT_KEY = "panel_height_dp"
 
 @Composable
 internal fun TimelineHost(store: EditorStore, ui: EditorUi, modifier: Modifier, compactDock: Boolean = false,
@@ -970,7 +995,9 @@ private fun onKeyframeTapped(store: EditorStore, ui: EditorUi, layer: Long, key:
  * `false`: lá o inspetor é um painel fixo, e a moldura é do layout dele.
  */
 internal fun ContextArea(store: EditorStore, ui: EditorUi, content: SheetContent, modifier: Modifier, chrome: Boolean = true,
-    retainedPanel: EditorPanel? = null) {
+    retainedPanel: EditorPanel? = null,
+    // 20/12/2026: a alça que ajusta a altura do painel (só o painel por cima da timeline no celular).
+    resize: PanelResize? = null) {
     // Omega adicionar (área 08, P0-1): adicionando, a barra continua no lugar.
     if (content == SheetContent.AddBar || content == SheetContent.Adding) {
         AddBar(store, ui, modifier)
@@ -980,7 +1007,8 @@ internal fun ContextArea(store: EditorStore, ui: EditorUi, content: SheetContent
     // 0.4.1 (mockup "interface 03"): a folha do inspetor — cantos de cima de 28, fundo
     // #0E0E10, fio de 16 % e o puxador de 34 × 4 no topo.
     val sheetShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    Box(modifier) {
+    val latestResize by rememberUpdatedState(resize)
+    Box(if (resize != null) modifier.panelResizeDrag { latestResize } else modifier) {
     Column(
         if (chrome) Modifier.fillMaxSize()
             .clip(sheetShape)
@@ -1042,7 +1070,8 @@ internal fun ContextArea(store: EditorStore, ui: EditorUi, content: SheetContent
             }
         }
     }
-    if (chrome) Box(
+    if (chrome && resize != null) PanelResizeGrabber(resize)
+    else if (chrome) Box(
         Modifier.align(Alignment.TopCenter).padding(top = 3.dp).size(34.dp, 4.dp)
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
             .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f)),

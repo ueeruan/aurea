@@ -210,6 +210,78 @@ class EditorLayoutTest {
         }
     }
 
+    // 20/12/2026 (pedido dos usuários): o painel de baixo ajustável, só no fluxo novo (fixedPreview).
+    private val overlays = listOf(SheetContent.Dock, SheetContent.Panel, SheetContent.Curve)
+
+    @Test fun adjustablePanelIsLowerByDefaultAndOpeningItKeepsThePreview() {
+        assertTrue(EditorLayout.PANEL_DEFAULT < EditorLayout.layerPanel())
+        for (h in phones) {
+            val rest = EditorLayout.solve(h, SheetContent.AddBar, false, fixedPreview = true)
+            assertEquals(EditorLayout.PANEL_DEFAULT + 84f, rest.zone, 0.01f)
+            assertEquals(h, rest.total, 0.01f)
+            for (content in overlays) {
+                val m = EditorLayout.solve(h, content, false, fixedPreview = true)
+                assertEquals("$content preview at $h", rest.preview, m.preview, 0.01f)
+                assertEquals("$content sheet at $h", EditorLayout.PANEL_DEFAULT, m.sheet, 0.01f)
+                assertEquals("$content visible at $h", 84f, m.visibleTimeline, 0.01f)
+                assertEquals(h, m.total, 0.01f)
+            }
+        }
+    }
+
+    @Test fun chosenPanelHeightGivesThePreviewWhatItLetsGo() {
+        for (h in phones) for (p in listOf(150f, 200f, 260f)) {
+            val rest = EditorLayout.solve(h, SheetContent.None, false, fixedPreview = true, panelPreferred = p)
+            assertEquals("$h $p", h - 88f - p - 84f, rest.preview, 0.01f)
+            for (content in overlays) {
+                val m = EditorLayout.solve(h, content, false, fixedPreview = true, panelPreferred = p)
+                assertEquals("$content $h $p", p, m.sheet, 0.01f)
+                assertEquals("$content $h $p", rest.preview, m.preview, 0.01f)
+            }
+        }
+    }
+
+    @Test fun panelHeightIsClampedBetweenOneRowAndAVisiblePreview() {
+        for (h in phones) for (font in listOf(1f, 1.5f)) {
+            val low = EditorLayout.solve(h, SheetContent.Panel, false, fixedPreview = true, panelPreferred = 10f, fontScale = font)
+            assertEquals("$h $font", EditorLayout.panelMin(font), low.sheet, 0.01f)
+            val high = EditorLayout.solve(h, SheetContent.Panel, false, fixedPreview = true, panelPreferred = 10_000f, fontScale = font)
+            assertEquals("$h $font", EditorLayout.panelCeiling(h, font), high.sheet, 0.01f)
+            val ws = h - 88f
+            assertTrue("$h $font preview ${high.preview}", high.preview >= minOf(EditorLayout.PREVIEW_MIN, ws * 0.25f) - 0.01f)
+            assertTrue(high.sheet <= EditorLayout.panelMax(font) + 0.01f)
+            assertEquals(h, high.total, 0.01f)
+        }
+        // Telas curtas: tudo continua dentro da janela.
+        for (height in listOf(240f, 320f, 480f, 568f)) for (content in allContents) for (p in listOf(0f, 1f, 300f, 10_000f)) {
+            val m = EditorLayout.solve(height, content, false, fixedPreview = true, panelPreferred = p)
+            assertTrue(m.preview > 0f && m.timeline >= 0f && m.sheet >= 0f)
+            assertEquals(height, m.total, .01f)
+            if (m.overlay) assertTrue(m.sheet <= m.timeline)
+        }
+    }
+
+    @Test fun dividerStillWorksNextToTheAdjustablePanel() {
+        for (h in phones) {
+            val automatic = h - 88f - EditorLayout.PANEL_DEFAULT - 84f
+            // Divisa para cima (mais timeline): com o painel aberto ele sobe até a linha em foco.
+            val up = automatic - 80f
+            val m = EditorLayout.solve(h, SheetContent.Panel, false, preferred = up, fixedPreview = true)
+            assertEquals(up, m.preview, 0.01f)
+            assertEquals(minOf(m.zone - 84f, EditorLayout.panelMax()), m.sheet, 0.01f)
+            // Divisa para baixo (prévia maior): sem painel fica; com painel a prévia devolve o espaço.
+            val down = automatic + 40f
+            assertEquals(down, EditorLayout.solve(h, SheetContent.AddBar, false, preferred = down, fixedPreview = true).preview, 0.01f)
+            assertEquals(automatic, EditorLayout.solve(h, SheetContent.Dock, false, preferred = down, fixedPreview = true).preview, 0.01f)
+        }
+    }
+
+    @Test fun classicLayoutIgnoresThePanelPreference() {
+        for (h in phones) for (content in allContents) {
+            assertEquals(EditorLayout.solve(h, content, false), EditorLayout.solve(h, content, false, panelPreferred = 150f))
+        }
+    }
+
     @Test fun fullscreenIsPreviewAndTransportOnly() {
         val m = EditorLayout.solve(780f, SheetContent.Panel, true)
         assertEquals(780f - EditorLayout.TRANSPORT, m.preview, 0.01f)

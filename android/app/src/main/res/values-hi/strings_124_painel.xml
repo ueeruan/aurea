@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.4 (20/12/2026): a alça que ajusta a altura do painel de baixo (PanelResizeHandle.kt). Par do iOS: AureaStrings.swift. -->
+<resources>
+    <string name="editor_painel_altura">पैनल की ऊँचाई</string>
+    <string name="editor_painel_altura_dica">पैनल को ऊँचा या नीचा करने के लिए ऊपर या नीचे खींचें</string>
+</resources>

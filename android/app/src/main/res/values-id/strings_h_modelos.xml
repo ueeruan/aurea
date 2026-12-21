@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026 (agente H): aba Modelos da Home (edits e presets da comunidade). -->
+<resources>
+    <string name="home_tab_models">Template</string>
+    <string name="models_edits">Edit</string>
+    <string name="models_effects">Efek dan preset</string>
+    <string name="models_trending">Populer</string>
+    <string name="models_recent">Terbaru</string>
+    <string name="models_use">Pakai</string>
+    <string name="models_use_a11y">Pakai %1$s</string>
+    <string name="models_publish">Terbitkan template</string>
+    <string name="models_loading">Memuat template…</string>
+    <string name="models_empty">Belum ada template di sini. Terbitkan yang pertama!</string>
+    <string name="models_error">Template tidak bisa dimuat. Coba lagi.</string>
+    <string name="models_sign_in">Masuk untuk melihat, memakai, dan menerbitkan template komunitas.</string>
+    <string name="models_use_failed">Template ini tidak bisa dipakai. Coba lagi.</string>
+    <string name="models_preview_hint">Tambahkan juga foto atau video: itulah pratinjau yang muncul di Template.</string>
+</resources>

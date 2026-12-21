@@ -29,6 +29,7 @@
 #import <VideoToolbox/VideoToolbox.h>
 #import <Vision/Vision.h>
 #import <CoreVideo/CoreVideo.h>
+#import <ImageIO/ImageIO.h>
 #include "aurea/animation/TemporalEase.hpp"
 #include "aurea/animation/FreeEase.hpp"
 #include "aurea/text/TextAnimator.hpp"
@@ -52,6 +53,7 @@
 #include "aurea/export/ExportWatchdog.hpp"
 #include "aurea/export/FFmpegExportSink.hpp"
 #include "aurea/project/EffectCategories.hpp"
+#include "aurea/project/ProjectTrash.hpp"
 #include "aurea/media/MediaCut.hpp"
 #include "aurea/vector/Vector.hpp"
 #include "aurea/ui/BuiltinPropertySchema.hpp"
@@ -4484,6 +4486,32 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
     return e ? to_ns(e->inspect_plugin(to_std(path).c_str())) : @"{\"ok\":false}";
 }
 
+- (NSString*)pluginCreatorInfo {
+    auto* e = self.engine;
+    return e ? to_ns(e->plugin_creator_info()) : @"{\"templates\":[],\"icons\":[],\"stackable\":[]}";
+}
+
+- (NSDictionary<NSString*, id>*)previewPluginDraft:(NSString*)folder width:(uint32_t)width height:(uint32_t)height {
+    auto* e = self.engine;
+    if (!e) return @{@"report": @"{\"ok\":false,\"code\":\"engine\",\"message\":\"motor\",\"errors\":[]}"};
+    std::vector<u8> rgba;
+    u32 w = 0, h = 0;
+    const std::string report = e->preview_plugin_draft(to_std(folder).c_str(), width, height, rgba, w, h);
+    NSMutableDictionary<NSString*, id>* out = [NSMutableDictionary dictionaryWithObject:to_ns(report) forKey:@"report"];
+    if (!rgba.empty() && w > 0 && h > 0 && rgba.size() == static_cast<size_t>(w) * h * 4) {
+        out[@"rgba"] = [NSData dataWithBytes:rgba.data() length:rgba.size()];
+        out[@"width"] = @(w);
+        out[@"height"] = @(h);
+    }
+    return out;
+}
+
+- (NSString*)packPluginDraft:(NSString*)folder to:(NSString*)outPath {
+    auto* e = self.engine;
+    return e ? to_ns(e->pack_plugin_draft(to_std(folder).c_str(), to_std(outPath).c_str()))
+             : @"{\"ok\":false,\"code\":\"engine\",\"message\":\"motor\",\"errors\":[]}";
+}
+
 - (BOOL)setPluginEnabled:(NSString*)pluginId on:(BOOL)on {
     auto* e = self.engine;
     return e && e->set_plugin_enabled(to_std(pluginId).c_str(), on) ? YES : NO;
@@ -5317,6 +5345,34 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
     auto* e = self.engine;
     return e && e->clear_prerender_cache() ? YES : NO;
 }
+static NSDictionary<NSString*, id>* aurea_trash_entry(const aurea::storage::trash::Entry& e) {
+    return @{@"id": to_ns(e.id), @"directory": to_ns(e.directory), @"projectFile": to_ns(e.projectFile),
+             @"originalPath": to_ns(e.originalPath), @"thumbnail": to_ns(e.thumbnail), @"metaFile": to_ns(e.metaFile),
+             @"deletedAt": @(e.deletedAt), @"expiresAt": @(e.expiresAt), @"bytes": @(e.bytes)};
+}
++ (NSDictionary<NSString*, id>*)trashMoveProject:(NSString*)project thumbs:(NSString*)thumbs trash:(NSString*)trash
+    now:(int64_t)nowSeconds {
+    aurea::storage::trash::Entry e;
+    if (!aurea::storage::trash::move_to_trash(to_std(project), to_std(thumbs), to_std(trash), nowSeconds, e).ok()) return nil;
+    return aurea_trash_entry(e);
+}
++ (NSArray<NSDictionary<NSString*, id>*>*)trashList:(NSString*)trash {
+    std::vector<aurea::storage::trash::Entry> all;
+    (void)aurea::storage::trash::list(to_std(trash), all);
+    NSMutableArray* out = [NSMutableArray arrayWithCapacity:all.size()];
+    for (const auto& e : all) [out addObject:aurea_trash_entry(e)];
+    return out;
+}
++ (NSString*)trashRestore:(NSString*)trash entry:(NSString*)entryId thumbs:(NSString*)thumbs {
+    std::string restored;
+    if (!aurea::storage::trash::restore(to_std(trash), to_std(entryId), to_std(thumbs), restored).ok()) return nil;
+    return to_ns(restored);
+}
++ (int64_t)trashRemove:(NSString*)trash entry:(NSString*)entryId {
+    aurea::u64 freed = 0;
+    if (!aurea::storage::trash::remove(to_std(trash), to_std(entryId), &freed).ok()) return -1;
+    return static_cast<int64_t>(freed);
+}
 + (NSArray<NSNumber*>*)contentKeyOfFile:(NSString*)path {
     aurea::u64 hash = 0, bytes = 0;
     if (!aurea::storage::file_content_key(to_std(path), hash, bytes).ok()) return nil;
@@ -5474,6 +5530,10 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
 - (NSString*)lyricEdit:(long long)layer request:(NSString*)request {
     auto* e = self.engine;
     return e ? to_ns(e->lyric_edit(static_cast<aurea::u64>(layer), to_std(request))) : @"{\"ok\":false,\"error\":\"engine\"}";
+}
+- (NSString*)modelEdit:(NSString*)request {
+    auto* e = self.engine;
+    return e ? to_ns(e->model_edit(to_std(request))) : @"{\"ok\":false,\"error\":\"engine\"}";
 }
 - (NSString*)areaDeepLight:(long long)layer request:(NSString*)request {
     auto* e = self.engine;
@@ -6079,6 +6139,56 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
 - (long long)importSVG:(NSString*)text name:(NSString*)name { auto* e = self.engine; if (!e) return -1; const auto r = e->import_svg(to_std(text), name.UTF8String); return r.ok() ? static_cast<long long>(*r) : -1; }
 - (long long)importPSD:(NSString*)path name:(NSString*)name { auto* e = self.engine; if (!e) return -1; const auto r=e->import_psd(to_std(path),name.UTF8String); return r.ok() ? static_cast<long long>(*r) : -static_cast<long long>(r.status().code()); }
 - (long long)importGIF:(NSString*)path name:(NSString*)name { auto* e = self.engine; if (!e) return -1; const auto r=e->import_gif(to_std(path),name.UTF8String); return r.ok() ? static_cast<long long>(*r) : -static_cast<long long>(r.status().code()); }
+// 1.2.5 WebP animado: o ImageIO decodifica cada quadro (tela inteira, já
+// composto) e o motor monta a mesma pré-composição em loop do GIF.
+- (long long)importAnimatedImage:(NSString*)path name:(NSString*)name {
+    auto* e = self.engine;
+    if (!e) return -static_cast<long long>(aurea::Errc::InvalidState);
+    CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], nullptr);
+    if (!src) return -static_cast<long long>(aurea::Errc::UnsupportedFormat);
+    const size_t count = std::min<size_t>(CGImageSourceGetCount(src), 600);
+    if (count < 2) { CFRelease(src); return -static_cast<long long>(aurea::Errc::NotSupported); }
+    CGImageRef first = CGImageSourceCreateImageAtIndex(src, 0, nullptr);
+    if (!first) { CFRelease(src); return -static_cast<long long>(aurea::Errc::DecodeFailed); }
+    const size_t w = CGImageGetWidth(first), h = CGImageGetHeight(first);
+    CGImageRelease(first);
+    if (w == 0 || h == 0 || w > 8192 || h > 8192 || static_cast<unsigned long long>(w) * h * 4 * count > (512ull << 20)) {
+        CFRelease(src);
+        return -static_cast<long long>(aurea::Errc::BudgetExceeded);
+    }
+    std::vector<uint8_t> frames(w * h * 4 * count, 0);
+    std::vector<int32_t> durations(count, 100);
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    for (size_t i = 0; i < count; ++i) {
+        uint8_t* out = frames.data() + w * h * 4 * i;
+        CGContextRef ctx = CGBitmapContextCreate(out, w, h, 8, w * 4, space,
+                                                 kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+        CGImageRef img = CGImageSourceCreateImageAtIndex(src, i, nullptr);
+        if (ctx && img) CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), img);
+        if (img) CGImageRelease(img);
+        if (ctx) CGContextRelease(ctx);
+        // O contexto é pré-multiplicado; o motor guarda alfa reto.
+        for (size_t p = 0; p < w * h; ++p) {
+            uint8_t* px = out + p * 4;
+            const uint32_t a = px[3];
+            if (a == 0 || a == 255) continue;
+            for (int k = 0; k < 3; ++k) px[k] = static_cast<uint8_t>(std::min<uint32_t>(255, (px[k] * 255 + a / 2) / a));
+        }
+        NSDictionary* props = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(src, i, nullptr));
+        NSDictionary* webp = props[(__bridge NSString*)kCGImagePropertyWebPDictionary];
+        NSDictionary* gif = props[(__bridge NSString*)kCGImagePropertyGIFDictionary];
+        NSNumber* delay = webp[(__bridge NSString*)kCGImagePropertyWebPUnclampedDelayTime]
+            ?: webp[(__bridge NSString*)kCGImagePropertyWebPDelayTime]
+            ?: gif[(__bridge NSString*)kCGImagePropertyGIFUnclampedDelayTime]
+            ?: gif[(__bridge NSString*)kCGImagePropertyGIFDelayTime];
+        if (delay) durations[i] = static_cast<int32_t>(std::lround(std::clamp(delay.doubleValue, 0.0, 60.0) * 1000.0));
+    }
+    CGColorSpaceRelease(space);
+    CFRelease(src);
+    const auto r = e->import_animated_frames(to_std(path), name.UTF8String, static_cast<aurea::u32>(w), static_cast<aurea::u32>(h),
+                                             static_cast<aurea::u32>(count), frames.data(), durations.data());
+    return r.ok() ? static_cast<long long>(*r) : -static_cast<long long>(r.status().code());
+}
 - (NSString*)foregroundModelDirectory { auto* e=self.engine;return e?to_ns(e->foreground_model_directory()):@""; }
 - (long long)createGrid:(NSArray<NSNumber*>*)layers { auto* e=self.engine;if(!e)return -1;std::vector<aurea::u64> ids;for(NSNumber* v in layers)ids.push_back(v.unsignedLongLongValue);const auto r=e->create_grid(ids.data(),static_cast<aurea::u32>(ids.size()));return r.ok()?static_cast<long long>(*r):-static_cast<long long>(r.status().code()); }
 // Omega grid (0.3.5): a grade "controlada por" um nulo.
@@ -6227,6 +6337,50 @@ static NSArray<NSNumber*>* free_points_to(const std::vector<aurea::FreeEasePoint
 }
 - (void)setRigSetupLayer:(long long)layerId {
     auto* e = self.engine; if (e) e->set_rig_setup_layer(layerId);
+}
+- (NSArray<NSNumber*>*)rigBones:(long long)layerId {
+    auto* e = self.engine;
+    if (!e) return @[];
+    const aurea::u32 need = e->query_rig_bones(layerId, nullptr, 0);
+    if (need == 0) return @[];
+    std::vector<float> v(need);
+    const aurea::u32 got = e->query_rig_bones(layerId, v.data(), need);
+    return got == need ? floats_to_array(v.data(), need) : @[];
+}
+- (NSArray<NSString*>*)rigJointNames:(long long)layerId {
+    auto* e = self.engine;
+    if (!e) return @[];
+    const auto names = e->rig_joint_names(layerId);
+    NSMutableArray<NSString*>* out = [NSMutableArray arrayWithCapacity:names.size()];
+    for (const auto& n : names) [out addObject:[NSString stringWithUTF8String:n.c_str()] ?: @""];
+    return out;
+}
+- (BOOL)rigRenameJoint:(long long)layerId joint:(int32_t)joint name:(NSString*)name {
+    auto* e = self.engine;
+    return e && joint >= 0 && name && e->rig_rename_joint(layerId, static_cast<aurea::u32>(joint), std::string(name.UTF8String ?: ""));
+}
+- (int32_t)rigBoneEdit:(long long)layerId op:(int32_t)op joint:(int32_t)joint a:(float)a b:(float)b continuing:(BOOL)continuing {
+    auto* e = self.engine;
+    if (!e) return -1;
+    const aurea::u32 j = static_cast<aurea::u32>(joint < 0 ? 0 : joint);
+    auto ok = [](bool v) { return v ? 0 : -1; };
+    switch (op) {
+        case 0: return e->rig_add_joint(layerId, joint, a, b, continuing);
+        case 1: return joint >= 0 ? ok(e->rig_move_joint_tree(layerId, j, a, b, continuing)) : -1;
+        case 2: return joint >= 0 ? ok(e->rig_set_joint_angle(layerId, j, a, continuing)) : -1;
+        case 3: return joint >= 0 ? ok(e->rig_set_root_move(layerId, j, a, b, continuing)) : -1;
+        case 4: return joint >= 0 ? ok(e->rig_toggle_joint_key(layerId, j)) : -1;
+        case 5: return ok(e->rig_set_influence(layerId, a, continuing));
+        default: return -1;
+    }
+}
+- (NSArray<NSNumber*>*)rigAttachedLayers:(long long)layerId joint:(int32_t)joint {
+    auto* e = self.engine;
+    if (!e) return @[];
+    const std::vector<aurea::u64> ids = e->rig_attached_layers(layerId, joint);
+    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:ids.size()];
+    for (aurea::u64 id : ids) [out addObject:@(id)];
+    return out;
 }
 - (NSArray<NSNumber*>*)meshWarp:(long long)layerId effect:(int32_t)effectId {
     auto* e = self.engine;
@@ -7654,7 +7808,7 @@ static aurea::ExportSettings video_export_settings(AureaExportCodec codec, uint3
 static aurea::ImageExportSettings AureaImageSettings(uint32_t format, uint32_t shortSide, uint32_t maxWidth, double fps,
                                                      BOOL trimToContent) {
     aurea::ImageExportSettings s;
-    s.format = static_cast<aurea::ImageExportFormat>(std::min<uint32_t>(format, 2u));
+    s.format = static_cast<aurea::ImageExportFormat>(std::min<uint32_t>(format, 3u));   // 3 = WebP (1.2.5)
     s.shortSide = shortSide;
     s.maxWidth = maxWidth;
     s.fps = fps > 0.0 ? fps : 0.0;

@@ -347,6 +347,17 @@ private fun StorePublish(api: CommunityApi, busy: Boolean, error: String?, onWor
             if (description.isBlank()) description = meta?.optString("description").orEmpty()
         } finally { temp.delete() }
     } }
+    // 1.2.5: o pacote que o "Criar plugin" deixou pronto entra como o escolhido (mesmo envio de sempre).
+    LaunchedEffect(Unit) {
+        val created = com.aurea.aurea.effects.PluginCreatorHandoff.take() ?: return@LaunchedEffect
+        if (pkg == null && created.isFile) onWork {
+            val r = withContext(Dispatchers.IO) { api.storeUpload(created, "package", created.name) }
+            pkg = r
+            val meta = r.optJSONObject("meta")
+            if (name.isBlank()) name = meta?.optString("name").orEmpty().take(64)
+            if (description.isBlank()) description = meta?.optString("description").orEmpty()
+        }
+    }
     val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(4)) { uris -> if (uris.isNotEmpty()) onWork {
         val ids = mutableListOf<String>()
         for (uri in uris.take(4 - photos.size)) {

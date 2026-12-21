@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026 (agente H): aba Modelos da Home (edits e presets da comunidade). -->
+<resources>
+    <string name="home_tab_models">Templates</string>
+    <string name="models_edits">Edits</string>
+    <string name="models_effects">Effects &amp; presets</string>
+    <string name="models_trending">Trending</string>
+    <string name="models_recent">Recent</string>
+    <string name="models_use">Use</string>
+    <string name="models_use_a11y">Use %1$s</string>
+    <string name="models_publish">Publish template</string>
+    <string name="models_loading">Loading templates…</string>
+    <string name="models_empty">No templates here yet. Publish the first one!</string>
+    <string name="models_error">Couldn\'t load the templates. Try again.</string>
+    <string name="models_sign_in">Sign in to see, use and publish community templates.</string>
+    <string name="models_use_failed">Couldn\'t use this template. Try again.</string>
+    <string name="models_preview_hint">Add a photo or video too: it\'s the preview shown in Templates.</string>
+</resources>

@@ -401,6 +401,12 @@ vec3 rt_radiance(vec3 d, float lod) {
     return mix(a, rt_fetch(d, min(l0 + 1.0, top)).rgb, lod - l0);
 }
 
+// Rugosidade → nível de desfoque da sonda (o mapeamento de sempre).
+float rt_lod(float roughness) {
+    float r = clamp(roughness, 0.0, 1.0);
+    return max(u.rtBoxMin.w - 1.0, 0.0) * r * (1.7 - 0.7 * r);
+}
+
 // Irradiância do CÉU estático (a mesma E/pi do pbr.frag), região (0,5; 0,5).
 vec3 rt_sky_irradiance(vec3 d) {
     return textureLod(t_probe, rt_atlas_uv(d, vec2(0.5), vec2(1.0 / 12.0, 1.0 / 16.0),
@@ -416,35 +422,89 @@ float rt_exit(vec3 P, vec3 d) {
 }
 
 // O RAIO: marcha de P ao longo de d (passos que crescem) contra a distância
-// guardada no nível `depthLevel`; no acerto, 4 bisseções e a cor do ponto no
+// guardada no nível `depthLevel`; no acerto, bisseções e a cor do ponto no
 // desfoque `lod`. Sem acerto até a parede: a cor da sonda nessa direção a
 // partir do centro (projeção na caixa - o céu e o que está longe).
-vec3 rt_trace_hit(vec3 P, vec3 d, int steps, float depthLevel, float lod, out bool hit) {
+//
+// 1.2.4 (item 7, "reflexo com linhas"): f = distância do ponto ao centro −
+// distância guardada (< 0 na frente do que a sonda vê, > 0 atrás). A regra de
+// sempre só aceita o ponto LOGO atrás (espessura de 1,5 passo ou 4%); numa
+// superfície que a sonda vê de lado (chão rasante, face de cubo quase
+// paralela) o primeiro ponto atrás passa da espessura numa linha da tela e não
+// passa na vizinha: faixas alternadas de acerto e de céu. Agora, quando o raio
+// CRUZA (f < 0 e depois f ≥ 0) sem salto grande na distância guardada, as
+// bisseções acham o cruzamento: superfície contínua = o resto encolhe com as
+// bisseções e vale como acerto; borda de objeto (o raio passa por trás) = o
+// resto não encolhe e a marcha segue. `refine` limita essas tentativas
+// (custo com teto: no máximo 4 leituras a mais por tentativa).
+vec3 rt_trace_hit(vec3 P, vec3 d, int steps, float depthLevel, float lod, int refine, out bool hit) {
     hit = false;
     vec3 C = u.rtProbe.xyz;
     float tExit = rt_exit(P, d);
     if (!(tExit > 0.0)) return rt_radiance(d, lod);
-    float t0 = 0.01 * length(u.rtBoxMax.xyz - u.rtBoxMin.xyz);
+    // 1.2.4: o começo e os passos medidos pela distância até a SONDA (o erro
+    // dela cresce com a distância), não pela caixa da cena. A caixa inclui o
+    // chão inteiro: num chão grande 1% dela passava de 50 px, o primeiro ponto
+    // já caía DENTRO do objeto em pé no chão e os passos pulavam o objeto -
+    // o reflexo sumia no contato e saía cortado pela metade.
+    // O nível grosso (luz que rebate: nível 2, distância MÍNIMA dos vizinhos)
+    // engorda os objetos e a linha do horizonte em texels: o começo fica fora
+    // dessa margem (1,5 texel do nível visto do centro), com o teto de antes.
+    float z0 = max(length(P - C), 1.0);
+    float texelAngle = 1.5708 / max(u.rtBoxMax.w * exp2(-depthLevel), 1.0);
+    float t0 = min(0.01 * length(u.rtBoxMax.xyz - u.rtBoxMin.xyz), max(0.004, 1.5 * texelAngle) * z0);
     if (tExit <= t0) return rt_radiance(P + d * tExit - C, lod);
-    float prevT = t0, hitT = -1.0;
+    // Passo projetivo: a direção vista do centro varre a sonda por igual (perto
+    // do centro, passos curtos; longe, longos), nunca mais largo que o
+    // quadrático de antes.
+    float proj = z0 / max(length(P + d * tExit - C), 1.0);
+    vec3 v = P + d * t0 - C;
+    float prevT = t0;
+    float prevStored = rt_fetch(v, depthLevel).a;
+    float prevF = length(v) - prevStored;
+    float a = 0.0, b = -1.0;
+    bool refined = false;
+    int tries = 0;
+    // O começo já logo atrás de uma superfície: o raio nasce encostado nela
+    // (o chão junto ao pé do objeto) - acerto ali mesmo, sem a faixa escura
+    // entre o objeto e o reflexo dele.
+    // Só no nível nítido: no grosso a distância engordada daria acerto falso.
+    if (depthLevel < 0.5 && prevF >= 0.0 && prevF < 0.04 * prevStored) { a = t0; b = t0; refined = true; }
     for (int i = 1; i <= 32; ++i) {
-        if (i > steps) break;
+        if (i > steps || b >= 0.0) break;
         float s = float(i) / float(steps);
-        float t = t0 + (tExit - t0) * s * s;
-        vec3 v = P + d * t - C;
-        float dq = length(v);
+        float t = t0 + (tExit - t0) * min(s * s, proj * s / (1.0 - s + proj * s));
+        v = P + d * t - C;
         float stored = rt_fetch(v, depthLevel).a;
-        // Logo atrás de uma superfície vista da sonda = acerto. Muito atrás =
-        // o raio passou por trás de outro objeto (ali a sonda não vê): segue.
-        if (dq >= stored && dq - stored < max(1.5 * (t - prevT), 0.04 * stored)) { hitT = t; break; }
+        float f = length(v) - stored;
+        if (f >= 0.0) {
+            // Logo atrás de uma superfície vista da sonda = acerto (a regra de sempre).
+            if (f < max(1.5 * (t - prevT), 0.04 * stored)) { a = prevT; b = t; break; }
+            // Cruzou uma superfície vista de lado entre as duas amostras?
+            if (prevF < 0.0 && tries < refine && prevStored < 2.0 * stored) {
+                ++tries;
+                float lo = prevT, hi = t, fHi = f;
+                for (int k = 0; k < 4; ++k) {
+                    float m = 0.5 * (lo + hi);
+                    vec3 w = P + d * m - C;
+                    float fm = length(w) - rt_fetch(w, depthLevel).a;
+                    if (fm >= 0.0) { hi = m; fHi = fm; } else lo = m;
+                }
+                if (fHi < max(0.25 * (f - prevF), 0.04 * stored)) { a = lo; b = hi; refined = true; break; }
+            }
+            // Muito atrás = o raio passou por trás de outro objeto (ali a sonda não vê): segue.
+        }
         prevT = t;
+        prevStored = stored;
+        prevF = f;
     }
-    if (hitT < 0.0) return rt_radiance(P + d * tExit - C, lod);
-    float a = prevT, b = hitT;
-    for (int k = 0; k < 4; ++k) {
-        float m = 0.5 * (a + b);
-        vec3 v = P + d * m - C;
-        if (length(v) >= rt_fetch(v, depthLevel).a) b = m; else a = m;
+    if (b < 0.0) return rt_radiance(P + d * tExit - C, lod);
+    if (!refined) {
+        for (int k = 0; k < 4; ++k) {
+            float m = 0.5 * (a + b);
+            vec3 w = P + d * m - C;
+            if (length(w) >= rt_fetch(w, depthLevel).a) b = m; else a = m;
+        }
     }
     hit = true;
     return rt_radiance(P + d * b - C, lod);
@@ -452,7 +512,7 @@ vec3 rt_trace_hit(vec3 P, vec3 d, int steps, float depthLevel, float lod, out bo
 
 vec3 rt_trace(vec3 P, vec3 d, int steps, float depthLevel, float lod) {
     bool hit;
-    return rt_trace_hit(P, d, steps, depthLevel, lod, hit);
+    return rt_trace_hit(P, d, steps, depthLevel, lod, 2, hit);
 }
 
 // A LUZ QUE REBATE (GI de 1 rebatimento): média com peso do cosseno de raios
@@ -469,7 +529,7 @@ vec3 rt_diffuse(vec3 P, vec3 N, vec3 sky) {
     vec3 T = normalize(abs(N.y) < 0.9 ? cross(N, vec3(0.0, 1.0, 0.0)) : cross(N, vec3(1.0, 0.0, 0.0)));
     vec3 B = cross(N, T);
     bool hit;
-    vec3 c = rt_trace_hit(P, N, steps, depthLevel, top, hit);
+    vec3 c = rt_trace_hit(P, N, steps, depthLevel, top, 1, hit);
     vec3 sum = hit ? c : sky;
     float weight = 1.0;
     for (int i = 0; i < 8; ++i) {
@@ -477,7 +537,7 @@ vec3 rt_diffuse(vec3 P, vec3 N, vec3 sky) {
         float angle = 6.2831853 * float(i) / float(max(dirs - 1, 1));
         vec3 d = normalize(N + 0.9 * (cos(angle) * T + sin(angle) * B));
         float w = dot(d, N);
-        c = rt_trace_hit(P, d, steps, depthLevel, top, hit);
+        c = rt_trace_hit(P, d, steps, depthLevel, top, 1, hit);
         sum += (hit ? c : sky) * w;
         weight += w;
     }
@@ -863,11 +923,19 @@ void main() {
         vec3 irradiance, radiance;
         vec2 brdf;
         vec3 origin = v_world;
-        float top = max(u.rtBoxMin.w - 1.0, 0.0);
         if (rtOn) {
             // A origem sai um pouco da superfície: o raio não acerta a si mesmo.
-            origin = v_world + Ng * (0.002 * length(u.rtBoxMax.xyz - u.rtBoxMin.xyz));
-            float lod = top * reflectionRoughness * (1.7 - 0.7 * reflectionRoughness);
+            // 1.2.4: pela distância até a sonda e pelo ângulo em que ela vê a
+            // superfície (de lado, o erro da distância guardada cresce com
+            // 1/cos e a costura das faces vira linha), com o teto de antes
+            // (0,2% da caixa). De frente, a origem fica rente: sem a faixa
+            // escura entre o objeto e o reflexo dele no chão.
+            vec3 toProbe = u.rtProbe.xyz - v_world;
+            float probeDist = length(toProbe);
+            float facing = clamp(abs(dot(Ng, toProbe)) / max(probeDist, 1e-4), 0.05, 1.0);
+            origin = v_world + Ng * min(0.002 * length(u.rtBoxMax.xyz - u.rtBoxMin.xyz),
+                                        0.003 * probeDist / facing);
+            float lod = rt_lod(reflectionRoughness);
             radiance = rt_trace(origin, R, int(u.rtParams.y + 0.5), 0.0, lod);
             // Força do GI: 0 = só a irradiância do céu (como sem traçado), 1 = a
             // luz que rebate de verdade (com a oclusão que a sonda vê), até 2.
@@ -893,7 +961,7 @@ void main() {
             vec3 Rc = reflect(-V, Ng);
             vec2 brdfc = rtOn ? texture(t_brdf, vec2(NcdotV, ccRough)).rg : env_brdf_approx(NcdotV, ccRough);
             vec3 coatRadiance = rtOn ? rt_trace(origin, Rc, max(int(u.rtParams.y * 0.5 + 0.5), 4), 0.0,
-                                                top * ccRough * (1.7 - 0.7 * ccRough))
+                                                rt_lod(ccRough))
                                      : analytic_env(Rc, ccRough);
             float coatOcclusion = specular_occlusion(NcdotV, ao, ccRough);
             ccAmb = coatRadiance * (cc * max(0.04 * brdfc.x + brdfc.y, 0.0) * coatOcclusion);
@@ -977,9 +1045,8 @@ void main() {
         Tdir = normalize(Tdir);
         float thickness = max(u.rtParams2.w, 1e-3);
         float path = thickness / clamp(dot(Tdir, -N), 0.2, 1.0);
-        float top = max(u.rtBoxMin.w - 1.0, 0.0);
         vec3 behind = rt_trace(v_world + Tdir * path, Tdir, int(u.rtParams.y + 0.5), 0.0,
-                               top * roughness * (1.7 - 0.7 * roughness));
+                               rt_lod(roughness));
         vec3 tint = pow(max(base.rgb, vec3(1e-3)), vec3(path / thickness));
         color += behind * tint * (1.0 - clamp(rtFresnel, 0.0, 1.0)) * (transmission * alpha);
         coverageAlpha += transmission * alpha;

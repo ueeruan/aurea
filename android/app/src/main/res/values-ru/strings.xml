@@ -6225,4 +6225,12 @@
     <string name="fxo_right_leg">Правая нога</string>
     <string name="mat3d_picker_hint">Нажмите, чтобы выбрать другой материал</string>
     <string name="mat3d_face">Грань</string>
+    <string name="fxl_take_matte_from_layer">Взять маску из слоя</string>
+    <string name="fxl_use_for_matte">Использовать как маску</string>
+    <string name="fxl_stretch_matte_to_fit">Растянуть маску по размеру</string>
+    <string name="fxl_composite_matte_with_original">Совместить с исходной альфой</string>
+    <string name="fxl_premultiply_matte_layer">Предумножить слой маски</string>
+    <string name="fxo_soft_overlay">Мягкое перекрытие</string>
+    <string name="fxo_luminescent_premultiplied">Светящееся с предумножением</string>
+    <string name="fxl_rgb_only">Только RGB</string>
 </resources>

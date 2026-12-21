@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026: criador de Ossos (BonesPanel.kt / RigStage.kt). Par do iOS: AureaStrings.swift. -->
+<resources>
+    <string name="bones2d_title">Huesos</string>
+    <string name="bones2d_desc">Crea huesos en la vista previa, sujeta capas a ellos y anima cada hueso con fotogramas clave.</string>
+    <string name="bones2d_tab_setup">Montar</string>
+    <string name="bones2d_tab_animate">Animar</string>
+    <string name="bones2d_tab_attach">Sujetar</string>
+    <string name="bones2d_skeleton">Esqueleto</string>
+    <string name="bones2d_empty">Toca la vista previa para crear la raíz y arrastra para crear cada hueso.</string>
+    <string name="bones2d_hint_setup">Toque: articulación nueva · arrastra en el vacío: hueso nuevo · arrastra la punta: girar y estirar</string>
+    <string name="bones2d_hint_animate">Arrastra la punta de un hueso: gira con fotograma clave (el final de la cadena usa IK) · la raíz se mueve</string>
+    <string name="bones2d_root">Raíz</string>
+    <string name="bones2d_bone_n">Hueso %1$d</string>
+    <string name="bones2d_a11y_level">nivel %1$d</string>
+    <string name="bones2d_a11y_attached">%1$d capas sujetas</string>
+    <string name="bones2d_selected">Hueso elegido</string>
+    <string name="bones2d_name">Nombre</string>
+    <string name="bones2d_rename">Renombrar hueso</string>
+    <string name="bones2d_delete">Borrar hueso</string>
+    <string name="bones2d_pick_bone">Elige un hueso en la vista previa o en la lista.</string>
+    <string name="bones2d_skin">Piel</string>
+    <string name="bones2d_no_skin">Esta capa no se deforma: sus huesos sujetan otras capas.</string>
+    <string name="bones2d_influence">Radio de influencia</string>
+    <string name="bones2d_influence_auto">Radio automático</string>
+    <string name="bones2d_ready">Esqueleto listo</string>
+    <string name="bones2d_auto_skeleton">Esqueleto automático de personaje</string>
+    <string name="bones2d_clear">Quitar todos los huesos</string>
+    <string name="bones2d_clear_confirm">Los huesos y sus fotogramas clave salen de esta capa. Las capas sujetas quedan sueltas.</string>
+    <string name="bones2d_rotation">Rotación</string>
+    <string name="bones2d_pos_x">Posición X</string>
+    <string name="bones2d_pos_y">Posición Y</string>
+    <string name="bones2d_animate_note">Sin fotogramas clave, el valor vale para todo el clip. Con ◆, cada cambio se graba en el cabezal.</string>
+    <string name="bones2d_attached">Sujetas a este hueso</string>
+    <string name="bones2d_attach_none">Ninguna capa sujeta a este hueso.</string>
+    <string name="bones2d_release">Soltar</string>
+    <string name="bones2d_attach_layer">Sujetar una capa a este hueso</string>
+    <string name="bones2d_attach_sheet_none">No hay modelo 3D con rig ni capa con huesos en esta composición.</string>
+</resources>

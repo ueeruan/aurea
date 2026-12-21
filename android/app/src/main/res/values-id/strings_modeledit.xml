@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12: "Model Edit by Aurea" (aba Modelos) e AureaEdita (editor); motor: Engine::model_edit. -->
+<resources>
+    <string name="modeledit_title">Model Edit by Aurea</string>
+    <string name="modeledit_subtitle">Speed ramp, zoom di beat, dan whip. Pilih klip dan musiknya — Aurea menyusun sisanya.</string>
+    <string name="modeledit_music_title">Musik edit</string>
+    <string name="modeledit_music_message">Pilih musiknya: beat-nya menentukan potongan. Tanpa musik, Aurea memakai beat 108 BPM.</string>
+    <string name="modeledit_music_pick">Pilih musik</string>
+    <string name="modeledit_music_skip">Pakai tanpa musik</string>
+    <string name="modeledit_building">Menyusun Model Edit…</string>
+    <string name="modeledit_done">Model Edit siap: %1$d klip pada %2$d BPM</string>
+    <string name="modeledit_failed">Edit tidak bisa disusun: %1$s</string>
+    <string name="modeledit_failed_generic">Edit tidak bisa disusun.</string>
+    <string name="aureaedita_title">AureaEdita</string>
+    <string name="aureaedita_intro">Siapkan adegan: atur klip dan tandai beat. AureaEdita menganalisis semuanya lalu menerapkan speed ramp, zoom di beat, whip, warna, dan RGB tepat waktu, semuanya sinkron.</string>
+    <string name="aureaedita_beats">Beat dan penanda di komposisi: %1$d</string>
+    <string name="aureaedita_no_beats">Belum ada beat ditandai: Aurea mendeteksinya di musik atau memakai 108 BPM</string>
+    <string name="aureaedita_options">Opsi</string>
+    <string name="aureaedita_enchance">AureaEnchance (Hyper)</string>
+    <string name="aureaedita_motion_tile">Motion Tile</string>
+    <string name="aureaedita_rgb_time">RGB tepat waktu</string>
+    <string name="aureaedita_mute">Bisukan suara klip</string>
+    <string name="aureaedita_apply">Terapkan</string>
+    <string name="aureaedita_applying">Menerapkan AureaEdita…</string>
+    <string name="aureaedita_done">AureaEdita diterapkan: %1$d klip pada %2$d BPM</string>
+    <string name="aureaedita_locked">AureaEnchance bagian dari AureaHyper: ketuk untuk melihat langganan</string>
+</resources>

@@ -1,5 +1,6 @@
 package com.aurea.aurea.editor.timeline
 
+import com.aurea.aurea.editor.appBackdrop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -114,7 +115,8 @@ fun Timeline(
     val haptics = LocalHapticFeedback.current
     val view = androidx.compose.ui.platform.LocalView.current
     val scope = rememberCoroutineScope()
-    val state = remember { TimelineState() }
+    // 1.2.4 (itens 10 e 11): a timeline que volta à tela retoma zoom e rolagem do projeto.
+    val state = remember { TimelineState().also { TimelineViewMemory.restore(it, store.project.path) } }
     // Zoom pedido de fora (atalhos do Aurea PC); o cabeçote fica onde está.
     val controller = remember(store) { TimelineController(store, state, scope) }
     // Zoom pedido de fora (atalhos do Aurea PC). No modo AE o cabeçote fica no lugar da tela.
@@ -140,10 +142,18 @@ fun Timeline(
     // 19/12/2026 (pedido do dono: idêntico ao AM 5.0.273): com a v2 no toque, escolher uma camada
     // recolhe a timeline para a faixa dela, como no Alight Motion; o chip volta a mostrar todas.
     val onlyChosenByDefault = com.aurea.aurea.config.UiV2.ligada && !com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe
-    var showAllLayers by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(!onlyChosenByDefault) }
+    // 1.2.4 (item 11): o chip volta como estava no projeto quando a timeline sai da tela e volta.
+    var showAllLayers by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(TimelineViewMemory.showAll(store.project.path) ?: !onlyChosenByDefault)
+    }
+    LaunchedEffect(showAllLayers) { TimelineViewMemory.saveShowAll(store.project.path, showAllLayers) }
     // Omega (P1-3): o menu ancorado na aba do tempo atual (segurar o relógio).
     var timeMenu by remember { androidx.compose.runtime.mutableStateOf(false) }
-    val shownCompact = !showAllLayers && timelineCompact(compact, compactDock, tracksOpen, store.keySelectMode || store.layerSelectMode)
+    // 1.2.4 (item 6, visto no emulador): a camada de dentro de um grupo aberto escolhida deixa a timeline
+    // inteira. A fileira única do compacto acha a camada pelo id e caía numa camada de FORA com o mesmo
+    // id (cada composição tem os seus); inteira, a linha de dentro aparece com os losangos e os gestos dela.
+    val shownCompact = !showAllLayers && store.groupInnerSelection == null &&
+        timelineCompact(compact, compactDock, tracksOpen, store.keySelectMode || store.layerSelectMode)
 
     // Parâmetros entram depois da composição (o desenho e os gestos leem daqui).
     SideEffect {
@@ -179,6 +189,10 @@ fun Timeline(
         snapshotFlow { Triple(store.project.path, store.project.durationFrames, state.width to state.height) }
             .collect { controller.autoFit() }
     }
+    // 1.2.4: zoom e rolagem vão para a memória do projeto a cada mudança.
+    LaunchedEffect(controller) {
+        snapshotFlow { state.pps to state.scrollY }.collect { controller.rememberView() }
+    }
     // Camada adicionada: a fileira nova entra com fade (RowFade). A lista é a
     // da composição aberta; o caminho separa um projeto do outro.
     LaunchedEffect(controller) {
@@ -191,6 +205,8 @@ fun Timeline(
             Modifier
                 .fillMaxSize()
                 .background(if (referenceTrial) AureaColors.EditorCanvas else com.aurea.aurea.ui.theme.AureaTimeline.Background)
+                // 1.2.5: imagem de fundo dos Ajustes, só desenho, entre o fundo e as faixas.
+                .appBackdrop(com.aurea.aurea.editor.AppBackdropSurface.Timeline)
                 .onSizeChanged {
                     state.width = it.width
                     state.height = it.height

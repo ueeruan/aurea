@@ -52,7 +52,7 @@
     <string name="mcp_perm_export">Exportar vídeos</string>
     <string name="mcp_ask_every">Perguntar antes de cada edição</string>
     <string name="mcp_confirm_title">%1$s quer fazer isto</string>
-    <string name="mcp_confirm_delete">Apagar o projeto \"%1$s\"? Não dá para desfazer.</string>
+    <string name="mcp_confirm_delete">Apagar o projeto \"%1$s\"? Ele vai para a Lixeira e pode ser restaurado por 30 dias.</string>
     <string name="mcp_confirm_edit">Ação: %1$s</string>
     <string name="mcp_close">Fechar</string>
     <string name="mcp_aureaos_title">AureaOS</string>

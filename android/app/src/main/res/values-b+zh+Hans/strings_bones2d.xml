@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026: criador de Ossos (BonesPanel.kt / RigStage.kt). Par do iOS: AureaStrings.swift. -->
+<resources>
+    <string name="bones2d_title">骨骼</string>
+    <string name="bones2d_desc">在预览中创建骨骼，把图层绑定到骨骼上，并用关键帧为每根骨骼制作动画。</string>
+    <string name="bones2d_tab_setup">搭建</string>
+    <string name="bones2d_tab_animate">动画</string>
+    <string name="bones2d_tab_attach">绑定</string>
+    <string name="bones2d_skeleton">骨架</string>
+    <string name="bones2d_empty">点击预览创建根骨，拖动创建每根骨骼。</string>
+    <string name="bones2d_hint_setup">点击：新关节 · 在空白处拖动：新骨骼 · 拖动末端：旋转和拉伸</string>
+    <string name="bones2d_hint_animate">拖动骨骼末端：带关键帧旋转（骨链末端使用 IK）· 根骨可移动</string>
+    <string name="bones2d_root">根骨</string>
+    <string name="bones2d_bone_n">骨骼 %1$d</string>
+    <string name="bones2d_a11y_level">第 %1$d 层</string>
+    <string name="bones2d_a11y_attached">%1$d 个绑定图层</string>
+    <string name="bones2d_selected">所选骨骼</string>
+    <string name="bones2d_name">名称</string>
+    <string name="bones2d_rename">重命名骨骼</string>
+    <string name="bones2d_delete">删除骨骼</string>
+    <string name="bones2d_pick_bone">在预览或列表中选择一根骨骼。</string>
+    <string name="bones2d_skin">蒙皮</string>
+    <string name="bones2d_no_skin">此图层不会变形：它的骨骼用来带动其他图层。</string>
+    <string name="bones2d_influence">影响半径</string>
+    <string name="bones2d_influence_auto">自动半径</string>
+    <string name="bones2d_ready">现成骨架</string>
+    <string name="bones2d_auto_skeleton">自动角色骨架</string>
+    <string name="bones2d_clear">移除所有骨骼</string>
+    <string name="bones2d_clear_confirm">将从此图层移除骨骼及其关键帧。绑定的图层会被解除。</string>
+    <string name="bones2d_rotation">旋转</string>
+    <string name="bones2d_pos_x">位置 X</string>
+    <string name="bones2d_pos_y">位置 Y</string>
+    <string name="bones2d_animate_note">没有关键帧时，数值作用于整个片段。开启 ◆ 后，每次修改都会记录在播放头处。</string>
+    <string name="bones2d_attached">绑定到此骨骼</string>
+    <string name="bones2d_attach_none">没有图层绑定到此骨骼。</string>
+    <string name="bones2d_release">解除</string>
+    <string name="bones2d_attach_layer">把图层绑定到此骨骼</string>
+    <string name="bones2d_attach_sheet_none">此合成中没有带骨架的 3D 模型或带骨骼的图层。</string>
+</resources>

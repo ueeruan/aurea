@@ -28,6 +28,8 @@ struct EditorView: View {
     // com a mesma chave da 0.3.2.
     @AppStorage("editor.previewHeight") private var previewPreference: Double = 0
     @State private var dividerStart: CGFloat?
+    // 20/12/2026 (pedido dos usuários): a altura do painel de baixo escolhida na alça (0 = padrão).
+    @AppStorage("editor.panelHeight") private var panelPreference: Double = 0
     private var tabletTextEntry: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && model.textModeActive && !model.fullscreen && !model.sceneEditor
             && !model.usesStudio
@@ -64,7 +66,8 @@ struct EditorView: View {
                                              preferred: CGFloat(previewPreference),  // 0.3.3 recursos: a divisa
                                              fontScale: UIFont.preferredFont(forTextStyle: .body).pointSize / 17,
                                              // 19/12/2026 (idêntico ao AM): abrir um painel não muda o tamanho da prévia.
-                                             fixedPreview: uiV2.animV2 || uiV2.ligada)
+                                             fixedPreview: uiV2.animV2 || uiV2.ligada,
+                                             panelPreferred: CGFloat(panelPreference))
             Group {
                 if model.sceneEditor {
                     SceneLayoutWorkspace(height: geometry.size.height, width: geometry.size.width)
@@ -124,7 +127,12 @@ struct EditorView: View {
                                 // sobrescreveria o dos botões do transporte.
                                 .accessibilityElement(children: .contain)
                                 .accessibilityIdentifier("editor.previewDivider")
-                                .simultaneousGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                                // 20/12/2026 (print do dono no iPhone): com `simultaneousGesture` os botões
+                                // da barra (↶ ↷ ▶ marcador…) seguravam o dedo e só o canto sem botão puxava
+                                // a tela. Agora o arrasto tem a vez, como no Android (`previewDividerDrag`):
+                                // andou 8 pt, sobe ou desce a tela em qualquer ponto da barra; tocar sem
+                                // arrastar continua sendo o botão.
+                                .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
                                     .onChanged { value in
                                         if dividerStart == nil {
                                             guard abs(value.translation.height) > abs(value.translation.width) else { return }
@@ -176,7 +184,25 @@ struct EditorView: View {
                                     // 0.3.4 painéis: o painel de propriedade tem a zona inteira menos a faixa
                                     // de foco (régua + linha em foco + folga; `EditorLayout.timelineFocusHeight`).
                                     // O painel por cima segura o toque: nada passa para a timeline embaixo.
-                                    ContextSheet(metrics: metrics, showsActivePanel: !floatingCurve).frame(height: metrics.sheet).contentShape(Rectangle())
+                                    ContextSheet(metrics: metrics, showsActivePanel: !floatingCurve, resizable: uiV2.ligada)
+                                        .frame(height: metrics.sheet).contentShape(Rectangle())
+                                        // 20/12/2026: a alça que ajusta a altura do painel (fluxo novo). Arrastar
+                                        // escolhe a altura e devolve a prévia à automática (zona = painel + faixa
+                                        // de foco): fechar o painel depois não muda a prévia. A divisa da barra de
+                                        // reprodução continua igual. Par do `PanelResizeHandle.kt` do Android.
+                                        .overlay(alignment: .top) {
+                                            if uiV2.ligada {
+                                                let total = geometry.size.height
+                                                let scale = UIFont.preferredFont(forTextStyle: .body).pointSize / 17
+                                                let ceiling = EditorLayout.panelCeiling(total: total, fontScale: scale)
+                                                PanelResizeHandle(height: metrics.sheet,
+                                                                  range: min(EditorLayout.panelMin(fontScale: scale), ceiling)...ceiling,
+                                                                  set: { value in
+                                                                      panelPreference = Double(value)
+                                                                      previewPreference = 0
+                                                                  })
+                                            }
+                                        }
                                         // UI v2 (teste): arrastar para baixo num ponto que nenhum controle usa
                                         // (cabeçalho, vão entre linhas) fecha o painel. Os gestos de dentro ganham.
                                         .gesture(DragGesture(minimumDistance: 12).onEnded { drag in
@@ -244,6 +270,8 @@ struct EditorView: View {
         .modifier(AutoEditPresentation(model: model))
         // 1.2.0: Biblioteca de edits (AutoEditView.swift).
         .modifier(LyricEditsPresentation(model: model))
+        // AureaEdita e o Model Edit by Aurea da aba Modelos (AutoEditView.swift).
+        .modifier(AureaEditaPresentation(model: model, state: model.modelEdit))
         .modifier(AreaDeepLightPresentation(model: model))
         // 1.1.6: Cena 3D (IA) (DepthSceneView.swift).
         .modifier(DepthScenePresentation(model: model))
@@ -1121,6 +1149,8 @@ struct ContextSheet: View {
     let metrics: EditorMetrics
     var showsActivePanel = true
     var retainedPanel: AureaModel.PanelKind? = nil
+    /// 20/12/2026: a alça de ajustar a altura é desenhada por cima (`PanelResizeHandle`); o puxador fixo sai.
+    var resizable = false
 
     var body: some View {
         let panel = retainedPanel ?? (showsActivePanel ? model.panel : .none)
@@ -1225,6 +1255,8 @@ struct ContextSheet: View {
                 MotionSculptView()
             case .character:
                 CharacterPanelView()
+            case .bones:
+                BonesPanelView()
             }
             }
             .modifier(PanelEntrance(panel: panel, onAppear: false))
@@ -1239,10 +1271,53 @@ struct ContextSheet: View {
         .clipShape(DockSheetShape(radius: model.usesStudio ? 0 : 28))
         .overlay { if !model.usesStudio { DockSheetShape(radius: 28).stroke(Color.white.opacity(0.16), lineWidth: 1) } }
         .overlay(alignment: .top) {
-            if !model.usesStudio {
+            if !model.usesStudio && !resizable {
                 RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.22))
                     .frame(width: 34, height: 4).padding(.top, 3)
                     .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// 20/12/2026 (pedido dos usuários, aprovado pelo dono): a alça do painel de baixo. Arrastar a
+/// borda de cima do painel (doca da camada ou painel de ferramenta) deixa ele mais baixo ou mais
+/// alto, dentro de `range`; a prévia fica com o resto (`EditorLayout.panelHeight`). Par do
+/// `PanelResizeHandle.kt` do Android. Aqui a faixa que pega o dedo tem 160 pt no meio do topo
+/// (no SwiftUI ela tiraria o toque dos controles de baixo; no Android o toque atravessa e a faixa
+/// é a largura toda). Para o VoiceOver é um controle ajustável (passo de `panelStep`).
+struct PanelResizeHandle: View {
+    let height: CGFloat
+    let range: ClosedRange<CGFloat>
+    let set: (CGFloat) -> Void
+    @State private var start: CGFloat?
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.clear
+            RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.5))
+                .frame(width: 48, height: 4).padding(.top, 3)
+        }
+        .frame(width: 160, height: EditorLayout.panelHandleTouch)
+        .contentShape(Rectangle())
+        // Subir o dedo levanta a borda: o painel cresce. O arrasto é da alça, não do painel.
+        .highPriorityGesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+            .onChanged { value in
+                if start == nil { start = height }
+                guard let from = start else { return }
+                set(min(max(from - value.translation.height, range.lowerBound), range.upperBound))
+            }
+            .onEnded { _ in start = nil })
+        .accessibilityElement()
+        .accessibilityLabel(AureaText.t("editor_painel_altura"))
+        .accessibilityHint(AureaText.t("editor_painel_altura_dica"))
+        .accessibilityValue("\(Int(height.rounded())) pt")
+        .accessibilityIdentifier("editor.panelHandle")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: set(min(height + EditorLayout.panelStep, range.upperBound))
+            case .decrement: set(max(height - EditorLayout.panelStep, range.lowerBound))
+            @unknown default: break
             }
         }
     }

@@ -1,4 +1,5 @@
 #include "aurea/effects/EffectGraph.hpp"
+#include "aurea/effects/EffectChainSource.hpp"
 #include "aurea/core/Log.hpp"
 #include "aurea/timeline/Composition.hpp"
 
@@ -89,6 +90,35 @@ FGTexture EffectBuildContext::texture(const char* name, u32 width, u32 height) n
     d.sampled = true;
     d.renderTarget = true;
     return graph_.create_texture(name, d);
+}
+
+namespace {
+/// A camada antes dos efeitos da cadeia em montagem (ver EffectChainSource.hpp).
+/// Por thread e amarrada ao contexto: duas montagens em threads diferentes não
+/// se veem, e uma cadeia montada dentro de outra devolve a de fora ao terminar.
+struct ChainSourceSlot {
+    const EffectBuildContext* ctx = nullptr;
+    LayerImage image{};
+};
+thread_local ChainSourceSlot t_chainSource;
+
+class ChainSourceScope {
+public:
+    explicit ChainSourceScope(const EffectBuildContext& ctx) noexcept : saved_(t_chainSource) {
+        t_chainSource = ChainSourceSlot{&ctx, LayerImage{}};
+    }
+    ~ChainSourceScope() { t_chainSource = saved_; }
+    ChainSourceScope(const ChainSourceScope&) = delete;
+    ChainSourceScope& operator=(const ChainSourceScope&) = delete;
+    static void set(const LayerImage& image) noexcept { t_chainSource.image = image; }
+
+private:
+    ChainSourceSlot saved_;
+};
+} // namespace
+
+const LayerImage* effect_chain_source(const EffectBuildContext& ctx) noexcept {
+    return t_chainSource.ctx == &ctx && t_chainSource.image.valid() ? &t_chainSource.image : nullptr;
 }
 
 const LayerImage* EffectBuildContext::layer_input(u64 layer, bool sourceOnly) const noexcept {
@@ -739,6 +769,11 @@ Status EffectGraph::build(const EffectPlan& plan, EffectBuildContext& ctx,
     const bool carryHistory = input.history.valid() && lastHistory < plan.stages.size();
     if (carryHistory) hist = LayerImage{input.history, input.region, input.width, input.height};
     cur.neighbors = TemporalNeighbors{};
+    // COMPOR COM O ORIGINAL: a imagem que entra na cadeia fica à mão dos efeitos
+    // (`effect_chain_source`) — só a referência à textura, sem cópia.
+    ChainSourceScope chainSource(ctx);
+    const LayerImage origin = cur;
+    const LayerImage histOrigin = hist;
 
     // APRIMORAR: os vizinhos no tempo da fonte andam como o passado — pelas
     // MESMAS etapas anteriores ao efeito que os lê (senão uma cor antes dele
@@ -759,9 +794,11 @@ Status EffectGraph::build(const EffectPlan& plan, EffectBuildContext& ctx,
                 static_cast<i32>(input.neighbors.offset[k])};
         }
     }
+    LayerImage nbOrigin[kMaxTemporalNeighbors];
+    for (u32 k = 0; k < nbLive; ++k) nbOrigin[k] = nb[k].image;
 
     // Uma etapa sobre `img`. false = bypass (a imagem segue a mesma).
-    auto run = [&](const EffectStage& st, LayerImage& img, bool past) -> bool {
+    auto run = [&](const EffectStage& st, LayerImage& img, bool past, const LayerImage& source) -> bool {
         if (st.kind == EffectStage::Kind::FusedColor) {
             ColorStackUniforms u{};
             u.header[0] = static_cast<f32>(st.count);
@@ -832,6 +869,7 @@ Status EffectGraph::build(const EffectPlan& plan, EffectBuildContext& ctx,
             ctx.set_neighbors(std::span<const EffectBuildContext::NeighborImage>(selected, count));
         }
         LayerImage next;
+        ChainSourceScope::set(source);
         const Status s = e.effect->build(ctx, e, img, st.margin, next);
         if (wants) ctx.set_history(LayerImage{});
         if (wantsNeighbors) ctx.set_neighbors({});
@@ -857,12 +895,12 @@ Status EffectGraph::build(const EffectPlan& plan, EffectBuildContext& ctx,
 
     for (usize i = 0; i < plan.stages.size(); ++i) {
         const EffectStage& st = plan.stages[i];
-        (void)run(st, cur, false);
+        (void)run(st, cur, false, origin);
         // A imagem do passado anda junto até a última etapa que a lê.
-        if (carryHistory && i < lastHistory) (void)run(st, hist, true);
+        if (carryHistory && i < lastHistory) (void)run(st, hist, true, histOrigin);
         // Os vizinhos idem, até a última etapa que os lê.
         if (i < lastNeighbors)
-            for (u32 k = 0; k < nbLive; ++k) (void)run(st, nb[k].image, true);
+            for (u32 k = 0; k < nbLive; ++k) (void)run(st, nb[k].image, true, nbOrigin[k]);
     }
 
     out = cur;

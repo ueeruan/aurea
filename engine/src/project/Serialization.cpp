@@ -3710,6 +3710,71 @@ void apply_puppet_rig_section(const u8* data, usize size, Project& p) {
     }
 }
 
+/// Seção Bones2D (v1, 20/12/2026 — criador de Ossos): o que o rig 2D de cada
+/// camada guarda além das juntas da Timeline (v38). Leitor antigo pula: os
+/// ossos abrem sem nome, sem giro parado e com o raio automático.
+///   u32 linhas · por linha: u32 comp · u32 camada · f32 raio · u32 juntas ·
+///   por junta: u32 id · str nome · f32 ângulo · f32 dx · f32 dy
+std::vector<u8> build_bones2d_section(const Project& p) {
+    auto extra = [](const Layer& l) {
+        if (l.rig.joints.empty()) return false;
+        if (l.rig.influence != 0.0f) return true;
+        for (const RigJoint& j : l.rig.joints)
+            if (!j.name.empty() || j.angle != 0.0f || j.move.x != 0.0f || j.move.y != 0.0f) return true;
+        return false;
+    };
+    u32 rows = 0;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) { rows += extra(l); });
+    if (!rows) return {};
+    ByteWriter w;
+    w.u32v(rows);
+    for_each_ordered_layer(p, [&](u32 ci, u32 li, const Layer& l) {
+        if (!extra(l)) return;
+        w.u32v(ci); w.u32v(li);
+        w.f32v(l.rig.influence);
+        w.u32v(static_cast<u32>(l.rig.joints.size()));
+        for (const RigJoint& j : l.rig.joints) {
+            w.u32v(j.id);
+            w.str(j.name);
+            w.f32v(j.angle);
+            w.f32v(j.move.x);
+            w.f32v(j.move.y);
+        }
+    });
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+void apply_bones2d_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    std::vector<Composition*> comps;
+    p.timeline().for_each_composition([&](CompositionId, Composition& c) { comps.push_back(&c); });
+    const u32 rows = r.u32v();
+    if (!r.good() || rows > r.remaining() / 16) return;
+    for (u32 row = 0; row < rows; ++row) {
+        const u32 ci = r.u32v(), li = r.u32v();
+        const f32 influence = r.f32v();
+        const u32 count = r.u32v();
+        if (!r.good() || count > 64) return;
+        Layer* l = ci < comps.size() && li < comps[ci]->order().size() ? comps[ci]->layer(comps[ci]->order().at(li)) : nullptr;
+        if (l) l->rig.influence = std::isfinite(influence) && influence > 0.0f ? std::min(influence, 16384.0f) : 0.0f;
+        for (u32 k = 0; k < count; ++k) {
+            const u32 id = r.u32v();
+            std::string name = r.str();
+            const f32 angle = r.f32v(), dx = r.f32v(), dy = r.f32v();
+            if (!r.good()) return;
+            if (!l) continue;
+            for (RigJoint& j : l->rig.joints) {
+                if (j.id != id) continue;
+                if (name.size() > 64) name.resize(64);
+                j.name = std::move(name);
+                j.angle = std::isfinite(angle) ? angle : 0.0f;
+                j.move = Vec2{std::isfinite(dx) ? dx : 0.0f, std::isfinite(dy) ? dy : 0.0f};
+                break;
+            }
+        }
+    }
+}
+
 /// Seção Deformers (v1, 1.2.0 F9): o rig dos Deformadores de cada efeito
 /// aurea.rig.deformers. Os VALORES (animáveis) vão nos parâmetros do efeito;
 /// aqui o que não cabe num número. Leitor antigo pula: o efeito abre vazio.
@@ -4467,6 +4532,9 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
     // 1.2.0 (F9): só quando algum efeito Deformadores tem rig.
     if (auto deformers = build_deformers_section(project); !deformers.empty())
         sections.push_back(PendingSection{SectionKind::Deformers, 1, std::move(deformers)});
+    // 20/12/2026 (Ossos): só quando algum rig 2D tem nome, giro parado ou raio.
+    if (auto bones = build_bones2d_section(project); !bones.empty())
+        sections.push_back(PendingSection{SectionKind::Bones2D, 1, std::move(bones)});
     if (auto controls = build_precomp_controls_section(project); !controls.empty())
         sections.push_back(PendingSection{SectionKind::PrecompControls, 1, std::move(controls)});
 
@@ -4784,6 +4852,10 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
                 break;
             case SectionKind::Deformers:
                 if (sh.version == 1) apply_deformers_section(effective, effectiveSize, out);
+                else report.sectionsSkipped.push_back(sh.kind);
+                break;
+            case SectionKind::Bones2D:
+                if (sh.version == 1) apply_bones2d_section(effective, effectiveSize, out);
                 else report.sectionsSkipped.push_back(sh.kind);
                 break;
             case SectionKind::PrecompControls:

@@ -3846,14 +3846,20 @@ struct Layer3DFunctionsPanel: View {
                             }
                         }
                     }
-                    if row.kind != 3 && row.kind != 10 && model.editingLayers.contains(where: { $0.kind == 10 && $0.id != row.id }) {
+                    // 20/12/2026: também com outra camada com ossos 2D (painel Ossos).
+                    let skeletons = model.editingLayers.filter { $0.id != row.id && RigStageState.accepts(kind: $0.kind)
+                        && !model.engine.rigJoints($0.id, bind: true).isEmpty }
+                    if row.kind != 3 && row.kind != 10 && (model.editingLayers.contains(where: { $0.kind == 10 && $0.id != row.id }) || !skeletons.isEmpty) {
                         let bone = model.layerParentBone(row.id)
-                        let parentModel: LayerItem? = row.parentIndex >= 0 && Int(row.parentIndex) < model.editingLayers.count
-                            && model.editingLayers[Int(row.parentIndex)].kind == 10 ? model.editingLayers[Int(row.parentIndex)] : nil
+                        let parentRow: LayerItem? = row.parentIndex >= 0 && Int(row.parentIndex) < model.editingLayers.count
+                            ? model.editingLayers[Int(row.parentIndex)] : nil
+                        let parentModel: LayerItem? = parentRow?.kind == 10 ? parentRow : nil
+                        let joint: String? = bone >= 0 && parentModel == nil && parentRow.map({ p in skeletons.contains { $0.id == p.id } }) == true
+                            ? BoneRows.read(model, layer: parentRow!.id).labelOf(bone) : nil
                         FunctionActionRow(title: AureaText.t("bone_attach_title"),
                                           hint: bone >= 0 && parentModel != nil
                                             ? AureaText.t("bone_attach_current", boneLabel(model.boneName(parentModel!.id, bone), bone))
-                                            : AureaText.t("bone_attach_menu_hint"),
+                                            : joint.map { AureaText.t("bone_attach_current", $0) } ?? AureaText.t("bone_attach_menu_hint"),
                                           enabled: !row.locked, tag: "layer3d.boneAttach") { boneTarget = LayerRef(id: row.id) }
                     }
                     if row.kind == 12 {

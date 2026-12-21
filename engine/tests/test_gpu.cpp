@@ -9424,6 +9424,8 @@ AUREA_TEST(Gpu, WideTimeFollowsTheLayerMotionOnlyWhenAsked) {
     AUREA_CHECK(still.at(100, 20)[0] > 0.97f);
 }
 
+#include "TemporalMemoryGpu.inl"
+
 // -----------------------------------------------------------------------------
 // Detectar movimento: a diferença entre o quadro e a MESMA fonte N quadros
 // antes. Referência calculada dos próprios quadros sem efeito (mesma
@@ -15735,6 +15737,7 @@ AUREA_TEST(MotionBlurGpu, FloorReflectionKeepsPerInstanceCamera) {
 #include "Object3DEffectsGpu.inl"
 #include "FlowTimeGpu.inl"
 #include "FlowQualityGpu.inl"
+#include "FlowCost124Gpu.inl"   // 1.2.4 item 9: custo por quadro (AUREA_FLOW_COST=1)
 #include "ModelCameraGpu.inl"
 #include "RigPoseGpu.inl"
 #include "CCEffectsGpu.inl"

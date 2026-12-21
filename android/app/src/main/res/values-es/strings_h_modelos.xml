@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026 (agente H): aba Modelos da Home (edits e presets da comunidade). -->
+<resources>
+    <string name="home_tab_models">Plantillas</string>
+    <string name="models_edits">Edits</string>
+    <string name="models_effects">Efectos y presets</string>
+    <string name="models_trending">Tendencias</string>
+    <string name="models_recent">Recientes</string>
+    <string name="models_use">Usar</string>
+    <string name="models_use_a11y">Usar %1$s</string>
+    <string name="models_publish">Publicar plantilla</string>
+    <string name="models_loading">Cargando plantillas…</string>
+    <string name="models_empty">Todavía no hay plantillas aquí. ¡Publica la primera!</string>
+    <string name="models_error">No se pudieron cargar las plantillas. Inténtalo de nuevo.</string>
+    <string name="models_sign_in">Inicia sesión para ver, usar y publicar plantillas de la comunidad.</string>
+    <string name="models_use_failed">No se pudo usar esta plantilla. Inténtalo de nuevo.</string>
+    <string name="models_preview_hint">Añade también una foto o un video: es la vista previa que aparece en Plantillas.</string>
+</resources>

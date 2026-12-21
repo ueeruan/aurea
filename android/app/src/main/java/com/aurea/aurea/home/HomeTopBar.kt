@@ -101,7 +101,8 @@ internal fun HomeTopBar(
         }
         Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             // As Novidades continuam abrindo uma vez por versão.
-            ReleaseNotesEntry(button = false)
+            // 20/12/2026: sem o Início (o destaque tinha o botão das Novidades), o ✦ volta para a barra.
+            ReleaseNotesEntry(button = true)
             Box {
                 val accountLabel = stringResource(R.string.om_home_account)
                 Box(

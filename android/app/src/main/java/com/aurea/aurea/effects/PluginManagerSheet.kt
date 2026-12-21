@@ -59,6 +59,7 @@ internal fun PluginManagerPane(
     LaunchedEffect(Unit) { store.refreshPluginsOffMain() }
     var removing by remember { mutableStateOf<PluginTexts.Plugin?>(null) }
     var help by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf(false) }
     val tag = LocalConfiguration.current.locales[0].toLanguageTag()
     LazyColumn(
         modifier.fillMaxWidth().testTag("plugins.sheet"),
@@ -76,6 +77,19 @@ internal fun PluginManagerPane(
                     Text(stringResource(R.string.plug_install), style = AureaType.of(15f, FontWeight.SemiBold, color = AureaColors.OnAccent))
                 }
                 Text(".aureaplugin · .fs · .zip", style = AureaType.of(12f, color = AureaColors.Muted))
+                // 1.2.5: criar um plugin aqui mesmo (shader ou pilha, com prévia ao vivo).
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(12.dp)).background(AureaColors.Chip)
+                        .testTag("plugins.create").tocavel(enabled = store.busyMessage == null) { creating = true }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    com.aurea.aurea.ui.theme.CupertinoIcon(com.aurea.aurea.ui.theme.CupertinoGlyph.WandStars, 18.dp, AureaColors.Accent)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(stringResource(R.string.pcr_create), style = AureaType.of(15f, FontWeight.SemiBold))
+                        Text(stringResource(R.string.pcr_create_hint), style = AureaType.of(12f, color = AureaColors.Muted))
+                    }
+                }
                 store.busyMessage?.let { Text(it, style = AureaType.of(12f, color = AureaColors.Muted)) }
                 PluginGuideDownloadButton(guideDownload, "plugins.downloadKit")
             }
@@ -108,6 +122,7 @@ internal fun PluginManagerPane(
             }
         }
     }
+    if (creating) PluginCreatorDialog(store) { creating = false }
     PluginOverlays(store)
     removing?.let { p ->
         val name = PluginTexts.pick(p.names, tag) ?: p.id

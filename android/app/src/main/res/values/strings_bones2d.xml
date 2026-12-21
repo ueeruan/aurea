@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026: criador de Ossos (BonesPanel.kt / RigStage.kt). Par do iOS: AureaStrings.swift. -->
+<resources>
+    <string name="bones2d_title">Ossos</string>
+    <string name="bones2d_desc">Crie ossos na prévia, prenda camadas a eles e anime cada osso com keyframes.</string>
+    <string name="bones2d_tab_setup">Montar</string>
+    <string name="bones2d_tab_animate">Animar</string>
+    <string name="bones2d_tab_attach">Prender</string>
+    <string name="bones2d_skeleton">Esqueleto</string>
+    <string name="bones2d_empty">Toque na prévia para criar a raiz e arraste para criar cada osso.</string>
+    <string name="bones2d_hint_setup">Toque: junta nova · arraste no vazio: osso novo · arraste a ponta: girar e esticar</string>
+    <string name="bones2d_hint_animate">Arraste a ponta de um osso: gira com keyframe (a ponta da corrente usa IK) · a raiz anda</string>
+    <string name="bones2d_root">Raiz</string>
+    <string name="bones2d_bone_n">Osso %1$d</string>
+    <string name="bones2d_a11y_level">nível %1$d</string>
+    <string name="bones2d_a11y_attached">%1$d camadas presas</string>
+    <string name="bones2d_selected">Osso escolhido</string>
+    <string name="bones2d_name">Nome</string>
+    <string name="bones2d_rename">Renomear osso</string>
+    <string name="bones2d_delete">Apagar osso</string>
+    <string name="bones2d_pick_bone">Escolha um osso na prévia ou na lista.</string>
+    <string name="bones2d_skin">Pele</string>
+    <string name="bones2d_no_skin">Esta camada não deforma: os ossos dela seguram outras camadas.</string>
+    <string name="bones2d_influence">Raio de influência</string>
+    <string name="bones2d_influence_auto">Raio automático</string>
+    <string name="bones2d_ready">Esqueleto pronto</string>
+    <string name="bones2d_auto_skeleton">Esqueleto automático de personagem</string>
+    <string name="bones2d_clear">Tirar todos os ossos</string>
+    <string name="bones2d_clear_confirm">Os ossos e os keyframes deles saem desta camada. As camadas presas ficam soltas.</string>
+    <string name="bones2d_rotation">Rotação</string>
+    <string name="bones2d_pos_x">Posição X</string>
+    <string name="bones2d_pos_y">Posição Y</string>
+    <string name="bones2d_animate_note">Sem keyframe, o valor vale para o clipe inteiro. Com ◆, cada mudança grava no cabeçote.</string>
+    <string name="bones2d_attached">Presas a este osso</string>
+    <string name="bones2d_attach_none">Nenhuma camada presa a este osso.</string>
+    <string name="bones2d_release">Soltar</string>
+    <string name="bones2d_attach_layer">Prender uma camada a este osso</string>
+    <string name="bones2d_attach_sheet_none">Nenhum modelo 3D com rig nem camada com ossos nesta composição.</string>
+</resources>

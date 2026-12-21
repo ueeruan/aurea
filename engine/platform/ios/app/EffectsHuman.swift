@@ -2027,6 +2027,10 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.stylize.noise_alpha", FxEffectHuman(name: "aefx_name_noise_alpha", keywords: "noise alpha ruido alfa transparencia granulado dissolver", principal: [0, 1, 2, 3, 4, 5])),
     ("aurea.color.blend_layers", FxEffectHuman(name: "aefx_name_blend_layers", keywords: "blend mesclar misturar camadas crossfade transicao cruzada so cor clarear escurecer")),
     ("aurea.key.difference_matte", FxEffectHuman(name: "aefx_name_difference_matte", keywords: "difference matte fosco por diferenca chave recorte fundo limpo plate")),
+    // 1.2.5: o alfa vindo de um canal de outra camada.
+    ("aurea.key.set_matte", FxEffectHuman(name: "aefx_name_set_matte", keywords: "set matte definir fosco mascara alfa canal luminancia outra camada track matte recorte")),
+    // 1.2.5: a pilha de efeitos composta com a camada antes deles (busca acha "cc composite").
+    ("aurea.composite.original", FxEffectHuman(name: "aefx_name_composite_original", keywords: "composite original compor com o original cc composite antes dos efeitos mesclar modo de mesclagem opacidade apenas rgb atras na frente", principal: [0, 1, 2])),
     ("aurea.distort.warp_styles", FxEffectHuman(name: "aefx_name_warp_styles", keywords: "warp styles deformar estilos arco bandeira onda peixe bojo torcer inflar espremer olho de peixe texto")),
     ("aurea.stylize.emboss", FxEffectHuman(name: "aefx_name_emboss", keywords: "emboss relevo gravado alto relevo cinza")),
     ("aurea.stylize.color_emboss", FxEffectHuman(name: "aefx_name_color_emboss", keywords: "color emboss relevo colorido gravado alto relevo")),
@@ -2600,6 +2604,7 @@ func fxEffectCategoryLabel(_ category: String) -> String {
     case "tempo": return AureaText.t("cat_time")
     case "transicao": return AureaText.t("cat_transition")
     case "recorte": return AureaText.t("cat_cutout")
+    case "composicao": return AureaText.t("fxs_compositing")   // 1.2.5: Compor com o original e o lote Composição
     case "gerar": return AureaText.t("cat_generate")
     case "utilitario": return AureaText.t("cat_utility")
     case "controles de expressao": return AureaText.t("cat_expr")
@@ -3008,6 +3013,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.stylize.scan_lines_mono", "fx_desc_s4_scan_lines_mono", FxAllTargets, "scan lines mono linhas tv antiga monitor")
     put("aurea.stylize.grain_film_noise", "fx_desc_s4_grain_film_noise", FxAllTargets, "grain grao filme ruido pelicula")
     put("aurea.stylize.grain_static_noise", "fx_desc_s4_grain_static_noise", FxAllTargets, "grain static grao estatico ruido chuvisco")
+    put("aurea.composite.original", "fx_desc_composite_original", FxAllTargets, "composite original compor com o original antes dos efeitos mesclar modo opacidade apenas rgb atras na frente")
     put("aurea.composite.layer_blend_modes", "fx_desc_cp_layer_blend_modes", FxAllTargets, "layer blend mesclar modo camada multiplicar tela sobrepor")
     put("aurea.composite.math_ops_layers", "fx_desc_cp_math_ops_layers", FxAllTargets, "math ops matematica somar subtrair camadas")
     put("aurea.composite.matte_ops_edges", "fx_desc_cp_matte_ops_edges", FxAllTargets, "matte ops fosco alfa borda crescer encolher chroma")
@@ -3131,6 +3137,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put(FxEffectTool.textLayout.key, "fn_text_layout_desc", [.texto], FxEffectTool.textLayout.keywords)
     put(FxEffectTool.depthScene.key, "depth_scene_intro", [.imagem, .video, .cena3D], FxEffectTool.depthScene.keywords)
     put(FxEffectTool.live2d.key, "l2d_desc", [.imagem], FxEffectTool.live2d.keywords)
+    put(FxEffectTool.bones.key, "bones2d_desc", [.imagem, .texto, .forma, .vetor, .preComposicao], FxEffectTool.bones.keywords)
     return out
 }()
 

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Lixeira de projetos (aba Projetos > Lixeira; motor project/ProjectTrash.hpp). -->
+<resources>
+    <string name="trash_tab">Sampah</string>
+    <string name="trash_tab_count">Sampah (%1$d)</string>
+    <string name="trash_title">Sampah</string>
+    <string name="trash_note">Proyek yang dihapus disimpan di sini selama 30 hari. Setelah itu dihapus permanen, bersama media yang hanya dipakai proyek itu.</string>
+    <string name="trash_empty_state">Sampah kosong.</string>
+    <string name="trash_empty_action">Kosongkan</string>
+    <string name="trash_empty_title">Kosongkan sampah?</string>
+    <string name="trash_delete_forever">Hapus permanen</string>
+    <string name="trash_delete_forever_message">Proyek dihapus permanen, bersama media yang hanya dipakainya (%1$s). Ini tidak bisa dibatalkan.</string>
+    <string name="trash_restore">Pulihkan</string>
+    <string name="trash_restore_a11y">Pulihkan %1$s</string>
+    <string name="trash_delete_forever_a11y">Hapus %1$s permanen</string>
+    <string name="trash_deleted_on">Dihapus %1$s</string>
+    <string name="trash_moved">Dipindahkan ke Sampah. Bisa dipulihkan selama 30 hari.</string>
+    <string name="trash_move_failed">Tidak bisa dipindahkan ke Sampah. Proyek masih ada di daftar.</string>
+    <string name="trash_restored">%1$s kembali ke proyek.</string>
+    <string name="trash_restore_failed">Proyek tidak bisa dipulihkan.</string>
+    <string name="trash_delete_message">Proyek masuk ke Sampah dan bisa dipulihkan selama 30 hari.</string>
+    <plurals name="trash_summary">
+        <item quantity="other">%1$d proyek · %2$s</item>
+    </plurals>
+    <plurals name="trash_empty_message">
+        <item quantity="other">%1$d proyek akan dihapus permanen (%2$s). Ini tidak bisa dibatalkan.</item>
+    </plurals>
+    <plurals name="trash_days_left">
+        <item quantity="other">Dihapus dalam %1$d hari</item>
+    </plurals>
+</resources>

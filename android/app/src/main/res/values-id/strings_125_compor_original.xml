@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: efeito Compor com o original (a pilha de efeitos com a camada antes deles). -->
+<resources>
+    <string name="aefx_name_composite_original">Gabungkan dengan asli</string>
+    <string name="fx_desc_composite_original">Menggabungkan hasil efek dengan layer seperti sebelum efek, memakai mode blend.</string>
+</resources>

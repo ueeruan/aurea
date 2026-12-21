@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026 (agente H): aba Modelos da Home (edits e presets da comunidade). -->
+<resources>
+    <string name="home_tab_models">Modelos</string>
+    <string name="models_edits">Edits</string>
+    <string name="models_effects">Efeitos e presets</string>
+    <string name="models_trending">Em alta</string>
+    <string name="models_recent">Recentes</string>
+    <string name="models_use">Usar</string>
+    <string name="models_use_a11y">Usar %1$s</string>
+    <string name="models_publish">Publicar modelo</string>
+    <string name="models_loading">Carregando modelos…</string>
+    <string name="models_empty">Ainda não há modelos aqui. Publique o primeiro!</string>
+    <string name="models_error">Não deu para carregar os modelos. Tente de novo.</string>
+    <string name="models_sign_in">Entre na sua conta para ver, usar e publicar modelos da comunidade.</string>
+    <string name="models_use_failed">Não deu para usar este modelo. Tente de novo.</string>
+    <string name="models_preview_hint">Adicione também uma foto ou vídeo: é a prévia que aparece em Modelos.</string>
+</resources>

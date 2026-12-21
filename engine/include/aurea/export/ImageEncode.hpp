@@ -35,6 +35,7 @@ enum class ImageExportFormat : u32 {
     Png = 0,            ///< quadro do playhead, um PNG
     PngSequence = 1,    ///< um PNG por quadro do trecho, num .zip
     Gif = 2,            ///< GIF animado do trecho
+    Webp = 3,           ///< 1.2.5: WebP animado sem perda (alfa inteiro; export/WebpEncode.hpp)
 };
 
 enum class GifDither : u32 { None = 0, FloydSteinberg = 1, Ordered = 2 };

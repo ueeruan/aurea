@@ -49,6 +49,9 @@ fun AureaTheme(content: @Composable () -> Unit) {
         outline = AureaColors.Border,
         outlineVariant = AureaColors.Border,
     )
+    // 1.2.5: a fonte da interface e a imagem de fundo escolhidas em Personalizar o app.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    remember { com.aurea.aurea.editor.AppAppearanceState.ensureLoaded(context) }
     MaterialTheme(colorScheme = scheme) {
         // 1.0.8 ("desci até o fim e não consigo apertar nada"): o esticão do
         // overscroll no fim de uma lista conta como rolagem em curso, e o toque

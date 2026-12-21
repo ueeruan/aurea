@@ -67,6 +67,7 @@ enum class SectionKind : u16 {
     CounterCurve = 22,  ///< 1.1.5: alças da curva do contador (texto dinâmico)
     PuppetRig = 23,     ///< 1.1.6: nomes e poses dos parâmetros do rig do Fantoche
     Deformers = 24,     ///< 1.2.0 (F9): árvore, keyforms, parâmetros e pêndulos dos Deformadores
+    Bones2D = 25,       ///< 20/12/2026: nomes, giro parado e raio de influência dos ossos 2D (criador de Ossos)
     _Count,
 };
 

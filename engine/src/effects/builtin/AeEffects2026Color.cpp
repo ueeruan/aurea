@@ -13,6 +13,8 @@
 // =============================================================================
 #include "AeEffects2026.hpp"
 
+#include "aurea/effects/EffectChainSource.hpp"
+
 namespace aurea::builtin::ae26 {
 namespace {
 
@@ -694,6 +696,130 @@ public:
     }
 };
 
+/// 1.2.5 (pedido pela 4ª vez no Discord): o alfa da camada passa a vir de um canal
+/// de OUTRA camada (ou dela mesma), como o "Set Matte" descrito na documentação
+/// pública do After Effects. A outra camada entra como nos outros efeitos de duas
+/// camadas (desenhada no quadro, centralizada ou esticada na caixa desta).
+class SetMatte final : public AeTwoLayerEffect {
+public:
+    enum : u32 { kLayer = 0, kChannel, kInvert, kStretch, kComposite, kPremultiply };
+    const EffectInfo& info() const noexcept override {
+        static const EffectInfo i{"aurea.key.set_matte", "Definir fosco", "Recorte", EffectClass::Neighborhood};
+        return i;
+    }
+    void declare_parameters(ParameterRegistry& p) const override {
+        p.add_layer_ref("matte_layer", "Tirar o fosco da camada");
+        static const char* const kChannels[] = {"Vermelho", "Verde", "Azul", "Alfa", "Luminância", "Matiz",
+                                                "Luminosidade", "Saturação", "Cheio", "Desligado"};
+        p.add_enum("channel", "Usar como fosco", kChannels, 10, 3);
+        p.add_bool("invert", "Inverter o fosco", false);
+        p.add_bool("stretch", "Esticar o fosco para caber", true);
+        p.add_bool("composite", "Combinar com o alfa original", true);
+        p.add_bool("premultiply", "Pré-multiplicar a camada do fosco", true);
+    }
+    i32 input_layer_param() const noexcept override { return static_cast<i32>(kLayer); }
+    Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32, LayerImage& out) const override {
+        const u64 ref = e.value(kLayer).ref;
+        if (ref && !ctx.layer_input(ref)) { out = input; return OkStatus; }
+        AeUniforms u = ae_uniforms(e, input);
+        u.p[0] = Vec4{3.0f, en(e, kChannel, 10), flag(e.b(kInvert)), flag(e.b(kComposite))};
+        u.p[1] = Vec4{flag(e.b(kPremultiply)), 0.0f, 0.0f, 0.0f};
+        return two_layer_pass(ctx, e, input, kLayer, e.b(kStretch) ? 1u : 0u, u, out);
+    }
+};
+
+
+/// 1.2.5 (pedido pela 4ª vez no Discord): o resultado da pilha de efeitos
+/// composto com a camada ORIGINAL (antes dos efeitos, já com as máscaras), como
+/// o "CC Composite" descrito na documentação pública do After Effects. O
+/// original é a imagem que entrou na cadeia (`effect_chain_source`, sem cópia);
+/// os modos são os da composição de camadas (as mesmas contas do blend.frag) e
+/// mais Na frente / Atrás / Copiar. "Só RGB" mantém o alfa que os efeitos deixaram.
+class CompositeOriginal final : public AeTwoLayerEffect {
+public:
+    enum : u32 { kOpacity = 0, kMode, kRgbOnly };
+    /// O que cada opção do menu faz no shader: 0 mesclar pelo modo, 1 atrás, 2 copiar.
+    struct ModeSpec {
+        u8 kind;
+        BlendMode blend;
+    };
+    static constexpr u32 kModeCount = 39;
+    static constexpr ModeSpec kModes[kModeCount] = {
+        {0, BlendMode::Normal}, {1, BlendMode::Normal}, {2, BlendMode::Normal},
+        {0, BlendMode::Darken}, {0, BlendMode::Multiply}, {0, BlendMode::LinearBurn}, {0, BlendMode::ColorBurn},
+        {0, BlendMode::ClassicColorBurn}, {0, BlendMode::DarkerColor},
+        {0, BlendMode::Add}, {0, BlendMode::Lighten}, {0, BlendMode::Screen}, {0, BlendMode::LinearDodge},
+        {0, BlendMode::ColorDodge}, {0, BlendMode::ClassicColorDodge}, {0, BlendMode::LighterColor},
+        {0, BlendMode::Overlay}, {0, BlendMode::SoftLight}, {0, BlendMode::HardLight}, {0, BlendMode::LinearLight},
+        {0, BlendMode::VividLight}, {0, BlendMode::PinLight}, {0, BlendMode::HardMix}, {0, BlendMode::SoftOverlay},
+        {0, BlendMode::Difference}, {0, BlendMode::ClassicDifference}, {0, BlendMode::Exclusion},
+        {0, BlendMode::Subtract}, {0, BlendMode::Divide},
+        {0, BlendMode::Hue}, {0, BlendMode::Saturation}, {0, BlendMode::Color}, {0, BlendMode::Luminosity},
+        {0, BlendMode::Mask}, {0, BlendMode::StencilLuma}, {0, BlendMode::Exclude}, {0, BlendMode::SilhouetteLuma},
+        {0, BlendMode::AlphaAdd}, {0, BlendMode::LuminescentPremul},
+    };
+    const EffectInfo& info() const noexcept override {
+        static const EffectInfo i{"aurea.composite.original", "Compor com o original", "Composição", EffectClass::Neighborhood};
+        return i;
+    }
+    void declare_parameters(ParameterRegistry& p) const override {
+        p.add_float("opacity", "Opacidade do original", 100.0f, 0.0f, 100.0f, kAnimPct, "%");
+        // A ordem é contrato (projetos e importação do AE): só acrescentar no fim.
+        static const char* const kLabels[kModeCount] = {
+            "Na frente", "Atrás", "Copiar",
+            "Escurecer", "Multiplicar", "Superexposição linear", "Superexposição de cor",
+            "Superexposição de cor clássica", "Cor mais escura",
+            "Adicionar", "Clarear", "Tela", "Subexposição linear", "Subexposição de cor",
+            "Subexposição de cor clássica", "Cor mais clara",
+            "Sobrepor", "Luz suave", "Luz direta", "Luz linear", "Luz vívida", "Luz do pino", "Mistura sólida",
+            "Sobreposição suave",
+            "Diferença", "Diferença clássica", "Exclusão", "Subtrair", "Dividir",
+            "Matiz", "Saturação", "Cor", "Luminosidade",
+            "Estêncil alfa", "Estêncil luma", "Silhueta alfa", "Silhueta luma",
+            "Adicionar alfa", "Luminescente pré-multiplicado"};
+        p.add_enum("mode", "Modo de mesclagem", kLabels, kModeCount, 0);
+        p.add_bool("rgb_only", "Apenas RGB", false);
+    }
+    bool is_identity(const EffectEval& e) const noexcept override {
+        // Sem opacidade o original não aparece; só o estêncil (que recorta pelo
+        // alfa ou pela luma dele) ainda muda a imagem.
+        const ModeSpec m = spec(e);
+        return pct(e, kOpacity) <= 0.0005f && !(m.kind == 0 && blend_keeps_inside_only(m.blend));
+    }
+    bool demo_values(EffectInstance&, std::vector<ParamValue>& v) const noexcept override {
+        v[kMode] = ParamValue::scalar(4.0f);   // Multiplicar: a prévia escurece a própria camada
+        return true;
+    }
+    Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32, LayerImage& out) const override {
+        // Fora da cadeia (prévia de um efeito só, transição de corte), o original é a própria entrada.
+        const LayerImage* chain = effect_chain_source(ctx);
+        const LayerImage& orig = chain ? *chain : input;
+        const ModeSpec m = spec(e);
+        const bool rgbOnly = e.b(kRgbOnly);
+        // Os modos que pintam o original onde os efeitos não chegaram (um recorte
+        // antes, por exemplo) saem na união das duas regiões; estêncil, silhueta e
+        // Só RGB ficam dentro do que os efeitos deixaram.
+        Rect region = input.region;
+        if (!rgbOnly && !(m.kind == 0 && blend_is_stencil(m.blend))) {
+            const f32 x0 = std::min(input.region.x, orig.region.x), y0 = std::min(input.region.y, orig.region.y);
+            const f32 x1 = std::max(input.region.x + input.region.w, orig.region.x + orig.region.w);
+            const f32 y1 = std::max(input.region.y + input.region.h, orig.region.y + orig.region.h);
+            region = Rect{x0, y0, x1 - x0, y1 - y0};
+        }
+        AeUniforms u = ae_uniforms(e, input, region);
+        const Vec2 o = plane_origin(input);
+        u.p[0] = Vec4{4.0f, static_cast<f32>(static_cast<u16>(m.blend)), pct(e, kOpacity), flag(rgbOnly)};
+        u.p[1] = Vec4{static_cast<f32>(m.kind), 0.0f, 0.0f, 0.0f};
+        u.p[2] = Vec4{orig.region.x - o.x, orig.region.y - o.y, std::max(orig.region.w, 1e-3f), std::max(orig.region.h, 1e-3f)};
+        const PassTexture tex1{orig.texture, {}, CommonSampler::LinearBorder};
+        return ae_pass(ctx, input, region, u, ShaderId::effects_ae_two_layer_frag, "ae-compor-original",
+                       CommonSampler::LinearBorder, out, &tex1, 1);
+    }
+
+private:
+    static ModeSpec spec(const EffectEval& e) noexcept { return kModes[std::min<u32>(e.e(kMode), kModeCount - 1)]; }
+};
+
 } // namespace
 
 void register_color(EffectRegistry& r) {
@@ -714,6 +840,8 @@ void register_color(EffectRegistry& r) {
     (void)r.add(std::make_unique<NoiseAlpha>());
     (void)r.add(std::make_unique<BlendLayers>());
     (void)r.add(std::make_unique<DifferenceMatte>());
+    (void)r.add(std::make_unique<SetMatte>());   // 1.2.5
+    (void)r.add(std::make_unique<CompositeOriginal>());   // 1.2.5
 }
 
 } // namespace aurea::builtin::ae26

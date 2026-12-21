@@ -151,6 +151,8 @@ private enum class ExportItem(val tag: String, val glyph: Char, val format: Expo
     Frame("frame", CupertinoGlyph.Photo, ExportFormat.Frame),
     Sequence("sequence", CupertinoGlyph.SquareStack3dUp, ExportFormat.Sequence),
     Gif("gif", CupertinoGlyph.PlayRectangle, ExportFormat.Gif),
+    /** 1.2.5: WebP animado sem perda (bordas e sombras com alfa inteiro). */
+    Webp("webp", CupertinoGlyph.Sparkles, ExportFormat.Webp),
 }
 
 private fun ExportItem.nameRes(): Int = when (this) {
@@ -159,6 +161,7 @@ private fun ExportItem.nameRes(): Int = when (this) {
     ExportItem.Frame -> R.string.om_exp_opt_frame
     ExportItem.Sequence -> R.string.om_exp_opt_sequence
     ExportItem.Gif -> R.string.om_exp_opt_gif
+    ExportItem.Webp -> R.string.om_exp_opt_webp
 }
 
 private fun ExportItem.noteRes(): Int = when (this) {
@@ -167,6 +170,7 @@ private fun ExportItem.noteRes(): Int = when (this) {
     ExportItem.Frame -> R.string.om_exp_note_frame
     ExportItem.Sequence -> R.string.om_exp_note_sequence
     ExportItem.Gif -> R.string.om_exp_note_gif
+    ExportItem.Webp -> R.string.om_exp_note_webp
 }
 
 /** Uma checagem antes de exportar (P1-11): mensagem e se dá para seguir mesmo assim. */
@@ -268,11 +272,11 @@ internal fun ExportScreen(store: EditorStore, onOpenProjectSettings: (() -> Unit
             store.layers.isEmpty() -> Precheck(emptyText, false)
             frames < 1 -> Precheck(shortText, false)
             item == ExportItem.Video && seconds > EXPORT_MAX_SECONDS -> Precheck(tooLong3h, false)
-            item == ExportItem.Gif || item == ExportItem.Sequence -> {
+            item == ExportItem.Gif || item == ExportItem.Webp || item == ExportItem.Sequence -> {
                 val plan = exporter.imagePlan(opts, compW, compH, compFps, frames)
                 when {
                     ImageExportRules.tooLong(opts.format, plan.frames) -> Precheck(gifTooLong, false)
-                    item == ExportItem.Gif && plan.frames > GIF_RECOMMENDED_FRAMES -> Precheck(gifHeavyTemplate, true)
+                    (item == ExportItem.Gif || item == ExportItem.Webp) && plan.frames > GIF_RECOMMENDED_FRAMES -> Precheck(gifHeavyTemplate, true)
                     else -> null
                 }
             }
@@ -657,7 +661,7 @@ private fun SettingsPage(
                 }
                 BackgroundRow(store, onOpenProjectSettings)
             }
-            ExportItem.Gif -> {
+            ExportItem.Gif, ExportItem.Webp -> {
                 SettingLabel(stringResource(R.string.exp2_gif_width))
                 Segmented(ImageExportRules.GifWidths.map { it.toString() to "$it px" }, opts.gifWidth.toString(), "export.settings.gifWidth") {
                     onChange(opts.copy(gifWidth = it.toInt()))
@@ -979,6 +983,7 @@ private fun Progress(st: com.aurea.aurea.state.ExportUiState, format: ExportForm
             ExportFormat.Frame -> R.string.exp2_rendering_frame
             ExportFormat.Sequence -> R.string.exp2_rendering_sequence
             ExportFormat.Gif -> R.string.exp2_rendering_gif
+            ExportFormat.Webp -> R.string.exp2_rendering_webp
         }
     })
     val percent = if (publishing) 100 else (st.fraction * 100).roundToInt()
@@ -1090,6 +1095,7 @@ private fun ResultPage(store: EditorStore, item: ExportItem, opts: ExportOptions
                 ExportFormat.Frame -> R.string.exp2_done_frame
                 ExportFormat.Sequence -> R.string.exp2_done_sequence
                 ExportFormat.Gif -> R.string.exp2_done_gif
+                ExportFormat.Webp -> R.string.exp2_done_webp
             }), Modifier.weight(1f).semantics { heading() }, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 style = AureaType.of(19f, FontWeight.Bold, color = AureaColors.ExportText))
             val closeLabel = stringResource(R.string.om_exp_close)
@@ -1102,7 +1108,7 @@ private fun ResultPage(store: EditorStore, item: ExportItem, opts: ExportOptions
             .background(AureaColors.AddPanelDeep)) {
             if (uri != null) when (st.format) {
                 ExportFormat.Video -> PlatformStudio.resultVideo?.invoke(uri, Modifier.fillMaxSize()) ?: ResultVideo(uri, Modifier.fillMaxSize())
-                ExportFormat.Gif -> ResultGif(uri, Modifier.fillMaxSize())
+                ExportFormat.Gif, ExportFormat.Webp -> ResultGif(uri, Modifier.fillMaxSize())
                 ExportFormat.Frame -> ResultImage(uri, zip = false, Modifier.fillMaxSize())
                 ExportFormat.Sequence -> Box(Modifier.fillMaxSize()) {
                     ResultImage(uri, zip = true, Modifier.fillMaxSize())

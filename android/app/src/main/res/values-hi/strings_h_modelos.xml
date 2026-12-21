@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12/2026 (agente H): aba Modelos da Home (edits e presets da comunidade). -->
+<resources>
+    <string name="home_tab_models">टेम्पलेट</string>
+    <string name="models_edits">एडिट्स</string>
+    <string name="models_effects">इफ़ेक्ट और प्रीसेट</string>
+    <string name="models_trending">ट्रेंडिंग</string>
+    <string name="models_recent">हाल के</string>
+    <string name="models_use">इस्तेमाल करें</string>
+    <string name="models_use_a11y">%1$s इस्तेमाल करें</string>
+    <string name="models_publish">टेम्पलेट प्रकाशित करें</string>
+    <string name="models_loading">टेम्पलेट लोड हो रहे हैं…</string>
+    <string name="models_empty">यहाँ अभी कोई टेम्पलेट नहीं है। पहला आप प्रकाशित करें!</string>
+    <string name="models_error">टेम्पलेट लोड नहीं हो सके। फिर से कोशिश करें।</string>
+    <string name="models_sign_in">कम्युनिटी के टेम्पलेट देखने, इस्तेमाल करने और प्रकाशित करने के लिए साइन इन करें।</string>
+    <string name="models_use_failed">यह टेम्पलेट इस्तेमाल नहीं हो सका। फिर से कोशिश करें।</string>
+    <string name="models_preview_hint">एक फ़ोटो या वीडियो भी जोड़ें: यही टेम्पलेट में दिखने वाला प्रीव्यू है।</string>
+</resources>

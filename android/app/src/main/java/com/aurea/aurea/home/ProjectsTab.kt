@@ -95,6 +95,7 @@ internal fun ProjectsTab(
     var quick by remember { mutableStateOf<Pair<ProjectEntry, QuickMenuAnchor>?>(null) }
     var areaBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
     val searching = vm.searching || query.isNotBlank()
+    var page by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
 
     Column(
         Modifier
@@ -103,8 +104,18 @@ internal fun ProjectsTab(
             .testTag("home.projects.tab"),
     ) {
         Spacer(Modifier.height(18.dp))
-        HomeSubtabs(listOf(stringResource(R.string.home_tab_projects) to "home.projects.subtab.projects"), 0) {}
+        // 1.2.5: a segunda pílula é a Lixeira (projetos apagados ficam 30 dias).
+        val trashCount = store.trashEntries.size
+        val trashLabel = if (trashCount > 0) stringResource(R.string.trash_tab_count, trashCount) else stringResource(R.string.trash_tab)
+        HomeSubtabs(
+            listOf(stringResource(R.string.home_tab_projects) to "home.projects.subtab.projects", trashLabel to "home.projects.subtab.trash"),
+            page,
+        ) { page = it; if (it == 1) vm.clearSelection() }
         Spacer(Modifier.height(8.dp))
+        if (page == 1) {
+            TrashTab(store, vm)
+            return@Column
+        }
         if (loaded && all.isEmpty()) {
             // P0-7: o vazio fica no meio do espaço da página.
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { ProjectsEmptyState() }

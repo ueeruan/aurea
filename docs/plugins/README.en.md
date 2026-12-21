@@ -633,6 +633,13 @@ end depends on a computed value.
 
 ## 9. Testing and packaging
 
+**In the app (1.2.5):** Effects → **Plugins** → **Create plugin** builds a
+`shader` (one pass) or `stack` plugin from a template, with parameters, a code
+editor, a live preview and the same checks as installing (errors show the file
+and line). Save installs it through the usual consent sheet, Export writes the
+`.aureaplugin`, and Publish hands the package to the Community store. Scripts,
+panels and permissions are not available there.
+
 1. Create a folder with `plugin.json` and the `.frag` files (start from an example).
 2. Check and package with the script (Python 3.8+, no dependencies). Run the
    commands from the extracted ZIP folder or from `docs/plugins` in the repository:

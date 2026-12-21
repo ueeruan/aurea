@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Personalizar o app > Fonte e fundo (fonte da interface e imagem atras da linha do tempo e do grafico). -->
+<resources>
+    <string name="look_group">الخط والخلفية</string>
+    <string name="look_font_title">خط التطبيق</string>
+    <string name="look_font">الخط</string>
+    <string name="look_font_default">الافتراضي</string>
+    <string name="look_font_imported">%1$s (مستورد)</string>
+    <string name="look_font_preview">Aa Bb Cc · المشاريع · 0123456789</string>
+    <string name="look_font_note">ينطبق على نصوص الواجهة. يمكنك اختيار خطوط التطبيق والخطوط التي استوردتها في محرر النص، إذا كان عرضها وارتفاعها قريبين من الخط الافتراضي (حتى لا يُقص أي نص).</string>
+    <string name="look_font_skipped">خطوط مستوردة خارج القائمة (مقاساتها خارج نطاق الواجهة): %1$d</string>
+    <string name="look_font_rejected">لم يُفتح هذا الخط أو أن مقاساته خارج نطاق الواجهة.</string>
+    <string name="look_bg_title">صورة الخلفية</string>
+    <string name="look_bg_opacity">العتامة</string>
+    <string name="look_bg_timeline">خلف الخط الزمني</string>
+    <string name="look_bg_graph">خلف رسم المنحنيات</string>
+    <string name="look_bg_remove">إزالة الصورة</string>
+    <string name="look_bg_failed">تعذّر فتح هذه الصورة.</string>
+    <string name="look_bg_preview">معاينة صورة الخلفية</string>
+    <string name="look_bg_note">تظهر الصورة خلف الخط الزمني ورسم القيمة والسرعة. يحتفظ التطبيق بنسخة مصغّرة فقط.</string>
+</resources>

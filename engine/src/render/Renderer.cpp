@@ -557,6 +557,10 @@ struct CameraPassThrough {
     const CameraPassThrough* ancestor = nullptr;
 };
 thread_local CameraPassThrough g_cameraPassThrough;
+/// 1.2.4 (bug 1 do Discord): escala do alvo da pré-composição de cada instante
+/// do TimeSlice/Tempo amplo/tempo do pacote (1 = o tamanho de sempre). Todas
+/// as amostras ficam vivas até o passe que as soma; ver compose_nested_target.
+thread_local f32 g_nestedSampleScale = 1.0f;
 
 /// A camada existe no instante FRACIONÁRIO? As amostras do obturador vão até
 /// ±meio quadro em volta do quadro desenhado: no 1º quadro da câmera metade
@@ -2482,6 +2486,19 @@ FlowTuning flow_tuning(u8 quality) noexcept {
     return t;
 }
 
+/// 1.2.4 (item 9 do Discord: retime e motion blur pesados e "estranhos").
+/// `AUREA_FLOW_124_OFF` volta às regras da 1.2.3 — só para medir antes/depois.
+bool flow_124_on() noexcept { return std::getenv("AUREA_FLOW_124_OFF") == nullptr; }
+/// Só medida (tests/FlowCost124Gpu.inl): o render_offscreen da prévia segue as
+/// regras da reprodução (qualidade, base e deformação de quem está tocando).
+bool flow_measure_as_playing() noexcept { return std::getenv("AUREA_FLOW_AS_PLAYING") != nullptr; }
+/// 1.2.4 (aprovado pelo dono em 20/12): o desfoque vetorial em meia resolução
+/// só na prévia TOCANDO. `AUREA_FLOW_HALF_BLUR_OFF` desliga (só para medir).
+bool flow_half_blur(bool exportFrame, bool playing) noexcept {
+    return !exportFrame && (playing || flow_measure_as_playing()) && flow_124_on()
+        && std::getenv("AUREA_FLOW_HALF_BLUR_OFF") == nullptr;
+}
+
 bool flow_has_wide_gap(i64 first, i64 second) noexcept {
     return first >= 0 && second >= 0 && std::max(first, second) - std::min(first, second) > 45'000;
 }
@@ -2499,7 +2516,10 @@ f32 flow_pure(const FlowControls& ctl) noexcept {
         return e && *e ? std::strtof(e, nullptr) : -1.0f;
     }();
     constexpr f32 kPureRadius = 4.0f;
-    return forced >= 0.0f ? forced : (ctl.pure ? 100.0f + (ctl.draft ? 0.0f : kPureRadius) : 0.0f);
+    // 1.2.4: com a média num passe só (flow_interpolate), a prévia tocando
+    // custa o mesmo com ou sem ela — volta o raio aprovado (sem "cacos" ao tocar).
+    const bool draft = ctl.draft && !flow_124_on();
+    return forced >= 0.0f ? forced : (ctl.pure ? 100.0f + (draft ? 0.0f : kPureRadius) : 0.0f);
 }
 
 bool flow_interpolate(EffectBuildContext& ctx, PassStage stage, FGTexture target, FGTexture a, FGTexture b, FGTexture flow,
@@ -2507,7 +2527,27 @@ bool flow_interpolate(EffectBuildContext& ctx, PassStage stage, FGTexture target
                       bool wideSourceGap = false, const FlowControls& ctl = {}) noexcept {
     const bool coherent = wideSourceGap && !tune.legacyWarp;
     FGTexture tile[2]{flow, flow};
-    if (tune.hyp2 && !tune.legacyWarp && !coherent) {
+    const f32 pure = flow_pure(ctl);
+    // 1.2.4: deformação pura com média — a média sai num passe na grade do
+    // campo (flow_warp.frag, image.w = 3) e a deformação lê a média pronta
+    // (ctl.w ≥ 300) no lugar dos blocos, que ela não usa.
+    const bool pureWarp = pure >= 100.0f && !tune.legacyWarp && flow_124_on();
+    const bool presmooth = pureWarp && pure > 100.0f;
+    f32 ctlW = pure;
+    if (presmooth) {
+        const TextureDesc fdesc = ctx.graph().desc(flow);
+        const FGTexture smoothed = ctx.texture("flow-media", std::max(1u, fdesc.width), std::max(1u, fdesc.height));
+        struct { Vec4 blend; Vec4 image; Vec4 ctl; } sp{
+            Vec4{0.0f, 1.0f / static_cast<f32>(baseW), 1.0f / static_cast<f32>(baseH), 0.0f},
+            Vec4{1.0f / static_cast<f32>(std::max(1u, fdesc.width)), 1.0f / static_cast<f32>(std::max(1u, fdesc.height)), 1.0f, 3.0f},
+            Vec4{0.0f, std::max(0.0f, ctl.reach), 0.0f, pure}};
+        const PassTexture st[5] = {PassTexture{a}, PassTexture{b}, PassTexture{flow}, PassTexture{flow}, PassTexture{flow}};
+        if (ctx.fullscreen_pass("flow-media", stage, smoothed, ShaderId::video_flow_warp_frag, st, 5, &sp, sizeof(sp)) == kInvalidIndex)
+            return false;
+        tile[0] = smoothed;
+        ctlW = 300.0f;
+    }
+    if (tune.hyp2 && !tune.legacyWarp && !coherent && !pureWarp) {
         constexpr u32 kTile = 8;
         const u32 tileW = std::max(1u, baseW / kTile), tileH = std::max(1u, baseH / kTile);
         for (u32 dir = 0; dir < 2; ++dir) {
@@ -2529,9 +2569,11 @@ bool flow_interpolate(EffectBuildContext& ctx, PassStage stage, FGTexture target
         Vec4{t, 1.0f / static_cast<f32>(baseW), 1.0f / static_cast<f32>(baseH), std::clamp(bias, 0.0f, 1.0f)},
         Vec4{1.0f / static_cast<f32>(std::max(w, 1u)), 1.0f / static_cast<f32>(std::max(h, 1u)),
              tune.hyp2 ? 2.0f : 1.0f, tune.legacyWarp ? 0.0f : (coherent ? 2.0f : 1.0f)},
-        Vec4{static_cast<f32>(std::min<u8>(ctl.interp, 2)), std::max(0.0f, ctl.reach), ctl.smart ? 1.0f : 0.0f, flow_pure(ctl)}};
+        Vec4{static_cast<f32>(std::min<u8>(ctl.interp, 2)), std::max(0.0f, ctl.reach), ctl.smart ? 1.0f : 0.0f, ctlW}};
+    // A média (1.2.4) é lida no meio do texel, como o campo: bilinear.
     const PassTexture wt[5] = {PassTexture{a}, PassTexture{b}, PassTexture{flow},
-                               PassTexture{tile[0], {}, CommonSampler::NearestClamp}, PassTexture{tile[1], {}, CommonSampler::NearestClamp}};
+                               PassTexture{tile[0], {}, presmooth ? CommonSampler::LinearClamp : CommonSampler::NearestClamp},
+                               PassTexture{tile[1], {}, CommonSampler::NearestClamp}};
     return ctx.fullscreen_pass("flow-deforma", stage, target, ShaderId::video_flow_warp_frag, wt, 5, &wp, sizeof(wp)) != kInvalidIndex;
 }
 
@@ -2541,7 +2583,7 @@ bool flow_interpolate(EffectBuildContext& ctx, PassStage stage, FGTexture target
 // base; 0 = o máximo) limita o rastro; `backward` = o quadro mostrado é o B do
 // par (Rastrear › Quadro anterior) e o campo lido é o BA.
 bool flow_vector_blur(EffectBuildContext& ctx, PassStage stage, FGTexture target, FGTexture image, FGTexture flow, u32 baseW, u32 baseH,
-                      f32 amount, u32 samples, f32 time, f32 reach = 32.0f, bool backward = false) noexcept {
+                      f32 amount, u32 samples, f32 time, f32 reach = 32.0f, bool backward = false, bool half = false) noexcept {
     // Rastro máximo: alcançado pela vizinhança 3×3 de um bloco (1,5 bloco para
     // cada lado). Além de 32 px o bloco cresce para a vizinhança alcançar.
     const f32 kMaxLength = reach > 0.0f ? std::clamp(reach, 0.5f, 48.0f) : 48.0f;
@@ -2560,11 +2602,28 @@ bool flow_vector_blur(EffectBuildContext& ctx, PassStage stage, FGTexture target
     if (ctx.fullscreen_pass("flow-vizinhos", stage, nearby, ShaderId::video_flow_tile_frag,
                             {PassTexture{tiles, {}, CommonSampler::NearestClamp}}, &np, sizeof(np)) == kInvalidIndex)
         return false;
-    struct { Vec4 blur; Vec4 limits; } vp{Vec4{amount, 1.0f / static_cast<f32>(baseW), 1.0f / static_cast<f32>(baseH),
-                                               static_cast<f32>(std::clamp<u32>(samples, 8u, 64u))},
-                                          Vec4{kMaxLength, kDeadZone, time, backward ? 1.0f : 0.0f}};
+    struct { Vec4 blur; Vec4 limits; Vec4 extra; } vp{Vec4{amount, 1.0f / static_cast<f32>(baseW), 1.0f / static_cast<f32>(baseH),
+                                                           static_cast<f32>(std::clamp<u32>(samples, 8u, 64u))},
+                                                      Vec4{kMaxLength, kDeadZone, time, backward ? 1.0f : 0.0f}, Vec4{0, 0, 0, 0}};
+    // 1.2.4 (prévia TOCANDO, aprovado pelo dono em 20/12): o desfoque em meia
+    // resolução e um passe que monta o quadro inteiro (flow_vblur.frag,
+    // extra.x = 1). Negativo (tira desfoque) fica sempre inteiro. A prévia
+    // parada e o export continuam no passe único de sempre.
+    const TextureDesc td = ctx.graph().desc(target);
+    if (half && amount > 0.0f && td.width >= 64 && td.height >= 64) {
+        const FGTexture halfTex = ctx.texture("desfoque-vetorial-meio", (td.width + 1) / 2, (td.height + 1) / 2);
+        if (ctx.fullscreen_pass("desfoque-vetorial-meio", stage, halfTex, ShaderId::video_flow_vblur_frag,
+                                {PassTexture{image}, PassTexture{flow}, PassTexture{nearby, {}, CommonSampler::NearestClamp},
+                                 PassTexture{image}}, &vp, sizeof(vp)) == kInvalidIndex)
+            return false;
+        vp.extra = Vec4{1.0f, 1.0f / static_cast<f32>(td.width), 1.0f / static_cast<f32>(td.height), 0.0f};
+        return ctx.fullscreen_pass("desfoque-vetorial-monta", stage, target, ShaderId::video_flow_vblur_frag,
+                                   {PassTexture{image}, PassTexture{flow}, PassTexture{nearby, {}, CommonSampler::NearestClamp},
+                                    PassTexture{halfTex}}, &vp, sizeof(vp)) != kInvalidIndex;
+    }
     return ctx.fullscreen_pass("desfoque-vetorial", stage, target, ShaderId::video_flow_vblur_frag,
-                               {PassTexture{image}, PassTexture{flow}, PassTexture{nearby, {}, CommonSampler::NearestClamp}}, &vp, sizeof(vp)) != kInvalidIndex;
+                               {PassTexture{image}, PassTexture{flow}, PassTexture{nearby, {}, CommonSampler::NearestClamp},
+                                PassTexture{image}}, &vp, sizeof(vp)) != kInvalidIndex;
 }
 
 VideoFlowFx video_flow_fx(const Layer& l, f64 timelineTime, f64 compShutter, f64 compFps = 0.0) noexcept {
@@ -3871,12 +3930,11 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 // camada não anda (srcShift, como na camada vetorial).
                 if (l->rig.active() && (settings.finalQuality || rigSetupLayer_.load(std::memory_order_relaxed) != id.pack())) {
                     std::vector<f32> deg;
-                    rig::sample_angles(*l, local, deg);
-                    bool posed = false;
-                    for (f32 a : deg) posed = posed || std::fabs(a) > 1e-4f;
-                    if (posed) {
+                    std::vector<Vec2> rootMove;   // 20/12/2026: a raiz também anda (Ossos)
+                    rig::sample_pose(*l, static_cast<f64>(local.value), deg, rootMove);
+                    if (rig::posed(deg, rootMove)) {
                         std::vector<rig::Affine> bones;
-                        rig::pose(l->rig, deg, bones);
+                        rig::pose(l->rig, deg, rootMove, bones);
                         rig::SkinMesh mesh;
                         rig::build_skin(l->rig, static_cast<f32>(px->width), static_cast<f32>(px->height), 32, mesh);
                         std::vector<Vec2> moved;
@@ -5651,7 +5709,48 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                                                               + static_cast<f64>(rgbOffsets[c] * rgbUnit * rgbAmount));
                 }
                 if (motionDelay > 0) rl.source.nestedHistory = nestedAt(static_cast<f64>(time.value - motionDelay));
-                for (RenderLayer::TemporalSample& sample : rl.temporal) sample.nested = nestedAt(sample.time);
+                // 1.2.4 (bug 1 do Discord): cada instante da filha é uma vaga com
+                // ids próprios, logo com DECODERS próprios para o vídeo de dentro.
+                // Tempo amplo 30+30 numa pré-composição com vídeo abria 61 por
+                // quadro; com todos em uso no quadro nenhum cede o lugar, e o
+                // aparelho (teto 4–8 sessões) ficava sem codec e sem memória.
+                // Com vídeo dentro: no máximo kMaxNestedVideoInstants instantes
+                // distintos (pontas incluídas); os outros usam o mais próximo.
+                {
+                    constexpr usize kMaxNestedVideoInstants = 8;
+                    std::vector<i64> frames;
+                    frames.reserve(rl.temporal.size());
+                    for (const RenderLayer::TemporalSample& sample : rl.temporal) frames.push_back(childFrame(sample.time));
+                    std::vector<i64> distinct = frames;
+                    std::sort(distinct.begin(), distinct.end());
+                    distinct.erase(std::unique(distinct.begin(), distinct.end()), distinct.end());
+                    if (distinct.size() > kMaxNestedVideoInstants) {
+                        bool hasVideo = false;
+                        const auto scan = [&](auto&& self, const Composition& c, u32 depth) -> void {
+                            if (hasVideo || depth > 8) { hasVideo |= depth > 8; return; }
+                            c.layers().for_each([&](LayerId, const Layer& inner) {
+                                if (hasVideo) return;
+                                if (inner.kind == LayerKind::Video) hasVideo = true;
+                                else if (inner.kind == LayerKind::Composition)
+                                    if (const Composition* g = project.timeline().composition(inner.nested.composition); g && g != &c)
+                                        self(self, *g, depth + 1);
+                            });
+                        };
+                        scan(scan, *child, 0);
+                        if (hasVideo) {
+                            std::vector<i64> reps(kMaxNestedVideoInstants);
+                            for (usize r = 0; r < reps.size(); ++r)
+                                reps[r] = distinct[static_cast<usize>(std::llround(static_cast<f64>(r) * (distinct.size() - 1)
+                                                                                   / static_cast<f64>(reps.size() - 1)))];
+                            for (i64& f : frames) {
+                                i64 best = reps.front();
+                                for (const i64 r : reps) if (std::llabs(r - f) < std::llabs(best - f)) best = r;
+                                f = best;
+                            }
+                        }
+                    }
+                    for (usize s = 0; s < rl.temporal.size(); ++s) rl.temporal[s].nested = nestedAtFrame(frames[s]);
+                }
                 // Aprimorar: os vizinhos são quadros da FILHA (±k na grade dela).
                 // Na ponta da filha o vizinho cairia no próprio quadro: sai.
                 std::vector<RenderLayer::NeighborSample> kept;
@@ -6294,9 +6393,15 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                         // store this temporary image as a completed pre-render.
                         // Rastrear anterior: o A é o quadro ANTERIOR; o atual,
                         // mesmo sem o par, é o que a tela mostra.
-                        if (backward && b) rl.source.frame = std::move(b);
+                        // 1.2.4 (item 9): o `b` aqui NÃO é o quadro pedido (é o
+                        // mais próximo que o cache tem) — fica o A, que é exato.
+                        if (backward && b && !flow_124_on()) rl.source.frame = std::move(b);
                         mark_incomplete(__FILE__, __LINE__);
-                        ++pairWaitMarks_;   // o A já é a imagem inteira: a tela pode mostrá-lo
+                        // O A já é a imagem inteira: a tela pode mostrá-lo. Com o
+                        // desfoque vetorial, não: o A cru (nítido) no meio dos
+                        // quadros borrados piscava; a tela repete o último
+                        // completo, como faz quando falta o quadro sem efeito.
+                        if (!(wantVector && flow_124_on())) ++pairWaitMarks_;
                     } else {
                         exact = false;
                     }
@@ -8137,7 +8242,7 @@ FGTexture Renderer::video_flow(u64 layerKey, u64 pairKey, FGTexture a, FGTexture
     // "Melhor" (base 768, 12+8 iterações, ~140 passes por par) passava de
     // 300 ms por quadro num celular comum e a prévia congelava. O export não muda.
     const bool previewFlow = !heavyQ_.exportFrame;
-    const bool playingFlow = previewFlow && planPlayback_;
+    const bool playingFlow = previewFlow && (planPlayback_ || flow_measure_as_playing());
     if (previewFlow) quality = std::min<u8>(quality, playingFlow ? 0 : 1);
     const FlowTuning tune = flow_tuning(quality);
     // 1.2.0: preparo da imagem do rastreio e RGB+A (flow_luma.frag, z).
@@ -9068,7 +9173,7 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
                 } else if (layer.source.blendT > 0.0f && layer.source.blendMode == 2 && flow.valid()) {
                     const FGTexture moved = graph_.create_texture("layer-video-movimento", d);
                     FlowControls warpCtl = flowCtl;
-                    warpCtl.draft = !heavyQ_.exportFrame && planPlayback_;
+                    warpCtl.draft = !heavyQ_.exportFrame && (planPlayback_ || flow_measure_as_playing());
                     if (flow_interpolate(ctx, PassStage::Decode, moved, out.texture, b, flow, baseW, baseH, w, h, layer.source.blendT,
                                          layer.source.flowBias, flow_tuning(layer.source.flowQuality), wideSourceGap, warpCtl)) {
                         out.texture = moved;
@@ -9113,7 +9218,7 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
                     // Export uses 64 samples; preview follows its adaptive budget.
                     if (flow_vector_blur(ctx, PassStage::Decode, blurred, out.texture, flow, baseW, baseH, layer.source.vectorBlur,
                                          heavyQ_.flowBlurSamples, warped ? layer.source.blendT : 0.0f, flowCtl.reach,
-                                         flowCtl.backward && !warped))
+                                         flowCtl.backward && !warped, flow_half_blur(heavyQ_.exportFrame, planPlayback_)))
                         out.texture = blurred;
                     else mark_incomplete(__FILE__, __LINE__); // Retain valid preview pixels; export retries the requested blur.
                 }
@@ -9874,7 +9979,7 @@ void Renderer::adjust_time_input(const FrameSnapshot& snap, const RenderLayer& l
             if (at.blendT > 0.0f && at.blendMode == 2 && flow.valid()) {
                 const FGTexture moved = graph_.create_texture("ajuste-movimento", d);
                 FlowControls warpCtl = at.flowCtl;
-                warpCtl.draft = !heavyQ_.exportFrame && planPlayback_;
+                warpCtl.draft = !heavyQ_.exportFrame && (planPlayback_ || flow_measure_as_playing());
                 if (flow_interpolate(ctx, PassStage::Effects, moved, in.texture, b, flow, baseW, baseH, in.width, in.height, at.blendT,
                                      at.flowBias, flow_tuning(std::min<u8>(at.flowQuality, 2)), false, warpCtl)) {
                     in.texture = moved;
@@ -9908,7 +10013,8 @@ void Renderer::adjust_time_input(const FrameSnapshot& snap, const RenderLayer& l
             if (at.vectorBlur != 0.0f && flow.valid()) {
                 const FGTexture blurred = graph_.create_texture("ajuste-desfoque-vetorial", d);
                 if (flow_vector_blur(ctx, PassStage::Effects, blurred, in.texture, flow, baseW, baseH, at.vectorBlur,
-                                     heavyQ_.flowBlurSamples, warped ? at.blendT : 0.0f, at.flowCtl.reach))
+                                     heavyQ_.flowBlurSamples, warped ? at.blendT : 0.0f, at.flowCtl.reach, false,
+                                     flow_half_blur(heavyQ_.exportFrame, planPlayback_)))
                     in.texture = blurred;
                 else mark_incomplete(__FILE__, __LINE__);
             }
@@ -10021,9 +10127,13 @@ bool Renderer::compose_nested_target(const FrameSnapshot& parent, u32 index, u64
     if (index >= parent.nested.size() || !parent.nested[index] || compositionDepth_ >= 8) return false;
     FrameSnapshot& child = *parent.nested[index];
     if (child.target.valid()) return true;
+    // A escala vale só para este alvo; a filha compõe as dela a partir dele.
+    const f64 sampleScale = std::clamp(static_cast<f64>(g_nestedSampleScale), 0.05, 1.0);
+    g_nestedSampleScale = 1.0f;
+    const u32 minSide = sampleScale < 1.0 ? 16u : 1u;
     TextureDesc desc;
-    desc.width = std::max(1u, static_cast<u32>(std::lround(static_cast<f64>(child.compWidth) * compTargetW_ / std::max(1u, parent.compWidth))));
-    desc.height = std::max(1u, static_cast<u32>(std::lround(static_cast<f64>(child.compHeight) * compTargetH_ / std::max(1u, parent.compHeight))));
+    desc.width = std::max(minSide, static_cast<u32>(std::lround(static_cast<f64>(child.compWidth) * compTargetW_ / std::max(1u, parent.compWidth) * sampleScale)));
+    desc.height = std::max(minSide, static_cast<u32>(std::lround(static_cast<f64>(child.compHeight) * compTargetH_ / std::max(1u, parent.compHeight) * sampleScale)));
     desc.format = kWorkFormat;
     desc.renderTarget = desc.sampled = true;
     if (child.cachedComposition.texture.valid()) {
@@ -10474,6 +10584,18 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
             draw.compFromLayer = draw.compFromLayer * snap.plans[i].foldMatrix;
             draw.opacity *= snap.plans[i].foldOpacity;
         }
+        // 1.2.4 (bug 1 do Discord): a camada de vídeo deixou de pedir instantes
+        // (efeito apagado, desligado ou trocado): as faixas dela saem agora, não
+        // 4 s depois (parada, a prévia nem chega à varredura).
+        if (!layer.per_sample_content() && layer.source.kind == LayerSource::Kind::Video) {
+            std::lock_guard<std::mutex> sl(sliceMutex_);
+            const u64 key = layer.id.pack();
+            for (auto it = sliceCache_.begin(); it != sliceCache_.end();) {
+                if (it->layer != key || it->fgFrame == frameNumber) { ++it; continue; }
+                if (it->tex.valid()) backend_->destroy_texture(it->tex);
+                it = sliceCache_.erase(it);
+            }
+        }
         // TIMESLICE: uma faixa por amostra, cada uma com a imagem do SEU
         // instante (máscaras e efeitos da camada aplicados a cada uma),
         // recortada no shader (composite/time_slice.frag) e somada num alvo do
@@ -10528,13 +10650,75 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
             TextureDesc sd;
             sd.width = sw; sd.height = sh; sd.format = kWorkFormat;
             sd.sampled = true; sd.renderTarget = true; sd.debugName = "timeslice-faixa";
+            // 1.2.4 (bug 1 do Discord: TimeSlice e Tempo amplo fechavam o app,
+            // Jetsam no iPhone): cada conversão sobe a fonte INTEIRA em planos
+            // próprios (4K NV12 = 12 MB, P010 = 25 MB, mais a cópia de envio) e
+            // o orçamento acima só conta a faixa já reduzida. Na prévia parada
+            // cada amostra que faltava convertia o MESMO quadro aproximado de
+            // novo, e o export convertia todos os quadros exatos que o decoder
+            // tinha: o Tempo amplo 30+30 em 4K pedia +6 GB no 1o quadro (medido
+            // em TemporalEffectsMemoryGpu). Agora: (1) por quadro, no máximo
+            // `kSliceConvertBytes` de planos por camada (pelo menos uma
+            // conversão; o resto fica para o render seguinte, o quadro sai
+            // incompleto e a prévia/o export refazem); (2) o mesmo quadro
+            // aproximado é convertido uma vez só; (3) os planos de upload são
+            // por conversão do quadro, não por amostra (no máximo os do teto).
+            constexpr u64 kSliceConvertBytes = 64ull << 20;
+            u64 convertBytes = 0;
+            u32 conversions = 0;
+            constexpr u32 kApproxSlots = 8;
+            const DecodedFrame* approxFrame[kApproxSlots]{};
+            FGTexture approxImage[kApproxSlots]{};
+            u32 approxCount = 0;
+            const auto admitConversion = [&](const DecodedFrame& f) noexcept {
+                const u64 px = static_cast<u64>(f.width) * f.height;
+                const u64 bytes = f.format == PixelFormat::RGBA16F ? px * 8u
+                                : f.format == PixelFormat::RGBA8 ? px * 4u
+                                : f.format == PixelFormat::P010 ? px * 3u : px * 3u / 2u;
+                if (convertBytes > 0 && convertBytes + bytes > kSliceConvertBytes) return false;
+                convertBytes += bytes;
+                return true;
+            };
+            const auto convertedThisFrame = [&](i64 us) noexcept {
+                std::lock_guard<std::mutex> sl(sliceMutex_);
+                for (const SliceTexture& e : sliceCache_)
+                    if (e.layer == sliceKey && e.us == us && e.tex.valid() && e.fgFrame == frameNumber
+                        && e.w == sw && e.h == sh) return true;
+                return false;
+            };
+            // 1.2.4: na pré-composição cada instante é um alvo do tamanho da
+            // filha, todos vivos até o passe que soma (Tempo amplo 30+30 em
+            // 1080p = 61 alvos, ~1 GB). Acima de `sliceCacheBudget_` os alvos
+            // dos instantes perdem densidade, como as faixas do vídeo.
+            f32 nestedScale = 1.0f;
+            if (!video && currentSnap_) {
+                u64 need = 0;
+                for (u32 s = 0; s < k; ++s) {
+                    const u32 n = layer.temporal[s].nested;
+                    if (n == ~0u || n == layer.source.nestedIndex || n >= currentSnap_->nested.size() || !currentSnap_->nested[n]) continue;
+                    bool seen = false;
+                    for (u32 p = 0; p < s && !seen; ++p) seen = layer.temporal[p].nested == n;
+                    if (seen) continue;
+                    const FrameSnapshot& c = *currentSnap_->nested[n];
+                    const u64 cw = static_cast<u64>(c.compWidth) * compTargetW_ / std::max(1u, currentSnap_->compWidth);
+                    const u64 ch = static_cast<u64>(c.compHeight) * compTargetH_ / std::max(1u, currentSnap_->compHeight);
+                    need += cw * ch * 8u;
+                }
+                if (need > sliceCacheBudget_)
+                    nestedScale = static_cast<f32>(std::sqrt(static_cast<f64>(sliceCacheBudget_) / static_cast<f64>(need)));
+            }
             for (u32 s = 0; s < k; ++s) {
                 perSample[s] = draw.texture;
                 const RenderLayer::TemporalSample& sample = layer.temporal[s];
                 FGTexture image{};
                 if (video) {
                     bool convert = false;
-                    if (sample.frame && sample.sourceUs >= 0) {
+                    if (sample.frame && sample.sourceUs >= 0 && !convertedThisFrame(sample.sourceUs)
+                        && !admitConversion(*sample.frame.get())) {
+                        // 1.2.4: passou do teto de conversões deste quadro. Fica para
+                        // o próximo render (o decoder ainda tem o quadro ou o pede de
+                        // novo); este sai incompleto, como a faixa que ainda não chegou.
+                    } else if (sample.frame && sample.sourceUs >= 0) {
                         // Quadro exato novo: vira textura persistente da faixa.
                         std::lock_guard<std::mutex> sl(sliceMutex_);
                         SliceTexture* entry = nullptr;
@@ -10571,8 +10755,14 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
                         // Aproximado (prévia): transitório, nunca guardado. O
                         // quadro não entra no cache da prévia como pronto e,
                         // parado, fica incompleto (finish_render).
-                        image = graph_.create_texture("timeslice-aproximada", sd);
-                        convert = true;
+                        // 1.2.4: as amostras que faltam recebem quase sempre o MESMO
+                        // quadro (o mais próximo que o decoder tem): uma conversão só.
+                        for (u32 a = 0; a < approxCount; ++a)
+                            if (approxFrame[a] == sample.frame.get()) { image = approxImage[a]; break; }
+                        if (!image.valid() && approxCount < kApproxSlots && admitConversion(*sample.frame.get())) {
+                            image = graph_.create_texture("timeslice-aproximada", sd);
+                            convert = true;
+                        }
                         sliceApprox_ = true;
                     } else {
                         // Já convertida antes: só importa.
@@ -10608,9 +10798,14 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
                         }
                     }
                     if (convert) {
-                        sliceSalt_ = 0x511CE00000ull + s;
+                        // Planos de upload por conversão (1.2.4), não por amostra.
+                        sliceSalt_ = 0x511CE00000ull + conversions++;
                         const bool built = build_video_source(layer, i, sw, sh, image, frameNumber, sample.frame.get());
                         sliceSalt_ = 0;
+                        if (built && sample.sourceUs < 0 && approxCount < kApproxSlots) {
+                            approxFrame[approxCount] = sample.frame.get();
+                            approxImage[approxCount++] = image;
+                        }
                         if (!built) {
                             image = FGTexture{};
                             // 0.5.3: a faixa guardada nunca foi escrita. Deixada no cache,
@@ -10631,7 +10826,10 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
                 } else {
                     const u32 n = sample.nested;
                     if (n == ~0u || n == layer.source.nestedIndex) continue;
-                    if (!compose_nested_target(*currentSnap_, n, frameNumber)) { mark_incomplete(__FILE__, __LINE__); continue; }
+                    g_nestedSampleScale = nestedScale;
+                    const bool composed = compose_nested_target(*currentSnap_, n, frameNumber);
+                    g_nestedSampleScale = 1.0f;
+                    if (!composed) { mark_incomplete(__FILE__, __LINE__); continue; }
                     const FrameSnapshot* other = currentSnap_ && n < currentSnap_->nested.size() ? currentSnap_->nested[n].get() : nullptr;
                     if (!other || !other->target.valid()) { mark_incomplete(__FILE__, __LINE__); continue; }
                     image = other->target;
@@ -10641,6 +10839,10 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
                 // Os vizinhos do Aprimorar são do quadro de agora, não deste instante.
                 sampleImg.neighbors = TemporalNeighbors{};
                 if (video) { sampleImg.width = sw; sampleImg.height = sh; }
+                else if (nestedScale < 1.0f) {
+                    const TextureDesc& d = graph_.desc(image);
+                    sampleImg.width = d.width; sampleImg.height = d.height;
+                }
                 apply_masks(layer, sampleImg, frameNumber);
                 LayerImage sampleFin = sampleImg;
                 if (hasEffects) (void)EffectGraph::build(snap.plans[i], ctx, sampleImg, sampleFin);

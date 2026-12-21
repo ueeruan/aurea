@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Personalizar o app > Fonte e fundo (fonte da interface e imagem atras da linha do tempo e do grafico). -->
+<resources>
+    <string name="look_group">Шрифт и фон</string>
+    <string name="look_font_title">Шрифт приложения</string>
+    <string name="look_font">Шрифт</string>
+    <string name="look_font_default">По умолчанию</string>
+    <string name="look_font_imported">%1$s (импортирован)</string>
+    <string name="look_font_preview">Aa Bb Cc · Проекты · 0123456789</string>
+    <string name="look_font_note">Применяется к текстам интерфейса. Можно выбрать шрифты приложения и шрифты, импортированные в текстовом редакторе, если их ширина и высота близки к стандартным (так текст не обрезается).</string>
+    <string name="look_font_skipped">Импортированные шрифты вне списка (размеры вне диапазона интерфейса): %1$d</string>
+    <string name="look_font_rejected">Этот шрифт не открылся или его размеры вне диапазона интерфейса.</string>
+    <string name="look_bg_title">Фоновое изображение</string>
+    <string name="look_bg_opacity">Непрозрачность</string>
+    <string name="look_bg_timeline">За шкалой времени</string>
+    <string name="look_bg_graph">За графиком кривых</string>
+    <string name="look_bg_remove">Убрать изображение</string>
+    <string name="look_bg_failed">Не удалось открыть это изображение.</string>
+    <string name="look_bg_preview">Предпросмотр фонового изображения</string>
+    <string name="look_bg_note">Изображение находится за шкалой времени и графиком значения и скорости. Приложение хранит только уменьшенную копию.</string>
+</resources>

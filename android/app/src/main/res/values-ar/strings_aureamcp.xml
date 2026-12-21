@@ -52,7 +52,7 @@
     <string name="mcp_perm_export">تصدير الفيديوهات</string>
     <string name="mcp_ask_every">السؤال قبل كل تعديل</string>
     <string name="mcp_confirm_title">يريد %1$s القيام بهذا</string>
-    <string name="mcp_confirm_delete">حذف المشروع \"%1$s\"؟ لا يمكن التراجع عن ذلك.</string>
+    <string name="mcp_confirm_delete">حذف المشروع \"%1$s\"؟ سينتقل إلى المهملات ويمكن استعادته خلال 30 يومًا.</string>
     <string name="mcp_confirm_edit">الإجراء: %1$s</string>
     <string name="mcp_close">إغلاق</string>
     <string name="mcp_aureaos_title">AureaOS</string>

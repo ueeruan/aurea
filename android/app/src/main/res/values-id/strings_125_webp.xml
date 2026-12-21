@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: WebP animado sem perda (exportar/importar) e o efeito Definir fosco. -->
+<resources>
+    <string name="om_exp_opt_webp">WebP animasi</string>
+    <string name="om_exp_note_webp">Animasi tanpa kehilangan kualitas, tepi dan transparansi halus</string>
+    <string name="exp2_rendering_webp">Membuat WebP Anda</string>
+    <string name="exp2_done_webp">WebP siap</string>
+    <string name="aefx_name_set_matte">Atur matte</string>
+</resources>

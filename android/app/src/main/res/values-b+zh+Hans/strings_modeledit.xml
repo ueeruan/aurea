@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 20/12: "Model Edit by Aurea" (aba Modelos) e AureaEdita (editor); motor: Engine::model_edit. -->
+<resources>
+    <string name="modeledit_title">Model Edit by Aurea</string>
+    <string name="modeledit_subtitle">变速、踩点缩放和甩镜。选好片段和音乐，其余交给 Aurea。</string>
+    <string name="modeledit_music_title">剪辑音乐</string>
+    <string name="modeledit_music_message">选择音乐：剪切点跟随它的节拍。没有音乐时，Aurea 使用 108 BPM 的节拍。</string>
+    <string name="modeledit_music_pick">选择音乐</string>
+    <string name="modeledit_music_skip">不使用音乐</string>
+    <string name="modeledit_building">正在生成 Model Edit…</string>
+    <string name="modeledit_done">Model Edit 已完成：%1$d 个片段，%2$d BPM</string>
+    <string name="modeledit_failed">无法生成剪辑：%1$s</string>
+    <string name="modeledit_failed_generic">无法生成剪辑。</string>
+    <string name="aureaedita_title">AureaEdita</string>
+    <string name="aureaedita_intro">先搭好场景：摆放片段并标记节拍。AureaEdita 会分析全部内容，并同步应用变速、踩点缩放、甩镜、调色和踩点 RGB。</string>
+    <string name="aureaedita_beats">合成中的节拍和标记：%1$d</string>
+    <string name="aureaedita_no_beats">未标记节拍：Aurea 会从音乐中检测，或使用 108 BPM</string>
+    <string name="aureaedita_options">选项</string>
+    <string name="aureaedita_enchance">AureaEnchance (Hyper)</string>
+    <string name="aureaedita_motion_tile">Motion Tile</string>
+    <string name="aureaedita_rgb_time">踩点 RGB</string>
+    <string name="aureaedita_mute">静音片段原声</string>
+    <string name="aureaedita_apply">应用</string>
+    <string name="aureaedita_applying">正在应用 AureaEdita…</string>
+    <string name="aureaedita_done">已应用 AureaEdita：%1$d 个片段，%2$d BPM</string>
+    <string name="aureaedita_locked">AureaEnchance 属于 AureaHyper：点按查看订阅</string>
+</resources>

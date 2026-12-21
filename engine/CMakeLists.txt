@@ -113,7 +113,9 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/WaterWrapBallpointEffects.cpp
     src/project/ProjectPackage.cpp
     src/project/MediaStorage.cpp   # 0.5.2 armazenamento: o que pode sair do disco
+    src/project/ProjectTrash.cpp   # 1.2.5 lixeira de projetos (30 dias)
     src/export/ImageEncode.cpp
+    src/export/WebpEncode.cpp      # 1.2.5 WebP sem perda (animado), sem biblioteca de fora
     src/export/ExportRecovery.cpp
     src/export/ExportPacketLog.cpp
     src/export/ExportCheckpoint.cpp
@@ -294,6 +296,7 @@ set(AUREA_CORE_SOURCES
     src/plugins/PluginShader.cpp
     src/plugins/PluginEffects.cpp
     src/plugins/PluginManager.cpp
+    src/plugins/PluginCreator.cpp       # 1.2.5: criar plugin dentro do app
     src/plugins/PluginSimulation.cpp
     # 0.3.4 plugins: interface, scripts (AureaScript) e APIs
     src/plugins/PluginUiManifest.cpp
@@ -352,8 +355,10 @@ set(AUREA_CORE_SOURCES
     src/autoedit/AutoEditSounds.cpp
     src/autoedit/AutoEditStyle.cpp     # 1.1.4 Estilo 1 (legenda cinética)
     src/autoedit/LyricEdit.cpp         # 1.2.0 Biblioteca de edits (edit de letra)
+    src/autoedit/ModelEdit.cpp         # 20/12 Model Edit by Aurea / AureaEdita (regras)
     src/engine/EngineAutoEdit.cpp
     src/engine/EngineLyricEdit.cpp      # 1.2.0 Biblioteca de edits
+    src/engine/EngineModelEdit.cpp      # 20/12 Model Edit by Aurea / AureaEdita
     src/engine/EngineAssistant.cpp
     src/engine/EngineMcpTools.cpp
     src/engine/EnginePluginTools.cpp
@@ -408,6 +413,7 @@ set(AUREA_CORE_SOURCES
     src/vector/VectorTreeDocument.cpp   # lote X: o fluxo da árvore (seção VectorTree do projeto)
     src/engine/EngineAeMasks.cpp        # lote M: nulos de caminhos, auto-trace, feather variável, RotoBezier, travar/ocultar máscara
     src/engine/EnginePluginsV2.cpp   # 0.3.4 plugins
+    src/engine/EnginePluginCreator.cpp   # 1.2.5: criar plugin dentro do app
     src/engine/EngineImageSequence.cpp
     src/engine/EngineStorage.cpp   # 0.5.2 armazenamento (apagar projeto, tela, PreRender)
     src/engine/EnginePreRenderRange.cpp   # 1.0.2 Pre Render & Pre Export (trecho, qualidade, pre-export)

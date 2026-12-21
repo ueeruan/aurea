@@ -212,6 +212,14 @@ struct StudioTimeline: View {
     }
 }
 
+/// 1.2.4 (Discord, itens 10 e 11): zoom e rolagem da timeline inteira da Edição por projeto.
+/// Ao abrir um painel a faixa entra no lugar e a timeline inteira é recriada ao fechar; antes
+/// ela voltava no topo e no zoom padrão. Par do `StudioTimelineMemory` do Android.
+@MainActor
+enum StudioTimelineMemory {
+    static var state: [String: (pxPerSecond: CGFloat, scrollY: CGFloat)] = [:]
+}
+
 private struct StudioLanes: View {
     private enum Touch { case idle, waiting, scrub, drag, ignored }
 
@@ -252,6 +260,14 @@ private struct StudioLanes: View {
         return rulerH + CGFloat(lines) * StudioDim.pitch + bottomInset
     }
 
+    /// 1.2.4: a chave do projeto na memória (a mesma da `TimelineView`).
+    private var memoryKey: String { model.projectURL?.path ?? model.projectName }
+    /// 1.2.4: só a timeline inteira guarda zoom e rolagem (a faixa de um painel não).
+    private func rememberView() {
+        guard !single else { return }
+        StudioTimelineMemory.state[memoryKey] = (pxPerSecond, max(0, scrollY))
+    }
+
     private func frameAt(_ x: CGFloat) -> CGFloat { scrollFrames + (x - center) / px }
     private func rowAt(_ y: CGFloat) -> Int { Int(((y - rulerH + scrollY) / StudioDim.pitch).rounded(.down)) }
     private func clampX() { scrollFrames = min(max(0, scrollFrames), duration) }
@@ -274,11 +290,19 @@ private struct StudioLanes: View {
                     .clipped()
                     .offset(y: rulerH)
             }
-            .onAppear { width = size.width; height = size.height; scrollFrames = CGFloat(clock.frame); clampX(); reloadMarkers(); reveal() }
+            .onAppear {
+                width = size.width; height = size.height
+                // 1.2.4 (Discord, itens 10 e 11): a timeline inteira volta (o painel fechou)
+                // com o zoom e a rolagem do projeto, não no topo nem no zoom padrão.
+                if !single, let saved = StudioTimelineMemory.state[memoryKey] { pxPerSecond = saved.pxPerSecond; scrollY = saved.scrollY; clampY() }
+                scrollFrames = CGFloat(clock.frame); clampX(); reloadMarkers(); reveal()
+            }
             .onChange(of: size) { next in width = next.width; height = next.height; clampX(); clampY(); reveal() }
         }
         .onDisappear(perform: cancelTouch)
         .onChange(of: model.primarySelection) { _ in reveal() }
+        .onChange(of: pxPerSecond) { _ in rememberView() }
+        .onChange(of: scrollY) { _ in rememberView() }
         .onChange(of: rows.count) { _ in clampY(); reveal() }
         .onChange(of: bottomInset) { _ in clampY(); reveal() }
         .onChange(of: model.compositionDuration) { _ in if drag == nil { clampX() } }

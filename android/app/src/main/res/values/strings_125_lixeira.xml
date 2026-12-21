@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.2.5: Lixeira de projetos (aba Projetos > Lixeira; motor project/ProjectTrash.hpp). -->
+<resources>
+    <string name="trash_tab">Lixeira</string>
+    <string name="trash_tab_count">Lixeira (%1$d)</string>
+    <string name="trash_title">Lixeira</string>
+    <string name="trash_note">Projetos apagados ficam aqui por 30 dias. Depois saem de vez, com a mídia que só eles usavam.</string>
+    <string name="trash_empty_state">A lixeira está vazia.</string>
+    <string name="trash_empty_action">Esvaziar</string>
+    <string name="trash_empty_title">Esvaziar a lixeira?</string>
+    <string name="trash_delete_forever">Apagar de vez</string>
+    <string name="trash_delete_forever_message">Ele sai de vez, com a mídia que só ele usava (%1$s). Não dá para desfazer.</string>
+    <string name="trash_restore">Restaurar</string>
+    <string name="trash_restore_a11y">Restaurar %1$s</string>
+    <string name="trash_delete_forever_a11y">Apagar %1$s de vez</string>
+    <string name="trash_deleted_on">Apagado em %1$s</string>
+    <string name="trash_moved">Foi para a Lixeira. Dá para restaurar por 30 dias.</string>
+    <string name="trash_move_failed">Não deu para mover para a Lixeira. O projeto continua na lista.</string>
+    <string name="trash_restored">%1$s voltou para os projetos.</string>
+    <string name="trash_restore_failed">Não deu para restaurar o projeto.</string>
+    <string name="trash_delete_message">Vai para a Lixeira e pode ser restaurado por 30 dias.</string>
+    <plurals name="trash_summary">
+        <item quantity="one">%1$d projeto · %2$s</item>
+        <item quantity="other">%1$d projetos · %2$s</item>
+    </plurals>
+    <plurals name="trash_empty_message">
+        <item quantity="one">%1$d projeto sai de vez (%2$s). Não dá para desfazer.</item>
+        <item quantity="other">%1$d projetos saem de vez (%2$s). Não dá para desfazer.</item>
+    </plurals>
+    <plurals name="trash_days_left">
+        <item quantity="one">Sai em %1$d dia</item>
+        <item quantity="other">Sai em %1$d dias</item>
+    </plurals>
+</resources>

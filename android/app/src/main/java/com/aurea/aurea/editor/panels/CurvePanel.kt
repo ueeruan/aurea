@@ -1,5 +1,7 @@
 package com.aurea.aurea.editor.panels
 
+import com.aurea.aurea.editor.AppBackdropSurface
+import com.aurea.aurea.editor.appBackdrop
 import com.aurea.aurea.ui.i18n.KeepLtr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -957,7 +959,7 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
     if (studio != null) {
         // 1.1.5 Edição: o gráfico sobre a prévia; a reprodução e a faixa seguem à vista no meio.
         Column(Modifier.fillMaxSize().testTag("curve.panel")) {
-            KeepLtr { Box(Modifier.fillMaxWidth().height(studio.preview).background(Color.Black.copy(alpha = .55f))) { graph() } }
+            KeepLtr { Box(Modifier.fillMaxWidth().height(studio.preview).background(Color.Black.copy(alpha = .55f)).appBackdrop(AppBackdropSurface.Graph)) { graph() } }
             Spacer(Modifier.height(studio.gap))
             Column(Modifier.fillMaxWidth().weight(1f).background(AureaColors.PanelFrameBackground)) {
                 StudioCurveTools(keyHere, toggleKey, ease.supportsInversion, invert, menuEntries)
@@ -981,7 +983,8 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
             // O gráfico é tempo × valor: não espelha em árabe (ver `KeepLtr`).
             KeepLtr {
                 Column(Modifier.weight(1f).fillMaxWidth()) {
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    // 1.2.5: imagem de fundo dos Ajustes atrás do gráfico (só desenho).
+                    Box(Modifier.weight(1f).fillMaxWidth().appBackdrop(AppBackdropSurface.Graph)) {
                         graph()
                     }
                     // Bugs 0.3.4 (bug 10): no gráfico de Valor/Velocidade a faixa ◀ ▶ ficava

@@ -123,15 +123,14 @@ extension AureaModel {
         guard parts.layer == nil, !parts.working, !importingMedia else { return }
         if status.playing != 0 { pause() }
         parts.working = true
-        importingMedia = true
-        operationMessage = AureaText.t("l2d_fix_opening")
+        pluginBusy(AureaText.t("l2d_fix_opening"))
         let native = engine
         parts.queue.async { [weak self] in
             let code = native.characterPartsOpen(layer)
             DispatchQueue.main.async {
                 guard let self else { return }
                 parts.working = false
-                self.importingMedia = false
+                self.pluginBusy(nil)
                 guard code == 0 else { self.toast = AureaText.t("l2d_fix_failed"); return }
                 parts.opened(layer)
                 parts.redraw(native)
@@ -180,13 +179,12 @@ extension AureaModel {
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard dirty else { parts.working = false; self.characterPartsClose(); return }
-                self.importingMedia = true
-                self.operationMessage = AureaText.t("l2d_fix_saving")
+                self.pluginBusy(AureaText.t("l2d_fix_saving"))
                 DispatchQueue.global(qos: .userInitiated).async {
                     let made = native.characterPartsApply()
                     DispatchQueue.main.async {
                         parts.working = false
-                        self.importingMedia = false
+                        self.pluginBusy(nil)
                         // Falhou: a pintura continua aberta para tentar de novo.
                         guard made >= 0 else { self.toast = AureaText.t("l2d_fix_failed"); return }
                         self.characterPartsClose()

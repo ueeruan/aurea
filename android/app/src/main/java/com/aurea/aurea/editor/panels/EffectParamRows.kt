@@ -205,9 +205,7 @@ internal fun FxParamRow(
         ParamType.COLOR -> FxColorRow(env, effectId, s, label, selected?.let { it.effectId == effectId && it.param == s.index } == true, onSelect, menu, disabledBy)
         // Outra camada ("Camada de áudio"): escolhe na lista das camadas.
         ParamType.LAYER_REFERENCE -> {
-            val mediaOnly = typeId == areaDeepLightEffectType ||
-                typeId == effectTypeId("aurea.ai.depth_field_reference") || typeId == effectTypeId("aurea.ai.fog_3d")
-            EffectLayerRow(env, effectId, s, label, menu, mediaOnly)
+            EffectLayerRow(env, effectId, s, label, menu, layerKindsFor(typeId, s.index))
         }
         ParamType.TEXTURE_REFERENCE ->
             if (typeId == effectTypeId("aurea.3d.part_texture")) PartTextureImageRow(env, effectId, label)

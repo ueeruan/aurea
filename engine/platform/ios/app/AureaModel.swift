@@ -1125,7 +1125,8 @@ final class AureaModel: ObservableObject {
     /// keyframe não têm ímã. Na Edição (trilha magnética) continua ligado. A opção dos
     /// ajustes do projeto troca nos dois casos. Par: EditorStore.kt.
     var snapping: Bool {
-        get { snappingChoice ?? !(UiV2.shared.ligada && uiMode != AureaUiMode.edit) }
+        // 1.2.6: também sem a v2 (a v2 que se desliga sozinha trazia o ímã de volta).
+        get { snappingChoice ?? (uiMode == AureaUiMode.edit) }
         set { snappingChoice = newValue }
     }
     /// Losangos de keyframe em todas as linhas (padrão); desligado, só as escolhidas mostram e deixam tocar.
@@ -1294,7 +1295,12 @@ final class AureaModel: ObservableObject {
         guard let id = primarySelection, selectedLayer?.locked != true else { return }
         if let recipe = engine.text3D(forLayer: id) {
             let a = (recipe["alignment"] as? NSNumber)?.intValue ?? 0
-            reportText3D(engine.setText3D(forLayer: id, property: "alignment", stringValue: nil, numberValue: Float((a + 1) % 3)))
+            let engine = self.engine
+            rebuildMesh({ engine.setText3D(forLayer: id, property: "alignment", stringValue: nil, numberValue: Float((a + 1) % 3)) }) { applied in
+                self.reportText3D(applied)
+                self.refreshModel(force: true)
+            }
+            return
         } else {
             let a = (engine.text(forLayer: id)?["alignment"] as? NSNumber)?.intValue ?? 0
             engine.setText(id, alignment: UInt32((a + 1) % 3))
@@ -1306,7 +1312,12 @@ final class AureaModel: ObservableObject {
     func applyFontAnywhere(_ font: ContentFontItem?) {
         guard let id = primarySelection, selectedLayer?.locked != true else { return }
         if engine.text3D(forLayer: id) != nil {
-            reportText3D(engine.setText3D(forLayer: id, property: "fontPath", stringValue: font?.path ?? "", numberValue: 0))
+            let engine = self.engine, path = font?.path ?? ""
+            rebuildMesh({ engine.setText3D(forLayer: id, property: "fontPath", stringValue: path, numberValue: 0) }) { applied in
+                self.reportText3D(applied)
+                self.refreshModel(force: true)
+            }
+            return
         } else {
             let path = font?.path ?? ""
             let ok = engine.setTextFont(forLayer: id, family: font?.family ?? "", weight: font?.weight ?? 400, italic: font?.italic ?? false,
@@ -1604,12 +1615,14 @@ final class AureaModel: ObservableObject {
     /// música com a folha aberta (nil = fechada) e o estado (par de EditorStore.lyricEdits).
     @Published var lyricEditTarget: Int64?
     let lyricEdits = LyricEditState()
-    /// Model Edit by Aurea (aba Modelos) e AureaEdita (editor) — AutoEditView.swift, motor:
-    /// Engine::model_edit. A folha do AureaEdita aberta e o estado (par de EditorStore.modelEdit).
-    @Published var aureaEditaOpen = false
-    let modelEdit = ModelEditState()
     /// Aurea Live2D (CharacterPanelView.swift): a cópia do vídeo em curso e o contador que relê o personagem.
     let characterCopy = CharacterCopyState()
+    /// "Corrigir partes" (CharacterPartsView.swift).
+    let characterParts = CharacterPartsState()
+    /// "Animar sozinho" ao criar: ligado, o personagem nasce piscando e respirando; desligado, parado. Fica lembrado.
+    @Published var characterAlive = UserDefaults.standard.object(forKey: "aurea.live2d.animar_sozinho") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(characterAlive, forKey: "aurea.live2d.animar_sozinho") }
+    }
     @Published var characterRevision = 0
     @Published private(set) var preRenderRange = PreRenderRangeState()
     /// 1 Inteira, 2, 4, 8 (divisor da composição).
@@ -2573,8 +2586,7 @@ final class AureaModel: ObservableObject {
             return
         }
         // 0.5.3 (P0-9 / R-30): o export de vídeo em render é PAUSADO antes de
-        // gravar o projeto. O `saveOnLeave` abaixo roda na main e, até o
-        // `suspend` do fim, o export seguia mandando trabalho de Metal com o app
+        // gravar o projeto. Até o `suspend` do fim, o export seguia mandando trabalho de Metal com o app
         // já saindo de cena; um erro de GPU nessa janela virava falha de render
         // (degrau de memória) em vez de pausa. `pauseExport` não espera: marca
         // a suspensão e acorda o export; quem aguarda ele parar é o `suspend`.
@@ -2596,20 +2608,6 @@ final class AureaModel: ObservableObject {
             // 0.5.3 (P1-6 / R-33): pausado não é "morreu exportando".
             markExportInFlight(paused: true)
         }
-        // Grava ANTES de suspender (o motor ainda renderiza a capa) e dentro de
-        // uma tarefa de segundo plano: o iOS pode congelar o app logo depois do
-        // `.background`, e quem arrasta o app para fora do seletor mata o
-        // processo. O motor drena os comandos e decide se há o que gravar — o
-        // `status.dirty` da UI chega atrasado e deixava a última edição de fora.
-        if screen == .editor, projectURL != nil {
-            let app = UIApplication.shared
-            var task = UIBackgroundTaskIdentifier.invalid
-            task = app.beginBackgroundTask(withName: "aurea-salvar") {
-                if task != .invalid { app.endBackgroundTask(task); task = .invalid }
-            }
-            saveOnLeave(forceThumbnail: false)
-            if task != .invalid { app.endBackgroundTask(task); task = .invalid }
-        }
         // 0.3.2: a suspensão PAUSA o export de vídeo em andamento (o motor
         // guarda o checkpoint); ao voltar, enterForeground o refaz e ele continua.
         if exporting && !exportCancelled && !exportPublishing && exportedKind == .video && pendingExportURL != nil {
@@ -2618,15 +2616,39 @@ final class AureaModel: ObservableObject {
         // Suspending cancels and drains any export before releasing decoders.
         // A codec may take time to return its last frame; never block UIKit's
         // lifecycle callback waiting for the worker (watchdog termination).
+        // Grava ANTES de suspender, na mesma tarefa de segundo plano. O motor drena
+        // os comandos e decide se há o que gravar — o `status.dirty` da UI chega
+        // atrasado e deixava a última edição de fora.
+        saveOffMain(on: lifecycleQueue, thenSuspend: true, reportFailure: true)
+    }
+
+    /// Grava o projeto (só se mudou) fora da main, dentro de uma tarefa de segundo
+    /// plano. A gravação espera a trava do modelo (o render a segura), relê o projeto
+    /// inteiro e faz fsync: na main, dentro do aviso de ciclo de vida, o iOS encerrava
+    /// o app (0x8BADF00D, "scene-update" e "failed to terminate gracefully"). A capa
+    /// fica para a próxima gravação parada: no fundo não se usa a GPU.
+    private func saveOffMain(on queue: DispatchQueue, thenSuspend: Bool, reportFailure: Bool) {
+        let save = screen == .editor && projectURL != nil
+        guard save || thenSuspend else { return }
+        // O bloco pendente da UI entra no motor já, na ordem dele.
+        if save { _ = engine.flush() }
         let app = UIApplication.shared
         var task = UIBackgroundTaskIdentifier.invalid
-        task = app.beginBackgroundTask(withName: "aurea-suspender") {
+        task = app.beginBackgroundTask(withName: thenSuspend ? "aurea-salvar-suspender" : "aurea-salvar") {
             if task != .invalid { app.endBackgroundTask(task); task = .invalid }
         }
-        let lifecycleEngine = engine
-        lifecycleQueue.async {
-            lifecycleEngine.suspend()
+        let native = engine, project = projectGeneration
+        queue.async(qos: .userInitiated, flags: .enforceQoS) { [weak self] in
+            let code = save ? native.saveProjectIfDirty() : -1
+            if thenSuspend { native.suspend() }
             DispatchQueue.main.async {
+                if let self, save, self.projectGeneration == project {
+                    if code == 0 { self.homeCardStale = true }
+                    if reportFailure {
+                        if code == 0 || code == -1 { self.dirty = false }
+                        else { self.toast = AureaText.t("ios_save_failed") }
+                    }
+                }
                 if task != .invalid { app.endBackgroundTask(task); task = .invalid }
             }
         }
@@ -2643,10 +2665,9 @@ final class AureaModel: ObservableObject {
         // e a última edição (áudio, cortes) ficava fora do arquivo. Grava já,
         // como o Android no `onPause`; sem capa e sem suspender (um painel do
         // sistema por cima também deixa o app inativo). O motor só grava se há
-        // o que gravar.
-        if screen == .editor, projectURL != nil, !exporting {
-            if engine.saveProjectIfDirty() == 0 { homeCardStale = true }
-        }
+        // o que gravar. Na fila das gravações: a `lifecycleQueue` pode estar
+        // ocupada com a partida de um pré-render.
+        if !exporting { saveOffMain(on: autosaveQueue, thenSuspend: false, reportFailure: false) }
     }
 
     /// Para a reprodução E o som (sair do editor, app inativo/em segundo
@@ -2715,14 +2736,7 @@ final class AureaModel: ObservableObject {
     /// Grava o projeto ao sair com o export seguindo (sem pausá-lo): o
     /// exportador é dono do contexto de render, a capa fica para depois.
     private func saveWhileExportContinues() {
-        guard screen == .editor, projectURL != nil else { return }
-        let app = UIApplication.shared
-        var task = UIBackgroundTaskIdentifier.invalid
-        task = app.beginBackgroundTask(withName: "aurea-salvar") {
-            if task != .invalid { app.endBackgroundTask(task); task = .invalid }
-        }
-        saveOnLeave(forceThumbnail: false)
-        if task != .invalid { app.endBackgroundTask(task); task = .invalid }
+        saveOffMain(on: autosaveQueue, thenSuspend: false, reportFailure: true)
     }
 
     /// O export que seguia em segundo plano acabou (pronto, falha ou cancelado):
@@ -2968,6 +2982,9 @@ final class AureaModel: ObservableObject {
     private func refreshStatus() {
         // Native startup freezes the document under modelMutex. Polling it
         // here would move that background wait straight back onto UIKit.
+        // Fora de cena ninguém vê o estado, e a consulta esperava na main a trava que a
+        // gravação e o `suspend` seguram; ao voltar, o enterForeground relê tudo.
+        guard !appInBackground || exportRunningInBackground else { return }
         guard started, !openingProject, !exportPreparing, !exportBackgroundSavePending, !preRenderPreparing, !preExportPreparing else { return }
         var out = AureaStatus()
         guard engine.readStatus(&out) else { return }
@@ -3159,6 +3176,7 @@ final class AureaModel: ObservableObject {
             }
         }
         refreshSelectedLayer()
+        revalidateCurveKeyframe()
     }
 
     /// 1.1.4: quando rodou o último `refreshModel` completo (fora do modo leve do gesto).
@@ -3552,9 +3570,10 @@ final class AureaModel: ObservableObject {
         }
     }
     /// Aurea Live2D num toque (EditorStore.characterCreate): rosto achado, partes
-    /// separadas e o personagem já piscando e respirando. Fica na mesma timeline.
+    /// separadas; piscando e respirando ou parado (`characterAlive`). Fica na mesma timeline.
     func characterCreate(_ layer: Int64) {
         guard !importingMedia else { return }
+        let alive = characterAlive
         if status.playing != 0 { playPause() }
         let label = AureaText.t("l2d_creating")
         importingMedia = true
@@ -3568,7 +3587,7 @@ final class AureaModel: ObservableObject {
             }
         }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let made = native.characterCreate(layer)
+            let made = native.characterCreate(layer, alive: alive)
             DispatchQueue.main.async {
                 poll.invalidate()
                 guard let self else { return }
@@ -3586,7 +3605,7 @@ final class AureaModel: ObservableObject {
                 self.characterRevision += 1
                 self.syncAfterEdit()
                 self.select(layerId: made, additive: false, openOptions: false)
-                self.toast = AureaText.t("l2d_created")
+                self.toast = AureaText.t(alive ? "l2d_created" : "l2d_created_still")
             }
         }
     }
@@ -3742,9 +3761,57 @@ final class AureaModel: ObservableObject {
         _ = engine.flush()
     }
 
+    /// Fecha a edição do painel 3D que ainda espera o envio (90/250 ms); nil sem nada pendente.
+    var flushPanel3D: (() -> Void)?
+
+    /// Refaz a malha inteira (material do texto 3D ou da imagem 3D) fora da main. A malha leve
+    /// fica pronta em até 0,4 s e segue no mesmo toque, como antes; num texto longo em aparelho
+    /// lento ela leva segundos: aí entra o véu de ocupado, que segura os toques.
+    func rebuildMesh(_ work: @escaping () -> Bool, done: @escaping (Bool) -> Void) {
+        guard !importingMedia else { return }
+        final class Outcome { var applied = false }
+        let outcome = Outcome(), group = DispatchGroup(), project = projectGeneration
+        DispatchQueue.global(qos: .userInitiated).async(group: group) { outcome.applied = work() }
+        if group.wait(timeout: .now() + 0.4) == .success { done(outcome.applied); return }
+        importingMedia = true
+        operationMessage = AureaText.t("msg_preparando")
+        group.notify(queue: .global(qos: .userInitiated)) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.importingMedia = false
+                if self.projectGeneration == project { done(outcome.applied) }
+            }
+        }
+    }
+
     // Desfazer/refazer podem mover ou apagar os keyframes escolhidos: a seleção da timeline some.
-    func undo() { clearTimelineKeySelection(); engine.run { $0.undo() }; syncAfterEdit(); restoreTrackingAfterHistory() }
-    func redo() { clearTimelineKeySelection(); engine.run { $0.redo() }; syncAfterEdit(); restoreTrackingAfterHistory() }
+    // A mudança 3D pendente vai antes: chegando depois, ela refazia o que o Desfazer tirou.
+    func undo() { flushPanel3D?(); clearTimelineKeySelection(); noteHistoryRevision(); engine.run { $0.undo() }; syncAfterEdit(); restoreTrackingAfterHistory() }
+    func redo() { flushPanel3D?(); clearTimelineKeySelection(); noteHistoryRevision(); engine.run { $0.redo() }; syncAfterEdit(); restoreTrackingAfterHistory() }
+
+    /// Revisão do modelo quando o Desfazer/Refazer foi pedido; nula = nada a conferir.
+    private var historyRevision: UInt32?
+    private func noteHistoryRevision() {
+        historyRevision = nil
+        guard curveSelectedTime != nil, started, !openingProject, !exportPreparing, !exportBackgroundSavePending,
+              !preRenderPreparing, !preExportPreparing else { return }
+        var now = AureaStatus()
+        if engine.readStatus(&now) { historyRevision = now.modelRevision }
+    }
+    /// Depois de Desfazer/Refazer: se o keyframe escolhido para a curva não existe mais, ninguém
+    /// fica escolhido. O comando só vale no quadro seguinte do motor, então espera a revisão do
+    /// modelo andar. Com a curva aberta não mexe: o editor troca de trecho sozinho (confere ao fechar).
+    private func revalidateCurveKeyframe() {
+        guard let asked = historyRevision, panel != .curve, status.modelRevision != asked else { return }
+        historyRevision = nil
+        guard let time = curveSelectedTime else { return }
+        let keys = primarySelection.flatMap { keysForLayer($0) } ?? []
+        let exists = keys.contains { key in
+            key.time == time && key.property == curveProperty
+                && (curveProperty < 31 || (key.effectIndex == curveEffect && key.paramIndex == curveParam))
+        }
+        if !exists { curveSelectedTime = nil }
+    }
     private func restoreTrackingAfterHistory() {
         guard let id = primarySelection else { return }
         if !cameraFeatures.isEmpty {
@@ -4246,6 +4313,7 @@ final class AureaModel: ObservableObject {
         if status.playing != 0 { engine.run { $0.pause() }; status.playing = 0 }
         showAddLayer = false
         panel = target
+        revalidateCurveKeyframe()
         if target == .mask { refreshMasks() }
         if target == .vector { vectorGroup = 0; vectorPath = 0; vectorFreehand = false; vectorPointTool = 0; vectorEditingPoints = false; refreshMasks() }
     }
@@ -4546,6 +4614,13 @@ final class AureaModel: ObservableObject {
         engine.setContentBoundedPlayback(EditorTimelineRefresh.enabled)
         timelineOnlySelection = []
         timelineLayerSelectMode = false
+        // Os ids de camada recomeçam em cada projeto: o keyframe escolhido, as trilhas e os
+        // grupos abertos do projeto anterior apareciam em outra camada.
+        clearTimelineKeySelection()
+        timelineExpandedLayers = []
+        timelineInlineGroups = []
+        groupInnerRows = [:]
+        groupInnerSelection = nil
         panel = .none
         fullscreen = false
         screen = .editor
@@ -4801,8 +4876,6 @@ final class AureaModel: ObservableObject {
     }
 
     func endProjectOperation(_ token: UUID) { projectOperations.remove(token) }
-    /// Há gravação/cópia do projeto em curso (o Model Edit espera antes de chamar o motor).
-    var projectOperationsBusy: Bool { !projectOperations.isEmpty }
     /// Atalho da Home: primeiro cria a composição na proporção da mídia e só
     /// depois a importa. O importador do editor pressupõe um projeto aberto.
     /// `ratio`: o formato do projeto quando a mídia não tem imagem (1.2.0: música de um edit = 16:9).
@@ -6718,6 +6791,67 @@ final class AureaModel: ObservableObject {
             let errorCode = count == Int64.min ? Int64.max : -count
             toast = count == 0 ? AureaText.t("msg_nenhuma_batida_clara_neste_som")
                 : AureaText.t("msg_nao_foi_possivel_analisar_o_som", String(errorCode))
+        }
+    }
+
+    /// Abaixa `music` enquanto `voice` fala: o motor acha as falas e grava os keyframes de
+    /// volume num desfazer só. Par do `EditorStore.duckAudio`.
+    func duckAudio(music: Int64, voice: Int64, amountDb: Float, sensitivity: Float, down: Float, up: Float) {
+        guard started, !importingMedia, !exporting else { return }
+        let project = projectGeneration
+        let compositionID = (composition[AureaCompositionId] as? NSNumber)?.uint64Value ?? 0
+        importingMedia = true; operationMessage = AureaText.t("duck_working")
+        if status.playing != 0 { playPause() }
+        let native = engine
+        mediaQueue.async { [weak self] in
+            let found = native.duckAudio(music, voice: voice, amountDb: amountDb, sensitivity: sensitivity, down: down, up: up)
+            DispatchQueue.main.async {
+                guard let self, self.projectGeneration == project else { return }
+                self.importingMedia = false
+                guard self.started, (self.composition[AureaCompositionId] as? NSNumber)?.uint64Value == compositionID else { return }
+                self.refreshModel(force: true)
+                switch found {
+                case 1...: self.toast = AureaText.t("duck_done", Int(found)); _ = self.saveProject(writeThumbnail: false)
+                case 0: self.toast = AureaText.t("duck_none")
+                case -1: self.toast = AureaText.t("duck_not_together")
+                case -3: self.toast = AureaText.t("duck_need_voice")
+                case -6: self.toast = AureaText.t("duck_expression")
+                default: self.toast = AureaText.t("msg_nao_foi_possivel_analisar_o_som", String(-found))
+                }
+            }
+        }
+    }
+
+    /// "Só o som": a mixagem do projeto num WAV temporário, para a folha de compartilhar.
+    /// Par do `EditorStore.exportAudioFile`.
+    func exportAudioFile(done: @escaping (URL?) -> Void) {
+        guard started, !importingMedia, !exporting else { done(nil); return }
+        let project = projectGeneration
+        let invalid = CharacterSet(charactersIn: "/\\:").union(.controlCharacters)
+        let safe = projectName.components(separatedBy: invalid).joined(separator: "-").trimmingCharacters(in: .whitespaces)
+        let sounds = FileManager.default.temporaryDirectory.appendingPathComponent("SomProjeto", isDirectory: true)
+        // Os de mais de 1 h saem antes do novo (o de agora pode estar na folha de compartilhar).
+        for old in (try? FileManager.default.contentsOfDirectory(at: sounds, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+            let date = (try? old.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantFuture
+            if date < Date().addingTimeInterval(-3600) { try? FileManager.default.removeItem(at: old) }
+        }
+        let directory = sounds.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let out = directory.appendingPathComponent((safe.isEmpty ? "Aurea" : safe) + ".wav")
+        importingMedia = true; operationMessage = AureaText.t("audio_export_working")
+        toast = AureaText.t("audio_export_working")
+        if status.playing != 0 { playPause() }
+        let native = engine
+        mediaQueue.async { [weak self] in
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let code = Int(native.exportAudioFile(out.path))
+            if code != 0 { try? FileManager.default.removeItem(at: directory) }
+            DispatchQueue.main.async {
+                guard let self, self.projectGeneration == project else { return }
+                self.importingMedia = false
+                self.toast = code == 0 ? AureaText.t("audio_export_done")
+                    : code == 3 ? AureaText.t("audio_export_silent") : AureaModel.projectFileError(code)
+                done(code == 0 ? out : nil)
+            }
         }
     }
 

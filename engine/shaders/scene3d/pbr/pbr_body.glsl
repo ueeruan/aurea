@@ -46,7 +46,13 @@ layout(set = 0, binding = TEX_PREFILTER) uniform sampler2D t_probe;
 layout(set = 0, binding = TEX_IRRADIANCE) uniform samplerCube t_irradiance;
 layout(set = 0, binding = TEX_PREFILTER) uniform samplerCube t_prefilter;
 #endif
+#ifdef AUREA_ADV
+// O slot da LUT leva o fundo do vidro (níveis de desfoque) ou, no traçado, a luz
+// rebatida em meia resolução; a BRDF sai do ajuste analítico.
+layout(set = 0, binding = TEX_BRDF) uniform sampler2D t_scene;
+#else
 layout(set = 0, binding = TEX_BRDF) uniform sampler2D t_brdf;
+#endif
 layout(set = 0, binding = TEX_SHADOW) uniform sampler2DShadow t_shadow;
 layout(set = 0, binding = TEX_SHADOW_DEPTH) uniform sampler2D t_shadowDepth;
 layout(set = 0, binding = TEX_SSAO) uniform sampler2D t_ssao;
@@ -306,6 +312,21 @@ vec2 env_brdf_approx(float NdotV, float roughness) {
     return vec2(-1.04, 1.04) * a004 + r.zw;
 }
 
+#ifdef AUREA_ADV
+#include "pbr_lobes.glsl"
+#endif
+#ifdef AUREA_PROC
+#include "pbr_surface.glsl"
+#endif
+
+vec2 lookup_dfg(float cosine, float roughness) {
+#ifdef AUREA_ADV
+    return max(env_brdf_approx(cosine, roughness), vec2(0.0));
+#else
+    return texture(t_brdf, vec2(cosine, roughness)).rg;
+#endif
+}
+
 // Ambiente analítico: gradiente céu → horizonte → chão. "Para cima" = −Y.
 vec3 analytic_env(vec3 dir, float blur) {
     float up = -dir.y;
@@ -357,211 +378,95 @@ vec3 sample_prefilter(vec3 worldDir, float roughness) {
     return textureLod(t_prefilter, dir, lod).rgb;
 }
 #else
-// =============================================================================
-// 1.2.0 F2 - TRAÇADO DE RAIOS POR SOFTWARE contra a sonda dinâmica.
-//
-// A sonda (SceneRenderer, passes "3d-rt-*"): 6 faces de cubo com a convenção
-// de local_face, num atlas 3x2 por nível; os níveis empilhados (o nível k
-// começa em v = 1 - 2^-k, faces de F*2^-k px). rgb = radiância linear (antes
-// da exposição do grupo), a = distância do texel ao centro (céu = 65000). O
-// raio marcha no mundo e compara a distância do ponto ao centro com a
-// guardada na direção dele: passou para trás de uma superfície = acerto.
-// Aproximação: a sonda só vê o que é visível do centro dela.
-// =============================================================================
-int rt_face(vec3 d) {
-    vec3 a = abs(d);
-    return a.x >= a.y && a.x >= a.z ? (d.x >= 0.0 ? 0 : 1)
-         : a.y >= a.z ? (d.y >= 0.0 ? 2 : 3) : (d.z >= 0.0 ? 4 : 5);
-}
+#include "rt_trace.glsl"
+#endif
 
-// uv no atlas: região com origem `origin`, faces de `cellSize` (uv) e `px` texels.
-vec2 rt_atlas_uv(vec3 d, vec2 origin, vec2 cellSize, float px) {
-    int face = rt_face(d);
-    vec3 F, R, U;
-    local_face(face, F, R, U);
-    float z = max(dot(d, F), 1e-6);
-    vec2 st = vec2(dot(d, R), dot(d, U)) / z * 0.5 + 0.5;
-    st = clamp(st, vec2(0.5 / px), vec2(1.0 - 0.5 / px));
-    return origin + (vec2(float(face % 3), float(face / 3)) + st) * cellSize;
-}
-
-vec4 rt_fetch(vec3 d, float level) {
-    float scale = exp2(-level);
-    return textureLod(t_probe, rt_atlas_uv(d, vec2(0.0, 1.0 - scale), vec2(1.0 / 3.0, 0.25) * scale,
-                                           max(u.rtBoxMax.w * scale, 1.0)), 0.0);
-}
-
-// Radiância com desfoque contínuo (mistura dos dois níveis vizinhos).
-vec3 rt_radiance(vec3 d, float lod) {
-    float top = max(u.rtBoxMin.w - 1.0, 0.0);
-    lod = clamp(lod, 0.0, top);
-    float l0 = floor(lod);
-    vec3 a = rt_fetch(d, l0).rgb;
-    if (lod - l0 < 1e-3) return a;
-    return mix(a, rt_fetch(d, min(l0 + 1.0, top)).rgb, lod - l0);
-}
-
-// Rugosidade → nível de desfoque da sonda (o mapeamento de sempre).
-float rt_lod(float roughness) {
-    float r = clamp(roughness, 0.0, 1.0);
-    return max(u.rtBoxMin.w - 1.0, 0.0) * r * (1.7 - 0.7 * r);
-}
-
-// Irradiância do CÉU estático (a mesma E/pi do pbr.frag), região (0,5; 0,5).
-vec3 rt_sky_irradiance(vec3 d) {
-    return textureLod(t_probe, rt_atlas_uv(d, vec2(0.5), vec2(1.0 / 12.0, 1.0 / 16.0),
-                                           max(u.rtBoxMax.w * 0.25, 1.0)), 0.0).rgb;
-}
-
-// Distância até a parede da caixa da cena, de P (dentro dela) na direção d.
-float rt_exit(vec3 P, vec3 d) {
-    vec3 safe = mix(d, vec3(1e-6), lessThan(abs(d), vec3(1e-6)));
-    vec3 t1 = (u.rtBoxMin.xyz - P) / safe, t2 = (u.rtBoxMax.xyz - P) / safe;
-    vec3 far_ = max(t1, t2);
-    return min(min(far_.x, far_.y), far_.z);
-}
-
-// O RAIO: marcha de P ao longo de d (passos que crescem) contra a distância
-// guardada no nível `depthLevel`; no acerto, bisseções e a cor do ponto no
-// desfoque `lod`. Sem acerto até a parede: a cor da sonda nessa direção a
-// partir do centro (projeção na caixa - o céu e o que está longe).
-//
-// 1.2.4 (item 7, "reflexo com linhas"): f = distância do ponto ao centro −
-// distância guardada (< 0 na frente do que a sonda vê, > 0 atrás). A regra de
-// sempre só aceita o ponto LOGO atrás (espessura de 1,5 passo ou 4%); numa
-// superfície que a sonda vê de lado (chão rasante, face de cubo quase
-// paralela) o primeiro ponto atrás passa da espessura numa linha da tela e não
-// passa na vizinha: faixas alternadas de acerto e de céu. Agora, quando o raio
-// CRUZA (f < 0 e depois f ≥ 0) sem salto grande na distância guardada, as
-// bisseções acham o cruzamento: superfície contínua = o resto encolhe com as
-// bisseções e vale como acerto; borda de objeto (o raio passa por trás) = o
-// resto não encolhe e a marcha segue. `refine` limita essas tentativas
-// (custo com teto: no máximo 4 leituras a mais por tentativa).
-vec3 rt_trace_hit(vec3 P, vec3 d, int steps, float depthLevel, float lod, int refine, out bool hit) {
-    hit = false;
-    vec3 C = u.rtProbe.xyz;
-    float tExit = rt_exit(P, d);
-    if (!(tExit > 0.0)) return rt_radiance(d, lod);
-    // 1.2.4: o começo e os passos medidos pela distância até a SONDA (o erro
-    // dela cresce com a distância), não pela caixa da cena. A caixa inclui o
-    // chão inteiro: num chão grande 1% dela passava de 50 px, o primeiro ponto
-    // já caía DENTRO do objeto em pé no chão e os passos pulavam o objeto -
-    // o reflexo sumia no contato e saía cortado pela metade.
-    // O nível grosso (luz que rebate: nível 2, distância MÍNIMA dos vizinhos)
-    // engorda os objetos e a linha do horizonte em texels: o começo fica fora
-    // dessa margem (1,5 texel do nível visto do centro), com o teto de antes.
-    float z0 = max(length(P - C), 1.0);
-    float texelAngle = 1.5708 / max(u.rtBoxMax.w * exp2(-depthLevel), 1.0);
-    float t0 = min(0.01 * length(u.rtBoxMax.xyz - u.rtBoxMin.xyz), max(0.004, 1.5 * texelAngle) * z0);
-    if (tExit <= t0) return rt_radiance(P + d * tExit - C, lod);
-    // Passo projetivo: a direção vista do centro varre a sonda por igual (perto
-    // do centro, passos curtos; longe, longos), nunca mais largo que o
-    // quadrático de antes.
-    float proj = z0 / max(length(P + d * tExit - C), 1.0);
-    vec3 v = P + d * t0 - C;
-    float prevT = t0;
-    float prevStored = rt_fetch(v, depthLevel).a;
-    float prevF = length(v) - prevStored;
-    float a = 0.0, b = -1.0;
-    bool refined = false;
-    int tries = 0;
-    // O começo já logo atrás de uma superfície: o raio nasce encostado nela
-    // (o chão junto ao pé do objeto) - acerto ali mesmo, sem a faixa escura
-    // entre o objeto e o reflexo dele.
-    // Só no nível nítido: no grosso a distância engordada daria acerto falso.
-    if (depthLevel < 0.5 && prevF >= 0.0 && prevF < 0.04 * prevStored) { a = t0; b = t0; refined = true; }
-    for (int i = 1; i <= 32; ++i) {
-        if (i > steps || b >= 0.0) break;
-        float s = float(i) / float(steps);
-        float t = t0 + (tExit - t0) * min(s * s, proj * s / (1.0 - s + proj * s));
-        v = P + d * t - C;
-        float stored = rt_fetch(v, depthLevel).a;
-        float f = length(v) - stored;
-        if (f >= 0.0) {
-            // Logo atrás de uma superfície vista da sonda = acerto (a regra de sempre).
-            if (f < max(1.5 * (t - prevT), 0.04 * stored)) { a = prevT; b = t; break; }
-            // Cruzou uma superfície vista de lado entre as duas amostras?
-            if (prevF < 0.0 && tries < refine && prevStored < 2.0 * stored) {
-                ++tries;
-                float lo = prevT, hi = t, fHi = f;
-                for (int k = 0; k < 4; ++k) {
-                    float m = 0.5 * (lo + hi);
-                    vec3 w = P + d * m - C;
-                    float fm = length(w) - rt_fetch(w, depthLevel).a;
-                    if (fm >= 0.0) { hi = m; fHi = fm; } else lo = m;
-                }
-                if (fHi < max(0.25 * (f - prevF), 0.04 * stored)) { a = lo; b = hi; refined = true; break; }
-            }
-            // Muito atrás = o raio passou por trás de outro objeto (ali a sonda não vê): segue.
-        }
-        prevT = t;
-        prevStored = stored;
-        prevF = f;
-    }
-    if (b < 0.0) return rt_radiance(P + d * tExit - C, lod);
-    if (!refined) {
-        for (int k = 0; k < 4; ++k) {
-            float m = 0.5 * (a + b);
-            vec3 w = P + d * m - C;
-            if (length(w) >= rt_fetch(w, depthLevel).a) b = m; else a = m;
-        }
-    }
-    hit = true;
-    return rt_radiance(P + d * b - C, lod);
-}
-
-vec3 rt_trace(vec3 P, vec3 d, int steps, float depthLevel, float lod) {
-    bool hit;
-    return rt_trace_hit(P, d, steps, depthLevel, lod, 2, hit);
-}
-
-// A LUZ QUE REBATE (GI de 1 rebatimento): média com peso do cosseno de raios
-// em volta da normal. O raio que acerta uma superfície traz a cor dela (nível
-// mais desfocado da sonda); o que escapa para o céu vale a irradiância do céu
-// estático (`sky`, a média certa do cosseno) — céu aberto = o mesmo de sem
-// traçado, sem o ruído de poucas direções. Parede vermelha perto do chão =
-// raios que acertam vermelho = chão avermelhado; teto/objeto em cima = oclusão.
-vec3 rt_diffuse(vec3 P, vec3 N, vec3 sky) {
-    int dirs = int(u.rtParams.z + 0.5);
-    int steps = int(u.rtParams.w + 0.5);
-    float top = max(u.rtBoxMin.w - 1.0, 0.0);
-    float depthLevel = min(2.0, top);
-    vec3 T = normalize(abs(N.y) < 0.9 ? cross(N, vec3(0.0, 1.0, 0.0)) : cross(N, vec3(1.0, 0.0, 0.0)));
-    vec3 B = cross(N, T);
-    bool hit;
-    vec3 c = rt_trace_hit(P, N, steps, depthLevel, top, 1, hit);
-    vec3 sum = hit ? c : sky;
-    float weight = 1.0;
-    for (int i = 0; i < 8; ++i) {
-        if (i >= dirs - 1) break;
-        float angle = 6.2831853 * float(i) / float(max(dirs - 1, 1));
-        vec3 d = normalize(N + 0.9 * (cos(angle) * T + sin(angle) * B));
-        float w = dot(d, N);
-        c = rt_trace_hit(P, d, steps, depthLevel, top, 1, hit);
-        sum += (hit ? c : sky) * w;
+#if defined(AUREA_ADV) && defined(AUREA_RT)
+// A luz rebatida que o passe de meia resolução juntou (post/rt_gi.frag): em cima
+// rgb = o que os raios acharam, a = a parte que escapou para o céu (que entra
+// com a normal fina DESTE pixel); embaixo, a profundidade de cada texel. Os
+// quatro vizinhos contam pelo quanto estão na mesma superfície.
+vec3 gathered_light(vec3 N, vec3 sky) {
+    vec2 size = u.rtLight.yz;
+    vec2 at = gl_FragCoord.xy * u.aoParams.zw * size - 0.5;
+    vec2 cell = floor(at), f = at - cell;
+    vec4 sum = vec4(0.0);
+    float weight = 0.0;
+    for (int k = 0; k < 4; ++k) {
+        vec2 o = vec2(float(k & 1), float(k >> 1));
+        vec2 uv = (clamp(cell + o, vec2(0.0), size - 1.0) + 0.5) / size;
+        float z = textureLod(t_scene, vec2(uv.x, 0.5 + 0.5 * uv.y), 0.0).r;
+        vec2 b = mix(1.0 - f, f, o);
+        float near_ = abs(z - gl_FragCoord.z) / max(max(z, gl_FragCoord.z), 1e-9);
+        float w = (b.x * b.y + 0.02) * exp(-near_ * 40.0) + 1e-5;
+        sum += w * textureLod(t_scene, vec2(uv.x, 0.5 * uv.y), 0.0);
         weight += w;
     }
-    return sum / weight;
+    sum /= weight;
+    return sum.rgb + sky * sum.a;
 }
+#endif
 
-// EMISSIVOS como luzes de área esféricas (sem sombra): a irradiância de uma
-// esfera de raio r e radiância L a uma distância d é E/pi = L (r/d)^2 cos. A
-// superfície do próprio emissivo (dentro do raio) não recebe a si mesma.
-vec3 rt_emitters(vec3 P, vec3 N) {
-    vec3 sum = vec3(0.0);
-    int count = int(u.rtParams3.x + 0.5);
-    for (int i = 0; i < 4; ++i) {
-        if (i >= count) break;
-        vec3 d = u.rtEmitPos[i].xyz - P;
-        float r = max(u.rtEmitPos[i].w, 1e-3);
-        float d2 = dot(d, d);
-        float dist = sqrt(d2);
-        float outside = clamp((dist - r) / r, 0.0, 1.0);
-        float cosT = clamp(dot(N, d / max(dist, 1e-4)), 0.0, 1.0);
-        sum += u.rtEmitColor[i].rgb * (r * r / (d2 + r * r)) * cosT * outside;
+#ifdef AUREA_ADV
+// A cena opaca atrás do vidro, em níveis de desfoque empilhados (o nível k
+// começa em v = 1 - 2^-k e mede 2^-k por 2^-k/2).
+vec4 backdrop_level(vec2 uv, float level) {
+    float s = exp2(-level);
+    vec2 margin = 0.75 / max(u.glass.zw * s, vec2(1.0));
+    uv = clamp(uv, margin, 1.0 - margin);
+    return textureLod(t_scene, vec2(0.0, 1.0 - s) + uv * vec2(s, 0.5 * s), 0.0);
+}
+vec4 backdrop(vec3 world, float roughness) {
+    vec4 clip = u.viewProj * vec4(world, 1.0);
+    vec2 uv = clip.xy / max(clip.w, 1e-6) * 0.5 + 0.5;
+    float lod = clamp(roughness, 0.0, 1.0) * (u.glass.y - 1.0);
+    float low = floor(lod);
+    vec4 a = backdrop_level(uv, low);
+    if (lod - low > 1e-3) a = mix(a, backdrop_level(uv, min(low + 1.0, u.glass.y - 1.0)), lod - low);
+    return vec4(aurea_hdr_decode(a.rgb), a.a);
+}
+// Há cena opaca NESTE pixel? O fundo tem uma amostra por pixel e a tela tem várias:
+// na silhueta o fundo pode dizer "vazio" (alfa 0) onde parte das amostras já tem o
+// objeto, e ele vazava sem desvio numa linha fina. Por isso contam também os oito
+// vizinhos (quatro leituras em diagonal, cada uma pega quatro texels).
+float backdrop_here(vec3 world) {
+    vec4 clip = u.viewProj * vec4(world, 1.0);
+    vec2 uv = clip.xy / max(clip.w, 1e-6) * 0.5 + 0.5;
+    vec2 t = 0.75 / max(u.glass.zw, vec2(1.0));
+    float a = max(backdrop_level(uv + t, 0.0).a, backdrop_level(uv - t, 0.0).a);
+    t.y = -t.y;
+    a = max(a, max(backdrop_level(uv + t, 0.0).a, backdrop_level(uv - t, 0.0).a));
+    return clamp(a * 16.0, 0.0, 1.0);
+}
+// DISPERSÃO: o fundo lido ao longo do caminho entre onde sai o vermelho, o verde
+// (meio) e o azul. Seis leituras com pesos de cor que se sobrepõem, cada uma no
+// nível de desfoque que cobre o espaço até a seguinte: a cor vira aos poucos.
+vec4 backdrop_spectrum(vec3 red, vec3 mid, vec3 blue, float roughness) {
+    vec4 a = u.viewProj * vec4(red, 1.0), b = u.viewProj * vec4(mid, 1.0), c = u.viewProj * vec4(blue, 1.0);
+    vec2 r = a.xy / max(a.w, 1e-6) * 0.5 + 0.5, g = b.xy / max(b.w, 1e-6) * 0.5 + 0.5, v = c.xy / max(c.w, 1e-6) * 0.5 + 0.5;
+    float gap = (length((g - r) * u.glass.zw) + length((v - g) * u.glass.zw)) / 6.0;
+    float lod = clamp(max(roughness * (u.glass.y - 1.0), log2(max(gap, 1.0))), 0.0, u.glass.y - 1.0);
+    float low = floor(lod), high = min(low + 1.0, u.glass.y - 1.0);
+    vec4 sum = vec4(0.0);
+    for (int k = 0; k < 6; ++k) {
+        float t = (float(k) + 0.5) / 3.0;   // 0 = vermelho, 1 = verde, 2 = azul
+        vec2 uv = t < 1.0 ? mix(r, g, t) : mix(g, v, t - 1.0);
+        vec4 s = mix(backdrop_level(uv, low), backdrop_level(uv, high), lod - low);
+        // Pesos em triângulo; a soma de cada canal dá 1.
+        vec3 w = max(1.0 - abs(vec3(0.0, 1.0, 2.0) - t), 0.0) * vec3(2.0 / 3.0, 1.0 / 3.0, 2.0 / 3.0);
+        sum += vec4(aurea_hdr_decode(s.rgb) * w, s.a / 6.0);
     }
     return sum;
 }
+#ifdef AUREA_RT
+// 1 = o ponto cai dentro da tela, 0 = fora (some aos poucos na borda).
+float backdrop_inside(vec3 world) {
+    vec4 clip = u.viewProj * vec4(world, 1.0);
+    if (clip.w <= 1e-6) return 0.0;
+    vec2 e = 1.0 - abs(clip.xy / clip.w);
+    return smoothstep(0.0, 0.08, min(e.x, e.y));
+}
+#endif
 #endif
 
 // Tone mapping "PBR Neutral" (Khronos): leva a cena (linear, sem teto) para o
@@ -588,7 +493,11 @@ void main() {
     vec4 base = u.baseColor * v_color;
     int finish = int(u.metalFinish.w + 0.5) - 1;
     int mode = int(u.alpha.y + 0.5);
-    bool useBaseRGB = finish < 0 || (u.texMask1.y & 1) != 0;
+    bool ownLook = finish >= 0;
+#ifdef AUREA_ADV
+    ownLook = ownLook || (u.texMask1.y & 4) != 0;   // material da biblioteca
+#endif
+    bool useBaseRGB = !ownLook || (u.texMask1.y & 1) != 0;
     if (finish >= 0) base.rgb = u.baseColor.rgb;
     if (has_tex(0) && (useBaseRGB || mode != 0)) {
         vec4 texel = texture(t_base, uv_for(0));
@@ -704,7 +613,7 @@ void main() {
     // --- Metal / rugosidade --------------------------------------------------
     float metallic = u.mr.x;
     float roughness = u.mr.y;
-    if (has_tex(1) && (finish < 0 || (u.texMask1.y & 2) != 0)) {
+    if (has_tex(1) && (!ownLook || (u.texMask1.y & 2) != 0)) {
         vec4 mrs = texture(t_mr, uv_for(1));
         roughness *= mrs.g;
         metallic *= mrs.b;
@@ -713,12 +622,19 @@ void main() {
     float anisotropy = clamp(u.metalFinish.x, 0.0, 1.0);
     float amount = clamp(u.metalFinish.z, 0.0, 1.0);
     if (finish < 0) anisotropy = 0.0;
+    float grainAngle = u.metalFinish.y;
+#ifdef AUREA_ADV
+    if (finish < 0) {
+        anisotropy = clamp(u.lobes.x, 0.0, 1.0);
+        grainAngle = u.lobes.y;
+    }
+#endif
     bool finishPerturbed = finish > 0 && amount > 0.0;
     if (anisotropy > 0.0 || finishPerturbed) {
         vec2 uv;
         mat2 gradient;
         finish_frame(N, T, finishT, finishB, uv, gradient);
-        float c = cos(u.metalFinish.y), s = sin(u.metalFinish.y);
+        float c = cos(grainAngle), s = sin(grainAngle);
         mat2 rotation = mat2(c, -s, s, c);
         uv = rotation * uv;
         gradient = rotation * gradient;
@@ -756,6 +672,41 @@ void main() {
             finishB = cross(N, finishT) * orientation;
         }
     }
+    // 0.5.1: R = oclusão de tela, G = sombra de contato do sol (branco = sem efeito).
+    vec2 ssao = vec2(1.0);
+    if (u.aoParams.x > 0.5) ssao = textureLod(t_ssao, gl_FragCoord.xy * u.aoParams.zw, 0.0).rg;
+    float ao = 1.0;
+    if (has_tex(3)) ao = mix(1.0, texture(t_occlusion, uv_for(3)).r, u.mr.w);
+    // 0.4.6: oclusão de tela (GTAO) — cantos, contatos e frestas escurecem a
+    // luz ambiente por inteiro (na luz direta só um quarto).
+    ao = clamp(ao * ssao.r, 0.0, 1.0);
+    float coatKeep = 1.0;
+#ifdef AUREA_PROC
+    {
+        vec3 rest = v_finishPosition * u.surfaceFrame.xyz;
+        vec3 px = dFdx(rest), py = dFdy(rest);
+        vec3 axis = abs(cross(px, py));
+        axis /= max(axis.x + axis.y + axis.z, 1e-20);
+        float footprint = max(length(px), length(py));
+        Surface surf = Surface(base.rgb, metallic, roughness, 1.0, vec3(0.0));
+        if (u.surface.x > 0.5)
+            surface_pattern(int(u.surface.x + 0.5), rest * u.surface.z, footprint * u.surface.z, axis,
+                            u.surface.y, u.surfaceColor.rgb, surf);
+        if (dot(u.wear, vec4(1.0)) > 0.0) {
+            // Curvatura convexa medida no tamanho do objeto: quina gasta, face não.
+            vec3 nx = dFdx(Ng), ny = dFdy(Ng);
+            float bend = dot(nx, dFdx(v_world)) * inversesqrt(max(dot(dFdx(v_world), dFdx(v_world)), 1e-20)) / max(length(px), 1e-9)
+                       + dot(ny, dFdy(v_world)) * inversesqrt(max(dot(dFdy(v_world), dFdy(v_world)), 1e-20)) / max(length(py), 1e-9);
+            surface_wear(u.wear, rest * u.surface.w, footprint * u.surface.w, axis, -Ng.y, 1.0 - ao,
+                         smoothstep(5.0, 24.0, bend), surf);
+        }
+        base.rgb = max(surf.color, vec3(0.0));
+        metallic = surf.metallic;
+        roughness = surf.roughness;
+        coatKeep = surf.coat;
+        if (dot(surf.slope, surf.slope) > 0.0) N = surface_bump(N, surf.slope, px, py);
+    }
+#endif
     vec3 V = normalize(u.cameraPos.xyz - v_world);
     float NdotV = clamp(dot(N, V), 1e-4, 1.0);
     roughness = clamp(roughness, 0.0, 1.0);
@@ -776,8 +727,25 @@ void main() {
     vec3 dielectricF0 = min(vec3(iorF0 * iorF0) * u.specularColor.rgb, vec3(1.0)) * specStrength;
     vec3 f0 = clamp(mix(dielectricF0, base.rgb, metallic), 0.0, 1.0);
     float f90 = mix(specStrength, 1.0, metallic);
+#ifdef AUREA_ADV
+    // Filme fino (bolha, óleo, besouro): a cor do reflexo muda com o ângulo.
+    if (u.film.x > 0.0) {
+        float w = fresnel_weight(NdotV);
+        vec3 film = film_fresnel(NdotV, max(u.film.y, 1.0), u.film.z, f0);
+        f0 = mix(f0, clamp((film - w * f90) / max(1.0 - w, 1e-3), 0.0, 1.0), clamp(u.film.x, 0.0, 1.0));
+    }
+    // Penugem do tecido: o que ela devolve sai da base (energia conservada).
+    vec3 sheenColor = u.sheen.rgb;
+    float sheenPeak = max(sheenColor.r, max(sheenColor.g, sheenColor.b));
+    bool fuzzy = sheenPeak > 0.0;
+    float sheenAlbedo = fuzzy ? sheen_albedo(NdotV, u.sheen.w) : 0.0;
+    float underSheen = 1.0 - sheenPeak * sheenAlbedo;
+    float scatter = clamp(u.lobes.z, 0.0, 1.0);
+    // Sob a pele o vermelho anda mais: o canal claro da cor espalha mais longe.
+    vec3 wrap = scatter * 0.55 * base.rgb / max(max(base.r, max(base.g, base.b)), 1e-3);
+#endif
     // Verniz (KHR_materials_clearcoat).
-    float cc = u.clearcoat.x;
+    float cc = u.clearcoat.x * coatKeep;
     bool coated = cc > 0.0;
     float ccRough = clamp(u.clearcoat.y, 0.0, 1.0);
     float NcdotV = coated ? clamp(dot(Ng, V), 1e-4, 1.0) : 0.0;
@@ -789,7 +757,7 @@ void main() {
     // deixa de escurecer por perder a luz que quica entre as microfacetas.
     bool environmentEnabled = u.envParams.x > 0.0;
     bool ibl = environmentEnabled && u.envParams.y > 0.5;
-    vec2 dfg = hasLights || ibl ? texture(t_brdf, vec2(NdotV, roughness)).rg : vec2(0.0);
+    vec2 dfg = hasLights || ibl ? lookup_dfg(NdotV, roughness) : vec2(0.0);
 
     // --- Luzes pontuais ----------------------------------------------------------
     // Difuso e especular separados: na transparência só o difuso é coberto.
@@ -798,9 +766,6 @@ void main() {
     // grama de cartão) deixa a luz ATRAVESSAR — o verso acende verde contra o
     // sol, como no "Translucent BSDF" do Blender. Mais forte olhando para a luz.
     bool foliage = (mode == 1 || mode == 3) && u.alpha.w > 0.5;
-    // 0.5.1: R = oclusão de tela, G = sombra de contato do sol (branco = sem efeito).
-    vec2 ssao = vec2(1.0);
-    if (u.aoParams.x > 0.5) ssao = textureLod(t_ssao, gl_FragCoord.xy * u.aoParams.zw, 0.0).rg;
     int contactLight = int(u.aoParams.y + 0.5) - 1;
     if (hasLights) {
         float directEss = clamp(dfg.x + dfg.y, 1e-3, 1.0);
@@ -859,7 +824,18 @@ void main() {
                 float glow2 = glow * glow;
                 thru = backLight * (0.35 + 0.65 * glow2 * glow2 * glow2);
             }
+#ifdef AUREA_ADV
+            // Subsuperfície barata: a luz dobra a borda da sombra e atravessa o fino.
+            vec3 wrapped = vec3(0.0);
+            if (scatter > 0.0) {
+                wrapped = clamp((signedNdotL + wrap) / ((1.0 + wrap) * (1.0 + wrap)), 0.0, 1.0) - NdotL;
+                float through = clamp(dot(V, -normalize(L + 0.35 * N)), 0.0, 1.0);
+                wrapped += wrap * through * through * through * 0.8;
+            }
+            if (max(max(NdotL, NcdotL), max(thru, wrapped.r + wrapped.g + wrapped.b)) <= 0.0) continue;
+#else
             if (max(max(NdotL, NcdotL), thru) <= 0.0) continue;
+#endif
             float sh = i == int(u.shadowParams.w + 0.5) ? shadow_factor(v_world, Ng, L) : 1.0;
             int localSlot = int(u.lightSpot2[i].z + 0.5) - 1;
             if (localSlot >= 0) sh = min(sh, local_shadow(localSlot, v_world, Ng));
@@ -869,6 +845,9 @@ void main() {
             // (quase só luz direta) os cantos não escurecem.
             vec3 incident = u.lightColor[i].rgb * (atten * sh);
             if (thru > 0.0) colorD += lambert * incident * thru;
+#ifdef AUREA_ADV
+            if (scatter > 0.0) colorD += lambert * incident * wrapped * screenLight;
+#endif
             if (max(NdotL, NcdotL) <= 0.0) continue;
             vec3 H = L + V;
             H *= inversesqrt(max(dot(H, H), 1e-8));
@@ -884,6 +863,10 @@ void main() {
                 vec3 baseLight = incident * (screenLight * (1.0 - Fc) * NdotL);
                 colorD += (1.0 - F) * lambert * baseLight;
                 colorS += F * specular * energyComp * baseLight;
+#ifdef AUREA_ADV
+                if (fuzzy) colorS += sheenColor * baseLight * sheen_distribution(NdotH, u.sheen.w * u.sheen.w)
+                                   * sheen_visibility(NdotL, NdotV);
+#endif
             }
             if (NcdotL > 0.0) {
                 // A película usa seu próprio cosseno. Um normal map voltado para o
@@ -895,11 +878,6 @@ void main() {
     }
 
     // --- Ambiente --------------------------------------------------------------
-    float ao = 1.0;
-    if (has_tex(3)) ao = mix(1.0, texture(t_occlusion, uv_for(3)).r, u.mr.w);
-    // 0.4.6: oclusão de tela (GTAO) — cantos, contatos e frestas escurecem a
-    // luz ambiente por inteiro (na luz direta só um quarto, acima).
-    ao = clamp(ao * ssao.r, 0.0, 1.0);
 #ifdef AUREA_RT
     // 1.2.0 F2: o ambiente sai da SONDA (reflexo e GI traçados); sem sonda
     // (não deveria acontecer: o C++ volta ao pbr.frag), o céu analítico.
@@ -936,13 +914,25 @@ void main() {
             origin = v_world + Ng * min(0.002 * length(u.rtBoxMax.xyz - u.rtBoxMin.xyz),
                                         0.003 * probeDist / facing);
             float lod = rt_lod(reflectionRoughness);
+#ifdef AUREA_ADV
+            // Reflexo borrado não precisa do contorno exato: menos passos, nível mais grosso.
+            bool blurred = reflectionRoughness > 0.5;
+            int reflectionSteps = int(u.rtParams.y * (blurred ? 0.5 : 1.0) + 0.5);
+            radiance = rt_trace(origin, R, max(reflectionSteps, 6), blurred ? 1.0 : 0.0, lod);
+#else
             radiance = rt_trace(origin, R, int(u.rtParams.y + 0.5), 0.0, lod);
+#endif
             // Força do GI: 0 = só a irradiância do céu (como sem traçado), 1 = a
             // luz que rebate de verdade (com a oclusão que a sonda vê), até 2.
             vec3 skyIrr = rt_sky_irradiance(N);
-            irradiance = max(mix(skyIrr, rt_diffuse(origin, N, skyIrr), u.rtParams.x), vec3(0.0))
+#ifdef AUREA_ADV
+            vec3 bounced = u.rtLight.x > 0.5 && u.glass.y < 0.5 ? gathered_light(N, skyIrr) : skyIrr;
+#else
+            vec3 bounced = rt_diffuse(origin, N, skyIrr);
+#endif
+            irradiance = max(mix(skyIrr, bounced, u.rtParams.x), vec3(0.0))
                        + rt_emitters(v_world, N) * u.rtParams.x;
-            brdf = max(texture(t_brdf, vec2(NdotV, roughness)).rg, vec2(0.0));
+            brdf = max(lookup_dfg(NdotV, roughness), vec2(0.0));
         } else {
             irradiance = analytic_env(N, 1.0);
             radiance = analytic_env(R, reflectionRoughness);
@@ -955,11 +945,17 @@ void main() {
         vec3 multiScatter = singleScatter * bounce / max(1.0 - bounce, vec3(1e-3));
         multiScatter = min(multiScatter, 1.0 - singleScatter);
         vec3 specAmb = radiance * singleScatter * specAO + irradiance * multiScatter * ao;
+#ifdef AUREA_ADV
+        vec3 diffAmb = irradiance * diffuseColor * (1.0 - singleScatter - multiScatter)
+                     * colored_occlusion(ao, diffuseColor) * underSheen;
+        specAmb = specAmb * underSheen + irradiance * sheenColor * (sheenAlbedo * ao);
+#else
         vec3 diffAmb = irradiance * diffuseColor * (1.0 - singleScatter - multiScatter) * ao;
+#endif
         vec3 ccAmb = vec3(0.0);
         if (coated) {
             vec3 Rc = reflect(-V, Ng);
-            vec2 brdfc = rtOn ? texture(t_brdf, vec2(NcdotV, ccRough)).rg : env_brdf_approx(NcdotV, ccRough);
+            vec2 brdfc = rtOn ? lookup_dfg(NcdotV, ccRough) : env_brdf_approx(NcdotV, ccRough);
             vec3 coatRadiance = rtOn ? rt_trace(origin, Rc, max(int(u.rtParams.y * 0.5 + 0.5), 4), 0.0,
                                                 rt_lod(ccRough))
                                      : analytic_env(Rc, ccRough);
@@ -1003,11 +999,17 @@ void main() {
         vec3 multiScatter = singleScatter * bounce / max(1.0 - bounce, vec3(1e-3));
         multiScatter = min(multiScatter, 1.0 - singleScatter);
         vec3 specAmb = radiance * singleScatter * specAO + irradiance * multiScatter * ao;
+#ifdef AUREA_ADV
+        vec3 diffAmb = irradiance * diffuseColor * (1.0 - singleScatter - multiScatter)
+                     * colored_occlusion(ao, diffuseColor) * underSheen;
+        specAmb = specAmb * underSheen + irradiance * sheenColor * (sheenAlbedo * ao);
+#else
         vec3 diffAmb = irradiance * diffuseColor * (1.0 - singleScatter - multiScatter) * ao;
+#endif
         vec3 ccAmb = vec3(0.0);
         if (coated) {
             vec3 Rc = reflect(-V, Ng);
-            vec2 brdfc = ibl ? texture(t_brdf, vec2(NcdotV, ccRough)).rg : env_brdf_approx(NcdotV, ccRough);
+            vec2 brdfc = ibl ? lookup_dfg(NcdotV, ccRough) : env_brdf_approx(NcdotV, ccRough);
             vec3 coatRadiance = ibl ? sample_prefilter(Rc, ccRough) : analytic_env(Rc, ccRough);
             float coatOcclusion = specular_occlusion(NcdotV, ao, ccRough);
             ccAmb = coatRadiance * (cc * max(0.04 * brdfc.x + brdfc.y, 0.0) * coatOcclusion);
@@ -1033,6 +1035,44 @@ void main() {
     // transmissão abre o material para o que está atrás.
     float coverageAlpha = alpha * (1.0 - transmission);
     vec3 color = colorD * coverageAlpha + colorS;
+#if defined(AUREA_ADV) && !defined(AUREA_RT)
+    // VIDRO: a luz entra desviada, cruza a espessura e sai; o que se vê é a cena
+    // naquele ponto da tela. Onde não há cena 3D atrás (alfa 0 no fundo) o vidro
+    // continua transparente e a camada de baixo da composição aparece.
+    if (transmission > 0.0 && u.glass.y > 0.5) {
+        float ior = max(u.clearcoat.z, 1.0);
+        float spread = 0.025 * u.glass.x * (ior - 1.0) * 10.0;
+        vec3 exitPoint, exitDir;
+        float path = 0.0;
+        // Vidro áspero de IOR perto de 1 quase não espalha.
+        float blur = roughness * clamp(ior * 2.0 - 2.0, 0.0, 1.0);
+        vec4 behind;
+        if (spread > 0.0) {
+            vec3 at[3];
+            for (int k = 0; k < 3; ++k) {
+                through_solid(v_world, N, V, max(ior + spread * (float(k) - 1.0), 1.0), u.volume.w, exitPoint, exitDir, path);
+                at[k] = exitPoint + exitDir * u.volume.w * 0.5;
+            }
+            behind = backdrop_spectrum(at[0], at[1], at[2], blur);
+        } else {
+            through_solid(v_world, N, V, ior, u.volume.w, exitPoint, exitDir, path);
+            behind = backdrop(exitPoint + exitDir * u.volume.w * 0.5, blur);
+        }
+        // O desvio saiu da cena, mas logo atrás DESTE ponto há cena já desenhada: ela
+        // não pode aparecer sem desvio. Entra o ambiente na direção em que a luz sai.
+        float covered = behind.a < 1.0 ? (1.0 - behind.a) * backdrop_here(v_world) : 0.0;
+        if (covered > 0.0) {
+            vec3 sky = environmentEnabled ? (ibl ? sample_prefilter(exitDir, blur) : analytic_env(exitDir, blur)) * u.envParams.x : vec3(0.0);
+            behind += vec4(sky, 1.0) * covered;
+        }
+        vec3 tint = base.rgb * pow(clamp(u.volume.rgb, 1e-3, 1.0), vec3(path / max(u.volume.w, 1e-3)));
+        vec3 passed = tint * (1.0 - clamp(f0 + (f90 - f0) * fresnel_weight(NdotV), 0.0, 1.0)) * (transmission * alpha);
+        color += behind.rgb * passed;
+        // O alfa cobre o que o vidro absorve ou reflete e o que já foi desenhado.
+        float clear_ = (1.0 - behind.a) * dot(passed, vec3(1.0 / 3.0));
+        coverageAlpha = clamp(alpha - clear_, 0.0, 1.0);
+    }
+#endif
 #ifdef AUREA_RT
     // 1.2.0 F2: REFRAÇÃO (vidro, gelo, água). O raio entra desviado pelo IOR,
     // atravessa a espessura (rtParams2.w, mundo) e segue até o que está atrás
@@ -1040,6 +1080,60 @@ void main() {
     // (Beer - mais grosso ou mais rasante = mais tingido). O que está atrás
     // entra AQUI, desviado: a parte transmitida deixa de ser transparente.
     if (rtOn && transmission > 0.0) {
+#ifdef AUREA_ADV
+        // O que está atrás e cabe na tela vem do fundo já desenhado (nítido e
+        // barato); o raio só completa o que sai da tela ou volta para a câmera.
+        vec3 behind = vec3(0.0), exitPoint, exitDir;
+        float path = 0.0, open_ = 0.0;
+        float ior = max(u.clearcoat.z, 1.0);
+        float spread = 0.25 * u.glass.x * (ior - 1.0);
+        float blur = roughness * clamp(ior * 2.0 - 2.0, 0.0, 1.0);
+        int rays = spread > 0.0 ? 3 : 1;
+        // Sem espessura declarada não há por onde sair: o raio segue desviado pelo
+        // IOR, como sempre foi no traçado.
+        bool solid = u.volume.w > 0.0;
+        float here = -1.0;   // só procura a silhueta se o desvio saiu da cena
+        vec4 spectrum = vec4(0.0);
+        if (rays == 3 && solid && u.glass.y > 0.5) {
+            vec3 at[3];
+            for (int k = 0; k < 3; ++k) {
+                through_solid(v_world, N, V, max(ior + spread * (float(k) - 1.0), 1.0), u.volume.w, exitPoint, exitDir, path);
+                at[k] = exitPoint + exitDir * u.volume.w * 0.5;
+            }
+            spectrum = backdrop_spectrum(at[0], at[1], at[2], blur);
+        }
+        for (int k = 0; k < 3; ++k) {
+            if (k >= rays) break;
+            float bend = max(ior + spread * (rays == 1 ? 0.0 : float(k) - 1.0), 1.0);
+            vec3 c = vec3(0.0);
+            float seen = 0.0;
+            if (solid) {
+                through_solid(v_world, N, V, bend, u.volume.w, exitPoint, exitDir, path);
+            } else {
+                exitDir = normalize(refract(-V, N, 1.0 / bend));   // de fora para dentro sempre refrata
+                exitPoint = v_world + exitDir * (max(u.rtParams2.w, 1e-3) / clamp(dot(exitDir, -N), 0.2, 1.0));
+                float open1 = u.glass.y > 0.5 ? backdrop_inside(v_world) * (1.0 - backdrop(v_world, blur).a) : 0.0;
+                c = rt_trace(exitPoint, exitDir, int(u.rtParams.y + 0.5), 0.0, rt_lod(roughness)) * (1.0 - open1);
+                open_ += open1 / float(rays);
+                seen = 1.0;
+            }
+            if (solid && u.glass.y > 0.5) {
+                vec3 at = exitPoint + exitDir * u.volume.w * 0.5;
+                seen = backdrop_inside(at) * smoothstep(0.0, 0.35, -dot(exitDir, V));
+                if (seen > 0.0) {
+                    vec4 s = rays == 3 ? spectrum : backdrop(at, blur);
+                    // Fora da cena, com cena logo atrás deste ponto: o ambiente (ver acima).
+                    if (s.a < 1.0 && here < 0.0) here = backdrop_here(v_world);
+                    float covered = s.a < 1.0 ? (1.0 - s.a) * here : 0.0;
+                    c = (s.rgb + (covered > 0.0 ? covered * rt_radiance(exitDir, rt_lod(roughness)) : vec3(0.0))) * seen;
+                    open_ += seen * (1.0 - s.a - covered) / float(rays);
+                }
+            }
+            if (seen < 1.0) c += (1.0 - seen) * rt_trace(exitPoint, exitDir, int(u.rtParams.y + 0.5), 0.0, rt_lod(roughness));
+            if (rays == 1) behind = c; else behind[k] = c[k];
+        }
+        vec3 tint = base.rgb * pow(clamp(u.volume.rgb, 1e-3, 1.0), vec3(path / max(u.volume.w, 1e-3)));
+#else
         vec3 Tdir = refract(-V, N, 1.0 / max(u.clearcoat.z, 1.0));
         if (dot(Tdir, Tdir) < 1e-6) Tdir = reflect(-V, N);   // reflexão interna total
         Tdir = normalize(Tdir);
@@ -1048,8 +1142,13 @@ void main() {
         vec3 behind = rt_trace(v_world + Tdir * path, Tdir, int(u.rtParams.y + 0.5), 0.0,
                                rt_lod(roughness));
         vec3 tint = pow(max(base.rgb, vec3(1e-3)), vec3(path / thickness));
+#endif
         color += behind * tint * (1.0 - clamp(rtFresnel, 0.0, 1.0)) * (transmission * alpha);
         coverageAlpha += transmission * alpha;
+#ifdef AUREA_ADV
+        // Sem cena 3D atrás o vidro deixa ver a camada de baixo da composição.
+        coverageAlpha = clamp(coverageAlpha - open_ * dot(tint, vec3(1.0 / 3.0)) * transmission * alpha, 0.0, 1.0);
+#endif
     }
 #endif
     // Linear HDR: exposição DO OBJETO (ambiente próprio, v22) aqui; a do grupo,

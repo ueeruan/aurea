@@ -151,6 +151,8 @@ bool has_new_algorithm(const char* key) {
 AUREA_TEST(LightGlowGoldenGpu, LegacyInstancesMatchBuild2140Goldens) {
     AUREA_REQUIRE_GPU();
     using namespace light_golden;
+    // Referências refeitas em 22/12/2026: 357615535 (1.1.4) mudou de propósito a borda das letras no atlas
+    // SDF. A imagem da direita, com o mesmo brilho, ficou idêntica (0/255); só a borda do texto mudou.
     const bool write = std::getenv("AUREA_WRITE_LIGHT_GOLDENS") != nullptr;
     if (write) std::filesystem::create_directories(std::string(AUREA_TEST_DATA_DIR) + "/golden/light");
     for (const Case& c : cases()) {
@@ -170,6 +172,7 @@ AUREA_TEST(LightGlowGoldenGpu, LegacyInstancesMatchBuild2140Goldens) {
         if (golden.rgba.size() != img.rgba.size()) continue;
         const u32 diff = max_diff(golden, img);
         std::printf("    %-18s legado: diff max %u/255, algoritmo=%d\n", c.file, diff, algorithm);
+        if (diff > 2u) (void)write_png(std::string("light_") + c.file + ".png", img);   // na pasta de execução
         AUREA_CHECK(diff <= 2u);
         // Instância salva sem o slot do algoritmo abre no desenho legado.
         if (has_new_algorithm(c.key)) AUREA_CHECK_EQ(algorithm, 0);

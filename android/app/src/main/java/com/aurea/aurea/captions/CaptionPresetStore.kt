@@ -50,7 +50,9 @@ class CaptionPresetStore(private val context: Context) {
     private fun write(entry: JSONObject, mine: Boolean) {
         val id = entry.getString("id"); require(id.matches(Regex("[a-f0-9-]{36}")))
         val target = File(directory(mine), "$id.json"); val temporary = File(directory(mine), "$id.part")
-        temporary.writeText(entry.toString()); if (!temporary.renameTo(target)) throw IOException(AppText.get(context, R.string.app_preset_save_failed))
+        temporary.writeText(entry.toString())
+        // No Windows (Aurea PC) o renameTo não substitui: o preset atualizado na comunidade nunca era gravado.
+        if (!temporary.renameTo(target) && !(target.delete() && temporary.renameTo(target))) throw IOException(AppText.get(context, R.string.app_preset_save_failed))
     }
     fun download(entry: JSONObject): JSONObject {
         if (entry.has("preset")) return entry

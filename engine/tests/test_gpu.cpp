@@ -15,10 +15,13 @@
 //  o resto).
 // =============================================================================
 #include "../src/render/EffectThumbnails.hpp"
+#include "../src/hyper/neural/NeuralRetime.hpp"
 #include "TestFramework.hpp"
+#include "Slice.hpp"
 
 #if defined(AUREA_TEST_VULKAN)
 
+#include "CaptureRetry.hpp"
 #include "ImageIO.hpp"
 #include "SyntheticVideo.hpp"
 #include "CapturedExportProof.hpp"
@@ -392,19 +395,28 @@ struct Scene {
         rs.sceneEditor = editor;
         FrameSnapshot snap;
         static u64 frame = 0;
-        for (int attempt = 0; attempt < 1500; ++attempt) {
-            g.renderer.prepare(*comp, project, t, &media, &Scene::lookup, this, rs, ++frame, 0,
-                               DecodeMode::Still, 1.0f, snap);
-            if (snap.missingVideoFrames == 0 && snap.staleVideoFrames == 0) break;
-            for (RenderLayer& l : snap.layers) l.source.frame.reset();
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        }
         const u32 w = std::max(1u, comp->width() * outputMultiplier / den);
         const u32 h = std::max(1u, comp->height() * outputMultiplier / den);
         OffscreenTarget off{g.target(w, h), w, h};
         FrameStats stats;
         RenderTimings timings;
-        const Status s = g.renderer.render(snap, rs, &off, stats, timings);
+        Status s = OkStatus;
+        // Como o motor (render_offscreen): o quadro final a que ainda falta um vizinho no tempo sai
+        // marcado como incompleto e é refeito (357615535, 1.1.4; antes o prepare já o contava).
+        for (int round = 0; round < 300; ++round) {
+            for (int attempt = 0; attempt < 1500; ++attempt) {
+                g.renderer.prepare(*comp, project, t, &media, &Scene::lookup, this, rs, ++frame, 0,
+                                   DecodeMode::Still, 1.0f, snap);
+                if (snap.missingVideoFrames == 0 && snap.staleVideoFrames == 0) break;
+                for (RenderLayer& l : snap.layers) l.source.frame.reset();
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            s = g.renderer.render(snap, rs, &off, stats, timings);
+            if (!finalQuality || !s.ok() || !g.renderer.take_incomplete()) break;   // na prévia, quem lê é o teste
+            g.backend.wait_idle();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        if (!s.ok()) std::printf("    render offscreen: %s\n", std::string(s.message()).c_str());
         AUREA_CHECK_MSG(s.ok(), "render offscreen falhou");
         g.backend.wait_idle();
         std::vector<u16> half(static_cast<usize>(w) * h * 4);
@@ -1116,12 +1128,21 @@ AUREA_TEST(Gpu, GlowAddsLightOnlyAboveThreshold) {
     AUREA_CHECK_NEAR(dimg.v(32, 32).x, srgb_decode(60 / 255.0f), 0.002);
 }
 
+/// A instância nova nasce no modo de referência (61e972f56, 1.1.1), que não lê os controles
+/// clássicos. Os projetos salvos usam o modo clássico: é ele que estes testes medem.
+void classic_deep_glow(EffectInstance& e) {
+    const u32 mode = gpu().effects.params(e.type)->find("render_mode");
+    AUREA_CHECK(mode < e.params.size());
+    if (mode < e.params.size()) e.params[mode].constant = ParamValue::scalar(0);
+}
+
 AUREA_TEST(Gpu, DeepGlowOpticalHaloSurvivesTransparencyAndExposure) {
     AUREA_REQUIRE_GPU();
     Scene s(256, 256);
     s.comp->set_background(Color{0, 0, 0, 0});
     const LayerId id = s.image(uniform_image(16, 16, 255, 255, 255), 128, 128);
     auto& e = s.add_effect(id, effect_keys::kDeepGlow);
+    classic_deep_glow(e);
     e.params[15].constant = ParamValue::scalar(0); // algoritmo 0: os dois halos (projeto antigo)
     e.params[0].constant = ParamValue::scalar(0); // no threshold attenuation
     e.params[2].constant = ParamValue::scalar(80);
@@ -1153,6 +1174,7 @@ AUREA_TEST(Gpu, NewDeepGlowUsesLinearOpticalFalloffAndHdrThreshold) {
     scene.comp->set_background(Color{0, 0, 0, 0});
     const LayerId layer = scene.image(uniform_image(16, 16, 255, 255, 255), 128, 128);
     auto& effect = scene.add_effect(layer, effect_keys::kDeepGlow);
+    classic_deep_glow(effect);
     AUREA_CHECK_EQ(effect.params[15].constant.v[0], 2.f);
     effect.params[0].constant = ParamValue::scalar(0.f);
     effect.params[2].constant = ParamValue::scalar(80.f);
@@ -1179,6 +1201,7 @@ AUREA_TEST(Gpu, DeepGlowLightsSaturatedColorsLikeLightOnes) {
         s.comp->set_background(Color{0, 0, 0, 0});
         const LayerId id = s.image(uniform_image(16, 16, r, g, b), 64, 64);
         auto& e = s.add_effect(id, effect_keys::kDeepGlow);   // limite padrão (55%)
+        classic_deep_glow(e);
         e.params[10].constant = ParamValue::boolean(true);     // só o brilho
         const FloatImage img = s.render();
         const Vec4 halo = img.v(64 + 14, 64);
@@ -1191,6 +1214,31 @@ AUREA_TEST(Gpu, DeepGlowLightsSaturatedColorsLikeLightOnes) {
     AUREA_CHECK(red > white * 0.2f);
     // Escuro continua sem brilho.
     AUREA_CHECK(glowOf(60, 0, 0) < 0.002f);
+}
+
+// Dois quadros que a exportação recusava inteiros (achados pelo Fuzz): recorte do Cartoon Moblur maior
+// que a imagem ("empty bounds") e Deep Glow no máximo ("memoria de GPU esgotada").
+AUREA_TEST(Gpu, EffectExtremesStillProduceTheFinalFrame) {
+    AUREA_REQUIRE_GPU();
+    const auto render = [](const char* key, std::initializer_list<std::pair<const char*, f32>> values) {
+        Scene s(160, 90);
+        s.comp->set_background(Color{0, 0, 0, 1});
+        const LayerId id = s.image(uniform_image(64, 36, 255, 255, 255), 80, 45);
+        auto& e = s.add_effect(id, key);
+        const auto* specs = gpu().effects.params(e.type);
+        for (const auto& [name, value] : values) {
+            const u32 p = specs->find(name);
+            AUREA_CHECK_MSG(p < e.params.size(), name);
+            if (p < e.params.size()) e.params[p].constant = ParamValue::scalar(value);
+        }
+        return s.render(FrameIndex{0}, 1, true);   // confere que o render não falhou
+    };
+    const FloatImage gone = render("aurea.motion.cartoon_moblur", {{"right", -1000.f}, {"left", -1000.f}});
+    AUREA_CHECK_NEAR(gone.mean().x, 0.0f, 1e-4f);
+    const FloatImage glow = render(effect_keys::kDeepGlow, {{"ref_radius", 2000.f}, {"ref_aux_expansion", 2000.f},
+        {"ref_left", 1000.f}, {"ref_right", 1000.f}, {"ref_top", 1000.f}, {"ref_bottom", 1000.f}});
+    AUREA_CHECK(glow.v(80, 45).x > 0.5f);
+    for (f32 v : glow.px) AUREA_CHECK(std::isfinite(v));
 }
 
 AUREA_TEST(Gpu, PixelSortOrdersRatherThanDuplicatesBrightPixels) {
@@ -1899,9 +1947,13 @@ struct Scene3DRig {
         Image8 img;
         std::vector<u8> rgba;
         u32 w = 0, h = 0;
-        const auto status = preview ? e.capture_preview_frame_rgba(maxDim, rgba, w, h)
-                                    : e.capture_frame_rgba(maxDim, rgba, w, h);
-        AUREA_CHECK(status.ok());
+        const Status status = retry_capture([&] {
+            return preview ? e.capture_preview_frame_rgba(maxDim, rgba, w, h)
+                           : e.capture_frame_rgba(maxDim, rgba, w, h);
+        });
+        AUREA_CHECK_MSG(status.ok(), std::string(status.message()).c_str());
+        // A falha já está contada: imagem preta em vez de ponteiro nulo para quem mede os pixels.
+        if (rgba.size() < static_cast<usize>(w) * h * 4) rgba.assign(static_cast<usize>(w) * h * 4, 0);
         img.width = w;
         img.height = h;
         img.rgba = std::move(rgba);
@@ -2063,6 +2115,8 @@ AUREA_TEST(Gpu, Scene3DPickedTexturesChangeTheRender) {
         if (!missing.empty()) AUREA_CHECK(missing[0] == "Verde.png");
         const std::string target = rig.e.model_folder(*id);
         AUREA_CHECK(!target.empty());
+        // O estúdio padrão ficou mais claro (357615535, 1.1.4) e o verde lavava no tone map: meia luz mede a textura.
+        AUREA_CHECK(rig.e.set_environment_params(0.5f, 0.0f));
         const Image8 before = rig.capture(256);
         AUREA_CHECK(fx::write_solid_png(target + missing.at(0), 0, 255, 0));
         const Result<u32> left = rig.e.reload_model_textures(*id);
@@ -2693,6 +2747,8 @@ AUREA_TEST(Gpu, Scene3DKeyLightCastsShadows) {
     auto id = rig.e.import_model(mi);
     AUREA_CHECK(id.ok());
     if (!id.ok()) return;
+    // O estúdio padrão ficou mais claro (357615535, 1.1.4) e enche a sombra: meia luz mede a luz principal.
+    AUREA_CHECK(rig.e.set_environment_params(0.5f, 0.0f));
     const Image8 lit = rig.capture(512);
     // Sem projetar sombra: a mesma cena, só o passe de sombra desligado.
     Composition* comp = rig.e.project()->timeline().composition(rig.e.project()->timeline().current());
@@ -8855,8 +8911,11 @@ AUREA_TEST(Gpu, EveryCatalogEffectEitherRendersAPreviewOrSaysWhyNot) {
         const Effect& e = g.effects.at(i);
         rgba.clear();
         const Status s = g.renderer.render_effect_preview(g.effects, e.type_id(), 96, 60, rgba);
+        // Com ilustração (b7bd9a2d1, 1.1.5) o catálogo mostra o desenho e nunca pede esta
+        // prévia: a Extrusão, por exemplo, precisa do contorno de uma camada.
         const bool structural = e.effect_class() == EffectClass::Temporal
-                             || e.effect_class() == EffectClass::Global;
+                             || e.effect_class() == EffectClass::Global
+                             || !effect_thumb_art(e.info().key).empty();
         if (s.ok()) {
             if (rgba.size() != static_cast<usize>(96) * 60 * 4) {
                 std::printf("\n    '%s' devolveu %zu bytes", e.info().name, rgba.size());
@@ -8941,6 +9000,8 @@ AUREA_TEST(Gpu, EveryCatalogEffectRendersAnAnimatedPreviewSequence) {
     std::vector<u8> all;
     for (u32 i = 0; i < g.effects.count(); ++i) {
         const Effect& e = g.effects.at(i);
+        // Com ilustração (b7bd9a2d1, 1.1.5) o motor não anima a ficha.
+        if (!effect_thumb_art(e.info().key).empty()) continue;
         for (const Pass& pass : passes) {
             const usize frameBytes = static_cast<usize>(pass.w) * pass.h * 4;
             all.clear();
@@ -9770,6 +9831,58 @@ AUREA_TEST(Gpu, EveryRegisteredEffectSurvivesOnePixelAndTransparentLayers) {
 // visível também precisam existir: LUT, guia de repetição, pixels transparentes
 // e um instante não neutro. Controles que exigem outro tipo de camada/contexto
 // são verificados pelos testes específicos de comportamento citados abaixo.
+namespace {
+/// Efeitos que não desenham numa foto comum, com o motivo e quem os cobre.
+const char* needs_other_context(const char* key) {
+    struct Entry { const char* key; const char* why; };
+    static constexpr Entry kEntries[] = {
+        {"aurea.move.autobeat", "precisa das batidas da música (test_motion_extras.cpp)"},
+        {"aurea.3d.replicator", "só em modelo, texto ou forma 3D"},
+        {"aurea.3d.toon", "só em modelo, texto ou forma 3D"},
+        {"aurea.3d.spacing", "só em texto 3D"},
+        {"aurea.3d.deform", "só em modelo, texto ou forma 3D"},
+        {"aurea.3d.scatter_surface", "só em modelo, texto ou forma 3D"},
+        {"aurea.3d.physics", "só em modelo, texto ou forma 3D"},
+        {"aurea.camera.motion", "só em câmera"},
+        {"aurea.shape3d.cloud", "só em texto ou forma 3D (Cloud3DGpu)"},
+        {"aurea.tool.camera_track", "ferramenta: guarda o rastreio, não desenha"},
+        {"aurea.tool.tracking", "ferramenta: guarda o rastreio, não desenha"},
+        {"aurea.rig.part", "papel da camada no Rig 2D, não desenha"},
+        {"aurea.generate.extrude_reference", "precisa do contorno de texto, forma ou máscara (ExtrudeReferenceGpu)"},
+    };
+    for (const Entry& e : kEntries) if (std::strcmp(e.key, key) == 0) return e.why;
+    return nullptr;
+}
+/// Efeitos que juntam a camada com OUTRA: sem escolher a segunda, nada muda.
+bool reads_second_layer(const char* key) {
+    static constexpr const char* kKeys[] = {
+        "aurea.color.blend_layers", "aurea.key.set_matte", "aurea.composite.layer_blend_modes",
+        "aurea.composite.math_ops_layers", "aurea.composite.z_comp_depth", "aurea.composite.edge_flash_light",
+        "aurea.time.flicker_match_level", "aurea.time.flicker_match_color",
+        "aurea.time.flicker_match_matte", "aurea.time.flicker_match_matte_color",
+    };
+    return std::any_of(std::begin(kKeys), std::end(kKeys), [&](const char* k) { return std::strcmp(k, key) == 0; });
+}
+/// Efeitos neutros nos padrões nesta foto de 96 px: um valor que aparece nela.
+void expose_small_frame(const char* key, const ParameterRegistry& params, EffectInstance& e) {
+    struct Entry { const char* key; const char* param; f32 value; };
+    static constexpr Entry kEntries[] = {
+        {"aurea.transition.circular_aperture", "completion", 50.0f},   // começa em 0 (camada inteira)
+        {"aurea.light.spot_light", "light1_z", 40.0f},                 // a 480 px o cone cobre o quadro com luz 1
+        {"aurea.blur.deband_diffuse", "edge_threshold", 4.0f},         // o degradê anda 2,7 níveis por px: com 2 tudo é borda
+        {"aurea.blur.deband_diffuse", "diffuse_threshold", 8.0f},      // e o vizinho a 1 nível fica a menos de 1 px
+        {"aurea.key.set_matte", "channel", 0.0f},                      // vermelho: o alfa da outra foto é cheio
+        {"aurea.blur.sharpen_detail_bands", "edge_threshold", 1.0f},   // a foto é só borda forte, que ele não afia
+    };
+    for (const Entry& entry : kEntries) {
+        if (std::strcmp(entry.key, key) != 0) continue;
+        const u32 p = params.find(entry.param);
+        AUREA_CHECK_MSG(p < params.count(), key);
+        if (p < params.count()) e.params[p].constant = ParamValue::scalar(entry.value);
+    }
+}
+} // namespace
+
 AUREA_TEST(Gpu, EveryCatalogEffectChangesTheProjectFrame) {
     AUREA_REQUIRE_GPU();
     std::vector<std::string> inert;
@@ -9803,6 +9916,8 @@ AUREA_TEST(Gpu, EveryCatalogEffectChangesTheProjectFrame) {
         if (fx.type_id() == effect_type_id(effect_keys::kRotobrush)) continue;
         // Remover fundo: o mesmo modelo; BgRemoveGpu.* confere recorte, controles e export.
         if (fx.type_id() == effect_type_id(effect_keys::kBackgroundRemove)) continue;
+        // Os que chegaram depois desta lista e só agem noutro tipo de camada ou contexto.
+        if (needs_other_context(key)) continue;
         const bool parenting = fx.type_id() == effect_type_id(effect_keys::kParentingHelper);
         const bool shadow = fx.type_id() == effect_type_id(effect_keys::kShadowStudio3);
         const bool cubeLut = fx.type_id() == effect_type_id(effect_keys::kCubeLut);
@@ -9812,8 +9927,10 @@ AUREA_TEST(Gpu, EveryCatalogEffectChangesTheProjectFrame) {
         const bool solidMatte = std::strcmp(key, "aurea.key.solid_matte") == 0;
         // AE 2026: Remover fosco de cor só mexe em borda SEMITRANSPARENTE; Mesclar
         // precisa de outra camada (escondida, só serve de entrada).
-        const bool halfAlpha = std::strcmp(key, "aurea.color.remove_color_matting") == 0;
-        const bool blendLayer = std::strcmp(key, "aurea.color.blend_layers") == 0;
+        // Os que compõem a camada POR CIMA da outra só mostram a de baixo onde ela não é opaca.
+        const bool blendLayer = reads_second_layer(key);
+        const bool halfAlpha = std::strcmp(key, "aurea.color.remove_color_matting") == 0
+                            || (blendLayer && std::strncmp(key, "aurea.composite.", 16) == 0);
         const bool timedMotion = std::strcmp(key, "aurea.motion.blink") == 0 || std::strcmp(key, "aurea.motion.swing_range") == 0;
         const FrameIndex sampleFrame{timedMotion ? 11 : 0};
         // Sombra projetada e Borda desenham FORA da caixa da camada: com a
@@ -9825,7 +9942,8 @@ AUREA_TEST(Gpu, EveryCatalogEffectChangesTheProjectFrame) {
                              fx.type_id() == effect_type_id(effect_keys::kBorder) ||
                              std::strcmp(key, "aurea.stylize.long_shadow") == 0 ||   // 0.4.6: sombra longa também
                              std::strcmp(key, "aurea.stylize.radial_shadow") == 0 ||   // AE 2026: sombra radial
-                             std::strcmp(key, "aurea.stylize.radial_shadow_reference") == 0;
+                             std::strcmp(key, "aurea.stylize.radial_shadow_reference") == 0 ||
+                             std::strcmp(key, "aurea.light.drop_shadow") == 0;
         const ParameterRegistry& params = gpu().effects.params_at(i);
         Scene s(96, 96);
         // Black shadows need exposed, lit background; a full opaque image
@@ -9887,7 +10005,15 @@ AUREA_TEST(Gpu, EveryCatalogEffectChangesTheProjectFrame) {
             e.params[6].constant = ParamValue::scalar(26);
         }
         if (solidMatte) e.params[0].constant = ParamValue::color(0, 0, 1, 1);
+        expose_small_frame(key, params, e);
         if (std::strcmp(key, "aurea.transform.offset") == 0) e.params[0].constant = ParamValue::vec2(17, 11);
+        // Traço no caminho segue a máscara da camada: sem caminho não desenha nada.
+        if (std::strcmp(key, "aurea.generate.path_stroke") == 0) {
+            Mask m;
+            m.operation = MaskOperation::None;
+            for (Vec2 p : {Vec2{20, 20}, Vec2{76, 20}, Vec2{76, 76}, Vec2{20, 76}}) m.points.push_back({p, {}, {}});
+            s.comp->layer(id)->masks.push_back(std::move(m));
+        }
         // AE reference batch C: Smear moves the source mask inside the boundary mask.
         if (std::strcmp(key, "aurea.distort.smear_mask_reference") == 0) {
             auto addMask = [&](f32 x0, f32 y0, f32 x1, f32 y1) {
@@ -9906,8 +10032,12 @@ AUREA_TEST(Gpu, EveryCatalogEffectChangesTheProjectFrame) {
             const LayerId other = s.image(quadrants(size, size), 48, 48);
             s.comp->layer(other)->visible = false;
             s.comp->reorder_layer(id, s.comp->order().size() - 1);
-            e.params[0].constant.ref = other.pack();
-            e.params[0].constant.v[0] = static_cast<f32>(other.index);
+            for (u32 slot = 0; slot < fx.input_layer_count(); ++slot) {
+                const i32 p = fx.input_layer_param_at(slot);
+                if (p < 0 || static_cast<u32>(p) >= params.count()) continue;
+                e.params[p].constant.ref = other.pack();
+                e.params[p].constant.v[0] = static_cast<f32>(other.index);
+            }
         }
         s.comp->layer(id)->effects.push_back(std::move(e));
         // A prévia da IA local é assíncrona (não trava o render); a qualidade
@@ -10460,6 +10590,27 @@ AUREA_TEST(Gpu, Scene3DLensFocalLengthZoomsTheRenderedProjection) {
     AUREA_CHECK_NEAR(ratio, 2.0f, 0.12f);
     AUREA_CHECK(k0.w() + 1 >= w24.w() && k0.w() <= w24.w() + 1);
     AUREA_CHECK(k60.w() + 1 >= w48.w() && k60.w() <= w48.w() + 1);
+}
+
+AUREA_TEST(Gpu, ReimportingAChangedModelFileLoadsTheNewContent) {
+    AUREA_REQUIRE_GPU();
+    // O mesmo arquivo de novo divide o asset (8346a14b1); exportado por cima com
+    // outro conteúdo no mesmo caminho e tamanho, é outro modelo.
+    Scene3DRig rig(320, 180);
+    ModelImport mi;
+    mi.path = write_triangle_gltf(true, 1.0f, 0.0f, 0.0f);
+    const Result<u64> red = rig.e.import_model(mi);
+    const Result<u64> again = rig.e.import_model(mi);
+    AUREA_CHECK(write_triangle_gltf(true, 0.0f, 1.0f, 0.0f) == mi.path);
+    const Result<u64> green = rig.e.import_model(mi);
+    AUREA_CHECK(red.ok() && again.ok() && green.ok());
+    if (!red.ok() || !again.ok() || !green.ok()) return;
+    const auto scene = [&](u64 id) { return current_comp(rig.e)->layer(LayerId::unpack(id))->model.scene.pack(); };
+    AUREA_CHECK_EQ(scene(*red), scene(*again));
+    AUREA_CHECK(scene(*green) != scene(*red));
+    const Image8 img = rig.capture(320);   // a última camada fica na frente
+    const u8* c = img.at(160, 90);
+    AUREA_CHECK(c[1] > 200 && c[0] < 40);
 }
 
 AUREA_TEST(Gpu, Scene3DDepthOfFieldBlursOutOfFocusAndKeepsTheFocusPlaneSharp) {
@@ -12005,7 +12156,7 @@ AUREA_TEST(Gpu, Text3DKeepsItsShadingWhenPreviewQualityDrops) {
     std::vector<u16> half(320 * 180 * 4);
     // Média do vermelho e do verde nos pixels do texto (os que não são fundo).
     auto medir = [&](f32& r, f32& g, u32& n) {
-        AUREA_CHECK(rig.e.render_offscreen(target, 320, 180, true).ok());
+        AUREA_CHECK(aurea::test::retry_capture([&] { return rig.e.render_offscreen(target, 320, 180, true); }).ok());
         AUREA_CHECK(rig.e.gpu()->read_texture(target, half.data(), 320 * 8).ok());
         f64 sr = 0, sg = 0;
         n = 0;
@@ -13589,12 +13740,14 @@ AUREA_TEST(Gpu, DepthMapOnVideoRunsOncePerSourceFrame) {
     (void)gpu().renderer.take_incomplete();
     (void)s.render(FrameIndex{40}, 1, false);
     AUREA_CHECK(gpu().renderer.take_incomplete());   // agendado, não esperado
-    for (int i = 0; i < 2000 && svc->stats().inferences == base; ++i)
+    // Desde be330d99a (1.1.6) o mapa de vídeo é estabilizado com os dois vizinhos: três quadros crus
+    // (39, 40 e 41) passam pela rede e só então o mapa do 40 existe. Espera o pedido inteiro terminar.
+    for (int i = 0; i < 2000 && svc->activity_state() == 1u; ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    AUREA_CHECK_EQ(svc->stats().inferences, base + 1);
+    AUREA_CHECK_EQ(svc->stats().inferences, base + 3);
     const FloatImage later = s.render(FrameIndex{40}, 1, false);
     AUREA_CHECK(!gpu().renderer.take_incomplete());
-    AUREA_CHECK_EQ(svc->stats().inferences, base + 1);
+    AUREA_CHECK_EQ(svc->stats().inferences, base + 3);
     AUREA_CHECK(depth_max_diff(later, preview) > 1e-3f);   // outro quadro, outro mapa
     gpu().renderer.release_project_resources();
 }
@@ -13618,10 +13771,11 @@ AUREA_TEST(Gpu, DepthMapOnVideoShowsTheLatestReadyMapWhilePlaying) {
     ai::DepthMapService* svc = gpu().renderer.depth_service();
     AUREA_CHECK(svc != nullptr);
     if (!svc) return;
-    const u64 base = svc->stats().inferences;
-    for (int i = 0; i < 2000 && svc->stats().inferences == base; ++i)
+    // O pedido inteiro (três quadros crus desde be330d99a), não só a primeira passada da rede.
+    for (int i = 0; i < 2000 && svc->activity_state() == 1u; ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    AUREA_CHECK(svc->stats().inferences > base);
+    AUREA_CHECK_EQ(svc->activity_state(), 0u);
+    AUREA_CHECK(svc->stats().inferences >= 3u);
     // O play já andou: o quadro 26 ainda não tem mapa, mas o do 20 está pronto.
     (void)gpu().renderer.take_incomplete();
     const FloatImage playing = s.render(FrameIndex{26}, 1, false);
@@ -13919,6 +14073,101 @@ AUREA_TEST(Gpu, ParticularLayerPresetsDrawDeterministically) {
 // Animadores de camada, ajuste só na camada de baixo e comprimento do rastro
 // (recursos do app antigo, avaliados no motor: prévia = export)
 // =============================================================================
+AUREA_TEST(Gpu, MoneyParticlesBlurInTheirThreeDPath) {
+    // 1.2.6 (Discord, 3D Money Particle sem motion blur): a chave da camada e a
+    // da composição borram a queda e o giro das notas, na prévia e no export.
+    AUREA_REQUIRE_GPU();
+    Scene3DRig rig(320, 180);
+    const auto id = rig.e.add_particles(19);
+    AUREA_CHECK(id.ok());
+    if (!id.ok()) return;
+    seek_frame(rig.e, 45);
+    auto* comp = current_comp(rig.e);
+    for (const bool preview : {false, true}) {
+        const auto shot = [&](bool on) {
+            comp->motion_blur().enabled = on;
+            comp->layer(LayerId::unpack(*id))->motionBlur = on;
+            seek_frame(rig.e, 44);
+            seek_frame(rig.e, 45);
+            return rig.capture(320, preview);
+        };
+        const Image8 sharp = shot(false), blurred = shot(true);
+        u64 changed = 0;
+        for (usize i = 0; i + 3 < std::min(sharp.rgba.size(), blurred.rgba.size()); i += 4)
+            changed += std::abs(sharp.rgba[i] - blurred.rgba[i]) > 12;
+        std::printf("    dinheiro %s: cobertura %.4f -> %.4f, pixels mudados %llu\n", preview ? "previa" : "export",
+                    coverage(sharp), coverage(blurred), static_cast<unsigned long long>(changed));
+        AUREA_CHECK(coverage(sharp) > 0.005f);
+        AUREA_CHECK_MSG(coverage(blurred) > coverage(sharp) * 1.02f, "as notas deviam deixar rastro");
+        AUREA_CHECK(changed > 300);
+        if (const char* dir = std::getenv("AUREA_FX_DUMP"); dir && *dir) {
+            const std::string base = std::string(dir) + (preview ? "/dinheiro_previa_" : "/dinheiro_export_");
+            (void)write_png(base + "sem.png", sharp);
+            (void)write_png(base + "com.png", blurred);
+        }
+    }
+}
+
+AUREA_TEST(Gpu, MoneyParticlesBlurWithTheMovingCamera) {
+    // O caso do print do Discord: as outras partículas viram riscos com a câmera
+    // andando e as notas ficavam nítidas. Sozinhas, com efeito e com vizinho 3D.
+    AUREA_REQUIRE_GPU();
+    const char* const cases[] = {"sozinha", "com brilho", "com particulas ao lado"};
+    for (u32 mode = 0; mode < 3; ++mode) {
+        Scene3DRig rig(320, 180);
+        const auto id = rig.e.add_particles(19);
+        AUREA_CHECK(id.ok());
+        if (!id.ok()) return;
+        if (mode == 1) {
+            Command add{};
+            add.type = CommandType::EffectAdd;
+            add.effect_add.layer = LayerId::unpack(*id);
+            add.effect_add.effectType = effect_type_id(effect_keys::kGlow);
+            add.effect_add.index = kInvalidIndex;
+            AUREA_CHECK(rig.e.apply_command(add).ok());
+        }
+        u64 other = 0;
+        if (mode == 2) { const auto p = rig.e.add_particles(particular::kPresetBase + 6); AUREA_CHECK(p.ok()); other = p.ok() ? *p : 0; }
+        const auto cam = rig.e.add_camera();
+        AUREA_CHECK(cam.ok());
+        seek_frame(rig.e, 45);
+        auto* comp = current_comp(rig.e);
+        Layer* camera = comp->layer(LayerId::unpack(*cam));
+        const f32 x = camera->transform.position.x;
+        camera->tracks.get_or_create(TrackProperty::PositionX).set(FrameIndex{40}, x - 400.0f);
+        camera->tracks.get_or_create(TrackProperty::PositionX).set(FrameIndex{50}, x + 400.0f);
+        for (const bool preview : {false, true}) {
+            const auto shot = [&](bool on) {
+                comp->motion_blur().enabled = on;
+                comp->layer(LayerId::unpack(*id))->motionBlur = on;
+                if (other) comp->layer(LayerId::unpack(other))->motionBlur = on;
+                seek_frame(rig.e, 44);
+                seek_frame(rig.e, 45);
+                return rig.capture(320, preview);
+            };
+            const Image8 sharp = shot(false), blurred = shot(true);
+            // Borda vertical por linha: a câmera anda 40 px por quadro e o borrão a apaga.
+            const auto edges = [](const Image8& im) {
+                f64 sum = 0;
+                for (u32 y = 0; y < im.height; ++y) for (u32 px = 1; px < im.width; ++px) {
+                    const usize i = (static_cast<usize>(y) * im.width + px) * 4;
+                    const f64 d = static_cast<f64>(im.rgba[i + 1]) - im.rgba[i - 3];
+                    sum += d * d;
+                }
+                return sum;
+            };
+            const f64 keep = edges(blurred) / std::max(1.0, edges(sharp));
+            std::printf("    dinheiro com camera, %s, %s: borda que sobra %.3f\n", cases[mode], preview ? "previa" : "export", keep);
+            AUREA_CHECK_MSG(keep < 0.35, cases[mode]);
+            if (const char* dir = std::getenv("AUREA_FX_DUMP"); dir && *dir) {
+                const std::string base = std::string(dir) + "/camera_" + std::to_string(mode) + (preview ? "_previa_" : "_export_");
+                (void)write_png(base + "sem.png", sharp);
+                (void)write_png(base + "com.png", blurred);
+            }
+        }
+    }
+}
+
 AUREA_TEST(Gpu, LayerAnimatorEntryMovesAndFadesTheWholeLayer) {
     AUREA_REQUIRE_GPU();
     Scene s(64, 64);
@@ -14946,6 +15195,8 @@ AUREA_TEST(Regression2135Gpu, SceneFlareFollowsParentCameraAndCullsBehindLens) {
     AUREA_CHECK(result.ok()); if(!result.ok())return;
     auto* comp=current_comp(rig.e); const auto id=LayerId::unpack(*result);
     auto layer=[&](){return current_comp(rig.e)->layer(id);};
+    layer()->transform.position={160,90,0};
+    layer()->effects[0].params[6].constant=ParamValue::scalar(0);
     layer()->effects[0].params[3].constant=ParamValue::scalar(15);
     layer()->effects[0].params[4].constant=ParamValue::scalar(0);
     const auto first=rig.capture(320); AUREA_CHECK(first.at(160,90)[0]>150);
@@ -15855,9 +16106,11 @@ AUREA_TEST(Gpu, Scene3DTexturedModelsKeepTexturesOnPhoneBudget) {
         AUREA_CHECK_MSG(id.ok(), names[format]);
         if (id.ok()) {
             AUREA_CHECK_MSG(e.model_missing_textures(*id).empty(), names[format]);
+            // O estúdio padrão ficou mais claro (357615535, 1.1.4) e o verde lavava no tone map: meia luz mede a textura.
+            AUREA_CHECK(e.set_environment_params(0.5f, 0.0f));
             std::vector<u8> rgba;
             u32 w = 0, h = 0;
-            AUREA_CHECK(e.capture_frame_rgba(256, rgba, w, h).ok());
+            AUREA_CHECK(aurea::test::retry_capture([&] { return e.capture_frame_rgba(256, rgba, w, h); }).ok());
             if (w && h && rgba.size() >= static_cast<usize>(w) * h * 4) {
                 const u8* c = &rgba[(static_cast<usize>(h / 2) * w + w / 2) * 4];
                 std::printf("\n    %s: centro %u,%u,%u (%s)", names[format], c[0], c[1], c[2], detail.c_str());
@@ -15883,6 +16136,8 @@ AUREA_TEST(Gpu, Scene3DTexturedModelsKeepTexturesOnPhoneBudget) {
 
 #include "RaysFootprintGpu.inl"
 #include "SceneWarmupGpu.inl"
+#include "VulkanGrowthGpu.inl"
+#include "RendererCachesGpu.inl"
 #include "VulkanMrtGpu.inl"
 #include "Reference3DRegression.inl"
 #include "RasterExtrudeGpu.inl"
@@ -15896,6 +16151,7 @@ AUREA_TEST(Gpu, Scene3DTexturedModelsKeepTexturesOnPhoneBudget) {
 #include "ClipMaskGpu.inl"
 #include "Scene3DImageBlurGpu.inl"
 #include "AmbientOcclusionGpu.inl"
+#include "SceneFlareGpu.inl"
 #include "Scene3D052Gpu.inl"   // 0.5.2: luz ambiente nos modelos PBR e chão molhado
 #include "RayTracingGpu.inl"   // 1.2.0 F2: traçado de raios (beta) por software
 #include "Image3DGpu.inl"
@@ -15911,6 +16167,7 @@ AUREA_TEST(Gpu, Scene3DTexturedModelsKeepTexturesOnPhoneBudget) {
 #include "HyperGpu.inl"
 // Custo de GPU/CPU de cada efeito do catálogo em 1080p (só imprime).
 #include "EffectPerfGpu.inl"
+#include "EffectLimitsGpu.inl"
 // Pedidos de usuários da 0.4.5: Reflexo na água, Envolver com luz, Looks,
 // Caneta esferográfica, Poeira e a largura das Persianas.
 #include "UserRequests045Gpu.inl"
@@ -15996,6 +16253,7 @@ AUREA_TEST(Gpu, BorderOnOpaqueImageUsesTheChosenColor) {
 
 // Lote "AE 2026": contas dos efeitos novos e consertos dos parciais.
 #include "AeEffects2026Gpu.inl"
+#include "AeEffects2026MoreGpu.inl"
 
 AUREA_TEST(PsykoColorGpu, OriginalPatternsAnimateAndPreserveTransparency) {
     AUREA_REQUIRE_GPU();

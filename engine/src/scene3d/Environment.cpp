@@ -726,7 +726,7 @@ BackgroundSampling background_sampling(f32 blur, f32 fovY, u32 viewportHeight, u
     return s;
 }
 
-EnvironmentMaps build_studio_environment(const EnvironmentQuality& q) noexcept {
+EnvironmentMaps build_studio_environment(const EnvironmentQuality& q) {
     const u32 threads = worker_count(q.threads);
     const u32 spec = clamp_specular(q.specularSize);
     const u32 bg = q.backgroundSize ? std::clamp(pow2_floor(q.backgroundSize), 16u, 2048u) : 0u;
@@ -755,12 +755,12 @@ EnvironmentMaps build_studio_environment(const EnvironmentQuality& q) noexcept {
     return finish_maps(std::move(above), src, build_chain(std::move(base), threads), bg, threads);
 }
 
-EnvironmentMaps build_studio_environment(u32 baseSize) noexcept {
+EnvironmentMaps build_studio_environment(u32 baseSize) {
     return build_studio_environment(EnvironmentQuality{baseSize, 0u, 0u});
 }
 
 EnvironmentMaps build_environment_from_equirect(const f32* rgb, u32 width, u32 height,
-                                                const EnvironmentQuality& q) noexcept {
+                                                const EnvironmentQuality& q) {
     if (!rgb || width == 0 || height == 0) return build_studio_environment(q);
     const u32 threads = worker_count(q.threads);
     // Tetos pela resolução da fonte: uma face de W/4 já tem a densidade do
@@ -801,7 +801,7 @@ EnvironmentMaps build_environment_from_equirect(const f32* rgb, u32 width, u32 h
     return finish_maps(std::move(above), src, build_chain(std::move(base), threads), bg, threads);
 }
 
-EnvironmentMaps build_environment_from_equirect(const f32* rgb, u32 width, u32 height, u32 baseSize) noexcept {
+EnvironmentMaps build_environment_from_equirect(const f32* rgb, u32 width, u32 height, u32 baseSize) {
     return build_environment_from_equirect(rgb, width, height, EnvironmentQuality{baseSize, 0u, 0u});
 }
 

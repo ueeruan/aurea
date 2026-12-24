@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -140,6 +141,8 @@ private fun GradeSlider(env: PanelEnv, effectId: Int, params: List<EffectParam>,
     var dragging by remember { mutableStateOf(false) }
     var local by remember(effectId, index, component) { mutableFloatStateOf(current) }
     if (!dragging) local = current
+    // A aba ou o painel pode sair no meio do arrasto: o Slider não avisa o fim e o grupo de desfazer ficava aberto.
+    DisposableEffect(Unit) { onDispose { if (dragging) { dragging = false; store.endGesture() } } }
     val latest by rememberUpdatedState(param)
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -463,6 +466,10 @@ private fun ColorWheel(x: Float, y: Float, label: String, onBegin: () -> Unit, o
     val end by rememberUpdatedState(onEnd)
     // Cores no sentido horário a partir das 3 h (Compose): matiz = 1 − t.
     val ring = remember { List(13) { i -> Color.hsv(((1f - i / 12f) * 360f).mod(360f), 1f, 1f) } }
+    // detectDragGestures não chama onDragEnd nem onDragCancel quando a roda sai da tela no meio do arrasto.
+    val dragging = remember { booleanArrayOf(false) }
+    fun finish() { if (dragging[0]) { dragging[0] = false; end() } }
+    DisposableEffect(Unit) { onDispose { finish() } }
     Canvas(modifier.size(200.dp).semantics { contentDescription = label }
         .pointerInput(Unit) {
             detectTapGestures(onDoubleTap = { begin(); change(0f, 0f); end() })
@@ -477,9 +484,9 @@ private fun ColorWheel(x: Float, y: Float, label: String, onBegin: () -> Unit, o
                 return px to py
             }
             detectDragGestures(
-                onDragStart = { o -> begin(); val (a, b) = at(o); change(a, b) },
-                onDragEnd = { end() },
-                onDragCancel = { end() },
+                onDragStart = { o -> dragging[0] = true; begin(); val (a, b) = at(o); change(a, b) },
+                onDragEnd = { finish() },
+                onDragCancel = { finish() },
                 onDrag = { c, _ -> val (a, b) = at(c.position); change(a, b) },
             )
         }) {

@@ -5,8 +5,10 @@
 // =============================================================================
 #include "TestFramework.hpp"
 
+#include "aurea/effects/CubeLut.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
 
+#include <fstream>
 #include <cstdio>
 #include <cstdlib>
 #include <set>
@@ -324,6 +326,33 @@ AUREA_TEST(I18n, UnicodeProjectNamesAndPathsSaveAndReopen) {
     std::printf("    %u de 4 projetos Unicode voltaram iguais\n", same);
     std::filesystem::remove_all(dir, ec);
     AUREA_CHECK(!std::filesystem::exists(dir, ec));
+}
+
+// 1.2.6 (Discord, PC): a pasta de dados mora no perfil do Windows. Com o nome do usuário
+// em outro alfabeto, `fopen` e `ifstream` (redes de IA, modelos 3D, LUT, fontes) não abriam.
+AUREA_TEST(I18n, PlainFileCallsOpenPathsInAnyAlphabet) {
+    Engine e;
+    EngineConfig cfg;
+    cfg.workerCount = 1;
+    cfg.disableAutosave = true;
+    AUREA_CHECK(e.initialize(cfg).ok());
+    std::error_code ec;
+    const std::filesystem::path dir = std::filesystem::temp_directory_path(ec) / u8_path("aurea_João_Пример_🎬");
+    std::filesystem::create_directories(dir, ec);
+    const std::string path = path_utf8(dir / u8_path("cor_ção_мир.cube"));
+    std::FILE* out = std::fopen(path.c_str(), "wb");
+    AUREA_CHECK_MSG(out != nullptr, "fopen grava");
+    if (out) {
+        std::fputs("LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n", out);
+        std::fclose(out);
+    }
+    AUREA_CHECK_MSG(std::filesystem::exists(dir / u8_path("cor_ção_мир.cube"), ec), "o nome no disco e o pedido");
+    std::ifstream in(path, std::ios::binary);
+    AUREA_CHECK_MSG(in.good(), "ifstream le");
+    in.close();
+    AUREA_CHECK(read_cube_lut(path).ok());
+    e.shutdown();
+    std::filesystem::remove_all(dir, ec);
 }
 
 // --- Cirílico na GPU real --------------------------------------------------------

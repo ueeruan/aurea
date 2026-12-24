@@ -40,6 +40,7 @@
 //  camada, profundidade da névoa/cor em % da distância do plano 1:1 da câmera.
 // =============================================================================
 #include "BuiltinEffects.hpp"
+#include "aurea/effects/Constellation.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -672,6 +673,7 @@ public:
     void resolve_resources(EffectEval& e) const noexcept override {
         e.aux = TextureHandle{};
         e.auxInfo = Vec4{};
+        e.pathSamples.reset();
         if (!e.resources || !e.placement || e.count < kParamCount || is_identity(e)) return;
         Workspace& ws = workspace();
         const PlanCounts counts = plan(e, ws);
@@ -691,6 +693,66 @@ public:
         }
     }
 
+    /// O maior trajeto de um ponto na tela (px da camada) ao longo dos
+    /// instantes de `probes`, em ordem no tempo.
+    static f64 shutter_path(const EffectEval* probes, u32 count) {
+        Workspace& ws = workspace();
+        std::vector<Vec4> previous;
+        std::vector<f64> path;
+        for (u32 k = 0; k < count; ++k) {
+            const EffectEval& e = probes[k];
+            if (!e.resources || !e.placement || e.count < kParamCount) return 0.0;
+            const u32 n = project_points(e, ws);
+            if (k == 0) {
+                previous.assign(ws.screen.begin(), ws.screen.begin() + n);
+                path.assign(n, 0.0);
+                continue;
+            }
+            const u32 common = std::min<u32>(n, static_cast<u32>(previous.size()));
+            for (u32 i = 0; i < common; ++i) {
+                const Vec4 now = ws.screen[i];
+                if (now.w > 0.0f && previous[i].w > 0.0f)
+                    path[i] += std::hypot(static_cast<f64>(now.x - previous[i].x), static_cast<f64>(now.y - previous[i].y));
+                previous[i] = now;
+            }
+        }
+        return path.empty() ? 0.0 : *std::max_element(path.begin(), path.end());
+    }
+
+    /// Um bloco de dado por instante do obturador, todos numa textura só.
+    /// `pathSamples` leva, por instante, (pontos, linhas, faces, 1º texel).
+    static bool resolve_shutter(EffectEval& e, const std::vector<EffectEval>& instants) {
+        if (!e.resources || instants.size() < 2) return false;
+        Workspace& ws = workspace();
+        std::vector<Vec4> data;
+        auto blocks = std::make_shared<std::vector<Vec4>>();
+        blocks->reserve(instants.size());
+        for (const EffectEval& instant : instants) {
+            if (!instant.placement || instant.count < kParamCount) return false;
+            const PlanCounts counts = plan(instant, ws);
+            const f32 base = static_cast<f32>(data.size());
+            blocks->push_back(Vec4{static_cast<f32>(counts.points), static_cast<f32>(counts.lines),
+                                   static_cast<f32>(counts.triangles), base});
+            if (counts.points) data.insert(data.end(), ws.data.begin(), ws.data.end());
+        }
+        const u32 height = static_cast<u32>(data.size() / kDataWidth);
+        if (height == 0 || height > constellation::kShutterMaxRows) return false;
+        u64 key = 1469598103934665603ull ^ 0x434F4E5348555454ull;   // "CONSHUTT"
+        for (const Vec4& v : data) {
+            u32 bits[4];
+            std::memcpy(bits, &v, sizeof bits);
+            for (const u32 b : bits) key = (key ^ b) * 1099511628211ull;
+        }
+        key = (key ^ height) * 1099511628211ull;
+        const TextureHandle texture = e.resources->data_texture(key, data.data(), kDataWidth, height);
+        if (!texture.valid()) return false;   // sem memória: o quadro parado que já estava resolvido
+        e.aux = texture;
+        const Vec4& first = blocks->front();
+        e.auxInfo = Vec4{first.x, first.y, first.z, static_cast<f32>(kDataWidth)};
+        e.pathSamples = std::move(blocks);
+        return true;
+    }
+
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32,
                  LayerImage& out) const override {
         out = input;
@@ -699,7 +761,8 @@ public:
         const u32 points = static_cast<u32>(std::max(0.0f, e.auxInfo.x));
         const u32 lines = static_cast<u32>(std::max(0.0f, e.auxInfo.y));
         const u32 tris = static_cast<u32>(std::max(0.0f, e.auxInfo.z));
-        const bool data = e.aux.valid() && points > 0 && e.auxInfo.w > 0.5f;
+        const bool exposed = e.aux.valid() && e.pathSamples && e.pathSamples->size() > 1;
+        const bool data = exposed || (e.aux.valid() && points > 0 && e.auxInfo.w > 0.5f);
         // Nada planejado (sem GPU de dado, opacidade 0...): com a camada, ela
         // passa intacta; sem ela, a saída é transparente (passe vazio).
         if (!data && showLayer) return OkStatus;
@@ -731,7 +794,10 @@ public:
         const bool additive = e.e(kBlend) == 1;
 
         const FGTexture net = ctx.texture("constelacao-rede", input.width, input.height);
-        if (ctx.geometry_pass("constelacao", PassStage::Effects, net, ShaderId::effects_constellation_vert,
+        if (exposed) {
+            if (const Status st = build_exposure(ctx, e, u, drawPoints, additive, net, input.width, input.height); !st.ok())
+                return st;
+        } else if (ctx.geometry_pass("constelacao", PassStage::Effects, net, ShaderId::effects_constellation_vert,
                               ShaderId::effects_constellation_frag,
                               {PassTexture{{}, data ? e.aux : TextureHandle{}, CommonSampler::NearestClamp}},
                               &u, sizeof(u), vertices, false, true,
@@ -751,6 +817,84 @@ public:
     }
 
 private:
+    /// 1.2.6: motion blur da rede. Cada instante do obturador é desenhado com
+    /// peso 1/N: na mistura aditiva, num passe só; na normal, cada instante
+    /// numa textura e a soma (o mesmo caminho dos Subquadros do Particular).
+    template <class Uniforms>
+    static Status build_exposure(EffectBuildContext& ctx, const EffectEval& e, const Uniforms& base, bool drawPoints,
+                                 bool additive, FGTexture target, u32 w, u32 h) {
+        const std::vector<Vec4>& blocks = *e.pathSamples;
+        const f32 weight = 1.0f / static_cast<f32>(blocks.size());
+        auto uniforms = std::make_shared<std::vector<Uniforms>>(blocks.size(), base);
+        auto counts = std::make_shared<std::vector<u32>>(blocks.size(), 0u);
+        for (usize i = 0; i < blocks.size(); ++i) {
+            const Vec4& b = blocks[i];
+            Uniforms& ui = (*uniforms)[i];
+            ui.counts = Vec4{b.x, b.y, b.z, base.counts.w};
+            ui.tri.z = b.w;
+            if (additive) { ui.line.z *= weight; ui.point.z *= weight; ui.tri.x *= weight; }
+            const u32 points = static_cast<u32>(b.x), lines = static_cast<u32>(b.y), tris = static_cast<u32>(b.z);
+            (*counts)[i] = points ? tris * 3u + lines * 6u + (drawPoints ? points * 6u : 0u) : 0u;
+        }
+        if (additive) {
+            auto pipe = ctx.shaders().pipeline(PipelineKey::graphics(
+                ShaderId::effects_constellation_vert, ShaderId::effects_constellation_frag, ctx.work_format(), true, BlendMode::Add));
+            if (!pipe.ok()) return Errc::PipelineCompileFailed;
+            struct Capture {
+                PipelineHandle pipeline;
+                TextureHandle data;
+                u64 sampler;
+                std::shared_ptr<std::vector<Uniforms>> uniforms;
+                std::shared_ptr<std::vector<u32>> counts;
+            } cap{*pipe, e.aux, ctx.shaders().sampler(CommonSampler::NearestClamp).id, uniforms, counts};
+            const u32 pass = ctx.graph().add_raster_pass("constelacao-obturador", PassStage::Effects, target, LoadOp::Clear,
+                Vec4{0, 0, 0, 0}, [cap](PassContext& pc) {
+                    pc.cmds.bind_pipeline(cap.pipeline);
+                    pc.cmds.bind_texture(0, cap.data, SamplerHandle{cap.sampler});
+                    for (usize i = 0; i < cap.uniforms->size(); ++i) {
+                        if (!(*cap.counts)[i]) continue;
+                        pc.cmds.set_uniforms(&(*cap.uniforms)[i], sizeof(Uniforms));
+                        pc.cmds.draw((*cap.counts)[i]);
+                    }
+                });
+            return pass == kInvalidIndex ? Status{Errc::PipelineCompileFailed} : OkStatus;
+        }
+        PipelineKey accumulateKey = PipelineKey::fullscreen(ShaderId::effects_particular_compose_frag, ctx.work_format());
+        accumulateKey.blendEnabled = true;
+        accumulateKey.blend = BlendMode::Add;
+        auto accumulate = ctx.shaders().pipeline(accumulateKey);
+        if (!accumulate.ok()) return Errc::PipelineCompileFailed;
+        const FGTexture instant = ctx.texture("constelacao-instante", w, h);
+        const u64 clampSampler = ctx.shaders().sampler(CommonSampler::LinearClamp).id;
+        for (usize i = 0; i < uniforms->size(); ++i) {
+            if (ctx.geometry_pass("constelacao-subquadro", PassStage::Effects, instant, ShaderId::effects_constellation_vert,
+                                  ShaderId::effects_constellation_frag,
+                                  {PassTexture{{}, e.aux, CommonSampler::NearestClamp}},
+                                  &(*uniforms)[i], sizeof(Uniforms), (*counts)[i], false, true,
+                                  BlendMode::Normal) == kInvalidIndex) {
+                return Errc::PipelineCompileFailed;
+            }
+            struct Capture {
+                PipelineHandle pipeline;
+                FGTexture instant;
+                u64 sampler;
+                Vec4 uniforms[2];
+            } cap{*accumulate, instant, clampSampler, {Vec4{1, 1, 0, 0}, Vec4{0, 0, weight, 0}}};
+            const u32 pass = ctx.graph().add_raster_pass("constelacao-soma", PassStage::Effects, target,
+                i == 0 ? LoadOp::Clear : LoadOp::Load, Vec4{0, 0, 0, 0}, [cap](PassContext& pc) {
+                    pc.cmds.bind_pipeline(cap.pipeline);
+                    const TextureHandle tex = pc.texture(cap.instant);
+                    pc.cmds.bind_texture(0, tex, SamplerHandle{cap.sampler});
+                    pc.cmds.bind_texture(1, tex, SamplerHandle{cap.sampler});
+                    pc.cmds.set_uniforms(cap.uniforms, sizeof(cap.uniforms));
+                    pc.cmds.draw(3);
+                });
+            if (pass == kInvalidIndex) return Errc::PipelineCompileFailed;
+            ctx.graph().read(pass, instant);
+        }
+        return OkStatus;
+    }
+
     /// A câmera do quadro: a da composição (ativa, seguida, camada 2D afim)
     /// ou a própria de "Campo de visão" no centro da camada.
     static Camera camera_of(const EffectEval& e, f32 lw, f32 lh) noexcept {
@@ -881,17 +1025,15 @@ private:
         }
     }
 
-    /// O planejamento inteiro: pontos, efetores, câmera, rede e o pacote da
-    /// textura de dado (em `ws.data`, `kDataWidth` texels por linha).
-    static PlanCounts plan(const EffectEval& e, Workspace& ws) {
-        PlanCounts counts;
+    /// Pontos, efetores e câmera (`ws.pos`, `ws.screen`, `ws.ratio`).
+    /// Devolve quantos pontos.
+    static u32 project_points(const EffectEval& e, Workspace& ws) {
         const LayerPlacement& pl = *e.placement;
         const f32 lw = pl.layerWidth ? static_cast<f32>(pl.layerWidth) : 1920.0f;
         const f32 lh = pl.layerHeight ? static_cast<f32>(pl.layerHeight) : 1080.0f;
         const f64 fps = e.framesPerSecond > 0.0 ? e.framesPerSecond : 30.0;
         const f64 seconds = e.time_frames() / fps;
         const u32 seed = static_cast<u32>(std::clamp(e.value(kSeed).as_int(), 0, 9999));
-        const f32 quality = std::clamp(finite_or(e.resources->effect_quality(), 1.0f), 0.25f, 1.0f);
         const Vec2 c2 = e.p2(kCenter);
         const Vec3 center{finite_or(c2.x, 0.5f) * lw, finite_or(c2.y, 0.5f) * lh,
                           clampf(e.f(kPositionZ), -20000.0f, 20000.0f, 0.0f)};
@@ -900,7 +1042,7 @@ private:
         generate(e, lw, lh, center, seed, ws.pos);
         const u32 n = static_cast<u32>(std::min<usize>(ws.pos.size(), kMaxPoints));
         ws.pos.resize(n);
-        if (n == 0) return counts;
+        if (n == 0) return 0;
         const f32 jitter = clampf(e.f(kJitter), 0.0f, 5000.0f, 0.0f);
         const f32 scale = clampf(e.f(kScale), 0.0f, 4000.0f, 100.0f) * 0.01f;
         const Rot3 rot = rotation_xyz(spin_angle(finite_or(e.f(kRotationX), 0.0f), clampf(e.f(kSpinX), -3600.0f, 3600.0f, 0.0f), seconds),
@@ -948,7 +1090,7 @@ private:
 
         // 3. Câmera: posição na tela, perspectiva e névoa de cada ponto.
         const Camera cam = camera_of(e, lw, lh);
-        const bool fog = e.b(kDepthFog), depthColor = e.b(kDepthColor);
+        const bool fog = e.b(kDepthFog);
         const f32 nearR = clampf(e.f(kDepthNear), 0.0f, 10000.0f, 80.0f) * 0.01f;
         const f32 farR = clampf(e.f(kDepthFar), 0.0f, 10000.0f, 200.0f) * 0.01f;
         ws.screen.resize(n);
@@ -967,6 +1109,20 @@ private:
             ws.screen[i] = Vec4{sx, sy, std::min(1.0f / ratio, 20.0f), alpha};
             ws.ratio[i] = ratio;
         }
+
+        return n;
+    }
+
+    /// O planejamento inteiro: pontos, efetores, câmera, rede e o pacote da
+    /// textura de dado (em `ws.data`, `kDataWidth` texels por linha).
+    static PlanCounts plan(const EffectEval& e, Workspace& ws) {
+        PlanCounts counts;
+        const u32 n = project_points(e, ws);
+        if (n == 0) return counts;
+        const f32 quality = std::clamp(finite_or(e.resources->effect_quality(), 1.0f), 0.25f, 1.0f);
+        const bool depthColor = e.b(kDepthColor);
+        const f32 nearR = clampf(e.f(kDepthNear), 0.0f, 10000.0f, 80.0f) * 0.01f;
+        const f32 farR = clampf(e.f(kDepthFar), 0.0f, 10000.0f, 200.0f) * 0.01f;
 
         // 4. A rede: os k mais próximos dentro da maior distância pedida.
         const bool linesOn = e.b(kLinesOn), trisOn = e.b(kTrianglesOn);
@@ -1078,4 +1234,29 @@ private:
 
 void register_constellation_effect(EffectRegistry& r) { (void)r.add(std::make_unique<Constellation>()); }
 
+f64 constellation_shutter_path(const EffectEval* probes, u32 count) { return Constellation::shutter_path(probes, count); }
+bool constellation_resolve_shutter(EffectEval& e, const std::vector<EffectEval>& instants) {
+    return Constellation::resolve_shutter(e, instants);
+}
+
 } // namespace aurea::builtin
+
+namespace aurea::constellation {
+
+f64 shutter_path(const EffectEval* probes, u32 count) noexcept {
+    return probes && count > 1 ? builtin::constellation_shutter_path(probes, count) : 0.0;
+}
+
+bool resolve_shutter(EffectEval& e, const std::vector<EffectEval>& instants) noexcept {
+    return builtin::constellation_resolve_shutter(e, instants);
+}
+
+u32 shutter_sample_limit(const EffectEval& e, bool finalQuality) noexcept {
+    const u32 vertices = static_cast<u32>(std::max(0.0f, e.auxInfo.x)) * 6u
+                       + static_cast<u32>(std::max(0.0f, e.auxInfo.y)) * 6u
+                       + static_cast<u32>(std::max(0.0f, e.auxInfo.z)) * 3u;
+    const u32 cap = finalQuality ? 48u : 12u;
+    return std::clamp<u32>(kShutterVertexBudget / std::max(1u, vertices), 1u, cap);
+}
+
+} // namespace aurea::constellation

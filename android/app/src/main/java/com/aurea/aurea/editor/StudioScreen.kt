@@ -287,16 +287,6 @@ private fun StudioProjectBar(store: EditorStore, ui: EditorUi, middle: @Composab
             Text("${short}p", style = AureaType.of(12.5f, FontWeight.W700).copy(fontStyle = FontStyle.Italic), maxLines = 1)
             EditToolIcon(EditIcon.ChevronDown, AureaColors.Text, 10.dp)
         }
-        // 20/12 AureaEdita: o estilo do Model Edit nos clipes e batidas da cena (folha no EditorScreen).
-        val aureaEdita = stringResource(R.string.aureaedita_title)
-        StudioTip("studio.aureaEdita", aureaEdita) {
-            Box(Modifier.size(44.dp).testTag("studio.aureaEdita").semantics { contentDescription = aureaEdita; role = Role.Button }
-                .tocavel(shrink = .92f) { store.modelEdit.openSheet() }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(38.dp).clip(BoxShape).background(AureaColors.EditorRowPill), contentAlignment = Alignment.Center) {
-                    com.aurea.aurea.ui.theme.CupertinoIcon(com.aurea.aurea.ui.theme.CupertinoGlyph.WandStars, 19.dp, AureaColors.Accent)
-                }
-            }
-        }
         BoxedIcon(EditIcon.Save, stringResource(R.string.edit_export), "studio.export", AureaColors.Accent, AureaColors.OnAccent) {
             if (store.playing) store.pause()
             ui.exporting = true

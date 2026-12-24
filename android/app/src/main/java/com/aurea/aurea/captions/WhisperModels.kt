@@ -99,7 +99,8 @@ object WhisperModels {
                 }
             } }
             if (partial.length() != size || digest(partial) != hash) throw Failure(AppText.get(context, R.string.app_whisper_verify_failed))
-            if (!partial.renameTo(target)) throw Failure(AppText.get(context, R.string.app_whisper_save_failed))
+            // No Windows (Aurea PC) o renameTo não substitui um modelo estragado que já está no lugar.
+            if (!partial.renameTo(target) && !(target.delete() && partial.renameTo(target))) throw Failure(AppText.get(context, R.string.app_whisper_save_failed))
             return target
         } catch (failure: Failure) { throw failure }
         // Sem rede, DNS, tempo esgotado: o usuário vê "não deu para baixar", não "falha na transcrição".

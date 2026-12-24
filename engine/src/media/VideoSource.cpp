@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <system_error>
 
 namespace aurea {
 
@@ -43,16 +44,22 @@ void VideoSource::publish_info() noexcept {
     publishedInfo_ = backend_->info();
 }
 
-void VideoSource::start() {
+bool VideoSource::start() {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (running_) return;
+    if (running_) return true;
     running_ = true;
     retryAfterNs_ = 0;
     retryAttempts_ = 0;
     // stop() clears the cache. Restart must service the last target again,
     // even if the render loop sends the identical request.
     if (requestGen_ != 0) ++requestGen_;
-    thread_ = std::thread([this] { thread_main(); });
+    try {
+        thread_ = std::thread([this] { thread_main(); });
+    } catch (const std::system_error&) {
+        running_ = false;
+        return false;
+    }
+    return true;
 }
 
 void VideoSource::stop() noexcept {
@@ -100,8 +107,20 @@ void VideoSource::request(const DecodeRequest& r) noexcept {
             && r.direction == request_.direction && r.speed == request_.speed
             && r.retainPreroll == request_.retainPreroll && r.realtime == request_.realtime
             && requestCacheVersion_ == cacheVersion && requestEpoch_ == epoch_) {
+            // Reverso ao vivo: o trecho mira onde o alvo VAI estar (plan_back). Com o relógio
+            // segurado (agulha esperando a imagem, aquecimento do play) ele não anda, e o quadro
+            // que a tela espera nunca era pedido. Parado há 120 ms sem ele: pede só o alvo.
+            constexpr u64 kHeldNs = 120'000'000ull;
+            if (!r.realtime || r.mode != DecodeMode::Playback || r.direction >= 0 || workerActive_
+                || requestGen_ != handledGen_ || retryAfterNs_ || backExactUs_ == r.targetUs
+                || monotonic_ns() - requestTimeNs_ < kHeldNs || cache_.contains(r.targetUs, frameUs_ / 2)) return;
+            backExactUs_ = r.targetUs;
+            ++requestGen_;
+            requestTimeNs_ = monotonic_ns();
+            wake_.notify_one();
             return;
         }
+        backExactUs_ = -1;
         if (requestGen_ != handledGen_) {
             std::lock_guard<std::mutex> s(statsMutex_);
             ++stats_.coalesced;
@@ -335,7 +354,7 @@ void VideoSource::thread_main() noexcept {
         DecodeRequest req;
         u64 gen = 0, epoch = 0;
         u64 requestNs = 0;
-        bool applySuspend = false, applyResume = false;
+        bool applySuspend = false, applyResume = false, exactOnly = false;
         {
             std::unique_lock<std::mutex> lock(mutex_);
             auto prefetch_pending = [&] {
@@ -389,6 +408,7 @@ void VideoSource::thread_main() noexcept {
                 appliedEpoch = epoch;
             }
             req = request_;
+            exactOnly = backExactUs_ == req.targetUs;
             gen = requestGen_;
             handledGen_ = gen;
             prefetchAttemptGen = gen;
@@ -437,7 +457,10 @@ void VideoSource::thread_main() noexcept {
         i64 deliverStart = -1;
         const bool backward = req.direction < 0 && req.mode != DecodeMode::Still && backFrames_ > 0;
         i64 backStep = 0;   // > 0: reverso ao vivo (plan_back)
-        if (req.mode == DecodeMode::Playback && backward && req.realtime) {
+        if (req.mode == DecodeMode::Playback && backward && req.realtime && exactOnly) {
+            if (cache_.contains(req.targetUs, half)) continue;
+            deliverStart = req.targetUs;
+        } else if (req.mode == DecodeMode::Playback && backward && req.realtime) {
             if (req.targetUs == backfillAttemptUs_) continue;
             const BackPlan plan = plan_back(req);
             if (!plan.work) continue;

@@ -92,14 +92,19 @@ class MediaPlayer {
         set(v) { player.looping = v }
     fun setOnPreparedListener(l: OnPreparedListener?) { prepared = l }
     fun setOnCompletionListener(l: OnCompletionListener?) { completion = l; player.onEnd = { com.aurea.pc.PcApp.runOnUi { l?.onCompletion(this) } } }
-    fun setOnErrorListener(l: OnErrorListener?) {}
+    private var error: OnErrorListener? = null
+    fun setOnErrorListener(l: OnErrorListener?) { error = l }
     fun setOnInfoListener(l: OnInfoListener?) {}
     fun setOnVideoSizeChangedListener(l: OnVideoSizeChangedListener?) {}
     fun setOnSeekCompleteListener(l: OnSeekCompleteListener?) {}
     fun prepare() { source?.let { player.open(it) } }
     fun prepareAsync() {
         val f = source ?: return
-        Thread { player.open(f); com.aurea.pc.PcApp.runOnUi { prepared?.onPrepared(this) } }.apply { isDaemon = true }.start()
+        Thread {
+            // Arquivo que o FFmpeg não abre: o aviso de formato, em vez de "tocando" para sempre em silêncio.
+            val ok = runCatching { player.open(f) }.isSuccess && player.durationMs > 0
+            com.aurea.pc.PcApp.runOnUi { error?.takeIf { !ok }?.onError(this, 1, 0) ?: prepared?.onPrepared(this) }
+        }.apply { isDaemon = true }.start()
     }
     fun start() = player.play()
     fun pause() = player.pause()

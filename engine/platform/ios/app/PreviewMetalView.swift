@@ -515,6 +515,10 @@ struct PreviewMetalView: UIViewRepresentable {
             markerAnchorLayer = nil
             if editBegan { model.endGesture() }
             editBegan = false
+            // A prévia saiu no meio do arrasto do osso ou do caminho de movimento: o fim do
+            // toque não chega e o passo de desfazer ficava aberto.
+            finishRigPoseEdit()
+            if pathMoved { pathMoved = false; pathHit = nil; model.endGesture() }
             // Só escreve o que mudou: cada atribuição a um @Published dispara o
             // objectWillChange (redesenho da árvore) mesmo com o mesmo valor.
             if model.stageManipulating { model.stageManipulating = false }
@@ -600,7 +604,7 @@ struct PreviewMetalView: UIViewRepresentable {
         private var pathMoved = false
         private func motionPathEvent(_ pressed: [StageTouchPoint], view: UIView) {
             if pressed.isEmpty {
-                if pathMoved { model.endGesture() }
+                if pathMoved { pathMoved = false; model.endGesture() }
                 else if let hit = pathHit, hit.1 == 0 { OmegaTransformStage.pathReset(model, hit: hit) }
                 pathHit = nil; stageFinger = nil; stageMode = .idle
                 return
@@ -869,7 +873,8 @@ struct PreviewMetalView: UIViewRepresentable {
             }
             if pressed.isEmpty {
                 // Toque parado no quadrado central da escala = toque da âncora (beat).
-                if stageMode == .gizmo && !gizmoMoved && gizmoAxis == 3 && !hadMultipleTouches && model.previewMarkerAnchor != nil {
+                // 1.2.6: só na interface clássica; na v2 o marcador mora na timeline.
+                if !UiV2.shared.ligada && stageMode == .gizmo && !gizmoMoved && gizmoAxis == 3 && !hadMultipleTouches && model.previewMarkerAnchor != nil {
                     if CACurrentMediaTime() - gizmoDownTime >= 0.45 { model.editMarkerAtPlayhead() }
                     else { model.toggleMarkerAt(model.status.playhead) }
                 }

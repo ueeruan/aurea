@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <iterator>
 #include <thread>
 
@@ -244,9 +246,26 @@ bool scan_character(const u8* rgba, u32 w, u32 h, const face_rig::Anchors* hint,
     }
     if (progress) progress(ctx, 0.25f);
     struct Stage { face_rig::SplitProgress call; void* ctx; } stage{progress, ctx};
+    AnimeParts parts;
+    if (face.drawn) (void)read_anime_parts(rgba, w, h, face, parts, worker_count());
+#if defined(AUREA_PLATFORM_HOST)
+    // Bancada do PC: o mapa de partes vem de um arquivo (centro, lado e 14 planos por vista).
+    if (const char* path = std::getenv("AUREA_PARTS_MAP"); path && face.drawn)
+        if (FILE* f = std::fopen(path, "rb")) {
+            for (AnimeMap* m : {&parts.whole, &parts.head}) {
+                f32 head[3];
+                std::vector<f32> v(static_cast<usize>(AnimeMap::kSize) * AnimeMap::kSize * kAnimeClassCount);
+                if (std::fread(head, 4, 3, f) != 3 || std::fread(v.data(), 4, v.size(), f) != v.size()) break;
+                m->center = Vec2{head[0], head[1]};
+                m->side = head[2];
+                m->p = std::move(v);
+            }
+            std::fclose(f);
+        }
+#endif
     Trace trace;
     if (!trace_character(rgba, w, h, face, nearMap, farMap, trace,
-                         progress ? +[](void* p, f32 v) noexcept { const Stage& s = *static_cast<Stage*>(p); s.call(s.ctx, 0.25f + 0.75f * v); } : nullptr, &stage))
+                         progress ? +[](void* p, f32 v) noexcept { const Stage& s = *static_cast<Stage*>(p); s.call(s.ctx, 0.25f + 0.75f * v); } : nullptr, &stage, &parts))
         return false;
     anchors = trace.anchors;
     labels = labels_from_trace(std::move(trace));

@@ -264,11 +264,15 @@ std::shared_ptr<HdriPixels> generate_studio_hdri(u32 preset, u32 width) noexcept
     const u32 threads = std::clamp(hw > 1 ? hw - 1 : 1u, 1u, 8u);
     std::vector<std::thread> pool;
     const u32 chunk = (height + threads - 1) / threads;
-    for (u32 t = 1; t < threads; ++t) {
-        const u32 y0 = t * chunk, y1 = std::min(height, y0 + chunk);
-        if (y0 < y1) pool.emplace_back(rows, y0, y1);
+    u32 started = 1;
+    try {
+        for (; started < threads && started * chunk < height; ++started)
+            pool.emplace_back(rows, started * chunk, std::min(height, (started + 1) * chunk));
+    } catch (...) {
+        // Processo no limite de threads: quem subiu continua; o resto roda aqui.
     }
     rows(0, std::min(height, chunk));
+    if (started * chunk < height) rows(started * chunk, height);
     for (std::thread& th : pool) th.join();
     return px;
 }

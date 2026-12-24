@@ -18,6 +18,7 @@
 #include "aurea/project/FileIO.hpp"
 #include "aurea/project/Serialization.hpp"
 #include "aurea/text/Captions.hpp"
+#include "aurea/text/TextGradient.hpp"
 #include "aurea/text/TextTransform.hpp"
 
 #if defined(AUREA_TEST_VULKAN)
@@ -1421,17 +1422,32 @@ AUREA_TEST(Fuzz, EffectParametersWithWildValuesRenderOnGpu) {
             targetLayer=*added;
         }
         if(reg.at(t).type_id()==effect_type_id(text::kTransformEffect)||reg.at(t).type_id()==effect_type_id(text::kAnimatorEffect)
-           ||reg.at(t).type_id()==effect_type_id(text::kAnimatorProEffect)){
-            // Text Transform / Text Animator só valem em texto: recusados no vídeo, testados numa camada de texto.
+           ||reg.at(t).type_id()==effect_type_id(text::kAnimatorProEffect)||reg.at(t).type_id()==effect_type_id(text::kTextPrismEffect)){
+            // Text Transform / Text Animator / Prisma de texto (61e972f56) só valem em texto: recusados no vídeo, testados numa camada de texto.
             AUREA_CHECK(!e.apply_command(effect_add(*layer,reg.at(t).type_id())).ok());
             auto added=e.add_text("Aurea");AUREA_CHECK(added.ok());if(!added.ok())continue;
             targetLayer=*added;
         }
         if(reg.at(t).type_id()==effect_type_id(effect_keys::kShape3DLayout)||reg.at(t).type_id()==effect_type_id(effect_keys::kPart3DTransform)
-           ||reg.at(t).type_id()==effect_type_id(effect_keys::kPart3DHide)||reg.at(t).type_id()==effect_type_id(effect_keys::kPart3DTexture)){
+           ||reg.at(t).type_id()==effect_type_id(effect_keys::kPart3DHide)||reg.at(t).type_id()==effect_type_id(effect_keys::kPart3DTexture)
+           ||reg.at(t).type_id()==effect_type_id(effect_keys::kSpacing3D)){
             // O layout e os efeitos de PARTE só valem em camada 3D: recusados no vídeo, testados numa estrela.
             AUREA_CHECK(!e.apply_command(effect_add(*layer,reg.at(t).type_id())).ok());
             auto added=e.add_shape3d(static_cast<u32>(scene3d::Shape3DKind::Star),"Estrela");AUREA_CHECK(added.ok());if(!added.ok())continue;
+            targetLayer=*added;
+        }
+        if(reg.at(t).type_id()==effect_type_id(effect_keys::kDeform3D)||reg.at(t).type_id()==effect_type_id(effect_keys::kScatterSurface3D)
+           ||reg.at(t).type_id()==effect_type_id(effect_keys::kPhysics3D)){
+            // Ferramentas de cena 3D: recusadas no vídeo, testadas numa estrela.
+            AUREA_CHECK(!e.apply_command(effect_add(*layer,reg.at(t).type_id())).ok());
+            auto added=e.add_shape3d(static_cast<u32>(scene3d::Shape3DKind::Star),"Estrela");AUREA_CHECK(added.ok());if(!added.ok())continue;
+            targetLayer=*added;
+        }
+        if(reg.at(t).type_id()==effect_type_id(effect_keys::kCameraMotion)){
+            // Movimento de câmera: só na câmera, com um objeto 3D em cena.
+            AUREA_CHECK(!e.apply_command(effect_add(*layer,reg.at(t).type_id())).ok());
+            auto object=e.add_shape3d(static_cast<u32>(scene3d::Shape3DKind::Star),"Estrela");AUREA_CHECK(object.ok());
+            auto added=e.add_camera();AUREA_CHECK(added.ok());if(!added.ok())continue;
             targetLayer=*added;
         }
         if(reg.at(t).type_id()==effect_type_id(effect_keys::kCloud3D)){

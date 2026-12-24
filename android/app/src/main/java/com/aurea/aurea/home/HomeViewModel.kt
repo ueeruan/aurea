@@ -300,22 +300,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * 20/12 Modelos › "Model Edit by Aurea": projeto novo 1080×1440 (3:4), 30 qps, com o
-     * nome do modelo; a música (opcional) e os clipes (1 a 8, na ordem escolhida) entram nele
-     * e o motor monta a edit (Engine::model_edit, via [EditorStore.modelEdit]).
-     */
-    internal fun createModelEdit(store: EditorStore, clips: List<Uri>, music: Uri?) {
-        if (clips.isEmpty()) return
-        val request = ++mediaCreation
-        val destination = store.projectGeneration
-        viewModelScope.launch {
-            val name = com.aurea.aurea.ui.i18n.AppText.get(getApplication(), R.string.modeledit_title)
-            if (!openMediaProject(store, name, 3f / 4f, request, destination)) return@launch
-            store.modelEdit.runFromHome(clips.take(8), music)
-        }
-    }
-
     private suspend fun openMediaProject(store: EditorStore, name: String, ratio: Float, request: Long, destination: Long): Boolean {
         if (!awaitEngine(store) || request != mediaCreation || destination != store.projectGeneration) return false
         val previousPath = store.project.path

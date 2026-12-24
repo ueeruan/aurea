@@ -375,6 +375,8 @@ private struct GradeSliderRow: View {
                    })
                 .frame(minHeight: 44).accessibilityLabel(label).accessibilityIdentifier("grade.slider.\(index)")
         }.padding(.horizontal, 4)
+        // A aba ou o painel saiu no meio do arrasto: fecha o passo de desfazer.
+        .onDisappear { if editing { editing = false; model.endGesture() } }
     }
 }
 
@@ -835,5 +837,6 @@ private struct GradeWheelView: View {
             .simultaneousGesture(TapGesture(count: 2).onEnded { onBegin(); onChange(0, 0); onEnd() })
         }
         .accessibilityLabel(label)
+        .onDisappear { if dragging { dragging = false; onEnd() } }
     }
 }

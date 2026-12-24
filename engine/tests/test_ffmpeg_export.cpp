@@ -28,6 +28,12 @@ extern "C" {
 #include <fstream>
 #include <string>
 #include <vector>
+#include <fcntl.h>
+#if defined(_WIN32)
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 using namespace aurea;
 namespace {
@@ -314,6 +320,146 @@ AUREA_TEST(FFmpegExport, PortableCompositionSourceDecodesExactFramesAndSeeks) {
     AUREA_CHECK(frame && !eos && frame->covers(between));
     AUREA_CHECK_EQ(pts, 33'333);
     AUREA_CHECK(!open_portable_video_source("content://video/provider"));
+}
+
+// One unreadable packet in the person's file (a copy interrupted once, a bad
+// card) used to end the whole export. The picture before it covers the gap.
+AUREA_TEST(FFmpegExport, PortableSourceSkipsADamagedPacketAndCoversItsTime) {
+    constexpr u32 frames = 60, damaged = 37;
+    const auto path = output("portable-damaged-packet");
+    auto sink = make_ffmpeg_export_sink(nullptr);
+    if (!sink || !exportNumbered(*sink, path, frames, 30, false, ExportCodec::H264, true)) return;
+    i64 at = -1, lost = -1;
+    {
+        AVFormatContext* format = nullptr;
+        AUREA_CHECK(avformat_open_input(&format, path.c_str(), nullptr, nullptr) >= 0);
+        if (!format) return;
+        AVPacket* packet = av_packet_alloc();
+        for (u32 n = 0; packet && av_read_frame(format, packet) >= 0; ++n) {
+            if (n == damaged) {
+                at = packet->pos;
+                lost = av_rescale_q(packet->pts, format->streams[packet->stream_index]->time_base, AVRational{1, 1'000'000});
+            }
+            av_packet_unref(packet);
+            if (at >= 0) break;
+        }
+        av_packet_free(&packet);
+        avformat_close_input(&format);
+    }
+    AUREA_CHECK(at > 0 && lost > 0);
+    if (at <= 0) return;
+    {
+        // The NAL length no longer fits its packet.
+        std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
+        file.seekp(at);
+        file.write("\x7f\xff\xff\xff", 4);
+        AUREA_CHECK(file.good());
+    }
+    auto source = open_portable_video_source(path.c_str());
+    AUREA_CHECK(source); if (!source) return;
+    FrameRef frame;
+    i64 pts = -1, end = 0;
+    bool eos = false;
+    u32 count = 0;
+    while (count <= frames && good(source->next_frame(0, frame, pts, eos)) && !eos) {
+        AUREA_CHECK(frame); if (!frame) return;
+        AUREA_CHECK_EQ(pts, end);   // no hole in the timeline
+        end = pts + frame->durationUs;
+        ++count;
+    }
+    AUREA_CHECK(eos);
+    AUREA_CHECK_EQ(count, frames - 1);
+    AUREA_CHECK_EQ(end, 2'000'000);
+    if (!good(source->seek_to_keyframe(lost))) return;
+    frame.reset();
+    for (u32 i = 0; i < frames && !frame; ++i)
+        if (!good(source->next_frame(lost, frame, pts, eos)) || eos) break;
+    AUREA_CHECK(frame && frame->covers(lost) && pts < lost);
+}
+
+// Cut in the middle of the pictures (an interrupted copy): everything before the
+// cut is exported and the source ends normally.
+AUREA_TEST(FFmpegExport, PortableSourceDeliversACutFileUpToItsLastWholePicture) {
+    constexpr u32 frames = 60;
+    const auto path = output("portable-cut-file");
+    auto sink = make_ffmpeg_export_sink(nullptr);
+    if (!sink || !exportNumbered(*sink, path, frames, 30, false, ExportCodec::H264, true)) return;
+    i64 cut = -1;
+    const auto packets = [&](int& last) {
+        AVFormatContext* format = nullptr;
+        if (avformat_open_input(&format, path.c_str(), nullptr, nullptr) < 0) return 0u;
+        AVPacket* packet = av_packet_alloc();
+        u32 n = 0;
+        while ((last = av_read_frame(format, packet)) >= 0) {
+            if (cut < 0 && n == 40) cut = packet->pos + packet->size / 2;
+            ++n;
+            av_packet_unref(packet);
+        }
+        av_packet_free(&packet);
+        avformat_close_input(&format);
+        return n;
+    };
+    int last = 0;
+    AUREA_CHECK_EQ(packets(last), frames);
+    AUREA_CHECK(cut > 0); if (cut <= 0) return;
+    std::filesystem::resize_file(path, static_cast<std::uintmax_t>(cut));
+    const u32 left = packets(last);
+    char name[AV_ERROR_MAX_STRING_SIZE]{};
+    std::printf("(%u packets, then %s) ", left, av_make_error_string(name, sizeof(name), last));
+    AUREA_CHECK(left >= 40 && left < frames);
+    AUREA_CHECK(last == AVERROR_EOF || last == AVERROR_INVALIDDATA);
+
+    for (const bool stream : {false, true}) {
+        auto source = stream ? open_portable_video_stream(std::fopen(path.c_str(), "rb"), 0, cut)
+                             : open_portable_video_source(path.c_str());
+        AUREA_CHECK(source); if (!source) return;
+        FrameRef frame;
+        i64 pts = -1, end = 0;
+        bool eos = false;
+        u32 count = 0;
+        while (count <= frames && good(source->next_frame(0, frame, pts, eos)) && !eos) {
+            AUREA_CHECK(frame); if (!frame) return;
+            AUREA_CHECK_EQ(pts, end);
+            end = pts + frame->durationUs;
+            ++count;
+        }
+        AUREA_CHECK(eos);
+        AUREA_CHECK(count >= 40 && count <= left);
+    }
+}
+
+// The storage goes away during the export: that is an error, never a shorter or
+// frozen video reported as finished.
+AUREA_TEST(FFmpegExport, PortableSourceFailsWhenTheStorageStopsReading) {
+    constexpr u32 frames = 240;
+    const auto path = output("portable-read-error");
+    auto sink = make_ffmpeg_export_sink(nullptr);
+    // With sound the file is far larger than what opening it buffers.
+    if (!sink || !exportNumbered(*sink, path, frames, 30, true, ExportCodec::H264, true)) return;
+    const auto length = static_cast<i64>(std::filesystem::file_size(path));
+    std::FILE* input = std::fopen(path.c_str(), "rb");
+    AUREA_CHECK(input); if (!input) return;
+    auto source = open_portable_video_stream(input, 0, length);
+    AUREA_CHECK(source); if (!source) return;
+    // The same descriptor, now without read access: seeks work, reads fail.
+#if defined(_WIN32)
+    const int blocked = ::_open(path.c_str(), _O_WRONLY | _O_BINARY);
+    AUREA_CHECK(blocked >= 0 && ::_dup2(blocked, ::_fileno(input)) == 0);
+    if (blocked >= 0) ::_close(blocked);
+#else
+    const int blocked = ::open(path.c_str(), O_WRONLY);
+    AUREA_CHECK(blocked >= 0 && ::dup2(blocked, ::fileno(input)) >= 0);
+    if (blocked >= 0) ::close(blocked);
+#endif
+    FrameRef frame;
+    i64 pts = -1;
+    bool eos = false;
+    u32 count = 0;
+    Status status = OkStatus;
+    while (count <= frames && (status = source->next_frame(0, frame, pts, eos)).ok() && !eos) ++count;
+    std::printf("(%lld KB, %u pictures before the error) ", static_cast<long long>(length >> 10), count);
+    AUREA_CHECK(!eos && count < frames);
+    AUREA_CHECK_EQ(status.code(), Errc::DecodeFailed);
 }
 
 AUREA_TEST(FFmpegExport, GalleryDescriptorRangeDecodesAndSeeksWithoutOpeningItsPath) {

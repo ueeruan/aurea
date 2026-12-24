@@ -381,7 +381,8 @@ AUREA_TEST(ShaderTranslate, CartoonOutlineScene3DShadersTranslateForGlesAndMetal
     for (const Case c : {Case{"pbr.frag", ShaderStage::Fragment, "fs_main"}, Case{"mesh.vert", ShaderStage::Vertex, "vs_main"},
                          Case{"mesh_skinned.vert", ShaderStage::Vertex, "vs_main"}}) {
         const std::string source = expand_includes(dir / c.file);
-        AUREA_CHECK(source.find("alpha.z < -3.5") != std::string::npos);
+        // O modo do contorno é comparado por igualdade desde a 1.1.1 (61e972f56), não por "< -3.5".
+        AUREA_CHECK(source.find("alpha.z == -4.0") != std::string::npos);
         const runtime_shaders::SourcePart parts[]{{c.file, source}};
         std::vector<u32> spirv;
         std::string error;

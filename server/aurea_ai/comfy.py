@@ -230,6 +230,12 @@ class Comfy:
 
             try:
                 async with s.ws_connect(self.ws_url(), heartbeat=20, max_msg_size=0) as ws:
+                    # O fim pode ter passado antes desta conexao (resultado em cache, WS que
+                    # caiu): esse aviso nao se repete e o job ficaria preso ate o tempo maximo.
+                    if not cancelado():
+                        historico = await self.historico(prompt_id)
+                        if prompt_id in historico:
+                            return _saidas_do_historico(historico[prompt_id])
                     while True:
                         if cancelado():
                             await self.interromper()

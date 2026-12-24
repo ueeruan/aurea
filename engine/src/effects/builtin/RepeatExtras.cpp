@@ -8,7 +8,9 @@
 
 namespace aurea::repeat_layout {
 namespace {
-enum : u32 { Line, Grid, Orbit, ScatterLayout };
+enum : u32 { Line, Grid, Orbit, ScatterLayout, Sphere, Spiral, Cube };
+enum : i32 { FromStart, FromEnd, FromCenter, RandomOrder };
+constexpr i32 kTypedCopies = 1000;   // 3D; o teto do aparelho vale por cima
 
 void toon_parameters(ParameterRegistry& p) {
     p.add_int("bands", "Faixas de luz", 3, 2, 6);
@@ -30,19 +32,36 @@ Vec3 layout_position(u32 mode, Vec3 step, u32 columns, f32 radius, u32 n, u32 i,
         return {radius * std::cos(angle), radius * std::sin(angle), 0};
     }
     if (mode == ScatterLayout) return {step.x * noise.x, step.y * noise.y, step.z * noise.z};
+    if (mode == Sphere) {   // pontos igualmente espaçados (espiral de Fibonacci)
+        const f32 y = 1.0f - (2.0f * i + 1.0f) / n;
+        const f32 ring = std::sqrt(std::max(0.0f, 1.0f - y * y)), angle = 2.39996322973f * i;
+        return {radius * ring * std::cos(angle), -radius * y, radius * ring * std::sin(angle)};
+    }
+    if (mode == Spiral) {   // hélice: "Colunas" cópias por volta, o espaçamento Y por volta
+        const f32 angle = 6.28318530718f * i / std::max(columns, 1u);
+        const f32 rise = step.y * (static_cast<f32>(i) - (n - 1) * 0.5f) / std::max(columns, 1u);
+        return {radius * std::cos(angle), rise, radius * std::sin(angle)};
+    }
+    if (mode == Cube) {     // "Colunas" × "Colunas" por fatia; Z zerado usa o passo X
+        const u32 side = std::max(columns, 1u), slice = side * side, slices = (n + slice - 1) / slice;
+        const f32 half = (side - 1) * 0.5f, depth = step.z != 0.0f ? step.z : step.x;
+        return {step.x * (static_cast<f32>(i % side) - half), step.y * (static_cast<f32>((i / side) % side) - half),
+                depth * (static_cast<f32>(i / slice) - (slices - 1) * 0.5f)};
+    }
     return step * (static_cast<f32>(i) - (n - 1) * 0.5f);
 }
 } // namespace
 
 void declare_parameters(ParameterRegistry& p, bool spatial) {
-    static const char* const layouts[]{"Linha", "Grade", "Anel", "Dispersão"};
-    p.add_int("count", "Quantidade", 5, 1, kMaxCopies, kParamNone);
-    p.add_enum("layout", "Distribuição", layouts, 4, Line);
+    static const char* const layouts[]{"Linha", "Grade", "Anel", "Dispersão", "Esfera", "Espiral", "Cubo"};
+    const u32 layoutCount = spatial ? 7 : 4;
+    p.add_int("count", "Quantidade", 5, 1, spatial ? kTypedCopies : static_cast<i32>(kMaxCopies), kParamNone);
+    p.add_enum("layout", "Distribuição", layouts, layoutCount, Line);
     if (spatial) p.add_point3("spacing", "Espaçamento", {150, 150, 0}, -4000, 4000);
     else p.add_point2("spacing", "Espaçamento", {100, 100}, -4000, 4000, kParamAnimatable | kParamPixels);
     p.add_int("columns", "Colunas", 3, 1, kMaxCopies, kParamNone);
     p.add_float("radius", "Raio", 200, 0, 4000, kParamAnimatable | kParamPixels, "px");
-    p.add_enum("end_layout", "Distribuição de destino", layouts, 4, Orbit);
+    p.add_enum("end_layout", "Distribuição de destino", layouts, layoutCount, Orbit);
     p.add_float("morph", "Transição de distribuição", 0, 0, 100, kParamAnimatable | kParamPercent, "%");
     if (spatial) p.add_point3("rotation", "Rotação por cópia", {}, -360, 360);
     else p.add_angle("rotation", "Rotação por cópia", 0);
@@ -63,6 +82,25 @@ void declare_parameters(ParameterRegistry& p, bool spatial) {
     p.add_bool("use_data", "Usar curva por cópia", false);
     p.add_curve("scale_data", "Dados de escala");
     p.set_enabled_by(ScaleData, UseData, 1);
+    if (spatial) {
+        static const char* const orders[]{"Do começo", "Do fim", "Do centro", "Aleatória"};
+        p.add_bool("face_out", "Virar para fora", false);
+        p.add_float("random_scale", "Variação de escala", 0, 0, 100, kParamAnimatable | kParamPercent, "%");
+        p.add_enum("order", "Ordem", orders, 4, FromStart);
+        p.add_float("delay", "Atraso por cópia", 0, 0, 1, kParamAnimatable, "s");
+        p.typed_range(0, 10);
+        p.add_point3("enter_offset", "Entrar de", {}, -4000, 4000);
+        p.add_point3("enter_rotation", "Entrar girando", {}, -360, 360);
+        p.add_float("enter_scale", "Escala na entrada", 100, 0, 400, kParamAnimatable | kParamPercent, "%");
+        p.add_float("copy_scale", "Tamanho das cópias", 100, 1, 400, kParamAnimatable | kParamPercent, "%");
+        p.add_section("repeat_distribution", "Distribuição", {Spacing, Columns, Radius, EndLayout, Morph, Rotation, EndScale, FaceOut, CopyScale});
+        p.add_section("repeat_variation", "Aleatoriedade", {Scatter, RandomRotation, RandomScale, Seed}, kInvalidIndex, false);
+        p.add_section("repeat_proximity", "Proximidade", {Focus, FocusRadius, FocusScale}, kInvalidIndex, false);
+        p.add_section("repeat_stagger", "Escalonar", {Progress, Stagger, Order, Delay, EnterOffset, EnterRotation, EnterScale}, kInvalidIndex, false);
+        p.add_section("repeat_colors", "Cores das cópias", {ColorStart, ColorEnd, ColorMix}, kInvalidIndex, false);
+        p.add_section("repeat_data", "Dados por cópia", {UseData, ScaleData}, kInvalidIndex, false);
+        return;
+    }
     p.add_section("repeat_distribution", "Distribuição", {Spacing, Columns, Radius, EndLayout, Morph, Rotation, EndScale});
     p.add_section("repeat_variation", "Aleatoriedade", {Scatter, RandomRotation, Seed}, kInvalidIndex, false);
     p.add_section("repeat_proximity", "Proximidade", {Focus, FocusRadius, FocusScale}, kInvalidIndex, false);
@@ -80,8 +118,23 @@ u32 count(const ParamValue* p) noexcept {
     return static_cast<u32>(std::clamp(p[Count].as_int(), 1, static_cast<i32>(kMaxCopies)));
 }
 
-Copy sample(const ParamValue* p, const EffectInstance* instance, u32 index) noexcept {
-    const u32 n = count(p);
+u32 model_count(const ParamValue* p, u32 cap) noexcept {
+    return static_cast<u32>(std::clamp(p[Count].as_int(), 1, static_cast<i32>(std::clamp<u32>(cap, kMaxCopies, kTypedCopies))));
+}
+
+f32 rank(const ParamValue* p, u32 i, u32 n) noexcept {
+    if (n < 2) return 0.0f;
+    const f32 last = static_cast<f32>(n - 1);
+    switch (static_cast<i32>(p[Order].as_enum())) {
+        case FromEnd: return last - static_cast<f32>(i);
+        case FromCenter: return std::fabs(2.0f * static_cast<f32>(i) - last);
+        case RandomOrder: return last * std::clamp(shake::random(p[Seed].as_enum(), i, 8) * 0.5f + 0.5f, 0.0f, 1.0f);
+        default: return static_cast<f32>(i);
+    }
+}
+
+namespace {
+Copy sample_copy(const ParamValue* p, const EffectInstance* instance, u32 index, const u32 n, const bool spatial) noexcept {
     const u32 i = std::min(index, n - 1);
     const f32 fraction = n > 1 ? static_cast<f32>(i) / (n - 1) : 0.0f;
     const Vec3 spacing = p[Spacing].as_vec3();
@@ -107,18 +160,47 @@ Copy sample(const ParamValue* p, const EffectInstance* instance, u32 index) noex
         (1 + (percent(p[FocusScale]) - 1) * proximity * proximity * (3 - 2 * proximity));
     if (p[UseData].as_bool() && instance && p[ScaleData].ref < instance->curves.size())
         out.scale *= std::max(0.0f, instance->curves[p[ScaleData].ref].evaluate(0, fraction)) * 2.0f;
+    if (spatial) {
+        out.scale *= percent(p[CopyScale]);
+        out.scale *= 1.0f - std::clamp(percent(p[RandomScale]), 0.0f, 1.0f) * std::clamp(noise(7) * 0.5f + 0.5f, 0.0f, 1.0f);
+        if (p[FaceOut].as_bool()) {
+            const f32 distance = out.position.length();
+            const Vec3 d = distance > 1e-4f ? out.position * (1.0f / distance) : Vec3{0, 0, -1};
+            out.faceOut = true;
+            out.facing = Quat::from_axis_angle(Vec3{0, 1, 0}, std::atan2(-d.x, -d.z))
+                       * Quat::from_axis_angle(Vec3{1, 0, 0}, std::asin(std::clamp(d.y, -1.0f, 1.0f)));
+        }
+    }
     out.scale = std::clamp(out.scale, 0.001f, 32.0f);
     const f32 stagger = percent(p[Stagger]);
-    const f32 alpha = std::clamp((percent(p[Progress]) - fraction * stagger) / (1 - stagger), 0.0f, 1.0f);
+    const f32 turn = spatial && p[Order].as_enum() != FromStart && n > 1 ? rank(p, i, n) / (n - 1) : fraction;
+    const f32 alpha = std::clamp((percent(p[Progress]) - turn * stagger) / (1 - stagger), 0.0f, 1.0f);
     out.opacity = alpha * alpha * (3 - 2 * alpha);
+    if (spatial && out.opacity < 1.0f) {
+        const f32 away = 1.0f - out.opacity;
+        out.position += p[EnterOffset].as_vec3() * away;
+        out.rotation += p[EnterRotation].as_vec3() * away;
+        out.scale = std::clamp(out.scale * (1.0f + (percent(p[EnterScale]) - 1.0f) * away), 0.001f, 32.0f);
+    }
     const Vec4 first = p[ColorStart].as_color(), last = p[ColorEnd].as_color();
-    const auto linear = [fraction](f32 a, f32 b) {
+    // Muitas cópias: 32 tons, para as vizinhas da mesma cor saírem num desenho só.
+    const f32 tone = n > kMaxCopies ? std::min(31.0f, std::floor(fraction * 32.0f)) / 31.0f : fraction;
+    const auto linear = [tone](f32 a, f32 b) {
         const f32 x = Color::srgb_to_linear(a), y = Color::srgb_to_linear(b);
-        return x + (y - x) * fraction;
+        return x + (y - x) * tone;
     };
     out.tint = {linear(first.x, last.x), linear(first.y, last.y), linear(first.z, last.z),
                 percent(p[ColorMix]) * (first.w + (last.w - first.w) * fraction)};
     return out;
+}
+} // namespace
+
+Copy sample(const ParamValue* p, const EffectInstance* instance, u32 index) noexcept {
+    return sample_copy(p, instance, index, count(p), false);
+}
+
+Copy sample_model(const ParamValue* p, const EffectInstance* instance, u32 index, u32 n) noexcept {
+    return sample_copy(p, instance, index, std::max(n, 1u), true);
 }
 
 const EffectInstance* active(const Layer& layer, const char* key) noexcept {
@@ -205,6 +287,17 @@ public:
         static constexpr EffectPresetValue field[]{{repeat_layout::Layout, 3}, {repeat_layout::Count, 24}, {RandomRotation, 35}};
         static const EffectPreset options[]{{"copies_line", "Linha", line}, {"copies_orbit", "Órbita", orbit},
                                            {"copies_magnet", "Ímã", magnet}, {"copies_field", "Campo", field}};
+        if (kind_ == Replicate3D) {
+            static constexpr EffectPresetValue sphere[]{{repeat_layout::Layout, 4}, {repeat_layout::Count, 40}, {repeat_layout::Radius, 320}, {FaceOut, 1}, {CopyScale, 22}};
+            static constexpr EffectPresetValue spiral[]{{repeat_layout::Layout, 5}, {repeat_layout::Count, 36}, {repeat_layout::Columns, 12}, {repeat_layout::Radius, 280}, {repeat_layout::Spacing, 170, 1}, {FaceOut, 1}, {CopyScale, 20}};
+            static constexpr EffectPresetValue cube[]{{repeat_layout::Layout, 6}, {repeat_layout::Count, 27}, {repeat_layout::Columns, 3}, {repeat_layout::Spacing, 170}, {repeat_layout::Spacing, 170, 1}, {repeat_layout::Spacing, 170, 2}, {CopyScale, 22}};
+            static constexpr EffectPresetValue rise[]{{repeat_layout::Layout, 1}, {repeat_layout::Count, 16}, {repeat_layout::Columns, 4}, {Progress, 50}, {Stagger, 80},
+                                                      {repeat_layout::Order, 2}, {EnterOffset, 400, 1}, {EnterScale, 0}, {repeat_layout::Spacing, 170}, {repeat_layout::Spacing, 170, 1}, {CopyScale, 22}};
+            static const EffectPreset spatial[]{options[0], options[1], options[2], options[3], {"copies_sphere", "Esfera", sphere},
+                                                {"copies_spiral", "Espiral", spiral}, {"copies_cube", "Cubo", cube},
+                                                {"copies_rise", "Entrada em onda", rise}};
+            return spatial;
+        }
         return options;
     }
     void resolve_resources(EffectEval& e) const noexcept override {

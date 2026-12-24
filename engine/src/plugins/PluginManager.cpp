@@ -14,7 +14,14 @@
 #include <filesystem>
 #include <system_error>
 
+#if defined(__linux__)
+    #include <fcntl.h>
+    #include <unistd.h>
+#endif
+
 #include "stb_image.h"   // a implementação mora em scene3d/GltfImporter.cpp
+
+namespace aurea::hyper::neural { u64 system_available_bytes() noexcept; }   // hyper/neural/NeuralCommon.cpp
 
 namespace aurea::plugins {
 
@@ -375,6 +382,28 @@ bool unpack(const fs::path& source, const std::string& path, const fs::path& sta
 
 } // namespace
 
+MemoryRoom measure_memory_room() noexcept {
+    MemoryRoom room;
+    if (const u64 bytes = hyper::neural::system_available_bytes()) room.availableBytes = bytes;
+#if defined(__linux__)
+    // O teto nem sempre é legível para o app; 65530 é o padrão do kernel.
+    u64 limit = 65530;
+    if (std::FILE* f = std::fopen("/proc/sys/vm/max_map_count", "r")) {
+        unsigned long long v = 0;
+        if (std::fscanf(f, "%llu", &v) == 1 && v > 0) limit = v;
+        std::fclose(f);
+    }
+    if (const int fd = ::open("/proc/self/maps", O_RDONLY | O_CLOEXEC); fd >= 0) {
+        char buffer[1 << 14];
+        u64 used = 0;
+        for (ssize_t n; (n = ::read(fd, buffer, sizeof(buffer))) > 0;) used += static_cast<u64>(std::count(buffer, buffer + n, '\n'));
+        ::close(fd);
+        if (used) room.freeMappings = limit > used ? limit - used : 0;
+    }
+#endif
+    return room;
+}
+
 PluginManager::~PluginManager() { shutdown(); }
 
 void PluginManager::set_directory(std::string directory) {
@@ -623,6 +652,11 @@ Result<std::string> PluginManager::install(const std::string& path, const Instal
         std::string message;
         if (!unpack(source, path, staging, pluginRoot, code, message)) return reject(code, message);
     }
+    // O SPIR-V guardado é do aparelho: um pacote que trouxesse o dele em .cache
+    // entregava ao driver binário que o glslang nunca viu.
+    remove_tree(pluginRoot / ".cache");
+    std::string shortage;
+    if (hooks.memoryReady && !hooks.memoryReady(shortage)) return reject(Errc::OutOfMemory, shortage);
 
     Prepared prepared;
     Failure failure;
@@ -689,6 +723,7 @@ Result<std::string> PluginManager::install(const std::string& path, const Instal
     if (hooks.testRender && m.kind != Kind::Panel && m.kind != Kind::Audio) {
         EffectRegistry probe;
         if (!probe.add(make_effect(prepared, shaders)).ok()) { dropShaders(); return reject(Errc::InvalidState, "efeito de teste nao registrou"); }
+        if (hooks.memoryReady && !hooks.memoryReady(shortage)) { dropShaders(); return reject(Errc::OutOfMemory, shortage); }
         std::string error;
         if (!hooks.testRender(probe, effect_type_id(effect_key(m.id)), testMs, error)) {
             dropShaders();
@@ -705,16 +740,27 @@ Result<std::string> PluginManager::install(const std::string& path, const Instal
     }
 
     // Toma o lugar da versão anterior.
+    // A pasta dela sai do caminho mas só é apagada com a nova no lugar: antes, se a
+    // troca falhasse, a pessoa ficava sem nenhuma das duas.
     const fs::path final = root / path_of(m.id);
+    Cleanup previous{root / path_of(utf8(staging.filename()) + "-anterior")};
+    if (fs::exists(final, ec)) {
+        fs::rename(final, previous.dir, ec);
+        if (ec) {
+            dropShaders();
+            return reject(Errc::IoError, "nao foi possivel trocar a versao instalada do plugin");
+        }
+    }
+    fs::rename(pluginRoot, final, ec);
+    if (ec) {
+        std::error_code back;
+        if (fs::exists(previous.dir, back)) fs::rename(previous.dir, final, back);
+        dropShaders();
+        return reject(Errc::IoError, "nao foi possivel mover o plugin para a pasta final");
+    }
     if (existing != plugins_.end()) {
         unregister_locked(*existing);
         plugins_.erase(existing);
-    }
-    remove_tree(final);
-    fs::rename(pluginRoot, final, ec);
-    if (ec) {
-        dropShaders();
-        return reject(Errc::IoError, "nao foi possivel mover o plugin para a pasta final");
     }
     Installed entry;
     entry.info = info_of(m, final);
@@ -763,6 +809,8 @@ Result<f32> PluginManager::check_draft(const std::string& folder, const InstallH
         fs::path dir;
         ~DropCache() { remove_tree(dir); }
     } dropCache{root / ".cache"};
+    std::string shortage;
+    if (hooks.memoryReady && !hooks.memoryReady(shortage)) return reject(Errc::OutOfMemory, shortage);
 
     Prepared prepared;
     Failure failure;
@@ -791,6 +839,7 @@ Result<f32> PluginManager::check_draft(const std::string& folder, const InstallH
     if (hooks.testRender) {
         EffectRegistry probe;
         if (!probe.add(make_effect(prepared, shaders)).ok()) return reject(Errc::InvalidState, "efeito de teste nao registrou");
+        if (hooks.memoryReady && !hooks.memoryReady(shortage)) return reject(Errc::OutOfMemory, shortage);
         std::string error;
         if (!hooks.testRender(probe, effect_type_id(effect_key(m.id)), testMs, error))
             return reject(Errc::PipelineCompileFailed, "o quadro de teste falhou: " + error);

@@ -13,6 +13,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,6 +56,11 @@ class ProxyState(
     /** Logo depois do `initialize` (thread do motor): o modo gravado vale antes do primeiro projeto. */
     fun pushModeToEngine() = engine.setProxyMode(mode.code)
 
+    private val visible = MutableStateFlow(true)
+
+    /** O app entrou ou saiu da tela. */
+    fun setVisible(on: Boolean) { visible.value = on }
+
     /** Motor no ar: acompanha a fila e mede o cache. */
     fun startTracking() {
         if (tracking?.isActive == true) return
@@ -64,6 +71,7 @@ class ProxyState(
             var wasBusy = false
             var wasGenerating = false
             while (isActive) {
+                visible.first { it }   // fora da tela ninguém vê o andamento: a fila é relida na volta
                 val s = withContext(Dispatchers.Default) { engine.proxySummary() } ?: ProxySummary.EMPTY
                 if (s != summary) summary = s
                 // Um vídeo GERADO ficou pronto (o achado no disco ao reabrir não avisa):

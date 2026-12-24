@@ -421,3 +421,44 @@ AUREA_TEST(Scene3DRayTracingGpu, MirrorFloorReflectionHasNoBandsAndStaysSharp) {
         sr.set_screen_reflections(true);
     }
 }
+
+// 1.2.6 (Discord, "render 3D diferente do preview"): o reflexo, a luz e o chão
+// da prévia têm de sair no vídeo, também com motion blur e com pouca memória.
+AUREA_TEST(Scene3DRayTracingGpu, ExportKeepsTheReflectionsAndLightOfThePreview) {
+    AUREA_REQUIRE_GPU();
+    using namespace rt_test;
+    for (const u32 floorMode : {1u, 2u}) for (const u32 mode : {0u, 2u}) for (const bool blur : {false, true}) {
+        Scene3DRig rig(320, 180);
+        AUREA_CHECK(rig.e.set_scene3d_tonemap(0, 1.f));
+        (void)rig.e.add_light(0);
+        Layer* red = box(rig, "Vermelho", Vec3{110, 90, 60}, Vec3{0.8f, 0.8f, 0.8f}, Vec3{0, 30, 0}, Vec3{0.9f, 0.05f, 0.05f}, 0.0f, 0.4f);
+        box(rig, "Espelho", Vec3{215, 90, 120}, Vec3{0.8f, 0.8f, 0.8f}, Vec3{0, 45, 0}, Vec3{0.95f, 0.95f, 0.95f}, 1.0f, 0.05f);
+        AUREA_CHECK(rig.e.set_scene_floor(floorMode, 0.5f, 0.5f, 0.5f, 0.05f, 0.9f));
+        if (blur && red) {
+            current_comp(rig.e)->motion_blur().enabled = true;
+            red->motionBlur = true;
+            Track& x = red->tracks.get_or_create(TrackProperty::PositionX);
+            x.set(FrameIndex{0}, 110.0f);
+            x.set(FrameIndex{10}, 160.0f);
+        }
+        set_rt(rig, mode);
+        const std::string name = "igual_c" + std::to_string(floorMode) + "_r" + std::to_string(mode) + (blur ? "_mb" : "");
+        const Image8 preview = shot(rig, (name + "_previa").c_str(), true);
+        const Image8 video = shot(rig, (name + "_video").c_str());
+        AUREA_CHECK(rig.e.renderer().reduce_export_scene_memory());
+        const Image8 lean = shot(rig, (name + "_video_pouca_memoria").c_str());
+        const u32 probe = rig.e.renderer().scene_renderer().stats().rayTracingProbe;
+        const auto distance = [](const Image8& a, const Image8& b) {
+            f64 sum = 0;
+            const usize n = std::min(a.rgba.size(), b.rgba.size());
+            for (usize i = 0; i < n; ++i) sum += std::abs(static_cast<int>(a.rgba[i]) - static_cast<int>(b.rgba[i]));
+            return n ? sum / static_cast<f64>(n) : 255.0;
+        };
+        const f64 same = distance(preview, video), reduced = distance(preview, lean);
+        std::printf("\n    chao %u, tracado %u%s: previa x video %.2f, com pouca memoria %.2f (sonda %u)", floorMode, mode,
+                    blur ? ", motion blur" : "", same, reduced, probe);
+        AUREA_CHECK_MSG(same < 3.0, "o video tem de sair como a previa");
+        AUREA_CHECK_MSG(reduced < 5.0, "pouca memoria muda a nitidez, nao o reflexo nem a luz");
+        AUREA_CHECK_MSG(probe == (mode ? 128u : 0u), "o tracado desce para o Medio, nao desliga");
+    }
+}

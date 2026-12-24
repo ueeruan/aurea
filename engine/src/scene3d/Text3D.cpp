@@ -23,6 +23,7 @@
 #include <filesystem>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -30,6 +31,7 @@
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <thread>
 #include <unordered_map>
 
 namespace aurea::scene3d {
@@ -1383,6 +1385,28 @@ void place_helix_glyphs(GeomAsset& result, const Text3DSpec& spec, const std::ve
     }
 }
 
+/// `fn(i)` para i em [0, count) em até 6 threads (esta inclusive). Cada índice
+/// escreve só no resultado dele. Sem thread disponível, roda tudo aqui.
+template <class Fn>
+void parallel_glyphs(u32 count, const Fn& fn) {
+    std::atomic<u32> next{0};
+    const auto work = [&] {
+        for (u32 i; (i = next.fetch_add(1, std::memory_order_relaxed)) < count;) fn(i);
+    };
+    const u32 hw = std::max(1u, std::thread::hardware_concurrency());
+    const u32 threads = std::min({hw > 1 ? hw - 1 : 1u, 6u, count});
+    std::vector<std::thread> pool;
+#if defined(__cpp_exceptions)
+    try {
+        for (u32 i = 1; i < threads; ++i) pool.emplace_back(work);
+    } catch (...) {
+        // Processo no limite de threads: quem subiu continua; o resto roda aqui.
+    }
+#endif
+    work();
+    for (std::thread& t : pool) t.join();
+}
+
 /// Malha + otimização: o que o cache guarda. Devolve nulo com `detail` cheio.
 std::shared_ptr<const GeomAsset> build_geom(const text::Font& font, const Text3DSpec& spec, std::string& detail, i32 glyphIndex = -1) {
     if ((spec.separateGlyphs || spec.helix) && glyphIndex < 0) {
@@ -1412,9 +1436,27 @@ std::shared_ptr<const GeomAsset> build_geom(const text::Font& font, const Text3D
         std::vector<f32> helixPositions;
         if (spec.helix) helixPositions.reserve(glyphs.size());
         f32 lineBase = 0.f, lineEnd = 0.f;
+        // Cada letra é uma malha independente (contorno, triângulos, chanfro e
+        // otimização): em paralelo. Um texto longo em fila prendia quem chama
+        // por segundos no celular (ANR ao aplicar um preset, 2251).
+        struct Built { std::shared_ptr<const GeomAsset> geometry; std::string error; };
+        std::vector<Built> built(glyphs.size());
+        parallel_glyphs(static_cast<u32>(glyphs.size()), [&](u32 i) {
+#if defined(__cpp_exceptions)
+            // Uma exceção que sai de uma thread encerra o app: vira erro da letra.
+            try {
+#endif
+                built[i].geometry = build_geom(font, spec, built[i].error, static_cast<i32>(i));
+#if defined(__cpp_exceptions)
+            } catch (...) {
+                built[i].geometry = nullptr;
+                built[i].error = "sem memoria";
+            }
+#endif
+        });
         for (u32 i = 0; i < glyphs.size(); ++i) {
-            std::string glyphError;
-            auto geometry = build_geom(font, spec, glyphError, static_cast<i32>(i));
+            const std::string& glyphError = built[i].error;
+            const auto& geometry = built[i].geometry;
             if (!geometry) {
                 if (glyphError == "texto sem letras visiveis") { gap = true; continue; } // whitespace
                 detail = glyphError;

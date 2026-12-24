@@ -256,8 +256,10 @@ internal class TimelineMetrics(
     val omegaMarkerFlagTip = dp(1f)
     val omegaMarkerFlagSmall = dp(2f)
     val omegaMarkerFlagLarge = dp(4f)
-    /** Toque na régua: até 21 dp de um marcador vai até ele. */
-    val omegaMarkerNear = dp(8f)   // relatório #11: só em cima do marcador; o resto da régua busca
+    /** Toque na régua em cima da marca do cursor: abre o editor dela. */
+    val omegaMarkerNear = dp(8f)
+    /** Toque na régua: só bem em cima da marca o cursor encosta nela (1.2.6; eram 8 dp). */
+    val omegaMarkerPull = dp(3f)
     /** Rótulo do clipe: 6 dp para dentro do cartão, nome inteiro cortado no fim do clipe (vídeo de 17/12). */
     val omegaLabelInset = dp(if (am) 14f else 6f)
     /** Faixa clara onde o cursor cruza o clipe: 12 dp centrada no cursor, branco 45 % (vídeo de 17/12). */

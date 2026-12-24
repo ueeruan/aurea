@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material avançado do painel 3D: biblioteca de materiais, vidro, verniz, tecido e desgaste. -->
+<resources>
+    <string name="mat_library">Materiales realistas</string>
+    <string name="mat_card_glass">Vidrio y barniz</string>
+    <string name="mat_card_surface">Tela, piel y brillo</string>
+    <string name="mat_card_wear">Marcas y desgaste</string>
+    <string name="mat_coat">Barniz</string>
+    <string name="mat_coat_rough">Aspereza del barniz</string>
+    <string name="mat_transmission">Vidrio</string>
+    <string name="mat_ior">Refracción</string>
+    <string name="mat_thickness">Espesor</string>
+    <string name="mat_dispersion">Dispersión</string>
+    <string name="mat_sheen">Pelusa</string>
+    <string name="mat_sheen_rough">Suavidad</string>
+    <string name="mat_brushed">Cepillado</string>
+    <string name="mat_brushed_angle">Dirección</string>
+    <string name="mat_film">Iridiscencia</string>
+    <string name="mat_film_nm">Película</string>
+    <string name="mat_subsurface">Luz interior</string>
+    <string name="mat_pattern">Dibujo</string>
+    <string name="mat_pattern_scale">Tamaño del dibujo</string>
+    <string name="mat_scratches">Arañazos</string>
+    <string name="mat_dust">Polvo</string>
+    <string name="mat_prints">Huellas</string>
+    <string name="mat_wear">Bordes gastados</string>
+    <string name="mat_wear_scale">Tamaño de las marcas</string>
+    <string name="mat_lib_glass">Vidrio claro</string>
+    <string name="mat_lib_frosted">Vidrio esmerilado</string>
+    <string name="mat_lib_crystal">Cristal</string>
+    <string name="mat_lib_water">Agua</string>
+    <string name="mat_lib_ice">Hielo</string>
+    <string name="mat_lib_plastic">Plástico granulado</string>
+    <string name="mat_lib_rubber">Goma</string>
+    <string name="mat_lib_fabric">Tela</string>
+    <string name="mat_lib_velvet">Terciopelo</string>
+    <string name="mat_lib_leather">Cuero</string>
+    <string name="mat_lib_wood">Madera</string>
+    <string name="mat_lib_marble">Mármol</string>
+    <string name="mat_lib_concrete">Hormigón</string>
+    <string name="mat_lib_skin">Piel</string>
+    <string name="mat_lib_wax">Cera</string>
+    <string name="mat_lib_porcelain">Porcelana</string>
+    <string name="mat_lib_car_paint">Pintura de coche</string>
+    <string name="mat_lib_pearl">Perla</string>
+    <string name="mat_lib_old_gold">Oro envejecido</string>
+    <string name="mat_lib_tempered">Acero templado</string>
+</resources>

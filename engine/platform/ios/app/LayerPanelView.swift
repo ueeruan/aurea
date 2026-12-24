@@ -1232,6 +1232,7 @@ struct VolumeFrame: View {
             PanelTab(id: "boost", label: AureaText.t("panel_reforco"), glyph: CupertinoGlyph.Bolt),
             PanelTab(id: "pan", label: AureaText.t("panel_esquerda_direita"), glyph: CupertinoGlyph.ArrowLeftRight),
             PanelTab(id: "fades", label: AureaText.t("om_lp_volume_tab_fades"), glyph: CupertinoGlyph.Waveform),
+            PanelTab(id: "duck", label: AureaText.t("duck_tab"), glyph: CupertinoGlyph.Mic),
         ] : []
         return PanelFrame(rail: rail, tabs: tabs, selectedTab: tab, onTab: { tab = $0 }) {
             if !hasAudio {
@@ -1257,6 +1258,8 @@ struct VolumeFrame: View {
                          units: 0.1, min: -24, max: 12, unit: "dB", decimals: 1) { v in
                 change { $0.setLayer(id, audioGain: v <= -24 ? 0 : pow(10, v / 20)) }
             }
+        case "duck":
+            DuckCard(music: id, tag: "\(tagPrefix).duck")
         case "pan":
             let pan = Int((scalar("audioPan") * 100).rounded())
             CompactRuler(label: AureaText.t("panel_esquerda_direita"), tag: "\(tagPrefix).pan", value: scalar("audioPan") * 100,

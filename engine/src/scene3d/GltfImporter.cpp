@@ -47,8 +47,8 @@
 #define STBI_ONLY_TGA
 #define STBI_ONLY_BMP
 #define STBI_ONLY_PSD
-// GIF animado (0.2.7): stbi_load_gif_from_memory devolve os quadros já
-// compostos e as durações (EnginePsd.cpp, Engine::import_gif).
+// GIF animado (0.2.7): os quadros já compostos e as durações saem de
+// gif::decode_frames, abaixo (EnginePsd.cpp, Engine::import_gif).
 #define STBI_ONLY_GIF
 #define STBI_FAILURE_USERMSG
 #include "../../third_party/stb/stb_image.h"
@@ -56,6 +56,39 @@
 #include "meshoptimizer.h"
 #include "ufbx.h"
 #include "basisu_transcoder.h"
+
+#include "aurea/project/Psd.hpp"
+
+// Não usa stbi_load_gif_from_memory: ele passa `out - 2 * stride` como o quadro
+// de dois atrás, um endereço ANTES da alocação, e um GIF com descarte 3
+// ("restaurar o anterior") lia fora da memória a partir do 3º quadro (SIGSEGV
+// em stbi__load_gif_main, 2248). Ele também guarda todos os quadros antes de
+// devolver, com o tamanho em `int`. Sem quadro de dois atrás, o descarte 3 volta
+// a `background`, que é a tela de antes do quadro descartado: o que o GIF pede.
+aurea::Status aurea::gif::decode_frames(const u8* data, usize size, FrameSink sink, void* context) noexcept {
+    if (!data || !sink || size > static_cast<usize>(INT_MAX)) return Errc::InvalidArgument;
+    stbi__context s;
+    stbi__start_mem(&s, data, static_cast<int>(size));
+    if (!stbi__gif_test(&s)) return Errc::UnsupportedFormat;
+    // Uns 48 KiB (tabelas do LZW): fora da pilha.
+    auto* g = static_cast<stbi__gif*>(stbi__malloc(sizeof(stbi__gif)));
+    if (!g) return Errc::OutOfMemory;
+    memset(g, 0, sizeof(*g));
+    int comp = 0;
+    u32 frames = 0;
+    for (;;) {
+        const stbi_uc* u = stbi__gif_load_next(&s, g, &comp, 4, nullptr);
+        if (!u || u == reinterpret_cast<const stbi_uc*>(&s)) break;   // fim ou quadro danificado
+        ++frames;
+        if (!sink(context, u, static_cast<u32>(g->w), static_cast<u32>(g->h), g->delay)) break;
+    }
+    const bool noMemory = frames == 0 && g->w > 0 && g->h > 0 && (!g->out || !g->background || !g->history);
+    STBI_FREE(g->out);
+    STBI_FREE(g->background);
+    STBI_FREE(g->history);
+    STBI_FREE(g);
+    return frames ? Status{} : Status{noMemory ? Errc::OutOfMemory : Errc::UnsupportedFormat};
+}
 #if defined(_MSC_VER)
     #pragma warning(pop)
 #elif defined(__clang__)
@@ -375,6 +408,12 @@ bool build_primitive(const cgltf_primitive& src, const cgltf_data* data, Primiti
     if (!unpack(uv1, out.uv1, 2, fail, "TEXCOORD_1")) return false;
     if (col) {
         const cgltf_size comps = cgltf_num_components(col->type);
+        // Só VEC3/VEC4: com SCALAR/VEC2 a leitura de c[1]/c[2] abaixo passava
+        // do fim do vetor no último vértice (o cgltf_validate não olha o tipo).
+        if (comps != 3 && comps != 4) {
+            fail = {ImportError::InvalidAccessor, "COLOR_0 com tipo inesperado"};
+            return false;
+        }
         std::vector<f32> tmp(col->count * comps);
         if (cgltf_accessor_unpack_floats(col, tmp.data(), tmp.size()) != tmp.size()) {
             fail = {ImportError::InvalidAccessor, "COLOR_0 fora do buffer"};
@@ -945,31 +984,82 @@ Material build_material(const cgltf_material& m, const cgltf_data* data, SpecGlo
     out.doubleSided = m.double_sided;
     out.unlit = m.unlit;
     if (m.has_ior) out.ior = m.ior.ior;
+    // Extensões físicas. O verniz, a transmissão e o specular o shader de sempre já
+    // desenha; o resto vale quando a camada liga `fileLobes` (importação nova).
+    const auto put = [&out](MaterialLobe id, f32 v) {
+        const LobeRange range = kLobeRanges[lobe_index(id)];
+        out.fileLobes[lobe_index(id)] = std::isfinite(v) ? std::clamp(v, range.minimum, range.maximum) : range.neutral;
+        out.fileLobeMask |= 1u << lobe_index(id);
+    };
+    // Os mapas dessas extensões ainda não entram: vale o fator, com aviso.
+    const auto unread_map = [&out](const char* extension, std::initializer_list<const cgltf_texture_view*> maps) {
+        for (const cgltf_texture_view* v : maps)
+            if (v->texture) { out.ignoredExtensions.push_back(std::string("mapa de ") + extension); return; }
+    };
     if (m.has_clearcoat) {
         out.clearcoat = m.clearcoat.clearcoat_factor;
         out.clearcoatRoughness = m.clearcoat.clearcoat_roughness_factor;
-        out.ignoredExtensions.push_back("KHR_materials_clearcoat");
+        put(MaterialLobe::Clearcoat, out.clearcoat);
+        put(MaterialLobe::ClearcoatRoughness, out.clearcoatRoughness);
+        unread_map("KHR_materials_clearcoat", {&m.clearcoat.clearcoat_texture, &m.clearcoat.clearcoat_roughness_texture,
+                                               &m.clearcoat.clearcoat_normal_texture});
     }
     if (m.has_transmission) {
         out.transmission = m.transmission.transmission_factor;
-        out.ignoredExtensions.push_back("KHR_materials_transmission");
+        put(MaterialLobe::Transmission, out.transmission);
+        put(MaterialLobe::Ior, out.ior);
+        unread_map("KHR_materials_transmission", {&m.transmission.transmission_texture});
     }
     if (m.has_specular) {
         out.specular = m.specular.specular_factor;
         out.specularColor = Vec3{m.specular.specular_color_factor[0], m.specular.specular_color_factor[1],
                                  m.specular.specular_color_factor[2]};
-        out.ignoredExtensions.push_back("KHR_materials_specular");
+        unread_map("KHR_materials_specular", {&m.specular.specular_texture, &m.specular.specular_color_texture});
     }
     if (m.has_sheen) {
         out.sheenColor = Vec3{m.sheen.sheen_color_factor[0], m.sheen.sheen_color_factor[1], m.sheen.sheen_color_factor[2]};
         out.sheenRoughness = m.sheen.sheen_roughness_factor;
-        out.ignoredExtensions.push_back("KHR_materials_sheen");
+        const f32 peak = std::max({out.sheenColor.x, out.sheenColor.y, out.sheenColor.z});
+        if (peak > 0.0f) {
+            put(MaterialLobe::Sheen, peak);
+            put(MaterialLobe::SheenRoughness, out.sheenRoughness);
+        }
+        unread_map("KHR_materials_sheen", {&m.sheen.sheen_color_texture, &m.sheen.sheen_roughness_texture});
     }
-    if (m.has_volume) out.ignoredExtensions.push_back("KHR_materials_volume");
-    if (m.has_anisotropy) out.ignoredExtensions.push_back("KHR_materials_anisotropy");
-    if (m.has_iridescence) out.ignoredExtensions.push_back("KHR_materials_iridescence");
-    if (m.has_diffuse_transmission) out.ignoredExtensions.push_back("KHR_materials_diffuse_transmission");
-    if (m.has_dispersion) out.ignoredExtensions.push_back("KHR_materials_dispersion");
+    if (m.has_volume) {
+        // Em unidades do modelo aqui; vira fração do objeto quando a caixa existe.
+        out.fileLobes[lobe_index(MaterialLobe::Thickness)] = std::isfinite(m.volume.thickness_factor) ? std::max(m.volume.thickness_factor, 0.0f) : 0.0f;
+        out.fileLobeMask |= 1u << lobe_index(MaterialLobe::Thickness);
+        const f32 distance = m.volume.attenuation_distance;
+        if (std::isfinite(distance) && distance > 0.0f && distance < 1e18f) {
+            const f32 k = std::clamp(m.volume.thickness_factor / distance, 0.0f, 32.0f);
+            const auto fade = [k](f32 c) { return std::pow(std::clamp(c, 1e-3f, 1.0f), k); };
+            out.fileMedium = Vec3{fade(m.volume.attenuation_color[0]), fade(m.volume.attenuation_color[1]), fade(m.volume.attenuation_color[2])};
+        }
+        unread_map("KHR_materials_volume", {&m.volume.thickness_texture});
+    }
+    if (m.has_anisotropy && m.anisotropy.anisotropy_strength > 0.0f) {
+        put(MaterialLobe::Anisotropy, m.anisotropy.anisotropy_strength);
+        const f32 half = m.anisotropy.anisotropy_rotation / kPi;   // meia volta repete
+        put(MaterialLobe::AnisotropyAngle, half - std::floor(half));
+        unread_map("KHR_materials_anisotropy", {&m.anisotropy.anisotropy_texture});
+    }
+    if (m.has_iridescence && m.iridescence.iridescence_factor > 0.0f) {
+        put(MaterialLobe::Iridescence, m.iridescence.iridescence_factor);
+        put(MaterialLobe::FilmThickness, m.iridescence.iridescence_thickness_max);
+        out.fileFilmIor = std::clamp(m.iridescence.iridescence_ior, 1.0f, 3.0f);
+        unread_map("KHR_materials_iridescence", {&m.iridescence.iridescence_texture, &m.iridescence.iridescence_thickness_texture});
+    }
+    if (m.has_diffuse_transmission && m.diffuse_transmission.diffuse_transmission_factor > 0.0f) {
+        put(MaterialLobe::Subsurface, m.diffuse_transmission.diffuse_transmission_factor);
+        unread_map("KHR_materials_diffuse_transmission", {&m.diffuse_transmission.diffuse_transmission_texture,
+                                                          &m.diffuse_transmission.diffuse_transmission_color_texture});
+    }
+    if (m.has_dispersion && m.dispersion.dispersion > 0.0f) put(MaterialLobe::Dispersion, m.dispersion.dispersion);
+    // Os padrões do formato (metal 1, rugosidade 1) sem nenhum mapa são o que o
+    // exportador deixa quando não descreve o material.
+    out.undeclaredSurface = !m.has_pbr_specular_glossiness && !out.unlit && !out.metallicRoughnessTex.valid()
+                         && out.metallic == 1.0f && out.roughness == 1.0f;
     return out;
 }
 
@@ -1415,6 +1505,16 @@ ImportResult import_gltf_memory(const u8* bytes, usize size, const std::string& 
             return fail_result(ImportError::MissingBuffer, "buffer comprimido (meshopt) ausente");
         if (mc.count > (std::numeric_limits<cgltf_size>::max)() / mc.stride)
             return fail_result(ImportError::InvalidAccessor, "buffer comprimido (meshopt) invalido");
+        // As mesmas regras do cgltf_validate, que só roda depois (ele lê os
+        // índices já descomprimidos). Os decodificadores as tomam como certas:
+        // passo acima de 256 bytes estoura os vetores fixos da pilha deles.
+        const bool vertices = mc.mode == cgltf_meshopt_compression_mode_attributes;
+        const bool strideOk = vertices ? mc.stride % 4 == 0 && mc.stride <= 256 : mc.stride == 2 || mc.stride == 4;
+        const bool filterOk = mc.filter == cgltf_meshopt_compression_filter_none
+            || (vertices && (mc.filter == cgltf_meshopt_compression_filter_octahedral ? mc.stride == 4 || mc.stride == 8
+                           : mc.filter == cgltf_meshopt_compression_filter_quaternion ? mc.stride == 8 : true));
+        if (!strideOk || !filterOk || (mc.mode == cgltf_meshopt_compression_mode_triangles && mc.count % 3 != 0))
+            return fail_result(ImportError::InvalidAccessor, "buffer comprimido (meshopt) invalido");
         void* out = data->memory.alloc_func(data->memory.user_data, mc.count * mc.stride);
         if (!out) {
             if (budget.exceeded) return fail_result(ImportError::TooHeavy, "buffers 3D excedem a memoria disponivel para importar");
@@ -1544,7 +1644,7 @@ ImportResult import_gltf_memory(const u8* bytes, usize size, const std::string& 
     for (cgltf_size i = 0; i < data->materials_count; ++i) {
         A.materials.push_back(build_material(data->materials[i], data, &specGloss[i]));
         for (const std::string& e : A.materials.back().ignoredExtensions) {
-            const std::string w = "material '" + A.materials.back().name + "': " + e + " lido, ainda nao renderizado";
+            const std::string w = "material '" + A.materials.back().name + "': " + e + " nao usado: vale o fator";
             if (std::find(A.warnings.begin(), A.warnings.end(), w) == A.warnings.end()) A.warnings.push_back(w);
         }
     }
@@ -1696,6 +1796,31 @@ ImportResult import_gltf_memory(const u8* bytes, usize size, const std::string& 
         }
         A.skins.push_back(std::move(o));
     }
+    // Junta fora do esqueleto: o shader leria além do buffer de juntas (nada o
+    // limita na GPU) e o driver derrubava o aparelho gráfico a cada quadro.
+    for (Node& node : A.nodes) {
+        if (node.skin < 0 || node.mesh < 0 || static_cast<usize>(node.mesh) >= A.meshes.size()) continue;
+        const usize joints = static_cast<usize>(node.skin) < A.skins.size() ? A.skins[node.skin].joints.size() : 0;
+        if (joints == 0) { node.skin = -1; continue; }
+        bool lost = false;
+        for (Primitive& p : A.meshes[node.mesh].primitives) {
+            for (usize v = 0; v < p.weights.size() && v * 4 + 3 < p.joints.size(); ++v) {
+                f32* w = &p.weights[v].x;
+                bool changed = false;
+                for (usize k = 0; k < 4; ++k) {
+                    if (p.joints[v * 4 + k] < joints) continue;
+                    p.joints[v * 4 + k] = 0;
+                    changed = changed || w[k] != 0.0f;
+                    w[k] = 0.0f;
+                }
+                if (!changed) continue;
+                lost = true;
+                const f32 s = w[0] + w[1] + w[2] + w[3];
+                p.weights[v] = s > 1e-8f ? p.weights[v] * (1.0f / s) : Vec4{1, 0, 0, 0};
+            }
+        }
+        if (lost) A.warnings.push_back("malha '" + A.meshes[node.mesh].name + "' usa juntas que o esqueleto nao tem: ignoradas");
+    }
     for (cgltf_size i = 0; i < data->animations_count; ++i) {
         const cgltf_animation& a = data->animations[i];
         Animation o;
@@ -1744,6 +1869,27 @@ ImportResult import_gltf_memory(const u8* bytes, usize size, const std::string& 
         A.animations.push_back(std::move(o));
     }
 
+    // KHR_materials_volume: espessura no espaço da malha → fração do objeto (o
+    // que o canal guarda: vale em qualquer tamanho na tela).
+    {
+        const std::vector<Mat4> world = A.rest_world_matrices();
+        const u32 slot = lobe_index(MaterialLobe::Thickness);
+        std::vector<f32> scale(A.materials.size(), 0.0f);
+        Aabb whole{};
+        for (usize i = 0; i < A.nodes.size(); ++i) {
+            const i32 m = A.nodes[i].mesh;
+            if (m < 0 || static_cast<usize>(m) >= A.meshes.size() || !A.meshes[m].bounds.valid()) continue;
+            whole.add(A.meshes[m].bounds.transformed(world[i]));
+            const f32 s = Vec3{world[i].col[0].x, world[i].col[0].y, world[i].col[0].z}.length();
+            for (const Primitive& p : A.meshes[m].primitives)
+                if (p.material >= 0 && static_cast<usize>(p.material) < scale.size()) scale[p.material] = std::max(scale[p.material], s);
+        }
+        const Vec3 ext = whole.valid() ? whole.extent() : Vec3{1.0f, 1.0f, 1.0f};
+        const f32 size = std::max({ext.x, ext.y, ext.z, 1e-6f});
+        for (usize i = 0; i < A.materials.size(); ++i)
+            if (A.materials[i].fileLobeMask & (1u << slot))
+                A.materials[i].fileLobes[slot] = std::clamp(A.materials[i].fileLobes[slot] * scale[i] / size, 0.0f, 1.0f);
+    }
     return finalize_asset(std::move(asset), options, progress,
                           static_cast<u32>(std::count(used.begin(), used.end(), 1)));
 }

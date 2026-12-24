@@ -425,7 +425,7 @@ internal fun DeformerCardTools(store: EditorStore, effectId: Int) {
         onDispose { DeformerStage.close(effectId) }
     }
     val revision = store.rigRevision
-    val info = remember(layer, effectId, revision, store.curveRevision, store.playhead) {
+    val info = remember(layer, effectId, revision, store.curveRevision, store.panelPlayhead) {
         DeformerInfo(store.deformers(layer, effectId))
     }
     val locked = store.detail?.locked == true

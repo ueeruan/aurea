@@ -338,6 +338,44 @@ struct UfbxBuild {
         } else if (out.baseColorTex.valid() && A->images[static_cast<usize>(out.baseColorTex.image)].hasAlpha) {
             out.alphaMode = AlphaMode::Mask;   // folhagem/recorte: canal alfa da textura
         }
+        // Materiais físicos (Standard Surface, OpenPBR, glTF do 3ds, .mtl com PBR).
+        // O Phong/Lambert do FBX fica de fora: lá "transparência" quer dizer outra coisa.
+        if (m->shader_type != UFBX_SHADER_UNKNOWN && m->shader_type != UFBX_SHADER_FBX_LAMBERT
+            && m->shader_type != UFBX_SHADER_FBX_PHONG && m->shader_type != UFBX_SHADER_BLENDER_PHONG) {
+            const auto number = [](const ufbx_material_map& map, f32 fallback) {
+                const f32 v = map.has_value ? static_cast<f32>(map.value_real) : fallback;
+                return std::isfinite(v) ? v : fallback;
+            };
+            const auto put = [&out](MaterialLobe id, f32 v) {
+                const LobeRange range = kLobeRanges[lobe_index(id)];
+                out.fileLobes[lobe_index(id)] = std::clamp(v, range.minimum, range.maximum);
+                out.fileLobeMask |= 1u << lobe_index(id);
+            };
+            if (const f32 coat = number(p.coat_factor, 0.0f); coat > 0.0f) {
+                put(MaterialLobe::Clearcoat, coat);
+                put(MaterialLobe::ClearcoatRoughness, number(p.coat_roughness, 0.1f));
+            }
+            if (const f32 glass = number(p.transmission_factor, 0.0f); glass > 0.0f) {
+                put(MaterialLobe::Transmission, glass);
+                put(MaterialLobe::Ior, number(p.specular_ior, 1.5f));
+                if (!m->features.thin_walled.enabled) put(MaterialLobe::Thickness, 1.0f);
+            }
+            if (const f32 cloth = number(p.sheen_factor, 0.0f); cloth > 0.0f) {
+                put(MaterialLobe::Sheen, cloth);
+                put(MaterialLobe::SheenRoughness, number(p.sheen_roughness, 0.3f));
+            }
+            if (const f32 scatter = number(p.subsurface_factor, 0.0f); scatter > 0.0f) put(MaterialLobe::Subsurface, scatter);
+            if (const f32 grain = std::fabs(number(p.specular_anisotropy, 0.0f)); grain > 0.0f) {
+                put(MaterialLobe::Anisotropy, grain);
+                const f32 half = number(p.specular_rotation, 0.0f) * 2.0f;   // a volta inteira vale 1
+                put(MaterialLobe::AnisotropyAngle, half - std::floor(half));
+            }
+            if (const f32 film = number(p.thin_film_thickness, 0.0f); film > 0.0f && number(p.thin_film_factor, 1.0f) > 0.0f) {
+                put(MaterialLobe::Iridescence, number(p.thin_film_factor, 1.0f));
+                put(MaterialLobe::FilmThickness, film);
+                out.fileFilmIor = std::clamp(number(p.thin_film_ior, 1.5f), 1.0f, 3.0f);
+            }
+        }
         // FBX costuma vir sem face de trás modelada (planos, cabelo, folhas).
         out.doubleSided = true;
         return out;

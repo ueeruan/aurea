@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ferramentas de cena 3D (22/12/2026): deformar, espalhar, física e movimento de câmera. -->
+<resources>
+    <string name="s3t_title">Scene tools</string>
+    <string name="s3t_deform_more">Add another deformation</string>
+    <string name="fx3d_name_deform">3D Deform</string>
+    <string name="fx3d_desc_deform">Twists, bends, tapers, stretches, waves or rounds the 3D object. You can stack several.</string>
+    <string name="fx3d_name_scatter">Scatter on surface</string>
+    <string name="fx3d_desc_scatter">Places copies of the object over another 3D layer. They all share one mesh.</string>
+    <string name="fx3d_name_physics">Physics fall</string>
+    <string name="fx3d_desc_physics">Letters, parts or copies fall, collide and pile up. Reversed, they build the object.</string>
+    <string name="fx3d_name_camera_motion">Camera motion</string>
+    <string name="fx3d_desc_camera_motion">Handheld camera, orbit around the target, dolly zoom and automatic focus.</string>
+    <string name="fxp_deform_twist">Twist</string>
+    <string name="fxp_deform_arc">Arc</string>
+    <string name="fxp_deform_ring">Ring</string>
+    <string name="fxp_deform_tip">Tip</string>
+    <string name="fxp_deform_flag">Flag</string>
+    <string name="fxp_deform_jelly">Jelly</string>
+    <string name="fxp_deform_ball">Ball</string>
+    <string name="fxp_physics_fall">Fall</string>
+    <string name="fxp_physics_rubber">Rubber</string>
+    <string name="fxp_physics_burst">Burst</string>
+    <string name="fxp_physics_build">Build</string>
+    <string name="fxp_camera_hand">Light handheld</string>
+    <string name="fxp_camera_action">Action</string>
+    <string name="fxp_camera_orbit">Full orbit</string>
+    <string name="copies_sphere">Sphere</string>
+    <string name="copies_spiral">Spiral</string>
+    <string name="copies_cube">Cube</string>
+    <string name="copies_rise">Wave in</string>
+</resources>

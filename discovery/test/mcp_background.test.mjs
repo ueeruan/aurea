@@ -25,6 +25,8 @@ function storageFalso() {
     async list({ prefix = "" } = {}) { return new Map([...m].filter(([k]) => k.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => [k, structuredClone(v)])); },
     async getAlarm() { return alarm; },
     async setAlarm(t) { alarm = t; },
+    async deleteAlarm() { alarm = null; },
+    async deleteAll() { m.clear(); },
   };
 }
 function ctxFalso() {
@@ -530,6 +532,32 @@ test("push sem resposta: não repete a cada chamada nem prende o agente; o segun
   await R.callTool({ tool: "get_project_state", args: {}, tokenId: "t1" });
   assert.equal(R.pushes.length, 2);
   assert.equal(R.pushes[1].info.quiet, true);
+});
+
+test("conta excluída: o relay esquece sessões, token de push, projeto e fila, e fecha o aparelho", async () => {
+  const { env } = ambiente();
+  const { uid, sessao } = await conta(env);
+  const { call } = await iniciar(env, sessao);
+  const a = app(env, uid); await a.hello();
+  a.answer(ok);
+  await call("tools/call", { name: "get_project_state", arguments: {} });
+  assert.ok(a.relay.ctx.storage.mapa.size > 0);
+  const r = await chamar(env, "/api/auth/delete", { metodo: "POST", corpo: { confirm: true }, token: sessao });
+  assert.equal(r.status, 200);
+  assert.equal(a.relay.ctx.storage.mapa.size, 0);
+  assert.equal(a.relay.ctx.storage.alarmAt, null);
+  assert.equal(a.ws.closedWith, 4003);
+});
+
+test("reconexão: o fechamento atrasado da conexão velha não derruba a chamada que já foi para a nova", async () => {
+  const { env } = ambiente();
+  const { uid, sessao } = await conta(env);
+  const { call } = await iniciar(env, sessao);
+  const velha = app(env, uid); await velha.hello();
+  const nova = app(env, uid); await nova.hello();   // o mesmo aparelho voltou: a velha foi trocada
+  nova.ws.onCall = async (c) => { await velha.close(); await nova.relay.webSocketMessage(nova.ws, JSON.stringify(ok(c))); };
+  const r = await call("tools/call", { name: "get_project_state", arguments: {} });
+  assert.notEqual(r.result.isError, true, JSON.stringify(r));
 });
 
 test("plugins: documentação grátis (ferramenta, recursos e prompt), instalação pelo interruptor próprio e pacote grande na fila", async () => {

@@ -12,6 +12,7 @@
 //     ninguém até o fim;
 //   - a borda fina vem de um filtro guiado pela imagem.
 // =============================================================================
+#include "aurea/character/AnimeParts.hpp"
 #include "aurea/character/FaceTrack.hpp"
 #include "aurea/effects/FaceRigParts.hpp"
 
@@ -36,9 +37,9 @@ struct Trace {
     i32 mouthOpen = -1;   ///< 1 = boca aberta na imagem, 0 = fechada, -1 = não medido
 };
 
-/// `progress(ctx, 0..1)` opcional. false = sem rosto utilizável.
+/// `parts` = o que a rede de desenhos viu (só vale em desenho). `progress(ctx, 0..1)` opcional. false = sem rosto utilizável.
 bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const PersonMap& nearMap, const PersonMap& farMap,
-                     Trace& out, face_rig::SplitProgress progress = nullptr, void* ctx = nullptr);
+                     Trace& out, face_rig::SplitProgress progress = nullptr, void* ctx = nullptr, const AnimeParts* parts = nullptr);
 
 /// O recorte no formato do gerador de peças (effects/FaceRigParts.hpp); consome `t`.
 [[nodiscard]] face_rig::PartLabels labels_from_trace(Trace&& t);

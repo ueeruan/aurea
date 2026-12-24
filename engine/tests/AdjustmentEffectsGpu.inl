@@ -57,6 +57,9 @@ inline const char* not_for_adjustment(const Effect& fx) {
     // fonte (vídeo/pré-composição, como as faixas do TimeSlice); o catálogo
     // não o oferece em camada de ajuste. Coberto por Distort045.*.
     if (std::strcmp(key, "aurea.time.time_displacement") == 0) return "conteudo de outros instantes da fonte";
+    if (const char* why = needs_other_context(key)) return why;
+    // Move uma máscara da própria camada dentro de outra; a de ajuste aqui não tem máscaras.
+    if (std::strcmp(key, "aurea.distort.smear_mask_reference") == 0) return "mascaras da propria camada";
     return nullptr;
 }
 
@@ -87,6 +90,33 @@ inline void configure(const Effect& fx, const ParameterRegistry& params, EffectI
     // escala/movimento tira do quadro: recorta o disco branco.
     if (std::strcmp(key, "aurea.key.chroma_basic") == 0) e.params[0].constant = ParamValue::color(1, 1, 1, 1);
     if (std::strcmp(key, "aurea.transform.offset") == 0) e.params[0].constant = ParamValue::vec2(17, 11);
+    expose_small_frame(key, params, e);
+    // Estes só agem em volta de um quadro escolhido: põe o quadro 12, o que o teste olha.
+    const auto at = [&](const char* effect, const char* param, f32 value) {
+        if (std::strcmp(key, effect) != 0) return;
+        const u32 p = params.find(param);
+        AUREA_CHECK_MSG(p < params.count(), effect);
+        if (p < params.count()) e.params[p].constant = ParamValue::scalar(value);
+    };
+    at("aurea.time.repair_frames", "first_bad_frame", 12.0f);
+    at("aurea.time.cut_to_dissolve", "cut_point", 12.0f);
+    at("aurea.time.reverse_edits", "edit_frame_length", 4.0f);   // com 5, o 12 é o meio do trecho e fica no lugar
+    // Os valores de demonstração pintam a silhueta (cobre o quadro) e não ligam o tempo do Twitch.
+    at("aurea.motion.cartoon_moblur", "fill_mode", 2.0f);
+    at("aurea.motion.twitch_reference", "time_enabled", 1.0f);
+    at("aurea.motion.twitch_reference", "time_amount", 30.0f);   // até 9 quadros: com 100 cai antes do começo
+    at("aurea.motion.twitch_reference", "time_rate", 20.0f);
+}
+
+/// Efeitos que buscam a entrada em outros instantes pelo pedido temporal: o
+/// renderer só o aceita com o fundo inteiro (escopo 0) e recusa os outros
+/// escopos com NotSupported (Renderer::prepare, "temporal checkout").
+inline bool needs_whole_backdrop(const char* key) {
+    static constexpr const char* kKeys[] = {
+        "aurea.motion.cartoon_moblur", "aurea.motion.twitch_reference",
+        "aurea.time.posterize_reference", "aurea.time.time_displacement_reference",
+    };
+    return std::any_of(std::begin(kKeys), std::end(kKeys), [&](const char* k) { return std::strcmp(k, key) == 0; });
 }
 
 inline u32 adj_changed(const FloatImage& a, const FloatImage& b) {
@@ -113,7 +143,10 @@ inline bool time_based(const Effect& fx) {
 inline bool needs_exposed_backdrop(const Effect& fx) {
     const EffectTypeId t = fx.type_id();
     return t == effect_type_id(effect_keys::kShadowStudio3) || t == effect_type_id(effect_keys::kDropShadow)
-        || t == effect_type_id(effect_keys::kBorder) || std::strcmp(fx.info().key, "aurea.key.solid_matte") == 0;
+        || t == effect_type_id(effect_keys::kBorder) || std::strcmp(fx.info().key, "aurea.key.solid_matte") == 0
+        || std::strcmp(fx.info().key, "aurea.stylize.drop_shadow_reference") == 0
+        || std::strcmp(fx.info().key, "aurea.stylize.radial_shadow_reference") == 0
+        || std::strcmp(fx.info().key, "aurea.light.drop_shadow") == 0;
 }
 
 struct AdjustmentCase {
@@ -214,7 +247,9 @@ AUREA_TEST(Gpu, EveryCatalogEffectChangesTheFrameOnAnAdjustmentLayer) {
         // AE 2026: Mesclar precisa de OUTRA camada escolhida e Remover fosco de cor só
         // muda borda semitransparente (o quadro de baixo é opaco). Cobertos por
         // AeFx2026.BlendAndDifferenceMatteReadTheOtherLayer e pelo catálogo (meio alfa).
-        if (std::strcmp(key, "aurea.color.blend_layers") == 0 || std::strcmp(key, "aurea.color.remove_color_matting") == 0)
+        // Traço no caminho precisa de máscara (AeFxMore.PathStrokeDrawsTheMaskBetweenStartAndEnd e o catálogo).
+        if (reads_second_layer(key) || std::strcmp(key, "aurea.color.remove_color_matting") == 0
+            || std::strcmp(key, "aurea.generate.path_stroke") == 0)
             continue;
         const ParameterRegistry& params = gpu().effects.params_at(i);
         const bool audio = std::strncmp(key, "aurea.audio.", 12) == 0;
@@ -222,6 +257,7 @@ AUREA_TEST(Gpu, EveryCatalogEffectChangesTheFrameOnAnAdjustmentLayer) {
         // Escopos: todas abaixo (0) e só a de baixo (1). Quadros: 0 e 12 (o
         // passado da foto em movimento existe e é diferente do presente).
         for (u8 scope : {u8{0}, u8{1}}) {
+            if (scope != 0 && adjfx::needs_whole_backdrop(key)) continue;
             for (i64 t : {i64{0}, i64{12}}) {
                 if (timed && t == 0) continue;   // sem passado no primeiro quadro
                 adjfx::AdjustmentCase c;

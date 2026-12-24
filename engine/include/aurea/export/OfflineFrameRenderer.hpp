@@ -93,6 +93,11 @@ public:
     }
     /// Os decoders desta sessão abrem no modo compatível (pedido ou adotado).
     [[nodiscard]] bool software_decode() const noexcept { return softwareDecode_; }
+    /// 1.2.6: piso de folga do processo (TransientTexturePool::set_headroom_floor).
+    void set_headroom_guard(TransientTexturePool::LiveHeadroom measure, void* context) noexcept {
+        headroomMeasure_ = measure; headroomContext_ = context;
+        renderer_.set_headroom_floor(measure, context, TransientTexturePool::kExportHeadroomFloor);
+    }
     void shutdown() noexcept;
     // Engine proved all normal/auxiliary GPU work; no renderer command may be
     // submitted after this. Source callbacks remain CPU-only until retired.
@@ -115,6 +120,9 @@ private:
     u64 sequence_ = 0, fenceTimeoutNs_ = 120'000'000'000ull;
     u64 sceneExposureBudgetBytes_ = 32ull << 20;
     u64 driverBudgetSampleNs_ = 0;
+    TransientTexturePool::LiveHeadroom headroomMeasure_ = nullptr;
+    void* headroomContext_ = nullptr;
+    bool lastHeadroomFloor_ = false;   ///< este export já usa o piso menor
     std::optional<u64> driverHeadroom_;
     bool serialSceneExposure_ = false;
     bool stageUnblurredScenes_ = false;

@@ -7,11 +7,14 @@
 // =============================================================================
 #include "TestFramework.hpp"
 
+#include "aurea/character/CharacterTrace.hpp"
+#include "aurea/effects/Puppet.hpp"
 #include "aurea/Engine.hpp"
 #include "aurea/character/AutoRig.hpp"
 #include "aurea/character/CharacterScan.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/effects/FaceRig.hpp"
+#include "aurea/effects/FaceRigPartEdit.hpp"
 #include "aurea/effects/FaceRigParts.hpp"
 #include "FaceRigFixture.hpp"
 #include "../src/character/TraceTools.hpp"
@@ -691,4 +694,261 @@ AUREA_TEST(Character, StrandsKeepTheirTipsAndGoOnBehindTheNeck) {
     AUREA_CHECK(kept * 100u > tip * 90u);
     AUREA_CHECK(neck > 1000u);
     AUREA_CHECK(open * 50u < neck);
+}
+
+AUREA_TEST(Character, HostileFacesAnchorsAndPinsStayInsideTheImage) {
+    // Pontos arrastados para fora, rosto cortado pela borda, imagem de 16 px, vazia ou
+    // só ruído: pode recusar, nunca sair da imagem nem devolver número que não existe.
+    u32 seed = 0x51AB7u;
+    const auto rnd = [&](f32 lo, f32 hi) {
+        seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+        return lo + (hi - lo) * static_cast<f32>(seed >> 8) / 16777215.0f;
+    };
+    const u32 sizes[][2] = {{16, 16}, {17, 160}, {160, 17}, {97, 131}, {1, 1}, {3, 400}};
+    u32 split = 0, traced = 0, built = 0;
+    character::PersonMap map;   // cabelo em cima, rosto no meio, roupa embaixo, com ruído
+    map.p.assign(static_cast<usize>(character::PersonMap::kSize) * character::PersonMap::kSize * character::kPersonClassCount, 0.02f);
+    for (usize i = 0; i < map.p.size() / character::kPersonClassCount; ++i) {
+        const usize y = i / character::PersonMap::kSize;
+        map.p[i * character::kPersonClassCount + (y < 70 ? character::kPersonHair : y < 170 ? character::kPersonFace : character::kPersonClothes)] = rnd(0.5f, 0.9f);
+    }
+    for (const auto& s : sizes) {
+        const u32 W = s[0], H = s[1];
+        map.center = Vec2{0.5f * W, 0.5f * H};
+        map.side = static_cast<f32>(std::max(W, H));
+        for (u32 content = 0; content < 4; ++content) {
+            std::vector<u8> px(static_cast<usize>(W) * H * 4);
+            for (usize i = 0; i < px.size(); ++i)
+                px[i] = content == 0 ? 0 : content == 1 ? 255 : content == 2 && i % 4 == 3 ? 255 : static_cast<u8>(rnd(0.0f, 255.9f));
+            for (u32 round = 0; round < 6; ++round) {
+                const f32 far_ = round < 2 ? 1.0f : 50.0f;
+                const auto point = [&] { return round == 5 ? Vec2{0.0f, 0.0f} : Vec2{rnd(-far_, 1.0f + far_), rnd(-far_, 1.0f + far_)}; };
+                const auto size = [&] { return round == 5 ? Vec2{0.0f, 0.0f} : Vec2{rnd(0.0f, 0.6f * far_), rnd(0.0f, 0.6f * far_)}; };
+                face_rig::Anchors a;
+                if (round) {
+                    a.face = point(); a.faceR = size(); a.mouth = point(); a.mouthR = size(); a.neck = point(); a.hairTop = point();
+                    for (u32 e = 0; e < 2; ++e) { a.eye[e] = point(); a.eyeR[e] = size(); }
+                    for (auto& l : a.limb) { l.found = true; l.bends = round % 2 == 0; l.root = point(); l.mid = point(); l.end = point(); l.tip = point(); l.radius = size().x; }
+                }
+                face_rig::PartSet set;
+                if (face_rig::split_parts(px.data(), W, H, a, set)) {
+                    ++split;
+                    for (const auto& part : set.parts)
+                        AUREA_CHECK(part.w > 0 && part.h > 0 && part.x0 + part.w <= W && part.y0 + part.h <= H
+                                    && part.rgba.size() == static_cast<usize>(part.w) * part.h * 4);
+                    const face_rig::Rig rig = face_rig::rig_of(a, static_cast<f32>(W), static_cast<f32>(H));
+                    face_rig::Pose pose;
+                    const Vec2 q = face_rig::displace(rig, pose, Vec2{0.3f * W, 0.4f * H});
+                    AUREA_CHECK(std::isfinite(q.x) && std::isfinite(q.y));
+                }
+                character::Face face;
+                face.found = true;
+                face.drawn = round % 2 == 1;
+                const Vec2 c = round ? Vec2{rnd(-0.5f, 1.5f) * W, rnd(-0.5f, 1.5f) * H} : Vec2{0.5f * W, 0.5f * H};
+                const f32 r = round == 5 ? 0.0f : (round == 4 ? 20.0f : 0.5f) * static_cast<f32>(std::min(W, H));
+                for (auto& p : face.p) p = Vec3{c.x + rnd(-r, r), c.y + rnd(-r, r), rnd(-r, r)};
+                character::Trace trace;
+                if (character::trace_character(px.data(), W, H, face, map, round % 3 ? character::PersonMap{} : map, trace)) {
+                    ++traced;
+                    AUREA_CHECK(trace.role.size() == static_cast<usize>(W) * H);
+                    const face_rig::Anchors found = trace.anchors;
+                    face_rig::PartLabels labels = character::labels_from_trace(std::move(trace));
+                    face_rig::PartSet parts;
+                    built += face_rig::build_parts(px.data(), W, H, found, labels, parts);
+                }
+            }
+        }
+    }
+    // Rosto de verdade (oval, olhos, boca e cores lisas) empurrado para fora da borda, minúsculo e enorme.
+    for (u32 round = 0; round < 24; ++round) {
+        const u32 W = round % 3 == 0 ? 64 : round % 3 == 1 ? 97 : 160, H = round % 2 ? 131 : 90;
+        const f32 r = static_cast<f32>(std::min(W, H)) * (round % 4 == 0 ? 0.12f : round % 4 == 1 ? 0.3f : round % 4 == 2 ? 0.7f : 3.0f);
+        const Vec2 c = round < 8 ? Vec2{0.5f * W, 0.5f * H} : Vec2{rnd(0.0f, 1.0f) * W, rnd(0.0f, 1.0f) * H};
+        character::Face face;
+        face.found = true;
+        face.drawn = round % 2 == 1;
+        for (auto& q : face.p) q = Vec3{c.x + rnd(-0.5f, 0.5f) * r, c.y + rnd(-0.5f, 0.5f) * r, 0.0f};
+        const auto ring = [&](const auto& ids, Vec2 o, Vec2 e) {
+            for (usize i = 0; i < ids.size(); ++i) {
+                const f32 k = 6.2831853f * static_cast<f32>(i) / static_cast<f32>(ids.size());
+                face.p[ids[i]] = Vec3{c.x + r * (o.x + e.x * std::sin(k)), c.y + r * (o.y - e.y * std::cos(k)), 0.0f};
+            }
+        };
+        ring(character::face_oval(), Vec2{0.0f, 0.0f}, Vec2{0.8f, 1.0f});
+        ring(character::eye_ring(0), Vec2{-0.35f, -0.1f}, Vec2{0.15f, 0.08f});
+        ring(character::eye_ring(1), Vec2{0.35f, -0.1f}, Vec2{0.15f, 0.08f});
+        ring(character::lips_ring(), Vec2{0.0f, 0.5f}, Vec2{0.2f, 0.06f});
+        face.p[10] = Vec3{c.x, c.y - r, 0.0f};
+        face.p[152] = Vec3{c.x, c.y + r, 0.0f};
+        std::vector<u8> px(static_cast<usize>(W) * H * 4);
+        for (u32 y = 0; y < H; ++y) for (u32 x = 0; x < W; ++x) {
+            const f32 u = (static_cast<f32>(x) - c.x) / r, v = (static_cast<f32>(y) - c.y) / r;
+            const bool skin = std::hypot(u / 0.8f, v) < 1.0f && v > -0.5f, hair = !skin && std::hypot(u, v + 0.2f) < 1.3f && v < 0.3f;
+            const bool eye = skin && std::hypot((std::fabs(u) - 0.35f) / 0.15f, (v + 0.1f) / 0.08f) < 1.0f;
+            const u8 rgb[3] = {static_cast<u8>(eye ? 30 : skin ? 235 : hair ? 70 : v > 0.9f ? 40 : 250),
+                               static_cast<u8>(eye ? 40 : skin ? 195 : hair ? 40 : v > 0.9f ? 60 : 250),
+                               static_cast<u8>(eye ? 90 : skin ? 170 : hair ? 30 : v > 0.9f ? 150 : 250)};
+            u8* q = px.data() + (static_cast<usize>(y) * W + x) * 4;
+            q[0] = rgb[0]; q[1] = rgb[1]; q[2] = rgb[2];
+            q[3] = round % 5 == 0 && !skin && !hair && v <= 0.9f ? 0 : 255;
+        }
+        map.center = c;
+        map.side = 3.0f * r;
+        character::Trace trace;
+        if (!character::trace_character(px.data(), W, H, face, map, map, trace)) continue;
+        ++traced;
+        AUREA_CHECK(trace.role.size() == static_cast<usize>(W) * H);
+        const face_rig::Anchors found = trace.anchors;
+        face_rig::PartLabels labels = character::labels_from_trace(std::move(trace));
+        face_rig::PartSet parts;
+        if (!face_rig::build_parts(px.data(), W, H, found, labels, parts)) continue;
+        ++built;
+        for (const auto& part : parts.parts)
+            AUREA_CHECK(part.w > 0 && part.h > 0 && part.x0 + part.w <= W && part.y0 + part.h <= H
+                        && part.rgba.size() == static_cast<usize>(part.w) * part.h * 4);
+    }
+    // Malha: pinos em cima uns dos outros, fora da camada, raio zero, todos os tipos.
+    for (u32 round = 0; round < 60; ++round) {
+        const f32 w = round % 3 ? rnd(1.0f, 4000.0f) : 1.0f, h = round % 4 ? rnd(1.0f, 4000.0f) : 1.0f;
+        puppet::Mesh mesh;
+        puppet::build_mesh(w, h, static_cast<u32>(rnd(0.0f, 1500.0f)), rnd(0.0f, 100.0f), mesh);
+        std::vector<puppet::Pin> pins(1 + round % puppet::kMaxPins);
+        for (auto& p : pins) {
+            p.rest = round % 5 == 0 ? Vec2{w * 0.5f, h * 0.5f} : Vec2{rnd(-w, 2 * w), rnd(-h, 2 * h)};
+            p.pos = Vec2{rnd(-50 * w, 50 * w), rnd(-50 * h, 50 * h)};
+            p.type = static_cast<u32>(rnd(0.0f, static_cast<f32>(puppet::kPinTypeCount) - 0.01f));
+            p.angle = rnd(-12.0f, 12.0f); p.amount = rnd(-1.0f, 1.0f); p.radius = round % 2 ? 0.0f : rnd(0.0f, w);
+        }
+        std::vector<Vec2> out;
+        puppet::deform(mesh, pins, round % 7 == 0 ? 1.0f : rnd(0.0f, 1.0f), out);
+        std::vector<u32> order;
+        puppet::draw_order(mesh, pins, order);
+        bool finite = out.size() == mesh.rest.size();
+        for (const Vec2& v : out) finite &= std::isfinite(v.x) && std::isfinite(v.y);
+        AUREA_CHECK(finite);
+        for (const u32 t : order) if (t * 3 >= mesh.tris.size()) { AUREA_CHECK(false); break; }
+    }
+    std::printf("%u recortes, %u autotraces, %u montagens; ", split, traced, built);
+    AUREA_CHECK(split > 0u && traced > 0u && built > 0u);
+}
+
+// -----------------------------------------------------------------------------
+//  Corrigir partes e criar sem animação (24/12/2026)
+// -----------------------------------------------------------------------------
+AUREA_TEST(Character, PaintingAPartMovesOnlyThatPieceAndKeepsTheDrawing) {
+    constexpr u32 W = 360, H = 440;
+    face_rig_fixture::Truth truth;
+    const std::vector<u8> px = face_rig_fixture::anime_face(W, H, truth);
+    face_rig::PartSet set;
+    face_rig::Anchors anchors;
+    AUREA_CHECK_EQ(face_rig::auto_place(px.data(), W, H, anchors), 2u);
+    AUREA_CHECK(face_rig::split_parts(px.data(), W, H, anchors, set));
+    std::vector<f32> before;
+    face_rig::composite_parts(set, before);
+    face_rig::PartEditor edit;
+    AUREA_CHECK(edit.open(face_rig::PartSet{set}, face_rig::rig_of(anchors, W, H)));
+    // Um ponto do cabelo da frente vira acessório (o laço que a separação confundiu).
+    Vec2 at{};
+    for (u32 y = 0; y < H && at.x == 0.0f; ++y)
+        for (u32 x = W / 4; x < 3 * W / 4; ++x) {
+            bool all = true;
+            for (i32 d = -14; d <= 14 && all; d += 7)
+                for (i32 e = -14; e <= 14 && all; e += 7) all = edit.role_at(static_cast<i32>(x) + d, static_cast<i32>(y) + e) == face_rig::kPartHairFront;
+            if (all) { at = Vec2{static_cast<f32>(x), static_cast<f32>(y)}; break; }
+        }
+    AUREA_CHECK(at.x > 0.0f);
+    AUREA_CHECK(!edit.changed());
+    AUREA_CHECK(edit.stroke(at, at, 10.0f, face_rig::kPartAccessory, false, true));
+    AUREA_CHECK(edit.stroke(at, at + Vec2{4.0f, 0.0f}, 10.0f, face_rig::kPartAccessory, false, false));
+    edit.lift(10.0f);
+    AUREA_CHECK_EQ(edit.steps(), 1u);
+    AUREA_CHECK_EQ(edit.role_at(static_cast<i32>(at.x), static_cast<i32>(at.y)), static_cast<u32>(face_rig::kPartAccessory));
+    // Desfazer e pintar de novo dá o mesmo.
+    AUREA_CHECK(edit.undo());
+    AUREA_CHECK(!edit.changed());
+    AUREA_CHECK(edit.stroke(at, at, 10.0f, face_rig::kPartAccessory, false, true));
+    edit.lift(10.0f);
+    std::vector<u8> look(W * H * 4);
+    edit.view(face_rig::kPartAccessory, W, H, look.data());
+    const usize mid = (static_cast<usize>(at.y) * W + static_cast<usize>(at.x)) * 4;
+    AUREA_CHECK(std::abs(static_cast<i32>(look[mid]) - static_cast<i32>(px[mid])) <= 2);
+    std::vector<u32> touched;
+    AUREA_CHECK(edit.apply(touched));
+    AUREA_CHECK(std::find(touched.begin(), touched.end(), static_cast<u32>(face_rig::kPartAccessory)) != touched.end());
+    AUREA_CHECK(touched.size() <= 4);
+    std::vector<f32> after;
+    face_rig::composite_parts(edit.set(), after);
+    f32 worst = 0.0f;
+    for (usize i = 0; i < after.size(); ++i) worst = std::max(worst, std::fabs(after[i] - before[i]));
+    std::printf("\n    %zu partes tocadas, erro da soma %.4f ", touched.size(), worst);
+    AUREA_CHECK(worst < 0.02f);
+    // O que não foi tocado continua byte a byte.
+    for (const face_rig::Part& p : set.parts) {
+        if (std::find(touched.begin(), touched.end(), p.role) != touched.end()) continue;
+        const auto it = std::find_if(edit.set().parts.begin(), edit.set().parts.end(), [&](const face_rig::Part& q) { return q.role == p.role; });
+        AUREA_CHECK(it != edit.set().parts.end() && it->rgba == p.rgba);
+    }
+    // Tirar do personagem: some da soma.
+    AUREA_CHECK(edit.stroke(at, at, 6.0f, face_rig::PartEditor::kErase, false, true));
+    edit.lift(6.0f);
+    AUREA_CHECK(edit.apply(touched));
+    face_rig::composite_parts(edit.set(), after);
+    if (!edit.has(face_rig::kPartBackground)) AUREA_CHECK_NEAR(after[mid + 3], 0.0f, 1e-3f);
+}
+
+AUREA_TEST(Character, CanBeBornStillAndHaveItsPartsCorrectedInOneUndoStep) {
+    Engine e;
+    EngineConfig ec;
+    ec.workerCount = 1;
+    ec.disableAutosave = true;
+    AUREA_CHECK(e.initialize(ec).ok());
+    AUREA_CHECK(e.new_project(360, 440, 30.0, nullptr).ok());
+    face_rig_fixture::Truth truth;
+    const std::vector<u8> px = face_rig_fixture::anime_face(360, 440, truth);
+    const auto img = e.import_image(px.data(), 360, 440, "personagem");
+    AUREA_CHECK(img.ok());
+    AUREA_CHECK(!e.character_parts_open(*img).ok());   // ainda não é personagem
+    const auto made = e.character_create(*img, false);
+    AUREA_CHECK(made.ok());
+    if (!made.ok()) { e.shutdown(); return; }
+    std::array<f32, Engine::kCharacterFloats> q{};
+    (void)e.query_character(*made, q.data(), Engine::kCharacterFloats);
+    for (const u32 p : {face_rig::kAutoBlink, face_rig::kIdle, face_rig::kBreathing}) AUREA_CHECK_EQ(q[Engine::kCharacterHeader + p], 0.0f);
+    AUREA_CHECK(e.character_parts_open(*made).ok());
+    u32 info[Engine::kPartsInfo]{};
+    AUREA_CHECK(e.character_parts_info(info));
+    AUREA_CHECK_EQ(info[0], 360u);
+    AUREA_CHECK_EQ(info[3], 0u);
+    const auto inner = [&]() -> const Composition* {
+        const auto& timeline = e.project()->timeline();
+        const Layer* rig = timeline.composition(timeline.current())->layer(LayerId::unpack(*made));
+        return rig ? timeline.composition(rig->nested.composition) : nullptr;
+    };
+    const u32 before = inner()->layers().count();
+    const u64 state = [&] { u64 h = 0; inner()->layers().for_each([&](LayerId, const Layer& l) { h = h * 31 + l.source.pack(); }); return h; }();
+    // Um pedaço do cabelo vira acessório, que ainda não existia.
+    const bool had = (info[4] >> face_rig::kPartAccessory) & 1u;
+    const f32 x = truth.face.x / 360.0f, y = (truth.face.y - 0.8f * truth.faceR.y) / 440.0f;
+    AUREA_CHECK(e.character_parts_role_at(x, y) != 255u);
+    AUREA_CHECK(e.character_parts_stroke(x, y, x, y, 0.03f, face_rig::kPartAccessory, false, 0));
+    AUREA_CHECK(e.character_parts_stroke(x, y, x, y, 0.03f, face_rig::kPartAccessory, false, 2));
+    const auto done = e.character_parts_apply();
+    AUREA_CHECK(done.ok());
+    AUREA_CHECK(done.ok() && *done >= 2u);
+    AUREA_CHECK_EQ(inner()->layers().count(), before + (had ? 0u : 1u));
+    AUREA_CHECK_EQ(e.character_parts_role_at(x, y), static_cast<u32>(face_rig::kPartAccessory));
+    AUREA_CHECK(e.character_parts_info(info));
+    AUREA_CHECK_EQ(info[3], 0u);
+    // Reaberto, o motor lê das partes gravadas o que a pessoa pintou.
+    AUREA_CHECK(e.character_parts_open(*made).ok());
+    AUREA_CHECK_EQ(e.character_parts_role_at(x, y), static_cast<u32>(face_rig::kPartAccessory));
+    Command u;
+    u.type = CommandType::Undo;
+    AUREA_CHECK(e.apply_command(u).ok());
+    AUREA_CHECK_EQ(inner()->layers().count(), before);
+    const u64 back = [&] { u64 h = 0; inner()->layers().for_each([&](LayerId, const Layer& l) { h = h * 31 + l.source.pack(); }); return h; }();
+    AUREA_CHECK_EQ(back, state);
+    e.character_parts_close();
+    AUREA_CHECK(!e.character_parts_info(info));
+    e.shutdown();
 }

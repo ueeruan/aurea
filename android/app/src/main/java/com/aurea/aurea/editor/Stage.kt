@@ -120,7 +120,8 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
         ViewModes.load(context)
         val desktop = com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe
         androidx.compose.runtime.snapshotFlow {
-            val bits = (if (ViewModes.grid && (desktop || (!store.rawPlayback && !ui.fullscreen))) 1 else 0) or
+            val chrome = desktop || (!store.rawPlayback && !ui.fullscreen)
+            val bits = (if (ViewModes.grid && chrome) 1 else 0) or (if (chrome) ViewModes.social shl 3 else 0) or
                 (if (desktop && ViewModes.safe) 2 else 0) or (if (desktop && ViewModes.rulers) 4 else 0)
             Triple(store.project.path, bits to ViewModes.gridSpacing, ViewModes.gridAppearance)
         }.collect { (_, controls, look) -> store.setPreviewGuides(controls.first, controls.second.toFloat(), look.rgb, look.blend.wire) }
@@ -242,6 +243,8 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
                 Modifier.align(Alignment.TopEnd),
             )
         }
+        // Aurea Live2D, "Corrigir partes": a tela de pintar cobre o palco inteiro (CharacterParts.kt).
+        CharacterPartsStage(store, ui)
     }
 }
 
@@ -1028,8 +1031,9 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.giz
         scenePinchGesture(store, m, it)
         return
     }
-    // Toque parado no quadrado do centro = o toque da âncora (marcar o beat).
-    if (!moved && axis == 3 && m.markerAnchorValid) {
+    // Toque parado no quadrado do centro = o toque da âncora (marcar o beat). Só na interface
+    // clássica: na v2 o marcador mora na timeline (1.2.6: aqui ainda nascia um "do nada").
+    if (!moved && axis == 3 && m.markerAnchorValid && !stageFlowOn) {
         if (upTime - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) store.editMarkerAtPlayhead()
         else store.toggleMarkerAt(store.playhead)
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1477,18 +1481,21 @@ private suspend fun PointerInputScope.stageGestures(
             if (hit != null) {
                 down.consume()
                 var moved = false
-                do {
-                    val ev = awaitPointerEvent()
-                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!moved && kotlin.math.hypot(ch.position.x - downX, ch.position.y - downY) < slop) { if (!ch.pressed) break; continue }
-                    ch.consume()
-                    if (ch.pressed) {
-                        com.aurea.aurea.editor.panels.motionPathDrag(store, m, hit.first, hit.second, ch.position.x, ch.position.y, !moved)
-                        moved = true
-                    }
-                } while (ch.pressed)
-                if (moved) store.endGesture()
-                else if (hit.second == 0) com.aurea.aurea.editor.panels.motionPathReset(store, hit.first)
+                try {
+                    do {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!moved && kotlin.math.hypot(ch.position.x - downX, ch.position.y - downY) < slop) { if (!ch.pressed) break; continue }
+                        ch.consume()
+                        if (ch.pressed) {
+                            com.aurea.aurea.editor.panels.motionPathDrag(store, m, hit.first, hit.second, ch.position.x, ch.position.y, !moved)
+                            moved = true
+                        }
+                    } while (ch.pressed)
+                } finally {
+                    if (moved) store.endGesture()
+                }
+                if (!moved && hit.second == 0) com.aurea.aurea.editor.panels.motionPathReset(store, hit.first)
                 return@awaitEachGesture
             }
         }

@@ -3,7 +3,6 @@
 #include "aurea/project/Psd.hpp"
 #include "aurea/project/FileIO.hpp"
 #include "aurea/project/MediaStorage.hpp"
-#include "stb_image.h"
 #include <algorithm>
 #include <limits>
 #include <array>
@@ -136,6 +135,7 @@ Result<u64> Engine::import_psd(const std::string& path, const char* name, bool* 
     }
     if(!derived && !storage::mark_derived({folderUtf.begin(),folderUtf.end()})) return Status{Errc::IoError};
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     auto* parent = project_ ? current_composition() : nullptr;
     if (!parent) return Status{Errc::InvalidState};
     if (session != projectSession_ || composition != project_->timeline().current()) {
@@ -260,17 +260,33 @@ Result<u64> Engine::import_gif(const std::string& path, const char* name) noexce
     if (!fileio::read_all(path, bytes, fileLimit)) return Status{Errc::IoError};
     if (bytes.size() < 6 || bytes.size() > static_cast<usize>(std::numeric_limits<int>::max())) return Status{Errc::UnsupportedFormat};
     const std::string expansion = expansion_name("GIF", bytes);
-    int w = 0, h = 0, frames = 0, channels = 0;
-    int* delays = nullptr;
-    stbi_uc* pixels = stbi_load_gif_from_memory(bytes.data(), static_cast<int>(bytes.size()), &delays, &w, &h, &frames, &channels, 4);
-    struct StbGuard {
-        stbi_uc* p; int* d;
-        ~StbGuard() { if (p) stbi_image_free(p); if (d) stbi_image_free(d); }
-    } stbGuard{pixels, delays};
+    // O tamanho da tela está no cabeçalho: recusa antes de alocar por ele (o
+    // decodificador segura duas telas RGBA e uma máscara).
+    if (bytes.size() < 10 || !std::equal(bytes.begin(), bytes.begin() + 4, "GIF8")) return Status{Errc::UnsupportedFormat};
+    const u32 w = bytes[6] | static_cast<u32>(bytes[7]) << 8, h = bytes[8] | static_cast<u32>(bytes[9]) << 8;
+    if (w == 0 || h == 0) return Status{Errc::UnsupportedFormat};
+    const u64 frameBytes = static_cast<u64>(w) * h * 4u;
+    if (w > 8192 || h > 8192 || frameBytes > room / 4) return Status{Errc::BudgetExceeded};
+    struct Reading {
+        psd::FrameStack stack;
+        u64 maxBytes;
+        Status status;
+    } reading{{}, room / 2, {}};
+    const Status decoded = gif::decode_frames(bytes.data(), bytes.size(),
+        [](void* context, const u8* rgba, u32 width, u32 height, int delayMs) -> bool {
+            auto& r = *static_cast<Reading*>(context);
+            // O decodificador compila sem exceções: a falta de memória fica aqui.
+            try {
+                r.status = r.stack.imageOf.size() >= static_cast<usize>(kMaxGifFrames)
+                    ? Status{Errc::BudgetExceeded} : r.stack.add(rgba, width, height, delayMs, r.maxBytes);
+            } catch (const std::bad_alloc&) { r.status = Status{Errc::OutOfMemory}; }
+            return r.status.ok();
+        }, &reading);
     bytes.clear(); bytes.shrink_to_fit();
-    if (!pixels || w <= 0 || h <= 0 || frames <= 0) return Status{Errc::UnsupportedFormat};
-    if (w > 8192 || h > 8192 || frames > kMaxGifFrames) return Status{Errc::BudgetExceeded};
-    return import_frame_stack(room, session, composition, expansion, name, "GIF", w, h, frames, pixels, delays);
+    if (!decoded.ok()) return decoded;
+    if (!reading.status.ok()) return reading.status;
+    return import_frame_stack(room, session, composition, expansion, name, "GIF", static_cast<int>(w), static_cast<int>(h),
+                              std::move(reading.stack));
 } catch (const std::bad_alloc&) {
     return Status{Errc::OutOfMemory};
 }
@@ -296,19 +312,43 @@ Result<u64> Engine::import_animated_frames(const std::string& sourcePath, const 
     if (!fileio::read_all(sourcePath, bytes, static_cast<usize>(std::min<u64>(64u << 20, room / 2)))) return Status{Errc::IoError};
     const std::string expansion = expansion_name("WEBP", bytes);
     bytes.clear(); bytes.shrink_to_fit();
-    std::vector<int> delays(frames);
-    for (u32 i = 0; i < frames; ++i) delays[i] = durationsMs ? static_cast<int>(durationsMs[i]) : 100;
+    const u64 frameBytes = static_cast<u64>(width) * height * 4u;
+    if (frameBytes * frames > room / 2) return Status{Errc::BudgetExceeded};
+    psd::FrameStack stack;
+    for (u32 i = 0; i < frames; ++i) {
+        const Status added = stack.add(rgba + frameBytes * i, width, height, durationsMs ? static_cast<int>(durationsMs[i]) : 100, room / 2);
+        if (!added.ok()) return added;
+    }
     return import_frame_stack(room, session, composition, expansion, name, "WebP", static_cast<int>(width),
-                              static_cast<int>(height), static_cast<int>(frames), rgba, delays.data());
+                              static_cast<int>(height), std::move(stack));
 } catch (const std::bad_alloc&) {
     return Status{Errc::OutOfMemory};
 }
 
+Status psd::FrameStack::add(const u8* rgba, u32 w, u32 h, int delayMs, u64 maxBytes) {
+    const u64 frameBytes = static_cast<u64>(w) * h * 4u;
+    if (images.empty() || !std::equal(rgba, rgba + frameBytes, images.back().rgba.begin())) {
+        if (bytes + frameBytes > maxBytes) return Status{Errc::BudgetExceeded};
+        Layer image; image.width = w; image.height = h;
+        image.name = default_name(DefaultName::Frame) + " " + std::to_string(imageOf.size() + 1);
+        image.rgba.assign(rgba, rgba + frameBytes);
+        images.push_back(std::move(image));
+        bytes += frameBytes;
+    }
+    imageOf.push_back(static_cast<u32>(images.size() - 1));
+    delaysMs.push_back(delayMs);
+    return {};
+}
+
 Result<u64> Engine::import_frame_stack(u64 room, u64 session, CompositionId composition, const std::string& expansion,
-                                       const char* name, const char* fallbackTitle, int w, int h, int frames,
-                                       const u8* pixels, const int* delays) noexcept try {
-    const u64 frameBytes = static_cast<u64>(w) * static_cast<u64>(h) * 4u;
-    if (frameBytes * static_cast<u64>(frames) > room / 2) return Status{Errc::BudgetExceeded};
+                                       const char* name, const char* fallbackTitle, int w, int h,
+                                       psd::FrameStack&& stack) noexcept try {
+    // Quadro idêntico ao anterior (a "pausa" do GIF) reaproveita a mesma imagem.
+    std::vector<psd::Layer>& images = stack.images;
+    const std::vector<u32>& imageOf = stack.imageOf;
+    const int frames = static_cast<int>(imageOf.size());
+    if (frames == 0) return Status{Errc::UnsupportedFormat};
+    if (stack.bytes > room / 2) return Status{Errc::BudgetExceeded};
     namespace fs = std::filesystem; std::error_code error;
     const fs::path base = config_.documentsDirectory.empty() ? fs::temp_directory_path(error) : fs::u8path(config_.documentsDirectory) / "Media";
     if (error) return Status{Errc::IoError};
@@ -322,27 +362,15 @@ Result<u64> Engine::import_frame_stack(u64 room, u64 session, CompositionId comp
         ~FolderGuard() noexcept { if (!keep) try { std::error_code ignored; fs::remove_all(path, ignored); } catch (...) {} }
     } folderGuard{folder};
     folderGuard.keep = existed;   // a de uma importação anterior nunca sai por esta falha
-    // Quadro idêntico ao anterior (a "pausa" do GIF) reaproveita a mesma imagem.
-    std::vector<psd::Layer> images; images.reserve(static_cast<usize>(frames));
-    std::vector<u32> imageOf(static_cast<usize>(frames));
     std::vector<std::string> sources;
-    for (int f = 0; f < frames; ++f) {
-        const u8* frame = pixels + frameBytes * static_cast<u64>(f);
-        if (!images.empty() && std::equal(frame, frame + frameBytes, images.back().rgba.begin())) {
-            imageOf[static_cast<usize>(f)] = static_cast<u32>(images.size() - 1);
-            continue;
-        }
-        psd::Layer image; image.width = static_cast<u32>(w); image.height = static_cast<u32>(h);
-        image.name = default_name(DefaultName::Frame) + " " + std::to_string(f + 1);
-        image.rgba.assign(frame, frame + frameBytes);
-        const auto utf = (folder / (std::to_string(images.size()) + ".png")).u8string();
+    for (usize i = 0; i < images.size(); ++i) {
+        const auto utf = (folder / (std::to_string(i) + ".png")).u8string();
         sources.emplace_back(utf.begin(), utf.end());
-        if (!reusable_png(derived, sources.back()) && !persist_png(sources.back(), image)) return Status{Errc::IoError};
-        imageOf[static_cast<usize>(f)] = static_cast<u32>(images.size());
-        images.push_back(std::move(image));
+        if (!reusable_png(derived, sources.back()) && !persist_png(sources.back(), images[i])) return Status{Errc::IoError};
     }
     if (!derived && !storage::mark_derived({folderUtf.begin(), folderUtf.end()})) return Status{Errc::IoError};
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     auto* parent = project_ ? current_composition() : nullptr;
     if (!parent) return Status{Errc::InvalidState};
     if (session != projectSession_ || composition != project_->timeline().current()) return Status{Errc::Cancelled};
@@ -359,7 +387,7 @@ Result<u64> Engine::import_frame_stack(u64 room, u64 session, CompositionId comp
     f64 ms = 0.0;
     for (int f = 0; f < frames; ++f) {
         starts[static_cast<usize>(f)] = static_cast<i64>(std::llround(ms * fps / 1000.0));
-        const int d = delays ? delays[f] : 100;
+        const int d = stack.delaysMs[static_cast<usize>(f)];
         ms += d < 20 ? 100.0 : static_cast<f64>(d);
     }
     starts[static_cast<usize>(frames)] = std::max<i64>(starts[static_cast<usize>(frames) - 1] + 1,

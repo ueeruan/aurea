@@ -428,6 +428,14 @@ private val Table: Map<Int, EffectMeta> = buildMap {
         "trocar textura 3d swap texture imagem image material parte objeto modelo forma galeria"))
     put("aurea.3d.explode", EffectMeta(R.string.fx3d_desc_explode, listOf(EffectTarget.Cena3D),
         "explosão explosao explodir explode explosion fratura fracture estilhaçar estilhacar shatter pedaços pedacos fragments desintegrar disintegrate montar assemble 3d modelo texto forma"))
+    put("aurea.3d.deform", EffectMeta(R.string.fx3d_desc_deform, listOf(EffectTarget.Cena3D),
+        "deformar deform torcer twist dobrar bend afunilar taper esticar stretch onda wave ruido noise esfera sphere bandeira gelatina modificador 3d"))
+    put("aurea.3d.scatter_surface", EffectMeta(R.string.fx3d_desc_scatter, listOf(EffectTarget.Cena3D),
+        "espalhar superficie scatter surface distribuir copias instancias grama flores pedras distribute grass 3d"))
+    put("aurea.3d.physics", EffectMeta(R.string.fx3d_desc_physics, listOf(EffectTarget.Cena3D),
+        "fisica physics queda cair fall gravidade gravity colisao collision empilhar pile rigido rigid quicar bounce letras montar 3d"))
+    put("aurea.camera.motion", EffectMeta(R.string.fx3d_desc_camera_motion, listOf(EffectTarget.Cena3D),
+        "camera tremor shake mao handheld orbita orbit dolly zoom vertigem vertigo foco focus automatico 3d"))
     put("aurea.3d.shatter", EffectMeta(R.string.fx3d_desc_shatter,
         listOf(EffectTarget.Imagem, EffectTarget.Video, EffectTarget.Texto, EffectTarget.Vetor, EffectTarget.Forma, EffectTarget.PreComposicao, EffectTarget.Cena3D),
         "3d shatter quebrar estilhacar explodir explosao pecas vidro cacos shatter break glass"))
@@ -776,6 +784,23 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     put("aurea.generate.bokeh_lights", EffectMeta(R.string.fx_desc_bk_bokeh_lights, AllTargets, "bokeh luzes desfocadas lente bolhas de luz brilho"))
     put("aurea.generate.sparkles", EffectMeta(R.string.fx_desc_sk_sparkles, AllTargets, "faiscas brilho estrelas cintilar glitter raios sparkles"))
     put("aurea.generate.sparkles_color", EffectMeta(R.string.fx_desc_skc_sparkles_color, AllTargets, "faiscas coloridas brilho estrelas cintilar glitter raios cores sparkles color"))
+    put("aurea.color.auto_levels", EffectMeta(R.string.fx_desc_tp_auto_levels, AllTargets, "auto levels niveis automaticos correcao rapida contraste"))
+    put("aurea.color.auto_contrast", EffectMeta(R.string.fx_desc_tp_auto_contrast, AllTargets, "auto contrast contraste automatico correcao"))
+    put("aurea.color.auto_color", EffectMeta(R.string.fx_desc_tp_auto_color, AllTargets, "auto color cor automatica balanco branco neutro correcao"))
+    put("aurea.color.equalize", EffectMeta(R.string.fx_desc_tp_equalize, AllTargets, "equalize equalizar histograma tons contraste"))
+    put("aurea.color.shadow_highlight", EffectMeta(R.string.fx_desc_tp_shadow_highlight, AllTargets, "shadow highlight sombras realces recuperar contraluz escuro claro hdr"))
+    put("aurea.color.tone_balance", EffectMeta(R.string.fx_desc_tp_tone_balance, AllTargets, "color balance equilibrio de cor sombras meios tons realces teal orange"))
+    put("aurea.key.spill_advanced", EffectMeta(R.string.fx_desc_tp_spill_advanced, AllTargets, "spill suppressor vazamento verde azul chroma key tela verde fundo"))
+    put("aurea.blur.compound", EffectMeta(R.string.fx_desc_tp_compound_blur, AllTargets, "compound blur desfoque composto mapa profundidade foco camada"))
+    put("aurea.restore.dust_scratches", EffectMeta(R.string.fx_desc_tp_dust_scratches, AllTargets, "dust scratches poeira riscos ruido limpar restaurar filme"))
+    put("aurea.generate.radio_waves", EffectMeta(R.string.fx_desc_tp_radio_waves, AllTargets, "radio waves ondas circulos pulso sonar sinal estrela explosao"))
+    put("aurea.light.contour_lights", EffectMeta(R.string.fx_desc_tp_contour_lights, AllTargets, "vegas contorno luz correndo neon letreiro luminoso borda animada"))
+    put("aurea.generate.scribble", EffectMeta(R.string.fx_desc_tp_scribble, AllTargets, "scribble rabisco desenho mao lapis giz preencher tremido"))
+    put("aurea.generate.write_on", EffectMeta(R.string.fx_desc_tp_write_on, AllTargets, "write on escrever pincel assinatura caligrafia revelar traco"))
+    put("aurea.generate.path_stroke", EffectMeta(R.string.fx_desc_tp_path_stroke, AllTargets, "stroke traco caminho mascara linha desenhar revelar"))
+    put("aurea.distort.curl_flow", EffectMeta(R.string.fx_desc_tp_curl_flow, AllTargets, "curl noise fluxo redemoinho fumaca tinta liquido derreter turbulencia"))
+    put("aurea.audio.voice_changer", EffectMeta(R.string.fx_desc_tp_voice_changer, SoundTargets, "voz voice changer pitch tom grossa fina robo monstro esquilo radio"))
+    put("aurea.audio.leveler", EffectMeta(R.string.fx_desc_tp_leveler, SoundTargets, "nivelar volume compressor compressao dialogo fala voz loudness"))
 }
 
 /** As chaves dos efeitos de SOM (espelho de `audio::fx_keys`). */
@@ -1163,7 +1188,7 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         "light" to listOf(
             "aurea.light.spotlight", "aurea.light.lens_flare", "aurea.generate.aurora", "aurea.light.saber",
             "aurea.light.light_burst", "aurea.color.exposure",
-        ),
+            "aurea.light.contour_lights"),
         "noise" to listOf(
             "aurea.generate.fractal_noise", "aurea.stylize.grain", "aurea.stylize.film_damage",
             "aurea.transition.noise_dissolve", "aurea.stylize.scatter", "aurea.distort.turbulence", "aurea.distort.turbulent_displace_reference",
@@ -1172,16 +1197,17 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.generate.particular", "aurea.transition.disintegrate", "aurea.stylize.ball_grid",
             "aurea.stylize.star_field", "aurea.stylize.scatter", "aurea.generate.constellation", "aurea.3d.shatter",
             "aurea.3d.explode", "aurea.transition.dust",
-        ),
+            "aurea.generate.radio_waves"),
         "shadow" to listOf("aurea.stylize.drop_shadow", "aurea.stylize.drop_shadow_reference", "aurea.distort.slant", "aurea.stylize.bevel_alpha"),
         "outline" to listOf(
             "aurea.stylize.stroke_outline", "aurea.stylize.border", "aurea.stylize.find_edges", "aurea.stylize.find_edges_reference", "aurea.3d.stroke",
             "aurea.draw.drawing_progress", "aurea.light.saber", "aurea.transition.ballpoint",
             "aurea.stylize.edge_colorize", "aurea.stylize.edges_in_direction", "aurea.stylize.edge_detect_double",
-        ),
+            "aurea.light.contour_lights", "aurea.generate.scribble", "aurea.generate.write_on", "aurea.generate.path_stroke"),
         "3d" to listOf(
             "aurea.distort.sphere_wrap", "aurea.distort.cylinder_wrap", "aurea.generate.raster_extrude",
             "aurea.3d.part_transform", "aurea.3d.part_hide", "aurea.3d.part_texture", "aurea.3d.spacing", "aurea.3d.shatter",
+            "aurea.3d.deform", "aurea.3d.scatter_surface", "aurea.3d.physics", "aurea.camera.motion",
             "aurea.3d.explode", "aurea.3d.stroke", "aurea.shape3d.layout", "aurea.shape3d.cloud", "aurea.generate.aurora", "aurea.generate.constellation",
             "aurea.ai.depth_map", EffectTool.CameraTrack.key, "aurea.distort.hollow_box",
         ),
@@ -1203,11 +1229,12 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         "mask" to listOf(
             EffectTool.Mask.key, "aurea.key.background_remove", "aurea.key.chroma", "aurea.key.luma", "aurea.key.matte_refine", "aurea.key.rotobrush",
             "aurea.utility.copy_background", "aurea.transform.crop", "aurea.ai.depth_map",
-            "aurea.composite.layer_blend_modes", "aurea.composite.math_ops_layers", "aurea.composite.matte_ops_edges", "aurea.composite.matte_ops_comp", "aurea.composite.z_comp_depth", "aurea.composite.edge_flash_light"),
+            "aurea.composite.layer_blend_modes", "aurea.composite.math_ops_layers", "aurea.composite.matte_ops_edges", "aurea.composite.matte_ops_comp", "aurea.composite.z_comp_depth", "aurea.composite.edge_flash_light",
+            "aurea.key.spill_advanced"),
         "motion" to listOf(
             "aurea.distort.shake", "aurea.time.vector_motion_blur", "aurea.blur.directional", EffectTool.CameraTrack.key,
             "aurea.motion.swing", "aurea.motion.wiggle", "aurea.motion.twitch", "aurea.motion.oscillate.cycles",
-        ),
+            "aurea.generate.radio_waves"),
         "repeat" to listOf("aurea.pattern.checkerboard", "aurea.pattern.hexagonal", "aurea.stylize.mosaic",
             "aurea.distort.tile_shift", "aurea.distort.hex_tile_rotate", "aurea.distort.hex_tile_shift",
             "aurea.distort.flys_eye_rect", "aurea.distort.flys_eye_hex", "aurea.distort.flys_eye_circles", "aurea.distort.kaleido_radial",
@@ -1228,12 +1255,14 @@ private val TagByKey: Map<Int, List<String>> by lazy {
             "aurea.generate.zap_bolts",
             "aurea.generate.bokeh_lights",
             "aurea.generate.sparkles",
-            "aurea.generate.sparkles_color"),
+            "aurea.generate.sparkles_color",
+            "aurea.color.auto_levels", "aurea.color.auto_contrast", "aurea.color.auto_color", "aurea.color.equalize", "aurea.color.shadow_highlight", "aurea.color.tone_balance"),
         "distort" to listOf("aurea.glitch.datamosh", "aurea.distort.displacement_map",
             "aurea.distort.warp_waves2", "aurea.distort.warp_puddle", "aurea.distort.warp_puff", "aurea.distort.warp_chroma", "aurea.distort.stretch_frame_edges",
             "aurea.distort.warp_transform_plane", "aurea.distort.warp_corner_pin", "aurea.distort.warp_polar_disk", "aurea.distort.warp_vortex_twist", "aurea.distort.warp_waves_sine", "aurea.distort.warp_fisheye_lens", "aurea.distort.warp_magnify_glass", "aurea.distort.warp_perspective_plane", "aurea.distort.warp_repeat_average",
             "aurea.distort.distort_lens", "aurea.distort.distort_chroma", "aurea.distort.distort_rgb", "aurea.distort.warp_bubble", "aurea.distort.warp_bubble2",
-            "aurea.distort.parallax_strips"),
+            "aurea.distort.parallax_strips",
+            "aurea.distort.curl_flow"),
         "glitch" to listOf(
             "aurea.stylize.pixel_sort", "aurea.stylize.jpeg_damage", "aurea.color.rgb_split", "aurea.stylize.pixel_encoder",
             "aurea.glitch.aurea_mosh", "aurea.stylize.pixel_galatic", "aurea.glitch.video_glitch",
@@ -1246,11 +1275,12 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         "audio" to listOf(
             "aurea.generate.audio_spectrum", "aurea.generate.audio_waveform", "aurea.generate.spectrum_analyzer",
             AudioFxKeys.Tone,
-        ),
+            "aurea.audio.voice_changer", "aurea.audio.leveler"),
         "blur" to listOf("aurea.time.vector_motion_blur", "aurea.blur.vector_blur", "aurea.blur.distort_blur",
             "aurea.blur.filter_box_gauss", "aurea.blur.channel_amounts", "aurea.blur.chroma_split", "aurea.blur.line_direction", "aurea.blur.soft_focus_glow", "aurea.blur.median_window",
             "aurea.blur.sharpen_detail_bands", "aurea.blur.edge_aware_domain", "aurea.blur.grain_remove_edges", "aurea.blur.deband_diffuse", "aurea.blur.transform_motion_shutter", "aurea.blur.defocus_prism_rings",
-            "aurea.blur.rack_defocus_iris", "aurea.blur.edge_soften"),
+            "aurea.blur.rack_defocus_iris", "aurea.blur.edge_soften",
+            "aurea.blur.compound", "aurea.restore.dust_scratches"),
         "stylize" to listOf("aurea.stylize.holomatrix", "aurea.stylize.vignette", "aurea.stylize.band_pass",
             "aurea.light.glow_orthicon",
             "aurea.stylize.solarize_fold", "aurea.stylize.bleach_bypass_luma", "aurea.stylize.pseudo_color_hue", "aurea.stylize.vignette_ellipse", "aurea.stylize.mosaic_center",

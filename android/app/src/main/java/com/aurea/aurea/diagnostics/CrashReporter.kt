@@ -60,11 +60,13 @@ object CrashReporter {
     /**
      * A primeira linha do onCreate. Uma vez por processo: instala o handler e
      * guarda o marcador da sessão anterior (antes que o onStart escreva o novo).
+     * `principal` falso (o processo do ML Kit): o marcador é da tela, que está aberta;
+     * mexer nele inventava um "fechou sozinho" no Android 8–10.
      */
-    fun instalar(context: Context) {
+    fun instalar(context: Context, principal: Boolean = true) {
         if (!instalado.compareAndSet(false, true)) return
         val app = context.applicationContext ?: context
-        runCatching {
+        if (principal) runCatching {
             val anterior = marcador(app)
             if (anterior.exists()) anterior.renameTo(marcadorAnterior(app))
         }

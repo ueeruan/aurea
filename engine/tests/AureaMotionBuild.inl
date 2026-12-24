@@ -44,11 +44,28 @@
 //  flow) | VBLUR quantidade (desfoque pelo movimento do vídeo). Depois de um
 //  FX aurea.color.cube_lut: LUT "arquivo.cube" (vai para dentro do pacote).
 //
+//  Projeto enxuto (remakes, 23/12): LAYER id seq|vector|comp …
+//    SEQ "pasta" fps          sequência de imagens numa camada só
+//    VPATH largura r g b fechado n + n×(x y ex ey sx sy)   caminho vetorial com
+//      contorno redondo; props trim0 trim1 (aparar, %)
+//    COMPOSE id id …          agrupa as camadas já criadas nesta pré-composição
+//    COMPOF id                outra camada mostrando a MESMA pré-composição
+//    INNER n                  quadro de dentro no começo da camada (comp)
+//    ANIM props base          novo animador de texto (seletor de expressão)
+//      AS chave valor | AK chave quadro valor L|B|H [bezier] | AX chave "expressão"
+//      AF campo valor
+//    TSTROKE largura r g b a | TALPHA a (texto) | STROKE largura r g b a (forma)
+//    GRAD tipo r g b a r g b a x0 y0 x1 y1 (forma; pontas relativas à caixa)
+//    TXT "conteúdo" (com espaços e quebras \\n; troca o do TEXT)
+//
 //  Tudo passa pela API do app (new_project, import_image, add_shape, add_text,
 //  add_null, comandos); nada do formato é escrito à mão.
 // =============================================================================
 
 #include <iomanip>
+
+#include "aurea/timeline/ShapeFill.hpp"
+#include "aurea/vector/Vector.hpp"
 
 namespace motionbuild {
 
@@ -63,7 +80,26 @@ struct FxPlan {
     std::string lut;
     std::map<std::pair<std::string, u32>, std::vector<Key>> keys;
 };
+/// 38..40 (quantidade da expressão) são do segundo seletor do animador.
+u32 anim_key(u32 p) { return p >= 38 && p <= 40 ? p + 64 : p; }
+struct AnimPlan {
+    u32 props = 0, base = 0;
+    std::vector<std::pair<u32, f32>> sets, fields;
+    std::map<u32, std::vector<Key>> keys;
+    std::vector<std::pair<u32, std::string>> exprs;
+};
 struct LayerPlan {
+    std::string seqDir, compOf;
+    f64 seqFps = 0;
+    i64 inner = 0;
+    std::vector<std::string> compose;
+    std::vector<AnimPlan> anims;
+    f32 strokeW = -1, stroke[4]{0, 0, 0, 1}, textAlpha = 1, vecW = 0, vecRgb[3]{1, 1, 1};
+    bool vecClosed = false, hasGrad = false;
+    std::vector<f32> vecPts, vecDash;
+    std::vector<std::pair<i64, std::string>> textKeys;
+    u32 gradType = 0;
+    f32 grad[12]{};
     std::string id, kind, name, png, parent;
     f32 base = 1, ax = 0, ay = 0;
     bool hasAnchor = false, clip = false, mb = false;
@@ -98,7 +134,6 @@ struct Plan {
     f32 shutter = -1;
     std::vector<LayerPlan> layers;
     std::vector<std::string> scene;
-    std::string modelEdit;   ///< MODELEDIT {json}: Engine::model_edit depois das camadas
 };
 
 /// Vídeo no host (sem decoder da plataforma): os quadros NV12 que o FFmpeg
@@ -229,9 +264,7 @@ bool read_plan(const std::string& path, Plan& plan) {
         std::string tag;
         s >> tag;
         LayerPlan* l = plan.layers.empty() ? nullptr : &plan.layers.back();
-        if (tag == "MODELEDIT") {
-            std::getline(s, plan.modelEdit);
-        } else if (tag == "COMP") {
+        if (tag == "COMP") {
             u32 r, g, b;
             s >> plan.w >> plan.h >> plan.fps >> plan.frames >> r >> g >> b;
             plan.bg[0] = r / 255.f; plan.bg[1] = g / 255.f; plan.bg[2] = b / 255.f;
@@ -262,6 +295,48 @@ bool read_plan(const std::string& path, Plan& plan) {
             s >> l->font >> l->size >> l->tracking >> r >> g >> b >> l->content;
             l->content = spaced(l->content);
             l->rgb[0] = r / 255.f; l->rgb[1] = g / 255.f; l->rgb[2] = b / 255.f;
+        } else if (tag == "TXT") {
+            s >> std::quoted(l->content);
+            for (usize at; (at = l->content.find("|n")) != std::string::npos;) l->content.replace(at, 2, "\n");
+        } else if (tag == "SEQ") {
+            s >> std::quoted(l->seqDir) >> l->seqFps;
+        } else if (tag == "VPATH") {
+            u32 r, g, b, n = 0;
+            s >> l->vecW >> r >> g >> b >> l->vecClosed >> n;
+            l->vecRgb[0] = r / 255.f; l->vecRgb[1] = g / 255.f; l->vecRgb[2] = b / 255.f;
+            for (u32 i = 0; i < n * 6; ++i) { f32 v = 0; s >> v; l->vecPts.push_back(v); }
+        } else if (tag == "DASH") {
+            f32 v; while (s >> v) l->vecDash.push_back(v);
+        } else if (tag == "TK") {
+            i64 q; std::string t; s >> q >> std::quoted(t); l->textKeys.emplace_back(q, t);
+        } else if (tag == "COMPOSE") {
+            std::string id;
+            while (s >> id) l->compose.push_back(id);
+        } else if (tag == "COMPOF") {
+            s >> l->compOf;
+        } else if (tag == "INNER") {
+            s >> l->inner;
+        } else if (tag == "TSTROKE" || tag == "STROKE") {
+            s >> l->strokeW;
+            for (f32& c : l->stroke) { s >> c; c /= 255.f; }
+        } else if (tag == "TALPHA") {
+            s >> l->textAlpha;
+        } else if (tag == "GRAD") {
+            s >> l->gradType;
+            for (u32 i = 0; i < 12; ++i) { s >> l->grad[i]; if (i < 8) l->grad[i] /= 255.f; }
+            l->hasGrad = true;
+        } else if (tag == "ANIM") {
+            AnimPlan a; s >> a.props >> a.base; l->anims.push_back(std::move(a));
+        } else if (tag == "AS" && !l->anims.empty()) {
+            u32 p; f32 v; s >> p >> v; l->anims.back().sets.emplace_back(p, v);
+        } else if (tag == "AF" && !l->anims.empty()) {
+            u32 p; f32 v; s >> p >> v; l->anims.back().fields.emplace_back(p, v);
+        } else if (tag == "AX" && !l->anims.empty()) {
+            u32 p; std::string x; s >> p >> std::quoted(x); l->anims.back().exprs.emplace_back(p, x);
+        } else if (tag == "AK" && !l->anims.empty()) {
+            u32 p; Key k; s >> p >> k.frame >> k.value >> k.interp;
+            if (k.interp == 'B') s >> k.b[0] >> k.b[1] >> k.b[2] >> k.b[3];
+            l->anims.back().keys[p].push_back(k);
         } else if (tag == "ALIGN") {
             s >> l->align;
         } else if (tag == "ANCH") {
@@ -473,13 +548,36 @@ AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
                 c = Command{};
                 c.type = CommandType::TextSetColor;
                 c.text_color.layer = LayerId::unpack(idv);
-                c.text_color.r = lp.rgb[0]; c.text_color.g = lp.rgb[1]; c.text_color.b = lp.rgb[2]; c.text_color.a = 1.0f;
+                c.text_color.r = lp.rgb[0]; c.text_color.g = lp.rgb[1]; c.text_color.b = lp.rgb[2]; c.text_color.a = lp.textAlpha;
                 AUREA_CHECK(e.apply_command(c).ok());
                 if (lp.tracking != 0) {
                     f32 style[22]{};
                     AUREA_CHECK(e.query_text_style(idv, style, 22));
                     style[19] = lp.tracking;
                     AUREA_CHECK(e.set_text_style(idv, style, 20));
+                }
+                if (lp.strokeW >= 0) {
+                    c = Command{};
+                    c.type = CommandType::TextSetStrokeWidth;
+                    c.text_stroke_width.layer = LayerId::unpack(idv); c.text_stroke_width.width = lp.strokeW;
+                    AUREA_CHECK(e.apply_command(c).ok());
+                    c = Command{};
+                    c.type = CommandType::TextSetStrokeColor;
+                    c.text_color.layer = LayerId::unpack(idv);
+                    c.text_color.r = lp.stroke[0]; c.text_color.g = lp.stroke[1]; c.text_color.b = lp.stroke[2]; c.text_color.a = lp.stroke[3];
+                    AUREA_CHECK(e.apply_command(c).ok());
+                }
+                for (const AnimPlan& ap : lp.anims) {
+                    const i32 ai = e.add_text_animator(idv, ap.props | kTextPropPosition);   // só opacidade criaria uma animação pronta
+                    AUREA_CHECK(ai >= 0);
+                    if (ai < 0) continue;
+                    AUREA_CHECK(e.set_text_animator_field(idv, static_cast<u32>(ai), 0, static_cast<f32>(ap.props)));
+                    AUREA_CHECK(e.add_text_selector(idv, static_cast<u32>(ai), kTextSelectorExpression) == 1);
+                    AUREA_CHECK(e.set_text_animator_field(idv, static_cast<u32>(ai), 16, 0));   // o intervalo sai; vale só a expressão
+                    AUREA_CHECK(e.set_text_animator_field(idv, static_cast<u32>(ai), 36, kTextModeAdd));
+                    AUREA_CHECK(e.set_text_animator_field(idv, static_cast<u32>(ai), 34, static_cast<f32>(ap.base)));
+                    for (const auto& [f, v] : ap.fields) AUREA_CHECK(e.set_text_animator_field(idv, static_cast<u32>(ai), f, v));
+                    for (const auto& [p, v] : ap.sets) AUREA_CHECK(e.set_text_anim_param(idv, static_cast<u32>(ai), anim_key(p), v));
                 }
             } else if (lp.kind == "shape") {
                 const auto id = e.add_shape(lp.preset);
@@ -501,6 +599,89 @@ AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
                     c.text_color.r = lp.fill[0]; c.text_color.g = lp.fill[1]; c.text_color.b = lp.fill[2]; c.text_color.a = lp.fill[3];
                     AUREA_CHECK(e.apply_command(c).ok());
                 }
+                if (lp.strokeW >= 0) {
+                    Command c;
+                    c.type = CommandType::ShapeSetParam;
+                    c.shape_param.layer = LayerId::unpack(idv); c.shape_param.param = 4; c.shape_param.value = lp.strokeW;
+                    AUREA_CHECK(e.apply_command(c).ok());
+                    c = Command{};
+                    c.type = CommandType::ShapeSetStroke;
+                    c.text_color.layer = LayerId::unpack(idv);
+                    c.text_color.r = lp.stroke[0]; c.text_color.g = lp.stroke[1]; c.text_color.b = lp.stroke[2]; c.text_color.a = lp.stroke[3];
+                    AUREA_CHECK(e.apply_command(c).ok());
+                }
+                if (lp.hasGrad) {
+                    AUREA_CHECK(e.set_shape_fill_mode(idv, 2));
+                    AUREA_CHECK(e.set_shape_gradient_type(idv, lp.gradType));
+                    AUREA_CHECK(e.set_shape_fill_value(idv, shape_fill::kGroupGrad0, lp.grad, 4));
+                    AUREA_CHECK(e.set_shape_fill_value(idv, shape_fill::kGroupGrad1, lp.grad + 4, 4));
+                    AUREA_CHECK(e.set_shape_fill_value(idv, shape_fill::kGroupStart, lp.grad + 8, 2));
+                    AUREA_CHECK(e.set_shape_fill_value(idv, shape_fill::kGroupEnd, lp.grad + 10, 2));
+                }
+            } else if (lp.kind == "vector") {
+                const auto id = e.add_vector_layer(0);
+                AUREA_CHECK(id.ok());
+                if (!id.ok()) return;
+                idv = *id;
+                std::vector<f32> doc; std::string names;
+                AUREA_CHECK(e.vector_document(idv, doc, names));
+                VectorData data;
+                AUREA_CHECK(vector::decode_document(doc.data(), doc.size(), names, data) && !data.groups.empty());
+                if (data.groups.empty()) return;
+                VectorGroup& g = data.groups[0];
+                g.name = lp.name;
+                g.fill.enabled = false;
+                g.stroke.enabled = true;
+                g.stroke.width = lp.vecW; g.stroke.cap = 1; g.stroke.join = 1;
+                g.stroke.paint.color = Vec4{lp.vecRgb[0], lp.vecRgb[1], lp.vecRgb[2], 1.0f};
+                g.trim.enabled = true;
+                if (!lp.vecDash.empty()) { g.stroke.dashes = lp.vecDash; g.stroke.cap = 0; }
+                doc.clear();
+                vector::encode_document(data, doc, names);
+                AUREA_CHECK(e.set_vector_document(idv, doc.data(), doc.size(), names, false));
+                BezierPath path;
+                path.closed = lp.vecClosed;
+                for (usize i = 0; i + 6 <= lp.vecPts.size(); i += 6) {
+                    BezierVertex v;
+                    v.p = Vec2{lp.vecPts[i], lp.vecPts[i + 1]};
+                    v.in = Vec2{lp.vecPts[i + 2], lp.vecPts[i + 3]};
+                    v.out = Vec2{lp.vecPts[i + 4], lp.vecPts[i + 5]};
+                    path.v.push_back(v);
+                }
+                std::vector<f32> bez;
+                vector::encode_path(path, bez);
+                AUREA_CHECK(e.set_vector_path(idv, 0, 0, bez.data(), bez.size(), false));
+            } else if (lp.kind == "seq") {
+                ImageSequenceImport q;
+                q.paths = {lp.seqDir};
+                q.fps = lp.seqFps > 0 ? lp.seqFps : plan.fps;
+                q.displayName = lp.name;
+                const auto id = e.import_image_sequence(q);
+                if (!id.ok()) std::printf("    %s: sequência %s: %s\n", lp.id.c_str(), lp.seqDir.c_str(), std::string(id.status().message()).c_str());
+                AUREA_CHECK(id.ok());
+                if (!id.ok()) return;
+                idv = *id;
+            } else if (lp.kind == "comp" && !lp.compose.empty()) {
+                std::vector<u64> in;
+                for (const std::string& c : lp.compose) { AUREA_CHECK(ids.count(c) == 1); in.push_back(ids[c]); }
+                const auto id = e.precompose(in.data(), static_cast<u32>(in.size()), lp.name.c_str());
+                AUREA_CHECK(id.ok());
+                if (!id.ok()) return;
+                idv = *id;
+            } else if (lp.kind == "comp") {
+                Composition* c = pindown::current(e);
+                AUREA_CHECK(ids.count(lp.compOf) == 1);
+                const Layer* from = c->layer(LayerId::unpack(ids[lp.compOf]));
+                AUREA_CHECK(from && from->kind == LayerKind::Composition);
+                if (!from) return;
+                const CompositionId nested = from->nested.composition;
+                const LayerId nid = c->add_layer(LayerKind::Composition, lp.name);
+                Layer* n = c->layer(nid);
+                n->nested.composition = nested;
+                n->transform.anchor = Vec3{c->width() * .5f, c->height() * .5f, 0};
+                n->transform.position = n->transform.anchor;
+                c->rebuild_draw_order();
+                idv = nid.pack();
             } else if (lp.kind == "null") {
                 const auto id = e.add_null(lp.d3);
                 AUREA_CHECK(id.ok());
@@ -589,7 +770,7 @@ AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
             range.layer_range.layer = lid;
             range.layer_range.start = FrameIndex{lp.start};
             range.layer_range.end = FrameIndex{lp.end};
-            range.layer_range.offset = FrameIndex{lp.start};
+            range.layer_range.offset = FrameIndex{lp.kind == "comp" ? lp.inner : lp.kind == "seq" ? 0 : lp.start};
             range.layer_range.setOffset = 1;
             AUREA_CHECK(e.apply_command(range).ok());
             if (!lp.remap.empty()) {
@@ -623,6 +804,16 @@ AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
             if (lp.frameBlend >= 0) AUREA_CHECK(e.set_frame_blend(idv, static_cast<u32>(lp.frameBlend)));
             if (lp.vectorBlur >= 0) AUREA_CHECK(e.set_vector_blur(idv, lp.vectorBlur));
             if (lp.clip) AUREA_CHECK(e.set_layer_clip_to_below(idv, true));
+            if (!lp.textKeys.empty()) {   // Texto de origem: cada chave troca o conteúdo
+                Composition* c = pindown::current(e);
+                Layer* t = c ? c->layer(LayerId::unpack(idv)) : nullptr;
+                AUREA_CHECK(t && t->kind == LayerKind::Text);
+                for (const auto& [frame, content] : lp.textKeys) {
+                    TextKey key; text::capture_source_key(t->text, key);
+                    key.frame = frame; key.content = content; key.alignment = static_cast<u32>(lp.align);
+                    text::upsert_source_key(t->text, std::move(key));
+                }
+            }
             if (!lp.parent.empty()) {
                 auto p = ids.find(lp.parent);
                 AUREA_CHECK(p != ids.end());
@@ -775,7 +966,10 @@ AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
                     ref.property = TrackProperty::EffectParam;
                     ref.effectIndex = fxId;
                     ref.effectParamIndex = param_track_key(pi, idc.second);
-                    const Status st = pindown::insert_keys(e, ref, keys);
+                    std::vector<Key> local = keys;
+                    if (lp.kind == "comp" || lp.kind == "seq")
+                        for (Key& k : local) k.frame += (lp.kind == "comp" ? lp.inner : 0) - lp.start;
+                    const Status st = pindown::insert_keys(e, ref, local);
                     if (!st.ok()) std::printf("    %s/%s.%s: %s\n", lp.id.c_str(), fp.key.c_str(), idc.first.c_str(), std::string(st.message()).c_str());
                     AUREA_CHECK(st.ok());
                     keyCount += static_cast<u32>(keys.size());
@@ -783,6 +977,24 @@ AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
                 if (!fp.lut.empty()) {
                     const Status st = e.import_color_lut(idv, fxId, fp.lut.c_str());
                     if (!st.ok()) std::printf("    %s: LUT %s: %s\n", lp.id.c_str(), fp.lut.c_str(), std::string(st.message()).c_str());
+                    AUREA_CHECK(st.ok());
+                }
+            }
+
+            // Chaves e expressões dos animadores de texto (tempo local = da composição).
+            for (u32 ai = 0; ai < lp.anims.size(); ++ai) {
+                for (const auto& [p, keys] : lp.anims[ai].keys) {
+                    TrackRef ref;
+                    ref.layer = lid; ref.property = TrackProperty::TextAnimParam; ref.effectIndex = ai; ref.effectParamIndex = anim_key(p);
+                    const Status st = pindown::insert_keys(e, ref, keys);
+                    if (!st.ok()) std::printf("    %s animador %u.%u: %s\n", lp.id.c_str(), ai, p, std::string(st.message()).c_str());
+                    AUREA_CHECK(st.ok());
+                    keyCount += static_cast<u32>(keys.size());
+                }
+                for (const auto& [p, src] : lp.anims[ai].exprs) {
+                    expr::Diagnostic diag;
+                    const Status st = e.set_expression(idv, static_cast<u32>(TrackProperty::TextAnimParam), ai, anim_key(p), src.c_str(), &diag);
+                    if (!st.ok()) std::printf("    %s expressão %u.%u: %s\n", lp.id.c_str(), ai, p, std::string(st.message()).c_str());
                     AUREA_CHECK(st.ok());
                 }
             }
@@ -821,6 +1033,10 @@ AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
                     ref.property = TrackProperty::MaterialParam;
                     ref.effectIndex = m;
                     ref.effectParamIndex = ch;
+                } else if (prop == "trim0" || prop == "trim1") {
+                    ref.property = TrackProperty::VectorParam;
+                    ref.effectIndex = 0;
+                    ref.effectParamIndex = prop == "trim0" ? kVecTrimStart : kVecTrimEnd;
                 } else if (const u32 sp = shape_param(prop); sp != kInvalidIndex) {
                     ref.property = TrackProperty::ShapeParam;
                     ref.effectIndex = 0;
@@ -830,17 +1046,15 @@ AUREA_TEST(MotionBuild, BuildEditableProjectPackage) {
                     AUREA_CHECK(false);
                     continue;
                 }
-                const Status s = pindown::insert_keys(e, ref, keys);
+                // Grupo e sequência começam no quadro 0 de dentro: a chave anda junto.
+                std::vector<Key> local = keys;
+                if (lp.kind == "comp" || lp.kind == "seq")
+                    for (Key& k : local) k.frame += (lp.kind == "comp" ? lp.inner : 0) - lp.start;
+                const Status s = pindown::insert_keys(e, ref, local);
                 if (!s.ok()) std::printf("    %s.%s: %s\n", lp.id.c_str(), prop.c_str(), std::string(s.message()).c_str());
                 AUREA_CHECK(s.ok());
                 keyCount += static_cast<u32>(keys.size());
             }
-        }
-        if (!plan.modelEdit.empty()) {
-            const std::string r = e.model_edit(plan.modelEdit);
-            std::printf("    model_edit: %s\n", r.c_str());
-            AUREA_CHECK(r.find("\"ok\":true") != std::string::npos);
-            plan.frames = static_cast<u32>(pindown::current(e)->duration().value);
         }
         // Importar vídeo estica a composição até o fim do clipe: volta à do plano.
         if (pindown::current(e)->duration().value != static_cast<i64>(plan.frames)) AUREA_CHECK(e.apply_command(dur).ok());

@@ -146,6 +146,106 @@ AUREA_TEST(CardReferenceGpu, DanceReadsTheGradientPerCard) {
     AUREA_CHECK(image_diff(plain, turned) > .01f);
 }
 
+AUREA_TEST(CardReferenceGpu, DanceWithoutAGradientLayerReadsTheLayerItself) {
+    AUREA_REQUIRE_GPU();
+    using namespace batch_b_tests;
+    // 1.2.6: a source chosen with "None (this layer)" used to do nothing.
+    const auto z_dance = [](EffectInstance& effect) {
+        set(effect, kCardDance, "rows_columns", 1);
+        set(effect, kCardDance, "rows", 36);
+        set(effect, kCardDance, "z_position_source", 1);
+        set(effect, kCardDance, "z_position_multiplier", 2);
+    };
+    Fixture f;
+    const FloatImage plain = f.scene.render(FrameIndex{0}, 1, true);
+    auto& effect = f.scene.add_effect(f.layer, kCardDance);
+    z_dance(effect);
+    const FloatImage own = f.scene.render(FrameIndex{0}, 1, true);
+    AUREA_CHECK(all_finite(own));
+    AUREA_CHECK(image_diff(plain, own) > .01f);
+    // Pointing at the layer itself (an imported AE project) is the same frame.
+    const u32 gradient = index_of(kCardDance, "gradient_layer_1");
+    effect.params[gradient].constant.ref = f.layer.pack();
+    effect.params[gradient].constant.v[0] = static_cast<f32>(f.layer.index);
+    AUREA_CHECK(image_diff(own, f.scene.render(FrameIndex{0}, 1, true)) < 1e-6f);
+    // And so is the effect on an adjustment layer above, by default or by name.
+    Fixture g;
+    const LayerId adjust = g.scene.comp->add_layer(LayerKind::Adjustment, "ajuste");
+    g.scene.comp->layer(adjust)->adjustment = true;
+    auto& above = g.scene.add_effect(adjust, kCardDance);
+    z_dance(above);
+    const FloatImage adjusted = g.scene.render(FrameIndex{0}, 1, true);
+    AUREA_CHECK(image_diff(own, adjusted) < 2e-3f);
+    above.params[gradient].constant.ref = adjust.pack();
+    above.params[gradient].constant.v[0] = static_cast<f32>(adjust.index);
+    AUREA_CHECK(image_diff(adjusted, g.scene.render(FrameIndex{0}, 1, true)) < 1e-6f);
+}
+
+AUREA_TEST(CardReferenceGpu, DanceMidGrayOnScreenDoesNotMove) {
+    AUREA_REQUIRE_GPU();
+    using namespace batch_b_tests;
+    // The native channels are display-coded: 127 is "no movement".
+    Scene scene{256, 144};
+    scene.comp->set_transparent_background(true);
+    ImagePixels gray = bars();
+    for (usize i = 0; i < gray.rgba.size(); ++i) if (i % 4 != 3) gray.rgba[i] = 127;
+    const LayerId layer = scene.image(gray, 128, 72);
+    const FloatImage plain = scene.render(FrameIndex{0}, 1, true);
+    auto& effect = scene.add_effect(layer, kCardDance);
+    set(effect, kCardDance, "z_position_source", 1);
+    set(effect, kCardDance, "z_position_multiplier", 7);
+    set(effect, kCardDance, "x_position_source", 2);
+    set(effect, kCardDance, "x_position_multiplier", 5);
+    AUREA_CHECK(image_diff(plain, scene.render(FrameIndex{0}, 1, true)) < 1e-3f);
+}
+
+// The After Effects 2026 frames of build/reference/carddance-20261224 (the recipe
+// of the edit tutorials: adjustment layer, 300 rows, Z position from Intensity 1).
+AUREA_TEST(CardReferenceGpu, RenderDanceTutorialCasesWhenRequested) {
+    const char* folder = std::getenv("AUREA_CARD_DANCE_REVIEW");
+    if (!folder) return;
+    AUREA_REQUIRE_GPU();
+    using namespace batch_b_tests;
+    const std::filesystem::path root(folder);
+    ImagePixels photo;
+    photo.width = 640;
+    photo.height = 360;
+    photo.rgba.resize(640 * 360 * 4);
+    std::ifstream input(root / "entrada.rgba", std::ios::binary);
+    input.read(reinterpret_cast<char*>(photo.rgba.data()), static_cast<std::streamsize>(photo.rgba.size()));
+    AUREA_CHECK(input.good());
+    if (!input.good()) return;
+    std::error_code error;
+    std::filesystem::create_directories(root / "aurea", error);
+    struct Value { const char* id; f32 v; };
+    struct Case { const char* name; std::vector<Value> values; };
+    const std::vector<Case> cases = {
+        {"z0", {{"z_position_source", 1}, {"z_position_multiplier", 0}}},
+        {"z05", {{"z_position_source", 1}, {"z_position_multiplier", .5f}}},
+        {"z1", {{"z_position_source", 1}, {"z_position_multiplier", 1}}},
+        {"z2", {{"z_position_source", 1}, {"z_position_multiplier", 2}}},
+        {"z4", {{"z_position_source", 1}, {"z_position_multiplier", 4}}},
+        {"z7", {{"z_position_source", 1}, {"z_position_multiplier", 7}}},
+        {"yrot", {{"y_rotation_source", 1}, {"y_rotation_multiplier", 45}}},
+        {"xpos", {{"x_position_source", 1}, {"x_position_multiplier", .4f}}},
+        {"linhas20", {{"rows", 20}, {"z_position_source", 1}, {"z_position_multiplier", 2}}},
+        {"vermelho", {{"rows", 40}, {"z_position_source", 2}, {"z_position_multiplier", 3}}},
+        {"incl", {{"rows", 40}, {"y_rotation_source", 6}, {"y_rotation_multiplier", 10}}},
+    };
+    for (const Case& c : cases) {
+        Scene scene{640, 360};
+        scene.comp->set_transparent_background(true);
+        (void)scene.image(photo, 320, 180);
+        const LayerId adjust = scene.comp->add_layer(LayerKind::Adjustment, "ajuste");
+        scene.comp->layer(adjust)->adjustment = true;
+        auto& effect = scene.add_effect(adjust, kCardDance);
+        set(effect, kCardDance, "rows_columns", 1);
+        set(effect, kCardDance, "rows", 300);
+        for (const Value& v : c.values) set(effect, kCardDance, v.id, v.v);
+        save(scene.render(FrameIndex{0}, 1, true), root / "aurea" / (std::string(c.name) + ".rgba32f"));
+    }
+}
+
 AUREA_TEST(ReferenceBatchBGpu, RenderObservedReferenceCasesWhenRequested) {
     const char* outputPath = std::getenv("AUREA_BATCH_B_REVIEW");
     if (!outputPath) return;

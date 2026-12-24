@@ -394,6 +394,41 @@ AUREA_TEST(PluginsV2, SandboxHasNoWayOutAndLimitsHold) {
 // =============================================================================
 // Runtime: painéis, eventos, permissões
 // =============================================================================
+// Um script comum monta lista encadeada comprida; soltá-la descia um destrutor
+// dentro do outro até acabar a pilha da thread. E lista dentro dela mesma, na
+// conversão para texto, nunca acabava. Os dois fechavam o app.
+AUREA_TEST(PluginsV2, DeepAndCyclicListsNeverExhaustTheStack) {
+    using namespace plugins::script;
+    ScriptError error;
+    Value out;
+    {
+        Context ctx;
+        AUREA_CHECK_MSG(ctx.run(
+            "function chain(n){ let a = null; for (let i = 0; i < n; i++) a = [a]; let o = null;"
+            "  for (let i = 0; i < n; i++) o = {next: o}; let f = () => 0; for (let i = 0; i < n; i++) { const g = f; f = () => g; } return n; }"
+            "let kept = null; function keep(n){ for (let i = 0; i < n; i++) kept = {next: [kept]}; return n; }"
+            "function loop(){ const a = [], b = [a]; a.push(b); return String(a); }"
+            "function loopNumber(){ const a = [], b = [a]; a.push(b); return Number(a); }"
+            "function loopError(){ const e = new Error('x'); e.message = e; return String(e); }"
+            "function nested(){ let a = [1]; for (let i = 0; i < 60; i++) a = [a]; return String(a) + Number(a); }",
+            "fundo.js", error), error.text().c_str());
+        AUREA_CHECK_MSG(ctx.call("chain", {Value::number(100000)}, out, error), error.text().c_str());
+        AUREA_CHECK_MSG(ctx.call("keep", {Value::number(50000)}, out, error), error.text().c_str());
+        for (const char* name : {"loop", "loopNumber", "loopError"}) {
+            AUREA_CHECK(!ctx.call(name, {}, out, error));
+            AUREA_CHECK_MSG(error.name == "RangeError", error.text().c_str());
+        }
+        AUREA_CHECK(ctx.call("nested", {}, out, error) && out.as_string() == "11");
+        out = Value();
+        (void)ctx.collect();
+        const i64 before = ctx.heap().live;
+        AUREA_CHECK(ctx.call("chain", {Value::number(1000)}, out, error));
+        out = Value();
+        (void)ctx.collect();
+        AUREA_CHECK_EQ(ctx.heap().live, before);   // tudo solto, nada na fila
+    }
+}
+
 AUREA_TEST(PluginsV2, PanelStateEventsAndClearErrors) {
     PanelPlugin p = make_panel_plugin("estado", panel_manifest("com.teste.estado",
         R"("strings":{"pt-BR":{"ola":"Ola, {0}!"},"en":{"ola":"Hi, {0}!"}},)"), kPanelScript);

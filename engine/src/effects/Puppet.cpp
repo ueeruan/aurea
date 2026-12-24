@@ -18,8 +18,10 @@
 #include "aurea/timeline/Layer.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <numeric>
 
@@ -29,21 +31,47 @@ namespace {
 struct Entry { u32 col; f64 val; };
 struct Row { Entry e[6]; u32 n = 0; f64 rhs = 0.0; };
 
+/// As linhas em fila, sem as casas vazias de Row: a conta por volta é só isto.
+struct Packed {
+    struct Run { u32 rows, n; };   ///< `rows` linhas seguidas com `n` entradas cada
+    std::vector<Run> runs;
+    std::vector<u32> col;
+    std::vector<f64> val;
+};
+
+template <u32 N>
+void normal_run(const u32*& col, const f64*& val, u32 rows, const f64* v, f64* out) noexcept {
+    for (u32 i = 0; i < rows; ++i, col += N, val += N) {
+        f64 s = 0.0;
+        for (u32 k = 0; k < N; ++k) s += val[k] * v[col[k]];
+        for (u32 k = 0; k < N; ++k) out[col[k]] += val[k] * s;
+    }
+}
+
 /// min ‖A x − b‖² (x tem `cols` incógnitas, começa em `x`).
 void solve_lsq(const std::vector<Row>& rows, u32 cols, std::vector<f64>& x) {
     std::vector<f64> diag(cols, 0.0);
     for (const Row& r : rows) for (u32 k = 0; k < r.n; ++k) diag[r.e[k].col] += r.e[k].val * r.e[k].val;
     for (f64& d : diag) d = d > 1e-12 ? 1.0 / d : 1.0;
-    std::vector<f64> ax(rows.size());
-    auto normal = [&](const std::vector<f64>& v, std::vector<f64>& out) {   // out = Aᵀ A v
-        for (usize i = 0; i < rows.size(); ++i) {
-            f64 s = 0.0;
-            for (u32 k = 0; k < rows[i].n; ++k) s += rows[i].e[k].val * v[rows[i].e[k].col];
-            ax[i] = s;
-        }
+    Packed a;
+    a.col.reserve(rows.size() * 5);
+    a.val.reserve(rows.size() * 5);
+    for (const Row& r : rows) {
+        if (a.runs.empty() || a.runs.back().n != r.n) a.runs.push_back({0u, r.n});
+        ++a.runs.back().rows;
+        for (u32 k = 0; k < r.n; ++k) { a.col.push_back(r.e[k].col); a.val.push_back(r.e[k].val); }
+    }
+    // out = Aᵀ A v numa passada, somando na mesma ordem das linhas (o resultado é o
+    // mesmo bit a bit de calcular A v inteiro antes). As linhas têm 5, 3 ou 2 entradas.
+    auto normal = [&](const std::vector<f64>& v, std::vector<f64>& out) {
         std::fill(out.begin(), out.end(), 0.0);
-        for (usize i = 0; i < rows.size(); ++i)
-            for (u32 k = 0; k < rows[i].n; ++k) out[rows[i].e[k].col] += rows[i].e[k].val * ax[i];
+        const u32* col = a.col.data();
+        const f64* val = a.val.data();
+        for (const Packed::Run& run : a.runs) {
+            if (run.n == 5) normal_run<5>(col, val, run.rows, v.data(), out.data());
+            else if (run.n == 3) normal_run<3>(col, val, run.rows, v.data(), out.data());
+            else normal_run<2>(col, val, run.rows, v.data(), out.data());
+        }
     };
     std::vector<f64> r(cols, 0.0), z(cols), p(cols), q(cols);
     for (const Row& row : rows) for (u32 k = 0; k < row.n; ++k) r[row.e[k].col] += row.e[k].val * row.rhs;   // Aᵀb
@@ -60,9 +88,9 @@ void solve_lsq(const std::vector<Row>& rows, u32 cols, std::vector<f64>& x) {
         f64 pq = 0.0;
         for (u32 i = 0; i < cols; ++i) pq += p[i] * q[i];
         if (std::fabs(pq) < 1e-300) break;
-        const f64 a = rz / pq;
+        const f64 step = rz / pq;
         f64 rr = 0.0;
-        for (u32 i = 0; i < cols; ++i) { x[i] += a * p[i]; r[i] -= a * q[i]; rr += r[i] * r[i]; }
+        for (u32 i = 0; i < cols; ++i) { x[i] += step * p[i]; r[i] -= step * q[i]; rr += r[i] * r[i]; }
         if (rr <= 1e-20 * bnorm) break;
         f64 rz2 = 0.0;
         for (u32 i = 0; i < cols; ++i) { z[i] = r[i] * diag[i]; rz2 += r[i] * z[i]; }
@@ -159,7 +187,7 @@ void build_mesh(f32 width, f32 height, u32 triangles, f32 expansion, Mesh& out,
         }
 }
 
-void deform(const Mesh& mesh, const std::vector<Pin>& pins, f32 rigidity, std::vector<Vec2>& out) {
+static void solve_deform(const Mesh& mesh, const std::vector<Pin>& pins, f32 rigidity, std::vector<Vec2>& out) {
     out = mesh.rest;
     const u32 n = static_cast<u32>(mesh.rest.size());
     if (!n || mesh.tris.empty() || pins.empty()) return;
@@ -376,6 +404,36 @@ void deform(const Mesh& mesh, const std::vector<Pin>& pins, f32 rigidity, std::v
             ? Vec2{a.x + (rigidOut[i].x - a.x) * r, a.y + (rigidOut[i].y - a.y) * r}
             : rigidOut[i];
     }
+}
+
+/// Pose parada, quadro redesenhado e palco + render no mesmo instante pedem a mesma
+/// conta: as últimas ficam guardadas e só valem com as entradas idênticas.
+void deform(const Mesh& mesh, const std::vector<Pin>& pins, f32 rigidity, std::vector<Vec2>& out) {
+    struct Solved { Mesh mesh; std::vector<Pin> pins; f32 rigidity = 0.0f; std::vector<Vec2> out; };
+    static std::mutex guard;
+    static std::array<std::shared_ptr<const Solved>, 8> recent;
+    static u32 next = 0;
+    const auto same_point = [](const Vec2& a, const Vec2& b) { return a.x == b.x && a.y == b.y; };
+    const auto same_pin = [&](const Pin& a, const Pin& b) {
+        return same_point(a.rest, b.rest) && same_point(a.pos, b.pos) && a.type == b.type && a.angle == b.angle
+            && a.amount == b.amount && a.radius == b.radius;
+    };
+    std::array<std::shared_ptr<const Solved>, 8> known;
+    {
+        std::lock_guard<std::mutex> lock(guard);
+        known = recent;
+    }
+    for (const auto& s : known)
+        if (s && s->rigidity == rigidity && std::equal(s->pins.begin(), s->pins.end(), pins.begin(), pins.end(), same_pin)
+            && s->mesh.tris == mesh.tris
+            && std::equal(s->mesh.rest.begin(), s->mesh.rest.end(), mesh.rest.begin(), mesh.rest.end(), same_point)) {
+            out = s->out;
+            return;
+        }
+    solve_deform(mesh, pins, rigidity, out);
+    auto solved = std::make_shared<const Solved>(Solved{mesh, pins, rigidity, out});
+    std::lock_guard<std::mutex> lock(guard);
+    recent[next++ % recent.size()] = std::move(solved);
 }
 
 bool outline_cells(const f32* rows, std::vector<u8>& cells) {

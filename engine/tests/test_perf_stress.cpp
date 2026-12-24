@@ -14,6 +14,7 @@
 //  o tamanho.
 // =============================================================================
 #include "TestFramework.hpp"
+#include "CaptureRetry.hpp"
 
 #if defined(AUREA_TEST_VULKAN)
 
@@ -419,7 +420,7 @@ AUREA_TEST(PerfStress, LayerFxCacheMatchesFreshRender) {
     auto capture = [&](std::vector<u8>& out) {
         u32 w = 0, h = 0;
         out.clear();
-        AUREA_CHECK(e.capture_preview_frame_rgba(640, out, w, h).ok());
+        AUREA_CHECK(aurea::test::retry_capture([&] { return e.capture_preview_frame_rgba(640, out, w, h); }).ok());
     };
     auto fresh = [&](std::vector<u8>& out) {
         e.renderer().set_layer_fx_cache_budget(0);
@@ -536,7 +537,7 @@ AUREA_TEST(PerfStress, SceneCacheMatchesFreshRender) {
     auto capture = [&](std::vector<u8>& out) {
         u32 w = 0, h = 0;
         out.clear();
-        AUREA_CHECK(e.capture_preview_frame_rgba(640, out, w, h).ok());
+        AUREA_CHECK(aurea::test::retry_capture([&] { return e.capture_preview_frame_rgba(640, out, w, h); }).ok());
     };
     auto fresh = [&](std::vector<u8>& out) {
         e.renderer().set_layer_fx_cache_budget(0);

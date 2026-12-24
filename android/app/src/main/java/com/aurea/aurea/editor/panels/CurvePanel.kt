@@ -669,6 +669,10 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
         store.timelineFocus = focusKey?.let { listOf(com.aurea.aurea.engine.TrackKey(it.property, it.effectIndex, it.paramIndex)) }
         onDispose { store.timelineFocus = null }
     }
+    androidx.compose.runtime.DisposableEffect(store) {
+        store.curveEditorOpened()
+        onDispose { store.curveEditorClosed() }
+    }
     // O gráfico segue o que a pessoa olha: outra camada traz a trilha animada
     // dela; o cabeçote parado noutro trecho escolhe esse trecho.
     LaunchedEffect(store) { snapshotFlow { store.primary }.collect { followGraphLayer(store) } }

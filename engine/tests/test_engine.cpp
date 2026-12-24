@@ -14,7 +14,10 @@
 #include "aurea/project/FileIO.hpp"
 #include "aurea/scene3d/Text3D.hpp"
 #include "aurea/timeline/LayerWorld.hpp"
+#include "aurea/tracking/TrackerEffects.hpp"
+#include "../src/hyper/neural/NeuralRetime.hpp"
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -45,6 +48,7 @@ EngineConfig headless_config() {
 #include "ProjectLifecycle.inl"
 #include "CaptureResources.inl"
 #include "PreviewIdle.inl"
+#include "NeuralRetimeIdle.inl"
 #include "PreviewGraphLifecycle.inl"
 #include "Beta008Scenarios.inl"
 #include "ContentBounds.inl"
@@ -2802,8 +2806,15 @@ AUREA_TEST(Engine, EffectSpecsCoverTheWholeCatalog) {
         }
         if (n > 0 && n <= rows.size()) ++withParams;
     }
-    // Todo efeito do motor tem ficha — nenhum entra no catálogo mudo.
-    AUREA_CHECK_EQ(withParams, count);
+    // Todo efeito do motor tem ficha — nenhum entra no catálogo mudo. Só os dois rastreadores
+    // (61e972f56) não têm parâmetros: o painel deles é próprio.
+    u32 trackers = 0;
+    for (u32 i = 0; i < count; ++i) if (catalog[i].typeId == effect_type_id(tracking::kCameraTrackerEffect)
+        || catalog[i].typeId == effect_type_id(tracking::kMotionTrackerEffect)) {
+        ++trackers;
+        AUREA_CHECK_EQ(catalog[i].paramCount, 0u);
+    }
+    AUREA_CHECK_EQ(withParams + trackers, count);
     e.shutdown();
 }
 
@@ -3011,9 +3022,9 @@ AUREA_TEST(Engine, LegacyEffectControlsExpandOnLoadWithoutLosingKeys) {
     const auto id=LayerId::unpack(*added);
     auto layer=[&]() { return e.project()->timeline().composition(e.project()->timeline().current())->layer(id); };
     const char* keys[]={"aurea.distort.shake","aurea.light.sweep","aurea.glitch.glitchify","aurea.text3d.layout"};
-    // Shake: 15 → 17 com direção e decaimento (acrescentados no fim, neutros).
+    // Shake: 15 → 17 com direção e decaimento, → 26 na 1.1.1 (61e972f56), sempre no fim e neutros.
     // Glitchify: 35 → 60 na 0.4.5 (módulos do plugin original, no fim, neutros).
-    const u32 oldCounts[]={8,9,17,9}, newCounts[]={17,13,60,14};
+    const u32 oldCounts[]={8,9,17,9}, newCounts[]={26,13,60,14};
     for(u32 i=0;i<std::size(keys);++i) {
         Command add;add.type=CommandType::EffectAdd;add.effect_add.layer=id;
         add.effect_add.effectType=effect_type_id(keys[i]);add.effect_add.index=kInvalidIndex;

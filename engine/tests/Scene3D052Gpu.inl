@@ -17,6 +17,8 @@ Shot cube_with_ambient(int mode) {
     using aurea::scene3d::Shape3DKind;
     Scene3DRig rig(320, 180);
     AUREA_CHECK(rig.e.set_scene3d_tonemap(0, 1.f));   // curva neutra: o limiar é medido nela
+    // O estúdio padrão ficou mais claro (357615535, 1.1.4) e a face saturava: a um quarto, o que muda é a luz medida.
+    AUREA_CHECK(rig.e.set_environment_params(0.25f, 0.0f));
     const Result<u64> cube = rig.e.add_shape3d(static_cast<u32>(Shape3DKind::Cube), "Cubo");
     AUREA_CHECK(cube.ok());
     if (!cube.ok()) return {};

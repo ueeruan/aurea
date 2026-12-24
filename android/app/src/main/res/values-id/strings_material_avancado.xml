@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material avançado do painel 3D: biblioteca de materiais, vidro, verniz, tecido e desgaste. -->
+<resources>
+    <string name="mat_library">Material realistis</string>
+    <string name="mat_card_glass">Kaca dan pernis</string>
+    <string name="mat_card_surface">Kain, kulit, dan kilau</string>
+    <string name="mat_card_wear">Bekas dan keausan</string>
+    <string name="mat_coat">Pernis</string>
+    <string name="mat_coat_rough">Kekasaran pernis</string>
+    <string name="mat_transmission">Kaca</string>
+    <string name="mat_ior">Pembiasan</string>
+    <string name="mat_thickness">Ketebalan</string>
+    <string name="mat_dispersion">Dispersi</string>
+    <string name="mat_sheen">Bulu halus</string>
+    <string name="mat_sheen_rough">Kelembutan</string>
+    <string name="mat_brushed">Sikat</string>
+    <string name="mat_brushed_angle">Arah</string>
+    <string name="mat_film">Iridesensi</string>
+    <string name="mat_film_nm">Lapisan</string>
+    <string name="mat_subsurface">Cahaya di dalam</string>
+    <string name="mat_pattern">Pola</string>
+    <string name="mat_pattern_scale">Ukuran pola</string>
+    <string name="mat_scratches">Goresan</string>
+    <string name="mat_dust">Debu</string>
+    <string name="mat_prints">Sidik jari</string>
+    <string name="mat_wear">Tepi aus</string>
+    <string name="mat_wear_scale">Ukuran bekas</string>
+    <string name="mat_lib_glass">Kaca bening</string>
+    <string name="mat_lib_frosted">Kaca buram</string>
+    <string name="mat_lib_crystal">Kristal</string>
+    <string name="mat_lib_water">Air</string>
+    <string name="mat_lib_ice">Es</string>
+    <string name="mat_lib_plastic">Plastik bertekstur</string>
+    <string name="mat_lib_rubber">Karet</string>
+    <string name="mat_lib_fabric">Kain</string>
+    <string name="mat_lib_velvet">Beludru</string>
+    <string name="mat_lib_leather">Kulit samak</string>
+    <string name="mat_lib_wood">Kayu</string>
+    <string name="mat_lib_marble">Marmer</string>
+    <string name="mat_lib_concrete">Beton</string>
+    <string name="mat_lib_skin">Kulit</string>
+    <string name="mat_lib_wax">Lilin</string>
+    <string name="mat_lib_porcelain">Porselen</string>
+    <string name="mat_lib_car_paint">Cat mobil</string>
+    <string name="mat_lib_pearl">Mutiara</string>
+    <string name="mat_lib_old_gold">Emas tua</string>
+    <string name="mat_lib_tempered">Baja temper</string>
+</resources>

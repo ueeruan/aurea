@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material avançado do painel 3D: biblioteca de materiais, vidro, verniz, tecido e desgaste. -->
+<resources>
+    <string name="mat_library">Materiais realistas</string>
+    <string name="mat_card_glass">Vidro e verniz</string>
+    <string name="mat_card_surface">Tecido, pele e brilho</string>
+    <string name="mat_card_wear">Marcas e desgaste</string>
+    <string name="mat_coat">Verniz</string>
+    <string name="mat_coat_rough">Aspereza do verniz</string>
+    <string name="mat_transmission">Vidro</string>
+    <string name="mat_ior">Refração</string>
+    <string name="mat_thickness">Espessura</string>
+    <string name="mat_dispersion">Dispersão</string>
+    <string name="mat_sheen">Penugem</string>
+    <string name="mat_sheen_rough">Maciez</string>
+    <string name="mat_brushed">Escovado</string>
+    <string name="mat_brushed_angle">Direção</string>
+    <string name="mat_film">Iridescência</string>
+    <string name="mat_film_nm">Filme</string>
+    <string name="mat_subsurface">Luz por dentro</string>
+    <string name="mat_pattern">Desenho</string>
+    <string name="mat_pattern_scale">Tamanho do desenho</string>
+    <string name="mat_scratches">Arranhões</string>
+    <string name="mat_dust">Poeira</string>
+    <string name="mat_prints">Digitais</string>
+    <string name="mat_wear">Bordas gastas</string>
+    <string name="mat_wear_scale">Tamanho das marcas</string>
+    <string name="mat_lib_glass">Vidro claro</string>
+    <string name="mat_lib_frosted">Vidro fosco</string>
+    <string name="mat_lib_crystal">Cristal</string>
+    <string name="mat_lib_water">Água</string>
+    <string name="mat_lib_ice">Gelo</string>
+    <string name="mat_lib_plastic">Plástico granulado</string>
+    <string name="mat_lib_rubber">Borracha</string>
+    <string name="mat_lib_fabric">Tecido</string>
+    <string name="mat_lib_velvet">Veludo</string>
+    <string name="mat_lib_leather">Couro</string>
+    <string name="mat_lib_wood">Madeira</string>
+    <string name="mat_lib_marble">Mármore</string>
+    <string name="mat_lib_concrete">Concreto</string>
+    <string name="mat_lib_skin">Pele</string>
+    <string name="mat_lib_wax">Cera</string>
+    <string name="mat_lib_porcelain">Porcelana</string>
+    <string name="mat_lib_car_paint">Pintura automotiva</string>
+    <string name="mat_lib_pearl">Pérola</string>
+    <string name="mat_lib_old_gold">Ouro antigo</string>
+    <string name="mat_lib_tempered">Aço temperado</string>
+</resources>

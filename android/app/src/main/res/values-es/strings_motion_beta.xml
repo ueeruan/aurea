@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">Esperando al decodificador de vídeo…</string>
     <string name="motion_link_media">Vincular medio</string>
     <string name="motion_view_layer">Ver capa</string>
-    <string name="motion_release_body">Aurea 1.2.5 (2251)\n• Nueva pestaña Plantillas: descarga edits y efectos de la comunidad, totalmente editables, y publica los tuyos.\n• Proyectos en la primera pestaña y Papelera por 30 días.\n• Crea tus plugins y huesos 2D dentro de la app.\n• WebP animado sin pérdida; efectos Definir mate y Componer con original.\n• Panel inferior ajustable, fuente de la app y fondo en la línea de tiempo.\n• Time Slice y WideTime ya no cierran la app; retime y desenfoque de movimiento más ligeros.\n• Corregidos los reflejos 3D, pegar sin selección y los keyframes dentro de grupos.</string>
+    <string name="motion_release_body">Aurea 1.2.6 (2252)\n• Destello 3D rehecho: queda detrás de los objetos y tiene 8 estilos nuevos.\n• Aurea Live2D con IA nueva, corrección de partes y animación opcional.\n• 20 materiales 3D, Deformar, Repetidor, Esparcir, Caída con física y Movimiento de cámara.\n• 15 efectos nuevos y Danza de cartas rehecha.\n• Cambiador de voz, nivelar volumen y exportar solo audio.\n• Línea de tiempo sin imán, Deshacer en un paso y menos bloqueos.</string>
     <string name="motion_export_checking_media">Verificando archivos…</string>
 </resources>

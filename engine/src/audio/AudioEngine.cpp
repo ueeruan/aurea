@@ -39,6 +39,8 @@ namespace {
 class CacheBlocks final : public BlockSource {
 public:
     explicit CacheBlocks(AudioBlockCache& c) : cache_(c) {}
+    /// Entre um trecho e outro. O mixer guarda os ponteiros devolvidos por `block`
+    /// até o fim da chamada: nenhum bloco pode sair daqui no meio dela.
     void reset() { held_.clear(); }
     const AudioBlock* block(u64 asset, i64 b) override {
         for (auto& h : held_) {
@@ -52,7 +54,6 @@ public:
             return nullptr;
         }
         held_.push_back(Held{asset, b, p});
-        if (held_.size() > 16) held_.erase(held_.begin());
         return held_.back().ptr.get();
     }
 

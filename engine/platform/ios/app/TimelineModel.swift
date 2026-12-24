@@ -260,7 +260,10 @@ struct TimelineMetrics {
     var omegaMarkerFlagTip: CGFloat { dp(1) }
     var omegaMarkerFlagSmall: CGFloat { dp(2) }
     var omegaMarkerFlagLarge: CGFloat { dp(4) }
-    var omegaMarkerNear: CGFloat { dp(8) }   // relatório #11: só em cima do marcador
+    /// Toque na régua em cima da marca do cursor: abre o editor dela.
+    var omegaMarkerNear: CGFloat { dp(8) }
+    /// Toque na régua: só bem em cima da marca o cursor encosta nela (1.2.6; eram 8 pt).
+    var omegaMarkerPull: CGFloat { dp(3) }
     /// Rótulo do clipe: 14 para dentro do cartão.
     var omegaLabelInset: CGFloat { dp(am ? 14 : 6) }
     /// 17/12 (vídeo do Alight no iPhone): faixa do cursor sobre o clipe, losango na mão

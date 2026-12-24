@@ -10,6 +10,7 @@
 
 #include "aurea/core/Log.hpp"
 #include "aurea/core/Time.hpp"
+#include "../hyper/neural/NeuralCommon.hpp"
 
 #include <datareader.h>
 #include <gpu.h>
@@ -353,7 +354,7 @@ Status PoseEstimator::load(const std::string& modelDir, Backend requested, u32 c
         const int index = ncnn::get_default_gpu_index();
         // Tipo 3 = Vulkan de software (lavapipe/SwiftShader): mais lento que a CPU.
         if (index >= 0 && ncnn::get_gpu_device(index) && ncnn::get_gpu_device(index)->is_valid()
-            && (requested == Backend::Vulkan || ncnn::get_gpu_info(index).type() != 3)) {
+            && (requested == Backend::Vulkan || hyper::neural::vulkan_device_available())) {
             gpu = index;
             m.backend = Backend::Vulkan;
         }

@@ -174,7 +174,7 @@ private fun RigSlider(
 @Composable
 internal fun PuppetRigTools(store: EditorStore, layer: Long, effect: Int, editing: Boolean, locked: Boolean) {
     val revision = store.rigRevision
-    val rig = remember(layer, effect, revision, store.curveRevision, store.playhead) {
+    val rig = remember(layer, effect, revision, store.curveRevision, store.panelPlayhead) {
         PuppetRigInfo(store.puppetRig(layer, effect))
     }
     if (!rig.ok) return

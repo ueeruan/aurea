@@ -261,3 +261,41 @@ AUREA_TEST(LyricEdit, RealSongLyricsVsSpeechMode) {
     }
     std::printf("\n    palavras: fala %zu, letra %zu, letra colada %zu", counts[0], counts[1], counts[2]);
 }
+
+// 1.2.3 (2248): a transcrição fechava o app quando sobravam menos de ~160 ms de
+// áudio depois do último trecho ouvido (filtro de mediana do alinhamento). Com o
+// modelo de verdade: recortes que terminam em cada resto possível, mais trecho
+// menor que o mínimo e silêncio.
+AUREA_TEST(LyricEdit, ShortAudioTailsNeverAbortTranscription) {
+    const char* pcm = std::getenv("AUREA_LYRIC_PCM");
+    const char* model = std::getenv("AUREA_WHISPER_MODEL");
+    if (!pcm || !model) { std::printf("(sem AUREA_LYRIC_PCM/AUREA_WHISPER_MODEL: pulado) "); return; }
+    std::ifstream in(pcm, std::ios::binary | std::ios::ate);
+    const auto bytes = static_cast<usize>(in.tellg());
+    std::vector<f32> all(bytes / 4);
+    in.seekg(0);
+    in.read(reinterpret_cast<char*>(all.data()), static_cast<std::streamsize>(all.size() * 4));
+    std::atomic<bool> cancelled{false};
+    std::vector<std::vector<f32>> clips;
+    clips.emplace_back(16000 * 2, 0.0f);                       // silêncio
+    clips.emplace_back(all.begin(), all.begin() + 1000);       // 62 ms
+    const usize from = std::min<usize>(all.size() / 2, 16000u * 20u);
+    for (u32 k = 0; k < 12; ++k) {
+        const usize n = 16000u * 2u + k * 1280u;               // 2 s + k * 80 ms
+        if (from + n <= all.size()) clips.emplace_back(all.begin() + from, all.begin() + from + n);
+    }
+    const char* lang = std::getenv("AUREA_LYRIC_LANG");
+    for (const auto& clip : clips) {
+        PcmFactory factory(clip);
+        const f64 seconds = static_cast<f64>(clip.size()) / 16000.0;
+        auto r = text::transcribe_local(factory, "trecho", model, lang ? lang : "pt", cancelled, [](int) {}, 0, 0, false, true, {});
+        AUREA_CHECK(r.ok());
+        if (!r.ok()) continue;
+        f64 last = 0.0;
+        for (const auto& w : *r) {
+            AUREA_CHECK(std::isfinite(w.start) && std::isfinite(w.end) && w.start >= last - 1e-3 && w.end >= w.start);
+            AUREA_CHECK(w.start <= seconds + 0.05);
+            last = w.start;
+        }
+    }
+}

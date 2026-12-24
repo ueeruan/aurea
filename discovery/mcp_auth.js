@@ -21,7 +21,7 @@
 //         POST /api/mcp/tokens/revoke {id}|{all:true}
 // =============================================================================
 
-import { json, aleatorio, b64, sha256hex, dentroDoLimite, lerJson, lerSessao } from "./contas.js";
+import { json, aleatorio, b64, sha256hex, dentroDoLimite, lerBytes, lerJson, lerSessao } from "./contas.js";
 
 export const TOKEN_RE = /^amcp_[A-Za-z0-9_-]{43}$/;
 export const ACCESS_TTL_MS = 24 * 3600 * 1000;
@@ -293,9 +293,8 @@ async function lerForm(req) {
   const tipo = (req.headers.get("content-type") ?? "").toLowerCase();
   if (tipo.startsWith("application/json")) { const { valor } = await lerJson(req, 8192); return valor ?? null; }
   if (!tipo.startsWith("application/x-www-form-urlencoded")) return null;
-  const corpo = await req.text();
-  if (corpo.length > 8192) return null;
-  return Object.fromEntries(new URLSearchParams(corpo));
+  const bytes = await lerBytes(req, 8192);
+  return bytes ? Object.fromEntries(new URLSearchParams(new TextDecoder().decode(bytes))) : null;
 }
 
 const erroToken = (erro, descricao) => jsonCors({ error: erro, ...(descricao ? { error_description: descricao } : {}) }, 400, { "cache-control": "no-store" });

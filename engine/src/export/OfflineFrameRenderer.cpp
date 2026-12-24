@@ -255,7 +255,9 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
                 // (o resto do quadro e as amostras de motion blur não mudam).
                 const bool exhausted = trimmed && (settings.stageUnblurredScenes || !target.texture.valid()
                     || !Renderer::has_unblurred_scene_targets(snapshot_));
-                if (exhausted && renderer_.export_scene_memory_reduced()) return rendered;
+                // 1.2.6: antes de falhar, o quadro ainda pode usar a folga até o piso menor.
+                const bool lowerFloor = exhausted && headroomMeasure_ && !lastHeadroomFloor_;
+                if (exhausted && renderer_.export_scene_memory_reduced() && !lowerFloor) return rendered;
                 snapshot_.release_video_frames();
                 if (gpuLock.owns_lock()) gpuLock.unlock();
                 if (const Status ready = wait_gpu(submittedFrame, settings.cancelFlag, pollingMutex, additionalCancel); !ready.ok()) return ready;
@@ -267,6 +269,10 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
                     continue;
                 }
                 if (exhausted) {
+                    if (lowerFloor) {
+                        lastHeadroomFloor_ = true;
+                        renderer_.set_headroom_floor(headroomMeasure_, headroomContext_, TransientTexturePool::kExportHeadroomLastFloor);
+                    }
                     (void)renderer_.reduce_export_scene_memory();
                     (void)renderer_.trim_memory(4, ~0ull);
                     AUREA_LOG_WARN("export: quadro %lld sem memoria mesmo em etapas; cena 3D com sombra 2048 e MSAA 2x daqui em diante",

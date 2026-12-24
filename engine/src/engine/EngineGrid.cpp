@@ -7,6 +7,7 @@ namespace aurea {
 Result<u64> Engine::create_grid(const u64* ids,u32 count) noexcept {
     if(!ids||!count||count>512)return Status{Errc::InvalidArgument};
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0), true);
     auto* comp=project_?current_composition():nullptr;if(!comp)return Status{Errc::InvalidState};
     if(comp->layers().count()>=kMaxLayerCount)return Status{Errc::OutOfRange};

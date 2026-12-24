@@ -59,10 +59,15 @@ object PcShortcuts {
 
     /** Antes de quem tem o foco, em qualquer janela do Aurea: a Cena 3D e o Esc. */
     fun preview(e: KeyEvent, store: EditorStore): Boolean = when {
+        // Interface do iPad: o teclado inteiro do After Effects (PcAeKeymap.kt), antes de um
+        // controle do painel com foco engolir a tecla; escrevendo, só os atalhos de texto.
+        PcVariant.ipad && e.key != Key.Escape && PcAeKeymap.handle(e, store) -> true
         // Cena 3D: Esc cancela mover/girar/escalar ou fecha o menu antes de ser "voltar"; Tab é do Blender.
         com.aurea.aurea.editor.PcScene3DKeys.preview(e, store) -> true
         e.type != KeyEventType.KeyDown || e.key != Key.Escape -> false
         helpOpen -> { helpOpen = false; true }
+        // AE: Esc cancela a prévia em andamento.
+        PcVariant.ipad && store.screen == Screen.Editor && (store.preRenderPreparing || store.preRenderProgress.running) -> { store.cancelPreRender(); true }
         // O Esc das Configurações é o BackHandler delas: um menu por cima fecha antes.
         com.aurea.aurea.home.PcSettings.open -> false
         com.aurea.aurea.editor.PcStudio.closeResult(store) -> true
@@ -70,6 +75,9 @@ object PcShortcuts {
     }
 
     fun handle(e: KeyEvent, store: EditorStore): Boolean {
+        // Interface do iPad: o teclado inteiro do After Effects (PcAeKeymap.kt).
+        // (lido em [preview], antes dos controles com foco; aqui não repete)
+        if (PcVariant.ipad) return false
         // Relatório #9: escrevendo em qualquer campo (busca de efeitos/transições, nome, texto,
         // legenda), nenhuma tecla vira atalho — nem as da Cena 3D, que antes vinham primeiro.
         if (e.type == KeyEventType.KeyDown && PcTyping.active && !(e.isCtrlPressed && e.key == Key.S) && e.key !in PcTyping.always) return false
@@ -265,7 +273,7 @@ object PcShortcuts {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.pc_shortcuts), color = AureaColors.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(R.string.pc_shortcuts_hint), color = AureaColors.Muted, fontSize = 13.sp)
+                        Text(stringResource(if (PcVariant.ipad) R.string.pc_shortcuts_hint_ae else R.string.pc_shortcuts_hint), color = AureaColors.Muted, fontSize = 13.sp)
                     }
                     Text(stringResource(R.string.pc_close), color = AureaColors.Accent, fontSize = 14.sp,
                         modifier = Modifier.tocavel { helpOpen = false }.padding(8.dp))
@@ -280,6 +288,7 @@ object PcShortcuts {
     /** A lista de atalhos em [columns] colunas: folha do F1 e Configurações. */
     @Composable
     internal fun KeyList(columns: Int) {
+        if (PcVariant.ipad) { PcAeKeymap.KeyList(columns); return }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             groups.chunked((groups.size + columns - 1) / columns).forEach { column ->
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {

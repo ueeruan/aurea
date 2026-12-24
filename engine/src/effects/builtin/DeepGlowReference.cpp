@@ -183,9 +183,15 @@ Status build(EffectBuildContext& context, const EffectEval& e, const LayerImage&
     // brilho é de baixa frequência: a superfície de trabalho desce de densidade
     // até caber (raios em texels seguem a mesma densidade), como o AE faz com
     // buffers acima do limite da GPU.
-    if (requestedWidth > maximumTexture || requestedHeight > maximumTexture) {
-        const f64 fit = std::min(static_cast<f64>(maximumTexture - 1) / requestedWidth,
-                                 static_cast<f64>(maximumTexture - 1) / requestedHeight);
+    // O lado cabe mas a area nao: raio e Aux Expansion de 2000 px mais as quatro margens dao
+    // 10160x10090 (820 MB por textura, quatro vivas ao mesmo tempo) e o quadro era recusado por
+    // falta de memoria. O teto cobre raio 2000 numa camada 4K; so acima dele a densidade desce.
+    constexpr f64 kMaxWorkingTexels = 50e6;
+    const f64 requestedTexels = requestedWidth * requestedHeight;
+    if (requestedWidth > maximumTexture || requestedHeight > maximumTexture || requestedTexels > kMaxWorkingTexels) {
+        const f64 fit = std::min({static_cast<f64>(maximumTexture - 1) / requestedWidth,
+                                  static_cast<f64>(maximumTexture - 1) / requestedHeight,
+                                  std::sqrt(kMaxWorkingTexels / requestedTexels)});
         density = static_cast<f32>(static_cast<f64>(density) * fit);
         requestedWidth = std::ceil(static_cast<f64>(region.w) * density - .001);
         requestedHeight = std::ceil(static_cast<f64>(region.h) * density - .001);

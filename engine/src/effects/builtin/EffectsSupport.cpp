@@ -51,13 +51,22 @@ f32 affine_texel_density(const LayerImage& input, const Mat4& m, f32 workingDens
     return std::max(current, std::min(workingDensity, current / smallest));
 }
 
+// Escala zero (a camada que nasce do nada) não tem o que desenhar: sai
+// transparente. Como erro, a exportação parava neste quadro e a prévia mostrava a
+// camada inteira, sem o efeito.
+Status empty_pass(EffectBuildContext& ctx, const LayerImage& input, const char* name, LayerImage& out) {
+    out = LayerImage{ctx.texture(name, 1, 1), Rect{input.region.x, input.region.y, 1.0f, 1.0f}, 1, 1};
+    (void)ctx.graph().add_raster_pass(name, PassStage::Transform, out.texture, LoadOp::Clear, Vec4{}, [](PassContext&) {});
+    return OkStatus;
+}
+
 Status affine_pass(EffectBuildContext& ctx, const LayerImage& input, const Mat4& m,
                    const LayerPlacement* placement, f32 opacity, const char* name, f32 margin,
                    LayerImage& out, f32 workingDensity) {
     const f32 a = m.col[0].x, b = m.col[0].y, c = m.col[1].x, d = m.col[1].y;
     const f32 tx = m.col[3].x, ty = m.col[3].y;
     const f32 det = a * d - b * c;
-    if (std::fabs(det) < 1e-9f) return Errc::InvalidArgument;   // escala zero: não há o que desenhar
+    if (std::fabs(det) < 1e-9f) return empty_pass(ctx, input, name, out);
 
     // A região de saída é a CAIXA da entrada transformada (recortada ao que o
     // quadro mostra): com a camada em 1000% de escala, o que se aloca é o

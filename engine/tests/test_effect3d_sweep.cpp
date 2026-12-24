@@ -8,6 +8,8 @@
 // — cada família (um passe, dois passes, brilho com passe extra, ladrilho que
 // cresce) passa por um caminho diferente do grafo. Aqui passam todos.
 #include "TestFramework.hpp"
+#include "CaptureRetry.hpp"
+#include "Slice.hpp"
 
 #if defined(AUREA_TEST_VULKAN)
 
@@ -142,7 +144,7 @@ Medida com_efeito(const char* key, bool threeD, u32 quantos = 1, bool forcar_par
 
     std::vector<u8> rgba;
     u32 w = 0, h = 0;
-    if (!rig.e.capture_frame_rgba(320, rgba, w, h).ok()) return {};
+    if (!aurea::test::retry_capture([&] { return rig.e.capture_frame_rgba(320, rgba, w, h); }).ok()) return {};
     return medir(rgba, w, h);
 }
 
@@ -172,6 +174,7 @@ AUREA_TEST(Effect3D, EveryRegisteredEffectDrawsTheSameWithAndWithout3D) {
     // de quebrados. O que NÃO pode é o 3D dar diferente do 2D.
     u32 ruins = 0;
     for (u32 i = 0; i < n; ++i) {
+        if (!aurea::test::in_slice(i)) continue;
         const char* key = reg.at(i).info().key;
         const Medida m2 = com_efeito(key, false, 1);
         const Medida m3 = com_efeito(key, true, 1);

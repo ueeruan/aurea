@@ -344,7 +344,7 @@ AUREA_TEST(EffectPerf, EveryCatalogEffectGpuCostAt1080p) {
     Gpu& g = gpu();
     const auto started = std::chrono::steady_clock::now();
     for (u32 i = 0; i < g.effects.count(); ++i) {
-        if (g.effects.retired_at(i)) continue;
+        if (g.effects.retired_at(i) || !aurea::test::in_slice(i)) continue;
         const Effect& fx = g.effects.at(i);
         if (skipped(fx) || !selected(fx.info().key)) continue;
         const ParameterRegistry& params = g.effects.params_at(i);
@@ -404,7 +404,8 @@ AUREA_TEST(EffectPerf, EveryCatalogEffectGpuCostAt1080p) {
         std::printf("    %-3zu %-34s %8.3f ms (demo: prepare %.3f, gravacao %.3f)\n", r + 1, cpu[r]->key.c_str(), cpuCost(cpu[r]),
                     cpu[r]->demo.prepBest, cpu[r]->demo.recBest);
 
-    std::string out = std::string(AUREA_GOLDEN_DIR) + "/../../build/effect_perf.tsv";
+    std::string out = std::string(AUREA_GOLDEN_DIR) + "/../../build/effect_perf"
+                    + (aurea::test::gItemSlices > 1 ? "_" + std::to_string(aurea::test::gItemSlice) : std::string()) + ".tsv";
     if (const char* o = std::getenv("AUREA_EFFECT_PERF_OUT"); o && *o) out = o;
     std::error_code ec;
     std::filesystem::create_directories(std::filesystem::path(out).parent_path(), ec);

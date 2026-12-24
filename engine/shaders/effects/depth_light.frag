@@ -141,7 +141,7 @@ Lit shade_light(vec4 L, vec4 C, vec2 px, float near, vec3 n, float h, float step
     // Blinn-Phong com Fresnel (Schlick): o brilho molhado da pele e do metal.
     vec3 hv = normalize(ld + vec3(0.0, 0.0, 1.0));
     float ndh = max(dot(n, hv), 0.0);
-    float fres = 0.04 + 0.96 * pow(1.0 - max(dot(hv, vec3(0.0, 0.0, 1.0)), 0.0), 5.0);
+    float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(hv, vec3(0.0, 0.0, 1.0)), 0.0, 1.0), 5.0);
     float norm = (p.surf.z + 8.0) / 25.0;
     r.spec = C.rgb * (pow(ndh, p.surf.z) * norm * (0.6 + 1.2 * fres) * p.surf.y * sh * k * step(0.0, dot(n, ld)));
     // Contraluz: a luz atrás do sujeito acende a borda virada para ela.

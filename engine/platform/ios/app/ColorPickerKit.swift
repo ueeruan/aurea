@@ -765,6 +765,11 @@ struct EmbeddedColorPicker: View {
         .padding(.trailing, withAlpha ? 0 : 6)
         // O quadrado, o anel e a faixa usam o eixo X da tela: LTR em qualquer idioma.
         .keepLtr()
+        // O painel saiu no meio de um arrasto: o `onEnded` não vem e o passo de desfazer ficava aberto.
+        .onDisappear {
+            if svStart != nil || alphaStart != nil { svStart = nil; alphaStart = nil; readout = nil; onEnd() }
+            ringEnded()
+        }
     }
 
     /// Quadrado Saturação × Brilho, arrasto RELATIVO (Δ / (lado × 1,1)).

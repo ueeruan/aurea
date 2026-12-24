@@ -39,6 +39,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.aurea.aurea.R
 import com.aurea.aurea.engine.AureaEngine
 import com.aurea.aurea.ui.theme.AureaColors
@@ -255,10 +258,14 @@ fun AnimatedPreviewFrames(
 ) {
     var index by remember(frames) { mutableIntStateOf(0) }
     if (playing && frames.size > 1) {
-        LaunchedEffect(frames) {
-            while (true) {
-                delay(EffectAnimatedPreviewStore.FRAME_MS)
-                index = (index + 1) % frames.size
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(frames, lifecycle) {
+            // Fora da tela para: o laço seguia rodando com o app em segundo plano.
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(EffectAnimatedPreviewStore.FRAME_MS)
+                    index = (index + 1) % frames.size
+                }
             }
         }
     }

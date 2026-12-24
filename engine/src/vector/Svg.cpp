@@ -28,7 +28,20 @@ namespace {
 // motor (core/MiniXml), o mesmo que a importação de projetos da referência usa.
 using XNode = xml::Node;
 
-bool parse_xml(const std::string& s, XNode& root) { return xml::parse(s, root); }
+/// Grupos dentro de grupos: `walk`, `collect_gradients` e o destrutor da árvore
+/// descem um nível por vez; um arquivo com 100 mil <g> abertos acabava com a pilha.
+constexpr u32 kMaxDepth = 256;
+
+bool parse_xml(const std::string& s, XNode& root) { return xml::parse(s, root, kMaxDepth); }
+
+/// Maior coordenada aceita (px). Acima disso (ou inf/NaN, "1e40" num `d`), cada
+/// curva se dividia até o último nível: 262 mil pontos por trecho.
+constexpr f32 kMaxCoord = 1e7f;
+
+bool drawable(const BezierPath& p) {
+    const auto ok = [](Vec2 q) { return std::fabs(q.x) <= kMaxCoord && std::fabs(q.y) <= kMaxCoord; };
+    return std::all_of(p.v.begin(), p.v.end(), [&](const BezierVertex& v) { return ok(v.p) && ok(v.in) && ok(v.out); });
+}
 
 // --- números -----------------------------------------------------------------
 struct NumReader {
@@ -63,7 +76,7 @@ f32 parse_length(const std::string* s, f32 ref, f32 fallback) {
     const char* c = s->c_str();
     char* end = nullptr;
     const f32 v = std::strtof(c, &end);
-    if (end == c) return fallback;
+    if (end == c || !std::isfinite(v)) return fallback;   // strtof aceita "nan" e "inf"
     const std::string unit(end);
     if (unit.rfind('%', 0) == 0) return v * 0.01f * ref;
     if (unit.rfind("mm", 0) == 0) return v * 96.0f / 25.4f;
@@ -550,6 +563,7 @@ bool resolve_gradient(const Ctx& ctx, const std::string& id, const std::vector<B
 }
 
 void emit_shape(Ctx& ctx, const XNode& n, const Style& st, const Affine2& ctm, std::vector<BezierPath> paths) {
+    std::erase_if(paths, [&](const BezierPath& p) { return !drawable(p) || !drawable(transform_path(p, ctm)); });
     if (paths.empty() || !st.display) return;
     VectorGroup g;
     const std::string* id = n.attr("id");

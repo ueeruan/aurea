@@ -295,7 +295,8 @@ AUREA_TEST(Startup, ProjectPipelinesWarmWhenUsedNotAtOpen) {
     AUREA_CHECK(allThere);
 
     const u32 before3d = lib.pipeline_count();
-    AUREA_CHECK(e.add_null(true).ok());
+    // Um objeto de verdade: plano e nulo 3D não aquecem mais o conjunto da cena (Renderer::warm_scene_pipelines).
+    AUREA_CHECK(e.add_shape3d(static_cast<u32>(scene3d::Shape3DKind::Star), "Estrela").ok());
     const auto t3d = std::chrono::steady_clock::now();
     AUREA_CHECK(e.capture_frame_rgba(128, rgba, w, h).ok());
     const f64 ms3d = std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - t3d).count();

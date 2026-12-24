@@ -434,6 +434,7 @@ void translate(BezierPath& p, Vec2 by) noexcept {
 
 bool Engine::convert_shape_to_outline(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;

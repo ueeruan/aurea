@@ -79,8 +79,15 @@ bool find_body(const u8* rgba, u32 w, u32 h, const std::vector<u8>& labels, cons
             ok[i] = net.run(picture[crops[i].mirror ? 1 : 0].data(), sw, sh, crops[i], reads[i].data()) ? 1 : 0;
     };
     std::vector<std::thread> pool;
-    for (u32 t = 1; t < threads; ++t) pool.emplace_back([&work, t] { work(t); });
+    // Sem thread livre no processo o std::thread lança: a parte dele roda aqui.
+    u32 started = 1;
+    try {
+        pool.reserve(threads - 1);
+        for (; started < threads; ++started) pool.emplace_back([&work, t = started] { work(t); });
+    } catch (...) {
+    }
     work(0);
+    for (u32 t = started; t < threads; ++t) work(t);
     for (std::thread& t : pool) t.join();
     const u32 good = static_cast<u32>(std::count(ok.begin(), ok.end(), u8{1}));
     if (good < 2) return false;

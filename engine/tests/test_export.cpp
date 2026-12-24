@@ -341,6 +341,9 @@ Status (*gRigSourceIdentity)(const std::string&, export_checkpoint::SourceIdenti
 const std::atomic<bool>* g_holdProducer = nullptr;
 u32 g_holdProducerFrame = 0, g_producerHangMs = 0;
 
+/// ExportHeadroom.inl (1.2.6): EngineConfig::testExportHeadroom dos próximos Rig.
+const std::atomic<u64>* gRigExportHeadroom = nullptr;
+
 struct Rig {
     SyntheticFactory factory;
     BenchCapture cap;
@@ -364,6 +367,7 @@ struct Rig {
         ec.memoryBudgetBytes = trackedBudget;
         if (trackedBudget) ec.enableTrackedGpuAdmission = true;
         ec.exportWorkerHangMs = workerHangMs;
+        ec.testExportHeadroom = gRigExportHeadroom;
         ec.exportProducerHangMs = g_producerHangMs;
         ec.testHoldExportProducer = g_holdProducer;
         ec.testHoldExportProducerFrame = g_holdProducerFrame;
@@ -768,7 +772,7 @@ AUREA_TEST(ExportStartupGateGpu, BackgroundLifecycleCancelsOpenBeforeWaitingAndN
         r.cap.abortedDuringOpen = &abortedDuringOpen;
         r.cap.beforeOpen = [&] {
             opening.store(true, std::memory_order_release);
-            const u64 deadline = monotonic_ns() + 10'000'000'000ull;
+            const u64 deadline = monotonic_ns() + 90'000'000'000ull;
             while (!release.load(std::memory_order_acquire) && monotonic_ns() < deadline)
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             return OkStatus;
@@ -784,15 +788,18 @@ AUREA_TEST(ExportStartupGateGpu, BackgroundLifecycleCancelsOpenBeforeWaitingAndN
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             return flag.load(std::memory_order_acquire);
         };
-        const bool entered = waitFlag(opening, 5'000'000'000ull);
+        const bool entered = waitFlag(opening, 30'000'000'000ull);
         AUREA_CHECK(entered);
+        const u64 lifecycleStart = monotonic_ns();
         std::thread lifecycle([&] {
             Errc code = Errc::Ok;
             if (shutdown) r.e.shutdown(); else code = r.e.suspend().code();
             lifecycleCode.store(static_cast<i32>(code), std::memory_order_release);
             lifecycleReturned.store(true, std::memory_order_release);
         });
-        const bool unwound = waitFlag(lifecycleReturned, 2'000'000'000ull);
+        // A abertura fica presa por 90 s: voltar em bem menos prova que ninguém esperou por ela.
+        const bool unwound = waitFlag(lifecycleReturned, 30'000'000'000ull);
+        std::printf("    %s em %.0f ms", shutdown ? "encerrar" : "suspender", (monotonic_ns() - lifecycleStart) / 1e6);
         AUREA_CHECK(unwound);
         if (unwound) {
             AUREA_CHECK(startReturned.load(std::memory_order_acquire));
@@ -2679,6 +2686,37 @@ AUREA_TEST(Export, PreviewSleepsThroughExportWithExpiredRefinementAndResumes) {
     r.e.shutdown();
 }
 
+// 22/12/2026: tocar até o fim parava no quadro reduzido da reprodução e ninguém
+// pedia o quadro nítido (o motor via "mesmo quadro, nada mudou").
+AUREA_TEST(Export, PreviewRefinesAfterPlaybackReachesTheEnd) {
+    SyntheticConfig cfg; cfg.width = 128; cfg.height = 72;
+    auto* backend = new MockBackend(); backend->mapBuffers = true;
+    Rig r(cfg, 30, 12, 1, nullptr, backend); AUREA_CHECK(r.ok); if (!r.ok) return;
+    r.comp()->layer(r.video_layer())->visible = false;
+    AUREA_CHECK(r.e.add_shape(0).ok());
+    int window = 0;
+    AUREA_CHECK(r.e.attach_surface(&window, 128, 72).ok());
+    FrameStats expensive; expensive.gpuMs = 200; expensive.cpuMs = 100;
+    for (u32 i = 0; i < 100; ++i) r.e.debug_feed_frame_stats(expensive);
+    AUREA_CHECK(r.e.render_frame().ok());
+    Command play; play.type = CommandType::PlaybackPlay;
+    AUREA_CHECK(r.e.apply_command(play).ok());
+    AUREA_CHECK(r.e.render_frame().ok());
+    AUREA_CHECK(r.e.read_status().playing);
+    // O laço da thread de render, à mão: a última chamada que ainda toca já mostrou
+    // o quadro final; a que descobre o fim tem de pedir o quadro parado.
+    u32 before = backend->presents;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (r.e.read_status().playing && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        before = backend->presents;
+        AUREA_CHECK(r.e.render_frame(true).ok());
+    }
+    AUREA_CHECK(!r.e.read_status().playing);
+    AUREA_CHECK(backend->presents > before);
+    r.e.shutdown();
+}
+
 AUREA_TEST(Export, SuspendStopsExportBeforeClosingMediaAndAllowsRestart) {
     SyntheticConfig cfg; cfg.width = 64; cfg.height = 36;
     auto* backend = new MockBackend(); backend->mapBuffers = true;
@@ -2775,12 +2813,14 @@ AUREA_TEST(Export, NeuralUpscaleCancelReturnsPreviewAndAbortsPartialOutput) {
     cfg.pattern = SyntheticPattern::MovingSquare;
     Rig r(cfg, 30.0, 120, 3);
     AUREA_CHECK(r.ok); if (!r.ok) return;
+    r.cap.encodeUs = 20000;   // 120 quadros levam mais de 2 s: o cancelamento cai no meio
     ExportSettings settings; settings.height = 288; settings.aiUpscale = 4;
     AUREA_CHECK(r.e.start_export(settings, "nao-usado.mp4").ok());
     bool processing = false;
     for (int i=0; i<10000; ++i) {
         const auto p = r.e.export_progress();
-        if (std::strncmp(p.message, "IA:", 3) == 0) { processing = true; break; }
+        // O ampliar da exportação roda no próprio render (61e972f56), sem a etapa que escrevia "IA: n/total".
+        if (p.framesDone >= 2 && !p.finished) { processing = true; break; }
         if (p.finished) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -3245,6 +3285,7 @@ AUREA_TEST(ExportRate, IgnoresStartupAndStaleProgressAndGuardsConversions) {
 // 0.5.3 (Fase B): degrau de memória e pasta de saída.
 #include "Export053Engine.inl"
 #include "ExportTimeSlice.inl"
+#include "ExportHeadroom.inl"
 
 #endif // AUREA_TEST_VULKAN
 

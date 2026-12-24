@@ -37,6 +37,14 @@ class Bitmap internal constructor(internal val sk: org.jetbrains.skia.Bitmap, co
     var isPremultiplied: Boolean = true
     val colorSpace: ColorSpace? get() = ColorSpace.get(ColorSpace.Named.SRGB)
 
+    /**
+     * Os pixels não mudam mais (imagem decodificada, como no Android). Sem isto o Skia
+     * COPIA o bitmap inteiro a cada desenho: o atlas de um cartão de preset de texto
+     * (~2 MB) por quadro e por cartão, até faltar memória (std::bad_alloc em
+     * Image.makeFromBitmap).
+     */
+    internal fun freeze(): Bitmap { isMutable = false; sk.setImmutable(); return this }
+
     fun hasAlpha(): Boolean = !sk.isOpaque
     fun setHasAlpha(v: Boolean) {}
     fun hasMipMap(): Boolean = false
@@ -146,9 +154,8 @@ class Bitmap internal constructor(internal val sk: org.jetbrains.skia.Bitmap, co
         val out = createBitmap(width, height, config)
         val bytes = sk.readPixels() ?: return null
         out.sk.installPixels(bytes)
-        out.isMutable = isMutable
         out.density = density
-        return out
+        return if (isMutable) out else out.freeze()
     }
 
     fun asShared(): Bitmap = this
@@ -292,11 +299,12 @@ class BitmapFactory private constructor() {
             codec.close()
             val sample = (opts?.inSampleSize ?: 1).coerceAtLeast(1).let { s -> Integer.highestOneBit(s) }
             val bmp = Bitmap.wrap(full)
-            if (sample <= 1) return bmp
+            val frozen = opts?.inMutable != true
+            if (sample <= 1) return if (frozen) bmp.freeze() else bmp
             val scaled = Bitmap.createScaledBitmap(bmp, (w / sample).coerceAtLeast(1), (h / sample).coerceAtLeast(1), true)
             bmp.recycle()
             if (opts != null) { opts.outWidth = scaled.width; opts.outHeight = scaled.height }
-            return scaled
+            return if (frozen) scaled.freeze() else scaled
         }
     }
 }

@@ -108,7 +108,7 @@ public:
         const f32 a = m.col[0].x, b = m.col[0].y, c = m.col[1].x, d = m.col[1].y;
         const f32 tx = m.col[3].x, ty = m.col[3].y;
         const f32 det = a * d - b * c;
-        if (std::fabs(det) < 1e-9f) return Errc::InvalidArgument;   // escala zero: nada a desenhar
+        if (std::fabs(det) < 1e-9f) return empty_pass(ctx, input, "transformar", out);
 
         // Região de saída: a caixa da entrada transformada, recortada ao quadro.
         const Rect in = input.region;

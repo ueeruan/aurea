@@ -16,6 +16,9 @@
 #include "aurea/scene3d/StudioEnvironment.hpp"
 #include "aurea/scene3d/PartEffects.hpp"
 #include "aurea/scene3d/Explode3D.hpp"
+#include "aurea/scene3d/Copies3D.hpp"
+#include "aurea/scene3d/Deform3D.hpp"
+#include "aurea/scene3d/Physics3D.hpp"
 #include "aurea/scene3d/Cloud3D.hpp"
 #include "aurea/text/LocalWhisper.hpp"
 #include "aurea/audio/Beats.hpp"
@@ -30,6 +33,7 @@
 #include "aurea/tracking/TrackerEffects.hpp"
 #include "../tracking/AnalysisDecode.hpp"
 #include "EngineAeAnimation.hpp"   // AE animation: texto-fonte
+#include "../timeline/RetimeKeys.hpp"
 #include "TextShadowMigration.hpp"   // D2: sombra antiga do texto → decoração
 
 #include "aurea/text/Text.hpp"
@@ -50,6 +54,8 @@
 #include "aurea/core/Thread.hpp"
 #include "aurea/project/Serialization.hpp"
 #include "aurea/project/FileIO.hpp"
+#include "aurea/project/MediaStorage.hpp"
+#include "aurea/core/SafeAlloc.hpp"
 #include "hyper/HyperExport.hpp"
 #include "hyper/HyperGraph.hpp"
 #include "aurea/export/UpscaleColor.hpp"
@@ -80,6 +86,7 @@
 #include "aurea/timeline/LayerWorld.hpp"
 #include "aurea/text/TextGradient.hpp"
 
+#include <clocale>
 #include <algorithm>
 #include <limits>
 #include <cassert>
@@ -839,6 +846,14 @@ Engine::~Engine() {
 // Ciclo de vida
 // =============================================================================
 Status Engine::initialize(const EngineConfig& config) noexcept {
+#if defined(_WIN32)
+    // 1.2.6 (Discord, efeitos e projetos que não abriam no PC): todo caminho do motor é
+    // UTF-8, mas no Windows `fopen`, `ifstream` e `filesystem::path(char*)` leem pela página
+    // de código do sistema. Com acento, cirílico ou emoji no nome do usuário a pasta de dados
+    // não abria: redes de IA, modelos 3D, fontes e projetos. Só LC_CTYPE: números não mudam.
+    static const bool utf8Paths = std::setlocale(LC_CTYPE, ".UTF-8") != nullptr;
+    if (!utf8Paths) AUREA_LOG_WARN("windows: caminhos UTF-8 indisponiveis (antes do Windows 10 1803)");
+#endif
     if (state_ != EngineState::Uninitialized) {
         return Status{Errc::InvalidState, "motor ja inicializado"};
     }
@@ -1046,6 +1061,9 @@ Status Engine::initialize(const EngineConfig& config) noexcept {
     headbop::set_low_end_device(caps_.tier() == DeviceTier::Low);
     // Explosão 3D: teto de peças pela classe do aparelho (Explode3D.hpp).
     scene3d::explode3d::set_device_tier(caps_.tier());
+    scene3d::deform3d::set_device_tier(caps_.tier());
+    scene3d::copies3d::set_device_tier(caps_.tier());
+    scene3d::physics3d::set_device_tier(caps_.tier());
     waveforms_->attach(&memory_);
     thumbs_.set_factory(config_.mediaFactory);
     thumbs_.attach(&memory_);
@@ -1361,6 +1379,16 @@ u64 Engine::live_headroom_bytes(void* context) noexcept {
     return fresh;
 }
 
+u64 Engine::export_headroom_now(void* context) noexcept {
+    const auto& engine = *static_cast<const Engine*>(context);
+    if (engine.config_.testExportHeadroom) return engine.config_.testExportHeadroom->load(std::memory_order_acquire);
+#if defined(__APPLE__)
+    return hyper::neural::system_available_bytes();
+#else
+    return 0;
+#endif
+}
+
 void Engine::report_memory_headroom(u64 availableBytes, u64 criticalBytes, bool lowMemory) noexcept {
     platformAvailableMemory_.store(availableBytes, std::memory_order_relaxed);
     platformAvailableAtNs_.store(monotonic_ns(), std::memory_order_relaxed);
@@ -1504,6 +1532,7 @@ void Engine::shutdown() noexcept {
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
         project_.reset();
+        publish_ui_mode_locked();
         previewBuffering_ = false;
         previewBufferStatus_.store(0, std::memory_order_release);
         ++projectSession_;
@@ -1513,6 +1542,7 @@ void Engine::shutdown() noexcept {
         images_.clear();
         models_.clear();
         hdris_.clear();
+        hdriOpening_ = false;
     cubeLuts_.clear();
     }
     // Os efeitos de plugin saem do registro (aposentados) e os shaders do
@@ -1561,6 +1591,8 @@ Status Engine::suspend() noexcept {
         playback_.pause(monotonic_ns());
         playingHint_ = false;
         audio_.stop();
+        // Segundo plano: os codecs de som voltam ao sistema, como os de vídeo.
+        if (auto* sound = audio_.cache()) sound->release_readers();
     }
     {
         std::lock_guard<std::mutex> rl(renderMutex_);
@@ -1703,6 +1735,7 @@ MemoryManager::TrimReport Engine::trim_memory(i32 osLevel) noexcept {
         const u32 before = media_.stats().sources;
         const usize framesBefore = memory_.used(MemoryClass::DecodedFrames);
         media_.collect(frameCounter_, 1);
+        if (auto* sound = audio_.cache(); sound && !audio_.playing()) sound->release_readers();
         const usize framesAfter = memory_.used(MemoryClass::DecodedFrames);
         memory_.note_trim_freed(TrimStage::Temporaries, framesBefore > framesAfter ? framesBefore - framesAfter : 0);
         AUREA_LOG_INFO("memoria: %u fonte(s) de video ociosa(s) encaminhada(s) para fechamento", before - media_.stats().sources);
@@ -2086,6 +2119,7 @@ Status Engine::new_project(u32 width, u32 height, f64 fps, const char* title, co
     thumbs_.clear();
     media_.proxies().clear();
     if (waveforms_) waveforms_->clear();
+    if (auto* sound = audio_.cache()) sound->release_readers();   // decoders do projeto anterior
     std::lock_guard<std::mutex> lock(modelMutex_);
     rawPlaybackLayer_ = {};
     previewBuffering_ = false;
@@ -2096,6 +2130,7 @@ Status Engine::new_project(u32 width, u32 height, f64 fps, const char* title, co
         std::lock_guard<std::mutex> commands(commandSubmitMutex_);
         commandQueue_->reset();
         project_ = std::make_unique<Project>(std::move(*result));
+        publish_ui_mode_locked();
     }
     bg_remove_project_opened_locked();   // Remover fundo: projeto novo, sem recortes
     ++projectSession_;
@@ -2103,9 +2138,11 @@ Status Engine::new_project(u32 width, u32 height, f64 fps, const char* title, co
     captionCancelled.store(true);
     autoEditCancelled.store(true);   // 1.0.8: a edição automática do projeto anterior para
     compStack_.clear();
+    publish_precomp_depth_locked();
     images_.clear();
     models_.clear();
     hdris_.clear();
+    hdriOpening_ = false;
     cubeLuts_.clear();
     realCameraState_ = {};
     realCameraLayer_ = {};
@@ -2296,6 +2333,8 @@ bool Engine::export_restart_matches_locked(const ExportRestartGuard& guard) cons
         && project_->timeline().current() == guard.composition;
 }
 
+namespace { scene3d::HdriDecode read_hdri_file(const std::string& path, u64 memoryBudget); }
+
 Status Engine::load_project_checked(const char* path, ExportRestartGuard* restartGuard) noexcept {
     if (!path || !*path) return Errc::InvalidArgument;
     const std::string main = path;
@@ -2433,6 +2472,7 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
     thumbs_.clear();
     media_.proxies().clear();
     if (waveforms_) waveforms_->clear();
+    if (auto* sound = audio_.cache()) sound->release_readers();   // decoders do projeto anterior
     u64 loadedSession = 0;
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
@@ -2446,6 +2486,7 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
             std::lock_guard<std::mutex> commands(commandSubmitMutex_);
             commandQueue_->reset();
             project_ = std::make_unique<Project>(std::move(loaded));
+            publish_ui_mode_locked();
         }
         register_source_windows_locked();   // 1.0.2: trechos na régua do original
         loadedSession = ++projectSession_;
@@ -2459,6 +2500,7 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
         const FrameIndex reopenFrame = timeline.current() == timeline.root()
             ? timeline.playhead() : FrameIndex{0};
         compStack_.clear();
+        publish_precomp_depth_locked();
         timeline.set_current(timeline.root());
         project_->set_path(main);
         bg_remove_project_opened_locked();   // Remover fundo: `<projeto>.bgmask`
@@ -2503,6 +2545,7 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
         images_.clear();
         models_.clear();
         hdris_.clear();
+        hdriOpening_ = true;
     cubeLuts_.clear();
         realCameraState_ = {};
     realCameraLayer_ = {};
@@ -2538,6 +2581,36 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
     }
     projectRenderLock.unlock();
     u32 missingTotal = 0;
+    // Panoramas (HDRI) do ambiente: lidos e decodificados fora da trava do modelo.
+    // Até lá o render recebe "carregando" (hdriOpening_), nunca lê por conta própria.
+    {
+        std::vector<std::pair<u64, std::string>> pending;
+        {
+            std::lock_guard<std::mutex> lock(modelMutex_);
+            if (!project_ || projectSession_ != loadedSession) return Errc::Cancelled;
+            const auto unused = project_->unreferenced_assets();
+            project_->for_each_asset([&](AssetId id, const Asset& a) {
+                if (a.kind == AssetKind::Environment && std::find(unused.begin(), unused.end(), id) == unused.end())
+                    pending.emplace_back(id.pack(), a.sourcePath);
+            });
+            hdriOpening_ = !pending.empty();
+        }
+        for (usize i = 0; i < pending.size(); ++i) {
+            std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
+            u64 room = 0;
+            {
+                std::lock_guard<std::mutex> lock(modelMutex_);
+                if (!project_ || projectSession_ != loadedSession) return Errc::Cancelled;
+                room = source_asset_room_locked();
+            }
+            std::shared_ptr<const scene3d::HdriPixels> px = read_hdri_file(resolve_asset_path(pending[i].second), room).pixels;
+            std::lock_guard<std::mutex> lock(modelMutex_);
+            if (!project_ || projectSession_ != loadedSession) return Errc::Cancelled;
+            hdris_.emplace(pending[i].first, std::move(px));   // nulo também fica (ver hdri_lookup)
+            if (i + 1 == pending.size()) hdriOpening_ = false;
+        }
+        if (!pending.empty()) request_render();
+    }
     // Imagens: o projeto guarda a origem; os pixels voltam pela plataforma. Fora
     // do lock do modelo (decodificar um JPEG grande custa dezenas de ms).
     if (config_.imageLoader) {
@@ -3104,6 +3177,7 @@ Result<u64> Engine::import_audio(const VideoImport& request) noexcept {
 
 Result<u64> Engine::extract_audio(u64 videoLayerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
@@ -3140,6 +3214,7 @@ Result<u64> Engine::extract_audio(u64 videoLayerId) noexcept {
 
 Result<u64> Engine::freeze_frame(u64 layerId, i64 frame, i64 holdFrames) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     Composition* comp = current_composition();
@@ -3241,6 +3316,7 @@ bool Engine::query_text(u64 layerId, TextData& out) noexcept {
 
 Result<u64> Engine::add_text(const char* content) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
@@ -3473,7 +3549,10 @@ u32 Engine::query_materials(u64 layerId, f32* values, u32 capacity) noexcept {
     const u32 count = std::min<u32>(capacity, static_cast<u32>(materials.size()));
     for (u32 i = 0; i < count; ++i) {
         const auto& source = materials[i];
-        f32 fields[6]{source.baseColor.x, source.baseColor.y, source.baseColor.z, source.baseColor.w, source.metallic, source.roughness};
+        // Sem metal nem rugosidade no arquivo valem os plausíveis, como no desenho.
+        const bool plausible = layer->model.fileLobes && source.undeclaredSurface;
+        f32 fields[6]{source.baseColor.x, source.baseColor.y, source.baseColor.z, source.baseColor.w,
+                      plausible ? 0.0f : source.metallic, plausible ? 0.6f : source.roughness};
         u32 mask = 0;
         for (const auto& over : layer->model.materials) if (over.materialIndex == i) {
             mask = over.mask;
@@ -3538,11 +3617,17 @@ Result<u64> Engine::add_light(u32 kind) noexcept {
     layer->light.range = comp->height() * 5.0f;
     layer->light.castShadows = kind == 0;
     if (flare) {
-        layer->transform.position = Vec3{comp->width() * .5f, comp->height() * .5f, 0};
+        // Fora do centro e à frente do plano: no centro os reflexos caíam todos no
+        // mesmo ponto e, com os objetos 3D cobrindo a luz, ela nascia dentro deles.
+        layer->transform.position = Vec3{comp->width() * .66f, comp->height() * .34f, -.35f * static_cast<f32>(comp->height())};
         layer->blendMode = BlendMode::Add;
         EffectInstance effect; effect.id = layer->alloc_effect_id();
         effect.type = effect_type_id(effect_keys::kSceneFlare);
         initialize_instance(effect, *flareParams);
+        // Um flare novo já nasce no Cinema 50 mm; o padrão do parâmetro segue o
+        // Clássico, que é o dos projetos antigos.
+        const u32 style = flareParams->find("style");
+        if (style < effect.params.size()) effect.params[style].constant = ParamValue::scalar(5.0f);
         layer->effects.push_back(std::move(effect));
     }
     // Relatório #21: com luz na cena, os materiais "sem iluminação" dos modelos passam a
@@ -3624,6 +3709,7 @@ f32 Engine::pick_focus_distance(u64 layerId, f32 compX, f32 compY) noexcept {
 
 Result<u64> Engine::add_camera() noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     history_.before_mutation(*comp, project_->timeline().current(), "adicionar camera 3D");
@@ -3862,8 +3948,10 @@ void shift_layer_animation(Layer& l, i64 delta) noexcept {
     for (u32 i = 0; i < l.tracks.size(); ++i) {
         Track& t = l.tracks.at(i);
         for (Keyframe& k : t.keys) k.time.value += delta;
+        retime_keys::free_eases(t, [delta](i64 time) { return time + delta; });
         t.lastIndex = 0;
     }
+    retime_keys::position_tangents(l, [delta](i64 time) { return time + delta; });
     for (Mask& m : l.masks) for (MaskPathKey& k : m.pathKeys) k.frame += delta;
     for (VectorGroup& g : l.shape.vector.groups)
         for (VectorPath& p : g.paths) for (PathKey& k : p.keys) k.frame += delta;
@@ -4883,6 +4971,7 @@ Result<u32> Engine::track_mask(u64 layerId, u32 maskId, u32 mode) noexcept {
 
 bool Engine::set_track_matte(u64 layerId, u64 matteLayerId, u32 mode) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -5297,6 +5386,7 @@ Result<u64> Engine::apply_camera_track(i64 selectionFrame, Vec4 selectionRect, u
     if (!res || !res->solution.ok) return Status{Errc::InvalidState, "sem solucao"};
     const tracking::CameraSolution& s = res->solution;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* video = comp ? comp->layer(LayerId::unpack(job->layerId)) : nullptr;
     if (!video) return Status{Errc::NotFound, "camada sumiu"};
@@ -5891,6 +5981,7 @@ Result<u32> Engine::add_camera_track_lens_effect(u64 layerId, bool redistort) no
     const ParameterRegistry* specs = effectRegistry_.params(type);
     if (!specs) return Status{Errc::NotFound, "efeito de lente indisponivel"};
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -5917,6 +6008,7 @@ Result<u32> Engine::add_camera_track_lens_effect(u64 layerId, bool redistort) no
 
 bool Engine::set_echo(u64 layerId, u32 count, f32 delay, f32 decay) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -5933,6 +6025,7 @@ bool Engine::set_echo(u64 layerId, u32 count, f32 delay, f32 decay) noexcept {
 
 bool Engine::set_rgb_time(u64 layerId, f32 delay) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -5960,6 +6053,7 @@ bool Engine::query_echo(u64 layerId, f32* out) noexcept {
 
 bool Engine::set_transition(u64 layerId, bool out, u32 type, u32 frames) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -6279,6 +6373,7 @@ bool make_particular(Layer& l, const EffectRegistry& registry, u32 preset) noexc
 
 Result<u64> Engine::add_particles(u32 preset) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     history_.before_mutation(*comp, project_->timeline().current(), "adicionar particulas");
@@ -6338,6 +6433,7 @@ Result<u64> Engine::add_reflective_floor() noexcept {
     Result<u64> made = add_effect_adjustment_layer(default_name(DefaultName::ReflectiveFloor).c_str(), effect_keys::kReflectiveFloor, true);
     if (!made.ok()) return made;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(*made)) : nullptr;
     if (l) {
@@ -6355,7 +6451,7 @@ Result<u64> Engine::add_effect_adjustment_layer(const char* name, const char* ef
     const EffectTypeId type = effectRegistry_.find_key(effectKey);
     const ParameterRegistry* params = effectRegistry_.params(type);
     if (!params) return Status{Errc::InvalidState, "efeito indisponivel"};
-    { std::lock_guard<std::mutex> lock(modelMutex_); history_.begin_group(name); }
+    { std::lock_guard<std::mutex> lock(modelMutex_); drain_commands_locked(); history_.begin_group(name); }
     Result<u64> made = add_null(false);
     if (made.ok()) {
         std::lock_guard<std::mutex> lock(modelMutex_);
@@ -6383,6 +6479,7 @@ Result<u64> Engine::add_effect_adjustment_layer(const char* name, const char* ef
 
 bool Engine::apply_particle_preset(u64 layerId, u32 preset) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -6415,6 +6512,7 @@ bool Engine::apply_particle_preset(u64 layerId, u32 preset) noexcept {
 
 bool Engine::set_particle_param(u64 layerId, u32 param, f32 v) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -6627,6 +6725,7 @@ Layer* particle_layer(Composition* comp, u64 layerId) noexcept {
 
 bool Engine::set_particle_source(u64 layerId, u64 sourceLayerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = particle_layer(comp, layerId);
@@ -6647,6 +6746,7 @@ bool Engine::set_particle_source(u64 layerId, u64 sourceLayerId) noexcept {
 
 bool Engine::set_particle_texture(u64 layerId, u64 assetOrImageLayer) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = particle_layer(comp, layerId);
@@ -6671,6 +6771,7 @@ bool Engine::set_particle_texture(u64 layerId, u64 assetOrImageLayer) noexcept {
 
 bool Engine::set_particle_mesh(u64 layerId, u64 modelLayerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = particle_layer(comp, layerId);
@@ -6691,6 +6792,7 @@ bool Engine::set_particle_mesh(u64 layerId, u64 modelLayerId) noexcept {
 bool Engine::set_particle_life_curves(u64 layerId, u32 kind, const f32* values, u32 count) noexcept {
     if (kind > 2 || (count > 0 && !values)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = particle_layer(comp, layerId);
@@ -6856,6 +6958,7 @@ bool Engine::set_time_remap_value(u64 layerId, i64 localFrame, f32 sourceFrame) 
 
 i32 Engine::edit_time_remap_key(u64 layerId, i32 index, i64 localFrame, f32 sourceFrame, i32 interp) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -6894,6 +6997,7 @@ i32 Engine::edit_time_remap_key(u64 layerId, i32 index, i64 localFrame, f32 sour
 
 bool Engine::remove_time_remap_key(u64 layerId, u32 index) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -7139,6 +7243,7 @@ void mirror_remap_ease(Keyframe& k) noexcept {
 
 bool Engine::reverse_time_remap(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -7185,6 +7290,7 @@ bool Engine::reverse_time_remap(u64 layerId) noexcept {
 
 bool Engine::set_keep_pitch(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -7200,6 +7306,7 @@ bool Engine::set_keep_pitch(u64 layerId, bool on) noexcept {
 
 bool Engine::apply_speed_ramp(u64 layerId, u32 preset) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -7290,6 +7397,7 @@ bool Engine::apply_speed_ramp(u64 layerId, u32 preset) noexcept {
 
 bool Engine::set_motion_blur(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -7350,6 +7458,7 @@ std::string fold_for_search(const std::string& s) {
 
 bool Engine::set_layer_adjustment(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -7367,6 +7476,7 @@ bool Engine::set_layer_adjustment(u64 layerId, bool on) noexcept {
 
 bool Engine::set_layer_guide(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -7383,6 +7493,7 @@ bool Engine::set_layer_guide(u64 layerId, bool on) noexcept {
 bool Engine::set_layer_label(u64 layerId, u32 label) noexcept {
     if (label >= kLayerLabelCount) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -7397,6 +7508,7 @@ bool Engine::set_layer_label(u64 layerId, u32 label) noexcept {
 
 bool Engine::set_layer_clip_to_below(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     const LayerId id = LayerId::unpack(layerId);
@@ -7428,6 +7540,7 @@ bool Engine::set_layer_clip_to_below(u64 layerId, bool on) noexcept {
 
 bool Engine::set_layer_solo(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -7485,6 +7598,7 @@ std::vector<u64> Engine::search_layers(const std::string& query) noexcept {
 
 bool Engine::set_frame_blend(u64 layerId, u32 mode) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -7500,6 +7614,7 @@ bool Engine::set_frame_blend(u64 layerId, u32 mode) noexcept {
 bool Engine::set_vector_blur(u64 layerId, f32 amount) noexcept {
     if (!std::isfinite(amount)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -8612,7 +8727,8 @@ scene3d::HdriDecode read_hdri_file(const std::string& path, u64 memoryBudget) {
     // O arquivo inteiro vai para a RAM (o Radiance é reduzido linha a linha
     // depois): um 8K .hdr tem ~150 MB; acima de 512 MB não vale tentar.
     if (n > (512l << 20) || static_cast<u64>(n) >= memoryBudget) { std::fclose(f); return {nullptr, HdriStatus::TooLarge}; }
-    std::vector<u8> bytes(static_cast<usize>(n));
+    std::vector<u8> bytes;
+    if (!try_resize_bytes(bytes, static_cast<usize>(n))) { std::fclose(f); return {nullptr, HdriStatus::TooLarge}; }
     const usize got = std::fread(bytes.data(), 1, bytes.size(), f);
     std::fclose(f);
     if (got != bytes.size()) return {nullptr, HdriStatus::Unreadable};
@@ -8632,8 +8748,9 @@ Status hdri_failure(scene3d::HdriStatus s) {
 } // namespace
 
 std::shared_ptr<const scene3d::HdriPixels> Engine::hdri_lookup(void* selfPtr, AssetId id) {
-    // Dentro do prepare (modelo travado): o cache; se faltar (projeto reaberto),
-    // lê do arquivo uma vez.
+    // Dentro do prepare (modelo travado): o cache. Quem abre o projeto lê os
+    // panoramas fora da trava (load_project_checked): dezenas a centenas de MB
+    // lidos aqui prendiam a tela inteira. Se ainda assim faltar, lê uma vez.
     // Contrato com o Renderer: nulo = AINDA carregando (quadro incompleto, tenta
     // de novo); panorama vazio (sem pixels) = falta de vez (arquivo sumido ou
     // ilegível) — o render usa o estúdio neutro e o quadro conta como completo.
@@ -8643,6 +8760,7 @@ std::shared_ptr<const scene3d::HdriPixels> Engine::hdri_lookup(void* selfPtr, As
     if (auto it = self->hdris_.find(id.pack()); it != self->hdris_.end()) return it->second ? it->second : missing;
     const Asset* a = self->project_ ? self->project_->asset(id) : nullptr;
     if (!a || a->kind != AssetKind::Environment) return missing;
+    if (self->hdriOpening_) return nullptr;
     // prepare already holds modelMutex_: never wait for a parser waiting to commit.
     std::unique_lock<std::recursive_mutex> importing(self->sourceImportMutex_, std::try_to_lock);
     if (!importing.owns_lock()) return nullptr;
@@ -8674,6 +8792,7 @@ Result<u64> Engine::import_hdri(const char* path, u64 objectLayer, bool showAsBa
     if (!decoded.pixels) return hdri_failure(decoded.status);
     std::shared_ptr<scene3d::HdriPixels> px = std::move(decoded.pixels);
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, objectLayer, true);
     if (!project_ || session != projectSession_ || composition != project_->timeline().current()
         || state_ == EngineState::ShuttingDown)
@@ -8711,6 +8830,7 @@ Result<u64> Engine::import_hdri(const char* path, u64 objectLayer, bool showAsBa
 
 bool Engine::clear_hdri() noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || !comp->environment().hdri.valid()) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "estudio neutro");
@@ -8723,6 +8843,7 @@ bool Engine::clear_hdri() noexcept {
 
 bool Engine::set_environment_background(bool visible) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return false;
     if (comp->environment().showBackground == visible) return true;
@@ -8739,6 +8860,7 @@ bool Engine::environment_background() noexcept {
 
 bool Engine::set_environment_background_range(i64 start, i64 end) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || start < 0 || (end != -1 && end <= start) || start >= comp->duration().value
         || end > comp->duration().value) return false;
@@ -8762,6 +8884,7 @@ i64 Engine::environment_background_end() noexcept {
 
 bool Engine::set_environment_params(f32 intensity, f32 rotationDeg) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "ambiente");
@@ -8787,6 +8910,7 @@ bool Engine::query_environment(f32* out) noexcept {
 Result<u64> Engine::set_studio_environment(u32 preset, u64 objectLayer) noexcept {
     if (preset >= scene3d::kStudioPresetCount) return Status{Errc::InvalidArgument, "preset de estudio invalido"};
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     Layer* object = objectLayer ? comp->layer(LayerId::unpack(objectLayer)) : nullptr;
@@ -8823,6 +8947,7 @@ bool Engine::set_scene_floor(u32 mode, f32 r, f32 g, f32 b, f32 roughness, f32 r
     for (f32 v : {r, g, b, roughness, reflectivity, contactShadow, fade}) if (!std::isfinite(v)) return false;
     if (mode > 2u) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "chao 3D");
@@ -8842,6 +8967,7 @@ bool Engine::set_scene_floor(u32 mode, f32 r, f32 g, f32 b, f32 roughness, f32 r
 bool Engine::set_scene_floor_wetness(f32 wetness, f32 puddleSize) noexcept {
     if (!std::isfinite(wetness) || !std::isfinite(puddleSize)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return false;
     FloorSettings& fl = comp->floor();
@@ -8879,6 +9005,7 @@ bool Engine::query_scene_floor(f32* out) noexcept {
 // --- Qualidade e pós do 3D ---------------------------------------------------------
 bool Engine::set_scene3d_quality(u32 tier) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || tier >= kScene3DQualityCount) return false;
     if (comp->post_process().quality3d == tier) return true;
@@ -8898,6 +9025,7 @@ u32 Engine::scene3d_quality() noexcept {
 
 bool Engine::set_scene3d_tonemap(u32 op, f32 exposure) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || op > 5u || !std::isfinite(exposure)) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "tone map 3D");
@@ -8911,6 +9039,7 @@ bool Engine::set_scene3d_tonemap(u32 op, f32 exposure) noexcept {
 
 bool Engine::set_scene3d_bloom(bool on, f32 intensity, f32 threshold) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || !std::isfinite(intensity) || !std::isfinite(threshold)) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "bloom 3D");
@@ -8926,6 +9055,7 @@ bool Engine::set_scene3d_bloom(bool on, f32 intensity, f32 threshold) noexcept {
 
 bool Engine::set_scene3d_fog(bool on, f32 density, f32 rays, f32 r, f32 g, f32 b) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || !std::isfinite(density) || !std::isfinite(rays) || !std::isfinite(r) || !std::isfinite(g) || !std::isfinite(b))
         return false;
@@ -9032,6 +9162,9 @@ bool Engine::set_scene3d_raytracing(u32 mode, f32 giStrength) noexcept {
     const f32 gi = std::clamp(giStrength, 0.0f, 2.0f);
     if (pp.rayTracing == m && pp.rayTracingGi == gi) return true;
     history_.before_mutation(*comp, project_->timeline().current(), "tracado de raios 3D");
+    // Ligar (ou trocar) o modo leva o projeto para o cálculo novo; mexer só na
+    // força não troca a imagem de um projeto antigo.
+    if (m != 0 && pp.rayTracing != m) pp.rayTracingVersion = kRayTracingVersion;
     pp.rayTracing = m;
     pp.rayTracingGi = gi;
     bump_model_revision_locked();
@@ -9053,6 +9186,7 @@ bool Engine::query_scene3d_raytracing(f32* out) noexcept {
 
 bool Engine::set_scene3d_ao(bool on, f32 strength, f32 radius) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || !std::isfinite(strength) || !std::isfinite(radius)) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "oclusao ambiente 3D");
@@ -9094,6 +9228,7 @@ bool Engine::query_scene3d_post(f32* out) noexcept {
 bool Engine::set_object_environment(u64 layerId, u32 source, u64 hdriAsset, f32 intensity, f32 rotationDeg,
                                     f32 exposure) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -9128,6 +9263,7 @@ bool Engine::query_object_environment(u64 layerId, f32* out, u64* outAsset) noex
 
 bool Engine::set_model_shadows(u64 layerId, bool cast, bool receive) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -9702,6 +9838,7 @@ bool Engine::open_precomp(u64 layerId) noexcept {
         configure_playback_locked(tl.composition(destinations[i]));
         playback_.seek(frames[i], monotonic_ns());
     }
+    publish_precomp_depth_locked();
     selection_.clear();
     bump_model_revision_locked();
     request_render();
@@ -9720,6 +9857,7 @@ bool Engine::close_precomp() noexcept {
     const i64 innerFrame = playback_.current().value;
     const CompositionId back = compStack_.back();
     compStack_.pop_back();
+    publish_precomp_depth_locked();
     if (!tl.composition(back)) return false;
     tl.set_current(back);
     selection_.clear();
@@ -9751,8 +9889,7 @@ std::string Engine::current_composition_name() noexcept {
 }
 
 u32 Engine::precomp_depth() noexcept {
-    std::lock_guard<std::mutex> lock(modelMutex_);
-    return static_cast<u32>(compStack_.size());
+    return pubPrecompDepth_.load(std::memory_order_acquire);
 }
 
 // =============================================================================
@@ -9887,6 +10024,7 @@ u32 Engine::copy_layers(const u64* ids, u32 count) noexcept {
 
 u32 Engine::paste_layers(i64 frame) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, inlineEditLayer_.load(std::memory_order_relaxed), true);
     frame = inlineScope.map_frame(frame);
     Composition* comp = project_ ? current_composition() : nullptr;
@@ -10022,6 +10160,7 @@ namespace {
 void rebase_track(Track& t, i64 delta) noexcept {
     if (delta == 0) return;
     for (Keyframe& k : t.keys) k.time.value += delta;
+    retime_keys::free_eases(t, [delta](i64 time) { return time + delta; });
     t.lastIndex = 0;
 }
 /// Leva as keys de uma camada cujo início local é `srcBase` para uma cujo
@@ -10032,6 +10171,7 @@ void place_track_keys(Track& t, i64 srcBase, i64 dstBase, f64 scale) noexcept {
     if (scale == 1.0) { rebase_track(t, dstBase - srcBase); return; }
     for (Keyframe& k : t.keys)
         k.time.value = dstBase + static_cast<i64>(std::llround(static_cast<f64>(k.time.value - srcBase) * scale));
+    retime_keys::free_eases(t, [&](i64 time) { return dstBase + static_cast<i64>(std::llround(static_cast<f64>(time - srcBase) * scale)); });
     std::vector<Keyframe> unique;
     unique.reserve(t.keys.size());
     for (const Keyframe& k : t.keys) {
@@ -10107,6 +10247,7 @@ u32 Engine::paste_transform(const u64* ids, u32 count) noexcept {
 
 u32 Engine::paste_style(const u64* ids, u32 count) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0), true);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || !ids || !clipboard_.hasStyle) return 0;
@@ -10937,7 +11078,35 @@ bool Engine::apply_preset(u64 layerId, const std::string& json, i64 durationFram
         if (error) *error = "LUT invalida no preset de cor";
         return false;
     }
+    // Gravadas (com fsync) antes de travar o modelo; saem se o preset for recusado.
+    struct SavedLuts {
+        std::vector<std::filesystem::path> files;
+        bool keep = false;
+        ~SavedLuts() { std::error_code ec; if (!keep) for (const auto& path : files) std::filesystem::remove(path, ec); }
+    } saved;
+    if (!luts.empty()) {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        const auto dir = fs::u8path(config_.documentsDirectory) / "preset-luts";
+        const auto failed = [&] {
+            if (error) *error = "nao foi possivel salvar a LUT do preset de cor";
+            return false;
+        };
+        if (config_.documentsDirectory.empty()) return failed();
+        fs::create_directories(dir, ec);
+        if (ec) return failed();
+
+        const auto stamp = std::to_string(monotonic_ns());
+        static std::atomic<u64> sequence{0};
+        const auto batch = std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
+        for (const auto& lut : luts) {
+            const auto dst = dir / ("look-" + stamp + "-" + batch + "-" + std::to_string(lut.effect) + ".cube");
+            if (!fileio::write_atomic(asset_path_utf8(dst), lut.source.data(), lut.source.size()).ok()) return failed();
+            saved.files.push_back(dst);
+        }
+    }
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -10999,35 +11168,13 @@ bool Engine::apply_preset(u64 layerId, const std::string& json, i64 durationFram
         }
     }
     if (!luts.empty()) {
-        namespace fs = std::filesystem;
-        std::error_code ec;
-        const auto dir = fs::u8path(config_.documentsDirectory) / "preset-luts";
-        const auto failed = [&] {
-            if (error) *error = "nao foi possivel salvar a LUT do preset de cor";
-            return false;
-        };
-        if (config_.documentsDirectory.empty()) return failed();
-        fs::create_directories(dir, ec);
-        if (ec) return failed();
-
-        const auto stamp = std::to_string(monotonic_ns());
-        static std::atomic<u64> sequence{0};
-        const auto batch = std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
-        std::vector<fs::path> saved;
-        for (const auto& lut : luts) {
-            const auto dst = dir / ("look-" + stamp + "-" + batch + "-" + std::to_string(lut.effect) + ".cube");
-            if (!fileio::write_atomic(asset_path_utf8(dst), lut.source.data(), lut.source.size()).ok()) {
-                for (const auto& path : saved) fs::remove(path, ec);
-                return failed();
-            }
-            saved.push_back(dst);
-        }
+        saved.keep = true;
         for (usize i = 0; i < luts.size(); ++i) {
             const auto& lut = luts[i];
             Asset asset;
             asset.kind = AssetKind::Lut;
-            asset.sourcePath = store_asset_path(asset_path_utf8(saved[i]));
-            asset.name = asset_path_utf8(saved[i].filename());
+            asset.sourcePath = store_asset_path(asset_path_utf8(saved.files[i]));
+            asset.name = asset_path_utf8(saved.files[i].filename());
             const AssetId id = project_->add_asset(std::move(asset));
             constexpr u32 base = effect_keys::kColorGradeLutParam;
             auto& params = p.effects[lut.effect].params;
@@ -11063,6 +11210,7 @@ bool Engine::apply_preset(u64 layerId, const std::string& json, i64 durationFram
 
 void Engine::set_edit_mode(bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || comp->edit_mode() == on) return;
     history_.before_mutation(*comp, project_->timeline().current(), on ? "modo edicao" : "modo composicao");
@@ -11079,6 +11227,7 @@ bool Engine::edit_mode() noexcept {
 
 bool Engine::set_layer_magnetic_track(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* current = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -11102,6 +11251,7 @@ bool Engine::layer_magnetic_track(u64 layerId) noexcept {
 bool Engine::ripple_delete(const u64* ids, u32 count) noexcept {
     if (!ids || count == 0) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0), true);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return false;
@@ -11605,6 +11755,7 @@ bool Engine::move_layer_to_row(u64 layerId, u64 anchorId, i32 mode) noexcept {
 
 i64 Engine::remove_gaps() noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return 0;
     // As linhas magnéticas fecham os buracos DELAS; as outras ficam como estão
@@ -11633,6 +11784,7 @@ i64 Engine::remove_gaps() noexcept {
 
 bool Engine::trim_composition(i64 frame) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || frame <= 0 || frame >= comp->duration().value) return false;
     history_.before_mutation(*comp, project_->timeline().current(), "aparar o projeto");
@@ -11830,6 +11982,7 @@ bool Engine::toggle_marker(i64 frame) noexcept {
 
 i64 Engine::mark_beat_live() noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return -1;
     i64 f = playback_.current().value;
@@ -11853,6 +12006,7 @@ i64 Engine::mark_beat_live() noexcept {
 
 bool Engine::move_marker(i64 from, i64 to) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return false;
     auto it = std::find_if(comp->markers().begin(), comp->markers().end(),
@@ -11875,6 +12029,7 @@ bool Engine::move_marker(i64 from, i64 to) noexcept {
 
 bool Engine::edit_marker(i64 from, i64 to, u32 color, const std::string& label) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || to < 0 || to >= comp->duration().value || label.size() > 1024) return false;
     const auto& markers = comp->markers();
@@ -11901,6 +12056,7 @@ bool Engine::edit_marker(i64 from, i64 to, u32 color, const std::string& label) 
 
 bool Engine::delete_marker(i64 frame) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || std::none_of(comp->markers().begin(), comp->markers().end(),
                              [frame](const Marker& m) { return m.frame.value == frame; })) return false;
@@ -12055,6 +12211,7 @@ Result<u32> Engine::detect_beats(u64 layerId, f64* bpmOut) noexcept {
 
 Result<u64> Engine::add_shape(u32 preset) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
@@ -12228,11 +12385,21 @@ Result<u64> Engine::import_image(const u8* rgba, u32 width, u32 height, const ch
     if (!rgba || width == 0 || height == 0) return Status{Errc::InvalidArgument, "imagem vazia"};
     if (width > 65536 || height > 65536) return Status{Errc::BudgetExceeded, "imagem grande demais"};
     std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
-    std::lock_guard<std::mutex> lock(modelMutex_);
-    if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
-    drain_commands_locked();
-    Composition* comp = current_composition();
-    if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
+    // Recortar, comprimir o PNG, gravar e reduzir a foto levam de centenas de ms a
+    // segundos: fora da trava do modelo, que a tela espera a cada quadro.
+    u64 session = 0, room = 0;
+    CompositionId composition;
+    u32 compW = 0, compH = 0;
+    {
+        std::lock_guard<std::mutex> lock(modelMutex_);
+        if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
+        drain_commands_locked();
+        const Composition* current = current_composition();
+        if (!current) return Status{Errc::InvalidState, "projeto sem composicao"};
+        session = projectSession_; composition = project_->timeline().current();
+        compW = current->width(); compH = current->height();
+        room = source_asset_room_locked();
+    }
     // 1.1.6: recorte das bordas transparentes (desde a 1.2.0 em toda importação;
     // ver set_import_trim_transparent). A foto fica com a caixa do que tem alfa.
     const u32 fullW = width, fullH = height;
@@ -12263,9 +12430,9 @@ Result<u64> Engine::import_image(const u8* rgba, u32 width, u32 height, const ch
                     // Reabrir lê o arquivo: o recorte precisa existir em disco.
                     std::vector<u8> png;
                     if (encode_png(trimmed.data(), tw, th, true, png).ok()) {
-                        u64 h = 1469598103934665603ull;
-                        for (usize i = 0; i < png.size(); i += 97) { h ^= png[i]; h *= 1099511628211ull; }
-                        h ^= png.size(); h *= 1099511628211ull;
+                        // Todos os bytes: com 1 a cada 97, duas fotos parecidas do mesmo
+                        // tamanho podiam cair no mesmo nome e uma trocava a outra.
+                        const u64 h = storage::content_hash(png.data(), png.size());
                         const std::filesystem::path dir = std::filesystem::u8path(config_.documentsDirectory + "/Media/trimmed");
                         std::error_code ec;
                         std::filesystem::create_directories(dir, ec);
@@ -12273,13 +12440,9 @@ Result<u64> Engine::import_image(const u8* rgba, u32 width, u32 height, const ch
                         std::snprintf(file, sizeof(file), "%016llx.png", static_cast<unsigned long long>(h));
                         const auto outU8 = (dir / file).u8string();
                         const std::string outPath(reinterpret_cast<const char*>(outU8.data()), outU8.size());
-                        if (std::FILE* f = ec ? nullptr : std::fopen(outPath.c_str(), "wb")) {
-                            const bool ok = std::fwrite(png.data(), 1, png.size(), f) == png.size() && std::fflush(f) == 0;
-                            std::fclose(f);
-                            if (ok) {
-                                trimmedPath = outPath;
-                                rgba = trimmed.data(); width = cutW = tw; height = cutH = th; trimX = x0; trimY = y0;
-                            }
+                        if (!ec && fileio::write_atomic(outPath, png.data(), png.size()).ok()) {
+                            trimmedPath = outPath;
+                            rgba = trimmed.data(); width = cutW = tw; height = cutH = th; trimX = x0; trimY = y0;
                         }
                     }
                 } catch (const std::bad_alloc&) { trimmed.clear(); }
@@ -12292,13 +12455,18 @@ Result<u64> Engine::import_image(const u8* rgba, u32 width, u32 height, const ch
     // estourava os 256 MB e o import falhava (relato SM-A566B, 2182).
     ImagePixels px;
     try {
-        const Errc fit = image::prepare_pixels(rgba, width, height, orientation, comp->width(), comp->height(),
-                                               source_asset_room_locked(), sizeof(ImagePixels), px.width, px.height, px.rgba);
+        const Errc fit = image::prepare_pixels(rgba, width, height, orientation, compW, compH,
+                                               room, sizeof(ImagePixels), px.width, px.height, px.rgba);
         if (fit == Errc::BudgetExceeded) return Status{Errc::BudgetExceeded, "memoria de imagens e modelos do projeto esgotada"};
         if (fit != Errc::Ok) return Status{fit, "imagem vazia"};
     } catch (const std::bad_alloc&) { return Status{Errc::OutOfMemory}; }
     width = px.width;
     height = px.height;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    if (!project_ || session != projectSession_) return Status{Errc::Cancelled, "projeto alterado durante a importacao"};
+    drain_commands_locked();
+    Composition* comp = current_composition();
+    if (!comp || composition != project_->timeline().current()) return Status{Errc::Cancelled, "projeto alterado durante a importacao"};
     history_.before_mutation(*comp, project_->timeline().current(), "importar imagem");
     bump_model_revision_locked();
 
@@ -12730,6 +12898,18 @@ Result<u64> Engine::import_model(const ModelImport& request, scene3d::ImportProg
     AssetId reuseAsset{};
     std::shared_ptr<const scene3d::SceneAsset> reuseScene;
     const std::string storedPath = store_asset_path(request.path);
+    // "O mesmo arquivo" é o mesmo CONTEÚDO nesse caminho: exportado de novo por
+    // cima, o reaproveitamento devolvia o modelo antigo. Caminho e qualidade
+    // entram na chave porque add_asset junta assets de chave igual (um .gltf
+    // igual em outra pasta tem outras texturas). 0 = sem chave (projeto antigo
+    // ou arquivo ilegível): vale só o caminho, como antes.
+    u64 contentKey = 0, contentBytes = 0;
+    if (storage::file_content_key(request.path, contentKey, contentBytes).ok()) {
+        const std::string scope = storedPath + '|' + std::to_string(static_cast<u32>(request.quality));
+        contentKey ^= storage::content_hash(reinterpret_cast<const u8*>(scope.data()), scope.size());
+    } else {
+        contentKey = 0;
+    }
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
         drain_commands_locked();
@@ -12738,7 +12918,9 @@ Result<u64> Engine::import_model(const ModelImport& request, scene3d::ImportProg
         room = source_asset_room_locked();
         project_->for_each_asset([&](AssetId id, const Asset& a) {
             if (reuseScene || a.kind != AssetKind::Model3D || a.sourcePath != storedPath
-                || a.model.importQuality != static_cast<u8>(request.quality))
+                || a.model.importQuality != static_cast<u8>(request.quality)
+                || !a.model.rig.empty()   // com AutoRig ou esqueleto corrigido não é mais o arquivo
+                || (a.contentHash && contentKey && a.contentHash != contentKey))
                 return;
             const auto it = models_.find(id.pack());
             if (it != models_.end() && it->second) { reuseAsset = id; reuseScene = it->second; }
@@ -12806,6 +12988,7 @@ Result<u64> Engine::import_model(const ModelImport& request, scene3d::ImportProg
     asset.kind = AssetKind::Model3D;
     asset.name = request.displayName.empty() ? scene->sourceName : request.displayName;
     asset.sourcePath = store_asset_path(request.path);
+    asset.contentHash = contentKey;
     asset.originalFilename = scene->sourceName;
     asset.model.meshCount = scene->stats.meshes;
     asset.model.materialCount = scene->stats.materials;
@@ -12839,6 +13022,10 @@ Result<u64> Engine::import_model(const ModelImport& request, scene3d::ImportProg
     // bytes de antes; sem luz o modelo fica como no arquivo).
     l->model.sceneLightsFileUnlit = composition_has_light(*comp) &&
         std::any_of(scene->materials.begin(), scene->materials.end(), [](const scene3d::Material& m) { return m.unlit; });
+    // Só modelo que tem o que ganhar grava o campo (os outros saem como antes).
+    l->model.fileLobes = std::any_of(scene->materials.begin(), scene->materials.end(), [](const scene3d::Material& m) {
+        return !m.unlit && (m.fileLobeMask != 0 || m.undeclaredSurface);
+    });
     l->start = FrameIndex{std::max<i64>(0, playback_.current().value)};
     l->end = FrameIndex{new_layer_end_locked(comp, l, l->start.value)};
     if (l->end.value > comp->duration().value) {
@@ -12898,6 +13085,7 @@ Result<text::FontEntry> Engine::import_font(const char* path) noexcept {
 
 bool Engine::set_text_font(u64 layerId, const std::string& family, u32 weight, bool italic, const std::string& path) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -13145,6 +13333,7 @@ void cut_spans(std::vector<TextSpan>& spans, u32 s, u32 e) {
 
 bool Engine::set_text_span(u64 layerId, u32 start, u32 end, bool hasColor, Vec4 color, u32 weight, f32 scale) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -13176,6 +13365,7 @@ bool Engine::set_text_span(u64 layerId, u32 start, u32 end, bool hasColor, Vec4 
 
 bool Engine::clear_text_spans(u64 layerId, u32 start, u32 end) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -13679,6 +13869,7 @@ Status Engine::set_expression(u64 layerId, u32 property, u32 effectIndex, u32 pa
 
 Status Engine::set_expressions(u64 layerId, const u32* keys3, u32 count, const char* source, expr::Diagnostic* diag) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     if (diag) *diag = expr::Diagnostic{};
     Composition* comp = project_ ? current_composition() : nullptr;
@@ -13770,6 +13961,7 @@ bool Engine::set_expression_enabled(u64 layerId, u32 property, u32 effectIndex, 
 
 bool Engine::set_expressions_enabled(u64 layerId, const u32* keys3, u32 count, bool enabled) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -13913,6 +14105,7 @@ u32 Engine::query_expressions(u64 layerId, u32* out, u32 capacityRows) noexcept 
 // AE expressions (lote E): os itens do Menu suspenso (Dropdown Menu Control).
 bool Engine::set_effect_menu_items(u64 layerId, u32 effectId, const std::vector<std::string>& items) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -14141,6 +14334,7 @@ Result<std::string> Engine::export_speech_chunks(u64 layerId, const std::string&
 Result<u32> Engine::create_captions(u64 sourceLayer, const std::vector<text::CaptionWord>& words,
                                     const text::CaptionOptions& opt) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     const Layer* src = comp->layer(LayerId::unpack(sourceLayer));
@@ -14226,6 +14420,7 @@ Result<u32> Engine::create_captions(u64 sourceLayer, const std::vector<text::Cap
 
 u32 Engine::remove_captions(u64 sourceLayer) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || caption_count_locked(*comp, sourceLayer) == 0) return 0;
     history_.before_mutation(*comp, project_->timeline().current(), "remover legendas");
@@ -14850,6 +15045,8 @@ Result<u32> Engine::reload_model_textures(u64 layerId, std::string* detail) noex
     bump_model_revision_locked();
     // Asset novo com o mesmo caminho guardado: a GPU guarda o modelo pelo id
     // do asset, então o id novo faz as texturas subirem sem mexer no render.
+    // Mesmo arquivo, conteúdo outro: com a chave igual, add_asset devolveria o asset antigo.
+    copy.contentHash = 0;
     const AssetId fresh = project_->add_asset(std::move(copy));
     models_[fresh.pack()] = scene;
     project_->timeline().for_each_composition([&](CompositionId, Composition& c) {
@@ -15138,9 +15335,16 @@ Status Engine::recover_device_locked() noexcept {
     renderer_.set_cube_lookup(&Engine::cube_lookup, this);
     renderer_.shaders().set_abort(&exportActive_);   // 0.5.2 (E4): ShaderLibrary::set_abort
     renderer_.shaders().set_yield(&uiRenderWaiters_);
-    if (const Status s = renderer_.initialize(*gpu_, effectRegistry_); !s.ok()) {
+    // O aparelho acabou de perder a GPU (quase sempre sem memória): só o pipeline
+    // de composição compila aqui. O lote da abertura, compilado em várias threads no
+    // pico de memória, derrubava o app dentro do driver (Mali, 2247/2248); o
+    // resto compila quando o quadro pedir.
+    renderer_.set_startup_prewarm(false);
+    const Status recreated = renderer_.initialize(*gpu_, effectRegistry_);
+    renderer_.set_startup_prewarm(true);
+    if (!recreated.ok()) {
         renderer_.forget_device(); gpu_->shutdown();
-        return s;
+        return recreated;
     }
     // Recriar os recursos leva segundos: a UI pode ter largado a janela nesse meio-tempo.
     if (surfaceDetachPending_.exchange(false, std::memory_order_acq_rel)) surface_.nativeWindow = nullptr;
@@ -15306,6 +15510,10 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         if (playingHint_.exchange(busyPreview) != busyPreview) {
             media_.proxies().set_pause_reason(PreviewProxyService::Playback, busyPreview);
             thumbs_.set_playback_active(busyPreview);
+            // Chegar ao fim (ou o som/vídeo parar sozinho) para no MESMO quadro que já
+            // estava na tela, na resolução da reprodução. Sem este pedido, o motor via
+            // "nada mudou" e a imagem parada ficava borrada até o próximo toque.
+            if (!busyPreview) forceRender_.store(true, std::memory_order_release);
         }
 
         if (!gpu_ || !renderer_.ready()) return OkStatus;   // sem GPU: só o modelo avança
@@ -16537,6 +16745,16 @@ bool Engine::plugin_test_render(const EffectRegistry& registry, EffectTypeId typ
             if (!renderer_.preview_graph_pending() && !offscreenReaders_.load(std::memory_order_acquire)
                 && poll_export_gpu_locked().ok()) {
                 std::vector<u8> out;
+                // O teste compila os pipelines do plugin e de tudo que ele chama.
+                // Como nas prévias do catálogo, o que só o teste usou é solto:
+                // instalar vários plugins somava pipelines até o driver ficar
+                // sem memória (Mali, create_pipeline).
+                struct TransientScope {
+                    ShaderLibrary& lib;
+                    u32 keep;
+                    ~TransientScope() { lib.end_transient(keep); }
+                } transient{renderer_.shaders(), caps_.tier() == DeviceTier::Low ? 16u : 48u};
+                renderer_.shaders().begin_transient();
                 // 1º quadro: cria os pipelines (o custo do driver não entra na medida).
                 Status s = renderer_.render_effect_preview(registry, typeId, side, side, out, false, true);
                 if (s.ok()) {
@@ -16564,10 +16782,30 @@ bool Engine::plugin_test_render(const EffectRegistry& registry, EffectTypeId typ
     return false;
 }
 
+bool Engine::plugin_memory_ready(std::string& error) noexcept {
+    if (plugins::measure_memory_room().enough()) return true;
+    (void)trim_memory(15);   // como um aviso crítico do sistema: caches, texturas e fontes paradas
+    {
+        std::lock_guard<std::mutex> rl(renderMutex_);
+        if (gpu_ && renderer_.ready() && poll_export_gpu_locked().ok()) {
+            renderer_.shaders().end_transient(0);   // pipelines que só as prévias do catálogo usaram
+            gpu_->wait_idle();
+        }
+    }
+    const plugins::MemoryRoom room = plugins::measure_memory_room();
+    if (room.enough()) return true;
+    AUREA_LOG_WARN("plugin: sem memoria para compilar (%llu MB livres, %llu mapeamentos livres)",
+                   static_cast<unsigned long long>(room.availableBytes >> 20),
+                   static_cast<unsigned long long>(room.freeMappings));
+    error = "memoria insuficiente para compilar o plugin: feche outros apps, abra o Aurea de novo e tente outra vez";
+    return false;
+}
+
 Result<std::string> Engine::install_plugin(const char* path) noexcept {
     if (!path || !*path) return Status{Errc::InvalidArgument, "caminho do plugin vazio"};
     if (!plugins_ || state_ == EngineState::Uninitialized) return Status{Errc::InvalidState, "motor nao inicializado"};
     plugins::InstallHooks hooks;
+    hooks.memoryReady = [this](std::string& error) { return plugin_memory_ready(error); };
     hooks.supportsCompute = [this](const plugins::ComputeDecl& compute) {
         std::lock_guard<std::mutex> rl(renderMutex_);
         return gpu_ && plugins::simulation_supported(gpu_->capabilities(), compute);
@@ -18536,8 +18774,11 @@ u32 effect_catalog_layer_flags(EffectTypeId type) noexcept {
     } else if (type == effect_type_id(effect_keys::kShape3DLayout) || type == effect_type_id(effect_keys::kCloud3D)) {
         kinds = effect_layer_bit(LayerKind::Model3D);
         flags = bridge::kEffectCatalogShapeModel;
-    } else if (scene3d::is_part3d_effect(type)) {
+    } else if (scene3d::is_part3d_effect(type) || type == effect_type_id(effect_keys::kDeform3D)
+               || type == effect_type_id(effect_keys::kScatterSurface3D) || type == effect_type_id(effect_keys::kPhysics3D)) {
         kinds = effect_layer_bit(LayerKind::Model3D);
+    } else if (type == effect_type_id(effect_keys::kCameraMotion)) {
+        kinds = effect_layer_bit(LayerKind::Camera);
     } else if (is_tracker_effect(type)) {
         kinds = effect_layer_bit(LayerKind::Video);
     } else if (type == effect_type_id(effect_keys::kRotobrush) || type == effect_type_id(effect_keys::kBackgroundRemove) ||
@@ -20343,10 +20584,14 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
     { std::lock_guard<std::mutex> context(exportContextMutex_); exportCtx_ = std::move(ctx); }
     exportActive_.store(true, std::memory_order_release);
     media_.proxies().set_pause_reason(PreviewProxyService::Playback, false);
-    proxyPause.started = true;
     // Sem thread disponível o motor recusa; antes disso derrubava o processo.
     try { exportCtx_->thread = std::thread([this] { export_thread_main(); }); }
-    catch (const std::exception&) { return Status{Errc::OutOfMemory, "sem thread para o export"}; }
+    catch (const std::exception&) {
+        std::lock_guard<std::mutex> pl(exportCtx_->mutex);
+        exportCtx_->progress.running = false;
+        return Status{Errc::OutOfMemory, "sem thread para o export"};
+    }
+    proxyPause.started = true;
     startupOwnership.committed = true;
     offlineCleanup.committed = true;
     return OkStatus;
@@ -20399,6 +20644,7 @@ Status Engine::restart_export(const char* recoveryPath, const char* outputPath) 
             project_->timeline().set_current(package.composition);
             guard.composition = package.composition;
             compStack_.clear();
+            publish_precomp_depth_locked();
         }
         lifecycle.unlock(); // start_export takes the same lifecycle lock.
         return start_export_checked(package.settings, outputPath, &guard);
@@ -20592,6 +20838,8 @@ Status Engine::prepare_export_resources(ExportContext& ctx) noexcept {
         static_cast<unsigned long long>(cpu.total), static_cast<unsigned long long>(releasedGpu),
         textures, media_.live_sources());
     rl.unlock(); // Codec teardown is bounded below and cannot hold the renderer.
+    // O export abre os próprios decoders de som; os da prévia saem antes.
+    if (auto* sound = audio_.cache()) sound->release_readers();
     return media_.release_preview_for_export(&ctx.cancelRequested, ctx.workerHangNs);
 }
 
@@ -20622,6 +20870,9 @@ Status Engine::initialize_offline_export(ExportContext& ctx) noexcept {
         ctx.offline->set_exact_frame_deadlines(d);
     }
     offlineRenderer.set_image_budget(image_texture_budget_bytes());
+    // 1.2.6 (P0-2): vale para TODO iPhone. O teto abaixo só existia até 4 GB, e num
+    // de 6 GB uma cena pesada passava de 3 GB e o sistema fechava o app.
+    if (export_headroom_now(this)) ctx.offline->set_headroom_guard(&Engine::export_headroom_now, this);
     if (low_memory_device()) {
         offlineRenderer.set_low_memory_device(true);
         offlineRenderer.set_transient_allocation_limit(std::max<u64>(192ull << 20, export_budget_bytes()));
@@ -20908,7 +21159,9 @@ struct Engine::ExportContext::AudioPremix {
 
     bool start(i64 totalSamples) noexcept {
         total = totalSamples;
-        thread = std::thread([this] { run(); });   // sem exceções (-fno-exceptions)
+        // Sem thread: o worker do encoder mixa na hora, como numa continuação.
+        try { thread = std::thread([this] { run(); }); }
+        catch (const std::exception&) { return false; }
         return true;
     }
     void shutdown() noexcept {
@@ -21039,8 +21292,9 @@ Status Engine::write_export_audio(ExportContext& ctx, i64 untilSample) noexcept 
     return OkStatus;
 }
 
-void Engine::log_export_profile() noexcept {
-    ExportContext& ctx = *exportCtx_;
+// 1.2.6: recebe o contexto da própria thread. Com a sessão já retirada de
+// exportCtx_ (encoder preso, saída do app), reler o ponteiro fechava o app aqui.
+void Engine::log_export_profile(ExportContext& ctx) noexcept {
     if (ctx.profiledFrames == 0) return;
     std::sort(ctx.gpuPasses.begin(), ctx.gpuPasses.end(),
               [](const ExportContext::PassSum& a, const ExportContext::PassSum& b) { return a.ms > b.ms; });
@@ -21128,7 +21382,21 @@ void Engine::export_thread_main() noexcept {
     }
 
     ctx.startNs = monotonic_ns();
-    ctx.encoder = std::thread([this] { export_encoder_main(); });
+    // Processo no limite de threads: é uma falha desta tentativa, não o fim do app.
+    // Sem o worker, quem solta o arquivo (e guarda o checkpoint) é esta thread.
+    Status encoderStarted = OkStatus;
+    try {
+        ctx.encoder = std::thread([this] { export_encoder_main(); });
+    } catch (const std::exception&) {
+        encoderStarted = Status{Errc::OutOfMemory, "sem thread para o encoder"};
+        if (ctx.sink) {
+            ctx.checkpointFrame.store(ctx.sink->checkpoint_frame(), std::memory_order_release);
+            ctx.sink->close_checkpoint();
+            ctx.sink->abort();
+        }
+        std::lock_guard<std::mutex> ql(ctx.qMutex);
+        ctx.encoderExited = true;
+    }
 
     // Quadros submetidos à GPU e ainda não entregues ao encoder, em ordem.
     std::deque<u32> inflight;
@@ -21185,7 +21453,7 @@ void Engine::export_thread_main() noexcept {
         return ctx.queue->publish(si, slot.frame);
     };
 
-    Status result = OkStatus;
+    Status result = encoderStarted;
     bool abandonedWorker = false;   ///< o worker do encoder travou na plataforma (ExportWatchdog.hpp)
     u32 previousAdmission = ctx.depth;
     u64 driverBudgetSampleNs = 0;
@@ -21225,6 +21493,8 @@ void Engine::export_thread_main() noexcept {
         }
         return OkStatus;
     };
+    bool headroomShort = false;
+    u64 nextHeadroomTrimNs = 0;
     for (u32 i = ctx.startFrame; i < ctx.frames && result.ok(); ++i) {
         beatProducer();
         if (config_.testHoldExportProducer && i >= config_.testHoldExportProducerFrame)
@@ -21235,6 +21505,19 @@ void Engine::export_thread_main() noexcept {
         // entregues ao encoder, nada do renderizador do export está em uso — o
         // pool, as texturas de imagem, os recortes do Roto e as redes saem e
         // renascem sob demanda no próximo quadro. Pixels iguais.
+        // 1.2.6 (P0-2): o aviso do sistema passa pela thread da tela e chega tarde.
+        // Aqui a folga é lida antes de cada quadro: perto do fim, solta os caches
+        // antes de gravar o quadro (no máximo a cada 2 s) e segue com um em voo.
+        if (ctx.offline && !ctx.preRenderMode) {
+            const u64 room = export_headroom_now(this);
+            headroomShort = room && room < 2 * TransientTexturePool::kExportHeadroomFloor;
+            if (headroomShort && monotonic_ns() >= nextHeadroomTrimNs) {
+                nextHeadroomTrimNs = monotonic_ns() + 2'000'000'000ull;
+                u8 none = 0;
+                (void)exportTrimRequest_.compare_exchange_strong(none, static_cast<u8>(TrimStage::Temporaries), std::memory_order_acq_rel);
+                AUREA_LOG_WARN("export: folga de %llu MB no quadro %u; soltando caches", static_cast<unsigned long long>(room >> 20), i);
+            }
+        }
         if (const u8 trim = exportTrimRequest_.exchange(0, std::memory_order_acq_rel);
             trim && ctx.offline && !ctx.preRenderMode) {
             while (!inflight.empty() && result.ok()) result = deliver_oldest();
@@ -21250,7 +21533,7 @@ void Engine::export_thread_main() noexcept {
         const u64 now = monotonic_ns();
         u32 allowed = ctx.scheduler.admission_limit(pressure, now < osMemoryWarningUntilNs_.load(std::memory_order_acquire),
                                                     hot, now);
-        if (serialAfterMemoryPressure) allowed = 1;
+        if (serialAfterMemoryPressure || headroomShort) allowed = 1;
         if (allowed > 1 && ctx.queue && config_.enableTrackedGpuAdmission) {
             const auto residency = gpu_->memory_stats();
             const u64 budget = export_budget_bytes();
@@ -21377,7 +21660,7 @@ void Engine::export_thread_main() noexcept {
                         ctx.encoderPhase.load(std::memory_order_relaxed));
         ctx.encoder.detach();
     } else {
-        ctx.encoder.join();
+        if (ctx.encoder.joinable()) ctx.encoder.join();
         // The context stays alive so the UI can read completion/progress. It must
         // not retain decoded audio or per-clip delay/reverb histories until the
         // next export (or app shutdown). No encoder can use them after the join.
@@ -21429,7 +21712,7 @@ void Engine::export_thread_main() noexcept {
     // An abandoned native call still owns its sink. Its worker closes it
     // before publishing the exit flag; the bounded quarantine then reclaims it.
     if (!abandonedWorker) ctx.sink.reset();
-    log_export_profile();
+    log_export_profile(ctx);
     {
         std::lock_guard<std::mutex> rl(renderMutex_);
         release_offline_export(ctx, abandonedWorker);
@@ -22918,10 +23201,16 @@ Status Engine::start_image_export_internal(const ImageExportSettings& settings, 
     { std::lock_guard<std::mutex> context(exportContextMutex_); exportCtx_ = std::move(ctx); }
     exportActive_.store(true, std::memory_order_release);
     media_.proxies().set_pause_reason(PreviewProxyService::Playback, false);
+    // Mesma recusa do vídeo (start_export): sem thread, a partida volta com erro.
+    try { exportCtx_->thread = std::thread([this] { image_export_thread_main(); }); }
+    catch (const std::exception&) {
+        std::lock_guard<std::mutex> pl(exportCtx_->mutex);
+        exportCtx_->progress.running = false;
+        return Status{Errc::OutOfMemory, "sem thread para exportar a imagem"};
+    }
     proxyPause.started = true;
     startupOwnership.committed = true;
     offlineCleanup.committed = true;
-    exportCtx_->thread = std::thread([this] { image_export_thread_main(); });
     return OkStatus;
 }
 
@@ -23135,6 +23424,7 @@ void Engine::image_export_thread_main() noexcept {
 // =============================================================================
 Status Engine::apply_command(const Command& cmd, const char* stringData) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     const bool compositionCommand = cmd.type >= CommandType::CompositionSetSize && cmd.type <= CommandType::CompositionSetBackground;
     const bool scoped = (mutates_model(cmd.type) && !compositionCommand) || cmd.type == CommandType::UndoBeginGroup || cmd.type == CommandType::UndoEndGroup;
     const u64 group = scoped ? inlineEditGroup_.load(std::memory_order_acquire) : 0;
@@ -23242,6 +23532,7 @@ bool Engine::repair_comp_stack_locked() noexcept {
         compStack_.resize(keep);
         tl.set_current(target);
     }
+    publish_precomp_depth_locked();
     // Os ids de camada da composição de antes não valem aqui.
     selection_.clear();
     bump_model_revision_locked();
@@ -23465,7 +23756,8 @@ bool command_valid(const Command& c) noexcept {
         case CommandType::ShapeSetParam:        return finite(c.shape_param.value);
         // v76: 6..8 cor da emissão (0..1) e 9 força da emissão (0..kMaterialEmissionMax).
         case CommandType::LayerSetMaterialParam: return c.material_param.param < kMaterialParamCount && finite(c.material_param.value)
-            && c.material_param.value >= 0 && c.material_param.value <= material_param_max(c.material_param.param);
+            && c.material_param.value >= material_param_min(c.material_param.param)
+            && c.material_param.value <= material_param_max(c.material_param.param);
         case CommandType::LayerSetLightParam: {
             const u32 p = c.shape_param.param;
             const f32 v = c.shape_param.value;
@@ -24381,7 +24673,15 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
                 return ae_anim::text_source_key_command(*l, cmd, editing_frame_locked());
             Track* track = command_track(*l, cmd.keyframe_move.track, false);
             if (!track) return Errc::NotFound;
-            if (track->move(cmd.keyframe_move.fromTime, cmd.keyframe_move.toTime) == kInvalidIndex) return Errc::NotFound;
+            const FrameIndex from = cmd.keyframe_move.fromTime, to = cmd.keyframe_move.toTime;
+            if (track->move(from, to) == kInvalidIndex) return Errc::NotFound;
+            // As alças do caminho são do instante do keyframe de posição X: vão junto
+            // (a do destino some com ele). Ficando, o caminho curvo virava reta.
+            if (from != to && cmd.keyframe_move.track.property == TrackProperty::PositionX && find_spatial_tangent(l->positionTangents, from.value)) {
+                auto& tangents = l->positionTangents;
+                tangents.erase(std::remove_if(tangents.begin(), tangents.end(), [&](const SpatialTangent& t) { return t.time == to.value; }), tangents.end());
+                for (SpatialTangent& t : tangents) if (t.time == from.value) t.time = to.value;
+            }
             return OkStatus;
         }
         case CommandType::KeyframeSetValue: {

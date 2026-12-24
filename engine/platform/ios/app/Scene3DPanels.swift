@@ -642,6 +642,27 @@ struct ModelLookGallery: View {
         ("m3d_metal_brushed_gold", [0.91, 0.73, 0.40, 1]),
         ("m3d_metal_titanium", [0.67, 0.72, 0.76, 1]),
         ("m3d_metal_dark_steel", [0.41, 0.44, 0.48, 1]),
+        // 18.. = a biblioteca de materiais realistas (scene3d::kMaterialLibrary, na mesma ordem).
+        ("mat_lib_glass", [0.86, 0.94, 0.92, 1]),
+        ("mat_lib_frosted", [0.81, 0.86, 0.87, 1]),
+        ("mat_lib_crystal", [0.94, 0.96, 1, 1]),
+        ("mat_lib_water", [0.6, 0.84, 0.87, 1]),
+        ("mat_lib_ice", [0.77, 0.9, 0.96, 1]),
+        ("mat_lib_plastic", [0.25, 0.51, 0.81, 1]),
+        ("mat_lib_rubber", [0.16, 0.16, 0.17, 1]),
+        ("mat_lib_fabric", [0.58, 0.61, 0.67, 1]),
+        ("mat_lib_velvet", [0.49, 0.11, 0.21, 1]),
+        ("mat_lib_leather", [0.51, 0.32, 0.18, 1]),
+        ("mat_lib_wood", [0.71, 0.54, 0.36, 1]),
+        ("mat_lib_marble", [0.93, 0.93, 0.91, 1]),
+        ("mat_lib_concrete", [0.66, 0.66, 0.64, 1]),
+        ("mat_lib_skin", [0.81, 0.62, 0.53, 1]),
+        ("mat_lib_wax", [0.93, 0.83, 0.64, 1]),
+        ("mat_lib_porcelain", [0.93, 0.93, 0.91, 1]),
+        ("mat_lib_car_paint", [0.67, 0.09, 0.11, 1]),
+        ("mat_lib_pearl", [0.91, 0.89, 0.86, 1]),
+        ("mat_lib_old_gold", [0.87, 0.69, 0.35, 1]),
+        ("mat_lib_tempered", [0.55, 0.58, 0.71, 1]),
     ]
 
     var body: some View {
@@ -703,15 +724,14 @@ struct Model3DColorView: View {
     let textureRow: (UInt32) -> AnyView
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var shape = Shape3DState.shared
-    @ObservedObject private var thumbs = MaterialThumbStore.shared
     @State private var materials: [[Float]] = []
     /// v76: o BRILHO (emissão) do alvo no cabeçote — {R, G, B lineares, força}.
     @State private var glow: [Float] = []
-    /// −1 = o objeto inteiro; senão o material (a parte, na forma 3D).
-    @State private var chosen = -1
+    /// −1 = o objeto inteiro; senão o material (a parte, na forma 3D). A mesma escolha da aba Visual.
+    @ObservedObject private var pick = ModelPartPick.shared
     @Environment(\.amParams) private var am
     private var target: Int {
-        let wanted = shapeKind != nil ? shape.part(model) : chosen
+        let wanted = shapeKind != nil ? shape.part(model) : pick.of(layerId)
         return materials.contains(where: { Int($0[0]) == wanted }) ? wanted : -1
     }
     private var engineTarget: UInt32 { target < 0 ? UInt32.max : UInt32(target) }
@@ -723,7 +743,7 @@ struct Model3DColorView: View {
             } else {
                 let values = materials.first(where: { Int($0[0]) == target }) ?? materials[0]
                 AmGroup("ui3d_tab_material", id: "panel3d.material") {
-                if materials.count > 1 { partChips }
+                MaterialTargetPicker(layerId: layerId, shapeKind: shapeKind, materials: materials, target: target, tag: "panel3d.materialPicker")
                 colorRow("panel_cor", linear: [values[2], values[3], values[4]], firstParam: 0, mask: model3DColorMask,
                          tag: "panel3d.mat.color", gesture: "cor do modelo 3D")
                 slider("pn_t3d_metallic", values[6], param: 4, id: "panel3d.mat.metal")
@@ -738,6 +758,8 @@ struct Model3DColorView: View {
                              tag: "panel3d.mat.glow.color", gesture: "brilho do modelo 3D")
                     }
                 }
+                // MATERIAL AVANÇADO: vidro, verniz, tecido, pele, brilho e marcas (só no fluxo em cartões).
+                if am { MaterialLobeCards(layerId: layerId, target: target) }
                 // A textura DESTE material (arquivo ou camada da timeline).
                 if shapeKind == nil && target >= 0 { textureRow(UInt32(target)) }
             }
@@ -749,30 +771,8 @@ struct Model3DColorView: View {
         // Otimização geral: relê pela `curveRevision` (no gesto, só com conteúdo ou keyframe novo).
         .onChange(of: model.curveRevision) { _ in load() }
         .onChange(of: model.localPlayhead) { _ in load() }
-        .onChange(of: layerId) { _ in chosen = -1; load() }
+        .onChange(of: layerId) { _ in load() }
         .onChange(of: target) { _ in load() }
-    }
-
-    /// 18/12/2026: o seletor de material (rascunho do dono) no lugar da fileira de fichas cortada.
-    private var partChips: some View {
-        let first = materials[0]
-        let whole = MaterialOption(id: -1, label: AureaText.t("shape3d_whole"), image: thumb(Int(first[0])),
-                                   fallback: AureaColorSpace.color([first[2], first[3], first[4], 1]), tag: "panel3d.adjust.all")
-        let parts = materials.map { values -> MaterialOption in
-            let id = Int(values[0])
-            let name = shapeKind.map { Shape3DState.partLabel(kind: $0, part: id) } ?? AureaText.t("m3d_material_n", id + 1)
-            return MaterialOption(id: id, label: name, image: thumb(id),
-                                  fallback: AureaColorSpace.color([values[2], values[3], values[4], 1]), tag: "panel3d.adjust.\(id)")
-        }
-        return MaterialPickerView(title: AureaText.t("ui3d_tab_material"), options: [whole] + parts, selected: target,
-                                  tag: "panel3d.materialPicker") { choose($0) }
-    }
-    private func choose(_ part: Int) { if shapeKind != nil { shape.choose(model, part) } else { chosen = part } }
-    private func thumb(_ id: Int) -> UIImage? {
-        let key = "m:\(layerId):\(id)"
-        let engine = model.engine, owner = layerId
-        thumbs.request(key, revision: model.status.modelRevision) { engine.materialPreview(owner, material: UInt32(id), size: materialThumbSide) }
-        return thumbs.image(key)
     }
 
     private func load() {

@@ -168,7 +168,7 @@ internal fun PcScene3DWorkspace(store: EditorStore, ui: EditorUi, stage: @Compos
                     SceneViewport(store, stage, Modifier.fillMaxWidth().weight(1f))
                     KeepLtr { TransportBar(store, ui) }
                 }
-                SceneSplitter(vertical = true) { dx -> PcSceneLayout.right = (PcSceneLayout.right - dx / density.density).coerceIn(280f, totalW * 0.45f) }
+                SceneSplitter(vertical = true) { dx -> PcSceneLayout.right = (PcSceneLayout.right - dx / density.density).coerceIn(280f, (totalW * 0.45f).coerceAtLeast(280f)) }
                 Column(Modifier.width(PcSceneLayout.right.dp).fillMaxHeight()) {
                     SceneCard(Modifier.weight(PcSceneLayout.outliner).fillMaxWidth()) { PcSceneOutliner(store) }
                     SceneSplitter(vertical = false) { dy ->

@@ -196,6 +196,10 @@ struct GridAppearance: Equatable {
     @Published var hideOverlay = false
     @Published private(set) var gridSpacing: Int
     @Published private(set) var gridAppearance: GridAppearance
+    /// Área livre nas redes (só na prévia): 0 desligada, 1 TikTok, 2 Reels, 3 Shorts. O motor desenha.
+    @Published var social = 0
+    /// Nomes próprios, iguais em toda língua, na ordem do motor (1, 2, 3).
+    static let socialZones = ["TikTok", "Reels", "Shorts"]
     /// 0 normal, 1 só a(s) escolhida(s), 2 a(s) escolhida(s) a 50 % (só na prévia).
     @Published var solo = 0
     @Published var camera = false
@@ -242,19 +246,20 @@ struct GridAppearance: Equatable {
     let visible: Bool
     private struct Settings: Equatable {
         let on: Bool
+        let social: Int
         let spacing: Int
         let appearance: GridAppearance
         let project: URL?
     }
     var body: some View {
-        let settings = Settings(on: visible && modes.grid, spacing: modes.gridSpacing,
+        let settings = Settings(on: visible && modes.grid, social: visible ? modes.social : 0, spacing: modes.gridSpacing,
                                 appearance: modes.gridAppearance, project: model.projectURL)
         Color.clear.allowsHitTesting(false).accessibilityHidden(true)
             .onAppear { apply(settings) }
             .onChange(of: settings) { apply($0) }
     }
     private func apply(_ settings: Settings) {
-        model.engine.setPreviewGuideFlags(settings.on ? 1 : 0, gridSpacing: Float(settings.spacing),
+        model.engine.setPreviewGuideFlags((settings.on ? 1 : 0) | UInt32(settings.social) << 3, gridSpacing: Float(settings.spacing),
                                          gridRGB: settings.appearance.rgb, blendMode: settings.appearance.blend.rawValue)
     }
 }
@@ -414,7 +419,8 @@ struct ViewModeColumn: View {
             // 1.1.4: a vista (câmera) e a Cena 3D vieram das pílulas do palco (a antiga
             // "Ver pela câmera ativa", sempre desligada, deu lugar à vista): 7 células +
             // zoom de 1,8. A célula nunca fica menor que 40 pt; aí a coluna ROLA.
-            let units: CGFloat = modes.grid ? 9.8 : 8.8
+            // Área livre nas redes: mais uma célula.
+            let units: CGFloat = modes.grid ? 10.8 : 9.8
             let unit = max(geometry.size.height / units, 40)
             let scrolls = unit * units > geometry.size.height + 0.5
             Group {
@@ -473,6 +479,7 @@ struct ViewModeColumn: View {
                 }
                 .frame(height: unit)
             }
+            socialCell.frame(height: unit)
             cell(modes.solo == 1 ? OmegaGlyph.soloOn : modes.solo == 2 ? CupertinoGlyph.CircleLefthalfFill : OmegaGlyph.soloOff,
                  "om_vm_solo", state: modes.solo == 1 ? "om_vm_solo_only" : modes.solo == 2 ? "om_vm_solo_dim" : "om_vm_solo_off",
                  on: modes.solo != 0, enabled: hasSelection, tag: "viewmode.solo") { modes.cycleSolo() }
@@ -495,6 +502,29 @@ struct ViewModeColumn: View {
             zoomCell.frame(height: unit * 1.8)
         }
         .frame(width: width)
+    }
+
+    /// Área livre nas redes: o que os botões e a legenda do app de vídeo cobrem fica
+    /// escurecido na prévia. Par do `SocialZoneMenu` do Android.
+    private var socialCell: some View {
+        let names = [AureaText.t("common_off")] + ViewModeState.socialZones
+        return Menu {
+            Section(AureaText.t("social_zone")) {
+                ForEach(names.indices, id: \.self) { i in
+                    Button { modes.social = i } label: {
+                        if i == modes.social { Label(names[i], systemImage: "checkmark") } else { Text(names[i]) }
+                    }.accessibilityIdentifier("viewmode.social.\(i)")
+                }
+            }
+            Section(AureaText.t("social_zone_hint")) { EmptyView() }
+        } label: {
+            CupertinoGlyph.text(CupertinoGlyph.DevicePhonePortrait, size: 20, color: modes.social != 0 ? AureaColors.accent : AureaColors.text)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+        }
+        .accessibilityLabel(AureaText.t("social_zone"))
+        .accessibilityValue(names[modes.social])
+        .accessibilityHint(AureaText.t("social_zone_hint"))
+        .accessibilityIdentifier("viewmode.social")
     }
 
     /// 0.4.6: a vista do palco como no After Effects — câmera ativa (a do export),

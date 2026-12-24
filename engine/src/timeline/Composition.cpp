@@ -2,6 +2,7 @@
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/text/TextLayerName.hpp"
+#include "RetimeKeys.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -165,6 +166,11 @@ LayerId Composition::add_layer(LayerKind kind, std::string name) {
     return add_layer(std::move(layer));
 }
 
+void Composition::release_magnetic_lines() noexcept {
+    for (u32 i = 0; i < order_.size(); ++i)
+        if (Layer* l = this->layer(order_.at(i))) l->magneticTrack = false;
+}
+
 LayerId Composition::add_layer(Layer&& layer) {
     if (layers_.count() >= kMaxLayerCount) return {};
     if (layer.name.empty()) layer.name = default_layer_noun(layer.kind);
@@ -311,6 +317,7 @@ void retime_track(Track& t, f64 k, bool scaleValues) noexcept {
                              [](const Keyframe& a, const Keyframe& b) { return a.time.value == b.time.value; }),
                  t.keys.end());
     t.lastIndex = 0;
+    retime_keys::free_eases(t, [k](i64 time) { return static_cast<i64>(std::llround(static_cast<f64>(time) * k)); });
 }
 
 } // namespace
@@ -340,6 +347,7 @@ void Composition::retime(f64 fps, const EffectRegistry* effects, bool coverEnds)
         // O remap guarda frames locais nos VALORES também.
         retime_track(l.timeRemap, k, true);
         for (u32 i = 0; i < l.tracks.size(); ++i) retime_track(l.tracks.at(i), k, false);
+        retime_keys::position_tangents(l, [&](i64 time) { return scale(FrameIndex{time}).value; });
         // Export retimes the baked animation without editing the saved gesture.
         if (!coverEnds && l.kind == LayerKind::Camera && l.sculptTakes && !l.sculptTakes->empty()) {
             auto takes = std::make_shared<std::vector<MotionSculptTake>>(*l.sculptTakes);

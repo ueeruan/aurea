@@ -213,7 +213,10 @@ AUREA_TEST(TimelineScale, WaveformThirtyMinutes) {
     SyntheticFactory f(cfg);
     const i64 samples = static_cast<i64>(1800.0 * audio::kMixRate);
     std::vector<u8> out(900), first(900);
-    const std::string dir = std::string(std::getenv("TEMP") ? std::getenv("TEMP") : ".") + "/aurea_teste_waveform";
+    // Pasta do próprio teste (roda em paralelo com outros). A onda é de prioridade baixa: com a CPU
+    // cheia ela já ficou 60 s sem rodar. O prazo só existe para uma trava de verdade.
+    const std::string dir = "aurea_teste_waveform_" + std::to_string(monotonic_ns());
+    constexpr f64 kStuckMs = 600000.0;
     std::filesystem::remove_all(dir);
     u64 t0 = monotonic_ns();
     f64 computeMs = 0.0, partialQueryMs = 0.0;
@@ -223,7 +226,7 @@ AUREA_TEST(TimelineScale, WaveformThirtyMinutes) {
         wave.request(1, audio::AudioAssetRef{"s", samples});
         // Consulta com a vista inteira (zoom de enquadrar) ENQUANTO calcula.
         u32 partial = 0;
-        while (wave.progress(1) < 1.0f && ms_since(t0) < 60000.0) {
+        while (wave.progress(1) < 1.0f && ms_since(t0) < kStuckMs) {
             const u64 q0 = monotonic_ns();
             AUREA_CHECK(wave.query(1, 0.0, static_cast<f64>(samples) / 900.0, 900, out.data()));
             partialQueryMs += ms_since(q0);
@@ -245,14 +248,15 @@ AUREA_TEST(TimelineScale, WaveformThirtyMinutes) {
     {
         audio::WaveformCache wave(&f);
         wave.set_disk_directory(dir);
+        const u32 openedBefore = f.audioOpened;
         t0 = monotonic_ns();
         wave.request(1, audio::AudioAssetRef{"s", samples});
-        while (wave.progress(1) < 1.0f && ms_since(t0) < 60000.0) std::this_thread::sleep_for(std::chrono::microseconds(200));
+        while (wave.progress(1) < 1.0f && ms_since(t0) < kStuckMs) std::this_thread::sleep_for(std::chrono::microseconds(200));
         const f64 loadMs = ms_since(t0);
         AUREA_CHECK(wave.query(1, 0.0, static_cast<f64>(samples) / 900.0, 900, out.data()));
         AUREA_CHECK(out == first);
         std::printf("    waveform 30 min reaberta: %.1f ms (cache em disco) contra %.0f ms calculando\n", loadMs, computeMs);
-        AUREA_CHECK(loadMs < computeMs);
+        AUREA_CHECK_EQ(f.audioOpened, openedBefore);   // veio do disco: o áudio nem foi aberto
     }
     // Arquivo corrompido: apagado e recalculado, sem crash.
     for (const auto& ent : std::filesystem::directory_iterator(dir)) {
@@ -264,7 +268,7 @@ AUREA_TEST(TimelineScale, WaveformThirtyMinutes) {
         wave.set_disk_directory(dir);
         wave.request(1, audio::AudioAssetRef{"s", samples});
         t0 = monotonic_ns();
-        while (wave.progress(1) < 1.0f && ms_since(t0) < 60000.0) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        while (wave.progress(1) < 1.0f && ms_since(t0) < kStuckMs) std::this_thread::sleep_for(std::chrono::milliseconds(2));
         AUREA_CHECK(wave.query(1, 0.0, static_cast<f64>(samples) / 900.0, 900, out.data()));
         AUREA_CHECK(out == first);
     }

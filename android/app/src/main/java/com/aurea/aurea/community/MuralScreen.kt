@@ -6,7 +6,6 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -67,6 +66,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
 import com.aurea.aurea.BuildConfig
 import com.aurea.aurea.R
+import com.aurea.aurea.ui.platform.PlatformVideoView
 import com.aurea.aurea.conta.ContaViewModel
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.theme.AureaColors
@@ -275,7 +275,7 @@ private fun MuralContent(store: EditorStore, conta: ContaViewModel, onBack: () -
     playing?.let { post ->
         Dialog(onDismissRequest = { playing = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-                AndroidView(factory = { VideoView(it).apply {
+                AndroidView(factory = { PlatformVideoView(it).apply {
                     setVideoURI(Uri.parse(api.videoUrl(post.id)))
                     setOnPreparedListener { player -> player.isLooping = true; start() }
                 } }, modifier = Modifier.fillMaxWidth().aspectRatio(post.width.toFloat() / maxOf(post.height, 1)))

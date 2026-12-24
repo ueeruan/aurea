@@ -61,12 +61,12 @@ import kotlin.math.sin
 internal fun layerIndexOf(id: Long): Int = (id and 0xFFFFFFFFL).toInt()
 
 @Composable
-internal fun EffectLayerRow(env: PanelEnv, effectId: Int, s: ParamSlot, label: String, onMenu: () -> Unit, mediaOnly: Boolean) {
+internal fun EffectLayerRow(env: PanelEnv, effectId: Int, s: ParamSlot, label: String, onMenu: () -> Unit, kinds: Set<Int>?) {
     val store = env.store
     val chosen by remember(store, effectId, s.index) {
         derivedStateOf { store.paramOf(effectId, s.index)?.value?.getOrNull(0)?.roundToInt() ?: -1 }
     }
-    val none = stringResource(if (mediaOnly) R.string.fxo_none_2 else R.string.afx_layer_none)
+    val none = stringResource(if (kinds != null) R.string.fxo_none_2 else R.string.afx_layer_none)
     val self = store.primary
     val layers = store.editingLayers
     val name = if (chosen < 0) none else layers.firstOrNull { layerIndexOf(it.id) == chosen }?.name?.ifEmpty { none } ?: none
@@ -93,7 +93,7 @@ internal fun EffectLayerRow(env: PanelEnv, effectId: Int, s: ParamSlot, label: S
             title = label,
             actions = buildList {
                 add(SheetAction(none) { write(env, effectId, s.index, -1) })
-                layers.filter { it.id != self && (!mediaOnly || it.kind in 1..2) && acceptsLayer(s.flags, it.kind) }.forEach { l ->
+                layers.filter { it.id != self && (kinds == null || it.kind in kinds) && acceptsLayer(s.flags, it.kind) }.forEach { l ->
                     add(SheetAction(l.name.ifEmpty { "#${layerIndexOf(l.id)}" }) { write(env, effectId, s.index, layerIndexOf(l.id)) })
                 }
             },
@@ -112,6 +112,19 @@ internal fun acceptsLayer(flags: Int, kind: Int): Boolean {
     if (accept == 0) return true
     return (accept and 1 != 0 && kind == LAYER_KIND_CAMERA) || (accept and 2 != 0 && kind == LAYER_KIND_NULL) ||
         (accept and 4 != 0 && kind == LAYER_KIND_LIGHT)
+}
+
+/**
+ * Parâmetros que só servem com certos tipos de camada (os números são o LayerKind do
+ * motor). Nulo = qualquer camada, e "nenhuma" quer dizer a própria. Par do `fxLayerKinds` do iOS.
+ */
+internal fun layerKindsFor(typeId: Int, index: Int): Set<Int>? = when (typeId) {
+    areaDeepLightEffectType, effectTypeId("aurea.ai.depth_field_reference"), effectTypeId("aurea.ai.fog_3d") -> setOf(1, 2)
+    // Só um objeto 3D tem superfície para receber as cópias.
+    effectTypeId("aurea.3d.scatter_surface") -> setOf(10)
+    // O foco precisa de um lugar na cena: som, ajuste e câmera não têm.
+    effectTypeId("aurea.camera.motion") -> if (index == 9) setOf(1, 2, 4, 5, 6, 9, 10, 11, 12) else null
+    else -> null
 }
 
 private const val LAYER_KIND_NULL = 6

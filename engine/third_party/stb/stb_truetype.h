@@ -728,6 +728,10 @@ struct stbtt_fontinfo
    stbtt__buf subrs;                  // private charstring subroutines index
    stbtt__buf fontdicts;              // array of font dicts
    stbtt__buf fdselect;               // map from glyph to fontdict
+
+   // AUREA: bytes of the file, set BEFORE stbtt_InitFont (0 = unknown, the
+   // original behaviour). A damaged font points outside of it.
+   int aurea_size;
 };
 
 STBTT_DEF int stbtt_InitFont(stbtt_fontinfo *info, const unsigned char *data, int offset);
@@ -1416,7 +1420,8 @@ static int stbtt_InitFont_internal(stbtt_fontinfo *info, unsigned char *data, in
       info->fdselect = stbtt__new_buf(NULL, 0);
 
       // @TODO this should use size from table (not 512MB)
-      info->cff = stbtt__new_buf(data+cff, 512*1024*1024);
+      // AUREA: with the file size known, the reads below stop at its end.
+      info->cff = stbtt__new_buf(data+cff, info->aurea_size > 0 ? info->aurea_size - (int) cff : 512*1024*1024);
       b = info->cff;
 
       // read the header
@@ -1617,6 +1622,8 @@ static int stbtt__GetGlyfOffset(const stbtt_fontinfo *info, int glyph_index)
       g2 = info->glyf + ttULONG (info->data + info->loca + glyph_index * 4 + 4);
    }
 
+   if (info->aurea_size > 0 && (g1 < info->glyf || g1 >= info->aurea_size)) return -1; // AUREA: 'loca' points outside of the file
+
    return g1==g2 ? -1 : g1; // if length is 0, return -1
 }
 
@@ -1679,10 +1686,13 @@ static int stbtt__GetGlyphShapeTT(const stbtt_fontinfo *info, int glyph_index, s
    stbtt_vertex *vertices=0;
    int num_vertices=0;
    int g = stbtt__GetGlyfOffset(info, glyph_index);
+   // AUREA: a composite glyph that (indirectly) contains itself recursed until the stack ended.
+   static thread_local int aurea_depth = 0, aurea_parts = 0;
 
    *pvertices = NULL;
 
    if (g < 0) return 0;
+   if (aurea_depth == 0) aurea_parts = 0;
 
    numberOfContours = ttSHORT(data + g);
 
@@ -1856,7 +1866,10 @@ static int stbtt__GetGlyphShapeTT(const stbtt_fontinfo *info, int glyph_index, s
          n = (float) STBTT_sqrt(mtx[2]*mtx[2] + mtx[3]*mtx[3]);
 
          // Get indexed glyph.
+         if (aurea_depth >= 16 || ++aurea_parts > 4096) break; // AUREA: keeps the parts read so far
+         ++aurea_depth;
          comp_num_verts = stbtt_GetGlyphShape(info, gidx, &comp_verts);
+         --aurea_depth;
          if (comp_num_verts > 0) {
             // Transform vertices.
             for (i = 0; i < comp_num_verts; ++i) {

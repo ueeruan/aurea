@@ -71,9 +71,10 @@ private fun Page(tag: String, content: @Composable ColumnScope.() -> Unit) =
 // --- Visual -----------------------------------------------------------------------
 
 @Composable
-internal fun Look3DTab(env: PanelEnv, text: Text3DInfo?, image: FloatArray?) {
+internal fun Look3DTab(env: PanelEnv, text: Text3DInfo?, image: FloatArray?, shape: Shape3DInfo? = null) {
     val store = env.store
     val layer = store.primary ?: return
+    val am = com.aurea.aurea.ui.ds.LocalAmParams.current
     Page("panel3d.lookTab") {
         if (text != null || image != null) {
             // O Cartoon e o Pôster são só do texto 3D (o motor recusa na Imagem 3D).
@@ -93,14 +94,24 @@ internal fun Look3DTab(env: PanelEnv, text: Text3DInfo?, image: FloatArray?) {
                 }
             } }
             if (text != null && !text.cartoon) {
-                KitGroup(stringResource(R.string.m3d_metal_finishes), "panel3d.metals") { MetalLookGrid(env, store.modelMaterialPreset(layer), withOriginal = true) }
+                val look = remember(layer, store.curveRevision, store.modelClipRevision, store.detail, store.panelPlayhead) { store.modelMaterialPreset(layer) }
+                KitGroup(stringResource(R.string.m3d_metal_finishes), "panel3d.metals") { MetalLookGrid(env, look, withOriginal = true) }
+                if (am) AmCard(stringResource(R.string.mat_library), tag = "panel3d.libraryCard") { LibraryLookGrid(env, look, -1) }
             }
         } else {
             // FBX/OBJ com textura/.mtl que não veio junto: o mesmo "Importar texturas" do import.
             MissingTexturesRow(store, layer)
-            val look = remember(layer, store.curveRevision, store.modelClipRevision, store.detail, store.playhead) { store.modelMaterialPreset(layer) }
-            KitGroup(stringResource(R.string.ui3d_ready_materials), "panel3d.readyMaterials") { ModelLookGrid(env, look) }
-            KitGroup(stringResource(R.string.m3d_metal_finishes), "panel3d.metals") { MetalLookGrid(env, look, withOriginal = false) }
+            // Com mais de um material, o visual vale para o objeto inteiro ou só para a parte escolhida.
+            val materials = remember(layer, store.curveRevision, store.modelClipRevision, store.detail, store.panelPlayhead) { if (am) store.queryMaterials() else emptyList() }
+            val target = (if (!am) -1 else if (shape != null) store.shapePartOf(layer) else ModelPartPick.of(layer))
+                .takeIf { t -> t < 0 || materials.any { it[0].toInt() == t } } ?: -1
+            val look = remember(layer, target, store.curveRevision, store.modelClipRevision, store.detail, store.panelPlayhead) { store.modelMaterialPreset(layer, target) }
+            if (materials.size > 1) AmCard(stringResource(R.string.m3d_apply_to), tag = "panel3d.applyTo") {
+                MaterialTargetPicker(env, stringResource(R.string.ui3d_tab_material), "panel3d.lookTarget", shape, materials, target)
+            }
+            KitGroup(stringResource(R.string.ui3d_ready_materials), "panel3d.readyMaterials") { ModelLookGrid(env, look, target) }
+            KitGroup(stringResource(R.string.m3d_metal_finishes), "panel3d.metals") { MetalLookGrid(env, look, withOriginal = false, target = target) }
+            if (am && shape?.kind != Shape3DCatalog.CLOUD) AmCard(stringResource(R.string.mat_library), tag = "panel3d.libraryCard") { LibraryLookGrid(env, look, target) }
         }
     }
 }
@@ -139,16 +150,15 @@ private fun PartColors(env: PanelEnv, shape: Shape3DInfo?) {
     val detail = store.detail
     val revision = store.curveRevision
     val clipRevision = store.modelClipRevision
-    val playhead = store.playhead
+    val playhead = store.panelPlayhead
     val materials = remember(layer, detail, revision, clipRevision, playhead) { store.queryMaterials() }
     if (materials.isEmpty()) {
         KitHint(stringResource(R.string.m3d_no_materials))
         return
     }
     val locked = detail?.locked == true
-    var chosen by rememberSaveable(layer) { mutableIntStateOf(-1) }
     // Na forma 3D a parte é a mesma do palco (o gizmo vai junto).
-    val target = (if (shape != null) store.shapePartOf(layer) else chosen).takeIf { t -> t < 0 || materials.any { it[0].toInt() == t } } ?: -1
+    val target = (if (shape != null) store.shapePartOf(layer) else ModelPartPick.of(layer)).takeIf { t -> t < 0 || materials.any { it[0].toInt() == t } } ?: -1
     val values = materials.firstOrNull { it[0].toInt() == target } ?: materials.first()
     val targets = if (target < 0) materials.map { it[0].toInt() }.toSet() else setOf(target)
     val local = detail?.localFrame(playhead)
@@ -159,23 +169,7 @@ private fun PartColors(env: PanelEnv, shape: Shape3DInfo?) {
     }
     AmGroup(stringResource(R.string.ui3d_tab_material), "panel3d.material") {
     // 18/12/2026: o seletor de material (rascunho do dono) no lugar da fileira de fichas cortada.
-    if (materials.size > 1) {
-        val first = materials.first()
-        val options = buildList {
-            add(MaterialOption(-1, stringResource(R.string.shape3d_whole),
-                rememberMaterialThumb(store, layer, first[0].toInt(), revision to first.contentHashCode()),
-                swatchColor(first[2], first[3], first[4]), "panel3d.adjust.all"))
-            materials.forEach { m ->
-                val id = m[0].toInt()
-                val label = if (shape != null) shapePartLabel(shape, id) else stringResource(R.string.m3d_material_n, id + 1)
-                add(MaterialOption(id, label, rememberMaterialThumb(store, layer, id, revision to m.contentHashCode()),
-                    swatchColor(m[2], m[3], m[4]), "panel3d.adjust.$id"))
-            }
-        }
-        MaterialPicker(stringResource(R.string.ui3d_tab_material), options, target, "panel3d.materialPicker") { id ->
-            if (shape != null) store.chooseShapePart(id) else chosen = id
-        }
-    }
+    MaterialTargetPicker(env, stringResource(R.string.ui3d_tab_material), "panel3d.materialPicker", shape, materials, target)
     ModelColorRow(env, stringResource(R.string.panel_cor), floatArrayOf(values[2], values[3], values[4]), 0, MASK_COLOR,
         target, lookOf(MASK_COLOR), locked, "panel3d.mat.color", "cor do modelo 3D")
     MaterialSlider(env, stringResource(R.string.pn_t3d_metallic), values[2 + PARAM_METAL], PARAM_METAL, target, lookOf(1 shl PARAM_METAL), "panel3d.mat.metal")
@@ -189,6 +183,11 @@ private fun PartColors(env: PanelEnv, shape: Shape3DInfo?) {
             lookOf(1 shl PARAM_GLOW_STRENGTH), "panel3d.mat.glow.strength", maxPct = 2000f)
         ModelColorRow(env, stringResource(R.string.m3d_glow_color), floatArrayOf(glow[0], glow[1], glow[2]), PARAM_GLOW, MASK_GLOW_COLOR,
             target, lookOf(MASK_GLOW_COLOR), locked, "panel3d.mat.glow.color", "brilho do modelo 3D")
+    }
+    // MATERIAL AVANÇADO: vidro, verniz, tecido, pele, brilho e marcas (só no fluxo em cartões).
+    if (com.aurea.aurea.ui.ds.LocalAmParams.current) {
+        val lobes = remember(layer, revision, clipRevision, playhead, target, detail) { store.modelMaterialLobes(layer, target) }
+        if (lobes != null) MaterialLobeCards(env, lobes, target)
     }
 }
 
@@ -217,7 +216,7 @@ private fun CloudColors(env: PanelEnv, shape: Shape3DInfo) {
 private fun TextColors(env: PanelEnv, info: Text3DInfo) {
     val store = env.store
     // Com keyframe, a linha mostra o valor no cabeçote e a régua grava no keyframe (motor).
-    val keys = remember(store.primary, store.detail, store.curveRevision, store.playhead, info) { store.queryText3DMaterialKeys() }
+    val keys = remember(store.primary, store.detail, store.curveRevision, store.panelPlayhead, info) { store.queryText3DMaterialKeys() }
     val none = KeyframeLook.None
     fun look(row: Int) = when {
         (keys?.getOrNull(row) ?: 0f) >= 1.5f -> KeyframeLook.KeyHere
@@ -275,6 +274,7 @@ private fun TextColors(env: PanelEnv, info: Text3DInfo) {
         Box(Modifier.testTag("text3d.regions")) { ToggleLine(stringResource(R.string.c3d_sides), info.regionMaterials, onChange = setRegions) }
         if (info.regionMaterials) Column(Modifier.fillMaxWidth(), content = regions)
     }
+    WholeObjectLobes(env)
 }
 
 /** Imagem 3D: uma face por vez (a frente é a própria foto, então só tem as réguas). */
@@ -305,6 +305,7 @@ private fun ImageColors(env: PanelEnv, f: FloatArray) {
     I3DRow(env, stringResource(R.string.pn_t3d_metallic), f, at + 3, 1f, 0f, "metalico da imagem 3D")
     I3DRow(env, stringResource(R.string.pn_t3d_roughness), f, at + 4, 1f, 0.35f, "rugosidade da imagem 3D")
     }
+    WholeObjectLobes(env)
 }
 
 /**
@@ -315,7 +316,7 @@ private fun ImageColors(env: PanelEnv, f: FloatArray) {
 @Composable
 private fun CartoonColors(env: PanelEnv, info: Text3DInfo) {
     val store = env.store
-    val playhead = store.playhead
+    val playhead = store.panelPlayhead
     val outline = remember(store.primary, store.detail, store.curveRevision, playhead, info) { store.queryText3DOutline() }
     fun look(v: Float) = when {
         v >= 1.5f -> KeyframeLook.KeyHere

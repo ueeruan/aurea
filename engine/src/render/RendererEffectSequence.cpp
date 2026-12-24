@@ -29,6 +29,7 @@
 #include "EffectThumbnails.hpp"
 #include "aurea/hyper/Hyper.hpp"
 #include "aurea/effects/RandomEdits.hpp"
+#include "aurea/effects/TimeTaps.hpp"
 #include "aurea/render/Renderer.hpp"
 #include "aurea/core/Log.hpp"
 #include "aurea/core/Math.hpp"
@@ -222,7 +223,7 @@ void scene_at(const EffectPreviewSequence& s, f64 t, std::vector<u8>& out) noexc
 }
 
 enum class TemporalKind : u8 { None, Echo, RgbTime, Posterize, Slice, Remap, Retime, FlowBlur, RandomEdits, WideTime, HyperMotion,
-                               TimeDisplace, TimeDisplaceReference };
+                               TimeDisplace, TimeDisplaceReference, Taps };
 
 TemporalKind temporal_kind(std::string_view key) noexcept {
     if (key == effect_keys::kEchoTrail) return TemporalKind::Echo;
@@ -238,6 +239,7 @@ TemporalKind temporal_kind(std::string_view key) noexcept {
     if (key == hyper::effect_keys::kHyperMotion) return TemporalKind::HyperMotion;
     if (key == "aurea.time.time_displacement") return TemporalKind::TimeDisplace;
     if (key == "aurea.time.time_displacement_reference") return TemporalKind::TimeDisplaceReference;
+    if (time_taps::handles(effect_type_id(key))) return TemporalKind::Taps;
     return TemporalKind::None;
 }
 
@@ -287,7 +289,7 @@ f32 val(const std::vector<ParamValue>& v, u32 i, f32 fallback) noexcept {
 
 /// O resultado de um efeito de tempo DECLARATIVO no instante `t`, com as regras
 /// de peso do renderer (ver o comentário do topo).
-bool compose_temporal(TemporalKind kind, const std::vector<ParamValue>& v, SceneSampler& scene, f64 t,
+bool compose_temporal(TemporalKind kind, EffectTypeId type, const std::vector<ParamValue>& v, SceneSampler& scene, f64 t,
                       u32 w, u32 h, std::vector<u8>& out) noexcept {
     const usize n = static_cast<usize>(w) * h;
     std::vector<f32> acc(n * 3, 0.0f);
@@ -480,6 +482,21 @@ bool compose_temporal(TemporalKind kind, const std::vector<ParamValue>& v, Scene
             for (i32 j = -back; j <= fwd; ++j) add(scene.at(t + static_cast<f64>(j)), wgt, 1, 1, 1);
             break;
         }
+        case TemporalKind::Taps: {
+            // Tempo do pacote do AE (TimeTaps.hpp): os instantes e pesos do próprio
+            // efeito, numa camada de 3 s que começa no quadro 0 da cena.
+            constexpr i64 kDuration = 90;
+            std::vector<time_taps::Tap> taps;
+            if (!time_taps::plan(type, v.data(), static_cast<u32>(v.size()), static_cast<i64>(std::floor(t)), kDuration, taps) || taps.empty()) {
+                add(scene.at(t), 1.0f, 1, 1, 1);
+                break;
+            }
+            for (const time_taps::Tap& tap : taps) {
+                const bool all = tap.mask.x + tap.mask.y + tap.mask.z == 0.0f;
+                add(scene.at(tap.at), tap.weight, all ? 1.0f : tap.mask.x, all ? 1.0f : tap.mask.y, all ? 1.0f : tap.mask.z);
+            }
+            break;
+        }
         case TemporalKind::None:
             return false;
     }
@@ -657,7 +674,7 @@ Status Renderer::render_effect_preview_sequence_frame(const EffectRegistry& effe
     if (!source.empty()) spec.source = source.data();
     const TemporalKind kind = temporal_kind(effect->info().key);
     if (kind != TemporalKind::None) {
-        if (!compose_temporal(kind, seq.values, sampler, t, seq.width, seq.height, result) || source.empty())
+        if (!compose_temporal(kind, seq.type, seq.values, sampler, t, seq.width, seq.height, result) || source.empty())
             return Status{Errc::NotImplemented, "efeito de tempo sem fonte"};
         spec.result = result.data();
     } else if (effect->wants_history() && !source.empty()) {
@@ -683,9 +700,9 @@ Status Renderer::render_effect_preview_sequence_frame(const EffectRegistry& effe
             spec.neighbors[spec.neighborCount] = neighbors[k].data();
             spec.neighborOffsets[spec.neighborCount++] = offsets[k];
         }
-    } else if (seq.info.temporal) {
-        return Status{Errc::NotImplemented, "efeito de tempo sem previa"};
     }
+    // Os outros de classe temporal (Twitch) desenham na cadeia de pixels com a
+    // própria entrada: rodam de verdade sobre a cena em movimento.
     return render_effect_preview_impl(effects, seq.type, seq.width, seq.height, spec, outRgba);
 }
 

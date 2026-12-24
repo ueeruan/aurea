@@ -65,8 +65,8 @@ fun PcCurvePopupHost(store: EditorStore) {
                         if (at != null && com.aurea.pc.PcApp.window?.bounds?.contains(at) == false) PcDock.float(PcDock.Panel.Curves, at)
                     }) { c, d ->
                         c.consume()
-                        PcCurvePopup.x = (PcCurvePopup.x + d.x / density.density).coerceIn(0f, maxW - 80f)
-                        PcCurvePopup.y = (PcCurvePopup.y + d.y / density.density).coerceIn(0f, maxH - 40f)
+                        PcCurvePopup.x = (PcCurvePopup.x + d.x / density.density).coerceIn(0f, (maxW - 80f).coerceAtLeast(0f))
+                        PcCurvePopup.y = (PcCurvePopup.y + d.y / density.density).coerceIn(0f, (maxH - 40f).coerceAtLeast(0f))
                     }
                 },
                 onClose = { PcCurvePopup.close() },

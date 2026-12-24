@@ -3,6 +3,7 @@
 #include "aurea/tracking/CameraTrackData.hpp"
 #include "aurea/tracking/TrackingValidation.hpp"
 #include "../tracking/AnalysisDecode.hpp"
+#include <system_error>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -213,6 +214,7 @@ bool Engine::start_motion_track(u64 id,u32 tool,u32 model,bool backward,const f3
     auto* factory=config_.mediaFactory;
     // Capture a raw job pointer: the Engine owns and joins it before reset. A
     // shared_ptr capture could destroy its own joinable std::thread on exit.
+    try {
     job->thread=std::thread([this,j=job.get(),data,asset,seeds,autoSeeds,featureRadius,searchRadius,minimumConfidence,validateBack,factory]{
         struct Done{MotionTrackJob* j;~Done(){j->finished.store(true);}}done{j};
         auto fail=[&](const char* text){std::lock_guard<std::mutex>g(j->mutex);j->message=text;j->state.store(j->cancel.load()?4:3);};
@@ -419,6 +421,10 @@ bool Engine::start_motion_track(u64 id,u32 tool,u32 model,bool backward,const f3
         // Quadros sem medida não bloqueiam mais: ficam sem key (interpolados).
         // A UI mostra a contagem (status.lost) no idioma do app.
     });
+    } catch (const std::system_error&) {   // sem thread livre no processo: o painel mostra a falha
+        std::lock_guard<std::mutex> guard(job->mutex);
+        job->message="No thread available";job->state.store(3);job->finished.store(true);
+    }
     return true;
 }
 
@@ -426,6 +432,7 @@ bool Engine::finish_motion_repair(bool accept) noexcept {
     auto job = motionTrack_;
     if (!job || !job->repairBase || job->state.load() != 5) return false;
     std::lock_guard<std::mutex> model(modelMutex_);
+    drain_commands_locked();
     std::lock_guard<std::mutex> result(job->mutex);
     auto* comp = project_ && projectSession_ == job->session && project_->timeline().current() == job->composition
         ? current_composition() : nullptr;

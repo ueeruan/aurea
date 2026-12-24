@@ -186,17 +186,21 @@ internal suspend fun AwaitPointerEventScope.effectPointGesture(store: EditorStor
     down.consume()
     val uv = FloatArray(2)
     var began = false
-    while (true) {
-        val e = awaitPointerEvent()
-        val ch = e.changes.firstOrNull { it.id == down.id } ?: break
-        ch.consume()
-        if (!ch.pressed) break
-        if (!m.valid || !saberCompToUv(c, m.cx(ch.position.x), m.cy(ch.position.y), uv)) continue
-        val param = store.paramOf(effect, index) ?: continue
-        if (!began) { store.beginGesture("mover ponto do efeito"); began = true }
-        store.setEffectPoint(effect, param, uv[0], uv[1])
+    try {
+        while (true) {
+            val e = awaitPointerEvent()
+            val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+            ch.consume()
+            if (!ch.pressed) break
+            if (!m.valid || !saberCompToUv(c, m.cx(ch.position.x), m.cy(ch.position.y), uv)) continue
+            val param = store.paramOf(effect, index) ?: continue
+            if (!began) { store.beginGesture("mover ponto do efeito"); began = true }
+            store.setEffectPoint(effect, param, uv[0], uv[1])
+        }
+    } finally {
+        // O palco pode sair da tela no meio do arrasto (girar, voltar): sem fechar, as próximas edições virariam um desfazer só.
+        if (began) store.endGesture()
     }
-    if (began) store.endGesture()
 }
 
 /**
@@ -231,44 +235,47 @@ internal suspend fun AwaitPointerEventScope.effectParamRelativeGesture(
         val h = m.compH.takeIf { it > 0f } ?: 1f
         return Offset(m.cx(p.x) / w * 2f - 1f, m.cy(p.y) / h * 2f - 1f)
     }
-    while (true) {
-        val e = awaitPointerEvent()
-        val ch = e.changes.firstOrNull { it.id == down.id } ?: break
-        if (!ch.pressed) break
-        if (!moved) {
-            if ((ch.position - down.position).getDistance() < slop) continue
-            moved = true
-        }
-        ch.consume()
-        if (!m.valid) continue
-        val param = store.paramOf(effect, index) ?: continue
-        if (!began) {
-            store.beginGesture("ajustar ${param.label}")
-            began = true
-        }
-        when {
-            control == ParamControl.ORIENTATION && param.type == ParamType.POINT3D -> {
-                val a = norm(prev)
-                val b = norm(ch.position)
-                prev = ch.position
-                val v = param.value
-                val r = FxParamMath.trackball(v[0], v[1], v[2], a.x, a.y, b.x, b.y)
-                store.writeParamVector(effect, param, floatArrayOf(r[0], r[1], r[2], v.getOrElse(3) { 0f }))
+    try {
+        while (true) {
+            val e = awaitPointerEvent()
+            val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+            if (!ch.pressed) break
+            if (!moved) {
+                if ((ch.position - down.position).getDistance() < slop) continue
+                moved = true
             }
-            hasUv && corners != null -> {
-                if (!saberCompToUv(corners, m.cx(ch.position.x), m.cy(ch.position.y), uv)) continue
-                store.setEffectPoint(effect, param, start[0] + (uv[0] - uv0[0]), start[1] + (uv[1] - uv0[1]))
+            ch.consume()
+            if (!m.valid) continue
+            val param = store.paramOf(effect, index) ?: continue
+            if (!began) {
+                store.beginGesture("ajustar ${param.label}")
+                began = true
             }
-            else -> {
-                // Referência: valor + (dx, dy em px de tela) × passo.
-                val dx = (ch.position.x - down.position.x) * step
-                val dy = (ch.position.y - down.position.y) * step
-                store.setEffectPoint(effect, param, start[0] + dx, start[1] + dy)
+            when {
+                control == ParamControl.ORIENTATION && param.type == ParamType.POINT3D -> {
+                    val a = norm(prev)
+                    val b = norm(ch.position)
+                    prev = ch.position
+                    val v = param.value
+                    val r = FxParamMath.trackball(v[0], v[1], v[2], a.x, a.y, b.x, b.y)
+                    store.writeParamVector(effect, param, floatArrayOf(r[0], r[1], r[2], v.getOrElse(3) { 0f }))
+                }
+                hasUv && corners != null -> {
+                    if (!saberCompToUv(corners, m.cx(ch.position.x), m.cy(ch.position.y), uv)) continue
+                    store.setEffectPoint(effect, param, start[0] + (uv[0] - uv0[0]), start[1] + (uv[1] - uv0[1]))
+                }
+                else -> {
+                    // Referência: valor + (dx, dy em px de tela) × passo.
+                    val dx = (ch.position.x - down.position.x) * step
+                    val dy = (ch.position.y - down.position.y) * step
+                    store.setEffectPoint(effect, param, start[0] + dx, start[1] + dy)
+                }
             }
         }
+    } finally {
+        if (began) store.endGesture()
     }
-    if (began) store.endGesture()
-    else if (!moved) s.hide()
+    if (!began && !moved) s.hide()
 }
 
 /**

@@ -317,3 +317,58 @@ AUREA_TEST(EffectPackGpu, ConstellationPresetsRenderReferenceImages) {
     }
     std::printf("\n");
 }
+
+AUREA_TEST(EffectPackGpu, ConstellationMotionBlurFollowsSpinNoiseKeysAndCamera) {
+    // 1.2.6 (Discord, 3D Constellation sem motion blur): com a chave da camada
+    // e a da composição, o giro, os keyframes e a câmera borram a rede. Parada,
+    // o quadro é o mesmo byte a byte.
+    AUREA_REQUIRE_GPU();
+    for (const f32 blend : {1.0f, 0.0f}) {
+        Scene s(320, 180);
+        const auto id = s.solid(320, 180, Vec4{0, 0, 0, 1}, 160, 90);
+        s.add_effect(id, effect_keys::kConstellation);
+        cl_set(s, id, "count", 60.0f);
+        cl_set(s, id, "blend", blend);
+        const auto exposed = [&](bool on) {
+            s.comp->motion_blur().enabled = on;
+            s.comp->layer(id)->motionBlur = on;
+            return s.render(FrameIndex{10}, 1, true);
+        };
+        const auto compare = [&](const char* what, bool moves) {
+            const auto sharp = exposed(false), blurred = exposed(true);
+            const f32 diff = max_abs_diff(sharp, blurred);
+            const Vec4 a = sharp.mean(), b = blurred.mean();
+            const f32 before = a.x + a.y + a.z, after = b.x + b.y + b.z;
+            std::printf("\n    constelacao %s (mistura %.0f): diferenca %.4f, luz %.4f -> %.4f", what, blend, diff, before, after);
+            AUREA_CHECK_MSG(moves ? diff > 0.05f : diff == 0.0f, what);
+            // O rastro espalha a luz da rede, não a apaga.
+            if (moves) AUREA_CHECK_MSG(after > before * 0.7f && after < before * 1.4f, what);
+        };
+        constellation_still(s, id);
+        compare("parada", false);
+        cl_set(s, id, "spin_y", 360.0f);
+        compare("girando", true);
+        cl_set(s, id, "spin_y", 0.0f);
+        const u32 rotation = constellation_param("rotation_z");
+        Track& track = s.comp->layer(id)->tracks.get_or_create(TrackProperty::EffectParam,
+            constellation_of(s, id).id, param_track_key(rotation, 0));
+        track.set(FrameIndex{0}, 0.0f);
+        track.set(FrameIndex{20}, 240.0f);
+        compare("com keyframe", true);
+        s.comp->layer(id)->tracks = TrackSet{};
+        compare("parada de novo", false);
+        // Camada 3D com a câmera andando: a rede borra e a camada fica no lugar.
+        const LayerId cam = s.comp->add_layer(LayerKind::Camera, "camera");
+        Layer* c = s.comp->layer(cam);
+        c->start = FrameIndex{0};
+        c->end = s.comp->duration();
+        c->transform.anchor = Vec3{0, 0, 0};
+        c->transform.position = Vec3{160, 90, -90.0f / std::tan(25.0f * kDeg2Rad)};
+        c->camera.fov = 50.0f;
+        c->camera.active = true;
+        c->tracks.get_or_create(TrackProperty::PositionX).set(FrameIndex{0}, 60.0f);
+        c->tracks.get_or_create(TrackProperty::PositionX).set(FrameIndex{20}, 260.0f);
+        s.comp->layer(id)->threeD = true;
+        compare("camera 3D", true);
+    }
+}

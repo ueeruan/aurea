@@ -12,6 +12,7 @@
 
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/expr/Expression.hpp"
+#include "../timeline/RetimeKeys.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -357,6 +358,17 @@ void write_keys(json::Writer& w, const Track& t) {
         w.value(k.tangentIn).value(k.tangentOut).value(static_cast<u32>(k.easingPreset));
         // Força 1 não se escreve: o preset continua abrindo em versões sem ela.
         if (clamp_ease_power(k.easePower) != 1) w.value(static_cast<u32>(clamp_ease_power(k.easePower)));
+        w.end_array();
+    }
+    w.end_array();
+    // Pontos da curva livre: moram na trilha, não no keyframe. Versão sem este
+    // campo o ignora e usa a bézier aproximada que a chave carrega.
+    if (t.freeEases.empty()) return;
+    w.key("freeCurves").begin_array();
+    for (const FreeEaseKey& e : t.freeEases) {
+        if (!e.points) continue;
+        w.begin_array().value(e.time.value);
+        for (const FreeEasePoint& p : *e.points) w.value(p.x).value(p.y).value(p.inX).value(p.inY).value(p.outX).value(p.outY);
         w.end_array();
     }
     w.end_array();
@@ -738,6 +750,24 @@ struct Reader {
         }
         t.keys = std::move(uniq);
         t.lastIndex = 0;
+        t.freeEases.clear();
+        const json::Value* fs = arr(o, "freeCurves", kMaxPresetKeys);
+        if (!ok()) return false;
+        if (fs) for (const json::Value& fv : fs->array) {
+            const usize n = fv.is_array() ? fv.array.size() : 0;
+            if (n < 1 + 2 * kFreeEaseFloats || (n - 1) % kFreeEaseFloats != 0 || (n - 1) / kFreeEaseFloats > kFreeEaseMaxPoints)
+                return fail("curva livre invalida");
+            for (const json::Value& v : fv.array) if (!v.is_number() || std::fabs(v.number) > 1e7) return fail("curva livre invalida");
+            const FrameIndex at{static_cast<i64>(fv.array[0].number)};
+            const auto key = std::lower_bound(t.keys.begin(), t.keys.end(), at, [](const Keyframe& k, FrameIndex f) { return k.time < f; });
+            if (key == t.keys.end() || key->time != at) continue;
+            std::vector<FreeEasePoint> points((n - 1) / kFreeEaseFloats);
+            for (usize i = 0; i < points.size(); ++i) {
+                const auto num = [&](usize c) { return static_cast<f32>(fv.array[1 + i * kFreeEaseFloats + c].number); };
+                points[i] = FreeEasePoint{num(0), num(1), num(2), num(3), num(4), num(5)};
+            }
+            t.put_free_ease(at, std::move(points));
+        }
         return true;
     }
 };
@@ -1060,6 +1090,15 @@ bool read_animation(Reader& r, const json::Value& root, Preset& p) {
         span = std::max(span, a.track.keys.back().time.value);
         p.animTracks.push_back(std::move(a));
     }
+    const json::Value* path = r.arr(root, "path", kMaxPresetKeys);
+    if (!r.ok()) return false;
+    if (path) for (const json::Value& v : path->array) {
+        if (!v.is_array() || v.array.size() != 7) return r.fail("caminho invalido");
+        // A mesma faixa de Engine::set_position_tangents.
+        for (const json::Value& n : v.array) if (!n.is_number() || std::fabs(n.number) > 1e6) return r.fail("caminho invalido");
+        const auto num = [&](usize i) { return static_cast<f32>(v.array[i].number); };
+        p.positionTangents.push_back({static_cast<i64>(v.array[0].number), Vec3{num(1), num(2), num(3)}, Vec3{num(4), num(5), num(6)}});
+    }
     p.span = span;
     return true;
 }
@@ -1150,6 +1189,7 @@ void retime_track(Track& t, i64 anchor, f64 scale, f32 valueAdd) {
         else out.push_back(k);
     }
     t.keys = std::move(out);
+    retime_keys::free_eases(t, [&](i64 v) { return retime(v, anchor, scale); });
     t.staticValue += valueAdd;
     t.lastIndex = 0;
 }
@@ -1230,6 +1270,14 @@ std::string write(const Preset& p, const EffectRegistry* registry) {
                 w.end_object();
             }
             w.end_array();
+            if (!p.positionTangents.empty()) {
+                w.key("path").begin_array();
+                for (const SpatialTangent& t : p.positionTangents) {
+                    w.begin_array().value(t.time).value(t.in.x).value(t.in.y).value(t.in.z);
+                    w.value(t.out.x).value(t.out.y).value(t.out.z).end_array();
+                }
+                w.end_array();
+            }
             break;
         case PresetKind::Caption: write_caption(w, p.caption, p.removeFillers); break;
         case PresetKind::Curve:
@@ -1357,6 +1405,10 @@ bool capture(const Layer& l, PresetKind kind, std::string name, f64 fps, u32 par
                 retime_track(a.track, -t0, 1.0, a.relative ? -tr.keys.front().value : 0.0f);
                 p.span = std::max(p.span, a.track.keys.back().time.value);
                 p.animTracks.push_back(std::move(a));
+            }
+            for (SpatialTangent t : l.positionTangents) {
+                t.time -= t0;
+                if (t.time >= 0 && t.time <= p.span) p.positionTangents.push_back(t);
             }
             break;
         }
@@ -1497,6 +1549,11 @@ bool apply(const Preset& p, Layer& l, i64 anchorLocal, i64 durationFrames, f64 f
                 const TrackProperty prop = a.property;
                 l.tracks.remove_if([prop](const Track& x) { return x.property == prop && x.effectIndex == kInvalidIndex; });
                 l.tracks.add(std::move(c));
+                // As alças antigas eram dos keyframes que acabaram de sair.
+                if (prop == TrackProperty::PositionX) {
+                    l.positionTangents = p.positionTangents;
+                    retime_keys::position_tangents(l, [&](i64 v) { return retime(v, anchorLocal, s); });
+                }
             }
             return true;
         }

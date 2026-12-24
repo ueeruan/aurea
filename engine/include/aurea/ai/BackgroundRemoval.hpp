@@ -184,7 +184,9 @@ public:
     /// O recorte (e o refinado, com refino) de `frame`, calculado aqui (export).
     [[nodiscard]] Result compute(const Source& source, i64 frame, u64 deadlineNs = 0);
     /// Preview: agenda um quadro (o pedido mais novo vence; durante a análise,
-    /// vai na frente dela).
+    /// vai na frente dela). Quadro que acabou de falhar espera um intervalo que
+    /// cresce: o aviso de "pronto" redesenha a prévia, que pede o mesmo quadro de
+    /// novo, e sem a espera a rede rodaria sem parar com o editor parado.
     void request(const Source& source, i64 frame);
     /// "Analisar clipe": [first, last] no worker, com progresso.
     void analyze(const Source& source, i64 first, i64 last);
@@ -205,6 +207,10 @@ public:
 
 private:
     struct Job { Source source; i64 first = 0, last = 0; bool range = false; };
+    struct Failure { u32 count = 0; u64 retryAtNs = 0; };
+    static constexpr usize kFailuresKept = 256;
+    /// Calcula o quadro da prévia e anota se ficou faltando alguma parte.
+    void run_focus(const Job& job);
     struct RefinedEntry { u64 refineKey = 0; std::vector<u8> packed; u64 stamp = 0; };
     Result compute_impl(const Source& source, i64 frame, u64 deadlineNs, const std::atomic<u64>* generation, u64 expected);
     void thread_main() noexcept;
@@ -222,6 +228,7 @@ private:
     mutable std::mutex queueMutex_;
     std::condition_variable wake_;
     std::unique_ptr<Job> pending_, focus_;
+    std::unordered_map<u64, Failure> failures_;   ///< quadros da prévia que falharam (queueMutex_)
     bool running_ = false;
     std::thread thread_;
     std::atomic<u64> generation_{0};

@@ -33,7 +33,7 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     vec4 line;       // x = espessura (px), y = com perspectiva (0/1), z = opacidade, w = cor dos pontos (0/1)
     vec4 lineColor;  // cor própria das linhas (linear)
     vec4 point;      // x = diâmetro (px), y = com perspectiva (0/1), z = opacidade, w = suavidade 0..1
-    vec4 tri;        // x = opacidade, y = cor dos pontos (0/1), zw = -
+    vec4 tri;        // x = opacidade, y = cor dos pontos (0/1), z = 1º texel do instante (obturador), w = -
     vec4 triColor;   // cor própria dos triângulos (linear)
 } p;
 
@@ -43,6 +43,7 @@ layout(location = 2) flat out vec4 v_shape;  // x = tipo (0 face, 1 linha, 2 pon
 
 vec4 fetch(int index) {
     const int w = max(int(p.counts.w + 0.5), 1);
+    index += int(p.tri.z + 0.5);
     return texelFetch(u_data, ivec2(index % w, index / w), 0);
 }
 

@@ -22,6 +22,7 @@
 #include "aurea/effects/Parameter.hpp"
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/timeline/Layer.hpp"
+#include "../timeline/RetimeKeys.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -281,6 +282,9 @@ void place_keys(Track& t, i64 srcBase, i64 dstBase, f64 scale) noexcept {
     }
     t.keys = std::move(out);
     t.lastIndex = 0;
+    retime_keys::free_eases(t, [&](i64 time) {
+        return dstBase + static_cast<i64>(std::llround(static_cast<f64>(time - srcBase) * scale));
+    });
 }
 
 } // namespace

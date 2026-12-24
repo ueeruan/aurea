@@ -41,7 +41,8 @@ void main() {
         vec2 q = delta / unit;
         float r = length(q);
         float core = .004 / (r*r + .0008);
-        float halo = exp(-pow((r - .18) / .016, 2.0)) * .1;
+        float ring = (r - .18) / .016;   // negativo dentro do anel: sem pow()
+        float halo = exp(-ring * ring) * .1;
         float streak = exp(-abs(q.y)*350.0) * exp(-abs(q.x)*5.0) * .5;
         vec3 light = p.color.rgb * (core + halo + streak);
         vec2 axis = p.p3.xy * .5 - p.p0.xy;

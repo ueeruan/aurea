@@ -10,7 +10,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.MediaController
-import android.widget.VideoView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.aurea.aurea.R
+import com.aurea.aurea.ui.platform.PlatformVideoView
 import com.aurea.aurea.engine.ImageMemoryPolicy
 import com.aurea.aurea.state.GalleryPublish
 import com.aurea.aurea.ui.theme.*
@@ -177,7 +177,7 @@ internal fun CommunityPostMedia(asset: CommunityAsset, api: CommunityApi, detail
             Text(stringResource(R.string.social_media_error), color = AureaColors.LightTextMuted)
         } else key(url) {
             AndroidView(factory = { context ->
-                VideoView(context).apply {
+                PlatformVideoView(context).apply {
                     setMediaController(MediaController(context).also { it.setAnchorView(this) })
                     setOnErrorListener { _, _, _ -> failed = true; true }
                     setVideoURI(Uri.parse(url))

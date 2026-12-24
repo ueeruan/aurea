@@ -314,6 +314,7 @@ private:
     u64 steps_ = 0;
     u64 lastSteps_ = 0;
     u32 depth_ = 0;
+    u32 convertDepth_ = 0;          ///< conversões aninhadas em andamento (to_string/to_number)
     u32 callNesting_ = 0;
     std::chrono::steady_clock::time_point started_{};
     std::chrono::steady_clock::duration paused_{};

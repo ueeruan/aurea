@@ -36,6 +36,9 @@ namespace aurea::plugins {
 /// O que a instalação pede ao motor (a GPU é dele). Ganchos nulos = sem GPU:
 /// o plugin instala só com a compilação do glslang (projeto sem preview).
 struct InstallHooks {
+    /// Há memória para compilar o plugin e criar os pipelines dele? Chamado antes
+    /// do glslang e antes do quadro de teste. Falso = recusa (`error` preenchido).
+    std::function<bool(std::string& error)> memoryReady;
     std::function<bool(const ComputeDecl&)> supportsCompute;
     /// Compila o SPIR-V no backend ativo (GPUBackend::create_runtime_shader) e
     /// solta o módulo. Devolve vazio quando o backend aceitou; senão a mensagem.
@@ -45,6 +48,21 @@ struct InstallHooks {
     /// tempo em `ms`. Falha = `error` preenchido.
     std::function<bool(const EffectRegistry& registry, EffectTypeId typeId, f32& ms, std::string& error)> testRender;
 };
+
+/// Folga medida do processo. O compilador (glslang e o do driver) não devolve
+/// erro sem memória: o alocador do Android fecha o app. No Linux/Android o que
+/// acaba primeiro costuma ser o número de mapeamentos (vm.max_map_count), com
+/// RAM sobrando: o driver Mali abre vários por pipeline.
+struct MemoryRoom {
+    u64 availableBytes = ~0ull;   ///< ~0 = não medido
+    u64 freeMappings = ~0ull;     ///< ~0 = não medido (só Linux/Android)
+    [[nodiscard]] bool enough() const noexcept {
+        return availableBytes >= kInstallMinAvailableBytes && freeMappings >= kInstallMinFreeMappings;
+    }
+    static constexpr u64 kInstallMinAvailableBytes = 128ull << 20;
+    static constexpr u64 kInstallMinFreeMappings = 4096;
+};
+[[nodiscard]] MemoryRoom measure_memory_room() noexcept;
 
 class PluginManager {
 public:

@@ -42,7 +42,7 @@ public:
 
     // Callbacks do AAudio (públicos por serem chamados de funções C).
     void on_data(f32* out, i32 frames) noexcept;
-    void on_error() noexcept;
+    void on_error(AAudioStreamStruct* failed) noexcept;
 
 private:
     Status open_stream_locked() noexcept;
@@ -51,7 +51,9 @@ private:
     i32 reopen_locked(bool start) noexcept;
     void reopen() noexcept;
 
-    std::mutex mutex_;
+    /// Com prazo: abrir/fechar stream (troca de rota, Bluetooth) segura isto por até
+    /// segundos, e quem só quer o relógio (render e interface) não pode esperar junto.
+    std::timed_mutex mutex_;
     AAudioStreamStruct* stream_ = nullptr;
     audio::AudioRenderFn fn_ = nullptr;
     void* ctx_ = nullptr;
@@ -59,6 +61,7 @@ private:
     std::atomic<i64> delivered_{0};     ///< quadros entregues desde o open (todos os streams)
     std::atomic<i64> streamBase_{0};    ///< delivered_ quando o stream atual abriu
     std::atomic<bool> reopening_{false};
+    std::atomic<AAudioStreamStruct*> failed_{nullptr};   ///< o stream que avisou o erro
     bool closed_ = true;
     /// Latência medida na rota atual. Durante o primeiro timestamp, usa o buffer do stream.
     std::atomic<u32> latency_{0};

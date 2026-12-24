@@ -277,21 +277,31 @@ void main() {
         }
         vec3 acc = vec3(0.0), ws = vec3(0.0);
         float aacc = 0.0;
+        // O que vale para o pixel inteiro fica fora do laço (até 57×57 voltas); as contas são as mesmas.
+        const bool disk = u.p[4].x < 2.5;                                       // sem ângulo: iris() = 1
+        const bool plain = kr.z == 0.0 && kg.z == 0.0 && kb.z == 0.0 && u.p[6].z == 0.0;   // sem anel nem bokeh
+        const vec3 ri = max(vec3(kr.x, kg.x, kb.x), vec3(0.0));
+        const vec3 din = vec3(1.0) / max(ri * ri, vec3(0.25));
+        const vec3 ro = max(vec3(kr.y, kg.y, kb.y), ri + 0.25);
+        const float far_ = max(ro.r, max(ro.g, ro.b)) + 0.5;                    // daqui em diante todo peso é 0
+        const vec2 from = at - Lt.xy;
+        const bool inner = all(greaterThanEqual(from - float(m), vec2(0.0))) && all(lessThanEqual(from + float(m), Lt.zw - 1.0));   // a janela não toca a borda
         for (int dy = -m; dy <= m; ++dy)
             for (int dx = -m; dx <= m; ++dx) {
                 const vec2 o = vec2(dx, dy);
                 const vec2 e = vec2(o.x, o.y / relH);
                 const float rr = length(e);
                 // Juntar (gather) usa o núcleo espelhado: o polígono ímpar vira de ponta-cabeça.
-                const float reach = iris(atan(-e.y, -e.x) - u.p[4].z, u.p[4].x, u.p[4].y);
-                float r = rr / max(reach, 0.05);
+                float r = disk ? rr : rr / max(iris(atan(-e.y, -e.x) - u.p[4].z, u.p[4].x, u.p[4].y), 0.05);
                 if (u.p[5].z > 0.0) r *= 1.0 + u.p[5].z * 0.15 * (h21(floor(e * u.p[5].w * 0.05), 3.1) - 0.5);
-                const vec3 w = vec3(prism_weight(r, kr), prism_weight(r, kg), prism_weight(r, kb));
+                if (r >= far_) continue;
+                const vec3 w = plain ? clamp(ri - r + 0.5, vec3(0.0), vec3(1.0)) * din
+                                     : vec3(prism_weight(r, kr), prism_weight(r, kg), prism_weight(r, kb));
                 if (w.r + w.g + w.b <= 0.0) continue;
                 // Borda da camada: 0 transparente, 1 repete, 2 espelha (d c b | a b c d).
                 vec2 q = at + o - Lt.xy;
                 bool outside = false;
-                for (int k = 0; k < 2; ++k) {
+                for (int k = 0; k < 2 && !inner; ++k) {
                     const float n = Lt[k + 2];
                     if (edge == 0) { if (q[k] < 0.0 || q[k] > n - 1.0) outside = true; }
                     else if (edge == 1) q[k] = clamp(q[k], 0.0, n - 1.0);

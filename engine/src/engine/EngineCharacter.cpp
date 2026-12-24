@@ -347,8 +347,15 @@ public:
             last[r] = previous;
         };
         std::vector<std::thread> pool;
-        for (u32 r = 1; r < runs; ++r) pool.emplace_back([&work, r] { work(r); });
+        // Sem thread livre no processo o std::thread lança: a faixa dele roda aqui.
+        u32 started = 1;
+        try {
+            pool.reserve(runs);
+            for (; started < runs; ++started) pool.emplace_back([&work, r = started] { work(r); });
+        } catch (...) {
+        }
         work(0);
+        for (u32 r = started; r < runs; ++r) work(r);
         for (std::thread& t : pool) t.join();
         if (runs) last_ = last[runs - 1];
         out.insert(out.end(), result.begin(), result.end());
@@ -456,6 +463,14 @@ bool measure_video(VideoSourceFactory& factory, const Asset& asset, const std::v
 }
 
 } // namespace
+
+bool Engine::character_rig_locked(u64 layerId, CompositionId& comp, LayerId& control) noexcept {
+    CharacterControl c;
+    if (!character_control_locked(layerId, c) || c.locked() || c.effect->params[kPartsRig].constant.v[0] < 0.5f) return false;
+    comp = c.compId;
+    control = c.layerId;
+    return true;
+}
 
 bool Engine::character_control_locked(u64 layerId, CharacterControl& out) noexcept {
     out = CharacterControl{};
@@ -705,9 +720,9 @@ u32 Engine::query_character(u64 layerId, f32* out, u32 capacity) noexcept {
     return kCharacterFloats;
 }
 
-Result<u64> Engine::character_create(u64 layerId) noexcept {
+Result<u64> Engine::character_create(u64 layerId, bool alive) noexcept {
     u64 control = 0;
-    auto made = split_character(layerId, kInvalidIndex, &control);
+    auto made = split_character(layerId, kInvalidIndex, &control, alive);
     if (!made.ok()) AUREA_LOG_WARN("personagem nao criado (%d): %s", static_cast<int>(made.status().code()), std::string(made.status().detail()).c_str());
     return made;
 }

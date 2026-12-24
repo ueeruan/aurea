@@ -1936,12 +1936,7 @@ struct TimelineView: View {
             if rulerLeavesSelection() { return }
             // Régua = buscar. Não cria marca: ela divide a faixa com o relógio
             // e o topo do cabeçote, e cada busca deixava uma marca "do nada".
-            // Tocar em cima de uma marca (até 12 pt) abre o editor dela.
-            let target = Int64(max(0, timelineFrame(frame(point.x, width: width))))
-            let marker = model.markerNear(target, tolerance: Int64(8 / max(0.0001, ppf)))
-            model.seek(toFrame: marker ?? target)
-            if let marker { model.openMarkerEditor(marker) }
-            UISelectionFeedbackGenerator().selectionChanged()
+            rulerSeek(point.x, width: width)
         case .none:
             selectedKey = nil; model.clearTimelineKeySelection()
             // Escolhendo várias camadas, errar o clipe não desfaz o lote (sai-se pelo "Concluir").
@@ -3575,12 +3570,7 @@ extension TimelineView {
             if rulerLeavesSelection() { return }
             guard touched.kind == .ruler else { return }
             // 0.3.3 recursos: a régua da 0.3.2 — leva o cabeçote ao instante do dedo;
-            // em cima de uma marca (12 pt) vai até ela e abre o editor (nome, quadro, cor).
-            let target = Int64(max(0, timelineFrame(frame(point.x, width: width))))
-            let marker = model.markerNear(target, tolerance: Int64(8 / max(0.0001, ppf)))
-            model.seek(toFrame: marker ?? target)
-            if let marker { model.openMarkerEditor(marker) }
-            UISelectionFeedbackGenerator().selectionChanged()
+            rulerSeek(point.x, width: width)
             return
         case .eye:
             guard let row else { return }
@@ -3690,11 +3680,27 @@ extension TimelineView {
         }
     }
 
-    /// Régua: em cima de um marcador (8 pt) vai até ele; no resto leva o cursor ao
+    /// Régua: leva o cabeçote ao instante do dedo. 1.2.6: com batidas marcadas, quase todo
+    /// toque caía a 8 pt de uma marca, puxava o cursor e abria o editor. Agora o editor só
+    /// abre no toque em cima da marca em que o cursor JÁ está.
+    private func rulerSeek(_ px: CGFloat, width: CGFloat) {
+        let frames = markers.map { Int64($0.frame) }
+        let at: (Int64) -> CGFloat = { x(Double($0), width: width) }
+        UISelectionFeedbackGenerator().selectionChanged()
+        let playhead = Int64(model.status.playhead)
+        if MarkerNav.opens(frames, x: px, playhead: playhead, near: m.omegaMarkerNear, xOf: at) {
+            model.openMarkerEditor(playhead)
+            return
+        }
+        let marker = MarkerNav.target(frames, x: px, width: width, playhead: model.status.playhead, near: m.omegaMarkerPull, xOf: at)
+        model.seek(toFrame: marker ?? Int64(max(0, timelineFrame(frame(px, width: width)))))
+    }
+
+    /// Régua: em cima de um marcador (3 pt) vai até ele; no resto leva o cursor ao
     /// quadro tocado (relatório #11 — antes só navegava entre marcadores).
     private func omegaRulerTap(_ px: CGFloat, width: CGFloat) {
         let frames = markers.map { Int64($0.frame) }
-        let marker = MarkerNav.target(frames, x: px, width: width, playhead: model.status.playhead, near: m.omegaMarkerNear,
+        let marker = MarkerNav.target(frames, x: px, width: width, playhead: model.status.playhead, near: m.omegaMarkerPull,
                                       xOf: { x(Double($0), width: width) })
         pause()
         model.seek(toFrame: marker ?? Int64(max(0, timelineFrame(frame(px, width: width)))))

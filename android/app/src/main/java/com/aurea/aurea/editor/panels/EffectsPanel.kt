@@ -288,6 +288,12 @@ private fun effectPresetLabel(id: String): Int? = when (id) {
     "copies_orbit" -> R.string.copies_orbit
     "copies_magnet" -> R.string.copies_magnet
     "copies_field" -> R.string.copies_field
+    "voice_deep" -> R.string.fxp_voice_deep
+    "voice_high" -> R.string.fxp_voice_high
+    "voice_small" -> R.string.fxp_voice_small
+    "voice_monster" -> R.string.fxp_voice_monster
+    "voice_robot" -> R.string.fxp_voice_robot
+    "voice_radio" -> R.string.fxp_voice_radio
     "impact" -> R.string.fxp_impact
     "handheld" -> R.string.fxp_handheld
     "glitch" -> R.string.fxp_glitch
@@ -310,7 +316,7 @@ private fun effectPresetLabel(id: String): Int? = when (id) {
     "anime" -> R.string.fxp_enhance_anime
     "upscaled" -> R.string.fxp_enhance_upscaled
     "film" -> R.string.fxp_enhance_film
-    else -> null
+    else -> sceneToolPresetLabel(id)
 }
 
 /** Um efeito mostrado dentro de outro painel (o Céu da nuvem 3D): as abas de lá e o que vai em cima do cartão. */
@@ -451,8 +457,8 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
             request != null && it.typeId == request.type &&
                 (request.curveEffect?.let { id -> it.effectId == id } ?: (it.effectId !in request.previous))
         }
-        if (requested >= 0) store.consumeEffectFocus()
         if (!tabbed) {
+            if (requested >= 0) store.consumeEffectFocus()
             if (openId == null || openId !in ids) openId = effects.firstOrNull()?.effectId
             return@LaunchedEffect
         }
@@ -478,6 +484,9 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
             if (target in added && previous == 0) longGuideFor = target
             androidx.compose.runtime.withFrameNanos { }
             if (openId != target) openEffect(target)
+            // Só agora: consumir o pedido muda a chave deste efeito, que recomeça e
+            // cancelava a abertura no withFrameNanos (o cartão ficava fechado).
+            if (requested >= 0) store.consumeEffectFocus()
         } else if (openId != null && openId !in ids) {
             closeEffect(false)
         }

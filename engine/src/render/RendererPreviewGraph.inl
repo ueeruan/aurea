@@ -87,6 +87,8 @@ void Renderer::cancel_preview_graph() noexcept {
             [](const SliceTexture& e) { return !e.tex.valid(); }), sliceCache_.end());
         sliceGraphFrame_ = ~0ull;
     }
+    // O mesmo vale para as imagens, máscaras e fluxos que este grafo guardou.
+    drop_unrecorded_caches(pending.completion.buildFrame);
     if (pending.snapshot) pending.snapshot->release_video_frames();
     release_preview_graph_scope();
 }

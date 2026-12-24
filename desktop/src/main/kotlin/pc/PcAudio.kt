@@ -39,9 +39,19 @@ class PcAudioPreview {
     @Synchronized fun play() {
         if (playing || pcm.isEmpty()) return
         playing = true
+        // Os dados desta execução: release() troca `pcm` por um vazio enquanto a thread toca.
+        val pcm = pcm
         thread = Thread({
-            val l = (AudioSystem.getLine(DataLine.Info(SourceDataLine::class.java, fmt)) as SourceDataLine).also { line = it }
-            l.open(fmt, 48000); l.start()
+            // PC sem saída de som (ou placa em uso exclusivo): não toca, e a thread não derruba o programa.
+            val l = try {
+                (AudioSystem.getLine(DataLine.Info(SourceDataLine::class.java, fmt)) as SourceDataLine).also { it.open(fmt, 48000); line = it }
+            } catch (e: Exception) {
+                PcLog.write('W', "PcAudio", "sem saída de áudio", e)
+                playing = false
+                onEnd?.invoke()
+                return@Thread
+            }
+            l.start()
             val buf = ByteArray(4096)
             while (playing) {
                 if (pos >= pcm.size) { if (looping) pos = 0 else break }

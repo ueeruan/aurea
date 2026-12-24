@@ -15,6 +15,9 @@
 // =============================================================================
 
 export const PLAY_PACKAGE = "com.aurea.editor";
+/** Loja muda não pode prender o app (GET /api/entitlements confere a renovação na abertura). */
+const PRAZO_LOJA_MS = 10_000;
+const prazo = () => AbortSignal.timeout(PRAZO_LOJA_MS);
 
 export const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const b64urlText = (text) => b64url(new TextEncoder().encode(text));
@@ -40,7 +43,7 @@ export async function googleServiceAccessToken(accountJson, scope) {
   const assertion = await signedJwt({ alg: "RS256", typ: "JWT" }, { iss: account.client_email,
     scope, aud: "https://oauth2.googleapis.com/token",
     iat: now, exp: now + 600 }, key, "RSASSA-PKCS1-v1_5");
-  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST",
+  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", signal: prazo(),
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }) });
   if (!r.ok) throw new Error("google_auth_failed");
@@ -59,13 +62,13 @@ export async function verifyGooglePurchase(env, token, product) {
   const access = await googleAccessToken(env);
   const base = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PLAY_PACKAGE}`
     + `/purchases/products/${encodeURIComponent(product)}/tokens/${encodeURIComponent(token)}`;
-  const r = await fetch(base, { headers: { authorization: `Bearer ${access}` } });
+  const r = await fetch(base, { signal: prazo(), headers: { authorization: `Bearer ${access}` } });
   if (r.status === 404 || r.status === 400 || r.status === 410) return { error: "purchase_invalid" };
   if (!r.ok) throw new Error("google_verify_failed");
   const p = await r.json();
   if (p.purchaseState !== 0) return { error: p.purchaseState === 2 ? "purchase_pending" : "purchase_invalid" };
   if (p.acknowledgementState === 0) {
-    const ack = await fetch(`${base}:acknowledge`, { method: "POST", headers: { authorization: `Bearer ${access}`, "content-type": "application/json" }, body: "{}" });
+    const ack = await fetch(`${base}:acknowledge`, { method: "POST", signal: prazo(), headers: { authorization: `Bearer ${access}`, "content-type": "application/json" }, body: "{}" });
     if (!ack.ok) throw new Error("google_ack_failed");
   }
   return { key: `google:${p.orderId || token}` };
@@ -88,7 +91,7 @@ function jwsPayload(signed) {
 async function appleGet(env, path) {
   const jwt = await appleJwt(env);
   for (const host of ["api.storekit.itunes.apple.com", "api.storekit-sandbox.itunes.apple.com"]) {
-    const r = await fetch(`https://${host}${path}`, { headers: { authorization: `Bearer ${jwt}` } });
+    const r = await fetch(`https://${host}${path}`, { signal: prazo(), headers: { authorization: `Bearer ${jwt}` } });
     if (r.status === 404) continue;
     if (r.status === 400) return null;
     if (!r.ok) throw new Error("apple_verify_failed");
@@ -131,7 +134,7 @@ export async function verifyGoogleSubscription(env, token, product) {
   const access = await googleAccessToken(env);
   const url = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PLAY_PACKAGE}`
     + `/purchases/subscriptionsv2/tokens/${encodeURIComponent(token)}`;
-  const r = await fetch(url, { headers: { authorization: `Bearer ${access}` } });
+  const r = await fetch(url, { signal: prazo(), headers: { authorization: `Bearer ${access}` } });
   if (r.status === 404 || r.status === 400 || r.status === 410) return { error: "purchase_invalid" };
   if (!r.ok) throw new Error("google_verify_failed");
   const s = await r.json();

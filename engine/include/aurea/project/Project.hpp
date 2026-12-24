@@ -132,6 +132,8 @@ struct EditorSettings {
     u8   uiMode = kUiModeComposition;
     /// Só da leitura: o ímã ANTES da Edição antiga ([EditMagnetBefore]), para a conversão.
     u8   magnetBeforeEdit = 0;
+    /// 1.2.6: o arquivo sai com `Reviewed`. Só os testes desligam, para gravar como a 1.2.5.
+    bool magnetReviewed = true;
 };
 
 /// Bits de `EditorSettings::magnetBeforeEdit`.
@@ -139,6 +141,9 @@ namespace EditMagnetBefore {
 inline constexpr u8 Recorded = 1;      ///< o estado abaixo foi registrado na troca para a Edição
 inline constexpr u8 CompMagnet = 2;    ///< o modo Edição (ímã) da composição já estava ligado
 inline constexpr u8 AnyLine = 4;       ///< alguma linha já era magnética (escolha da pessoa)
+/// 1.2.6: gravado por uma versão em que o ímã da Composição só existe se a pessoa ligou.
+/// Sem o bit, o ímã veio herdado (Edição antiga, trilha principal) e é solto ao abrir.
+inline constexpr u8 Reviewed = 8;
 }
 
 struct ProjectMetadata {

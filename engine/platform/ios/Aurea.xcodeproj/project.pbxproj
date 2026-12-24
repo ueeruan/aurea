@@ -19,9 +19,12 @@
 		CC5120000000000000000001 /* MotionSculptModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5120000000000000000002 /* MotionSculptModel.swift */; };
 		CC5140000000000000000001 /* CharacterPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5140000000000000000002 /* CharacterPanelView.swift */; };
 		B0E520DEC2026000000000A1 /* BonesPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E520DEC2026000000000A2 /* BonesPanel.swift */; };
+		CC51F0000000000000000001 /* CharacterPartsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC51F0000000000000000002 /* CharacterPartsView.swift */; };
 		CC5160000000000000000001 /* CharacterPads.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5160000000000000000002 /* CharacterPads.swift */; };
 		CC5150000000000000000001 /* Scene3DPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5150000000000000000002 /* Scene3DPanels.swift */; };
 		CC5170000000000000000001 /* AmParams.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5170000000000000000002 /* AmParams.swift */; };
+		CC5190000000000000000001 /* Scene3DTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5190000000000000000002 /* Scene3DTools.swift */; };
+		CC5191000000000000000001 /* MaterialLobesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5191000000000000000002 /* MaterialLobesView.swift */; };
 		CC5180000000000000000001 /* CaptionAmPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5180000000000000000002 /* CaptionAmPanel.swift */; };
 		CC5120000000000000000003 /* MotionSculptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5120000000000000000004 /* MotionSculptView.swift */; };
 		CC5120000000000000000005 /* TouchIndicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5120000000000000000006 /* TouchIndicator.swift */; };
@@ -140,6 +143,7 @@
 		AE00000000000000000000A9 /* ProjectCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000000A8 /* ProjectCards.swift */; };
 		AE00000000000000000000AB /* Sheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000000AA /* Sheets.swift */; };
 		0E0A00000000000000000F02 /* AnchoredMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E0A00000000000000000F01 /* AnchoredMenu.swift */; };
+		4B00000000000000000000A2 /* DuckCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B00000000000000000000A1 /* DuckCard.swift */; };
 		0E04000000000000000000B2 /* LayerPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E04000000000000000000B1 /* LayerPanelView.swift */; };
 		0E06000000000000000006A2 /* OmegaContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E06000000000000000006A1 /* OmegaContent.swift */; };
 		0E06000000000000000006A4 /* FontBrowserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E06000000000000000006A3 /* FontBrowserView.swift */; };
@@ -191,9 +195,12 @@
 		CC5120000000000000000002 /* MotionSculptModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionSculptModel.swift; sourceTree = "<group>"; };
 		CC5140000000000000000002 /* CharacterPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterPanelView.swift; sourceTree = "<group>"; };
 		B0E520DEC2026000000000A2 /* BonesPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BonesPanel.swift; sourceTree = "<group>"; };
+		CC51F0000000000000000002 /* CharacterPartsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterPartsView.swift; sourceTree = "<group>"; };
 		CC5160000000000000000002 /* CharacterPads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterPads.swift; sourceTree = "<group>"; };
 		CC5150000000000000000002 /* Scene3DPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scene3DPanels.swift; sourceTree = "<group>"; };
 		CC5170000000000000000002 /* AmParams.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmParams.swift; sourceTree = "<group>"; };
+		CC5190000000000000000002 /* Scene3DTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scene3DTools.swift; sourceTree = "<group>"; };
+		CC5191000000000000000002 /* MaterialLobesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialLobesView.swift; sourceTree = "<group>"; };
 		CC5180000000000000000002 /* CaptionAmPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptionAmPanel.swift; sourceTree = "<group>"; };
 		CC5120000000000000000004 /* MotionSculptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionSculptView.swift; sourceTree = "<group>"; };
 		CC5120000000000000000006 /* TouchIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchIndicator.swift; sourceTree = "<group>"; };
@@ -319,6 +326,7 @@
 		AE00000000000000000000A8 /* ProjectCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectCards.swift; sourceTree = "<group>"; };
 		AE00000000000000000000AA /* Sheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sheets.swift; sourceTree = "<group>"; };
 		0E0A00000000000000000F01 /* AnchoredMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnchoredMenu.swift; sourceTree = "<group>"; };
+		4B00000000000000000000A1 /* DuckCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuckCard.swift; sourceTree = "<group>"; };
 		0E04000000000000000000B1 /* LayerPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerPanelView.swift; sourceTree = "<group>"; };
 		0E06000000000000000006A1 /* OmegaContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmegaContent.swift; sourceTree = "<group>"; };
 		0E06000000000000000006A3 /* FontBrowserView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FontBrowserView.swift; sourceTree = "<group>"; };
@@ -404,8 +412,11 @@
 				CC5140000000000000000002 /* CharacterPanelView.swift */,
 				B0E520DEC2026000000000A2 /* BonesPanel.swift */,
 				CC5160000000000000000002 /* CharacterPads.swift */,
+				CC51F0000000000000000002 /* CharacterPartsView.swift */,
 				CC5150000000000000000002 /* Scene3DPanels.swift */,
 				CC5170000000000000000002 /* AmParams.swift */,
+				CC5190000000000000000002 /* Scene3DTools.swift */,
+				CC5191000000000000000002 /* MaterialLobesView.swift */,
 				CC5180000000000000000002 /* CaptionAmPanel.swift */,
 				CC5120000000000000000006 /* TouchIndicator.swift */,
 				CC5130000000000000000002 /* UiV2.swift */,
@@ -501,6 +512,7 @@
 				AE00000000000000000000A8 /* ProjectCards.swift */,
 				AE00000000000000000000AA /* Sheets.swift */,
 				0E0A00000000000000000F01 /* AnchoredMenu.swift */,
+				4B00000000000000000000A1 /* DuckCard.swift */,
 				0E04000000000000000000B1 /* LayerPanelView.swift */,
 				0E06000000000000000006A1 /* OmegaContent.swift */,
 				0E06000000000000000006A3 /* FontBrowserView.swift */,
@@ -800,8 +812,11 @@
 				CC5140000000000000000001 /* CharacterPanelView.swift in Sources */,
 				B0E520DEC2026000000000A1 /* BonesPanel.swift in Sources */,
 				CC5160000000000000000001 /* CharacterPads.swift in Sources */,
+				CC51F0000000000000000001 /* CharacterPartsView.swift in Sources */,
 				CC5150000000000000000001 /* Scene3DPanels.swift in Sources */,
 				CC5170000000000000000001 /* AmParams.swift in Sources */,
+				CC5190000000000000000001 /* Scene3DTools.swift in Sources */,
+				CC5191000000000000000001 /* MaterialLobesView.swift in Sources */,
 				CC5180000000000000000001 /* CaptionAmPanel.swift in Sources */,
 				CC5120000000000000000005 /* TouchIndicator.swift in Sources */,
 				CC5130000000000000000001 /* UiV2.swift in Sources */,
@@ -881,6 +896,7 @@
 				AE00000000000000000000A9 /* ProjectCards.swift in Sources */,
 				AE00000000000000000000AB /* Sheets.swift in Sources */,
 				0E0A00000000000000000F02 /* AnchoredMenu.swift in Sources */,
+				4B00000000000000000000A2 /* DuckCard.swift in Sources */,
 				0E04000000000000000000B2 /* LayerPanelView.swift in Sources */,
 				0E06000000000000000006A2 /* OmegaContent.swift in Sources */,
 				0E06000000000000000006A4 /* FontBrowserView.swift in Sources */,
@@ -981,8 +997,8 @@
 				CODE_SIGN_ENTITLEMENTS = app/Aurea.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2251;
-				MARKETING_VERSION = 1.2.5;
+				CURRENT_PROJECT_VERSION = 2252;
+				MARKETING_VERSION = 1.2.6;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
@@ -1059,8 +1075,8 @@
 				CODE_SIGN_ENTITLEMENTS = app/Aurea.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2251;
-				MARKETING_VERSION = 1.2.5;
+				CURRENT_PROJECT_VERSION = 2252;
+				MARKETING_VERSION = 1.2.6;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",

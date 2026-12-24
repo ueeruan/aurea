@@ -43,7 +43,7 @@ function deJsonB64url(s) {
 async function chavesPublicas(buscar) {
   const agora = Date.now();
   if (cache.chaves && agora < cache.ate) return cache.chaves;
-  const r = await buscar(JWKS_URL);
+  const r = await buscar(JWKS_URL, { signal: AbortSignal.timeout(10_000) });
   if (!r.ok) throw new Error("jwks_indisponivel");
   const corpo = await r.json();
   const m = /max-age=(\d+)/.exec(r.headers.get("cache-control") ?? "");

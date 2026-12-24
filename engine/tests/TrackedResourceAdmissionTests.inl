@@ -224,3 +224,34 @@ AUREA_TEST(TrackedResourceAdmission, LiveSystemHeadroomAdmitsWhatTheStartupBudge
     pool.release(big);
     pool.end_frame(); pool.clear();
 }
+
+// 1.2.6 (P0-2, "o app fecha ao exportar" no iPhone): o sistema mata o processo sem
+// a alocacao falhar. Com o piso, a textura que nao cabe na folga real e recusada
+// como falta de memoria; reaproveitar uma que ja existe continua valendo.
+AUREA_TEST(TrackedResourceAdmission, HeadroomFloorRefusesNewTexturesBeforeTheSystemKillsTheApp) {
+    MockBackend backend; TransientTexturePool pool;
+    const auto image = rt(1024, 1024); const u64 bytes = image.estimated_bytes();
+    g_liveHeadroom = 100ull << 20;
+    pool.begin_frame(backend, 1);
+    const auto open = pool.acquire(image); AUREA_CHECK(open.valid());   // sem guarda: como antes
+    pool.release(open); pool.end_frame();
+    pool.set_headroom_floor(&live_headroom_for_test, nullptr, 224ull << 20);
+    pool.begin_frame(backend, 2);
+    const auto reused = pool.acquire(image); AUREA_CHECK(reused.valid());
+    const auto refused = pool.acquire_checked(image);
+    AUREA_CHECK(!refused.ok()); AUREA_CHECK(refused.status().code() == Errc::OutOfDeviceMemory);
+    AUREA_CHECK_EQ(backend.texturesCreated, 1u);
+    pool.release(reused); pool.end_frame();
+    // A medida do sistema atrasa: o que este quadro ja criou conta como gasto.
+    g_liveHeadroom = (224ull << 20) + bytes + bytes / 2;
+    pool.begin_frame(backend, 3);
+    const auto a = pool.acquire(image); const auto b = pool.acquire(image);
+    AUREA_CHECK(a.valid()); AUREA_CHECK(b.valid());
+    AUREA_CHECK(!pool.acquire(image).valid());
+    pool.set_headroom_floor(&live_headroom_for_test, nullptr, 96ull << 20);   // ultimo degrau
+    const auto last = pool.acquire(image); AUREA_CHECK(last.valid());
+    g_liveHeadroom = ~0ull;                                                  // sem medida: sem guarda
+    const auto unknown = pool.acquire(image); AUREA_CHECK(unknown.valid());
+    for (const auto x : {a, b, last, unknown}) pool.release(x);
+    pool.end_frame(); pool.clear();
+}

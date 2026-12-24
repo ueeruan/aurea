@@ -281,3 +281,42 @@ AUREA_TEST(OmegaTimeline, KeysTrimAtPlayheadKeepsTheSourceWithSpeedAndOffset) {
     AUREA_CHECK_EQ(r.L(r.a)->start.value, static_cast<i64>(10));
     AUREA_CHECK_EQ(r.L(r.a)->end.value, static_cast<i64>(40));
 }
+
+AUREA_TEST(OmegaTimeline, StretchingCarriesTheMotionPathAndTheFreeCurve) {
+    // As alças do caminho e os pontos da curva livre moram fora do keyframe:
+    // ficavam no quadro antigo e o movimento mudava ao esticar.
+    StretchRig r;
+    Layer* l = r.L(r.a);
+    Track& y = l->tracks.get_or_create(TrackProperty::PositionY);
+    y.set(FrameIndex{60}, 0.0f);
+    y.set(FrameIndex{120}, 0.0f);
+    l->positionTangents = {SpatialTangent{60, {}, {0, 200, 0}}, SpatialTangent{120, {0, 200, 0}, {}}};
+    Track& o = l->tracks.get_or_create(TrackProperty::Opacity);
+    o.set(FrameIndex{60}, 0.0f);
+    o.set(FrameIndex{120}, 1.0f);
+    o.set_interpolation(FrameIndex{60}, Interpolation::FreeCurve, 0, 0, 1, 1);
+    FreeEasePoint first{}, middle{}, last{};
+    middle.x = 0.5f; middle.y = 1.4f; last.x = 1.0f; last.y = 1.0f;
+    o.put_free_ease(FrameIndex{60}, {first, middle, last});
+    AUREA_CHECK(r.e.stretch_layer_span(r.a, 0, 120));
+    l = r.L(r.a);
+    AUREA_CHECK_EQ(l->positionTangents.size(), usize{2});
+    AUREA_CHECK(find_spatial_tangent(l->positionTangents, 60) && find_spatial_tangent(l->positionTangents, 180));
+    AUREA_CHECK_NEAR(l->tracks.find(TrackProperty::Opacity)->sample(FrameIndex{120}), 1.4f, 1e-3f);
+}
+
+AUREA_TEST(OmegaTimeline, MovingAPositionKeyframeCarriesItsPathHandle) {
+    StretchRig r;
+    Layer* l = r.L(r.a);
+    l->positionTangents = {SpatialTangent{60, {}, {0, 200, 0}}, SpatialTangent{120, {0, 200, 0}, {}}};
+    Command c;
+    c.type = CommandType::KeyframeMove;
+    c.keyframe_move.track = TrackRef{LayerId::unpack(r.a), TrackProperty::PositionX};
+    c.keyframe_move.fromTime = FrameIndex{120};
+    c.keyframe_move.toTime = FrameIndex{100};
+    AUREA_CHECK(r.e.apply_command(c).ok());
+    AUREA_CHECK(find_spatial_tangent(r.L(r.a)->positionTangents, 100) != nullptr);
+    AUREA_CHECK(find_spatial_tangent(r.L(r.a)->positionTangents, 120) == nullptr);
+    r.undo();
+    AUREA_CHECK(find_spatial_tangent(r.L(r.a)->positionTangents, 120) != nullptr);
+}

@@ -186,7 +186,7 @@ void main() {
         float fall = 1.0 - smoothstep(0.0, max(p.p0.z, 0.01) * H * 1.5, travel);
         // Muito longe, o chão some no horizonte (sem serrilhado infinito).
         float horizonFade = 1.0 - smoothstep(H * 6.0, H * 12.0, dist);
-        float grazing = pow(1.0 - abs(dot(dir, n)), 3.0);
+        float grazing = pow(max(1.0 - abs(dot(dir, n)), 0.0), 3.0);
         // O chão entra aos poucos a partir da base do que está em pé nele.
         float edge = smoothstep(0.0, max(p.q1.x * 0.5 * H, 1.0), abs(wf.z));
         vec4 outPx = compose(s, f, refl, fall, light, grazing);

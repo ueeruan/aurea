@@ -13,7 +13,7 @@
 //  O Worker não registra argumentos nem resultados no log.
 // =============================================================================
 
-import { json, lerSessao } from "./contas.js";
+import { json, lerBytes, lerSessao } from "./contas.js";
 import { rotaDeAuthMcp, lerTokenMcp, naoAutorizado, jsonCors, preflight } from "./mcp_auth.js";
 import { SESSION_TOOLS, publicTool } from "./mcp_catalog.js";
 import { AUREAOS_TOOLS, isAureaosTool, callAureaosTool, listResources, readResource, RESOURCE_TEMPLATES, PROMPTS, getPrompt, loadBrain, AUREA_BRIDGE } from "./aureaos.js";
@@ -47,11 +47,9 @@ const rpcErr = (id, code, message, status = 200) => jsonCors({ jsonrpc: "2.0", i
 const novaSessao = () => { const b = new Uint8Array(16); crypto.getRandomValues(b); return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join(""); };
 
 async function lerCorpo(req) {
-  const declarado = Number(req.headers.get("content-length"));
-  if (Number.isFinite(declarado) && declarado > BODY_MAX) return { erro: "grande" };
-  const texto = await req.text();
-  if (texto.length > BODY_MAX) return { erro: "grande" };
-  try { return { valor: JSON.parse(texto) }; } catch { return { erro: "json" }; }
+  const bytes = await lerBytes(req, BODY_MAX);
+  if (!bytes) return { erro: "grande" };
+  try { return { valor: JSON.parse(new TextDecoder().decode(bytes)) }; } catch { return { erro: "json" }; }
 }
 
 // --- AureaOS pago (aurea_aureaos em entitlements.js) ------------------------------------

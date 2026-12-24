@@ -19,6 +19,7 @@
 // =============================================================================
 #pragma once
 
+#include "aurea/scene3d/MaterialLobes.hpp"
 #include "aurea/core/Types.hpp"
 #include "aurea/core/Handle.hpp"
 #include "aurea/core/Math.hpp"
@@ -581,20 +582,33 @@ struct MaterialOverride {
     f32 emissiveStrength = 1.0f;
     /// Persistent ID of the procedural surface finish. Zero leaves the asset's finish unchanged.
     u32 finishProfile = 0;
+    /// MATERIAL AVANÇADO (v88; MaterialLobes.hpp): verniz, vidro, tecido, desenho e
+    /// imperfeições, nos bits 10..29 da máscara.
+    scene3d::LobeValues lobes = scene3d::neutral_lobes();
     [[nodiscard]] bool has_texture() const noexcept { return textureImage != 0 || textureLayer != 0; }
 };
 
 /// Canais do ajuste de material (o paramIndex de TrackProperty::MaterialParam
 /// e o bit da máscara): 0..2 cor, 3 opacidade, 4 metal, 5 rugosidade e, na
 /// v76, 6..8 cor da emissão e 9 força da emissão. Só se acrescenta no fim.
-inline constexpr u32 kMaterialParamCount = 10;
+/// Os canais do material avançado (scene3d::MaterialLobe) continuam a lista.
+inline constexpr u32 kMaterialBaseParamCount = scene3d::kFirstMaterialLobe;
+inline constexpr u32 kMaterialParamCount = static_cast<u32>(scene3d::MaterialLobe::Count);
 inline constexpr u32 kMaterialParamMask = (1u << kMaterialParamCount) - 1u;
 /// Os bits da emissão (cor + força).
 inline constexpr u32 kMaterialEmissionMask = 0x3C0u;
 inline constexpr f32 kMaterialEmissionMax = 20.0f;
-/// Teto de cada canal (o piso é 0): a força da emissão passa de 1.
-[[nodiscard]] constexpr f32 material_param_max(u32 param) noexcept { return param == 9 ? kMaterialEmissionMax : 1.0f; }
+inline constexpr u32 kMaterialLobeMask = kMaterialParamMask & ~((1u << kMaterialBaseParamCount) - 1u);
+/// Teto e piso de cada canal: a força da emissão passa de 1, o IOR começa em 1.
+[[nodiscard]] constexpr f32 material_param_max(u32 param) noexcept {
+    if (param >= kMaterialBaseParamCount && param < kMaterialParamCount) return scene3d::kLobeRanges[param - kMaterialBaseParamCount].maximum;
+    return param == 9 ? kMaterialEmissionMax : 1.0f;
+}
+[[nodiscard]] constexpr f32 material_param_min(u32 param) noexcept {
+    return param >= kMaterialBaseParamCount && param < kMaterialParamCount ? scene3d::kLobeRanges[param - kMaterialBaseParamCount].minimum : 0.0f;
+}
 [[nodiscard]] inline f32 material_override_field(const MaterialOverride& o, u32 param) noexcept {
+    if (param >= kMaterialBaseParamCount && param < kMaterialParamCount) return o.lobes[param - kMaterialBaseParamCount];
     switch (param) {
         case 0: return o.baseColor.x; case 1: return o.baseColor.y; case 2: return o.baseColor.z;
         case 3: return o.baseColor.w; case 4: return o.metallic; case 5: return o.roughness;
@@ -603,6 +617,7 @@ inline constexpr f32 kMaterialEmissionMax = 20.0f;
     }
 }
 inline void set_material_override_field(MaterialOverride& o, u32 param, f32 v) noexcept {
+    if (param >= kMaterialBaseParamCount && param < kMaterialParamCount) { o.lobes[param - kMaterialBaseParamCount] = v; return; }
     switch (param) {
         case 0: o.baseColor.x = v; break; case 1: o.baseColor.y = v; break; case 2: o.baseColor.z = v; break;
         case 3: o.baseColor.w = v; break; case 4: o.metallic = v; break; case 5: o.roughness = v; break;
@@ -658,6 +673,11 @@ struct Model3DData {
     /// editar uma luz da mesma composição — antes só mexer no metálico/rugosidade
     /// fazia a luz aparecer no objeto.
     bool    sceneLightsFileUnlit = false;
+    /// v88: as extensões de material do ARQUIVO (tecido, vidro com espessura,
+    /// anisotropia, filme fino…) e um palpite melhor para o material que ele não
+    /// descreve. Falso = o de antes (projeto antigo abre igual); toda importação
+    /// nova que precisa dele nasce ligada.
+    bool    fileLobes = false;
     /// Mostrar interior (dupla face) — ver ModelInterior.
     ModelInterior interior = ModelInterior::Auto;
     /// Índices de LOD forçado, ou -1 para automático por tamanho na tela.

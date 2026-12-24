@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ferramentas de cena 3D (22/12/2026): deformar, espalhar, física e movimento de câmera. -->
+<resources>
+    <string name="s3t_title">Инструменты сцены</string>
+    <string name="s3t_deform_more">Добавить ещё деформацию</string>
+    <string name="fx3d_name_deform">3D-деформация</string>
+    <string name="fx3d_desc_deform">Скручивает, сгибает, сужает, растягивает, волнует или округляет 3D-объект. Можно сложить несколько.</string>
+    <string name="fx3d_name_scatter">Рассеять по поверхности</string>
+    <string name="fx3d_desc_scatter">Размещает копии объекта на другом 3D-слое. Все используют одну сетку.</string>
+    <string name="fx3d_name_physics">Падение с физикой</string>
+    <string name="fx3d_desc_physics">Буквы, части или копии падают, сталкиваются и складываются в кучу. В обратном порядке собирают объект.</string>
+    <string name="fx3d_name_camera_motion">Движение камеры</string>
+    <string name="fx3d_desc_camera_motion">Съёмка с рук, облёт цели, эффект головокружения и автофокус.</string>
+    <string name="fxp_deform_twist">Скручивание</string>
+    <string name="fxp_deform_arc">Дуга</string>
+    <string name="fxp_deform_ring">Кольцо</string>
+    <string name="fxp_deform_tip">Остриё</string>
+    <string name="fxp_deform_flag">Флаг</string>
+    <string name="fxp_deform_jelly">Желе</string>
+    <string name="fxp_deform_ball">Шар</string>
+    <string name="fxp_physics_fall">Падение</string>
+    <string name="fxp_physics_rubber">Резина</string>
+    <string name="fxp_physics_burst">Взрывом</string>
+    <string name="fxp_physics_build">Сборка</string>
+    <string name="fxp_camera_hand">Лёгкая рука</string>
+    <string name="fxp_camera_action">Экшен</string>
+    <string name="fxp_camera_orbit">Полный облёт</string>
+    <string name="copies_sphere">Сфера</string>
+    <string name="copies_spiral">Спираль</string>
+    <string name="copies_cube">Куб</string>
+    <string name="copies_rise">Появление волной</string>
+</resources>

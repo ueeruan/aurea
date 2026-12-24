@@ -2799,6 +2799,7 @@ private fun layerToolEntries(store: EditorStore, ui: EditorUi, row: LayerRow, mu
         id = id, kind = row.kind, locked = row.locked, start = row.startFrame, end = row.endFrame, adjustment = row.adjustment,
         vector = isPrimary && store.isVectorLayer, drawing = isPrimary && store.isDrawingLayer,
         text3D = isPrimary && store.text3d != null, effectCount = row.effectCount,
+        character = type == LayerType.Group && store.characterInfo(id)?.exists == true,
     )
     val spec = layerPanelSpec(pl)
     // Fileira 1 da grade: Velocidade e o som.
@@ -2825,6 +2826,8 @@ private fun layerToolEntries(store: EditorStore, ui: EditorUi, row: LayerRow, mu
             LayerSlot.CameraSculpt -> R.string.camera_sculpt_title
             LayerSlot.Ungroup -> R.string.lp_undo_precomp
             LayerSlot.LyricEdits -> R.string.edits_tool
+            LayerSlot.Live2D -> R.string.l2d_short
+            LayerSlot.Environment -> R.string.s3d_env_title
         }
         val glyph = when (slot) {
             LayerSlot.ColorFill -> CupertinoGlyph.Paintbrush
@@ -2839,12 +2842,14 @@ private fun layerToolEntries(store: EditorStore, ui: EditorUi, row: LayerRow, mu
             LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> CupertinoGlyph.Scribble
             LayerSlot.Ungroup -> CupertinoGlyph.SquareGrid2x2
             LayerSlot.LyricEdits -> CupertinoGlyph.MusicNote
+            LayerSlot.Live2D -> CupertinoGlyph.PersonCropCircle
+            LayerSlot.Environment -> CupertinoGlyph.Lightbulb
         }
         if (slot == LayerSlot.Edit && edit == null) return@forEach
         out += MenuEntry.Item(stringResource(label), glyph = glyph) {
             when (slot) {
                 LayerSlot.ColorFill -> open(when {
-                    type == LayerType.Model3D -> com.aurea.aurea.editor.panels.EditorPanel.Element3D
+                    type == LayerType.Model3D -> com.aurea.aurea.editor.panels.EditorPanel.Element3D.also { com.aurea.aurea.editor.panels.Element3DRequest.face = com.aurea.aurea.editor.panels.Face3D.Material }
                     pl.vector -> com.aurea.aurea.editor.panels.EditorPanel.Vector
                     else -> com.aurea.aurea.editor.panels.EditorPanel.Shape
                 })
@@ -2861,7 +2866,10 @@ private fun layerToolEntries(store: EditorStore, ui: EditorUi, row: LayerRow, mu
                     LayerEdit.Drawing -> open(com.aurea.aurea.editor.panels.EditorPanel.Drawing)
                     LayerEdit.MediaShape -> open(com.aurea.aurea.editor.panels.EditorPanel.Mask)
                     LayerEdit.Camera -> open(com.aurea.aurea.editor.panels.EditorPanel.Camera)
-                    LayerEdit.Light, LayerEdit.Material -> open(com.aurea.aurea.editor.panels.EditorPanel.Element3D)
+                    LayerEdit.Light, LayerEdit.Material -> {
+                        com.aurea.aurea.editor.panels.Element3DRequest.face = if (edit == LayerEdit.Light) com.aurea.aurea.editor.panels.Face3D.Scene else com.aurea.aurea.editor.panels.Face3D.Object
+                        open(com.aurea.aurea.editor.panels.EditorPanel.Element3D)
+                    }
                     LayerEdit.Particles -> open(com.aurea.aurea.editor.panels.EditorPanel.Particles)
                     null -> Unit
                 }
@@ -2877,6 +2885,11 @@ private fun layerToolEntries(store: EditorStore, ui: EditorUi, row: LayerRow, mu
                 LayerSlot.Effects -> open(com.aurea.aurea.editor.panels.EditorPanel.Effects)
                 LayerSlot.CutTransition -> ui.editingCutTransition = id
                 LayerSlot.Mask -> open(com.aurea.aurea.editor.panels.EditorPanel.Mask)
+                LayerSlot.Live2D -> open(com.aurea.aurea.editor.panels.EditorPanel.Character)
+                LayerSlot.Environment -> {
+                    com.aurea.aurea.editor.panels.Element3DRequest.face = com.aurea.aurea.editor.panels.Face3D.Scene
+                    open(com.aurea.aurea.editor.panels.EditorPanel.Element3D)
+                }
                 LayerSlot.MotionSculpt, LayerSlot.CameraSculpt -> open(com.aurea.aurea.editor.panels.EditorPanel.MotionSculpt)
             }
         }

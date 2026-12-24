@@ -164,6 +164,11 @@ void ground_record_draws(CommandList& c, PassContext& pc, const DrawT* draws, u3
                 c.bind_texture(k, has ? d.material->tex[k] : fallback[k],
                                has && d.material->samp[k].valid() ? d.material->samp[k] : SamplerHandle{x.linearSampler});
             }
+            // Cor de base vinda de uma camada (0.3.6): sem isto o objeto saía
+            // BRANCO no reflexo (o bloco diz que há textura e o slot tinha o branco).
+            if (d.material->graphBase.valid())
+                c.bind_texture(0, pc.texture(d.material->graphBase),
+                               d.material->samp[0].valid() ? d.material->samp[0] : SamplerHandle{x.linearSampler});
             c.bind_texture(5, d.env ? d.env->irradiance : x.irradiance, x.cubeSampler);
             c.bind_texture(6, d.env ? d.env->prefiltered : x.prefiltered, x.cubeSampler);
             c.bind_texture(7, d.env ? d.env->brdf : x.brdf, SamplerHandle{x.clampSampler});
@@ -201,6 +206,19 @@ void ground_record_draws(CommandList& c, PassContext& pc, const DrawT* draws, u3
         c.set_uniforms(block, sizeof(SceneBlock));
         c.push_constants(&d.push, sizeof(MeshPush));
         c.draw_indexed(d.indexCount, std::max(1u, d.instanceCount), d.firstIndex, d.prim->vertexOffset, 0);
+    }
+}
+
+/// Leituras das camadas que cobrem materiais na lista (Draw::material->graphBase):
+/// sem elas o grafo podia reaproveitar a textura da camada antes deste passe.
+template <class DrawT>
+void ground_read_layers(FrameGraph& graph, u32 pass, const DrawT* draws, u32 count) {
+    std::vector<FGTexture> seen;
+    for (u32 i = 0; i < count; ++i) {
+        const FGTexture t = draws[i].material ? draws[i].material->graphBase : FGTexture{};
+        if (!t.valid() || std::find(seen.begin(), seen.end(), t) != seen.end()) continue;
+        seen.push_back(t);
+        graph.read(pass, t);
     }
 }
 
@@ -359,6 +377,7 @@ GroundDraw build_ground(FrameGraph& graph, Arena& arena, ShaderLibrary& shaders,
                     if (b->alpha.y > 2.5f) b->alpha.y = 1.0f;   // MASK por cobertura → descarte (1 amostra)
                     b->aoParams.x = 0.0f;   // 0.4.6: o reflexo não tem a AO da vista (slot 10 vazio)
                     b->localAtlas.w = 0.0f;  // nem o atlas das luzes locais (slot 9)
+                    b->glass.y = 0.0f;       // nem o fundo desviado do vidro (slot 7)
                     remap.emplace_back(d.block, b);
                     nb = b;
                 }
@@ -411,6 +430,7 @@ GroundDraw build_ground(FrameGraph& graph, Arena& arena, ShaderLibrary& shaders,
                     }
                 });
                 for (u32 k = 0; k < planeN; ++k) graph.read(pass, planeRefl[k].plane->texture);
+                ground_read_layers(graph, pass, list, n);
                 graph.set_color1(pass, reflHdr);
                 if (in.mesh.shadow.valid()) graph.read(pass, in.mesh.shadow);
                 reflection = reflHdr;

@@ -80,15 +80,17 @@ void install_log_sink_once() noexcept {
 // =============================================================================
 // Batch
 // =============================================================================
-Command* Batch::add(CommandType type) noexcept {
-    if (commands_.size() >= kMaxCommands) return nullptr;
+Batch::CommandRef Batch::add(CommandType type) noexcept {
+    std::unique_lock<std::recursive_mutex> lock(mutex_);
+    if (commands_.size() >= kMaxCommands) return {};
     commands_.emplace_back();
     commands_.back().type = type;
-    return &commands_.back();
+    return CommandRef(&commands_.back(), std::move(lock));
 }
 
 StringRef Batch::add_string(const char* text) noexcept {
     if (!text || !*text) return {};
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     const usize len = std::strlen(text);
     if (blob_.size() + len > kMaxBlobBytes) return {};
     const u32 offset = static_cast<u32>(blob_.size());
@@ -100,6 +102,8 @@ StringRef Batch::add_string(const char* text) noexcept {
 }
 
 u32 Batch::submit(Engine& engine) noexcept {
+    // Preso até o motor aceitar: a ordem dos comandos entre as threads é a do bloco.
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (commands_.empty()) return 0;
     const u32 accepted = engine.submit_commands(commands_.data(), static_cast<u32>(commands_.size()),
                                                 blob_.empty() ? nullptr : blob_.data(),

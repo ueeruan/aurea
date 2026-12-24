@@ -1,0 +1,11 @@
+Aurea Live2D — partes do personagem desenhado (cabelo, rosto, olhos, roupa, braços...)
+
+  anime-parts.param / anime-parts.bin   AureaParts, rede do Aurea, 14 partes, 512 x 512
+
+A rede foi desenhada e treinada do zero pelo Aurea (receita em
+tools/character/anime_parts). Nenhum peso de terceiros está dentro dela.
+
+Ilustrações do treino: alfredplpl/anime-with-caption-cc0 (CC0 1.0, domínio público).
+Marcação das partes nas ilustrações: modelo de partes do See-through
+(shitagaki-lab/see-through, Apache License 2.0; pesos 24yearsold/l2d_sam_iter2),
+usado só para gerar os exemplos. Ele não é distribuído com o app.

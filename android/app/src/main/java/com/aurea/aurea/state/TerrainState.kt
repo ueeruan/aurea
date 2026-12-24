@@ -176,6 +176,9 @@ class TerrainState(
         }
     }
 
+    /** O traço acabou sem ponto final (outra camada foi escolhida no meio dele): volta a acompanhar o motor. */
+    fun dropStroke() { gestureOpen = false }
+
     /**
      * 1.2.0 (F6) pincel de PINTURA de material na camada `slot` (0..3). Mesma fila do
      * esculpir: os toques que chegam com o motor ocupado vão juntos no próximo envio.

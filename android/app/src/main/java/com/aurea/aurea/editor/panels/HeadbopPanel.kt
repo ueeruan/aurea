@@ -141,7 +141,8 @@ internal suspend fun detectHeadbopPhoto(
         }
         val rows = ArrayList<FloatArray>()
         val detector = PoseDetection.getClient(
-            AccuratePoseDetectorOptions.Builder().setDetectorMode(AccuratePoseDetectorOptions.SINGLE_IMAGE_MODE).build())
+            AccuratePoseDetectorOptions.Builder().setDetectorMode(AccuratePoseDetectorOptions.SINGLE_IMAGE_MODE)
+                .setPreferredHardwareConfigs(AccuratePoseDetectorOptions.CPU).build())   // ver MocapDetector: a GPU aborta
         try {
             val input = if (rigOnly && bmp.hasAlpha()) {
                 Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888).also { flat ->

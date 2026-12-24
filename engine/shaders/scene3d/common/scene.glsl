@@ -87,6 +87,17 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform SceneBlock {
     vec4 rtParams3;           // x = emissivos da cena como luzes de área (0..4)
     vec4 rtEmitPos[4];        // xyz = centro do emissivo (mundo), w = raio
     vec4 rtEmitColor[4];      // rgb = radiância (cor × força da emissão)
+    // Material avançado (pbr_adv*.frag e pbr_surface*.frag). Zero nos outros.
+    vec4 lobes;               // x = anisotropia, y = direção (rad), z = subsuperfície
+    vec4 sheen;               // rgb = cor da penugem, w = rugosidade dela
+    vec4 film;                // x = iridescência, y = IOR do filme, z = espessura (nm)
+    vec4 volume;              // rgb = cor do meio numa espessura, w = espessura (mundo)
+    vec4 glass;               // x = dispersão, y = níveis do fundo (0 = sem fundo), zw = tamanho do nível 0 (px)
+    vec4 surface;             // x = desenho (0 = nenhum), y = força, z = escala, w = escala das imperfeições
+    vec4 surfaceColor;        // rgb = segunda cor do desenho
+    vec4 surfaceFrame;        // xyz = posição da malha → espaço do desenho (o objeto mede ~1)
+    vec4 wear;                // riscos, poeira, digitais, desgaste
+    vec4 rtLight;             // x = luz rebatida em meia resolução ligada, yz = tamanho dela (px)
 } u;
 
 const float PI = 3.14159265359;

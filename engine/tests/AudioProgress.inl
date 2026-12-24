@@ -109,3 +109,84 @@ AUREA_TEST(AudioProgress, CancelledReadDoesNotCacheOrPoisonTheNextRequest) {
         AUREA_CHECK_NEAR(error,0.f,1e-6f);
     }
 }
+
+// Um decoder de som por asset, e nenhum fechava ate o app sair: dezenas de
+// MediaCodec abertos (threads, descritores) num projeto com muitas musicas.
+namespace audio_readers_test {
+struct Counts { std::atomic<int> live{0}, peak{0}, opens{0}; };
+class Decoder final : public audio::AudioDecoderBackend {
+public:
+    explicit Decoder(Counts& c) : c_(c) {
+        info_.sampleRate = 48000; info_.channels = 2; info_.durationUs = 10'000'000;
+        ++c_.opens;
+        const int now = ++c_.live;
+        if (now > c_.peak) c_.peak = now;
+    }
+    ~Decoder() override { --c_.live; }
+    const audio::AudioStreamInfo& info() const noexcept override { return info_; }
+    Status seek(i64 us) noexcept override { pos_ = us / 10'000; return OkStatus; }
+    Status read(std::vector<f32>& out, i64& pts, bool& eos) noexcept override {
+        pts = pos_ * 10'000;
+        out.assign(480 * 2, .25f);
+        eos = ++pos_ >= 1000;
+        return OkStatus;
+    }
+private:
+    Counts& c_;
+    i64 pos_ = 0;
+    audio::AudioStreamInfo info_{};
+};
+class Factory final : public VideoSourceFactory {
+public:
+    bool probe(const char*, MediaProbe&) override { return false; }
+    std::unique_ptr<VideoDecoderBackend> open_video(const Asset&, MediaPriority) override { return {}; }
+    std::unique_ptr<audio::AudioDecoderBackend> open_audio(const char*) override { return std::make_unique<Decoder>(counts); }
+    Counts counts;
+};
+inline bool sounds(const std::shared_ptr<const audio::AudioBlock>& b) {
+    return b && std::abs(b->pcm[b->pcm.size() / 2] - .25f) < 1e-4f;
+}
+}
+
+AUREA_TEST(AudioProgress, IdleAudioDecodersCloseAndTracksPlayingTogetherKeepTheirs) {
+    {
+        audio_readers_test::Factory factory;
+        audio::AudioBlockCache cache(&factory, 64ull << 20, false);
+        cache.set_reader_limits(8, 0);   // tudo que nao e o bloco atual esta ocioso
+        for (u64 a = 1; a <= 40; ++a) cache.register_asset(a, {"faixa" + std::to_string(a), 480000});
+        for (u64 a = 1; a <= 40; ++a) AUREA_CHECK(audio_readers_test::sounds(cache.fetch(a, 1)));
+        AUREA_CHECK_EQ(factory.counts.peak.load(), 8);
+        AUREA_CHECK(audio_readers_test::sounds(cache.fetch(1, 3)));   // reabre e soa igual
+        AUREA_CHECK_EQ(factory.counts.live.load(), 8);
+    }
+    {
+        audio_readers_test::Factory factory;
+        audio::AudioBlockCache cache(&factory, 64ull << 20, false);
+        for (u64 a = 1; a <= 12; ++a) cache.register_asset(a, {"junta" + std::to_string(a), 480000});
+        for (i64 b = 0; b < 6; ++b)
+            for (u64 a = 1; a <= 12; ++a) AUREA_CHECK(cache.fetch(a, b) != nullptr);
+        AUREA_CHECK_EQ(factory.counts.opens.load(), 12);   // sem abrir e fechar a cada bloco
+    }
+}
+
+AUREA_TEST(AudioProgress, ReleaseReadersClosesEveryDecoderAndTheNextBlockReopens) {
+    audio_readers_test::Factory factory;
+    audio::AudioBlockCache cache(&factory, 64ull << 20, true);
+    for (u64 a = 1; a <= 5; ++a) {
+        cache.register_asset(a, {"solta" + std::to_string(a), 480000});
+        cache.want(a, 1, 0);
+    }
+    const auto until = [](auto&& done) {
+        for (int i = 0; i < 2000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return done();
+    };
+    AUREA_CHECK(until([&] { return cache.stats().blocks == 5u; }));
+    AUREA_CHECK_EQ(factory.counts.live.load(), 5);
+    cache.release_readers();
+    AUREA_CHECK(until([&] { return factory.counts.live.load() == 0; }));
+    AUREA_CHECK(audio_readers_test::sounds(cache.find(3, 1)));   // o que ja estava pronto continua
+    cache.want(3, 4, 0);
+    AUREA_CHECK(until([&] { return cache.find(3, 4) != nullptr; }));
+    AUREA_CHECK(audio_readers_test::sounds(cache.find(3, 4)));
+    AUREA_CHECK_EQ(factory.counts.live.load(), 1);
+}

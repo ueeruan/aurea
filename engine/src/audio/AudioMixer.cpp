@@ -61,6 +61,8 @@ bool fx_kind_of(EffectTypeId type, FxKind& kind) noexcept {
         {effect_type_id(fx_keys::kBassTreble), FxKind::BassTreble},
         {effect_type_id(fx_keys::kDistortion), FxKind::Distortion},
         {effect_type_id(fx_keys::kGate), FxKind::Gate},
+        {effect_type_id(fx_keys::kVoice), FxKind::Voice},
+        {effect_type_id(fx_keys::kLeveler), FxKind::Leveler},
     };
     for (const Row& r : rows) {
         if (r.id == type) { kind = r.kind; return true; }
@@ -150,6 +152,9 @@ void layer_stages(const Layer& l, f64 fps, i64 shift, std::vector<FxStage>& out,
             case FxKind::Reverb: s.maxDelayMs = std::clamp(top(fxp::kReverbTime), 1.0f, 2000.0f); break;
             case FxKind::Tone:
                 for (u32 k = 0; k < 5; ++k) integrate(fxp::kFreq1 + k);
+                break;
+            case FxKind::Voice:
+                integrate(fxp::kVoiceRobotTone);
                 break;
             default: break;
         }

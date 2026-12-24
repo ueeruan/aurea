@@ -375,18 +375,8 @@ struct MediaStripView: View {
                             if library.status == .limited {
                                 StripActionCell(cell: cell, label: AureaText.t("gallery_manage"), glyph: CupertinoGlyph.PlusSquareOnSquare, tag: "add.media.manage") { library.manage() }
                             }
-                            ForEach(recents, id: \.localIdentifier) { asset in item(asset, cell: cell, recent: true) }
-                            if let assets {
-                                ForEach(0..<assets.count, id: \.self) { index in
-                                    let asset = assets.object(at: index)
-                                    if !recents.contains(where: { $0.localIdentifier == asset.localIdentifier }) { item(asset, cell: cell, recent: false) }
-                                }
-                            }
-                            if (assets?.count ?? 0) == 0 {
-                                Text(AureaText.t("gallery_empty")).font(.aurea(size: 15)).foregroundStyle(AureaColors.text)
-                                    .multilineTextAlignment(.center).frame(width: 200, height: cell)
-                            }
-                            // Extras do AUREA, no fim da faixa.
+                            // Extras do AUREA, logo no começo: no fim da faixa, depois da galeria
+                            // inteira, ninguém chegava na sequência de imagens (1.2.6).
                             // Bugs 0.3.4: Arquivos com fotos, vídeos E áudio (antes o seletor de
                             // fotos: MP3/M4A/WAV não apareciam). O áudio vira camada de áudio.
                             StripActionCell(cell: cell, label: AureaText.t("gallery_files"), glyph: CupertinoGlyph.Folder, tag: "add.media.files") {
@@ -398,6 +388,17 @@ struct MediaStripView: View {
                                 model.showAddLayer = false
                                 model.pendingOverlayImport = false
                                 shell.sequenceChooser = true
+                            }
+                            ForEach(recents, id: \.localIdentifier) { asset in item(asset, cell: cell, recent: true) }
+                            if let assets {
+                                ForEach(0..<assets.count, id: \.self) { index in
+                                    let asset = assets.object(at: index)
+                                    if !recents.contains(where: { $0.localIdentifier == asset.localIdentifier }) { item(asset, cell: cell, recent: false) }
+                                }
+                            }
+                            if (assets?.count ?? 0) == 0 {
+                                Text(AureaText.t("gallery_empty")).font(.aurea(size: 15)).foregroundStyle(AureaColors.text)
+                                    .multilineTextAlignment(.center).frame(width: 200, height: cell)
                             }
                         }
                     }

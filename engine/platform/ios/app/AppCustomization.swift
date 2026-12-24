@@ -2,6 +2,7 @@ import SwiftUI
 import PhotosUI
 import UIKit
 import CoreText
+import ImageIO
 
 // =============================================================================
 // 1.1.5: Personalizar o app (Ajustes › Geral › Personalizar o app). Par do
@@ -903,7 +904,18 @@ struct AppAppearanceSection: View {
             busy = true
             Task {
                 let data = try? await item.loadTransferable(type: Data.self)
-                let image = data.flatMap { UIImage(data: $0) }
+                // Já no tamanho do fundo e fora da main: uma foto de 48 MP inteira travava a
+                // tela e somava uns 190 MB.
+                let side = AppBackdropRules.maxSide
+                let image: UIImage? = await Task.detached(priority: .userInitiated) {
+                    guard let data, let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+                          let scaled = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                            kCGImageSourceCreateThumbnailFromImageAlways: true,
+                            kCGImageSourceCreateThumbnailWithTransform: true,
+                            kCGImageSourceThumbnailMaxPixelSize: side,
+                          ] as CFDictionary) else { return nil }
+                    return UIImage(cgImage: scaled)
+                }.value
                 await MainActor.run {
                     if let image, store.setImage(image) {} else { model.toast = AureaText.t("look_bg_failed") }
                     busy = false

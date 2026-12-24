@@ -1179,7 +1179,7 @@ enum EffectI18nTable {
     aurea.light.lens_flare|3|size|fx_tamanho|
     aurea.light.lens_flare|4|ghosts|core2_fx_flare_ghosts|
     aurea.light.lens_flare|5|tint|fxl_color|
-    aurea.light.lens_flare|6|style|fxl_style|fxo_flare_classic,fxo_flare_anamorphic,fxo_flare_summer,fxo_star,fxo_flare_neon,fxo_flare_cinema,fxo_flare_rainbow,fxo_flare_scifi,fxo_flare_sunset
+    aurea.light.lens_flare|6|style|fxl_style|fxo_flare_classic,fxo_flare_anamorphic,fxo_flare_summer,fxo_star,fxo_flare_neon,fxo_flare_cinema,fxo_flare_rainbow,fxo_flare_scifi,fxo_flare_sunset,fxo_diamond_2,fxo_golden_anamorphic,fxo_stage_light,fxo_eclipse,fxo_vintage_lens,fxo_headlights,fxo_galaxy,fxo_ember
     aurea.light.lens_flare|7|tint_amount|fxl_flare_tint_amount|
     aurea.light.lens_flare|8|rotation|fxl_flare_rotation|
     aurea.light.lens_flare|9|streak|fxl_flare_streak|
@@ -1201,12 +1201,13 @@ enum EffectI18nTable {
     aurea.light.scene_flare|3|size|fx_tamanho|
     aurea.light.scene_flare|4|ghosts|core2_fx_flare_ghosts|
     aurea.light.scene_flare|5|tint|fxl_color|
-    aurea.light.scene_flare|6|style|fxl_style|fxo_flare_classic,fxo_flare_anamorphic,fxo_flare_summer,fxo_star,fxo_flare_neon,fxo_flare_cinema,fxo_flare_rainbow,fxo_flare_scifi,fxo_flare_sunset
+    aurea.light.scene_flare|6|style|fxl_style|fxo_flare_classic,fxo_flare_anamorphic,fxo_flare_summer,fxo_star,fxo_flare_neon,fxo_flare_cinema,fxo_flare_rainbow,fxo_flare_scifi,fxo_flare_sunset,fxo_diamond_2,fxo_golden_anamorphic,fxo_stage_light,fxo_eclipse,fxo_vintage_lens,fxo_headlights,fxo_galaxy,fxo_ember
     aurea.light.scene_flare|7|tint_amount|fxl_flare_tint_amount|
     aurea.light.scene_flare|8|rotation|fxl_flare_rotation|
     aurea.light.scene_flare|9|streak|fxl_flare_streak|
     aurea.light.scene_flare|10|rays|fxl_rays|
     aurea.light.scene_flare|11|flicker|fxl_flicker|
+    aurea.light.scene_flare|12|occlusion|fxl_3d_objects_in_front|fxo_behind_objects,fxo_fades_when_covered,fxo_always_in_front
     aurea.color.rgb_split|0|red_x|fxl_red_x|
     aurea.color.rgb_split|1|red_y|fxl_red_y|
     aurea.color.rgb_split|2|green_x|fxl_green_x|
@@ -2294,11 +2295,11 @@ enum EffectI18nTable {
     aurea.repeat.arrange|20|use_data|fxl_use_per_copy_curve|
     aurea.repeat.arrange|21|scale_data|fxl_scale_data|
     aurea.3d.replicator|0|count|fxl_count|
-    aurea.3d.replicator|1|layout|fxl_distribution|fxo_line,fx_grade,fxo_ring,fx_dispersao
+    aurea.3d.replicator|1|layout|fxl_distribution|fxo_line,fx_grade,fxo_ring,fx_dispersao,fxo_sphere,fxo_spiral,fxo_cube
     aurea.3d.replicator|2|spacing|fxl_spacing|
     aurea.3d.replicator|3|columns|fxl_columns|
     aurea.3d.replicator|4|radius|fxl_radius|
-    aurea.3d.replicator|5|end_layout|fxl_target_distribution|fxo_line,fx_grade,fxo_ring,fx_dispersao
+    aurea.3d.replicator|5|end_layout|fxl_target_distribution|fxo_line,fx_grade,fxo_ring,fx_dispersao,fxo_sphere,fxo_spiral,fxo_cube
     aurea.3d.replicator|6|morph|fxl_distribution_transition|
     aurea.3d.replicator|7|rotation|fxl_rotation_per_copy|
     aurea.3d.replicator|8|end_scale|fxl_last_copy_scale|
@@ -2315,6 +2316,14 @@ enum EffectI18nTable {
     aurea.3d.replicator|19|color_mix|fxl_color_amount|
     aurea.3d.replicator|20|use_data|fxl_use_per_copy_curve|
     aurea.3d.replicator|21|scale_data|fxl_scale_data|
+    aurea.3d.replicator|22|face_out|fxl_face_outward|
+    aurea.3d.replicator|23|random_scale|fxl_scale_variation|
+    aurea.3d.replicator|24|order|fxl_st_order|fxo_from_the_start,fxo_from_the_end,fxl_st_center_out,fxo_random
+    aurea.3d.replicator|25|delay|fxl_delay_per_copy|
+    aurea.3d.replicator|26|enter_offset|fxl_enter_from|
+    aurea.3d.replicator|27|enter_rotation|fxl_enter_spinning|
+    aurea.3d.replicator|28|enter_scale|fxl_entry_scale|
+    aurea.3d.replicator|29|copy_scale|fxl_copy_size|
     aurea.3d.toon|0|bands|toon_bands|
     aurea.key.chroma_basic|0|color|fxl_key_color|
     aurea.key.chroma_basic|1|threshold|fxl_tolerance|
@@ -8142,6 +8151,223 @@ enum EffectI18nTable {
     aurea.transition.wipe_plasma_noise|29|noise_speed|fxl_noise_speed|
     aurea.transition.wipe_plasma_noise|30|opacity|fxl_opacity|fxo_all_opaque,fxo_normal,fxo_adj_as_premultiplied
     aurea.transition.wipe_plasma_noise|31|background|fxl_background_layer|
+    aurea.3d.deform|0|type|fxl_vt_warping|fxo_twist,fxl_bend,fxo_taper,fxo_stretch_2,fxl_wave,fx_ruido,fxo_sphere
+    aurea.3d.deform|1|axis|fxl_axis|fxo_x,fxo_y,fxo_z
+    aurea.3d.deform|2|angle|fxl_angle|
+    aurea.3d.deform|3|strength|fxl_amount|
+    aurea.3d.deform|4|direction|fxl_direction|
+    aurea.3d.deform|5|anchor|fxl_fixed_point|fxl_center,fxl_start,fxl_end
+    aurea.3d.deform|6|start|fxl_range_start|
+    aurea.3d.deform|7|end|fxl_range_end|
+    aurea.3d.deform|8|size|fx_tamanho|
+    aurea.3d.deform|9|phase|fxl_phase|
+    aurea.3d.deform|10|speed|fxl_speed|
+    aurea.3d.deform|11|wave_shape|fx_forma_onda|fxo_straight,fxo_circular
+    aurea.3d.deform|12|seed|fxl_seed|
+    aurea.3d.deform|13|mix|fxl_mix|
+    aurea.3d.deform|14|mesh_detail|fxl_mesh_detail|fxo_automatic_2,fxo_light,fxo_fine
+    aurea.3d.scatter_surface|0|surface|fxs_surface|
+    aurea.3d.scatter_surface|1|count|fxl_count|
+    aurea.3d.scatter_surface|2|seed|fxl_seed|
+    aurea.3d.scatter_surface|3|distance|fxl_minimum_distance|
+    aurea.3d.scatter_surface|4|slope|fxl_maximum_slope|
+    aurea.3d.scatter_surface|5|align|fxl_follow_surface|
+    aurea.3d.scatter_surface|6|offset|fxl_distance_from_surface|
+    aurea.3d.scatter_surface|7|scale|fxl_scale|
+    aurea.3d.scatter_surface|8|scale_random|fxl_scale_variation|
+    aurea.3d.scatter_surface|9|spin|fxl_rotate|
+    aurea.3d.scatter_surface|10|spin_random|fxl_rotation_variation_2|
+    aurea.3d.scatter_surface|11|tilt|fxl_random_tilt|
+    aurea.3d.scatter_surface|12|rest|fxl_rest_on_surface|
+    aurea.3d.scatter_surface|13|progress|fxl_reveal|
+    aurea.3d.scatter_surface|14|stagger|fxl_interval_between_copies|
+    aurea.3d.scatter_surface|15|color_start|fxl_start_color|
+    aurea.3d.scatter_surface|16|color_end|fxl_end_color_2|
+    aurea.3d.scatter_surface|17|color_mix|fxl_color_amount|
+    aurea.3d.physics|0|start|fxl_start_at|
+    aurea.3d.physics|1|gravity|fxl_gravity|
+    aurea.3d.physics|2|bounce|fxo_bounce|
+    aurea.3d.physics|3|friction|fxl_friction|
+    aurea.3d.physics|4|floor|fxl_floor|
+    aurea.3d.physics|5|floor_height|fxl_floor_height|
+    aurea.3d.physics|6|walls|fxl_invisible_walls|
+    aurea.3d.physics|7|push|fxl_push|
+    aurea.3d.physics|8|push_random|fxl_random_push|
+    aurea.3d.physics|9|spin|fxl_115_start_rotation|
+    aurea.3d.physics|10|seed|fxl_seed|
+    aurea.3d.physics|11|shape|fxl_collision_shape|fxo_automatic_2,fxo_block,fxo_sphere
+    aurea.3d.physics|12|reverse|fxl_assemble_reverse|
+    aurea.3d.physics|13|duration|fxl_assembly_duration|
+    aurea.camera.motion|0|shake|fxl_handheld_camera|
+    aurea.camera.motion|1|shake_position|fxl_position_shake|
+    aurea.camera.motion|2|shake_rotation|fxl_rotation_shake|
+    aurea.camera.motion|3|shake_frequency|fxl_zp_wig_speed|
+    aurea.camera.motion|4|shake_seed|fxl_seed|
+    aurea.camera.motion|5|orbit_angle|fxo_orbit|
+    aurea.camera.motion|6|orbit_speed|fxl_orbit_speed|
+    aurea.camera.motion|7|orbit_height|fxl_elevation|
+    aurea.camera.motion|8|dolly|fxl_dolly_zoom|
+    aurea.camera.motion|9|focus_layer|fxl_focus_on_layer|
+    aurea.camera.motion|10|focus_offset|fxl_focus_offset|
+    aurea.color.auto_levels|0|black_clip|fxl_tp_black_clip|
+    aurea.color.auto_levels|1|white_clip|fxl_tp_white_clip|
+    aurea.color.auto_levels|2|blend|fxl_blend_with_original|
+    aurea.color.auto_contrast|0|black_clip|fxl_tp_black_clip|
+    aurea.color.auto_contrast|1|white_clip|fxl_tp_white_clip|
+    aurea.color.auto_contrast|2|blend|fxl_blend_with_original|
+    aurea.color.auto_color|0|black_clip|fxl_tp_black_clip|
+    aurea.color.auto_color|1|white_clip|fxl_tp_white_clip|
+    aurea.color.auto_color|2|blend|fxl_blend_with_original|
+    aurea.color.auto_color|3|snap_neutral|fxl_tp_snap_neutral|
+    aurea.color.equalize|0|equalize|fxl_tp_equalize|fxo_rgb,fxo_tracery_brightness,fxl_tp_per_channel_brightness
+    aurea.color.equalize|1|amount|fx045g_amount|
+    aurea.color.shadow_highlight|0|auto|fxl_tp_auto_amount|
+    aurea.color.shadow_highlight|1|shadow_amount|fxl_tp_lift_shadows|
+    aurea.color.shadow_highlight|2|highlight_amount|fxl_tp_lower_highlights|
+    aurea.color.shadow_highlight|3|shadow_width|fxl_tp_shadow_width|
+    aurea.color.shadow_highlight|4|shadow_radius|fxl_tp_shadow_radius|
+    aurea.color.shadow_highlight|5|highlight_width|fxl_tp_highlight_width|
+    aurea.color.shadow_highlight|6|highlight_radius|fxl_tp_highlight_radius|
+    aurea.color.shadow_highlight|7|color_correction|fxl_tp_color_correction_of|
+    aurea.color.shadow_highlight|8|midtone_contrast|fxl_tp_midtone_contrast|
+    aurea.color.shadow_highlight|9|black_clip|fxl_tp_black_clip|
+    aurea.color.shadow_highlight|10|white_clip|fxl_tp_white_clip|
+    aurea.color.shadow_highlight|11|blend|fxl_blend_with_original|
+    aurea.color.tone_balance|0|shadow_red|fxl_tp_sh_red|
+    aurea.color.tone_balance|1|shadow_green|fxl_tp_sh_green|
+    aurea.color.tone_balance|2|shadow_blue|fxl_tp_sh_blue|
+    aurea.color.tone_balance|3|midtone_red|fxl_tp_mid_red|
+    aurea.color.tone_balance|4|midtone_green|fxl_tp_mid_green|
+    aurea.color.tone_balance|5|midtone_blue|fxl_tp_mid_blue|
+    aurea.color.tone_balance|6|highlight_red|fxl_tp_hi_red|
+    aurea.color.tone_balance|7|highlight_green|fxl_tp_hi_green|
+    aurea.color.tone_balance|8|highlight_blue|fxl_tp_hi_blue|
+    aurea.color.tone_balance|9|preserve_luminosity|fxl_preserve_luminosity|
+    aurea.key.spill_advanced|0|method|fxl_method|fxl_standard,fxo_cloud_q_ultra
+    aurea.key.spill_advanced|1|suppression|fxl_tp_suppression|
+    aurea.key.spill_advanced|2|key_color|fxl_tp_key_color|
+    aurea.key.spill_advanced|3|tolerance|fxl_tolerance|
+    aurea.key.spill_advanced|4|desaturate|fxl_tp_desaturate|
+    aurea.key.spill_advanced|5|spill_range|fxl_tp_spill_range|
+    aurea.key.spill_advanced|6|color_correction|fxl_tp_spill_color|
+    aurea.key.spill_advanced|7|luma_correction|fxl_tp_spill_luma|
+    aurea.blur.compound|0|blur_layer|fxl_tp_blur_layer|
+    aurea.blur.compound|1|maximum|fxl_tp_max_blur|
+    aurea.blur.compound|2|stretch|fxl_stretch_map_to_fit|
+    aurea.blur.compound|3|invert|fxl_tp_invert_blur|
+    aurea.restore.dust_scratches|0|radius|fxl_radius|
+    aurea.restore.dust_scratches|1|threshold|fx_limiar|
+    aurea.restore.dust_scratches|2|operate_on_alpha|fxl_tp_on_alpha|
+    aurea.generate.radio_waves|0|producer|fxl_tp_producer|
+    aurea.generate.radio_waves|1|set_at|fxl_tp_set_at|fxl_tp_at_birth,fxl_tp_each_frame
+    aurea.generate.radio_waves|2|sides|fxs_sides|
+    aurea.generate.radio_waves|3|curve|fx3_curvatura|
+    aurea.generate.radio_waves|4|star|fxo_star|
+    aurea.generate.radio_waves|5|star_depth|fxl_tp_star_depth|
+    aurea.generate.radio_waves|6|frequency|fxl_frequency|
+    aurea.generate.radio_waves|7|expansion|fxl_expansion|
+    aurea.generate.radio_waves|8|orientation|fxl_orientation|
+    aurea.generate.radio_waves|9|direction|fxl_direction|
+    aurea.generate.radio_waves|10|velocity|fxl_speed|
+    aurea.generate.radio_waves|11|spin|fxo_spin|
+    aurea.generate.radio_waves|12|lifespan|fxl_tp_lifespan|
+    aurea.generate.radio_waves|13|profile|fxl_tp_profile|fxl_tp_square_profile,fxo_triangle_2,fxo_gaussian,fxo_sine_2
+    aurea.generate.radio_waves|14|color|fxl_color|
+    aurea.generate.radio_waves|15|opacity|fxl_opacity|
+    aurea.generate.radio_waves|16|fade_in|fxl_fade_in|
+    aurea.generate.radio_waves|17|fade_out|fxl_fade_out|
+    aurea.generate.radio_waves|18|start_width|fxl_tp_start_width|
+    aurea.generate.radio_waves|19|end_width|fxl_tp_end_width|
+    aurea.generate.radio_waves|20|background|fxo_composite|fxo_over_the_layer,fxl_tp_only_waves
+    aurea.light.contour_lights|0|input_layer|fxl_tp_contour_layer|
+    aurea.light.contour_lights|1|stretch|fxo_stretch_to_fit|
+    aurea.light.contour_lights|2|invert|fxl_tp_invert_input|
+    aurea.light.contour_lights|3|channel|fx_canal|fxo_alpha_2,fx_intensidade,fx_vermelho_c031,fx_verde_14e6,fx_azul_582d
+    aurea.light.contour_lights|4|threshold|fx_limiar|
+    aurea.light.contour_lights|5|pre_blur|fxl_tp_pre_blur|
+    aurea.light.contour_lights|6|shortest|fxl_tp_shortest|
+    aurea.light.contour_lights|7|segments|fxl_tp_segments|
+    aurea.light.contour_lights|8|length|fxl_length|
+    aurea.light.contour_lights|9|distribution|fxl_distribution|fxl_tp_bunched,fxl_tp_even
+    aurea.light.contour_lights|10|shorter|fxl_tp_shorter|fxl_tp_same_number,fxl_tp_fewer
+    aurea.light.contour_lights|11|rotation|fx_rotacao|
+    aurea.light.contour_lights|12|speed|fxl_speed|
+    aurea.light.contour_lights|13|random_phase|fxl_tp_random_phase|
+    aurea.light.contour_lights|14|seed|fxl_seed|
+    aurea.light.contour_lights|15|blend_mode|fxo_composite|fxo_over_the_layer,fxo_stroke_only,fxo_behind_the_layer,fxl_tp_layer_mask
+    aurea.light.contour_lights|16|color|fxl_color|
+    aurea.light.contour_lights|17|width|fx_espessura|
+    aurea.light.contour_lights|18|hardness|fxl_tp_hardness|
+    aurea.light.contour_lights|19|start_opacity|fxl_tp_start_opacity|
+    aurea.light.contour_lights|20|mid_opacity|fxl_tp_mid_opacity|
+    aurea.light.contour_lights|21|mid_position|fxl_tp_mid_position|
+    aurea.light.contour_lights|22|end_opacity|fxl_tp_end_opacity|
+    aurea.generate.scribble|0|color|fxl_color|
+    aurea.generate.scribble|1|opacity|fxl_opacity|
+    aurea.generate.scribble|2|angle|fxl_angle|
+    aurea.generate.scribble|3|stroke_width|fxl_stroke_thickness|
+    aurea.generate.scribble|4|curviness|fx_name_curves|
+    aurea.generate.scribble|5|curviness_variation|fxl_tp_curviness_var|
+    aurea.generate.scribble|6|spacing|fxl_spacing|
+    aurea.generate.scribble|7|spacing_variation|fxl_tp_spacing_var|
+    aurea.generate.scribble|8|path_overlap|fxl_tp_overlap|
+    aurea.generate.scribble|9|path_overlap_variation|fxl_tp_overlap_var|
+    aurea.generate.scribble|10|start|fxl_start|
+    aurea.generate.scribble|11|end|fxl_end|
+    aurea.generate.scribble|12|wiggle_type|fx_name_shake|fxl_tp_still,fxl_tp_jumpy,fxo_smooth
+    aurea.generate.scribble|13|wiggles_per_second|fxl_tp_wiggles|
+    aurea.generate.scribble|14|seed|fxl_seed|
+    aurea.generate.scribble|15|composite|fxo_composite|fxl_tp_on_image,fxl_tp_only_scribble,fxl_tp_reveal_image
+    aurea.generate.write_on|0|brush_position|fxl_tp_brush_position|
+    aurea.generate.write_on|1|color|fxl_color|
+    aurea.generate.write_on|2|brush_size|fxl_brush_size|
+    aurea.generate.write_on|3|brush_hardness|fxl_tp_brush_hardness|
+    aurea.generate.write_on|4|brush_opacity|fxl_tp_brush_opacity|
+    aurea.generate.write_on|5|stroke_length|fxl_tp_stroke_length|
+    aurea.generate.write_on|6|brush_spacing|fxl_tp_brush_spacing|
+    aurea.generate.write_on|7|paint_time|fxl_tp_paint_time|fxo_none,fxl_opacity,fxl_color
+    aurea.generate.write_on|8|brush_time|fxl_tp_brush_time|fxo_none,fx_tamanho,fxl_tp_hardness,fxl_tp_size_hardness
+    aurea.generate.write_on|9|paint_style|fxl_tp_paint_style|fxl_tp_on_image,fxo_stroke_only,fxl_tp_reveal_image
+    aurea.generate.path_stroke|0|path_layer|fxl_path_layer_2|
+    aurea.generate.path_stroke|1|mask|sh_dock_mask|
+    aurea.generate.path_stroke|2|all_masks|fxl_tp_all_masks|
+    aurea.generate.path_stroke|3|color|fxl_color|
+    aurea.generate.path_stroke|4|brush_size|fxl_brush_size|
+    aurea.generate.path_stroke|5|brush_hardness|fxl_tp_brush_hardness|
+    aurea.generate.path_stroke|6|opacity|fxl_opacity|
+    aurea.generate.path_stroke|7|start|fxl_start|
+    aurea.generate.path_stroke|8|end|fxl_end|
+    aurea.generate.path_stroke|9|spacing|fxl_spacing|
+    aurea.generate.path_stroke|10|paint_style|fxl_tp_paint_style|fxl_tp_on_image,fxo_stroke_only,fxl_tp_reveal_image
+    aurea.distort.curl_flow|0|amount|fxl_amount|
+    aurea.distort.curl_flow|1|scale|fxl_scale|
+    aurea.distort.curl_flow|2|swirl|fxl_r1_swirl|
+    aurea.distort.curl_flow|3|evolution|fx_evolucao|
+    aurea.distort.curl_flow|4|turbulence_speed|fxl_turbulence_speed|
+    aurea.distort.curl_flow|5|detail|fxl_detail|
+    aurea.distort.curl_flow|6|roughness|fxl_roughness|
+    aurea.distort.curl_flow|7|offset|fxl_tp_noise_offset|
+    aurea.distort.curl_flow|8|direction|fxl_direction|
+    aurea.distort.curl_flow|9|drift|fxl_cloud_drift|
+    aurea.distort.curl_flow|10|streak|fxs_galatic_trail|
+    aurea.distort.curl_flow|11|source|fxl_tp_flow_source|fxl_tp_generated_noise,fxl_tp_layer_brightness
+    aurea.distort.curl_flow|12|samples|fxl_115_steps|
+    aurea.distort.curl_flow|13|mirror|fxl_tp_mirror_edges|
+    aurea.distort.curl_flow|14|seed|fxl_seed|
+    aurea.distort.curl_flow|15|view|fxl_tp_view|fxl_image,fxl_tp_flow
+    aurea.audio.voice_changer|0|pitch|afx_name_tone|
+    aurea.audio.voice_changer|1|body|fxl_body|
+    aurea.audio.voice_changer|2|robot|fxo_robot_jaw|
+    aurea.audio.voice_changer|3|robot_tone|fxl_tp_robot_tone|
+    aurea.audio.voice_changer|4|radio|fxl_tp_radio|
+    aurea.audio.voice_changer|5|mix|fxl_mix|
+    aurea.audio.leveler|0|threshold|fx_limiar|
+    aurea.audio.leveler|1|ratio|fxl_strength|
+    aurea.audio.leveler|2|knee|fxl_softness|
+    aurea.audio.leveler|3|attack|fxl_attack|
+    aurea.audio.leveler|4|release|fxl_release|
+    aurea.audio.leveler|5|gain|fx_ganho|
+    aurea.audio.leveler|6|mix|fxl_mix|
     """
 
     /// "typeId#índice" → dica do parâmetro.
@@ -8222,6 +8448,12 @@ enum EffectI18nTable {
     aurea.ai.depth_light|14|rim|fxt_when_the_light_passes_behind_the_subject
     aurea.shape3d.cloud|1|seed|fxt_each_number_gives_another_cloud_of_the_s
     aurea.shape3d.cloud|37|edit_quality|fxt_the_preview_uses_this_quality_the_export
+    aurea.3d.scatter_surface|0|surface|fxl_tp_tip_surface
+    aurea.blur.compound|0|blur_layer|fxl_tp_tip_compound
+    aurea.light.contour_lights|0|input_layer|fxl_tp_tip_contour
+    aurea.generate.write_on|0|brush_position|fxl_tp_tip_brush
+    aurea.generate.write_on|5|stroke_length|fxl_tp_tip_length
+    aurea.generate.path_stroke|0|path_layer|fxl_tp_tip_path
     """
 
     /// "typeId#índice" → título da seção (índice = ordinal).
@@ -8411,6 +8643,34 @@ enum EffectI18nTable {
     aurea.shape3d.cloud|4|light|fxl_light
     aurea.shape3d.cloud|5|motion|core2_fx_motion_mode
     aurea.shape3d.cloud|6|realism|fxs_cloud_realism
+    aurea.3d.deform|1|deform_range|fxs_range_2
+    aurea.3d.deform|2|deform_motion|fxs_wave_and_noise
+    aurea.3d.deform|3|deform_mesh|fxs_mesh
+    aurea.3d.scatter_surface|1|surface_points|fxs_copies_on_surface
+    aurea.3d.scatter_surface|2|surface_pose|fxs_position_and_scale
+    aurea.3d.scatter_surface|3|surface_reveal|fxs_stagger_2
+    aurea.3d.scatter_surface|4|surface_colors|fxs_copy_colors
+    aurea.3d.physics|1|physics_world|fxs_world
+    aurea.3d.physics|2|physics_impulse|fxs_initial_impulse
+    aurea.3d.physics|3|physics_more|fxs_collision_and_assembly
+    aurea.camera.motion|1|camera_shake|fxl_handheld_camera
+    aurea.camera.motion|2|camera_orbit|fxs_orbit_and_zoom
+    aurea.camera.motion|3|camera_focus|fxs_autofocus
+    aurea.color.shadow_highlight|1|details|fxl_tp_sec_more
+    aurea.color.tone_balance|1|shadows|fx_sombras
+    aurea.color.tone_balance|2|midtones|fxl_tp_sec_midtones
+    aurea.color.tone_balance|3|highlights|fxl_highlights
+    aurea.key.spill_advanced|1|ultra|fxl_tp_sec_ultra
+    aurea.generate.radio_waves|1|shape|fxl_shape
+    aurea.generate.radio_waves|2|motion|core2_fx_motion_mode
+    aurea.generate.radio_waves|3|stroke|fxo_dash
+    aurea.light.contour_lights|1|contours|fxo_outlines
+    aurea.light.contour_lights|2|segments_group|fxl_tp_segments
+    aurea.light.contour_lights|3|rendering|fxo_dash
+    aurea.generate.scribble|1|stroke|fxl_tp_sec_stroke
+    aurea.generate.scribble|2|wiggle|fx_name_shake
+    aurea.distort.curl_flow|1|flow|fxl_tp_flow
+    aurea.distort.curl_flow|2|options|fxl_tp_sec_flow
     """
 
 }

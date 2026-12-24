@@ -272,6 +272,19 @@ internal object OmegaAudioPreview {
     }.getOrDefault(0f)
 }
 
+/** A pré-escuta para quando a tela que a tocava fecha e quando o app sai da frente. */
+@Composable
+private fun StopPreviewOnLeave() {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) OmegaAudioPreview.stop()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); OmegaAudioPreview.stop() }
+    }
+}
+
 /** O aviso de formato não suportado (diálogo claro). */
 @Composable
 private fun UnsupportedAudioDialog(onDismiss: () -> Unit) {
@@ -302,7 +315,7 @@ internal fun AudioStrip(store: EditorStore, ui: EditorUi, close: () -> Unit) {
     var unsupported by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entries = withContext(Dispatchers.IO) { OmegaAudioLibrary.load(context) } }
     // Fechar o painel ou trocar de botão para a pré-escuta.
-    DisposableEffect(Unit) { onDispose { OmegaAudioPreview.stop() } }
+    StopPreviewOnLeave()
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             store.importAudio(uri)   // guarda a permissão antes
@@ -454,7 +467,7 @@ internal fun AudioBrowser(store: EditorStore, onAdded: () -> Unit, onDismiss: ()
     var group by rememberSaveable { mutableStateOf<String?>(null) }
     var unsupported by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entries = withContext(Dispatchers.IO) { OmegaAudioLibrary.load(context) } }
-    DisposableEffect(Unit) { onDispose { OmegaAudioPreview.stop() } }
+    StopPreviewOnLeave()
     // A biblioteca de sons da pessoa (SoundLibrary.kt): pastas e arquivos importados.
     var sounds by remember { mutableStateOf<List<SoundLibrary.Folder>>(emptyList()) }
     var importing by remember { mutableStateOf<Pair<Int, Int>?>(null) }

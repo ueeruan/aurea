@@ -748,17 +748,23 @@ AUREA_TEST(HyperAdaptive, PreviewMotionDensityChangesWithoutChangingFinalFrames)
             settings.heavyExplicit = mode == 3;
             settings.heavy = HeavyQuality::from_scale(0.25f);
             FrameSnapshot snapshot;
-            for (u32 attempt = 0; attempt < 1500; ++attempt) {
-                g.renderer.prepare(*scene.comp, scene.project, FrameIndex{motion ? 21 : 11},
-                    &scene.media, &Scene::lookup, &scene, settings, 2'300'000 + mode, 0,
-                    DecodeMode::Still, 1.0f, snapshot);
-                if (!snapshot.missingVideoFrames && !snapshot.staleVideoFrames) break;
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            }
             OffscreenTarget target{g.target(width, height), width, height};
             FrameStats stats;
             RenderTimings timings;
-            AUREA_CHECK(g.renderer.render(snapshot, settings, &target, stats, timings).ok());
+            // O quadro final sem todos os vizinhos sai incompleto e é refeito, como no motor (357615535).
+            for (u32 round = 0; round < 300; ++round) {
+                for (u32 attempt = 0; attempt < 1500; ++attempt) {
+                    g.renderer.prepare(*scene.comp, scene.project, FrameIndex{motion ? 21 : 11},
+                        &scene.media, &Scene::lookup, &scene, settings, 2'300'000 + mode, 0,
+                        DecodeMode::Still, 1.0f, snapshot);
+                    if (!snapshot.missingVideoFrames && !snapshot.staleVideoFrames) break;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                }
+                AUREA_CHECK(g.renderer.render(snapshot, settings, &target, stats, timings).ok());
+                if (!g.renderer.take_incomplete()) break;
+                g.backend.wait_idle();
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
             g.backend.wait_idle();
             std::vector<u16> pixels(static_cast<usize>(width) * height * 4);
             AUREA_CHECK(g.backend.read_texture(target.texture, pixels.data(), width * 8).ok());

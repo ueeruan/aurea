@@ -161,9 +161,22 @@ extension AureaModel {
 
 // MARK: - O painel
 
+/// O painel do Live2D; com "Corrigir partes" aberto, as ferramentas de pintar.
 @MainActor struct CharacterPanelView: View {
     @EnvironmentObject private var model: AureaModel
-    @State private var tab = CharacterPanelView.face
+    var body: some View { CharacterPanelSwitch(parts: model.characterParts) }
+}
+
+@MainActor private struct CharacterPanelSwitch: View {
+    @ObservedObject var parts: CharacterPartsState
+    var body: some View {
+        if parts.layer != nil { CharacterPartsPanel(parts: parts) } else { CharacterMainPanel() }
+    }
+}
+
+@MainActor private struct CharacterMainPanel: View {
+    @EnvironmentObject private var model: AureaModel
+    @State private var tab = CharacterMainPanel.face
     static let face = "live2d.rosto", expression = "live2d.expressao", motion = "live2d.movimento"
     static let video = "live2d.video", adjust = "live2d.ajustes"
 
@@ -226,7 +239,9 @@ extension AureaModel {
         } else if row?.locked == true {
             Live2DHint("editor_camada_bloqueada_desbloqueie_editar")
         } else {
-            Live2DHint("l2d_create_hint")
+            Live2DHint(model.characterAlive ? "l2d_create_hint" : "l2d_create_still")
+            NativePanelToggle(AureaText.t("l2d_alive"), checked: model.characterAlive) { model.characterAlive = $0 }
+                .accessibilityIdentifier("live2d.sozinho")
             HStack(spacing: 6) {
                 Live2DTile(title: AureaText.t("l2d_create"), glyph: CupertinoGlyph.WandStars, accent: true, id: "live2d.criar") {
                     model.characterCreate(layer)
@@ -943,11 +958,21 @@ private struct MiniBody {
 
 @MainActor private struct CharacterAdjustFace: View {
     @EnvironmentObject private var model: AureaModel
+    /// O que mexe sem keyframe, com os valores de fábrica do motor (character_create).
+    private static let alive = [P.blink, P.idle, P.breath]
+    private static let aliveDefaults: [Float] = [1, 0.7, 0.5]
     let layer: Int64
     let info: CharacterInfo
 
     var body: some View {
-        Live2DHint("l2d_alive_hint")
+        let alive = Self.alive.contains { info[$0] > 0 }
+        NativePanelToggle(AureaText.t("l2d_alive"), checked: alive) { on in
+            // Um toque = um passo de desfazer: os três juntos, no valor de fábrica ou em zero.
+            model.characterSet(layer, Self.alive, on ? Self.aliveDefaults : Self.alive.map { _ in 0 })
+            model.refreshModel(force: true)
+        }
+        .accessibilityIdentifier("live2d.sozinho")
+        Live2DHint(alive ? "l2d_alive_hint" : "l2d_alive_off")
         Live2DRule(layer: layer, label: "l2d_blink", value: info[P.blink], range: 0...1, reset: 1, id: "live2d.piscar", params: [P.blink])
         Live2DRule(layer: layer, label: "l2d_idle", value: info[P.idle], range: 0...1, reset: 0.7, id: "live2d.balancar", params: [P.idle])
         Live2DRule(layer: layer, label: "l2d_breath", value: info[P.breath], range: 0...1, reset: 0.5, id: "live2d.respirar", params: [P.breath])
@@ -959,8 +984,13 @@ private struct MiniBody {
                     model.characterCreate(layer)
                 }
                 Live2DPointsTile()
-            } else if model.editingLayers.first(where: { $0.id == layer })?.kind == 12 {
-                Live2DTile(title: AureaText.t("l2d_edit_parts"), glyph: CupertinoGlyph.RectangleStack, id: "live2d.partes") { model.openGroup(layer) }
+            } else {
+                Live2DTile(title: AureaText.t("l2d_fix"), glyph: CupertinoGlyph.Paintbrush, accent: true, id: "live2d.corrigir") {
+                    model.characterPartsOpen(layer)
+                }
+            }
+            if info.split, model.editingLayers.first(where: { $0.id == layer })?.kind == 12 {
+                Live2DTile(title: AureaText.t("l2d_open_layers"), glyph: CupertinoGlyph.RectangleStack, id: "live2d.partes") { model.openGroup(layer) }
             }
             Live2DTile(title: AureaText.t("l2d_clear"), glyph: CupertinoGlyph.Trash, enabled: info.animated, id: "live2d.limpar") {
                 model.characterClearKeys(layer)

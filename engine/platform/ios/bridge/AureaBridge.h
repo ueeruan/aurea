@@ -34,7 +34,9 @@
 #include "aurea/platform/DeviceCapabilities.hpp"
 
 #include <memory>
+#include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace aurea::ios {
@@ -100,11 +102,29 @@ struct StringRef {
     [[nodiscard]] bool valid() const noexcept { return length > 0; }
 };
 
+///
+/// O bloco é de TODAS as threads da ponte: a principal acrescenta enquanto a fila de
+/// gravação, a de captura ou o agente chamam `flush`. Sem trava, um `flush` de fora
+/// esvaziava o vetor no meio do `emplace_back` da principal (heap corrompido, SIGSEGV/
+/// SIGABRT sem pilha útil). `add` devolve o comando COM a trava, solta no fim do `if`.
 class Batch {
 public:
-    /// Comando vazio para o chamador preencher. Nulo = o bloco estourou o teto
+    /// O comando novo e a posse do bloco enquanto o chamador o preenche.
+    class CommandRef {
+    public:
+        CommandRef() noexcept = default;
+        CommandRef(Command* c, std::unique_lock<std::recursive_mutex>&& lock) noexcept
+            : command_(c), lock_(std::move(lock)) {}
+        explicit operator bool() const noexcept { return command_ != nullptr; }
+        Command* operator->() const noexcept { return command_; }
+    private:
+        Command* command_ = nullptr;
+        std::unique_lock<std::recursive_mutex> lock_;
+    };
+
+    /// Comando vazio para o chamador preencher. Falso = o bloco estourou o teto
     /// (trava contra laço infinito, não um limite de uso).
-    Command* add(CommandType type) noexcept;
+    CommandRef add(CommandType type) noexcept;
 
     /// Texto do próximo comando (nome de camada, conteúdo de texto, JSON).
     /// `offset == 0` só é ambíguo com "sem string" quando `length == 0`.
@@ -113,14 +133,20 @@ public:
     /// Manda o bloco para o motor e o esvazia. Devolve quantos comandos entraram.
     u32 submit(Engine& engine) noexcept;
 
-    void clear() noexcept { commands_.clear(); blob_.clear(); }
-    [[nodiscard]] bool empty() const noexcept { return commands_.empty(); }
-    [[nodiscard]] usize size() const noexcept { return commands_.size(); }
+    void clear() noexcept {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        commands_.clear(); blob_.clear();
+    }
+    [[nodiscard]] bool empty() const noexcept {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return commands_.empty();
+    }
 
     static constexpr usize kMaxCommands = 4096;
     static constexpr usize kMaxBlobBytes = 64 * 1024;
 
 private:
+    mutable std::recursive_mutex mutex_;
     std::vector<Command> commands_;
     std::string          blob_;
 };

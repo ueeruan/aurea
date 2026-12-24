@@ -1574,11 +1574,6 @@ struct TemplatesView: View {
     @State private var reporting: SocialPost?
     @State private var composing = false
     @State private var api = SocialAPI(token: "")
-    /// Model Edit by Aurea: os vídeos (1 a 8, na ordem escolhida), a pergunta da música e o seletor de áudio.
-    @State private var modelEditPicking = false
-    @State private var modelEditClips: [URL] = []
-    @State private var modelEditAskMusic = false
-    @State private var modelEditMusicPicking = false
 
     private var token: String { conta.sessao()?.token ?? "" }
 
@@ -1611,34 +1606,9 @@ struct TemplatesView: View {
                 if !token.isEmpty { publishButton }
             }
             .padding(.leading, 16).padding(.trailing, 8).padding(.top, 4)
-            // Modelo FIXO do app (não vem do servidor): fica no topo em qualquer filtro e sem conta.
-            ModelEditCard {
-                modelEditClips = []
-                modelEditPicking = true
-            }
-            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 4)
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .accessibilityIdentifier("models.screen")
-        .background(Color.clear.sheet(isPresented: $modelEditPicking, onDismiss: {
-            if !modelEditClips.isEmpty { modelEditAskMusic = true }
-        }) {
-            ShellMediaPicker(selectionLimit: 8, filter: .videos) { items in
-                modelEditClips = Array(items.filter { $0.1 }.map { $0.0 }.prefix(8))
-                modelEditPicking = false
-            }
-        })
-        .background(Color.clear.confirmationDialog(AureaText.t("modeledit_music_title"), isPresented: $modelEditAskMusic,
-                                                   titleVisibility: .visible) {
-            Button(AureaText.t("modeledit_music_pick")) { modelEditMusicPicking = true }
-            Button(AureaText.t("modeledit_music_skip")) { startModelEdit(music: nil) }
-            Button(AureaText.t("common_cancel"), role: .cancel) { modelEditClips = [] }
-        } message: { Text(AureaText.t("modeledit_music_message")) })
-        // O mesmo seletor de música do "Edit de música" da Home (arquivos de áudio).
-        .background(Color.clear.fileImporter(isPresented: $modelEditMusicPicking, allowedContentTypes: [.audio]) { result in
-            guard case .success(let url) = result else { modelEditClips = []; return }
-            startModelEdit(music: url)
-        })
         .task(id: "\(token)|\(kind.rawValue)|\(sort.rawValue)|\(reload)") { await loadFirst() }
         .sheet(item: $detail, onDismiss: { let action = afterDetail; afterDetail = nil; action?() }) { post in
             SocialComments(post: post, own: nil, replies: true, api: api,
@@ -1867,14 +1837,6 @@ struct TemplatesView: View {
         }
     }
 
-    /// Model Edit by Aurea: projeto novo com a música (opcional) e os clipes; o motor monta (ModelEditState).
-    private func startModelEdit(music: URL?) {
-        let clips = modelEditClips
-        modelEditClips = []
-        guard !clips.isEmpty else { return }
-        model.modelEdit.create(model: model, clips: clips, music: music)
-    }
-
     private func use(_ post: SocialPost) {
         guard let asset = post.asset, using == nil else { return }
         using = post.id
@@ -1883,64 +1845,5 @@ struct TemplatesView: View {
             do { try await importSocialAsset(model: model, api: api, asset: asset, onProject: onOpenProject) }
             catch { model.toast = AureaText.t("models_use_failed") }
         }
-    }
-}
-
-/// "Model Edit by Aurea": o modelo embutido no app, no topo da aba Modelos (o par do cartão
-/// do Android). Sem imagem própria: o ícone de mágica sobre o gradiente do acento.
-/// O preview do Model Edit by Aurea: data asset `modeledit` (Assets.xcassets), copiado
-/// uma vez para um arquivo que o AVPlayer abre (o mesmo caminho dos vídeos da Home).
-enum ModelEditPreviewVideo {
-    static let url: URL? = {
-        guard let data = NSDataAsset(name: "modeledit")?.data else { return nil }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("aurea-modeledit.mp4")
-        if (try? Data(contentsOf: file)) != data { try? data.write(to: file, options: .atomic) }
-        return FileManager.default.fileExists(atPath: file.path) ? file : nil
-    }()
-}
-
-private struct ModelEditCard: View {
-    let onUse: () -> Void
-
-    var body: some View {
-        let title = AureaText.t("modeledit_title")
-        HStack(alignment: .center, spacing: 12) {
-            // O preview da edit (3:4, mudo, em laço); sem o data asset, a varinha no gradiente.
-            ZStack {
-                LinearGradient(colors: [AureaColors.accent, AureaColors.accent.opacity(0.55)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                if let url = ModelEditPreviewVideo.url {
-                    HomeLoopingVideo(url: url)
-                } else {
-                    CupertinoGlyph.text(CupertinoGlyph.WandStars, size: 26, color: AureaColors.onAccent)
-                }
-            }
-            .frame(width: 96, height: 128)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .accessibilityHidden(true)
-            .accessibilityIdentifier("models.modelEdit.preview")
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.aurea(size: 15, weight: .bold)).foregroundStyle(AureaColors.lightText).lineLimit(1)
-                Text(AureaText.t("modeledit_subtitle")).font(OmegaHomeType.meta).foregroundStyle(AureaColors.lightTextMuted)
-                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            Button(action: onUse) {
-                Text(AureaText.t("models_use")).font(.aurea(size: 13, weight: .bold)).foregroundStyle(AureaColors.onAccent)
-                    .padding(.horizontal, 14).padding(.vertical, 7)
-                    .background(AureaColors.accent, in: RoundedRectangle(cornerRadius: 10))
-                    .frame(minHeight: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(AureaPressStyle())
-            .accessibilityLabel(AureaText.t("models_use_a11y", title))
-            .accessibilityIdentifier("models.use.modelEdit")
-        }
-        .padding(12)
-        .background(AureaColors.lightSurface)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .omegaShadow(12, AureaColors.homeShadowSoft)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("models.modelEdit")
     }
 }

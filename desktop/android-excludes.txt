@@ -4,3 +4,7 @@ com/aurea/aurea/ui/platform/PlatformCanvas.kt
 com/aurea/aurea/editor/PlatformWideEditor.kt
 # 1.1.5: leitor de QR dos presets (CameraX) -> replace/PcPresetQrCamera.kt
 com/aurea/aurea/presets/PresetQrCamera.kt
+# 1.2.0: vídeos da Home (TextureView + MediaPlayer) -> replace/LoopingAssetVideo.kt (ffmpeg em laço)
+com/aurea/aurea/home/LoopingAssetVideo.kt
+# Vídeo na tela que solta o player fora da main -> replace/PlatformVideoView.kt (o VideoView do shim)
+com/aurea/aurea/ui/platform/PlatformVideoView.kt

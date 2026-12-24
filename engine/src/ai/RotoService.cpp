@@ -545,7 +545,16 @@ RotoService::Result RotoService::compute_all(u64 track, const RotoStrokes& strok
 
 void RotoService::ensure_thread() {
     if (running_) return;
-    thread_ = std::thread([this] { thread_main(); });
+    try {
+        thread_ = std::thread([this] { thread_main(); });
+    } catch (...) {
+        // Sem thread: o pedido não pode ficar na fila (o mesmo quadro nunca mais
+        // seria pedido) nem a análise ficar "rodando" para sempre em 0%.
+        pending_.reset();
+        focus_.reset();
+        progress_.running = false;
+        throw;
+    }
     running_ = true;
 }
 

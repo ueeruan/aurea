@@ -18,6 +18,7 @@ namespace {
 constexpr i64 kRate = WHISPER_SAMPLE_RATE;
 constexpr f64 kLookaheadSec = 60.0;   // áudio lido à frente do cursor (decide onde cortar)
 constexpr f64 kReadSec = 30.0;        // leitura por vez: limita o estéreo nativo na RAM
+constexpr usize kMinSamples = static_cast<usize>(kRate / 10);
 
 /// Anexa a `out` as amostras [first, first + count) da régua de 16 kHz, mono.
 Status read_span(audio::AudioDecoderBackend& decoder, const audio::AudioStreamInfo& info, i64 first16, i64 count16,
@@ -328,14 +329,18 @@ Result<std::vector<CaptionWord>> transcribe_local(VideoSourceFactory& factory,
                 const double at = s.from + (s.to - s.from) * percent / 100.0;
                 (*s.callback)(std::clamp(static_cast<int>(100 * (at - s.start) / (s.stop - s.start)), 0, 99));
             }; p.progress_callback_user_data = &state;
-            if (whisper_full(ctx.get(), p, pcm.data(), static_cast<int>(pcm.size())) != 0)
+            // Resto de janela menor que o mínimo do Whisper (100 ms): não há o que
+            // ouvir, e o mel dele lê 200 amostras à frente do começo sem conferir.
+            const bool audible = pcm.size() >= kMinSamples;
+            if (audible && whisper_full(ctx.get(), p, pcm.data(), static_cast<int>(pcm.size())) != 0)
                 return Status{cancelled.load() ? Errc::Cancelled : Errc::DecodeFailed, "Whisper interrompido"};
 
             // Segmentos: fora o que é alucinação (silêncio "falado", crédito de
             // legenda, despedida sem voz embaixo, confiança baixa demais).
             bool suspicious = false;
             std::vector<Token> tokens;
-            for (int s = 0; s < whisper_full_n_segments(ctx.get()); ++s) {
+            const int segments = audible ? whisper_full_n_segments(ctx.get()) : 0;
+            for (int s = 0; s < segments; ++s) {
                 std::vector<Token> segment;
                 std::string said;
                 double logprob = 0;

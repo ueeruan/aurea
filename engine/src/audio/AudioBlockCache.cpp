@@ -21,6 +21,7 @@ namespace aurea::audio {
 
 struct AudioBlockCache::Reader {
     u64 assetRevision = 0;
+    u64 lastUseNs = 0;
     std::unique_ptr<AudioDecoderBackend> dec;
     AudioStreamInfo info{};
     std::vector<f32> buf;       ///< estéreo, taxa da fonte
@@ -290,6 +291,38 @@ void AudioBlockCache::clear_wants() {
     wants_.clear();
 }
 
+void AudioBlockCache::set_reader_limits(u32 maxOpen, u64 idleNs) noexcept {
+    maxReaders_.store(std::max(1u, maxOpen), std::memory_order_relaxed);
+    readerIdleNs_.store(idleNs, std::memory_order_relaxed);
+}
+
+void AudioBlockCache::release_readers() noexcept {
+    if (!async_) return;   // export: o cache inteiro morre com a sessão
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        releaseReaders_ = true;
+    }
+    wake_.notify_one();
+}
+
+void AudioBlockCache::close_idle_readers_locked(u64 opening) noexcept {
+    const u32 limit = maxReaders_.load(std::memory_order_relaxed);
+    const u64 idle = readerIdleNs_.load(std::memory_order_relaxed);
+    const u64 now = monotonic_ns();
+    for (;;) {
+        u32 open = 0;
+        auto oldest = readers_.end();
+        for (auto it = readers_.begin(); it != readers_.end(); ++it) {
+            if (!it->second || !it->second->dec) continue;
+            ++open;
+            if (it->first == opening || now - it->second->lastUseNs < idle) continue;
+            if (oldest == readers_.end() || it->second->lastUseNs < oldest->second->lastUseNs) oldest = it;
+        }
+        if (open < limit || oldest == readers_.end()) return;
+        readers_.erase(oldest);
+    }
+}
+
 std::shared_ptr<const AudioBlock> AudioBlockCache::fetch(u64 key, i64 block, const std::atomic<bool>* cancel) {
     if (cancel && cancel->load(std::memory_order_acquire)) return nullptr;
     if (block < 0) return nullptr;
@@ -351,6 +384,10 @@ std::shared_ptr<const AudioBlock> AudioBlockCache::decode_block(u64 key, i64 blo
     for (int attempt = 0; attempt < 2; ++attempt) {
         if (cancel && cancel->load(std::memory_order_acquire)) return nullptr;
         if (!slot) {
+            // Um MediaCodec/AVAssetReader (com threads e descritor de arquivo)
+            // por asset, e nenhum fechava: um projeto com dezenas de músicas e
+            // clipes ficava com todos abertos até o app sair.
+            close_idle_readers_locked(key);
             slot = std::make_unique<Reader>();
             slot->assetRevision = revision;
             const bool software = softwareDecode_.load(std::memory_order_relaxed);
@@ -375,6 +412,7 @@ std::shared_ptr<const AudioBlock> AudioBlockCache::decode_block(u64 key, i64 blo
             }
         }
         Reader& r = *slot;
+        r.lastUseNs = monotonic_ns();
         const u64 seeksBefore = r.seeks;
         const f64 step = static_cast<f64>(r.info.sampleRate) / kMixRate;
         const i64 mixStart = block * kBlockFrames;
@@ -475,8 +513,18 @@ void AudioBlockCache::thread_main() {
     set_current_thread_priority(ThreadPriority::Decode);
     std::unique_lock<std::mutex> lock(mutex_);
     while (running_) {
-        wake_.wait(lock, [this] { return !running_ || !wants_.empty(); });
+        wake_.wait(lock, [this] { return !running_ || releaseReaders_ || !wants_.empty(); });
         if (!running_) break;
+        if (releaseReaders_) {
+            releaseReaders_ = false;
+            lock.unlock();
+            {
+                std::lock_guard<std::mutex> readers(readerMutex_);
+                readers_.clear();
+            }
+            lock.lock();
+            continue;
+        }
         auto best = std::min_element(wants_.begin(), wants_.end(),
                                      [](const Want& a, const Want& b) { return a.urgency < b.urgency; });
         const Key k = best->key;

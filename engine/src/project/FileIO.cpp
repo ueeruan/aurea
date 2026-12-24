@@ -3,6 +3,7 @@
 // =============================================================================
 #include "aurea/project/FileIO.hpp"
 #include "aurea/core/Log.hpp"
+#include "aurea/core/SafeAlloc.hpp"
 
 #include <atomic>
 #include <cerrno>
@@ -224,7 +225,10 @@ bool read_all(const std::string& path, std::vector<u8>& out, usize maxBytes) noe
         std::fclose(f);
         return false;
     }
-    out.resize(static_cast<usize>(size));
+    if (!try_resize_bytes(out, static_cast<usize>(size))) {   // sem memória: recusa, não fecha o app
+        std::fclose(f);
+        return false;
+    }
     const usize got = out.empty() ? 0 : std::fread(out.data(), 1, out.size(), f);
     std::fclose(f);
     if (got != out.size()) { out.clear(); return false; }

@@ -77,6 +77,7 @@ add_executable(aurea_tests
     test_builtin_property_schema.cpp
     test_effect3d_sweep.cpp
     test_explode3d.cpp
+    test_scene3d_tools.cpp
     test_audio.cpp
     test_audio_fx.cpp
     test_audio_plugins.cpp
@@ -84,7 +85,6 @@ add_executable(aurea_tests
     test_captions.cpp
     test_autoedit.cpp         # 1.0.8 Edição automática
     test_lyric_edit.cpp       # 1.2.0 Biblioteca de edits (edit de letra)
-    test_model_edit.cpp       # 20/12 Model Edit by Aurea / AureaEdita
     test_captions_quality.cpp
     test_cliptime.cpp
     test_omega_timeline.cpp
@@ -96,7 +96,9 @@ add_executable(aurea_tests
     test_ae_keys.cpp          # lote K: assistentes de keyframe, Lift/Extract, bézier automática/contínua, vagante, Motion Sketch
     test_ae_animation.cpp     # AE animation: texto-fonte, toComp/lookAt/sourceRectAtTime/comp(), auto-orientar, câmera de dois nós
     test_ae_layers.cpp        # AE layers: qualidade, clipe do modelo 3D, transições, B4/B8/B10
+    test_material_lobes.cpp   # material avançado: extensões do arquivo, biblioteca, canais, v88, vidro na GPU
     test_model_panel.cpp      # painel do modelo 3D: visuais do material, Evolução/Repetir/Velocidade (v75)
+    test_audio_tools.cpp      # som em WAV e abaixar a música com a voz
     test_ae_assist.cpp        # lote X: áudio em keyframes
     test_ae_text_outline.cpp  # lote X: formas e máscaras a partir do texto
     test_vector_tree.cpp      # lote X: grupo vetorial em ordem livre, grupos de dentro, migração exata

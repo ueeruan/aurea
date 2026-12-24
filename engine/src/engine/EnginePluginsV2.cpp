@@ -32,6 +32,7 @@
 #include "../plugins/PluginInternal.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -159,16 +160,15 @@ f32 component_at(const Layer& l, TrackProperty p, FrameIndex local) {
 
 /// Grava um PNG RGBA8 sem compressão (blocos "stored" do deflate).
 bool write_png(const std::string& path, const std::vector<u8>& rgba, u32 w, u32 h) {
-    static u32 table[256];
-    static bool ready = false;
-    if (!ready) {
+    static constexpr auto table = [] {
+        std::array<u32, 256> t{};
         for (u32 i = 0; i < 256; ++i) {
             u32 c = i;
             for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-            table[i] = c;
+            t[i] = c;
         }
-        ready = true;
-    }
+        return t;
+    }();
     auto crc = [&](const u8* d, usize n, u32 c = 0xFFFFFFFFu) {
         for (usize i = 0; i < n; ++i) c = table[(c ^ d[i]) & 0xFF] ^ (c >> 8);
         return c;
@@ -261,6 +261,7 @@ std::string Engine::plugin_run(const char* id, const std::function<std::string(p
         plugins::CallHooks hooks;
         hooks.begin = [this](const std::string& label) {
             std::lock_guard<std::mutex> lock(modelMutex_);
+            drain_commands_locked();
             history_.begin_group(("plugin " + label).c_str());
         };
         hooks.end = [this, st] {

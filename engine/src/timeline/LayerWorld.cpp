@@ -11,6 +11,7 @@
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/effects/Parameter.hpp"
 #include "aurea/effects/ShakeMotion.hpp"
+#include "aurea/timeline/CameraMotion.hpp"
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/timeline/GridLayout.hpp"
 #include "aurea/timeline/Layer.hpp"
@@ -547,6 +548,32 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
         }
         return matrix;
     };
+    // "Movimento de câmera" (CameraMotion.hpp): órbita, zoom de vertigem e câmera na mão por
+    // cima da mira. Sem o efeito, a matriz volta intocada.
+    auto moveCamera = [&](const Layer& node, const Mat4& matrix, const Mat4& parentWorld) {
+        if (!threeD || tCameraTargetProbe || node.kind != LayerKind::Camera) return matrix;
+        const EffectInstance* motion = camera_motion::find(node);
+        if (!motion) return matrix;
+        const f64 at = &node == &l ? time : parentTime;
+        const f64 local = at - static_cast<f64>(node.start.value) + static_cast<f64>(node.offset.value);
+        // Centro: a camada mirada, o ponto de interesse ou o meio da composição.
+        Vec3 center{static_cast<f32>(comp.width()) * 0.5f, static_cast<f32>(comp.height()) * 0.5f, 0.0f};
+        const Layer* target = node.camera.lookTarget.valid() ? comp.layer(node.camera.lookTarget) : nullptr;
+        if (target && valid_camera_target(comp, *target, FrameIndex{static_cast<i64>(std::floor(at))})) {
+            tCameraTargetProbe = true;
+            center = layer_anchor_world_3d(comp, *target, at);
+            tCameraTargetProbe = false;
+        } else if (node.camera.twoNode) {
+            auto poi = [&](TrackProperty property, f32 fallback) {
+                const Track* track = node.tracks.find(property);
+                return track ? sample_frac(*track, local, fallback) : fallback;
+            };
+            center = parentWorld.transform_point(Vec3{poi(TrackProperty::CameraPoiX, node.camera.poi.x),
+                                                      poi(TrackProperty::CameraPoiY, node.camera.poi.y),
+                                                      poi(TrackProperty::CameraPoiZ, node.camera.poi.z)});
+        }
+        return camera_motion::apply(node, *motion, matrix, center, local, comp.fps(), tCameraProbe == 0);
+    };
     // Projects normally reject cycles on edit/load; retain a finite fallback
     // (the chain stops at the first repeated layer). Without a cycle the chain
     // has at most as many layers as the composition.
@@ -575,10 +602,10 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
     if (!helper) {
         Mat4 world = top ? *top : Mat4::identity();
         for (u32 i = chain.n; i-- > 1;) {   // os pais, da raiz para baixo
-            world = aimCamera(*chain[i], world * ownMatrix(*chain[i], world));
+            world = moveCamera(*chain[i], aimCamera(*chain[i], world * ownMatrix(*chain[i], world)), world);
             if (cache) cache->put(WorldCacheKey{&comp, chain[i], parentTime, threeD}, world);
         }
-        return aimCamera(l, world * ownMatrix(l, world));
+        return moveCamera(l, aimCamera(l, world * ownMatrix(l, world)), world);
     }
     if (top) collectAll(chain);   // a conta do Helper precisa da cadeia inteira
     Mat4 world;
@@ -587,6 +614,7 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
     while (count) {
         const Layer& node = *chain[--count];
         const f64 local = (&node == &l ? time : parentTime) - static_cast<f64>(node.start.value) + static_cast<f64>(node.offset.value);
+        const Mat4 parentWorld = world;
         const Mat4 own = ownMatrix(node, world);
         const Mat4 basis = parenting_basis(node, world, local, threeD ? nullptr : &continuousZ);
         auto anchor = [&](TrackProperty property, f32 fallback) {
@@ -602,7 +630,7 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
         world.col[3].x += wanted.x - actual.x;
         world.col[3].y += wanted.y - actual.y;
         world.col[3].z += wanted.z - actual.z;
-        world = aimCamera(node, world);
+        world = moveCamera(node, aimCamera(node, world), parentWorld);
         if (!threeD) continuousZ += anchor(TrackProperty::RotationZ, node.transform.rotation.z) * kDeg2Rad;
     }
     return world;

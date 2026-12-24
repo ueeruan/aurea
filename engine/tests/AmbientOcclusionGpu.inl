@@ -85,6 +85,8 @@ AUREA_TEST(Scene3DAmbientOcclusionGpu, VolumetricFogVeilsTheSceneWhenOn) {
         Scene3DRig rig(320, 180);
         const Result<u64> cube = rig.e.add_shape3d(static_cast<u32>(Shape3DKind::Cube), "Cubo");
         AUREA_CHECK(cube.ok());
+        // Com o estúdio novo (357615535, 1.1.4) o cubo ficou da cor da neblina (212 contra 211): a um quarto da luz ele é mais escuro.
+        AUREA_CHECK(rig.e.set_environment_params(0.25f, 0.0f));
         (void)rig.e.add_light(0);
         if (fog) AUREA_CHECK(rig.e.set_scene3d_fog(true, 0.004f, 1.0f, 0.8f, 0.8f, 0.85f));
         seek_frame(rig.e, 0);
@@ -141,6 +143,8 @@ AUREA_TEST(Scene3DAmbientOcclusionGpu, PointLightCastsShadowOnTheWall) {
         using aurea::scene3d::Shape3DKind;
         Scene3DRig rig(320, 180);
         AUREA_CHECK(rig.e.set_scene3d_tonemap(0, 1.f));   // limiar medido na curva neutra
+        // O estúdio padrão ficou mais claro (357615535, 1.1.4) e escondia a sombra: a um quarto, quem ilumina é a luz medida.
+        AUREA_CHECK(rig.e.set_environment_params(0.25f, 0.0f));
         const Result<u64> wall = rig.e.add_shape3d(static_cast<u32>(Shape3DKind::Cube), "Parede");
         const Result<u64> box = rig.e.add_shape3d(static_cast<u32>(Shape3DKind::Cube), "Caixa");
         const Result<u64> light = rig.e.add_light(1);

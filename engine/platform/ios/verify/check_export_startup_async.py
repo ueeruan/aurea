@@ -106,8 +106,9 @@ assert "return [self startExportCheckedTo:" in bridge
 # plano, nome de arquivo seguro, intervalo sem observação no vigia, marca de
 # "pausado" e o degrau de memória antes de cada partida de vídeo.
 leaving = block("func enterBackground()")
-assert leaving.index("engine.pauseExport()") < leaving.index("saveOnLeave(forceThumbnail: false)")
-assert leaving.index("markExportInFlight(paused: true)") < leaving.index("saveOnLeave(forceThumbnail: false)")
+# 1.2.6: a gravação saiu da main (0x8BADF00D); a ordem pausa -> grava -> suspende é a mesma.
+assert leaving.index("engine.pauseExport()") < leaving.index("saveOffMain(on: lifecycleQueue, thenSuspend: true")
+assert leaving.index("markExportInFlight(paused: true)") < leaving.index("saveOffMain(on: lifecycleQueue, thenSuspend: true")
 assert "markExportInFlight(paused: true)" in background
 assert "markExportInFlight(paused: false)" in block("func enterForeground()")
 assert "Self.safeFileName(projectName)" in start and "Self.safeFileName(name)" in block("private func uniqueProjectURL(")

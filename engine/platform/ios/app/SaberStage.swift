@@ -115,6 +115,7 @@ private func saberToUv(_ c: [Float], _ x: Float, _ y: Float) -> (Float, Float)? 
                 }
                 .coordinateSpace(name: "saberStage")
             }
+            .onDisappear { end() }   // a alça sumiu no meio do arrasto: fecha o passo de desfazer
         }
     }
 
@@ -311,6 +312,7 @@ func fxEffectParamDraggable(type: Int, flags: UInt32) -> Bool {
                 }
                 .coordinateSpace(name: "effectPointStage")
             }
+            .onDisappear { end() }   // a alça sumiu no meio do arrasto: fecha o passo de desfazer
         }
     }
 

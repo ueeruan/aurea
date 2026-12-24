@@ -99,6 +99,7 @@ Result<u64> Engine::add_shape3d(u32 kind, const char* name) noexcept {
     std::shared_ptr<const scene3d::SceneAsset> scene(std::move(r.asset));
     const std::string label = name && *name ? std::string(name) : std::string("Forma 3D");
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     if (!project_ || session != projectSession_ || composition != project_->timeline().current()) return Status{Errc::Cancelled};
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return Status{Errc::InvalidState, "nenhum projeto aberto"};
@@ -294,6 +295,7 @@ Status Engine::set_shape3d(u64 layerId, const scene3d::Shape3DSpec& in, bool req
     }
     std::shared_ptr<const scene3d::SceneAsset> scene(std::move(r.asset));
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     if (!project_ || session != projectSession_ || composition != project_->timeline().current()) return Errc::Cancelled;
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = shape_layer(comp, layerId);
@@ -432,6 +434,7 @@ bool Engine::set_shape3d_part(u64 layerId, u32 part, const f32* values, u32 mask
     mask &= (1u << scene3d::kShape3DChannels) - 1u;
     if (!mask) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = shape_layer(comp, layerId);
@@ -464,6 +467,7 @@ bool Engine::set_shape3d_part(u64 layerId, u32 part, const f32* values, u32 mask
 i32 Engine::toggle_shape3d_part_key(u64 layerId, u32 part) noexcept {
     if (part >= scene3d::kShape3DMaxParts) return -1;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = shape_layer(comp, layerId);
@@ -502,6 +506,7 @@ i32 Engine::toggle_shape3d_part_key(u64 layerId, u32 part) noexcept {
 
 bool Engine::reset_shape3d_part(u64 layerId, i32 part) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = shape_layer(comp, layerId);
@@ -731,6 +736,7 @@ Result<u64> Engine::split_shape3d(u64 layerId, u32 axis, u32 count, std::vector<
 // =============================================================================
 bool Engine::set_model_interior(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = shape_layer(comp, layerId);
@@ -817,17 +823,30 @@ bool Engine::material_preview(u64 layerId, u32 material, u32 size, std::vector<u
         bool glowEdited = false;
         for (const MaterialOverride& over : layer->model.materials) {
             if (over.materialIndex != material) continue;
-            for (u32 p = 6; p < kMaterialParamCount; ++p)
+            for (u32 p = 6; p < kMaterialBaseParamCount; ++p)
                 if (over.mask & (1u << p)) { glow[p - 6] = material_override_field(over, p); glowEdited = true; }
             break;
         }
-        for (u32 p = 6; p < kMaterialParamCount; ++p)
+        for (u32 p = 6; p < kMaterialBaseParamCount; ++p)
             if (const Track* track = layer->tracks.find(TrackProperty::MaterialParam, material, p)) {
                 glow[p - 6] = track->value_or(local, glow[p - 6]);
                 glowEdited = true;
             }
         if (glowEdited)
             ball.emissive = Vec3{glow[0], glow[1], glow[2]} * std::clamp(glow[3], 0.0f, kMaterialEmissionMax);
+        ball.surface = scene3d::library_surface(ball.finishProfile);
+        ball.lobes = scene3d::neutral_lobes();
+        if (layer->model.fileLobes && !ball.finishProfile) ball.surface.filmIor = src.fileFilmIor;
+        if (layer->model.fileLobes && !ball.finishProfile)
+            for (u32 i = 0; i < scene3d::kMaterialLobeCount; ++i) if (src.fileLobeMask & (1u << i)) ball.lobes[i] = src.fileLobes[i];
+        for (const MaterialOverride& over : layer->model.materials) {
+            if (over.materialIndex != material) continue;
+            for (u32 p = kMaterialBaseParamCount; p < kMaterialParamCount; ++p)
+                if (over.mask & (1u << p)) ball.lobes[p - kMaterialBaseParamCount] = material_override_field(over, p);
+        }
+        for (u32 p = kMaterialBaseParamCount; p < kMaterialParamCount; ++p)
+            if (const Track* track = layer->tracks.find(TrackProperty::MaterialParam, material, p))
+                ball.lobes[p - kMaterialBaseParamCount] = track->value_or(local, ball.lobes[p - kMaterialBaseParamCount]);
     }
     if (ownImage) {   // pode vir do arquivo: fora da trava do modelo
         ownImage = load_image_pixels(ownImage);

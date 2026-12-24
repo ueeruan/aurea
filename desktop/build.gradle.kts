@@ -143,9 +143,10 @@ abstract class GenerateAureaR : DefaultTask() {
                 "    const val PLAY_STORE: Boolean = false\n" +
                 "    const val PC_TEST: Boolean = ${fields["PC_TEST"]}\n" +
                 "    const val AUREA_BETA_MIGRATION: Boolean = false\n" +
-                // UI v2 (1.2.0): o PC continua na interface de sempre (UiV2.kt lê estes dois).
-                "    const val UI_V2_AVAILABLE: Boolean = false\n" +
-                "    const val UI_V2_DEFAULT: Boolean = false\n" +
+                // UI v2 (1.2.0): o PC padrão continua na interface de sempre; o Aurea PC com a
+                // interface do iPad (-Daurea.ui=ipad) abre com a v2, como o iPad (UiV2.kt lê estes dois).
+                "    val UI_V2_AVAILABLE: Boolean get() = com.aurea.pc.PcVariant.ipad\n" +
+                "    val UI_V2_DEFAULT: Boolean get() = com.aurea.pc.PcVariant.ipad\n" +
                 "    const val VERSION_CODE: Int = ${fields["VERSION_CODE"]}\n" +
                 fields.filterKeys { it != "VERSION_CODE" && it != "PC_TEST" }.entries.joinToString("") { (k, v) ->
                     "    const val $k: String = \"${v.replace("\\", "\\\\").replace("\"", "\\\"")}\"\n"
@@ -161,7 +162,8 @@ val androidVersion = file("../android/app/build.gradle.kts").readText().let { sr
     val code = Regex("""versionCode\s*=\s*(\d+)""").find(src)?.groupValues?.get(1) ?: "0"
     val name = Regex("""versionName\s*=\s*"([^"]+)"""").find(src)?.groupValues?.get(1) ?: "0.0.0"
     // O PC pode estar numa versão à frente da do celular (correções só dele).
-    code to maxOf(name, "1.1.6", compareBy({ it.split('.')[0].toInt() }, { it.split('.').getOrElse(1) { "0" }.toInt() }, { it.split('.').getOrElse(2) { "0" }.substringBefore('-').toInt() }))
+    // O PC usa três números (o MSI ignora o quarto): a 1.2.0.1 do celular é a 1.2.0 do PC.
+    code to maxOf(name.split('.').take(3).joinToString("."), "1.2.0", compareBy({ it.split('.')[0].toInt() }, { it.split('.').getOrElse(1) { "0" }.toInt() }, { it.split('.').getOrElse(2) { "0" }.substringBefore('-').toInt() }))
 }
 /** Os mesmos campos públicos do BuildConfig do Android (android/firebase.properties). */
 val firebaseProps = Properties().apply {
@@ -228,10 +230,14 @@ val stageAppResources by tasks.registering(Sync::class) {
     // Motion Capture do PC (BlazePose, Apache-2.0): os avisos vão para "Licenças"; os
     // modelos seguem em engine-assets/mocap (o motor lê de lá, PcPaths.engineAssets).
     from(file("../engine/assets/mocap")) { include("LICENSE*", "NOTICE*"); into("common/assets/licenses/oss/mocap") }
-    // Os outros pesos (IA, Hyper, Rotobrush) já vão dentro da aurea.dll.
+    // Os outros pesos (IA, Hyper, Rotobrush, Live2D) já vão dentro da aurea.dll.
+    from(file("../engine/assets/character")) { include("LICENSE*", "NOTICE*"); into("common/assets/licenses/oss/ai") }
     from(file("../engine/assets/mocap")) { into("common/engine-assets/mocap") }
     from(file("../engine/assets/model-library")) { into("common/assets") }
     from(file("../engine/assets/transitions")) { into("common/assets") }
+    // 1.2.2: miniaturas prontas dos efeitos e presets de texto, como no Android.
+    from(file("../engine/assets/effect_previews")) { into("common/assets") }
+    from(file("../engine/assets/text_presets")) { into("common/assets") }
     for (kind in listOf("ai", "rotobrush", "hyper")) from(file("../engine/assets/$kind")) {
         include("**/LICENSE*", "**/NOTICE*", "**/manifest*.json", "**/*.md"); into("common/assets/licenses/oss/$kind")
     }

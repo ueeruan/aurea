@@ -944,6 +944,43 @@ AUREA_TEST(Plugins, FullRegistryRejectsTheInstallWithoutLeavingItHalfInstalled) 
     fs::remove_all(work, ec);
 }
 
+// 1.2.3 (2248): sem memória, o glslang e o driver fecham o app em vez de devolver
+// erro. A instalação pergunta antes (InstallHooks::memoryReady) de compilar e de
+// criar os pipelines; a recusa não deixa nada para trás nem toca no que já havia.
+AUREA_TEST(Plugins, ShortOfMemoryRefusesTheInstallAndKeepsTheInstalledVersion) {
+    CpuManager cpu;
+    const fs::path work = fresh_dir("sem-memoria");
+    const fs::path v1 = work / "v1.aureaplugin", v2 = work / "v2.aureaplugin";
+    write_zip(v1, {{"plugin.json", one_pass_manifest("com.x.memoria", "1.0.0")}, {"main.frag", kIdentityShader}});
+    write_zip(v2, {{"plugin.json", one_pass_manifest("com.x.memoria", "2.0.0")}, {"main.frag", kIdentityShader}});
+    AUREA_CHECK(cpu.manager.install(str(v1), {}).ok());
+    const u32 shaders = runtime_shaders::registered_count();
+    for (u32 failAt : {1u, 2u}) {   // antes do glslang; antes do quadro de teste
+        u32 asked = 0, rendered = 0;
+        plugins::InstallHooks hooks;
+        hooks.memoryReady = [&](std::string& error) {
+            if (++asked < failAt) return true;
+            error = "sem memoria";
+            return false;
+        };
+        hooks.testRender = [&](const EffectRegistry&, EffectTypeId, f32& ms, std::string&) { ++rendered; ms = 0.0f; return true; };
+        const auto r = cpu.manager.install(str(v2), hooks);
+        AUREA_CHECK(!r.ok() && r.status().code() == Errc::OutOfMemory && detail_of(r) == "sem memoria");
+        AUREA_CHECK_EQ(asked, failAt);
+        AUREA_CHECK_EQ(rendered, 0u);
+        AUREA_CHECK_EQ(runtime_shaders::registered_count(), shaders);
+        const auto list = cpu.manager.list();
+        AUREA_CHECK(list.size() == 1 && list[0].ok && list[0].version == "1.0.0");
+    }
+    plugins::MemoryRoom room;
+    AUREA_CHECK(room.enough());                       // sem medida não recusa
+    room.freeMappings = 100;
+    AUREA_CHECK(!room.enough());
+    room = {64ull << 20, ~0ull};
+    AUREA_CHECK(!room.enough());
+    AUREA_CHECK(plugins::measure_memory_room().availableBytes > 0);
+}
+
 AUREA_TEST(Plugins, StackPluginExpandsIntoBuiltinsInThePlan) {
     CpuManager cpu;
     const auto r = cpu.manager.install(examples() + "/dream-look.aureaplugin", {});

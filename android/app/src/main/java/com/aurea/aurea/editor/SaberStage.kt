@@ -168,15 +168,19 @@ internal suspend fun AwaitPointerEventScope.saberGesture(store: EditorStore, m: 
     down.consume()
     val uv = FloatArray(2)
     var began = false
-    while (true) {
-        val e = awaitPointerEvent()
-        val ch = e.changes.firstOrNull { it.id == down.id } ?: break
-        ch.consume()
-        if (!ch.pressed) break
-        if (!m.valid || !saberCompToUv(c, m.cx(ch.position.x), m.cy(ch.position.y), uv)) continue
-        val param = store.paramOf(effect, index) ?: continue
-        if (!began) { store.beginGesture("mover ponto do Saber"); began = true }
-        store.setEffectPoint(effect, param, uv[0], uv[1])
+    try {
+        while (true) {
+            val e = awaitPointerEvent()
+            val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+            ch.consume()
+            if (!ch.pressed) break
+            if (!m.valid || !saberCompToUv(c, m.cx(ch.position.x), m.cy(ch.position.y), uv)) continue
+            val param = store.paramOf(effect, index) ?: continue
+            if (!began) { store.beginGesture("mover ponto do Saber"); began = true }
+            store.setEffectPoint(effect, param, uv[0], uv[1])
+        }
+    } finally {
+        // O palco pode sair da tela no meio do arrasto (girar, voltar): sem fechar, as próximas edições virariam um desfazer só.
+        if (began) store.endGesture()
     }
-    if (began) store.endGesture()
 }

@@ -27,11 +27,62 @@ Str::Str(std::string t, Heap* h) noexcept : text(std::move(t)), heap(h) {
 }
 Str::~Str() { if (heap) heap->charge(-charged); }
 
+// Soltar um objeto solta os filhos dele, um dentro do outro: uma lista encadeada
+// de 100 mil nós (um script comum monta) descia 100 mil destrutores e estourava a
+// pilha da thread. Passou de kDirectDrops níveis, o filho espera na fila e quem
+// está no topo solta um a um. A conta de bytes não muda: tudo sai antes de voltar.
+namespace {
+constexpr u32 kDirectDrops = 48;
+struct DropQueue {
+    std::vector<std::shared_ptr<void>> waiting;
+    u32 depth = 0;
+};
+DropQueue& drop_queue() noexcept {
+    thread_local DropQueue q;
+    return q;
+}
+} // namespace
+
+struct Dropper {
+    DropQueue& q = drop_queue();
+    bool defer = q.depth >= kDirectDrops;
+    Dropper() noexcept { ++q.depth; }
+    ~Dropper() {
+        if (q.depth == 1) {
+            while (!q.waiting.empty()) {
+                const std::shared_ptr<void> next = std::move(q.waiting.back());
+                q.waiting.pop_back();
+            }
+        }
+        --q.depth;
+    }
+    template <class T> void drop(std::shared_ptr<T>& ref) noexcept {
+        if (defer && ref) {
+            try { q.waiting.push_back(ref); } catch (...) {}   // sem memória para a fila: solta aqui
+        }
+        ref.reset();
+    }
+    void drop(Value& v) noexcept {
+        if (defer && v.is_object()) {
+            try { q.waiting.push_back(v.as_object()); } catch (...) {}
+        }
+        v = Value();
+    }
+};
+
 Object::Object(Heap* h, ObjKind k) noexcept : kind(k), heap(h) {
     charged = static_cast<i64>(sizeof(Object) + 48);
     if (heap) heap->charge(charged);
 }
-Object::~Object() { if (heap) heap->charge(-charged); }
+Object::~Object() {
+    if (heap) heap->charge(-charged);
+    if (elements.empty() && !props.size() && !proto && !closure) return;
+    Dropper d;
+    for (Value& v : elements) d.drop(v);
+    for (auto& [key, p] : props.entries()) d.drop(p.value);
+    d.drop(proto);
+    d.drop(closure);
+}
 void Object::grow(i64 bytes) noexcept {
     charged += bytes;
     if (heap) heap->charge(bytes);
@@ -41,7 +92,14 @@ Env::Env(Heap* h, std::shared_ptr<Env> p) noexcept : heap(h), parent(std::move(p
     charged = static_cast<i64>(sizeof(Env) + 32);
     if (heap) heap->charge(charged);
 }
-Env::~Env() { if (heap) heap->charge(-charged); }
+Env::~Env() {
+    if (heap) heap->charge(-charged);
+    Dropper d;
+    for (Binding& b : vars) d.drop(b.value);
+    d.drop(thisValue);
+    d.drop(newTarget);
+    d.drop(parent);
+}
 Binding& Env::declare(const std::string* name, Value v, bool isConst) {
     if (Binding* b = find_local(name)) {
         b->value = std::move(v);
@@ -1306,6 +1364,19 @@ void Context::throw_error(std::string_view name, std::string message) {
 }
 
 // --- conversões ----------------------------------------------------------------
+namespace {
+/// Lista dentro de lista (ou um erro cuja mensagem é ele mesmo) na conversão para
+/// texto/número: `a = [b]; b = [a]; String(a)` nunca acabava e fechava o app.
+struct ConvertDepth {
+    u32& depth;
+    ConvertDepth(Context& c, u32& d) : depth(d) {
+        if (depth >= 128) c.throw_error("RangeError", "lista aninhada demais (ou dentro dela mesma)");
+        ++depth;
+    }
+    ~ConvertDepth() { --depth; }
+};
+} // namespace
+
 bool Context::truthy(const Value& v) noexcept {
     switch (v.type()) {
         case Type::Undefined: case Type::Null: return false;
@@ -1410,6 +1481,7 @@ f64 Context::to_number(const Value& v) {
         }
         case Type::Object: {
             if (v.is_array()) {
+                const ConvertDepth level(*this, convertDepth_);
                 const auto& el = v.as_object()->elements;
                 if (el.empty()) return 0.0;
                 if (el.size() == 1) return to_number(el[0]);
@@ -1429,6 +1501,7 @@ std::string Context::to_string(const Value& v) {
         case Type::String: return v.as_string();
         case Type::Object: {
             const ObjectRef& o = v.as_object();
+            const ConvertDepth level(*this, convertDepth_);
             switch (o->kind) {
                 case ObjKind::Array: {
                     std::string out;

@@ -885,17 +885,19 @@ internal class TimelineController(
     /**
      * Toque na régua: só leva o cabeçote ao instante do dedo. NÃO cria marca —
      * a régua divide a faixa com o relógio e o topo do cabeçote, e cada toque
-     * para buscar um ponto deixava uma marca "do nada". Tocar EM CIMA de uma
-     * marca (até 12dp) abre o editor dela; marca nova nasce pela âncora do
-     * preview ou pelo menu.
+     * para buscar um ponto deixava uma marca "do nada". 1.2.6: com batidas
+     * marcadas, quase todo toque caía a 8dp de uma marca, puxava o cursor e abria
+     * o editor. Agora o editor só abre no toque em cima da marca em que o cursor
+     * JÁ está ([MarkerNav.opens]); marca nova nasce pelo botão ou pelo menu.
      */
     private fun rulerTap(x: Float) {
-        val f = frameAt(x).toFrame()
         tick()
-        val tolerance = (8f * metrics.density / pxPerFrame().coerceAtLeast(0.0001f)).toInt()   // relatório #11
-        val marker = store.markerNear(f, tolerance)
-        store.seek(marker ?: f)
-        if (marker != null) store.openMarkerEditor(marker)
+        if (MarkerNav.opens(store.markers.frames, x, store.playhead, metrics.omegaMarkerNear) { xOf(it) }) {
+            store.openMarkerEditor(store.playhead)
+            return
+        }
+        val marker = MarkerNav.target(store.markers.frames, x, state.width.toFloat(), store.playhead, metrics.omegaMarkerPull) { xOf(it) }
+        store.seek(if (marker != Snap.NONE) marker else frameAt(x).toFrame())
     }
 
     private fun onTap(hit: Hit, p: Offset) {
@@ -1430,7 +1432,7 @@ internal class TimelineController(
 
     private fun omegaRulerTap(x: Float) {
         val frames = store.markers.frames
-        val marker = MarkerNav.target(frames, x, state.width.toFloat(), store.playhead, metrics.omegaMarkerNear) { xOf(it) }
+        val marker = MarkerNav.target(frames, x, state.width.toFloat(), store.playhead, metrics.omegaMarkerPull) { xOf(it) }
         tick()
         pauseIfPlaying()
         store.seek(if (marker != Snap.NONE) marker else frameAt(x).coerceIn(0.0, (store.navigationEnd.coerceAtLeast(1) - 1).toDouble()).toFrame())

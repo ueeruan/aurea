@@ -266,6 +266,7 @@ std::string Engine::caption_options(u64 layerId) noexcept {
 
 bool Engine::set_caption_options(u64 layerId, const text::CaptionOptions& options) noexcept {
     std::lock_guard lock(modelMutex_);
+    drain_commands_locked();
     auto* comp = project_ ? current_composition() : nullptr;
     Layer* track = comp ? caption_track_of(*comp, layerId) : nullptr;
     if (!track || track->locked) return false;

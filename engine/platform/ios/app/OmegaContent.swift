@@ -342,6 +342,7 @@ struct ContentColorPicker: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
         .accessibilityIdentifier(tag)
+        .onDisappear { end() }   // saiu no meio do arrasto: fecha o passo de desfazer
         .onAppear { sync(color) }
         .onChange(of: color) { next in if !dragging { sync(next) } }
     }

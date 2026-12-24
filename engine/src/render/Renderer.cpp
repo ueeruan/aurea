@@ -10,6 +10,7 @@
 #include "aurea/effects/TimeTaps.hpp"
 #include "aurea/render/PreviewCachePolicy.hpp"
 #include "aurea/render/ShutterPlan.hpp"
+#include "aurea/effects/Constellation.hpp"
 #include "aurea/effects/Particular.hpp"
 #include "aurea/render/MotionBlurBounds.hpp"
 #include "aurea/media/P010Upload.hpp"
@@ -34,6 +35,10 @@
 #include "aurea/scene3d/PartEffects.hpp"
 #include "aurea/scene3d/Explode3D.hpp"
 #include "aurea/scene3d/RepeatLayout.hpp"
+#include "aurea/scene3d/Copies3D.hpp"
+#include "aurea/scene3d/Deform3D.hpp"
+#include "aurea/scene3d/Physics3D.hpp"
+#include "aurea/timeline/CameraMotion.hpp"
 #include "aurea/scene3d/RigPose.hpp"
 #include "aurea/rig/Mocap.hpp"
 #include "aurea/scene3d/StudioEnvironment.hpp"
@@ -250,16 +255,9 @@ Mat4 layer_from_model(const Model3DData& m) noexcept {
     return flip * Mat4::scale(Vec3{m.unitScale, m.unitScale, m.unitScale}) * Mat4::translation(-m.pivot);
 }
 
-Mat4 replica_matrix(const Mat4& layerWorld, const Model3DData& model, const repeat_layout::Copy& copy) noexcept {
-    const Vec3 radians = copy.rotation * kDeg2Rad;
-    return layerWorld * Mat4::translation(copy.position)
-        * Mat4::from_quat(Quat::from_euler_zyx(radians.x, radians.y, radians.z))
-        * Mat4::scale(Vec3{copy.scale}) * layer_from_model(model);
-}
-
-void place_replica(scene3d::SceneInstance& instance, const Model3DData& model, const Mat4& world,
-                   const repeat_layout::Copy& copy) noexcept {
-    instance.world = replica_matrix(world, model, copy);
+/// Uma cópia (repetidor, espalhar ou física: Copies3D.hpp) na instância.
+void place_replica(scene3d::SceneInstance& instance, const Model3DData& model, const scene3d::copies3d::Copy& copy) noexcept {
+    instance.world = copy.world * layer_from_model(model);
     instance.replicaOpacity = copy.opacity;
     instance.replicaTint = copy.tint;
 }
@@ -418,8 +416,8 @@ Mat4 world_3d(const Composition& comp, const Layer& l, FrameIndex time) noexcept
 
 /// Modelo 3D no instante (fracionário): mundo com a cadeia de pais e pose da
 /// animação no relógio da TIMELINE (tempo local × velocidade do clipe).
-void place_model(const Composition& comp, const Layer& l, const scene3d::SceneAsset& asset, f64 time,
-                 scene3d::SceneInstance& inst, scene3d::PoseWorkspace* workspace = nullptr) {
+void place_model_pose(const Composition& comp, const Layer& l, const scene3d::SceneAsset& asset, f64 time,
+                      scene3d::SceneInstance& inst, scene3d::PoseWorkspace* workspace) {
     inst.world = world_3d_frac(comp, l, time) * layer_from_model(l.model);
     inst.materials = l.model.materials;
     const f64 materialTime = time - static_cast<f64>(l.start.value) + static_cast<f64>(l.offset.value);
@@ -438,7 +436,7 @@ void place_model(const Composition& comp, const Layer& l, const scene3d::SceneAs
         }
         const u32 p = track.effectParamIndex;
         set_material_override_field(*target, p,
-            std::clamp(sample_frac(track, materialTime, material_override_field(*target, p)), 0.0f, material_param_max(p)));
+            std::clamp(sample_frac(track, materialTime, material_override_field(*target, p)), material_param_min(p), material_param_max(p)));
         target->mask |= 1u << p;
 
     }
@@ -486,6 +484,39 @@ void place_model(const Composition& comp, const Layer& l, const scene3d::SceneAs
     inst.morphWeights = std::move(pose.morphWeights);
 }
 
+void place_model(const Composition& comp, const Layer& l, const scene3d::SceneAsset& asset, f64 time,
+                 scene3d::SceneInstance& inst, scene3d::PoseWorkspace* workspace = nullptr) {
+    place_model_pose(comp, l, asset, time, inst, workspace);
+    // Queda com física das PARTES (letras, peças da forma, malhas do modelo): a
+    // pose e o lugar são os do começo da queda; material e opacidade, os do instante.
+    const EffectInstance* physics = scene3d::physics3d::find(l);
+    if (!physics || scene3d::explode3d::fractured_of(asset) || scene3d::copies3d::active(l, asset)) return;
+    const f64 local = time - static_cast<f64>(l.start.value) + static_cast<f64>(l.offset.value);
+    const auto clock = scene3d::physics3d::clock(l, *physics, local, comp.fps());
+    if (!clock.running) return;
+    std::vector<u32> parts;
+    scene3d::physics3d::part_bodies(asset, parts);
+    scene3d::SceneInstance start;
+    place_model_pose(comp, l, asset, time - local + clock.startFrame, start, workspace);
+    scene3d::physics3d::apply_parts(asset, parts, start.world, scene3d::physics3d::settings(comp, l, *physics),
+        scene3d::physics3d::use_sphere(l, *physics, asset), clock.seconds, start.nodeWorld);
+    inst.world = start.world;
+    inst.nodeWorld = std::move(start.nodeWorld);
+}
+
+/// O que Copies3D precisa das outras camadas: o modelo e a pose dele no instante.
+scene3d::copies3d::Access model_access(const Composition& comp, std::shared_ptr<const scene3d::SceneAsset> (*fn)(void*, AssetId),
+                                       void* ctx, scene3d::PoseWorkspace* workspace) {
+    scene3d::copies3d::Access access;
+    access.asset = [fn, ctx](const Layer& l) { return fn ? fn(ctx, l.model.scene) : nullptr; };
+    access.pose = [&comp, workspace](const Layer& l, const scene3d::SceneAsset& asset, f64 time, std::vector<Mat4>& nodeWorld) {
+        scene3d::SceneInstance placed;
+        place_model_pose(comp, l, asset, time, placed, workspace);
+        nodeWorld = std::move(placed.nodeWorld);
+    };
+    return access;
+}
+
 // Layer transforms, camera, shadows and environment can change independently
 // of an immutable model's bind pose. Deformers and material tracks still take
 // the evaluated path at their exact timeline time, including export samples.
@@ -496,6 +527,7 @@ bool can_share_static_pose(const Layer& layer, const scene3d::SceneAsset& asset)
     for (const auto& m : asset.materials) if (m.toon == 2) return false;
     if (scene3d::has_part_effects(layer)) return false;
     if (scene3d::explode3d::find(layer)) return false;   // Explosão: as peças andam por quadro
+    if (scene3d::physics3d::find(layer) && !scene3d::copies3d::active(layer, asset)) return false;   // as partes caem
     if (scene3d::has_bone_pose(layer)) return false;
     for (u32 i = 0; i < layer.tracks.size(); ++i) {
         const auto property = layer.tracks.at(i).property;
@@ -741,6 +773,8 @@ scene3d::SceneCamera camera_for_frac_own(const Composition& comp, f64 timeF, u32
         cam.view = v;
         cam.position = t;
         cam.fovY = std::clamp(camera_fov_frac(*l, local), 1.0f, 170.0f) * kDeg2Rad;
+        const EffectInstance* motion = camera_motion::find(*l);   // "Movimento de câmera"
+        if (motion) cam.fovY = camera_motion::field_of_view(*l, *motion, cam.fovY, local);
         cam.nearZ = std::max(0.1f, l->camera.nearPlane);
         // 0.4.6: câmera paralela. A altura visível é a da perspectiva no plano
         // das camadas 2D (o centro da composição em z = 0): trocar de
@@ -760,6 +794,8 @@ scene3d::SceneCamera camera_for_frac_own(const Composition& comp, f64 timeF, u32
             };
             cam.dof = true;
             cam.focusDistance = std::max(0.01f, lens(TrackProperty::FocusDistance, l->camera.focusDistance));
+            if (const f32 focus = motion ? camera_motion::focus_distance(comp, *l, *motion, v, timeF) : -1.0f; focus > 0.0f)
+                cam.focusDistance = focus;
             cam.fStop = std::clamp(lens(TrackProperty::Aperture, l->camera.aperture), 0.5f, 64.0f);
             cam.blurAmount = std::clamp(lens(TrackProperty::CameraBlur, l->camera.blurAmount), 0.0f, 4.0f);
         }
@@ -1233,7 +1269,14 @@ void Renderer::scan_for_warmup(const Project& project) noexcept {
                 const auto it = std::lower_bound(warmedEffects_.begin(), warmedEffects_.end(), e.type);
                 if (it != warmedEffects_.end() && *it == e.type) continue;
                 warmedEffects_.insert(it, e.type);
-                if (const Effect* fx = effects_->find(e.type)) fx->pipelines(warmPending_, kWorkFormat);
+                if (const Effect* fx = effects_->find(e.type)) {
+                    const usize first = warmPending_.size();
+                    fx->pipelines(warmPending_, kWorkFormat);
+                    // O efeito pede o MSAA que quer; o passe usa o que o aparelho tem.
+                    for (usize k = first; k < warmPending_.size(); ++k)
+                        if (warmPending_[k].sampleCount > 1)
+                            warmPending_[k].sampleCount = static_cast<u8>(shaders_.msaa_samples(warmPending_[k].sampleCount));
+                }
             }
         });
         if (want3d) warmSceneQualities_ |= 1u << std::min(c.post_process().quality3d, kScene3DQualityCount - 1);
@@ -1532,10 +1575,13 @@ void Renderer::release_project_resources_impl(bool gpuDone) noexcept {
     flowCache_.clear();
     heavyStats_.flowCacheBytes = 0;
     // Retime óptico Neural: as texturas do campo e a rede (o projeto fechou).
-    if (neuralTex_.flow.valid()) backend_->destroy_texture(neuralTex_.flow);
-    if (neuralTex_.mask.valid()) backend_->destroy_texture(neuralTex_.mask);
-    neuralTex_ = NeuralTextures{};
+    for (NeuralTextures& t : neuralTex_) {
+        if (t.flow.valid()) backend_->destroy_texture(t.flow);
+        if (t.mask.valid()) backend_->destroy_texture(t.mask);
+    }
+    neuralTex_.clear();
     if (neural_) neural_->clear();
+    neuralTracking_.clear();
     for (auto& [k, m] : maskCache_) for (TextureHandle& t : m.tex) if (t.valid()) backend_->destroy_texture(t);
     maskCache_.clear();
     release_slice_cache(true);
@@ -2861,6 +2907,9 @@ bool adjust_reads_alpha(EffectTypeId t) noexcept {
         effect_type_id("aurea.stylize.stroke"), effect_type_id("aurea.stylize.stroke_outline"),
         effect_type_id("aurea.stylize.bevel_alpha"), effect_type_id("aurea.key.matte_choker"),
         effect_type_id("aurea.key.matte_refine"),
+        // As sombras que o catálogo oferece hoje no lugar das de cima.
+        effect_type_id("aurea.stylize.drop_shadow_reference"), effect_type_id("aurea.stylize.radial_shadow_reference"),
+        effect_type_id("aurea.light.drop_shadow"),
     };
     return std::find(std::begin(kTypes), std::end(kTypes), t) != std::end(kTypes);
 }
@@ -3381,7 +3430,41 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         }
         for (usize k = 0; k < count; ++k) prefetch_image_pixels(soon[k].px);
     }
-    for (u32 i = 0; i < n && i < stackLimit; ++i) {
+    // Flare 3D: a luz mora na cena e quem decide o que a cobre é a profundidade,
+    // não a pilha. Ele sai depois das camadas 3D vizinhas de cima — antes, um
+    // flare no meio delas partia o grupo em dois (os objetos paravam de se cobrir)
+    // e um flare embaixo ficava sempre escondido. Vazio = a ordem da pilha.
+    std::vector<u32> drawOrder;
+    if (effects_) {
+        const auto flareType = effect_type_id(effect_keys::kSceneFlare);
+        const auto isFlare = [&](const Layer* l) {
+            return l && l->kind == LayerKind::Light && std::any_of(l->effects.begin(), l->effects.end(),
+                [flareType](const EffectInstance& fx) { return fx.enabled && fx.type == flareType; });
+        };
+        const auto sharesScene = [&](const Layer* l) {
+            if (!l || !contains_time_frac(*l, compositionTime) || !l->visible) return true;
+            if (l->kind == LayerKind::Camera || l->kind == LayerKind::Light || l->kind == LayerKind::Null) return true;
+            return !l->adjustment && !l->clipToBelow && l->matteMode == MatteMode::None && l->blendMode == BlendMode::Normal
+                && (l->kind == LayerKind::Model3D || l->threeD);
+        };
+        std::vector<u32> waiting;
+        for (u32 i = 0; i < n; ++i) if (isFlare(comp.layer(order.at(i)))) { waiting.push_back(i); break; }
+        if (!waiting.empty()) {
+            waiting.clear();
+            drawOrder.reserve(n);
+            const auto flush = [&] { drawOrder.insert(drawOrder.end(), waiting.begin(), waiting.end()); waiting.clear(); };
+            for (u32 i = 0; i < n; ++i) {
+                const Layer* l = comp.layer(order.at(i));
+                if (isFlare(l)) { waiting.push_back(i); continue; }
+                if (!sharesScene(l)) flush();
+                drawOrder.push_back(i);
+            }
+            flush();
+        }
+    }
+    for (u32 drawStep = 0; drawStep < n; ++drawStep) {
+        const u32 i = drawOrder.empty() ? drawStep : drawOrder[drawStep];
+        if (i >= stackLimit) continue;
         const LayerId id = order.at(i);
         const bool temporalHost = id == prefixLayer && out.temporalPrefixLayer;
         const Layer* l = temporalHost ? out.temporalPrefixLayer.get() : comp.layer(id);
@@ -3407,7 +3490,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         if (l->clipToBelow && can_be_clip_child(*l)) {
             if (clipBaseIndex >= 0 && clipBaseOk) clipBaseOf = render_id(order.at(static_cast<u32>(clipBaseIndex))).pack();
             else clipHidden = true;
-        } else {
+        } else if (drawOrder.empty() || l->kind != LayerKind::Light || i == drawStep) {   // flare adiado não vira base
             clipBaseIndex = static_cast<i32>(i);
             clipBaseOk = can_be_clip_base(*l);
             for (u32 j = i + 1; clipBaseOk && j < n; ++j) {
@@ -3648,6 +3731,11 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             placement.compHeight = placement.layerHeight = out.compHeight;
             placement.sceneFlare = true;
             placement.flarePosition = {screen.x / screen.w, screen.y / screen.w};
+            const Vec4 source = world_3d(comp, *l, time) * Vec4{0, 0, 0, 1};
+            const Vec3 eye = cam3d.position;
+            const Vec4 nearer = viewProj3d * Vec4{source.x + (eye.x - source.x) * .02f, source.y + (eye.y - source.y) * .02f,
+                                                  source.z + (eye.z - source.z) * .02f, 1.0f};
+            placement.flareDepth = nearer.w > 1e-4f ? nearer.z / nearer.w : clip.z / clip.w;
             if (out.plans.size() <= used) out.plans.emplace_back();
             EffectGraph::plan_f(*l, *effects_, localF, previewFactor, placement, this, out.plans[used], fps, &comp);
             if (out.plans[used].empty()) continue;
@@ -3754,10 +3842,22 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             // ou sem a cor de fundo — renderizada de novo, só com as camadas
             // abaixo (no escopo). Determinístico: o mesmo quadro dá o mesmo
             // resultado no scrub, na reprodução e no export.
-            const AdjustTimeAsk ask = adjust_time_ask(*l, *effects_, adjustPlan, time, layerTime, fps,
+            AdjustTimeAsk ask = adjust_time_ask(*l, *effects_, adjustPlan, time, layerTime, fps,
                 static_cast<f64>(comp.motion_blur().shutterAngle) / 360.0, rl.adjustScope == 0,
                 AdjustTimeTypes{echoType_, rgbTimeType_, motionDetectType_, datamoshType_, wideTimeType_},
                 copyBgBackdrop ? copyBgFirst : 0u);
+            // Tempo do pacote do AE com vários instantes (média, rastro, RGB no tempo, corte em
+            // dissolução): na camada de ajuste somam-se os fundos, como no Tempo amplo. Acima do
+            // orçamento de 24 fundos por quadro, os instantes vão para uma grade uniforme.
+            if (!packTaps.empty() && ask.echo.empty() && ask.slices.empty() && !ask.rgb) {
+                const f64 now = static_cast<f64>(layerTime.value - l->start.value);
+                f64 reach = 0.0;
+                for (const time_taps::Tap& tap : packTaps) reach = std::max(reach, std::fabs(tap.at - now));
+                const f64 stride = packTaps.size() > 23 ? std::max(1.0, std::ceil((reach + 1.0) / 23.0)) : 1.0;
+                for (const time_taps::Tap& tap : packTaps)
+                    ask.echo.push_back({static_cast<f64>(l->start.value) + now + std::trunc((tap.at - now) / stride) * stride,
+                                        tap.weight, tap.mask});
+            }
             const bool canAdjust = !(rl.adjustScope == 1 && lastDrawOrder == ~0u);
             if (ask.any() && canAdjust && prepareDepth_ < 8) {
                 const u32 targets = rl.adjustScope == 2 ? static_cast<u32>(l->adjustmentTargets.size()) : 1u;
@@ -4127,6 +4227,18 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     }
                 }
                 scene3d::SceneInstance inst;
+                // Deformar 3D: a malha refinada (cache) entra no lugar e a pilha vai
+                // na instância. As peças da Explosão não deformam.
+                if (!explodePieces && !asset->volumetricCloud && scene3d::deform3d::active(*l)) {
+                    auto stack = scene3d::deform3d::evaluate(*l, localF, comp.fps());
+                    if (stack || scene3d::deform3d::animated(*l)) {
+                        if (auto fine = scene3d::deform3d::refine(asset, modelKey, scene3d::deform3d::mesh_detail(*l)); fine.valid()) {
+                            asset = std::move(fine.asset);
+                            modelKey = fine.key;
+                            inst.deform = std::move(stack);
+                        }
+                    }
+                }
                 fill_object_environment(*l, inst, static_cast<f64>(time.value) - static_cast<f64>(l->start.value)
                                                       + static_cast<f64>(l->offset.value));
                 // Matriz 3D para qualquer pai (num pai 2D comum ela é a mesma
@@ -4180,6 +4292,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 inst.castShadows = l->model.castShadows;
                 inst.unlitColors = l->model.unlitColors;
                 inst.sceneLightsFileUnlit = l->model.sceneLightsFileUnlit;
+                inst.fileLobes = l->model.fileLobes;
                 inst.doubleSided = model_interior_visible(l->model.interior, asset->shapeParts) || explodeHollow;
                 inst.assetKey = modelKey;
                 inst.asset = std::move(asset);
@@ -4204,9 +4317,9 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     sceneFx = !out.plans[used].empty() || out.plans[used].hasFold;
                     if (!sceneFx) out.plans[used].clear();
                 }
-                const auto* repeat = repeat_layout::active(*l, repeat_layout::kModelKey);
+                const bool copied = scene3d::copies3d::active(*l, *inst.asset);
                 auto appendModel = [&](scene3d::SceneFrame& scene) {
-                    if (!repeat) {
+                    if (!copied) {
                         scene.instances.push_back(std::move(inst));
                         return;
                     }
@@ -4223,14 +4336,14 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                         pose->outlineColor = inst.outlineColor;
                         inst.sharedPose = std::move(pose);
                     }
-                    const Mat4 layerWorld = world_3d_frac(comp, *l, compositionTime);
-                    const auto values = repeat_layout::evaluate_model(*l, *repeat, localF);
-                    const u32 count = repeat_layout::count(values.data());
-                    scene.instances.reserve(scene.instances.size() + count);
-                    for (u32 index = 0; index < count; ++index) {
+                    std::vector<scene3d::copies3d::Copy> copies;
+                    scene3d::copies3d::evaluate(comp, *l, *inst.asset, compositionTime,
+                        model_access(comp, modelLookup_, modelCtx_, &poseWorkspace_), copies);
+                    scene.instances.reserve(scene.instances.size() + copies.size());
+                    for (u32 index = 0; index < copies.size(); ++index) {
                         scene3d::SceneInstance& copy = scene.instances.emplace_back(inst);
                         copy.replicaIndex = index + 1;
-                        place_replica(copy, l->model, layerWorld, repeat_layout::sample(values.data(), repeat, index));
+                        place_replica(copy, l->model, copies[index]);
                     }
                 };
                 if (groupOpen && !out.scenes.empty() && !sceneFx && !clipInvolved) {
@@ -5318,7 +5431,9 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         ShutterPlan layerShutter = l->motionBlur && !cameraThrough
             ? shutter_window(comp.motion_blur(), l->transform.motionBlurAmount) : ShutterPlan{};
         rl.blurSourceTransform = sourcePose;
-        const bool spatialShutter = l->motionBlur && comp.motion_blur().enabled && wants_3d(comp, *l, time);
+        // A folha da Aurora/Constelação fica chapada na composição: o obturador
+        // dela é o 2D (como plano 3D a câmera arrastava a imagem inteira).
+        const bool spatialShutter = l->motionBlur && comp.motion_blur().enabled && !envSheet && wants_3d(comp, *l, time);
         auto shutterMatrix = [&](f64 offset) {
             const f64 ts = compositionTime + offset;
             Mat4 matrix = spatialShutter
@@ -5898,6 +6013,82 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     }
                     fxPlan.placement.particleShutter = std::move(samples);
                     break;   // um obturador por camada (o do primeiro Particular em Subquadros)
+                }
+            }
+            // 1.2.6: Constelação (3D) no obturador da camada: o giro, o ruído, os
+            // keyframes e a câmera 3D mexem a rede dentro do quadro.
+            if (!wireframe && !mediaOnly && l->motionBlur && !cameraThrough && comp.motion_blur().enabled) {
+                EffectPlan& fxPlan = out.plans[used];
+                const EffectTypeId constellationType = effect_type_id(effect_keys::kConstellation);
+                const ShutterPlan window = shutter_window(comp.motion_blur(), l->transform.motionBlurAmount);
+                for (EffectEval& fx : fxPlan.evals) {
+                    if (window.duration <= 0.0) break;
+                    if (!fx.effect || fx.effect->type_id() != constellationType || !fx.aux.valid() || !fx.values) continue;
+                    if (fx.effectIndex >= l->effects.size() || l->effects[fx.effectIndex].type != constellationType) continue;
+                    const EffectInstance& instance = l->effects[fx.effectIndex];
+                    const ParameterRegistry* params = effects_->params(instance.type);
+                    if (!params || params->count() != fx.count) continue;
+                    const bool editorCamera = settings.sceneEditor.enabled && !settings.finalQuality;
+                    // A camada que anda já é borrada como imagem (blurMatrices):
+                    // aí o mundo dela fica no instante do quadro, sem somar duas vezes.
+                    const bool holdWorld = !rl.blurMatrices.empty();
+                    const f64 baseTime = fx.time_frames();
+                    std::vector<EffectEval> instants;
+                    std::vector<LayerPlacement> places;
+                    std::vector<ParamValue> values;
+                    const auto sample = [&](ShutterPlan plan) {
+                        instants.assign(plan.count, fx);
+                        places.assign(plan.count, fxPlan.placement);
+                        values.assign(static_cast<usize>(plan.count) * fx.count, ParamValue{});
+                        for (u32 si = 0; si < plan.count; ++si) {
+                            const f64 offset = plan.offset(si);
+                            ParamValue* v = values.data() + static_cast<usize>(si) * fx.count;
+                            for (u32 q = 0; q < fx.count; ++q) {
+                                // Só o que a trilha muda dentro do quadro: o resto
+                                // é o valor que o plano já resolveu.
+                                const ParamValue at = evaluate_param_f(l->tracks, instance, q, params->at(q), localF + offset);
+                                const ParamValue now = evaluate_param_f(l->tracks, instance, q, params->at(q), localF);
+                                v[q] = std::memcmp(at.v, now.v, sizeof(at.v)) != 0 ? at : fx.values[q];
+                            }
+                            LayerPlacement& place = places[si];
+                            if (!editorCamera) {
+                                const scene3d::SceneCamera cam = camera_for_frac(comp, compositionTime + offset, out.compWidth, out.compHeight);
+                                place.sceneView = cam.view;
+                                place.sceneFovY = cam.fovY;
+                                place.sceneCompFromWorld = compFromClip * cam.imageTransform
+                                    * scene3d::camera_projection(cam, static_cast<f32>(out.compWidth)
+                                                                     / static_cast<f32>(std::max(1u, out.compHeight)))
+                                    * cam.view;
+                                if (place.cameraActive) {
+                                    place.cameraView = cam.view;
+                                    place.cameraFovY = cam.fovY;
+                                }
+                            }
+                            if (place.particleSpace && !holdWorld)
+                                place.worldFromLayer = world_3d_frac(comp, *l, compositionTime + offset) * shiftM;
+                            EffectEval& eval = instants[si];
+                            eval.values = v;
+                            eval.placement = &place;
+                            eval.instance = &instance;
+                            eval.layer = l;
+                            eval.resources = this;
+                            eval.fractionalTime = baseTime + offset;
+                            eval.localTime = FrameIndex{static_cast<i64>(std::floor(eval.fractionalTime))};
+                        }
+                    };
+                    ShutterPlan probe = window;
+                    probe.count = 5;
+                    sample(probe);
+                    // 5 instantes no meio das fatias cobrem 4/5 do obturador.
+                    const f64 travel = constellation::shutter_path(instants.data(), probe.count) * 1.25 * rl.texelScale;
+                    ShutterPlan exposure = window;
+                    exposure.count = shutter_sample_count(comp.motion_blur(), settings.finalQuality,
+                        effective_quality(settings).motionBlurSamples, travel, false,
+                        constellation::shutter_sample_limit(fx, settings.finalQuality));
+                    if (exposure.count < 2) continue;
+                    sample(exposure);
+                    fx.resources = this;
+                    (void)constellation::resolve_shutter(fx, instants);
                 }
             }
             // Integrate the actual parameter curves; interpolating matrices
@@ -6837,7 +7028,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             copyBgWindow = static_cast<i32>(out.layers.size() - 1);
             copyBgFirst = copyBgAt + 1;
             copyBgPass = i;
-            --i;
+            --drawStep;
         }
     }
     // Plan temporal source prefixes after every layer kind has produced its plan.
@@ -6847,21 +7038,22 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         for (auto &plan : out.plans)
             plan.placement.preserveFullExtent = true;
     }
-    std::unordered_map<u64,u32> temporalSourceOrder;
+    // Só existe quando há pedido temporal: na STL do MSVC um mapa vazio já aloca (2 por quadro, sem uso).
+    std::optional<std::unordered_map<u64,u32>> temporalSourceOrder;
     for (u32 planIndex = 0; planIndex < out.layers.size() && planIndex < out.plans.size(); ++planIndex) {
         auto &plan = out.plans[planIndex];
         const bool hasRequests = std::any_of(plan.evals.begin(),plan.evals.end(),[](const EffectEval& eval) {
             return eval.temporalSamples && !eval.temporalSamples->empty();
         });
         if (!hasRequests) continue;
-        if (temporalSourceOrder.empty()) {
-            temporalSourceOrder.reserve(order.size());
-            for (u32 index=0;index<order.size();++index) temporalSourceOrder.emplace(render_id(order.at(index)).pack(),index);
+        if (!temporalSourceOrder) {
+            temporalSourceOrder.emplace().reserve(order.size());
+            for (u32 index=0;index<order.size();++index) temporalSourceOrder->emplace(render_id(order.at(index)).pack(),index);
         }
         // plan_f intentionally clears all planning-only pointers. Render IDs
         // remain stable, including the namespace of a nested composition.
-        const auto source = temporalSourceOrder.find(out.layers[planIndex].id.pack());
-        if (source==temporalSourceOrder.end()) {
+        const auto source = temporalSourceOrder->find(out.layers[planIndex].id.pack());
+        if (source==temporalSourceOrder->end()) {
             temporal_failure(Status{Errc::InvalidState,"temporal source layer is absent"});
             continue;
         }
@@ -6930,6 +7122,12 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     for (u32 index=0;index<sample->layers.size();++index) {
                         const RenderLayer& historical=sample->layers[index];
                         if (historical.id.pack()!=sample->temporalSourceLayer) continue;
+                        // O suporte da cena 3D vem antes e leva o mesmo id: quem diz onde a
+                        // camada está é o plano (ou o efeito na cena) que vem depois dele.
+                        if (historical.source.kind==LayerSource::Kind::Scene3D
+                            && std::any_of(sample->layers.begin()+index+1,sample->layers.end(),[&](const RenderLayer& other) {
+                                return other.id.pack()==sample->temporalSourceLayer && (other.planeGroup>=0 || other.effectInScene); }))
+                            continue;
                         const EffectPlan* prefix=index<sample->plans.size()? &sample->plans[index] : nullptr;
                         const Vec2 shift=prefix ? prefix->placement.sourceShift : Vec2{};
                         const Mat4 originalFromRaster=Mat4::translation(Vec3{-shift.x,-shift.y,0});
@@ -6944,6 +7142,13 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                                 * (prefix && prefix->hasFold ? prefix->foldMatrix : Mat4::identity());
                         } else {
                             Mat4 base=historical.compFromLayer;
+                            if (historical.planeGroup>=0 || historical.effectInScene) {
+                                // A cena 3D devolve a imagem já projetada, sem profundidade: a volta é a
+                                // homografia do plano da camada. Com o Z da câmera na inversa o ponto caía
+                                // fora do recorte (a camada sumia) ou o efeito falhava calado.
+                                for (Vec4& column : base.col) column.z=0;
+                                base.col[2]=Vec4{0,0,1,0};
+                            }
                             if (base.col[2].z==0 && base.col[0].z==0 && base.col[1].z==0) base.col[2].z=1;
                             Mat4 inverse;
                             if (!world::invert(base,inverse)) {
@@ -7171,7 +7376,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         auto tryVector = [&](scene3d::SceneFrame& f, f64 travel) -> bool {
             if (travel > vectorLimit || !f.planeLayers.empty() || !f.particleLayers.empty()) return false;
             for (const auto& in : f.instances) {
-                if (in.holdout || in.replicaIndex || mayBlend(in)) return false;
+                if (in.holdout || in.replicaIndex || in.deform || mayBlend(in)) return false;
                 // The automatic tier uses rigid, self-contained geometry only.
                 if (!mb.vectorBlur && (!in.nodeTextures.empty() || !in.materialTextures.empty()
                     || (in.asset && in.asset->volumetricCloud) || in.pose().outlineNdc.x != 0.f
@@ -7282,9 +7487,9 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             // Keep only the current layer's probes so memory stays bounded.
             struct RepeatProbe {
                 f64 offset;
-                Mat4 world;
-                repeat_layout::ModelValues values;
+                std::vector<scene3d::copies3d::Copy> copies;
             };
+            const auto copyAccess = model_access(comp, modelLookup_, modelCtx_, &poseWorkspace_);
             std::array<RepeatProbe, 24> repeatProbes;
             const Layer* repeatProbeLayer = nullptr;
             usize repeatProbeCount = 0;
@@ -7308,6 +7513,9 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 // immutable GPU upload per submission.
                 const u64 jointBytes = in.pose().jointMatrices.size() * sizeof(Mat4);
                 if (jointBytes) geometryBytesPerSample += std::max<u64>(4096, jointBytes);
+                const bool bends = in.deform || (samplesModelTime && scene3d::deform3d::animated(*layer));
+                // Cópias do mesmo objeto deformado leem o mesmo fluxo na GPU.
+                const bool bendsHere = bends && in.replicaIndex <= 1;
                 if (in.asset) for (usize n = 0; n < in.asset->nodes.size(); ++n) {
                     const auto& node = in.asset->nodes[n];
                     if (!node.inScene) continue;
@@ -7324,7 +7532,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     uploadsMorph |= !sampledMorphNodes.empty() && sampledMorphNodes[n];
                     for (const auto& primitive : mesh.primitives) {
                         bytesPerSample += 4096; // draw lists, instance matrices, material/camera uniforms, shadow/reflection state
-                        if (uploadsMorph && !primitive.morphTargets.empty())
+                        if ((uploadsMorph && !primitive.morphTargets.empty()) || bendsHere)
                             geometryBytesPerSample += (static_cast<u64>(primitive.positions.size()) * (sizeof(Vec3) + kMeshShadingStride) + 255u) & ~255ull;
                     }
                 }
@@ -7334,10 +7542,12 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     // partes): parado, era tratado como deformando e o motion blur
                     // fazia 16 cenas por quadro sem nada mudar (0.2.7).
                     || ((in.asset->textGlyphLayout || in.asset->shapeParts) && !can_share_static_pose(*layer, *in.asset))
-                    || scene3d::has_part_effects(*layer) || scene3d::explode3d::find(*layer) != nullptr;
+                    || scene3d::has_part_effects(*layer) || scene3d::explode3d::find(*layer) != nullptr
+                    || (!in.replicaIndex && scene3d::physics3d::find(*layer) != nullptr)
+                    || (bends && scene3d::deform3d::animated(*layer));
                 for (u32 t = 0; t < layer->tracks.size(); ++t)
                     if (layer->tracks.at(t).property == TrackProperty::MaterialParam && layer->tracks.at(t).animated()) deforming[i] = true;
-                changing |= deforming[i] || (in.replicaIndex && layer->animated());
+                changing |= deforming[i] || (in.replicaIndex && (layer->animated() || scene3d::copies3d::moves(comp, *layer)));
                 if (deforming[i]) {
                     sharedGeometry = false;
                     const u64 bytes = poseBytes(in);
@@ -7347,8 +7557,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 const ShutterPlan own = shutter_window(mb, layer->transform.motionBlurAmount);
                 const auto& bounds = in.asset->bounds;
                 if (!bounds.valid()) { changing = true; continue; }
-                const auto* repeat = in.replicaIndex ? repeat_layout::active(*layer, repeat_layout::kModelKey) : nullptr;
-                if (repeat && layer != repeatProbeLayer) {
+                if (in.replicaIndex && layer != repeatProbeLayer) {
                     repeatProbeLayer = layer;
                     repeatProbeCount = 0;
                 }
@@ -7362,19 +7571,21 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     const Mat4 matrix = [&] {
                         const Mat4 camera = cameraAt(offset).pixels;
                         const f64 instant = time.value + offset;
-                        if (repeat) {
-                            for (usize i = 0; i < repeatProbeCount; ++i) {
-                                const auto& probe = repeatProbes[i];
-                                if (probe.offset == offset) return camera * replica_matrix(probe.world, layer->model,
-                                    repeat_layout::sample(probe.values.data(), repeat, in.replicaIndex - 1));
+                        if (in.replicaIndex) {
+                            const auto placed = [&](const std::vector<scene3d::copies3d::Copy>& copies) {
+                                return in.replicaIndex <= copies.size()
+                                    ? camera * (copies[in.replicaIndex - 1].world * layer_from_model(layer->model)) : camera * in.world;
+                            };
+                            for (usize i = 0; i < repeatProbeCount; ++i)
+                                if (repeatProbes[i].offset == offset) return placed(repeatProbes[i].copies);
+                            std::vector<scene3d::copies3d::Copy> copies;
+                            scene3d::copies3d::evaluate(comp, *layer, *in.asset, instant, copyAccess, copies);
+                            const Mat4 matrix = placed(copies);
+                            if (repeatProbeCount < repeatProbes.size()) {
+                                repeatProbes[repeatProbeCount].offset = offset;
+                                repeatProbes[repeatProbeCount++].copies = std::move(copies);
                             }
-                            const f64 local = instant - layer->start.value + layer->offset.value;
-                            const Mat4 world = world_3d_frac(comp, *layer, instant);
-                            const auto values = repeat_layout::evaluate_model(*layer, *repeat, local);
-                            if (repeatProbeCount < repeatProbes.size())
-                                repeatProbes[repeatProbeCount++] = {offset, world, values};
-                            return camera * replica_matrix(world, layer->model,
-                                repeat_layout::sample(values.data(), repeat, in.replicaIndex - 1));
+                            return matrix;
                         }
                         return camera * world_3d_frac(comp, *layer, instant) * layer_from_model(layer->model);
                     }();
@@ -7487,11 +7698,13 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 base.doubleSided = pose->doubleSided;
                 base.unlitColors = pose->unlitColors;
                 base.sceneLightsFileUnlit = pose->sceneLightsFileUnlit;
+                base.fileLobes = pose->fileLobes;
                 base.replicaIndex = pose->replicaIndex;
                 base.replicaOpacity = pose->replicaOpacity;
                 base.replicaTint = pose->replicaTint;
                 base.celBands = pose->celBands;
                 base.cloud = pose->cloud;
+                base.deform = pose->deform;
                 // O recorte tem de sobreviver: sem isto a cópia de um objeto com
                 // efeitos, nos outros grupos, saía colorida por cima dele e o
                 // efeito "sumia" assim que o desfoque abria as amostras.
@@ -7545,9 +7758,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 sf.shadow = f.shadow; sf.floor = f.floor;
                 sf.instances.reserve(f.instances.size());
                 const Layer* repeatLayer = nullptr;
-                const EffectInstance* repeat = nullptr;
-                repeat_layout::ModelValues repeatValues;
-                Mat4 repeatWorld;
+                std::vector<scene3d::copies3d::Copy> repeatCopies;
                 u32 repeatToon = 0;
                 for (usize i = 0; i < f.instances.size(); ++i) {
                     const auto& base = f.instances[i];
@@ -7557,11 +7768,13 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                     in.doubleSided = base.doubleSided;
                     in.unlitColors = base.unlitColors;
                     in.sceneLightsFileUnlit = base.sceneLightsFileUnlit;
+                    in.fileLobes = base.fileLobes;
                     in.replicaIndex = base.replicaIndex;
                     in.replicaOpacity = base.replicaOpacity;
                     in.replicaTint = base.replicaTint;
                     in.celBands = base.celBands;
                     in.cloud = base.cloud;
+                    in.deform = base.deform;
                     in.holdout = base.holdout;
                     in.ownEnvironment = base.ownEnvironment; in.environment = base.environment;
                     in.nodeTextures = base.nodeTextures;
@@ -7575,14 +7788,13 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                         const f64 local = instant - layer->start.value + layer->offset.value;
                         if (in.replicaIndex && layer != repeatLayer) {
                             repeatLayer = layer;
-                            repeat = repeat_layout::active(*layer, repeat_layout::kModelKey);
-                            if (repeat) {
-                                repeatValues = repeat_layout::evaluate_model(*layer, *repeat, local);
-                                repeatWorld = world_3d_frac(comp, *layer, instant);
-                                repeatToon = repeat_layout::toon_bands(*layer, local);
-                            }
+                            scene3d::copies3d::evaluate(comp, *layer, *in.asset, instant,
+                                model_access(comp, modelLookup_, modelCtx_, &poseWorkspace_), repeatCopies);
+                            repeatToon = repeat_layout::toon_bands(*layer, local);
                         }
-                        const bool isReplica = in.replicaIndex && repeat;
+                        const bool isReplica = in.replicaIndex && in.replicaIndex <= repeatCopies.size();
+                        if (scene3d::deform3d::animated(*layer) && scene3d::explode3d::fractured_of(*in.asset) == nullptr)
+                            in.deform = scene3d::deform3d::evaluate(*layer, local, comp.fps());
                         if (deforming[i]) {
                             in.sharedPose.reset();
                             place_model(comp, *layer, *in.asset, instant, in, &poseWorkspace_);
@@ -7593,8 +7805,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                         if (in.asset->volumetricCloud)
                             in.cloud = scene3d::cloud3d::evaluate(*layer, local, comp.fps());
                         if (isReplica)
-                            place_replica(in, layer->model, repeatWorld,
-                                repeat_layout::sample(repeatValues.data(), repeat, in.replicaIndex - 1));
+                            place_replica(in, layer->model, repeatCopies[in.replicaIndex - 1]);
                     }
                     // A layer with blur off (or amount zero) retains its center
                     // camera too. Other blurred objects in the group cannot smear it.
@@ -7639,7 +7850,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         for (const auto& instance : scene.instances) {
             const auto* layer = comp.layer(LayerId::unpack(instance.layerKey));
             eligible &= layer && instance.asset && !instance.holdout && !instance.cameraOverride
-                && !instance.replicaIndex && !instance.celBands;
+                && !instance.replicaIndex && !instance.celBands && !instance.deform;
             if (!eligible) break;
             if (layer->animated()) {
                 // A single immutable model pose lets every depth sample use
@@ -7802,6 +8013,7 @@ void Renderer::fill_scene_context(const Composition& comp, FrameIndex time, Fram
     // 1.2.0 F2: traçado de raios (beta). Desligado = o renderizador de sempre.
     post.rayTracing = std::min(pp.rayTracing, kRayTracingModeCount - 1u);
     post.rayTracingGi = std::isfinite(pp.rayTracingGi) ? std::clamp(pp.rayTracingGi, 0.0f, 2.0f) : 1.0f;
+    post.rayTracingVersion = pp.rayTracingVersion;
     const f32 groupExposure = std::isfinite(pp.exposure) ? std::clamp(pp.exposure, 0.01f, 64.0f) : 1.0f;
     // Sombra da composição (ShadowSettings): só pisos e viés — o nível de
     // qualidade escolhe mapa e amostras.
@@ -7879,7 +8091,7 @@ namespace {
     bool full = false, half = false;
     if (!snap.scenes.empty()) for (const auto& plan : snap.plans) for (const auto& eval : plan.evals) {
         if (!eval.effect) continue;
-        const auto resolution = eval.effect->scene_depth_resolution();
+        const auto resolution = eval.effect->scene_depth_for(eval);
         full |= resolution == SceneDepthResolution::Full;
         half |= resolution == SceneDepthResolution::Half;
     }
@@ -8546,9 +8758,28 @@ bool Renderer::neural_interpolate(const RenderLayer& layer, u64 pairKey, FGTextu
     const f32 t = layer.source.blendT;
     const u64 key = NeuralRetime::key_of(pairKey, t);
     NeuralRetime::Field field;
-    // Export: o quadro espera a rede. Prévia parada: pede e mostra a GPU até ficar pronta.
-    const bool ready = heavyQ_.exportFrame ? neural_->compute(key, *fa, *fb, t, field) : neural_->request(key, *fa, *fb, t, field);
-    if (!ready) return false;
+    // O campo que já está na GPU serve de novo: a rede guarda poucos campos, e com
+    // mais camadas que isso cada campo pronto pedia outra vez os que tinham saído.
+    const auto onGpu = std::find_if(neuralTex_.begin(), neuralTex_.end(), [&](const NeuralTextures& n) { return n.key == key; });
+    if (onGpu != neuralTex_.end()) {
+        field.key = key;
+        field.width = onGpu->width;
+        field.height = onGpu->height;
+        field.validU = onGpu->validU;
+        field.validV = onGpu->validV;
+    } else {
+        // Export: o quadro espera a rede. Prévia parada: pede e mostra a GPU até ficar
+        // pronta. Quadro adiantado: vai para o cache antes de a rede acabar, não pede.
+        // Dois pedidos por quadro (o que roda e o da fila): pedindo todas as camadas de
+        // uma vez, um campo pronto empurrava o outro para fora antes de ser lido.
+        if (neuralAskFrame_ != renderFrameNumber_) { neuralAskFrame_ = renderFrameNumber_; neuralAsked_ = 0; }
+        bool ready = false, scheduled = false;
+        if (heavyQ_.exportFrame) ready = neural_->compute(key, *fa, *fb, t, field);
+        else if (cacheOnlyFrame_ || neuralAsked_ >= 2) ready = neural_->find(key, field);
+        else ready = neural_->request(key, *fa, *fb, t, field, scheduled);
+        neuralAsked_ += scheduled ? 1u : 0u;
+        if (!ready) return false;
+    }
     EffectBuildContext ctx(graph_, shaders_, arena_, *this, kWorkFormat, 4096);
     if (field.copyA || field.copyB) {
         // Quadros iguais ou corte de cena: o quadro de origem, sem rede.
@@ -8558,10 +8789,19 @@ bool Renderer::neural_interpolate(const RenderLayer& layer, u64 pairKey, FGTextu
                                    &np, sizeof(np)) != kInvalidIndex;
     }
     if (!field.width || !field.height) return false;
-    if (neuralTex_.width != field.width || neuralTex_.height != field.height) {
-        if (neuralTex_.flow.valid()) backend_->destroy_texture(neuralTex_.flow);
-        if (neuralTex_.mask.valid()) backend_->destroy_texture(neuralTex_.mask);
-        neuralTex_ = NeuralTextures{};
+    // Os pares que nem este quadro nem o anterior usaram saem (outra cena, outro tamanho).
+    for (auto it = neuralTex_.begin(); it != neuralTex_.end();) {
+        if (it->key == field.key || it->lastFrame + 1 >= renderFrameNumber_) { ++it; continue; }
+        backend_->destroy_texture(it->flow);
+        backend_->destroy_texture(it->mask);
+        it = neuralTex_.erase(it);
+    }
+    NeuralTextures* slot = nullptr;
+    for (NeuralTextures& t : neuralTex_) if (t.key == field.key) slot = &t;
+    // Só o par da própria camada: o de outra ainda pode ser lido neste quadro.
+    if (!slot) for (NeuralTextures& t : neuralTex_)
+        if (t.layer == layer.id.pack() && t.lastFrame != renderFrameNumber_ && t.width == field.width && t.height == field.height) { slot = &t; break; }
+    if (!slot) {
         TextureDesc td;
         td.width = field.width;
         td.height = field.height;
@@ -8575,18 +8815,18 @@ bool Renderer::neural_interpolate(const RenderLayer& layer, u64 pairKey, FGTextu
             if (mt.ok()) backend_->destroy_texture(*mt);
             return false;
         }
-        neuralTex_.flow = *ft;
-        neuralTex_.mask = *mt;
-        neuralTex_.width = field.width;
-        neuralTex_.height = field.height;
+        neuralTex_.push_back(NeuralTextures{*ft, *mt, field.width, field.height});
+        slot = &neuralTex_.back();
+        slot->layer = layer.id.pack();
     }
-    if (neuralTex_.key != field.key) {
-        if (!backend_->upload_texture(neuralTex_.flow, field.flow.data(), field.width * 8).ok()
-            || !backend_->upload_texture(neuralTex_.mask, field.mask.data(), field.width * 8).ok()) {
-            neuralTex_.key = 0;
-            return false;
-        }
-        neuralTex_.key = field.key;
+    slot->lastFrame = renderFrameNumber_;
+    if (slot->key != field.key) {
+        slot->key = 0;
+        if (!backend_->upload_texture(slot->flow, field.flow.data(), field.width * 8).ok()
+            || !backend_->upload_texture(slot->mask, field.mask.data(), field.width * 8).ok()) return false;
+        slot->key = field.key;
+        slot->validU = field.validU;
+        slot->validV = field.validV;
     }
     TextureDesc td;
     td.width = field.width;
@@ -8594,8 +8834,8 @@ bool Renderer::neural_interpolate(const RenderLayer& layer, u64 pairKey, FGTextu
     td.format = SurfaceFormat::RGBA16F;
     td.sampled = true;
     td.debugName = "neural-campo";
-    const FGTexture flowTex = graph_.import_texture("neural-campo", neuralTex_.flow, td);
-    const FGTexture maskTex = graph_.import_texture("neural-mascara", neuralTex_.mask, td);
+    const FGTexture flowTex = graph_.import_texture("neural-campo", slot->flow, td);
+    const FGTexture maskTex = graph_.import_texture("neural-mascara", slot->mask, td);
     struct { Vec4 image; } np{Vec4{1.0f, 1.0f, field.validU, field.validV}};
     return ctx.fullscreen_pass("neural-deforma", PassStage::Decode, target, ShaderId::video_flow_neural_warp_frag,
                                {PassTexture{a}, PassTexture{b}, PassTexture{flowTex, {}, CommonSampler::LinearClamp},
@@ -9152,6 +9392,15 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
                     pair ^= static_cast<u64>(layer.source.flowQuality) * 0xD6E8FEB86659FD93ull;
                     // O preparo da imagem muda os vetores (1.2.0).
                     pair ^= (static_cast<u64>(flowCtl.prep) + (flowCtl.rgba ? 4ull : 0ull)) * 0xA24BAED4963EE407ull;
+                    // Trocar o rastreio (sair do Neural e voltar) é um pedido novo: a
+                    // rede que falhou tenta já, sem esperar o intervalo.
+                    if (neural_) {
+                        const auto [seen, first] = neuralTracking_.try_emplace(layer.id.pack(), layer.source.flowQuality);
+                        if (!first && seen->second != layer.source.flowQuality) {
+                            seen->second = layer.source.flowQuality;
+                            neural_->retry_failures();
+                        }
+                    }
                     // Neural: com o quadro da rede pronto, o fluxo da GPU só
                     // roda se o desfoque vetorial precisar dele.
                     if (layer.source.flowQuality == 3 && layer.source.blendMode == 2 && layer.source.blendT > 0.0f) {
@@ -9448,15 +9697,23 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
                 if (!L.tex.valid()) { slot = &L; break; }
                 if (L.lastFrame < slot->lastFrame) slot = &L;
             }
-            if (slot->tex.valid()) backend_->destroy_texture(slot->tex);
-            *slot = ImageTexture::Linear{};
-            auto t = backend_->create_texture(ld);
-            if (!t.ok()) return false;
-            slot->tex = *t;
-            slot->w = w;
-            slot->h = h;
-            slot->lastFrame = frameNumber;
-            out.texture = graph_.import_texture("layer-imagem", slot->tex, ld);
+            // Terceiro tamanho da mesma foto no quadro: os dois guardados já estão
+            // no grafo, e destruir um apagava a camada que o usa. Este sai numa
+            // textura só do quadro.
+            const bool keep = !slot->tex.valid() || slot->lastFrame != frameNumber;
+            if (keep) {
+                if (slot->tex.valid()) backend_->destroy_texture(slot->tex);
+                *slot = ImageTexture::Linear{};
+                auto t = backend_->create_texture(ld);
+                if (!t.ok()) return false;
+                slot->tex = *t;
+                slot->w = w;
+                slot->h = h;
+                slot->lastFrame = frameNumber;
+                out.texture = graph_.import_texture("layer-imagem", slot->tex, ld);
+            } else {
+                out.texture = graph_.create_texture("layer-imagem", ld);
+            }
             EffectBuildContext ctx(graph_, shaders_, arena_, *this, kWorkFormat, maxTex);
             // 0.3.0 (PNG do Ibis Paint "esticado e com linhas"): o tamanho do
             // texel vai junto. Com ele o shader filtra a cor JÁ pré-multiplicada
@@ -9472,17 +9729,20 @@ bool Renderer::build_source(const RenderLayer& layer, u32 layerIndex, bool hasEf
                                                  &flags, sizeof(flags));
             if (pass == kInvalidIndex) {
                 // Pipeline ainda compilando: o slot não fica "pronto" sem conteúdo.
-                backend_->destroy_texture(slot->tex);
-                *slot = ImageTexture::Linear{};
+                if (keep) {
+                    backend_->destroy_texture(slot->tex);
+                    *slot = ImageTexture::Linear{};
+                }
                 return false;
             }
+            ++imageLinearBuilds_;
+            if (!keep) return true;
             // Escreve uma textura que sobrevive ao quadro: o passe nunca é
             // podado (senão o próximo quadro importaria lixo).
             graph_.mark_side_effect(pass);
             slot->builtFrame = frameNumber;
             slot->fg = out.texture;
             slot->fgFrame = frameNumber;
-            ++imageLinearBuilds_;
             return true;
         }
         case LayerSource::Kind::Solid: {
@@ -9698,7 +9958,7 @@ Renderer::ParticleExtrasBind Renderer::particle_extras_bind(const LayerSource& s
         auto it = images_.find(fd.texture.pack());
         if (it != images_.end()) {
             b.texture = it->second.texture;
-            it->second.lastFrame = frameNumber;
+            it->second.lastFrame = frameNumber_;   // o relógio das imagens é o do prepare
         }
     }
     b.mesh = fd.meshMode && fd.meshVertices >= 3;
@@ -9804,7 +10064,7 @@ void Renderer::apply_masks(const RenderLayer& layer, LayerImage& img, u64 frameN
             if (!t.ok()) return;
             mc.tex[slot] = *t;
         }
-        mc.key[slot] = key;
+        mc.key[slot] = 0;
         ++maskMisses_;
         ++heavyStats_.maskRasterizations;
         cov = graph_.import_texture("cobertura-da-mascara", mc.tex[slot], md);
@@ -9813,7 +10073,9 @@ void Renderer::apply_masks(const RenderLayer& layer, LayerImage& img, u64 frameN
                                              Vec4{static_cast<f32>(currentSnap_->maskBase + layer.maskFirst),
                                                   static_cast<f32>(layer.maskCount), k / maskScale, layer.maskStart}, maskX, maskY};
         void* ubo = arena_.alloc(sizeof(u), 16);
+        if (!ubo) { mark_incomplete_memory(__FILE__, __LINE__); return; }
         std::memcpy(ubo, &u, sizeof(u));
+        mc.key[slot] = key;
         struct Cap { PipelineHandle p; BufferHandle buf; void* ubo; } cap{*pipe, maskFrameBuf_, ubo};
         graph_.add_raster_pass("mascara-raster", PassStage::Mask, cov, LoadOp::DontCare, Vec4{0, 0, 0, 0},
                                [cap](PassContext& pc) {
@@ -11125,6 +11387,13 @@ void Renderer::compose_layers_content(FrameSnapshot& snap, FGTexture comp, const
                 for (u32 slot = 0; ev.effect && slot < ev.effect->input_layer_count(); ++slot) {
                     const i32 k = ev.effect->input_layer_param_at(slot);
                     if (k < 0 || static_cast<u32>(k) >= ev.count || !ev.values[k].ref) continue;
+                    if (ev.effect->own_layer_reads_input()
+                        && same_layer_reference(ev.values[k].ref, snap.layers[i].id)) {
+                        // A própria camada é o mesmo que "Nenhuma (esta camada)":
+                        // o efeito lê a imagem que chega a ele.
+                        snap.plans[i].values[ev.valueOffset + static_cast<u32>(k)].ref = 0;
+                        continue;
+                    }
                     auto& requests = ev.effect->input_layer_uses_source(slot) ? wantedSources : wanted;
                     requests.push_back(ev.values[k].ref);
                     effectMaps.push_back(ev.values[k].ref);
@@ -11693,7 +11962,7 @@ void Renderer::composite_draws(FrameSnapshot& snap, FGTexture comp, const Textur
             const RenderLayer* adjustLayer = d.adjustPlan < snap.layers.size() ? &snap.layers[d.adjustPlan] : nullptr;
             // Efeitos de tempo / que leem o alfa: o fundo noutro instante ou
             // sem a cor de fundo (ver RenderLayer::AdjustTime).
-            if (adjustLayer) adjust_time_input(snap, *adjustLayer, 0, in, compDesc, frameNumber_);
+            if (adjustLayer) adjust_time_input(snap, *adjustLayer, 0, in, compDesc, renderFrameNumber_);
             const bool bare = adjustLayer && !adjustLayer->adjustTime.empty() && adjustLayer->adjustTime[0].bare != ~0u;
             // COPIAR FUNDO: os efeitos rodam no plano da camada, como numa camada
             // comum. O fundo noutros instantes vira esse plano junto.
@@ -11749,7 +12018,7 @@ void Renderer::composite_draws(FrameSnapshot& snap, FGTexture comp, const Textur
                 }
             }
             if (adjustLayer && adjustLayer->maskCount > 0 && fin.valid() && !(fin.texture == cur)) {
-                apply_masks(*adjustLayer, fin, frameNumber_);
+                apply_masks(*adjustLayer, fin, renderFrameNumber_);
                 rc->masked = 1.0f;
             }
             if (d.windowMode != 0 && d.windowMatte.valid() && fin.valid() && !(fin.texture == cur)) {
@@ -12013,6 +12282,7 @@ Status Renderer::render(FrameSnapshot& snap, const RenderSettings& settings,
     const bool sameInstant = snap.time.value == layerFxLastTime_ && settings.previewCacheComposition == layerFxLastComp_;
     layerFxLastTime_ = snap.time.value;
     layerFxLastComp_ = settings.previewCacheComposition;
+    cacheOnlyFrame_ = settings.previewCacheOnly;
     layerFxCacheStore_ = !settings.previewPlaying && !settings.previewCacheOnly && sameInstant;
     settle_layer_fx_cache(false);   // nada de quadro anterior fica pela metade
     if (layerFxCacheEpoch_) {
@@ -12037,8 +12307,8 @@ Status Renderer::render(FrameSnapshot& snap, const RenderSettings& settings,
         layerFxCacheSalt_ = h;
     }
     // Camadas apagadas ou de outra composição: saem depois de ~10 s sem uso.
-    if (!layerFxCache_.empty() && (frameNumber_ & 255u) == 0 && frameNumber_ > 600)
-        trim_layer_fx_cache(frameNumber_ - 600, false);
+    if (!layerFxCache_.empty() && (frameNumber_ & 255u) == 0 && renderFrameNumber_ > 600)
+        trim_layer_fx_cache(renderFrameNumber_ - 600, false);
     struct EnvironmentTraceScope {
         scene3d::SceneRenderer& scene;
         bool previous;
@@ -12461,7 +12731,7 @@ Status Renderer::render(FrameSnapshot& snap, const RenderSettings& settings,
 
         const Vec4 bg = settings.editorBackground;
         // AE layers (B10): as guias do visor vão no mesmo bloco (output.frag).
-        const Vec4 guides{settings.finalQuality ? 0.0f : static_cast<f32>(settings.previewGuides & 7u),
+        const Vec4 guides{settings.finalQuality ? 0.0f : static_cast<f32>(settings.previewGuides & 31u),
                           settings.guideGridSpacing, compW, compH};
         const u32 rgb = settings.guideGridRgb;
         const Vec4 gridStyle{static_cast<f32>((rgb >> 16) & 255u) / 255.f,
@@ -12470,7 +12740,8 @@ Status Renderer::render(FrameSnapshot& snap, const RenderSettings& settings,
                              static_cast<f32>(settings.guideGridBlend)};
         const Vec4 displayParams[] = {bg, guides, gridStyle};
         void* ubo = arena_.alloc(sizeof(displayParams), 16);
-        std::memcpy(ubo, displayParams, sizeof(displayParams));
+        if (ubo) std::memcpy(ubo, displayParams, sizeof(displayParams));
+        else mark_incomplete_memory(__FILE__, __LINE__);
         // Largura da composição em pixels do display: o shader de saída troca a
         // amostra única por uma média de área quando a imagem encolhe (zoom
         // pequeno, preview em tela menor que o alvo) — sem cintilar.
@@ -12487,7 +12758,7 @@ Status Renderer::render(FrameSnapshot& snap, const RenderSettings& settings,
         const Vec4 clear = settings.pasteboard;
         const u32 pass = graph_.add_raster_pass("saida", PassStage::Output, bb, LoadOp::Clear, clear,
                                                 [cap](PassContext& pc) {
-            if (!cap.p.valid()) return;
+            if (!cap.p.valid() || !cap.ubo) return;
             pc.cmds.bind_pipeline(cap.p);
             LayerPush push;
             push.clipFromLayer = cap.clip;
@@ -12726,6 +12997,7 @@ Status Renderer::finish_render(FrameSnapshot& snap, const RenderSettings& settin
         && !scene3d_.incomplete()
         && (snap.scenes.empty() || !environment_pending());
     if (completion.cached) publish_preview_buffer_ranges();
+    if (!result.ok() || !endStatus.ok()) drop_unrecorded_caches(completion.buildFrame);
     if (!uploads_.empty()) {
         // Intermediate image/flow caches built from an unavailable upload are
         // not reusable after that upload succeeds. Destruction is GPU-deferred.
@@ -13341,6 +13613,8 @@ u64 Renderer::layer_fx_cache_key(const FrameSnapshot& snap, u32 index, const Lay
     for (const EffectEval& e : plan.evals) {
         if (!e.effect || e.effect->wants_history() || e.effect->wants_neighbors()
             || e.effect->effect_class() == EffectClass::Temporal) return 0;
+        // Lê a profundidade da cena: muda com qualquer objeto 3D, não só com a camada.
+        if (!snap.scenes.empty() && e.effect->scene_depth_for(e) != SceneDepthResolution::None) return 0;
         if (e.simulation || e.simulationState.valid() || e.aux.valid() || e.auxExtra[0].valid() || e.auxExtra[1].valid()
             || e.pathSamples || e.temporalSamples) return 0;
         for (const TextureHandle& t : e.auxImages) if (t.valid()) return 0;
@@ -13472,7 +13746,9 @@ u64 Renderer::scene_cache_key(const scene3d::SceneFrame& f, u32 group) const noe
         const u64 mats = inst.materialTextures.size(); k.pod(mats);
         for (const auto& t : inst.materialTextures) { k.pod(t.material); k.pod(t.texture); k.pod(t.sourceLayer); k.pod(t.keepColor); }
         k.pod(inst.castShadows); k.pod(inst.holdout); k.pod(inst.doubleSided); k.pod(inst.unlitColors);
-        k.pod(inst.sceneLightsFileUnlit); k.pod(inst.layerKey); k.pod(inst.replicaIndex); k.pod(inst.celBands);
+        k.pod(inst.sceneLightsFileUnlit); k.pod(inst.fileLobes); k.pod(inst.layerKey); k.pod(inst.replicaIndex); k.pod(inst.celBands);
+        const u64 bends = inst.deform ? inst.deform->ops.size() + 1 : 0; k.pod(bends);
+        if (inst.deform) k.list(inst.deform->ops);
         k.ptr(inst.cloud.get()); k.pod(inst.replicaOpacity); k.pod(inst.replicaTint); k.pod(inst.motionBlur);
         k.pod(inst.ownEnvironment); k.environment(inst.environment);
         k.pod(inst.velocity); k.pod(inst.velocityBegin); k.pod(inst.velocityEnd);
@@ -13749,8 +14025,16 @@ void Renderer::collect_resources(u64 frameNumber) noexcept {
         }
         scene3d_.collect(frameNumber, idle);
     }
+    // Dois relógios: `frameNumber` é o do BACKEND (gravado na composição) e
+    // `frameNumber_` o do PREPARE (do motor). Eles se afastam: quadro preparado
+    // que não é desenhado (vídeo a caminho, sem superfície) só anda o segundo,
+    // lotes de motion blur e miniaturas só o primeiro, e a GPU recriada volta o
+    // primeiro a zero. O que o prepare marca envelhece pelo relógio do prepare;
+    // comparado com o outro, depois de recriar a GPU nada saía (uma textura por
+    // quadro de som ou de curva animada) e no export com motion blur 3D a
+    // suavização do mapa de profundidade recomeçava a cada varredura.
     // Aurea Particular: pontos/malhas de fontes e buffers de camadas que sumiram.
-    particleStatics_.collect(frameNumber);
+    particleStatics_.collect(frameNumber_);
     particleExtraBufs_.collect(*backend_, frameNumber);
     for (auto it = flowCache_.begin(); it != flowCache_.end();) {
         if (frameNumber > it->second.lastFrame + 240) {
@@ -13773,7 +14057,7 @@ void Renderer::collect_resources(u64 frameNumber) noexcept {
         }
     }
     for (auto it = luts_.begin(); it != luts_.end();) {
-        if (frameNumber > it->second.lastFrame + 240) {
+        if (frameNumber_ > it->second.lastFrame + 240) {
             backend_->destroy_texture(it->second.texture);
             it = luts_.erase(it);
         } else {
@@ -13783,7 +14067,7 @@ void Renderer::collect_resources(u64 frameNumber) noexcept {
     // Espectros: cada quadro de som é uma textura nova; 60 quadros de folga
     // cobrem o vai-e-vem do scrubbing sem acumular.
     for (auto it = spectra_.begin(); it != spectra_.end();) {
-        if (frameNumber > it->second.lastFrame + 60) {
+        if (frameNumber_ > it->second.lastFrame + 60) {
             backend_->destroy_texture(it->second.texture);
             it = spectra_.erase(it);
         } else {
@@ -13791,7 +14075,7 @@ void Renderer::collect_resources(u64 frameNumber) noexcept {
         }
     }
     // Mapas de profundidade: como os espectros, uma textura por quadro-fonte.
-    (void)collect_depth(frameNumber, 60);
+    (void)collect_depth(frameNumber_, 60);
     // Versões lineares de imagens que saíram de cena (a RGBA8 original fica).
     for (auto& [k, img] : images_) {
         for (ImageTexture::Linear& L : img.linear) {
@@ -14073,6 +14357,37 @@ void Renderer::find_covered_images(const Composition& comp, FrameIndex time, f64
     }
 }
 
+void Renderer::drop_unrecorded_caches(u64 frameNumber) noexcept {
+    if (!backend_) return;
+    for (auto& [key, image] : images_)
+        for (ImageTexture::Linear& L : image.linear) {
+            if (!L.tex.valid() || L.builtFrame != frameNumber) continue;
+            backend_->destroy_texture(L.tex);
+            L = ImageTexture::Linear{};
+        }
+    for (auto it = maskCache_.begin(); it != maskCache_.end();) {
+        if (it->second.lastFrame != frameNumber) { ++it; continue; }
+        for (TextureHandle& t : it->second.tex) if (t.valid()) backend_->destroy_texture(t);
+        it = maskCache_.erase(it);
+    }
+    for (auto it = flowCache_.begin(); it != flowCache_.end();) {
+        if (it->second.lastFrame != frameNumber) { ++it; continue; }
+        for (TextureHandle& t : it->second.tex) {
+            if (!t.valid()) continue;
+            backend_->destroy_texture(t);
+            heavyStats_.flowCacheBytes -= std::min<u64>(heavyStats_.flowCacheBytes, static_cast<u64>(it->second.width) * it->second.height * 8);
+        }
+        it = flowCache_.erase(it);
+    }
+    for (NeuralTextures& t : neuralTex_) if (t.lastFrame == frameNumber) t.key = 0;
+    std::lock_guard<std::mutex> sl(sliceMutex_);
+    for (auto it = sliceCache_.begin(); it != sliceCache_.end();) {
+        if (it->created != frameNumber) { ++it; continue; }
+        if (it->tex.valid()) backend_->destroy_texture(it->tex);
+        it = sliceCache_.erase(it);
+    }
+}
+
 void Renderer::destroy_image_linear(ImageTexture& img) noexcept {
     for (ImageTexture::Linear& L : img.linear) {
         if (L.tex.valid() && backend_) backend_->destroy_texture(L.tex);
@@ -14098,13 +14413,15 @@ u32 Renderer::trim_memory(u8 stage, u64 frameNumber) noexcept {
     clear_preview_cache();
     n += backend_->trim_external_images();
     auto unused = [frameNumber](u64 lastFrame) { return lastFrame < frameNumber; };
+    // O que a composição marca usa o contador do backend (ver collect_resources).
+    auto undrawn = [this](u64 lastFrame) { return lastFrame < renderFrameNumber_; };
     // Original image uploads and their linear copies are recreatable caches
     // too. Keeping every image visited on the timeline defeats OS memory trims.
     for (auto it = images_.begin(); it != images_.end();) {
         auto& img = it->second;
         const bool remove = unused(img.lastFrame);
         for (auto& linear : img.linear) {
-            if (linear.tex.valid() && (remove || unused(linear.lastFrame))) {
+            if (linear.tex.valid() && (remove || undrawn(linear.lastFrame))) {
                 backend_->destroy_texture(linear.tex);
                 linear = ImageTexture::Linear{};
                 ++n;
@@ -14125,23 +14442,23 @@ u32 Renderer::trim_memory(u8 stage, u64 frameNumber) noexcept {
         // (refeitas pelo decoder quando voltarem a ser pedidas).
         std::lock_guard<std::mutex> sl(sliceMutex_);
         for (auto it = sliceCache_.begin(); it != sliceCache_.end();) {
-            if (!unused(it->lastFrame)) { ++it; continue; }
+            if (!undrawn(it->lastFrame)) { ++it; continue; }
             if (it->tex.valid()) { backend_->destroy_texture(it->tex); ++n; }
             it = sliceCache_.erase(it);
         }
     }
     for (auto it = planar_.begin(); it != planar_.end();) {
-        if (!unused(it->second.lastFrame)) { ++it; continue; }
+        if (!undrawn(it->second.lastFrame)) { ++it; continue; }
         for (TextureHandle& t : it->second.plane) if (t.valid()) { backend_->destroy_texture(t); ++n; }
         it = planar_.erase(it);
     }
     for (auto it = flowCache_.begin(); it != flowCache_.end();) {
-        if (!unused(it->second.lastFrame)) { ++it; continue; }
+        if (!undrawn(it->second.lastFrame)) { ++it; continue; }
         for (TextureHandle& t : it->second.tex) if (t.valid()) { backend_->destroy_texture(t); ++n; }
         it = flowCache_.erase(it);
     }
     for (auto it = maskCache_.begin(); it != maskCache_.end();) {
-        if (!unused(it->second.lastFrame)) { ++it; continue; }
+        if (!undrawn(it->second.lastFrame)) { ++it; continue; }
         for (TextureHandle& t : it->second.tex) if (t.valid()) { backend_->destroy_texture(t); ++n; }
         it = maskCache_.erase(it);
     }
@@ -14173,7 +14490,7 @@ u32 Renderer::trim_memory(u8 stage, u64 frameNumber) noexcept {
     if (bg_) bg_->trim();
     if (stage >= 6 && bgStore_) (void)bgStore_->release_memory();
     particleStatics_.collect(frameNumber, 0);
-    particleExtraBufs_.collect(*backend_, frameNumber, 1);
+    particleExtraBufs_.collect(*backend_, renderFrameNumber_, 1);
     // Entre quadros nada do pool está em uso: tudo volta a nascer sob demanda.
     n += pool_.stats().alive;
     pool_.clear();

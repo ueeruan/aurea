@@ -164,6 +164,44 @@ AUREA_TEST(Ai, DepthModelSeesTheCentralSubjectNearerThanTheBackground) {
     }
 }
 
+// 1.2.6 (Depth Map quebrado): o driver termina sem erro e devolve um mapa errado.
+// O primeiro mapa é conferido com a CPU; o errado não chega à tela e a rede segue na CPU.
+AUREA_TEST(Ai, DepthMapFromABadGpuDriverFallsBackToTheCpu) {
+    std::vector<u8> photo;
+    u32 w = 0, h = 0;
+    AUREA_CHECK(depth_test_photo(photo, w, h));
+    if (photo.empty()) return;
+    constexpr u32 N = ai::DepthEstimator::kPixels;
+    std::atomic<bool> cancel{false};
+    std::vector<f32> cpu(N), automatic(N);
+    ai::DepthEstimator reference, est;
+    AUREA_CHECK(reference.load(ai::DepthEstimator::Backend::Cpu).ok());
+    AUREA_CHECK(reference.run(photo.data(), w, h, w * 4, 4, cancel, cpu.data()).ok());
+#if defined(_WIN32)
+    (void)_putenv_s("AUREA_DEPTH_BAD_GPU", "1");
+#else
+    (void)setenv("AUREA_DEPTH_BAD_GPU", "1", 1);
+#endif
+    AUREA_CHECK(est.load(ai::DepthEstimator::Backend::Auto).ok());
+    const bool startedOnGpu = est.backend() == ai::DepthEstimator::Backend::Vulkan;
+    f32 p2 = 0, p98 = 0;
+    ai::depth_percentiles(cpu.data(), N, p2, p98);
+    for (int pass = 0; pass < 2; ++pass) {   // o quadro da conferência e o seguinte
+        AUREA_CHECK(est.run(photo.data(), w, h, w * 4, 4, cancel, automatic.data()).ok());
+        f32 worst = 0;
+        for (u32 i = 0; i < N; ++i) worst = std::max(worst, std::fabs(automatic[i] - cpu[i]));
+        std::printf("    quadro %d: maior diferenca para a CPU %.2e do intervalo\n", pass, worst / (p98 - p2));
+        AUREA_CHECK(worst < 0.01f * (p98 - p2));
+    }
+    std::printf("    comecou na %s, terminou na %s\n", startedOnGpu ? "GPU" : "CPU",
+                est.backend() == ai::DepthEstimator::Backend::Vulkan ? "GPU (ja conferida neste processo)" : "CPU");
+#if defined(_WIN32)
+    (void)_putenv_s("AUREA_DEPTH_BAD_GPU", "");
+#else
+    (void)unsetenv("AUREA_DEPTH_BAD_GPU");
+#endif
+}
+
 // O mesmo quadro-fonte não roda a rede duas vezes.
 AUREA_TEST(Ai, DepthServiceRunsTheNetworkOncePerSourceFrame) {
     std::vector<u8> photo;

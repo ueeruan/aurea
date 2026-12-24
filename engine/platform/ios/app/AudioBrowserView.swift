@@ -11,6 +11,7 @@
 import SwiftUI
 import UIKit
 import AVFoundation
+import ImageIO
 import UniformTypeIdentifiers
 
 // MARK: - A biblioteca de sons da pessoa (SoundLibrary)
@@ -197,7 +198,16 @@ enum OmegaAudioLibrary {
     static func cover(_ url: URL) -> UIImage? {
         let items = AVMetadataItem.metadataItems(from: AVURLAsset(url: url).commonMetadata, filteredByIdentifier: .commonIdentifierArtwork)
         guard let data = items.first?.dataValue else { return nil }
-        return UIImage(data: data)
+        // A capa aparece em 56 pt; inteira (3000 × 3000 = 36 MB) por linha, uma biblioteca
+        // de músicas enchia a memória do app ao rolar.
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let small = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 512,
+                kCGImageSourceShouldCacheImmediately: true,
+              ] as CFDictionary) else { return nil }
+        return UIImage(cgImage: small)
     }
 }
 

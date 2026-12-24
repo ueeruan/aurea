@@ -105,11 +105,24 @@ constexpr u32 kCombBase[8] = {1117, 1187, 1277, 1361, 1423, 1493, 1559, 1619};
 constexpr u32 kAllpassBase[4] = {557, 443, 347, 227};
 constexpr u32 kStereoSpread = 23;
 
+/// Tamanho do grão do mudador de voz (50 ms): cabe dois períodos de uma voz grave.
+constexpr i64 kVoiceGrain = 2400;
+
 f64 reverb_scale(f64 timeMs) noexcept { return std::clamp(timeMs / 60.0, 0.5, 3.0); }
 f64 reverb_predelay(f64 timeMs) noexcept { return std::clamp(timeMs, 0.0, 2000.0) * 0.5 * kRate / 1000.0; }
 f64 reverb_feedback(f64 decay) noexcept { return 0.70 + 0.28 * std::clamp(decay, 0.0, 1.0); }
 
 } // namespace
+
+f32 leveler_reduction_db(f32 levelDb, f32 thresholdDb, f32 ratio, f32 kneeDb) noexcept {
+    if (!std::isfinite(levelDb)) return 0.0f;
+    const f32 over = levelDb - thresholdDb;
+    const f32 k = 1.0f / std::max(1.0f, ratio) - 1.0f;
+    if (over <= -0.5f * kneeDb) return 0.0f;
+    if (over >= 0.5f * kneeDb) return k * over;
+    const f32 x = over + 0.5f * kneeDb;
+    return k * x * x / (2.0f * kneeDb);
+}
 
 i64 chain_preroll(const std::vector<FxStage>& chain) noexcept {
     i64 total = 0;
@@ -136,6 +149,11 @@ i64 chain_preroll(const std::vector<FxStage>& chain) noexcept {
                 // O ganho do portão depende do passado: ataque + retenção + soltura.
                 need = static_cast<i64>(std::ceil(static_cast<f64>(max_of(s, fxp::kGateAttack) + max_of(s, fxp::kGateHold)
                                                                     + 5.0f * max_of(s, fxp::kGateRelease)) * kRate / 1000.0)) + 64;
+                break;
+            case FxKind::Voice: need = 2 * kVoiceGrain + static_cast<i64>(kRate / 10); break;
+            case FxKind::Leveler:
+                need = static_cast<i64>(std::ceil(static_cast<f64>(max_of(s, fxp::kLevAttack) + 5.0f * max_of(s, fxp::kLevRelease))
+                                                  * kRate / 1000.0)) + 64;
                 break;
             case FxKind::Reverb: {
                 const f64 scale = reverb_scale(max_of(s, fxp::kReverbTime));
@@ -386,6 +404,9 @@ struct StageState {
     // Portão (AE 2026): ganho atual e amostras de retenção que faltam.
     f32 gateGain = 0.0f;
     i64 gateHold = 0;
+    // Nivelador: redução atual (dB, ≤ 0). Mudador de voz: fase do grão animado.
+    f32 levelDb = 0.0f;
+    f64 grain = 0.0;
 };
 
 f64 polyblep(f64 t, f64 dt) noexcept {
@@ -592,6 +613,7 @@ void reset_stream(const AudioClip& c, MixState::Stream& st) {
             case FxKind::Modulator:
                 ss.line.init(static_cast<u32>(std::ceil(std::max(1.0f, s.maxDelayMs) * kRate / 1000.0)) + 8);
                 break;
+            case FxKind::Voice: ss.line.init(static_cast<u32>(kVoiceGrain) + 8); break;
             case FxKind::Reverb: {
                 const f64 scale = reverb_scale(s.maxDelayMs);
                 ss.line.init(static_cast<u32>(reverb_predelay(s.maxDelayMs)) + 8);
@@ -889,6 +911,92 @@ void process_block(const AudioClip& c, MixState::Stream& st, BlockSource& blocks
                     ss.gateGain += (target - ss.gateGain) * (target > ss.gateGain ? up : down);
                     L[i] *= ss.gateGain;
                     R[i] *= ss.gateGain;
+                }
+                break;
+            }
+            case FxKind::Voice: {
+                // Tom: dois grãos do passado recente, lidos mais depressa ou mais
+                // devagar e cruzados (seno²). Corpo: prateleiras opostas. Robô: anel.
+                // Rádio: faixa de telefone com uma saturação leve.
+                const f64 ratio = std::exp2(std::clamp(static_cast<f64>(s.at(fxp::kVoicePitch, q)), -24.0, 24.0) / 12.0);
+                const f32 body = std::clamp(s.at(fxp::kVoiceBody, q) / 100.0f, -1.0f, 1.0f) * 12.0f;
+                const f32 robot = std::clamp(s.at(fxp::kVoiceRobot, q) / 100.0f, 0.0f, 1.0f);
+                const f32 radio = std::clamp(s.at(fxp::kVoiceRadio, q) / 100.0f, 0.0f, 1.0f);
+                const f32 wet = std::clamp(s.at(fxp::kVoiceMix, q) / 100.0f, 0.0f, 1.0f);
+                const bool shift = std::fabs(ratio - 1.0) > 1e-5;
+                const bool still = fxp::kVoicePitch < s.params.size() && s.params[fxp::kVoicePitch].byFrame.empty();
+                const f64 speed = (1.0 - ratio) / static_cast<f64>(kVoiceGrain);
+                if (std::fabs(body) > 1e-3f) {
+                    for (u32 band = 0; band < 2; ++band) {
+                        BiquadState& f = ss.bq[band];
+                        const f32 gain = band == 0 ? body : -0.75f * body;
+                        if (f.key[0] != gain || f.key[1] != 1.0f) {
+                            f.c = shelf_filter(band == 1, band == 1 ? 2800.0 : 260.0, gain);
+                            f.key[0] = gain;
+                            f.key[1] = 1.0f;
+                        }
+                    }
+                }
+                for (i64 i = 0; i < n; ++i) {
+                    const f32 dryL = L[i], dryR = R[i];
+                    ss.line.push(dryL, dryR);
+                    f32 yl = dryL, yr = dryR;
+                    if (shift) {
+                        // Parado: a fase sai do tempo ABSOLUTO (o mesmo som de onde
+                        // quer que o play comece). Animado: acumula.
+                        f64 ph = still ? static_cast<f64>(a + i - s.origin) * speed : (ss.grain += speed);
+                        ph -= std::floor(ph);
+                        yl = yr = 0.0f;
+                        for (u32 g = 0; g < 2; ++g) {
+                            f64 x = ph + 0.5 * g;
+                            if (x >= 1.0) x -= 1.0;
+                            f32 gl = 0.0f, gr = 0.0f;
+                            ss.line.read(1.0 + x * static_cast<f64>(kVoiceGrain - 1), gl, gr);
+                            const f32 w = static_cast<f32>(std::sin(kPi * x));
+                            yl += gl * w * w;
+                            yr += gr * w * w;
+                        }
+                    }
+                    if (std::fabs(body) > 1e-3f) {
+                        for (u32 band = 0; band < 2; ++band) { yl = ss.bq[band].run(0, yl); yr = ss.bq[band].run(1, yr); }
+                    }
+                    if (robot > 0.0f) {
+                        const f32 m = static_cast<f32>(std::sin(2.0 * kPi * s.turns(fxp::kVoiceRobotTone, a + i)));
+                        yl *= 1.0f - robot + robot * 1.41f * m;
+                        yr *= 1.0f - robot + robot * 1.41f * m;
+                    }
+                    if (radio > 0.0f) {
+                        BiquadState& hp = ss.bq[2];
+                        if (hp.key[1] != 2.0f) { hp.c = pass_filter(true, 420.0); hp.key[1] = 2.0f; }
+                        // Passa-baixa de um polo em 3 kHz por canal, depois da passa-alta.
+                        ss.heldL += 0.325f * (hp.run(0, yl) - ss.heldL);
+                        ss.heldR += 0.325f * (hp.run(1, yr) - ss.heldR);
+                        yl += (std::tanh(ss.heldL * 3.0f) * 0.75f - yl) * radio;
+                        yr += (std::tanh(ss.heldR * 3.0f) * 0.75f - yr) * radio;
+                    }
+                    L[i] = dryL * (1.0f - wet) + yl * wet;
+                    R[i] = dryR * (1.0f - wet) + yr * wet;
+                }
+                break;
+            }
+            case FxKind::Leveler: {
+                // Os dois canais ligados pelo mais forte: a imagem estéreo não anda.
+                const f32 thr = std::clamp(s.at(fxp::kLevThreshold, q), -80.0f, 0.0f);
+                const f32 slope = std::clamp(s.at(fxp::kLevRatio, q), 1.0f, 100.0f);
+                const f32 knee = std::clamp(s.at(fxp::kLevKnee, q), 0.0f, 40.0f);
+                const f64 attack = std::max(0.01, static_cast<f64>(s.at(fxp::kLevAttack, q))) * kRate / 1000.0;
+                const f64 release = std::max(0.01, static_cast<f64>(s.at(fxp::kLevRelease, q))) * kRate / 1000.0;
+                const f32 back = std::clamp(s.at(fxp::kLevGain, q), -24.0f, 36.0f);
+                const f32 wet = std::clamp(s.at(fxp::kLevMix, q) / 100.0f, 0.0f, 1.0f);
+                const f32 down = static_cast<f32>(1.0 - std::exp(-1.0 / attack));
+                const f32 up = static_cast<f32>(1.0 - std::exp(-1.0 / release));
+                for (i64 i = 0; i < n; ++i) {
+                    const f32 peak = std::max(std::fabs(L[i]), std::fabs(R[i]));
+                    const f32 target = peak > 1e-5f ? leveler_reduction_db(20.0f * std::log10(peak), thr, slope, knee) : 0.0f;
+                    ss.levelDb += (target - ss.levelDb) * (target < ss.levelDb ? down : up);
+                    const f32 g = 1.0f - wet + wet * std::pow(10.0f, (ss.levelDb + back) / 20.0f);
+                    L[i] *= g;
+                    R[i] *= g;
                 }
                 break;
             }

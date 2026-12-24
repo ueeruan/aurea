@@ -266,11 +266,15 @@ u32 EffectBuildContext::fullscreen_pass(const char* name, PassStage stage, FGTex
     return pass;
 }
 
-u32 EffectBuildContext::geometry_pass(const char* name, PassStage stage, FGTexture target, ShaderId vertex,
+namespace {
+/// O passe de geometria dos efeitos. `samples` > 1 desenha em alvos
+/// multiamostrados transitórios e resolve em `target` no fim do passe.
+u32 add_geometry_pass(FrameGraph& graph_, ShaderLibrary& shaders_, Arena& arena_, EffectResources& resources_,
+                      const char* name, PassStage stage, FGTexture target, ShaderId vertex,
                                         ShaderId fragment, std::initializer_list<PassTexture> textures,
                                         const void* uniforms, u32 uniformBytes, u32 vertexCount, bool depth,
-                                        bool blend, BlendMode blendMode) noexcept {
-    const TextureDesc& td = graph_.desc(target);
+                      bool blend, BlendMode blendMode, u32 samples) noexcept {
+    const TextureDesc td = graph_.desc(target);
     PipelineKey key = PipelineKey::graphics(vertex, fragment, td.format, blend, blendMode);
     if (depth) {
         key.hasDepth = true;
@@ -279,6 +283,7 @@ u32 EffectBuildContext::geometry_pass(const char* name, PassStage stage, FGTextu
         key.depthCompare = CompareOp::GreaterOrEqual;   // Z reverso: limpa em 0
         key.depthFormat = SurfaceFormat::Depth32F;
     }
+    key.sampleCount = static_cast<u8>(samples);
     auto pipe = shaders_.pipeline(key);
     if (!pipe.ok()) {
         resources_.effect_failure(pipe.status());
@@ -330,9 +335,17 @@ u32 EffectBuildContext::geometry_pass(const char* name, PassStage stage, FGTextu
         dd.sampled = false;
         dd.renderTarget = true;
         dd.transient = true;
+        dd.sampleCount = samples;
         const FGTexture z = graph_.create_texture("geometria-prof", dd);
-        pass = graph_.add_raster_pass_depth(name, stage, target, LoadOp::Clear, Vec4{0, 0, 0, 0}, z, LoadOp::Clear,
+        FGTexture color = target;
+        if (samples > 1) {
+            TextureDesc cd = dd;
+            cd.format = td.format;
+            color = graph_.create_texture("geometria-msaa", cd);
+        }
+        pass = graph_.add_raster_pass_depth(name, stage, color, LoadOp::Clear, Vec4{0, 0, 0, 0}, z, LoadOp::Clear,
                                             false, 0.0f, record);
+        if (samples > 1) graph_.set_resolve(pass, target);
     } else {
         pass = graph_.add_raster_pass(name, stage, target, LoadOp::Clear, Vec4{0, 0, 0, 0}, record);
     }
@@ -340,6 +353,24 @@ u32 EffectBuildContext::geometry_pass(const char* name, PassStage stage, FGTextu
         if (t.graph.valid()) graph_.read(pass, t.graph);
     }
     return pass;
+}
+} // namespace
+
+u32 EffectBuildContext::geometry_pass(const char* name, PassStage stage, FGTexture target, ShaderId vertex,
+                                        ShaderId fragment, std::initializer_list<PassTexture> textures,
+                                        const void* uniforms, u32 uniformBytes, u32 vertexCount, bool depth,
+                                        bool blend, BlendMode blendMode) noexcept {
+    return add_geometry_pass(graph_, shaders_, arena_, resources_, name, stage, target, vertex, fragment, textures,
+                             uniforms, uniformBytes, vertexCount, depth, blend, blendMode, 1);
+}
+
+u32 EffectBuildContext::geometry_pass_smooth(const char* name, PassStage stage, FGTexture target, ShaderId vertex,
+                                             ShaderId fragment, std::initializer_list<PassTexture> textures,
+                                             const void* uniforms, u32 uniformBytes, u32 vertexCount,
+                                             u32 samples) noexcept {
+    return add_geometry_pass(graph_, shaders_, arena_, resources_, name, stage, target, vertex, fragment, textures,
+                             uniforms, uniformBytes, vertexCount, true, false, BlendMode::Normal,
+                             shaders_.msaa_samples(samples));
 }
 
 // =============================================================================

@@ -1722,38 +1722,38 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)undo {
-    if (auto* c = _batch.add(CommandType::Undo)) { (void)c; }
+    if (auto c = _batch.add(CommandType::Undo)) { (void)c; }
     [self flush];
 }
 
 - (void)redo {
-    if (auto* c = _batch.add(CommandType::Redo)) { (void)c; }
+    if (auto c = _batch.add(CommandType::Redo)) { (void)c; }
     [self flush];
 }
 
 - (void)beginUndoGroup {
-    if (auto* c = _batch.add(CommandType::UndoBeginGroup)) { (void)c; }
+    if (auto c = _batch.add(CommandType::UndoBeginGroup)) { (void)c; }
 }
 
 - (void)endUndoGroup {
-    if (auto* c = _batch.add(CommandType::UndoEndGroup)) { (void)c; }
+    if (auto c = _batch.add(CommandType::UndoEndGroup)) { (void)c; }
 }
 
 // =============================================================================
 // Reprodução
 // =============================================================================
 - (void)play {
-    if (auto* c = _batch.add(CommandType::PlaybackPlay)) { (void)c; }
+    if (auto c = _batch.add(CommandType::PlaybackPlay)) { (void)c; }
     [self flush];
 }
 
 - (void)pause {
-    if (auto* c = _batch.add(CommandType::PlaybackPause)) { (void)c; }
+    if (auto c = _batch.add(CommandType::PlaybackPause)) { (void)c; }
     [self flush];
 }
 
 - (void)togglePlayback {
-    if (auto* c = _batch.add(CommandType::PlaybackToggle)) { (void)c; }
+    if (auto c = _batch.add(CommandType::PlaybackToggle)) { (void)c; }
     [self flush];
 }
 
@@ -1765,7 +1765,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
     i64 duration = 0;
     f32 background[4]{};
     if (!e || !e->query_composition(id, width, height, fps, duration, background)) return;
-    if (auto* c = _batch.add(CommandType::PlaybackSeek)) {
+    if (auto c = _batch.add(CommandType::PlaybackSeek)) {
         // The command contract uses nanoseconds; the native UI exposes frames.
         c->seek.time = aurea::tick_at(aurea::FrameIndex{frame}, fps);
     }
@@ -1773,14 +1773,14 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)stepFrames:(int32_t)frames {
-    if (auto* c = _batch.add(CommandType::PlaybackStep)) {
+    if (auto c = _batch.add(CommandType::PlaybackStep)) {
         c->step.frames = frames;
     }
     [self flush];
 }
 
 - (void)scrubBegin {
-    if (auto* c = _batch.add(CommandType::PlaybackScrubBegin)) { (void)c; }
+    if (auto c = _batch.add(CommandType::PlaybackScrubBegin)) { (void)c; }
     [self flush];
 }
 
@@ -1792,33 +1792,33 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
     i64 duration = 0;
     f32 background[4]{};
     if (!e || !e->query_composition(id, width, height, fps, duration, background)) return;
-    if (auto* c = _batch.add(CommandType::PlaybackScrub)) {
+    if (auto c = _batch.add(CommandType::PlaybackScrub)) {
         c->seek.time = aurea::tick_at(aurea::FrameIndex{frame}, fps);
     }
     [self flush];
 }
 
 - (void)scrubEnd {
-    if (auto* c = _batch.add(CommandType::PlaybackScrubEnd)) { (void)c; }
+    if (auto c = _batch.add(CommandType::PlaybackScrubEnd)) { (void)c; }
     [self flush];
 }
 
 - (void)setLoop:(BOOL)loop {
-    if (auto* c = _batch.add(CommandType::PlaybackSetLoop)) {
+    if (auto c = _batch.add(CommandType::PlaybackSetLoop)) {
         c->loop.loop = loop != NO;
     }
     [self flush];
 }
 
 - (void)setPlaybackSpeed:(float)speed {
-    if (auto* c = _batch.add(CommandType::PlaybackSetSpeed)) {
+    if (auto c = _batch.add(CommandType::PlaybackSetSpeed)) {
         c->speed.speed = speed;
     }
     [self flush];
 }
 
 - (void)setPreviewScaleNumerator:(uint32_t)numerator denominator:(uint32_t)denominator automatic:(BOOL)automatic {
-    if (auto* c = _batch.add(CommandType::ViewportSetPreviewScale)) {
+    if (auto c = _batch.add(CommandType::ViewportSetPreviewScale)) {
         c->preview_scale.scaleNumerator = numerator;
         c->preview_scale.scaleDenominator = denominator;
         c->preview_scale.automatic = automatic != NO;
@@ -1827,10 +1827,10 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)setViewportZoom:(float)zoom panX:(float)panX panY:(float)panY {
-    if (auto* c = _batch.add(CommandType::ViewportSetZoom)) {
+    if (auto c = _batch.add(CommandType::ViewportSetZoom)) {
         c->viewport_zoom.zoom = zoom;
     }
-    if (auto* c = _batch.add(CommandType::ViewportSetPan)) {
+    if (auto c = _batch.add(CommandType::ViewportSetPan)) {
         c->viewport_pan.x = panX;
         c->viewport_pan.y = panY;
     }
@@ -1845,7 +1845,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 // Camadas
 // =============================================================================
 - (void)setLayer:(long long)layerId name:(NSString*)name {
-    if (auto* c = _batch.add(CommandType::LayerSetName)) {
+    if (auto c = _batch.add(CommandType::LayerSetName)) {
         c->layer_ref.layer = layer_of(layerId);
         const aurea::ios::StringRef s = _batch.add_string(name.UTF8String);
         c->stringOffset = s.offset;
@@ -1855,7 +1855,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)setLayer:(long long)layerId visible:(BOOL)visible {
-    if (auto* c = _batch.add(CommandType::LayerSetVisible)) {
+    if (auto c = _batch.add(CommandType::LayerSetVisible)) {
         c->layer_visible.layer = layer_of(layerId);
         c->layer_visible.visible = visible != NO;
     }
@@ -1863,7 +1863,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)setLayer:(long long)layerId locked:(BOOL)locked {
-    if (auto* c = _batch.add(CommandType::LayerSetLocked)) {
+    if (auto c = _batch.add(CommandType::LayerSetLocked)) {
         c->layer_locked.layer = layer_of(layerId);
         c->layer_locked.locked = locked != NO;
     }
@@ -1970,7 +1970,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)setLayer:(long long)layerId blendMode:(uint32_t)blendMode {
-    if (auto* c = _batch.add(CommandType::LayerSetBlendMode)) {
+    if (auto c = _batch.add(CommandType::LayerSetBlendMode)) {
         c->layer_blend.layer = layer_of(layerId);
         c->layer_blend.mode = static_cast<aurea::BlendMode>(blendMode);
     }
@@ -1978,7 +1978,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)setLayer:(long long)layerId parent:(long long)parentId {
-    if (auto* c = _batch.add(CommandType::LayerSetParent)) {
+    if (auto c = _batch.add(CommandType::LayerSetParent)) {
         c->layer_parent.layer = layer_of(layerId);
         c->layer_parent.parent = layer_of(parentId);
     }
@@ -1986,7 +1986,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)setLayer:(long long)layerId startFrame:(int32_t)start endFrame:(int32_t)end offsetFrames:(int32_t)offset setOffset:(BOOL)setOffset {
-    if (auto* c = _batch.add(CommandType::LayerSetTimeRange)) {
+    if (auto c = _batch.add(CommandType::LayerSetTimeRange)) {
         c->layer_range.layer = layer_of(layerId);
         c->layer_range.start = aurea::FrameIndex{start};
         c->layer_range.end = aurea::FrameIndex{end};
@@ -1997,7 +1997,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)setLayerOrder:(long long)layerId newIndex:(uint32_t)newIndex {
-    if (auto* c = _batch.add(CommandType::LayerReorder)) {
+    if (auto c = _batch.add(CommandType::LayerReorder)) {
         c->layer_reorder.layer = layer_of(layerId);
         c->layer_reorder.newIndex = newIndex;
     }
@@ -2005,7 +2005,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)splitLayer:(long long)layerId atFrame:(int32_t)frame {
-    if (auto* c = _batch.add(CommandType::LayerSplit)) {
+    if (auto c = _batch.add(CommandType::LayerSplit)) {
         c->layer_split.layer = layer_of(layerId);
         c->layer_split.at = aurea::FrameIndex{frame};
     }
@@ -2017,7 +2017,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 - (void)splitLayerAtPlayhead:(long long)layerId {
     // 0.3.6 (keys): o quadro em que a prévia está quando o motor aplica o corte
     // (depois do pausar do mesmo lote), não o cabeçote lido pela interface.
-    if (auto* c = _batch.add(CommandType::LayerSplit)) {
+    if (auto c = _batch.add(CommandType::LayerSplit)) {
         c->layer_split.layer = layer_of(layerId);
         c->layer_split.at = aurea::FrameIndex{aurea::kEditAtPlayhead};
     }
@@ -2026,7 +2026,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 
 - (void)deleteLayers:(NSArray<NSNumber*>*)layerIds {
     for (NSNumber* n in layerIds) {
-        if (auto* c = _batch.add(CommandType::LayerDelete)) {
+        if (auto c = _batch.add(CommandType::LayerDelete)) {
             c->layer_ref.layer = layer_of(n.longLongValue);
         }
     }
@@ -2035,7 +2035,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 
 - (void)duplicateLayers:(NSArray<NSNumber*>*)layerIds {
     for (NSNumber* n in layerIds) {
-        if (auto* c = _batch.add(CommandType::LayerDuplicate)) {
+        if (auto c = _batch.add(CommandType::LayerDuplicate)) {
             c->layer_ref.layer = layer_of(n.longLongValue);
         }
     }
@@ -2141,7 +2141,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
                   rotation:(simd_float3)rotation
                     anchor:(simd_float3)anchor
                    opacity:(float)opacity {
-    if (auto* c = _batch.add(CommandType::LayerSetTransform)) {
+    if (auto c = _batch.add(CommandType::LayerSetTransform)) {
         c->transform.layer = layer_of(layerId);
         c->transform.x = position.x; c->transform.y = position.y; c->transform.z = position.z;
         c->transform.sx = scale.x; c->transform.sy = scale.y; c->transform.sz = scale.z;
@@ -2160,42 +2160,42 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)setPositionForLayer:(long long)layerId x:(float)x y:(float)y z:(float)z {
-    if (auto* c = _batch.add(CommandType::LayerSetPosition)) {
+    if (auto c = _batch.add(CommandType::LayerSetPosition)) {
         c->position.layer = layer_of(layerId);
         c->position.x = x; c->position.y = y; c->position.z = z;
     }
 }
 
 - (void)setScaleForLayer:(long long)layerId x:(float)x y:(float)y z:(float)z {
-    if (auto* c = _batch.add(CommandType::LayerSetScale)) {
+    if (auto c = _batch.add(CommandType::LayerSetScale)) {
         c->scale.layer = layer_of(layerId);
         c->scale.sx = x; c->scale.sy = y; c->scale.sz = z;
     }
 }
 
 - (void)setRotationForLayer:(long long)layerId x:(float)x y:(float)y z:(float)z {
-    if (auto* c = _batch.add(CommandType::LayerSetRotation)) {
+    if (auto c = _batch.add(CommandType::LayerSetRotation)) {
         c->rotation.layer = layer_of(layerId);
         c->rotation.rx = x; c->rotation.ry = y; c->rotation.rz = z;
     }
 }
 
 - (void)setAnchorForLayer:(long long)layerId x:(float)x y:(float)y z:(float)z {
-    if (auto* c = _batch.add(CommandType::LayerSetAnchor)) {
+    if (auto c = _batch.add(CommandType::LayerSetAnchor)) {
         c->anchor.layer = layer_of(layerId);
         c->anchor.ax = x; c->anchor.ay = y; c->anchor.az = z;
     }
 }
 
 - (void)setOpacityForLayer:(long long)layerId value:(float)value {
-    if (auto* c = _batch.add(CommandType::LayerSetOpacity)) {
+    if (auto c = _batch.add(CommandType::LayerSetOpacity)) {
         c->opacity.layer = layer_of(layerId);
         c->opacity.opacity = value;
     }
 }
 
 - (void)setSkewForLayer:(long long)layerId x:(float)x y:(float)y {
-    if (auto* c = _batch.add(CommandType::LayerSetSkew)) {
+    if (auto c = _batch.add(CommandType::LayerSetSkew)) {
         c->skew.layer = layer_of(layerId);
         c->skew.skewX = x; c->skew.skewY = y;
     }
@@ -2205,7 +2205,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 // Keyframes
 // =============================================================================
 - (void)insertKeyframeForLayer:(long long)layerId property:(uint32_t)property time:(int32_t)time value:(float)value {
-    if (auto* c = _batch.add(CommandType::KeyframeInsert)) {
+    if (auto c = _batch.add(CommandType::KeyframeInsert)) {
         c->keyframe.track.layer = layer_of(layerId);
         c->keyframe.track.property = static_cast<aurea::TrackProperty>(property);
         c->keyframe.track.effectIndex = aurea::kInvalidIndex;
@@ -2217,7 +2217,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)autoKeyframeForLayer:(long long)layerId property:(uint32_t)property time:(int32_t)time value:(float)value {
-    if (auto* c = _batch.add(CommandType::KeyframeInsert)) {
+    if (auto c = _batch.add(CommandType::KeyframeInsert)) {
         c->keyframe.track.layer = layer_of(layerId);
         c->keyframe.track.property = static_cast<aurea::TrackProperty>(property);
         c->keyframe.track.effectIndex = aurea::kInvalidIndex;
@@ -2230,7 +2230,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)gestureKeyframeForLayer:(long long)layerId property:(uint32_t)property value:(float)value wholeGroup:(BOOL)wholeGroup {
-    if (auto* c = _batch.add(CommandType::KeyframeInsert)) {
+    if (auto c = _batch.add(CommandType::KeyframeInsert)) {
         c->keyframe.track.layer = layer_of(layerId);
         c->keyframe.track.property = static_cast<aurea::TrackProperty>(property);
         c->keyframe.track.effectIndex = aurea::kInvalidIndex;
@@ -2245,7 +2245,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 
 - (void)insertKeyframeForLayer:(long long)layerId effectIndex:(uint32_t)effectIndex
                      paramIndex:(uint32_t)paramIndex time:(int32_t)time value:(float)value {
-    if (auto* c = _batch.add(CommandType::KeyframeInsert)) {
+    if (auto c = _batch.add(CommandType::KeyframeInsert)) {
         c->keyframe.track.layer = layer_of(layerId);
         c->keyframe.track.property = aurea::TrackProperty::EffectParam;
         c->keyframe.track.effectIndex = effectIndex;
@@ -2257,7 +2257,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)deleteKeyframeForLayer:(long long)layerId property:(uint32_t)property time:(int32_t)time {
-    if (auto* c = _batch.add(CommandType::KeyframeDelete)) {
+    if (auto c = _batch.add(CommandType::KeyframeDelete)) {
         c->keyframe.track.layer = layer_of(layerId);
         c->keyframe.track.property = static_cast<aurea::TrackProperty>(property);
         c->keyframe.track.effectIndex = aurea::kInvalidIndex;
@@ -2268,7 +2268,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)moveKeyframeForLayer:(long long)layerId property:(uint32_t)property from:(int32_t)from to:(int32_t)to {
-    if (auto* c = _batch.add(CommandType::KeyframeMove)) {
+    if (auto c = _batch.add(CommandType::KeyframeMove)) {
         c->keyframe_move.track.layer = layer_of(layerId);
         c->keyframe_move.track.property = static_cast<aurea::TrackProperty>(property);
         c->keyframe_move.track.effectIndex = aurea::kInvalidIndex;
@@ -2280,7 +2280,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)moveKeyframeForLayer:(long long)layerId property:(uint32_t)property effectIndex:(uint32_t)effectIndex paramIndex:(uint32_t)paramIndex from:(int32_t)from to:(int32_t)to {
-    if (auto* c = _batch.add(CommandType::KeyframeMove)) {
+    if (auto c = _batch.add(CommandType::KeyframeMove)) {
         c->keyframe_move.track.layer = layer_of(layerId);
         c->keyframe_move.track.property = static_cast<aurea::TrackProperty>(property);
         c->keyframe_move.track.effectIndex = effectIndex;
@@ -2292,7 +2292,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)deleteKeyframeForLayer:(long long)layerId property:(uint32_t)property effectIndex:(uint32_t)effectIndex paramIndex:(uint32_t)paramIndex time:(int32_t)time {
-    if (auto* c = _batch.add(CommandType::KeyframeDelete)) {
+    if (auto c = _batch.add(CommandType::KeyframeDelete)) {
         c->keyframe.track.layer = layer_of(layerId);
         c->keyframe.track.property = static_cast<aurea::TrackProperty>(property);
         c->keyframe.track.effectIndex = effectIndex;
@@ -2303,7 +2303,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)setKeyframeValueForLayer:(long long)layerId property:(uint32_t)property time:(int32_t)time value:(float)value {
-    if (auto* c = _batch.add(CommandType::KeyframeSetValue)) {
+    if (auto c = _batch.add(CommandType::KeyframeSetValue)) {
         c->keyframe.track.layer = layer_of(layerId);
         c->keyframe.track.property = static_cast<aurea::TrackProperty>(property);
         c->keyframe.track.effectIndex = aurea::kInvalidIndex;
@@ -2316,7 +2316,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 
 - (void)setKeyframeValueForLayer:(long long)layerId effectIndex:(uint32_t)effectIndex
                       paramIndex:(uint32_t)paramIndex time:(int32_t)time value:(float)value {
-    if (auto* c = _batch.add(CommandType::KeyframeSetValue)) {
+    if (auto c = _batch.add(CommandType::KeyframeSetValue)) {
         c->keyframe.track.layer = layer_of(layerId);
         c->keyframe.track.property = aurea::TrackProperty::EffectParam;
         c->keyframe.track.effectIndex = effectIndex;
@@ -2330,7 +2330,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 - (void)setKeyframeInterpolationForLayer:(long long)layerId property:(uint32_t)property time:(int32_t)time
                             interpolation:(uint32_t)interpolation
                                       bx1:(float)bx1 by1:(float)by1 bx2:(float)bx2 by2:(float)by2 {
-    if (auto* c = _batch.add(CommandType::KeyframeSetInterpolation)) {
+    if (auto c = _batch.add(CommandType::KeyframeSetInterpolation)) {
         c->keyframe_interp.track.layer = layer_of(layerId);
         c->keyframe_interp.track.property = static_cast<aurea::TrackProperty>(property);
         c->keyframe_interp.track.effectIndex = aurea::kInvalidIndex;
@@ -2347,7 +2347,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 // Efeitos
 // =============================================================================
 - (void)addEffect:(uint32_t)effectTypeId toLayer:(long long)layerId atIndex:(uint32_t)index {
-    if (auto* c = _batch.add(CommandType::EffectAdd)) {
+    if (auto c = _batch.add(CommandType::EffectAdd)) {
         c->effect_add.layer = layer_of(layerId);
         c->effect_add.effectType = effectTypeId;
         c->effect_add.index = index;
@@ -2356,7 +2356,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)removeEffect:(uint32_t)effectId fromLayer:(long long)layerId {
-    if (auto* c = _batch.add(CommandType::EffectRemove)) {
+    if (auto c = _batch.add(CommandType::EffectRemove)) {
         c->effect_ref.layer = layer_of(layerId);
         // O id que atravessa esta fronteira é o do payload: `LayerEffectRow::
         // effectId` é o identificador do efeito DENTRO da camada (é a chave dos
@@ -2367,7 +2367,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)setEffect:(uint32_t)effectId forLayer:(long long)layerId enabled:(BOOL)enabled {
-    if (auto* c = _batch.add(CommandType::EffectSetEnabled)) {
+    if (auto c = _batch.add(CommandType::EffectSetEnabled)) {
         c->effect_enabled.layer = layer_of(layerId);
         c->effect_enabled.effect = aurea::EffectId{effectId, 0};
         c->effect_enabled.enabled = enabled != NO;
@@ -2376,7 +2376,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)setEffect:(uint32_t)effectId forLayer:(long long)layerId paramIndex:(uint32_t)paramIndex value:(float)value {
-    if (auto* c = _batch.add(CommandType::EffectSetParam)) {
+    if (auto c = _batch.add(CommandType::EffectSetParam)) {
         c->effect_param.layer = layer_of(layerId);
         c->effect_param.effect = aurea::EffectId{effectId, 0};
         c->effect_param.paramIndex = paramIndex;
@@ -2386,7 +2386,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 
 - (void)setEffectColor:(uint32_t)effectId forLayer:(long long)layerId paramIndex:(uint32_t)paramIndex
                      r:(float)r g:(float)g b:(float)b a:(float)a {
-    if (auto* c = _batch.add(CommandType::EffectSetColorParam)) {
+    if (auto c = _batch.add(CommandType::EffectSetColorParam)) {
         c->effect_color.layer = layer_of(layerId);
         c->effect_color.effect = aurea::EffectId{effectId, 0};
         c->effect_color.paramIndex = paramIndex;
@@ -2395,7 +2395,7 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 }
 
 - (void)moveEffect:(uint32_t)effectId inLayer:(long long)layerId toIndex:(uint32_t)newIndex {
-    if (auto* c = _batch.add(CommandType::EffectReorder)) {
+    if (auto c = _batch.add(CommandType::EffectReorder)) {
         c->effect_reorder.layer = layer_of(layerId);
         c->effect_reorder.effect = aurea::EffectId{effectId, 0};
         c->effect_reorder.newIndex = newIndex;
@@ -2787,6 +2787,20 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 - (int32_t)modelMaterialPreset:(long long)layerId {
     auto* e = self.engine; return e ? e->model_material_preset(static_cast<u64>(layerId)) : -1;
 }
+- (BOOL)applyModelMaterialPreset:(long long)layerId preset:(uint32_t)preset material:(uint32_t)material {
+    auto* e = self.engine; return e && e->apply_model_material_preset(static_cast<u64>(layerId), preset, material);
+}
+- (int32_t)modelMaterialPreset:(long long)layerId material:(uint32_t)material {
+    auto* e = self.engine; return e ? e->model_material_preset(static_cast<u64>(layerId), material) : -1;
+}
+- (NSArray<NSNumber*>*)materialLobes:(long long)layerId material:(uint32_t)material {
+    auto* e = self.engine;
+    f32 values[aurea::Engine::kMaterialLobeValues]{};
+    if (!e || !e->query_material_lobes(static_cast<u64>(layerId), material, values, aurea::Engine::kMaterialLobeValues)) return @[];
+    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:aurea::Engine::kMaterialLobeValues];
+    for (f32 value : values) [out addObject:@(value)];
+    return out;
+}
 - (NSData*)modelMaterialPresetPreview:(long long)layerId preset:(uint32_t)preset size:(uint32_t)size {
     auto* e = self.engine;
     std::vector<u8> rgba;
@@ -2851,6 +2865,20 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 }
 - (BOOL)trimComposition:(int64_t)frame { auto* e = self.engine; return e && e->trim_composition(frame); }
 
+- (long long)duckAudio:(long long)music voice:(long long)voice amountDb:(float)amount sensitivity:(float)sensitivity
+                 down:(float)down up:(float)up {
+    auto* e = self.engine;
+    if (!e) return -static_cast<long long>(aurea::Errc::InvalidState);
+    const auto result = e->duck_audio(static_cast<aurea::u64>(music), static_cast<aurea::u64>(voice), amount, sensitivity, down, up);
+    return result.ok() ? static_cast<long long>(*result) : -static_cast<long long>(result.status().code());
+}
+
+- (int)exportAudioFile:(NSString*)path {
+    auto* e = self.engine;
+    if (!e || path.length == 0) return static_cast<int>(aurea::Errc::InvalidState);
+    return static_cast<int>(e->export_audio_file(path.UTF8String).code());
+}
+
 - (long long)detectBeatsForLayer:(long long)layerId bpm:(double*)bpm {
     auto* e = self.engine;
     if (!e) return -static_cast<long long>(aurea::Errc::InvalidState);
@@ -2906,7 +2934,7 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 }
 
 - (void)setText:(long long)layerId content:(NSString*)content {
-    if (auto* c = _batch.add(CommandType::TextSetContent)) {
+    if (auto c = _batch.add(CommandType::TextSetContent)) {
         c->layer_ref.layer = layer_of(layerId);
         const aurea::ios::StringRef s = _batch.add_string(content.UTF8String);
         c->stringOffset = s.offset;
@@ -2916,7 +2944,7 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 }
 
 - (void)setText:(long long)layerId size:(float)size {
-    if (auto* c = _batch.add(CommandType::TextSetSize)) {
+    if (auto c = _batch.add(CommandType::TextSetSize)) {
         c->text_size.layer = layer_of(layerId);
         c->text_size.size = size;
     }
@@ -2924,7 +2952,7 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 }
 
 - (void)setText:(long long)layerId colorR:(float)r g:(float)g b:(float)b a:(float)a {
-    if (auto* c = _batch.add(CommandType::TextSetColor)) {
+    if (auto c = _batch.add(CommandType::TextSetColor)) {
         c->text_color.layer = layer_of(layerId);
         c->text_color.r = r; c->text_color.g = g; c->text_color.b = b; c->text_color.a = a;
     }
@@ -2932,7 +2960,7 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 }
 
 - (void)setText:(long long)layerId alignment:(uint32_t)alignment {
-    if (auto* c = _batch.add(CommandType::TextSetAlignment)) {
+    if (auto c = _batch.add(CommandType::TextSetAlignment)) {
         c->text_align.layer = layer_of(layerId);
         c->text_align.alignment = alignment;
     }
@@ -2940,7 +2968,7 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 }
 
 - (void)setText:(long long)layerId strokeWidth:(float)width {
-    if (auto* c = _batch.add(CommandType::TextSetStrokeWidth)) {
+    if (auto c = _batch.add(CommandType::TextSetStrokeWidth)) {
         c->text_stroke_width.layer = layer_of(layerId);
         c->text_stroke_width.width = width;
     }
@@ -3067,7 +3095,7 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 }
 
 - (void)setShape:(long long)layerId param:(uint32_t)param value:(float)value {
-    if (auto* c = _batch.add(CommandType::ShapeSetParam)) {
+    if (auto c = _batch.add(CommandType::ShapeSetParam)) {
         c->shape_param.layer = layer_of(layerId);
         c->shape_param.param = param;
         c->shape_param.value = value;
@@ -3075,14 +3103,14 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 }
 
 - (void)setShape:(long long)layerId fillR:(float)r g:(float)g b:(float)b a:(float)a {
-    if (auto* c = _batch.add(CommandType::ShapeSetFill)) {
+    if (auto c = _batch.add(CommandType::ShapeSetFill)) {
         c->text_color.layer = layer_of(layerId);
         c->text_color.r = r; c->text_color.g = g; c->text_color.b = b; c->text_color.a = a;
     }
 }
 
 - (void)setShape:(long long)layerId strokeR:(float)r g:(float)g b:(float)b a:(float)a {
-    if (auto* c = _batch.add(CommandType::ShapeSetStroke)) {
+    if (auto c = _batch.add(CommandType::ShapeSetStroke)) {
         c->text_color.layer = layer_of(layerId);
         c->text_color.r = r; c->text_color.g = g; c->text_color.b = b; c->text_color.a = a;
     }
@@ -3127,7 +3155,7 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
                               x:(float)x y:(float)y z:(float)z
                              sx:(float)sx sy:(float)sy sz:(float)sz
                              rx:(float)rx ry:(float)ry rz:(float)rz {
-    if (auto* c = _batch.add(CommandType::SceneSetModelTransform)) {
+    if (auto c = _batch.add(CommandType::SceneSetModelTransform)) {
         c->scene_model_transform.scene = aurea::Scene3DId::unpack(scene);
         c->scene_model_transform.modelIndex = modelIndex;
         c->scene_model_transform.x = x; c->scene_model_transform.y = y; c->scene_model_transform.z = z;
@@ -3139,7 +3167,7 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 
 - (void)setMaterialInScene:(uint64_t)scene modelIndex:(uint32_t)modelIndex
              materialIndex:(uint32_t)materialIndex param:(uint32_t)param value:(float)value {
-    if (auto* c = _batch.add(CommandType::SceneSetMaterialParam)) {
+    if (auto c = _batch.add(CommandType::SceneSetMaterialParam)) {
         c->scene_material.scene = aurea::Scene3DId::unpack(scene);
         c->scene_material.modelIndex = modelIndex;
         c->scene_material.materialIndex = materialIndex;
@@ -3304,7 +3332,7 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 // Composição
 // =============================================================================
 - (void)setComposition:(uint64_t)composition width:(uint32_t)width height:(uint32_t)height {
-    if (auto* c = _batch.add(CommandType::CompositionSetSize)) {
+    if (auto c = _batch.add(CommandType::CompositionSetSize)) {
         c->comp_size.comp = aurea::CompositionId::unpack(composition);
         c->comp_size.width = width;
         c->comp_size.height = height;
@@ -3313,7 +3341,7 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 }
 
 - (void)setComposition:(uint64_t)composition fps:(double)fps {
-    if (auto* c = _batch.add(CommandType::CompositionSetFps)) {
+    if (auto c = _batch.add(CommandType::CompositionSetFps)) {
         c->comp_fps.comp = aurea::CompositionId::unpack(composition);
         c->comp_fps.fps = fps;
     }
@@ -3321,7 +3349,7 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 }
 
 - (void)setComposition:(uint64_t)composition duration:(int64_t)frames {
-    if (auto* c = _batch.add(CommandType::CompositionSetDuration)) {
+    if (auto c = _batch.add(CommandType::CompositionSetDuration)) {
         c->comp_duration.comp = aurea::CompositionId::unpack(composition);
         c->comp_duration.duration = aurea::FrameIndex{frames};
     }
@@ -3329,7 +3357,7 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
 }
 
 - (void)setComposition:(uint64_t)composition backgroundR:(float)r g:(float)g b:(float)b a:(float)a {
-    if (auto* c = _batch.add(CommandType::CompositionSetBackground)) {
+    if (auto c = _batch.add(CommandType::CompositionSetBackground)) {
         c->comp_background.comp = aurea::CompositionId::unpack(composition);
         c->comp_background.r = r; c->comp_background.g = g; c->comp_background.b = b; c->comp_background.a = a;
     }
@@ -3730,7 +3758,7 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
     return floats_to_array(lines, count * 5);
 }
 - (void)layoutTransform:(long long)layer property:(uint32_t)property value:(float)value {
-    if (auto* c = _batch.add(CommandType::LayerLayoutTransform))
+    if (auto c = _batch.add(CommandType::LayerLayoutTransform))
         c->shape_param = aurea::ShapeParamPayload{LayerId::unpack(static_cast<aurea::u64>(layer)), property, value};
 }
 - (long long)addLight:(uint32_t)kind {
@@ -3743,7 +3771,7 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
     return floats_to_array(values, 11);
 }
 - (void)setLightParam:(long long)layer param:(uint32_t)param value:(float)value {
-    if (auto* c = _batch.add(CommandType::LayerSetLightParam))
+    if (auto c = _batch.add(CommandType::LayerSetLightParam))
         c->shape_param = aurea::ShapeParamPayload{LayerId::unpack(static_cast<aurea::u64>(layer)), param, value};
 }
 // --- Lente da câmera 3D (ver Engine::query_camera_lens) ----------------------
@@ -3758,7 +3786,7 @@ static aurea::scene3d::DeviceMemoryHint ios_memory_hint() {
     return self.engine->pick_focus_distance(static_cast<aurea::u64>(layer), x, y);
 }
 - (void)setCameraParam:(long long)layer param:(uint32_t)param value:(float)value {
-    if (auto* c = _batch.add(CommandType::LayerSetCameraParam))
+    if (auto c = _batch.add(CommandType::LayerSetCameraParam))
         c->shape_param = aurea::ShapeParamPayload{LayerId::unpack(static_cast<aurea::u64>(layer)), param, value};
 }
 - (long long)addCamera {
@@ -4678,7 +4706,7 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
 // Áudio da camada
 // =============================================================================
 - (void)setLayer:(long long)layerId audioGain:(float)gain {
-    if (auto* c = _batch.add(CommandType::AudioSetGain)) {
+    if (auto c = _batch.add(CommandType::AudioSetGain)) {
         c->audio_gain.layer = layer_of(layerId);
         c->audio_gain.gain = gain;
     }
@@ -4687,28 +4715,28 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
 
 - (void)setLayer:(long long)layerId audioVolume:(float)volume {
     // Volume PARADO (o animado são keyframes de AudioVolume).
-    if (auto* c = _batch.add(CommandType::AudioSetVolume)) {
+    if (auto c = _batch.add(CommandType::AudioSetVolume)) {
         c->audio_gain.layer = layer_of(layerId);
         c->audio_gain.gain = volume;
     }
 }
 
 - (void)setLayer:(long long)layerId audioPan:(float)pan {
-    if (auto* c = _batch.add(CommandType::AudioSetPan)) {
+    if (auto c = _batch.add(CommandType::AudioSetPan)) {
         c->audio_gain.layer = layer_of(layerId);
         c->audio_gain.gain = pan;
     }
 }
 
 - (void)setLayer:(long long)layerId audioMuted:(BOOL)muted {
-    if (auto* c = _batch.add(CommandType::AudioSetMuted)) {
+    if (auto c = _batch.add(CommandType::AudioSetMuted)) {
         c->audio_flag.layer = layer_of(layerId);
         c->audio_flag.flag = muted != NO;
     }
     [self flush];
 }
 - (void)setText:(long long)layerId strokeR:(float)r g:(float)g b:(float)b a:(float)a {
-    if (auto* c = _batch.add(CommandType::TextSetStrokeColor)) {
+    if (auto c = _batch.add(CommandType::TextSetStrokeColor)) {
         c->text_color.layer = layer_of(layerId);
         c->text_color.r = r; c->text_color.g = g; c->text_color.b = b; c->text_color.a = a;
     }
@@ -4716,7 +4744,7 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
 }
 
 - (void)setLayer:(long long)layerId audioSolo:(BOOL)solo {
-    if (auto* c = _batch.add(CommandType::AudioSetSolo)) {
+    if (auto c = _batch.add(CommandType::AudioSetSolo)) {
         c->audio_flag.layer = layer_of(layerId);
         c->audio_flag.flag = solo != NO;
     }
@@ -4863,7 +4891,7 @@ static NSString* const kPluginEngineGone = @"{\"ok\":false,\"value\":null,\"erro
     return e->set_particle_life_curves(layerId, kind, v, static_cast<aurea::u32>(values.count / stride));
 }
 - (void)keyParameter:(long long)layerId property:(uint32_t)property effect:(uint32_t)effect param:(uint32_t)param time:(int32_t)time value:(float)value {
-    if (auto* c = _batch.add(CommandType::KeyframeInsert)) {
+    if (auto c = _batch.add(CommandType::KeyframeInsert)) {
         c->keyframe.track.layer = layer_of(layerId);
         c->keyframe.track.property = static_cast<aurea::TrackProperty>(property);
         c->keyframe.track.effectIndex = effect; c->keyframe.track.effectParamIndex = param;
@@ -5531,10 +5559,6 @@ static NSDictionary<NSString*, id>* aurea_trash_entry(const aurea::storage::tras
     auto* e = self.engine;
     return e ? to_ns(e->lyric_edit(static_cast<aurea::u64>(layer), to_std(request))) : @"{\"ok\":false,\"error\":\"engine\"}";
 }
-- (NSString*)modelEdit:(NSString*)request {
-    auto* e = self.engine;
-    return e ? to_ns(e->model_edit(to_std(request))) : @"{\"ok\":false,\"error\":\"engine\"}";
-}
 - (NSString*)areaDeepLight:(long long)layer request:(NSString*)request {
     auto* e = self.engine;
     return e ? to_ns(e->area_deep_light(static_cast<aurea::u64>(layer), to_std(request))) : @"{\"ok\":false,\"error\":\"engine\"}";
@@ -5622,7 +5646,7 @@ static NSDictionary<NSString*, id>* aurea_trash_entry(const aurea::storage::tras
     // Tudo pela fila de comandos: a ordem com seek/edições anteriores é a do envio.
     const auto type = action == 0 ? CommandType::KeyframeSetValue : action == 1 ? CommandType::KeyframeDelete
         : action == 2 ? CommandType::KeyframeMove : action == 4 ? CommandType::KeyframeInsert : CommandType::KeyframeSetInterpolation;
-    if (auto* c = _batch.add(type)) {
+    if (auto c = _batch.add(type)) {
         if (action < 2 || action == 4) { c->keyframe.track = track; c->keyframe.time = aurea::FrameIndex{time}; c->keyframe.value = value; }
         else if (action == 2) { c->keyframe_move.track = track; c->keyframe_move.fromTime = aurea::FrameIndex{time}; c->keyframe_move.toTime = aurea::FrameIndex{targetTime}; }
         else {
@@ -6557,11 +6581,67 @@ static NSDictionary<NSString*, id>* aurea_trash_entry(const aurea::storage::tras
     const aurea::u32 got = e->query_character(static_cast<aurea::u64>(layerId), v, aurea::Engine::kCharacterFloats);
     return got == aurea::Engine::kCharacterFloats ? floats_to_array(v, got) : @[];
 }
-- (long long)characterCreate:(long long)layerId {
+- (long long)characterCreate:(long long)layerId alive:(BOOL)alive {
     auto* e = self.engine;
     if (!e) return -static_cast<long long>(aurea::Errc::InvalidArgument);
-    const auto r = e->character_create(static_cast<aurea::u64>(layerId));
+    const auto r = e->character_create(static_cast<aurea::u64>(layerId), alive == YES);
     return r.ok() ? static_cast<long long>(*r) : -static_cast<long long>(r.status().code());
+}
+- (int32_t)characterPartsOpen:(long long)layerId {
+    auto* e = self.engine;
+    if (!e) return -static_cast<int32_t>(aurea::Errc::InvalidArgument);
+    const aurea::Status s = e->character_parts_open(static_cast<aurea::u64>(layerId));
+    return s.ok() ? 0 : -static_cast<int32_t>(s.code());
+}
+- (NSArray<NSNumber*>*)characterPartsInfo {
+    auto* e = self.engine;
+    aurea::u32 v[aurea::Engine::kPartsInfo];
+    if (!e || !e->character_parts_info(v)) return @[];
+    NSMutableArray<NSNumber*>* out = [NSMutableArray arrayWithCapacity:aurea::Engine::kPartsInfo];
+    for (aurea::u32 i = 0; i < aurea::Engine::kPartsInfo; ++i) [out addObject:@(v[i])];
+    return out;
+}
+- (BOOL)characterPartsStrokeFrom:(CGPoint)from to:(CGPoint)to radius:(float)radius role:(int32_t)role snap:(BOOL)snap phase:(int32_t)phase {
+    auto* e = self.engine;
+    return e && role >= 0 && phase >= 0
+        && e->character_parts_stroke(static_cast<float>(from.x), static_cast<float>(from.y), static_cast<float>(to.x), static_cast<float>(to.y), radius,
+                                     static_cast<aurea::u32>(role), snap == YES, static_cast<aurea::u32>(phase));
+}
+- (BOOL)characterPartsFill:(CGPoint)at role:(int32_t)role {
+    auto* e = self.engine;
+    return e && role >= 0 && e->character_parts_fill(static_cast<float>(at.x), static_cast<float>(at.y), static_cast<aurea::u32>(role));
+}
+- (BOOL)characterPartsUndo {
+    auto* e = self.engine; return e && e->character_parts_undo();
+}
+- (int32_t)characterPartsRoleAt:(CGPoint)at {
+    auto* e = self.engine;
+    return e ? static_cast<int32_t>(e->character_parts_role_at(static_cast<float>(at.x), static_cast<float>(at.y))) : 255;
+}
+- (nullable NSData*)characterPartsView:(int32_t)role width:(int32_t)width height:(int32_t)height {
+    auto* e = self.engine;
+    if (!e || role < 0 || width < 1 || height < 1 || width > 8192 || height > 8192) return nil;
+    const NSUInteger n = static_cast<NSUInteger>(width) * static_cast<NSUInteger>(height);
+    NSMutableData* data = [NSMutableData dataWithLength:n * 4];
+    if (!data) return nil;
+    auto* p = static_cast<aurea::u8*>(data.mutableBytes);
+    if (!e->character_parts_view(static_cast<aurea::u32>(role), static_cast<aurea::u32>(width), static_cast<aurea::u32>(height), p)) return nil;
+    for (NSUInteger i = 0; i < n; ++i) {
+        aurea::u8* const q = p + i * 4;
+        const aurea::u32 a = q[3];
+        if (a == 255) continue;
+        for (int k = 0; k < 3; ++k) q[k] = static_cast<aurea::u8>((q[k] * a + 127) / 255);
+    }
+    return data;
+}
+- (int32_t)characterPartsApply {
+    auto* e = self.engine;
+    if (!e) return -static_cast<int32_t>(aurea::Errc::InvalidArgument);
+    const auto r = e->character_parts_apply();
+    return r.ok() ? static_cast<int32_t>(*r) : -static_cast<int32_t>(r.status().code());
+}
+- (void)characterPartsClose {
+    if (auto* e = self.engine) e->character_parts_close();
 }
 - (BOOL)characterSet:(long long)layerId params:(NSArray<NSNumber*>*)params values:(NSArray<NSNumber*>*)values continuing:(BOOL)continuing {
     auto* e = self.engine;
@@ -7159,7 +7239,7 @@ static NSDictionary<NSString*, id>* aurea_trash_entry(const aurea::storage::tras
 }
 
 - (void)setLayer:(long long)layerId fadeIn:(int32_t)frames {
-    if (auto* c = _batch.add(CommandType::AudioSetFadeIn)) {
+    if (auto c = _batch.add(CommandType::AudioSetFadeIn)) {
         c->audio_fade.layer = layer_of(layerId);
         c->audio_fade.duration = aurea::FrameIndex{frames};
     }
@@ -7167,7 +7247,7 @@ static NSDictionary<NSString*, id>* aurea_trash_entry(const aurea::storage::tras
 }
 
 - (void)setLayer:(long long)layerId fadeOut:(int32_t)frames {
-    if (auto* c = _batch.add(CommandType::AudioSetFadeOut)) {
+    if (auto c = _batch.add(CommandType::AudioSetFadeOut)) {
         c->audio_fade.layer = layer_of(layerId);
         c->audio_fade.duration = aurea::FrameIndex{frames};
     }
@@ -7175,7 +7255,7 @@ static NSDictionary<NSString*, id>* aurea_trash_entry(const aurea::storage::tras
 }
 
 - (void)setLayer:(long long)layerId speed:(float)speed {
-    if (auto* c = _batch.add(CommandType::LayerSetSpeed)) {
+    if (auto c = _batch.add(CommandType::LayerSetSpeed)) {
         c->audio_gain.layer = layer_of(layerId);
         c->audio_gain.gain = speed;
     }
@@ -7183,7 +7263,7 @@ static NSDictionary<NSString*, id>* aurea_trash_entry(const aurea::storage::tras
 }
 
 - (void)setLayer:(long long)layerId reversed:(BOOL)reversed {
-    if (auto* c = _batch.add(CommandType::LayerSetReversed)) {
+    if (auto c = _batch.add(CommandType::LayerSetReversed)) {
         c->audio_flag.layer = layer_of(layerId);
         c->audio_flag.flag = reversed != NO;
     }

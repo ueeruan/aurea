@@ -174,12 +174,21 @@ object PluginRuntime {
         errors.remove(id)
         // Progresso (ui.progress) enquanto roda: o estado vale durante a chamada.
         val poll = object : Runnable {
+            // Uma leitura por vez: com o motor ocupado (a própria função do plugin segura a trava),
+            // cada 400 ms criava mais uma thread presa, sem limite, até faltar memória para threads.
+            private var reading = false
             override fun run() {
                 if (busy[id] != true) return
-                Thread {
-                    val raw = engine.pluginState(id)
-                    main.post { if (busy[id] == true) runCatching { JSONObject(raw) }.getOrNull()?.takeIf { it.has("values") }?.let { states[id] = it } }
-                }.start()
+                if (!reading) {
+                    reading = true
+                    Thread {
+                        val raw = runCatching { engine.pluginState(id) }.getOrNull()
+                        main.post {
+                            reading = false
+                            if (raw != null && busy[id] == true) runCatching { JSONObject(raw) }.getOrNull()?.takeIf { it.has("values") }?.let { states[id] = it }
+                        }
+                    }.start()
+                }
                 main.postDelayed(this, 400)
             }
         }

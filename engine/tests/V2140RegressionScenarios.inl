@@ -350,6 +350,12 @@ u64 flare(Rig& r) {
     const auto f = r.e.add_light(Engine::kAddLightFlare);   // era 3 antes da luz ambiente (B9)
     AUREA_CHECK(f.ok());
     if (!f.ok()) return 0;
+    // As referências são do flare que nascia no centro, no Clássico e por cima de tudo (até a 1.2.5).
+    if (Layer* born = r.comp()->layer(LayerId::unpack(*f))) {
+        born->transform.position = Vec3{r.w * .5f, r.h * .5f, 0};
+        born->effects[0].params[6].constant = ParamValue::scalar(0.0f);
+        born->effects[0].params[12].constant = ParamValue::scalar(2.0f);   // na 0.0.1 nada cobria o flare
+    }
     const Layer* l = r.layer(*f);
     const i64 s = l ? l->start.value : 0;
     key(r, *f, TrackProperty::PositionX, 0 - s, 60.0f);
@@ -648,6 +654,9 @@ AUREA_TEST(V2140RegressionGpu, DumpScenarios) {
 
 // O que funcionava no 2140 (0.0.1) continua igual: a captura de cada cenário
 // contra a referência gravada por aquele build (160 px).
+// Refeitas em 22/12/2026, por mudança pedida depois do 2140: g_rays_* (0e2bec411 trocou as amostras
+// soltas dos raios pela integral exata, conferida em RaysFootprintGpu) e h_text_z_f028 (357615535
+// mudou a borda das letras no atlas SDF; só pixels de borda mudaram). As outras são as do 2140.
 AUREA_TEST(V2140RegressionGpu, ScenariosMatch2140References) {
     AUREA_REQUIRE_GPU();
     using namespace v2140reg;

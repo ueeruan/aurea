@@ -291,7 +291,17 @@ class AureaMcp(
      */
     private fun touchService() {
         serviceIdle?.cancel()
-        if (McpAgentHub.foreground || !McpAgentHub.serviceRunning) { serviceIdle = null; return }
+        if (McpAgentHub.foreground) { serviceIdle = null; return }
+        if (!McpAgentHub.serviceRunning) {
+            // Fora da tela e sem serviço o relay não manda chamadas a este aparelho: manter a
+            // conexão (ping a cada 25 s, novas tentativas) só gastava CPU em segundo plano. A
+            // folga cobre idas rápidas a outro app; a volta à tela reabre. No PC não há serviço.
+            serviceIdle = if (McpAgentHub.platform == null) null else scope.launch {
+                delay(UNSERVED_IDLE_MS)
+                if (!McpAgentHub.foreground && !McpAgentHub.serviceRunning && running.isEmpty() && confirm == null) sleep()
+            }
+            return
+        }
         // Agente ativo há pouco: a CPU fica acordada entre as chamadas. Sem push para acordar depois, por mais tempo.
         val awake = if (pushWake) AWAKE_MS else SERVICE_IDLE_MS
         val left = lastCallAt + awake - System.currentTimeMillis()
@@ -377,18 +387,19 @@ class AureaMcp(
             status = Status.Connecting
             val s = McpSocket(URI("$WSS/api/mcp/app/socket?device=$deviceId"), mapOf("Authorization" to "Bearer $token", "User-Agent" to "Aurea/${BuildConfig.VERSION_NAME}"))
             var pinger: Job? = null
+            var onlineAt = 0L
             try {
                 withContext(Dispatchers.IO) { s.connect() }
                 socket = s
                 heardAt = System.currentTimeMillis()
                 status = Status.Online
-                backoff = 1_000L
+                onlineAt = android.os.SystemClock.elapsedRealtime()
                 send(hello())
                 if (pushToken == null) requestPush()
                 pinger = scope.launch { while (isActive) { delay(25_000); runCatching { withContext(Dispatchers.IO) { s.sendText("ping") } } } }
                 withContext(Dispatchers.IO) { s.readLoop { text -> heardAt = System.currentTimeMillis(); scope.launch(Dispatchers.Main) { onMessage(text) } } }
             } catch (c: CancellationException) {
-                s.close(); throw c
+                throw c
             } catch (e: McpSocket.HandshakeFailure) {
                 if (e.status == 401) status = Status.NoAccount
             } catch (_: Exception) {
@@ -396,9 +407,15 @@ class AureaMcp(
             } finally {
                 pinger?.cancel()
                 if (socket === s) socket = null
+                // Também quando nem conectou (o descritor ficava aberto) e fora da thread da tela.
+                // NonCancellable: fecha mesmo quando o escopo inteiro está terminando.
+                scope.launch(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { s.close() }
             }
             if (!enabled) break
             if (status != Status.NoAccount) status = Status.Offline
+            // Só uma conexão que se firmou zera a espera: com o relay fechando logo depois de aceitar
+            // ("aparelhos demais" na conta), o app refazia TLS + hello a cada segundo, sem parar.
+            if (onlineAt != 0L && android.os.SystemClock.elapsedRealtime() - onlineAt >= STABLE_MS) backoff = 1_000L
             delay(backoff)
             backoff = (backoff * 2).coerceAtMost(if (McpAgentHub.serviceRunning) 15_000L else 60_000L)
         }
@@ -687,6 +704,10 @@ class AureaMcp(
         private const val JOBS_MAX = 60
         /** Fora da tela sem chamadas por este tempo e com push no Worker: o serviço sai. */
         private const val SERVICE_IDLE_MS = 30L * 60 * 1000
+        /** Fora da tela e sem o serviço: a conexão fecha depois desta folga. */
+        private const val UNSERVED_IDLE_MS = 60_000L
+        /** Conexão que durou menos que isto não zera a espera entre tentativas. */
+        private const val STABLE_MS = 60_000L
         /** Com push: a CPU fica acordada por este tempo depois da última chamada (o push cobre o resto). */
         private const val AWAKE_MS = 10L * 60 * 1000
         /** Conexão sem nada chegando por este tempo está morta (o "pong" vem a cada 25 s). */

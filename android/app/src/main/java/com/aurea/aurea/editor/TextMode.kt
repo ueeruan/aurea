@@ -360,15 +360,18 @@ private fun SizePopup(store: EditorStore) {
                             val i = ((x / size.width.coerceAtLeast(1)) * (TextSizeSteps.size - 1)).roundToInt().coerceIn(0, TextSizeSteps.size - 1)
                             store.setTextSize(TextSizeSteps[i].toFloat())
                         }
-                        at(down.position.x)
-                        while (true) {
-                            val e = awaitPointerEvent()
-                            val c = e.changes.firstOrNull { it.id == down.id } ?: break
-                            c.consume()
-                            if (!c.pressed) break
-                            at(c.position.x)
+                        try {
+                            at(down.position.x)
+                            while (true) {
+                                val e = awaitPointerEvent()
+                                val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                                c.consume()
+                                if (!c.pressed) break
+                                at(c.position.x)
+                            }
+                        } finally {
+                            store.endGesture()
                         }
-                        store.endGesture()
                     }
                 },
         ) {

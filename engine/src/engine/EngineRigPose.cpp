@@ -271,6 +271,7 @@ u32 Engine::query_model_bones(u64 layerId, f32* out, u32 capacity) noexcept {
 bool Engine::drag_bone(u64 layerId, u32 node, f32 dxPx, f32 dyPx, f32 twistDeg, bool continuing) noexcept {
     if (!std::isfinite(dxPx) || !std::isfinite(dyPx) || !std::isfinite(twistDeg)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = model_layer(comp, layerId);
@@ -339,6 +340,7 @@ bool Engine::drag_bone(u64 layerId, u32 node, f32 dxPx, f32 dyPx, f32 twistDeg, 
 
 i32 Engine::toggle_bone_key(u64 layerId, i32 node) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = model_layer(comp, layerId);
@@ -394,6 +396,7 @@ i32 Engine::toggle_bone_key(u64 layerId, i32 node) noexcept {
 
 bool Engine::reset_bone_pose(u64 layerId, i32 node) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = model_layer(comp, layerId);

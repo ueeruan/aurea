@@ -9,6 +9,7 @@
 //  painel (PreRenderPanel.kt), com os mesmos identificadores de teste.
 // =============================================================================
 import AVKit
+import Combine
 import SwiftUI
 
 /// "12s", "2m 05s", "1h 03m" (o mesmo formato do Android, preRenderDuration).
@@ -305,6 +306,8 @@ struct PreExportPlayerView: View {
                     .ignoresSafeArea()
                     .accessibilityIdentifier("prerender.player")
                     .accessibilityLabel(AureaText.t("prx_watch"))
+                    // O arquivo não abre (sumiu do cache, decoder ocupado): avisa e fecha, em vez da tela preta.
+                    .onReceive(holder.failures) { _ in fail() }
             }
             Button { close() } label: {
                 CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 18, color: .white)
@@ -327,20 +330,34 @@ struct PreExportPlayerView: View {
     }
 
     private func close() {
-        let seconds = holder.player.map { CMTimeGetSeconds($0.currentTime()) } ?? -1
+        // Antes de abrir não há instante nenhum: a posição 0 levaria o cabeçote ao começo do trecho.
+        let opened = holder.player?.currentItem?.status == .readyToPlay
+        let seconds = opened ? holder.player.map { CMTimeGetSeconds($0.currentTime()) } ?? -1 : -1
         holder.stop()
         model.closePreExportPlayer(seconds: seconds.isFinite ? seconds : -1)
+    }
+
+    private func fail() {
+        guard model.preExportWatching == path else { return }
+        holder.stop()
+        model.closePreExportPlayer(seconds: -1)
+        model.toast = AureaText.t("mural_failed_open")
     }
 }
 
 @MainActor
 final class PreExportPlayerHolder: ObservableObject {
     @Published private(set) var player: AVPlayer?
+    /// O vídeo não abriu, ou parou no meio por erro (na main).
+    private(set) var failures: AnyPublisher<Void, Never> = Empty<Void, Never>().eraseToAnyPublisher()
     private var endObserver: NSObjectProtocol?
 
     func start(path: String, at seconds: Double, loop: Bool) {
         guard player == nil else { return }
         let item = AVPlayerItem(url: URL(fileURLWithPath: path))
+        let broken = item.publisher(for: \.status).filter { $0 == .failed }.map { _ in () }
+        let stopped = NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime, object: item).map { _ in () }
+        failures = broken.merge(with: stopped).receive(on: DispatchQueue.main).eraseToAnyPublisher()
         let next = AVPlayer(playerItem: item)
         if loop {
             endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item,

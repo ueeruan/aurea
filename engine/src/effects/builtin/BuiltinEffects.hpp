@@ -146,6 +146,7 @@ void register_aurea_mosh_effect(EffectRegistry& r);
 void register_pixel_galatic_effect(EffectRegistry& r);
 void register_motion_extras(EffectRegistry& r);
 void register_repeat_extras(EffectRegistry& r);
+void register_scene3d_tools(EffectRegistry& r);
 void register_keying_extras(EffectRegistry& r);
 /// Desintegrar (DisintegrateEffect.cpp). No fim.
 void register_disintegrate_effect(EffectRegistry& r);
@@ -158,6 +159,8 @@ void register_face_rig_effect(EffectRegistry& r);
 void register_face_rig_part_effect(EffectRegistry& r);   // Rig 2D v2: partes separadas
 /// 1.2.0 (F9): Deformadores estilo Live2D (DeformersEffect.cpp). No fim.
 void register_deformers_effect(EffectRegistry& r);
+/// 1.2.6: mudador de voz e nivelar volume (AudioVoiceEffects.cpp). No fim.
+void register_audio_voice_effects(EffectRegistry& r);
 /// Pacote CC: distorções/ladrilhos (CCEffects.cpp), estilo/luz/cor
 /// (CCStylizeEffects.cpp) e transições (CCTransitions.cpp). No fim.
 void register_cc_distort_effects(EffectRegistry& r);
@@ -230,6 +233,9 @@ static_assert(sizeof(EffectUniforms) == 112, "layout std140 dos uniforms de efei
 /// Restore reduced input density when an affine shrinks the image, capped at
 /// the frame's working density. Avoid a second resolution loss after tiling.
 [[nodiscard]] f32 affine_texel_density(const LayerImage& input, const Mat4& m, f32 workingDensity) noexcept;
+
+/// Saída transparente de 1×1 (nada a desenhar).
+[[nodiscard]] Status empty_pass(EffectBuildContext& ctx, const LayerImage& input, const char* name, LayerImage& out);
 
 /// Um passe de REAMOSTRAGEM AFIM: a saída lê a entrada pela inversa de `m`,
 /// com a região da caixa transformada. É o corpo do Transformar e do Shake —

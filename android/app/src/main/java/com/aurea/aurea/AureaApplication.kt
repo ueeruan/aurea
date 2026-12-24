@@ -24,13 +24,28 @@ class AureaApplication : Application(), ViewModelStoreOwner {
     private var activities = 0
 
     override fun attachBaseContext(base: Context) {
+        // O `delay()` da interface usa uma thread das corrotinas que morria com 1 s parada e era
+        // criada de novo no toque seguinte; sem memória para uma thread nova, o toque fechava o
+        // app (pthread_create, 1.2.2). Viva por mais tempo ela é reaproveitada. Lido uma vez só,
+        // antes da primeira corrotina.
+        System.setProperty("kotlinx.coroutines.DefaultExecutor.keepAlive", "600000")
         super.attachBaseContext(base)
         // Install before providers and activity startup, in every app process.
-        CrashReporter.instalar(this)
+        CrashReporter.instalar(this, principal = mainProcess())
+    }
+
+    /** O processo da tela (e do agente). O ML Kit abre um segundo, só dele. */
+    private fun mainProcess(): Boolean {
+        val name = if (android.os.Build.VERSION.SDK_INT >= 28) getProcessName() else runCatching {
+            java.io.File("/proc/self/cmdline").readText().substringBefore('\u0000').trim()
+        }.getOrDefault(packageName)
+        return name.isEmpty() || name == packageName
     }
 
     override fun onCreate() {
         super.onCreate()
+        // Processo secundário (":mlkit_acceleration_mini_benchmark"): nada do editor vive nele.
+        if (!mainProcess()) return
         // UI v2 (teste): a escolha do aparelho, antes da primeira tela.
         com.aurea.aurea.config.UiV2.carregar(this)
         // Classe de memória LOW (até ~4 GB): caches de bitmap e limiar de pressão.

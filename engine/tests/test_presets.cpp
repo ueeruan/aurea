@@ -705,3 +705,48 @@ AUREA_TEST(Presets, ParametricCurvePresetKeepsItsParameters) {
     AUREA_CHECK_EQ(bounce_loop_count(r.x1), 9u);
     AUREA_CHECK(!presets::parse(R"({"aurea_preset":1,"kind":"curve","curve":{"interp":16}})", bad));   // curva livre não tem pontos no preset
 }
+
+// Animação com curva livre salva como preset: os pontos moram na trilha, não no
+// keyframe. Eles ficavam de fora do arquivo (e no instante da camada de origem),
+// e a animação aplicada saía com outra curva.
+AUREA_TEST(Presets, AnimationPresetKeepsTheFreeCurve) {
+    Layer from;
+    from.kind = LayerKind::Shape;
+    Track& t = from.tracks.get_or_create(TrackProperty::Opacity);
+    t.set(FrameIndex{100}, 0.0f);
+    t.set(FrameIndex{130}, 1.0f);
+    t.set_interpolation(FrameIndex{100}, Interpolation::FreeCurve, 0, 0, 1, 1);
+    FreeEasePoint first{}, middle{}, last{};
+    middle.x = 0.5f; middle.y = 1.4f; last.x = 1.0f; last.y = 1.0f;
+    t.put_free_ease(FrameIndex{100}, {first, middle, last});
+    const f32 expected = t.sample(FrameIndex{115});
+    AUREA_CHECK(expected > 1.2f);
+    from.tracks.get_or_create(TrackProperty::PositionX).set(FrameIndex{100}, 0.0f);
+    from.tracks.find(TrackProperty::PositionX)->set(FrameIndex{130}, 400.0f);
+    from.positionTangents = {SpatialTangent{100, {}, {0, 300, 0}}, SpatialTangent{130, {0, 300, 0}, {}}};
+    presets::Preset saved, read;
+    AUREA_CHECK(presets::capture(from, presets::PresetKind::Animation, "Curva", 30.0, 0, nullptr, saved));
+    const std::string js = presets::write(saved);
+    AUREA_CHECK(presets::parse(js, read));
+    Layer to;
+    to.kind = LayerKind::Shape;
+    to.positionTangents = {SpatialTangent{40, {}, {900, 0, 0}}};   // de keyframes que o preset substitui
+    AUREA_CHECK(presets::apply(read, to, 40, 0, 60.0, nullptr));   // composição de 60: o dobro de quadros
+    const Track* got = to.tracks.find(TrackProperty::Opacity);
+    AUREA_CHECK(got && got->freeEases.size() == 1);
+    if (!got) return;
+    AUREA_CHECK_NEAR(got->sample(FrameIndex{70}), expected, 1e-4f);
+    // O caminho curvo também: as alças vão no preset e as antigas saem.
+    AUREA_CHECK_EQ(to.positionTangents.size(), usize{2});
+    const SpatialTangent* a = find_spatial_tangent(to.positionTangents, 40);
+    const SpatialTangent* b = find_spatial_tangent(to.positionTangents, 100);
+    AUREA_CHECK(a && a->out.x == 0.0f && a->out.y == 300.0f);
+    AUREA_CHECK(b && b->in.y == 300.0f);
+    // Pontos estragados: o preset é recusado, não aplicado pela metade.
+    std::string broken = js;
+    const usize at = broken.find("\"freeCurves\":[[0,");
+    AUREA_CHECK(at != std::string::npos);
+    if (at != std::string::npos) broken.insert(at + 17, "1,");
+    presets::Preset bad;
+    AUREA_CHECK(!presets::parse(broken, bad));
+}

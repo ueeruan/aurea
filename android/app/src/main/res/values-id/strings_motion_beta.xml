@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">Menunggu dekoder video…</string>
     <string name="motion_link_media">Tautkan ulang media</string>
     <string name="motion_view_layer">Lihat lapisan</string>
-    <string name="motion_release_body">Aurea 1.2.5 (2251)\n• Tab Template baru: unduh edit dan efek komunitas, sepenuhnya dapat diedit, dan terbitkan milikmu.\n• Proyek di tab pertama dan Sampah selama 30 hari.\n• Buat plugin dan tulang 2D sendiri di dalam aplikasi.\n• WebP animasi tanpa kehilangan kualitas; efek Atur Matte dan Gabung dengan Asli.\n• Panel bawah yang bisa diatur, font aplikasi, dan latar timeline.\n• Time Slice dan WideTime tidak lagi menutup aplikasi; retime dan motion blur lebih ringan.\n• Perbaikan pantulan 3D, tempel tanpa pilihan, dan keyframe di dalam grup.</string>
+    <string name="motion_release_body">Aurea 1.2.6 (2252)\n• Flare 3D dibuat ulang: berada di belakang objek dan punya 8 gaya baru.\n• Aurea Live2D dengan AI baru, perbaikan bagian, dan animasi opsional.\n• 20 material 3D, Deformasi, Pengulang, Sebar, Jatuh dengan fisika, dan Gerakan kamera.\n• 15 efek baru dan Tarian Kartu yang dibuat ulang.\n• Pengubah suara, perata volume, dan ekspor audio saja.\n• Timeline tanpa magnet, Urungkan satu langkah, dan lebih jarang macet.</string>
     <string name="motion_export_checking_media">Memeriksa media…</string>
 </resources>

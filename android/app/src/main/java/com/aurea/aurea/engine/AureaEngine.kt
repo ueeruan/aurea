@@ -1132,7 +1132,24 @@ class AureaEngine private constructor() {
     /** 4 de cabeçalho + 29 valores + 29 estados de keyframe (layout no Engine.hpp). */
     fun queryCharacter(layer: Long, out: FloatArray): Boolean = nativeQueryCharacter(nativeHandle, layer, out)
     /** Pesado (fora da UI): a camada do personagem, ou −código. */
-    fun characterCreate(layer: Long): Long = nativeWork.run(-5L) { nativeCharacterCreate(nativeHandle, layer) }
+    fun characterCreate(layer: Long, alive: Boolean = true): Long = nativeWork.run(-5L) { nativeCharacterCreate(nativeHandle, layer, alive) }
+    // Corrigir partes (Engine::character_parts_*): coordenadas 0..1 na imagem do personagem.
+    /** Pesado (fora da UI): 0 = aberto, ou −código. */
+    fun characterPartsOpen(layer: Long): Int = nativeWork.run(-5) { nativeCharacterPartsOpen(nativeHandle, layer) }
+    /** Largura, altura, passos para desfazer, há mudança, máscara das partes. */
+    fun characterPartsInfo(out: IntArray): Boolean = nativeWork.run(false) { nativeCharacterPartsInfo(nativeHandle, out) }
+    /** [phase] 0 = o dedo desceu, 1 = continua, 2 = soltou; [radius] em fração do lado maior. */
+    fun characterPartsStroke(x0: Float, y0: Float, x1: Float, y1: Float, radius: Float, role: Int, snap: Boolean, phase: Int): Boolean =
+        nativeWork.run(false) { nativeCharacterPartsStroke(nativeHandle, x0, y0, x1, y1, radius, role, snap, phase) }
+    fun characterPartsFill(x: Float, y: Float, role: Int): Boolean = nativeWork.run(false) { nativeCharacterPartsFill(nativeHandle, x, y, role) }
+    fun characterPartsUndo(): Boolean = nativeWork.run(false) { nativeCharacterPartsUndo(nativeHandle) }
+    fun characterPartsRoleAt(x: Float, y: Float): Int = nativeWork.run(255) { nativeCharacterPartsRoleAt(nativeHandle, x, y) }
+    /** O desenho com a parte acesa em [rgba] (buffer direto, alfa pré-multiplicado). */
+    fun characterPartsView(role: Int, rgba: ByteBuffer, width: Int, height: Int): Boolean =
+        nativeWork.run(false) { nativeCharacterPartsView(nativeHandle, role, rgba, width, height) }
+    /** Pesado (fora da UI): quantas partes mudaram (um passo de desfazer), ou −código. */
+    fun characterPartsApply(): Int = nativeWork.run(-5) { nativeCharacterPartsApply(nativeHandle) }
+    fun characterPartsClose() = nativeWork.run(Unit) { nativeCharacterPartsClose(nativeHandle) }
     fun characterSet(layer: Long, params: IntArray, values: FloatArray, continuing: Boolean): Boolean =
         nativeCharacterSet(nativeHandle, layer, params, values, continuing)
     /** Os quadradinhos do palco (layout no Engine.hpp, query_character_pads). */
@@ -1155,7 +1172,16 @@ class AureaEngine private constructor() {
     fun characterProgress(): Float = nativeCharacterProgress(nativeHandle)
     fun characterCancel() = nativeCharacterCancel(nativeHandle)
     private external fun nativeQueryCharacter(handle: Long, layer: Long, out: FloatArray): Boolean
-    private external fun nativeCharacterCreate(handle: Long, layer: Long): Long
+    private external fun nativeCharacterCreate(handle: Long, layer: Long, alive: Boolean): Long
+    private external fun nativeCharacterPartsOpen(handle: Long, layer: Long): Int
+    private external fun nativeCharacterPartsInfo(handle: Long, out: IntArray): Boolean
+    private external fun nativeCharacterPartsStroke(handle: Long, x0: Float, y0: Float, x1: Float, y1: Float, radius: Float, role: Int, snap: Boolean, phase: Int): Boolean
+    private external fun nativeCharacterPartsFill(handle: Long, x: Float, y: Float, role: Int): Boolean
+    private external fun nativeCharacterPartsUndo(handle: Long): Boolean
+    private external fun nativeCharacterPartsRoleAt(handle: Long, x: Float, y: Float): Int
+    private external fun nativeCharacterPartsView(handle: Long, role: Int, rgba: ByteBuffer, width: Int, height: Int): Boolean
+    private external fun nativeCharacterPartsApply(handle: Long): Int
+    private external fun nativeCharacterPartsClose(handle: Long)
     private external fun nativeCharacterSet(handle: Long, layer: Long, params: IntArray, values: FloatArray, continuing: Boolean): Boolean
     private external fun nativeCharacterPads(handle: Long, layer: Long, out: FloatArray): Boolean
     private external fun nativeCharacterPadMove(handle: Long, layer: Long, pad: Int, x: Float, y: Float, phase: Int): Boolean
@@ -1194,14 +1220,15 @@ class AureaEngine private constructor() {
     // Texto 3D.
     fun addText3d(content: String, fields: FloatArray, fontPath: String = ""): Long = nativeAddText3d(nativeHandle, content, fields, fontPath)
     fun setText3d(layer: Long, content: String, fields: FloatArray, fontPath: String = ""): Boolean =
-        nativeSetText3d(nativeHandle, layer, content, fields, fontPath)
+        nativeWork.run(false) { nativeSetText3d(nativeHandle, layer, content, fields, fontPath) }
     /** Errc da última edição de texto 3D (0 = aplicada): por que um setText3d voltou falso. */
     fun lastText3dStatus(): Int = nativeLastText3dStatus(nativeHandle)
     fun queryText3dFont(layer: Long): String = nativeQueryText3dFont(nativeHandle, layer) ?: ""
     fun queryText3dTexture(layer: Long): String = nativeQueryText3dTexture(nativeHandle, layer) ?: ""
     fun setText3dTexture(layer: Long, path: String): Boolean = nativeSetText3dTexture(nativeHandle, layer, path)
     fun queryText3d(layer: Long, out: FloatArray): String? = nativeQueryText3d(nativeHandle, layer, out)
-    fun applyText3dPreset(layer: Long, preset: Int): Boolean = nativeApplyText3dPreset(nativeHandle, layer, preset)
+    // Pelo nativeWork: o EditorStore chama fora da main thread e o motor pode ser encerrado no meio.
+    fun applyText3dPreset(layer: Long, preset: Int): Boolean = nativeWork.run(false) { nativeApplyText3dPreset(nativeHandle, layer, preset) }
     /** 0.5.4 Cartoon: contorno no cabeçote [largura px, R, G, B, ◆ largura, ◆ cor] (0 não, 1 animada, 2 aqui); nulo = não é Cartoon. */
     fun queryText3dOutline(layer: Long): FloatArray? =
         FloatArray(6).takeIf { nativeQueryText3dOutline(nativeHandle, layer, it) }
@@ -1233,7 +1260,7 @@ class AureaEngine private constructor() {
     fun addImage3d(path: String, name: String): Long = nativeAddImage3d(nativeHandle, path, name)
     fun queryImage3d(layer: Long, out: FloatArray): Boolean = nativeQueryImage3d(nativeHandle, layer, out)
     fun setImage3d(layer: Long, values: FloatArray): Boolean = nativeSetImage3d(nativeHandle, layer, values)
-    fun applyImage3dPreset(layer: Long, preset: Int): Boolean = nativeApplyImage3dPreset(nativeHandle, layer, preset)
+    fun applyImage3dPreset(layer: Long, preset: Int): Boolean = nativeWork.run(false) { nativeApplyImage3dPreset(nativeHandle, layer, preset) }
 
     // 1.1.5 Terreno 3D (scene3d/Terrain.hpp). Gerar e assar leva de dezenas a
     // centenas de ms: o EditorStore chama fora da main thread, pelo nativeWork.
@@ -1411,6 +1438,12 @@ class AureaEngine private constructor() {
     /** Visual do modelo inteiro: 0 Original, 1 Plástico, 2 Fosco, 3 Metal, 4 Cromo, 5 Ouro, 6 Vidro, 7 Neon (v76). */
     fun applyModelMaterialPreset(layer: Long, preset: Int): Boolean = nativeApplyModelMaterialPreset(nativeHandle, layer, preset)
     fun modelMaterialPreset(layer: Long): Int = nativeModelMaterialPreset(nativeHandle, layer)
+    /** Os mesmos visuais numa parte só ([material]); 18.. = a biblioteca de materiais realistas. */
+    fun applyModelMaterialPreset(layer: Long, preset: Int, material: Int): Boolean =
+        nativeApplyModelMaterialPresetTo(nativeHandle, layer, preset, material)
+    fun modelMaterialPreset(layer: Long, material: Int): Int = nativeModelMaterialPresetOf(nativeHandle, layer, material)
+    /** Material avançado no cabeçote (Engine::query_material_lobes): 20 valores, 20 estados de ◆ (0/1/2) e o desenho em uso. */
+    fun queryMaterialLobes(layer: Long, material: Int): FloatArray? = nativeQueryMaterialLobes(nativeHandle, layer, material)
     fun modelMaterialPresetPreview(layer: Long, preset: Int, size: Int): IntArray? =
         nativeWork.run<IntArray?>(null) { nativeModelMaterialPresetPreview(nativeHandle, layer, preset, size) }
     /** ◆ dos canais `paramMask` (bits R, G, B, opacidade, metal, rugosidade) do material (−1 = todos), num passo. */
@@ -1632,11 +1665,6 @@ class AureaEngine private constructor() {
     fun lyricEdit(layer: Long, request: String): String =
         nativeWork.run("{\"ok\":false,\"error\":\"engine\"}") { nativeLyricEdit(nativeHandle, layer, request.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8) }
     private external fun nativeLyricEdit(handle: Long, layer: Long, request: ByteArray): ByteArray
-    /** 20/12 "Model Edit by Aurea" (Modelos) e AureaEdita (editor): o estilo medido nos clipes e marcas da
-     *  composição atual, num passo de desfazer; relatório JSON (`{"ok":…}`). Demora — chamar fora da thread da UI. */
-    fun modelEdit(request: String): String =
-        nativeWork.run("{\"ok\":false,\"error\":\"engine\"}") { nativeModelEdit(nativeHandle, request.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8) }
-    private external fun nativeModelEdit(handle: Long, request: ByteArray): ByteArray
     private external fun nativeAutoEditProgress(handle: Long, cancel: Boolean): Int
 
     fun areaDeepLight(layer: Long, request: String): String =
@@ -2268,6 +2296,11 @@ class AureaEngine private constructor() {
     fun motionSculptTake(layer: Long): DoubleArray? = nativeMotionSculptTake(nativeHandle, layer)
     /** Síncrono (decodifica o som): fora da thread de UI. Nº de batidas ou −Errc. */
     fun detectBeats(layer: Long, bpm: DoubleArray): Long = nativeWork.run(-5L) { nativeDetectBeats(nativeHandle, layer, bpm) }
+    /** Abaixa a música enquanto a voz fala (keyframes de volume, um desfazer). Número de falas ou −Errc. Decodifica: fora da UI. */
+    fun duckAudio(music: Long, voice: Long, amountDb: Float, sensitivity: Float, down: Float, up: Float): Long =
+        nativeWork.run(-5L) { nativeDuckAudio(nativeHandle, music, voice, amountDb, sensitivity, down, up) }
+    /** O som do projeto num WAV estéreo de 48 kHz e 16 bits em [path]. 0 ou o Errc. Demora: fora da UI. */
+    fun exportAudioFile(path: String): Int = nativeWork.run(5) { nativeExportAudioFile(nativeHandle, path) }
     /** Lote X (AE, Convert Audio to Keyframes): nulo com três controles deslizantes (esquerdo, direito, ambos) e um key por quadro. `layer` 0 = o som da composição. Id do nulo ou −Errc. Decodifica o áudio: fora da UI. */
     fun audioToKeyframes(layer: Long, name: String?): Long = nativeWork.run(-5L) { nativeAudioToKeyframes(nativeHandle, layer, name) }
     /** Lote X (AE, Create Shapes / Masks from Text): camada vetorial com um grupo por glifo, ou sólido com uma máscara por contorno. O texto fica escondido. Id da camada criada ou −Errc. */
@@ -2746,6 +2779,9 @@ class AureaEngine private constructor() {
     private external fun nativeObjectEnvironmentAsset(handle: Long, layer: Long): Long
     private external fun nativeApplyModelMaterialPreset(handle: Long, layer: Long, preset: Int): Boolean
     private external fun nativeModelMaterialPreset(handle: Long, layer: Long): Int
+    private external fun nativeApplyModelMaterialPresetTo(handle: Long, layer: Long, preset: Int, material: Int): Boolean
+    private external fun nativeModelMaterialPresetOf(handle: Long, layer: Long, material: Int): Int
+    private external fun nativeQueryMaterialLobes(handle: Long, layer: Long, material: Int): FloatArray?
     private external fun nativeModelMaterialPresetPreview(handle: Long, layer: Long, preset: Int, size: Int): IntArray?
     private external fun nativeToggleMaterialKeys(handle: Long, layer: Long, material: Int, paramMask: Int): Boolean
     private external fun nativeSetPreviewGuides(handle: Long, flags: Int, gridSpacing: Float, rgb: Int, blend: Int)
@@ -3210,6 +3246,8 @@ class AureaEngine private constructor() {
                                                    showKeyedPath: Boolean, out: FloatArray): Int
     private external fun nativeMotionSculptTake(handle: Long, layer: Long): DoubleArray?
     private external fun nativeDetectBeats(handle: Long, layer: Long, bpm: DoubleArray): Long
+    private external fun nativeDuckAudio(handle: Long, music: Long, voice: Long, amountDb: Float, sensitivity: Float, down: Float, up: Float): Long
+    private external fun nativeExportAudioFile(handle: Long, path: String): Int
     private external fun nativeAudioToKeyframes(handle: Long, layer: Long, name: String?): Long
     private external fun nativeTextToVector(handle: Long, layer: Long, asMasks: Boolean): Long
     private external fun nativeAddText(handle: Long, content: String): Long

@@ -7,6 +7,7 @@
     <string name="pc_marker">Marker</string>
     <string name="pc_shortcuts">Keyboard shortcuts</string>
     <string name="pc_shortcuts_hint">After Effects and Premiere Pro style. F1 shows this list.</string>
+    <string name="pc_shortcuts_hint_ae">After Effects keyboard. F1 shows this list.</string>
     <string name="pc_close">Close</string>
     <string name="pc_group_playback">Playback</string>
     <string name="pc_group_edit">Editing</string>

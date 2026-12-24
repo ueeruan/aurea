@@ -73,6 +73,8 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.aurea.aurea.R
 import com.aurea.aurea.state.EditorStore
+import com.aurea.aurea.ui.ds.AnchoredMenu
+import com.aurea.aurea.ui.ds.MenuEntry
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.CupertinoGlyph
@@ -300,6 +302,8 @@ internal object ViewModes {
     /** AE layers (B10): margens de ação/título + cruz do centro e réguas (desenhadas pelo motor). */
     var safe by mutableStateOf(false)
     var rulers by mutableStateOf(false)
+    /** Área livre nas redes (só na prévia): 0 desligada, 1 TikTok, 2 Reels, 3 Shorts. O motor desenha. */
+    var social by mutableIntStateOf(0)
     /** 0.4.1 (mockup "interface 03", o "olho" do palco): esconde contorno, alças e gizmo da seleção. */
     var hideOverlay by mutableStateOf(false)
     var gridSpacing by mutableIntStateOf(GRID_MARK)
@@ -423,7 +427,7 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
     // 1.1.4: a coluna ROLA. A vista (câmera) e a Cena 3D vieram das pílulas do palco;
     // cada célula divide a altura, mas nunca fica menor que 40 dp (aí a coluna rola).
     val desktopAe = com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe
-    val cellCount = (if (desktopAe) 9 else 7) + if (ViewModes.grid) 1 else 0
+    val cellCount = (if (desktopAe) 10 else 8) + if (ViewModes.grid) 1 else 0
     BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
     val unit = maxOf(maxHeight / (cellCount + 1.8f), 40.dp)
     Column(
@@ -496,6 +500,19 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
         ) {
             ViewModes.spacingOpen = false
             ViewModes.appearanceOpen = true
+        }
+        // Área livre nas redes: o que os botões e a legenda do app de vídeo cobrem fica escurecido.
+        var socialMenu by remember { mutableStateOf(false) }
+        Box(Modifier.height(unit).fillMaxWidth()) {
+            ViewModeCell(
+                glyph = CupertinoGlyph.DevicePhonePortrait,
+                description = stringResource(R.string.social_zone),
+                state = SocialZones.getOrNull(ViewModes.social - 1) ?: offLabel,
+                on = ViewModes.social != 0,
+                tag = "viewmode.social",
+                modifier = Modifier.fillMaxHeight(),
+            ) { socialMenu = true }
+            SocialZoneMenu(socialMenu) { socialMenu = false }
         }
         // AE layers (B10): margens seguras (ação 90 %, título 80 %) e réguas. Só no Aurea PC.
         if (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe) {
@@ -578,6 +595,26 @@ internal fun ViewModeColumn(store: EditorStore, width: Dp, modifier: Modifier) {
     }
     }
     }
+}
+
+/** As redes com área livre (nomes próprios, iguais em toda língua), na ordem do motor (1, 2, 3). */
+internal val SocialZones = listOf("TikTok", "Reels", "Shorts")
+
+/** Escolha da rede: desligada, TikTok, Reels ou Shorts. Só a prévia muda. */
+@Composable
+private fun SocialZoneMenu(expanded: Boolean, onDismiss: () -> Unit) {
+    val names = listOf(stringResource(R.string.common_off)) + SocialZones
+    val hint = stringResource(R.string.social_zone_hint)
+    AnchoredMenu(
+        expanded = expanded, onDismiss = onDismiss, alignEnd = true, tag = "viewmode.social.menu",
+        entries = buildList {
+            add(MenuEntry.Header(stringResource(R.string.social_zone)))
+            names.forEachIndexed { i, name ->
+                add(MenuEntry.Item(name, sublabel = if (i == 0) hint else null, selected = i == ViewModes.social, checked = i == ViewModes.social,
+                    tag = "viewmode.social.$i") { ViewModes.social = i })
+            }
+        },
+    )
 }
 
 /** Uma célula da coluna (uma altura `unit`): o ícone em destaque quando ligada; apagada a 25 %. */

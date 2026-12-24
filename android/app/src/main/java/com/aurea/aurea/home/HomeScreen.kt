@@ -255,8 +255,7 @@ fun HomeScreen(store: EditorStore) {
                     HomeViewModel.MURAL_TAB -> com.aurea.aurea.community.MuralScreen(store, conta) { vm.selectTab(HomeViewModel.COMMUNITY_TAB) }
                     HomeViewModel.MODELS_TAB -> com.aurea.aurea.community.TemplatesScreen(store, conta, onSignIn = ::signIn,
                         onOpenProject = openProjectPath,
-                        onProfile = { id -> pendingProfile = id; vm.selectTab(HomeViewModel.COMMUNITY_TAB) },
-                        onModelEdit = { clips, music -> vm.createModelEdit(store, clips, music) })
+                        onProfile = { id -> pendingProfile = id; vm.selectTab(HomeViewModel.COMMUNITY_TAB) })
                     HomeViewModel.PROFILE_TAB -> com.aurea.aurea.community.CommunityScreen(store, conta, true)
                     else -> ProjectsTab(store, vm, projects, dialogs, openProject)
                 }

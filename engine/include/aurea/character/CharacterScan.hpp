@@ -11,7 +11,7 @@
 namespace aurea::character {
 
 /// Versão do autotrace: entra na chave da pasta das partes (RIG-…).
-inline constexpr u32 kTraceVersion = 11;   // 11 (20/12): cor da ponta da mecha por pedaço
+inline constexpr u32 kTraceVersion = 12;   // 12 (24/12): partes de desenho pela rede AureaParts
 
 /// O rosto da imagem. Com `hint` (pontos postos à mão, fração), o rosto
 /// daquela pessoa, mesmo com outras na imagem. false = sem rosto.

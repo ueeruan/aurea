@@ -153,6 +153,175 @@ void preview_finish(MetalFinish finish, Vec2 uv, f32 pixelUV,
     roughness = std::clamp(roughness, 0.045f, 1.0f);
 }
 
+// --- Material avançado -----------------------------------------------------------
+
+f32 cell_hash(i32 x, i32 y) noexcept { return finish_hash(Vec2{static_cast<f32>(x) + 311.0f, static_cast<f32>(y) + 173.0f}); }
+
+/// Soma de escalas em −0,5..0,5 (aprox.).
+f32 soft_noise(Vec2 p, f32 pixel) noexcept {
+    f32 sum = 0.0f, gain = 0.6f, scale = 1.0f;
+    for (u32 k = 0; k < 3; ++k, gain *= 0.5f, scale *= 2.03f)
+        sum += gain * finish_noise(p, {scale, scale}, {17.3f * static_cast<f32>(k + 1), 9.1f}, pixel).x;
+    return sum;
+}
+
+/// O que o desenho e as imperfeições mudam num ponto da bola: a mesma ideia do
+/// pbr_surface.glsl, resumida para um ícone (escalas maiores, sem as miúdas).
+struct BallSurface { Vec3 color; f32 metallic, roughness, coat; Vec2 slope; };
+void preview_surface(const MaterialBall& m, Vec2 at, f32 up, f32 pixel, BallSurface& s) noexcept {
+    const auto lobe = [&m](MaterialLobe id) { return m.lobes[lobe_index(id)]; };
+    const f32 amount = saturate(lobe(MaterialLobe::PatternAmount)), scale = lobe(MaterialLobe::PatternScale);
+    if (m.surface.pattern != SurfacePattern::None && amount > 0.0f) {
+        const Vec2 p{at.x * scale, at.y * scale};
+        const f32 px = pixel * scale;
+        const f32 warp = soft_noise(p * 1.8f, px * 1.8f);
+        const Vec3 second = mul(m.surface.second, s.color);
+        const auto grain = [&](f32 freq) { return finish_noise(p, {freq, freq}, {3.0f, 8.0f}, px); };
+        switch (m.surface.pattern) {
+            case SurfacePattern::Wood: {
+                const f32 ring = fract(Vec2{p.x * 0.35f + 0.9f, p.y + 1.7f}.length() * 3.6f + warp * 1.6f);
+                s.color = mix(s.color, second, amount * saturate(smoothstep(0.15f, 0.8f, ring) * (1.0f - smoothstep(0.86f, 1.0f, ring))
+                                                                 + finish_noise(p, {2.0f, 26.0f}, {}, px).x * 0.6f));
+                break;
+            }
+            case SurfacePattern::Marble: {
+                const f32 vein = std::exp(-std::fabs(finish_noise(p, {1.6f, 1.6f}, {warp * 2.4f, warp * 1.7f}, px).x) * 20.0f);
+                s.color = mix(s.color, second, amount * saturate(vein * (0.6f + warp * 1.4f) + 0.12f * (warp + 0.3f)));
+                break;
+            }
+            case SurfacePattern::Concrete: {
+                const Vec3 g = grain(20.0f);
+                s.color = mix(s.color, second, amount * saturate(0.35f + warp * 1.5f)) * (1.0f + amount * g.x * 0.35f);
+                s.slope += Vec2{g.y, g.z} * (0.10f * amount);
+                break;
+            }
+            case SurfacePattern::Leather: case SurfacePattern::Skin: {
+                const f32 cells = m.surface.pattern == SurfacePattern::Skin ? 16.0f : 9.0f;
+                const Vec2 q = p * cells;
+                const i32 cx = static_cast<i32>(std::floor(q.x)), cy = static_cast<i32>(std::floor(q.y));
+                f32 d1 = 9.0f, d2 = 9.0f;
+                Vec2 v1{}, v2{};
+                for (i32 y = cy - 1; y <= cy + 1; ++y) for (i32 x = cx - 1; x <= cx + 1; ++x) {
+                    const Vec2 v{static_cast<f32>(x) + 0.15f + 0.7f * cell_hash(x, y) - q.x,
+                                 static_cast<f32>(y) + 0.15f + 0.7f * cell_hash(y + 57, x) - q.y};
+                    const f32 d = v.length();
+                    if (d < d1) { d2 = d1; v2 = v1; d1 = d; v1 = v; } else if (d < d2) { d2 = d; v2 = v; }
+                }
+                const f32 depth = m.surface.pattern == SurfacePattern::Skin ? 0.25f : 1.0f;
+                const f32 edge = 1.0f - smoothstep(0.0f, 0.34f, d2 - d1);
+                s.color = mix(s.color, second, amount * saturate(0.25f + warp * 1.3f)) * (1.0f - amount * edge * 0.38f * depth);
+                s.slope += (v1 * (1.0f / std::max(d1, 1e-3f)) - v2 * (1.0f / std::max(d2, 1e-3f))) * (0.35f * edge * amount * depth);
+                break;
+            }
+            case SurfacePattern::Fabric: {
+                const Vec2 q = p * 11.0f;
+                const f32 cx = std::floor(q.x), cy = std::floor(q.y), fx = q.x - cx - 0.5f, fy = q.y - cy - 0.5f;
+                const bool over = std::fmod(std::fabs(cx + cy), 2.0f) < 0.5f;
+                const f32 thread = std::cos((over ? fx : fy) * kPi) * std::cos((over ? fy : fx) * 0.7f * kPi);
+                s.color = mix(s.color, second, amount * saturate(0.2f + warp * 0.6f)) * (1.0f + amount * (thread - 0.62f) * 0.9f);
+                break;
+            }
+            case SurfacePattern::Flakes: {
+                const f32 flake = cell_hash(static_cast<i32>(std::floor(p.x * 34.0f)), static_cast<i32>(std::floor(p.y * 34.0f)));
+                s.color = s.color * (1.0f + amount * (flake - 0.5f) * 0.9f);
+                s.slope += Vec2{flake - 0.5f, fract(flake * 7.0f) - 0.5f} * (0.35f * amount);
+                break;
+            }
+            case SurfacePattern::Ice: {
+                const f32 line = std::exp(-std::fabs(finish_noise(p, {2.6f, 2.6f}, {warp * 2.2f, 1.0f}, px).x) * 45.0f);
+                s.color = mix(s.color, second, amount * line);
+                s.roughness += amount * 0.35f * line;
+                break;
+            }
+            case SurfacePattern::Ripples: {
+                const Vec3 wave = finish_noise(p, {3.2f, 3.2f}, {}, px);
+                s.slope += Vec2{wave.y, wave.z} * (0.22f * amount);
+                break;
+            }
+            case SurfacePattern::Grain: {
+                const Vec3 g = grain(26.0f);
+                s.slope += Vec2{g.y, g.z} * (0.12f * amount);
+                s.roughness += amount * 0.06f * g.x;
+                break;
+            }
+            case SurfacePattern::None: break;
+        }
+    }
+    const f32 scratches = lobe(MaterialLobe::Scratches), dust = lobe(MaterialLobe::Dust);
+    const f32 prints = lobe(MaterialLobe::Fingerprints), wear = lobe(MaterialLobe::Wear);
+    if (scratches + dust + prints + wear <= 0.0f) return;
+    const Vec2 q = at * lobe(MaterialLobe::WearScale);
+    const f32 px = pixel * lobe(MaterialLobe::WearScale);
+    const f32 patch = soft_noise(q * 2.4f, px * 2.4f);
+    if (wear > 0.0f) {
+        const f32 worn = wear * smoothstep(0.05f, 0.35f, patch);
+        s.color = mix(s.color, s.metallic > 0.5f ? mix(s.color, Vec3{0.92f}, 0.45f) : Vec3{0.62f, 0.60f, 0.57f}, worn * 0.7f);
+        s.coat *= 1.0f - worn;
+    }
+    if (scratches > 0.0f) {
+        f32 line = 0.0f;
+        for (u32 k = 0; k < 2; ++k) {
+            const f32 a = 0.6f + 2.1f * static_cast<f32>(k), c = std::cos(a), z = std::sin(a);
+            const Vec2 r{q.x * c + q.y * z, q.y * c - q.x * z};
+            line = std::max(line, smoothstep(0.28f, 0.42f, finish_noise(r, {0.9f, 17.0f}, {5.7f * static_cast<f32>(k), 0.0f}, px).x));
+        }
+        s.color = mix(s.color, s.color * 1.25f + Vec3{0.05f}, line * scratches * 0.7f);
+        s.roughness = std::max(s.roughness, 0.38f * line * scratches);
+    }
+    if (prints > 0.0f) {
+        const f32 oval = Vec2{(q.x - 0.25f) * 1.35f, q.y + 0.1f}.length();
+        const f32 ridge = 0.5f + 0.5f * std::sin(oval * 60.0f + patch * 5.0f);
+        s.roughness = std::max(s.roughness, 0.42f * prints * ridge * (1.0f - smoothstep(0.3f, 0.45f, oval)));
+    }
+    if (dust > 0.0f) {
+        const f32 cover = std::clamp(dust * (smoothstep(-0.15f, 0.95f, up) + 0.12f) * (0.75f + patch * 1.6f), 0.0f, 0.92f);
+        s.color = mix(s.color, Vec3{0.42f, 0.39f, 0.35f}, cover);
+        s.roughness += (0.95f - s.roughness) * cover;
+        s.metallic *= 1.0f - cover;
+        s.coat *= 1.0f - cover;
+    }
+}
+
+/// Filme fino: as MESMAS contas de pbr_lobes.glsl (film_sensitivity e film_fresnel),
+/// para a bola mostrar a cor que o modelo vai ter. Mudou lá, muda aqui.
+Vec3 film_sensitivity(f32 opd, f32 shift) noexcept {
+    const f32 phase = 2.0f * kPi * opd * 1.0e-9f, p2 = phase * phase;
+    const auto lobe = [&](f32 value, f32 at, f32 spread) {
+        return value * std::sqrt(2.0f * kPi * spread) * std::cos(at * phase + shift) * std::exp(-spread * p2) / 1.0685e-7f;
+    };
+    const f32 x = lobe(5.4856e-13f, 1.6810e+06f, 4.3278e+09f) + lobe(9.7470e-14f, 2.2399e+06f, 4.5282e+09f);
+    const f32 y = lobe(4.4201e-13f, 1.7953e+06f, 9.3046e+09f), z = lobe(5.2481e-13f, 2.2084e+06f, 6.6121e+09f);
+    return Vec3{3.2404542f * x - 1.5371385f * y - 0.4985314f * z, -0.9692660f * x + 1.8760108f * y + 0.0415560f * z,
+                0.0556434f * x - 0.2040259f * y + 1.0572252f * z};
+}
+
+Vec3 film_fresnel(f32 cosine, f32 film, f32 nm, Vec3 f0) noexcept {
+    const auto weight = [](f32 c) { return std::pow(saturate(1.0f - c), 5.0f); };
+    const f32 ior = 1.0f + (film - 1.0f) * smoothstep(0.0f, 30.0f, nm);
+    const f32 cos2Sq = 1.0f - (1.0f - cosine * cosine) / (ior * ior);
+    if (cos2Sq <= 0.0f) return Vec3{1.0f};
+    const f32 cos2 = std::sqrt(cos2Sq);
+    f32 r0 = (ior - 1.0f) / (ior + 1.0f);
+    r0 *= r0;
+    const f32 R12 = r0 + (1.0f - r0) * weight(cosine), T121 = 1.0f - R12, opd = 2.0f * ior * nm * cos2;
+    const Vec3 even[2]{film_sensitivity(opd, kPi), film_sensitivity(2.0f * opd, 2.0f * kPi)};
+    const Vec3 odd[2]{film_sensitivity(opd, 2.0f * kPi), film_sensitivity(2.0f * opd, 4.0f * kPi)};
+    const auto channel = [&](f32 base, f32 Vec3::*c) {
+        const f32 root = std::sqrt(std::clamp(base, 0.0f, 0.9999f)), baseIor = (1.0f + root) / std::max(1.0f - root, 1e-4f);
+        f32 r1 = (baseIor - ior) / (baseIor + ior);
+        r1 *= r1;
+        const f32 R123 = std::clamp(R12 * (r1 + (1.0f - r1) * weight(cos2)), 1e-5f, 0.9999f);
+        const f32 Rs = T121 * T121 * (r1 + (1.0f - r1) * weight(cos2)) / (1.0f - R123);
+        f32 sum = R12 + Rs, wave = Rs - T121;
+        for (u32 m = 0; m < 2; ++m) {
+            wave *= std::sqrt(R123);
+            sum += 2.0f * wave * (baseIor < ior ? odd[m].*c : even[m].*c);
+        }
+        return saturate(sum);
+    };
+    return Vec3{channel(f0.x, &Vec3::x), channel(f0.y, &Vec3::y), channel(f0.z, &Vec3::z)};
+}
+
 /// ACES ajustado (Narkowicz): ombro suave, preto e branco estáveis.
 f32 aces(f32 x) noexcept {
     x = std::max(0.0f, x) * 0.8f;
@@ -164,16 +333,16 @@ u8 encode(f32 linear) noexcept {
 }
 
 /// Amostra bilinear do mapa (RGBA8 sRGB → linear, alfa linear).
-Vec4 sample(const MaterialBall& m, f32 u, f32 v) noexcept {
-    const f32 fx = saturate(u) * static_cast<f32>(m.imageWidth) - 0.5f;
-    const f32 fy = saturate(v) * static_cast<f32>(m.imageHeight) - 0.5f;
+Vec4 sample(const u8* image, u32 width, u32 height, f32 u, f32 v) noexcept {
+    const f32 fx = saturate(u) * static_cast<f32>(width) - 0.5f;
+    const f32 fy = saturate(v) * static_cast<f32>(height) - 0.5f;
     const i32 x0 = static_cast<i32>(std::floor(fx)), y0 = static_cast<i32>(std::floor(fy));
     const f32 tx = fx - static_cast<f32>(x0), ty = fy - static_cast<f32>(y0);
-    const i32 w = static_cast<i32>(m.imageWidth), h = static_cast<i32>(m.imageHeight);
+    const i32 w = static_cast<i32>(width), h = static_cast<i32>(height);
     auto at = [&](i32 x, i32 y) -> Vec4 {
         x = std::clamp(x, 0, w - 1);
         y = std::clamp(y, 0, h - 1);
-        const u8* p = m.image + (static_cast<usize>(y) * static_cast<usize>(w) + static_cast<usize>(x)) * 4u;
+        const u8* p = image + (static_cast<usize>(y) * static_cast<usize>(w) + static_cast<usize>(x)) * 4u;
         return Vec4{to_linear(p[0]), to_linear(p[1]), to_linear(p[2]), static_cast<f32>(p[3]) / 255.0f};
     };
     const Vec4 a = at(x0, y0), b = at(x0 + 1, y0), c = at(x0, y0 + 1), d = at(x0 + 1, y0 + 1);
@@ -183,9 +352,24 @@ Vec4 sample(const MaterialBall& m, f32 u, f32 v) noexcept {
     return lerp4(lerp4(a, b, tx), lerp4(c, d, tx), ty);
 }
 
+/// Cor média do mapa (linear, pesada pelo alfa) numa grade de até 64×64 pontos.
+Vec3 average(const u8* image, u32 width, u32 height) noexcept {
+    Vec3 sum{};
+    f32 weight = 0.0f;
+    const u32 sx = std::max(1u, width / 64u), sy = std::max(1u, height / 64u);
+    for (u32 y = sy / 2u; y < height; y += sy)
+        for (u32 x = sx / 2u; x < width; x += sx) {
+            const u8* p = image + (static_cast<usize>(y) * width + x) * 4u;
+            const f32 a = static_cast<f32>(p[3]) / 255.0f;
+            sum += Vec3{to_linear(p[0]), to_linear(p[1]), to_linear(p[2])} * a;
+            weight += a;
+        }
+    return weight > 0.0f ? sum * (1.0f / weight) : Vec3{1.0f};
+}
+
 bool has_image(const MaterialBall& m) noexcept {
     return m.image && m.imageWidth > 0 && m.imageHeight > 0 &&
-           (!has_metal_finish(m.finishProfile) || m.authoredBaseColorTexture || m.alphaMode != AlphaMode::Opaque);
+           (!(has_metal_finish(m.finishProfile) || has_library_surface(m.finishProfile)) || m.authoredBaseColorTexture || m.alphaMode != AlphaMode::Opaque);
 }
 
 // --- Cache por receita ------------------------------------------------------------
@@ -207,19 +391,28 @@ u64 recipe_key(const MaterialBall& m, u32 size) noexcept {
                     static_cast<f32>(static_cast<u8>(m.alphaMode))};
     h = fnv(h, f, sizeof(f));
     h = fnv_of(h, m.finishProfile);
+    h = fnv(h, m.lobes.data(), sizeof(m.lobes));
+    h = fnv_of(h, m.surface.pattern);
     h = fnv_of(h, m.authoredBaseColorTexture);
     if (m.toon) {
         const f32 t[7]{m.toonSide.x, m.toonSide.y, m.toonSide.z, m.toonOutline.x, m.toonOutline.y, m.toonOutline.z,
                        m.toonHighlight};
         h = fnv(h, t, sizeof(t));
     }
-    if (has_image(m)) {
-        h = fnv_of(h, m.imageWidth);
-        h = fnv_of(h, m.imageHeight);
-        const u32 sx = std::max(1u, m.imageWidth / 64u), sy = std::max(1u, m.imageHeight / 64u);
-        for (u32 y = 0; y < m.imageHeight; y += sy)
-            for (u32 x = 0; x < m.imageWidth; x += sx)
-                h = fnv(h, m.image + (static_cast<usize>(y) * m.imageWidth + x) * 4u, 4);
+    const auto map = [&h](const u8* image, u32 width, u32 height) {
+        h = fnv_of(h, width);
+        h = fnv_of(h, height);
+        const u32 sx = std::max(1u, width / 64u), sy = std::max(1u, height / 64u);
+        for (u32 y = 0; y < height; y += sy)
+            for (u32 x = 0; x < width; x += sx)
+                h = fnv(h, image + (static_cast<usize>(y) * width + x) * 4u, 4);
+    };
+    if (has_image(m)) map(m.image, m.imageWidth, m.imageHeight);
+    h = fnv_of(h, m.surface.filmIor);
+    h = fnv_of(h, static_cast<u32>(m.averageColor) | static_cast<u32>(m.averageGlow) << 1u);
+    if (m.emissiveMapped) {
+        h = fnv_of(h, m.emissiveMapped);
+        if (m.emissiveImage) map(m.emissiveImage, m.emissiveWidth, m.emissiveHeight);
     }
     return h;
 }
@@ -242,12 +435,16 @@ std::vector<u8> render_material_ball(const MaterialBall& m, u32 size) {
     out.assign(static_cast<usize>(size) * size * 4u, 0);
     const f32 half = static_cast<f32>(size) * 0.5f;
     const f32 radius = half - std::max(1.0f, static_cast<f32>(size) * 0.04f);   // margem para a borda suave
-    const Vec3 base{saturate(m.baseColor.x), saturate(m.baseColor.y), saturate(m.baseColor.z)};
+    Vec3 base{saturate(m.baseColor.x), saturate(m.baseColor.y), saturate(m.baseColor.z)};
     const f32 metallic = saturate(m.metallic);
     const f32 rough = std::clamp(m.roughness, 0.045f, 1.0f);
     const f32 specular = saturate(m.specular);
-    const bool image = has_image(m);
-    const bool profile = has_metal_finish(m.finishProfile);
+    const bool image = has_image(m) && !m.averageColor;
+    const bool profile = has_metal_finish(m.finishProfile) || has_library_surface(m.finishProfile);
+    if (has_image(m) && m.averageColor && (!profile || m.authoredBaseColorTexture))
+        base = mul(base, average(m.image, m.imageWidth, m.imageHeight));
+    const Vec3 evenGlow = m.averageGlow && m.emissiveImage ? average(m.emissiveImage, m.emissiveWidth, m.emissiveHeight) : Vec3{0.0f};
+    const auto lobe = [&m](MaterialLobe id) { return m.lobes[lobe_index(id)]; };
     const MetalFinish finish = metal_finish(m.finishProfile);
     const Vec2 direction{std::cos(finish.direction), std::sin(finish.direction)};
     const f32 pixelUV = 0.5f / radius;
@@ -267,7 +464,7 @@ std::vector<u8> render_material_ball(const MaterialBall& m, u32 size) {
             Vec3 albedo = base;
             f32 alpha = saturate(m.baseColor.w);
             if (image) {
-                const Vec4 t = sample(m, 0.5f + 0.5f * x, 0.5f - 0.5f * y);
+                const Vec4 t = sample(m.image, m.imageWidth, m.imageHeight, 0.5f + 0.5f * x, 0.5f - 0.5f * y);
                 if (!profile || m.authoredBaseColorTexture) albedo = mul(albedo, Vec3{t.x, t.y, t.z});
                 alpha *= t.w;
             }
@@ -313,16 +510,60 @@ std::vector<u8> render_material_ball(const MaterialBall& m, u32 size) {
                                         direction.x * uv.y - direction.y * uv.x};
                     preview_finish(finish, oriented, pixelUV, brushAxis, across, normal, surfaceRoughness, surfaceMetallic, albedo);
                 }
+                BallSurface local{albedo, surfaceMetallic, surfaceRoughness, 1.0f, {}};
+                preview_surface(m, Vec2{x, y}, n.y, 1.0f / radius, local);
+                albedo = local.color;
+                surfaceMetallic = saturate(local.metallic);
+                surfaceRoughness = std::clamp(local.roughness, 0.045f, 1.0f);
+                if (local.slope.x != 0.0f || local.slope.y != 0.0f)
+                    normal = (normal - Vec3{local.slope.x, local.slope.y, 0.0f}).normalized();
+                const f32 grain = lobe(MaterialLobe::Anisotropy);
+                if (finish.anisotropy <= 0.0f && grain > 0.0f) {
+                    const f32 a = lobe(MaterialLobe::AnisotropyAngle) * kPi;
+                    const Vec3 tangent = Vec3{n.z, 0.0f, -n.x}.normalized();
+                    brushAxis = tangent * std::cos(a) + n.cross(tangent) * std::sin(a);
+                }
                 const f32 nv = std::max(normal.z, 1e-4f);
                 const Vec3 r = (normal * (2.0f * nv) - Vec3{0.0f, 0.0f, 1.0f}).normalized();
-                const Vec3 f0 = mix(Vec3{0.04f * specular}, albedo, surfaceMetallic);
+                Vec3 f0 = mix(Vec3{0.04f * specular}, albedo, surfaceMetallic);
+                if (const f32 film = lobe(MaterialLobe::Iridescence); film > 0.0f) {
+                    const f32 w = std::pow(1.0f - nv, 5.0f), under = specular + (1.0f - specular) * surfaceMetallic;
+                    const Vec3 seen = film_fresnel(nv, film_ior(m.surface.filmIor, surfaceMetallic), lobe(MaterialLobe::FilmThickness), f0);
+                    const auto facing = [&](f32 c) { return saturate((c - w * under) / std::max(1.0f - w, 1e-3f)); };
+                    f0 = mix(f0, Vec3{facing(seen.x), facing(seen.y), facing(seen.z)}, saturate(film));
+                }
                 const f32 f90 = std::max(1.0f - surfaceRoughness, std::max(f0.x, std::max(f0.y, f0.z)));
                 const f32 fres = std::pow(1.0f - nv, 5.0f);
                 const Vec3 fr = f0 + (Vec3{f90} - f0) * fres;
                 const f32 specWeight = surfaceMetallic + (1.0f - surfaceMetallic) * specular;
                 const Vec3 diffuse = mul(albedo * (1.0f - surfaceMetallic), irradiance(normal)) * (1.0f - fres * specWeight * 0.5f);
-                const Vec3 spec = mul(reflected(r, normal, surfaceRoughness, brushAxis, finish.anisotropy), fr) * specWeight;
-                const Vec3 hdr = diffuse + spec + m.emissive;
+                const Vec3 spec = mul(reflected(r, normal, surfaceRoughness, brushAxis, finish.anisotropy > 0.0f ? finish.anisotropy : grain), fr) * specWeight;
+                Vec3 body = diffuse;
+                if (const f32 scatter = lobe(MaterialLobe::Subsurface); scatter > 0.0f)   // a luz passa da borda da sombra
+                    body = mix(body, mul(albedo * (1.0f - surfaceMetallic), irradiance(mix(normal, kSoftboxes[0].dir, 0.45f).normalized())), scatter * 0.6f);
+                if (const f32 fuzz = lobe(MaterialLobe::Sheen); fuzz > 0.0f) {
+                    const f32 rim = std::pow(1.0f - nv, 1.0f + 3.0f * (1.0f - lobe(MaterialLobe::SheenRoughness)));
+                    body += mul(mix(albedo, Vec3{1.0f}, 0.45f), irradiance(normal)) * (fuzz * rim * 0.7f);
+                }
+                if (const f32 clear = saturate(lobe(MaterialLobe::Transmission)) * (1.0f - surfaceMetallic); clear > 0.0f) {
+                    // A bola de vidro mostra o estúdio de cabeça para baixo.
+                    const Vec3 bent = Vec3{-normal.x * 1.1f, -normal.y * 1.1f, -1.0f + 1.1f * (normal.x * normal.x + normal.y * normal.y)}.normalized();
+                    const Vec3 behind = reflected(bent, bent, std::max(surfaceRoughness, 0.05f), Vec3{}, 0.0f);
+                    body = mix(body, mul(mul(behind, albedo), m.surface.medium) * (1.0f - fres), clear);
+                }
+                Vec3 glow = m.emissive;
+                if (m.emissiveMapped && m.averageGlow) {
+                    glow = mul(glow, evenGlow);
+                } else if (m.emissiveMapped) {
+                    const Vec4 t = m.emissiveImage ? sample(m.emissiveImage, m.emissiveWidth, m.emissiveHeight, 0.5f + 0.5f * x, 0.5f - 0.5f * y) : Vec4{};
+                    glow = mul(glow, Vec3{t.x, t.y, t.z});
+                }
+                Vec3 hdr = body + spec + glow;
+                if (const f32 coat = saturate(lobe(MaterialLobe::Clearcoat)) * local.coat; coat > 0.0f) {
+                    const f32 nc = std::max(n.z, 1e-4f), fc = coat * (0.04f + 0.96f * std::pow(1.0f - nc, 5.0f));
+                    const Vec3 rc = (n * (2.0f * nc) - Vec3{0.0f, 0.0f, 1.0f}).normalized();
+                    hdr = hdr * (1.0f - fc) + reflected(rc, n, std::max(lobe(MaterialLobe::ClearcoatRoughness), 0.045f), Vec3{}, 0.0f) * fc;
+                }
                 c = Vec3{aces(hdr.x), aces(hdr.y), aces(hdr.z)};
             }
             u8* o = &out[(static_cast<usize>(py) * size + px) * 4u];
@@ -373,15 +614,18 @@ MaterialBall material_ball_of(const SceneAsset& asset, const Material& m) noexce
     b.alphaMode = m.alphaMode;
     b.alphaCutoff = m.alphaCutoff;
     b.unlit = m.unlit || m.toon != 0;   // Cartoon: cor chapada de exibição
-    if (m.baseColorTex.valid() && static_cast<usize>(m.baseColorTex.image) < asset.images.size()) {
-        const Image& img = asset.images[static_cast<usize>(m.baseColorTex.image)];
+    const auto map = [&asset](const TextureRef& ref, const u8*& pixels, u32& width, u32& height) {
+        if (!ref.valid() || static_cast<usize>(ref.image) >= asset.images.size()) return;
+        const Image& img = asset.images[static_cast<usize>(ref.image)];
         const std::vector<u8>& px = img.pixels();
-        if (img.width > 0 && img.height > 0 && px.size() >= static_cast<usize>(img.width) * img.height * 4u) {
-            b.image = px.data();
-            b.imageWidth = img.width;
-            b.imageHeight = img.height;
-        }
-    }
+        if (img.width == 0 || img.height == 0 || px.size() < static_cast<usize>(img.width) * img.height * 4u) return;
+        pixels = px.data();
+        width = img.width;
+        height = img.height;
+    };
+    map(m.baseColorTex, b.image, b.imageWidth, b.imageHeight);
+    b.emissiveMapped = m.emissiveTex.valid();
+    map(m.emissiveTex, b.emissiveImage, b.emissiveWidth, b.emissiveHeight);
     return b;
 }
 

@@ -220,6 +220,31 @@ test("excluir conta: exige sessao e confirmacao; apaga usuario, sessoes, comunid
   assert.equal((await cadastro(env, "sai@aurea.app", "12345678")).status, 201);
 });
 
+test("excluir conta com % ou _ no e-mail não apaga relatos de outras pessoas", async () => {
+  const env = ambiente();
+  const a = (await cadastro(env, "a_b%@aurea.app", "12345678")).corpo;
+  assert.ok(a.token);
+  const db = env.AUREA_DB.sqlite;
+  const relato = (id, email) => db.prepare("INSERT INTO user_reports (id, dedupe, received_at, platform, install_id, email, what_happened) VALUES (?, ?, 1, 'android', 'i', ?, 'x')").run(id, id, email);
+  relato("meu", "a_b%@aurea.app (informado pelo app, sem sessão)");
+  relato("outro", "axbxyz@aurea.app (informado pelo app, sem sessão)");
+  assert.equal((await chamar(env, "/api/auth/delete", { metodo: "POST", corpo: { confirm: true }, token: a.token })).status, 200);
+  assert.deepEqual(db.prepare("SELECT id FROM user_reports").all().map((r) => r.id), ["outro"]);
+});
+
+test("excluir conta: D1 fora na leitura dos arquivos responde 503 e mantém a conta", async () => {
+  const env = ambiente();
+  const apagados = [];
+  env.COMMUNITY_FILES = { delete: async (ids) => { apagados.push(...[].concat(ids)); } };
+  const a = (await cadastro(env, "tenta@aurea.app", "12345678")).corpo;
+  const preparar = env.AUREA_DB.prepare;
+  env.AUREA_DB.prepare = (sql) => { if (sql.includes("FROM community_store_files")) throw new Error("D1_ERROR: Network connection lost."); return preparar(sql); };
+  assert.equal((await chamar(env, "/api/auth/delete", { metodo: "POST", corpo: { confirm: true }, token: a.token })).status, 503);
+  env.AUREA_DB.prepare = preparar;
+  assert.equal((await chamar(env, "/api/auth/session", { token: a.token })).status, 200);
+  assert.deepEqual(apagados, []);
+});
+
 test("limite de login por e-mail vale de qualquer IP; por IP no cadastro", async () => {
   const env = ambiente();
   await cadastro(env, "alvo@aurea.app", "senha-certa-123", "192.0.2.1");

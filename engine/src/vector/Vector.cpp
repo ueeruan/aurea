@@ -384,27 +384,40 @@ bool sample_at(const Contour& c, f64 s, Vec2& point, Vec2& tangent) noexcept {
 // Aparar e tracejar
 // =============================================================================
 namespace {
+/// Comprimento acumulado no fim de cada segmento (fechado: duas voltas), somado
+/// na mesma ordem de sub_polyline.
+void segment_ends(const Contour& c, std::vector<f64>& ends) {
+    ends.clear();
+    const usize n = c.pts.size();
+    if (n < 2) return;
+    const usize segs = c.closed ? n : n - 1;
+    f64 acc = 0.0;
+    for (int lap = 0; lap < (c.closed ? 2 : 1); ++lap)
+        for (usize i = 0; i < segs; ++i) ends.push_back(acc += static_cast<f64>((c.pts[(i + 1) % n] - c.pts[i]).length()));
+}
+
 /// Trecho [a, b] (comprimento) de uma polilinha; fechado aceita b > L (volta).
-void sub_polyline(const Contour& c, f64 a, f64 b, std::vector<Contour>& out) {
+/// `ends` (segment_ends) só evita andar do começo até `a` a cada trecho.
+void sub_polyline(const Contour& c, f64 a, f64 b, std::vector<Contour>& out, const std::vector<f64>* ends = nullptr) {
     const usize n = c.pts.size();
     if (n < 2 || b <= a) return;
     const usize segs = c.closed ? n : n - 1;
     Contour r;
     r.closed = false;
-    f64 acc = 0.0;
-    const int laps = c.closed ? 2 : 1;
-    for (int lap = 0; lap < laps; ++lap) {
-        for (usize i = 0; i < segs; ++i) {
-            const Vec2 p = c.pts[i], q = c.pts[(i + 1) % n];
-            const f64 l = static_cast<f64>((q - p).length());
-            const f64 s0 = acc, s1 = acc + l;
-            acc = s1;
-            if (l <= 0.0 || s1 < a || s0 > b) continue;
-            const f64 u0 = std::max(0.0, (a - s0) / l), u1 = std::min(1.0, (b - s0) / l);
-            const Vec2 A = p + (q - p) * static_cast<f32>(u0), B = p + (q - p) * static_cast<f32>(u1);
-            if (r.pts.empty() || (r.pts.back() - A).length_sq() > 1e-10f) r.pts.push_back(A);
-            if ((r.pts.back() - B).length_sq() > 1e-10f) r.pts.push_back(B);
-        }
+    const usize total = segs * (c.closed ? 2 : 1);
+    const usize first = ends ? static_cast<usize>(std::lower_bound(ends->begin(), ends->end(), a) - ends->begin()) : 0;
+    f64 acc = first ? (*ends)[first - 1] : 0.0;
+    for (usize k = first; k < total && acc <= b; ++k) {
+        const usize i = k % segs;
+        const Vec2 p = c.pts[i], q = c.pts[(i + 1) % n];
+        const f64 l = static_cast<f64>((q - p).length());
+        const f64 s0 = acc, s1 = acc + l;
+        acc = s1;
+        if (l <= 0.0 || s1 < a) continue;
+        const f64 u0 = std::max(0.0, (a - s0) / l), u1 = std::min(1.0, (b - s0) / l);
+        const Vec2 A = p + (q - p) * static_cast<f32>(u0), B = p + (q - p) * static_cast<f32>(u1);
+        if (r.pts.empty() || (r.pts.back() - A).length_sq() > 1e-10f) r.pts.push_back(A);
+        if ((r.pts.back() - B).length_sq() > 1e-10f) r.pts.push_back(B);
     }
     if (r.pts.size() >= 2) out.push_back(std::move(r));
 }
@@ -477,19 +490,25 @@ void dash(std::vector<Contour>& contours, const std::vector<f32>& pattern, f32 o
     std::vector<f64> pat;
     if (!dash_pattern(pattern, pat, period)) return;
     std::vector<Contour> out;
+    std::vector<f64> ends;   // onde cada segmento acaba: o traço começa direto no dele
+    // Traço de comprimento 0 não vira contorno, então o teto de contornos não o
+    // segurava: "0, 0.00001" num caminho longo dava bilhões de voltas.
+    u32 steps = 0;
+    constexpr u32 kMaxSteps = 1000000;
     for (const Contour& c : contours) {
         const f64 L = length_of(c);
         if (L <= 0.0) continue;
+        segment_ends(c, ends);
         // Fase: o padrão começa em −offset.
         f64 pos = -std::fmod(static_cast<f64>(offset), period);
         if (pos > 0.0) pos -= period;
         usize k = 0;
-        while (pos < L && out.size() < 200000) {
+        while (pos < L && out.size() < 200000 && steps++ < kMaxSteps) {
             const f64 len = pat[k];
             if (k % 2 == 0) {
                 const f64 a = std::max(0.0, pos), b = std::min(L, pos + len);
                 // Fechado: o fecho conta como segmento (a polilinha fechada é recortada).
-                if (b > a) sub_polyline(c, a, b, out);
+                if (b > a) sub_polyline(c, a, b, out, &ends);
             }
             pos += len;
             k = (k + 1) % pat.size();

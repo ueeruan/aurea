@@ -10,7 +10,9 @@
 #include "render/CutTransitionOptical.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <limits>
+#include <thread>
 
 namespace aurea {
 
@@ -39,18 +41,30 @@ const Layer* deepest_media(const Composition& comp, LayerId* outId) noexcept {
 bool Engine::set_project_ui_mode(u32 mode) noexcept {
     if (mode != kUiModeComposition && mode != kUiModeEdit) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     if (!project_) return false;
     EditorSettings& ed = project_->editor_settings();
     if (ed.uiMode != mode) {
         ed.uiMode = static_cast<u8>(mode);
+        // 1.2.6: a trilha principal da Edição não segue magnética na Composição, onde as
+        // camadas são livres. Com a "Timeline magnética" ligada pela pessoa, fica.
+        if (mode == kUiModeComposition) project_->timeline().for_each_composition([&](CompositionId id, const Composition&) {
+            if (Composition* c = project_->timeline().composition(id); c && !c->edit_mode()) c->release_magnetic_lines();
+        });
+        publish_ui_mode_locked();
         project_->mark_dirty();
     }
     return true;
 }
 
 u32 Engine::project_ui_mode() noexcept {
+    return pubUiMode_.load(std::memory_order_acquire);
+}
+
+void Engine::hold_model_lock_for_tests(const std::atomic<bool>& release, std::atomic<bool>* held) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
-    return project_ ? project_->editor_settings().uiMode : 0u;
+    if (held) held->store(true, std::memory_order_release);
+    while (!release.load(std::memory_order_acquire)) std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
 
 namespace {

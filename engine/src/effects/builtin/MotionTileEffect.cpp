@@ -16,6 +16,7 @@
 //      cópia central cai exatamente onde a layer estava, do mesmo tamanho.
 // =============================================================================
 #include "BuiltinEffects.hpp"
+#include "AeEffects2026.hpp"
 
 #include "aurea/timeline/Layer.hpp"
 #include "aurea/tracking/TrackerEffects.hpp"
@@ -731,6 +732,12 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_fx_wipe_noise2(registry);
     // 1.2.0 (F9): Deformadores estilo Live2D (warp, árvore, keyforms, pêndulo). Sempre no FIM.
     builtin::register_deformers_effect(registry);
+    // Ferramentas de cena 3D (deformar, espalhar, física, câmera). Sempre no FIM.
+    builtin::register_scene3d_tools(registry);
+    // 1.2.6: tom, pintura e voz. Sempre no FIM.
+    builtin::ae26::register_tone(registry);
+    builtin::ae26::register_paint(registry);
+    builtin::register_audio_voice_effects(registry);
 }
 
 } // namespace aurea

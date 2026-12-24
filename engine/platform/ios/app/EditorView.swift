@@ -220,6 +220,9 @@ struct EditorView: View {
                             .frame(height: metrics.zone)
                         }
                     }
+                    // 1.2.6: a coluna tem a largura da tela, mesmo que um filho peça mais; antes o
+                    // filho largo a alargava, e a prévia e a timeline saíam para a direita.
+                    .frame(width: width)
                     // A gaveta aberta escurece o palco; tocar no palco fecha a categoria.
                     .overlay(alignment: .top) {
                         if !model.fullscreen && !model.textModeActive {
@@ -270,8 +273,6 @@ struct EditorView: View {
         .modifier(AutoEditPresentation(model: model))
         // 1.2.0: Biblioteca de edits (AutoEditView.swift).
         .modifier(LyricEditsPresentation(model: model))
-        // AureaEdita e o Model Edit by Aurea da aba Modelos (AutoEditView.swift).
-        .modifier(AureaEditaPresentation(model: model, state: model.modelEdit))
         .modifier(AreaDeepLightPresentation(model: model))
         // 1.1.6: Cena 3D (IA) (DepthSceneView.swift).
         .modifier(DepthScenePresentation(model: model))
@@ -687,6 +688,8 @@ private struct ModelOptimizePrompt: ViewModifier {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .allowsHitTesting(false)
             }
+            // Aurea Live2D, "Corrigir partes": a tela de pintar cobre o palco inteiro (CharacterPartsView.swift).
+            CharacterPartsStage(parts: model.characterParts)
         }.frame(height: height).clipped()
         // O palco não espelha em árabe: preview, gizmos, alças, rig e os
         // botões/selos dos cantos ficam onde estão no LTR (par do KeepLtr do stage).
@@ -2726,6 +2729,14 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
                     Menu {
                         Button(AureaText.t("fx_model_repeat")) { openAddon(fxEffectTypeId("aurea.3d.replicator")) }
                             .disabled(!isModel || model.selectedLayer?.locked == true).accessibilityIdentifier("scene.addons.repeater")
+                        Button(AureaText.t("fx3d_name_deform")) { openAddon(fxEffectTypeId(SceneTool3D.deform)) }
+                            .disabled(!isModel || model.selectedLayer?.locked == true).accessibilityIdentifier("scene.addons.deform")
+                        Button(AureaText.t("fx3d_name_scatter")) { openAddon(fxEffectTypeId(SceneTool3D.scatter)) }
+                            .disabled(!isModel || model.selectedLayer?.locked == true).accessibilityIdentifier("scene.addons.scatter")
+                        Button(AureaText.t("fx3d_name_physics")) { openAddon(fxEffectTypeId(SceneTool3D.physics)) }
+                            .disabled(!isModel || model.selectedLayer?.locked == true).accessibilityIdentifier("scene.addons.physics")
+                        Button(AureaText.t("fx3d_name_camera_motion")) { openAddon(fxEffectTypeId(SceneTool3D.cameraMotion)) }
+                            .disabled(model.selectedLayer?.kind != 8 || model.selectedLayer?.locked == true).accessibilityIdentifier("scene.addons.cameraMotion")
                         Button(AureaText.t("fx_model_toon")) { openAddon(fxEffectTypeId("aurea.3d.toon")) }
                             .disabled(!isModel || model.selectedLayer?.locked == true).accessibilityIdentifier("scene.addons.toon")
                         Button(AureaText.t("scene_drawing_plane")) {

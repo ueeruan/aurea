@@ -246,6 +246,7 @@ private fun ColumnScope.CameraViewTab(env: PanelEnv, lens: FloatArray) {
         }
         store.primary?.let { CameraTargetRow(store, it, enabled) }
         CameraTwoNodeRows(env, enabled)
+        CameraMotionRow(env)
         // 0.3.4 painéis: 140 (antes 124) para o rótulo em cima do valor maior.
         Row(Modifier.fillMaxWidth().height(140.dp), verticalAlignment = Alignment.CenterVertically) {
             CurvedAngleRuler(
@@ -546,6 +547,10 @@ private fun CurvedAngleRuler(
     val finish by rememberUpdatedState(onEnd)
     val tap by rememberUpdatedState(onTap)
     val unitsPerDp = 0.25f
+    // Sair da tela (ou travar a camada) no meio do arrasto não chama onDragEnd: fecha aqui o grupo de desfazer.
+    val dragging = remember { booleanArrayOf(false) }
+    fun close() { if (dragging[0]) { dragging[0] = false; finish() } }
+    DisposableEffect(enabled, min, max) { onDispose { close() } }
     Box(
         modifier
             .semantics {
@@ -562,10 +567,11 @@ private fun CurvedAngleRuler(
                     onDragStart = {
                         from = read().let { if (it.isFinite()) it else 0f }
                         walked = 0f
+                        dragging[0] = true
                         begin()
                     },
-                    onDragEnd = { finish() },
-                    onDragCancel = { finish() },
+                    onDragEnd = { close() },
+                    onDragCancel = { close() },
                 ) { change, dy ->
                     change.consume()
                     walked += dy / density

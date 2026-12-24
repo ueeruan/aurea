@@ -175,7 +175,9 @@ def main():
                 res = resource(p["label"], "fxl_", p["id"])
             rows.append((e["key"], p["index"], p["id"], -1, res))
             for k, opt in enumerate(p["enum"]):
-                rows.append((e["key"], p["index"], p["id"], k, resource(opt, "fxo_")))
+                rows.append((e["key"], p["index"], p["id"], k,
+                             # "Intensidade" como opção é o canal (Intensity), não a quantidade (Amount).
+                             "fx_intensidade" if opt.strip() == "Intensidade" else resource(opt, "fxo_")))
             # Dica (ⓘ) do parâmetro: opção -2.
             if p.get("tip"):
                 rows.append((e["key"], p["index"], p["id"], -2, resource(p["tip"], "fxt_")))

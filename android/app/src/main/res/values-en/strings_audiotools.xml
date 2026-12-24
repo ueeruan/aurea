@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- audiotools: voz e música, exportar som e área livre das redes. -->
+<resources>
+    <string name="duck_tab">Voice and music</string>
+    <string name="duck_title">Lower under the voice</string>
+    <string name="duck_hint">This layer gets quieter while the voice speaks and comes back on its own. The volume keyframes stay editable.</string>
+    <string name="duck_voice">Voice</string>
+    <string name="duck_amount">Lower by</string>
+    <string name="duck_sensitivity">Sensitivity</string>
+    <string name="duck_down">Fade down</string>
+    <string name="duck_up">Fade up</string>
+    <string name="duck_apply">Apply</string>
+    <string name="duck_working">Listening to the voice…</string>
+    <string name="duck_done">Volume adjusted. Speech sections found: %1$d</string>
+    <string name="duck_none">No speech found. Raise the sensitivity.</string>
+    <string name="duck_need_voice">Add another layer with sound to be the voice.</string>
+    <string name="duck_not_together">The voice and the music don\'t play at the same time.</string>
+    <string name="duck_expression">This layer\'s volume uses an expression. Remove it and try again.</string>
+    <string name="om_exp_opt_audio">Audio only</string>
+    <string name="om_exp_note_audio">Lossless WAV, 48 kHz, with volume and effects</string>
+    <string name="audio_export_working">Saving the audio…</string>
+    <string name="audio_export_done">Audio saved</string>
+    <string name="audio_export_silent">The project has no sound to save.</string>
+    <string name="social_zone">Social media safe area</string>
+    <string name="social_zone_hint">Darkened areas may be covered by buttons and captions. Preview only.</string>
+</resources>

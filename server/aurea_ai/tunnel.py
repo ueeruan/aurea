@@ -66,6 +66,7 @@ class QuickTunnelCloudflare(ProvedorDeTunel):
     def __init__(self, binario: str = "cloudflared") -> None:
         self.binario = binario
         self._proc: asyncio.subprocess.Process | None = None
+        self._dreno: asyncio.Task | None = None
 
     @staticmethod
     def disponivel(binario: str = "cloudflared") -> bool:
@@ -97,10 +98,18 @@ class QuickTunnelCloudflare(ProvedorDeTunel):
             if achado:
                 url = achado.group(0).rstrip("/")
                 log.info("tunel aberto: %s", url)
+                # Continua lendo: com o pipe cheio o cloudflared trava ao escrever o log
+                # e o tunel para de responder no meio da sessao.
+                self._dreno = asyncio.create_task(self._drenar(self._proc.stdout), name="cloudflared-log")
                 return url
 
         await self.fechar()
         raise TunelErro("cloudflared nao anunciou um endereco em 60 s")
+
+    @staticmethod
+    async def _drenar(saida: asyncio.StreamReader) -> None:
+        while await saida.read(65536):
+            pass
 
     async def fechar(self) -> None:
         if self._proc and self._proc.returncode is None:
@@ -110,6 +119,10 @@ class QuickTunnelCloudflare(ProvedorDeTunel):
             except asyncio.TimeoutError:
                 self._proc.kill()
         self._proc = None
+        if self._dreno:
+            self._dreno.cancel()
+            await asyncio.gather(self._dreno, return_exceptions=True)
+            self._dreno = None
 
 
 def escolher(cfg: Config) -> ProvedorDeTunel:

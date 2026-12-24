@@ -29,6 +29,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace aurea {
@@ -65,11 +66,22 @@ public:
     /// Assíncrono (prévia parada): o campo pronto desta chave, ou agenda o
     /// cálculo (o pedido mais novo substitui o que ainda não começou) e
     /// devolve falso. `ready` é chamado na thread da rede quando terminar.
-    [[nodiscard]] bool request(u64 key, DecodedFrame& a, DecodedFrame& b, f32 t, Field& out) noexcept;
+    /// Campo que acabou de falhar espera um intervalo que cresce (1 s a 64 s):
+    /// cada redesenho parado pedia de novo e recarregava a rede inteira.
+    /// `scheduled`: este pedido entrou na fila agora.
+    [[nodiscard]] bool request(u64 key, DecodedFrame& a, DecodedFrame& b, f32 t, Field& out, bool& scheduled) noexcept;
+    /// Só o que já está pronto: não agenda nada.
+    [[nodiscard]] bool find(u64 key, Field& out) noexcept;
     void set_ready_callback(void (*fn)(void*), void* ctx) noexcept;
+    /// O rastreio da camada mudou (saiu do Neural ou voltou): ninguém espera.
+    void retry_failures() noexcept;
 
     /// Projeto fechado / pressão de memória: rede e campos fora.
     void clear() noexcept;
+
+    /// Testes: troca a rede por esta função (nulo = a rede de verdade).
+    using TestNet = bool (*)(u64 key, u32 width, u32 height, Field& out);
+    static void set_net_for_tests(TestNet fn) noexcept;
 
 private:
     struct Job {
@@ -78,6 +90,10 @@ private:
         f32 t = 0.5f;
         std::vector<u8> rgbA, rgbB;
     };
+    struct Failure { u32 count = 0; u64 retryAtNs = 0; };
+    static constexpr usize kFailuresKept = 256;
+    void note_failure_locked(u64 key) noexcept;
+    void keep_locked(Field field);
     bool run(Job& job, Field& out) noexcept;
     void worker() noexcept;
     static bool to_rgb(DecodedFrame& f, std::vector<u8>& rgb, u32& w, u32& h) noexcept;
@@ -88,6 +104,7 @@ private:
     bool stop_ = false;
     std::unique_ptr<Job> pending_;
     u64 runningKey_ = 0;
+    std::unordered_map<u64, Failure> failures_;   ///< pedidos da prévia que falharam
     std::vector<Field> done_;              ///< os últimos campos prontos (poucos)
     std::unique_ptr<hyper::MotionInterpolator> net_;
     u32 netW_ = 0, netH_ = 0;

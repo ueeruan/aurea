@@ -230,6 +230,8 @@ internal fun shellBack(store: EditorStore, ui: EditorUi) {
         ui.adding -> ui.adding = false
         ui.fullscreen -> ui.fullscreen = false
         ui.panel == EditorPanel.Curve -> closeCurvePanel(store, ui)
+        // Corrigir partes: o Voltar guarda o que foi pintado e volta aos Ajustes.
+        store.characterParts.layer != null -> store.characterParts.finish()
         ui.panel != null -> ui.panel = null
         store.editingSelection.isNotEmpty() -> store.clearSelection()
         store.precompDepth > 0 -> store.closePrecomp()
@@ -543,8 +545,6 @@ fun EditorScreen(store: EditorStore) {
     if (store.autoEdit.target != null) com.aurea.aurea.autoedit.AutoEditSheet(store)
     // 1.2.0: Biblioteca de edits (dock da música, ou a música que a Home acabou de importar).
     if (store.lyricEdits.target != null) com.aurea.aurea.autoedit.LyricEditsSheet(store)
-    // 20/12: AureaEdita (botão ao lado do Exportar): o estilo do Model Edit nos clipes e batidas da cena.
-    if (store.modelEdit.open) com.aurea.aurea.autoedit.AureaEditaSheet(store)
     if (store.areaDeepLight.target != null) {
         AreaDeepLightSheet(store.areaDeepLight, onMaps = { layer ->
             val applied = store.applyAreaDeepLightMaps(layer)

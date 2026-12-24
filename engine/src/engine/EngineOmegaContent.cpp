@@ -89,6 +89,7 @@ std::vector<f32> pressure_profile(const std::vector<Vec2>& pts, const std::vecto
 // =============================================================================
 Result<u64> Engine::add_drawing_layer() noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
@@ -109,6 +110,7 @@ Result<u64> Engine::add_drawing_stroke(u64 layerId, u32 tool, const f32* rgba, f
     if (!xyp || count < 3 || count % 3 != 0) return Status{Errc::InvalidArgument, "traço vazio"};
     if (tool > kDrawEraser) return Status{Errc::InvalidArgument, "ferramenta desconhecida"};
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return Status{Errc::InvalidState, "nenhum projeto aberto"};
@@ -325,6 +327,7 @@ void propagate_path_topology(BezierPath& other, usize countBefore, Engine::PathO
 
 i32 Engine::edit_vector_path(u64 layerId, u32 group, u32 path, PathOp op, const f32* args, u32 argc, bool continuing) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = content_vector_layer(comp, layerId);
@@ -561,6 +564,7 @@ bool Engine::remove_imported_font(const std::string& path) noexcept {
     text::FontManager& fonts = text::FontManager::instance();
     if (!fonts.remove_imported(path)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     if (project_) {
         bool touched = false;
         project_->timeline().for_each_composition([&](CompositionId, Composition& c) {

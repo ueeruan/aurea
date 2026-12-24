@@ -8,6 +8,7 @@
 //  - Perf8C.BenchBetaHeavyScene (AUREA_BENCH=1): custo por quadro do Deep
 //    Glow, das partículas e do 3D, em resolução cheia e na meia do preview.
 #include "TestFramework.hpp"
+#include "CaptureRetry.hpp"
 #include "MockBackend.hpp"
 #include "SyntheticVideo.hpp"
 #include "CapturedExportProof.hpp"
@@ -169,9 +170,13 @@ AUREA_TEST(BetaHeavy, TrackText3DParticlesTextSurvivePlayScrubEditExport) {
     std::thread render([&] {
         for (u32 f = 0; f < 240 && !done; ++f) {
             r.seek(static_cast<i64>((f * 7) % 90));   // toca e "arrasta" pra trás e pra frente
-            const Status frame = r.e.render_offscreen(target, 540, 960, true);
+            // Só o prazo esgotado se repete: com a CPU cheia o 1º quadro (pipelines, ambiente) passa dele.
+            const Status frame = aurea::test::retry_capture([&] { return r.e.render_offscreen(target, 540, 960, true); });
             if (frame.ok()) rendered.fetch_add(1);
-            else if (frame.code() != Errc::Cancelled) failed.fetch_add(1);   // edição no meio cancela a captura de propósito
+            else if (frame.code() != Errc::Cancelled) {
+                std::printf("\n    quadro %u: %s", f, std::string(frame.message()).c_str());
+                failed.fetch_add(1);
+            }   // edição no meio cancela a captura de propósito
         }
         done = true;
     });

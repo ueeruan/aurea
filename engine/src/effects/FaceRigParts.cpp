@@ -1629,8 +1629,13 @@ bool build_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartLabel
         morph(thick, w, h, thin + 1, true);
         morph(hair, w, h, 2 * thin + 1, true);
         morph(open, w, h, thin + 1, true);
+        // Roupa preta: o canto fino da gola é escuro porque ela é, não porque é contorno.
+        std::vector<u8> cloth(n, 0);
+        for (usize i = 0; i < n; ++i) cloth[i] = thick[i] && lum(i) < 70.0f;
+        morph(cloth, w, h, thin, false);
+        morph(cloth, w, h, 3 * thin + 2, true);
         for (usize i = 0; i < n; ++i)
-            if (body[i] && !thick[i] && hair[i] && (open[i] || lum(i) < 70.0f)) { labels[i] = kPartHairBack; in.source[i] = 0; }
+            if (body[i] && !thick[i] && hair[i] && (open[i] || (lum(i) < 70.0f && !cloth[i]))) { labels[i] = kPartHairBack; in.source[i] = 0; }
     }
 
     if (in.traced) {
@@ -1765,14 +1770,33 @@ bool build_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartLabel
                 if (from > 0 && x < W && x - from <= widest && labels[c.at(from - 1, y)] == kPartBody && labels[c.at(x, y)] == kPartBody)
                     for (i32 q = from; q < x; ++q) over[c.at(q, y)] = 1;
             }
+        // Num desenho de cabelo claro o traço separa a mecha do cabelo de trás que aparece no
+        // vão do ombro, ao lado dela: cada pedaço é medido sozinho, e só a mecha vem à frente.
+        std::vector<u8> ink(n, 0);
+        if (in.drawing) {
+            std::vector<f32> tone;
+            for (usize i = 0; i < n; i += 3) if (labels[i] == kPartHairBack || labels[i] == kPartHairFront) tone.push_back(c.L[i]);
+            if (tone.size() > 50) {
+                std::nth_element(tone.begin(), tone.begin() + static_cast<std::ptrdiff_t>(tone.size() / 2), tone.end());
+                if (const f32 mid = tone[tone.size() / 2]; mid > 45.0f) for (usize i = 0; i < n; ++i) ink[i] = over[i] && c.L[i] < 0.55f * mid;
+            }
+        }
+        std::vector<u8> strand(n);
+        for (usize i = 0; i < n; ++i) strand[i] = over[i] && !ink[i];
         std::vector<i32> id;
         std::vector<Comp> comps;
-        components(over, w, Box{0, 0, W, H}, true, id, comps);
+        components(strand, w, Box{0, 0, W, H}, true, id, comps);
         for (usize i = 0; i < n; ++i) {
+            strand[i] = 0;
             if (!id[i]) continue;
             const Comp& q = comps[static_cast<usize>(id[i] - 1)];
             const f32 tall = static_cast<f32>(q.y1 - q.y0);
-            if (tall > 0.45f * r.faceR.y && tall * tall > 1.8f * static_cast<f32>(q.n)) labels[i] = kPartSideLocks;
+            strand[i] = tall > 0.45f * r.faceR.y && tall * tall > 1.8f * static_cast<f32>(q.n);
+        }
+        std::vector<u8> outline = strand;   // o contorno em volta dela vai junto
+        morph(outline, w, h, std::max(1, static_cast<i32>(std::lround(0.045f * r.faceR.x))), true);
+        for (usize i = 0; i < n; ++i) {
+            if (strand[i] || (ink[i] && outline[i])) labels[i] = kPartSideLocks;
         }
         // O fio da ponta, fino demais para a busca de cima.
         for (i32 round = std::max(4, static_cast<i32>(std::lround(0.12f * r.faceR.x))); round > 0; --round) {
@@ -2658,6 +2682,10 @@ bool build_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartLabel
                             if (seen[j] || top[j] >= kPartRoleCount || top[j] <= role || c.alpha[j] < 0.999f || !b.has(nx, ny)) continue;
                             // O olho fecha e sai dali: o rosto com a tinta do cílio ficaria à vista.
                             if (role < kPartEyeWhiteL && (top[j] <= kPartLashR ? top[j] >= kPartEyeWhiteL : eyes(nx, ny))) continue;
+                            // O olhar anda e a pálpebra desce: o que é da íris ou do cílio, gravado no
+                            // branco (ou fundo na íris), ficaria parado no lugar antigo.
+                            if ((role == kPartEyeWhiteL || role == kPartEyeWhiteR) && top[j] >= kPartIrisL && top[j] <= kPartLashR) continue;
+                            if ((role == kPartIrisL || role == kPartIrisR) && step >= 2 && top[j] >= kPartLashL && top[j] <= kPartLashR) continue;
                             if (apart(i, j) > 20) continue;
                             seen[j] = 1;
                             next.push_back(j);

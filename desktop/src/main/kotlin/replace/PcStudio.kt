@@ -92,7 +92,11 @@ object PcStudio {
     /** A tela aberta: os atalhos abrem painéis por ela. */
     internal var ui: EditorUi? = null
 
+    /** Ligada pelo Main.kt; na interface do iPad fica desligada e a Edição é a do tablet. */
+    private var installed = false
+
     fun install() {
+        installed = true
         com.aurea.aurea.ui.platform.PlatformFeatures.newProjectUiMode = UI_MODE_EDIT
         TimelinePlatform.resizeCursor = PointerIcon(java.awt.Cursor(java.awt.Cursor.E_RESIZE_CURSOR))
         PlatformStudio.layout = { store, ui, slots -> StudioLayout(store, ui, slots) }
@@ -105,7 +109,7 @@ object PcStudio {
         PlatformStudio.onOpen = { store, layer -> ui?.let { openLayer(store, it, layer) } }
     }
 
-    internal fun active(store: EditorStore) = store.screen == Screen.Editor && store.uiMode == UI_MODE_EDIT && !store.sceneEditor
+    internal fun active(store: EditorStore) = installed && store.screen == Screen.Editor && store.uiMode == UI_MODE_EDIT && !store.sceneEditor
 
     /** Duplo clique: entra no grupo, edita o texto, abre o painel das outras. */
     private fun openLayer(store: EditorStore, ui: EditorUi, layer: LayerRow) {

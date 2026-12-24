@@ -31,6 +31,7 @@ const MAX_CAPTION = 200;
 const HIDE_AFTER = 3;
 const PAGE = 20;
 const PLAY_PACKAGE = 'com.aurea.editor';
+const deadline = () => AbortSignal.timeout(10_000);
 const UUID = /^[0-9a-f-]{36}$/;
 
 const problem = (error, status = 400) => json({ error }, status);
@@ -56,7 +57,7 @@ async function googleAccessToken(env) {
   const assertion = await signedJwt({ alg: 'RS256', typ: 'JWT' }, { iss: account.client_email,
     scope: 'https://www.googleapis.com/auth/androidpublisher', aud: 'https://oauth2.googleapis.com/token',
     iat: now, exp: now + 600 }, key, 'RSASSA-PKCS1-v1_5');
-  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST',
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', signal: deadline(),
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }) });
   if (!r.ok) throw new Error('google_auth_failed');
@@ -68,7 +69,7 @@ async function verifyGoogle(env, token) {
   if (!env.GOOGLE_PLAY_SERVICE_ACCOUNT) return 'payments_unavailable';
   const access = await googleAccessToken(env);
   const r = await fetch(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PLAY_PACKAGE}`
-    + `/purchases/products/${MURAL_PRODUCT}/tokens/${encodeURIComponent(token)}`, { headers: { authorization: `Bearer ${access}` } });
+    + `/purchases/products/${MURAL_PRODUCT}/tokens/${encodeURIComponent(token)}`, { signal: deadline(), headers: { authorization: `Bearer ${access}` } });
   if (r.status === 404 || r.status === 400 || r.status === 410) return 'purchase_invalid';
   if (!r.ok) throw new Error('google_verify_failed');
   return (await r.json()).purchaseState === 0 ? null : 'purchase_invalid';
@@ -84,7 +85,7 @@ async function verifyApple(env, transactionId) {
   const jwt = await signedJwt({ alg: 'ES256', kid: env.APPLE_IAP_KEY_ID, typ: 'JWT' }, { iss: env.APPLE_IAP_ISSUER_ID,
     iat: now, exp: now + 600, aud: 'appstoreconnect-v1', bid: env.APPLE_BUNDLE_ID }, key, { name: 'ECDSA', hash: 'SHA-256' });
   for (const host of ['api.storekit.itunes.apple.com', 'api.storekit-sandbox.itunes.apple.com']) {
-    const r = await fetch(`https://${host}/inApps/v1/transactions/${transactionId}`, { headers: { authorization: `Bearer ${jwt}` } });
+    const r = await fetch(`https://${host}/inApps/v1/transactions/${transactionId}`, { signal: deadline(), headers: { authorization: `Bearer ${jwt}` } });
     if (r.status === 404) continue;
     if (!r.ok) throw new Error('apple_verify_failed');
     const signed = (await r.json()).signedTransactionInfo ?? '';
@@ -124,7 +125,7 @@ async function createPost(req, env, session) {
   if (!whole(bytes, MURAL_MAX_VIDEO)) return problem('file_too_large', 413);
   const owner = await stmt(env, 'SELECT username FROM community_profiles WHERE uid=?', session.uid).first();
   if (!owner?.username) return problem('profile_required', 403);
-  const credit = await stmt(env, 'SELECT id, post_id FROM mural_credits WHERE id=? AND uid=?', v.creditId ?? '', session.uid).first();
+  const credit = await stmt(env, 'SELECT id, post_id FROM mural_credits WHERE id=? AND uid=?', typeof v.creditId === 'string' ? v.creditId : '', session.uid).first();
   if (!credit) return problem('payment_required', 402);
   if (credit.post_id) {
     const open = await stmt(env, "SELECT id FROM mural_posts WHERE id=? AND status='uploading'", credit.post_id).first();
@@ -134,10 +135,15 @@ async function createPost(req, env, session) {
     return json({ id: open.id });
   }
   const id = crypto.randomUUID();
-  const claimed = await stmt(env, 'UPDATE mural_credits SET post_id=? WHERE id=? AND post_id IS NULL', id, credit.id).run();
+  // Uma transação: com o crédito marcado e o post fora do banco (D1 cai no meio), o que
+  // a pessoa pagou viraria "credit_used" para sempre.
+  const [claimed] = await env.AUREA_DB.batch([
+    stmt(env, 'UPDATE mural_credits SET post_id=? WHERE id=? AND post_id IS NULL', id, credit.id),
+    stmt(env, `INSERT INTO mural_posts(id,uid,credit,caption,status,bytes,width,height,duration_ms,created_at)
+      SELECT ?,?,?,?,'uploading',?,?,?,?,? WHERE EXISTS(SELECT 1 FROM mural_credits WHERE id=? AND post_id=?)`,
+      id, session.uid, credit.id, caption, bytes, width, height, duration, Date.now(), credit.id, id),
+  ]);
   if ((claimed?.meta?.changes ?? 1) < 1) return problem('credit_used', 409);
-  await stmt(env, `INSERT INTO mural_posts(id,uid,credit,caption,status,bytes,width,height,duration_ms,created_at)
-    VALUES(?,?,?,?,'uploading',?,?,?,?,?)`, id, session.uid, credit.id, caption, bytes, width, height, duration, Date.now()).run();
   return json({ id }, 201);
 }
 
@@ -201,12 +207,14 @@ async function media(req, env, id, kind) {
   const type = kind === 'video' ? 'video/mp4' : 'image/jpeg';
   const m = /^bytes=(\d{1,15})-(\d{0,15})$/.exec(req.headers.get('range') ?? '');
   const base = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' };
-  const whole = await env.COMMUNITY_FILES.get(key, m ? { range: { offset: Number(m[1]), length: 1 } } : undefined);
+  // Com Range, só o tamanho: pedir ao R2 um pedaço além do fim lança erro (viraria 503, não 416).
+  const whole = m ? await env.COMMUNITY_FILES.head(key) : await env.COMMUNITY_FILES.get(key);
   if (!whole) return problem('not_found', 404);
   if (!m) return new Response(req.method === 'HEAD' ? null : whole.body, { headers: { ...base, 'content-length': String(whole.size) } });
   const start = Number(m[1]), end = Math.min(m[2] === '' ? whole.size - 1 : Number(m[2]), whole.size - 1);
   if (start > end) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${whole.size}` } });
   const part = await env.COMMUNITY_FILES.get(key, { range: { offset: start, length: end - start + 1 } });
+  if (!part) return problem('not_found', 404);
   return new Response(req.method === 'HEAD' ? null : part.body, { status: 206,
     headers: { ...base, 'content-length': String(end - start + 1), 'content-range': `bytes ${start}-${end}/${whole.size}` } });
 }

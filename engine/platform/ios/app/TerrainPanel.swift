@@ -210,6 +210,10 @@ private final class TerrainShared: @unchecked Sendable {
         }
     }
 
+    /// O traço acabou sem ponto final (outra camada foi escolhida no meio dele): volta a
+    /// acompanhar o motor.
+    func dropStroke() { shared.with { shared.gestureOpen = false } }
+
     /// 1.2.0 (F6): pincel de PINTURA de material na camada `slot` (0..3). Mesma fila e mesma
     /// junção de toques do esculpir; uma pincelada = um desfazer.
     func paint(slot: Int, erase: Bool, u: Float, v: Float, radius: Float, strength: Float, softness: Float, phase: UInt32) {
@@ -739,6 +743,8 @@ private struct TerrainSculptPad: View {
     @State private var image: UIImage?
     @State private var dragging = false
     @State private var cursor: CGPoint?
+    /// Traço em curso: a camada dele e o último ponto (UV).
+    @State private var stroke: (layer: Int64, u: Float, v: Float)?
 
     var body: some View {
         GeometryReader { geo in
@@ -757,14 +763,23 @@ private struct TerrainSculptPad: View {
                     let (u, v) = uv(value.location, geo.size)
                     onStroke(u, v, dragging ? 1 : 0)
                     dragging = true
+                    stroke = (stroke?.layer ?? terrain.layer, u, v)
                     cursor = value.location
                 }
                 .onEnded { value in
                     let (u, v) = uv(value.location, geo.size)
                     onStroke(u, v, 2)
                     dragging = false
+                    stroke = nil
                     cursor = nil
                 })
+        }
+        .onDisappear {
+            // A área saiu no meio do traço: sem a fase 2 o gesto ficava aberto e o painel
+            // parava de acompanhar o motor e o Desfazer.
+            guard dragging, let last = stroke else { return }
+            dragging = false; stroke = nil; cursor = nil
+            if terrain.layer == last.layer { onStroke(last.u, last.v, 2) } else { terrain.dropStroke() }
         }
         .aspectRatio(1, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 10))

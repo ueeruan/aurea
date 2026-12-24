@@ -104,8 +104,10 @@ struct EnvironmentQuality {
 /// Ambiente neutro de estúdio: céu claro, horizonte suave, chão escuro, uma
 /// caixa de luz principal (frente-esquerda, alto) e uma de recorte (trás-
 /// direita). É o ambiente padrão: IMPORTOU → APARECE bonito, com reflexo.
-[[nodiscard]] EnvironmentMaps build_studio_environment(const EnvironmentQuality& q) noexcept;
-[[nodiscard]] EnvironmentMaps build_studio_environment(u32 baseSize = 256) noexcept;
+// Pode faltar memória (final: ~120 MB no pico): lança, e quem chama no quadro
+// usa a fronteira de EnvironmentJob.hpp, que devolve false.
+[[nodiscard]] EnvironmentMaps build_studio_environment(const EnvironmentQuality& q);
+[[nodiscard]] EnvironmentMaps build_studio_environment(u32 baseSize = 256);
 
 /// A partir de um HDRI equiretangular (RGB float linear, linhas de cima
 /// para baixo). A conversão para cubo é filtrada por área: pirâmide da
@@ -113,9 +115,9 @@ struct EnvironmentQuality {
 /// sua pegada (anisotrópica perto dos polos). Um sol de poucos texels num 4K
 /// não some nem pisca; a energia do mapa é preservada.
 [[nodiscard]] EnvironmentMaps build_environment_from_equirect(const f32* rgb, u32 width, u32 height,
-                                                              const EnvironmentQuality& q) noexcept;
+                                                              const EnvironmentQuality& q);
 [[nodiscard]] EnvironmentMaps build_environment_from_equirect(const f32* rgb, u32 width, u32 height,
-                                                              u32 baseSize = 256) noexcept;
+                                                              u32 baseSize = 256);
 
 /// Rugosidade perceptual → LOD do especular pré-filtrado (Frostbite/Unity):
 /// lod = (mips−1)·r·(1,7 − 0,7·r). É exatamente o `env_lod` do pbr.frag; os

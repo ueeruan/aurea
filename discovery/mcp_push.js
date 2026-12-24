@@ -25,6 +25,9 @@
 
 import { signedJwt, pemBytes, googleServiceAccessToken } from "./store_verify.js";
 
+/** O relay espera o push antes de responder ao agente: provedor mudo não pode segurar a chamada. */
+const PRAZO_PUSH_MS = 10_000;
+
 export const fcmReady = (env) => !!env.FCM_SERVICE_ACCOUNT;
 export const apnsReady = (env) => !!(env.APNS_KEY_ID && env.APNS_TEAM_ID && env.APNS_PRIVATE_KEY && (env.APNS_TOPIC || env.APPLE_BUNDLE_ID));
 /** O provedor deste aparelho tem credenciais no Worker? */
@@ -78,6 +81,7 @@ async function sendFcm(env, target, data) {
   const account = JSON.parse(env.FCM_SERVICE_ACCOUNT);
   const access = await fcmAccess(env);
   const r = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`, {
+    signal: AbortSignal.timeout(PRAZO_PUSH_MS),
     method: "POST",
     headers: { authorization: `Bearer ${access}`, "content-type": "application/json" },
     // Só dados (sem "notification"): o app decide o que mostrar. Prioridade alta = o
@@ -114,6 +118,7 @@ async function sendApns(env, target, alert, data, quiet) {
   const host = target.env === "sandbox" ? "api.sandbox.push.apple.com" : "api.push.apple.com";
   const r = await fetch(`https://${host}/3/device/${encodeURIComponent(target.token)}`, {
     method: "POST",
+    signal: AbortSignal.timeout(PRAZO_PUSH_MS),
     headers: {
       authorization: `bearer ${await apnsJwt(env)}`,
       "apns-topic": env.APNS_TOPIC || env.APPLE_BUNDLE_ID,

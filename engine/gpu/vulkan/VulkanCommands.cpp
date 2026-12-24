@@ -248,9 +248,14 @@ void CommandListImpl::begin_render_pass(const RenderPassBegin& pass) noexcept {
         if (d) clears[n++].depthStencil = {pass.clearDepth, 0};
         info.clearValueCount = n;
         info.pClearValues = clears;
-        if (!info.renderPass || !info.framebuffer) return;
+        if (!info.renderPass || !info.framebuffer) {
+            // Sem o passe, o quadro sairia sem esta parte e como sucesso.
+            (void)backend_->fail_recording(VK_ERROR_OUT_OF_DEVICE_MEMORY, "render pass framebuffer");
+            return;
+        }
         backend_->device_dispatch().vkCmdBeginRenderPass(cmd_, &info, VK_SUBPASS_CONTENTS_INLINE);
         inRenderPass_ = true;
+        dirty_ = true;   // entre passes as texturas trocam de layout
         targetWidth_ = extent.desc.width;
         targetHeight_ = extent.desc.height;
         if (frame_) {
@@ -288,9 +293,14 @@ void CommandListImpl::begin_render_pass(const RenderPassBegin& pass) noexcept {
         ++n;
         info.clearValueCount = n;
         info.pClearValues = clears;
-        if (!info.renderPass || !info.framebuffer) return;
+        if (!info.renderPass || !info.framebuffer) {
+            // Sem o passe, o quadro sairia sem esta parte e como sucesso.
+            (void)backend_->fail_recording(VK_ERROR_OUT_OF_DEVICE_MEMORY, "render pass framebuffer");
+            return;
+        }
         backend_->device_dispatch().vkCmdBeginRenderPass(cmd_, &info, VK_SUBPASS_CONTENTS_INLINE);
         inRenderPass_ = true;
+        dirty_ = true;   // entre passes as texturas trocam de layout
         targetWidth_ = d->desc.width;
         targetHeight_ = d->desc.height;
         if (frame_) {
@@ -316,9 +326,14 @@ void CommandListImpl::begin_render_pass(const RenderPassBegin& pass) noexcept {
     std::memcpy(clear.color.float32, pass.clear, sizeof(f32) * 4);
     info.clearValueCount = pass.load == LoadOp::Clear ? 1 : 0;
     info.pClearValues = &clear;
-    if (!info.renderPass || !info.framebuffer) return;
+    if (!info.renderPass || !info.framebuffer) {
+        // Sem o passe, o quadro sairia sem esta parte e como sucesso.
+        (void)backend_->fail_recording(VK_ERROR_OUT_OF_DEVICE_MEMORY, "render pass framebuffer");
+        return;
+    }
     backend_->device_dispatch().vkCmdBeginRenderPass(cmd_, &info, VK_SUBPASS_CONTENTS_INLINE);
     inRenderPass_ = true;
+    dirty_ = true;   // entre passes as texturas trocam de layout
     targetWidth_ = t->desc.width;
     targetHeight_ = t->desc.height;
     t->lastUsedFrame = frame_ ? frame_->frameNumber : 0;
@@ -353,25 +368,30 @@ void CommandListImpl::bind_pipeline(PipelineHandle pipeline) noexcept {
 
 void CommandListImpl::bind_texture(u32 slot, TextureHandle texture, SamplerHandle sampler) noexcept {
     if (slot >= binding::kTextureSlots) return;
+    // Dentro de um passe nada muda de layout: o mesmo par já está no conjunto.
+    // (Uma cena repete a mesma textura por desenho; cada escrita gastava um
+    // conjunto novo de descritores.)
+    if (inRenderPass_ && textures_[slot].texture == texture.id && textures_[slot].sampler == sampler.id) return;
     textures_[slot] = TexBinding{texture.id, sampler.id};
     dirty_ = true;
 }
 
 void CommandListImpl::bind_storage_image(u32 slot, TextureHandle texture) noexcept {
     if (slot >= binding::kStorageImageSlots) return;
+    if (inRenderPass_ && storageImages_[slot] == texture.id) return;
     storageImages_[slot] = texture.id;
     dirty_ = true;
 }
 
 void CommandListImpl::bind_storage_buffer(BufferHandle buffer) noexcept {
-    storageBuffer_ = buffer.id;
-    dirty_ = true;
+    bind_storage_buffer_at(0, buffer);
 }
 
 void CommandListImpl::bind_storage_buffer_at(u32 slot, BufferHandle buffer) noexcept {
-    if (slot == 0) storageBuffer_ = buffer.id;
-    else if (slot == 1) storageBuffer1_ = buffer.id;
-    else return;
+    if (slot > 1) return;
+    u64& bound = slot == 0 ? storageBuffer_ : storageBuffer1_;
+    if (inRenderPass_ && bound == buffer.id) return;
+    bound = buffer.id;
     dirty_ = true;
 }
 

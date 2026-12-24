@@ -197,6 +197,7 @@ i32 Engine::mocap_apply() noexcept {
     // desligar os IK de mãos/pés (a captura já os resolve) e gravar as keys.
     {
         std::lock_guard<std::mutex> lock2(modelMutex_);
+        drain_commands_locked();
         Composition* comp = project_ ? current_composition() : nullptr;
         Layer* l = comp ? comp->layer(LayerId::unpack(s->layer)) : nullptr;
         if (!l || l->kind != LayerKind::Model3D || l->locked) return -1;

@@ -9,7 +9,6 @@ import android.os.Build
 import android.os.StatFs
 import android.provider.OpenableColumns
 import android.widget.ImageView
-import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -100,6 +99,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.aurea.aurea.R
+import com.aurea.aurea.ui.platform.PlatformVideoView
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.state.ExportFormat
 import com.aurea.aurea.state.ExportOptions
@@ -153,7 +153,12 @@ private enum class ExportItem(val tag: String, val glyph: Char, val format: Expo
     Gif("gif", CupertinoGlyph.PlayRectangle, ExportFormat.Gif),
     /** 1.2.5: WebP animado sem perda (bordas e sombras com alfa inteiro). */
     Webp("webp", CupertinoGlyph.Sparkles, ExportFormat.Webp),
+    /** Só o som: a mixagem do projeto em WAV ([EditorStore.exportAudioFile]). */
+    Audio("audio", CupertinoGlyph.Waveform, null),
 }
+
+/** Os que não passam pelo exportador de imagem: sem página de ajustes. */
+private val ExportItem.isFile: Boolean get() = format == null
 
 private fun ExportItem.nameRes(): Int = when (this) {
     ExportItem.Video -> R.string.om_exp_opt_video
@@ -162,6 +167,7 @@ private fun ExportItem.nameRes(): Int = when (this) {
     ExportItem.Sequence -> R.string.om_exp_opt_sequence
     ExportItem.Gif -> R.string.om_exp_opt_gif
     ExportItem.Webp -> R.string.om_exp_opt_webp
+    ExportItem.Audio -> R.string.om_exp_opt_audio
 }
 
 private fun ExportItem.noteRes(): Int = when (this) {
@@ -171,6 +177,7 @@ private fun ExportItem.noteRes(): Int = when (this) {
     ExportItem.Sequence -> R.string.om_exp_note_sequence
     ExportItem.Gif -> R.string.om_exp_note_gif
     ExportItem.Webp -> R.string.om_exp_note_webp
+    ExportItem.Audio -> R.string.om_exp_note_audio
 }
 
 /** Uma checagem antes de exportar (P1-11): mensagem e se dá para seguir mesmo assim. */
@@ -252,6 +259,13 @@ internal fun ExportScreen(store: EditorStore, onOpenProjectSettings: (() -> Unit
             close()
         }
     }
+    val audioTarget = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { uri ->
+        if (uri != null) {
+            store.exportAudioFile(uri)
+            close()
+        }
+    }
+
     // Pré-checagens (P1-11): textos e limites que o AUREA já tem.
     val emptyText = stringResource(R.string.om_exp_empty_project)
     val shortText = stringResource(R.string.om_exp_too_short)
@@ -263,6 +277,11 @@ internal fun ExportScreen(store: EditorStore, onOpenProjectSettings: (() -> Unit
         if (item == ExportItem.Package) {
             val path = store.project.path ?: return
             packageTarget.launch(store.projectFileName(path))
+            return
+        }
+        if (item == ExportItem.Audio) {
+            if (store.exportDuration(true) < 1) precheck = Precheck(emptyText, false)
+            else audioTarget.launch(store.audioFileName())
             return
         }
         val opts = currentOpts()
@@ -480,6 +499,9 @@ private fun estimatedBytes(store: EditorStore, item: ExportItem, opts: ExportOpt
         val fps = if (opts.fps > 0) opts.fps else compFps
         val seconds = if (compFps > 0) frames / compFps else 0.0
         store.exporter.estimatedBytes(w, h, fps, seconds, opts)
+    } else if (item == ExportItem.Audio) {
+        // 48 kHz × 2 canais × 2 bytes + o cabeçalho.
+        if (compFps > 0) (store.exportDuration(true) / compFps * 192_000.0).toLong() + 44L else 0L
     } else store.exporter.imagePlan(opts, compW, compH, compFps, frames).bytes
 }
 
@@ -534,7 +556,7 @@ private fun OptionList(
                         }
                         Radio(on)
                     }
-                    val hasSettings = entry != ExportItem.Package
+                    val hasSettings = entry != ExportItem.Package && entry != ExportItem.Audio
                     val actionLabel = stringResource(if (hasSettings) R.string.om_exp_settings_named else R.string.om_exp_info_named, name)
                     Box(
                         Modifier.size(width = 48.dp, height = 58.dp).testTag("export.option.${entry.tag}." + if (hasSettings) "settings" else "info")
@@ -642,6 +664,7 @@ private fun SettingsPage(
                     if (includeMedia) "media" else "project", "export.settings.package") { onIncludeMedia(it == "media") }
                 Hint(stringResource(R.string.om_exp_package_info))
             }
+            ExportItem.Audio -> Hint(stringResource(R.string.om_exp_note_audio))
             ExportItem.Frame, ExportItem.Sequence -> {
                 SettingLabel(stringResource(R.string.om_exp_resolution))
                 val short = max(1, min(compW, compH))
@@ -674,7 +697,7 @@ private fun SettingsPage(
                 BackgroundRow(store, onOpenProjectSettings)
             }
         }
-        if (item != ExportItem.Package) {
+        if (!item.isFile) {
             val frames = store.exportDuration(opts.trimToContent)
             if (item != ExportItem.Video && item != ExportItem.Frame) {
                 val plan = store.exporter.imagePlan(opts.copy(format = item.format ?: ExportFormat.Video), compW, compH, compFps, frames)
@@ -1181,10 +1204,10 @@ private fun ResultButton(label: String, glyph: Char, tag: String, modifier: Modi
     }
 }
 
-/** O vídeo pronto (VideoView da plataforma) com a barra de 62 dp: ▶ de 62 e a busca. */
+/** O vídeo pronto (PlatformVideoView) com a barra de 62 dp: ▶ de 62 e a busca. */
 @Composable
 private fun ResultVideo(uri: Uri, modifier: Modifier) {
-    var view by remember { mutableStateOf<VideoView?>(null) }
+    var view by remember { mutableStateOf<PlatformVideoView?>(null) }
     var playing by remember { mutableStateOf(false) }
     var position by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(playing) {
@@ -1202,7 +1225,7 @@ private fun ResultVideo(uri: Uri, modifier: Modifier) {
     val seekLabel = stringResource(R.string.om_exp_seek)
     Column(modifier) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            AndroidView(factory = { ctx -> VideoView(ctx).also { v -> v.setVideoURI(uri); v.setOnPreparedListener { v.seekTo(1) }; view = v } },
+            AndroidView(factory = { ctx -> PlatformVideoView(ctx).also { v -> v.setVideoURI(uri); v.setOnPreparedListener { v.seekTo(1) }; view = v } },
                 modifier = Modifier.fillMaxSize())
         }
         Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {

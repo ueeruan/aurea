@@ -30,6 +30,9 @@ struct MaterialBall {
     f32  metallic = 0.0f;
     f32  roughness = 0.5f;
     u32  finishProfile = 0;
+    /// Material avançado (MaterialLobes.hpp): os canais e o desenho.
+    LobeValues lobes = neutral_lobes();
+    SurfaceProfile surface{};
     bool authoredBaseColorTexture = false;
     f32  specular = 1.0f;                     ///< KHR_materials_specular (dielétrico)
     Vec3 emissive{0.0f, 0.0f, 0.0f};          ///< linear, já multiplicada pela força
@@ -46,6 +49,14 @@ struct MaterialBall {
     /// viver até o fim da chamada (o motor segura o asset dono dos pixels).
     const u8* image = nullptr;
     u32 imageWidth = 0, imageHeight = 0;
+    /// Mapa de emissão (sRGB, mesma regra de vida): multiplica `emissive`, como no
+    /// render. `emissiveMapped` sem pixels = ainda sem o mapa: não acende.
+    bool emissiveMapped = false;
+    const u8* emissiveImage = nullptr;
+    u32 emissiveWidth = 0, emissiveHeight = 0;
+    /// Lista de visuais prontos: a cor e a emissão MÉDIAS dos mapas no lugar do
+    /// decalque. O atlas de um modelo vira ruído na bola e esconde o material.
+    bool averageColor = false, averageGlow = false;
 };
 
 inline constexpr u32 kMaterialPreviewMinSize = 16;

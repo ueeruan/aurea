@@ -63,7 +63,8 @@ vec4 light_wipe(vec4 src) {
     if (done >= 1.0) hidden = 1.0;
     const float edgeAt = u.p[1].w > 0.5 ? maxR - edge : edge;
     const float w = max(maxR * 0.06, 2.0);
-    const float glow = exp(-pow((d - edgeAt) / w, 2.0)) * u.p[1].x * (1.0 - done);
+    const float g = (d - edgeAt) / w;   // negativo de um lado: pow() de negativo é NaN na Mali/Adreno
+    const float glow = exp(-g * g) * u.p[1].x * (1.0 - done);
     const vec4 st = unpremultiply(src);
     const vec3 lc = u.p[1].z > 0.5 ? st.rgb : max(u.c[0].rgb, vec3(0.0));
     const float vis = 1.0 - hidden;

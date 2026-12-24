@@ -7,7 +7,6 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -93,6 +92,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.aurea.aurea.R
+import com.aurea.aurea.ui.platform.PlatformVideoView
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.ui.ds.AureaDialog
 import com.aurea.aurea.ui.ds.DialogAction
@@ -457,10 +457,10 @@ private fun PreviewImage(item: MediaItem, modifier: Modifier) {
     }
 }
 
-/** Vídeo da plataforma (VideoView): toca só o trecho cortado e volta ao início no fim. */
+/** Vídeo da plataforma (PlatformVideoView): toca só o trecho cortado e volta ao início no fim. */
 @Composable
 private fun VideoPreview(item: MediaItem, trim: Trim?, modifier: Modifier, onTapImage: () -> Unit) {
-    var view by remember { mutableStateOf<VideoView?>(null) }
+    var view by remember { mutableStateOf<PlatformVideoView?>(null) }
     var playing by remember(item.uri) { mutableStateOf(false) }
     var prepared by remember(item.uri) { mutableStateOf(false) }
     val startMs = ((trim?.inUs ?: 0L) / 1000).toInt()
@@ -485,7 +485,7 @@ private fun VideoPreview(item: MediaItem, trim: Trim?, modifier: Modifier, onTap
     Box(modifier, contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { ctx ->
-                VideoView(ctx).also { v ->
+                PlatformVideoView(ctx).also { v ->
                     v.setOnPreparedListener { mp -> mp.setVolume(1f, 1f); v.seekTo(latestStartMs); prepared = true }
                     view = v
                 }
@@ -602,7 +602,8 @@ private fun TrimBar(item: MediaItem, trim: Trim?, onTrim: (Trim) -> Unit) {
         if (durationUs > 0) {
             val density = LocalDensity.current
             val handle = with(density) { 12.dp.toPx() }
-            val minGapUs = 100_000L
+            // Vídeo com menos de 0,1 s: o corte mínimo é ele inteiro (coerceIn com limite negativo fechava o app).
+            val minGapUs = minOf(100_000L, durationUs)
             fun xOf(us: Long) = (us.toFloat() / durationUs) * widthPx
             Canvas(Modifier.fillMaxSize()) {
                 val a = xOf(current.inUs)

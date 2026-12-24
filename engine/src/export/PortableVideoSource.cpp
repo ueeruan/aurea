@@ -1,6 +1,7 @@
 #include "aurea/export/PortableVideoSource.hpp"
 
 #if defined(AUREA_HAS_FFMPEG) && AUREA_HAS_FFMPEG
+#include "aurea/core/Log.hpp"
 #include "aurea/core/Time.hpp"
 #include "aurea/media/MediaDuration.hpp"
 
@@ -24,6 +25,7 @@ extern "C" {
 namespace aurea {
 namespace {
 constexpr AVRational micros{1, 1'000'000};
+constexpr u32 kMaxDamaged = 64;   // in a row, without one good picture
 
 bool planar8(AVPixelFormat format) noexcept {
     return format == AV_PIX_FMT_YUV420P || format == AV_PIX_FMT_YUVJ420P;
@@ -303,6 +305,7 @@ private:
         set_deadline();
         const i64 start = stream_->start_time == AV_NOPTS_VALUE ? 0 : stream_->start_time;
         const i64 ts = std::max(start, av_rescale_q_rnd(targetUs, micros, stream_->time_base, AV_ROUND_DOWN));
+        file_->pb->error = 0;   // sticky: a new pass is judged by its own reads
         if (av_seek_frame(file_, index_, ts, AVSEEK_FLAG_BACKWARD) < 0)
             return {Errc::DecodeFailed, "FFmpeg: nao foi possivel buscar o quadro-chave da fonte"};
         avcodec_flush_buffers(codec_);
@@ -337,21 +340,42 @@ private:
         pendingError_ = {Errc::DecodeFailed, "FFmpeg: PTS de video fora de ordem"};
     }
 
+    // A damaged packet costs its own picture, not the export: the previous one
+    // covers the gap (next_frame measures up to the following picture). A file
+    // cut short still delivers what the codec already holds. A failed read (card
+    // removed, access lost, no memory) is not damage: the export has to stop.
     Status decode(AVFrame* picture, bool& eos) noexcept {
+        u32 damaged = 0;
         while (!interrupt(this)) {
             const int received = avcodec_receive_frame(codec_, picture);
             if (received >= 0) return OkStatus;
             if (received == AVERROR_EOF) { eos = true; return OkStatus; }
+            if (received == AVERROR_INVALIDDATA) {
+                if (++damaged > kMaxDamaged) break;
+                continue;
+            }
             if (received != AVERROR(EAGAIN) || draining_) break;
             const int read = av_read_frame(file_, packet_);
-            if (read == AVERROR_EOF) {
+            // The demuxer can hand out a short packet or "invalid data" after a
+            // failed read; only the I/O context keeps the real cause.
+            if (file_->pb->error < 0 && file_->pb->error != AVERROR_EOF) {
+                AUREA_LOG_WARN("export: leitura da fonte de video falhou (%d)", file_->pb->error);
+                av_packet_unref(packet_);
+                break;
+            }
+            if (read < 0) {
+                if (read != AVERROR_EOF && read != AVERROR_INVALIDDATA) break;
+                if (read != AVERROR_EOF) AUREA_LOG_WARN("export: fonte de video cortada (%d); segue ate o ultimo quadro inteiro", read);
                 draining_ = true;
                 if (avcodec_send_packet(codec_, nullptr) < 0) break;
                 continue;
             }
-            if (read < 0) break;
             const int sent = packet_->stream_index == index_ ? avcodec_send_packet(codec_, packet_) : 0;
             av_packet_unref(packet_);
+            if (sent == AVERROR_INVALIDDATA && ++damaged <= kMaxDamaged) {
+                AUREA_LOG_WARN("export: pacote danificado na fonte de video; pulado");
+                continue;
+            }
             if (sent < 0) break;
         }
         return {Errc::DecodeFailed, "FFmpeg: nao foi possivel decodificar o proximo quadro da fonte"};

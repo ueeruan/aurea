@@ -85,8 +85,12 @@ internal fun CharacterPanel(env: PanelEnv) {
     val store = env.store
     val layer = store.primary
     val revision = store.rigRevision
-    val info = remember(layer, revision, store.curveRevision, store.playhead) { layer?.let { store.characterInfo(it) } }
+    val info = remember(layer, revision, store.curveRevision, store.panelPlayhead) { layer?.let { store.characterInfo(it) } }
     var tab by rememberSaveable { mutableStateOf(TAB_FACE) }
+    if (store.characterParts.layer != null) {
+        CharacterPartsPanel(env)
+        return
+    }
     val ready = info != null && info.exists
     val tabs = if (!ready) emptyList() else listOf(
         PanelTab(TAB_FACE, stringResource(R.string.l2d_tab_face), glyph = CupertinoGlyph.PersonCropCircle, tag = "live2d.aba.rosto"),
@@ -144,8 +148,9 @@ private fun CreateFace(env: PanelEnv, store: EditorStore, layer: Long) {
         KitHint(stringResource(R.string.editor_camada_bloqueada_desbloqueie_editar))
         return
     }
-    KitHint(stringResource(R.string.l2d_create_hint))
-    Spacer(Modifier.height(8.dp))
+    KitHint(stringResource(if (store.characterAlive) R.string.l2d_create_hint else R.string.l2d_create_still))
+    ToggleLine(stringResource(R.string.l2d_alive), store.characterAlive, Modifier.testTag("live2d.sozinho")) { store.characterAlive = it }
+    Spacer(Modifier.height(6.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Live2DTile(stringResource(R.string.l2d_create), CupertinoGlyph.WandStars, accent = true, tag = "live2d.criar", weight = 2f) {
             store.characterCreate(layer)
@@ -754,9 +759,19 @@ private fun CopyToggle(store: EditorStore, layer: Long, @StringRes label: Int, o
 
 // --- Ajustes --------------------------------------------------------------------------------
 
+/** O que mexe sem keyframe: piscar, balançar e respirar, com os valores de fábrica do motor (character_create). */
+private val AliveParams = intArrayOf(CharacterParam.BLINK, CharacterParam.IDLE, CharacterParam.BREATH)
+private val AliveDefaults = floatArrayOf(1f, 0.7f, 0.5f)
+
 @Composable
 private fun AdjustFace(env: PanelEnv, store: EditorStore, layer: Long, info: CharacterInfo) {
-    KitHint(stringResource(R.string.l2d_alive_hint))
+    val alive = AliveParams.any { info[it] > 0f }
+    ToggleLine(stringResource(R.string.l2d_alive), alive, Modifier.testTag("live2d.sozinho")) { on ->
+        // Um toque = um passo de desfazer: os três juntos, no valor de fábrica ou em zero.
+        store.characterSet(layer, AliveParams, if (on) AliveDefaults else FloatArray(AliveParams.size), false)
+        store.rigGestureEnd()
+    }
+    KitHint(stringResource(if (alive) R.string.l2d_alive_hint else R.string.l2d_alive_off))
     Percent(env, store, layer, R.string.l2d_blink, info[CharacterParam.BLINK], 0f, 1f, "live2d.piscar", CharacterParam.BLINK)
     Percent(env, store, layer, R.string.l2d_idle, info[CharacterParam.IDLE], 0f, 0.7f, "live2d.balancar", CharacterParam.IDLE)
     Percent(env, store, layer, R.string.l2d_breath, info[CharacterParam.BREATH], 0f, 0.5f, "live2d.respirar", CharacterParam.BREATH)
@@ -764,8 +779,9 @@ private fun AdjustFace(env: PanelEnv, store: EditorStore, layer: Long, info: Cha
     Spacer(Modifier.height(6.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (info.split) {
+            Live2DTile(stringResource(R.string.l2d_fix), CupertinoGlyph.Paintbrush, accent = true, tag = "live2d.corrigir") { store.characterParts.open(layer) }
             if (store.editingLayers.firstOrNull { it.id == layer }?.kind == 12)
-                Live2DTile(stringResource(R.string.l2d_edit_parts), CupertinoGlyph.RectangleStack, tag = "live2d.partes") { store.openPrecomp(layer) }
+                Live2DTile(stringResource(R.string.l2d_open_layers), CupertinoGlyph.RectangleStack, tag = "live2d.partes") { store.openPrecomp(layer) }
         } else {
             Live2DTile(stringResource(R.string.face_rig_split), CupertinoGlyph.RectangleStack, accent = true, tag = "live2d.separar") {
                 store.characterCreate(layer)

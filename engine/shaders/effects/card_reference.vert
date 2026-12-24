@@ -16,6 +16,7 @@
 //  Behaviour reference: build/reference/effects-20261115/batch-b/cards.md.
 // =============================================================================
 #include "../common/bindings.glsl"
+#include "../common/color.glsl"
 
 layout(set = 0, binding = AUREA_TEX2) uniform sampler2D u_grad1;   // Card Wipe gradient / Card Dance gradient 1
 layout(set = 0, binding = AUREA_TEX3) uniform sampler2D u_grad2;   // Card Dance gradient 2
@@ -24,7 +25,7 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     vec4 layer;        // W, H, columns, rows
     vec4 region;       // output region (layer px): x, y, w, h
     vec4 inputMap;     // input texture region (layer px)
-    vec4 mode;         // 0 wipe / 1 dance, back source (0 none, 1 self, 2 layer), seed, z bias allowed
+    vec4 mode;         // 0 wipe / 1 dance / 2 edge tone pass, back source (0 none, 1 self, 2 layer), seed, z bias allowed
     vec4 camera[4];    // card space -> homogeneous (x, y, z, w), rows
     vec4 eye;          // camera position (card space), two-sided lighting
     vec4 light;        // point: position, distant: direction; w = 1 point
@@ -33,7 +34,7 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     vec4 specular;     // normalised rgb, w = exponent on cos^2
     vec4 wipe0;        // completion, window, step, 1 - window
     vec4 wipe1;        // timing randomness, card scale, flip axis (1..3), flip direction (1..3)
-    vec4 wipe2;        // flip order (0..8), time (s), gradient present, unused
+    vec4 wipe2;        // flip order (0..8), time (s), gradient present, cards tagged for the edge tone pass
     vec4 jitterPos;    // amounts (px): x, y, z
     vec4 jitterPosSpeed;
     vec4 jitterRot;    // amounts (deg): x, y, z
@@ -88,9 +89,17 @@ mat4 rot_axis(int axis, float deg) {
 }
 
 // --- Card Dance gradient channels ----------------------------------------------
+// The native effect reads display-coded 8-bit values; the layer images here are
+// linear light, premultiplied. Without the conversion a mid gray (0.5 on
+// screen, "no movement") read as 0.21 and every photo collapsed backwards.
+vec4 display_premultiplied(vec4 c) {
+    float a = clamp(c.a, 0.0, 1.0);
+    vec3 straight = a > 0.0 ? clamp(c.rgb / a, vec3(0.0), vec3(1.0)) : vec3(0.0);
+    return vec4(linear_to_srgb(straight) * a, a);
+}
 ivec4 texel8(int layerIndex, ivec2 at) {
     vec4 c = layerIndex == 1 ? texelFetch(u_grad1, at, 0) : texelFetch(u_grad2, at, 0);
-    return ivec4(clamp(floor(c * 255.0 + 0.5), 0.0, 255.0));
+    return ivec4(clamp(floor(display_premultiplied(c) * 255.0 + 0.5), 0.0, 255.0));
 }
 float channel_value(int k, vec2 uvFromBottom) {
     const vec4 ch = p.channel[k];
@@ -133,7 +142,7 @@ float gradient_intensity(vec2 uvFromBottom) {
     at = clamp(at, ivec2(0), size - 1);
     vec4 c = texelFetch(u_grad1, at, 0);
     // The native wipe reads straight 8-bit RGB.
-    vec3 straight = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);
+    vec3 straight = c.a > 0.0 ? linear_to_srgb(clamp(c.rgb / c.a, vec3(0.0), vec3(1.0))) : vec3(0.0);
     vec3 b = clamp(floor(straight * 255.0 + 0.5), 0.0, 255.0);
     return (b.r + b.g + b.b) / 765.0;
 }
@@ -145,6 +154,10 @@ void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // discarded vertex
 
     const uint vid = uint(gl_VertexIndex);
+    if (p.mode.x > 1.5) {   // edge tone pass: one full-screen triangle
+        gl_Position = vec4(vid == 1u ? 3.0 : -1.0, vid == 2u ? 3.0 : -1.0, 0.0, 1.0);
+        return;
+    }
     const uint card = vid / 6u;
     const uint k = vid % 6u;
     const int cols = max(int(p.layer.z + 0.5), 1);
@@ -156,9 +169,10 @@ void main() {
     const float W = p.layer.x, H = p.layer.y;
     const float fc = 1.0 / float(cols), fr = 1.0 / float(rows);
     const float left = (float(col) * fc - 0.5) * W;
-    const float right = left + fc * W;
+    // The same expression as the neighbour's left edge: no seam between cards at rest.
+    const float right = (float(col + 1) * fc - 0.5) * W;
     const float bottom = (float(row) * fr - 0.5) * H;
-    const float top = bottom + fr * H;
+    const float top = (float(row + 1) * fr - 0.5) * H;
     const vec2 c = vec2(left + fc * W * 0.5, bottom + fr * H * 0.5);
     const bool dance = p.mode.x > 0.5;
 

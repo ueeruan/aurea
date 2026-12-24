@@ -5,6 +5,7 @@
 //  lidos por um decodificador de teste como o da plataforma.
 // =============================================================================
 #include <array>
+#include "CaptureRetry.hpp"
 #include "aurea/export/ImageEncode.hpp"
 #include "aurea/media/ImageCache.hpp"
 #include "stb_image.h"   // a implementação mora no GltfImporter.cpp
@@ -250,7 +251,7 @@ AUREA_TEST(ManyPhotos, StackedPhotosStayInsideTheTextureBudget) {
     // Uns quadros: o primeiro ainda divide a GPU com as fotos cheias da pilha.
     for (i64 frame = 1; frame <= 6; ++frame) {
         s.seek(frame);
-        AUREA_CHECK(s.e.capture_frame_rgba(kH, px, w, h).ok());
+        AUREA_CHECK(retry_capture([&] { return s.e.capture_frame_rgba(kH, px, w, h); }).ok());
     }
     AUREA_CHECK_EQ(w, kW); AUREA_CHECK_EQ(h, kH);
     if (w != kW || h != kH) return;

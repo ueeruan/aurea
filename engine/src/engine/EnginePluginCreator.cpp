@@ -46,6 +46,7 @@ std::string Engine::preview_plugin_draft(const char* folder, u32 width, u32 heig
     const u32 askH = std::clamp<u32>(height, 16, 1024);
 
     plugins::InstallHooks hooks;
+    hooks.memoryReady = [this](std::string& error) { return plugin_memory_ready(error); };
     hooks.supportsCompute = [this](const plugins::ComputeDecl& compute) {
         std::lock_guard<std::mutex> rl(renderMutex_);
         return gpu_ && plugins::simulation_supported(gpu_->capabilities(), compute);

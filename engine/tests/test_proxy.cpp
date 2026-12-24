@@ -515,7 +515,7 @@ AUREA_TEST(PreviewProxy, StatesProgressCancelRegenerateFailureAndModeOff) {
     // Gerar de novo: à frente da fila, até ficar pronto.
     AUREA_CHECK(service.regenerate(a));
     std::shared_ptr<const PreviewProxy> proxy;
-    AUREA_CHECK(wait_for_ms([&] { return !!(proxy = service.request(a)); }, 6000));
+    AUREA_CHECK(wait_for_ms([&] { return !!(proxy = service.request(a)); }, 60000));
     AUREA_CHECK(service.status(a).state == ProxyState::Ready);
     AUREA_CHECK_EQ(factory.generated.load(), afterCancel + 1);
     AUREA_CHECK_EQ(service.summary().ready, 1u);

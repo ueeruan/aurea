@@ -208,8 +208,17 @@ public:
         }
         e.aux = e.resources->data_texture(h, texels, n, 1);
     }
-    Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, f32, LayerImage& out) const override {
-        AeUniforms u = ae_uniforms(e, in);
+    Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, f32 margin, LayerImage& out) const override {
+        // DropShadow com "Expandir as bordas": a sombra cai FORA da caixa da camada. Presa na caixa, numa
+        // foto (opaca de ponta a ponta) ela nunca aparecia.
+        Rect region = in.region;
+        if (s_.kind == 29) {
+            const auto px = [&](const char* id) { const i32 i = find(id); return i < 0 ? 0.0f : std::clamp(std::fabs(fin(e.f(static_cast<u32>(i)), 0.0f)), 0.0f, 4000.0f); };
+            const i32 grow = find("expand_borders");
+            if (grow >= 0 && e.b(static_cast<u32>(grow)))
+                region = spread_region(in.region, std::ceil(px("shadow_blur") + px("shift_x")), std::ceil(px("shadow_blur") + px("shift_y")), e.placement, margin);
+        }
+        AeUniforms u = ae_uniforms(e, in, region);
         f32 v[192]{};
         u32 k = 0, inOp = 1, combine = 0;
         f32 bg = 1.0f;
@@ -308,7 +317,8 @@ public:
             }
             u.c[1] = EffectBuildContext::uv_map(in.region, bl.region);
             const PassTexture tex[1] = {PassTexture{bl.texture, {}, CommonSampler::LinearClamp}};
-            return ae_pass(ctx, in, u, shader_, "texture-lente", CommonSampler::LinearClamp, out, tex, 1);
+            return ae_pass(ctx, in, region, u, shader_, "texture-lente",
+                           s_.kind == 29 ? CommonSampler::LinearBorder : CommonSampler::LinearClamp, out, tex, 1);
         }
         return ae_pass(ctx, in, u, shader_, "texture", CommonSampler::LinearClamp, out);
     }

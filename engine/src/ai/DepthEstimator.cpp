@@ -4,8 +4,11 @@
 #include <gpu.h>
 #include "aurea/core/Log.hpp"
 #include "aurea/core/Time.hpp"
+#include "../hyper/neural/NeuralCommon.hpp"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <new>
 #include <vector>
 
@@ -19,6 +22,24 @@ const char* depth_model_param();
 namespace {
 constexpr const char* kInputBlob = "in0";
 constexpr const char* kOutputBlob = "out0";
+
+/// 1.2.6 (Depth Map quebrado): há driver em que a inferência na GPU termina
+/// sem erro e o mapa sai errado. O primeiro mapa do processo é conferido com a
+/// CPU, na mesma imagem; daí em diante vale o veredito.
+enum class GpuVerdict : int { Unknown = 0, Good, Bad };
+std::atomic<int> g_gpuVerdict{static_cast<int>(GpuVerdict::Unknown)};
+
+/// Erro médio do mapa da GPU, em fração da faixa (2 a 98 %) do mapa da CPU.
+/// Negativo = imagem sem relevo, não dá para julgar.
+f32 depth_map_error(const f32* gpu, const f32* cpu, u32 count) {
+    f32 lo = 0.0f, hi = 0.0f;
+    depth_percentiles(cpu, count, lo, hi);
+    const f32 range = hi - lo;
+    if (!(range > 1.0f)) return -1.0f;   // a rede devolve centenas numa foto comum
+    f64 sum = 0.0;
+    for (u32 i = 0; i < count; ++i) sum += std::fabs(static_cast<f64>(gpu[i]) - cpu[i]);
+    return static_cast<f32>(sum / count / range);
+}
 }
 
 struct DepthEstimator::Impl {
@@ -84,7 +105,9 @@ Status DepthEstimator::load(Backend requested) try {
     if (requested != Backend::Cpu && ncnn::get_gpu_count() > 0) {
         const int index = ncnn::get_default_gpu_index();
         if (index >= 0 && ncnn::get_gpu_device(index) && ncnn::get_gpu_device(index)->is_valid()
-            && (requested == Backend::Vulkan || ncnn::get_gpu_info(index).type() != 3)) {
+            && (requested == Backend::Vulkan
+                || (hyper::neural::vulkan_device_available()
+                    && g_gpuVerdict.load(std::memory_order_relaxed) != static_cast<int>(GpuVerdict::Bad)))) {
             impl_->net->set_vulkan_device(index);
             impl_->net->opt.use_vulkan_compute = true;
             impl_->backend = Backend::Vulkan;
@@ -159,6 +182,30 @@ Status DepthEstimator::run(const u8* pixels, u32 width, u32 height, u32 stride, 
             const float v = row[x];
             out[y * kSize + x] = std::isfinite(v) ? std::max(v, 0.0f) : 0.0f;
         }
+    }
+    if (cancel.load(std::memory_order_relaxed)) return Errc::Cancelled;
+    if (impl_->backend == Backend::Vulkan && impl_->fallback
+        && g_gpuVerdict.load(std::memory_order_relaxed) == static_cast<int>(GpuVerdict::Unknown)) {
+        // Sem memória ou sem CPU para conferir, fica o mapa que já saiu.
+        try {
+            DepthEstimator reference;
+            std::vector<f32> cpu(kPixels);
+            if (reference.load(Backend::Cpu).ok()
+                && reference.run(impl_->rgb.data(), kSize, kSize, kSize * 3, 3, cancel, cpu.data()).ok()) {
+                // Só para o teste: simula um driver que devolve o mapa errado.
+                if (std::getenv("AUREA_DEPTH_BAD_GPU")) std::fill(out, out + kPixels, 0.0f);
+                const f32 error = depth_map_error(out, cpu.data(), kPixels);
+                if (error > 0.05f) {
+                    g_gpuVerdict.store(static_cast<int>(GpuVerdict::Bad), std::memory_order_relaxed);
+                    AUREA_LOG_WARN("AI depth: mapa da GPU errado (%.3f); seguindo na CPU", static_cast<double>(error));
+                    std::copy(cpu.begin(), cpu.end(), out);
+                    std::swap(impl_->net, reference.impl_->net);
+                    std::swap(impl_->backend, reference.impl_->backend);
+                } else if (error >= 0.0f) {
+                    g_gpuVerdict.store(static_cast<int>(GpuVerdict::Good), std::memory_order_relaxed);
+                }
+            }
+        } catch (const std::bad_alloc&) { }
     }
     return cancel.load(std::memory_order_relaxed) ? Status{Errc::Cancelled} : OkStatus;
 } catch (const std::bad_alloc&) {

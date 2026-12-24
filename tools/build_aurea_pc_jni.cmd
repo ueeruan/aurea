@@ -14,6 +14,7 @@ set "PATH=%WSDK%\bin\%WSDKV%\x64;%VSROOT%\Common7\IDE\CommonExtensions\Microsoft
 set "INCLUDE=%INCLUDE%;%WSDK%\Include\%WSDKV%\ucrt;%WSDK%\Include\%WSDKV%\um;%WSDK%\Include\%WSDKV%\shared;%WSDK%\Include\%WSDKV%\winrt;%WSDK%\Include\%WSDKV%\cppwinrt"
 set "LIB=%LIB%;%WSDK%\Lib\%WSDKV%\ucrt\x64;%WSDK%\Lib\%WSDKV%\um\x64"
 set "VSLANG=1033"
+if not defined AUREA_JOBS set "AUREA_JOBS=12"
 set "ROOT=%~dp0.."
 set "FFROOT=%ROOT%\build\astra-ffmpeg\host-dev\ffmpeg-8.1.2-full_build-shared"
 set "JDK=D:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot"
@@ -28,8 +29,8 @@ if not exist "%BD%\build.ninja" (
   cmake -S "%ROOT%\engine" -B "%BD%" -G Ninja -DCMAKE_BUILD_TYPE=Release -DAUREA_BUILD_TESTS=OFF -DAUREA_BUILD_DESKTOP_JNI=ON "-DCMAKE_C_FLAGS=/utf-8" "-DCMAKE_CXX_FLAGS=/utf-8" "-DAUREA_FFMPEG_ROOT=%FFROOT:\=/%" "-DAUREA_JDK_HOME=%JDK:\=/%" %FETCH% "-DCMAKE_RC_COMPILER=D:/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64/rc.exe" "-DCMAKE_MT=D:/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64/mt.exe" || exit /b 1
 )
 if "%~1"=="" (
-  cmake --build "%BD%" --parallel 12 --target aurea aurea_pc_smoke || exit /b 1
+  cmake --build "%BD%" --parallel %AUREA_JOBS% --target aurea aurea_pc_smoke || exit /b 1
 ) else (
-  cmake --build "%BD%" --parallel 12 --target %* || exit /b 1
+  cmake --build "%BD%" --parallel %AUREA_JOBS% --target %* || exit /b 1
 )
 endlocal

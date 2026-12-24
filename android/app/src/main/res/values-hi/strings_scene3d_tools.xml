@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ferramentas de cena 3D (22/12/2026): deformar, espalhar, física e movimento de câmera. -->
+<resources>
+    <string name="s3t_title">सीन टूल</string>
+    <string name="s3t_deform_more">एक और विरूपण जोड़ें</string>
+    <string name="fx3d_name_deform">3D विरूपण</string>
+    <string name="fx3d_desc_deform">3D ऑब्जेक्ट को मरोड़ता, मोड़ता, पतला करता, खींचता, लहराता या गोल करता है। कई एक साथ लगा सकते हैं।</string>
+    <string name="fx3d_name_scatter">सतह पर बिखेरें</string>
+    <string name="fx3d_desc_scatter">ऑब्जेक्ट की कॉपियाँ दूसरी 3D लेयर पर फैलाता है। सभी एक ही मेश इस्तेमाल करती हैं।</string>
+    <string name="fx3d_name_physics">भौतिकी से गिरना</string>
+    <string name="fx3d_desc_physics">अक्षर, हिस्से या कॉपियाँ गिरती, टकराती और ढेर बनाती हैं। उल्टा चलाने पर ऑब्जेक्ट बनता है।</string>
+    <string name="fx3d_name_camera_motion">कैमरा मूवमेंट</string>
+    <string name="fx3d_desc_camera_motion">हैंडहेल्ड कैमरा, लक्ष्य के चारों ओर चक्कर, डॉली ज़ूम और ऑटो फ़ोकस।</string>
+    <string name="fxp_deform_twist">मरोड़</string>
+    <string name="fxp_deform_arc">चाप</string>
+    <string name="fxp_deform_ring">छल्ला</string>
+    <string name="fxp_deform_tip">नोक</string>
+    <string name="fxp_deform_flag">झंडा</string>
+    <string name="fxp_deform_jelly">जेली</string>
+    <string name="fxp_deform_ball">गेंद</string>
+    <string name="fxp_physics_fall">गिरना</string>
+    <string name="fxp_physics_rubber">रबर</string>
+    <string name="fxp_physics_burst">फटना</string>
+    <string name="fxp_physics_build">जोड़ना</string>
+    <string name="fxp_camera_hand">हल्का हैंडहेल्ड</string>
+    <string name="fxp_camera_action">ऐक्शन</string>
+    <string name="fxp_camera_orbit">पूरा चक्कर</string>
+    <string name="copies_sphere">गोला</string>
+    <string name="copies_spiral">सर्पिल</string>
+    <string name="copies_cube">घन</string>
+    <string name="copies_rise">लहर में आना</string>
+</resources>

@@ -624,17 +624,6 @@ private struct StudioProjectBar: View {
             .padding(.horizontal, 4)
             .accessibilityLabel("\(short)p \(AureaText.t("editor_ajustes_projeto"))")
             .accessibilityIdentifier("studio.resolution")
-            // AureaEdita (AutoEditView.swift): antes do exportar, como na Composição.
-            Button { model.pause(); model.modelEdit.open(model: model) } label: {
-                CupertinoGlyph.text(CupertinoGlyph.WandStars, size: 19, color: AureaColors.accent)
-                    .frame(width: 38, height: 38)
-                    .background(AureaColors.editorRowPill, in: RoundedRectangle(cornerRadius: 10))
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(AureaPressStyle(shrink: 0.92))
-            .padding(.trailing, 4)
-            .accessibilityLabel(AureaText.t("aureaedita_title"))
-            .accessibilityIdentifier("studio.aureaEdita")
             StudioBoxButton(icon: .save, label: AureaText.t("edit_export"), tag: "studio.export",
                             fill: AureaColors.accent, tint: AureaColors.onAccent) { model.pause(); model.openExport() }
         }

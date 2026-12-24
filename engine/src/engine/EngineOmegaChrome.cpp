@@ -22,6 +22,7 @@
 #include "aurea/text/TextTransform.hpp"
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/timeline/Layer.hpp"
+#include "../timeline/RetimeKeys.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -49,7 +50,8 @@ bool kind_bound_effect(EffectTypeId type) noexcept {
         effect_type_id(text::kAnimatorEffect), effect_type_id(text::kAnimatorProEffect), effect_type_id(text::kTransformEffect),
         effect_type_id(text::kProgressEffect), effect_type_id(text::kRandomizerEffect), effect_type_id(text::kSpacingEffect),
         effect_type_id(effect_keys::kText3DLayout), effect_type_id(effect_keys::kShape3DLayout),
-        effect_type_id(effect_keys::kCloud3D),
+        effect_type_id(effect_keys::kCloud3D), effect_type_id(effect_keys::kDeform3D), effect_type_id(effect_keys::kScatterSurface3D),
+        effect_type_id(effect_keys::kPhysics3D), effect_type_id(effect_keys::kCameraMotion),
     };
     return std::find(std::begin(kTypes), std::end(kTypes), type) != std::end(kTypes)
         || scene3d::is_part3d_effect(type);
@@ -68,6 +70,7 @@ bool has_speed(const Layer& l) noexcept {
 void rebase_keys(Track& t, i64 delta) noexcept {
     if (delta == 0) return;
     for (Keyframe& k : t.keys) k.time.value += delta;
+    retime_keys::free_eases(t, [delta](i64 time) { return time + delta; });
     t.lastIndex = 0;
 }
 

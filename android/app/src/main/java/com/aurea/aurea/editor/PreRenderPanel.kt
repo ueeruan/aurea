@@ -57,6 +57,7 @@ import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.state.humanError
 import com.aurea.aurea.ui.ds.AureaAlert
 import com.aurea.aurea.ui.i18n.KeepLtr
+import com.aurea.aurea.ui.platform.PlayerRelease
 import com.aurea.aurea.ui.theme.AureaColors
 import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.CupertinoGlyph
@@ -389,7 +390,8 @@ private fun ActionSection(store: EditorStore) {
  */
 @Composable
 internal fun PreExportPlayer(store: EditorStore, path: String) {
-    val media = remember(path) { MediaPlayer() }
+    // [0] = o player da superfície atual; o anterior é solto fora da thread da tela.
+    val player = remember(path) { arrayOfNulls<MediaPlayer>(1) }
     var ready by remember(path) { mutableStateOf(false) }
     val status = store.preExport
     val loop = store.preRenderRange.loop
@@ -399,14 +401,26 @@ internal fun PreExportPlayer(store: EditorStore, path: String) {
             ((frame - status.inFrame) / status.fps * 1000.0).toInt() else 0
     }
     fun close() {
-        val seconds = runCatching { media.currentPosition / 1000.0 }.getOrDefault(-1.0)
+        // Antes de abrir não há instante nenhum: a posição 0 levaria o cabeçote ao começo do trecho.
+        val seconds = player[0]?.takeIf { ready }?.let { runCatching { it.currentPosition / 1000.0 }.getOrNull() } ?: -1.0
         store.closePreExportPlayer(seconds)
     }
+    val failed = stringResource(R.string.mural_failed_open)
+    // O arquivo não abre (sumiu do cache, decoder ocupado): avisa e fecha, em vez de ficar em "Preparando…".
+    fun fail(cause: Any?) {
+        if (store.preExportWatching != path) return
+        android.util.Log.w("Aurea", "pré-export não abriu: $cause")
+        store.closePreExportPlayer(-1.0)
+        store.showToast(failed)
+    }
+    fun letGo() {
+        ready = false
+        val old = player[0] ?: return
+        player[0] = null
+        PlayerRelease.release(old)
+    }
     DisposableEffect(path) {
-        onDispose {
-            runCatching { if (media.isPlaying) media.stop() }
-            runCatching { media.release() }
-        }
+        onDispose { letGo() }
     }
     val closeLabel = stringResource(R.string.prx_close)
     val title = stringResource(R.string.prx_watch)
@@ -418,28 +432,34 @@ internal fun PreExportPlayer(store: EditorStore, path: String) {
                     SurfaceView(ctx).also { view ->
                         view.holder.addCallback(object : SurfaceHolder.Callback {
                             override fun surfaceCreated(holder: SurfaceHolder) {
+                                val media = MediaPlayer()
+                                player[0] = media
+                                PlayerRelease.whenFree {
+                                    if (player[0] === media) open(media, holder)   // senão a superfície já se foi
+                                }
+                            }
+                            private fun open(media: MediaPlayer, holder: SurfaceHolder) {
                                 runCatching {
                                     media.setDataSource(path)
                                     media.setDisplay(holder)
                                     media.setOnPreparedListener {
+                                        if (player[0] !== media) return@setOnPreparedListener
                                         ready = true
                                         it.isLooping = loop
                                         if (startMs > 0) it.seekTo(startMs)
                                         it.start()
                                     }
+                                    media.setOnErrorListener { _, what, extra -> if (player[0] === media) fail("$what/$extra"); true }
                                     media.prepareAsync()
-                                }
+                                }.onFailure { fail(it) }
                             }
                             override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) = Unit
-                            override fun surfaceDestroyed(h: SurfaceHolder) {
-                                runCatching { media.reset() }
-                                ready = false
-                            }
+                            override fun surfaceDestroyed(h: SurfaceHolder) = letGo()
                         })
                     }
                 },
                 modifier = Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(aspect)
-                    .tocavel(shrink = 1f) { if (ready) { if (media.isPlaying) media.pause() else media.start() } },
+                    .tocavel(shrink = 1f) { player[0]?.takeIf { ready }?.let { if (it.isPlaying) it.pause() else it.start() } },
             )
             if (!ready) {
                 Text(stringResource(R.string.prx_preparing), modifier = Modifier.align(Alignment.Center),

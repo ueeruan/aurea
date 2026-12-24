@@ -1088,6 +1088,9 @@ public:
     void set_live_headroom(TransientTexturePool::LiveHeadroom headroom, void* context) noexcept {
         pool_.set_live_headroom(headroom, context);
     }
+    void set_headroom_floor(TransientTexturePool::LiveHeadroom measure, void* context, u64 floorBytes) noexcept {
+        pool_.set_headroom_floor(measure, context, floorBytes);
+    }
     void set_tracked_resource_budget(u64 bytes, TransientTexturePool::KnownResourceUse knownUse = nullptr, void* context = nullptr) noexcept {
         pool_.set_tracked_resource_budget(bytes, knownUse, context);
         temporalBudget_ = bytes ? std::min<u64>(bytes / 8, 64ull << 20) : 32ull << 20;
@@ -1311,6 +1314,9 @@ private:
         u64 bytes = 0;  ///< da RGBA8 (com mips, quando tem)
     };
     void destroy_image_linear(ImageTexture& img) noexcept;
+    /// O quadro `frameNumber` do backend não chegou a rodar o grafo: solta o que
+    /// ele guardou nos caches (a textura existe, mas nada foi desenhado nela).
+    void drop_unrecorded_caches(u64 frameNumber) noexcept;
     struct PendingUpload;
     /// Os pixels de `source` até o envio: do cache sem copiar; os outros, copiados.
     [[nodiscard]] static bool hold_upload_pixels(PendingUpload& up, const ImagePixels& source,
@@ -1680,7 +1686,15 @@ private:
     /// na GPU. Falso = sem rede para este par agora (o chamador usa a GPU).
     [[nodiscard]] bool neural_interpolate(const RenderLayer& layer, u64 pairKey, FGTexture a, FGTexture b, FGTexture target) noexcept;
     std::unique_ptr<NeuralRetime> neural_;
-    struct NeuralTextures { TextureHandle flow{}, mask{}; u32 width = 0, height = 0; u64 key = 0; } neuralTex_{};
+    /// O campo da rede na GPU, um par por camada do quadro: o envio entra na
+    /// lista de comandos antes de TODOS os passes, então duas camadas no mesmo
+    /// par liam as duas o campo da última.
+    struct NeuralTextures { TextureHandle flow{}, mask{}; u32 width = 0, height = 0; u64 key = 0, lastFrame = 0, layer = 0; f32 validU = 1.0f, validV = 1.0f; };
+    std::vector<NeuralTextures> neuralTex_;
+    std::unordered_map<u64, u8> neuralTracking_;   ///< rastreio de cada camada no último quadro
+    u64 neuralAskFrame_ = ~0ull;
+    u32 neuralAsked_ = 0;                          ///< pedidos à rede no quadro neuralAskFrame_
+    bool cacheOnlyFrame_ = false;                  ///< quadro adiantado para o cache da prévia
     void (*neuralReadyFn_)(void*) = nullptr;
     void* neuralReadyCtx_ = nullptr;
 public:

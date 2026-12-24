@@ -173,6 +173,30 @@ AUREA_TEST(puppet_solver, dense_mesh_stays_exact) {
     AUREA_CHECK(finite);
 }
 
+AUREA_TEST(puppet_solver, repeated_pose_is_identical_and_any_change_is_seen) {
+    puppet::Mesh mesh;
+    puppet::build_mesh(400.0f, 300.0f, 300, 3.0f, mesh);
+    std::vector<puppet::Pin> pins(3);
+    pins[0].rest = pins[0].pos = Vec2{50.0f, 50.0f};
+    pins[1].rest = pins[1].pos = Vec2{350.0f, 60.0f};
+    pins[2].rest = Vec2{200.0f, 250.0f};
+    pins[2].pos = Vec2{240.0f, 270.0f};
+    std::vector<Vec2> first, again, moved, stiff;
+    puppet::deform(mesh, pins, 0.0f, first);
+    puppet::deform(mesh, pins, 0.0f, again);
+    AUREA_CHECK(first.size() == again.size());
+    for (usize i = 0; i < first.size() && i < again.size(); ++i) AUREA_CHECK(first[i].x == again[i].x && first[i].y == again[i].y);
+    puppet::deform(mesh, pins, 0.5f, stiff);
+    pins[2].pos.x += 0.25f;
+    puppet::deform(mesh, pins, 0.0f, moved);
+    const auto differs = [&](const std::vector<Vec2>& o) {
+        for (usize i = 0; i < o.size(); ++i) if (o[i].x != first[i].x || o[i].y != first[i].y) return true;
+        return false;
+    };
+    AUREA_CHECK(differs(stiff));
+    AUREA_CHECK(differs(moved));
+}
+
 AUREA_TEST(puppet_solver, full_rigidity_moves_each_part_rigidly) {
     // Rigidez 100%: cada parte vira o melhor movimento rígido dos pinos DELA.
     const std::vector<u8> occ = two_parts();

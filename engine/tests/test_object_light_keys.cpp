@@ -24,6 +24,7 @@
 #include "aurea/timeline/Layer.hpp"
 
 #if defined(AUREA_TEST_VULKAN)
+#include "CaptureRetry.hpp"
 #include "ImageIO.hpp"
 #include "VulkanBackend.hpp"
 #endif
@@ -293,7 +294,7 @@ struct GpuLightRig {
         Image8 img;
         std::vector<u8> rgba;
         u32 w = 0, h = 0;
-        AUREA_CHECK(e.capture_frame_rgba(maxDim, rgba, w, h).ok());
+        AUREA_CHECK(retry_capture([&] { return e.capture_frame_rgba(maxDim, rgba, w, h); }).ok());
         img.width = w;
         img.height = h;
         img.rgba = std::move(rgba);

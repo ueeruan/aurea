@@ -50,6 +50,9 @@ namespace fx_keys {
     /// Lote "AE 2026", segunda leva (AeEffects2026Extra.cpp): distorção e portão de ruído.
     inline constexpr const char* kDistortion   = "aurea.audio.distortion";
     inline constexpr const char* kGate         = "aurea.audio.gate";
+    /// 1.2.6 (AudioVoiceEffects.cpp): mudador de voz e nivelador de volume.
+    inline constexpr const char* kVoice        = "aurea.audio.voice_changer";
+    inline constexpr const char* kLeveler      = "aurea.audio.leveler";
 }
 
 /// Tipos de estágio da cadeia. `Envelope` é interno: o volume, os fades e o
@@ -70,6 +73,8 @@ enum class FxKind : u8 {
     Distortion,   ///< lote "AE 2026" (segunda leva): modelos de saturação + redutor de bits
     Gate,         ///< lote "AE 2026" (segunda leva): portão de ruído (limiar, ataque, retenção, soltura)
     Plugin,
+    Voice,        ///< tom em semitons (dois grãos cruzados), corpo, robô e rádio
+    Leveler,      ///< compressor com joelho, ataque, soltura e ganho de volta
 };
 
 // Índices dos parâmetros — o MESMO contrato da declaração do efeito
@@ -92,12 +97,18 @@ namespace fxp {
     enum Distortion : u32 { kDistType = 0, kDistDrive, kDistGain, kDistMix, kDistVolume, kDistBits, kDistDownsample,
                             kDistortionCount };
     enum Gate : u32 { kGateThreshold = 0, kGateAttack, kGateHold, kGateRelease, kGateCount };
+    enum Voice : u32 { kVoicePitch = 0, kVoiceBody, kVoiceRobot, kVoiceRobotTone, kVoiceRadio, kVoiceMix, kVoiceCount };
+    enum Leveler : u32 { kLevThreshold = 0, kLevRatio, kLevKnee, kLevAttack, kLevRelease, kLevGain, kLevMix, kLevelerCount };
 }
 
 /// Um modelo de distorção (lote "AE 2026"): a curva de `type` (0 corte suave,
 /// 1 corte duro, 2 saturação 1, 3 saturação 2, 4 válvula, 5 fuzz) aplicada a
 /// `x` já com o drive. Ímpar em todos menos a válvula (assimétrica). |saída| ≤ 1.
 [[nodiscard]] f32 distortion_curve(u32 type, f32 x) noexcept;
+
+/// Ganho (dB, ≤ 0) do nivelador para um nível de `levelDb`: a curva clássica de
+/// compressor com joelho de `kneeDb` em volta do limiar.
+[[nodiscard]] f32 leveler_reduction_db(f32 levelDb, f32 thresholdDb, f32 ratio, f32 kneeDb) noexcept;
 
 /// Um parâmetro de estágio: constante, ou um valor por quadro da composição
 /// da camada dona (a partir de `FxStage::frame0`), interpolado linearmente.

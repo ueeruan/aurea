@@ -153,14 +153,18 @@ void parallel_rows(u32 rows, u32 threads, Fn fn) noexcept {
     threads = std::clamp<u32>(threads, 1, 8);
     if (threads == 1 || rows < 32) { fn(0u, rows); return; }
     std::vector<std::thread> pool;
-    pool.reserve(threads - 1);
     const u32 step = (rows + threads - 1) / threads;
-    for (u32 t = 1; t < threads; ++t) {
-        const u32 a = t * step, b = std::min(rows, a + step);
-        if (a >= b) break;
-        pool.emplace_back([=] { fn(a, b); });
+    u32 started = 1;
+    try {
+        for (; started < threads && started * step < rows; ++started) {
+            const u32 a = started * step, b = std::min(rows, a + step);
+            pool.emplace_back([=] { fn(a, b); });
+        }
+    } catch (...) {
+        // Processo no limite de threads: quem subiu continua; o resto roda aqui.
     }
     fn(0u, std::min(rows, step));
+    if (started * step < rows) fn(started * step, rows);
     for (auto& th : pool) th.join();
 }
 

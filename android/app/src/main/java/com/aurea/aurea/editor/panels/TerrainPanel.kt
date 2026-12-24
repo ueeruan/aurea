@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -303,6 +304,17 @@ private fun TerrainPad(terrain: TerrainState, radius: Float, tag: String, descri
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var cursor by remember { mutableStateOf<Offset?>(null) }
     val stroke by rememberUpdatedState(onStroke)
+    // Traço em curso (último ponto em UV). Se a área sai da tela no meio do traço o gesto não avisa o fim,
+    // e o terreno ficava na malha rápida e parava de acompanhar o desfazer.
+    val lastUv = remember { arrayOfNulls<Pair<Float, Float>>(1) }
+    val strokeLayer = terrain.layer
+    DisposableEffect(strokeLayer) {
+        onDispose {
+            val open = lastUv[0]
+            lastUv[0] = null
+            if (open != null) { if (terrain.layer == strokeLayer) stroke(open.first, open.second, 2) else terrain.dropStroke() }
+        }
+    }
     LaunchedEffect(terrain.layer, terrain.revision) { bitmap = terrain.preview(256) ?: bitmap }
     fun uv(p: Offset, size: IntSize) = if (size.width > 0 && size.height > 0)
         (p.x / size.width).coerceIn(0f, 1f) to (p.y / size.height).coerceIn(0f, 1f) else 0.5f to 0.5f
@@ -322,13 +334,14 @@ private fun TerrainPad(terrain: TerrainState, radius: Float, tag: String, descri
             .pointerInput(terrain.layer) {
                 var last = Offset.Zero
                 detectDragGestures(
-                    onDragStart = { p -> last = p; cursor = p; val (u, v) = uv(p, size); stroke(u, v, 0) },
-                    onDragEnd = { cursor = null; val (u, v) = uv(last, size); stroke(u, v, 2) },
-                    onDragCancel = { cursor = null; val (u, v) = uv(last, size); stroke(u, v, 2) },
+                    onDragStart = { p -> last = p; cursor = p; val (u, v) = uv(p, size); lastUv[0] = u to v; stroke(u, v, 0) },
+                    onDragEnd = { cursor = null; lastUv[0] = null; val (u, v) = uv(last, size); stroke(u, v, 2) },
+                    onDragCancel = { cursor = null; lastUv[0] = null; val (u, v) = uv(last, size); stroke(u, v, 2) },
                 ) { change, _ ->
                     last = change.position
                     cursor = change.position
                     val (u, v) = uv(change.position, size)
+                    lastUv[0] = u to v
                     stroke(u, v, 1)
                 }
             },

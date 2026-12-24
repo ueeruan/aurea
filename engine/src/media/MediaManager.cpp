@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <system_error>
 #include <chrono>
 
 namespace aurea {
@@ -89,8 +90,9 @@ void MediaManager::retire_locked(Entry&& entry) {
     }
     {
         std::lock_guard<std::mutex> lock(retireMutex_);
+        // A thread nasce antes da primeira fonte (source_for): sem ela aqui não há
+        // o que aposentar.
         retired_.push_back(std::move(entry));
-        if (!retireThread_.joinable()) retireThread_ = std::thread([this] { retire_main(); });
     }
     retireWake_.notify_all();
 }
@@ -270,7 +272,16 @@ VideoSource* MediaManager::source_for(LayerId layer, AssetId assetId, const Asse
                     e.source->set_ready_callback(readyFn_, readyCtx_);
                     e.source->set_work_counter(&decodeWork_);
                     e.source->set_persistent_retry(persistentRetry_);
-                    e.source->start();
+                    if (!e.source->start()) {
+                        // Sem thread agora (limite do processo): é um open recusado.
+                        AUREA_LOG_WARN("decoder da camada sem thread de decode; tenta de novo");
+                        e.source.reset();
+                        e.failed = true;
+                        e.failedFrame = frameNumber;
+                        ++e.failures;
+                        e.retryAtNs = monotonic_ns() + open_retry_delay_ns(e.failures);
+                        return nullptr;
+                    }
                     if (suspended_) e.source->suspend();
                 }
             }
@@ -384,6 +395,11 @@ VideoSource* MediaManager::source_for(LayerId layer, AssetId assetId, const Asse
     const bool portable = portableExportSources_ && cpuDecode && !proxy && asset.kind == AssetKind::Video;
     // Capture the model asset only for a new opener. Reusing an existing
     // source must not copy its full VFR timestamp table every render.
+    try {
+    {
+        std::lock_guard<std::mutex> closing(retireMutex_);
+        if (!retireThread_.joinable()) retireThread_ = std::thread([this] { retire_main(); });
+    }
     pending->worker = std::thread([pending, factory, asset, proxy, ready, context, openPriority, portable] {
         if (proxy) {
             Asset decodeAsset = asset;
@@ -401,6 +417,16 @@ VideoSource* MediaManager::source_for(LayerId layer, AssetId assetId, const Asse
         pending->ready.store(true, std::memory_order_release);
         if (ready) ready(context);
     });
+    } catch (const std::system_error&) {
+        // pthread_create recusado (muitos clipes, processo no limite): antes a
+        // exceção fechava o app. Vira open que falhou, com a mesma nova tentativa.
+        AUREA_LOG_WARN("decoder da camada sem thread para abrir; tenta de novo");
+        e.opening.reset();
+        e.failed = true;
+        e.failedFrame = frameNumber;
+        ++e.failures;
+        e.retryAtNs = monotonic_ns() + open_retry_delay_ns(e.failures);
+    }
     entries_.push_back(std::move(e));
     return nullptr;
 }

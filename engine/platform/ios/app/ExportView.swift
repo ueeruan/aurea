@@ -17,6 +17,8 @@ private enum ExportItem: String, CaseIterable {
     case video, package, frame, sequence, gif
     /// 1.2.5: WebP animado sem perda (bordas e sombras com alfa inteiro).
     case webp
+    /// Só o som: a mixagem do projeto em WAV (`AureaModel.exportAudioFile`).
+    case audio
     var kind: ExportKind? {
         switch self {
         case .video: return .video
@@ -25,6 +27,7 @@ private enum ExportItem: String, CaseIterable {
         case .sequence: return .sequence
         case .gif: return .gif
         case .webp: return .webp
+        case .audio: return nil
         }
     }
     var nameKey: String {
@@ -35,6 +38,7 @@ private enum ExportItem: String, CaseIterable {
         case .sequence: return "om_exp_opt_sequence"
         case .gif: return "om_exp_opt_gif"
         case .webp: return "om_exp_opt_webp"
+        case .audio: return "om_exp_opt_audio"
         }
     }
     var noteKey: String { "om_exp_note_" + rawValue }
@@ -46,6 +50,7 @@ private enum ExportItem: String, CaseIterable {
         case .sequence: return CupertinoGlyph.SquareStack3dUp
         case .gif: return CupertinoGlyph.PlayRectangle
         case .webp: return CupertinoGlyph.Sparkles
+        case .audio: return CupertinoGlyph.Waveform
         }
     }
 }
@@ -292,6 +297,8 @@ struct ExportView: View {
                                                             quality: options.quality, customMbps: options.bitrateMbps)) / 1_000_000
             return seconds > 0 ? (mbps * 1_000_000 + Double(options.audioBitrateKbps) * 1000) * seconds / 8 * 1.015 : 0
         }
+        // Só o som: 48 kHz × 2 canais × 2 bytes + o cabeçalho.
+        if which == .audio { return Double(model.engine.exportDuration(true)) / max(1, model.compositionFps) * 192_000 + 44 }
         guard which.kind == model.exportOptions.kind else {
             // O plano do motor lê as opções do modelo: só o item escolhido tem plano.
             return 0
@@ -328,7 +335,7 @@ struct ExportView: View {
                         .accessibilityLabel(AureaText.t(entry.nameKey))
                         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                         .accessibilityIdentifier("export.option.\(entry.rawValue)")
-                        let hasSettings = entry != .package
+                        let hasSettings = entry != .package && entry != .audio
                         Button {
                             if hasSettings { pick(entry); settings = entry } else { showInfo(entry) }
                         } label: {
@@ -417,6 +424,8 @@ struct ExportView: View {
                 segmented([("media", AureaText.t("project_file_include_media")), ("project", AureaText.t("project_file_without_media"))],
                           selected: includeMedia ? "media" : "project", tag: "export.settings.package") { includeMedia = $0 == "media" }
                 hint(AureaText.t("om_exp_package_info"))
+            case .audio:
+                hint(AureaText.t("om_exp_note_audio"))
             case .frame, .sequence:
                 label("om_exp_resolution")
                 let short = min(model.compositionWidth, model.compositionHeight)
@@ -696,6 +705,19 @@ struct ExportView: View {
         if item == .package {
             guard let path = model.projectURL?.path else { return }
             model.exportProjectFile(path: path, title: model.projectName, includeMedia: includeMedia) { url in
+                if let url { sharedProject = SharedProjectFile(url: url) }
+            }
+            return
+        }
+        if item == .audio {
+            guard model.engine.exportDuration(true) >= 1 else {
+                AureaPopupPresenter.shared.presentDialog { close in
+                    AureaDialog(title: nil, message: AureaText.t("om_exp_empty_project"),
+                                actions: [DialogAction(AureaText.t("common_ok"), role: .positive)], onDismiss: close, tag: "export.precheck")
+                }
+                return
+            }
+            model.exportAudioFile { url in
                 if let url { sharedProject = SharedProjectFile(url: url) }
             }
             return
@@ -1058,16 +1080,16 @@ private struct ExportResultPage: View {
                                              glyph: saved ? CupertinoGlyph.CheckmarkCircleFill : CupertinoGlyph.ArrowDownToLine, tag: "export.result.save") {
                                     // Bug #12: já em Fotos → só confirma (sem seletor de Arquivos).
                                     // A sequência .zip (rótulo "Salvar em Arquivos") abre Arquivos.
-                                    if model.exportedKind == .sequence { savingToFiles = true }
+                                    if model.exportedKind == .sequence { ifFileExists { savingToFiles = true } }
                                     else if model.exportSavedToPhotos {
                                         let first = model.exportMessage?.components(separatedBy: "\n").first ?? ""
                                         confirm(first.isEmpty ? AureaText.t("om_exp_saved_photos") : first)
                                     } else { model.retrySaveExportToPhotos() }
                                 }
-                                resultButton(AureaText.t("editor_compartilhar"), glyph: CupertinoGlyph.SquareArrowUp, tag: "export.result.share") { sharing = true }
+                                resultButton(AureaText.t("editor_compartilhar"), glyph: CupertinoGlyph.SquareArrowUp, tag: "export.result.share") { ifFileExists { sharing = true } }
                             }
                             if model.exportedKind != .sequence {
-                                Button { savingToFiles = true } label: {
+                                Button { ifFileExists { savingToFiles = true } } label: {
                                     Text(AureaText.t("om_exp_save_as")).font(.aurea(size: 15)).foregroundStyle(AureaColors.onImage70)
                                         .frame(maxWidth: .infinity).frame(height: 44).contentShape(Rectangle())
                                 }
@@ -1090,6 +1112,13 @@ private struct ExportResultPage: View {
             }
         }
         .onDisappear { noticeTask?.cancel() }
+    }
+
+    /// O arquivo pode ter saído depois do export (apagado no app Arquivos ou no
+    /// Armazenamento): o seletor de exportar do UIKit aborta o app sem ele.
+    private func ifFileExists(_ open: () -> Void) {
+        if let url = model.exportedURL, FileManager.default.fileExists(atPath: url.path) { open() }
+        else { confirm(AureaText.t("msg_arquivo_nao_encontrado")) }
     }
 
     /// Mostra o aviso por 2,2 s e o anuncia ao VoiceOver.
@@ -1220,25 +1249,64 @@ private struct ResultPlayerLayer: UIViewRepresentable {
 /// GIF animado (os quadros e os tempos do arquivo).
 private struct ResultGifView: UIViewRepresentable {
     let url: URL
-    func makeUIView(context: Context) -> UIImageView {
-        let view = UIImageView(); view.contentMode = .scaleAspectFit
+    func makeUIView(context: Context) -> ResultAnimationView {
+        let view = ResultAnimationView(url: url); view.contentMode = .scaleAspectFit
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        if let source = CGImageSourceCreateWithURL(url as CFURL, nil) {
-            var images: [UIImage] = []
+        return view
+    }
+    func updateUIView(_ view: ResultAnimationView, context: Context) {}
+}
+
+/// O GIF/WebP pronto em laço, um quadro decodificado por vez, fora da main e no
+/// tamanho da tela. Com `UIImage.animatedImage` todos os quadros ficavam na memória
+/// (10 s a 30 qps em 720 × 1280 = 1,1 GB) e o iOS matava o app logo depois do export.
+private final class ResultAnimationView: UIImageView {
+    /// Uma passada do laço: solta (nil) quando a tela sai.
+    private final class Run: @unchecked Sendable {}
+    private let url: URL
+    private let queue = DispatchQueue(label: "com.aurea.result-animation", qos: .userInitiated)
+    private var run: Run?
+
+    init(url: URL) { self.url = url; super.init(frame: .zero) }
+    required init?(coder: NSCoder) { return nil }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { run = nil; return }
+        guard run == nil else { return }
+        let current = Run(), url = self.url
+        run = current
+        let side = max(UIScreen.main.nativeBounds.width, UIScreen.main.nativeBounds.height)
+        queue.async { [weak self, weak current] in
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return }
+            let count = CGImageSourceGetCount(source)
             var duration: Double = 0
-            for i in 0..<CGImageSourceGetCount(source) {
-                guard let cg = CGImageSourceCreateImageAtIndex(source, i, nil) else { continue }
-                images.append(UIImage(cgImage: cg))
+            for i in 0..<count {
                 let props = CGImageSourceCopyPropertiesAtIndex(source, i, nil) as? [CFString: Any]
                 let gif = props?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
                 duration += (gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double) ?? (gif?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
             }
-            view.image = images.count > 1 ? UIImage.animatedImage(with: images, duration: duration) : images.first
+            guard count > 0, let current else { return }
+            self?.step(source, index: 0, count: count, interval: max(0.01, duration / Double(count)), side: side, run: current)
         }
-        return view
     }
-    func updateUIView(_ view: UIImageView, context: Context) {}
+
+    /// Na `queue`: decodifica o quadro, mostra e agenda o próximo.
+    private nonisolated func step(_ source: CGImageSource, index: Int, count: Int, interval: Double, side: CGFloat, run current: Run) {
+        let started = DispatchTime.now()
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: side]
+        let frame = autoreleasepool { CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.run === current else { return }
+            if let frame { self.image = UIImage(cgImage: frame) }
+            guard count > 1 else { return }
+            self.queue.asyncAfter(deadline: started + interval) { [weak self] in
+                self?.step(source, index: (index + 1) % count, count: count, interval: interval, side: side, run: current)
+            }
+        }
+    }
 }
 
 /// "Salvar em Arquivos": o seletor do sistema exporta uma CÓPIA (o original

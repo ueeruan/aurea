@@ -23,6 +23,21 @@ void TransientTexturePool::begin_frame(GPUBackend& backend, u64 frameNumber) noe
     frame_ = frameNumber;
     stats_.createdThisFrame = 0;
     stats_.destroyedThisFrame = 0;
+    frameHeadroom_ = headroomFloor_ && floorHeadroom_ ? floorHeadroom_(floorContext_) : ~0ull;
+    frameStartBytes_ = stats_.bytes;
+}
+
+bool TransientTexturePool::headroom_floor_refuses(u64 incomingBytes) const noexcept {
+    if (!headroomFloor_ || !floorHeadroom_) return false;
+    u64 room = floorHeadroom_(floorContext_);
+    if (room == ~0ull || room == 0) return false;   // sem medida
+    // O sistema só cobra a textura quando a GPU escreve nela: o que já foi criado
+    // neste quadro conta como gasto mesmo que a medida ainda não mostre.
+    if (frameHeadroom_ != ~0ull && stats_.bytes > frameStartBytes_) {
+        const u64 grown = stats_.bytes - frameStartBytes_;
+        room = std::min(room, frameHeadroom_ > grown ? frameHeadroom_ - grown : 0);
+    }
+    return room < headroomFloor_ || incomingBytes > room - headroomFloor_;
 }
 
 TextureHandle TransientTexturePool::acquire(const TextureDesc& desc) noexcept {
@@ -71,6 +86,14 @@ Result<TextureHandle> TransientTexturePool::acquire_checked(const TextureDesc& d
 
     if (!tracked_admission(desc, incoming, stats_.bytes))
         return Status{Errc::OutOfDeviceMemory, "textura transitoria fora do orcamento rastreado"};
+    // Anexo sem memória própria (memoryless) não pesa no processo.
+    if (!desc.transient && headroom_floor_refuses(incoming)) {
+        AUREA_LOG_WARN("pool: folga do sistema no fim antes de criar %ux%u (%s): pool=%llu pedido=%llu piso=%llu",
+                       desc.width, desc.height, desc.debugName ? desc.debugName : "?",
+                       static_cast<unsigned long long>(stats_.bytes), static_cast<unsigned long long>(incoming),
+                       static_cast<unsigned long long>(headroomFloor_));
+        return Status{Errc::OutOfDeviceMemory, "textura transitoria fora da folga de memoria do sistema"};
+    }
 
     auto created = backend_->create_texture(desc);
     if (!created.ok()) {

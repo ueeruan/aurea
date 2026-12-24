@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material avançado do painel 3D: biblioteca de materiais, vidro, verniz, tecido e desgaste. -->
+<resources>
+    <string name="mat_library">यथार्थवादी सामग्री</string>
+    <string name="mat_card_glass">काँच और वार्निश</string>
+    <string name="mat_card_surface">कपड़ा, त्वचा और चमक</string>
+    <string name="mat_card_wear">निशान और घिसावट</string>
+    <string name="mat_coat">वार्निश</string>
+    <string name="mat_coat_rough">वार्निश का खुरदरापन</string>
+    <string name="mat_transmission">काँच</string>
+    <string name="mat_ior">अपवर्तन</string>
+    <string name="mat_thickness">मोटाई</string>
+    <string name="mat_dispersion">विक्षेपण</string>
+    <string name="mat_sheen">रोआँ</string>
+    <string name="mat_sheen_rough">मुलायमपन</string>
+    <string name="mat_brushed">ब्रश किया हुआ</string>
+    <string name="mat_brushed_angle">दिशा</string>
+    <string name="mat_film">इंद्रधनुषी चमक</string>
+    <string name="mat_film_nm">परत</string>
+    <string name="mat_subsurface">भीतर की रोशनी</string>
+    <string name="mat_pattern">पैटर्न</string>
+    <string name="mat_pattern_scale">पैटर्न का आकार</string>
+    <string name="mat_scratches">खरोंचें</string>
+    <string name="mat_dust">धूल</string>
+    <string name="mat_prints">उँगलियों के निशान</string>
+    <string name="mat_wear">घिसे किनारे</string>
+    <string name="mat_wear_scale">निशानों का आकार</string>
+    <string name="mat_lib_glass">साफ़ काँच</string>
+    <string name="mat_lib_frosted">धुँधला काँच</string>
+    <string name="mat_lib_crystal">क्रिस्टल</string>
+    <string name="mat_lib_water">पानी</string>
+    <string name="mat_lib_ice">बर्फ़</string>
+    <string name="mat_lib_plastic">दानेदार प्लास्टिक</string>
+    <string name="mat_lib_rubber">रबर</string>
+    <string name="mat_lib_fabric">कपड़ा</string>
+    <string name="mat_lib_velvet">मखमल</string>
+    <string name="mat_lib_leather">चमड़ा</string>
+    <string name="mat_lib_wood">लकड़ी</string>
+    <string name="mat_lib_marble">संगमरमर</string>
+    <string name="mat_lib_concrete">कंक्रीट</string>
+    <string name="mat_lib_skin">त्वचा</string>
+    <string name="mat_lib_wax">मोम</string>
+    <string name="mat_lib_porcelain">चीनी मिट्टी</string>
+    <string name="mat_lib_car_paint">कार पेंट</string>
+    <string name="mat_lib_pearl">मोती</string>
+    <string name="mat_lib_old_gold">पुराना सोना</string>
+    <string name="mat_lib_tempered">तपाया हुआ स्टील</string>
+</resources>

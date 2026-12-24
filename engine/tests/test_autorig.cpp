@@ -499,6 +499,17 @@ AUREA_TEST(AutoRig, EngineRunsAutoRigAsyncWithUndoAndBoneKeys) {
     // AutoRig, keys, ligar IK, key do IK, desligar IK = 5 passos.
     for (int i = 0; i < 5; ++i) (void)e.apply_command(undo);
     AUREA_CHECK_EQ(e.humanoid_status(id), 0);
+    // Só a cópia com esqueleto restou no projeto: importar o mesmo arquivo de novo
+    // traz o modelo do arquivo, não a cópia já modificada.
+    AssetId original{};
+    e.project()->for_each_asset([&](AssetId a, const Asset& asset) {
+        if (asset.kind == AssetKind::Model3D && asset.model.rig.empty()) original = a;
+    });
+    AUREA_CHECK(original.valid());
+    AUREA_CHECK(e.project()->remove_asset(original));
+    auto again = e.import_model(req);
+    AUREA_CHECK(again.ok());
+    if (again.ok()) AUREA_CHECK_EQ(e.humanoid_status(*again), 0);
     e.shutdown();
     std::remove(path.c_str());
 }

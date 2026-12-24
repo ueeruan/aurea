@@ -423,6 +423,8 @@ AUREA_TEST(OmegaEffects, DeepGlowIntensityIsASliderOverItsWholeRange) {
     const u32 fx = r.add(effect_keys::kDeepGlow);
     AUREA_CHECK(fx != kInvalidIndex);
     if (fx == kInvalidIndex) return;
+    // A instância nova nasce no modo de referência (61e972f56), que esconde esta linha.
+    r.set_param(fx, specs->find("render_mode"), 0.0f);
     std::vector<bridge::EffectParamRow> rows;
     std::vector<char> blob;
     const u32 n = r.query(fx, rows, blob);

@@ -11,6 +11,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /**
  * 1.2.0: um vídeo do app (assets) em laço, mudo, preenchendo o espaço (corta as
@@ -26,6 +29,23 @@ internal fun LoopingAssetVideo(path: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val player = remember(path) { MediaPlayer() }
     val surface = remember(path) { arrayOfNulls<Surface>(1) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // [0] = o vídeo já foi preparado.
+    val prepared = remember(path) { booleanArrayOf(false) }
+    // Fora da tela para: a TextureView guarda a textura quando a Activity sai da frente, então o
+    // vídeo da Home seguia decodificando em laço com o app em segundo plano (o Android encerrava
+    // o app por uso de CPU). Volta a tocar com a tela.
+    DisposableEffect(player, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (prepared[0] && surface[0] != null) when (event) {
+                Lifecycle.Event.ON_START -> runCatching { player.start() }
+                Lifecycle.Event.ON_STOP -> runCatching { player.pause() }
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     DisposableEffect(player) {
         onDispose {
             val last = surface[0]
@@ -52,7 +72,8 @@ internal fun LoopingAssetVideo(path: String, modifier: Modifier = Modifier) {
                         // o vídeo, só falta a superfície nova. Preparar de novo lançava e
                         // o vídeo ficava parado.
                         if (old != null) {
-                            runCatching { player.setSurface(next); player.start() }
+                            runCatching { player.setSurface(next) }
+                            if (prepared[0] && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) runCatching { player.start() }
                             old.release()
                             return
                         }
@@ -62,7 +83,12 @@ internal fun LoopingAssetVideo(path: String, modifier: Modifier = Modifier) {
                             player.isLooping = true
                             player.setVolume(0f, 0f)
                             player.setOnVideoSizeChangedListener { _, vw, vh -> crop(this@apply, vw, vh) }
-                            player.setOnPreparedListener { it.start() }
+                            // Saiu da tela com o "pronto" já na fila: o player está sendo solto noutra
+                            // thread e start() lançava IllegalStateException (crash da 1.2.3).
+                            player.setOnPreparedListener {
+                                prepared[0] = true
+                                if (surface[0] != null && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) runCatching { it.start() }
+                            }
                             player.prepareAsync()
                         }
                     }

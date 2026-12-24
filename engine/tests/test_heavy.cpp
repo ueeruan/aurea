@@ -820,7 +820,13 @@ AUREA_TEST(Heavy, Scene3DInstancingCullingAndShadowKnob) {
             if (shared) {
                 ids.push_back(rig.comp()->duplicate_layer(ids[0], FrameIndex{0}));
             } else {
-                auto more = rig.e.import_model(mi);
+                // Importar o mesmo caminho reaproveita o asset (8346a14b1): assets separados pedem arquivos separados.
+                ModelImport own;
+                own.path = "aurea_teste_caixa_" + std::to_string(i) + ".glb";
+                std::error_code ec;
+                std::filesystem::copy_file(path, own.path, std::filesystem::copy_options::overwrite_existing, ec);
+                AUREA_CHECK(!ec);
+                auto more = rig.e.import_model(own);
                 AUREA_CHECK(more.ok());
                 if (more.ok()) ids.push_back(LayerId::unpack(*more));
             }

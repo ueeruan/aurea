@@ -142,6 +142,17 @@ class TimelineOmegaTest {
         assertEquals(Snap.NONE, MarkerNav.target(intArrayOf(), 100f, 400f, 0, 8f, xOf))
     }
 
+    @Test fun `1_2_6 o editor do marcador so abre com o cursor ja em cima dele`() {
+        val frames = intArrayOf(10, 12, 14, 40)   // batidas coladas
+        val xOf: (Int) -> Float = { it * 4f }
+        assertTrue(MarkerNav.opens(frames, 162f, 40, 8f, xOf))
+        assertFalse(MarkerNav.opens(frames, 162f, 12, 8f, xOf))   // cursor em outro lugar: so busca
+        assertFalse(MarkerNav.opens(frames, 180f, 40, 8f, xOf))   // toque longe
+        assertFalse(MarkerNav.opens(frames, 80f, 20, 8f, xOf))    // cursor sem marcador
+        // Entre as batidas o cursor vai ao quadro tocado (3 px de alcance, eram 8).
+        assertEquals(Snap.NONE, MarkerNav.target(frames, 100f, 400f, 0, 3f, xOf))
+    }
+
     @Test fun `P1-5 pulso ao levantar`() {
         assertEquals(1f, LiftPulse.scale(0), 0f)
         assertEquals(1.04f, LiftPulse.scale(65), 0.0005f)

@@ -2990,7 +2990,7 @@ AUREA_TEST(Renderer, RemapPlaybackChangesDirectionWithoutShowingForwardPreroll) 
         const i64 wanted = std::llround((local <= 150 ? local : 300 - local) * 1e6 / 30.);
         bool ready = false;
         u32 forwardSteps = 0, premature = 0;
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         while (!ready && std::chrono::steady_clock::now() < deadline) {
             f.renderer.prepare(*f.comp, f.project, FrameIndex{40 + local}, &media, nullptr, nullptr,
                                settings, render++, 1, DecodeMode::Playback, 1.f, snapshot);
@@ -4114,7 +4114,9 @@ AUREA_TEST(Renderer, Fix054VideoLayerKeepsItsLastFrameWhileItsDecoderIsRefused) 
     // a exportação, por pressão de memória) e recusa o próximo.
     factory.refuse = true;
     media.close_layer(ids[1]);
-    for (u32 k = 0; k < 4; ++k) {
+    // Pelo menos 4 quadros, e até a thread de abertura tentar (com a CPU cheia ela demora a ser chamada).
+    const auto refusedBy = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    for (u32 k = 0; k < 4 || (factory.refused.load() == 0 && std::chrono::steady_clock::now() < refusedBy); ++k) {
         f.renderer.prepare(*f.comp, f.project, FrameIndex{30}, &media, nullptr, nullptr, preview, ++frame, 0,
                            DecodeMode::Still, 1, snapshot);
         AUREA_CHECK_EQ(snapshot.layers.size(), 3u);         // nenhuma camada some do palco

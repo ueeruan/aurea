@@ -419,6 +419,7 @@ ae::ImportReport Engine::import_ae_data_impl(const std::string& raw, const std::
                 return report;
             }
             project_ = std::make_unique<Project>(std::move(*created));
+            publish_ui_mode_locked();
             register_builtin_effects(effectRegistry_);
             destination = project_->timeline().current();
         }

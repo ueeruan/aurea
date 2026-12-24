@@ -216,6 +216,15 @@ public:
     [[nodiscard]] std::shared_ptr<const AudioBlock> fetch(u64 key, i64 block,
                                                         const std::atomic<bool>* cancel = nullptr);
 
+    /// Fecha todos os decoders abertos (projeto trocado, app em segundo plano,
+    /// aviso de memória). Não espera: quem fecha é a thread de decode, depois do
+    /// bloco em andamento. O próximo bloco pedido reabre o que precisar.
+    void release_readers() noexcept;
+    /// Teto de decoders abertos: ao abrir mais um, o que está sem uso há
+    /// `idleNs` ou mais cede o lugar. Trilhas tocando juntas usam o decoder a
+    /// cada 0,5 s e nunca são fechadas, mesmo acima do teto.
+    void set_reader_limits(u32 maxOpen, u64 idleNs) noexcept;
+
     struct Stats {
         u32 blocks = 0;
         u64 bytes = 0;
@@ -293,6 +302,11 @@ private:
     bool async_ = false;
     bool running_ = false;
     std::thread thread_;
+
+    void close_idle_readers_locked(u64 opening) noexcept;   ///< sob readerMutex_
+    std::atomic<u32> maxReaders_{8};
+    std::atomic<u64> readerIdleNs_{5'000'000'000ull};
+    bool releaseReaders_ = false;       ///< sob mutex_
 };
 
 // =============================================================================

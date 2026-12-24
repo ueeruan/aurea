@@ -312,6 +312,12 @@ namespace effect_keys {
     // (scene3d/Explode3D.cpp); em camada 2D, peças planas como o 3D Shatter.
     inline constexpr const char* kExplode3D             = "aurea.3d.explode";
     inline constexpr const char* kSpacing3D             = "aurea.3d.spacing";
+    // Ferramentas de cena (22/12/2026; Scene3DToolEffects.cpp): declarativas,
+    // lidas pela cena 3D (Deform3D, Copies3D, Physics3D) e pela câmera.
+    inline constexpr const char* kDeform3D              = "aurea.3d.deform";
+    inline constexpr const char* kScatterSurface3D      = "aurea.3d.scatter_surface";
+    inline constexpr const char* kPhysics3D             = "aurea.3d.physics";
+    inline constexpr const char* kCameraMotion          = "aurea.camera.motion";
 
     // --- Tempo por optical flow (1.2.0; FlowTimeEffects.cpp) ----------------
     // Declarativos: o renderer lê os parâmetros onde escolhe os quadros da

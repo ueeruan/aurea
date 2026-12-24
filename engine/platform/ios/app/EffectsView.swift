@@ -1767,12 +1767,11 @@ struct EffectsView: View {
     private func layerRefRow(_ param: EffectParamItem, effect: UInt32) -> some View {
         let d = display(param, effectId: effect)
         let type = typeOf(effect)
-        let mediaOnly = type == fxEffectTypeId("aurea.color.area_deep_light") ||
-            type == fxEffectTypeId("aurea.ai.depth_field_reference") || type == fxEffectTypeId("aurea.ai.fog_3d")
-        let noMap = AureaText.t(mediaOnly ? "fxo_none_2" : "afx_layer_none")
+        let kinds = Self.fxLayerKinds(type: type, index: param.index)
+        let noMap = AureaText.t(kinds != nil ? "fxo_none_2" : "afx_layer_none")
         let currentName = layerRefName(param, fallback: noMap)
         let options = model.layers.filter { layer in
-            layer.id != model.primarySelection && (!mediaOnly || layer.kind == 1 || layer.kind == 2) &&
+            layer.id != model.primarySelection && (kinds?.contains(Int(layer.kind)) ?? true) &&
                 fxAcceptsLayer(param.flags, kind: layer.kind)
         }
         return HStack(spacing: 0) {
@@ -1798,6 +1797,17 @@ struct EffectsView: View {
             .accessibilityIdentifier("effects.layer_ref.\(effect).\(param.index)")
         }
         .frame(height: FxParamMath.ROW_SMALL)
+    }
+    /// Parâmetros que só servem com certos tipos de camada (os números são o LayerKind do
+    /// motor). Nulo = qualquer camada, e "nenhuma" quer dizer a própria. Par do `layerKindsFor` do Android.
+    private static func fxLayerKinds(type: UInt32, index: UInt32) -> Set<Int>? {
+        if type == fxEffectTypeId("aurea.color.area_deep_light") || type == fxEffectTypeId("aurea.ai.depth_field_reference") ||
+            type == fxEffectTypeId("aurea.ai.fog_3d") { return [1, 2] }
+        // Só um objeto 3D tem superfície para receber as cópias.
+        if type == fxEffectTypeId("aurea.3d.scatter_surface") { return [10] }
+        // O foco precisa de um lugar na cena: som, ajuste e câmera não têm.
+        if type == fxEffectTypeId("aurea.camera.motion"), index == 9 { return [1, 2, 4, 5, 6, 9, 10, 11, 12] }
+        return nil
     }
     private func layerRefName(_ param: EffectParamItem, fallback: String) -> String {
         let chosen = Int(param.scalar.rounded())
@@ -2824,6 +2834,8 @@ func fxPresetLabel(_ pid: String, _ fallback: String) -> String {
     switch pid {
     case "copies_line", "copies_orbit", "copies_magnet", "copies_field":
         return AureaText.t(pid)
+    case "voice_deep", "voice_high", "voice_small", "voice_monster", "voice_robot", "voice_radio":
+        return AureaText.t("fxp_" + pid)
     case "impact": return AureaText.t("fxp_impact")
     case "handheld": return AureaText.t("fxp_handheld")
     case "glitch": return AureaText.t("fxp_glitch")
@@ -2833,7 +2845,7 @@ func fxPresetLabel(_ pid: String, _ fallback: String) -> String {
     case "classic", "dust", "living_grid": return AureaText.t("fxp_constellation_" + pid)
     case "sphere": return AureaText.t("fx030c_src_sphere")
     case "auto", "social", "restore", "anime", "upscaled", "film": return AureaText.t("fxp_enhance_" + pid)
-    default: return fallback
+    default: return sceneToolPresetKey(pid).map { AureaText.t($0) } ?? fallback
     }
 }
 

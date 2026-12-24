@@ -52,7 +52,7 @@ function offline() {
   return { online: false, endpoint: "", updatedAt: 0 };
 }
 
-function json(corpo, status = 200) {
+function json(corpo, status = 200, extra = {}) {
   return new Response(JSON.stringify(corpo), {
     status,
     headers: {
@@ -62,6 +62,7 @@ function json(corpo, status = 200) {
       "x-content-type-options": "nosniff",
       "strict-transport-security": "max-age=31536000",
       "referrer-policy": "no-referrer",
+      ...extra,
     },
   });
 }

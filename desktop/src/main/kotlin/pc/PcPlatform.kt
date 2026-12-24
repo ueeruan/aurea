@@ -48,7 +48,8 @@ object PcPaths {
 object PcLog {
     private val file = File(PcPaths.logs, "aurea.log")
     private val out: PrintWriter by lazy {
-        if (file.length() > 8L shl 20) file.renameTo(File(PcPaths.logs, "aurea.old.log"))
+        // No Windows o renameTo não substitui: sem apagar o antigo, o log só girava uma vez e crescia sem fim.
+        if (file.length() > 8L shl 20) File(PcPaths.logs, "aurea.old.log").let { it.delete(); file.renameTo(it) }
         PrintWriter(java.io.FileWriter(file, true), true)
     }
     private val fmt = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss.SSS")

@@ -90,7 +90,7 @@ std::vector<std::string> Engine::model_animation_clips(u64 layerId) noexcept {
 }
 
 void Engine::set_preview_guides(u32 flags, f32 gridSpacing, u32 gridRgb, u32 gridBlend) noexcept {
-    const u32 f = flags & 7u;
+    const u32 f = flags & 31u;   // bits 3-4: área livre da rede (Engine.hpp)
     const f32 spacing = std::isfinite(gridSpacing) && gridSpacing > 0.0f ? std::clamp(gridSpacing, 4.0f, 4096.0f) : 100.0f;
     const u32 rgb = gridRgb & 0xFFFFFFu;
     const auto blend = gridBlend <= static_cast<u32>(PreviewGridBlend::HighContrast)

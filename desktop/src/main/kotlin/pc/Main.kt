@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -66,29 +67,36 @@ fun main(args: Array<String>) {
     preloadNativeLibraries()
     PcKeyStore.install()
     PcKeys.install()
+    // Interface do iPad (PcVariant): nenhuma troca de computador, só o teclado do After Effects.
+    val ipad = PcVariant.ipad
     // Mouse na timeline: arrastar o clipe move na hora (no toque continua segurar e arrastar).
     com.aurea.aurea.editor.timeline.TimelinePlatform.mouseDragMovesClips = true
-    com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe = true
+    com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe = !ipad
     // Fonte da interface mais grossa no PC (a padrão do Skia sai fina no Windows).
     com.aurea.aurea.ui.platform.PlatformFeatures.uiFontFamily = PcFonts.uiFamily()
     // Cena 3D na organização do Blender (replace/PcScene3D*.kt): só no PC.
-    com.aurea.aurea.ui.platform.PlatformFeatures.desktopScene3d = true
+    com.aurea.aurea.ui.platform.PlatformFeatures.desktopScene3d = !ipad
     com.aurea.aurea.editor.installPcScene3D()
     // A Edição do celular no arranjo de computador (replace/PcStudio.kt): a tela principal do PC.
-    com.aurea.aurea.editor.PcStudio.install()
+    if (!ipad) com.aurea.aurea.editor.PcStudio.install()
     com.aurea.aurea.ui.platform.PlatformFeatures.linkMedia = true
     com.aurea.aurea.ui.platform.PlatformFeatures.modelCompanions = PcMedia::modelCompanions
     com.aurea.aurea.ui.platform.PlatformFeatures.storePurchases = false
-    com.aurea.aurea.home.PcHome.install()
+    if (!ipad) com.aurea.aurea.home.PcHome.install()
     PcMcp.install()
     PcScrub.install()
-    // Timeline do Aurea com o tempo ancorado no início, como no After Effects.
-    com.aurea.aurea.editor.timeline.TimelinePlatform.anchorAtStart = true
-    // O editor de curva abre na janelinha de Curvas (o painel antigo não aparece no PC).
-    com.aurea.aurea.editor.PanelRouting.curveHost = { com.aurea.aurea.editor.PcCurvePopup.open = true }
-    // Como no AE: Efeitos ficam no cartão da direita (Controles de efeitos); os outros painéis
-    // abrem na janela flutuante do editor (PcPanelWindow).
-    com.aurea.aurea.editor.PanelRouting.panelHost = { com.aurea.aurea.editor.PcPanelWindow.route(it) }
+    if (ipad) {
+        // A casca do editor aberta: os atalhos do After abrem os painéis e folhas dela.
+        com.aurea.aurea.editor.PanelRouting.onEditorUi = { PcAeKeymap.ui = it }
+    } else {
+        // Timeline do Aurea com o tempo ancorado no início, como no After Effects.
+        com.aurea.aurea.editor.timeline.TimelinePlatform.anchorAtStart = true
+        // O editor de curva abre na janelinha de Curvas (o painel antigo não aparece no PC).
+        com.aurea.aurea.editor.PanelRouting.curveHost = { com.aurea.aurea.editor.PcCurvePopup.open = true }
+        // Como no AE: Efeitos ficam no cartão da direita (Controles de efeitos); os outros painéis
+        // abrem na janela flutuante do editor (PcPanelWindow).
+        com.aurea.aurea.editor.PanelRouting.panelHost = { com.aurea.aurea.editor.PcPanelWindow.route(it) }
+    }
     // AUREA_SELFTEST=vault: confere o cofre de chaves (o token da conta) e sai.
     // AUREA_SELFTEST=probe:<arquivo>: o que o MediaMetadataRetriever do PC lê do arquivo.
     System.getenv("AUREA_SELFTEST")?.takeIf { it.startsWith("probe:") }?.let { arg ->
@@ -120,6 +128,11 @@ fun main(args: Array<String>) {
     }
     PcPerf.install()
     PcApp.application.onCreate()
+    // Estados do Compose criados fora de uma composição (UiV2.carregar, no AureaApplication.onCreate) ficam
+    // visíveis para os snapshots da janela; sem isso a Home caía às vezes na abertura
+    // ("Reading a state that was created after the snapshot was taken", UiV2.ligada).
+    androidx.compose.runtime.snapshots.Snapshot.notifyObjectsInitialized()
+    androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
 
     application(exitProcessOnExit = true) {
         val screen = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
@@ -142,13 +155,15 @@ fun main(args: Array<String>) {
 
         CompositionLocalProvider(androidx.compose.ui.window.LocalWindowExceptionHandlerFactory provides PcCrash.handler(activity)) { Window(
             onCloseRequest = {
+                // Fechar em poucos segundos não é queda: não conta contra a interface nova.
+                com.aurea.aurea.config.UiV2.marcarEstavel(PcApp.context)
                 activity.onStop()
                 activity.destroy()
                 PcApp.closing = true
                 exitApplication()
             },
             state = state,
-            title = "Aurea",
+            title = if (PcVariant.ipad) "Aurea · iPad" else "Aurea",
             icon = remember { runCatching { BitmapPainter(PcDrawables.bitmap(com.aurea.aurea.R.mipmap.ic_launcher)) }.getOrNull() },
             // Atalhos AE/Premiere: depois de quem tem o foco (um campo de texto digita primeiro).
             onKeyEvent = { e -> PcShortcuts.handle(e, activity.store) },
@@ -156,7 +171,9 @@ fun main(args: Array<String>) {
                 when {
                     // Teclado numérico do Aurea aberto: o teclado do PC digita nele, nada vira atalho.
                     PcTyping.keypad(e) -> true
-                    e.type == KeyEventType.KeyDown && e.key == Key.F11 -> {
+                    e.type == KeyEventType.KeyDown && (e.key == Key.F11 ||
+                        // AE: Ctrl+\\ = janela na tela toda.
+                        PcVariant.ipad && e.isCtrlPressed && e.key == Key.Backslash) -> {
                         state.placement = if (state.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen
                         true
                     }
@@ -178,7 +195,7 @@ fun main(args: Array<String>) {
                     kotlinx.coroutines.delay(1000)
                 }
             }
-            LaunchedEffect(PcApp.closeRequested) { if (PcApp.closeRequested) { activity.onStop(); activity.destroy(); exitApplication() } }
+            LaunchedEffect(PcApp.closeRequested) { if (PcApp.closeRequested) { com.aurea.aurea.config.UiV2.marcarEstavel(PcApp.context); activity.onStop(); activity.destroy(); exitApplication() } }
             LaunchedEffect(PcApp.minimizeRequested) { if (PcApp.minimizeRequested > 0) state.isMinimized = true }
             DisposableEffect(window) {
                 val focus = object : java.awt.event.WindowAdapter() {
@@ -196,20 +213,26 @@ fun main(args: Array<String>) {
 
             PcTyping.Watch { TabletScreen({ com.aurea.aurea.editor.PcStudio.active(activity.store) }) {
                 key(PcApp.generation) {
-                    CompositionLocalProvider(
-                        LocalContext provides activity,
-                        LocalViewModelStoreOwner provides activity,
+                    // Interface do iPad: a galeria e as folhas de efeito do tablet, como vêm.
+                    val pcOnly = if (PcVariant.ipad) emptyArray<androidx.compose.runtime.ProvidedValue<*>>() else arrayOf<androidx.compose.runtime.ProvidedValue<*>>(
                         // Galeria de efeitos: na biblioteca; quando aberta de outro lugar, um cartão (não a tela inteira).
                         com.aurea.aurea.editor.panels.LocalEffectsBrowserHost provides { com.aurea.aurea.editor.PcLibraryState.effects = true },
                         com.aurea.aurea.effects.LocalEffectSheetMaxSize provides DpSize(560.dp, 760.dp),
                         com.aurea.aurea.effects.LocalEffectTapOpensDetail provides true,
+                    )
+                    CompositionLocalProvider(
+                        LocalContext provides activity,
+                        LocalViewModelStoreOwner provides activity,
+                        *pcOnly,
                     ) {
                         // O Esc do Compose fecha primeiro menus e diálogos (registrados depois); sobrando, é o "voltar" da tela.
                         androidx.compose.ui.backhandler.BackHandler { PcBack.dispatch() }
                         activity.Content()
-                        com.aurea.aurea.editor.PcStudioAdopt(activity.store)
-                        // A janelinha de Curvas flutua por cima do editor.
-                        com.aurea.aurea.editor.PcCurvePopupHost(activity.store)
+                        if (!PcVariant.ipad) {
+                            com.aurea.aurea.editor.PcStudioAdopt(activity.store)
+                            // A janelinha de Curvas flutua por cima do editor.
+                            com.aurea.aurea.editor.PcCurvePopupHost(activity.store)
+                        }
                         com.aurea.aurea.home.PcSettingsHost(activity.store)
                     }
                 }
@@ -270,6 +293,7 @@ private fun TabletScreen(ownWheel: () -> Boolean, content: @Composable () -> Uni
                 content()
                 Toasts(Modifier.align(Alignment.BottomCenter))
                 PcShortcuts.HelpOverlay()
+                PcAeKeymap.Snapshot()
             }
         }
     }

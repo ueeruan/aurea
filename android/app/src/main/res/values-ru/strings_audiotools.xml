@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- audiotools: voz e música, exportar som e área livre das redes. -->
+<resources>
+    <string name="duck_tab">Голос и музыка</string>
+    <string name="duck_title">Тише под голос</string>
+    <string name="duck_hint">Этот слой становится тише, пока звучит голос, и сам возвращается. Ключевые кадры громкости можно менять.</string>
+    <string name="duck_voice">Голос</string>
+    <string name="duck_amount">Снизить</string>
+    <string name="duck_sensitivity">Чувствит.</string>
+    <string name="duck_down">Спад</string>
+    <string name="duck_up">Подъём</string>
+    <string name="duck_apply">Применить</string>
+    <string name="duck_working">Анализ голоса…</string>
+    <string name="duck_done">Громкость настроена. Найдено реплик: %1$d</string>
+    <string name="duck_none">Речь не найдена. Увеличьте чувствительность.</string>
+    <string name="duck_need_voice">Добавьте ещё один слой со звуком — он будет голосом.</string>
+    <string name="duck_not_together">Голос и музыка не звучат одновременно.</string>
+    <string name="duck_expression">Громкость слоя задана выражением. Удалите его и повторите.</string>
+    <string name="om_exp_opt_audio">Только звук</string>
+    <string name="om_exp_note_audio">WAV без потерь, 48 кГц, с громкостью и эффектами</string>
+    <string name="audio_export_working">Сохранение звука…</string>
+    <string name="audio_export_done">Звук сохранён</string>
+    <string name="audio_export_silent">В проекте нет звука для сохранения.</string>
+    <string name="social_zone">Безопасная зона соцсетей</string>
+    <string name="social_zone_hint">Затемнённое могут закрыть кнопки и подпись. Только в просмотре.</string>
+</resources>

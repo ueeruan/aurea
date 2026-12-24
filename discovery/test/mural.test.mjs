@@ -28,9 +28,12 @@ async function fixture({ paid = true, storage = true } = {}) {
     async put(key, data) { files.set(key, new Uint8Array(await new Response(data).arrayBuffer())); },
     async get(key, options) {
       const all = files.get(key); if (!all) return null;
-      const r = options?.range; const bytes = r ? all.subarray(r.offset, r.offset + r.length) : all;
+      const r = options?.range;
+      if (r && r.offset >= all.length) throw new Error('get: The requested range is not satisfiable (10039)');
+      const bytes = r ? all.subarray(r.offset, r.offset + r.length) : all;
       return { body: bytes, size: all.length };
     },
+    async head(key) { const all = files.get(key); return all ? { size: all.length } : null; },
     async delete(key) { files.delete(key); },
   };
   const users = [];
@@ -142,6 +145,33 @@ test('publica na hora, todo mundo vê sem conta, e o vídeo atende Range', async
   assert.equal(r.status, 206);
   assert.equal(r.headers.get('content-range'), 'bytes 4-7/64');
   assert.equal(new TextDecoder().decode(await r.arrayBuffer()), 'ftyp');
+});
+
+test('Range além do fim responde 416, não erro do servidor', async () => {
+  fakePlay({ 'pago-0': 0 });
+  const f = await fixture();
+  const id = await posted(f);
+  const req = new Request(`https://x.dev/api/mural/media/${id}/video`, { headers: { range: 'bytes=64-' } });
+  const r = await muralRoute(req, f.env, {}, new URL(req.url));
+  assert.equal(r.status, 416);
+  assert.equal(r.headers.get('content-range'), 'bytes */64');
+});
+
+test('o banco falha ao criar a publicação: o crédito pago continua valendo', async () => {
+  fakePlay({ d: 0 });
+  const f = await fixture();
+  const credit = await f.call('/credits', 0, 'POST', { platform: 'google', token: 'd' });
+  const db = f.env.AUREA_DB.sqlite;
+  db.exec("CREATE TRIGGER falha BEFORE INSERT ON mural_posts BEGIN SELECT RAISE(ABORT, 'D1 fora'); END");
+  await f.call('/posts', 0, 'POST', meta(credit.data.id)).catch(() => {});
+  db.exec('DROP TRIGGER falha');
+  assert.equal(db.prepare('SELECT post_id FROM mural_credits WHERE id=?').get(credit.data.id).post_id, null);
+  assert.equal((await f.call('/posts', 0, 'POST', meta(credit.data.id))).status, 201);
+});
+
+test('creditId que não é texto é recusado como crédito inexistente', async () => {
+  const f = await fixture();
+  assert.equal((await f.call('/posts', 0, 'POST', meta({ x: 1 }))).status, 402);
 });
 
 test('três denúncias tiram do Mural para os outros, mas não para o autor', async () => {

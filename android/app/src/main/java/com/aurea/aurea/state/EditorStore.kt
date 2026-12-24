@@ -313,15 +313,6 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 showToast(message)
             })
     }
-    /**
-     * 20/12 "Model Edit by Aurea" (aba Modelos) e AureaEdita (botão do editor): o estilo
-     * medido nos clipes e marcas da composição atual; a montagem é do motor (Engine::model_edit).
-     */
-    val modelEdit by lazy { com.aurea.aurea.autoedit.ModelEditState(app, engine, viewModelScope, this) }
-    /** Alguma importação ainda rodando (o Model Edit espera a música e os clipes entrarem). */
-    internal val importing: Boolean get() = activeImports > 0
-    /** O véu de trabalho do editor (Model Edit montando); nulo tira. */
-    internal fun setWorkVeil(message: String?) { busyMessage = message }
     internal val areaDeepLight by lazy {
         com.aurea.aurea.editor.AreaDeepLightState(app, engine, viewModelScope) { target ->
             screen == Screen.Editor && projectGeneration == target.project && composition?.id == target.composition
@@ -692,6 +683,14 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     /** Playhead em frames da composição. */
     var playhead by mutableIntStateOf(0)
         private set
+    private var heldPlayhead by mutableIntStateOf(0)
+    /**
+     * O cabeçote dos painéis que perguntam valores ao motor (material, ossos, luz…):
+     * parado ou arrastando a agulha é o próprio [playhead]; tocando, anda no ritmo do
+     * detalhe (10 Hz). Com o [playhead] como chave, cada quadro tocado era uma consulta
+     * na main thread, na mesma trava do render.
+     */
+    val panelPlayhead: Int get() = if (playing) heldPlayhead else playhead
     /** Tocando: o cabeçote fracionário (a timeline desliza a cada vsync). NaN parado. */
     var playheadSmooth by androidx.compose.runtime.mutableDoubleStateOf(Double.NaN)
         private set
@@ -1034,6 +1033,35 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun clearSelectedKeyframe() {
         selectedKeyframe = null
         clearKeySelection()
+    }
+
+    /** Revisão do modelo quando o Desfazer/Refazer foi pedido; nula = nada a conferir. */
+    private var historyRevision: Int? = null
+    /** Editores de curva abertos: eles mesmos trocam um keyframe que sumiu por outro trecho. */
+    private var openCurveEditors = 0
+
+    internal fun curveEditorOpened() { openCurveEditors++ }
+
+    internal fun curveEditorClosed() {
+        openCurveEditors--
+        revalidateSelectedKeyframe()
+    }
+
+    /**
+     * Depois de Desfazer/Refazer: se o keyframe escolhido (ou a camada dele) não existe
+     * mais, ninguém fica escolhido. O comando só vale no quadro seguinte do motor, então
+     * confere a cada releitura até a revisão do modelo andar.
+     */
+    private fun revalidateSelectedKeyframe() {
+        val asked = historyRevision ?: return
+        if (openCurveEditors > 0) return
+        val (layer, key) = selectedKeyframe ?: run { historyRevision = null; return }
+        val exists = if (groupInnerSelection?.second == layer || layers.any { it.id == layer }) {
+            val ref = KeyRef.of(key)
+            keysForLayer(layer).orEmpty().any(ref::matches)
+        } else detailOf(layer) != null   // de dentro de um grupo recolhido: só sai se a camada sumiu
+        if (!exists) selectedKeyframe = null
+        if (!exists || status.modelRevision != asked) historyRevision = null
     }
 
     // --- Seleção de keyframes da timeline (várias trilhas, UMA camada) ------
@@ -1446,7 +1474,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                         // Rebuild thumbnails and animated demos after the reference-effect renderer changes.
                         effectPreviews = EffectPreviewStore(dirs.cache, installStamp() + "-effect-v6", ::bakedEffectPreview,
                             ::renderEffectPreview, ::renderEffectPreviewSequence)
-                        startStatusLoop()
+                        // Quem saiu do app enquanto o motor iniciava: o laço começava em segundo plano e
+                        // só parava na saída seguinte. A volta (onEnterForeground) liga. Com o agente
+                        // trabalhando sem tela ele continua, como antes.
+                        if (!inBackground || com.aurea.aurea.mcp.McpAgentHub.keepEngine) startStatusLoop()
                         proxies.startTracking()
                         // 1.0.8: o pedido que esperou o motor (criar, abrir, importar AE).
                         pendingWhenReady?.let { action -> pendingWhenReady = null; action() }
@@ -1612,6 +1643,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         main.removeCallbacks(agentIdleSuspend)
         enqueueLifecycle { synchronized(lifecycleLock) { if (ready) engine.resume(); engineSuspended = false } }
         if (ready) startStatusLoop()
+        proxies.setVisible(true)
         // Um export que a suspensão parou continua do trecho salvo.
     }
 
@@ -1626,6 +1658,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun onEnterBackground() {
         inBackground = true
         stopStatusLoop()
+        proxies.setVisible(false)
         flushOnLeave(suspendAfter = true)
     }
 
@@ -2019,6 +2052,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (p != project) project = p
         if (pendingPlayhead == status.playhead.toInt() || android.os.SystemClock.uptimeMillis() >= pendingPlayheadUntil) pendingPlayhead = null
         if (!scrubbing && pendingPlayhead == null && status.playhead.toInt() != playhead) playhead = status.playhead.toInt()
+        if (!playing || scrubbing) heldPlayhead = playhead   // o play começa do quadro certo
         if (status.playing != playing) playing = status.playing
         val scale = when {
             status.previewAuto -> "AUTO"
@@ -2052,6 +2086,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             sceneSettingsRevision++
             lastDetailPlayhead = status.playhead.toInt()
             lastModelChangeNs = System.nanoTime()
+            heldPlayhead = playhead
             refreshModel()
         } else if (status.playhead.toInt() != lastDetailPlayhead) {
             // Só o detalhe depende do playhead (valor animado, keyframe aqui).
@@ -2067,6 +2102,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 lastDetailPlayhead = status.playhead.toInt()
                 lastDetailNs = now
                 detailPending = false
+                heldPlayhead = playhead
                 refreshDetail()
                 // 1.1.4: tocando, os parâmetros dos efeitos (uma consulta por efeito e
                 // a tradução de cada linha) saem a 5 Hz, como no iOS; o contorno do
@@ -2266,6 +2302,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         refreshGroupRows()
         refreshComposition()
         refreshDetail()
+        revalidateSelectedKeyframe()
         // 18/12/2026: no gesto de UM slider de efeito, só esse efeito é relido; a
         // pilha inteira (e os outros efeitos) volta a ser lida no fim do gesto.
         val touched = gestureEffect
@@ -3144,9 +3181,28 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         return if (engine.queryCharacter(layer, v)) com.aurea.aurea.editor.CharacterInfo(v) else null
     }
 
-    /** Um toque: rosto achado, partes separadas e o personagem já piscando e respirando. Fica na mesma timeline. */
+    /** "Corrigir partes" (editor/CharacterParts.kt). */
+    internal val characterParts by lazy {
+        com.aurea.aurea.editor.CharacterPartsState(engine, viewModelScope, busy = { busyMessage = it?.let(::appText) },
+            onFixed = { rigGestureEnd(); showToast(appText(R.string.l2d_fix_done)) },
+            onFailed = { errorMessage = appText(R.string.l2d_fix_failed) })
+    }
+
+    private val live2dPrefs get() = getApplication<Application>().getSharedPreferences("aurea.live2d", android.content.Context.MODE_PRIVATE)
+    private var aliveChoice by mutableStateOf<Boolean?>(null)
+
+    /** "Animar sozinho" ao criar: ligado, o personagem nasce piscando e respirando; desligado, parado. Fica lembrado. */
+    internal var characterAlive: Boolean
+        get() = aliveChoice ?: live2dPrefs.getBoolean("animar_sozinho", true)
+        set(value) {
+            aliveChoice = value
+            live2dPrefs.edit().putBoolean("animar_sozinho", value).apply()
+        }
+
+    /** Um toque: rosto achado e partes separadas; piscando e respirando ou parado ([characterAlive]). Fica na mesma timeline. */
     internal fun characterCreate(layer: Long) {
         if (busyMessage != null) return
+        val alive = characterAlive
         if (playing) pause()
         val label = appText(R.string.l2d_creating)
         busyMessage = label
@@ -3159,7 +3215,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 }
             }
             val made = try {
-                withContext(Dispatchers.IO) { engine.characterCreate(layer) }
+                withContext(Dispatchers.IO) { engine.characterCreate(layer, alive) }
             } finally {
                 poll.cancel()
                 busyMessage = null
@@ -3178,7 +3234,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             rigRevision++
             refreshNow()
             select(made, openOptions = false)
-            showToast(appText(R.string.l2d_created))
+            showToast(appText(if (alive) R.string.l2d_created else R.string.l2d_created_still))
         }
     }
 
@@ -4950,8 +5006,34 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun applyImage3DPreset(preset: Text3DPreset) {
         val id = primary ?: return
         flushImage3D()
-        reportText3D(engine.applyImage3dPreset(id, preset.ordinal))
-        refreshNow()
+        rebuildMesh({ engine.applyImage3dPreset(id, preset.ordinal) }) {
+            reportText3D(it)
+            refreshNow()
+        }
+    }
+
+    /**
+     * Refaz a malha inteira (material do texto 3D ou da imagem 3D) fora da thread da tela. A malha
+     * leve fica pronta dentro de [MESH_WAIT_MS] e segue como antes, no mesmo toque. Num texto
+     * longo em aparelho lento ela passa de segundos (ANR da 1.2.5 em nativeApplyText3dPreset): aí
+     * entra o véu de ocupado, que segura os toques, e nenhuma edição passa na frente desta.
+     */
+    private fun rebuildMesh(work: () -> Boolean, done: (Boolean) -> Unit) {
+        val task = java.util.concurrent.FutureTask { work() }
+        val running = viewModelScope.launch(Dispatchers.IO) { task.run() }
+        try {
+            done(task.get(MESH_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS))
+            return
+        } catch (_: java.util.concurrent.TimeoutException) {
+            // segue abaixo, sem prender a tela
+        }
+        val message = appText(R.string.msg_preparando)
+        busyMessage = message
+        viewModelScope.launch {
+            running.join()
+            if (busyMessage == message) busyMessage = null
+            if (!destroyed) done(task.get())
+        }
     }
 
     private fun pushImage3D(id: Long, values: FloatArray) {
@@ -4990,7 +5072,13 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             return
         }
         typingHandler.removeCallbacks(applyText3d); text3dLazyPosted = false
-        pushText3D(id, info)
+        text3dPending = false
+        if (info.content.isBlank()) return
+        // Troca de uma vez (fonte, hélice, chanfro): a mesma malha inteira do preset (ver rebuildMesh).
+        rebuildMesh({ engine.setText3d(id, info.content, info.toFields(), info.fontPath) }) {
+            reportText3D(it)
+            refreshNow()
+        }
     }
 
     private var text3dPending = false
@@ -5026,8 +5114,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (text3dPending) text3d?.let { pushText3D(id, it) }
         typingHandler.removeCallbacks(closeTyping)
         closeTyping.run()
-        reportText3D(engine.applyText3dPreset(id, preset.ordinal))
-        refreshNow()
+        rebuildMesh({ engine.applyText3dPreset(id, preset.ordinal) }) {
+            reportText3D(it)
+            refreshNow()
+        }
     }
 
     /**
@@ -5334,6 +5424,10 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
     fun undo() {
         // Desfazer/refazer podem mover ou apagar os keyframes escolhidos: a seleção da timeline some.
         clearKeySelection()
+        // A receita 3D ainda na espera (90/250 ms) vai antes: chegando depois, ela refazia o que o Desfazer tirou.
+        flushText3D()
+        flushImage3D()
+        historyRevision = status.modelRevision
         send { undo() }
         refreshNow()
         textAnimatorFieldsRevision++
@@ -5342,6 +5436,9 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
 
     fun redo() {
         clearKeySelection()
+        flushText3D()
+        flushImage3D()
+        historyRevision = status.modelRevision
         send { redo() }
         refreshNow()
         textAnimatorFieldsRevision++
@@ -5649,17 +5746,20 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Visual do modelo inteiro (0 Original … 6 Vidro), um passo de desfazer. */
-    fun applyModelMaterialPreset(layer: Long, preset: Int) {
+    /** Visual do modelo inteiro (0 Original … 6 Vidro) ou de uma parte ([material]), um passo de desfazer. */
+    fun applyModelMaterialPreset(layer: Long, preset: Int, material: Int = -1) {
         if (detail?.locked == true) return
-        if (engine.applyModelMaterialPreset(layer, preset)) {
+        if (if (material < 0) engine.applyModelMaterialPreset(layer, preset) else engine.applyModelMaterialPreset(layer, preset, material)) {
             modelClipRevision++
             refreshNow()
         }
     }
 
     /** O visual que o modelo mostra (−1 = ajustado à mão). */
-    fun modelMaterialPreset(layer: Long): Int = engine.modelMaterialPreset(layer)
+    fun modelMaterialPreset(layer: Long, material: Int = -1): Int =
+        if (material < 0) engine.modelMaterialPreset(layer) else engine.modelMaterialPreset(layer, material)
+    /** Material avançado no cabeçote (vidro, verniz, tecido, desgaste); nulo = o objeto não tem. */
+    fun modelMaterialLobes(layer: Long, material: Int): FloatArray? = engine.queryMaterialLobes(layer, material)
     fun modelUnlitColors(layer: Long): Boolean = engineReady && engine.modelUnlitColors(layer)
     fun setModelUnlitColors(layer: Long, enabled: Boolean) {
         if (engineReady && engine.setModelUnlitColors(layer, enabled)) {
@@ -5712,14 +5812,14 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         if (engine.setTransition(layer, out, type, frames)) refreshNow()
     }
 
-    /** Guias da prévia (só na tela, nunca no projeto): bit 0 grade, bit 1 margens seguras, bit 2 réguas. */
+    /** Guias da prévia (só na tela, nunca no projeto): bit 0 grade, bit 1 margens seguras, bit 2 réguas, bits 3-4 área livre da rede (1 TikTok, 2 Reels, 3 Shorts). */
     var previewGuides by mutableIntStateOf(0)
         private set
 
     fun setPreviewGuides(flags: Int, gridSpacing: Float, rgb: Int, blend: Int) {
         if (!ready) return
-        previewGuides = flags and 7
-        engine.setPreviewGuides(flags and 7, gridSpacing, rgb, blend)
+        previewGuides = flags and 31
+        engine.setPreviewGuides(flags and 31, gridSpacing, rgb, blend)
     }
 
     // --- AE animation (EngineAeAnimation.cpp): texto-fonte, auto-orientar, dois nós ---
@@ -8260,6 +8360,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         selection = LinkedHashSet()
         timelineOnlySelection = emptySet()
         clearKeySelection()
+        selectedKeyframe = null   // o id da camada dele vale só na composição que saiu
         timelineExpandedLayers = emptySet()
         // 0.5.3: grupos abertos na timeline são da composição que saiu.
         timelineInlineGroups = emptySet()
@@ -9119,7 +9220,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val id = primary ?: return
         if (!value.isFinite()) return
         // v76: a força da emissão (9) passa de 1 (até kMaterialEmissionMax = 20).
-        engine.setMaterialParam(id, material, param, value.coerceIn(0f, if (param == 9) 20f else 1f))
+        // 10 em diante (material avançado): a faixa de cada canal é do motor (scene3d::kLobeRanges).
+        engine.setMaterialParam(id, material, param, if (param >= 10) value else value.coerceIn(0f, if (param == 9) 20f else 1f))
         refreshNow()
     }
 
@@ -10680,11 +10782,11 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
      * Ímã da linha do tempo. 19/12/2026 (pedido do dono: idêntico ao AM 5.0.273): na
      * Composição com a v2 no toque ele vem DESLIGADO — no Alight Motion mover, aparar e
      * arrastar keyframe não têm ímã. Na Edição (trilha magnética) e no Aurea PC continua
-     * ligado. A opção dos ajustes do projeto troca nos dois casos.
+     * ligado. A opção dos ajustes do projeto troca nos dois casos. 1.2.6: também sem a v2
+     * (a v2 que se desliga sozinha depois de duas falhas trazia o ímã de volta).
      */
     var snapping: Boolean
-        get() = snappingChoice ?: !(com.aurea.aurea.config.UiV2.ligada &&
-            !com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe && uiMode != UI_MODE_EDIT)
+        get() = snappingChoice ?: (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe || uiMode == UI_MODE_EDIT)
         set(value) { snappingChoice = value }
     /**
      * Losangos de keyframe em TODAS as linhas da timeline (padrão). Desligado,
@@ -11940,6 +12042,48 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                         else -> showToast(appText(R.string.msg_nao_foi_possivel_analisar_o_som,
                             if (n < 0) -n else ERRC_IO.toLong()))
                     }
+                }
+            }
+        }
+    }
+
+    var duckingAudio by mutableStateOf(false)
+        private set
+
+    /**
+     * Abaixa [music] enquanto [voice] fala: o motor acha as falas e grava os keyframes de
+     * volume num desfazer só. Decodifica o som fora da UI.
+     */
+    fun duckAudio(music: Long, voice: Long, amountDb: Float, sensitivity: Float, down: Float, up: Float) {
+        if (!ready || destroyed || projectWork || exporter.busy || duckingAudio) return
+        val session = projectGeneration
+        val compositionId = composition?.id
+        duckingAudio = true
+        pause()
+        enqueueLifecycle {
+            var result = -ERRC_IO.toLong()
+            try {
+                result = if (ready) engine.duckAudio(music, voice, amountDb, sensitivity, down, up) else -5L
+            } catch (failure: Exception) {
+                Log.w(TAG, "audio ducking failed", failure)
+            } catch (failure: OutOfMemoryError) {
+                result = -8L // aurea::Errc::OutOfMemory
+            } finally {
+                val found = result
+                beatHandler.post {
+                    if (destroyed) return@post
+                    duckingAudio = false
+                    if (!ready || projectGeneration != session || composition?.id != compositionId) return@post
+                    refreshNow()
+                    refreshDetail()
+                    showToast(when {
+                        found > 0 -> appText(R.string.duck_done, found.toInt())
+                        found == 0L -> appText(R.string.duck_none)
+                        found == -1L -> appText(R.string.duck_not_together)
+                        found == -3L -> appText(R.string.duck_need_voice)
+                        found == -6L -> appText(R.string.duck_expression)
+                        else -> humanError(-found.toInt())
+                    })
                 }
             }
         }
@@ -13400,6 +13544,12 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         captions.resetProject()
         timelineOnlySelection = emptySet()
         layerSelectMode = false
+        // Os ids de camada recomeçam em cada projeto: o keyframe escolhido, as trilhas
+        // abertas e os grupos abertos do projeto anterior apareciam em outra camada.
+        selectedKeyframe = null
+        timelineExpandedLayers = emptySet()
+        timelineInlineGroups = emptySet()
+        groupInnerRows = emptyMap()
         selection = emptySet()
         detail = null
         effects = emptyList()
@@ -13755,6 +13905,41 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         val title = readMeta(File(path))?.title ?: File(path).nameWithoutExtension
         val base = title.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { appText(R.string.editor_projeto_cbe9) }
         return "$base.${ProjectFile.EXTENSION}"
+    }
+
+    /** Nome sugerido do WAV do projeto aberto. */
+    fun audioFileName(): String {
+        val base = project.title.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { appText(R.string.editor_projeto_cbe9) }
+        return "$base.wav"
+    }
+
+    /** "Só o som": a mixagem do projeto num WAV, primeiro no cache do app e depois no destino escolhido. */
+    fun exportAudioFile(target: Uri) {
+        if (!acceptsImport()) return
+        val app = getApplication<Application>()
+        pause()
+        busyMessage = appText(R.string.audio_export_working)
+        launchImport {
+            val code = withContext(Dispatchers.IO) {
+                val temp = File.createTempFile("som", ".wav", app.cacheDir)
+                try {
+                    val made = engine.exportAudioFile(temp.absolutePath)
+                    if (made != 0) made
+                    else runCatching {
+                        (app.contentResolver.openOutputStream(target, "wt") ?: throw java.io.IOException("destino")).use { out ->
+                            temp.inputStream().use { it.copyTo(out, 1 shl 16) }
+                        }
+                        0
+                    }.getOrElse { Log.w(TAG, "audio export copy failed", it); ERRC_IO }
+                } finally { temp.delete() }
+            }
+            busyMessage = null
+            when (code) {
+                0 -> showToast(appText(R.string.audio_export_done))
+                3 -> errorMessage = appText(R.string.audio_export_silent)
+                else -> errorMessage = humanError(code)
+            }
+        }
     }
 
     /** Package the saved project for a community draft, with the same media resolver as export. */
@@ -14234,6 +14419,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         /** Quadros parados antes de o laço de status ficar ocioso (~0,5 s a 60 Hz). */
         const val QUIET_FRAMES = 30
         const val IDLE_POLL_MS = 250L
+        /** Quanto a tela espera a malha 3D antes do véu de ocupado. */
+        const val MESH_WAIT_MS = 400L
         /** Silêncio depois da última mudança antes do autosave. */
         const val AUTOSAVE_IDLE_NS = 3_000_000_000L
         /** Gesto aberto e parado por mais que isto = desemparelhado; o autosave grava assim mesmo. */

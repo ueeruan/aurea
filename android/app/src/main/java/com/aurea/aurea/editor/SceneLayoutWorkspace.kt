@@ -130,7 +130,7 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
             SceneSheetHeader(stringResource(R.string.pn_t3d_lighting)) { lights = false }
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
                 SceneLightAddButtons(store)
-                val light = remember(store.primary, store.curveRevision, store.detail, store.sceneSettingsRevision, store.playhead) { store.lightInfo() }
+                val light = remember(store.primary, store.curveRevision, store.detail, store.sceneSettingsRevision, store.panelPlayhead) { store.lightInfo() }
                 light?.let { values -> AureaPropertyPanel(store, "light", values, onOpenCurve = {
                     lights = false; materialPanel = EditorPanel.Curve; materials = true
                 }) }
@@ -483,6 +483,15 @@ private fun SceneMobileDock(store: EditorStore, ui: EditorUi, height: Dp,
                 val tools = listOf(
                     MenuEntry.Item(stringResource(R.string.fx_model_repeat), CupertinoGlyph.SquareOnSquare,
                         enabled = modelSelected, tag = "scene.addons.repeater") { onAddon(effectTypeId("aurea.3d.replicator")) },
+                    MenuEntry.Item(stringResource(R.string.fx3d_name_deform), CupertinoGlyph.Scribble,
+                        enabled = modelSelected, tag = "scene.addons.deform") { onAddon(effectTypeId("aurea.3d.deform")) },
+                    MenuEntry.Item(stringResource(R.string.fx3d_name_scatter), CupertinoGlyph.Sparkles,
+                        enabled = modelSelected, tag = "scene.addons.scatter") { onAddon(effectTypeId("aurea.3d.scatter_surface")) },
+                    MenuEntry.Item(stringResource(R.string.fx3d_name_physics), CupertinoGlyph.ArrowDownToLine,
+                        enabled = modelSelected, tag = "scene.addons.physics") { onAddon(effectTypeId("aurea.3d.physics")) },
+                    MenuEntry.Item(stringResource(R.string.fx3d_name_camera_motion), CupertinoGlyph.Videocam,
+                        enabled = selected?.kind == LayerType.Camera.kind && store.detail?.locked != true,
+                        tag = "scene.addons.cameraMotion") { onAddon(effectTypeId("aurea.camera.motion")) },
                     MenuEntry.Item(stringResource(R.string.fx_model_toon), CupertinoGlyph.CubeFill,
                         enabled = modelSelected, tag = "scene.addons.toon") { onAddon(effectTypeId("aurea.3d.toon")) },
                     MenuEntry.Item(stringResource(R.string.scene_drawing_plane), CupertinoGlyph.Pencil,
@@ -1259,7 +1268,8 @@ private fun SceneNumberField(value: Float, label: String, identity: String, onEd
         OutlinedTextField(draft, { next ->
             if (next.text != draft.text) selectOnFocus = false
             draft = next
-            next.text.toFloatOrNull()?.takeIf { it.isFinite() }?.let(onEdit)
+            // O teclado decimal em português escreve "1,5": sem a troca o valor era ignorado.
+            next.text.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() }?.let(onEdit)
         }, label = { Text(label) }, singleLine = true,
             // Número sempre LTR: em RTL "-1.5" sairia "1.5-".
             textStyle = androidx.compose.material3.LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),

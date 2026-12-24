@@ -1440,6 +1440,35 @@ AUREA_TEST(MediaDuration, MillisecondTimestampsKeepTheRealFrameRate) {
     AUREA_CHECK_EQ(frame_rate_from_sorted_times(vfr.data(), 2), 0.0);
 }
 
+// Reverso ao vivo com o relógio segurado (PresentationWatchdog, aquecimento do play): o trecho mira
+// onde o alvo vai estar e, com ele parado, o quadro esperado nunca chegava.
+AUREA_TEST(VideoSource, RealtimeReverseDeliversTheExactFrameWhenTheClockIsHeld) {
+    for (const f32 speed : {1.f, 3.5f}) {
+        SyntheticConfig cfg;
+        cfg.gop = 150;
+        cfg.frameCount = 1200;
+        cfg.decodeCostUs = 2000; cfg.exactCost = true;
+        auto decoder = std::make_unique<SyntheticDecoder>(cfg);
+        auto* raw = decoder.get();
+        VideoSource source(std::move(decoder), MediaPriority::Preview);
+        source.start();
+        for (const i64 frame : {800, 610, 433}) {   // do segundo em diante a fonte já sabe quanto um trecho custa
+            DecodeRequest r{raw->pts_of(frame), DecodeMode::Playback, -1, speed};
+            r.realtime = true;
+            bool exact = false;
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+            while (!exact && std::chrono::steady_clock::now() < deadline) {   // como o render: o mesmo pedido a cada volta
+                source.request(r);
+                const FrameRef shown = source.frame_for(r.targetUs, &exact, -1);
+                if (exact) AUREA_CHECK_EQ(shown->ptsUs, r.targetUs);
+                std::this_thread::sleep_for(std::chrono::milliseconds(8));
+            }
+            AUREA_CHECK(exact);
+        }
+        source.stop();
+    }
+}
+
 // 1.1.6: time remap de trás para frente (ou muito rápido) com GOP longo. Cada
 // pedido novo abandonava o trecho em curso e a imagem congelava.
 AUREA_TEST(VideoSource, RealtimeRemapKeepsMovingWithLongGop) {

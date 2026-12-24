@@ -986,6 +986,35 @@ AUREA_TEST(Clipboard, SelectedKeysMoveAtomicallyCopySpacingAndDeleteWithUndo) {
     AUREA_CHECK_EQ(r.L(r.a)->tracks.find(TrackProperty::PositionX)->keys.size(), usize{3});
 }
 
+// 22/12: a régua do painel abre o grupo pela FILA e escreve o valor por chamada
+// direta. Sem esvaziar a fila antes, o 1º valor do arrasto ficava fora do grupo
+// e o Desfazer parava em "1 %" em vez de voltar ao começo.
+AUREA_TEST(Clipboard, QueuedUndoGroupWrapsDirectSliderDrags) {
+    EditRig r;
+    const auto cube = r.e.add_shape3d(0);
+    const auto particles = r.e.add_particles(0);
+    AUREA_CHECK(cube.ok() && particles.ok());
+    if (!cube.ok() || !particles.ok()) return;
+    auto drag = [&](const char* what, auto&& write) {
+        const u32 before = r.e.read_status().undoDepth;
+        Command begin; begin.type = CommandType::UndoBeginGroup;
+        AUREA_CHECK_EQ(r.e.submit_commands(&begin, 1, nullptr, 0), 1u);
+        for (int i = 1; i <= 4; ++i) write(static_cast<f32>(i) * .1f);
+        Command end; end.type = CommandType::UndoEndGroup;
+        AUREA_CHECK_EQ(r.e.submit_commands(&end, 1, nullptr, 0), 1u);
+        AUREA_CHECK(r.e.render_frame().ok());
+        const u32 steps = r.e.read_status().undoDepth - before;
+        if (steps != 1) std::printf("  %s: %u passos de desfazer num arrasto\n", what, steps);
+        AUREA_CHECK_EQ(steps, 1u);
+    };
+    drag("material", [&](f32 v) { AUREA_CHECK(r.e.set_material_param(*cube, 0, 28, v).ok()); });
+    drag("particulas", [&](f32 v) { AUREA_CHECK(r.e.set_particle_param(*particles, 0, 10.0f + v * 100.0f)); });
+    drag("nevoa", [&](f32 v) { AUREA_CHECK(r.e.set_scene3d_fog(true, v, 0, 1, 1, 1)); });
+    drag("brilho", [&](f32 v) { AUREA_CHECK(r.e.set_scene3d_bloom(true, v, 1)); });
+    drag("ambiente", [&](f32 v) { AUREA_CHECK(r.e.set_environment_params(1.0f + v, 0)); });
+    drag("etiqueta", [&](f32 v) { AUREA_CHECK(r.e.set_layer_label(r.a, 1u + static_cast<u32>(v * 10.0f))); });
+}
+
 // A timeline arrasta a seleção de keyframes (várias propriedades) com o
 // `UndoBeginGroup` na FILA e a edição direta: o grupo precisa valer antes da
 // 1ª mutação, senão o 1º passo do arrasto vira um desfazer à parte.

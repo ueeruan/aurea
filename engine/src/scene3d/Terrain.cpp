@@ -206,10 +206,15 @@ void parallel_rows(u32 rows, Row&& row) {
     const u32 threads = std::min({hw, 8u, std::max(1u, rows / 16u)});
     if (threads <= 1) { for (u32 y = 0; y < rows; ++y) row(y); return; }
     std::vector<std::thread> pool;
-    pool.reserve(threads - 1);
     auto run = [&](u32 t) { for (u32 y = t; y < rows; y += threads) row(y); };
-    for (u32 t = 1; t < threads; ++t) pool.emplace_back(run, t);
+    u32 started = 1;
+    try {
+        for (; started < threads; ++started) pool.emplace_back(run, started);
+    } catch (...) {
+        // Processo no limite de threads: quem subiu continua; o resto roda aqui.
+    }
     run(0);
+    for (; started < threads; ++started) run(started);
     for (auto& th : pool) th.join();
 }
 

@@ -532,13 +532,6 @@ internal fun ProjectTopBar(store: EditorStore, ui: EditorUi) {
                 onClick = { openSheet(store, ui, ShellSheet.ProjectSettings) },
                 modifier = Modifier.testTag("editor.projectMenu"), size = 21.dp, height = ShellDims.TopBar,
             )
-            // 20/12 AureaEdita: o estilo do Model Edit nos clipes e batidas da cena (folha no EditorScreen).
-            ChromeButton(
-                CupertinoGlyph.WandStars, stringResource(R.string.aureaedita_title),
-                onClick = { store.modelEdit.openSheet() },
-                modifier = Modifier.testTag("editor.aureaEdita").semantics { role = androidx.compose.ui.semantics.Role.Button },
-                size = 20.dp, height = ShellDims.TopBar,
-            )
             ChromeButton(
                 CupertinoGlyph.SquareArrowUp, stringResource(R.string.om_tb_share),
                 onClick = { if (store.playing) store.pause(); ui.exporting = true },

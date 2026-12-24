@@ -19,6 +19,8 @@
 #include <cctype>
 #include <filesystem>
 #include <map>
+#include <memory>
+#include <new>
 
 namespace aurea::scene3d {
 
@@ -240,17 +242,20 @@ Status import_pbr_archive(const std::string& zipPath, const std::string& outDir,
     return OkStatus;
 }
 
-Status split_pbr_orm(PbrMaterialFiles& m) noexcept {
+Status split_pbr_orm(PbrMaterialFiles& m) noexcept try {
     const std::string& orm = m.maps[static_cast<usize>(PbrMap::Orm)];
     if (orm.empty()) return Status{Errc::InvalidArgument};
     std::vector<u8> file;
     if (!fileio::read_all(orm, file, 256u << 20)) return Status{Errc::IoError, "ORM ilegivel"};
     int w = 0, h = 0, comp = 0;
-    stbi_uc* px = stbi_load_from_memory(file.data(), static_cast<int>(file.size()), &w, &h, &comp, 4);
-    if (!px || w <= 0 || h <= 0 || static_cast<u64>(w) * static_cast<u64>(h) > 8192ull * 8192ull) {
-        if (px) stbi_image_free(px);
+    // O tamanho sai do cabeçalho: um ORM de 16K era decodificado inteiro (1 GB) só para ser recusado.
+    if (!stbi_info_from_memory(file.data(), static_cast<int>(file.size()), &w, &h, &comp) || w <= 0 || h <= 0 ||
+        static_cast<u64>(w) * static_cast<u64>(h) > 8192ull * 8192ull)
         return Status{Errc::UnsupportedFormat, "ORM"};
-    }
+    const std::unique_ptr<stbi_uc, void (*)(void*)> px(
+        stbi_load_from_memory(file.data(), static_cast<int>(file.size()), &w, &h, &comp, 4), stbi_image_free);
+    if (!px || w <= 0 || h <= 0) return Status{Errc::UnsupportedFormat, "ORM"};
+    std::vector<u8>().swap(file);
     const usize n = static_cast<usize>(w) * static_cast<usize>(h);
     const std::string base = utf8_path(fs::u8path(orm).parent_path() / fs::u8path(std::string(stem(file_name(orm)))));
     const PbrMap targets[3] = {PbrMap::Ao, PbrMap::Roughness, PbrMap::Metallic};
@@ -260,7 +265,7 @@ Status split_pbr_orm(PbrMaterialFiles& m) noexcept {
         std::string& slot = m.maps[static_cast<usize>(targets[c])];
         if (!slot.empty()) continue;   // o pacote já trouxe o mapa separado
         for (usize i = 0; i < n; ++i) {
-            const u8 v = px[i * 4 + c];
+            const u8 v = px.get()[i * 4 + c];
             gray[i * 4] = gray[i * 4 + 1] = gray[i * 4 + 2] = v;
             gray[i * 4 + 3] = 255;
         }
@@ -270,8 +275,10 @@ Status split_pbr_orm(PbrMaterialFiles& m) noexcept {
         if (const Status s = fileio::write_atomic(path, png.data(), png.size()); !s.ok()) { result = s; continue; }
         slot = path;
     }
-    stbi_image_free(px);
     return result;
+} catch (const std::bad_alloc&) {
+    // ORM de 8K pede ~700 MB no pico: sem memória o material fica sem estes mapas.
+    return Status{Errc::OutOfMemory, "ORM"};
 }
 
 } // namespace aurea::scene3d

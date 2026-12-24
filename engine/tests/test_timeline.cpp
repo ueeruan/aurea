@@ -753,3 +753,39 @@ AUREA_TEST(RandomEdits, ShuffleUsesEverySegmentOnceAndIsRepeatableBySeed) {
     // Trecho maior que a camada: nada muda.
     AUREA_CHECK_EQ(random_edits::frame(10, 20, 40, 1.f), i64{10});
 }
+
+AUREA_TEST(Composition, RetimeCarriesTheMotionPathAndTheFreeCurves) {
+    // Exportar a 60 um projeto de 30 (ou trocar o fps, ou colar noutro fps): a
+    // posição no mesmo SEGUNDO é a mesma. As alças do caminho e os pontos da
+    // curva livre ficavam no quadro antigo e o caminho curvo virava reta.
+    Composition c = make_comp(1920, 1080, 30.0);
+    c.set_duration(FrameIndex{300});
+    const LayerId id = c.add_layer(LayerKind::Shape, "S");
+    Layer* l = c.layer(id);
+    for (const auto p : {TrackProperty::PositionX, TrackProperty::PositionY}) {
+        Track& t = l->tracks.get_or_create(p);
+        t.set(FrameIndex{10}, 0.0f); t.set(FrameIndex{40}, p == TrackProperty::PositionX ? 400.0f : 0.0f);
+    }
+    l->positionTangents = {SpatialTangent{10, {}, {0, 300, 0}}, SpatialTangent{40, {0, 300, 0}, {}}};
+    Track& opacity = l->tracks.get_or_create(TrackProperty::Opacity);
+    opacity.set(FrameIndex{10}, 0.0f); opacity.set(FrameIndex{40}, 1.0f);
+    opacity.set_interpolation(FrameIndex{10}, Interpolation::FreeCurve, 0, 0, 1, 1);
+    FreeEasePoint first{}, middle{}, last{};
+    middle.x = 0.5f; middle.y = 1.4f; last.x = 1.0f; last.y = 1.0f;
+    opacity.put_free_ease(FrameIndex{10}, {first, middle, last});
+    const auto position = [&](i64 frame) {
+        const Layer& now = *c.layer(id);
+        Vec3 out{};
+        AUREA_CHECK(spatial_position(now.tracks, now.positionTangents, now.transform.position, static_cast<f64>(frame), out));
+        return out;
+    };
+    const Vec3 before = position(25);
+    const f32 eased = opacity.sample(FrameIndex{25});
+    AUREA_CHECK(before.y > 50.0f);
+    AUREA_CHECK(eased > 1.1f);
+    c.retime(60.0);
+    const Vec3 after = position(50);
+    AUREA_CHECK_NEAR(after.x, before.x, 0.01f);
+    AUREA_CHECK_NEAR(after.y, before.y, 0.01f);
+    AUREA_CHECK_NEAR(c.layer(id)->tracks.find(TrackProperty::Opacity)->sample(FrameIndex{50}), eased, 1e-4f);
+}

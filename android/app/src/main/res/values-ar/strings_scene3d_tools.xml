@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ferramentas de cena 3D (22/12/2026): deformar, espalhar, física e movimento de câmera. -->
+<resources>
+    <string name="s3t_title">أدوات المشهد</string>
+    <string name="s3t_deform_more">إضافة تشويه آخر</string>
+    <string name="fx3d_name_deform">تشويه ثلاثي الأبعاد</string>
+    <string name="fx3d_desc_deform">يلوي الكائن ثلاثي الأبعاد أو يثنيه أو يدبّبه أو يمدّه أو يموّجه أو يكوّره. يمكن تكديس عدة تشويهات.</string>
+    <string name="fx3d_name_scatter">نثر على السطح</string>
+    <string name="fx3d_desc_scatter">يوزّع نسخ الكائن فوق طبقة ثلاثية الأبعاد أخرى، وكلها تستخدم شبكة واحدة.</string>
+    <string name="fx3d_name_physics">سقوط فيزيائي</string>
+    <string name="fx3d_desc_physics">تسقط الحروف أو الأجزاء أو النسخ وتتصادم وتتكدّس. وبالعكس تجمّع الكائن.</string>
+    <string name="fx3d_name_camera_motion">حركة الكاميرا</string>
+    <string name="fx3d_desc_camera_motion">كاميرا محمولة باليد ودوران حول الهدف وتقريب الدوّار وتركيز تلقائي.</string>
+    <string name="fxp_deform_twist">لفّ</string>
+    <string name="fxp_deform_arc">قوس</string>
+    <string name="fxp_deform_ring">حلقة</string>
+    <string name="fxp_deform_tip">طرف مدبّب</string>
+    <string name="fxp_deform_flag">راية</string>
+    <string name="fxp_deform_jelly">هلام</string>
+    <string name="fxp_deform_ball">كرة</string>
+    <string name="fxp_physics_fall">سقوط</string>
+    <string name="fxp_physics_rubber">مطاط</string>
+    <string name="fxp_physics_burst">انفجار</string>
+    <string name="fxp_physics_build">تجميع</string>
+    <string name="fxp_camera_hand">يد خفيفة</string>
+    <string name="fxp_camera_action">حركة سريعة</string>
+    <string name="fxp_camera_orbit">دورة كاملة</string>
+    <string name="copies_sphere">كرة</string>
+    <string name="copies_spiral">حلزون</string>
+    <string name="copies_cube">مكعب</string>
+    <string name="copies_rise">دخول متموّج</string>
+</resources>

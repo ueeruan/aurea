@@ -110,6 +110,23 @@ class Canvas internal constructor(internal val sk: org.jetbrains.skia.Canvas, pr
         if (this == null || isFilterBitmap) SamplingMode.LINEAR else SamplingMode.DEFAULT
 }
 
+open class Shader internal constructor(internal val sk: org.jetbrains.skia.Shader) {
+    enum class TileMode { CLAMP, REPEAT, MIRROR, DECAL }
+}
+
+class LinearGradient(x0: Float, y0: Float, x1: Float, y1: Float, color0: Int, color1: Int, tile: TileMode) : Shader(
+    org.jetbrains.skia.Shader.makeLinearGradient(
+        x0, y0, x1, y1,
+        org.jetbrains.skia.Gradient(
+            org.jetbrains.skia.Gradient.Colors(
+                arrayOf(org.jetbrains.skia.Color4f(color0), org.jetbrains.skia.Color4f(color1)), floatArrayOf(0f, 1f),
+                org.jetbrains.skia.FilterTileMode.valueOf(tile.name),
+            ),
+            org.jetbrains.skia.Gradient.Interpolation(org.jetbrains.skia.Gradient.Interpolation.InPremul.YES),
+        ),
+    ),
+)
+
 class Paint() {
     internal val sk = org.jetbrains.skia.Paint().apply { isAntiAlias = false }
 
@@ -156,7 +173,8 @@ class Paint() {
     var typeface: Typeface? = null
     var isFakeBoldText: Boolean = false
     var letterSpacing: Float = 0f
-    var shader: Any? = null
+    var shader: Shader? = null
+        set(v) { field = v; sk.shader = v?.sk }
     var xfermode: PorterDuffXfermode? = null
         set(v) { field = v; if (v != null) sk.blendMode = v.mode.skia() }
     var colorFilter: Any? = null

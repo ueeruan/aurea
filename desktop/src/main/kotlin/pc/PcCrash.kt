@@ -16,6 +16,7 @@ object PcCrash {
     private val started = System.currentTimeMillis()
     private val recent = ArrayDeque<Long>()
     private var leaving = false
+    private const val REOPENED = "AUREA_REABERTO"
 
     fun handler(activity: MainActivity) = WindowExceptionHandlerFactory { WindowExceptionHandler { e -> handle(activity, e) } }
 
@@ -31,9 +32,14 @@ object PcCrash {
         if (!screenBroken) return
         leaving = true
         runCatching { activity.onStop(); activity.destroy() }
-        // Quebrou logo ao abrir: abrir de novo daria no mesmo.
-        if (now - started > 45_000) System.getProperty("jpackage.app-path")?.let { runCatching { ProcessBuilder(it).start() } }
-        else javax.swing.JOptionPane.showMessageDialog(null, PcApp.context.getString(com.aurea.aurea.R.string.pc_crashed), "Aurea", javax.swing.JOptionPane.ERROR_MESSAGE)
+        // Quebrou logo ao abrir: tenta de novo uma vez só; se repetir, avisa em vez de ficar abrindo e fechando.
+        val early = now - started <= 45_000
+        val reopened = (!early || System.getenv(REOPENED) == null) && System.getProperty("jpackage.app-path")?.let { app ->
+            runCatching {
+                ProcessBuilder(app).apply { if (early) environment()[REOPENED] = "1" else environment().remove(REOPENED) }.start()
+            }.isSuccess
+        } == true
+        if (!reopened) javax.swing.JOptionPane.showMessageDialog(null, PcApp.context.getString(com.aurea.aurea.R.string.pc_crashed), "Aurea", javax.swing.JOptionPane.ERROR_MESSAGE)
         kotlin.system.exitProcess(1)
     }
 

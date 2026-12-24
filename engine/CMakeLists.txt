@@ -82,6 +82,7 @@ set(AUREA_CORE_SOURCES
     src/timeline/Rig.cpp
     src/timeline/ShapeGeometry.cpp
     src/timeline/LayerWorld.cpp   # AE animation: matrizes da camada + Auto-Orientar + câmera de dois nós
+    src/timeline/CameraMotion.cpp
     src/timeline/PathRig.cpp      # lote M: RotoBezier, Points Follow Nulls, Nulls Follow Points, Trace Path
     src/project/Project.cpp
     src/project/Serialization.cpp
@@ -177,6 +178,9 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/AeEffects2026Stylize.cpp
     src/effects/builtin/AeEffects2026Generate.cpp
     src/effects/builtin/AeEffects2026Extra.cpp
+    src/effects/builtin/AeToneEffects.cpp        # 1.2.6: níveis/contraste/cor automáticos, equalizar, sombras e realces…
+    src/effects/builtin/AePaintEffects.cpp       # 1.2.6: ondas, contornos luminosos, rabisco, escrever, traço, fluxo
+    src/effects/builtin/AudioVoiceEffects.cpp    # 1.2.6: mudador de voz e nivelar volume
     src/effects/builtin/SurfaceDeformEffects.cpp
     src/effects/builtin/PageTurnEffect.cpp
     src/effects/builtin/OpticalStylizeEffects.cpp
@@ -213,6 +217,7 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/MotionBehaviorEffects.cpp
     src/effects/builtin/MotionExtras.cpp
     src/effects/builtin/RepeatExtras.cpp
+    src/effects/builtin/Scene3DToolEffects.cpp   # deformar, espalhar, física, movimento de câmera
     src/effects/builtin/MeshWarpEffect.cpp
     src/effects/Puppet.cpp
     src/effects/builtin/PuppetEffect.cpp
@@ -221,11 +226,13 @@ set(AUREA_CORE_SOURCES
     src/effects/FaceRig.cpp                      # Rig 2D de rosto
     src/effects/builtin/FaceRigEffect.cpp
     src/effects/FaceRigParts.cpp                 # Rig 2D v2: separar em partes
+    src/effects/FaceRigPartEdit.cpp              # Aurea Live2D: corrigir partes com pincel
     src/effects/FaceRigLimbs.cpp                 # corpo inteiro: braços e pernas com ossos
     src/effects/builtin/FaceRigPartEffect.cpp
     src/ai/TinyNet.cpp                           # Aurea Live2D: redes pequenas na CPU
     src/character/FaceTrack.cpp                  # rosto, expressões e partes da pessoa
     src/character/CharacterTrace.cpp             # autotrace: personagem -> partes
+    src/character/AnimeParts.cpp                 # o que a rede de desenhos viu (AureaParts)
     src/character/AnimeFace.cpp                  # rosto de desenho (28 pontos)
     src/character/CharacterScan.cpp
     src/character/BodyPose.cpp
@@ -355,10 +362,8 @@ set(AUREA_CORE_SOURCES
     src/autoedit/AutoEditSounds.cpp
     src/autoedit/AutoEditStyle.cpp     # 1.1.4 Estilo 1 (legenda cinética)
     src/autoedit/LyricEdit.cpp         # 1.2.0 Biblioteca de edits (edit de letra)
-    src/autoedit/ModelEdit.cpp         # 20/12 Model Edit by Aurea / AureaEdita (regras)
     src/engine/EngineAutoEdit.cpp
     src/engine/EngineLyricEdit.cpp      # 1.2.0 Biblioteca de edits
-    src/engine/EngineModelEdit.cpp      # 20/12 Model Edit by Aurea / AureaEdita
     src/engine/EngineAssistant.cpp
     src/engine/EngineMcpTools.cpp
     src/engine/EnginePluginTools.cpp
@@ -406,6 +411,7 @@ set(AUREA_CORE_SOURCES
     src/engine/EngineMotionSculpt.cpp   # 1.1.1: Motion Sculpt (gesto vira keys de posicao)
     src/engine/EngineAeLayers.cpp       # AE layers: qualidade, clipe do modelo 3D, guias da prévia
     src/engine/EngineModelPanel.cpp     # painel do modelo 3D: visuais do material, Evolução/Repetir/Velocidade do clipe
+    src/engine/EngineAudioTools.cpp     # som em WAV e abaixar a música com a voz
     src/engine/EngineAeAssist.cpp       # lote X: Convert Audio to Keyframes
     src/engine/EngineAeTextOutline.cpp  # lote X: Create Shapes / Masks from Text
     src/engine/EngineVectorTree.cpp     # lote X: árvore de formas do AE (listar e editar pela ponte)
@@ -441,6 +447,9 @@ set(AUREA_CORE_SOURCES
     src/scene3d/Terrain.cpp
     src/scene3d/PartEffects.cpp
     src/scene3d/Explode3D.cpp
+    src/scene3d/Deform3D.cpp
+    src/scene3d/Physics3D.cpp
+    src/scene3d/Copies3D.cpp
     src/scene3d/RigPose.cpp
     src/scene3d/RigSkeleton.cpp
     src/scene3d/MaterialPreview.cpp
@@ -621,16 +630,32 @@ set(AUREA_IMPORT_BOUNDARIES
     src/timeline/Composition.cpp
     src/timeline/Timeline.cpp
     src/scene3d/EnvironmentJob.cpp
+    # 1.2.6: letras do texto 3D em threads (criar thread pode falhar: menos threads).
+    src/scene3d/Text3D.cpp
+    # 1.2.6: ambiente 3D sem memória (final: ~120 MB no pico) volta por EnvironmentJob como falha.
+    src/scene3d/Environment.cpp
+    # 1.2.6: ORM de 8K sem memória vira material sem os mapas, não fechamento.
+    src/scene3d/PbrArchive.cpp
+    # 1.2.6: linhas em threads (terreno, estúdio, ampliação): sem thread livre, menos threads.
+    src/scene3d/Terrain.cpp
+    src/scene3d/StudioEnvironment.cpp
+    src/hyper/HyperTurbo.cpp
 )
 # 0.5.2 armazenamento: leitura de projetos e varredura de pastas devolvem Status.
 list(APPEND AUREA_IMPORT_BOUNDARIES src/project/MediaStorage.cpp src/engine/EngineStorage.cpp)
 list(APPEND AUREA_IMPORT_BOUNDARIES src/engine/EngineAeImport.cpp src/project/AeProject.cpp src/project/AeProjectSource.cpp)
+# 1.2.6: abrir decoder com o processo no limite de threads vira open recusado (tenta de novo).
+list(APPEND AUREA_IMPORT_BOUNDARIES src/media/MediaManager.cpp src/media/VideoSource.cpp)
 # 1.0.8: religar mídia (varredura de pastas) e separar o rig em partes (alocação grande).
 list(APPEND AUREA_IMPORT_BOUNDARIES src/media/MediaRelink.cpp src/engine/EngineFaceRigParts.cpp)
 # Aurea Live2D: redes e autotrace alocam; quem chama traduz em Status.
 list(APPEND AUREA_IMPORT_BOUNDARIES src/ai/TinyNet.cpp src/character/FaceTrack.cpp src/character/AnimeFace.cpp src/character/CharacterTrace.cpp
-    src/character/CharacterScan.cpp src/character/BodyPose.cpp src/character/AutoRig.cpp src/effects/FaceRigParts.cpp src/effects/FaceRigLimbs.cpp src/engine/EngineFaceRig.cpp
+    src/character/CharacterScan.cpp src/character/AnimeParts.cpp src/character/BodyPose.cpp src/character/AutoRig.cpp src/effects/FaceRigParts.cpp src/effects/FaceRigPartEdit.cpp src/effects/FaceRigLimbs.cpp src/engine/EngineFaceRig.cpp
     src/engine/EngineCharacter.cpp)
+# AutoRig 3D: a thread do job e a cópia do modelo inteiro viram erro na tela.
+list(APPEND AUREA_IMPORT_BOUNDARIES src/engine/EngineAutoRig.cpp)
+# Rastreio de movimento: sem thread livre vira falha no painel.
+list(APPEND AUREA_IMPORT_BOUNDARIES src/engine/EngineMotion.cpp)
 list(APPEND AUREA_IMPORT_BOUNDARIES src/engine/EngineAreaDeepLight.cpp src/engine/EngineDepthScene.cpp)
 list(APPEND AUREA_IMPORT_BOUNDARIES src/export/ExportRecovery.cpp src/export/ExportCheckpoint.cpp src/export/ExportSinkStartup.cpp
     src/export/FFmpegExportSink.cpp src/export/AndroidVideoEncoder.cpp src/export/AppleVideoEncoder.cpp
@@ -785,6 +810,8 @@ if(AUREA_PLATFORM_ANDROID)
         platform/android/GlVideoBridge.cpp
         platform/android/AAudioOutput.cpp
     )
+    # Sem thread livre, a reabertura da saída de som vira aviso (e o vigia tenta de novo), não abort.
+    set_source_files_properties(platform/android/AAudioOutput.cpp PROPERTIES COMPILE_OPTIONS -fexceptions)
     target_include_directories(aurea PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/platform/android)
     # `mediandk` é o MediaCodec/MediaExtractor/ImageReader: sem ele não há
     # decode de hardware. `android` dá ANativeWindow e AHardwareBuffer.

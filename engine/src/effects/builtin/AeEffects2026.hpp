@@ -154,5 +154,8 @@ void register_stylize(EffectRegistry& r);
 void register_generate(EffectRegistry& r);
 /// Segunda leva (AeEffects2026Extra.cpp), registrada DEPOIS das três acima.
 void register_extra(EffectRegistry& r);
+/// 1.2.6: tom e restauração (AeToneEffects.cpp); ondas, traços e fluxo (AePaintEffects.cpp). No fim.
+void register_tone(EffectRegistry& r);
+void register_paint(EffectRegistry& r);
 
 } // namespace aurea::builtin::ae26

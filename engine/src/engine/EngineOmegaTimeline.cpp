@@ -11,6 +11,7 @@
 #include "aurea/Engine.hpp"
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/timeline/Layer.hpp"
+#include "../timeline/RetimeKeys.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -41,6 +42,7 @@ void stretch_track(Track& t, i64 anchor, f64 scale, f64 valueScale) {
     }
     t.keys = std::move(out);
     t.lastIndex = 0;
+    retime_keys::free_eases(t, [&](i64 time) { return stretch_time(time, anchor, scale); });
 }
 
 template <typename Keys>
@@ -127,6 +129,7 @@ bool Engine::stretch_layer_span(u64 layerId, i64 newStart, i64 newEnd) noexcept 
         for (Keyframe& k : speedTrack->keys)
             k.value = std::clamp(k.value, -kMaxStretchSpeed, kMaxStretchSpeed);
     }
+    retime_keys::position_tangents(*layer, [&](i64 time) { return stretch_time(time, anchor, scale); });
     // O remapeamento guarda o quadro da FONTE nos valores: só o tempo estica.
     stretch_track(layer->timeRemap, anchor, scale, 1.0);
     for (auto& legacy : layer->timeRemapLegacyTracks) stretch_track(legacy, anchor, scale, 1.0);

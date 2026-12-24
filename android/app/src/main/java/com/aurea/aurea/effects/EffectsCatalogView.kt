@@ -255,7 +255,7 @@ private fun effectPresetLabelRes(typeId: Int, id: String): Int? {
         "sphere" -> R.string.fx030c_src_sphere
         "dust" -> R.string.fxp_constellation_dust
         "living_grid" -> R.string.fxp_constellation_living_grid
-        else -> null
+        else -> com.aurea.aurea.editor.panels.sceneToolPresetLabel(id)
     }
 }
 

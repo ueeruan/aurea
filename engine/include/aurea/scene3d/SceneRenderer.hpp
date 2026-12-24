@@ -20,6 +20,7 @@
 #include "aurea/render/ShaderLibrary.hpp"
 #include "aurea/scene3d/Environment.hpp"
 #include "aurea/scene3d/Cloud3D.hpp"
+#include "aurea/scene3d/Deform3D.hpp"
 #include "aurea/effects/MotionTile.hpp"
 #include "aurea/effects/RasterExtrude.hpp"
 #include "aurea/effects/Shatter3D.hpp"
@@ -231,12 +232,16 @@ struct SceneInstance {
     bool doubleSided = false;
     bool unlitColors = false;
     bool sceneLightsFileUnlit = false;   ///< Layer::model.sceneLightsFileUnlit (relatório #21)
+    bool fileLobes = false;              ///< Model3DData::fileLobes: as extensões de material do arquivo valem
     u64  layerKey = 0;                 ///< camada de origem (sub-quadros do desfoque)
     u32 replicaIndex = 0;              ///< 0 = sem repetidor, demais = cópia + 1
     u32 celBands = 0;
     /// NUVEM 3D com o efeito "Nuvem 3D" (Cloud3D.hpp) avaliado no instante.
     /// Nulo = nuvem antiga (o campo de sempre). Copiado nos sub-quadros.
     std::shared_ptr<const cloud3d::Settings> cloud;
+    /// "Deformar 3D" (Deform3D.hpp) no instante; nulo = a malha como está. O
+    /// asset já é o refinado. Copiado nos sub-quadros do desfoque.
+    std::shared_ptr<const deform3d::Stack> deform;
     f32 replicaOpacity = 1.0f;
     Vec4 replicaTint{};
     bool motionBlur = false;           ///< a camada pede desfoque de movimento
@@ -398,6 +403,7 @@ struct ScenePost {
     /// renderizador de sempre), 1 Médio, 2 Alto (PostProcessSettings::rayTracing).
     u32  rayTracing = 0;
     f32  rayTracingGi = 1.0f;           ///< força da luz que rebate, 0..2
+    u32  rayTracingVersion = 0;         ///< PostProcessSettings::rayTracingVersion
 };
 
 /// 1.2.0 F2 — TRAÇADO DE RAIOS (beta), por software, em todo aparelho:
@@ -557,6 +563,8 @@ class SceneRenderer {
         usize posOffset, shadeOffset;
         Aabb bounds;
         usize owner = 0;
+        const deform3d::Stack* deform = nullptr;   ///< "Deformar 3D" da instância
+        const Mat4* space = nullptr;               ///< cena do modelo ← vértice (nulo = identidade)
     };
 
 public:

@@ -70,6 +70,19 @@ inline const char* box_sized(const char* key) {
         "aurea.transition.light_wipe",
         // 0.5.2 (pacote "Mar"): a Onda na praia atravessa a caixa da camada.
         "aurea.transition.shore_wave",
+        // Chegaram depois desta lista, na mesma regra. Os cartões dividem a caixa da camada:
+        "aurea.transition.card_wipe_reference", "aurea.3d.card_dance_reference",
+        // as varreduras medem o ponto e o ruído na caixa (como a wipe_plasma):
+        "aurea.transition.wipe_wedge_point", "aurea.transition.wipe_clouds_noise",
+        // e as malhas do Rig 2D são presas a ela (como a malha e o Fantoche).
+        "aurea.rig.face", "aurea.rig.deformers",
+        // Pinos e plano presos aos cantos dela.
+        "aurea.distort.projective_pin", "aurea.distort.plane_perspective",
+        // Iguais a iris_wipe, box_wipe e block_dissolve acima.
+        "aurea.transition.circular_aperture", "aurea.transition.range_wipe",
+        "aurea.transition.block_dissolve_reference",
+        // NÃO entram: wave_warp_reference, glitchify_reference e radial_shadow_reference cortam a
+        // parede inteira na caixa da camada, e o pedido do dono é que ela não suma.
     };
     for (const char* k : kBox) if (std::strcmp(k, key) == 0) return k;
     return nullptr;
@@ -81,6 +94,8 @@ inline bool local_effect(const char* key) {
     static const char* const kLocal[] = {
         "aurea.generate.audio_spectrum", "aurea.generate.spectrum_analyzer", "aurea.distort.liquid_glass",
         "aurea.distort.smear", "aurea.distort.split", "aurea.transition.burn_film",
+        // Junta a camada com o original DELA, que só existe no ladrilho do centro.
+        "aurea.composite.original",
     };
     for (const char* k : kLocal) if (std::strcmp(k, key) == 0) return true;
     return false;

@@ -16,6 +16,7 @@
 // =============================================================================
 #pragma once
 
+#include "aurea/scene3d/MaterialLobes.hpp"
 #include "aurea/core/Math.hpp"
 #include "aurea/core/Types.hpp"
 
@@ -230,6 +231,18 @@ struct Material {
     f32  specular = 1.0f;
     Vec3 sheenColor{0.0f, 0.0f, 0.0f};      ///< KHR_materials_sheen
     f32  sheenRoughness = 0.0f;
+    /// MATERIAL AVANÇADO em vigor (MaterialLobes.hpp): bit `n` = o canal
+    /// `kFirstMaterialLobe + n` vale. Zero = o material de sempre.
+    u32  lobeMask = 0;
+    LobeValues lobes = neutral_lobes();
+    SurfaceProfile surface{};
+    /// O que o ARQUIVO pede nesses canais e os valores plausíveis para o que ele
+    /// não diz. Só valem com Model3DData::fileLobes (projeto antigo = como era).
+    u32  fileLobeMask = 0;
+    LobeValues fileLobes = neutral_lobes();
+    Vec3 fileMedium{1.0f, 1.0f, 1.0f};
+    f32  fileFilmIor = 0.0f;           ///< IOR do filme fino do arquivo; 0 = sem filme
+    bool undeclaredSurface = false;   ///< sem metal, rugosidade nem mapa no arquivo
     std::vector<std::string> ignoredExtensions;
 };
 

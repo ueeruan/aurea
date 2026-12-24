@@ -24,6 +24,7 @@
 //  AUREA_FLOW_LIVE_ONLY=trecho roda só as cenas cujo nome contém o trecho.
 // =============================================================================
 #include "TestFramework.hpp"
+#include "Slice.hpp"
 
 #if defined(AUREA_TEST_VULKAN) && !defined(AUREA_TEST_GLES)
 
@@ -465,6 +466,7 @@ AUREA_TEST(FlowLiveActionGpu, NonRigidScenesPsnrSsim) {
     for (u32 k = 0; k < static_cast<u32>(LiveKind::Count); ++k) {
         const LiveKind kind = static_cast<LiveKind>(k);
         if (only && !std::strstr(live_name(kind), only)) continue;
+        if (!aurea::test::in_slice(k)) continue;
         std::vector<LiveRow> rows = run_scene(kind);
         // O fluxo nunca pode sair abaixo da mistura simples na região que anda.
         const LiveRow* mix = nullptr;

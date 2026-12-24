@@ -64,18 +64,43 @@ constexpr ModelLook kLooks[scene3d::kFirstMetalModelPreset] = {
     {kRgb | kMetal | kRough | kGlow, {0.02f, 0.05f, 0.08f, 0, 0.0f, 0.25f, 0.05f, 0.6f, 1.0f, 1.2f}},
 };
 
-static_assert(Engine::kModelMaterialPresets == scene3d::kFirstMetalModelPreset + scene3d::kMetalPresets.size());
+constexpr u32 kFirstLibraryPreset = scene3d::kFirstMetalModelPreset + static_cast<u32>(scene3d::kMetalPresets.size());
+static_assert(Engine::kModelMaterialPresets == kFirstLibraryPreset + scene3d::kMaterialLibrary.size());
+static_assert(Engine::kMaterialLobeValues == 2 * scene3d::kMaterialLobeCount + 1);
 
 /// Presets are append-only so both mobile pickers and saved profiles keep their IDs.
 ModelLook model_look(u32 preset) noexcept {
     if (preset < scene3d::kFirstMetalModelPreset) return kLooks[preset];
+    if (preset >= kFirstLibraryPreset) {
+        const u32 item = preset - kFirstLibraryPreset;
+        const scene3d::LibraryMaterial& made = scene3d::kMaterialLibrary[item];
+        ModelLook look{kRgb | kMetal | kRough | kGlow | kMaterialLobeMask,
+                       {made.color.x, made.color.y, made.color.z, 0, made.metallic, made.roughness, 0, 0, 0, 0},
+                       scene3d::kFirstLibraryProfile + item};
+        std::copy(made.lobes.begin(), made.lobes.end(), look.v + kMaterialBaseParamCount);
+        return look;
+    }
     const u32 index = preset - scene3d::kFirstMetalModelPreset;
     const scene3d::MetalPreset& metal = scene3d::kMetalPresets[index];
     const Vec3 rgb = metal.reflectance;
     return {kRgb | kMetal | kRough | kGlow, {rgb.x, rgb.y, rgb.z, 0, 1.0f, metal.roughness, 0, 0, 0, 0}, index + 1};
 }
 
-f32 source_field(const scene3d::Material& m, u32 p) noexcept {
+/// O valor de partida de um canal: o do arquivo ou, sob um visual pronto, o neutro.
+f32 source_field(const Layer& l, const scene3d::Material& m, const MaterialOverride* over, u32 p) noexcept {
+    if (p >= kMaterialBaseParamCount) {
+        const u32 slot = p - kMaterialBaseParamCount;
+        if (over && over->finishProfile) return scene3d::kLobeRanges[slot].neutral;
+        if (l.model.fileLobes && (m.fileLobeMask & (1u << slot))) return m.fileLobes[slot];
+        switch (static_cast<scene3d::MaterialLobe>(p)) {
+            case scene3d::MaterialLobe::Clearcoat: return m.clearcoat;
+            case scene3d::MaterialLobe::ClearcoatRoughness: return m.clearcoat > 0.0f ? m.clearcoatRoughness : scene3d::kLobeRanges[slot].neutral;
+            case scene3d::MaterialLobe::Transmission: return m.transmission;
+            case scene3d::MaterialLobe::Ior: return m.ior;
+            default: return scene3d::kLobeRanges[slot].neutral;
+        }
+    }
+    if (l.model.fileLobes && m.undeclaredSurface && (p == 4 || p == 5)) return p == 4 ? 0.0f : 0.6f;
     switch (p) {
         case 0: return m.baseColor.x; case 1: return m.baseColor.y; case 2: return m.baseColor.z;
         case 3: return m.baseColor.w; case 4: return m.metallic; case 5: return m.roughness;
@@ -110,10 +135,10 @@ MaterialOverride& ensure_override(Layer& l, u32 material, const scene3d::Materia
 /// O valor do instante (o que query_materials mostra e o renderer desenha):
 /// arquivo → ajuste da camada → keyframe.
 f32 material_value(const Layer& l, const scene3d::Material& source, u32 material, u32 p, FrameIndex local) noexcept {
-    f32 v = source_field(source, p);
-    if (const MaterialOverride* o = find_override(l, material); o && (o->mask & (1u << p))) v = material_override_field(*o, p);
+    const MaterialOverride* o = find_override(l, material);
+    f32 v = o && (o->mask & (1u << p)) ? material_override_field(*o, p) : source_field(l, source, o, p);
     if (const Track* t = l.tracks.find(TrackProperty::MaterialParam, material, p)) v = t->value_or(local, v);
-    return std::clamp(v, 0.0f, material_param_max(p));
+    return std::clamp(v, material_param_min(p), material_param_max(p));
 }
 
 /// Grava `v` no canal: com keyframe na trilha, o keyframe no cabeçote (a regra
@@ -348,7 +373,31 @@ bool Engine::query_material_emission(u64 layerId, u32 material, f32* out, u32 ca
     const u32 m = material == kAllMaterials ? 0u : material;
     if (m >= materials.size()) return false;
     const FrameIndex local = l->local_time(editing_frame_locked());
-    for (u32 p = 6; p < kMaterialParamCount; ++p) out[p - 6] = material_value(*l, materials[m], m, p, local);
+    for (u32 p = 6; p < kMaterialBaseParamCount; ++p) out[p - 6] = material_value(*l, materials[m], m, p, local);
+    return true;
+}
+
+bool Engine::query_material_lobes(u64 layerId, u32 material, f32* out, u32 capacity) noexcept {
+    if (!out || capacity < kMaterialLobeValues) return false;
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    InlineEditScope inlineScope(*this, layerId);
+    const Composition* comp = project_ ? current_composition() : nullptr;
+    const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
+    if (!l || l->kind != LayerKind::Model3D) return false;
+    const auto found = models_.find(l->model.scene.pack());
+    if (found == models_.end() || !found->second || found->second->materials.empty()) return false;
+    const auto& materials = found->second->materials;
+    const u32 m = material == kAllMaterials ? 0u : material;
+    if (m >= materials.size()) return false;
+    const FrameIndex local = l->local_time(editing_frame_locked());
+    for (u32 i = 0; i < scene3d::kMaterialLobeCount; ++i) {
+        const u32 p = kMaterialBaseParamCount + i;
+        out[i] = material_value(*l, materials[m], m, p, local);
+        const Track* t = l->tracks.find(TrackProperty::MaterialParam, m, p);
+        out[scene3d::kMaterialLobeCount + i] = !t || t->keys.empty() ? 0.0f : t->find_exact(local) != kInvalidIndex ? 2.0f : 1.0f;
+    }
+    const MaterialOverride* over = find_override(*l, m);
+    out[2 * scene3d::kMaterialLobeCount] = static_cast<f32>(scene3d::library_surface(over ? over->finishProfile : 0u).pattern);
     return true;
 }
 
@@ -357,7 +406,7 @@ bool Engine::query_material_emission(u64 layerId, u32 material, f32* out, u32 ca
 // Material
 // -----------------------------------------------------------------------------
 
-bool Engine::apply_model_material_preset(u64 layerId, u32 preset) noexcept {
+bool Engine::apply_model_material_preset(u64 layerId, u32 preset, u32 material) noexcept {
     if (preset >= kModelMaterialPresets) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
@@ -369,22 +418,27 @@ bool Engine::apply_model_material_preset(u64 layerId, u32 preset) noexcept {
     if (found == models_.end() || !found->second || found->second->materials.empty()) return false;
     const scene3d::SceneAsset& asset = *found->second;
     const u32 count = std::min<u32>(static_cast<u32>(asset.materials.size()), 4096u);
+    if (material != kAllMaterials && material >= count) return false;
+    const u32 first = material == kAllMaterials ? 0u : material, last = material == kAllMaterials ? count : material + 1u;
     history_.before_mutation(*comp, project_->timeline().current(), "visual do modelo 3D");
     // Todo visual parte do arquivo: o anterior não vaza (Cromo → Plástico não
     // fica prateado). As texturas trocadas (MaterialOverride::texture*) ficam.
     for (MaterialOverride& o : l->model.materials) {
+        if (material != kAllMaterials && o.materialIndex != material) continue;
         o.mask = 0;
         o.finishProfile = 0;
     }
     if (preset == 0) {
         // Original: o arquivo de volta, inclusive sem os keyframes de material
         // (um passo de desfazer devolve tudo).
-        l->tracks.remove_if([](const Track& t) { return t.property == TrackProperty::MaterialParam; });
+        l->tracks.remove_if([material](const Track& t) {
+            return t.property == TrackProperty::MaterialParam && (material == kAllMaterials || t.effectIndex == material);
+        });
     } else {
         const ModelLook look = model_look(preset);
         const FrameIndex local = l->local_time(editing_frame_locked());
         if (look.finishProfile != 0) l->model.unlitColors = false;
-        for (u32 i = 0; i < count; ++i) {
+        for (u32 i = first; i < last; ++i) {
             MaterialOverride& over = ensure_override(*l, i, asset.materials[i]);
             over.finishProfile = look.finishProfile;
             for (u32 p = 0; p < kMaterialParamCount; ++p)
@@ -403,7 +457,7 @@ bool Engine::apply_model_material_preset(u64 layerId, u32 preset) noexcept {
     return true;
 }
 
-i32 Engine::model_material_preset(u64 layerId) noexcept {
+i32 Engine::model_material_preset(u64 layerId, u32 material) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
@@ -412,10 +466,12 @@ i32 Engine::model_material_preset(u64 layerId) noexcept {
     const auto found = models_.find(l->model.scene.pack());
     if (found == models_.end() || !found->second || found->second->materials.empty()) return -1;
     const u32 count = std::min<u32>(static_cast<u32>(found->second->materials.size()), 4096u);
+    if (material != kAllMaterials && material >= count) return -1;
+    const u32 first = material == kAllMaterials ? 0u : material, last = material == kAllMaterials ? count : material + 1u;
     for (u32 preset = 0; preset < kModelMaterialPresets; ++preset) {
         const ModelLook look = model_look(preset);
         bool match = true;
-        for (u32 i = 0; i < count && match; ++i) {
+        for (u32 i = first; i < last && match; ++i) {
             const MaterialOverride* o = find_override(*l, i);
             const u32 mask = o ? o->mask : 0u;
             if (mask != look.mask || (o ? o->finishProfile : 0u) != look.finishProfile) { match = false; break; }
@@ -425,7 +481,8 @@ i32 Engine::model_material_preset(u64 layerId) noexcept {
         // Original também quer dizer "sem keyframe de material".
         if (match && preset == 0)
             for (u32 t = 0; t < l->tracks.size(); ++t)
-                if (l->tracks.at(t).property == TrackProperty::MaterialParam && l->tracks.at(t).driven()) match = false;
+                if (l->tracks.at(t).property == TrackProperty::MaterialParam && l->tracks.at(t).driven()
+                    && (material == kAllMaterials || l->tracks.at(t).effectIndex == material)) match = false;
         if (match) return static_cast<i32>(preset);
     }
     return -1;
@@ -451,6 +508,10 @@ bool Engine::model_material_preset_preview(u64 layerId, u32 preset, u32 size, st
     scene3d::MaterialBall ball = scene3d::material_ball_of(*asset, asset->materials.front());
     const ModelLook look = model_look(preset);
     ball.finishProfile = look.finishProfile;
+    ball.surface = scene3d::library_surface(look.finishProfile);
+    ball.lobes = scene3d::neutral_lobes();
+    for (u32 p = kMaterialBaseParamCount; p < kMaterialParamCount; ++p)
+        if (look.mask & (1u << p)) ball.lobes[p - kMaterialBaseParamCount] = look.v[p];
     f32 fields[6]{ball.baseColor.x, ball.baseColor.y, ball.baseColor.z, ball.baseColor.w, ball.metallic, ball.roughness};
     for (u32 p = 0; p < 6; ++p) if (look.mask & (1u << p)) fields[p] = look.v[p];
     ball.baseColor = Vec4{fields[0], fields[1], fields[2], fields[3]};
@@ -472,6 +533,10 @@ bool Engine::model_material_preset_preview(u64 layerId, u32 preset, u32 size, st
     if ((look.mask & kAlpha) && ball.alphaMode == scene3d::AlphaMode::Opaque && ball.baseColor.w < 1.0f)
         ball.alphaMode = scene3d::AlphaMode::Blend;
     if (look.mask & (kMetal | kRough)) ball.unlit = false;
+    // Original mostra a textura do arquivo; os outros mostram o MATERIAL na cor
+    // média dela. O Neon guarda o desenho do mapa: é onde o modelo acende.
+    ball.averageColor = preset != 0;
+    ball.averageGlow = preset != 0 && !(look.mask & kGlow);
     out = scene3d::material_ball_cached(ball, size);
     return !out.empty();
 }
@@ -512,7 +577,7 @@ bool Engine::toggle_material_keys(u64 layerId, u32 material, u32 paramMask) noex
                 if (t->keys.size() == 1) {
                     MaterialOverride& o = ensure_override(*l, i, asset.materials[i]);
                     o.mask |= 1u << p;
-                    set_material_override_field(o, p, std::clamp(t->keys.front().value, 0.0f, material_param_max(p)));
+                    set_material_override_field(o, p, std::clamp(t->keys.front().value, material_param_min(p), material_param_max(p)));
 
                 }
                 (void)t->remove(local);

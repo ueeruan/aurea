@@ -271,7 +271,7 @@ void Backend::destroy_swapchain() noexcept {
     for (u64 id : swapTextures_) {
         Texture t;
         if (textures_.remove(id, t)) {
-            for (VkFramebuffer fb : t.framebuffers) if (fb) deviceFunctions_.vkDestroyFramebuffer(device_, fb, nullptr);
+            if (t.framebuffer) deviceFunctions_.vkDestroyFramebuffer(device_, t.framebuffer, nullptr);
             if (t.view) deviceFunctions_.vkDestroyImageView(device_, t.view, nullptr);
         }
     }

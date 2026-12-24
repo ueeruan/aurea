@@ -139,6 +139,7 @@ struct MuralView: View {
     @State private var caption = ""
     @State private var stage: String?
     @State private var notice: String?
+    @State private var noticeText = ""
     @State private var playing: MuralItem?
     @State private var reporting: MuralItem?
     @State private var removing: MuralItem?
@@ -212,7 +213,9 @@ struct MuralView: View {
                 }
             }
         }
-        .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+        // O título fica no último texto (mudar o alerta ainda na tela aborta o UIKit).
+        .onChange(of: notice) { next in if let next { noticeText = next } }
+        .alert(noticeText, isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
             Button("OK", role: .cancel) {}
         }
     }

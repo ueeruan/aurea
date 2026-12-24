@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material avançado do painel 3D: biblioteca de materiais, vidro, verniz, tecido e desgaste. -->
+<resources>
+    <string name="mat_library">خامات واقعية</string>
+    <string name="mat_card_glass">الزجاج والورنيش</string>
+    <string name="mat_card_surface">القماش والجلد واللمعان</string>
+    <string name="mat_card_wear">العلامات والتآكل</string>
+    <string name="mat_coat">ورنيش</string>
+    <string name="mat_coat_rough">خشونة الورنيش</string>
+    <string name="mat_transmission">زجاج</string>
+    <string name="mat_ior">الانكسار</string>
+    <string name="mat_thickness">السُمك</string>
+    <string name="mat_dispersion">التشتت</string>
+    <string name="mat_sheen">زغب</string>
+    <string name="mat_sheen_rough">النعومة</string>
+    <string name="mat_brushed">تمشيط</string>
+    <string name="mat_brushed_angle">الاتجاه</string>
+    <string name="mat_film">التقزح</string>
+    <string name="mat_film_nm">الغشاء</string>
+    <string name="mat_subsurface">ضوء داخلي</string>
+    <string name="mat_pattern">النقش</string>
+    <string name="mat_pattern_scale">حجم النقش</string>
+    <string name="mat_scratches">خدوش</string>
+    <string name="mat_dust">غبار</string>
+    <string name="mat_prints">بصمات</string>
+    <string name="mat_wear">حواف بالية</string>
+    <string name="mat_wear_scale">حجم العلامات</string>
+    <string name="mat_lib_glass">زجاج شفاف</string>
+    <string name="mat_lib_frosted">زجاج مصنفر</string>
+    <string name="mat_lib_crystal">كريستال</string>
+    <string name="mat_lib_water">ماء</string>
+    <string name="mat_lib_ice">جليد</string>
+    <string name="mat_lib_plastic">بلاستيك محبب</string>
+    <string name="mat_lib_rubber">مطاط</string>
+    <string name="mat_lib_fabric">قماش</string>
+    <string name="mat_lib_velvet">مخمل</string>
+    <string name="mat_lib_leather">جلد</string>
+    <string name="mat_lib_wood">خشب</string>
+    <string name="mat_lib_marble">رخام</string>
+    <string name="mat_lib_concrete">خرسانة</string>
+    <string name="mat_lib_skin">بشرة</string>
+    <string name="mat_lib_wax">شمع</string>
+    <string name="mat_lib_porcelain">خزف</string>
+    <string name="mat_lib_car_paint">طلاء سيارات</string>
+    <string name="mat_lib_pearl">لؤلؤ</string>
+    <string name="mat_lib_old_gold">ذهب عتيق</string>
+    <string name="mat_lib_tempered">فولاذ مُقسّى</string>
+</resources>

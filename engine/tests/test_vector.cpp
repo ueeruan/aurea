@@ -7,6 +7,7 @@
 #include "aurea/animation/Curve.hpp"
 #include "aurea/vector/Vector.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -301,4 +302,64 @@ AUREA_TEST(Vector, SvgImportsPathsArcsTransformsAndGradients) {
     AUREA_CHECK(arc.paths[0].path.closed);
     AUREA_CHECK_NEAR(r.data.groups[2].opacity, 50.0f, 1e-3f);
     AUREA_CHECK_EQ(r.data.groups[3].fill.rule, static_cast<u8>(1));
+}
+
+AUREA_TEST(Vector, HostileSvgNeverExhaustsTheStackOrTheMemory) {
+    // SVG importado de fora: aninhamento absurdo, números que não cabem, caminho pela metade.
+    SvgResult r;
+    std::string deep = "<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100'>";
+    for (u32 i = 0; i < 100000; ++i) deep += "<g>";
+    deep += "<rect width='10' height='10'/>";
+    (void)parse_svg(deep, r);
+    for (u32 i = 0; i < 100000; ++i) deep += "</g>";
+    (void)parse_svg(deep + "</svg>", r);
+    const char* paths[] = {
+        "M0 0 C1e40 0 0 1e40 10 10", "M0 0 L1e38 1e38 1e39 0Z", "M0 0 A0 0 0 0 0 10 10", "M0 0 A1e-30 1e30 45 1 1 10 10",
+        "M", "M10", "C1 2 3", "L", "Z", "M0 0 Q", "M0 0 zzzz", "M0 0 h1e308 v-1e308", "M nan inf L 1 1", "M0 0 A5 5 0 1 1 0 0", "",
+    };
+    for (const char* d : paths) {
+        for (const char* size : {"100", "nan", "inf", "0", "-5", "1e40", "%"}) {
+            SvgResult one;
+            const std::string svg = std::string("<svg xmlns='http://www.w3.org/2000/svg' width='") + size + "' height='" + size
+                                  + "' viewBox='0 0 100 100'><path d='" + d + "' stroke='red' stroke-width='" + size
+                                  + "'/><rect width='10' height='10'/></svg>";
+            if (!parse_svg(svg, one)) continue;
+            AUREA_CHECK(std::isfinite(one.size.x) && std::isfinite(one.size.y));
+            for (const VectorGroup& g : one.data.groups) {
+                for (const auto& p : g.paths) {
+                    Contour c;
+                    flatten(path_at(p, 0.0), 0.25f, c);
+                    AUREA_CHECK(c.pts.size() < 100000u);
+                    for (const Vec2 q : c.pts) AUREA_CHECK(std::isfinite(q.x) && std::isfinite(q.y));
+                }
+            }
+        }
+    }
+}
+
+AUREA_TEST(Vector, DashesStayExactAndABadPatternEnds) {
+    // Círculo de muitos pontos: a soma dos traços é a metade do contorno, e cada traço tem o
+    // comprimento pedido (a busca do segmento não pode errar o começo de nenhum).
+    Contour ring;
+    for (u32 i = 0; i < 20000; ++i) {
+        const f32 a = 6.2831853f * static_cast<f32>(i) / 20000.0f;
+        ring.pts.push_back(Vec2{std::cos(a), std::sin(a)} * 1000.0f);
+    }
+    const f64 L = length_of(ring);
+    std::vector<Contour> dashes{ring};
+    dash(dashes, {2.0f, 2.0f}, 0.0f);
+    f64 sum = 0.0;
+    u32 wrong = 0;
+    for (const Contour& c : dashes) {
+        sum += length_of(c);
+        if (&c != &dashes.back() && std::fabs(length_of(c) - 2.0) > 0.01) ++wrong;
+    }
+    std::printf("(%zu tracos, %.2f de %.2f px) ", dashes.size(), sum, L);
+    AUREA_CHECK_EQ(wrong, 0u);
+    AUREA_CHECK_EQ(dashes.size(), static_cast<usize>(std::ceil(L / 4.0)));
+    AUREA_CHECK_NEAR(sum, L * 0.5, 3.0);
+    // Traço 0 com vão minúsculo: eram bilhões de voltas (o app parava).
+    std::vector<Contour> bad{ring};
+    dash(bad, {0.0f, 0.00001f}, 0.0f);
+    AUREA_CHECK(bad.empty());
 }

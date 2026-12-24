@@ -428,6 +428,19 @@ private fun MutableMap<Int, EffectHuman>.humanPart1() {
     put("aurea.3d.explode", EffectHuman(name = R.string.fx3d_name_explode,
         keywords = "explosao explodir explode explosion fratura fracture estilhacar shatter pedacos fragments desintegrar disintegrate montar assemble 3d modelo texto forma",
         principal = listOf(0, 1, 4, 7, 9, 12, 14, 19)))
+    // Ferramentas de cena 3D (Scene3DTools.kt, 22/12/2026).
+    put("aurea.3d.deform", EffectHuman(name = R.string.fx3d_name_deform,
+        keywords = "deformar deform torcer twist dobrar bend afunilar taper esticar stretch squash onda wave ruido noise esfera sphere bandeira gelatina modificador modifier 3d",
+        principal = listOf(0, 1, 2, 3, 13)))
+    put("aurea.3d.scatter_surface", EffectHuman(name = R.string.fx3d_name_scatter,
+        keywords = "espalhar superficie scatter surface distribuir copias instancias grama flores pedras instance distribute grass 3d",
+        principal = listOf(0, 1, 7, 13)))
+    put("aurea.3d.physics", EffectHuman(name = R.string.fx3d_name_physics,
+        keywords = "fisica physics queda cair fall gravidade gravity colisao collision empilhar pile rigido rigid quicar bounce letras montar 3d",
+        principal = listOf(0, 1, 2, 3)))
+    put("aurea.camera.motion", EffectHuman(name = R.string.fx3d_name_camera_motion,
+        keywords = "camera tremor shake mao handheld orbita orbit dolly zoom vertigem vertigo foco focus automatico 3d",
+        principal = listOf(0)))
     put("aurea.3d.stroke", EffectHuman(name = R.string.fx3d_name_stroke,
         keywords = "3d stroke traco linha contorno caminho mascara circulo espiral neon trapcode write on", principal = listOf(0, 1, 3, 4, 5, 9)))
     // --- Pacote CC (CCEffects.cpp e irmãos): o nome "CC" fica só na busca ---
@@ -2632,6 +2645,23 @@ private fun MutableMap<Int, EffectHuman>.humanPart5() {
     put("aurea.generate.bokeh_lights", EffectHuman(keywords = "bokeh luzes desfocadas lente bolhas de luz brilho", principal = listOf(0, 5)))
     put("aurea.generate.sparkles", EffectHuman(keywords = "faiscas brilho estrelas cintilar glitter raios sparkles", principal = listOf(1, 3)))
     put("aurea.generate.sparkles_color", EffectHuman(keywords = "faiscas coloridas brilho estrelas cintilar glitter raios cores sparkles color", principal = listOf(1, 3)))
+    put("aurea.color.auto_levels", EffectHuman(name = R.string.fx_name_tp_auto_levels, keywords = "auto levels niveis automaticos correcao rapida contraste", principal = listOf(2, 0, 1)))
+    put("aurea.color.auto_contrast", EffectHuman(name = R.string.fx_name_tp_auto_contrast, keywords = "auto contrast contraste automatico correcao", principal = listOf(2, 0, 1)))
+    put("aurea.color.auto_color", EffectHuman(name = R.string.fx_name_tp_auto_color, keywords = "auto color cor automatica balanco branco neutro correcao", principal = listOf(3, 2, 0, 1)))
+    put("aurea.color.equalize", EffectHuman(name = R.string.fx_name_tp_equalize, keywords = "equalize equalizar histograma tons contraste", principal = listOf(0, 1)))
+    put("aurea.color.shadow_highlight", EffectHuman(name = R.string.fx_name_tp_shadow_highlight, keywords = "shadow highlight sombras realces recuperar contraluz escuro claro hdr", principal = listOf(0, 1, 2, 7)))
+    put("aurea.color.tone_balance", EffectHuman(name = R.string.fx_name_tp_tone_balance, keywords = "color balance equilibrio de cor sombras meios tons realces teal orange", principal = listOf(0, 1, 2, 3, 4, 5, 6, 7, 8)))
+    put("aurea.key.spill_advanced", EffectHuman(name = R.string.fx_name_tp_spill_advanced, keywords = "spill suppressor vazamento verde azul chroma key tela verde fundo", principal = listOf(0, 1, 2)))
+    put("aurea.blur.compound", EffectHuman(name = R.string.fx_name_tp_compound_blur, keywords = "compound blur desfoque composto mapa profundidade foco camada", principal = listOf(0, 1, 3)))
+    put("aurea.restore.dust_scratches", EffectHuman(name = R.string.fx_name_tp_dust_scratches, keywords = "dust scratches poeira riscos ruido limpar restaurar filme", principal = listOf(0, 1)))
+    put("aurea.generate.radio_waves", EffectHuman(name = R.string.fx_name_tp_radio_waves, keywords = "radio waves ondas circulos pulso sonar sinal estrela explosao", principal = listOf(0, 6, 7, 12, 14, 18, 19, 2)))
+    put("aurea.light.contour_lights", EffectHuman(name = R.string.fx_name_tp_contour_lights, keywords = "vegas contorno luz correndo neon letreiro luminoso borda animada", principal = listOf(7, 8, 12, 11, 16, 17)))
+    put("aurea.generate.scribble", EffectHuman(name = R.string.fx_name_tp_scribble, keywords = "scribble rabisco desenho mao lapis giz preencher tremido", principal = listOf(0, 2, 3, 6, 10, 11, 13)))
+    put("aurea.generate.write_on", EffectHuman(name = R.string.fx_name_tp_write_on, keywords = "write on escrever pincel assinatura caligrafia revelar traco", principal = listOf(0, 1, 2, 3, 5, 9)))
+    put("aurea.generate.path_stroke", EffectHuman(name = R.string.fx_name_tp_path_stroke, keywords = "stroke traco caminho mascara linha desenhar revelar", principal = listOf(0, 1, 3, 4, 7, 8, 10), params = mapOf(1 to ParamHuman(label = R.string.sh_dock_mask))))
+    put("aurea.distort.curl_flow", EffectHuman(name = R.string.fx_name_tp_curl_flow, keywords = "curl noise fluxo redemoinho fumaca tinta liquido derreter turbulencia", principal = listOf(0, 1, 2, 3, 8, 9)))
+    put("aurea.audio.voice_changer", EffectHuman(name = R.string.fx_name_tp_voice_changer, keywords = "voz voice changer pitch tom grossa fina robo monstro esquilo radio", principal = listOf(0, 1, 2, 4, 5)))
+    put("aurea.audio.leveler", EffectHuman(name = R.string.fx_name_tp_leveler, keywords = "nivelar volume compressor compressao dialogo fala voz loudness", principal = listOf(0, 1, 5, 6)))
 }
 
 /**

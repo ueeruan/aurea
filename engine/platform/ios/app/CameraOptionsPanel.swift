@@ -197,6 +197,7 @@ struct CameraOptionsPanel: View {
                 .padding(.horizontal, 6)
                 cameraTargetRow
                 twoNodeRows
+                CameraMotionRow(layerId: id).padding(.horizontal, 10)
                 angleRow
                 zoomRow.padding(.top, 8)
                 presetChips.padding(.top, 6)

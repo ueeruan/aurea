@@ -82,8 +82,13 @@ internal fun PlatformWideEditor(
     totalHeight: Float,
     sheetWidth: Float,
     stage: @Composable (Modifier) -> Unit,
-    @Suppress("UNUSED_PARAMETER") floatingText: Boolean = false,
+    floatingText: Boolean = false,
 ) {
+    // Aurea PC com a interface do iPad: o layout largo do tablet, como no Android e no iOS.
+    if (com.aurea.pc.PcVariant.ipad) {
+        WideEditor(store, ui, content, totalHeight, sheetWidth, stage, floatingText)
+        return
+    }
     val gap = 6.dp
     val density = androidx.compose.ui.platform.LocalDensity.current
     // Tamanhos que a pessoa escolhe arrastando as divisórias (guardados entre aberturas).
@@ -95,7 +100,7 @@ internal fun PlatformWideEditor(
             Box(Modifier.fillMaxWidth().zIndex(if (store.textEditLayer != null) 2f else 0f)) { TopBarHost(store, ui) }
             Row(Modifier.weight(layout.top).fillMaxWidth().padding(start = gap, end = gap, top = gap)) {
                 PcCard(Modifier.width(layout.left.dp)) { PcLibrary(store, ui) }
-                PcSplitter(vertical = true) { dx -> layout.left = (layout.left + dx / density.density).coerceIn(220f, totalW * 0.45f) }
+                PcSplitter(vertical = true) { dx -> layout.left = (layout.left + dx / density.density).coerceIn(220f, (totalW * 0.45f).coerceAtLeast(220f)) }
                 PcCard(Modifier.weight(1f)) {
                     PcCardHeader(stringResource(R.string.pc_player))
                     KeepLtr {
@@ -103,7 +108,7 @@ internal fun PlatformWideEditor(
                         TransportBar(store, ui)
                     }
                 }
-                PcSplitter(vertical = true) { dx -> layout.right = (layout.right - dx / density.density).coerceIn(240f, totalW * 0.45f) }
+                PcSplitter(vertical = true) { dx -> layout.right = (layout.right - dx / density.density).coerceIn(240f, (totalW * 0.45f).coerceAtLeast(240f)) }
                 PcCard(Modifier.width(layout.right.dp)) {
                     // Como no AE: a direita é só dos Controles de efeitos; posição, 3D e o resto
                     // ficam na timeline, e as ferramentas da camada na janela flutuante.

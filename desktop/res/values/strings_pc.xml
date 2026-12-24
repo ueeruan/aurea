@@ -8,6 +8,7 @@
     <string name="pc_marker">Marcador</string>
     <string name="pc_shortcuts">Atalhos de teclado</string>
     <string name="pc_shortcuts_hint">Padrão After Effects e Premiere Pro. F1 mostra esta lista.</string>
+    <string name="pc_shortcuts_hint_ae">Teclado do After Effects. F1 mostra esta lista.</string>
     <string name="pc_close">Fechar</string>
     <string name="pc_group_playback">Reprodução</string>
     <string name="pc_group_edit">Edição</string>

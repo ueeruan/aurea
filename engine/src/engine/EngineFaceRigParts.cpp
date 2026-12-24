@@ -20,6 +20,7 @@
 #include "aurea/character/BodyPose.hpp"
 #include "aurea/character/CharacterScan.hpp"
 #include "aurea/effects/EffectRegistry.hpp"
+#include "aurea/effects/FaceRigPartEdit.hpp"
 #include "aurea/effects/FaceRigParts.hpp"
 #include "aurea/export/ImageEncode.hpp"
 #include "aurea/media/ImageResample.hpp"
@@ -99,7 +100,7 @@ Result<u64> Engine::face_rig_split_parts(u64 layerId, u32 effectId, u64* control
     return split_character(layerId, effectId, controllerOut);
 }
 
-Result<u64> Engine::split_character(u64 layerId, u32 effectId, u64* controllerOut) noexcept try {
+Result<u64> Engine::split_character(u64 layerId, u32 effectId, u64* controllerOut, bool alive) noexcept try {
     if (controllerOut) *controllerOut = 0;
     std::lock_guard<std::recursive_mutex> admission(sourceImportMutex_);
     struct ProgressDone {
@@ -132,12 +133,13 @@ Result<u64> Engine::split_character(u64 layerId, u32 effectId, u64* controllerOu
         if (!e) {
             const ParameterRegistry* rigParams = effectRegistry_.params(effect_type_id(kFaceRigKey));
             if (effectId != kInvalidIndex || !rigParams) return Status{Errc::NotFound, "camada sem o Rig 2D de rosto"};
-            // Personagem novo já nasce vivo: pisca, respira e balança de leve.
+            // Personagem novo já nasce vivo: pisca, respira e balança de leve. Com `alive`
+            // falso ele fica parado, e só anda o que a pessoa animar.
             fresh.type = effect_type_id(kFaceRigKey);
             initialize_instance(fresh, *rigParams);
-            fresh.params[kAutoBlink].constant.v[0] = 1.0f;
-            fresh.params[kIdle].constant.v[0] = 0.7f;
-            fresh.params[kBreathing].constant.v[0] = 0.5f;
+            fresh.params[kAutoBlink].constant.v[0] = alive ? 1.0f : 0.0f;
+            fresh.params[kIdle].constant.v[0] = alive ? 0.7f : 0.0f;
+            fresh.params[kBreathing].constant.v[0] = alive ? 0.5f : 0.0f;
             e = &fresh;
         }
         const auto it = images_.find(l->source.pack());
@@ -459,6 +461,308 @@ Result<u64> Engine::split_character(u64 layerId, u32 effectId, u64* controllerOu
     request_render();
     if (controllerOut) *controllerOut = nullId.pack();
     return rigId.pack();
+} catch (const std::bad_alloc&) {
+    return Status{Errc::OutOfMemory};
+}
+
+// =============================================================================
+//  Corrigir partes
+// =============================================================================
+
+struct Engine::CharacterParts {
+    face_rig::PartEditor editor;
+    u64 session = 0;
+    CompositionId comp{};
+    LayerId control{};
+    struct Slot { u32 role; LayerId layer; u64 source; };
+    std::vector<Slot> slots;
+};
+
+namespace {
+
+/// O aurea.rig.part da camada ligado a este Controle, ou nulo.
+template <class L>
+auto part_effect(L& l, LayerId control) noexcept -> decltype(&l.effects[0]) {
+    for (auto& e : l.effects)
+        if (e.type == effect_type_id(kFaceRigPartKey) && e.params.size() > kPartParamOrigin && e.params[kPartParamController].constant.ref == control.pack()) return &e;
+    return nullptr;
+}
+
+} // namespace
+
+Status Engine::character_parts_open(u64 layerId) noexcept try {
+    std::lock_guard<std::mutex> guard(characterPartsMutex_);
+    characterParts_.reset();
+    auto next = std::make_shared<CharacterParts>();
+    struct Read { u32 role, x0, y0; std::shared_ptr<const ImagePixels> pixels; };
+    std::vector<Read> reads;
+    PartSet set;
+    Anchors anchors;
+    {
+        std::lock_guard<std::mutex> lock(modelMutex_);
+        drain_commands_locked();
+        if (!project_ || !character_rig_locked(layerId, next->comp, next->control)) return Status{Errc::InvalidArgument, "personagem sem partes"};
+        next->session = projectSession_;
+        const Composition* comp = project_->timeline().composition(next->comp);
+        const Layer* control = comp ? comp->layer(next->control) : nullptr;
+        if (!control) return Status{Errc::InvalidArgument};
+        for (const EffectInstance& e : control->effects)
+            if (e.type == effect_type_id(kFaceRigKey) && e.params.size() >= kParamCount) anchors = anchors_of(e);
+        for (const LayerId id : comp->order().raw()) {
+            const Layer* l = comp->layer(id);
+            if (!l || !l->visible || l->kind != LayerKind::Image) continue;
+            const EffectInstance* e = part_effect(*l, next->control);
+            const auto it = images_.find(l->source.pack());
+            if (!e || it == images_.end() || !it->second) continue;
+            const auto value = [&](u32 p) { return p < e->params.size() ? e->params[p].constant.as_vec2() : Vec2{}; };
+            const u32 role = static_cast<u32>(std::lround(e->params[kPartParamRole].constant.v[0]));
+            const Vec2 full = value(kPartParamFullSize), origin = value(kPartParamOrigin);
+            if (role >= kPartRoleCount || full.x < 8.0f || full.y < 8.0f || origin.x < 0.0f || origin.y < 0.0f) continue;
+            if (std::any_of(next->slots.begin(), next->slots.end(), [&](const CharacterParts::Slot& s) { return s.role == role; })) continue;
+            set.width = static_cast<u32>(std::lround(full.x));
+            set.height = static_cast<u32>(std::lround(full.y));
+            if (role == kPartIrisL || role == kPartEyeWhiteL) set.lid[0] = value(kPartParamLid);
+            if (role == kPartIrisR || role == kPartEyeWhiteR) set.lid[1] = value(kPartParamLid);
+            if ((role == kPartLashL || role == kPartLashR) && value(kPartParamMouthKind).x > 0.5f) set.drawing = true;
+            if (role == kPartMouth) set.mouth.kind = static_cast<u32>(std::lround(value(kPartParamMouthKind).x));
+            reads.push_back(Read{role, static_cast<u32>(std::lround(origin.x)), static_cast<u32>(std::lround(origin.y)), it->second});
+            next->slots.push_back(CharacterParts::Slot{role, id, l->source.pack()});
+        }
+    }
+    for (Read& r : reads) {
+        const auto px = load_image_pixels(r.pixels);
+        if (!px || px->rgba.size() < static_cast<usize>(px->width) * px->height * 4) return Status{Errc::MediaSourceMissing, "parte sem imagem"};
+        Part p;
+        p.role = r.role;
+        p.x0 = r.x0;
+        p.y0 = r.y0;
+        p.w = px->width;
+        p.h = px->height;
+        p.rgba = px->rgba;
+        set.parts.push_back(std::move(p));
+    }
+    const Rig rig = rig_of(anchors, static_cast<f32>(set.width), static_cast<f32>(set.height));
+    if (!next->editor.open(std::move(set), rig)) return Status{Errc::InvalidArgument, "partes trocadas de tamanho"};
+    characterParts_ = std::move(next);
+    return OkStatus;
+} catch (const std::bad_alloc&) {
+    return Status{Errc::OutOfMemory};
+}
+
+bool Engine::character_parts_info(u32* out) noexcept {
+    std::lock_guard<std::mutex> guard(characterPartsMutex_);
+    if (!characterParts_ || !out) return false;
+    const face_rig::PartEditor& e = characterParts_->editor;
+    out[0] = e.width();
+    out[1] = e.height();
+    out[2] = e.steps();
+    out[3] = e.changed() ? 1u : 0u;
+    out[4] = 0;
+    for (u32 role = 0; role < kPartRoleCount; ++role) if (e.has(role)) out[4] |= 1u << role;
+    return true;
+}
+
+bool Engine::character_parts_stroke(f32 x0, f32 y0, f32 x1, f32 y1, f32 radius, u32 role, bool snap, u32 phase) noexcept try {
+    std::lock_guard<std::mutex> guard(characterPartsMutex_);
+    if (!characterParts_) return false;
+    face_rig::PartEditor& e = characterParts_->editor;
+    const f32 w = static_cast<f32>(e.width()), h = static_cast<f32>(e.height());
+    const f32 r = radius * std::max(w, h);
+    const bool did = e.stroke(Vec2{x0 * w, y0 * h}, Vec2{x1 * w, y1 * h}, r, role, snap, phase == 0);
+    if (phase == 2) e.lift(r);
+    return did || phase == 2;
+} catch (const std::bad_alloc&) {
+    return false;
+}
+
+bool Engine::character_parts_fill(f32 x, f32 y, u32 role) noexcept try {
+    std::lock_guard<std::mutex> guard(characterPartsMutex_);
+    if (!characterParts_) return false;
+    face_rig::PartEditor& e = characterParts_->editor;
+    return e.fill(Vec2{x * static_cast<f32>(e.width()), y * static_cast<f32>(e.height())}, role);
+} catch (const std::bad_alloc&) {
+    return false;
+}
+
+bool Engine::character_parts_undo() noexcept {
+    std::lock_guard<std::mutex> guard(characterPartsMutex_);
+    return characterParts_ && characterParts_->editor.undo();
+}
+
+u32 Engine::character_parts_role_at(f32 x, f32 y) noexcept {
+    std::lock_guard<std::mutex> guard(characterPartsMutex_);
+    if (!characterParts_ || !(x >= 0.0f && x < 1.0f && y >= 0.0f && y < 1.0f)) return face_rig::PartEditor::kErase;
+    const face_rig::PartEditor& e = characterParts_->editor;
+    return e.role_at(static_cast<i32>(x * static_cast<f32>(e.width())), static_cast<i32>(y * static_cast<f32>(e.height())));
+}
+
+bool Engine::character_parts_view(u32 role, u32 width, u32 height, u8* rgba) noexcept try {
+    std::lock_guard<std::mutex> guard(characterPartsMutex_);
+    if (!characterParts_ || !rgba || !width || !height || width > 8192 || height > 8192) return false;
+    characterParts_->editor.view(role, width, height, rgba);
+    return true;
+} catch (const std::bad_alloc&) {
+    return false;
+}
+
+void Engine::character_parts_close() noexcept {
+    std::lock_guard<std::mutex> guard(characterPartsMutex_);
+    characterParts_.reset();
+}
+
+Result<u32> Engine::character_parts_apply() noexcept try {
+    std::lock_guard<std::mutex> guard(characterPartsMutex_);
+    if (!characterParts_) return Status{Errc::InvalidState, "nada aberto"};
+    CharacterParts& edit = *characterParts_;
+    if (!edit.editor.changed()) return 0u;
+    // Trabalha numa cópia: se o disco falhar, o que a pessoa pintou continua ali.
+    face_rig::PartEditor work = edit.editor;
+    std::vector<u32> touched;
+    if (!work.apply(touched)) return 0u;
+    const PartSet& set = work.set();
+    const auto part_of = [&](u32 role) -> const Part& { return *std::find_if(set.parts.begin(), set.parts.end(), [&](const Part& p) { return p.role == role; }); };
+
+    namespace fs = std::filesystem;
+    std::error_code error;
+    const fs::path base = config_.documentsDirectory.empty() ? fs::temp_directory_path(error) : fs::u8path(config_.documentsDirectory) / "Media";
+    if (error) return Status{Errc::IoError, "pasta de mídia indisponível"};
+    u64 key = 0xcbf29ce484222325ull;
+    for (const u32 role : touched) {
+        const Part& p = part_of(role);
+        key = (key ^ storage::content_hash(p.rgba.data(), p.rgba.size())) * 1099511628211ull + (static_cast<u64>(p.x0) << 32 | p.y0) + role;
+    }
+    char folderName[64];
+    std::snprintf(folderName, sizeof folderName, "RIG-%016llx-%ux%u", static_cast<unsigned long long>(key), set.width, set.height);
+    const fs::path folder = base / folderName;
+    if (!fs::exists(folder, error) && (!fs::create_directories(folder, error) || error)) return Status{Errc::IoError, "pasta das partes não criada"};
+    std::vector<std::string> files;
+    std::vector<u8> png;
+    for (const u32 role : touched) {
+        const Part& p = part_of(role);
+        char file[32];
+        std::snprintf(file, sizeof file, "%02u.png", role);
+        const auto utf = (folder / file).u8string();
+        files.emplace_back(utf.begin(), utf.end());
+        png.clear();
+        if (!encode_png(p.rgba.data(), p.w, p.h, true, png).ok() || !fileio::write_atomic(files.back(), png.data(), png.size()).ok())
+            return Status{Errc::IoError, "png da parte"};
+    }
+    {
+        const auto utf = folder.u8string();
+        (void)storage::mark_derived(std::string(utf.begin(), utf.end()));
+    }
+
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    if (!project_ || projectSession_ != edit.session) return Status{Errc::Cancelled};
+    drain_commands_locked();
+    Composition* comp = project_->timeline().composition(edit.comp);
+    Layer* control = comp ? comp->layer(edit.control) : nullptr;
+    const ParameterRegistry* specs = effectRegistry_.params(effect_type_id(kFaceRigPartKey));
+    if (!control || !specs) return Status{Errc::Cancelled};
+    for (const CharacterParts::Slot& s : edit.slots) {
+        const Layer* l = comp->layer(s.layer);
+        if (!l || l->source.pack() != s.source || !part_effect(*l, edit.control)) return Status{Errc::Cancelled, "o personagem mudou"};
+    }
+    if (comp->layers().count() + touched.size() >= kMaxLayerCount) return Status{Errc::BudgetExceeded};
+    history_.before_mutation(*comp, edit.comp, "corrigir partes do personagem");
+    bump_model_revision_locked();
+    for (usize k = 0; k < touched.size(); ++k) {
+        const Part& p = part_of(touched[k]);
+        const std::string stored = store_asset_path(files[k]);
+        Asset asset;
+        asset.kind = AssetKind::Image;
+        asset.name = part_name(p.role);
+        asset.originalFilename = asset.name + ".png";
+        asset.sourcePath = stored;
+        asset.video.width = p.w;
+        asset.video.height = p.h;
+        const AssetId assetId = project_->add_asset(std::move(asset));
+        ImagePixels pixels;
+        pixels.width = p.w;
+        pixels.height = p.h;
+        pixels.rgba = p.rgba;
+        images_[assetId.pack()] = hold_image_locked(std::move(pixels), stored, false);
+
+        auto slot = std::find_if(edit.slots.begin(), edit.slots.end(), [&](const CharacterParts::Slot& s) { return s.role == p.role; });
+        const bool born = slot == edit.slots.end();
+        if (born) {
+            // Parte nova: no mesmo lugar e tempo das outras, na altura dela da pilha.
+            const usize at = static_cast<usize>(&p - set.parts.data());
+            LayerId near{};
+            bool above = true;
+            for (usize q = at; q-- > 0 && !near.valid();)
+                for (const auto& s : edit.slots) if (s.role == set.parts[q].role) near = s.layer;
+            if (!near.valid()) { near = edit.slots.front().layer; above = false; }
+            const LayerId id = comp->add_layer(LayerKind::Image, part_name(p.role));
+            Layer* made = comp->layer(id);
+            const Layer* like = comp->layer(near);
+            if (!made || !like) return Status{Errc::OutOfMemory};
+            const EffectInstance* likePart = part_effect(*like, edit.control);
+            made->start = like->start;
+            made->end = like->end;
+            made->offset = like->offset;
+            made->transform = like->transform;
+            made->parent = like->parent;
+            for (u32 t = 0; t < like->tracks.size(); ++t)
+                if (static_cast<u16>(like->tracks.at(t).property) <= static_cast<u16>(TrackProperty::SkewY)) made->tracks.add(Track{like->tracks.at(t)});
+            EffectInstance e;
+            e.id = made->alloc_effect_id();
+            e.type = effect_type_id(kFaceRigPartKey);
+            initialize_instance(e, *specs);
+            e.params[kPartParamRole].constant.v[0] = static_cast<f32>(p.role);
+            e.params[kPartParamDepth].constant.v[0] = part_default_depth(p.role);
+            e.params[kPartParamController].constant.ref = edit.control.pack();
+            for (const u32 same : {kPartParamOrigin, kPartParamFullSize, kPartParamFrame, kPartParamFrameSize})
+                if (likePart && same < likePart->params.size()) e.params[same].constant = likePart->params[same].constant;
+            made->effects.push_back(std::move(e));
+            const i32 z = comp->z_index_of(near);
+            if (z >= 0) (void)comp->reorder_layer(id, static_cast<u32>(above ? z + 1 : z));
+            edit.slots.push_back(CharacterParts::Slot{p.role, id, 0});
+            slot = edit.slots.end() - 1;
+        }
+        Layer* l = comp->layer(slot->layer);
+        EffectInstance* e = l ? part_effect(*l, edit.control) : nullptr;
+        if (!e) return Status{Errc::Cancelled};
+        // O recorte começa noutro canto: o pivô anda junto e a parte fica no lugar.
+        const Vec2 origin = e->params[kPartParamOrigin].constant.as_vec2();
+        const f32 dx = origin.x - static_cast<f32>(p.x0), dy = origin.y - static_cast<f32>(p.y0);
+        l->transform.anchor.x += dx;
+        l->transform.anchor.y += dy;
+        for (u32 t = 0; t < l->tracks.size(); ++t) {
+            Track& track = l->tracks.at(t);
+            const f32 by = track.property == TrackProperty::AnchorX ? dx : track.property == TrackProperty::AnchorY ? dy : 0.0f;
+            if (by == 0.0f) continue;
+            track.staticValue += by;
+            for (Keyframe& q : track.keys) q.value += by;
+        }
+        l->source = assetId;
+        slot->source = assetId.pack();
+        e->params[kPartParamOrigin].constant = ParamValue::vec2(static_cast<f32>(p.x0), static_cast<f32>(p.y0));
+        if (p.role == kPartMouth && e->params.size() > kPartParamMouthLine) {
+            e->params[kPartParamMouthKind].constant = ParamValue::vec2(static_cast<f32>(set.mouth.kind), set.mouth.thick);
+            e->params[kPartParamMouthLine].constant = ParamValue::vec2(set.mouth.slope, set.mouth.curve);
+            const bool closed = set.mouth.kind == kMouthLine || set.mouth.kind == kMouthLips;
+            const f32 fw = static_cast<f32>(set.width), fh = static_cast<f32>(set.height);
+            const Vec2 c = closed ? set.mouth.center : Vec2{static_cast<f32>(p.x0) + 0.5f * static_cast<f32>(p.w), static_cast<f32>(p.y0) + 0.5f * static_cast<f32>(p.h)};
+            for (EffectInstance& rig : control->effects) {
+                if (rig.type != effect_type_id(kFaceRigKey) || rig.params.size() < kParamCount) continue;
+                rig.params[kMouth].constant = ParamValue::vec2(c.x / fw, c.y / fh);
+                rig.params[kMouthSize].constant = ParamValue::vec2((closed ? set.mouth.half : 0.5f * static_cast<f32>(p.w)) / fw, std::max(0.12f * static_cast<f32>(p.h), 1.0f) / fh);
+            }
+        }
+    }
+    // A abertura do olho vale para as três peças dele.
+    for (const CharacterParts::Slot& s : edit.slots) {
+        const bool left = s.role == kPartEyeWhiteL || s.role == kPartIrisL || s.role == kPartLashL, right = s.role == kPartEyeWhiteR || s.role == kPartIrisR || s.role == kPartLashR;
+        Layer* l = left || right ? comp->layer(s.layer) : nullptr;
+        EffectInstance* e = l ? part_effect(*l, edit.control) : nullptr;
+        if (e && e->params.size() > kPartParamLid) e->params[kPartParamLid].constant = ParamValue::vec2(set.lid[right ? 1 : 0].x, set.lid[right ? 1 : 0].y);
+    }
+    comp->rebuild_draw_order();
+    project_->mark_dirty();
+    request_render();
+    edit.editor = std::move(work);
+    return static_cast<u32>(touched.size());
 } catch (const std::bad_alloc&) {
     return Status{Errc::OutOfMemory};
 }

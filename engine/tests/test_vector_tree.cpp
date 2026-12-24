@@ -524,6 +524,25 @@ AUREA_TEST(VectorTree, RepeaterRepeatsEverythingAboveItPathsAndPaint) {
     std::printf("repetidor no meio: 3 preenchimentos + 1 contorno das copias; 2 repetidores = 6; ");
 }
 
+AUREA_TEST(VectorTree, StackedRepeatersStayInsideTheBudget) {
+    // Três repetidores de 500 = 125 milhões de cópias: o app fechava sem memória.
+    VectorGroup g = free_group({P, F, R, R, R});
+    g.paths.push_back(rect_path({0, 0}, {10, 10}));
+    g.fill.enabled = true;
+    g.repeater.enabled = true;
+    g.repeater.copies = 500;
+    g.repeater.position = Vec2{1, 0};
+    g.moreRepeaters.assign(2, g.repeater);
+    TreeResult r;
+    evaluate_tree(g, 0.0, 0.05f, r);
+    AUREA_CHECK(r.layers.size() >= 500u && r.layers.size() <= 100000u);
+    // Um repetidor no máximo do painel continua inteiro.
+    g.moreRepeaters.clear();
+    g.order = {P, F, R};
+    evaluate_tree(g, 0.0, 0.05f, r);
+    AUREA_CHECK_EQ(r.layers.size(), 500u);
+}
+
 AUREA_TEST(VectorTree, NestedGroupsCarryTheirTransformOpacityAndSkew) {
     // Grupo de dentro com caminho + preenchimento próprio; o grupo de fora tem
     // um contorno ABAIXO do grupo de dentro: ele contorna o caminho de dentro.

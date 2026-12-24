@@ -413,7 +413,13 @@ bool vulkan_device_available() noexcept {
     if (ncnn::get_gpu_count() <= 0) return false;
     const int index = ncnn::get_default_gpu_index();
     const ncnn::VulkanDevice* device = index >= 0 ? ncnn::get_gpu_device(index) : nullptr;
-    return device && device->is_valid() && ncnn::get_gpu_info(index).type() != 3;
+    if (!device || !device->is_valid() || ncnn::get_gpu_info(index).type() == 3) return false;
+#if defined(__ANDROID__)
+    // PowerVR (Dimensity 7025 e outros): o app fechava dentro do driver ao
+    // rodar uma rede (moto g64 5G e Infinix X6851, 1.2.5). Fica na CPU.
+    if (ncnn::get_gpu_info(index).vendor_id() == 0x1010u) return false;
+#endif
+    return true;
 #else
     return false;
 #endif

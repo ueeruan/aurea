@@ -1007,6 +1007,10 @@ internal object MarkerNav {
         return best
     }
 
+    /** Toque em cima da marca em que o cursor já está: só esse abre o editor dela. */
+    fun opens(frames: IntArray, x: Float, playhead: Int, near: Float, xOf: (Int) -> Float): Boolean =
+        frames.any { it == playhead } && abs(xOf(playhead) - x) <= near
+
     fun next(frames: IntArray, playhead: Int): Int {
         for (f in frames) if (f > playhead) return f
         return Snap.NONE

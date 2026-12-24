@@ -518,6 +518,7 @@ final class AureaMcpClient: ObservableObject {
             let ws = URLSession.shared.webSocketTask(with: request)
             ws.maximumMessageSize = 4 * 1024 * 1024
             task = ws
+            var onlineAt: TimeInterval?
             ws.resume()
             let pinger = Task { [weak ws] in
                 while !Task.isCancelled {
@@ -528,7 +529,7 @@ final class AureaMcpClient: ObservableObject {
             do {
                 try await ws.send(.string(McpJSON.string(hello())))
                 status = .online
-                backoff = 1
+                onlineAt = ProcessInfo.processInfo.systemUptime
                 while !Task.isCancelled {
                     let message = try await ws.receive()
                     if case .string(let text) = message { onMessage(text) }
@@ -541,6 +542,9 @@ final class AureaMcpClient: ObservableObject {
             if task === ws { task = nil }
             if !enabled || Task.isCancelled { break }
             if status != .noAccount { status = .offline }
+            // Só uma conexão que se firmou (60 s) zera a espera: com o relay fechando logo depois
+            // de aceitar ("aparelhos demais" na conta), o app refazia TLS + hello a cada segundo.
+            if let onlineAt, ProcessInfo.processInfo.systemUptime - onlineAt >= 60 { backoff = 1 }
             try? await Task.sleep(nanoseconds: backoff * 1_000_000_000)
             backoff = min(backoff * 2, 60)
         }

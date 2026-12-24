@@ -136,7 +136,8 @@ export class AureaMcpRelay extends DurableObject {
       try { oldest.ws.close(4001, "too many devices"); } catch { /* já fechado */ }
     }
     this.ctx.acceptWebSocket(ws, [device]);
-    ws.serializeAttachment({ device, since: now(), seen: now(), hello: false, name: "", platform: "", app: "", focus: now() });
+    // `conn` identifica ESTA conexão: o fechamento da velha chega depois e não pode derrubar as chamadas da nova.
+    ws.serializeAttachment({ device, conn: crypto.randomUUID(), since: now(), seen: now(), hello: false, name: "", platform: "", app: "", focus: now() });
   }
 
   /** Sockets abertos com o anexo (device, nome, foco). */
@@ -167,14 +168,14 @@ export class AureaMcpRelay extends DurableObject {
     for (const s of this.sockets()) {
       if (t - this.lastSeen(s) <= HEARTBEAT_MS) { live.push(s); continue; }
       try { s.ws.close(4002, "silent"); } catch { /* já fechado */ }
-      this.failDevice(s.device, "The Aurea app stopped answering (asleep or offline).");
+      this.failDevice(s.att, "The Aurea app stopped answering (asleep or offline).");
     }
     return live;
   }
 
-  /** Chamadas pendentes deste aparelho: as do agente falham; as de job voltam para a fila. */
-  failDevice(device, text) {
-    for (const [id, p] of this.pending) if (p.device === device) this.finish(id, p.job ? LOST : errorResult(text), p);
+  /** Chamadas pendentes nesta conexão do aparelho: as do agente falham; as de job voltam para a fila. */
+  failDevice({ device, conn }, text) {
+    for (const [id, p] of this.pending) if (p.device === device && p.conn === conn) this.finish(id, p.job ? LOST : errorResult(text), p);
   }
 
   /** Aparelhos prontos para receber chamadas: hello feito, vivos e na frente ou servidos. */
@@ -276,7 +277,7 @@ export class AureaMcpRelay extends DurableObject {
 
   async webSocketClose(ws) {
     const att = ws.deserializeAttachment?.() ?? {};
-    if (att.device) this.failDevice(att.device, "The Aurea app disconnected.");
+    if (att.device) this.failDevice(att, "The Aurea app disconnected.");
   }
 
   async webSocketError(ws) { return this.webSocketClose(ws); }
@@ -335,6 +336,19 @@ export class AureaMcpRelay extends DurableObject {
     for (const j of await this.jobs()) if (open(j) && ids.has(j.tokenId)) await this.finishJob(j, errorResult("Access revoked."), "failed");
     this.broadcast({ t: "agents", agents: await this.agents() });
     return { ok: true, closed: del.length };
+  }
+
+  /** Conta excluída: fecha os aparelhos e apaga tudo o que o objeto guarda (sessões, catálogo, push, fila). */
+  async wipe() {
+    for (const s of this.sockets()) { try { s.ws.close(4003, "account deleted"); } catch { /* já fechado */ } }
+    this.log = [];
+    await this.ctx.storage.deleteAll();
+    for (const [id, p] of this.pending) this.finish(id, errorResult("Access revoked."), p);
+    // A drenagem em curso ainda grava o job que acabou de falhar: espera e apaga de novo.
+    await Promise.allSettled(this.draining.values());
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    return { ok: true };
   }
 
   /** Agentes vistos nas últimas 24 h (o app mostra o nome e o último contato). */
@@ -441,7 +455,7 @@ export class AureaMcpRelay extends DurableObject {
     const wait = Math.min(timeoutMs ?? (def.confirm ? CONFIRM_TIMEOUT_MS : CALL_TIMEOUT_MS), CONFIRM_TIMEOUT_MS);
     return new Promise((resolve) => {
       // session/tokenId/requestId: quem pediu (o notifications/cancelled do agente cita o requestId).
-      const p = { resolve, tool, agent, device: s.device, started: t, timer: null, session, tokenId, requestId: requestId == null ? null : String(requestId) };
+      const p = { resolve, tool, agent, device: s.device, conn: s.att.conn, started: t, timer: null, session, tokenId, requestId: requestId == null ? null : String(requestId) };
       p.timer = setTimeout(() => {
         this.send(s.ws, { t: "cancel", id });
         this.finish(id, errorResult(def.confirm ? "The person did not approve in time." : "The Aurea app did not answer in time."), p);
@@ -645,7 +659,7 @@ export class AureaMcpRelay extends DurableObject {
     await this.ctx.storage.put(`job:${job.id}`, job);
     if (HEAVY.has(job.tool)) this.heavy = job.id;
     const result = await new Promise((resolve) => {
-      const p = { resolve, tool: job.tool, agent: job.agent, device: s.device, started: now(), timer: null,
+      const p = { resolve, tool: job.tool, agent: job.agent, device: s.device, conn: s.att.conn, started: now(), timer: null,
         session: job.session, tokenId: job.tokenId, requestId: job.requestId, job: true };
       p.timer = setTimeout(() => { this.send(s.ws, { t: "cancel", id: job.id }); this.finish(job.id, LOST, p); }, CALL_TIMEOUT_MS);
       this.pending.set(job.id, p);

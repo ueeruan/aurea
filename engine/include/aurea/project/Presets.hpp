@@ -213,6 +213,8 @@ struct Preset {
 
     // animation
     std::vector<AnimTrack> animTracks;
+    /// Alças do caminho de posição (as mesmas da camada), no tempo de `animTracks`.
+    std::vector<SpatialTangent> positionTangents;
     i64                    span = 0;           ///< do primeiro ao último keyframe
 
     // caption

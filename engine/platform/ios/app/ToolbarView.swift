@@ -261,12 +261,6 @@ struct TopBarView: View {
                 }
                 ShellBarButton(glyph: CupertinoGlyph.Gear, description: AureaText.t("editor_ajustes_projeto"), width: 40, height: EditorLayout.topBar) { openSettings() }
                     .accessibilityIdentifier("editor.projectMenu")
-                // AureaEdita (AutoEditView.swift): o estilo da edit sobre a cena montada, antes do exportar.
-                ShellBarButton(glyph: CupertinoGlyph.WandStars, description: AureaText.t("aureaedita_title"), width: 40, height: EditorLayout.topBar,
-                               bold: UiV2.shared.ligada ? .presets : nil) {
-                    model.pause(); model.modelEdit.open(model: model)
-                }
-                .accessibilityIdentifier("editor.aureaEdita")
                 Button { model.pause(); model.openExport() } label: {
                     Group {
                         if UiV2.shared.ligada { BoldIcon(glyph: .exportBox, size: 21, tint: AureaColors.accent) }
@@ -914,7 +908,15 @@ struct TransportView: View {
             // 17/12 (vídeo do Alight no iPhone): arrastando clipe, alça ou losango na
             // timeline, a barra de reprodução vira a leitura do gesto (par do Android).
             if let info = model.timelineInfo { TimelineDragReadout(info: info) }
-            else if model.stageManipulating { StageInfoBar() } else if UiV2.shared.ligada { evenButtons } else { buttons }
+            else if model.stageManipulating { StageInfoBar() } else if UiV2.shared.ligada { evenButtons } else {
+                // 1.2.6 (Discord, "tudo deslocado para o lado"): os botões de largura fixa somam
+                // 396 pt; no iPhone com Zoom da Tela (320 pt) a barra ficava maior que a tela e
+                // empurrava o editor inteiro para a direita. Sem lugar, os botões dividem a largura.
+                ViewThatFits(in: .horizontal) {
+                    buttons
+                    evenButtons
+                }
+            }
         }.frame(height: EditorLayout.transport).background(OmegaChrome.bar)
         // 0.4.1 (mockup "interface 03"): a pílula da divisa palco/timeline (42 × 4, branco
         // a 28 %) no topo do transporte, que é onde o arrasto vertical já troca as alturas.

@@ -114,12 +114,23 @@ class CartoonMotion final : public Effect {
         const Rect region{std::floor(x0 - e.f(Left)), std::floor(y0 - e.f(Top)),
                           std::ceil(x1 + e.f(Right)) - std::floor(x0 - e.f(Left)),
                           std::ceil(y1 + e.f(Bottom)) - std::floor(y0 - e.f(Top))};
-        if (!(region.w > 0 && region.h > 0))
-            return Status{Errc::OutOfRange, "Cartoon Moblur: empty bounds"};
-        const f32 density = std::max(input.texel_scale_x(),e.texelScale);
-        if (std::ceil(region.w * density) > ctx.max_texture_size() ||
-            std::ceil(region.h * density) > ctx.max_texture_size())
-            return Status{Errc::OutOfDeviceMemory, "Cartoon Moblur: output exceeds GPU texture extent"};
+        if (!(region.w > 0 && region.h > 0)) {
+            // Recorte (Left/Top/Right/Bottom negativos) maior que a imagem: nao sobra nada para
+            // desenhar. Sai transparente; como erro, a exportacao inteira parava neste quadro.
+            out = input;
+            out.region = Rect{input.region.x, input.region.y, 1, 1};
+            out.width = out.height = 1;
+            out.texture = ctx.texture("cartoon-vazio", 1, 1);
+            (void)ctx.graph().add_raster_pass("cartoon-vazio", PassStage::Effects, out.texture,
+                                              LoadOp::Clear, Vec4{}, [](PassContext &) {});
+            return OkStatus;
+        }
+        // Rastro maior que a textura da GPU (camada que cruza a tela): menos densidade, como no
+        // Deep Glow, em vez de recusar o quadro.
+        f32 density = std::max(input.texel_scale_x(),e.texelScale);
+        const f32 longest = std::max(region.w, region.h) * density;
+        if (longest > static_cast<f32>(ctx.max_texture_size()))
+            density *= static_cast<f32>(ctx.max_texture_size() - 1) / longest;
         u32 width, height;
         ctx.region_size(region, density, width, height);
         const FGTexture trail = ctx.texture("cartoon-trail", width, height);

@@ -323,6 +323,19 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.3d.explode", FxEffectHuman(name: "fx3d_name_explode",
         keywords: "explosao explodir explode explosion fratura fracture estilhacar shatter pedacos fragments desintegrar disintegrate montar assemble 3d modelo texto forma",
         principal: [0, 1, 4, 7, 9, 12, 14, 19])),
+    // Ferramentas de cena 3D (Scene3DTools.swift, 22/12/2026).
+    ("aurea.3d.deform", FxEffectHuman(name: "fx3d_name_deform",
+        keywords: "deformar deform torcer twist dobrar bend afunilar taper esticar stretch squash onda wave ruido noise esfera sphere bandeira gelatina modificador modifier 3d",
+        principal: [0, 1, 2, 3, 13])),
+    ("aurea.3d.scatter_surface", FxEffectHuman(name: "fx3d_name_scatter",
+        keywords: "espalhar superficie scatter surface distribuir copias instancias grama flores pedras instance distribute grass 3d",
+        principal: [0, 1, 7, 13])),
+    ("aurea.3d.physics", FxEffectHuman(name: "fx3d_name_physics",
+        keywords: "fisica physics queda cair fall gravidade gravity colisao collision empilhar pile rigido rigid quicar bounce letras montar 3d",
+        principal: [0, 1, 2, 3])),
+    ("aurea.camera.motion", FxEffectHuman(name: "fx3d_name_camera_motion",
+        keywords: "camera tremor shake mao handheld orbita orbit dolly zoom vertigem vertigo foco focus automatico 3d",
+        principal: [0])),
     ("aurea.3d.stroke", FxEffectHuman(name: "fx3d_name_stroke",
         keywords: "3d stroke traco linha contorno caminho mascara circulo espiral neon trapcode write on", principal: [0, 1, 3, 4, 5, 9])),
     // --- Pacote CC (CCEffects.cpp e irmãos): o nome "CC" fica só na busca ---
@@ -2244,6 +2257,23 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.generate.bokeh_lights", FxEffectHuman(keywords: "bokeh luzes desfocadas lente bolhas de luz brilho", principal: [0, 5])),
     ("aurea.generate.sparkles", FxEffectHuman(keywords: "faiscas brilho estrelas cintilar glitter raios sparkles", principal: [1, 3])),
     ("aurea.generate.sparkles_color", FxEffectHuman(keywords: "faiscas coloridas brilho estrelas cintilar glitter raios cores sparkles color", principal: [1, 3])),
+    ("aurea.color.auto_levels", FxEffectHuman(name: "fx_name_tp_auto_levels", keywords: "auto levels niveis automaticos correcao rapida contraste", principal: [2, 0, 1])),
+    ("aurea.color.auto_contrast", FxEffectHuman(name: "fx_name_tp_auto_contrast", keywords: "auto contrast contraste automatico correcao", principal: [2, 0, 1])),
+    ("aurea.color.auto_color", FxEffectHuman(name: "fx_name_tp_auto_color", keywords: "auto color cor automatica balanco branco neutro correcao", principal: [3, 2, 0, 1])),
+    ("aurea.color.equalize", FxEffectHuman(name: "fx_name_tp_equalize", keywords: "equalize equalizar histograma tons contraste", principal: [0, 1])),
+    ("aurea.color.shadow_highlight", FxEffectHuman(name: "fx_name_tp_shadow_highlight", keywords: "shadow highlight sombras realces recuperar contraluz escuro claro hdr", principal: [0, 1, 2, 7])),
+    ("aurea.color.tone_balance", FxEffectHuman(name: "fx_name_tp_tone_balance", keywords: "color balance equilibrio de cor sombras meios tons realces teal orange", principal: [0, 1, 2, 3, 4, 5, 6, 7, 8])),
+    ("aurea.key.spill_advanced", FxEffectHuman(name: "fx_name_tp_spill_advanced", keywords: "spill suppressor vazamento verde azul chroma key tela verde fundo", principal: [0, 1, 2])),
+    ("aurea.blur.compound", FxEffectHuman(name: "fx_name_tp_compound_blur", keywords: "compound blur desfoque composto mapa profundidade foco camada", principal: [0, 1, 3])),
+    ("aurea.restore.dust_scratches", FxEffectHuman(name: "fx_name_tp_dust_scratches", keywords: "dust scratches poeira riscos ruido limpar restaurar filme", principal: [0, 1])),
+    ("aurea.generate.radio_waves", FxEffectHuman(name: "fx_name_tp_radio_waves", keywords: "radio waves ondas circulos pulso sonar sinal estrela explosao", principal: [0, 6, 7, 12, 14, 18, 19, 2])),
+    ("aurea.light.contour_lights", FxEffectHuman(name: "fx_name_tp_contour_lights", keywords: "vegas contorno luz correndo neon letreiro luminoso borda animada", principal: [7, 8, 12, 11, 16, 17])),
+    ("aurea.generate.scribble", FxEffectHuman(name: "fx_name_tp_scribble", keywords: "scribble rabisco desenho mao lapis giz preencher tremido", principal: [0, 2, 3, 6, 10, 11, 13])),
+    ("aurea.generate.write_on", FxEffectHuman(name: "fx_name_tp_write_on", keywords: "write on escrever pincel assinatura caligrafia revelar traco", principal: [0, 1, 2, 3, 5, 9])),
+    ("aurea.generate.path_stroke", FxEffectHuman(name: "fx_name_tp_path_stroke", keywords: "stroke traco caminho mascara linha desenhar revelar", principal: [0, 1, 3, 4, 7, 8, 10], params: [1: FxParamHuman(label: "sh_dock_mask")])),
+    ("aurea.distort.curl_flow", FxEffectHuman(name: "fx_name_tp_curl_flow", keywords: "curl noise fluxo redemoinho fumaca tinta liquido derreter turbulencia", principal: [0, 1, 2, 3, 8, 9])),
+    ("aurea.audio.voice_changer", FxEffectHuman(name: "fx_name_tp_voice_changer", keywords: "voz voice changer pitch tom grossa fina robo monstro esquilo radio", principal: [0, 1, 2, 4, 5])),
+    ("aurea.audio.leveler", FxEffectHuman(name: "fx_name_tp_leveler", keywords: "nivelar volume compressor compressao dialogo fala voz loudness", principal: [0, 1, 5, 6])),
 ]
 
 /// A tabela indexada pelo `typeId`, e a posição declarada (para ordenar sem
@@ -2873,6 +2903,8 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     let sound: [FxTarget] = [.video, .preComposicao]
     put("aurea.audio.backwards", "afx_desc_backwards", sound, "reverso backwards tras para frente inverter som audio trocar canais")
     put("aurea.audio.delay", "afx_desc_delay", sound, "atraso delay eco echo repeticao realimentacao feedback audio")
+    put("aurea.audio.voice_changer", "fx_desc_tp_voice_changer", sound, "voz voice changer pitch tom grossa fina robo monstro esquilo radio")
+    put("aurea.audio.leveler", "fx_desc_tp_leveler", sound, "nivelar volume compressor compressao dialogo fala voz loudness")
     put("aurea.audio.flange_chorus", "afx_desc_flange_chorus", sound, "flange flanger chorus coro vozes modulacao audio")
     put("aurea.audio.high_low_pass", "afx_desc_high_low_pass", sound, "passa alta passa baixa high low pass filtro corte graves agudos audio")
     put("aurea.audio.stereo_mixer", "afx_desc_stereo_mixer", sound, "mixer estereo stereo pan balanco nivel fase canais audio")
@@ -2892,6 +2924,10 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.3d.part_texture", "fx3d_desc_part_texture", [.cena3D], "trocar textura 3d swap texture imagem image material parte objeto modelo forma galeria")
     put("aurea.3d.explode", "fx3d_desc_explode", [.cena3D], "explosão explosao explodir explode explosion fratura fracture estilhaçar estilhacar shatter pedaços pedacos fragments desintegrar disintegrate montar assemble 3d modelo texto forma")
     put("aurea.3d.replicator", "fx_model_repeat_desc", [.cena3D])
+    put("aurea.3d.deform", "fx3d_desc_deform", [.cena3D], "deformar deform torcer twist dobrar bend afunilar taper esticar stretch onda wave ruido noise esfera sphere bandeira gelatina modificador 3d")
+    put("aurea.3d.scatter_surface", "fx3d_desc_scatter", [.cena3D], "espalhar superficie scatter surface distribuir copias instancias grama flores pedras distribute grass 3d")
+    put("aurea.3d.physics", "fx3d_desc_physics", [.cena3D], "fisica physics queda cair fall gravidade gravity colisao collision empilhar pile rigido rigid quicar bounce letras montar 3d")
+    put("aurea.camera.motion", "fx3d_desc_camera_motion", [.cena3D], "camera tremor shake mao handheld orbita orbit dolly zoom vertigem vertigo foco focus automatico 3d")
     put("aurea.3d.toon", "fx_model_toon_desc", [.cena3D])
     put("aurea.repeat.arrange", "fx_copy_arrange_desc", FxVisualTargets + [.cena3D])
     put("aurea.transition.ink_bloom", "fx_ink_bloom_desc", FxVisualTargets + [.cena3D])
@@ -3114,6 +3150,21 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.generate.bokeh_lights", "fx_desc_bk_bokeh_lights", FxAllTargets, "bokeh luzes desfocadas lente bolhas de luz brilho")
     put("aurea.generate.sparkles", "fx_desc_sk_sparkles", FxAllTargets, "faiscas brilho estrelas cintilar glitter raios sparkles")
     put("aurea.generate.sparkles_color", "fx_desc_skc_sparkles_color", FxAllTargets, "faiscas coloridas brilho estrelas cintilar glitter raios cores sparkles color")
+    put("aurea.color.auto_levels", "fx_desc_tp_auto_levels", FxAllTargets, "auto levels niveis automaticos correcao rapida contraste")
+    put("aurea.color.auto_contrast", "fx_desc_tp_auto_contrast", FxAllTargets, "auto contrast contraste automatico correcao")
+    put("aurea.color.auto_color", "fx_desc_tp_auto_color", FxAllTargets, "auto color cor automatica balanco branco neutro correcao")
+    put("aurea.color.equalize", "fx_desc_tp_equalize", FxAllTargets, "equalize equalizar histograma tons contraste")
+    put("aurea.color.shadow_highlight", "fx_desc_tp_shadow_highlight", FxAllTargets, "shadow highlight sombras realces recuperar contraluz escuro claro hdr")
+    put("aurea.color.tone_balance", "fx_desc_tp_tone_balance", FxAllTargets, "color balance equilibrio de cor sombras meios tons realces teal orange")
+    put("aurea.key.spill_advanced", "fx_desc_tp_spill_advanced", FxAllTargets, "spill suppressor vazamento verde azul chroma key tela verde fundo")
+    put("aurea.blur.compound", "fx_desc_tp_compound_blur", FxAllTargets, "compound blur desfoque composto mapa profundidade foco camada")
+    put("aurea.restore.dust_scratches", "fx_desc_tp_dust_scratches", FxAllTargets, "dust scratches poeira riscos ruido limpar restaurar filme")
+    put("aurea.generate.radio_waves", "fx_desc_tp_radio_waves", FxAllTargets, "radio waves ondas circulos pulso sonar sinal estrela explosao")
+    put("aurea.light.contour_lights", "fx_desc_tp_contour_lights", FxAllTargets, "vegas contorno luz correndo neon letreiro luminoso borda animada")
+    put("aurea.generate.scribble", "fx_desc_tp_scribble", FxAllTargets, "scribble rabisco desenho mao lapis giz preencher tremido")
+    put("aurea.generate.write_on", "fx_desc_tp_write_on", FxAllTargets, "write on escrever pincel assinatura caligrafia revelar traco")
+    put("aurea.generate.path_stroke", "fx_desc_tp_path_stroke", FxAllTargets, "stroke traco caminho mascara linha desenhar revelar")
+    put("aurea.distort.curl_flow", "fx_desc_tp_curl_flow", FxAllTargets, "curl noise fluxo redemoinho fumaca tinta liquido derreter turbulencia")
     // --- 0.4.5: pedidos de usuários (mesma tabela no Android, EffectCatalogMeta.kt) ---
     put("aurea.distort.water_reflection", "fx045_desc_water_reflection", [.imagem, .video, .texto, .vetor, .forma, .preComposicao, .cena3D],
         "reflejo agua отражение вода प्रतिबिंब पानी انعكاس ماء pantulan air")

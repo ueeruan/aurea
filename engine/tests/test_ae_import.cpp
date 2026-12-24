@@ -2819,7 +2819,6 @@ AUREA_TEST(AeImport, PluginAndSapphireEffectsMapToAureaEffects) {
         {"S_UltraGlow", "S_UltraGlow", "aurea.light.multiscale_glow"},
         {"S_FilmDamage", "S_FilmDamage", "aurea.stylize.photochemical_film_damage"},
         {"ADBE Lumetri", "Lumetri Color", "aurea.color.grade"},
-        {"MB LookSuite3", "Looks", "aurea.color.looks"},
         {"RSMB", "RSMB", "aurea.time.vector_motion_blur"},
         {"CROSSPHERE_Bokeh", "Bokeh", "aurea.blur.lens"},
         {"FilmConvert Nitrate", "FilmConvert Nitrate", "aurea.stylize.film_profile_grain"},
@@ -2842,6 +2841,17 @@ AUREA_TEST(AeImport, PluginAndSapphireEffectsMapToAureaEffects) {
         AUREA_CHECK(!r.notes.empty());
         if (std::string_view(c.key) == "aurea.time.optical_retime" && mapped)
             AUREA_CHECK_NEAR(l->effects[0].params[param_index(rig.e, c.key, "speed")].constant.v[0], 100.0, 1e-4);
+    }
+    // Looks sem a receita dentro (61e972f56): recusado com o motivo, em vez de entrar com um look qualquer.
+    {
+        const std::string fx = effect("MB LookSuite3", "Looks", {{"Amount", 2}}, {{1, prop("", 1, {37.0}, ts)}});
+        AeRig rig;
+        const u64 layer = rig.shape();
+        const auto r = rig.e.import_ae_data(ffx(ts, {{{{"ADBE Effect Parade", -1}, {"MB LookSuite3", 0}}, "Looks"}}, {fx}), "looks.ffx", layer);
+        const Layer* l = rig.L(layer);
+        AUREA_CHECK(l && l->effects.empty());
+        AUREA_CHECK_EQ(r.skipped.size(), 1u);
+        AUREA_CHECK(ae::report_json(r).find("receita Looks ausente") != std::string::npos);
     }
     // Unsharp Mask do AE: limiar em níveis (0..255) vira % do Aurea.
     const std::string unsharp = effect("ADBE Unsharp Mask2", "Unsharp Mask", {{"Amount", 2}, {"Radius", 2}, {"Threshold", 2}},

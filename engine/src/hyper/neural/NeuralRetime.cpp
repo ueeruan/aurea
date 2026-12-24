@@ -3,10 +3,12 @@
 // =============================================================================
 #include "hyper/neural/NeuralRetime.hpp"
 
+#include "aurea/core/Time.hpp"
 #include "aurea/hyper/Hyper.hpp"
 #include "aurea/hyper/HyperNeural.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -31,6 +33,8 @@ u16 to_half(f32 f) noexcept {
 }
 
 constexpr usize kKeep = 4;   // campos prontos guardados (pausa + vizinhos)
+constexpr usize kKeepCopies = 64;   // "é o próprio quadro da fonte": sem vetores, só a chave
+std::atomic<NeuralRetime::TestNet> gTestNet{nullptr};
 
 } // namespace
 
@@ -102,7 +106,14 @@ bool NeuralRetime::to_rgb(DecodedFrame& f, std::vector<u8>& rgb, u32& w, u32& h)
     return false;
 }
 
+void NeuralRetime::set_net_for_tests(TestNet fn) noexcept { gTestNet.store(fn); }
+
 bool NeuralRetime::run(Job& job, Field& out) noexcept try {
+    if (const TestNet fn = gTestNet.load()) {
+        out = Field{};
+        out.key = job.key;
+        return fn(job.key, job.width, job.height, out);
+    }
     std::lock_guard<std::mutex> lock(netMutex_);
     if (!net_ || netW_ != job.width || netH_ != job.height) {
         net_ = std::make_unique<hyper::MotionInterpolator>();
@@ -163,16 +174,26 @@ bool NeuralRetime::compute(u64 key, DecodedFrame& a, DecodedFrame& b, f32 t, Fie
         return false;
     if (!run(job, out)) return false;
     std::lock_guard<std::mutex> lock(mutex_);
-    done_.insert(done_.begin(), out);
-    if (done_.size() > kKeep) done_.resize(kKeep);
+    keep_locked(out);
     return true;
 }
 
-bool NeuralRetime::request(u64 key, DecodedFrame& a, DecodedFrame& b, f32 t, Field& out) noexcept try {
+bool NeuralRetime::find(u64 key, Field& out) noexcept try {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const Field& f : done_)
+        if (f.key == key) { out = f; return true; }
+    return false;
+} catch (...) {
+    return false;
+}
+
+bool NeuralRetime::request(u64 key, DecodedFrame& a, DecodedFrame& b, f32 t, Field& out, bool& scheduled) noexcept try {
+    scheduled = false;
     std::unique_lock<std::mutex> lock(mutex_);
     for (const Field& f : done_)
         if (f.key == key) { out = f; return true; }
     if (runningKey_ == key || (pending_ && pending_->key == key)) return false;
+    if (const auto it = failures_.find(key); it != failures_.end() && monotonic_ns() < it->second.retryAtNs) return false;
     lock.unlock();
     auto job = std::make_unique<Job>();
     job->key = key;
@@ -182,12 +203,35 @@ bool NeuralRetime::request(u64 key, DecodedFrame& a, DecodedFrame& b, f32 t, Fie
         return false;
     lock.lock();
     pending_ = std::move(job);
+    scheduled = true;
     if (!thread_.joinable()) thread_ = std::thread([this] { worker(); });
     lock.unlock();
     wake_.notify_one();
     return false;
 } catch (...) {
     return false;
+}
+
+void NeuralRetime::keep_locked(Field field) {
+    done_.insert(done_.begin(), std::move(field));
+    usize fields = 0, copies = 0;
+    std::erase_if(done_, [&](const Field& f) {
+        return f.copyA || f.copyB ? ++copies > kKeepCopies : ++fields > kKeep;
+    });
+}
+
+void NeuralRetime::note_failure_locked(u64 key) noexcept try {
+    if (failures_.size() >= kFailuresKept && !failures_.contains(key)) failures_.clear();
+    Failure& failure = failures_[key];
+    failure.retryAtNs = monotonic_ns() + (1'000'000'000ull << std::min(failure.count, 6u));
+    ++failure.count;
+} catch (...) {
+    // Sem memória nem para a anotação: o próximo redesenho tenta de novo.
+}
+
+void NeuralRetime::retry_failures() noexcept {
+    std::lock_guard<std::mutex> lock(mutex_);
+    failures_.clear();
 }
 
 void NeuralRetime::worker() noexcept {
@@ -207,9 +251,11 @@ void NeuralRetime::worker() noexcept {
         {
             std::lock_guard<std::mutex> lock(mutex_);
             runningKey_ = 0;
-            if (ok) {
-                done_.insert(done_.begin(), std::move(field));
-                if (done_.size() > kKeep) done_.resize(kKeep);
+            if (!ok) {
+                note_failure_locked(job->key);
+            } else {
+                failures_.erase(job->key);
+                keep_locked(std::move(field));
                 fn = readyFn_;
                 ctx = readyCtx_;
             }
@@ -229,6 +275,7 @@ void NeuralRetime::clear() noexcept {
         std::lock_guard<std::mutex> lock(mutex_);
         done_.clear();
         pending_.reset();
+        failures_.clear();
     }
     std::lock_guard<std::mutex> lock(netMutex_);
     net_.reset();

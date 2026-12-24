@@ -152,6 +152,13 @@ internal fun ProjectsTab(
             }
             val locale = LocalConfiguration.current.locales[0]
             val dayFormat = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale) }
+            // A lista guarda a posição pela chave do primeiro item: um projeto novo entrava
+            // ACIMA da tela e parecia ter sumido. Quem estava no topo continua no topo.
+            remember(items) {
+                androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+                    if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
+                }
+            }
             if (arranged.isEmpty()) {
                 ProjectsNoResults()
             } else {

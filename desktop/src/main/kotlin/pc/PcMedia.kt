@@ -22,12 +22,15 @@ object PcMedia {
         return dirs.map { File(it, "$name.exe") }.firstOrNull { it.isFile }?.absolutePath ?: name
     }
     private val ffprobe by lazy { tool("ffprobe") }
-    private val ffmpeg by lazy { tool("ffmpeg") }
+    internal val ffmpeg by lazy { tool("ffmpeg") }
 
-    private fun run(vararg cmd: String, timeoutS: Long = 20): ByteArray? = runCatching {
+    private fun run(vararg cmd: String, timeoutS: Long = 60): ByteArray? = runCatching {
         val p = ProcessBuilder(*cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
-        val out = p.inputStream.readBytes()
-        if (!p.waitFor(timeoutS, TimeUnit.SECONDS)) { p.destroyForcibly(); return null }
+        // O prazo vale durante a leitura: num arquivo que não responde (pasta de rede, nuvem sem
+        // internet) o readBytes esperava para sempre e o processo ficava preso.
+        val limit = java.util.concurrent.CompletableFuture.delayedExecutor(timeoutS, TimeUnit.SECONDS)
+        val guard = java.util.concurrent.CompletableFuture.runAsync({ p.destroyForcibly() }, limit)
+        val out = try { p.inputStream.readBytes().also { p.waitFor() } } finally { guard.cancel(false) }
         if (p.exitValue() != 0) null else out
     }.getOrNull()
 

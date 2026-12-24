@@ -3614,6 +3614,89 @@ constexpr PRule kASparklesColor[] = {
     P(75, "Smooth Anim", "smooth_anim", PConv::Bool), E(77, "Opacity", "output_opacity", kMinus1),
     P(101, "Swap Diagonals", "swap_diagonals", PConv::Bool), I(0, "*"),
 };
+// 1.2.6: tom, pintura e recorte. Índices e unidades conferidos nos presets
+// instalados do AE 2026 (opacidade, dureza, comprimento e curvas em fração).
+constexpr i8 kRadioProfile[] = {-1, 0, 1, 1, 1, 2, 2, 3};         // Square, Triangle, Sawtooth Out/In, Gaussian, Bell, Sine
+constexpr i8 kVegasChannel[] = {-1, 1, 2, 3, 4, 0, -1, -1, -1, -1}; // Intensity, R, G, B, Alpha, Hue, Lightness, Saturation, Value
+constexpr i8 kVegasBlend[] = {-1, 1, 0, 2, 3};                    // Transparent, Over, Under, Stencil
+constexpr PRule kAutoTone[] = {
+    U(1, "Temporal Smoothing (seconds)", 0), U(2, "Scene Detect", 0),
+    P(3, "Black Clip", "black_clip"), P(4, "White Clip", "white_clip"), P(5, "Blend With Original", "blend"),
+};
+constexpr PRule kAutoColorTone[] = {
+    U(1, "Temporal Smoothing (seconds)", 0), U(2, "Scene Detect", 0),
+    P(3, "Black Clip", "black_clip"), P(4, "White Clip", "white_clip"),
+    P(5, "Snap Neutral Midtones", "snap_neutral", PConv::Bool), P(6, "Blend With Original", "blend"),
+};
+constexpr PRule kEqualizeTone[] = {E(1, "Equalize", "equalize", kMinus1), I(2, "Amount to Equalize")};
+constexpr PRule kToneBalance[] = {
+    P(1, "Shadow Red Balance", "shadow_red"), P(2, "Shadow Green Balance", "shadow_green"), P(3, "Shadow Blue Balance", "shadow_blue"),
+    P(4, "Midtone Red Balance", "midtone_red"), P(5, "Midtone Green Balance", "midtone_green"), P(6, "Midtone Blue Balance", "midtone_blue"),
+    P(7, "Highlight Red Balance", "highlight_red"), P(8, "Highlight Green Balance", "highlight_green"), P(9, "Highlight Blue Balance", "highlight_blue"),
+    P(10, "Preserve Luminosity", "preserve_luminosity", PConv::Bool),
+};
+constexpr PRule kSpillAdvanced[] = {
+    E(1, "Method", "method", kTwoChoice), P(1001, "Suppression", "suppression"), P(3, "Key Color", "key_color", PConv::Color),
+    P(4, "Tolerance", "tolerance"), P(5, "Desaturate", "desaturate"), P(6, "Spill Range", "spill_range"),
+    P(7, "Spill Color Correction", "color_correction"), P(8, "Luma Correction", "luma_correction"),
+};
+constexpr PRule kCompoundBlur[] = {
+    U(1, "Blur Layer", 0), P(2, "Maximum Blur", "maximum"), P(3, "Stretch Map to Fit", "stretch", PConv::Bool),
+    P(4, "Invert Blur", "invert", PConv::Bool),
+};
+constexpr PRule kDustScratches[] = {
+    P(1, "Radius", "radius"), P(2, "Threshold", "threshold"), P(3, "Operate on Alpha channel", "operate_on_alpha", PConv::Bool),
+};
+constexpr PRule kMedianLegacy[] = {
+    P(1, "Radius", "radius_x"), P(1, "Radius", "radius_y"), U(2, "Operate On Alpha Channel", 0),
+};
+constexpr PRule kSetMatte3[] = {
+    U(1, "Take Matte From Layer", 0), E(2, "Use For Matte", "channel", kMinus1), P(3, "Invert Matte", "invert", PConv::Bool),
+    P(4, "Stretch Matte to Fit", "stretch", PConv::Bool), P(5, "Composite Matte with Original", "composite", PConv::Bool),
+    P(6, "Premultiply Matte Layer", "premultiply", PConv::Bool),
+};
+constexpr PRule kRadioWaves[] = {
+    P(4, "Producer Point", "producer", PConv::PointRel), E(6, "Parameters are set at", "set_at", kTwoChoice), I(64, "Render Quality"),
+    U(2, "Wave Type", 1), P(8, "Sides", "sides"), I(10, "Curve Size"), P(12, "Curvyness", "curve", PConv::Same, 100),
+    P(14, "Star", "star", PConv::Bool), P(16, "Star Depth", "star_depth", PConv::Same, 100),
+    P(34, "Frequency", "frequency"), P(36, "Expansion", "expansion", PConv::Same, 40), P(38, "Orientation", "orientation"),
+    P(42, "Direction", "direction"), P(40, "Velocity", "velocity", PConv::Same, 40), P(44, "Spin", "spin"),
+    P(56, "Lifespan (sec)", "lifespan"), U(62, "Reflection", 0), E(48, "Profile", "profile", kRadioProfile),
+    P(46, "Color", "color", PConv::Color), P(54, "Opacity", "opacity", PConv::Same, 100), P(58, "Fade-in Time", "fade_in"),
+    P(60, "Fade-out Time", "fade_out"), P(50, "Start Width", "start_width"), P(52, "End Width", "end_width"),
+};
+constexpr PRule kScribble[] = {
+    I(64, "Scribble"), I(2, "Mask"), U(50, "Fill Type", 1), P(6, "Color", "color", PConv::Color),
+    P(24, "Opacity", "opacity", PConv::Same, 100), P(10, "Angle", "angle"), P(8, "Stroke Width", "stroke_width"),
+    P(12, "Curviness", "curviness", PConv::Same, 100), P(66, "Curviness Variation", "curviness_variation", PConv::Same, 100),
+    P(60, "Spacing", "spacing"), I(62, "Spacing Variation"), P(38, "Path Overlap", "path_overlap"),
+    P(40, "Path Overlap Variation", "path_overlap_variation"), P(30, "Start", "start"), P(32, "End", "end"),
+    I(28, "Fill Paths Sequentially"), E(48, "Wiggle Type", "wiggle_type", kMinus1), P(44, "Wiggles/Second", "wiggles_per_second"),
+    P(46, "Random Seed", "seed"), E(26, "Composite", "composite", kMinus1),
+};
+constexpr PRule kWriteOn[] = {
+    P(1, "Brush Position", "brush_position", PConv::PointRel), P(2, "Color", "color", PConv::Color), P(3, "Brush Size", "brush_size"),
+    P(4, "Brush Hardness", "brush_hardness", PConv::Same, 100), P(5, "Brush Opacity", "brush_opacity", PConv::Same, 100),
+    P(6, "Stroke Length (secs)", "stroke_length"), P(7, "Brush Spacing (secs)", "brush_spacing"),
+    E(8, "Paint Time Properties", "paint_time", kMinus1), E(9, "Brush Time Properties", "brush_time", kMinus1),
+    E(10, "Paint Style", "paint_style", kMinus1),
+};
+constexpr PRule kPathStroke[] = {
+    U(1, "Path", 0), P(10, "All Masks", "all_masks", PConv::Bool), I(11, "Stroke Sequentially"), P(2, "Color", "color", PConv::Color),
+    P(3, "Brush Size", "brush_size"), P(4, "Brush Hardness", "brush_hardness", PConv::Same, 100), P(5, "Opacity", "opacity", PConv::Same, 100),
+    P(8, "Start", "start"), P(9, "End", "end"), P(6, "Spacing", "spacing"), E(7, "Paint Style", "paint_style", kMinus1),
+};
+constexpr PRule kContourLights[] = {
+    U(52, "Stroke", 1), U(2, "Input Layer", 0), P(4, "Invert Input", "invert", PConv::Bool), P(6, "If Layer Sizes Differ", "stretch", PConv::Bool, 1, -1),
+    E(10, "Channel", "channel", kVegasChannel), P(12, "Threshold", "threshold", PConv::Same, 100.0 / 255.0), P(14, "Pre-Blur", "pre_blur"),
+    I(16, "Tolerance"), U(44, "Render", 1), I(46, "Selected Contour"), E(48, "Shorter Contours Have", "shorter", kTwoChoice), I(50, "Path"),
+    P(28, "Segments", "segments"), P(24, "Length", "length", PConv::Same, 100), E(26, "Segment Distribution", "distribution", kTwoChoice),
+    P(30, "Rotation", "rotation"), P(32, "Random Phase", "random_phase", PConv::Bool), P(34, "Random Seed", "seed"),
+    E(8, "Blend Mode", "blend_mode", kVegasBlend), P(18, "Color", "color", PConv::Color), P(20, "Width", "width"),
+    P(22, "Hardness", "hardness", PConv::Same, 100), P(36, "Start Opacity", "start_opacity", PConv::Same, 100),
+    P(38, "Mid-point Opacity", "mid_opacity", PConv::Same, 100), P(40, "Mid-point Position", "mid_position", PConv::Same, 100),
+    P(42, "End Opacity", "end_opacity", PConv::Same, 100),
+};
 #define RULE(ae, name, key, params) ERule{ae, name, key, params, static_cast<u32>(std::size(params)), nullptr, nullptr, 0, nullptr}
 #define RULEX(ae, name, key, params, reason, fixed, nfixed, post) \
     ERule{ae, name, key, params, static_cast<u32>(std::size(params)), reason, fixed, nfixed, post}
@@ -4086,31 +4169,47 @@ const ERule kRules[] = {
     RULE("ADBE Solid Composite", "Solid Composite", "aurea.key.solid_matte", kSolidComposite),
     // Cálculos existe (aurea.color.calculations), mas a importação fica de fora: a segunda camada e
     // os 30 modos do menu do AE não têm leitura confiável (os testes AeImport usam este como "desconhecido").
+    // 1.2.6: tom, pintura e recorte.
+    RULE("ADBE AutoContrast", "Auto Contrast", "aurea.color.auto_contrast", kAutoTone),
+    RULEX("ADBE AutoLevels", "Auto Levels", "aurea.color.auto_levels", kAutoTone,
+          "parâmetros pela ordem da documentação do AE (sem preset para conferir os números)", nullptr, 0, nullptr),
+    RULEX("ADBE AutoColor", "Auto Color", "aurea.color.auto_color", kAutoColorTone,
+          "parâmetros pela ordem da documentação do AE (sem preset para conferir os números)", nullptr, 0, nullptr),
+    RULEX("ADBE Equalize", "Equalize", "aurea.color.equalize", kEqualizeTone,
+          "a quantidade do AE não é lida (sem preset para conferir a unidade): confira aqui", nullptr, 0, nullptr),
+    RULE("ADBE Color Balance 2", "Color Balance", "aurea.color.tone_balance", kToneBalance),
+    RULE("ADBE Spill2", "Advanced Spill Suppressor", "aurea.key.spill_advanced", kSpillAdvanced),
+    RULEX("ADBE Compound Blur", "Compound Blur", "aurea.blur.compound", kCompoundBlur,
+          "escolha aqui a camada do desfoque", nullptr, 0, nullptr),
+    RULE("ADBE Dust & Scratches", "Dust & Scratches", "aurea.restore.dust_scratches", kDustScratches),
+    RULE("ADBE Median", "Median (Legacy)", "aurea.blur.median", kMedianLegacy),
+    RULEX("ADBE Set Matte3", "Set Matte", "aurea.key.set_matte", kSetMatte3, "escolha aqui a camada do fosco", nullptr, 0, nullptr),
+    RULEX("APC Radio Waves", "Radio Waves", "aurea.generate.radio_waves", kRadioWaves,
+          "expansão e velocidade convertidas para px/s (inferido); ondas de contorno ou de máscara viram polígono", nullptr, 0, nullptr),
+    RULEX("ADBE Scribble Fill", "Scribble", "aurea.generate.scribble", kScribble,
+          "o rabisco preenche a forma da camada (com a máscara dela)", nullptr, 0, nullptr),
+    RULEX("ADBE Write-on", "Write-on", "aurea.generate.write_on", kWriteOn,
+          "parâmetros pela ordem da documentação do AE (sem preset para conferir os números)", nullptr, 0, nullptr),
+    RULEX("ADBE Stroke", "Stroke", "aurea.generate.path_stroke", kPathStroke,
+          "escolha aqui o número da máscara quando não forem todas", nullptr, 0, nullptr),
+    RULEX("APC Vegas", "Vegas", "aurea.light.contour_lights", kContourLights,
+          "contornos da própria camada; para seguir uma máscara use Traço no caminho", nullptr, 0, nullptr),
+
     NONE("ADBE Calculations", "Calculations", "a importação de Cálculos não lê a segunda camada nem os modos do AE: aplique Cálculos no Aurea"),
-    NONE("ADBE Set Matte3", "Set Matte", "fosco de outra camada: use o recorte (track matte) do Aurea"),
     RULE("CS Composite", "CC Composite", "aurea.composite.original", kCompositeOriginal),
     NONE("ADBE Layer Control", "Layer Control", "controle de camada não existe no Aurea"),
     RULE("APC CardWipeCam", "Card Wipe", "aurea.transition.card_wipe_reference", kCardWipeReference),
     RULE("APC CardDanceCam", "Card Dance", "aurea.3d.card_dance_reference", kCardDanceReference),
     NONE("APC Shatter", "Shatter", "Shatter (simulação de peças) ainda não foi reconstruído no Aurea"),
-    NONE("ADBE Stroke", "Stroke", "traço de máscara não existe no Aurea"),
-    NONE("ADBE Channel Blur", "Channel Blur", "desfoque por canal não existe no Aurea"),
-    NONE("APC Vegas", "Vegas", "traço luminoso em contornos não existe no Aurea"),
-    NONE("ADBE Median", "Median (Legacy)", "filtro de mediana não existe no Aurea"),
-    NONE("ADBE Dust & Scratches", "Dust & Scratches", "remoção de poeira não existe no Aurea"),
-    NONE("ADBE Color Balance 2", "Color Balance", "equilíbrio de cor por faixa tonal não existe no Aurea"),
-    NONE("ADBE AutoContrast", "Auto Contrast", "contraste automático não existe no Aurea"),
+    NONE("ADBE Channel Blur", "Channel Blur", "a escala por canal do AE é outra: aplique Desfoque por canal no Aurea"),
     NONE("ADBE Basic 3D", "Basic 3D", "use a camada 3D do Aurea"),
-    NONE("ADBE Spill2", "Advanced Spill Suppressor", "use a supressão da chave de croma do Aurea"),
     NONE("ADBE KeyCleaner", "Key Cleaner", "use o refinar recorte do Aurea"),
     NONE("ADBE Difference", "Time Difference", "diferença no tempo não existe no Aurea"),
     NONE("ADBE GROW BOUNDS", "Grow Bounds", "o Aurea cresce a área do efeito sozinho"),
     NONE("ADBE Sample Image", "Sample Image", "amostragem de cor não existe no Aurea"),
     NONE("ADBE Compander", "HDR Compander", "não existe no Aurea"),
     NONE("ADBE Set Channels", "Set Channels", "canais de outras camadas não existem no Aurea"),
-    NONE("APC Radio Waves", "Radio Waves", "ondas de rádio não existem no Aurea"),
     NONE("APC Wave World", "Wave World", "simulação de ondas não existe no Aurea"),
-    NONE("ADBE Scribble Fill", "Scribble", "rabisco de máscara não existe no Aurea"),
     NONE("ADBE Separate XYZ Position", "Separate XYZ Position", "controle de expressão próprio do AE"),
     NONE("ADBE Separate XYZ Scale", "Separate XYZ Scale", "controle de expressão próprio do AE"),
 };

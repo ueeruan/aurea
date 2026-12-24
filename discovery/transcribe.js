@@ -15,7 +15,7 @@
 //  Limites (todas as tentativas contam): por conta e por IP, por dia.
 // =============================================================================
 
-import { json, lerSessao, dentroDoLimite } from "./contas.js";
+import { json, lerSessao, lerBytes, dentroDoLimite } from "./contas.js";
 
 export const MODELO = "@cf/openai/whisper-large-v3-turbo";
 export const CORPO_MAX = 3 * 1024 * 1024;
@@ -69,11 +69,9 @@ export async function rotaDeTranscricao(req, env, ctx, url) {
   }
   const lang = (url.searchParams.get("lang") ?? "auto").toLowerCase();
   if (lang !== "auto" && !IDIOMA.test(lang)) return json({ error: "idioma_invalido" }, 400);
-  const declarado = Number(req.headers.get("content-length") ?? 0);
-  if (declarado > CORPO_MAX) return json({ error: "corpo_grande" }, 413);
-  const bytes = new Uint8Array(await req.arrayBuffer());
+  const bytes = await lerBytes(req, CORPO_MAX);
+  if (!bytes) return json({ error: "corpo_grande" }, 413);
   if (bytes.length === 0) return json({ error: "corpo_vazio" }, 400);
-  if (bytes.length > CORPO_MAX) return json({ error: "corpo_grande" }, 413);
 
   const entrada = { audio: paraBase64(bytes), task: "transcribe", vad_filter: true };
   if (lang !== "auto") entrada.language = lang;

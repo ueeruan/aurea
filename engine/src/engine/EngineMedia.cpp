@@ -444,6 +444,7 @@ Result<u32> Engine::add_part_effect(u64 layerId, u32 effectType, u32 part) noexc
     add.effect_add.index = kInvalidIndex;
     if (const Status s = apply_command(add); !s.ok()) return s;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -737,6 +738,7 @@ Result<u64> Engine::replace_layer_video(u64 layerId, const VideoImport& request,
         if (!readable || !probe.hasAudio || probe.audioSampleRate == 0 || probe.audioDurationUs <= 0)
             return Status{Errc::UnsupportedFormat, "arquivo sem trilha de audio decodificavel"};
         std::lock_guard<std::mutex> lock(modelMutex_);
+        drain_commands_locked();
         InlineEditScope inlineScope(*this, layerId, true);
         Composition* comp = project_ ? current_composition() : nullptr;
         Layer* l = comp ? comp->layer(id) : nullptr;
@@ -874,6 +876,7 @@ Result<u64> Engine::replace_layer_image_impl(u64 layerId, const u8* rgba, u32 wi
     if (rowBytes && rowBytes < static_cast<usize>(width) * 4) return Status{Errc::InvalidArgument, "linha de imagem incompleta"};
     std::lock_guard<std::recursive_mutex> importing(sourceImportMutex_);
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     Composition* comp = current_composition();

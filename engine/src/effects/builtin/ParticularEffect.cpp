@@ -188,7 +188,7 @@ public:
             mode.minValue = 0.0f;
             mode.maxValue = 1.0f;
             mode.defaultValue = ParamValue::scalar(static_cast<f32>(kBlurSubframes));
-            mode.flags = kParamLegacyZero;
+            mode.flags = kParamAnimatable | kParamLegacyZero;   // escolha com ◆, como toda lista do catálogo
             p.add(mode);
         }
         p.set_enabled_by(kPathLayer, kBehavior, 1u << AlongPath);

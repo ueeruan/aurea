@@ -1467,3 +1467,71 @@ AUREA_TEST(Scene3D, ObjWithoutMtllibAcceptsMtlChosenLater) {
     AUREA_CHECK_MSG(r.ok(), r.detail.c_str());
     if (r.ok()) AUREA_CHECK(r.asset->missingTextures.empty());
 }
+
+namespace {
+
+/// Um triângulo com um atributo à escolha: `attribute` entra em "attributes" e
+/// `accessors`/`tail` completam o arquivo. Os bytes: posições, índices, juntas
+/// (4 × u8), pesos (4 × f32) e duas cores (f32).
+std::string triangle_gltf(const char* nodes, const char* attribute, const char* tail, const std::vector<u8>& joints) {
+    const f32 pos[9] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
+    const u16 idx[3] = {0, 1, 2};
+    const f32 weights[12] = {0.5f, 0.5f, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0};
+    std::vector<u8> bin(128, 0);
+    std::memcpy(bin.data(), pos, 36);
+    std::memcpy(bin.data() + 36, idx, 6);
+    std::memcpy(bin.data() + 44, joints.data(), std::min<usize>(12, joints.size()));
+    std::memcpy(bin.data() + 56, weights, 48);
+    static const char* k = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string b64;
+    bin.push_back(0);   // 129 = múltiplo de 3: sem preenchimento
+    for (usize i = 0; i < bin.size(); i += 3) {
+        const u32 v = (static_cast<u32>(bin[i]) << 16) | (static_cast<u32>(bin[i + 1]) << 8) | bin[i + 2];
+        for (int s = 18; s >= 0; s -= 6) b64 += k[(v >> s) & 63];
+    }
+    std::string j = R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0,1]}],"nodes":)";
+    j += nodes;
+    j += R"(,"meshes":[{"name":"tri","primitives":[{"attributes":{"POSITION":0,)";
+    j += attribute;
+    j += R"(},"indices":1}]}],"buffers":[{"byteLength":129,"uri":"data:application/octet-stream;base64,)" + b64 + R"("}],)";
+    j += R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6},)";
+    j += R"({"buffer":0,"byteOffset":44,"byteLength":12},{"buffer":0,"byteOffset":56,"byteLength":48}],)";
+    j += R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},)";
+    j += R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"},)";
+    j += tail;
+    return j;
+}
+
+ImportResult import_text(const std::string& json) {
+    ImportOptions o;
+    return import_gltf_memory(reinterpret_cast<const u8*>(json.data()), json.size(), "", o);
+}
+
+} // namespace
+
+// Junta além do esqueleto: o buffer de juntas não tem essa matriz e o shader lia
+// fora dele (na GPU do celular, aparelho gráfico perdido a cada quadro).
+AUREA_TEST(Scene3D, JointsOutsideTheSkeletonAreDropped) {
+    const char* tail = R"({"bufferView":2,"componentType":5121,"count":3,"type":"VEC4"},)"
+                       R"({"bufferView":3,"componentType":5126,"count":3,"type":"VEC4"}],"skins":[{"joints":[1]}]})";
+    const ImportResult r = import_text(triangle_gltf(R"([{"mesh":0,"skin":0},{"name":"osso"}])",
+        R"("JOINTS_0":2,"WEIGHTS_0":3)", tail, {0, 9, 0, 0, 0, 0, 0, 0, 0, 200, 0, 0}));
+    AUREA_CHECK_MSG(r.ok(), r.detail.c_str());
+    if (!r.ok()) return;
+    const Primitive& p = r.asset->meshes[0].primitives[0];
+    AUREA_CHECK_EQ(p.weights.size(), usize{3});
+    for (const u16 joint : p.joints) AUREA_CHECK_EQ(static_cast<u32>(joint), 0u);
+    for (const Vec4& w : p.weights) {
+        AUREA_CHECK_NEAR(w.x, 1.0f, 1e-5f);
+        AUREA_CHECK_NEAR(w.y, 0.0f, 1e-5f);
+    }
+    AUREA_CHECK(!r.asset->warnings.empty());
+}
+
+// COLOR_0 com dois componentes: o último vértice lia depois do fim do vetor.
+AUREA_TEST(Scene3D, VertexColorWithTheWrongTypeIsRefused) {
+    const ImportResult r = import_text(triangle_gltf(R"([{"mesh":0},{"name":"vazio"}])", R"("COLOR_0":2)",
+        R"({"bufferView":3,"componentType":5126,"count":3,"type":"VEC2"}]})", {}));
+    AUREA_CHECK(!r.ok());
+    AUREA_CHECK(r.error == ImportError::InvalidAccessor);
+}

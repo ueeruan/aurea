@@ -946,6 +946,10 @@ enum MarkerNav {
         }
         return best
     }
+    /// Toque em cima da marca em que o cursor já está: só esse abre o editor dela.
+    static func opens(_ frames: [Int64], x: CGFloat, playhead: Int64, near: CGFloat, xOf: (Int64) -> CGFloat) -> Bool {
+        frames.contains(playhead) && abs(xOf(playhead) - x) <= near
+    }
     static func next(_ frames: [Int64], _ playhead: Int64) -> Int64? { frames.first { $0 > playhead } }
     static func previous(_ frames: [Int64], _ playhead: Int64) -> Int64? { frames.last { $0 < playhead } }
 }

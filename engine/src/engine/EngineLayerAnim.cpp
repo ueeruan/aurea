@@ -140,6 +140,7 @@ u32 Engine::query_layer_animators(u64 layerId, f32* out, u32 capacity) noexcept 
 
 i32 Engine::add_layer_animator(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -167,6 +168,7 @@ i32 Engine::add_layer_animator(u64 layerId) noexcept {
 
 bool Engine::remove_layer_animator(u64 layerId, u32 index) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -302,6 +304,7 @@ u32 Engine::layer_animator_clipboard() noexcept {
 
 u32 Engine::paste_layer_animators(const u64* ids, u32 count) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, (count == 1 && ids ? ids[0] : 0), true);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp || !ids || count == 0 || clipboard_.layerAnimators.empty()) return 0;
@@ -565,6 +568,7 @@ bool Engine::query_text3d_anim(u64 layerId, f32* out) noexcept {
 
 bool Engine::apply_text3d_anim(u64 layerId, i32 preset, u32 mode, u32 unit, f32 durationSec, f32 staggerMs) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -593,6 +597,7 @@ bool Engine::apply_text3d_anim(u64 layerId, i32 preset, u32 mode, u32 unit, f32 
 
 bool Engine::set_layer_motion_blur_length(u64 layerId, f32 factor) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -621,6 +626,7 @@ f32 Engine::query_layer_motion_blur_length(u64 layerId) noexcept {
 
 bool Engine::set_adjustment_scope(u64 layerId, u32 scope) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -644,6 +650,7 @@ u32 Engine::query_adjustment_scope(u64 layerId) noexcept {
 
 bool Engine::set_adjustment_target(u64 layerId, u64 targetId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     const LayerId id = LayerId::unpack(layerId), target = LayerId::unpack(targetId);
@@ -692,6 +699,7 @@ std::vector<std::pair<std::string, std::string>> Engine::effect_presets(u32 type
 
 bool Engine::apply_effect_preset(u64 layerId, u32 effectId, u32 preset) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -720,6 +728,7 @@ bool Engine::apply_effect_preset(u64 layerId, u32 effectId, u32 preset) noexcept
 
 bool Engine::set_group_camera_pass_through(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -758,6 +767,7 @@ bool accepts_lights_applies(const Layer& l) noexcept {
 
 bool Engine::set_layer_accepts_lights(u64 layerId, bool on) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
@@ -1012,6 +1022,7 @@ Result<u64> Engine::remove_layer_from_group(u64 layerId, std::string* why) noexc
     // A timeline volta para fora, com a camada escolhida no lugar novo.
     const i64 outer = editing_frame_locked().value + shift;
     compStack_.pop_back();
+    publish_precomp_depth_locked();
     tl.set_current(parentId);
     playback_.configure(P->fps(), P->duration());
     playback_.seek(FrameIndex{std::clamp<i64>(outer, 0, std::max<i64>(0, P->duration().value - 1))}, monotonic_ns());

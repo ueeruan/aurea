@@ -313,3 +313,91 @@ AUREA_TEST(Gif, AnimatedWebpFramesFromThePlatformBecomeTheSameLoopingPrecomp) {
     AUREA_CHECK(timeline.composition(timeline.root())->order().empty());
     e.shutdown(); fileio::remove_file(path);
 }
+
+namespace {
+/// GIF de w×1 (w = 1 ou 2) com paleta vermelho/azul; cada quadro pinta UM pixel.
+struct GifFrame { u8 x; u8 color; u8 disposal; };
+Bytes tiny_gif(u16 width, const std::vector<GifFrame>& frames, bool fullFirst = false) {
+    Bytes g = {'G','I','F','8','9','a', u8(width), u8(width >> 8), 1, 0, 0x80, 0, 0, 255,0,0, 0,0,255};
+    for (usize i = 0; i < frames.size(); ++i) {
+        const auto& f = frames[i];
+        g.insert(g.end(), {0x21,0xF9,4, u8(f.disposal << 2), 10,0, 0, 0});
+        if (i == 0 && fullFirst) g.insert(g.end(), {0x2C, 0,0,0,0, 2,0,1,0, 0, 2, 2, 0x04,0x0A, 0});   // 2 px vermelhos
+        else g.insert(g.end(), {0x2C, f.x,0,0,0, 1,0,1,0, 0, 2, 2, u8(f.color ? 0x4C : 0x44),0x01, 0});
+    }
+    g.push_back(0x3B);
+    return g;
+}
+std::vector<Bytes> decode_gif(const Bytes& gif, Status* status = nullptr) {
+    std::vector<Bytes> out;
+    const Status s = gif::decode_frames(gif.data(), gif.size(), [](void* c, const u8* p, u32 w, u32 h, int) {
+        static_cast<std::vector<Bytes>*>(c)->emplace_back(p, p + usize(w) * h * 4); return true;
+    }, &out);
+    if (status) *status = s;
+    return out;
+}
+}
+
+AUREA_TEST(Gif, RestoreToPreviousDisposalReadsTheCanvasAndNotBeforeTheBuffer) {
+    // 2248 (SIGSEGV em stbi__load_gif_main): descarte 3 a partir do 3º quadro.
+    // Fundo vermelho; cada quadro seguinte pinta um pixel de azul e é descartado
+    // voltando ao de antes: só o pixel do quadro atual fica azul.
+    const Bytes gif = tiny_gif(2, {{0,0,1}, {0,1,3}, {1,1,3}, {0,1,3}, {1,1,3}}, true);
+    Status status; const auto frames = decode_gif(gif, &status);
+    PSD_REQUIRE(status.ok()); PSD_REQUIRE(frames.size() == 5);
+    const Bytes red{255,0,0,255}, blue{0,0,255,255};
+    const auto pixel = [&](usize f, usize x) { return Bytes(frames[f].begin() + x * 4, frames[f].begin() + x * 4 + 4); };
+    AUREA_CHECK(pixel(0, 0) == red && pixel(0, 1) == red);
+    for (usize f = 1; f < 5; ++f) {
+        const usize lit = f % 2 ? 0 : 1;
+        AUREA_CHECK(pixel(f, lit) == blue);
+        AUREA_CHECK(pixel(f, 1 - lit) == red);
+    }
+}
+
+AUREA_TEST(Gif, DamagedHugeAndEndlessFilesAreRefusedOrKeepWhatWasRead) {
+    const std::string path = "aurea_test_bad.gif";
+    Engine e; EngineConfig cfg; cfg.disableAutosave = true; cfg.workerCount = 1;
+    PSD_REQUIRE(e.initialize(cfg).ok()); PSD_REQUIRE(e.new_project(8, 4, 30., "gif").ok());
+    auto& timeline = e.project()->timeline();
+    const auto import = [&](const Bytes& bytes) {
+        AUREA_CHECK(fileio::write_atomic(path, bytes.data(), bytes.size()).ok());
+        return e.import_gif(path, "x");
+    };
+    // Cortado em TODOS os pontos: nunca cai; com um quadro inteiro, vale o que foi lido.
+    const Bytes whole = tiny_gif(1, {{0,0,3}, {0,1,3}, {0,0,3}, {0,1,3}});
+    for (usize n = 0; n < whole.size(); ++n) {
+        Status status; const Bytes cut(whole.begin(), whole.begin() + n);
+        const auto frames = decode_gif(cut, &status);
+        AUREA_CHECK_EQ(status.ok(), !frames.empty());
+        AUREA_CHECK(frames.size() <= 4);
+    }
+    AUREA_CHECK_EQ(import(Bytes(whole.begin(), whole.begin() + 15)).status().code(), Errc::UnsupportedFormat);
+    AUREA_CHECK(import(Bytes(whole.begin(), whole.end() - 20)).ok());
+    // Tela gigante no cabeçalho: recusa antes de alocar por ela.
+    for (const u16 side : {u16(9000), u16(65535)}) {
+        Bytes huge = whole; huge[6] = huge[8] = u8(side); huge[7] = huge[9] = u8(side >> 8);
+        AUREA_CHECK_EQ(import(huge).status().code(), Errc::BudgetExceeded);
+    }
+    Bytes empty = whole; empty[6] = empty[7] = 0;
+    AUREA_CHECK_EQ(import(empty).status().code(), Errc::UnsupportedFormat);
+    // Mais de 600 quadros.
+    std::vector<GifFrame> many;
+    for (u32 i = 0; i < 601; ++i) many.push_back({0, u8(i & 1), 1});
+    AUREA_CHECK_EQ(import(tiny_gif(1, many)).status().code(), Errc::BudgetExceeded);
+    AUREA_CHECK_EQ(timeline.composition(timeline.root())->order().size(), 1u);   // só o cortado entrou
+    e.shutdown(); fileio::remove_file(path);
+}
+
+AUREA_TEST(Gif, FramesAreKeptOncePerDifferentImageAndInsideTheBudget) {
+    psd::FrameStack stack;
+    const u8 a[4] = {1, 2, 3, 4}, b[4] = {5, 6, 7, 8};
+    AUREA_CHECK(stack.add(a, 1, 1, 40, 8).ok());
+    AUREA_CHECK(stack.add(a, 1, 1, 50, 8).ok());
+    AUREA_CHECK(stack.add(b, 1, 1, 60, 8).ok());
+    AUREA_CHECK_EQ(stack.images.size(), usize{2});
+    AUREA_CHECK_EQ(stack.imageOf[1], 0u);
+    AUREA_CHECK_EQ(stack.imageOf[2], 1u);
+    AUREA_CHECK_EQ(stack.add(a, 1, 1, 70, 8).code(), Errc::BudgetExceeded);
+    AUREA_CHECK_EQ(stack.imageOf.size(), usize{3});
+}

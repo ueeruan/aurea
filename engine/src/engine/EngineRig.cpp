@@ -124,6 +124,7 @@ i32 Engine::rig_add_joint(u64 layerId, i32 parentId, f32 compX, f32 compY) noexc
 
 i32 Engine::rig_add_joint(u64 layerId, i32 parentId, f32 compX, f32 compY, bool continuing) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -146,6 +147,7 @@ i32 Engine::rig_add_joint(u64 layerId, i32 parentId, f32 compX, f32 compY, bool 
 
 bool Engine::rig_move_joint(u64 layerId, u32 jointId, f32 compX, f32 compY, bool continuing) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -163,6 +165,7 @@ bool Engine::rig_move_joint(u64 layerId, u32 jointId, f32 compX, f32 compY, bool
 
 bool Engine::rig_remove_joint(u64 layerId, u32 jointId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -187,6 +190,7 @@ bool Engine::rig_remove_joint(u64 layerId, u32 jointId) noexcept {
 
 bool Engine::rig_clear(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -203,6 +207,7 @@ bool Engine::rig_clear(u64 layerId) noexcept {
 
 u32 Engine::rig_auto_humanoid(u64 layerId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -272,6 +277,7 @@ u32 Engine::rig_auto_humanoid(u64 layerId) noexcept {
 
 bool Engine::rig_pose_joint(u64 layerId, u32 jointId, f32 compX, f32 compY, bool continuing) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -316,6 +322,7 @@ bool Engine::rig_pose_joint(u64 layerId, u32 jointId, f32 compX, f32 compY, bool
 
 bool Engine::rig_move_joint_tree(u64 layerId, u32 jointId, f32 compX, f32 compY, bool continuing) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -422,6 +429,7 @@ std::vector<std::string> Engine::rig_joint_names(u64 layerId) noexcept {
 
 bool Engine::rig_rename_joint(u64 layerId, u32 jointId, const std::string& name) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -448,6 +456,7 @@ bool Engine::rig_rename_joint(u64 layerId, u32 jointId, const std::string& name)
 
 bool Engine::rig_set_joint_angle(u64 layerId, u32 jointId, f32 degrees, bool continuing) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -470,6 +479,7 @@ bool Engine::rig_set_joint_angle(u64 layerId, u32 jointId, f32 degrees, bool con
 
 bool Engine::rig_set_root_move(u64 layerId, u32 jointId, f32 dx, f32 dy, bool continuing) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -498,6 +508,7 @@ bool Engine::rig_set_root_move(u64 layerId, u32 jointId, f32 dx, f32 dy, bool co
 
 bool Engine::rig_toggle_joint_key(u64 layerId, u32 jointId) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -544,6 +555,7 @@ bool Engine::rig_toggle_joint_key(u64 layerId, u32 jointId) noexcept {
 
 bool Engine::rig_set_influence(u64 layerId, f32 radius, bool continuing) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);

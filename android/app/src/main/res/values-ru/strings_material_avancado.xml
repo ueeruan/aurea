@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material avançado do painel 3D: biblioteca de materiais, vidro, verniz, tecido e desgaste. -->
+<resources>
+    <string name="mat_library">Реалистичные материалы</string>
+    <string name="mat_card_glass">Стекло и лак</string>
+    <string name="mat_card_surface">Ткань, кожа и блеск</string>
+    <string name="mat_card_wear">Следы и износ</string>
+    <string name="mat_coat">Лак</string>
+    <string name="mat_coat_rough">Шероховатость лака</string>
+    <string name="mat_transmission">Стекло</string>
+    <string name="mat_ior">Преломление</string>
+    <string name="mat_thickness">Толщина</string>
+    <string name="mat_dispersion">Дисперсия</string>
+    <string name="mat_sheen">Ворс</string>
+    <string name="mat_sheen_rough">Мягкость</string>
+    <string name="mat_brushed">Шлифовка</string>
+    <string name="mat_brushed_angle">Направление</string>
+    <string name="mat_film">Иризация</string>
+    <string name="mat_film_nm">Плёнка</string>
+    <string name="mat_subsurface">Свет внутри</string>
+    <string name="mat_pattern">Узор</string>
+    <string name="mat_pattern_scale">Размер узора</string>
+    <string name="mat_scratches">Царапины</string>
+    <string name="mat_dust">Пыль</string>
+    <string name="mat_prints">Отпечатки</string>
+    <string name="mat_wear">Стёртые края</string>
+    <string name="mat_wear_scale">Размер следов</string>
+    <string name="mat_lib_glass">Прозрачное стекло</string>
+    <string name="mat_lib_frosted">Матовое стекло</string>
+    <string name="mat_lib_crystal">Хрусталь</string>
+    <string name="mat_lib_water">Вода</string>
+    <string name="mat_lib_ice">Лёд</string>
+    <string name="mat_lib_plastic">Зернистый пластик</string>
+    <string name="mat_lib_rubber">Резина</string>
+    <string name="mat_lib_fabric">Ткань</string>
+    <string name="mat_lib_velvet">Бархат</string>
+    <string name="mat_lib_leather">Кожа</string>
+    <string name="mat_lib_wood">Дерево</string>
+    <string name="mat_lib_marble">Мрамор</string>
+    <string name="mat_lib_concrete">Бетон</string>
+    <string name="mat_lib_skin">Кожа человека</string>
+    <string name="mat_lib_wax">Воск</string>
+    <string name="mat_lib_porcelain">Фарфор</string>
+    <string name="mat_lib_car_paint">Автоэмаль</string>
+    <string name="mat_lib_pearl">Жемчуг</string>
+    <string name="mat_lib_old_gold">Старое золото</string>
+    <string name="mat_lib_tempered">Закалённая сталь</string>
+</resources>

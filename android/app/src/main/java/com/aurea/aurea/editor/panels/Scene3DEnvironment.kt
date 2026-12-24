@@ -421,7 +421,7 @@ internal fun ObjectLightSection(env: PanelEnv) {
             // 1.1.6: cada régua com ◆ (TrackProperty::ObjectLight) — luz e reflexo, giro, exposição e
             // a altura da luz. O giro e a altura giram o mapa inteiro: a luz principal e os reflexos
             // andam juntos. A regra (keyframe ou valor parado) mora no motor.
-            val light = remember(store.primary, store.detail, store.curveRevision, store.playhead, e) { store.queryObjectLight() }
+            val light = remember(store.primary, store.detail, store.curveRevision, store.panelPlayhead, e) { store.queryObjectLight() }
             fun look(i: Int) = when {
                 (light?.getOrNull(4 + i) ?: 0f) >= 1.5f -> com.aurea.aurea.ui.ds.KeyframeLook.KeyHere
                 (light?.getOrNull(4 + i) ?: 0f) >= 0.5f -> com.aurea.aurea.ui.ds.KeyframeLook.Animated

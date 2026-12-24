@@ -69,6 +69,12 @@ u32 copy_count(const VectorRepeater& r, f32& lastAlpha) {
     return n;
 }
 
+/// Repetidores em pilha se multiplicam: dois de 500 = 250 mil cópias de cada
+/// caminho, três = 125 milhões (o app fechava sem memória). Cada repetidor só faz
+/// as cópias que cabem neste orçamento do grupo; abaixo dele nada muda.
+constexpr usize kMaxRepeatedItems = 100000;
+constexpr usize kMaxRepeatedPoints = 16000000;
+
 /// Um caminho acumulado: ainda bézier, ou já achatado (depois de Mesclar/Aparar).
 struct Geo {
     BezierPath bez;
@@ -262,7 +268,15 @@ struct Eval {
                     const VectorRepeater& r = repeater_at(g, n);
                     if (!r.enabled) break;
                     f32 lastAlpha = 1.0f;
-                    const u32 copies = copy_count(r, lastAlpha);
+                    u32 copies = copy_count(r, lastAlpha);
+                    if (copies > 1) {
+                        usize points = 1;
+                        for (const TreePaint& t : top) for (const Contour& c : t.rings) points += c.pts.size();
+                        for (const Geo& p : geo) points += p.flat ? p.line.pts.size() : p.bez.v.size() * 3;
+                        const usize items = std::max<usize>({1, top.size(), geo.size()});
+                        const usize fits = std::max<usize>(1, std::min(kMaxRepeatedItems / items, kMaxRepeatedPoints / points));
+                        copies = static_cast<u32>(std::min<usize>(copies, fits));
+                    }
                     if (copies == 0) {
                         // Zero cópias: nada do que está acima sobra.
                         top.clear();

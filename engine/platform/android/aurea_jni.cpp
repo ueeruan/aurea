@@ -2676,11 +2676,82 @@ AUREA_JNI jboolean AUREA_FN(nativeQueryCharacter)(JNIEnv* env, jclass, jlong han
 }
 
 /// Pesado: fora da UI. A camada do personagem, ou −Errc.
-AUREA_JNI jlong AUREA_FN(nativeCharacterCreate)(JNIEnv*, jclass, jlong handle, jlong layer) {
+AUREA_JNI jlong AUREA_FN(nativeCharacterCreate)(JNIEnv*, jclass, jlong handle, jlong layer, jboolean alive) {
     NativeContext* c = ctx_of(handle);
     if (!c) return -static_cast<jlong>(Errc::InvalidArgument);
-    const auto r = c->engine.character_create(static_cast<u64>(layer));
+    const auto r = c->engine.character_create(static_cast<u64>(layer), alive == JNI_TRUE);
     return r.ok() ? static_cast<jlong>(*r) : -static_cast<jlong>(r.status().code());
+}
+
+// --- Corrigir partes (Engine::character_parts_*) ---
+/// Pesado: fora da UI. 0 = aberto, ou −Errc.
+AUREA_JNI jint AUREA_FN(nativeCharacterPartsOpen)(JNIEnv*, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return -static_cast<jint>(Errc::InvalidArgument);
+    const Status s = c->engine.character_parts_open(static_cast<u64>(layer));
+    return s.ok() ? 0 : -static_cast<jint>(s.code());
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCharacterPartsInfo)(JNIEnv* env, jclass, jlong handle, jintArray out) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !out || env->GetArrayLength(out) < static_cast<jsize>(Engine::kPartsInfo)) return JNI_FALSE;
+    u32 v[Engine::kPartsInfo];
+    if (!c->engine.character_parts_info(v)) return JNI_FALSE;
+    jint o[Engine::kPartsInfo];
+    for (u32 i = 0; i < Engine::kPartsInfo; ++i) o[i] = static_cast<jint>(v[i]);
+    env->SetIntArrayRegion(out, 0, static_cast<jsize>(Engine::kPartsInfo), o);
+    return JNI_TRUE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCharacterPartsStroke)(JNIEnv*, jclass, jlong handle, jfloat x0, jfloat y0, jfloat x1, jfloat y1, jfloat radius,
+                                                        jint role, jboolean snap, jint phase) {
+    NativeContext* c = ctx_of(handle);
+    return c && role >= 0 && phase >= 0 && c->engine.character_parts_stroke(x0, y0, x1, y1, radius, static_cast<u32>(role), snap == JNI_TRUE, static_cast<u32>(phase))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCharacterPartsFill)(JNIEnv*, jclass, jlong handle, jfloat x, jfloat y, jint role) {
+    NativeContext* c = ctx_of(handle);
+    return c && role >= 0 && c->engine.character_parts_fill(x, y, static_cast<u32>(role)) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCharacterPartsUndo)(JNIEnv*, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    return c && c->engine.character_parts_undo() ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jint AUREA_FN(nativeCharacterPartsRoleAt)(JNIEnv*, jclass, jlong handle, jfloat x, jfloat y) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.character_parts_role_at(x, y)) : 255;
+}
+
+/// Pesado: fora da UI. Quantas partes mudaram, ou −Errc.
+AUREA_JNI jint AUREA_FN(nativeCharacterPartsApply)(JNIEnv*, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return -static_cast<jint>(Errc::InvalidArgument);
+    const auto r = c->engine.character_parts_apply();
+    return r.ok() ? static_cast<jint>(*r) : -static_cast<jint>(r.status().code());
+}
+
+AUREA_JNI void AUREA_FN(nativeCharacterPartsClose)(JNIEnv*, jclass, jlong handle) {
+    if (NativeContext* c = ctx_of(handle)) c->engine.character_parts_close();
+}
+
+/// O desenho com a parte `role` acesa em `rgba` (buffer direto, RGBA8 com alfa pré-multiplicado): serve ao Android e ao PC.
+AUREA_JNI jboolean AUREA_FN(nativeCharacterPartsView)(JNIEnv* env, jclass, jlong handle, jint role, jobject rgba, jint width, jint height) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !rgba || role < 0 || width < 1 || height < 1 || width > 8192 || height > 8192) return JNI_FALSE;
+    u8* const p = static_cast<u8*>(env->GetDirectBufferAddress(rgba));
+    const usize n = static_cast<usize>(width) * static_cast<usize>(height);
+    if (!p || env->GetDirectBufferCapacity(rgba) < static_cast<jlong>(n * 4)) return JNI_FALSE;
+    if (!c->engine.character_parts_view(static_cast<u32>(role), static_cast<u32>(width), static_cast<u32>(height), p)) return JNI_FALSE;
+    for (usize i = 0; i < n; ++i) {
+        u8* const q = p + i * 4;
+        const u32 a = q[3];
+        if (a == 255) continue;
+        for (u32 k = 0; k < 3; ++k) q[k] = static_cast<u8>((q[k] * a + 127) / 255);
+    }
+    return JNI_TRUE;
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeCharacterSet)(JNIEnv* env, jclass, jlong handle, jlong layer, jintArray params, jfloatArray values,
@@ -3738,6 +3809,29 @@ AUREA_JNI jboolean AUREA_FN(nativeApplyModelMaterialPreset)(JNIEnv*, jclass, jlo
 AUREA_JNI jint AUREA_FN(nativeModelMaterialPreset)(JNIEnv*, jclass, jlong handle, jlong layer) {
     NativeContext* c = ctx_of(handle);
     return c ? static_cast<jint>(c->engine.model_material_preset(static_cast<u64>(layer))) : -1;
+}
+
+/// Os mesmos visuais numa parte só (`material`; −1 = o objeto inteiro).
+AUREA_JNI jboolean AUREA_FN(nativeApplyModelMaterialPresetTo)(JNIEnv*, jclass, jlong handle, jlong layer, jint preset, jint material) {
+    NativeContext* c = ctx_of(handle);
+    return c && preset >= 0 && c->engine.apply_model_material_preset(static_cast<u64>(layer), static_cast<u32>(preset), static_cast<u32>(material))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jint AUREA_FN(nativeModelMaterialPresetOf)(JNIEnv*, jclass, jlong handle, jlong layer, jint material) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.model_material_preset(static_cast<u64>(layer), static_cast<u32>(material))) : -1;
+}
+
+/// Material avançado no cabeçote: 20 valores, 20 estados de keyframe (0/1/2) e o desenho em uso.
+AUREA_JNI jfloatArray AUREA_FN(nativeQueryMaterialLobes)(JNIEnv* env, jclass, jlong handle, jlong layer, jint material) {
+    NativeContext* c = ctx_of(handle);
+    constexpr u32 count = aurea::Engine::kMaterialLobeValues;
+    f32 values[count]{};
+    if (!c || !c->engine.query_material_lobes(static_cast<u64>(layer), static_cast<u32>(material), values, count)) return nullptr;
+    jfloatArray out = env->NewFloatArray(static_cast<jsize>(count));
+    if (out) env->SetFloatArrayRegion(out, 0, static_cast<jsize>(count), values);
+    return out;
 }
 
 AUREA_JNI jintArray AUREA_FN(nativeModelMaterialPresetPreview)(JNIEnv* env, jclass, jlong handle, jlong layer, jint preset, jint size) {
@@ -4839,11 +4933,6 @@ AUREA_JNI jbyteArray AUREA_FN(nativeAutoEdit)(JNIEnv* env, jclass, jlong handle,
 AUREA_JNI jbyteArray AUREA_FN(nativeLyricEdit)(JNIEnv* env, jclass, jlong handle, jlong layer, jbyteArray request) {
     auto* c = ctx_of(handle);
     return bytes_of(env, c ? c->engine.lyric_edit(static_cast<u64>(layer), utf8_of(env, request)) : std::string("{\"ok\":false,\"error\":\"engine\"}"));
-}
-// 20/12 "Model Edit by Aurea" (aba Modelos) e AureaEdita (editor): o estilo medido nos clipes da composição atual (relatório JSON).
-AUREA_JNI jbyteArray AUREA_FN(nativeModelEdit)(JNIEnv* env, jclass, jlong handle, jbyteArray request) {
-    auto* c = ctx_of(handle);
-    return bytes_of(env, c ? c->engine.model_edit(utf8_of(env, request)) : std::string("{\"ok\":false,\"error\":\"engine\"}"));
 }
 AUREA_JNI jint AUREA_FN(nativeAutoEditProgress)(JNIEnv*, jclass, jlong handle, jboolean cancel) {
     auto* c = ctx_of(handle); if (!c) return 0;
@@ -6930,6 +7019,21 @@ AUREA_JNI jlong AUREA_FN(nativeDetectBeats)(JNIEnv* env, jclass, jlong handle, j
     if (bpmOut && env->GetArrayLength(bpmOut) > 0) env->SetDoubleArrayRegion(bpmOut, 0, 1, &bpm);
     if (!r.ok()) return -static_cast<jlong>(r.status().code());
     return static_cast<jlong>(*r);
+}
+
+// Ferramentas de som (EngineAudioTools.cpp).
+AUREA_JNI jlong AUREA_FN(nativeDuckAudio)(JNIEnv*, jclass, jlong handle, jlong music, jlong voice, jfloat amountDb, jfloat sensitivity, jfloat down, jfloat up) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return -static_cast<jlong>(Errc::InvalidState);
+    const Result<u32> r = c->engine.duck_audio(static_cast<u64>(music), static_cast<u64>(voice), amountDb, sensitivity, down, up);
+    if (!r.ok()) return -static_cast<jlong>(r.status().code());
+    return static_cast<jlong>(*r);
+}
+
+AUREA_JNI jint AUREA_FN(nativeExportAudioFile)(JNIEnv* env, jclass, jlong handle, jstring path) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !path) return static_cast<jint>(Errc::InvalidState);
+    return static_cast<jint>(c->engine.export_audio_file(to_string(env, path)).code());
 }
 
 // Lote X do AE (EngineAeAssist.cpp, EngineAeTextOutline.cpp): id da camada criada ou -Errc.

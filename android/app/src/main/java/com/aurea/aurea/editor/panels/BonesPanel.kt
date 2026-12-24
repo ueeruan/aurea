@@ -131,7 +131,7 @@ internal fun BonesPanel(env: PanelEnv) {
     )
     // Lidos aqui: editar, andar o cabeçote ou desfazer relê o esqueleto.
     val revision = store.rigRevision
-    val playhead = store.playhead
+    val playhead = store.panelPlayhead
     val curves = store.curveRevision
     val data = remember(layer, revision, playhead, curves, store.layers) { store.rigBones(layer) }
     val names = remember(layer, revision, curves, store.layers) { store.rigJointNames(layer) }

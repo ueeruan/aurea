@@ -155,6 +155,18 @@ public:
         liveHeadroomContext_ = context;
     }
     [[nodiscard]] bool live_headroom_admits(u64 incomingBytes) const noexcept;
+    /// 1.2.6 (P0-2, "o app fecha ao exportar" no iPhone): no iOS o sistema MATA o
+    /// processo no limite, sem nenhuma alocação falhar, e a recuperação do export
+    /// (soltar caches, cena em etapas) nunca rodava. Com um piso, textura NOVA que
+    /// deixaria a folga medida agora abaixo dele é recusada como falta de memória.
+    /// `measure` não pode guardar valor velho. 0 = sem guarda (padrão).
+    static constexpr u64 kExportHeadroomFloor = 224ull << 20;
+    /// Depois de tudo solto e o quadro em etapas: o último degrau antes de falhar.
+    static constexpr u64 kExportHeadroomLastFloor = 96ull << 20;
+    void set_headroom_floor(LiveHeadroom measure, void* context, u64 floorBytes) noexcept {
+        floorHeadroom_ = measure; floorContext_ = context; headroomFloor_ = floorBytes;
+    }
+    [[nodiscard]] bool headroom_floor_refuses(u64 incomingBytes) const noexcept;
     /// Destrói tudo. Fechar projeto, perder o dispositivo, encerrar.
     void clear() noexcept;
     /// Esquece tudo SEM destruir: o dispositivo morreu e levou as texturas.
@@ -181,6 +193,11 @@ private:
     GPUBackend* backend_ = nullptr;
     std::vector<Entry> entries_;
     u64 frame_ = 0;
+    LiveHeadroom floorHeadroom_ = nullptr;
+    void* floorContext_ = nullptr;
+    u64 headroomFloor_ = 0;
+    u64 frameHeadroom_ = ~0ull;    ///< folga no começo do quadro (guarda ligada)
+    u64 frameStartBytes_ = 0;      ///< bytes do pool no começo do quadro
     u32 idleFrames_ = 120;
     Stats stats_{};
     std::atomic<u64> budget_{128ull << 20};

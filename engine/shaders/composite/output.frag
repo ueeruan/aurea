@@ -27,7 +27,7 @@ layout(push_constant) uniform Push {
 layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     vec4 background;   // cor linear atrás de áreas transparentes
     // AE layers (B10): guias do visor, só na tela. x = bits (1 grade, 2 margens
-    // de ação/título, 4 réguas), y = passo da grade (px da composição),
+    // de ação/título, 4 réguas, 8-24 a área livre de uma rede), y = passo da grade (px da composição),
     // zw = tamanho da composição (px).
     vec4 guides;
     vec4 gridStyle;   // rgb = cor codificada; w = Normal, Difference, High Contrast
@@ -81,6 +81,21 @@ vec3 grid_ink(vec3 backdrop, vec3 ink, uint mode) {
     return ink;
 }
 
+// A área livre dos botões e textos de uma rede (1 TikTok, 2 Reels, 3 Shorts):
+// a composição encaixada numa tela 9:16; fora da área, a imagem escurece.
+// Margens em px de uma tela 1080 x 1920: esquerda, topo, direita, base.
+vec3 social_zone(vec3 enc, vec2 q, vec2 size, vec2 px, uint zone) {
+    const vec4 m = zone == 1u ? vec4(40.0, 220.0, 150.0, 440.0)
+                 : zone == 2u ? vec4(65.0, 269.0, 65.0, 672.0) : vec4(48.0, 288.0, 192.0, 672.0);
+    const float k = max(size.x / 1080.0, size.y / 1920.0);   // px da composição por px dessa tela
+    const vec2 origin = 0.5 * (size - vec2(1080.0, 1920.0) * k);
+    const vec2 lo = origin + m.xy * k, hi = origin + (vec2(1080.0, 1920.0) - m.zw) * k;
+    const vec2 d = max(lo - q, q - hi) / px;                 // px da tela para fora da área
+    const float outside = max(d.x, d.y);
+    enc = mix(enc, vec3(0.05), 0.5 * smoothstep(-0.5, 0.5, outside));
+    return mix(enc, vec3(0.95), 0.9 * (1.0 - smoothstep(0.75, 1.5, abs(outside))));
+}
+
 // As guias por cima da imagem já codificada: grade, margens de ação
 // (90 %) e título (80 %) com a cruz do centro, e réguas no topo e à esquerda.
 vec3 draw_guides(vec3 enc) {
@@ -90,6 +105,8 @@ vec3 draw_guides(vec3 enc) {
     const vec2 q = v_uv * size;
     const vec2 px = max(fwidth(q), vec2(1e-4));
     const uint gridMode = uint(p.gridStyle.w + 0.5);
+    const uint zone = (bits >> 3u) & 3u;
+    if (zone != 0u) enc = social_zone(enc, q, size, px, zone);
     const vec3 backdrop = enc;
     if ((bits & 1u) != 0u) {
         // A partir do CENTRO da composição (a grade da coluna de modos de sempre).

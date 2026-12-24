@@ -406,6 +406,7 @@ bool Engine::headbop_set_taps(u64 layerId, u32 effectId, const f64* times, u32 c
     if (!times || count < 2) return false;
     std::vector<f64> taps(times, times + count);
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = nullptr;
@@ -427,6 +428,7 @@ bool Engine::headbop_set_taps(u64 layerId, u32 effectId, const f64* times, u32 c
 i32 Engine::headbop_bake(u64 layerId, u32 effectId) noexcept {
     using namespace headbop;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = nullptr;

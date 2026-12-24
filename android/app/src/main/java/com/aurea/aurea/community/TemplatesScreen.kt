@@ -1,14 +1,8 @@
 package com.aurea.aurea.community
 
-import com.aurea.aurea.home.assetExists
-import com.aurea.aurea.home.LoopingAssetVideo
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -104,10 +98,8 @@ internal fun TemplatesScreen(
     onSignIn: () -> Unit,
     onOpenProject: (String) -> Unit,
     onProfile: (String) -> Unit,
-    /** "Model Edit by Aurea": os clipes (1 a 8, na ordem) e a música opcional viram um projeto montado. */
-    onModelEdit: (List<Uri>, Uri?) -> Unit = { _, _ -> },
 ) {
-    HomeMaterial { TemplatesContent(store, conta, onSignIn, onOpenProject, onProfile, onModelEdit) }
+    HomeMaterial { TemplatesContent(store, conta, onSignIn, onOpenProject, onProfile) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -118,7 +110,6 @@ private fun TemplatesContent(
     onSignIn: () -> Unit,
     onOpenProject: (String) -> Unit,
     onProfile: (String) -> Unit,
-    onModelEdit: (List<Uri>, Uri?) -> Unit,
 ) {
     val context = LocalContext.current
     val token = conta.sessao()?.token.orEmpty()
@@ -137,17 +128,6 @@ private fun TemplatesContent(
     var detail by remember { mutableStateOf<CommunityPost?>(null) }
     var reporting by remember { mutableStateOf<Pair<String, String>?>(null) }
     var composing by remember { mutableStateOf(false) }
-    // "Model Edit by Aurea": 1) os vídeos (1 a 8, na ordem escolhida); 2) a música, opcional.
-    var modelClips by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    var askMusic by remember { mutableStateOf(false) }
-    val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val clips = modelClips
-        if (uri != null && clips.isNotEmpty()) { modelClips = emptyList(); onModelEdit(clips, uri) }
-        else askMusic = clips.isNotEmpty()   // desistiu do arquivo: volta à pergunta
-    }
-    val clipPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MODEL_EDIT_MAX_CLIPS)) { uris ->
-        if (uris.isNotEmpty()) { modelClips = uris.take(MODEL_EDIT_MAX_CLIPS); askMusic = true }
-    }
 
     fun failure(e: Exception): Int = when {
         (e as? CommunityFailure)?.code == "unauthorized" -> R.string.social_session_error
@@ -215,10 +195,6 @@ private fun TemplatesContent(
             Spacer(Modifier.weight(1f))
             if (token.isNotBlank()) TemplatePublishButton { composing = true }
         }
-        // Fixo no topo das edits, embutido no app (não vem do servidor nem pede conta).
-        if (kind == TemplateKind.Edits) ModelEditCard {
-            clipPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 token.isBlank() -> TemplatesMessage(CupertinoGlyph.PersonCropCircle, stringResource(R.string.models_sign_in),
@@ -283,28 +259,6 @@ private fun TemplatesContent(
         initialCategory = CommunityCategory.All, onDismiss = { composing = false },
         onPosted = { composing = false; sort = TemplateSort.Recent; reload++ },
         initialPicker = kind.wire, title = R.string.models_publish)
-    if (askMusic) AureaDialog(
-        title = stringResource(R.string.modeledit_music_title),
-        message = stringResource(R.string.modeledit_music_message),
-        tag = "models.modelEdit.music",
-        actions = listOf(
-            // dismiss = false: o onDismiss esqueceria os clipes antes do toque usá-los.
-            DialogAction(stringResource(R.string.modeledit_music_pick), DialogRole.Positive, dismiss = false, tag = "models.modelEdit.music.pick") {
-                askMusic = false
-                musicPicker.launch(arrayOf("audio/*"))
-            },
-            DialogAction(stringResource(R.string.modeledit_music_skip), DialogRole.Neutral, dismiss = false, tag = "models.modelEdit.music.skip") {
-                askMusic = false
-                val clips = modelClips
-                modelClips = emptyList()
-                if (clips.isNotEmpty()) onModelEdit(clips, null)
-            },
-            DialogAction(stringResource(R.string.common_cancel), DialogRole.Negative, tag = "models.modelEdit.music.cancel") {
-                askMusic = false; modelClips = emptyList()
-            },
-        ),
-        onDismiss = { askMusic = false; modelClips = emptyList() },
-    )
     reporting?.let { (k, id) ->
         key(k, id) {
             ReportDialog(onDismiss = { reporting = null },
@@ -452,56 +406,6 @@ private fun TemplateCard(post: CommunityPost, api: CommunityApi, using: Boolean,
     }
 }
 
-/** Até quantos vídeos o "Model Edit by Aurea" aceita (o seletor do sistema limita). */
-private const val MODEL_EDIT_MAX_CLIPS = 8
-
-/**
- * 20/12 O cartão fixo do "Model Edit by Aurea": embutido no app (não vem do servidor), no
- * mesmo material dos cartões dos modelos, com a varinha num gradiente do acento e "Usar".
- */
-/** O preview do Model Edit by Aurea, embutido no app (assets/models). */
-private const val MODEL_EDIT_PREVIEW = "models/model_edit_aurea.mp4"
-
-@Composable
-private fun ModelEditCard(onUse: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    val title = stringResource(R.string.modeledit_title)
-    val subtitle = stringResource(R.string.modeledit_subtitle)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = OmegaHomeDims.Gutter, end = OmegaHomeDims.Gutter, top = 4.dp, bottom = 8.dp)
-            .homeShadow(12.dp, shape, AureaColors.HomeShadowSoft)
-            .clip(shape)
-            .background(AureaColors.LightSurface)
-            .testTag("models.modelEdit")
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // O preview da edit (3:4, mudo, em laço); sem o asset, a varinha no gradiente.
-        val context = LocalContext.current
-        val hasPreview = remember { assetExists(context, MODEL_EDIT_PREVIEW) }
-        Box(
-            Modifier.width(96.dp).height(128.dp).clip(RoundedCornerShape(12.dp))
-                .background(Brush.linearGradient(listOf(AureaColors.LightAccentInk, AureaColors.Accent)))
-                .testTag("models.modelEdit.preview")
-                .clearAndSetSemantics {},
-            contentAlignment = Alignment.Center,
-        ) {
-            if (hasPreview) LoopingAssetVideo(MODEL_EDIT_PREVIEW, Modifier.fillMaxSize())
-            else CupertinoIcon(CupertinoGlyph.WandStars, 28.dp, AureaColors.OnAccent)
-        }
-        Column(
-            Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "$title. $subtitle" },
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Text(title, style = AureaType.of(14f, FontWeight.W700, 0f, AureaColors.LightText), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = OmegaHomeType.Meta, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        }
-        TemplateUseButton(title, using = false, enabled = true, id = "modelEdit", onClick = onUse)
-    }
-}
 
 @Composable
 private fun TemplateUseButton(name: String, using: Boolean, enabled: Boolean, id: String, onClick: () -> Unit) {

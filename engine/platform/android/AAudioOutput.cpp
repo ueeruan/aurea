@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <system_error>
 #include <thread>
 #include <time.h>
 
@@ -22,9 +23,9 @@ aaudio_data_callback_result_t data_cb(AAudioStream*, void* user, void* audioData
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
-void error_cb(AAudioStream*, void* user, aaudio_result_t error) {
+void error_cb(AAudioStream* stream, void* user, aaudio_result_t error) {
     AUREA_LOG_WARN("audio: stream desconectado (%s)", AAudio_convertResultToText(error));
-    static_cast<AAudioOutput*>(user)->on_error();
+    static_cast<AAudioOutput*>(user)->on_error(reinterpret_cast<AAudioStreamStruct*>(stream));
 }
 
 } // namespace
@@ -32,7 +33,7 @@ void error_cb(AAudioStream*, void* user, aaudio_result_t error) {
 AAudioOutput::~AAudioOutput() { close(); }
 
 Status AAudioOutput::open(audio::AudioRenderFn fn, void* ctx) noexcept {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<std::timed_mutex> lock(mutex_);
     fn_ = fn;
     ctx_ = ctx;
     closed_ = false;
@@ -85,7 +86,14 @@ Status AAudioOutput::open_stream_locked() noexcept {
 void AAudioOutput::close_stream_locked() noexcept {
     if (!stream_) return;
     auto* s = reinterpret_cast<AAudioStream*>(stream_);
-    AAudioStream_requestStop(s);
+    if (AAudioStream_requestStop(s) == AAUDIO_OK) {
+        aaudio_stream_state_t next = AAUDIO_STREAM_STATE_UNINITIALIZED;
+        AAudioStream_waitForStateChange(s, AAUDIO_STREAM_STATE_STOPPING, &next, 100'000'000);
+    }
+    // O stop não espera o callback (nem o aviso de volume/rota do sistema, que
+    // chega por Binder) que já estava em andamento: fechar logo em seguida corre
+    // com ele dentro da libaaudio. Mesma folga do Oboe antes do close.
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
     AAudioStream_close(s);
     stream_ = nullptr;
     latency_.store(0);
@@ -102,7 +110,7 @@ i32 AAudioOutput::reopen_locked(bool start) noexcept {
 
 Status AAudioOutput::start() noexcept {
     wantPlaying_.store(true);
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<std::timed_mutex> lock(mutex_);
     if (closed_) return Status{Errc::InvalidState, "saida de audio fechada"};
     if (!stream_) {
         if (const Status st = open_stream_locked(); !st.ok()) return st;
@@ -122,7 +130,7 @@ Status AAudioOutput::start() noexcept {
 
 void AAudioOutput::stop() noexcept {
     wantPlaying_.store(false);
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<std::timed_mutex> lock(mutex_);
     if (!stream_) return;
     auto* s = reinterpret_cast<AAudioStream*>(stream_);
     // Pausa + descarta o que estava no buffer: o próximo play não começa com
@@ -144,17 +152,20 @@ void AAudioOutput::stop() noexcept {
 void AAudioOutput::close() noexcept {
     wantPlaying_.store(false);
     {
-        std::lock_guard<std::mutex> lock(mutex_);
+        std::lock_guard<std::timed_mutex> lock(mutex_);
         closed_ = true;
         close_stream_locked();
     }
-    // A thread de reabertura (callback de erro) usa `this`: espera ela sair.
-    for (int i = 0; i < 200 && reopening_.load(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    // A thread de reabertura (callback de erro) usa `this`: espera ela sair, sem
+    // desistir (o destrutor vem depois). Com closed_ ela só pega o lock e termina.
+    while (reopening_.load()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
 }
 
 bool AAudioOutput::presented(u64 nowNs, i64& frames) noexcept {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!stream_) return false;
+    // Saída sendo aberta/fechada agora: sem carimbo desta vez. O AudioEngine segue
+    // pela estimativa, em vez de prender o render e a interface até a rota trocar.
+    std::unique_lock<std::timed_mutex> lock(mutex_, std::chrono::milliseconds(2));
+    if (!lock.owns_lock() || !stream_) return false;
     auto* stream = reinterpret_cast<AAudioStream*>(stream_);
     const i32 device = AAudioStream_getDeviceId(stream);
     if (device != deviceId_) {
@@ -188,17 +199,26 @@ void AAudioOutput::on_data(f32* out, i32 frames) noexcept {
     delivered_.fetch_add(frames, std::memory_order_release);
 }
 
-void AAudioOutput::on_error() noexcept {
+void AAudioOutput::on_error(AAudioStreamStruct* failed) noexcept {
     // Nada de fechar dentro do callback: uma thread à parte reabre.
+    failed_.store(failed);
     if (reopening_.exchange(true)) return;
-    std::thread([this] { reopen(); }).detach();
+    try {
+        std::thread([this] { reopen(); }).detach();
+    } catch (const std::system_error&) {
+        // Sem thread (limite do processo): o vigia do AudioEngine fecha e reabre.
+        AUREA_LOG_WARN("audio: sem thread para reabrir a saida");
+        reopening_.store(false);
+    }
 }
 
 void AAudioOutput::reopen() noexcept {
     {
-        std::lock_guard<std::mutex> lock(mutex_);
-        // Fechado enquanto a thread nascia: não ressuscita o stream.
-        if (!closed_) {
+        std::lock_guard<std::timed_mutex> lock(mutex_);
+        // Fechado enquanto a thread nascia: não ressuscita o stream. E o aviso
+        // pode ser de um stream que start/stop já trocaram: o novo está são.
+        if (!closed_ && stream_ && (stream_ == failed_.load()
+            || AAudioStream_getState(reinterpret_cast<AAudioStream*>(stream_)) == AAUDIO_STREAM_STATE_DISCONNECTED)) {
             const aaudio_result_t r = reopen_locked(wantPlaying_.load());
             if (r != AAUDIO_OK) AUREA_LOG_WARN("audio: reabrir/start falhou: %s", AAudio_convertResultToText(r));
         }

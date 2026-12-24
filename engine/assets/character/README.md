@@ -39,6 +39,8 @@ Os três primeiros vêm dentro de `face_landmarker.task`.
 | body-joints.bin | 6.677.192 | ea52d13f401f78bbec525af316a2d3b0574020a8b39658b73378d9ab7051a460 | idem |
 | inpaint.param | 33.804 | 71af1f59e02497eb5dc747eae88ae533715f8fd7d75206ab317df324944df0ae | MI-GAN (Picsart AI Research, MIT): gerador extraído, ncnn fp16 |
 | inpaint.bin | 17.564.280 | f451aa2db922132cb86b1f914c2cfcad4dc87f71f8ee1ff8d0f6fa26ebab7b1f | idem |
+| anime-parts.param | 9.570 | 566f6bed6f296a33ca43845bbd19249eec09e8203ef8c9e6c6019253532a257c | AureaParts, rede do Aurea treinada do zero (`tools/character/anime_parts`), ncnn fp16 |
+| anime-parts.bin | 6.852.444 | 256668523ba6283bb51cb1ecb6c26ab3b9ee17e43f4908640f86046743c302aa | idem |
 
 **Pendente antes de publicar na loja:** os pesos da RTMPose são Apache-2.0, mas o
 conjunto de treino Human-Art é descrito pelos autores como de uso não comercial. A

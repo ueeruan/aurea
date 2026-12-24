@@ -279,7 +279,7 @@ AUREA_TEST(OriginalModelExport, CancellationKeepsSourceTexturesUntilFenceThenRes
     ExportSettings settings; settings.height = 64;
     idlePhase = 1;
     AUREA_CHECK(rig.e.start_export(settings, (fixture.prefix + ".mp4").c_str()).ok());
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);   // só chegar ao ponto; não mede nada
     while (!waiting && std::chrono::steady_clock::now() < deadline) std::this_thread::sleep_for(std::chrono::milliseconds(2));
     AUREA_CHECK(waiting.load());
     std::vector<u8> preserved{7, 8, 9}; u32 captureWidth = 0, captureHeight = 0;

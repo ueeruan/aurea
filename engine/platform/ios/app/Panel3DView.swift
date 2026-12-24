@@ -360,7 +360,9 @@ struct Panel3DView: View {
     /// VISUAL: as bolas dos materiais; um toque troca a aparência inteira.
     private var lookTab: some View {
         let look = model.engine.modelMaterialPreset(layerId)
+        let cards = am && !isText && !isImage
         return VStack(alignment: .leading, spacing: 0) {
+            if !cards {
             AmGroup("ui3d_ready_materials", id: "panel3d.readyMaterials", classicTitle: true) {
             if isText || isImage {
                 // O Cartoon e o Pôster são só do texto 3D (o motor recusa na Imagem 3D).
@@ -374,7 +376,11 @@ struct Panel3DView: View {
                 ModelLookGallery(layerId: layerId, look: look, presets: Array(0..<8), compact: true) { applyLook($0) }
             }
             }
-            if !isImage && !isCartoon {
+            }
+            // Fluxo em cartões: a parte escolhida, os metais e a biblioteca de materiais realistas.
+            if am && !isImage && !isCartoon {
+                ModelLookCards(layerId: layerId, shapeKind: isShape ? model.shape3DInfo(layerId)?.kind : nil, isText: isText) { finishEditing(); refresh() }
+            } else if !isImage && !isCartoon {
                 AmGroup("m3d_metal_finishes", id: "panel3d.metals", classicTitle: true) {
                     ModelLookGallery(layerId: layerId, look: look, presets: (isText ? [0] : []) + Array(8..<18)) { applyLook($0) }
                         .accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.metalFinishes")
@@ -386,9 +392,8 @@ struct Panel3DView: View {
     private func applyPreset(_ index: Int) {
         guard index != 15 || model.requireHyperSubscription() else { return }
         finishEditing()
-        model.reportText3D(isText ? model.engine.applyText3DPreset(layerId, preset: UInt32(index))
-                                  : model.engine.applyImage3DPreset(layerId, preset: UInt32(index)))
-        refresh()
+        let engine = model.engine, id = layerId, text = isText
+        rebuildAll { text ? engine.applyText3DPreset(id, preset: UInt32(index)) : engine.applyImage3DPreset(id, preset: UInt32(index)) }
     }
     private func applyLook(_ preset: Int) {
         finishEditing()
@@ -404,7 +409,7 @@ struct Panel3DView: View {
         } else if isText {
             AnyView((isCartoon ? AnyView(textCartoonSection) : AnyView(textColors)).kitSide(12).padding(.top, am ? 0 : 6))
         } else if isImage {
-            AnyView(imageColors.kitSide(12).padding(.top, am ? 0 : 6))
+            AnyView(VStack(alignment: .leading, spacing: 0) { imageColors; if am { MaterialLobeCards(layerId: layerId) } }.kitSide(12).padding(.top, am ? 0 : 6))
         } else if isCloud {
             Shape3DPanelSection(layerId: layerId, page: .material).kitSide(12).padding(.top, am ? 0 : 6)
         } else {
@@ -426,8 +431,8 @@ struct Panel3DView: View {
                 AmGroup("c3d_tab_image", id: "text3d.image") {
                     ImagePickRows(has: has, tag: "text3d.texture", onPick: { finishEditing(); pickingTextTexture = true }) {
                         finishEditing()
-                        _ = model.engine.setText3D(forLayer: layerId, property: "texturePath", stringValue: "", numberValue: 0)
-                        refresh()
+                        let engine = model.engine, id = layerId
+                        model.rebuildMesh({ engine.setText3D(forLayer: id, property: "texturePath", stringValue: "", numberValue: 0) }) { _ in refresh() }
                     }
                 }
                 if !am { Panel3DNote("c3d_image_hint") }
@@ -657,6 +662,7 @@ struct Panel3DView: View {
                     .accessibilityIdentifier("text3d.regions")
                 if number("regionMaterials") > 0.5 { sideRows }
             }
+            if am { AnyView(MaterialLobeCards(layerId: layerId)) }
         }
     }
     /// Frente = a cor do material. Aqui vão o chanfro e a lateral.
@@ -717,6 +723,7 @@ struct Panel3DView: View {
             }
             .kitSide(10).padding(.top, am ? 6 : 12)
             Explode3DCard(layerId: layerId, beforeAction: finishEditing).kitSide(10)
+            Scene3DToolsCard(layerId: layerId, beforeAction: finishEditing).kitSide(10)
         }
     }
     /// Uma escolha entre poucas opções: segmentos no visual antigo, a linha do Alight Motion no novo.
@@ -831,8 +838,8 @@ struct Panel3DView: View {
         finishEditing()
         guard !image3D.isEmpty else { return }
         change(&image3D)
-        model.reportText3D(model.engine.setImage3D(layerId, values: image3D.map { NSNumber(value: $0) }))
-        refresh()
+        let engine = model.engine, id = layerId, values = image3D.map { NSNumber(value: $0) }
+        rebuildAll { engine.setImage3D(id, values: values) }
     }
     private func openImageColor(at: Int) {
         beginContinuous("cor da imagem 3D")
@@ -1115,6 +1122,7 @@ struct Panel3DView: View {
                 Parts3DEditor(layerId: layerId, names: names, animationOnly: true)
                 gap(8)
                 Explode3DCard(layerId: layerId, beforeAction: finishEditing)
+                Scene3DToolsCard(layerId: layerId, beforeAction: finishEditing)
             } else {
             if isShape {
                 Shape3DPanelSection(layerId: layerId, page: .shape)
@@ -1126,6 +1134,7 @@ struct Panel3DView: View {
             partEffectCard("aurea.3d.part_hide", name: "fx3d_name_part_hide", detail: "fx3d_desc_part_hide")
             partEffectCard("aurea.3d.part_texture", name: "fx3d_name_part_texture", detail: "fx3d_desc_part_texture")
             Explode3DCard(layerId: layerId, beforeAction: finishEditing)
+            Scene3DToolsCard(layerId: layerId, beforeAction: finishEditing)
             }
             if isShape {
                 shapeLayoutButton
@@ -1145,6 +1154,7 @@ struct Panel3DView: View {
             } else if !names.isEmpty {
                 Parts3DEditor(layerId: layerId, names: names, animationOnly: true)
             }
+            Scene3DToolsCard(layerId: layerId, beforeAction: finishEditing)
             AmCard(AureaText.t("panel_efeitos"), id: "panel3d.partEffects", startOpen: false) {
                 if isShape || names.isEmpty {
                     partEffectRow("aurea.3d.part_transform", "fx3d_name_part_transform")
@@ -1307,8 +1317,15 @@ struct Panel3DView: View {
 
     private func set3D(_ key: String, value: Float) {
         finishEditing()
-        model.reportText3D(model.engine.setText3D(forLayer: layerId, property: key, stringValue: nil, numberValue: value))
-        refresh()
+        let engine = model.engine, id = layerId
+        rebuildAll { engine.setText3D(forLayer: id, property: key, stringValue: nil, numberValue: value) }
+    }
+    /// Troca de uma vez (fonte, hélice, chanfro, material pronto): a malha inteira fora da main.
+    private func rebuildAll(_ work: @escaping () -> Bool) {
+        model.rebuildMesh(work) { applied in
+            model.reportText3D(applied)
+            refresh()
+        }
     }
     private func lazyNumber(_ key: String, _ value: Float) {
         text3D[key] = NSNumber(value: value)
@@ -1349,8 +1366,8 @@ struct Panel3DView: View {
         model.text3DFontSheet = Text3DFontRequest(fonts: model.engine.availableFonts(),
                                                 current: text3D["fontPath"] as? String ?? "") { path in
             guard model.primarySelection == target else { return }
-            model.reportText3D(model.engine.setText3D(forLayer: target, property: "fontPath", stringValue: path, numberValue: 0))
-            refresh()
+            let engine = model.engine
+            rebuildAll { engine.setText3D(forLayer: target, property: "fontPath", stringValue: path, numberValue: 0) }
         }
     }
 
@@ -1375,6 +1392,7 @@ struct Panel3DView: View {
     private func schedule(_ change: Text3DChange, delay: Double) {
         // Relatório #27: no arrasto (90 ms) a malha anda em passos — o envio já marcado
         // leva o valor mais novo; antes cada movimento cancelava e só o soltar aplicava.
+        model.flushPanel3D = { finishEditing() }
         if delay < 0.2, rebuild != nil { pending = change; return }
         rebuild?.cancel(); pending = change
         let work = DispatchWorkItem { applyPending() }
@@ -1383,6 +1401,7 @@ struct Panel3DView: View {
     }
     private func applyPending() {
         rebuild?.cancel(); rebuild = nil
+        if !gestureOpen { model.flushPanel3D = nil }
         guard let change = pending else { return }
         pending = nil
         switch change {
@@ -1404,6 +1423,7 @@ struct Panel3DView: View {
         applyPending()
         typingActive = false
         if gestureOpen { gestureOpen = false; model.endGesture() }
+        model.flushPanel3D = nil
     }
     private func refresh() { model.refreshModel(force: true); load() }
     private func load() {
@@ -1443,9 +1463,9 @@ struct Panel3DView: View {
                 model.toast = AureaText.t("msg_nao_deu_para_ler_essa_fonte"); return nil
             }
             if let target = target, model.primarySelection == target {
-                model.reportText3D(model.engine.setText3D(forLayer: target, property: "fontPath",
-                                           stringValue: "docs:Media/\((font["path"] as? String).map { URL(fileURLWithPath: $0).lastPathComponent } ?? destination.lastPathComponent)", numberValue: 0))
-                refresh()
+                let engine = model.engine
+                let path = "docs:Media/\((font["path"] as? String).map { URL(fileURLWithPath: $0).lastPathComponent } ?? destination.lastPathComponent)"
+                rebuildAll { engine.setText3D(forLayer: target, property: "fontPath", stringValue: path, numberValue: 0) }
             }
             model.toast = AureaText.t("msg_fonte_importada", font["family"] as? String ?? "")
             return ContentFontItem(font)

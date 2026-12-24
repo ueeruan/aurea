@@ -199,7 +199,8 @@ internal fun PanelItemRow(
             style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, color = tint)))
         if (detail != null) {
             Spacer(Modifier.width(8.dp))
-            Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis, style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
+            // Com peso: um detalhe comprido encolhe, nunca engole o título.
+            Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.8f, fill = false), style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.Muted)))
         }
         if (chevron) {
             Spacer(Modifier.width(6.dp))

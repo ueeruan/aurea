@@ -44,6 +44,7 @@ bool Engine::apply_caption_bundle(u64 layerId, const std::string& data) noexcept
         present[i] = true;
     }
     std::lock_guard lock(modelMutex_);
+    drain_commands_locked();
     auto* comp = project_ ? current_composition() : nullptr;
     auto* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->locked || layer->captions.empty()) return false;

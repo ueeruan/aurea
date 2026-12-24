@@ -158,6 +158,8 @@ public:
     /// Actual backend limit, also bounded by the common sampler request.
     [[nodiscard]] f32 max_sampler_anisotropy() const noexcept;
     [[nodiscard]] bool supports_rgba16f_storage() const noexcept;
+    /// Maior MSAA ≤ `wanted` que o aparelho tem para cor e profundidade (1 = sem).
+    [[nodiscard]] u32 msaa_samples(u32 wanted) const noexcept;
 
     /// Devolve (ou cria) o pipeline. Falha é registrada e o chamador pula o
     /// passe — nunca se desenha com pipeline inválido.

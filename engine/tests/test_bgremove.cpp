@@ -9,6 +9,7 @@
 #include "aurea/project/FileIO.hpp"
 #include "aurea/render/Renderer.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -350,6 +351,38 @@ AUREA_TEST(BgRemove, AnalyzeCachesEveryFrameAndMatchesOnDemandExport) {
     }
 }
 
+AUREA_TEST(BgRemove, UnreadableFrameDoesNotKeepTheWorkerSpinning) {
+    // A prévia: cada aviso de "pronto" redesenha e pede o mesmo quadro de novo.
+    struct Preview {
+        ai::BgRemoveService* service = nullptr;
+        ai::BgRemoveService::Source source;
+        std::atomic<u32> notified{0};
+    };
+    ai::BgRemoveService service(ai::make_bg_matte_store());
+    Preview preview;
+    preview.service = &service;
+    preview.source = make_source(nullptr, nullptr, 6);   // nenhum quadro pode ser lido
+    service.set_ready_callback([](void* ctx) {
+        auto& p = *static_cast<Preview*>(ctx);
+        p.notified.fetch_add(1);
+        p.service->request(p.source, 3);
+    }, &preview);
+    service.request(preview.source, 3);
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    AUREA_CHECK_EQ(preview.notified.load(), 1u);
+    // Outro quadro não espera pela falha deste.
+    service.request(preview.source, 4);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    AUREA_CHECK_EQ(preview.notified.load(), 2u);
+    // Passado o intervalo, a prévia tenta de novo.
+    std::this_thread::sleep_for(std::chrono::milliseconds(700));
+    service.request(preview.source, 3);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    AUREA_CHECK_EQ(preview.notified.load(), 3u);
+    service.set_ready_callback(nullptr, nullptr);
+    service.clear();
+}
+
 AUREA_TEST(BgRemove, CancelStopsTheAnalysisAndKeepsWhatWasDone) {
     constexpr u32 frames = 90;
     aurea::test::SyntheticFactory factory(video_config(frames));
@@ -358,7 +391,7 @@ AUREA_TEST(BgRemove, CancelStopsTheAnalysisAndKeepsWhatWasDone) {
     ai::BgRemoveService service(store);
     const auto src = make_source(&fg, &factory, frames);
     service.analyze(src, 0, frames - 1);
-    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(240);   // o worker tem prioridade baixa: PC cheio demora
     while (store->count(src.matteKey, 0, frames - 1) < 2 && std::chrono::steady_clock::now() < until)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     service.cancel();

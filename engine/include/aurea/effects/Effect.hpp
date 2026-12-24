@@ -89,6 +89,16 @@ struct ColorOp {
     TextureHandle lut{};
 };
 
+/// A referência `ref` aponta para a camada `id`? Dentro de uma pré-composição o
+/// renderer troca a parte alta do índice pelo sal (0x40000000 | sal << 16 |
+/// índice & 0xFFFF); a geração fica.
+[[nodiscard]] inline bool same_layer_reference(u64 ref, LayerId id) noexcept {
+    if (!ref) return false;
+    const LayerId want = LayerId::unpack(ref);
+    return want == id || ((id.index & 0x40000000u) && want.generation == id.generation
+                          && (want.index & 0xFFFFu) == (id.index & 0xFFFFu));
+}
+
 /// Onde a layer cai na composição. Efeitos de domínio usam isto para saber
 /// quanto do plano da layer aparece no quadro (Motion Tile cobre a composição
 /// depois da escala e da rotação da layer).
@@ -133,6 +143,10 @@ struct LayerPlacement {
     /// Lens flare is generated in camera pixels at the projected light origin.
     bool sceneFlare = false;
     Vec2 flarePosition{};
+    /// Z (invertido) a partir do qual um ponto da cena está NA FRENTE da fonte
+    /// do flare: a fonte com 2 % de folga na direção da câmera, para um plano
+    /// na mesma altura dela não a esconder.
+    f32 flareDepth = 0.0f;
     /// Camada do Particular (ParticleEmitter::Particular): a folha é desenhada
     /// SEM a rotação da camada e as partículas vivem no espaço 3D dela.
     /// `worldFromLayer` leva px da camada (z para longe) ao mundo, com a
@@ -617,6 +631,12 @@ public:
                       std::initializer_list<PassTexture> textures, const void* uniforms, u32 uniformBytes,
                       u32 vertexCount, bool depth, bool blend = false,
                       BlendMode blendMode = BlendMode::Normal) noexcept;
+    /// O mesmo passe com profundidade, desenhado com até `samples` amostras por
+    /// pixel e resolvido em `target` (borda suave de geometria menor que o
+    /// pixel). Sem MSAA no aparelho, é o `geometry_pass` comum.
+    u32 geometry_pass_smooth(const char* name, PassStage stage, FGTexture target, ShaderId vertex, ShaderId fragment,
+                             std::initializer_list<PassTexture> textures, const void* uniforms, u32 uniformBytes,
+                             u32 vertexCount, u32 samples) noexcept;
 
     /// Resolução de uma região em texels na escala pedida, limitada ao máximo
     /// do aparelho (a escala é reduzida uniformemente se passar).
@@ -719,6 +739,8 @@ public:
     /// view. Earlier effects must preserve their full output for this reader.
     [[nodiscard]] virtual bool needs_full_input() const noexcept { return false; }
     [[nodiscard]] virtual SceneDepthResolution scene_depth_resolution() const noexcept { return SceneDepthResolution::None; }
+    /// O pedido nos valores deste quadro (um efeito pode dispensar a profundidade pela opção).
+    [[nodiscard]] virtual SceneDepthResolution scene_depth_for(const EffectEval&) const noexcept { return scene_depth_resolution(); }
     [[nodiscard]] virtual std::shared_ptr<const plugins::AudioProgram> audio_program() const noexcept { return {}; }
 
     /// VALORES DE DEMONSTRAÇÃO — os que a PRÉVIA do catálogo usa (Fase 7.3
@@ -784,6 +806,9 @@ public:
     [[nodiscard]] virtual u32 input_layer_count() const noexcept { return input_layer_param() >= 0 ? 1u : 0u; }
     [[nodiscard]] virtual i32 input_layer_param_at(u32 slot) const noexcept { return slot == 0 ? input_layer_param() : -1; }
     [[nodiscard]] virtual bool input_layer_uses_source(u32) const noexcept { return false; }
+    /// Apontar para a PRÓPRIA camada = parâmetro vazio, e vazio = a imagem que
+    /// chega ao efeito. O renderer não desenha a camada de novo como entrada.
+    [[nodiscard]] virtual bool own_layer_reads_input() const noexcept { return false; }
 
     /// Margem (px da layer) que o efeito lê em volta de cada pixel. É o que o
     /// EffectGraph soma para recortar a região visível de um efeito anterior

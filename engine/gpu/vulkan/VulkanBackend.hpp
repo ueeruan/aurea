@@ -201,9 +201,11 @@ struct Texture {
     u64           ycbcrSampler = 0;
     void*         nativeBuffer = nullptr;
     u64           lastUsedFrame = 0;
-    VkFramebuffer framebuffers[3]{};         ///< um por LoadOp
-    /// Framebuffers cor+profundidade (3D). Chave: profundidade e load ops.
-    struct DepthFramebuffer { u64 depth = 0; u32 key = 0; VkFramebuffer fb = VK_NULL_HANDLE; };
+    /// Só cor. Um serve a todos os load ops: passes que só diferem em
+    /// load/store são compatíveis (Vulkan, "Render Pass Compatibility").
+    VkFramebuffer framebuffer = VK_NULL_HANDLE;
+    /// Framebuffers cor+profundidade (3D), por profundidade.
+    struct DepthFramebuffer { u64 depth = 0; u64 lastUsed = 0; VkFramebuffer fb = VK_NULL_HANDLE; };
     std::vector<DepthFramebuffer> depthFramebuffers;
 };
 
@@ -767,10 +769,16 @@ private:
         RenderPassKey key{};
         u64 ids[6]{};
         u32 width = 0, height = 0;
+        u64 lastUsed = 0;                                         ///< quadro do último uso
         VkFramebuffer fb = VK_NULL_HANDLE;
     };
-    /// Framebuffers dos passes 3D. Saem quando QUALQUER textura deles morre.
+    /// Framebuffers dos passes 3D. Saem quando QUALQUER textura deles morre e,
+    /// acima do teto, o menos usado (o pool devolve as mesmas texturas em outra
+    /// combinação a cada quadro: sem teto as combinações só acumulavam).
     std::vector<Framebuffer3d> framebuffers3d_;
+    static constexpr usize kMaxFramebuffers3d = 48;
+    static constexpr usize kMaxDepthFramebuffers = 4;             ///< por textura dona
+    void retire_framebuffer(VkFramebuffer fb) noexcept;
     std::unordered_map<u64, VkPipelineLayout> layouts_;           ///< por sampler imutável
     std::unordered_map<u64, VkDescriptorSetLayout> setLayouts_;
     std::unordered_map<u64, u64> ycbcrByFormat_;                  ///< formato externo → sampler

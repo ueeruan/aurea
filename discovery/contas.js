@@ -182,12 +182,17 @@ export async function dentroDoLimite(env, escopo, id, { max, janela }, agoraMs =
   }
 }
 
-/** Corpo JSON com teto de tamanho, lido em pedaços (nunca um corpo gigante na memória). */
-export async function lerJson(req, limite) {
-  if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return { erro: "content_type" };
+/** Prazo das chamadas a serviços externos (lojas, e-mail, Google): sem ele, um serviço mudo prende o pedido do app. */
+export const PRAZO_EXTERNO_MS = 15_000;
+
+/**
+ * O corpo cru com teto, lido em pedaços: null = passou do limite. Vale também sem
+ * Content-Length (chunked), em que `req.text()`/`arrayBuffer()` leriam até 100 MB.
+ */
+export async function lerBytes(req, limite) {
   const declarado = Number(req.headers.get("content-length"));
-  if (Number.isFinite(declarado) && declarado > limite) return { erro: "corpo_grande" };
-  if (!req.body) return { erro: "json_invalido" };
+  if (Number.isFinite(declarado) && declarado > limite) return null;
+  if (!req.body) return new Uint8Array(0);
   const leitor = req.body.getReader();
   const partes = [];
   let total = 0;
@@ -196,7 +201,7 @@ export async function lerJson(req, limite) {
       const { done, value } = await leitor.read();
       if (done) break;
       total += value.length;
-      if (total > limite) return { erro: "corpo_grande" };
+      if (total > limite) return null;
       partes.push(value);
     }
   } finally {
@@ -205,6 +210,14 @@ export async function lerJson(req, limite) {
   const bytes = new Uint8Array(total);
   let o = 0;
   for (const p of partes) { bytes.set(p, o); o += p.length; }
+  return bytes;
+}
+
+/** Corpo JSON com teto de tamanho, lido em pedaços (nunca um corpo gigante na memória). */
+export async function lerJson(req, limite) {
+  if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return { erro: "content_type" };
+  const bytes = await lerBytes(req, limite);
+  if (!bytes) return { erro: "corpo_grande" };
   try {
     const valor = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     if (!valor || typeof valor !== "object" || Array.isArray(valor)) return { erro: "json_invalido" };
@@ -427,6 +440,7 @@ async function solicitarRecuperacao(req, env, ctx) {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+      signal: AbortSignal.timeout(PRAZO_EXTERNO_MS),
       body: JSON.stringify({
         from: env.ACCOUNT_EMAIL_FROM,
         to: [email],
@@ -502,6 +516,25 @@ async function apagarSessao(env, s) {
 //  em CRASH_TTL_DAYS (30 dias). O que já foi enviado por e-mail ao dono não
 //  volta — a política de privacidade precisa dizer isso.
 // -----------------------------------------------------------------------------
+/** Migração ainda não aplicada (tabela ausente). Qualquer outro erro do D1 é passageiro. */
+const semTabela = (e) => /no such table/i.test(String(e?.message ?? e));
+
+/** A tabela existe? Erro passageiro do D1 sobe (vira 503) em vez de passar por "não existe". */
+async function existeTabela(db, nome) {
+  try {
+    await db.prepare(`SELECT 1 FROM ${nome} LIMIT 1`).first();
+    return true;
+  } catch (e) {
+    if (semTabela(e)) return false;
+    throw e;
+  }
+}
+
+/**
+ * Exclusão completa. Um erro passageiro do D1 no meio da leitura NÃO pode virar "não há
+ * nada a apagar": a conta sumiria e os arquivos dela ficariam no R2 sem dono para sempre.
+ * Nesse caso responde 503 com a conta intacta, e a pessoa tenta de novo.
+ */
 async function excluirConta(req, env) {
   const s = await lerSessao(env, req);
   if (!s) return json({ error: "nao_autorizado" }, 401);
@@ -511,21 +544,34 @@ async function excluirConta(req, env) {
 
   const db = env.AUREA_DB;
   const q = (sql, ...p) => db.prepare(sql).bind(...p);
-  let arquivos = [], midias = [];
-  try {
-    const r = await q("SELECT id FROM community_assets WHERE uid = ?", s.uid).all();
-    arquivos = (r?.results ?? []).map((x) => x.id).filter((id) => typeof id === "string");
-    // Os vídeos do Mural vão junto (o registro cai em cascata com o perfil).
-    const mural = await q("SELECT id FROM mural_posts WHERE uid = ?", s.uid).all().catch(() => null);
-    for (const x of mural?.results ?? []) arquivos.push(`mural/${x.id}/video.mp4`, `mural/${x.id}/thumb.jpg`);
-    const media = await q("SELECT id FROM community_media WHERE uid = ?", s.uid).all().catch(() => null);
-    for (const x of media?.results ?? []) {
-      arquivos.push(`community/media/${x.id}`);
-      midias.push(...mediaKeys(x.id));   // posts e banner no bucket da CDN (1.0.9/1.1.5)
+  const ids = async (tabela) => {
+    try {
+      const r = await q(`SELECT id FROM ${tabela} WHERE uid = ?`, s.uid).all();
+      return (r?.results ?? []).map((x) => x.id).filter((id) => typeof id === "string");
+    } catch (e) {
+      if (semTabela(e)) return [];
+      throw e;
     }
+  };
+  const arquivos = [], midias = [];
+  let temDireitos, temMcp, temPresetsQr;
+  try {
+    arquivos.push(...await ids("community_assets"));
+    // Pacotes e fotos da Loja da Comunidade: as linhas caem em cascata, os arquivos não.
+    arquivos.push(...await ids("community_store_files"));
+    // Os vídeos do Mural vão junto (o registro cai em cascata com o perfil).
+    for (const id of await ids("mural_posts")) arquivos.push(`mural/${id}/video.mp4`, `mural/${id}/thumb.jpg`);
+    for (const id of await ids("community_media")) {
+      arquivos.push(`community/media/${id}`);
+      midias.push(...mediaKeys(id));   // posts e banner no bucket da CDN (1.0.9/1.1.5)
+    }
+    // Sondadas antes: um banco sem estas migrações não pode derrubar a transação principal.
+    temDireitos = await existeTabela(db, "entitlements");      // 0007
+    temMcp = await existeTabela(db, "mcp_tokens");             // 0010
+    temPresetsQr = await existeTabela(db, "preset_shares");    // 0018
   } catch {
-    // Banco sem as tabelas da comunidade (migração 0004 não aplicada): nada a apagar lá.
-    arquivos = [];
+    console.error("contas: leitura da exclusao falhou no D1");
+    return json({ error: "contas_indisponiveis" }, 503);
   }
   if (arquivos.length && env.COMMUNITY_FILES) {
     for (let i = 0; i < arquivos.length; i += 1000) {
@@ -547,30 +593,11 @@ async function excluirConta(req, env) {
     // Tabelas de moderação ausentes.
   }
 
-  // Direitos pagos (migração 0007). Sondado antes, como os arquivos acima: um
-  // banco sem a tabela não pode derrubar a transação principal.
-  let temDireitos = true;
-  try {
-    await q("SELECT 1 FROM entitlements LIMIT 1").first();
-  } catch {
-    temDireitos = false;
-  }
+  // Direitos pagos.
   const direitos = temDireitos ? [q("DELETE FROM entitlements WHERE user_id = ?", s.uid)] : [];
-  // AureaMCP (migração 0010): tokens dos agentes e pareamentos da conta. Sondado igual.
-  let temMcp = true;
-  try {
-    await q("SELECT 1 FROM mcp_tokens LIMIT 1").first();
-  } catch {
-    temMcp = false;
-  }
+  // AureaMCP: tokens dos agentes e pareamentos da conta.
   if (temMcp) direitos.push(q("DELETE FROM mcp_tokens WHERE uid = ?", s.uid), q("DELETE FROM mcp_auth_requests WHERE uid = ?", s.uid));
-  // 1.1.5: presets compartilhados por QR (migração 0018). Sondado igual.
-  let temPresetsQr = true;
-  try {
-    await q("SELECT 1 FROM preset_shares LIMIT 1").first();
-  } catch {
-    temPresetsQr = false;
-  }
+  // 1.1.5: presets compartilhados por QR.
   if (temPresetsQr) direitos.push(q("DELETE FROM preset_shares WHERE uid = ?", s.uid));
 
   const minhasPublicacoes = "SELECT id FROM community_posts WHERE uid = ?";
@@ -589,13 +616,18 @@ async function excluirConta(req, env) {
     q("DELETE FROM account_roles WHERE uid = ?", s.uid),
     ...direitos,
     q("DELETE FROM sessions WHERE uid = ?", s.uid),
-    q("DELETE FROM user_reports WHERE email = ? OR email LIKE ?", s.email, `${s.email} (%`),
+    // Prefixo exato, não LIKE: "_" e "%" valem num e-mail e apagariam relatos de outras contas.
+    q("DELETE FROM user_reports WHERE email = ? OR substr(email, 1, ?) = ?", s.email, s.email.length + 2, `${s.email} (`),
     q("DELETE FROM users WHERE id = ?", s.uid),
     q("UPDATE counters SET value = MAX(value - 1, 0) WHERE name = 'users'"),
   ];
   try {
     await db.batch([...comunidade, ...conta]);
-  } catch {
+  } catch (e) {
+    if (!semTabela(e)) {
+      console.error("contas: exclusao falhou no D1");
+      return json({ error: "contas_indisponiveis" }, 503);
+    }
     // Sem as tabelas da comunidade/papéis (migrações antigas): só a conta.
     try {
       await db.batch([
@@ -610,6 +642,11 @@ async function excluirConta(req, env) {
     }
   }
   if (env.AUREA_KV) await env.AUREA_KV.delete("sess:" + s.hash).catch(() => {});
+  // O relay do AureaMCP guarda o token de push, o nome do projeto e a fila da conta.
+  if (env.AUREA_MCP) {
+    try { await env.AUREA_MCP.get(env.AUREA_MCP.idFromName("mcp:" + s.uid)).wipe(); }
+    catch { console.error("contas: limpeza do relay falhou"); }
+  }
   esquecerMemo();
   return json({ ok: true, deleted: true });
 }

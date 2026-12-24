@@ -10,9 +10,12 @@
 #include "aurea/timeline/CutTransition.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace aurea;
@@ -80,6 +83,72 @@ AUREA_TEST(UiMode, EditKeepsTheFreeLayersAndSurvivesSaveAndLoad) {
     std::remove(path.c_str());
 }
 
+// ANR da 1.2.3 (nativeProjectUiMode): a thread da tela lê o modo e a profundidade do grupo a cada
+// releitura do projeto e esperava a trava do modelo, que o render segura no preparo do quadro.
+AUREA_TEST(UiMode, ModeAndGroupDepthAreReadWhileTheModelIsBusy) {
+    UiRig r;
+    const auto shape = r.e.add_shape(10);
+    AUREA_CHECK(shape.ok());
+    if (!shape.ok()) return;
+    const u64 one[] = {*shape};
+    const auto group = r.e.precompose(one, 1);
+    AUREA_CHECK(group.ok());
+    if (!group.ok()) return;
+    AUREA_CHECK(r.e.open_precomp(*group));
+    AUREA_CHECK(r.e.set_project_ui_mode(kUiModeEdit));
+
+    std::atomic<bool> release{false}, held{false}, done{false};
+    std::thread busy([&] { r.e.hold_model_lock_for_tests(release, &held); });
+    while (!held.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    u32 mode = 99, depth = 99;
+    std::thread ui([&] { mode = r.e.project_ui_mode(); depth = r.e.precomp_depth(); done.store(true); });
+    for (int i = 0; i < 2000 && !done.load(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    AUREA_CHECK(done.load());   // com a trava ocupada o tempo todo
+    release.store(true);
+    ui.join();
+    busy.join();
+    AUREA_CHECK_EQ(mode, static_cast<u32>(kUiModeEdit));
+    AUREA_CHECK_EQ(depth, 1u);
+}
+
+// A leitura sem trava nunca devolve o valor de antes: trocar, desfazer, entrar e sair do grupo,
+// projeto novo e projeto aberto por cima.
+AUREA_TEST(UiMode, ModeAndGroupDepthAreNeverStaleAfterAChange) {
+    UiRig r;
+    const auto shape = r.e.add_shape(10);
+    AUREA_CHECK(shape.ok());
+    if (!shape.ok()) return;
+    AUREA_CHECK(r.e.set_project_ui_mode(kUiModeEdit));
+    AUREA_CHECK_EQ(r.e.project_ui_mode(), static_cast<u32>(kUiModeEdit));
+    const u64 one[] = {*shape};
+    const auto group = r.e.precompose(one, 1);
+    AUREA_CHECK(group.ok());
+    if (!group.ok()) return;
+    AUREA_CHECK(r.e.open_precomp(*group));
+    AUREA_CHECK_EQ(r.e.precomp_depth(), 1u);
+    r.undo();   // desfaz o "agrupar" de dentro: volta para fora, e o modo da tela não muda
+    AUREA_CHECK_EQ(r.e.precomp_depth(), 0u);
+    AUREA_CHECK_EQ(r.e.project_ui_mode(), static_cast<u32>(kUiModeEdit));
+    const auto again = r.e.precompose(one, 1);
+    AUREA_CHECK(again.ok());
+    if (!again.ok()) return;
+    AUREA_CHECK(r.e.open_precomp(*again));
+    AUREA_CHECK(r.e.close_precomp());
+    AUREA_CHECK_EQ(r.e.precomp_depth(), 0u);
+    const std::string path = temp_path("aurea_test_ui_mode_fresh.aurea");
+    AUREA_CHECK(r.e.save_project(path.c_str()).ok());
+    AUREA_CHECK(r.e.open_precomp(*again));
+    AUREA_CHECK(r.e.new_project(320, 180, 30.0, nullptr).ok());
+    AUREA_CHECK_EQ(r.e.project_ui_mode(), 0u);
+    AUREA_CHECK_EQ(r.e.precomp_depth(), 0u);
+    AUREA_CHECK(r.e.load_project(path.c_str()).ok());
+    AUREA_CHECK_EQ(r.e.project_ui_mode(), static_cast<u32>(kUiModeEdit));
+    AUREA_CHECK_EQ(r.e.precomp_depth(), 0u);
+    std::remove(path.c_str());
+    r.e.shutdown();
+    AUREA_CHECK_EQ(r.e.project_ui_mode(), 0u);
+}
+
 // Um projeto deixado na Edição antiga (trilha magnética) abre na nova, com as
 // camadas no mesmo lugar e sem o ímã que só ela usava.
 AUREA_TEST(UiMode, LegacyEditProjectOpensInTheNewEdit) {
@@ -99,6 +168,37 @@ AUREA_TEST(UiMode, LegacyEditProjectOpensInTheNewEdit) {
     AUREA_CHECK(first && second && !first->magneticTrack && !second->magneticTrack);
     AUREA_CHECK(first->trackId == 7u && second->trackId == 7u);
     AUREA_CHECK_EQ(second->start.value, 30); AUREA_CHECK_EQ(second->end.value, 70);
+    std::remove(path.c_str());
+}
+
+// 1.2.6: na Composição o ímã herdado (Edição antiga, trilha principal) é solto ao abrir, sem
+// mexer no tempo; ligado pela pessoa na 1.2.6 em diante, ele fica.
+AUREA_TEST(UiMode, CompositionDropsTheInheritedMagnetOnceAndKeepsTheChosenOne) {
+    UiRig r;
+    const u64 a = r.add(LayerKind::Video, "A", 0, 30), b = r.add(LayerKind::Video, "B", 30, 70);
+    r.e.set_edit_mode(true);
+    for (const u64 id : {a, b}) { r.L(id)->magneticTrack = true; r.L(id)->trackId = 7; }
+    const std::string path = temp_path("aurea_test_ui_mode_magnet.aurea");
+    AUREA_CHECK(r.e.save_project(path.c_str()).ok());
+    // Gravado já por esta versão: a escolha da pessoa sobrevive.
+    AUREA_CHECK(r.e.load_project(path.c_str()).ok());
+    AUREA_CHECK(r.e.edit_mode());
+    AUREA_CHECK(r.comp()->layer(r.comp()->order().at(1))->magneticTrack);
+    // Gravado como a 1.2.5: solto uma vez, com cada camada no mesmo tempo.
+    r.e.project()->editor_settings().magnetReviewed = false;
+    AUREA_CHECK(r.e.save_project(path.c_str()).ok());
+    AUREA_CHECK(r.e.load_project(path.c_str()).ok());
+    AUREA_CHECK(!r.e.edit_mode());
+    for (u32 i = 0; i < 2; ++i) AUREA_CHECK(!r.comp()->layer(r.comp()->order().at(i))->magneticTrack);
+    AUREA_CHECK_EQ(r.comp()->layer(r.comp()->order().at(1))->start.value, 30);
+    // Sair da Edição solta a trilha principal quando o ímã da composição não está ligado.
+    r.e.set_edit_mode(false);
+    AUREA_CHECK(r.e.set_project_ui_mode(kUiModeEdit));
+    r.comp()->layer(r.comp()->order().at(0))->magneticTrack = true;
+    AUREA_CHECK(r.e.set_project_ui_mode(kUiModeComposition));
+    for (u32 i = 0; i < 2; ++i) AUREA_CHECK(!r.comp()->layer(r.comp()->order().at(i))->magneticTrack);
+    AUREA_CHECK_EQ(r.comp()->layer(r.comp()->order().at(1))->start.value, 30);
+    AUREA_CHECK_EQ(r.comp()->layer(r.comp()->order().at(1))->end.value, 70);
     std::remove(path.c_str());
 }
 

@@ -1,4 +1,5 @@
 #include "GlesInternal.hpp"
+#include <cstring>
 #include <limits>
 #include <mutex>
 
@@ -39,7 +40,12 @@ Status Backend::initialize(const BackendConfig& settings) noexcept {
         EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE};
     EGLint count = 0;
     if (!eglChooseConfig(d.display, attrs, &d.config, 1, &count) || count != 1) { shutdown(); return Errc::UnsupportedFeature; }
-    const EGLint ctxAttrs[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
+    // 1.2.6: a prévia fica atrás da interface na GPU (ver VulkanDevice.cpp).
+    // É só um pedido: o driver que não aceita cria o contexto normal.
+    constexpr EGLint kPriorityLevel = 0x3100, kPriorityLow = 0x3103;   // EGL_IMG_context_priority
+    const char* eglExtensions = eglQueryString(d.display, EGL_EXTENSIONS);
+    const bool canYield = eglExtensions && std::strstr(eglExtensions, "EGL_IMG_context_priority");
+    const EGLint ctxAttrs[] = {EGL_CONTEXT_CLIENT_VERSION, 3, canYield ? kPriorityLevel : EGL_NONE, kPriorityLow, EGL_NONE};
     const EGLint pbAttrs[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
     d.context = eglCreateContext(d.display, d.config, EGL_NO_CONTEXT, ctxAttrs);
     d.pbuffer = eglCreatePbufferSurface(d.display, d.config, pbAttrs);

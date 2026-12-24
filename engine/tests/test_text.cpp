@@ -11,6 +11,7 @@
 #include "aurea/timeline/Layer.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <cstdio>
@@ -1505,4 +1506,114 @@ AUREA_TEST(Text, GlyphAtlasRevisionIsPerConsumerAndFontKeysAreNotReused) {
         if (!tmp) continue;
         AUREA_CHECK(extents(*tmp) == (useArial ? refArial : refRoboto));
     }
+}
+
+// Fonte importada é arquivo de fora: truncada, com bytes trocados ou com glifo
+// composto que aponta para si mesmo. O pior aceitável é desenhar errado.
+AUREA_TEST(Text, CorruptFontsNeverReadOutsideTheFile) {
+    namespace fs = std::filesystem;
+    const fs::path fonts = fs::path(__FILE__).parent_path().parent_path() / "platform/ios/app/Fonts";
+    const fs::path dir = fs::temp_directory_path() / "aurea_fontes_corrompidas";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    u32 seed = 12345, tried = 0, opened = 0;
+    auto rnd = [&seed] { seed = seed * 1664525u + 1013904223u; return seed >> 8; };
+    auto exercise = [&](const std::vector<u8>& bytes) {
+        const fs::path file = dir / ("f" + std::to_string(tried++) + ".ttf");
+        if (std::FILE* f = std::fopen(file.string().c_str(), "wb")) {
+            (void)std::fwrite(bytes.data(), 1, bytes.size(), f);
+            std::fclose(f);
+        }
+        if (auto font = text::Font::load(file.string())) {
+            ++opened;
+            TextData t;
+            t.content = "Ag\xC3\xA9\xC3\xA3 fi 12\n\xE6\x97\xA5\xF0\x9F\x98\x80";
+            t.size = 40;
+            text::TextLayout out;
+            (void)text::layout_quads(*font, t, 2, out);
+            text::TextRaster raster;
+            (void)text::rasterize(*font, t, 1.0f, raster);
+            std::vector<text::ShapedGlyph> glyphs;
+            (void)text::shaped_glyphs(*font, t, glyphs);
+        }
+        fs::remove(file, ec);
+    };
+    for (const char* name : {"Roboto-Regular.ttf", "GreatVibes-Regular.ttf", "NotoSansKR-Hangul.otf"}) {
+        std::vector<u8> good;
+        if (std::FILE* f = std::fopen((fonts / name).string().c_str(), "rb")) {
+            u8 buffer[65536];
+            for (usize n; (n = std::fread(buffer, 1, sizeof(buffer), f)) > 0;) good.insert(good.end(), buffer, buffer + n);
+            std::fclose(f);
+        }
+        if (good.size() < 1024) continue;
+        for (const usize size : {usize{0}, usize{3}, usize{12}, usize{300}, good.size() / 4, good.size() / 2, good.size() - 7})
+            exercise(std::vector<u8>(good.begin(), good.begin() + static_cast<std::ptrdiff_t>(size)));
+        const u32 tables = good[4] * 256u + good[5];
+        for (u32 round = 0; round < 60; ++round) {
+            std::vector<u8> bad = good;
+            if (round % 3 == 0) {
+                bad[12 + rnd() % (tables * 16)] = static_cast<u8>(rnd());   // diretório de tabelas
+            } else {
+                // Alguns bytes dentro de UMA tabela (cmap, glyf, loca, CFF, hmtx, head…).
+                const u8* row = &good[12 + (rnd() % tables) * 16];
+                const usize at = (usize{row[8]} << 24) | (usize{row[9]} << 16) | (usize{row[10]} << 8) | row[11];
+                const usize len = (usize{row[12]} << 24) | (usize{row[13]} << 16) | (usize{row[14]} << 8) | row[15];
+                if (!len || at + len > bad.size()) continue;
+                const usize span = round % 3 == 1 ? std::min<usize>(len, 64) : len;
+                for (u32 k = 0; k < 12; ++k) bad[at + rnd() % span] = round & 1 ? 0xFF : static_cast<u8>(rnd());
+            }
+            exercise(bad);
+        }
+    }
+    // Composto recursivo: o glifo do 'A' vira um composto de uma parte só, ele mesmo.
+    {
+        std::vector<u8> bytes;
+        if (std::FILE* f = std::fopen((fonts / "Roboto-Regular.ttf").string().c_str(), "rb")) {
+            u8 buffer[65536];
+            for (usize n; (n = std::fread(buffer, 1, sizeof(buffer), f)) > 0;) bytes.insert(bytes.end(), buffer, buffer + n);
+            std::fclose(f);
+        }
+        auto be = [&bytes](usize at, u32 n) { usize v = 0; for (u32 k = 0; k < n; ++k) v = v << 8 | bytes[at + k]; return v; };
+        usize head = 0, loca = 0, glyf = 0;
+        for (usize i = 0; bytes.size() > 1024 && i < be(4, 2); ++i) {
+            const usize row = 12 + i * 16;
+            if (!std::memcmp(&bytes[row], "head", 4)) head = be(row + 8, 4);
+            if (!std::memcmp(&bytes[row], "loca", 4)) loca = be(row + 8, 4);
+            if (!std::memcmp(&bytes[row], "glyf", 4)) glyf = be(row + 8, 4);
+        }
+        auto font = text::Font::load((fonts / "Roboto-Regular.ttf").string());
+        const auto a = font ? shape(*font, "A") : std::vector<text::ShapedGlyph>{};
+        AUREA_CHECK(head && loca && glyf && a.size() == 1);
+        if (head && loca && glyf && a.size() == 1) {
+            const usize id = a[0].glyph;
+            const usize at = glyf + (be(head + 50, 2) ? be(loca + id * 4, 4) : be(loca + id * 2, 2) * 2);
+            const u8 self[] = {0xFF, 0xFF, 0, 0, 0, 0, 2, 0, 2, 0, 0, 2, static_cast<u8>(id >> 8), static_cast<u8>(id), 0, 0};
+            std::memcpy(&bytes[at], self, sizeof(self));
+            exercise(bytes);
+        }
+    }
+    std::printf("(%u arquivos, %u abriram) ", tried, opened);
+    AUREA_CHECK(tried > 100 && opened > 0);
+    fs::remove_all(dir, ec);
+}
+
+AUREA_TEST(Text, LongParagraphInABoxBreaksFastAndInsideTheBox) {
+    // Um parágrafo sem quebras (roteiro colado) numa caixa: a quebra somava a linha do começo a
+    // cada letra de cada palavra e a tela parava por segundos.
+    auto f = text::Font::load(bundled_roboto().string());
+    if (!f) return;
+    TextData t;
+    for (u32 i = 0; i < 700; ++i) t.content += i % 7 ? "palavra " : "ab ";
+    t.size = 20;
+    t.boxMode = 1;
+    t.box.w = 4000;
+    text::TextLayout out;
+    const auto t0 = std::chrono::steady_clock::now();
+    AUREA_CHECK(text::layout_quads(*f, t, 0, out));
+    const f64 ms = std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    f32 right = 0;
+    for (const auto& q : out.quads) right = std::max(right, q.penX + q.advance);
+    std::printf("(%zu glifos, %u linhas, %.1f ms) ", out.quads.size(), out.lines, ms);
+    AUREA_CHECK(out.lines >= 10 && right <= 4000.5f);
+    AUREA_CHECK(ms < 2000.0);
 }

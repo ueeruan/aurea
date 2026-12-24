@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- audiotools: voz e música, exportar som e área livre das redes. -->
+<resources>
+    <string name="duck_tab">人声与音乐</string>
+    <string name="duck_title">人声时压低</string>
+    <string name="duck_hint">人声说话时此图层自动变小，说完自动恢复。音量关键帧仍可编辑。</string>
+    <string name="duck_voice">人声</string>
+    <string name="duck_amount">降低</string>
+    <string name="duck_sensitivity">灵敏度</string>
+    <string name="duck_down">渐弱</string>
+    <string name="duck_up">渐强</string>
+    <string name="duck_apply">应用</string>
+    <string name="duck_working">正在分析人声…</string>
+    <string name="duck_done">音量已调整。找到语音段：%1$d</string>
+    <string name="duck_none">未找到语音。请提高灵敏度。</string>
+    <string name="duck_need_voice">请再添加一个有声音的图层作为人声。</string>
+    <string name="duck_not_together">人声和音乐没有同时播放。</string>
+    <string name="duck_expression">此图层的音量使用了表达式。请移除后重试。</string>
+    <string name="om_exp_opt_audio">仅音频</string>
+    <string name="om_exp_note_audio">无损 WAV，48 kHz，包含音量和效果</string>
+    <string name="audio_export_working">正在保存音频…</string>
+    <string name="audio_export_done">音频已保存</string>
+    <string name="audio_export_silent">项目中没有可保存的声音。</string>
+    <string name="social_zone">社交平台安全区</string>
+    <string name="social_zone_hint">变暗的部分可能被按钮和文案遮住。仅预览可见。</string>
+</resources>

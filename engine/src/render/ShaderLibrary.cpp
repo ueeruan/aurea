@@ -97,6 +97,10 @@ f32 ShaderLibrary::max_sampler_anisotropy() const noexcept {
     return std::isfinite(supported) ? std::clamp(supported, 1.0f, 16.0f) : 1.0f;
 }
 
+u32 ShaderLibrary::msaa_samples(u32 wanted) const noexcept {
+    return backend_ ? backend_->capabilities().msaa_samples(wanted) : 1u;
+}
+
 bool ShaderLibrary::supports_rgba16f_storage() const noexcept {
     return backend_ && backend_->capabilities().rgba16fStorage;
 }

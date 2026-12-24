@@ -53,16 +53,22 @@ class McpSocket(
         }
         val host = uri.host ?: throw IOException("no host")
         val port = if (uri.port > 0) uri.port else if (secure) 443 else 80
-        val raw = Socket().apply { connect(InetSocketAddress(host, port), connectTimeoutMs); soTimeout = readTimeoutMs; tcpNoDelay = true }
+        // Guardado antes de conectar: numa falha (sem rede, TLS recusado) o close() fecha o descritor.
+        // As tentativas se repetem enquanto a rede não volta e cada uma deixava um socket aberto.
+        val raw = Socket()
+        socket = raw
+        raw.connect(InetSocketAddress(host, port), connectTimeoutMs)
+        raw.soTimeout = readTimeoutMs
+        raw.tcpNoDelay = true
         val s: Socket = if (secure) {
             val ssl = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(raw, host, port, true) as SSLSocket
+            socket = ssl
             ssl.startHandshake()
             if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, ssl.session)) {
                 ssl.close(); throw IOException("TLS hostname mismatch")
             }
             ssl
         } else raw
-        socket = s
         val inp = BufferedInputStream(s.getInputStream())
         val out = BufferedOutputStream(s.getOutputStream())
         input = inp; output = out

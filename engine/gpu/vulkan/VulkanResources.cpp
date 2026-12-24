@@ -177,10 +177,8 @@ Result<TextureHandle> Backend::create_texture(const TextureDesc& desc) noexcept 
 }
 
 void Backend::destroy_texture_now(Texture& t) noexcept {
-    for (VkFramebuffer& fb : t.framebuffers) {
-        if (fb) deviceFunctions_.vkDestroyFramebuffer(device_, fb, nullptr);
-        fb = VK_NULL_HANDLE;
-    }
+    if (t.framebuffer) deviceFunctions_.vkDestroyFramebuffer(device_, t.framebuffer, nullptr);
+    t.framebuffer = VK_NULL_HANDLE;
     for (Texture::DepthFramebuffer& d : t.depthFramebuffers) {
         if (d.fb) deviceFunctions_.vkDestroyFramebuffer(device_, d.fb, nullptr);
     }
@@ -453,6 +451,8 @@ Result<ShaderHandle> Backend::create_shader(const ShaderDesc& desc) noexcept {
     if (!desc.spirv || desc.spirvBytes < 20 || desc.spirvBytes % 4 != 0) {
         return Status{Errc::InvalidArgument, "SPIR-V invalido"};
     }
+    // 1.2.6: plugin instalado com o dispositivo já fechado (relato CPH2159).
+    if (!device_ || !deviceFunctions_.vkCreateShaderModule) return Status{Errc::InvalidState, "GPU indisponivel"};
     // O mesmo SPIR-V no mesmo estágio é o mesmo módulo: o renderer do export
     // não passa de novo pelo parser do driver.
     u64 key = fnv1a(desc.spirv, desc.spirvBytes, kFnvBasis) ^ (static_cast<u64>(desc.stage) + 1) * 0x9e3779b97f4a7c15ull;
@@ -721,14 +721,40 @@ VkRenderPass Backend::render_pass(VkFormat format, LoadOp load, VkFormat depth, 
     return rp;
 }
 
+namespace {
+/// Abre lugar para mais um: solta o menos usado enquanto a lista estiver no
+/// teto. O que já serviu neste quadro fica (o quadro ainda vai pedi-lo).
+template <typename Entry, typename Retire>
+void evict_oldest(std::vector<Entry>& list, usize cap, u64 frame, const Retire& retire) noexcept {
+    while (list.size() >= cap) {
+        const auto oldest = std::min_element(list.begin(), list.end(),
+                                             [](const Entry& a, const Entry& b) { return a.lastUsed < b.lastUsed; });
+        if (oldest->lastUsed >= frame) return;
+        retire(oldest->fb);
+        list.erase(oldest);
+    }
+}
+} // namespace
+
+void Backend::retire_framebuffer(VkFramebuffer fb) noexcept {
+    struct Node { Backend* b; VkFramebuffer fb; };
+    defer_until_gpu_done([](void* p) {
+        auto* n = static_cast<Node*>(p);
+        n->b->device_dispatch().vkDestroyFramebuffer(n->b->device(), n->fb, nullptr);
+        delete n;
+    }, new Node{this, fb});
+}
+
 VkFramebuffer Backend::framebuffer(Texture* color, Texture& depth, u64 depthId, LoadOp load, LoadOp depthLoad,
                                    bool storeDepth) noexcept {
     // O framebuffer mora na textura de cor (ou na de profundidade, num passe
-    // só de profundidade), indexado pela profundidade e pelos load ops.
+    // só de profundidade), indexado pela profundidade. Os load/store ops não
+    // entram: não mudam a compatibilidade do passe.
     Texture& owner = color ? *color : depth;
-    const u32 key = static_cast<u32>(load) | (static_cast<u32>(depthLoad) << 4) | (static_cast<u32>(storeDepth) << 8);
-    for (const Texture::DepthFramebuffer& d : owner.depthFramebuffers) {
-        if (d.depth == depthId && d.key == key) return d.fb;
+    for (Texture::DepthFramebuffer& d : owner.depthFramebuffers) {
+        if (d.depth != depthId) continue;
+        d.lastUsed = frameNumber_;
+        return d.fb;
     }
     VkImageView views[2];
     u32 n = 0;
@@ -743,13 +769,13 @@ VkFramebuffer Backend::framebuffer(Texture* color, Texture& depth, u64 depthId, 
     info.layers = 1;
     VkFramebuffer fb = VK_NULL_HANDLE;
     if (!info.renderPass || deviceFunctions_.vkCreateFramebuffer(device_, &info, nullptr, &fb) != VK_SUCCESS) return VK_NULL_HANDLE;
-    owner.depthFramebuffers.push_back(Texture::DepthFramebuffer{depthId, key, fb});
+    evict_oldest(owner.depthFramebuffers, kMaxDepthFramebuffers, frameNumber_, [this](VkFramebuffer old) { retire_framebuffer(old); });
+    owner.depthFramebuffers.push_back(Texture::DepthFramebuffer{depthId, frameNumber_, fb});
     return fb;
 }
 
 VkFramebuffer Backend::framebuffer(Texture& t, LoadOp load) noexcept {
-    const u32 i = static_cast<u32>(load);
-    if (t.framebuffers[i]) return t.framebuffers[i];
+    if (t.framebuffer) return t.framebuffer;
     VkFramebufferCreateInfo info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
     info.renderPass = render_pass(t.format, load);
     info.attachmentCount = 1;
@@ -757,8 +783,10 @@ VkFramebuffer Backend::framebuffer(Texture& t, LoadOp load) noexcept {
     info.width = t.desc.width;
     info.height = t.desc.height;
     info.layers = 1;
-    if (deviceFunctions_.vkCreateFramebuffer(device_, &info, nullptr, &t.framebuffers[i]) != VK_SUCCESS) return VK_NULL_HANDLE;
-    return t.framebuffers[i];
+    VkFramebuffer fb = VK_NULL_HANDLE;
+    if (!info.renderPass || deviceFunctions_.vkCreateFramebuffer(device_, &info, nullptr, &fb) != VK_SUCCESS) return VK_NULL_HANDLE;
+    t.framebuffer = fb;
+    return fb;
 }
 
 // -----------------------------------------------------------------------------
@@ -937,8 +965,15 @@ VkRenderPass Backend::render_pass(const RenderPassKey& k) noexcept {
 
 VkFramebuffer Backend::framebuffer(const RenderPassKey& k, const u64 ids[6], VkImageView views[6], u32 width,
                                    u32 height) noexcept {
-    for (const Framebuffer3d& f : framebuffers3d_) {
-        if (f.key == k && f.width == width && f.height == height && std::equal(ids, ids + 6, f.ids)) return f.fb;
+    // Os load/store ops não mudam a compatibilidade: um framebuffer por
+    // conjunto de alvos, não um por combinação de load/store.
+    RenderPassKey shape = k;
+    shape.load = shape.depthLoad = LoadOp::Clear;
+    shape.storeDepth = false;
+    for (Framebuffer3d& f : framebuffers3d_) {
+        if (!(f.key == shape) || f.width != width || f.height != height || !std::equal(ids, ids + 6, f.ids)) continue;
+        f.lastUsed = frameNumber_;
+        return f.fb;
     }
     VkImageView packed[6];
     u32 n = 0;
@@ -954,8 +989,10 @@ VkFramebuffer Backend::framebuffer(const RenderPassKey& k, const u64 ids[6], VkI
     info.layers = 1;
     VkFramebuffer fb = VK_NULL_HANDLE;
     if (!info.renderPass || deviceFunctions_.vkCreateFramebuffer(device_, &info, nullptr, &fb) != VK_SUCCESS) return VK_NULL_HANDLE;
+    evict_oldest(framebuffers3d_, kMaxFramebuffers3d, frameNumber_, [this](VkFramebuffer old) { retire_framebuffer(old); });
     Framebuffer3d entry;
-    entry.key = k;
+    entry.key = shape;
+    entry.lastUsed = frameNumber_;
     std::copy(ids, ids + 6, entry.ids);
     entry.width = width;
     entry.height = height;

@@ -10615,5 +10615,491 @@
  },
  "Luminescente pré-multiplicado": {
   "en": "Luminescent premultiplied", "es": "Premultiplicado luminiscente", "ru": "Светящееся с предумножением", "hi": "ल्यूमिनेसेंट प्रीमल्टिप्लाइड", "id": "Pra-kali bercahaya", "ar": "مضيء مضروب مسبقًا", "zh": "发光预乘"
+ },
+ "Distância mínima": {
+  "en": "Minimum distance", "es": "Distancia mínima", "ru": "Минимальное расстояние", "hi": "न्यूनतम दूरी", "id": "Jarak minimum", "ar": "أقل مسافة", "zh": "最小间距"
+ },
+ "Inclinação máxima": {
+  "en": "Maximum slope", "es": "Inclinación máxima", "ru": "Максимальный наклон", "hi": "अधिकतम ढलान", "id": "Kemiringan maksimum", "ar": "أقصى ميل", "zh": "最大坡度"
+ },
+ "Seguir a superfície": {
+  "en": "Follow surface", "es": "Seguir la superficie", "ru": "Следовать поверхности", "hi": "सतह का अनुसरण", "id": "Ikuti permukaan", "ar": "اتباع السطح", "zh": "跟随表面"
+ },
+ "Distância da superfície": {
+  "en": "Distance from surface", "es": "Distancia a la superficie", "ru": "Расстояние от поверхности", "hi": "सतह से दूरी", "id": "Jarak dari permukaan", "ar": "المسافة عن السطح", "zh": "与表面的距离"
+ },
+ "Cópias na superfície": {
+  "en": "Copies on surface", "es": "Copias en la superficie", "ru": "Копии на поверхности", "hi": "सतह पर प्रतियाँ", "id": "Salinan di permukaan", "ar": "نسخ على السطح", "zh": "表面副本"
+ },
+ "Variação de escala": {
+  "en": "Scale variation", "es": "Variación de escala", "ru": "Разброс масштаба", "hi": "स्केल में बदलाव", "id": "Variasi skala", "ar": "تباين الحجم", "zh": "缩放变化"
+ },
+ "Inclinar ao acaso": {
+  "en": "Random tilt", "es": "Inclinación aleatoria", "ru": "Случайный наклон", "hi": "यादृच्छिक झुकाव", "id": "Kemiringan acak", "ar": "ميل عشوائي", "zh": "随机倾斜"
+ },
+ "Apoiar na superfície": {
+  "en": "Rest on surface", "es": "Apoyar en la superficie", "ru": "Ставить на поверхность", "hi": "सतह पर टिकाएँ", "id": "Letakkan di permukaan", "ar": "الاستناد إلى السطح", "zh": "贴放在表面上"
+ },
+ "Posição e escala": {
+  "en": "Position and scale", "es": "Posición y escala", "ru": "Положение и масштаб", "hi": "स्थिति और स्केल", "id": "Posisi dan skala", "ar": "الموضع والحجم", "zh": "位置和缩放"
+ },
+ "Afunilar": {
+  "en": "Taper", "es": "Estrechar", "ru": "Сузить", "hi": "पतला करें", "id": "Meruncing", "ar": "استدقاق", "zh": "锥化"
+ },
+ "Alongar": {
+  "en": "Stretch", "es": "Alargar", "ru": "Вытянуть", "hi": "लंबा करें", "id": "Memanjang", "ar": "إطالة", "zh": "拉长"
+ },
+ "Ponto fixo": {
+  "en": "Fixed point", "es": "Punto fijo", "ru": "Неподвижная точка", "hi": "स्थिर बिंदु", "id": "Titik tetap", "ar": "نقطة ثابتة", "zh": "固定点"
+ },
+ "Início do trecho": {
+  "en": "Range start", "es": "Inicio del tramo", "ru": "Начало участка", "hi": "हिस्से की शुरुआत", "id": "Awal rentang", "ar": "بداية النطاق", "zh": "区段起点"
+ },
+ "Fim do trecho": {
+  "en": "Range end", "es": "Fin del tramo", "ru": "Конец участка", "hi": "हिस्से का अंत", "id": "Akhir rentang", "ar": "نهاية النطاق", "zh": "区段终点"
+ },
+ "Trecho": {
+  "en": "Range", "es": "Tramo", "ru": "Участок", "hi": "हिस्सा", "id": "Rentang", "ar": "النطاق", "zh": "区段"
+ },
+ "Onda e ruído": {
+  "en": "Wave and noise", "es": "Onda y ruido", "ru": "Волна и шум", "hi": "लहर और नॉइज़", "id": "Gelombang dan derau", "ar": "الموجة والتشويش", "zh": "波浪和噪波"
+ },
+ "Malha": {
+  "en": "Mesh", "es": "Malla", "ru": "Сетка", "hi": "मेश", "id": "Mesh", "ar": "الشبكة", "zh": "网格"
+ },
+ "Circular": {
+  "en": "Circular", "es": "Circular", "ru": "Круговая", "hi": "गोलाकार", "id": "Melingkar", "ar": "دائري", "zh": "环形"
+ },
+ "Automática": {
+  "en": "Automatic", "es": "Automática", "ru": "Автоматически", "hi": "स्वचालित", "id": "Otomatis", "ar": "تلقائي", "zh": "自动"
+ },
+ "Leve": {
+  "en": "Light", "es": "Ligera", "ru": "Лёгкая", "hi": "हल्का", "id": "Ringan", "ar": "خفيف", "zh": "轻量"
+ },
+ "Fina": {
+  "en": "Fine", "es": "Fina", "ru": "Детальная", "hi": "बारीक", "id": "Halus", "ar": "دقيق", "zh": "精细"
+ },
+ "Atrito": {
+  "en": "Friction", "es": "Fricción", "ru": "Трение", "hi": "घर्षण", "id": "Gesekan", "ar": "الاحتكاك", "zh": "摩擦力"
+ },
+ "Altura do chão": {
+  "en": "Floor height", "es": "Altura del suelo", "ru": "Высота пола", "hi": "फ़र्श की ऊँचाई", "id": "Tinggi lantai", "ar": "ارتفاع الأرضية", "zh": "地面高度"
+ },
+ "Paredes invisíveis": {
+  "en": "Invisible walls", "es": "Paredes invisibles", "ru": "Невидимые стены", "hi": "अदृश्य दीवारें", "id": "Dinding tak terlihat", "ar": "جدران غير مرئية", "zh": "隐形墙"
+ },
+ "Empurrão": {
+  "en": "Push", "es": "Empuje", "ru": "Толчок", "hi": "धक्का", "id": "Dorongan", "ar": "دفعة", "zh": "推力"
+ },
+ "Empurrão aleatório": {
+  "en": "Random push", "es": "Empuje aleatorio", "ru": "Случайный толчок", "hi": "यादृच्छिक धक्का", "id": "Dorongan acak", "ar": "دفعة عشوائية", "zh": "随机推力"
+ },
+ "Forma de colisão": {
+  "en": "Collision shape", "es": "Forma de colisión", "ru": "Форма столкновения", "hi": "टकराव का आकार", "id": "Bentuk tabrakan", "ar": "شكل التصادم", "zh": "碰撞形状"
+ },
+ "Bloco": {
+  "en": "Block", "es": "Bloque", "ru": "Блок", "hi": "ब्लॉक", "id": "Balok", "ar": "كتلة", "zh": "方块"
+ },
+ "Duração da montagem": {
+  "en": "Assembly duration", "es": "Duración del montaje", "ru": "Длительность сборки", "hi": "जुड़ने की अवधि", "id": "Durasi perakitan", "ar": "مدة التجميع", "zh": "组装时长"
+ },
+ "Mundo": {
+  "en": "World", "es": "Mundo", "ru": "Мир", "hi": "दुनिया", "id": "Dunia", "ar": "العالم", "zh": "世界"
+ },
+ "Impulso inicial": {
+  "en": "Initial impulse", "es": "Impulso inicial", "ru": "Начальный импульс", "hi": "शुरुआती बल", "id": "Impuls awal", "ar": "الدفع الابتدائي", "zh": "初始冲量"
+ },
+ "Colisão e montagem": {
+  "en": "Collision and assembly", "es": "Colisión y montaje", "ru": "Столкновение и сборка", "hi": "टकराव और जोड़ना", "id": "Tabrakan dan perakitan", "ar": "التصادم والتجميع", "zh": "碰撞与组装"
+ },
+ "Câmera na mão": {
+  "en": "Handheld camera", "es": "Cámara en mano", "ru": "Камера с рук", "hi": "हैंडहेल्ड कैमरा", "id": "Kamera genggam", "ar": "كاميرا محمولة", "zh": "手持摄像机"
+ },
+ "Tremor de posição": {
+  "en": "Position shake", "es": "Temblor de posición", "ru": "Дрожание положения", "hi": "स्थिति का कंपन", "id": "Guncangan posisi", "ar": "اهتزاز الموضع", "zh": "位置抖动"
+ },
+ "Tremor de rotação": {
+  "en": "Rotation shake", "es": "Temblor de rotación", "ru": "Дрожание вращения", "hi": "घुमाव का कंपन", "id": "Guncangan rotasi", "ar": "اهتزاز الدوران", "zh": "旋转抖动"
+ },
+ "Velocidade da órbita": {
+  "en": "Orbit speed", "es": "Velocidad de la órbita", "ru": "Скорость орбиты", "hi": "ऑर्बिट की गति", "id": "Kecepatan orbit", "ar": "سرعة المدار", "zh": "环绕速度"
+ },
+ "Elevação": {
+  "en": "Elevation", "es": "Elevación", "ru": "Подъём", "hi": "ऊँचाई", "id": "Elevasi", "ar": "الارتفاع", "zh": "仰角"
+ },
+ "Zoom de vertigem": {
+  "en": "Dolly zoom", "es": "Zoom de vértigo", "ru": "Эффект головокружения", "hi": "डॉली ज़ूम", "id": "Zoom dolly", "ar": "زوم الدوار", "zh": "滑动变焦"
+ },
+ "Focar na camada": {
+  "en": "Focus on layer", "es": "Enfocar en la capa", "ru": "Фокус на слое", "hi": "लेयर पर फ़ोकस", "id": "Fokus pada lapisan", "ar": "التركيز على الطبقة", "zh": "对焦图层"
+ },
+ "Ajuste do foco": {
+  "en": "Focus offset", "es": "Ajuste de enfoque", "ru": "Смещение фокуса", "hi": "फ़ोकस समायोजन", "id": "Penyesuaian fokus", "ar": "ضبط التركيز", "zh": "对焦偏移"
+ },
+ "Órbita e zoom": {
+  "en": "Orbit and zoom", "es": "Órbita y zoom", "ru": "Орбита и зум", "hi": "ऑर्बिट और ज़ूम", "id": "Orbit dan zoom", "ar": "المدار والزوم", "zh": "环绕和变焦"
+ },
+ "Foco automático": {
+  "en": "Autofocus", "es": "Enfoque automático", "ru": "Автофокус", "hi": "ऑटोफ़ोकस", "id": "Fokus otomatis", "ar": "تركيز تلقائي", "zh": "自动对焦"
+ },
+ "Virar para fora": {
+  "en": "Face outward", "es": "Mirar hacia afuera", "ru": "Повернуть наружу", "hi": "बाहर की ओर मुँह", "id": "Menghadap keluar", "ar": "التوجيه للخارج", "zh": "朝外"
+ },
+ "Atraso por cópia": {
+  "en": "Delay per copy", "es": "Retraso por copia", "ru": "Задержка на копию", "hi": "हर प्रति की देरी", "id": "Jeda per salinan", "ar": "التأخير لكل نسخة", "zh": "每个副本的延迟"
+ },
+ "Entrar de": {
+  "en": "Enter from", "es": "Entrar desde", "ru": "Появление из", "hi": "यहाँ से प्रवेश", "id": "Masuk dari", "ar": "الدخول من", "zh": "进入位置"
+ },
+ "Entrar girando": {
+  "en": "Enter spinning", "es": "Entrar girando", "ru": "Вращение при появлении", "hi": "घूमते हुए प्रवेश", "id": "Masuk berputar", "ar": "الدخول مع دوران", "zh": "旋转进入"
+ },
+ "Escala na entrada": {
+  "en": "Entry scale", "es": "Escala de entrada", "ru": "Масштаб при появлении", "hi": "प्रवेश का स्केल", "id": "Skala masuk", "ar": "الحجم عند الدخول", "zh": "进入时缩放"
+ },
+ "Do começo": {
+  "en": "From the start", "es": "Desde el principio", "ru": "С начала", "hi": "शुरू से", "id": "Dari awal", "ar": "من البداية", "zh": "从头开始"
+ },
+ "Do fim": {
+  "en": "From the end", "es": "Desde el final", "ru": "С конца", "hi": "अंत से", "id": "Dari akhir", "ar": "من النهاية", "zh": "从末尾开始"
+ },
+ "Corte do preto": {
+  "en": "Black clip", "es": "Recorte del negro", "ru": "Отсечение чёрного", "hi": "काले की क्लिपिंग", "id": "Potong hitam", "ar": "اقتطاع الأسود", "zh": "黑色裁剪"
+ },
+ "Corte do branco": {
+  "en": "White clip", "es": "Recorte del blanco", "ru": "Отсечение белого", "hi": "सफ़ेद की क्लिपिंग", "id": "Potong putih", "ar": "اقتطاع الأبيض", "zh": "白色裁剪"
+ },
+ "Ajustar meios-tons neutros": {
+  "en": "Snap neutral midtones", "es": "Ajustar medios tonos neutros", "ru": "Нейтрализовать средние тона", "hi": "तटस्थ मिडटोन ठीक करें", "id": "Netralkan nada tengah", "ar": "ضبط الدرجات الوسطى المحايدة", "zh": "校正中性中间调"
+ },
+ "Equalizar": {
+  "en": "Equalize", "es": "Ecualizar", "ru": "Выравнивание", "hi": "इक्वलाइज़", "id": "Ratakan", "ar": "معادلة", "zh": "均衡"
+ },
+ "Quantidade automática": {
+  "en": "Automatic amount", "es": "Cantidad automática", "ru": "Автоматическая величина", "hi": "स्वचालित मात्रा", "id": "Jumlah otomatis", "ar": "مقدار تلقائي", "zh": "自动数量"
+ },
+ "Clarear sombras": {
+  "en": "Lift shadows", "es": "Aclarar sombras", "ru": "Осветлить тени", "hi": "छाया हल्की करें", "id": "Terangkan bayangan", "ar": "تفتيح الظلال", "zh": "提亮阴影"
+ },
+ "Escurecer realces": {
+  "en": "Lower highlights", "es": "Oscurecer luces", "ru": "Затемнить света", "hi": "हाइलाइट गहरे करें", "id": "Gelapkan sorotan", "ar": "تعتيم الإضاءات", "zh": "压暗高光"
+ },
+ "Largura tonal das sombras": {
+  "en": "Shadow tonal width", "es": "Ancho tonal de sombras", "ru": "Тональная ширина теней", "hi": "छाया की टोनल चौड़ाई", "id": "Lebar tonal bayangan", "ar": "العرض اللوني للظلال", "zh": "阴影色调宽度"
+ },
+ "Raio das sombras": {
+  "en": "Shadow radius", "es": "Radio de sombras", "ru": "Радиус теней", "hi": "छाया की त्रिज्या", "id": "Radius bayangan", "ar": "نصف قطر الظلال", "zh": "阴影半径"
+ },
+ "Largura tonal dos realces": {
+  "en": "Highlight tonal width", "es": "Ancho tonal de luces", "ru": "Тональная ширина светов", "hi": "हाइलाइट की टोनल चौड़ाई", "id": "Lebar tonal sorotan", "ar": "العرض اللوني للإضاءات", "zh": "高光色调宽度"
+ },
+ "Raio dos realces": {
+  "en": "Highlight radius", "es": "Radio de luces", "ru": "Радиус светов", "hi": "हाइलाइट की त्रिज्या", "id": "Radius sorotan", "ar": "نصف قطر الإضاءات", "zh": "高光半径"
+ },
+ "Correção de cor": {
+  "en": "Color correction", "es": "Corrección de color", "ru": "Коррекция цвета", "hi": "रंग सुधार", "id": "Koreksi warna", "ar": "تصحيح اللون", "zh": "颜色校正"
+ },
+ "Contraste dos meios-tons": {
+  "en": "Midtone contrast", "es": "Contraste de medios tonos", "ru": "Контраст средних тонов", "hi": "मिडटोन कंट्रास्ट", "id": "Kontras nada tengah", "ar": "تباين الدرجات الوسطى", "zh": "中间调对比度"
+ },
+ "Supressão": {
+  "en": "Suppression", "es": "Supresión", "ru": "Подавление", "hi": "दमन", "id": "Penekanan", "ar": "الكبت", "zh": "抑制"
+ },
+ "Cor da chave": {
+  "en": "Key color", "es": "Color clave", "ru": "Цвет ключа", "hi": "की का रंग", "id": "Warna kunci", "ar": "لون المفتاح", "zh": "键控颜色"
+ },
+ "Dessaturar": {
+  "en": "Desaturate", "es": "Desaturar", "ru": "Обесцветить", "hi": "रंग घटाएँ", "id": "Kurangi saturasi", "ar": "إزالة التشبع", "zh": "去饱和"
+ },
+ "Alcance do vazamento": {
+  "en": "Spill range", "es": "Alcance del derrame", "ru": "Диапазон засветки", "hi": "स्पिल की सीमा", "id": "Rentang tumpahan", "ar": "نطاق الانسكاب", "zh": "溢出范围"
+ },
+ "Correção da cor": {
+  "en": "Spill color correction", "es": "Corrección del color", "ru": "Коррекция оттенка", "hi": "रंग का सुधार", "id": "Koreksi warna tumpahan", "ar": "تصحيح لون الانسكاب", "zh": "溢出颜色校正"
+ },
+ "Correção do brilho": {
+  "en": "Brightness correction", "es": "Corrección del brillo", "ru": "Коррекция яркости", "hi": "चमक सुधार", "id": "Koreksi kecerahan", "ar": "تصحيح السطوع", "zh": "亮度校正"
+ },
+ "Camada do desfoque": {
+  "en": "Blur layer", "es": "Capa de desenfoque", "ru": "Слой размытия", "hi": "ब्लर लेयर", "id": "Lapisan buram", "ar": "طبقة التمويه", "zh": "模糊图层"
+ },
+ "Desfoque máximo": {
+  "en": "Maximum blur", "es": "Desenfoque máximo", "ru": "Максимальное размытие", "hi": "अधिकतम ब्लर", "id": "Buram maksimum", "ar": "أقصى تمويه", "zh": "最大模糊"
+ },
+ "Inverter desfoque": {
+  "en": "Invert blur", "es": "Invertir desenfoque", "ru": "Инвертировать размытие", "hi": "ब्लर उलटें", "id": "Balik buram", "ar": "عكس التمويه", "zh": "反转模糊"
+ },
+ "Agir no canal alfa": {
+  "en": "Operate on alpha channel", "es": "Actuar en el canal alfa", "ru": "Применять к альфа-каналу", "hi": "अल्फ़ा चैनल पर लागू करें", "id": "Terapkan ke kanal alfa", "ar": "التطبيق على قناة ألفا", "zh": "作用于 Alpha 通道"
+ },
+ "Brilho por canal": {
+  "en": "Brightness per channel", "es": "Brillo por canal", "ru": "Яркость по каналам", "hi": "प्रति चैनल चमक", "id": "Kecerahan per kanal", "ar": "السطوع لكل قناة", "zh": "每通道亮度"
+ },
+ "Sombras: vermelho": {
+  "en": "Shadows: red", "es": "Sombras: rojo", "ru": "Тени: красный", "hi": "छाया: लाल", "id": "Bayangan: merah", "ar": "الظلال: أحمر", "zh": "阴影：红"
+ },
+ "Sombras: verde": {
+  "en": "Shadows: green", "es": "Sombras: verde", "ru": "Тени: зелёный", "hi": "छाया: हरा", "id": "Bayangan: hijau", "ar": "الظلال: أخضر", "zh": "阴影：绿"
+ },
+ "Sombras: azul": {
+  "en": "Shadows: blue", "es": "Sombras: azul", "ru": "Тени: синий", "hi": "छाया: नीला", "id": "Bayangan: biru", "ar": "الظلال: أزرق", "zh": "阴影：蓝"
+ },
+ "Meios-tons: vermelho": {
+  "en": "Midtones: red", "es": "Medios tonos: rojo", "ru": "Средние тона: красный", "hi": "मिडटोन: लाल", "id": "Nada tengah: merah", "ar": "الدرجات الوسطى: أحمر", "zh": "中间调：红"
+ },
+ "Meios-tons: verde": {
+  "en": "Midtones: green", "es": "Medios tonos: verde", "ru": "Средние тона: зелёный", "hi": "मिडटोन: हरा", "id": "Nada tengah: hijau", "ar": "الدرجات الوسطى: أخضر", "zh": "中间调：绿"
+ },
+ "Meios-tons: azul": {
+  "en": "Midtones: blue", "es": "Medios tonos: azul", "ru": "Средние тона: синий", "hi": "मिडटोन: नीला", "id": "Nada tengah: biru", "ar": "الدرجات الوسطى: أزرق", "zh": "中间调：蓝"
+ },
+ "Realces: vermelho": {
+  "en": "Highlights: red", "es": "Luces: rojo", "ru": "Света: красный", "hi": "हाइलाइट: लाल", "id": "Sorotan: merah", "ar": "الإضاءات: أحمر", "zh": "高光：红"
+ },
+ "Realces: verde": {
+  "en": "Highlights: green", "es": "Luces: verde", "ru": "Света: зелёный", "hi": "हाइलाइट: हरा", "id": "Sorotan: hijau", "ar": "الإضاءات: أخضر", "zh": "高光：绿"
+ },
+ "Realces: azul": {
+  "en": "Highlights: blue", "es": "Luces: azul", "ru": "Света: синий", "hi": "हाइलाइट: नीला", "id": "Sorotan: biru", "ar": "الإضاءات: أزرق", "zh": "高光：蓝"
+ },
+ "Ponto de origem": {
+  "en": "Origin point", "es": "Punto de origen", "ru": "Точка источника", "hi": "उद्गम बिंदु", "id": "Titik asal", "ar": "نقطة المنشأ", "zh": "起始点"
+ },
+ "Parâmetros valem": {
+  "en": "Parameters are set", "es": "Los parámetros se fijan", "ru": "Параметры задаются", "hi": "पैरामीटर कब तय हों", "id": "Parameter ditetapkan", "ar": "تُضبط المعلمات", "zh": "参数设定时机"
+ },
+ "Profundidade da estrela": {
+  "en": "Star depth", "es": "Profundidad de la estrella", "ru": "Глубина звезды", "hi": "तारे की गहराई", "id": "Kedalaman bintang", "ar": "عمق النجمة", "zh": "星形深度"
+ },
+ "Tempo de vida": {
+  "en": "Lifespan", "es": "Tiempo de vida", "ru": "Время жизни", "hi": "जीवनकाल", "id": "Masa hidup", "ar": "مدة البقاء", "zh": "生命周期"
+ },
+ "Perfil": {
+  "en": "Profile", "es": "Perfil", "ru": "Профиль", "hi": "प्रोफ़ाइल", "id": "Profil", "ar": "المقطع", "zh": "轮廓类型"
+ },
+ "Espessura inicial": {
+  "en": "Start width", "es": "Grosor inicial", "ru": "Начальная толщина", "hi": "शुरुआती मोटाई", "id": "Ketebalan awal", "ar": "السُمك الابتدائي", "zh": "起始宽度"
+ },
+ "Espessura final": {
+  "en": "End width", "es": "Grosor final", "ru": "Конечная толщина", "hi": "अंतिम मोटाई", "id": "Ketebalan akhir", "ar": "السُمك النهائي", "zh": "结束宽度"
+ },
+ "Posição do pincel": {
+  "en": "Brush position", "es": "Posición del pincel", "ru": "Положение кисти", "hi": "ब्रश की स्थिति", "id": "Posisi kuas", "ar": "موضع الفرشاة", "zh": "画笔位置"
+ },
+ "Dureza do pincel": {
+  "en": "Brush hardness", "es": "Dureza del pincel", "ru": "Жёсткость кисти", "hi": "ब्रश की कठोरता", "id": "Kekerasan kuas", "ar": "صلابة الفرشاة", "zh": "画笔硬度"
+ },
+ "Opacidade do pincel": {
+  "en": "Brush opacity", "es": "Opacidad del pincel", "ru": "Непрозрачность кисти", "hi": "ब्रश की अपारदर्शिता", "id": "Opasitas kuas", "ar": "عتامة الفرشاة", "zh": "画笔不透明度"
+ },
+ "Duração do traço": {
+  "en": "Stroke length", "es": "Duración del trazo", "ru": "Длительность штриха", "hi": "स्ट्रोक की अवधि", "id": "Durasi goresan", "ar": "مدة الضربة", "zh": "描边时长"
+ },
+ "Espaço entre toques": {
+  "en": "Brush spacing", "es": "Espacio entre toques", "ru": "Интервал мазков", "hi": "ब्रश का अंतराल", "id": "Jarak sapuan", "ar": "تباعد اللمسات", "zh": "画笔间距"
+ },
+ "Tinta muda no tempo": {
+  "en": "Paint changes over time", "es": "La pintura cambia con el tiempo", "ru": "Краска меняется со временем", "hi": "समय के साथ रंग बदले", "id": "Cat berubah seiring waktu", "ar": "يتغير الطلاء مع الزمن", "zh": "颜料随时间变化"
+ },
+ "Pincel muda no tempo": {
+  "en": "Brush changes over time", "es": "El pincel cambia con el tiempo", "ru": "Кисть меняется со временем", "hi": "समय के साथ ब्रश बदले", "id": "Kuas berubah seiring waktu", "ar": "تتغير الفرشاة مع الزمن", "zh": "画笔随时间变化"
+ },
+ "Estilo da pintura": {
+  "en": "Paint style", "es": "Estilo de pintura", "ru": "Стиль рисования", "hi": "पेंट की शैली", "id": "Gaya lukisan", "ar": "نمط الرسم", "zh": "绘画样式"
+ },
+ "Todas as máscaras": {
+  "en": "All masks", "es": "Todas las máscaras", "ru": "Все маски", "hi": "सभी मास्क", "id": "Semua mask", "ar": "كل الأقنعة", "zh": "所有蒙版"
+ },
+ "Camada do contorno": {
+  "en": "Contour layer", "es": "Capa del contorno", "ru": "Слой контура", "hi": "आउटलाइन की लेयर", "id": "Lapisan kontur", "ar": "طبقة المحيط", "zh": "轮廓图层"
+ },
+ "Inverter entrada": {
+  "en": "Invert input", "es": "Invertir entrada", "ru": "Инвертировать вход", "hi": "इनपुट उलटें", "id": "Balik masukan", "ar": "عكس الإدخال", "zh": "反转输入"
+ },
+ "Desfoque prévio": {
+  "en": "Pre-blur", "es": "Desenfoque previo", "ru": "Предварительное размытие", "hi": "पहले ब्लर", "id": "Buram awal", "ar": "تمويه مسبق", "zh": "预模糊"
+ },
+ "Menor contorno": {
+  "en": "Shortest contour", "es": "Contorno más corto", "ru": "Минимальный контур", "hi": "सबसे छोटी आउटलाइन", "id": "Kontur terpendek", "ar": "أقصر محيط", "zh": "最短轮廓"
+ },
+ "Segmentos": {
+  "en": "Segments", "es": "Segmentos", "ru": "Сегменты", "hi": "खंड", "id": "Segmen", "ar": "المقاطع", "zh": "分段"
+ },
+ "Contornos menores têm": {
+  "en": "Shorter contours have", "es": "Los contornos menores tienen", "ru": "Короткие контуры имеют", "hi": "छोटी आउटलाइन में", "id": "Kontur lebih pendek memiliki", "ar": "للمحيطات الأقصر", "zh": "较短轮廓具有"
+ },
+ "Fase aleatória": {
+  "en": "Random phase", "es": "Fase aleatoria", "ru": "Случайная фаза", "hi": "रैंडम फ़ेज़", "id": "Fase acak", "ar": "طور عشوائي", "zh": "随机相位"
+ },
+ "Dureza": {
+  "en": "Hardness", "es": "Dureza", "ru": "Жёсткость", "hi": "कठोरता", "id": "Kekerasan", "ar": "الصلابة", "zh": "硬度"
+ },
+ "Opacidade no início": {
+  "en": "Start opacity", "es": "Opacidad inicial", "ru": "Непрозрачность в начале", "hi": "शुरुआत की अपारदर्शिता", "id": "Opasitas awal", "ar": "العتامة في البداية", "zh": "起点不透明度"
+ },
+ "Opacidade no meio": {
+  "en": "Midpoint opacity", "es": "Opacidad en el medio", "ru": "Непрозрачность в середине", "hi": "बीच की अपारदर्शिता", "id": "Opasitas tengah", "ar": "العتامة في الوسط", "zh": "中点不透明度"
+ },
+ "Posição do meio": {
+  "en": "Midpoint position", "es": "Posición del medio", "ru": "Положение середины", "hi": "बीच की स्थिति", "id": "Posisi tengah", "ar": "موضع الوسط", "zh": "中点位置"
+ },
+ "Opacidade no fim": {
+  "en": "End opacity", "es": "Opacidad final", "ru": "Непрозрачность в конце", "hi": "अंत की अपारदर्शिता", "id": "Opasitas akhir", "ar": "العتامة في النهاية", "zh": "终点不透明度"
+ },
+ "Variação das curvas": {
+  "en": "Curviness variation", "es": "Variación de las curvas", "ru": "Разброс изгиба", "hi": "घुमाव में बदलाव", "id": "Variasi lengkungan", "ar": "تباين الانحناء", "zh": "弯曲变化"
+ },
+ "Variação do espaçamento": {
+  "en": "Spacing variation", "es": "Variación del espaciado", "ru": "Разброс интервала", "hi": "अंतराल में बदलाव", "id": "Variasi jarak", "ar": "تباين التباعد", "zh": "间距变化"
+ },
+ "Avanço na borda": {
+  "en": "Path overlap", "es": "Rebase del borde", "ru": "Выход за край", "hi": "किनारे से आगे", "id": "Luapan tepi", "ar": "تجاوز الحافة", "zh": "路径重叠"
+ },
+ "Variação do avanço": {
+  "en": "Path overlap variation", "es": "Variación del rebase", "ru": "Разброс выхода за край", "hi": "आगे जाने में बदलाव", "id": "Variasi luapan", "ar": "تباين التجاوز", "zh": "路径重叠变化"
+ },
+ "Tremores por segundo": {
+  "en": "Wiggles per second", "es": "Temblores por segundo", "ru": "Колебаний в секунду", "hi": "प्रति सेकंड कंपन", "id": "Goyangan per detik", "ar": "اهتزازات في الثانية", "zh": "每秒摆动"
+ },
+ "Deslocamento do ruído": {
+  "en": "Noise offset", "es": "Desplazamiento del ruido", "ru": "Смещение шума", "hi": "नॉइज़ का विस्थापन", "id": "Offset derau", "ar": "إزاحة الضجيج", "zh": "噪波偏移"
+ },
+ "Origem do fluxo": {
+  "en": "Flow source", "es": "Origen del flujo", "ru": "Источник потока", "hi": "प्रवाह का स्रोत", "id": "Sumber aliran", "ar": "مصدر التدفق", "zh": "流动来源"
+ },
+ "Espelhar nas bordas": {
+  "en": "Mirror edges", "es": "Reflejar en los bordes", "ru": "Отражать края", "hi": "किनारों पर दर्पण", "id": "Cerminkan tepi", "ar": "عكس عند الحواف", "zh": "镜像边缘"
+ },
+ "Ver": {
+  "en": "View", "es": "Ver", "ru": "Вид", "hi": "देखें", "id": "Tampilan", "ar": "العرض", "zh": "视图"
+ },
+ "No nascimento": {
+  "en": "At birth", "es": "Al nacer", "ru": "При появлении", "hi": "जन्म पर", "id": "Saat lahir", "ar": "عند النشأة", "zh": "诞生时"
+ },
+ "A cada quadro": {
+  "en": "Each frame", "es": "En cada fotograma", "ru": "На каждом кадре", "hi": "हर फ़्रेम पर", "id": "Setiap frame", "ar": "في كل إطار", "zh": "每一帧"
+ },
+ "Reto": {
+  "en": "Flat", "es": "Recto", "ru": "Прямой", "hi": "सपाट", "id": "Datar", "ar": "مسطح", "zh": "平直"
+ },
+ "Só as ondas": {
+  "en": "Waves only", "es": "Solo las ondas", "ru": "Только волны", "hi": "केवल तरंगें", "id": "Hanya gelombang", "ar": "الموجات فقط", "zh": "仅波纹"
+ },
+ "Sobre a imagem": {
+  "en": "On the image", "es": "Sobre la imagen", "ru": "Поверх изображения", "hi": "इमेज के ऊपर", "id": "Di atas gambar", "ar": "فوق الصورة", "zh": "在图像之上"
+ },
+ "Revelar a imagem": {
+  "en": "Reveal the image", "es": "Revelar la imagen", "ru": "Проявить изображение", "hi": "इमेज दिखाएँ", "id": "Tampakkan gambar", "ar": "كشف الصورة", "zh": "显露图像"
+ },
+ "Tamanho e dureza": {
+  "en": "Size and hardness", "es": "Tamaño y dureza", "ru": "Размер и жёсткость", "hi": "आकार और कठोरता", "id": "Ukuran dan kekerasan", "ar": "الحجم والصلابة", "zh": "大小和硬度"
+ },
+ "Agrupados": {
+  "en": "Bunched", "es": "Agrupados", "ru": "Сгруппированы", "hi": "समूह में", "id": "Berkelompok", "ar": "مجمّعة", "zh": "成束"
+ },
+ "Por igual": {
+  "en": "Even", "es": "Uniformes", "ru": "Равномерно", "hi": "समान रूप से", "id": "Merata", "ar": "بالتساوي", "zh": "均匀"
+ },
+ "O mesmo número": {
+  "en": "The same number", "es": "El mismo número", "ru": "Столько же", "hi": "उतनी ही संख्या", "id": "Jumlah yang sama", "ar": "العدد نفسه", "zh": "相同数目"
+ },
+ "Menos segmentos": {
+  "en": "Fewer segments", "es": "Menos segmentos", "ru": "Меньше сегментов", "hi": "कम खंड", "id": "Lebih sedikit segmen", "ar": "مقاطع أقل", "zh": "较少分段"
+ },
+ "Máscara da camada": {
+  "en": "Layer matte", "es": "Máscara de la capa", "ru": "Маска слоя", "hi": "लेयर का मास्क", "id": "Matte lapisan", "ar": "قناع الطبقة", "zh": "图层遮罩"
+ },
+ "Parado": {
+  "en": "Static", "es": "Quieto", "ru": "Неподвижно", "hi": "स्थिर", "id": "Diam", "ar": "ثابت", "zh": "静止"
+ },
+ "Em saltos": {
+  "en": "Jumpy", "es": "A saltos", "ru": "Скачками", "hi": "झटकों में", "id": "Melompat", "ar": "متقطع", "zh": "跳跃"
+ },
+ "Só o rabisco": {
+  "en": "Scribble only", "es": "Solo el garabato", "ru": "Только штриховка", "hi": "केवल स्क्रिबल", "id": "Hanya coretan", "ar": "الخربشة فقط", "zh": "仅涂写"
+ },
+ "Ruído gerado": {
+  "en": "Generated noise", "es": "Ruido generado", "ru": "Созданный шум", "hi": "बनाया गया नॉइज़", "id": "Derau buatan", "ar": "ضجيج مولّد", "zh": "生成的噪波"
+ },
+ "Brilho da camada": {
+  "en": "Layer brightness", "es": "Brillo de la capa", "ru": "Яркость слоя", "hi": "लेयर की चमक", "id": "Kecerahan lapisan", "ar": "سطوع الطبقة", "zh": "图层亮度"
+ },
+ "Fluxo": {
+  "en": "Flow", "es": "Flujo", "ru": "Поток", "hi": "प्रवाह", "id": "Aliran", "ar": "التدفق", "zh": "流动"
+ },
+ "Tom do robô": {
+  "en": "Robot tone", "es": "Tono del robot", "ru": "Тон робота", "hi": "रोबोट का स्वर", "id": "Nada robot", "ar": "نغمة الروبوت", "zh": "机器人音调"
+ },
+ "Rádio": {
+  "en": "Radio", "es": "Radio", "ru": "Радио", "hi": "रेडियो", "id": "Radio", "ar": "راديو", "zh": "收音机"
+ },
+ "Mais opções": {
+  "en": "More options", "es": "Más opciones", "ru": "Дополнительно", "hi": "और विकल्प", "id": "Opsi lain", "ar": "خيارات أخرى", "zh": "更多选项"
+ },
+ "Meios-tons": {
+  "en": "Midtones", "es": "Medios tonos", "ru": "Средние тона", "hi": "मिडटोन", "id": "Nada tengah", "ar": "الدرجات الوسطى", "zh": "中间调"
+ },
+ "Ajustes do Ultra": {
+  "en": "Ultra settings", "es": "Ajustes de Ultra", "ru": "Настройки Ultra", "hi": "अल्ट्रा सेटिंग्स", "id": "Setelan Ultra", "ar": "إعدادات Ultra", "zh": "Ultra 设置"
+ },
+ "Opções do traço": {
+  "en": "Stroke options", "es": "Opciones del trazo", "ru": "Параметры штриха", "hi": "स्ट्रोक के विकल्प", "id": "Opsi goresan", "ar": "خيارات الضربة", "zh": "描边选项"
+ },
+ "Opções do fluxo": {
+  "en": "Flow options", "es": "Opciones del flujo", "ru": "Параметры потока", "hi": "प्रवाह के विकल्प", "id": "Opsi aliran", "ar": "خيارات التدفق", "zh": "流动选项"
+ },
+ "Sem camada escolhida, vale o brilho desta mesma.": {
+  "en": "With no layer chosen, this layer's own brightness is used.", "es": "Sin capa elegida, se usa el brillo de esta misma.", "ru": "Если слой не выбран, используется яркость этого слоя.", "hi": "कोई लेयर न चुनने पर इसी लेयर की चमक ली जाती है।", "id": "Tanpa lapisan terpilih, kecerahan lapisan ini yang dipakai.", "ar": "إن لم تُختر طبقة، يُستخدم سطوع هذه الطبقة نفسها.", "zh": "未选择图层时，使用本图层自身的亮度。"
+ },
+ "Anime a posição do pincel: o rastro dela vira o traço.": {
+  "en": "Animate the brush position: its trail becomes the stroke.", "es": "Anima la posición del pincel: su rastro se convierte en el trazo.", "ru": "Анимируйте положение кисти: её след станет штрихом.", "hi": "ब्रश की स्थिति एनिमेट करें: उसका निशान स्ट्रोक बनता है।", "id": "Animasikan posisi kuas: jejaknya menjadi goresan.", "ar": "حرّك موضع الفرشاة: يصبح أثرها هو الضربة.", "zh": "为画笔位置制作动画：其轨迹即成为笔触。"
+ },
+ "Zero guarda o traço inteiro desde o começo da camada.": {
+  "en": "Zero keeps the whole stroke since the start of the layer.", "es": "Cero conserva el trazo entero desde el inicio de la capa.", "ru": "Ноль сохраняет весь штрих с начала слоя.", "hi": "शून्य रखने पर लेयर की शुरुआत से पूरा स्ट्रोक बना रहता है।", "id": "Nol menyimpan seluruh goresan sejak awal lapisan.", "ar": "الصفر يُبقي الضربة كاملة منذ بداية الطبقة.", "zh": "设为零可保留从图层开始以来的整条笔触。"
+ },
+ "Sem camada escolhida, valem as máscaras desta. A máscara pode ficar em Nenhum só para guiar o traço.": {
+  "en": "With no layer chosen, this layer's masks are used. A mask can be set to None just to guide the stroke.", "es": "Sin capa elegida, se usan las máscaras de esta. La máscara puede quedar en Ninguno solo para guiar el trazo.", "ru": "Если слой не выбран, используются маски этого слоя. Маску можно оставить в режиме «Нет», чтобы она только направляла штрих.", "hi": "कोई लेयर न चुनने पर इसी के मास्क लिए जाते हैं। केवल स्ट्रोक को राह देने के लिए मास्क को 'कोई नहीं' पर रख सकते हैं।", "id": "Tanpa lapisan terpilih, mask lapisan ini yang dipakai. Mask boleh disetel ke Tidak ada hanya untuk memandu goresan.", "ar": "إن لم تُختر طبقة، تُستخدم أقنعة هذه الطبقة. يمكن ترك القناع على «بلا» لتوجيه الضربة فقط.", "zh": "未选择图层时，使用本图层的蒙版。蒙版可设为“无”，仅用于引导笔触。"
+ },
+ "Sem camada escolhida, o contorno sai desta mesma.": {
+  "en": "With no layer chosen, the contour comes from this layer.", "es": "Sin capa elegida, el contorno sale de esta misma.", "ru": "Если слой не выбран, контур берётся с этого слоя.", "hi": "कोई लेयर न चुनने पर आउटलाइन इसी लेयर से बनती है।", "id": "Tanpa lapisan terpilih, kontur diambil dari lapisan ini.", "ar": "إن لم تُختر طبقة، يؤخذ المحيط من هذه الطبقة نفسها.", "zh": "未选择图层时，轮廓取自本图层。"
+ },
+ "Tamanho das cópias": {
+  "en": "Copy size", "es": "Tamaño de las copias", "ru": "Размер копий", "hi": "प्रतियों का आकार", "id": "Ukuran salinan", "ar": "حجم النسخ", "zh": "副本大小"
+ },
+ "Diamante": {
+  "en": "Diamond", "es": "Diamante", "ru": "Бриллиант", "hi": "हीरा", "id": "Berlian", "ar": "ألماس", "zh": "钻石"
+ },
+ "Anamórfico dourado": {
+  "en": "Golden anamorphic", "es": "Anamórfico dorado", "ru": "Золотой анаморфотный", "hi": "सुनहरा एनामॉर्फिक", "id": "Anamorfik emas", "ar": "أنامورفي ذهبي", "zh": "金色变形"
+ },
+ "Luz de palco": {
+  "en": "Stage light", "es": "Luz de escenario", "ru": "Сценический свет", "hi": "मंच की रोशनी", "id": "Lampu panggung", "ar": "إضاءة مسرح", "zh": "舞台灯光"
+ },
+ "Eclipse": {
+  "en": "Eclipse", "es": "Eclipse", "ru": "Затмение", "hi": "ग्रहण", "id": "Gerhana", "ar": "كسوف", "zh": "日食"
+ },
+ "Lente antiga": {
+  "en": "Vintage lens", "es": "Lente antigua", "ru": "Старый объектив", "hi": "पुराना लेंस", "id": "Lensa kuno", "ar": "عدسة قديمة", "zh": "复古镜头"
+ },
+ "Faróis": {
+  "en": "Headlights", "es": "Faros", "ru": "Фары", "hi": "हेडलाइट", "id": "Lampu depan", "ar": "مصابيح أمامية", "zh": "车灯"
+ },
+ "Galáxia": {
+  "en": "Galaxy", "es": "Galaxia", "ru": "Галактика", "hi": "आकाशगंगा", "id": "Galaksi", "ar": "مجرة", "zh": "星系"
+ },
+ "Brasa": {
+  "en": "Ember", "es": "Brasa", "ru": "Тлеющий уголь", "hi": "अंगारा", "id": "Bara api", "ar": "جمر", "zh": "余烬"
+ },
+ "Objetos 3D na frente": {
+  "en": "3D objects in front", "es": "Objetos 3D delante", "ru": "3D-объекты спереди", "hi": "सामने के 3D ऑब्जेक्ट", "id": "Objek 3D di depan", "ar": "كائنات ثلاثية الأبعاد في المقدمة", "zh": "前方的 3D 物体"
+ },
+ "Atrás dos objetos": {
+  "en": "Behind objects", "es": "Detrás de los objetos", "ru": "За объектами", "hi": "ऑब्जेक्ट के पीछे", "id": "Di belakang objek", "ar": "خلف الكائنات", "zh": "在物体后面"
+ },
+ "Some quando coberto": {
+  "en": "Fades when covered", "es": "Desaparece al cubrirse", "ru": "Гаснет, если закрыт", "hi": "ढकने पर गायब", "id": "Hilang saat tertutup", "ar": "يختفي عند تغطيته", "zh": "被遮挡时消失"
+ },
+ "Sempre na frente": {
+  "en": "Always in front", "es": "Siempre delante", "ru": "Всегда спереди", "hi": "हमेशा सामने", "id": "Selalu di depan", "ar": "دائمًا في المقدمة", "zh": "始终在前面"
  }
 }

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ferramentas de cena 3D (22/12/2026): deformar, espalhar, física e movimento de câmera. -->
+<resources>
+    <string name="s3t_title">场景工具</string>
+    <string name="s3t_deform_more">再添加一个变形</string>
+    <string name="fx3d_name_deform">3D 变形</string>
+    <string name="fx3d_desc_deform">扭转、弯曲、收窄、拉伸、起伏或圆化 3D 对象，可叠加多个。</string>
+    <string name="fx3d_name_scatter">表面散布</string>
+    <string name="fx3d_desc_scatter">将对象的副本分布到另一个 3D 图层上，全部共用一个网格。</string>
+    <string name="fx3d_name_physics">物理坠落</string>
+    <string name="fx3d_desc_physics">字母、部件或副本下落、碰撞并堆叠；反向播放则组装成对象。</string>
+    <string name="fx3d_name_camera_motion">相机运动</string>
+    <string name="fx3d_desc_camera_motion">手持镜头、环绕目标、滑动变焦和自动对焦。</string>
+    <string name="fxp_deform_twist">扭转</string>
+    <string name="fxp_deform_arc">弧形</string>
+    <string name="fxp_deform_ring">圆环</string>
+    <string name="fxp_deform_tip">尖端</string>
+    <string name="fxp_deform_flag">旗帜</string>
+    <string name="fxp_deform_jelly">果冻</string>
+    <string name="fxp_deform_ball">球</string>
+    <string name="fxp_physics_fall">坠落</string>
+    <string name="fxp_physics_rubber">橡胶</string>
+    <string name="fxp_physics_burst">迸发</string>
+    <string name="fxp_physics_build">组装</string>
+    <string name="fxp_camera_hand">轻微手持</string>
+    <string name="fxp_camera_action">动作</string>
+    <string name="fxp_camera_orbit">完整环绕</string>
+    <string name="copies_sphere">球体</string>
+    <string name="copies_spiral">螺旋</string>
+    <string name="copies_cube">立方体</string>
+    <string name="copies_rise">波浪入场</string>
+</resources>

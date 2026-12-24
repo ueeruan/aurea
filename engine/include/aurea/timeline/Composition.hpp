@@ -122,7 +122,11 @@ struct PostProcessSettings {
     u32  rayTracing = 0;
     /// Força da luz que rebate (GI de 1 rebatimento): 0 = só o céu, 1 = física, até 2.
     f32  rayTracingGi = 1.0f;
+    /// v88: como a luz rebatida é calculada. 0 = por pixel (projeto antigo abre
+    /// igual); 1 = em meia resolução com reconstrução. Escolher o modo grava 1.
+    u32  rayTracingVersion = 0;
 };
+inline constexpr u32 kRayTracingVersion = 1;
 /// Teto do modo de traçado de raios (PostProcessSettings::rayTracing).
 inline constexpr u32 kRayTracingModeCount = 3;
 
@@ -307,6 +311,8 @@ public:
     /// fecha o buraco. Modo Composição (padrão): tudo livre, camada por camada.
     [[nodiscard]] bool edit_mode() const noexcept { return editMode_; }
     void set_edit_mode(bool on) noexcept { editMode_ = on; }
+    /// 1.2.6: nenhuma linha magnética; tempo, trilha e ordem das camadas não mudam.
+    void release_magnetic_lines() noexcept;
     /// "Ocultar camadas tímidas" (o Hide Shy Layers do AE): a timeline deixa
     /// de mostrar as camadas com `Layer::shy`. Não muda o quadro. v65.
     [[nodiscard]] bool hide_shy() const noexcept { return hideShy_; }

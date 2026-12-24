@@ -31,10 +31,19 @@ private:size_t live_=0,peak_=0;
 }
 struct ForegroundEstimator::Impl { ncnn::Net net; bool ready=false, gpu=false; f32 ms=0; };
 ForegroundEstimator::ForegroundEstimator() : impl_(new(std::nothrow) Impl) {}
-ForegroundEstimator::~ForegroundEstimator() = default;
+ForegroundEstimator::~ForegroundEstimator() { unload(); }
 bool ForegroundEstimator::loaded() const noexcept { return impl_ && impl_->ready; }
 f32 ForegroundEstimator::last_inference_ms() const noexcept { return impl_ ? impl_->ms : 0; }
-void ForegroundEstimator::unload() noexcept { if(impl_) {impl_->net.clear();impl_->ready=false;} }
+void ForegroundEstimator::unload() noexcept {
+    if (!impl_) return;
+#if NCNN_VULKAN
+    // Ver DepthEstimator.cpp: num dono estático a rede sobrevive ao atexit do ncnn, e soltar os
+    // buffers do dispositivo já destruído derrubava o processo ao fechar. Só nesse caso fica com o sistema.
+    if (impl_->net.opt.use_vulkan_compute && ncnn::get_gpu_instance() == VK_NULL_HANDLE) { (void)impl_.release(); return; }
+#endif
+    impl_->net.clear();
+    impl_->ready = false;
+}
 bool ForegroundEstimator::uses_gpu() const noexcept { return loaded() && impl_->gpu; }
 Status ForegroundEstimator::load(bool preferGpu) try {
     if(!impl_) return Errc::OutOfMemory; unload();

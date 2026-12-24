@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ferramentas de cena 3D (22/12/2026): deformar, espalhar, física e movimento de câmera. -->
+<resources>
+    <string name="s3t_title">Herramientas de escena</string>
+    <string name="s3t_deform_more">Añadir otra deformación</string>
+    <string name="fx3d_name_deform">Deformar 3D</string>
+    <string name="fx3d_desc_deform">Tuerce, dobla, afina, estira, ondula o redondea el objeto 3D. Puedes apilar varios.</string>
+    <string name="fx3d_name_scatter">Esparcir en la superficie</string>
+    <string name="fx3d_desc_scatter">Distribuye copias del objeto sobre otra capa 3D. Todas comparten una sola malla.</string>
+    <string name="fx3d_name_physics">Caída con física</string>
+    <string name="fx3d_desc_physics">Letras, partes o copias caen, chocan y se apilan. Al revés, arman el objeto.</string>
+    <string name="fx3d_name_camera_motion">Movimiento de cámara</string>
+    <string name="fx3d_desc_camera_motion">Cámara en mano, órbita alrededor del objetivo, zoom de vértigo y enfoque automático.</string>
+    <string name="fxp_deform_twist">Torsión</string>
+    <string name="fxp_deform_arc">Arco</string>
+    <string name="fxp_deform_ring">Anillo</string>
+    <string name="fxp_deform_tip">Punta</string>
+    <string name="fxp_deform_flag">Bandera</string>
+    <string name="fxp_deform_jelly">Gelatina</string>
+    <string name="fxp_deform_ball">Bola</string>
+    <string name="fxp_physics_fall">Caer</string>
+    <string name="fxp_physics_rubber">Goma</string>
+    <string name="fxp_physics_burst">Estallar</string>
+    <string name="fxp_physics_build">Armar</string>
+    <string name="fxp_camera_hand">Mano suave</string>
+    <string name="fxp_camera_action">Acción</string>
+    <string name="fxp_camera_orbit">Vuelta completa</string>
+    <string name="copies_sphere">Esfera</string>
+    <string name="copies_spiral">Espiral</string>
+    <string name="copies_cube">Cubo</string>
+    <string name="copies_rise">Entrada en ola</string>
+</resources>

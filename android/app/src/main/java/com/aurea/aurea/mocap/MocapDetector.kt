@@ -52,9 +52,13 @@ class MocapDetector(private val context: Context) {
         sink: (FloatArray, Int, Float) -> Unit,
     ): Int = withContext(Dispatchers.Default) {
         val retriever = MediaMetadataRetriever()
+        // Só CPU: para oferecer a GPU o ML Kit roda um teste num processo à parte, e nesta versão ele
+        // sempre aborta (o AAR veio sem um campo que o JNI dele lê). A análise já era na CPU.
         val detector: PoseDetector = PoseDetection.getClient(
-            if (reduced) PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.STREAM_MODE).build()
-            else AccuratePoseDetectorOptions.Builder().setDetectorMode(AccuratePoseDetectorOptions.STREAM_MODE).build(),
+            if (reduced) PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.STREAM_MODE)
+                .setPreferredHardwareConfigs(PoseDetectorOptions.CPU).build()
+            else AccuratePoseDetectorOptions.Builder().setDetectorMode(AccuratePoseDetectorOptions.STREAM_MODE)
+                .setPreferredHardwareConfigs(AccuratePoseDetectorOptions.CPU).build(),
         )
         val buffer = FloatArray(BATCH * FRAME_FLOATS)
         var pending = 0

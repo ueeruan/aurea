@@ -184,6 +184,21 @@ def curva(f, y, h, cor, w=4, x0=20, x1=236, d=None):
     linha(d, [(x0 + (x1 - x0) * i / 300, y - h * f(i / 300)) for i in range(301)], cor, w)
 
 
+@arte("aurea.audio.voice_changer")
+def _():
+    im = fundo(); d = ImageDraw.Draw(im)
+    env = lambda t: math.exp(-((t - .5) * 3.2) ** 2)
+    curva(lambda t: env(t) * math.sin(t * 14 * math.pi), 72, 38, CINZA, 4, d=d)
+    curva(lambda t: env(t) * math.sin(t * 38 * math.pi), 184, 46, ROSA, 4, d=d)
+    return im
+
+
+@arte("aurea.audio.leveler")
+def _():
+    e = toques((.04, .30, .56, .80), (.30, 1, .22, .70), 14)
+    return antes_depois(e, np.minimum(e * 2.6, .55 + .12 * e))
+
+
 @arte("aurea.audio.distortion")
 def _():
     im = fundo(); d = ImageDraw.Draw(im)
@@ -491,6 +506,58 @@ def _():
     pilha(im, [(x, y, 24, CINZA, 255, 0) for x, y in ((36, 178), (36, 144), (36, 110))])
     pilha(im, [(170, 204, 34, AZUL, 255, 0), (170, 130, 34, AZUL, 255, 0), (170, 56, 34, AZUL, 255, 0)])
     d = ImageDraw.Draw(im); linha(d, [(78, 138), (110, 138)], OURO, 5); d.polygon([(124 * K, 138 * K), (106 * K, 127 * K), (106 * K, 149 * K)], fill=OURO)
+    return im
+
+
+@arte("aurea.3d.deform")
+def _():
+    """Barra torcida: fatias giradas de baixo para cima."""
+    im = fundo()
+    for i in range(110):
+        t = i / 109
+        cubo(im, 128, 196 - 146 * t, 44, tuple(int(a + (b - a) * t) for a, b in zip(AZUL, ROSA)), 255, 100 * t)
+    return im
+
+
+@arte("aurea.3d.scatter_surface")
+def _():
+    """Bola coberta de cubinhos."""
+    im = fundo(); d = ImageDraw.Draw(im)
+    disco(d, 128, 134, 74, (58, 74, 108)); disco(d, 108, 110, 40, (70, 88, 126))
+    pontos = []
+    for i in range(90):
+        y = 1 - (2 * i + 1) / 90; r = math.sqrt(1 - y * y); a = 2.39996 * i
+        if math.sin(a) * r > -.15:
+            pontos.append((math.sin(a) * r, math.cos(a) * r, y, i))
+    for z, x, y, i in sorted(pontos):
+        cubo(im, 128 + 80 * x, 134 - 80 * y, 9 + 3 * (i % 3) / 2, (OURO, VERDE, AZUL)[i % 3], 255, i * 31 % 90)
+    return im
+
+
+@arte("aurea.3d.physics")
+def _():
+    """Blocos caindo e empilhando no chão."""
+    im = fundo(); d = ImageDraw.Draw(im)
+    d.polygon([(128 * K, 150 * K), (250 * K, 206 * K), (128 * K, 250 * K), (6 * K, 206 * K)], fill=(44, 56, 84))
+    pilha(im, [(92, 188, 24, AZUL, 255, 10), (150, 184, 24, OURO, 255, 40), (118, 208, 24, ROSA, 255, -18), (124, 162, 24, VERDE, 255, 25)])
+    pilha(im, [(170, 96, 22, AZUL, 255, 55), (92, 54, 22, OURO, 255, 20)])
+    d = ImageDraw.Draw(im)
+    for x, y in ((170, 60), (92, 18)):
+        linha(d, [(x - 12, y), (x - 12, y - 22)], CINZA, 3); linha(d, [(x + 12, y - 4), (x + 12, y - 26)], CINZA, 3)
+    return im
+
+
+@arte("aurea.camera.motion")
+def _():
+    """A câmera em órbita, mirando o objeto."""
+    im = fundo(); d = ImageDraw.Draw(im)
+    d.ellipse([28 * K, 92 * K, 228 * K, 196 * K], outline=(84, 104, 146), width=3 * K)
+    cubo(im, 128, 128, 34, OURO, 255, 20)
+    d = ImageDraw.Draw(im)
+    linha(d, [(128, 144), (66, 184)], CINZA, 2)
+    caixa(d, 34, 176, 84, 208, AZUL, 7); d.polygon([(80 * K, 188 * K), (98 * K, 172 * K), (98 * K, 200 * K)], fill=AZUL)
+    disco(d, 50, 168, 11, CLARO); disco(d, 72, 168, 11, CLARO)
+    d.polygon([(214 * K, 170 * K), (196 * K, 168 * K), (208 * K, 188 * K)], fill=CLARO)
     return im
 
 

@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.repeatOnLifecycle
 import com.aurea.aurea.R
 import com.aurea.aurea.community.CommunityApi
 import com.aurea.aurea.community.CommunityPost
@@ -99,13 +100,15 @@ internal fun HomeHero(
     val scope = rememberCoroutineScope()
     val reduceMotion = rememberReduceMotion()
     // Passa sozinho; parado com "reduzir movimento" ou enquanto o dedo arrasta.
-    LaunchedEffect(pager, reduceMotion) {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(pager, reduceMotion, lifecycle) {
         if (reduceMotion) return@LaunchedEffect
-        while (true) {
+        // Fora da tela não passa (o laço seguia acordando a CPU com o app em segundo plano).
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) {
             // A boas-vindas fica um ciclo inteiro da animação (15 s); os melhores do mês, 7 s.
             delay(if (pager.currentPage == 0) WelcomeLoopMs.toLong() else if (bestVideo) BestLoopMs else HeroAutoMs)
             if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % HeroPages)
-        }
+        } }
     }
     val shape = RoundedCornerShape(22.dp)
     val pageLabel = stringResource(R.string.home_hero_page, pager.currentPage + 1, HeroPages)

@@ -4,6 +4,13 @@
 #include <utility>
 
 namespace aurea::scene3d {
+namespace {
+EnvironmentMaps build_maps(const HdriPixels* pixels, const EnvironmentQuality& quality) {
+    if (pixels && pixels->width > 0 && !pixels->rgb.empty())
+        return build_environment_from_equirect(pixels->rgb.data(), pixels->width, pixels->height, quality);
+    return build_studio_environment(quality);
+}
+} // namespace
 
 bool start_environment_job(std::future<EnvironmentMaps>& job, std::shared_ptr<const HdriPixels> pixels,
                            const EnvironmentQuality& quality, void (*beforeBuild)(void*), void* probeContext) noexcept {
@@ -11,9 +18,7 @@ bool start_environment_job(std::future<EnvironmentMaps>& job, std::shared_ptr<co
     try {
         job = std::async(std::launch::async, [pixels = std::move(pixels), quality, beforeBuild, probeContext] {
             if (beforeBuild) beforeBuild(probeContext);
-            if (pixels && pixels->width > 0 && !pixels->rgb.empty())
-                return build_environment_from_equirect(pixels->rgb.data(), pixels->width, pixels->height, quality);
-            return build_studio_environment(quality);
+            return build_maps(pixels.get(), quality);
         });
         return true;
     } catch (...) {
@@ -29,6 +34,17 @@ bool take_environment_job(std::future<EnvironmentMaps>& job, EnvironmentMaps& ma
         return true;
     } catch (...) {
         AUREA_LOG_WARN("3D: ambiente do objeto nao foi gerado");
+        return false;
+    }
+}
+
+bool build_environment_now(const std::shared_ptr<const HdriPixels>& pixels, const EnvironmentQuality& quality,
+                           EnvironmentMaps& maps) noexcept {
+    try {
+        maps = build_maps(pixels.get(), quality);
+        return true;
+    } catch (...) {
+        AUREA_LOG_WARN("3D: sem memoria para gerar o ambiente");
         return false;
     }
 }

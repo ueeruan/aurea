@@ -80,6 +80,7 @@ import com.aurea.aurea.ui.theme.AureaType
 import com.aurea.aurea.ui.theme.CupertinoGlyph
 import com.aurea.aurea.ui.theme.CupertinoIcon
 import com.aurea.aurea.ui.theme.tocavel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -251,10 +252,10 @@ internal data class LoadedFor<T>(val key: Any?, val value: T?) {
  * (e numa troca rápida parecia sempre "uma atrás").
  */
 @Composable
-internal fun <T : Any> rememberLoaded(key: Any?, load: () -> T?): T? {
+internal fun <T : Any> rememberLoaded(key: Any?, lane: CoroutineDispatcher = Dispatchers.IO, load: () -> T?): T? {
     var loaded by remember { mutableStateOf(LoadedFor<T>(Unit, null)) }
     LaunchedEffect(key) {
-        val value = withContext(Dispatchers.IO) { runCatching { load() }.getOrNull() }
+        val value = withContext(lane) { runCatching { load() }.getOrNull() }
         loaded = LoadedFor(key, value)
     }
     return loaded.valueFor(key)
@@ -287,13 +288,19 @@ internal object PickedMedia {
     }
 }
 
+/**
+ * Miniaturas da grade: poucas por vez. No Dispatchers.IO puro, rolar a galeria abria até 64
+ * decodificações juntas (42 threads num ANR da 1.2.3), e a que já começou não é cancelada.
+ */
+private val ThumbLane: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(6)
+
 /** Miniatura do MediaStore (256 px), carregada fora da thread principal. */
 @Suppress("DEPRECATION")
 @Composable
 internal fun MediaThumb(uri: Uri, video: Boolean, modifier: Modifier = Modifier, sizePx: Int = 256) {
     val context = LocalContext.current
     // Bugs 0.3.4: a capa de um álbum que mudou não mostra a miniatura antiga.
-    val bitmap = rememberLoaded(uri to sizePx) {
+    val bitmap = rememberLoaded(uri to sizePx, ThumbLane) {
         if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(uri, android.util.Size(sizePx, sizePx), null)
         else if (video) MediaStore.Video.Thumbnails.getThumbnail(context.contentResolver, ContentUris.parseId(uri), MediaStore.Video.Thumbnails.MINI_KIND, null)
         else MediaStore.Images.Thumbnails.getThumbnail(context.contentResolver, ContentUris.parseId(uri), MediaStore.Images.Thumbnails.MINI_KIND, null)
@@ -427,6 +434,16 @@ internal fun MediaStrip(store: EditorStore, ui: EditorUi, close: () -> Unit) {
                             }
                         }
                     }
+                    // Extras do AUREA, logo no começo: no fim da faixa, depois da galeria
+                    // inteira, ninguém chegava na sequência de imagens (1.2.6).
+                    item(key = "files") {
+                        StripIconCell(cell, stringResource(R.string.gallery_files), CupertinoGlyph.Folder, "add.media.files") {
+                            picker.launch(PickedMedia.PICKER_TYPES)
+                        }
+                    }
+                    item(key = "sequence") {
+                        StripIconCell(cell, stringResource(R.string.seq_title), CupertinoGlyph.SquareStack3dUp, "add.media.sequence", onClick = sequence)
+                    }
                     items(recents, key = { "recent:" + it.uri }) { item -> MediaStripCell(cell, item, recent = true) { pick(item) } }
                     items(rest, key = { it.uri.toString() }) { item -> MediaStripCell(cell, item, recent = false) { pick(item) } }
                     if (shown.isEmpty()) {
@@ -436,15 +453,6 @@ internal fun MediaStrip(store: EditorStore, ui: EditorUi, close: () -> Unit) {
                                     style = AureaType.Base.merge(TextStyle(fontSize = 15.sp, color = AureaColors.Text)))
                             }
                         }
-                    }
-                    // Extras do AUREA, no fim da faixa.
-                    item(key = "files") {
-                        StripIconCell(cell, stringResource(R.string.gallery_files), CupertinoGlyph.Folder, "add.media.files") {
-                            picker.launch(PickedMedia.PICKER_TYPES)
-                        }
-                    }
-                    item(key = "sequence") {
-                        StripIconCell(cell, stringResource(R.string.seq_title), CupertinoGlyph.SquareStack3dUp, "add.media.sequence", onClick = sequence)
                     }
                 }
                 // Seta de volta (15 × 30 dp): aparece depois de rolar; leva ao início.

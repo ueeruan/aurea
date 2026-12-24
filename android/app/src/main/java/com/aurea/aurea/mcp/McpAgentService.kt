@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -25,6 +26,14 @@ import com.aurea.aurea.MainActivity
 import com.aurea.aurea.R
 import com.aurea.aurea.state.ExportForegroundService
 import com.aurea.aurea.ui.i18n.AppText
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * AureaMCP fora do app (18/11/2026): o serviço em primeiro plano que mantém o
@@ -36,8 +45,10 @@ import com.aurea.aurea.ui.i18n.AppText
  *   caso da regra de não começar serviço do segundo plano).
  * - Tipos: os mesmos do export ([ExportForegroundService.foregroundTypes]):
  *   mediaProcessing e, recusado, dataSync no Android 15+; dataSync no 10–14.
- *   O Android 15+ dá ~6 h por dia a cada tipo em segundo plano: no [onTimeout]
- *   o serviço sai na hora e avisa (abrir o Aurea zera a conta).
+ *   O Android 15+ dá ~6 h por dia a cada tipo em segundo plano: o serviço sai
+ *   sozinho um pouco antes ([AgentTimeBudget]) e avisa (abrir o Aurea zera a conta).
+ *   O [onTimeout] do sistema fica de reserva: ele chega pela thread principal e,
+ *   com ela ocupada por alguns segundos, o Android derrubava o app.
  * - Wake lock parcial enquanto uma chamada roda ([callStarted]/[callEnded]) e por
  *   alguns minutos depois da última ([keepAwake]): sem ele a CPU dormia entre duas
  *   chamadas, a conexão caía e o agente parava ao sair do app (07/12/2026).
@@ -47,6 +58,9 @@ import com.aurea.aurea.ui.i18n.AppText
  * Só Android: o PC não compila este arquivo (desktop/build.gradle.kts).
  */
 class McpAgentService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var budgetWatch: Job? = null
+    @Volatile private var runningType = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -58,11 +72,16 @@ class McpAgentService : Service() {
         }
         // startForegroundService exige o startForeground mesmo quando o serviço vai sair
         // logo (desligado nos ajustes): sem ele o Android derruba o app.
-        val started = ExportForegroundService.foregroundTypes(Build.VERSION.SDK_INT).any { type ->
+        if (McpAgentHub.foreground) budget.reset()
+        val types = ExportForegroundService.foregroundTypes(Build.VERSION.SDK_INT)
+        val now = SystemClock.elapsedRealtime()
+        // Tipo com o tempo do dia gasto fica de fora; com todos gastos, o sistema decide.
+        val started = types.filter { budget.allows(it, now) }.ifEmpty { types }.any { type ->
             runCatching {
                 // A chamada da plataforma, direto (o ServiceCompat não conhece o mediaProcessing; ver o export).
                 if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification(this), type)
                 else startForeground(NOTIFICATION_ID, notification(this))
+                runningType = type
             }.onFailure { Log.w(TAG, "foreground type $type refused", it) }.isSuccess
         }
         if (!started) {
@@ -76,21 +95,52 @@ class McpAgentService : Service() {
             return START_NOT_STICKY
         }
         McpAgentHub.markServiceRunning(true)
+        watchBudget()
         ensureClient(application)
         return START_NOT_STICKY
     }
 
-    /** Android 15+: a cota diária do tipo acabou. Sai já (o sistema exige) e avisa. */
+    /** Android 15+: conta o tempo fora da tela e sai antes do limite, sem depender da thread principal. */
+    private fun watchBudget() {
+        if (Build.VERSION.SDK_INT < 35 || budgetWatch?.isActive == true) return
+        budgetWatch = scope.launch {
+            // uptimeMillis: o relógio que o Android usa para esse limite (parado com a CPU dormindo).
+            var last = SystemClock.uptimeMillis()
+            while (isActive) {
+                delay(BUDGET_TICK_MS)
+                val now = SystemClock.uptimeMillis()
+                val passed = now - last
+                last = now
+                if (McpAgentHub.foreground) budget.reset()
+                else if (budget.spend(runningType, passed, SystemClock.elapsedRealtime())) {
+                    Log.w(TAG, "agent service leaving before the daily limit (type $runningType)")
+                    leaveOnTime()
+                    break
+                }
+            }
+        }
+    }
+
+    /** Android 15+: a cota diária do tipo acabou. Sai já (o sistema exige) e só depois avisa. */
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w(TAG, "agent service timeout (type $fgsType)")
+        budget.exhaust(fgsType, SystemClock.elapsedRealtime())
+        leaveOnTime()
+    }
+
+    /** Sai do primeiro plano primeiro e avisa depois. Pode rodar em qualquer thread. */
+    private fun leaveOnTime() {
+        runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+        stopSelf()
         runCatching {
             if (canNotify(this)) NotificationManagerCompat.from(this).notify(TIMEOUT_ID, infoNotification(this,
                 AppText.get(this, R.string.mcp_bg_timeout_title), AppText.get(this, R.string.mcp_bg_timeout_text)))
         }
-        leave()
+        // O resto (wake lock, estado do serviço) sai no onDestroy, na thread principal.
     }
 
     override fun onDestroy() {
+        scope.cancel()
         releaseWake()
         releaseSession()
         McpAgentHub.markServiceRunning(false)
@@ -115,6 +165,10 @@ class McpAgentService : Service() {
         const val ACTION_STOP = "com.aurea.aurea.mcp.STOP_SERVICE"
         /** Teto do wake lock de uma chamada (o relay desiste em 45–95 s; folga para export/import longos). */
         private const val WAKE_MAX_MS = 10L * 60 * 1000
+        private const val BUDGET_TICK_MS = 5L * 60 * 1000
+
+        /** Do processo: um push pode subir o serviço de novo no mesmo dia. */
+        private val budget = AgentTimeBudget()
 
         private var wake: PowerManager.WakeLock? = null
         private var session: PowerManager.WakeLock? = null
@@ -265,6 +319,36 @@ class McpAgentService : Service() {
             runCatching { NotificationManagerCompat.from(context).cancel("mcp-confirm-$id", CONFIRM_BASE) }
         }
     }
+}
+
+/**
+ * Quanto cada tipo de serviço em primeiro plano já rodou fora da tela. O Android 15+
+ * dá 6 h por dia a cada tipo e zera quando a pessoa abre o app; aqui o teto é menor
+ * para o serviço sair antes do aviso do sistema.
+ */
+internal class AgentTimeBudget(private val limitMs: Long = (5 * 60 + 45) * 60_000L) {
+    private class Use(val since: Long) { var spent = 0L }
+    private val used = HashMap<Int, Use>()
+
+    private fun of(type: Int, now: Long): Use {
+        val u = used[type]
+        return if (u == null || now - u.since >= DAY_MS) Use(now).also { used[type] = it } else u
+    }
+
+    @Synchronized fun allows(type: Int, now: Long): Boolean = of(type, now).spent < limitMs
+
+    /** Soma o tempo; true = acabou. */
+    @Synchronized fun spend(type: Int, ms: Long, now: Long): Boolean {
+        val u = of(type, now)
+        u.spent += ms.coerceAtLeast(0)
+        return u.spent >= limitMs
+    }
+
+    @Synchronized fun exhaust(type: Int, now: Long) { of(type, now).spent = limitMs }
+
+    @Synchronized fun reset() = used.clear()
+
+    private companion object { const val DAY_MS = 24L * 60 * 60 * 1000 }
 }
 
 /** As ações das notificações do AureaMCP (Aprovar/Recusar, Pausar, Parar). */

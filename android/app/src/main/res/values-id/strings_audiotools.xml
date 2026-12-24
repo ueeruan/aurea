@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- audiotools: voz e música, exportar som e área livre das redes. -->
+<resources>
+    <string name="duck_tab">Suara dan musik</string>
+    <string name="duck_title">Kecilkan saat bicara</string>
+    <string name="duck_hint">Layer ini mengecil saat suara berbicara lalu kembali sendiri. Keyframe volumenya tetap bisa diedit.</string>
+    <string name="duck_voice">Suara</string>
+    <string name="duck_amount">Turunkan</string>
+    <string name="duck_sensitivity">Sensitivitas</string>
+    <string name="duck_down">Turun</string>
+    <string name="duck_up">Naik</string>
+    <string name="duck_apply">Terapkan</string>
+    <string name="duck_working">Mendengarkan suara…</string>
+    <string name="duck_done">Volume disesuaikan. Bagian bicara ditemukan: %1$d</string>
+    <string name="duck_none">Tidak ada suara bicara. Naikkan sensitivitas.</string>
+    <string name="duck_need_voice">Tambahkan layer lain yang bersuara sebagai suara bicara.</string>
+    <string name="duck_not_together">Suara dan musik tidak diputar bersamaan.</string>
+    <string name="duck_expression">Volume layer ini memakai ekspresi. Hapus lalu coba lagi.</string>
+    <string name="om_exp_opt_audio">Hanya audio</string>
+    <string name="om_exp_note_audio">WAV tanpa kehilangan, 48 kHz, dengan volume dan efek</string>
+    <string name="audio_export_working">Menyimpan audio…</string>
+    <string name="audio_export_done">Audio disimpan</string>
+    <string name="audio_export_silent">Proyek ini tidak punya suara untuk disimpan.</string>
+    <string name="social_zone">Area aman media sosial</string>
+    <string name="social_zone_hint">Bagian gelap bisa tertutup tombol dan keterangan. Hanya di pratinjau.</string>
+</resources>

@@ -74,25 +74,65 @@ Font::~Font() = default;
 
 usize Font::memory_bytes() const noexcept { return impl_ ? impl_->data.size() : 0; }
 
+namespace {
+/// Zeros depois do arquivo: as contas de 16 bits do stb (endereço de tabela mais
+/// índice de glifo, pontos e flags de um contorno) nunca passam disto. Uma fonte
+/// cortada (download pela metade) lia além do buffer e fechava o app.
+constexpr usize kFontGuard = 640u << 10;
+
+/// O diretório cabe no arquivo e as tabelas que o stb lê começam dentro dele.
+bool sfnt_readable(const std::vector<u8>& d, usize size, int offset) {
+    const auto u16at = [&](usize p) { return static_cast<u32>(d[p] << 8 | d[p + 1]); };
+    const auto u32at = [&](usize p) { return u16at(p) << 16 | u16at(p + 2); };
+    if (offset < 0 || static_cast<usize>(offset) + 12 > size) return false;
+    const usize dir = static_cast<usize>(offset) + 12, tables = u16at(static_cast<usize>(offset) + 4);
+    if (dir + tables * 16 > size) return false;
+    for (usize i = 0; i < tables; ++i) {
+        const char* tag = reinterpret_cast<const char*>(d.data() + dir + i * 16);
+        if (u32at(dir + i * 16 + 8) < size) continue;
+        for (const char* used : {"cmap", "head", "hhea", "hmtx", "maxp", "loca", "glyf", "CFF ", "kern", "GPOS"})
+            if (std::memcmp(tag, used, 4) == 0) return false;
+    }
+    return true;
+}
+
+/// O mapa de caracteres escolhido pelo stb cabe no arquivo e as medidas dão escala.
+bool font_usable(const stbtt_fontinfo& info, const std::vector<u8>& d, usize size) {
+    const u32 map = static_cast<u32>(info.index_map);
+    if (map >= size) return false;
+    const u32 format = static_cast<u32>(d[map] << 8 | d[map + 1]);
+    if (format == 12 || format == 13) {
+        const u64 groups = static_cast<u64>(d[map + 12]) << 24 | static_cast<u64>(d[map + 13]) << 16 | static_cast<u64>(d[map + 14]) << 8 | d[map + 15];
+        if (map + 16 + groups * 12 > size) return false;
+    }
+    // Divisores de stbtt_ScaleForPixelHeight e stbtt_ScaleForMappingEmToPixels.
+    const f32 height = stbtt_ScaleForPixelHeight(&info, 1.0f), em = stbtt_ScaleForMappingEmToPixels(&info, 1.0f);
+    return std::isfinite(height) && std::isfinite(em);
+}
+} // namespace
+
 std::shared_ptr<const Font> Font::load(const std::string& path) {
     std::FILE* f = std::fopen(path.c_str(), "rb");
     if (!f) return nullptr;
     std::fseek(f, 0, SEEK_END);
     const long size = std::ftell(f);
     std::fseek(f, 0, SEEK_SET);
-    if (size <= 0) {
+    if (size <= 0 || size > (1l << 30)) {
         std::fclose(f);
         return nullptr;
     }
     auto impl = std::make_unique<Impl>();
-    impl->data.resize(static_cast<usize>(size));
-    const usize got = std::fread(impl->data.data(), 1, impl->data.size(), f);
+    const usize bytes = static_cast<usize>(size);
+    impl->data.resize(bytes + kFontGuard);
+    const usize got = std::fread(impl->data.data(), 1, bytes, f);
     std::fclose(f);
-    if (got != impl->data.size()) return nullptr;
+    if (got != bytes) return nullptr;
     const int offset = stbtt_GetFontOffsetForIndex(impl->data.data(), 0);
-    if (offset < 0 || !stbtt_InitFont(&impl->info, impl->data.data(), offset)) return nullptr;
+    if (!sfnt_readable(impl->data, bytes, offset)) return nullptr;
+    impl->info.aurea_size = static_cast<int>(bytes);
+    if (!stbtt_InitFont(&impl->info, impl->data.data(), offset) || !font_usable(impl->info, impl->data, bytes)) return nullptr;
     stbtt_GetFontVMetrics(&impl->info, &impl->ascent, &impl->descent, &impl->lineGap);
-    impl->blob = hb_blob_create(reinterpret_cast<const char*>(impl->data.data()), static_cast<unsigned>(impl->data.size()),
+    impl->blob = hb_blob_create(reinterpret_cast<const char*>(impl->data.data()), static_cast<unsigned>(bytes),
                                 HB_MEMORY_MODE_READONLY, nullptr, nullptr);
     impl->face = hb_face_create(impl->blob, 0);
     impl->hb = hb_font_create(impl->face);
@@ -104,8 +144,8 @@ std::shared_ptr<const Font> Font::load(const std::string& path) {
     // Identidade pelos BYTES (uma passada na carga): o cache de geometria não
     // pode depender do endereço do objeto, que o alocador reaproveita.
     u64 h = 1469598103934665603ull;
-    for (u8 byte : font->impl_->data) {
-        h ^= byte;
+    for (usize i = 0; i < bytes; ++i) {
+        h ^= font->impl_->data[i];
         h *= 1099511628211ull;
     }
     font->contentId_ = h ? h : 1ull;
@@ -221,6 +261,8 @@ void sdf_from_coverage(const std::vector<u8>& cov, int w, int h, u8 onedge, f32 
 /// Aqui cada trecho só visita os pixels a até `reach` dele — mais longe que
 /// isso o valor de 8 bits já está saturado em 0 ou 255 — e o dentro/fora sai
 /// dos cruzamentos da linha, uma vez por linha.
+constexpr int kMaxGlyphSide = 8192;   ///< bem acima do atlas (kGlyphAtlasSize)
+
 struct GlyphField {
     int w = 0, h = 0, x0 = 0, y0 = 0;
     std::vector<f32> dist;   // + dentro, − fora; |dist| <= reach
@@ -234,6 +276,8 @@ bool glyph_field(const stbtt_fontinfo* info, f32 scale, int glyph, int padding, 
     ix0 -= padding; iy0 -= padding; ix1 += padding; iy1 += padding;
     const int w = ix1 - ix0, h = iy1 - iy0;
     if (w <= 0 || h <= 0) return false;
+    // Caixa absurda (fonte com altura de linha quase zero): o campo pediria gigabytes.
+    if (w > kMaxGlyphSide || h > kMaxGlyphSide) return false;
     out.w = w; out.h = h; out.x0 = ix0; out.y0 = iy0;
     out.dist.assign(static_cast<usize>(w) * h, reach);
     stbtt_vertex* verts = nullptr;
@@ -896,6 +940,7 @@ void place_in_slots(const std::vector<u32>& slots, f32 trackingPx, Line& L) {
 /// de base), largura/altura da caixa sem margem.
 struct Placed {
     std::shared_ptr<const Font> defaultFallback; ///< Retains its glyph pointers through raster/outline generation.
+    std::shared_ptr<const Font> spanFonts[10];   ///< Idem: a fonte de um trecho pode sair do gerenciador (importada apagada) no meio.
     std::vector<Glyph> glyphs;
     std::vector<f32> baselines;
     f32 width = 0, height = 0;
@@ -982,13 +1027,28 @@ void place_once(const Font::Impl& f, const TextData& t, f32 pxScale, f32 factor,
         while (a < cps.size()) {
             Line L = shapeRange(a, cps.size());
             if (wrap <= 0.0f || L.width <= wrap) { lines.push_back(std::move(L)); break; }
-            // Largura do prefixo lógico [a, b): soma dos avanços dos glifos dele.
+            // Largura do prefixo lógico [a, b): soma dos avanços dos glifos dele, na
+            // ordem deles (a mesma soma em ponto flutuante de sempre). A posição de
+            // cada glifo sai de uma busca só (`gidx` é crescente): procurá-la do
+            // começo, por glifo e por corte testado, era n³ num parágrafo longo.
+            std::vector<u32> local(L.glyphs.size());
+            bool ordered = true;
+            for (usize g = 0; g < local.size(); ++g) {
+                const auto it = std::lower_bound(gidx.begin(), gidx.end(), L.glyphs[g].cluster);
+                local[g] = it != gidx.end() && *it == L.glyphs[g].cluster ? static_cast<u32>(it - gidx.begin()) : static_cast<u32>(gidx.size());
+                ordered = ordered && (g == 0 || local[g] >= local[g - 1]);
+            }
+            usize seen = 0;       // LTR: a soma continua de onde o corte anterior parou
+            f32 running = 0;
+            usize runningEnd = 0;
             auto prefix = [&](usize b) {
-                f32 w = 0;
-                for (const Glyph& g : L.glyphs) {
-                    const u32 local = static_cast<u32>(std::find(gidx.begin(), gidx.end(), g.cluster) - gidx.begin());
-                    if (local >= a && local < b) w += g.advance;
+                if (ordered && b >= runningEnd) {
+                    for (; seen < local.size() && local[seen] < b; ++seen) if (local[seen] >= a) running += L.glyphs[seen].advance;
+                    runningEnd = b;
+                    return running;
                 }
+                f32 w = 0;
+                for (usize g = 0; g < local.size(); ++g) if (local[g] >= a && local[g] < b) w += L.glyphs[g].advance;
                 return w;
             };
             usize best = 0;
@@ -1019,6 +1079,7 @@ void place_once(const Font::Impl& f, const TextData& t, f32 pxScale, f32 factor,
     const f32 boxW = wrap > 0.0f ? wrap : maxW;
     out = Placed{};
     out.defaultFallback = std::move(defaultFallback);
+    std::move(std::begin(spanFonts), std::end(spanFonts), std::begin(out.spanFonts));
     out.lines = static_cast<u32>(lines.size());
     out.sizeFactor = factor;
     f32 baseline = 0;
@@ -1267,7 +1328,7 @@ bool outline_bezier(const Font& font, const TextData& t, std::vector<GlyphOutlin
 // Atlas de glifos SDF
 // =============================================================================
 namespace {
-struct AtlasEntry { u16 x = 0, y = 0, w = 0, h = 0; i16 xoff = 0, yoff = 0; };
+struct AtlasEntry { u16 x = 0, y = 0, w = 0, h = 0; i16 xoff = 0, yoff = 0; bool oversize = false; };
 struct Atlas {
     std::mutex mutex;
     std::vector<u8> px = std::vector<u8>(static_cast<usize>(kGlyphAtlasSize) * kGlyphAtlasSize, 0);
@@ -1297,7 +1358,11 @@ bool atlas_glyph(Atlas& A, const Font::Impl& f, int glyph, AtlasEntry& out, bool
     int w = 0, h = 0, xo = 0, yo = 0;
     u8* sdf = glyph_sdf_atlas(&f.info, factor, glyph, &w, &h, &xo, &yo);
     AtlasEntry e;
-    if (sdf && w > 0 && h > 0) {
+    if (sdf && (w + 2 > static_cast<int>(kGlyphAtlasSize) || h + 2 > static_cast<int>(kGlyphAtlasSize))) {
+        // Mais largo que o atlas inteiro (o ligado "﷽" no nível 3×): a cópia passava
+        // da linha e, na última prateleira, do fim do buffer.
+        e.oversize = true;
+    } else if (sdf && w > 0 && h > 0) {
         if (A.shelfX + static_cast<u32>(w) + 1 > kGlyphAtlasSize) { A.shelfX = 1; A.shelfY += A.shelfH + 1; A.shelfH = 0; }
         if (A.shelfY + static_cast<u32>(h) + 1 > kGlyphAtlasSize) { stbtt_FreeSDF(sdf, nullptr); return false; }
         e.x = static_cast<u16>(A.shelfX);
@@ -1448,14 +1513,17 @@ bool layout_quads(const Font& font, const TextData& t, f32 pad, TextLayout& out,
     std::lock_guard<std::mutex> lock(A.mutex);
     // Tanto glifo grande que não cabe nem no atlas vazio: a última volta usa o nível normal.
     const bool wantLarge = shownPx >= kGlyphLargeFromPx;
+    bool oversize = false;
     for (int attempt = 0; attempt < 3; ++attempt) {
-        const bool large = wantLarge && attempt < 2;
+        const bool large = wantLarge && attempt < 2 && !oversize;
+        const bool wasOversize = oversize;
         const f32 atlasK = large ? 1.0f / kGlyphLargeFactor : 1.0f;
         out.quads.clear();
         bool full = false;
         for (const Glyph& g : p.glyphs) {
             AtlasEntry e;
             if (!atlas_glyph(A, *g.font, g.id, e, large)) { full = true; break; }
+            if (e.oversize && large) { oversize = true; break; }   // o texto todo no nível normal
             if (e.w == 0) continue;
             const f32 k = g.fs / stbtt_ScaleForPixelHeight(&g.font->info, kGlyphBasePx);
             const f32 box = k * atlasK;
@@ -1480,6 +1548,7 @@ bool layout_quads(const Font& font, const TextData& t, f32 pad, TextLayout& out,
             for (const TextSpan& sp : t.spans) if (sp.hasColor && g.cluster >= sp.start && g.cluster < sp.end) q.color = sp.color;
             out.quads.push_back(q);
         }
+        if (oversize && !wasOversize) continue;   // refaz sem o nível grande; o atlas não encheu
         if (!full) break;
         std::fill(A.px.begin(), A.px.end(), 0);
         A.entries.clear();

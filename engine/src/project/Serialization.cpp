@@ -17,6 +17,7 @@
 #include "aurea/timeline/LayerAnimator.hpp"
 #include "aurea/text/TextAnimator.hpp"
 #include "aurea/text/TextMotion.hpp"
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -39,26 +40,26 @@ namespace {
 // tentaria interpretar lixo como layers — e um id inválido vindo de lixo pode
 // fazer o motor acessar memória errada. Com checksum, a seção é recusada.
 // -----------------------------------------------------------------------------
-u32 g_crc_table[256];
-bool  g_crc_ready = false;
-
-void init_crc_table() noexcept {
+// Pronta na compilação: preenchida no primeiro uso com um `bool` comum, outra
+// thread (autosave × abrir projeto) podia ver "pronta" com a tabela pela metade
+// e recusar um projeto inteiro como corrompido.
+constexpr std::array<u32, 256> kCrcTable = [] {
+    std::array<u32, 256> table{};
     for (u32 i = 0; i < 256; ++i) {
         u32 c = i;
         for (u32 k = 0; k < 8; ++k) {
             c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
         }
-        g_crc_table[i] = c;
+        table[i] = c;
     }
-    g_crc_ready = true;
-}
+    return table;
+}();
 
 u32 crc32(const void* data, usize size) noexcept {
-    if (!g_crc_ready) init_crc_table();
     const u8* p = static_cast<const u8*>(data);
     u32 crc = 0xFFFFFFFFu;
     for (usize i = 0; i < size; ++i) {
-        crc = g_crc_table[(crc ^ p[i]) & 0xFFu] ^ (crc >> 8);
+        crc = kCrcTable[(crc ^ p[i]) & 0xFFu] ^ (crc >> 8);
     }
     return crc ^ 0xFFFFFFFFu;
 }
@@ -207,8 +208,12 @@ constexpr u32 kSceneLightsUnlitTimelineVersion = 86;
 /// e a força do GI) no registro da composição, logo depois dos campos v84. Só
 /// grava v87 quando alguma composição liga o modo: o resto sai como antes.
 constexpr u32 kRayTracingTimelineVersion = 87;
+/// v88: material avançado (MaterialOverride::lobes), Model3DData::fileLobes no fim
+/// do registro da camada e PostProcessSettings::rayTracingVersion na composição. Só
+/// grava v88 quando algum deles está em uso.
+constexpr u32 kMaterialLobesTimelineVersion = 88;
 /// A versão mais nova da seção Timeline que esta versão lê.
-constexpr u32 kLatestTimelineVersion = kRayTracingTimelineVersion;
+constexpr u32 kLatestTimelineVersion = kMaterialLobesTimelineVersion;
 /// Teto de leitura de trilhas, efeitos e máscaras por camada. NÃO é o limite do
 /// editor (kMaxTrackCount...): nem todo caminho que grava respeita aquele, e uma
 /// camada muito animada que passava dele tornava o projeto inteiro ilegível.
@@ -1215,6 +1220,15 @@ void write_layer(ByteWriter& w, const Layer& l, u32 timelineVersion) {
     if (timelineVersion >= kObjectLightTimelineVersion) w.f32v(l.environmentElevation);
     // v86: a luz da cena vale nos materiais "sem iluminação" do arquivo.
     if (timelineVersion >= kSceneLightsUnlitTimelineVersion) w.boolv(l.model.sceneLightsFileUnlit);
+    if (timelineVersion >= kMaterialLobesTimelineVersion) {
+        w.boolv(l.model.fileLobes);
+        for (const MaterialOverride& material : l.model.materials) {   // na ordem da v24
+            const u32 bits = material.mask & kMaterialLobeMask;
+            w.u32v(bits);
+            for (u32 p = kMaterialBaseParamCount; p < kMaterialParamCount; ++p)
+                if (bits & (1u << p)) w.f32v(material_override_field(material, p));
+        }
+    }
 }
 
 /// Versão da seção Timeline. v2: layer de modelo 3D guarda escala de unidade
@@ -2093,6 +2107,20 @@ void read_layer(ByteReader& r, Layer& l) {
         l.environmentElevation = std::isfinite(elevation) ? std::clamp(elevation, -90.0f, 90.0f) : 0.0f;
     }
     if (g_readingTimelineVersion >= kSceneLightsUnlitTimelineVersion) l.model.sceneLightsFileUnlit = r.boolv();
+    if (g_readingTimelineVersion >= kMaterialLobesTimelineVersion) {
+        l.model.fileLobes = r.boolv();
+        for (MaterialOverride& material : l.model.materials) {
+            const u32 bits = r.u32v();
+            if (bits & ~kMaterialLobeMask) { r.fail(); return; }
+            for (u32 p = kMaterialBaseParamCount; p < kMaterialParamCount; ++p) {
+                if (!(bits & (1u << p))) continue;
+                const f32 v = r.f32v();
+                set_material_override_field(material, p, std::isfinite(v) ? std::clamp(v, material_param_min(p), material_param_max(p))
+                                                                          : scene3d::kLobeRanges[p - kMaterialBaseParamCount].neutral);
+            }
+            if (material.materialIndex < 4096) material.mask |= bits;
+        }
+    }
     // Um bloco de legenda fora da regra (ordem, palavra vazia, id repetido) perdia o
     // projeto INTEIRO: a camada recusada derrubava a timeline e o .bak tinha o mesmo.
     if (!text::valid_caption_track(l.captions)) {
@@ -2334,7 +2362,7 @@ std::vector<u8> build_project_section(const Project& p) {
     // não acha o byte e fica na Composição; versão antiga ignora o que sobra.
     w.u8v(ed.uiMode);
     // 0.3.6: o ímã de antes da Edição (logo depois da interface; leitor antigo ignora).
-    w.u8v(0);   // o ímã antes da Edição antiga
+    w.u8v(ed.magnetReviewed ? EditMagnetBefore::Reviewed : u8{0});   // 1.2.6: leitor antigo só olha com Recorded
 
     return std::vector<u8>(w.bytes().begin(), w.bytes().end());
 }
@@ -2452,6 +2480,7 @@ std::vector<u8> build_timeline_section(const Project& p, u32 timelineVersion) {
         if (timelineVersion >= kRayTracingTimelineVersion) {
             w.u32v(pp.rayTracing);
             w.f32v(pp.rayTracingGi);
+            if (timelineVersion >= kMaterialLobesTimelineVersion) w.u32v(pp.rayTracingVersion);
         }
         // v63: faixas e marcas da Edição antiga (vazias desde a 1.1.5) e o áudio separado.
         w.u32v(0);
@@ -2719,7 +2748,7 @@ void apply_project_section(const u8* data, usize size, Project& p) {
     ed.magnetBeforeEdit = 0;
     if (r.good() && r.remaining() >= 1) {
         const u8 bits = r.u8v();
-        ed.magnetBeforeEdit = (bits & EditMagnetBefore::Recorded) ? static_cast<u8>(bits & 7u) : u8{0};
+        ed.magnetBeforeEdit = (bits & (EditMagnetBefore::Recorded | EditMagnetBefore::Reviewed)) ? static_cast<u8>(bits & 15u) : u8{0};
     }
 }
 
@@ -2740,6 +2769,16 @@ void retire_legacy_edit(Project& p) {
             for (u32 i = 0; i < c->order().size(); ++i)
                 if (Layer* l = c->layer(c->order().at(i))) l->magneticTrack = false;
     });
+    // 1.2.6 ("a timeline está extremamente magnética"): na Composição o ímã herdado fazia
+    // arrastar reordenar a fita e aparar empurrar as vizinhas. Solta uma vez; o tempo e a
+    // imagem de cada camada não mudam, e quem quiser liga de novo.
+    if (!legacy && ed.uiMode == kUiModeComposition && !(before & EditMagnetBefore::Reviewed))
+        p.timeline().for_each_composition([&](CompositionId id, const Composition&) {
+            Composition* c = p.timeline().composition(id);
+            if (!c) return;
+            c->set_edit_mode(false);
+            c->release_magnetic_lines();
+        });
     if (legacy) ed.uiMode = kUiModeEdit;
     ed.magnetBeforeEdit = 0;
 }
@@ -2951,6 +2990,8 @@ bool apply_timeline_section(const u8* data, usize size, Project& p, bool salvage
             pp.rayTracing = std::min<u32>(r.u32v(), kRayTracingModeCount - 1u);
             const f32 gi = r.f32v();
             pp.rayTracingGi = std::isfinite(gi) ? std::clamp(gi, 0.f, 2.f) : 1.f;
+            if (g_readingTimelineVersion >= kMaterialLobesTimelineVersion)
+                pp.rayTracingVersion = std::min(r.u32v(), kRayTracingVersion);
         }
         if (g_readingTimelineVersion >= 63) {
             const u32 trackCount = r.u32v();
@@ -4491,7 +4532,14 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
             if (layer.model.sceneLightsFileUnlit) timelineVersion = std::max(timelineVersion, kSceneLightsUnlitTimelineVersion);
         });
         // v87 só quando alguma composição liga o traçado de raios (F2).
-        if (comp.post_process().rayTracing != 0) timelineVersion = kRayTracingTimelineVersion;
+        if (comp.post_process().rayTracing != 0) timelineVersion = std::max(timelineVersion, kRayTracingTimelineVersion);
+        // v88 só com material avançado ou o traçado em meia resolução.
+        if (comp.post_process().rayTracing != 0 && comp.post_process().rayTracingVersion != 0) timelineVersion = kMaterialLobesTimelineVersion;
+        comp.layers().for_each([&](LayerId, const Layer& layer) {
+            if (layer.model.fileLobes || std::any_of(layer.model.materials.begin(), layer.model.materials.end(), [](const MaterialOverride& o) {
+                    return (o.mask & kMaterialLobeMask) != 0 || scene3d::has_library_surface(o.finishProfile);
+                })) timelineVersion = kMaterialLobesTimelineVersion;
+        });
     });
     sections.push_back(PendingSection{SectionKind::Timeline, timelineVersion,
         build_timeline_section(project, timelineVersion)});

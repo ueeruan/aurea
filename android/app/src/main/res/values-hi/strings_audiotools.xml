@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- audiotools: voz e música, exportar som e área livre das redes. -->
+<resources>
+    <string name="duck_tab">आवाज़ और संगीत</string>
+    <string name="duck_title">आवाज़ पर धीमा करें</string>
+    <string name="duck_hint">आवाज़ बोलते समय यह लेयर धीमी होती है और अपने आप लौट आती है। वॉल्यूम के कीफ़्रेम बदले जा सकते हैं।</string>
+    <string name="duck_voice">आवाज़</string>
+    <string name="duck_amount">कम करें</string>
+    <string name="duck_sensitivity">संवेदनशीलता</string>
+    <string name="duck_down">उतार</string>
+    <string name="duck_up">चढ़ाव</string>
+    <string name="duck_apply">लागू करें</string>
+    <string name="duck_working">आवाज़ सुनी जा रही है…</string>
+    <string name="duck_done">वॉल्यूम ठीक किया गया। मिले हुए बोल: %1$d</string>
+    <string name="duck_none">कोई बोल नहीं मिला। संवेदनशीलता बढ़ाएँ।</string>
+    <string name="duck_need_voice">आवाज़ के लिए ध्वनि वाली एक और लेयर जोड़ें।</string>
+    <string name="duck_not_together">आवाज़ और संगीत एक साथ नहीं बजते।</string>
+    <string name="duck_expression">इस लेयर का वॉल्यूम एक्सप्रेशन से चलता है। उसे हटाकर फिर कोशिश करें।</string>
+    <string name="om_exp_opt_audio">केवल ध्वनि</string>
+    <string name="om_exp_note_audio">बिना हानि का WAV, 48 kHz, वॉल्यूम और इफ़ेक्ट सहित</string>
+    <string name="audio_export_working">ध्वनि सहेजी जा रही है…</string>
+    <string name="audio_export_done">ध्वनि सहेजी गई</string>
+    <string name="audio_export_silent">प्रोजेक्ट में सहेजने के लिए ध्वनि नहीं है।</string>
+    <string name="social_zone">सोशल मीडिया सुरक्षित क्षेत्र</string>
+    <string name="social_zone_hint">गहरे हिस्से बटनों और कैप्शन से ढक सकते हैं। केवल प्रीव्यू में।</string>
+</resources>

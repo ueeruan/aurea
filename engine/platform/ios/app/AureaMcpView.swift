@@ -471,7 +471,7 @@ struct AureaMcpRoot: View {
             }
             .onChange(of: model.projectName) { _ in if mcp.status == .online { mcp.projectChanged() } }
             .onChange(of: model.screen) { _ in if mcp.status == .online { mcp.projectChanged() } }
-            .modifier(McpConfirmAlert(mcp: mcp))
+            .modifier(McpConfirmAlert(mcp: mcp, root: true))
             // O link aurea://mcp/pair abre o AureaMCP em qualquer tela (mesmo desligado).
             .fullScreenCover(isPresented: $mcp.deepLinkOpen) {
                 AureaMcpView(close: { mcp.deepLinkOpen = false }).environmentObject(model)
@@ -483,6 +483,8 @@ struct AureaMcpRoot: View {
 /// AureaMCP: um alerta da raiz não aparece por cima de uma tela cheia.
 struct McpConfirmAlert: ViewModifier {
     @ObservedObject var mcp: AureaMcpClient
+    /// O da raiz: espera a folha/tela cheia sair (a tela do AureaMCP tem o dela).
+    var root = false
     /// 1.0.6: o pedido NA TELA fica parado enquanto o alerta aparece. Antes título,
     /// papel do botão e texto liam `mcp.confirm` ao vivo: com "perguntar a cada edição"
     /// o agente troca o pedido (nil → novo) com o alerta aberto, e o UIKit abortava com
@@ -491,32 +493,52 @@ struct McpConfirmAlert: ViewModifier {
     /// velho fecha e o novo entra depois; cada botão responde só ao pedido que mostrou.
     @State private var shown: AureaMcpClient.Confirm?
     @State private var shownTitle = ""
+    /// 1.2.6: quando o último alerta começou a fechar. A troca de pedido publica nil e o
+    /// novo NA MESMA volta: o velho saía de `shown` e o novo entrava já, sem o alerta ter
+    /// fechado, e os botões mudavam na tela (o mesmo aborto do UIKit, 2247 a 2251). O mesmo
+    /// ao aprovar com o próximo pedido do agente chegando durante a animação.
+    @State private var closedAt = Date.distantPast
 
     func body(content: Content) -> some View {
         content
             .alert(shownTitle, isPresented: Binding(get: { shown != nil }, set: { presented in
-                guard !presented else { return }
-                if let c = shown, mcp.confirm?.id == c.id { mcp.answerConfirm(false, id: c.id.uuidString) }
+                guard !presented, let c = shown else { return }
+                closedAt = Date()
                 shown = nil
+                if mcp.confirm?.id == c.id { mcp.answerConfirm(false, id: c.id.uuidString) }
             }), presenting: shown) { c in
                 Button(AureaText.t("mcp_approve"), role: c.tool == "delete_project" ? .destructive : nil) { mcp.answerConfirm(true, id: c.id.uuidString) }
                 Button(AureaText.t("mcp_deny"), role: .cancel) { mcp.answerConfirm(false, id: c.id.uuidString) }
             } message: { c in Text(Self.message(c)) }
-            .onAppear { if shown == nil, let c = mcp.confirm { show(c) } }
             .onReceive(mcp.$confirm) { next in
-                guard next?.id != shown?.id else { return }
-                if shown == nil {
-                    if let next { show(next) }
-                } else {
-                    // Fecha o que está na tela; o próximo sobe quando ele tiver saído.
-                    shown = nil
-                    if next != nil {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            if shown == nil, let c = mcp.confirm { show(c) }
-                        }
-                    }
+                // Fecha o que está na tela; o próximo sobe (abaixo) quando ele tiver saído.
+                guard let c = shown, next?.id != c.id else { return }
+                closedAt = Date()
+                shown = nil
+            }
+            .task(id: mcp.confirm?.id) {
+                // Um pedido por vez: espera o alerta anterior (e qualquer folha a caminho) sair.
+                while !Task.isCancelled, let c = mcp.confirm, shown?.id != c.id {
+                    if shown == nil, Date().timeIntervalSince(closedAt) > 0.6, screenIsFree { show(c); return }
+                    try? await Task.sleep(nanoseconds: 150_000_000)
                 }
             }
+    }
+
+    /// Nenhum alerta na tela nem apresentação em andamento nas janelas do app; o da raiz
+    /// também espera a folha ou a tela cheia fechar (ele não aparece por cima delas).
+    private var screenIsFree: Bool {
+        guard UIApplication.shared.applicationState == .active else { return false }
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            for window in scene.windows where window.windowLevel == .normal && !window.isHidden {
+                var next = window.rootViewController?.presentedViewController
+                while let current = next {
+                    if root || current is UIAlertController || current.isBeingPresented || current.isBeingDismissed { return false }
+                    next = current.presentedViewController
+                }
+            }
+        }
+        return true
     }
 
     private func show(_ c: AureaMcpClient.Confirm) {

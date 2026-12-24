@@ -1230,7 +1230,24 @@ NS_SWIFT_NAME(AureaEngine)
 // Aurea Live2D (Engine::query_character e família; a camada é a que a pessoa tocou).
 // Criar e copiar do vídeo são pesados: fora da main. Devolvem a camada/os quadros ou −código.
 - (NSArray<NSNumber*>*)character:(long long)layerId NS_SWIFT_NAME(character(_:));
-- (long long)characterCreate:(long long)layerId NS_SWIFT_NAME(characterCreate(_:));
+/// `alive` = nasce piscando, balançando e respirando; NO = parado, a pessoa anima.
+- (long long)characterCreate:(long long)layerId alive:(BOOL)alive NS_SWIFT_NAME(characterCreate(_:alive:));
+// Corrigir partes (Engine::character_parts_*): coordenadas 0..1 na imagem do personagem.
+// Abrir e aplicar são pesados: fora da main.
+/// 0 = aberto, ou −código.
+- (int32_t)characterPartsOpen:(long long)layerId NS_SWIFT_NAME(characterPartsOpen(_:));
+/// Largura, altura, passos para desfazer, há mudança, máscara das partes; vazio = fechado.
+- (NSArray<NSNumber*>*)characterPartsInfo NS_SWIFT_NAME(characterPartsInfo());
+/// `phase` 0 = o dedo desceu, 1 = continua, 2 = soltou; `radius` em fração do lado maior.
+- (BOOL)characterPartsStrokeFrom:(CGPoint)from to:(CGPoint)to radius:(float)radius role:(int32_t)role snap:(BOOL)snap phase:(int32_t)phase NS_SWIFT_NAME(characterPartsStroke(from:to:radius:role:snap:phase:));
+- (BOOL)characterPartsFill:(CGPoint)at role:(int32_t)role NS_SWIFT_NAME(characterPartsFill(_:role:));
+- (BOOL)characterPartsUndo NS_SWIFT_NAME(characterPartsUndo());
+- (int32_t)characterPartsRoleAt:(CGPoint)at NS_SWIFT_NAME(characterPartsRole(at:));
+/// O desenho com a parte acesa (RGBA8, alfa pré-multiplicado), ou nulo.
+- (nullable NSData*)characterPartsView:(int32_t)role width:(int32_t)width height:(int32_t)height NS_SWIFT_NAME(characterPartsView(role:width:height:));
+/// Quantas partes mudaram (um passo de desfazer), ou −código.
+- (int32_t)characterPartsApply NS_SWIFT_NAME(characterPartsApply());
+- (void)characterPartsClose NS_SWIFT_NAME(characterPartsClose());
 - (BOOL)characterSet:(long long)layerId params:(NSArray<NSNumber*>*)params values:(NSArray<NSNumber*>*)values continuing:(BOOL)continuing NS_SWIFT_NAME(characterSet(_:params:values:continuing:));
 /// Os quadradinhos do palco (layout no Engine.hpp, query_character_pads); vazio = não há.
 - (NSArray<NSNumber*>*)characterPads:(long long)layerId NS_SWIFT_NAME(characterPads(_:));
@@ -1483,9 +1500,6 @@ NS_SWIFT_NAME(AureaEngine)
 - (int)autoEditProgress:(BOOL)cancel;
 /// 1.2.0 Biblioteca de edits (Engine::lyric_edit): o edit de letra sobre a música; relatório JSON ({"ok":…}).
 - (NSString*)lyricEdit:(long long)layer request:(NSString*)request;
-/// Model Edit by Aurea (aba Modelos) e AureaEdita (editor) — Engine::model_edit: o estilo medido de uma edit
-/// nos clipes e marcas da composição atual, num passo de desfazer; relatório JSON ({"ok":…}). Demora: fora da main.
-- (NSString*)modelEdit:(NSString*)request;
 /// Área Deep Light analisa uma mídia ou o quadro da composição (layer = 0).
 - (NSString*)areaDeepLight:(long long)layer request:(NSString*)request;
 - (int)areaDeepLightProgress:(BOOL)cancel;
@@ -1771,6 +1785,11 @@ NS_SWIFT_NAME(AureaEngine)
 - (BOOL)applyModelMaterialPreset:(long long)layerId preset:(uint32_t)preset;
 /// O visual que o modelo mostra (−1 = ajustado à mão).
 - (int32_t)modelMaterialPreset:(long long)layerId;
+/// Os mesmos visuais numa parte só (`UInt32.max` = o objeto inteiro); 18.. = a biblioteca de materiais realistas.
+- (BOOL)applyModelMaterialPreset:(long long)layerId preset:(uint32_t)preset material:(uint32_t)material;
+- (int32_t)modelMaterialPreset:(long long)layerId material:(uint32_t)material;
+/// Material avançado no cabeçote (Engine::query_material_lobes): 20 valores, 20 estados de ◆ (0/1/2) e o desenho em uso.
+- (NSArray<NSNumber*>*)materialLobes:(long long)layerId material:(uint32_t)material;
 /// A bola do visual `preset` neste modelo (RGBA8 sRGB, alfa reto). Fora da main thread.
 - (nullable NSData*)modelMaterialPresetPreview:(long long)layerId preset:(uint32_t)preset size:(uint32_t)size;
 /// ◆ dos canais `paramMask` (bits R, G, B, opacidade, metal, rugosidade; v76: 6..8 cor da emissão,
@@ -1801,6 +1820,11 @@ NS_SWIFT_NAME(AureaEngine)
 - (BOOL)retimeLayerToPlayhead:(long long)layerId edge:(uint32_t)edge frame:(int64_t)frame NS_SWIFT_NAME(retimeLayerToPlayhead(_:edge:frame:));
 - (BOOL)setLayerSpeedBaked:(long long)layerId speed:(float)speed NS_SWIFT_NAME(setLayerSpeedBaked(_:speed:));
 - (BOOL)trimComposition:(int64_t)frame;
+/// Abaixa a música enquanto a voz fala (keyframes de volume, um desfazer). Falas achadas ou −Errc. Decodifica: fora da main.
+- (long long)duckAudio:(long long)music voice:(long long)voice amountDb:(float)amount sensitivity:(float)sensitivity
+                 down:(float)down up:(float)up NS_SWIFT_NAME(duckAudio(_:voice:amountDb:sensitivity:down:up:));
+/// O som do projeto num WAV estéreo de 48 kHz e 16 bits. 0 ou o Errc. Demora: fora da main.
+- (int)exportAudioFile:(NSString*)path NS_SWIFT_NAME(exportAudioFile(_:));
 - (long long)detectBeatsForLayer:(long long)layerId bpm:(double*)bpm NS_SWIFT_NAME(detectBeats(forLayer:bpm:));
 /// [enabled, shutterAngle, shutterPhase, samples, adaptiveLimit, previewSamples, vectorBlur].
 - (NSArray<NSNumber*>*)motionBlurSettings;

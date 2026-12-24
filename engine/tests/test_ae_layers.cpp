@@ -297,11 +297,11 @@ AUREA_TEST(AeLayers, LayerTransitionsSetClampUndoAndReportInTheInfo) {
 AUREA_TEST(AeLayers, PreviewGuidesAreViewStateNotProjectState) {
     LayersRig r;
     AUREA_CHECK_EQ(r.e.preview_guides(), 0u);
-    r.e.set_preview_guides(1u | 2u | 4u | 8u, 50.0f);   // bit 3 não existe
-    AUREA_CHECK_EQ(r.e.preview_guides(), 7u);
+    r.e.set_preview_guides(1u | 2u | 4u | 24u | 32u, 50.0f);   // bits 3-4 = rede; o bit 5 não existe
+    AUREA_CHECK_EQ(r.e.preview_guides(), 31u);
     // Não entra no desfazer (é estado do visor, não do projeto).
     (void)r.undo();
-    AUREA_CHECK_EQ(r.e.preview_guides(), 7u);
+    AUREA_CHECK_EQ(r.e.preview_guides(), 31u);
     r.e.set_preview_guides(0, 0.0f);
     AUREA_CHECK_EQ(r.e.preview_guides(), 0u);
 }

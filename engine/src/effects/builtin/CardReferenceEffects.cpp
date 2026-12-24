@@ -284,9 +284,10 @@ void fill_light(const EffectEval& e, const LightParams& l, Vec2 size, Vec4& ligh
                 Vec4& specular) noexcept {
     const Vec4 color = e.color(l.color);
     const f64 intensity = std::max(0., finite(e.f(l.intensity), 1));
-    const f64 lc[3] = {Color::srgb_to_linear(std::clamp(finite(color.x, 1), 0., 1.)) * intensity,
-                       Color::srgb_to_linear(std::clamp(finite(color.y, 1), 0., 1.)) * intensity,
-                       Color::srgb_to_linear(std::clamp(finite(color.z, 1), 0., 1.)) * intensity};
+    // The native shading multiplies display-coded values (card_reference.frag).
+    const f64 lc[3] = {std::clamp(finite(color.x, 1), 0., 1.) * intensity,
+                       std::clamp(finite(color.y, 1), 0., 1.) * intensity,
+                       std::clamp(finite(color.z, 1), 0., 1.) * intensity};
     const Vec2 xy = centered(e.p2(l.position), size);
     const f64 z = size.x * finite(e.f(l.depth), 1);
     // "First Comp Light" uses the manual light (no composition light reaches the effect).
@@ -328,7 +329,9 @@ void card_pipelines(std::vector<PipelineKey>& out, SurfaceFormat format) {
     k.depthWrite = true;
     k.depthCompare = CompareOp::GreaterOrEqual;
     k.depthFormat = SurfaceFormat::Depth32F;
+    k.sampleCount = 4;   // the renderer lowers it to what the device has
     out.push_back(k);
+    out.push_back(PipelineKey::graphics(ShaderId::effects_card_reference_vert, ShaderId::effects_card_reference_frag, format));
 }
 
 Vec2 layer_size(const EffectEval& e, const LayerImage& input) noexcept {
@@ -374,14 +377,31 @@ Status draw_cards(EffectBuildContext& ctx, const EffectEval& e, const LayerImage
     const FGTexture backTexture = back && !backSelf ? back->texture : input.texture;
     const FGTexture grad1 = g1 ? g1->texture : input.texture;
     const FGTexture grad2 = g2 ? g2->texture : input.texture;
-    if (ctx.geometry_pass(name, PassStage::Effects, out.texture, ShaderId::effects_card_reference_vert,
+    const bool smooth = ctx.shaders().msaa_samples(4) > 1 && ctx.work_format() == SurfaceFormat::RGBA16F;
+    u.wipe2.w = smooth ? 1.f : 0.f;
+    // Cards are often smaller than a pixel (300 rows): like the native
+    // rasteriser, their edges are covered in part instead of all or nothing.
+    if (ctx.geometry_pass_smooth(name, PassStage::Effects, out.texture, ShaderId::effects_card_reference_vert,
                           ShaderId::effects_card_reference_frag,
                           {PassTexture{input.texture, {}, CommonSampler::LinearBorder},
                            PassTexture{backTexture, {}, CommonSampler::LinearBorder},
                            PassTexture{grad1, {}, CommonSampler::NearestClamp},
                            PassTexture{grad2, {}, CommonSampler::NearestClamp}},
-                          &u, sizeof(u), vertices, true) == kInvalidIndex)
+                          &u, sizeof(u), vertices, smooth ? 4 : 1) == kInvalidIndex)
         return Errc::PipelineCompileFailed;
+    if (smooth) {
+        u.mode.x = 2;
+        const FGTexture cards = out.texture;
+        out.texture = ctx.texture("card-edge-tone", w, h);
+        if (ctx.geometry_pass("card-edge-tone", PassStage::Effects, out.texture, ShaderId::effects_card_reference_vert,
+                              ShaderId::effects_card_reference_frag,
+                              {PassTexture{cards, {}, CommonSampler::NearestClamp},
+                               PassTexture{cards, {}, CommonSampler::NearestClamp},
+                               PassTexture{cards, {}, CommonSampler::NearestClamp},
+                               PassTexture{cards, {}, CommonSampler::NearestClamp}},
+                              &u, sizeof(u), 3, false) == kInvalidIndex)
+            return Errc::PipelineCompileFailed;
+    }
     (void)e;
     return OkStatus;
 }
@@ -470,6 +490,7 @@ public:
     i32 input_layer_param_at(u32 slot) const noexcept override {
         return slot == 0 ? static_cast<i32>(kBack) : slot == 1 ? static_cast<i32>(kGradient) : -1;
     }
+    bool own_layer_reads_input() const noexcept override { return true; }
     bool demo_values(EffectInstance&, std::vector<ParamValue>& v) const noexcept override {
         v[kCompletion] = ParamValue::scalar(50);
         return true;
@@ -606,10 +627,13 @@ public:
     i32 input_layer_param_at(u32 slot) const noexcept override {
         return slot < 3 ? static_cast<i32>(kBack + slot) : -1;
     }
+    bool own_layer_reads_input() const noexcept override { return true; }
     bool demo_values(EffectInstance&, std::vector<ParamValue>& v) const noexcept override {
-        // Without a gradient layer every channel is its offset: tilt the cards.
-        v[kChannels + 3 * 4 + 2] = ParamValue::scalar(35);
-        v[kChannels + 3 * 5 + 2] = ParamValue::scalar(8);
+        // The usual look: a fine grid that bursts in depth by the image's own light.
+        v[kRowsColumns] = ParamValue::scalar(1);
+        v[kRows] = ParamValue::scalar(60);
+        v[kChannels + 3 * 2] = ParamValue::scalar(1);
+        v[kChannels + 3 * 2 + 1] = ParamValue::scalar(3);
         return true;
     }
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat format) const override { card_pipelines(out, format); }
@@ -626,8 +650,11 @@ public:
         u.eye.w = 1;
         fill_light(e, light, size, u.light, u.ambient, u.diffuse, u.specular);
         bool self1 = false, self2 = false;
-        const LayerImage* g1 = layer_param(ctx, e, kGradient1, false, input, self1);
-        const LayerImage* g2 = layer_param(ctx, e, kGradient2, false, input, self2);
+        // 1.2.6 ("o do app não funciona"): sem camada escolhida, a origem lê a
+        // própria camada. No AE o gradiente nasce "Nenhum" e a pessoa aponta a
+        // própria camada; aqui escolher a origem não mudava nada na tela.
+        const LayerImage* g1 = layer_param(ctx, e, kGradient1, true, input, self1);
+        const LayerImage* g2 = layer_param(ctx, e, kGradient2, true, input, self2);
         for (u32 i = 0; i < 8; ++i) {
             const u32 source = std::min(e.e(kChannels + 3 * i), 18u);
             const f32 multiplier = static_cast<f32>(finite(e.f(kChannels + 3 * i + 1), 0));

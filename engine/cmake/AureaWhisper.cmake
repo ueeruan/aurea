@@ -12,6 +12,7 @@ set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(aurea_whisper
     URL https://github.com/ggml-org/whisper.cpp/archive/2eeeba56e9edd762b4b38467bab96c2517163158.tar.gz)
 FetchContent_MakeAvailable(aurea_whisper)
+include(${CMAKE_CURRENT_LIST_DIR}/AureaWhisperPatches.cmake)
 # Android's application flags disable C++ exceptions globally. Whisper catches
 # backend allocation errors internally; enable them only in its own C++ targets.
 foreach(_whisper_target whisper ggml ggml-base ggml-cpu)

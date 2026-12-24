@@ -212,12 +212,12 @@ private fun Tab3DContent(
     // aplicado (abre, edita, prévia e export iguais); sem o acesso, só o cadeado (Text3DGate).
     if (text != null && com.aurea.aurea.effects.Text3DGate.locked()) Text3DLockedNotice { store.hyperLockedPrompt = true }
     when (tab) {
-        Tab3D.Look -> Look3DTab(env, text, image)
+        Tab3D.Look -> Look3DTab(env, text, image, shape)
         Tab3D.Material -> when {
             terrain != null -> { TerrainMaterialTab(env, terrain); Light3DTab(env) }
             // O Aurea PC tem uma aba só para o material: lá as quatro vêm em sequência.
             only != null -> {
-                if (Tab3D.Look in objectTabs) Look3DTab(env, text, image)
+                if (Tab3D.Look in objectTabs) Look3DTab(env, text, image, shape)
                 Color3DTab(env, text, image, shape)
                 if (Tab3D.Texture in objectTabs) Image3DTab(env, text, shape)
                 if (Tab3D.Shadow in objectTabs) Light3DTab(env)
@@ -398,6 +398,7 @@ private fun PartsTab(env: PanelEnv, shape: com.aurea.aurea.state.Shape3DInfo?) {
             Parts3DEditor(env, names, animationOnly = true)
             Spacer(Modifier.height(8.dp))
             Explode3DCard(env)
+            Scene3DToolsCard(env)
             return
         }
     }
@@ -411,6 +412,7 @@ private fun PartsTab(env: PanelEnv, shape: com.aurea.aurea.state.Shape3DInfo?) {
             env.onOpenPanel(EditorPanel.Effects)
         }
         if (shape != null) Text3DAnimSection(env, parts = true)
+        Scene3DToolsCard(env)
         AmCard(stringResource(R.string.panel_efeitos), tag = "panel3d.partEffects", startOpen = false) {
             AmNavRow(null, stringResource(R.string.fx3d_name_part_transform), "panel3d.fx.part_transform") { effect("aurea.3d.part_transform") }
             AmNavRow(null, stringResource(R.string.fx3d_name_part_hide), "panel3d.fx.part_hide") { effect("aurea.3d.part_hide") }
@@ -439,6 +441,7 @@ private fun PartsTab(env: PanelEnv, shape: com.aurea.aurea.state.Shape3DInfo?) {
     }
     Spacer(Modifier.height(6.dp))
     Explode3DCard(env)
+    Scene3DToolsCard(env)
     if (shape != null) {
         Spacer(Modifier.height(6.dp))
         ActionCard(stringResource(R.string.shape3d_layout_effect), stringResource(R.string.shape3d_layout_hint)) {
@@ -586,6 +589,7 @@ private fun Text3DShapeTab(env: PanelEnv, info: Text3DInfo) {
     }
     }
     Box(Modifier.padding(horizontal = kitSide(10.dp))) { Explode3DCard(env) }
+    Box(Modifier.padding(horizontal = kitSide(10.dp))) { Scene3DToolsCard(env) }
 }
 
 @Composable

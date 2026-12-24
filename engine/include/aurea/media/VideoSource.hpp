@@ -130,7 +130,8 @@ public:
     VideoSource(const VideoSource&) = delete;
     VideoSource& operator=(const VideoSource&) = delete;
 
-    void start();
+    /// false: o sistema recusou a thread (limite do processo); a fonte segue parada.
+    bool start();
     void stop() noexcept;
 
     [[nodiscard]] VideoStreamInfo info() const noexcept {
@@ -246,6 +247,8 @@ private:
     /// Alvo do último preenchimento para trás tentado: um por alvo, senão um
     /// começo de mídia sem frame em 0 viraria laço de seek.
     i64 backfillAttemptUs_ = -1;
+    /// Reverso ao vivo com o relógio parado neste alvo: falta o quadro exato dele (mutex_).
+    i64 backExactUs_ = -1;
     DecodedFrameCache::Config cacheBase_{};
     bool deepCache_ = false;       ///< cache grande ligado (size_cache_for)
     i64 backCostUs_ = 0;           ///< quanto leva decodificar um trecho para trás

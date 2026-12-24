@@ -182,11 +182,16 @@ export async function assinar(chave, payload) {
   return b64(sig);   // r||s cru, 64 bytes
 }
 
+/**
+ * {ok, valor}. KV fora (ok:false) NÃO é "nada guardado": os padrões assinados soltariam o
+ * Hyper para todos por 7 dias, e o admin gravaria os padrões por cima da config inteira.
+ */
 async function lerGuardado(env, plataforma) {
   try {
-    return await env.AUREA_KV.get(chaveKv(plataforma), "json");
+    return { ok: true, valor: await env.AUREA_KV.get(chaveKv(plataforma), "json") };
   } catch {
-    return null;
+    console.error("app-config: leitura do KV falhou");
+    return { ok: false, valor: null };
   }
 }
 
@@ -196,7 +201,9 @@ async function consultar(req, env, url) {
   const chave = await chavePrivada(env);
   // Sem chave não há config: o app segue com a última válida (nunca bloqueia por isto).
   if (!chave) return json({ error: "config_indisponivel" }, 503);
-  let guardado = normalizarGuardado(plataforma, await lerGuardado(env, plataforma));
+  const lido = await lerGuardado(env, plataforma);
+  if (!lido.ok) return json({ error: "config_indisponivel" }, 503);
+  let guardado = normalizarGuardado(plataforma, lido.valor);
   const migration = plataforma === "android" && url.searchParams.get("migration") === MIGRACAO_BETA_ID;
   const versao = url.searchParams.get("version");
   // O Aurea PC consulta como "android", mas não se atualiza pela Google Play (o Java dele se identifica assim).
@@ -246,7 +253,9 @@ async function administrar(req, env) {
   if (erro) return json({ error: erro }, erro === "corpo_grande" ? 413 : 400);
   const plataforma = valor.platform;
   if (!PLATAFORMAS.includes(plataforma)) return json({ error: "plataforma_invalida" }, 400);
-  const atual = normalizarGuardado(plataforma, await lerGuardado(env, plataforma));
+  const lido = await lerGuardado(env, plataforma);
+  if (!lido.ok) return json({ error: "config_indisponivel" }, 503);
+  const atual = normalizarGuardado(plataforma, lido.valor);
   const versao = (x) => Number.isSafeInteger(x) && x >= 0 && x <= VERSAO_MAX;
   if (valor.minVersionCode !== undefined) {
     if (!versao(valor.minVersionCode)) return json({ error: "versao_invalida" }, 400);

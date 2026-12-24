@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- audiotools: voz e música, exportar som e área livre das redes. -->
+<resources>
+    <string name="duck_tab">Voz y música</string>
+    <string name="duck_title">Bajar con la voz</string>
+    <string name="duck_hint">Esta capa baja mientras habla la voz y vuelve sola. Los keyframes de volumen siguen siendo editables.</string>
+    <string name="duck_voice">Voz</string>
+    <string name="duck_amount">Bajar</string>
+    <string name="duck_sensitivity">Sensibilidad</string>
+    <string name="duck_down">Bajada</string>
+    <string name="duck_up">Subida</string>
+    <string name="duck_apply">Aplicar</string>
+    <string name="duck_working">Escuchando la voz…</string>
+    <string name="duck_done">Volumen ajustado. Tramos de voz encontrados: %1$d</string>
+    <string name="duck_none">No se encontró voz. Aumenta la sensibilidad.</string>
+    <string name="duck_need_voice">Añade otra capa con sonido para que sea la voz.</string>
+    <string name="duck_not_together">La voz y la música no suenan al mismo tiempo.</string>
+    <string name="duck_expression">El volumen de esta capa usa una expresión. Quítala e inténtalo de nuevo.</string>
+    <string name="om_exp_opt_audio">Solo el sonido</string>
+    <string name="om_exp_note_audio">WAV sin pérdida, 48 kHz, con volumen y efectos</string>
+    <string name="audio_export_working">Guardando el sonido…</string>
+    <string name="audio_export_done">Sonido guardado</string>
+    <string name="audio_export_silent">El proyecto no tiene sonido para guardar.</string>
+    <string name="social_zone">Zona segura en redes</string>
+    <string name="social_zone_hint">Lo oscurecido puede quedar tapado por botones y texto. Solo en la vista previa.</string>
+</resources>

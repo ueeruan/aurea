@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ferramentas de cena 3D (22/12/2026): deformar, espalhar, física e movimento de câmera. -->
+<resources>
+    <string name="s3t_title">Ferramentas de cena</string>
+    <string name="s3t_deform_more">Adicionar outra deformação</string>
+    <string name="fx3d_name_deform">Deformar 3D</string>
+    <string name="fx3d_desc_deform">Torce, dobra, afunila, estica, ondula ou arredonda o objeto 3D. Dá para empilhar vários.</string>
+    <string name="fx3d_name_scatter">Espalhar na superfície</string>
+    <string name="fx3d_desc_scatter">Distribui cópias do objeto sobre outra camada 3D. Todas usam uma malha só.</string>
+    <string name="fx3d_name_physics">Queda com física</string>
+    <string name="fx3d_desc_physics">Letras, partes ou cópias caem, batem e empilham. Ao contrário, montam o objeto.</string>
+    <string name="fx3d_name_camera_motion">Movimento de câmera</string>
+    <string name="fx3d_desc_camera_motion">Câmera na mão, órbita em volta do alvo, zoom de vertigem e foco automático.</string>
+    <string name="fxp_deform_twist">Torção</string>
+    <string name="fxp_deform_arc">Arco</string>
+    <string name="fxp_deform_ring">Anel</string>
+    <string name="fxp_deform_tip">Ponta</string>
+    <string name="fxp_deform_flag">Bandeira</string>
+    <string name="fxp_deform_jelly">Gelatina</string>
+    <string name="fxp_deform_ball">Bola</string>
+    <string name="fxp_physics_fall">Cair</string>
+    <string name="fxp_physics_rubber">Borracha</string>
+    <string name="fxp_physics_burst">Estourar</string>
+    <string name="fxp_physics_build">Montar</string>
+    <string name="fxp_camera_hand">Mão leve</string>
+    <string name="fxp_camera_action">Ação</string>
+    <string name="fxp_camera_orbit">Volta completa</string>
+    <string name="copies_sphere">Esfera</string>
+    <string name="copies_spiral">Espiral</string>
+    <string name="copies_cube">Cubo</string>
+    <string name="copies_rise">Entrada em onda</string>
+</resources>

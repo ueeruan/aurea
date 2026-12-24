@@ -965,15 +965,8 @@ struct OmegaProjectRow: View {
                 OmegaProjectMeta(entry: entry)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 16)
-            Button { onMenu(box.rect) } label: {
-                CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: 24, color: AureaColors.lightTextMuted.opacity(selecting ? 0.4 : 1))
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(AureaPressStyle())
-            .disabled(selecting || !interactive)
-            .accessibilityLabel(AureaText.t("home_menu_content"))
-            .accessibilityIdentifier("home.project.more")
-            .padding(.trailing, 4)
+            // O lugar do ⋯, que é um botão IRMÃO por cima (botão dentro de botão perde toques).
+            Color.clear.frame(width: 48, height: 44)
         }
         .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -990,8 +983,20 @@ struct OmegaProjectRow: View {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             onLongPress()
         }))
-        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selecting && marked ? [.isButton, .isSelected] : .isButton)
+        .overlay(alignment: .trailing) {
+            Button { onMenu(box.rect) } label: {
+                CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: 24, color: AureaColors.lightTextMuted.opacity(selecting ? 0.4 : 1))
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(AureaPressStyle())
+            .disabled(selecting || !interactive)
+            // Selecionando, o toque no ⋯ marca a linha (passa para o botão de baixo).
+            .allowsHitTesting(!selecting && interactive)
+            .accessibilityLabel(AureaText.t("home_menu_content"))
+            .accessibilityIdentifier("home.project.more")
+            .padding(.trailing, 12)
+        }
     }
 }
 
@@ -1351,15 +1356,51 @@ struct OmegaQuickMenu<RowCopy: View>: View {
 // Gesto: toque e toque longo, como o `tocavel(onLongClick, onClick)`
 // =============================================================================
 extension View {
-    func homeTap(_ action: @escaping () -> Void) -> some View {
-        contentShape(Rectangle()).gesture(TapGesture().onEnded { action() })
-    }
-
+    /// Toque e toque longo (0,45 s) num `Button` de verdade.
+    ///
+    /// 1.2.6 (P0-1, "não consigo abrir nenhum projeto" da 1.2.5): era
+    /// `LongPressGesture.exclusively(before: TapGesture)`, e em alguns iPhones só a
+    /// metade do toque longo chegava: tocar na linha não abria nem marcava nada, sem
+    /// aviso. A Home antiga (Início) abria por `Button` e funcionava nos mesmos aparelhos.
     func homeTapOrLong(_ action: @escaping () -> Void, long: @escaping () -> Void) -> some View {
-        contentShape(Rectangle())
-            .gesture(LongPressGesture(minimumDuration: 0.45)
-                .onEnded { _ in long() }
-                .exclusively(before: TapGesture().onEnded { action() }))
+        modifier(HomeTapOrLong(action: action, long: long))
+    }
+}
+
+private struct HomeTapOrLong: ViewModifier {
+    let action: () -> Void
+    let long: () -> Void
+    @State private var press = HomePressState()
+
+    func body(content: Content) -> some View {
+        Button {
+            // Soltar o dedo depois do toque longo não é um toque.
+            if press.longFired { return }
+            action()
+        } label: { content }
+            .buttonStyle(HomeRowButtonStyle(press: press))
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                press.longFired = true
+                long()
+            })
+    }
+}
+
+/// O aperto em curso, sem ser estado observado (não redesenha a linha).
+private final class HomePressState { var longFired = false }
+
+private struct HomeRowButtonStyle: ButtonStyle {
+    let press: HomePressState
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .onChange(of: configuration.isPressed) { pressed in
+                if pressed {
+                    press.longFired = false
+                } else {
+                    // Depois da ação deste mesmo toque; também quando a rolagem cancela o aperto.
+                    DispatchQueue.main.async { press.longFired = false }
+                }
+            }
     }
 }
 

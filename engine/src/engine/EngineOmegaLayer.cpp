@@ -19,6 +19,7 @@
 #include "aurea/Engine.hpp"
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/timeline/Layer.hpp"
+#include "../timeline/RetimeKeys.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -64,6 +65,7 @@ void rescale_track(Track& t, i64 anchor, f64 scale) {
     }
     t.keys = std::move(out);
     t.lastIndex = 0;
+    retime_keys::free_eases(t, [&](i64 time) { return rescale_time(time, anchor, scale); });
 }
 
 template <typename Keys>
@@ -77,6 +79,7 @@ void rescale_frames(Keys& keys, i64 anchor, f64 scale) {
 void rescale_layer_animation(Layer& l, f64 scale) {
     const i64 anchor = l.offset.value;
     for (u32 i = 0; i < l.tracks.size(); ++i) rescale_track(l.tracks.at(i), anchor, scale);
+    retime_keys::position_tangents(l, [&](i64 time) { return rescale_time(time, anchor, scale); });
     for (auto& legacy : l.timeRemapLegacyTracks) rescale_track(legacy, anchor, scale);
     for (auto& mask : l.masks) { rescale_frames(mask.pathKeys, anchor, scale); mask.cacheKey = 0; }
     for (auto& group : l.shape.vector.groups) for (auto& path : group.paths) rescale_frames(path.keys, anchor, scale);

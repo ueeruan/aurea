@@ -183,6 +183,17 @@ test("app-config: plataforma invalida -> 400; sem a chave de assinatura -> 503 (
   assert.equal((await chamar(env, "/api/app-config?platform=android", { metodo: "POST", corpo: {} })).status, 404);
 });
 
+test("app-config: KV fora -> 503, sem assinar os padroes nem gravar por cima da config", async () => {
+  const env = ambiente();
+  await env.AUREA_KV.put("appconfig:android", JSON.stringify({ minVersionCode: 2225, latestVersionCode: 2230, hyperMode: "entitled" }));
+  const guardado = env.AUREA_KV.mapa.get("appconfig:android").valor, ler = env.AUREA_KV.get;
+  env.AUREA_KV.get = async () => { throw new Error("KV fora"); };
+  assert.equal((await config(env)).status, 503);
+  assert.equal((await admin(env, { platform: "android", latestVersionCode: 2240 })).status, 503);
+  env.AUREA_KV.get = ler;
+  assert.equal(env.AUREA_KV.mapa.get("appconfig:android").valor, guardado);
+});
+
 test("app-config admin: segredo ausente, errado ou de outro lugar -> recusado", async () => {
   assert.equal((await admin(ambiente({ AUREA_ADMIN_SECRET: undefined }), { platform: "android", minVersionCode: 1 })).status, 503);
   assert.equal((await admin(ambiente({ AUREA_ADMIN_SECRET: "curto" }), { platform: "android", minVersionCode: 1 })).status, 503);

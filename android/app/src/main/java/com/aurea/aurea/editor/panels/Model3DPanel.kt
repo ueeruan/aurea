@@ -154,21 +154,21 @@ internal fun LookGrid(content: @Composable () -> Unit) {
 
 /** Os visuais do modelo e da forma 3D; o aceso é o que o objeto usa agora. */
 @Composable
-internal fun ModelLookGrid(env: PanelEnv, look: Int) {
+internal fun ModelLookGrid(env: PanelEnv, look: Int, target: Int = -1) {
     val store = env.store
     val layer = store.primary ?: return
     val locked = store.detail?.locked == true
     LookGrid {
         ModelLookLabels.forEachIndexed { i, res ->
             LookBall(stringResource(res), rememberModelLookThumb(store, layer, i), ModelLookSwatch[i], on = look == i,
-                Modifier.testTag("panel3d.look.$i"), enabled = !locked) { if (look != i) store.applyModelMaterialPreset(layer, i) }
+                Modifier.testTag("panel3d.look.$i"), enabled = !locked) { if (look != i) store.applyModelMaterialPreset(layer, i, target) }
         }
     }
 }
 
 /** Os metais. No texto 3D, [withOriginal] mostra a bola que tira o metal. */
 @Composable
-internal fun MetalLookGrid(env: PanelEnv, look: Int, withOriginal: Boolean) {
+internal fun MetalLookGrid(env: PanelEnv, look: Int, withOriginal: Boolean, target: Int = -1) {
     val store = env.store
     val layer = store.primary ?: return
     val locked = store.detail?.locked == true
@@ -179,7 +179,7 @@ internal fun MetalLookGrid(env: PanelEnv, look: Int, withOriginal: Boolean) {
             MetalLooks.forEachIndexed { offset, (label, swatch) ->
                 val preset = FirstMetalLook + offset
                 LookBall(stringResource(label), rememberModelLookThumb(store, layer, preset), swatch, look == preset,
-                    Modifier.testTag("panel3d.look.$preset"), wide = true, enabled = !locked) { if (look != preset) store.applyModelMaterialPreset(layer, preset) }
+                    Modifier.testTag("panel3d.look.$preset"), wide = true, enabled = !locked) { if (look != preset) store.applyModelMaterialPreset(layer, preset, target) }
             }
         }
     }
@@ -363,7 +363,7 @@ internal fun ModelAnimationTab(env: PanelEnv) {
     val layer = store.primary ?: return
     val clipRevision = store.modelClipRevision
     val revision = store.curveRevision
-    val playhead = store.playhead
+    val playhead = store.panelPlayhead
     val detail = store.detail
     val clips = remember(layer, clipRevision, revision) { store.modelAnimationClips(layer) }
     val anim = remember(layer, clipRevision, revision, playhead, detail) { store.modelAnimation(layer) } ?: return

@@ -21,6 +21,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -109,9 +112,13 @@ internal fun TextPresetPreview(preset: Int, modifier: Modifier = Modifier) {
     val bitmap = atlas ?: return
     val image = remember(bitmap) { bitmap.asImageBitmap() }
     val clock = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(preset) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(preset, lifecycle) {
         val start = SystemClock.elapsedRealtime()
-        while (isActive) { clock.longValue = SystemClock.elapsedRealtime() - start; delay(33) }
+        // Fora da tela o relógio para: cada cartão seguia acordando a CPU 30 vezes por segundo.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) { clock.longValue = SystemClock.elapsedRealtime() - start; delay(33) }
+        }
     }
     val playMs = segment.frames * 1000L / segment.fps
     Canvas(modifier.testTag("textPreset.preview.$preset")) {

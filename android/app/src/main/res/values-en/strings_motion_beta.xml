@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">Waiting for the video decoder…</string>
     <string name="motion_link_media">Relink media</string>
     <string name="motion_view_layer">View layer</string>
-    <string name="motion_release_body">Aurea 1.2.5 (2251)\n• New Templates tab: download community edits and effects, fully editable, and publish your own.\n• Projects on the first tab and a 30-day Trash.\n• Build your own plugins and 2D bones inside the app.\n• Lossless animated WebP; new Set Matte and Composite with Original effects.\n• Resizable bottom panel, app font and timeline background.\n• Time Slice and WideTime no longer close the app; lighter retime and motion blur.\n• Fixed 3D reflections, paste with no selection and keyframes inside groups.</string>
+    <string name="motion_release_body">Aurea 1.2.6 (2252)\n• 3D Flare rebuilt: it sits behind objects and has 8 new styles.\n• Aurea Live2D with new AI, part fixing and optional animation.\n• 20 3D materials, Deform, Repeater, Scatter, Physics fall and Camera motion.\n• 15 new effects and a rebuilt Card Dance.\n• Voice changer, volume leveler and audio-only export.\n• Timeline without snapping, one-step Undo and fewer freezes.</string>
     <string name="motion_export_checking_media">Checking media…</string>
 </resources>

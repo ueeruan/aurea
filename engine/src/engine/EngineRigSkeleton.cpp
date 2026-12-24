@@ -200,6 +200,7 @@ u32 Engine::query_bone_gizmo(u64 layerId, i32 node, f32 radiusPx, f32* out, u32 
 bool Engine::rotate_bone_axis(u64 layerId, u32 node, u32 axis, f32 deg, bool continuing) noexcept {
     if (axis > 2 || !std::isfinite(deg)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = skeleton_layer(comp, layerId);
@@ -244,6 +245,7 @@ bool Engine::drag_bone_ring(u64 layerId, u32 node, u32 axis, f32 x0, f32 y0, f32
 bool Engine::set_bone_rotations(u64 layerId, const f32* nodeXyz, u32 count, bool continuing) noexcept {
     if (!nodeXyz || count == 0) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = skeleton_layer(comp, layerId);
@@ -285,6 +287,7 @@ i32 Engine::bone_mirror_partner(u64 layerId, i32 node) noexcept {
 
 bool Engine::mirror_bone_pose(u64 layerId, i32 node) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = skeleton_layer(comp, layerId);
@@ -363,6 +366,7 @@ bool Engine::mirror_bone_pose(u64 layerId, i32 node) noexcept {
 bool Engine::drag_bone_ik(u64 layerId, u32 node, f32 dxPx, f32 dyPx, bool continuing) noexcept {
     if (!std::isfinite(dxPx) || !std::isfinite(dyPx)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = skeleton_layer(comp, layerId);

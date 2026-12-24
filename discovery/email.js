@@ -16,6 +16,7 @@
 // =============================================================================
 
 import { EmailMessage } from "cloudflare:email";
+import { PRAZO_EXTERNO_MS } from "./contas.js";
 
 export const DESTINO_PADRAO = "ruanpablombl@gmail.com";
 const REMETENTE_RESEND = "Aurea Crash <onboarding@resend.dev>";
@@ -103,6 +104,7 @@ export async function enviarEmail(env, { assunto, texto, anexo }) {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+      signal: AbortSignal.timeout(PRAZO_EXTERNO_MS),
       body: JSON.stringify(corpo),
     });
     if (!r.ok) {

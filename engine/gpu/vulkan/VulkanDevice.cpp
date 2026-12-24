@@ -5,6 +5,7 @@
 #include "aurea/core/Log.hpp"
 #include "aurea/project/FileIO.hpp"
 
+#include <cstdlib>
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -715,6 +716,23 @@ Status Backend::create_device() noexcept {
     q.queueFamilyIndex = graphicsFamily_;
     q.queueCount = 1;
     q.pQueuePriorities = &priority;
+    // 1.2.6 ("deixem o app mais leve"): metade dos travamentos de tela da 1.2.5
+    // tinha a interface parada em `queueBuffer`, à espera de um quadro nosso na
+    // GPU. Com prioridade baixa, os botões e a timeline passam na frente da
+    // prévia; com a interface parada, o motor segue com a GPU inteira.
+    VkDeviceQueueGlobalPriorityCreateInfoEXT behindInterface{VK_STRUCTURE_TYPE_DEVICE_QUEUE_GLOBAL_PRIORITY_CREATE_INFO_EXT};
+    behindInterface.globalPriority = VK_QUEUE_GLOBAL_PRIORITY_LOW_EXT;
+    const char* priorityExtension = has_extension(exts, "VK_KHR_global_priority") ? "VK_KHR_global_priority"
+                                  : has_extension(exts, "VK_EXT_global_priority") ? "VK_EXT_global_priority" : nullptr;
+#if defined(__ANDROID__)
+    if (config_.conservativeVulkan) priorityExtension = nullptr;
+#else
+    if (!std::getenv("AUREA_GPU_LOW_PRIORITY")) priorityExtension = nullptr;   // no PC, só para o teste
+#endif
+    if (priorityExtension) {
+        enabled.push_back(priorityExtension);
+        q.pNext = &behindInterface;
+    }
 
     hasMemoryBudget_ = apiVersion_ >= VK_API_VERSION_1_1
         && instanceFunctions_.vkGetPhysicalDeviceMemoryProperties2
@@ -729,6 +747,17 @@ Status Backend::create_device() noexcept {
     info.enabledExtensionCount = static_cast<u32>(enabled.size());
     info.ppEnabledExtensionNames = enabled.data();
     VkResult created = instanceFunctions_.vkCreateDevice(physical_, &info, nullptr, &device_);
+    if (created != VK_SUCCESS && priorityExtension) {
+        AUREA_LOG_WARN("Vulkan: tentando dispositivo sem prioridade baixa de fila");
+        enabled.erase(std::remove(enabled.begin(), enabled.end(), priorityExtension), enabled.end());
+        priorityExtension = nullptr;
+        q.pNext = nullptr;
+        info.enabledExtensionCount = static_cast<u32>(enabled.size());
+        info.ppEnabledExtensionNames = enabled.data();
+        device_ = VK_NULL_HANDLE;
+        created = instanceFunctions_.vkCreateDevice(physical_, &info, nullptr, &device_);
+    }
+    AUREA_LOG_INFO("Vulkan: fila com prioridade %s", priorityExtension ? "baixa (interface na frente)" : "normal");
     if (hasMemoryBudget_ && (created == VK_ERROR_EXTENSION_NOT_PRESENT
         || created == VK_ERROR_FEATURE_NOT_PRESENT || created == VK_ERROR_INITIALIZATION_FAILED)) {
         AUREA_LOG_WARN("Vulkan: tentando dispositivo sem VK_EXT_memory_budget");

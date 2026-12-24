@@ -407,6 +407,11 @@ Status GlVideoBridge::convert(AHardwareBuffer* source, const ExternalQuad& quad,
             d.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
             d.usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT
                     | AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN;
+            // Uma alocação por vez no processo: no HyperOS (Android 16) o registro
+            // de buffers grandes do gralloc (GraphicBufferAllocator::
+            // logLargeGraphicBuffer) corrompe o heap com dois decoders alocando juntos.
+            static std::mutex allocating;
+            std::lock_guard<std::mutex> one(allocating);
             if (AHardwareBuffer_allocate(&d, &target) != 0 || !target) {
                 // Normal rendering stays on the GPU. A readable target only
                 // supplies a lazy, owned RGBA copy if native import is rejected.

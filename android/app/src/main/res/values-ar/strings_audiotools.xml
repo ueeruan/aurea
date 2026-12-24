@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- audiotools: voz e música, exportar som e área livre das redes. -->
+<resources>
+    <string name="duck_tab">الصوت والموسيقى</string>
+    <string name="duck_title">خفض عند الكلام</string>
+    <string name="duck_hint">تنخفض هذه الطبقة أثناء الكلام ثم تعود وحدها. تبقى إطارات مستوى الصوت قابلة للتعديل.</string>
+    <string name="duck_voice">الصوت</string>
+    <string name="duck_amount">الخفض</string>
+    <string name="duck_sensitivity">الحساسية</string>
+    <string name="duck_down">الهبوط</string>
+    <string name="duck_up">الصعود</string>
+    <string name="duck_apply">تطبيق</string>
+    <string name="duck_working">جارٍ تحليل الصوت…</string>
+    <string name="duck_done">تم ضبط الصوت. مقاطع الكلام: %1$d</string>
+    <string name="duck_none">لم يُعثر على كلام. ارفع الحساسية.</string>
+    <string name="duck_need_voice">أضف طبقة أخرى بها صوت لتكون الصوت.</string>
+    <string name="duck_not_together">الصوت والموسيقى لا يعملان في الوقت نفسه.</string>
+    <string name="duck_expression">يستخدم مستوى صوت هذه الطبقة تعبيرًا. أزله ثم أعد المحاولة.</string>
+    <string name="om_exp_opt_audio">الصوت فقط</string>
+    <string name="om_exp_note_audio">WAV بلا فقدان، 48 كيلوهرتز، مع مستوى الصوت والمؤثرات</string>
+    <string name="audio_export_working">جارٍ حفظ الصوت…</string>
+    <string name="audio_export_done">تم حفظ الصوت</string>
+    <string name="audio_export_silent">لا يوجد في المشروع صوت لحفظه.</string>
+    <string name="social_zone">المنطقة الآمنة للشبكات</string>
+    <string name="social_zone_hint">قد تغطي الأزرار والوصف الأجزاء المعتمة. في المعاينة فقط.</string>
+</resources>

@@ -4,6 +4,7 @@
 #include "TraceTools.hpp"
 
 #include <array>
+#include <initializer_list>
 #include <cstdio>
 #include <cstdlib>
 
@@ -39,7 +40,7 @@ face_rig::Anchors anchors_from_face(const Face& f, u32 w, u32 h) noexcept {
 }
 
 bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const PersonMap& nearMap, const PersonMap& farMap,
-                     Trace& out, face_rig::SplitProgress progress, void* ctx) {
+                     Trace& out, face_rig::SplitProgress progress, void* ctx, const AnimeParts* parts) {
     out = Trace{};
     if (!rgba || w < 16 || h < 16 || !face.found) return false;
     const auto report = [&](f32 v) { if (progress) progress(ctx, v); };
@@ -213,6 +214,24 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
     const f32 cell = std::max(5.0f * std::pow(std::max(unit, 0.6f), 0.8f), 4.0f);
     const Super sp = superpixels(lab, vis, line, w, h, cell, out.drawing ? 6.0f : 10.0f);
     const u32 N = sp.count;
+    // Num desenho, a rede que conhece partes de personagem diz a matéria de cada lugar.
+    bool taught = out.drawing && parts && !parts->empty();
+    if (taught) {
+        // Conferência com os pontos do rosto: roupa ou fundo na testa e nas bochechas é a
+        // rede perdida (um desenho muito fora do comum). Aí ela não opina.
+        f32 all = 0.0f, lost = 0.0f;
+        const f32 step = std::max(0.05f * halfW, 1.0f);
+        for (f32 y = 0.0f; y < static_cast<f32>(h); y += step)
+            for (f32 x = 0.0f; x < static_cast<f32>(w); x += step) {
+                if (signed_distance(oval, x, y) > -0.06f * halfW) continue;
+                const auto a = parts->at(x, y);
+                all += 1.0f;
+                lost += a[kAnimeBackground] + a[kAnimeClothes] + a[kAnimeLegs] + a[kAnimeObject];
+            }
+        taught = lost < 0.22f * std::max(all, 1.0f);
+        if (std::getenv("AUREA_TRACE")) std::fprintf(stderr, "partes: %.2f do rosto perdido, %s\n", static_cast<f64>(lost / std::max(all, 1.0f)), taught ? "vale" : "nao vale");
+    }
+    std::vector<std::array<f32, kAnimeClassCount>> seen14(taught ? N : 0, std::array<f32, kAnimeClassCount>{});
     std::vector<u8> spVis(N, 0);
     std::vector<std::array<f32, kPersonClassCount>> net(N, std::array<f32, kPersonClassCount>{});
     for (usize i = 0; i < n; ++i) {
@@ -220,7 +239,12 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
         if (vis[i]) spVis[j] = 1;
         const auto p = person(static_cast<f32>(i % w) + 0.5f, static_cast<f32>(i / w) + 0.5f);
         for (u32 c = 0; c < kPersonClassCount; ++c) net[j][c] += p[c];
+        if (taught) {
+            const auto a = parts->at(static_cast<f32>(i % w) + 0.5f, static_cast<f32>(i / w) + 0.5f);
+            for (u32 c = 0; c < kAnimeClassCount; ++c) seen14[j][c] += a[c];
+        }
     }
+    for (u32 j = 0; taught && j < N; ++j) for (f32& v : seen14[j]) v /= std::max(sp.area[j], 1.0f);
     std::vector<Vec2> uv(N);
     std::vector<f32> ovalD(N), featD(N);
     for (u32 j = 0; j < N; ++j) {
@@ -240,9 +264,19 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
         for (usize i = 0; i < n; ++i) if (ok[sp.id[i]] && line[i] < 0.3f) s.push_back(lab[i]);
         return s;
     };
+    // Com a rede, cada cor é aprendida só na parte certa: o branco de um olho enorme não
+    // ensina pele, e a testa entre as mechas não ensina cabelo.
+    const auto seen_as = [&](u32 j, std::initializer_list<u32> which) {
+        f32 v = 0.0f;
+        if (taught) for (const u32 c : which) v += seen14[j][c];
+        return v;
+    };
     Palette skin;
     {
-        std::vector<Lab> s = pixels_where([&](u32 j) { return ovalD[j] < -0.08f && uv[j].y > 0.0f && featD[j] > 0.10f; });
+        std::vector<Lab> s;
+        if (taught) s = pixels_where([&](u32 j) { return ovalD[j] < -0.04f && uv[j].y > -0.6f && seen_as(j, {kAnimeFace}) > 0.75f; });
+        if (s.size() < 200) s = pixels_where([&](u32 j) { return ovalD[j] < -0.08f && uv[j].y > 0.0f && featD[j] > 0.10f && seen_as(j, {kAnimeEyes, kAnimeMouth, kAnimeHair, kAnimeGlasses}) < 0.4f; });
+        if (s.size() < 30) s = pixels_where([&](u32 j) { return ovalD[j] < -0.08f && uv[j].y > 0.0f && featD[j] > 0.10f; });
         if (s.size() < 30) return false;
         const auto med = [&](f32 Lab::* m) {
             std::vector<f32> v;
@@ -255,7 +289,7 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
         for (const Lab& p : s) if (dist(p, base, 0.25f) < 22.0f) k.push_back(p);
         skin = palette(k, 4, 0.04f);
         // Pele na sombra (pescoço sob o queixo): mesma família de cor, mais escura.
-        const std::vector<Lab> neck = pixels_where([&](u32 j) { return uv[j].y > 1.04f && uv[j].y < 1.35f && std::fabs(uv[j].x) < 0.35f; });
+        const std::vector<Lab> neck = pixels_where([&](u32 j) { return uv[j].y > 1.04f && uv[j].y < 1.35f && std::fabs(uv[j].x) < 0.35f && seen_as(j, {kAnimeHair, kAnimeClothes}) < 0.5f; });
         std::vector<Lab> shade;
         const f32 hue = std::atan2(base.b, base.a), chroma = std::hypot(base.a, base.b);
         for (const Lab& p : neck) {
@@ -280,7 +314,7 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
                 const Vec2 q = uv[j];
                 const f32 r = std::hypot(q.x, q.y);
                 return q.x * sign >= 0.0f && q.y < -0.35f && r > 0.95f && r < 1.75f && std::fabs(q.x) < 1.25f && background(j) < 0.35f
-                    && skin.distance(sp.color[j]) > 9.0f;
+                    && skin.distance(sp.color[j]) > 9.0f && (!taught || seen_as(j, {kAnimeHair}) > 0.4f);
             });
         };
         const std::vector<Lab> side[2] = {crown(-1.0f), crown(1.0f)};
@@ -314,7 +348,7 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
         if (out.drawing) {
             const std::vector<Lab> bangs = pixels_where([&](u32 j) {
                 const Vec2 q = uv[j];
-                return ovalD[j] < -0.04f && q.y < -0.25f && q.y > -1.05f && skin.distance(sp.color[j]) > 11.0f && eye_zone(sp.center[j].x, sp.center[j].y) > 1.15f;
+                return ovalD[j] < -0.04f && q.y < -0.25f && q.y > -1.05f && skin.distance(sp.color[j]) > 11.0f && eye_zone(sp.center[j].x, sp.center[j].y) > 1.15f && (!taught || seen_as(j, {kAnimeHair}) > 0.5f);
             });
             const Lab base = skin.c[0];
             const f32 chroma = std::hypot(base.a, base.b);
@@ -340,7 +374,7 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
         }
         clothes = palette(pixels_where([&](u32 j) {
             const Vec2 q = uv[j];
-            return q.y > 1.45f && q.y < 3.2f && std::fabs(q.x) < 1.3f + 0.5f * (q.y - 1.45f) && background(j) < 0.35f && skin.distance(sp.color[j]) > 5.5f
+            return q.y > 1.45f && q.y < 3.2f && std::fabs(q.x) < 1.3f + 0.5f * (q.y - 1.45f) && background(j) < 0.35f && skin.distance(sp.color[j]) > 5.5f && seen_as(j, {kAnimeHair, kAnimeFace, kAnimeNeck}) < 0.6f
                 && (hair.empty() || hair.distance(sp.color[j]) > 14.0f || std::fabs(q.x) < 0.45f);
         }), 7, 0.03f);
         if (!out.cutout) back = palette(pixels_where([&](u32 j) { return net[j][kPersonBackground] > 0.85f; }), 6, 0.04f);
@@ -355,6 +389,19 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
 
     // --- 1) Que matéria é cada pedaço: fundo, cabelo, pele, roupa, acessório. ---
     enum Kind : u8 { kBack = 0, kHair, kSkin, kClothes, kThing, kKinds };
+    // O que a rede de desenhos diz de um pedaço, nas cinco matérias. Braço e perna podem
+    // ser pele nua ou pano: quem escolhe entre os dois é a cor (dá no mesmo papel, corpo).
+    const auto taught_kinds = [&](u32 j) {
+        const auto& a = seen14[j];
+        const f32 limb = a[kAnimeArms] + a[kAnimeLegs];
+        std::array<f32, kKinds> r{};
+        r[kBack] = a[kAnimeBackground];
+        r[kHair] = a[kAnimeHair];
+        r[kSkin] = a[kAnimeFace] + a[kAnimeEyes] + a[kAnimeGlasses] + a[kAnimeEars] + a[kAnimeMouth] + a[kAnimeNeck] + a[kAnimeNose] + limb;
+        r[kClothes] = a[kAnimeClothes] + limb + (uv[j].y > 0.9f ? a[kAnimeObject] : 0.0f);
+        r[kThing] = a[kAnimeHeadwear] + (uv[j].y > 0.9f ? 0.0f : a[kAnimeObject]);
+        return r;
+    };
     std::vector<f32> cost(static_cast<usize>(N) * kKinds);
     for (u32 j = 0; j < N; ++j) {
         f32* c = &cost[static_cast<usize>(j) * kKinds];
@@ -383,9 +430,24 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
         const f32 f[kKinds] = {0.0f, logp(m[kPersonHair]), logp(m[kPersonFace] + m[kPersonBody]), logp(m[kPersonClothes] + (q.y > 0.9f ? m[kPersonOther] : 0.0f)),
                                logp(q.y > 0.9f ? 0.0f : m[kPersonOther]) + 0.4f};
         for (u32 k = 1; k < kKinds; ++k) c[k] = d[k] * (1.0f - photo) + f[k] * photo;
+        if (taught) {
+            // A rede manda; a cor e o lugar desempatam a borda, que nela é grossa.
+            // Quanto menos certa ela está, mais valem a cor e o lugar; e pele lisa no meio do
+            // rosto não vira cabelo.
+            auto r = taught_kinds(j);
+            if (in < -0.08f && skin.distance(sp.color[j]) < 5.0f && (hair.empty() || hair.distance(sp.color[j]) > 14.0f)) r[kHair] *= 0.05f;
+            // Se é fundo ou personagem decide-se abaixo, uma vez só: aqui conta que parte
+            // seria. Sem isso, um "fundo" errado da rede encarecia todas as partes e furava a
+            // mão ou a roupa. Onde ela não vê parte nenhuma, valem a cor e o lugar.
+            const f32 body = r[kHair] + r[kSkin] + r[kClothes] + r[kThing];
+            for (u32 k = 1; k < kKinds; ++k) r[k] = (r[k] + 0.01f) / (std::min(body, 1.0f) + 0.04f);
+            const f32 firm = sstep(0.45f, 0.85f, *std::max_element(r.begin() + 1, r.end())) * sstep(0.1f, 0.5f, body);
+            for (u32 k = 1; k < kKinds; ++k) c[k] = (0.9f - 0.55f * firm) * d[k] - (0.7f + 0.9f * firm) * std::log(std::max(r[k], 0.01f)) * (0.4f + 0.6f * ink);
+        }
         // Fundo: a transparência da imagem, ou o recorte da rede + a cor do fundo.
         if (out.cutout) { c[kBack] = 1e4f; continue; }
-        const f32 p = clampf(m[kPersonBackground], 0.004f, 0.996f);
+        // Num desenho é fundo o que as duas redes dizem que é; se a de pessoas vê corpo, a cor desempata.
+        const f32 p = clampf(taught ? seen14[j][kAnimeBackground] * (0.15f + 0.85f * sstep(0.1f, 0.6f, m[kPersonBackground])) : m[kPersonBackground], 0.004f, 0.996f);
         f32 b = -std::log(p) * 1.4f;
         const f32 s = -std::log(1.0f - p) * 1.4f;
         if (out.drawing && !back.empty()) b += clampf((back.distance(sp.color[j]) - 8.0f) / 14.0f, 0.0f, 1.2f) * ink;
@@ -649,6 +711,15 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
         }
     }
 
+    // As regras acima foram feitas para quando só havia cor. Onde a rede tem certeza,
+    // nenhuma delas desfaz o que ela viu.
+    if (taught)
+        for (u32 j = 0; j < N; ++j) {
+            if (!spVis[j]) continue;
+            const auto r = taught_kinds(j);
+            const usize best = static_cast<usize>(std::max_element(r.begin() + (out.cutout ? 1 : 0), r.end()) - r.begin());
+            if (r[best] > 0.80f && r[kind[j]] < 0.25f) kind[j] = static_cast<u8>(best);
+        }
     ink_follows();
     if (out.drawing && !out.cutout) {
         // Luz de recorte na beirada do cabelo, da cor do fundo: está do lado de dentro
@@ -720,6 +791,12 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
             q[kK] = 4.0f * sstep(0.04f, -0.08f, in) + 5.0f * sstep(0.9f, 0.7f, k.y) + 5.0f * sstep(0.75f, 1.05f, k.x) + 5.0f * sstep(1.7f, 2.2f, k.y);
             q[kB] = 1.0f + 4.0f * sstep(1.6f, 1.25f, k.y) * sstep(0.85f, 0.6f, k.x) * sstep(0.7f, 0.9f, k.y) + 4.0f * sstep(0.05f, -0.05f, in) + 3.0f * earSpot
                   + 4.0f * sstep(0.1f, -0.15f, p.y) * sstep(0.35f, 0.2f, in);   // a testa acima da linha é do rosto
+            if (taught) {
+                const auto& a = seen14[j];
+                const f32 r[kS] = {a[kAnimeFace] + a[kAnimeEyes] + a[kAnimeGlasses] + a[kAnimeMouth] + a[kAnimeNose], a[kAnimeEars], a[kAnimeNeck], a[kAnimeClothes] + a[kAnimeArms] + a[kAnimeLegs] + a[kAnimeObject]};
+                const f32 all = std::max(r[0] + r[1] + r[2] + r[3], 0.05f);
+                for (u32 m = 0; m < kS; ++m) q[m] = 0.35f * q[m] - 1.6f * std::log(std::max(r[m] / all, 0.01f));
+            }
         }
         std::vector<u8> l = argmin(c, kS);
         const auto is = [&](u32 j) { return spVis[j] && kind[j] == kSkin; };
@@ -760,6 +837,13 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
                 if (on) lock[sp.id[i]] += 1.0f / std::max(sp.area[sp.id[i]], 1.0f);
             }
         }
+        // A luz comum do cabelo: o miolo de trás está na sombra dela.
+        f32 lit = 0.0f;
+        if (taught) {
+            std::vector<f32> v;
+            for (u32 j = 0; j < N; ++j) if (kind[j] == kHair && sp.line[j] < 0.45f) v.push_back(sp.color[j].l);
+            if (!v.empty()) { std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(v.size() / 2), v.end()); lit = v[v.size() / 2]; }
+        }
         std::vector<f32> c(static_cast<usize>(N) * kS, 0.0f);
         for (u32 j = 0; j < N; ++j) {
             if (kind[j] != kHair) continue;
@@ -771,10 +855,25 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
             q[kBehind] = 3.0f * sstep(0.10f, -0.04f, in) * (in > 0.0f ? sstep(0.6f, 0.4f, p.y) : 1.0f) + 1.6f * sstep(1.25f, 0.95f, side) * sstep(0.2f, -0.4f, p.y) + 2.4f * down;
             q[kFront] = (1.4f * sstep(1.15f, 1.6f, side) + 0.5f * sstep(0.1f, 0.5f, in) * sstep(-0.2f, 0.4f, p.y)) * (1.0f - down)
                       + (p.y > 1.0f ? 1.6f * (1.0f - down) : 0.0f) + 3.0f * sstep(0.02f, 0.08f, in) * sstep(0.3f, 0.5f, p.y) * sstep(1.12f, 0.95f, side);
+            if (!taught) continue;
+            // Com o cabelo inteiro bem marcado, o lugar só dá as certezas: em cima do rosto e
+            // a coroa = frente; bem para fora e o vão entre o maxilar e o ombro = atrás. No
+            // meio ninguém manda, e o corte acha o caminho pelo traço que separa as mechas.
+            q[kBehind] = 3.0f * sstep(0.06f, -0.04f, in) + 2.0f * sstep(1.05f, 0.8f, side) * sstep(0.0f, -0.35f, p.y);
+            q[kFront] = 1.5f * sstep(1.7f, 2.3f, side) + 0.8f * sstep(1.1f, 1.6f, p.y)
+                      + (0.7f + 1.9f * sstep(3.0f, 12.0f, lit - sp.color[j].l)) * sstep(0.03f, 0.10f, in) * sstep(0.45f, 0.65f, p.y) * sstep(1.0f, 0.8f, side);
         }
         std::vector<u8> l = argmin(c, kS);
         const auto is = [&](u32 j) { return spVis[j] && kind[j] == kHair; };
-        expand(c, kS, smooth(1.4f, 8.0f, is), l);
+        if (taught) {
+            std::vector<Link> l2;
+            for (const Link& k : sp.links) {
+                if (!is(k.a) || !is(k.b)) continue;
+                const f32 e = dist(sp.color[k.a], sp.color[k.b]), ink = std::max(sp.line[k.a], sp.line[k.b]);
+                l2.push_back({k.a, k.b, 3.2f * (k.w / cell) * std::exp(-e * e / 200.0f) * (1.0f - 0.92f * ink) + 0.03f});
+            }
+            expand(c, kS, l2, l);
+        } else expand(c, kS, smooth(1.4f, 8.0f, is), l);
         if (out.drawing) {
             // Chifre, orelha de bicho, laço no alto da cabeça: cor bem diferente da do
             // cabelo. É uma peça só; partida em frente e atrás ela racha quando a cabeça vira.
@@ -808,6 +907,18 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
                     for (u32 j : part) { total += sp.area[j]; high += sp.area[j] * uv[j].y; if (l[j] == kFront) front += sp.area[j]; }
                     if (total < 0.02f * halfW * halfW || total > 1.2f * halfW * halfW || high > 0.0f) continue;
                     const u8 side = front > 0.3f * total ? kFront : kBehind;
+                    if (taught) {
+                        // O pedaço do chifre que a rede deixou escapar segue o resto dele.
+                        u32 thing = 0;
+                        for (u32 j : part) for (u32 q : near[j]) thing += spVis[q] && kind[q] == kThing;
+                        if (thing >= 3) {
+                            for (u32 j : part) {
+                                kind[j] = kThing;
+                                for (u32 q : near[j]) if (is(q) && !odd(q) && sp.line[q] >= 0.6f && std::fabs(uv[q].x) > 0.9f) kind[q] = kThing;
+                            }
+                            continue;
+                        }
+                    }
                     for (u32 j : part) {
                         l[j] = side;
                         // O traço em volta vai junto.
@@ -869,7 +980,7 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
             label.swap(next);
         }
         for (usize i = 0; i < n; ++i) {
-            if (label[i] != kPartHairFront || lock[sp.id[i]] > 0.4f) continue;
+            if (taught || label[i] != kPartHairFront || lock[sp.id[i]] > 0.4f) continue;
             const f32 x = static_cast<f32>(i % w) + 0.5f, y = static_cast<f32>(i / w) + 0.5f;
             const Vec2 q = face_uv(x, y);
             if (q.y > 0.5f && std::fabs(q.x) < 1.05f && signed_distance(oval, x, y) > 0.0f) label[i] = kPartHairBack;
@@ -1028,7 +1139,7 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
             for (u32 turn = 0; turn < 8; ++turn) {
             std::vector<std::array<u32, kPartRoleCount>> votes(F, std::array<u32, kPartRoleCount>{}), round(F, std::array<u32, kPartRoleCount>{});
             std::vector<Vec2> mid(F);
-            std::vector<f32> eyes(F, 0.0f);
+            std::vector<f32> eyes(F, 0.0f), fine(F, 0.0f);   // `fine` = o que a rede vê de olho, boca, óculos, chapéu ou objeto
             for (usize i = 0; i < n; ++i) {
                 if (flat.id[i] < 0) continue;
                 const usize k = static_cast<usize>(flat.id[i]);
@@ -1036,6 +1147,10 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
                 if (label[i] < kPartRoleCount) ++votes[k][label[i]];
                 mid[k] = mid[k] + Vec2{fx, fy} * q;
                 if (eye_zone(fx, fy, 1.15f) < 1.0f) eyes[k] += q;
+                if (taught) {
+                    const auto& a = seen14[sp.id[i]];
+                    fine[k] += q * (a[kAnimeEyes] + a[kAnimeMouth] + a[kAnimeGlasses] + a[kAnimeHeadwear] + a[kAnimeObject]);
+                }
             }
             // Quem está do outro lado do traço em volta de cada área.
             for (i32 y = 0; y < H; ++y)
@@ -1068,7 +1183,10 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
                 // Qual das tintas do personagem é esta, uma contra a outra; longe de todas, a cor não fala.
                 const f32 e0 = std::exp(-hd / 5.0f), e1 = std::exp(-sd / 5.0f), e2 = std::exp(-cd / 5.0f);
                 const f32 side = std::fabs(q.x);
-                const f32 sure = blob || flat.spread[k] > 8.0f ? 0.0f : 1.5f * std::exp(-std::max(std::min(hd, sd) - 10.0f, 0.0f) / 10.0f);
+                // A rede de desenhos já decidiu esta área: a cor não desfaz (o laço vermelho num
+                // cabelo que também tem vermelho).
+                const bool told = taught && *std::max_element(share, share + mCount) > 0.6f;
+                const f32 sure = blob || told || flat.spread[k] > 8.0f ? 0.0f : (taught ? 0.4f : 1.5f) * std::exp(-std::max(std::min(hd, sd) - 10.0f, 0.0f) / 10.0f);
                 f32 score[mCount] = {share[mBack], share[mHair] + sure * e0 / std::max(e0 + e1, 1e-20f), share[mSkin] + sure * e1 / std::max(e0 + e1, 1e-20f),
                                      share[mBody] + sure * std::max(0.6f * e1, e2) / std::max(e0 + e1 + e2, 1e-20f), share[mThing]};
                 const f32 ringHair = static_cast<f32>(round[k][kPartHairBack] + round[k][kPartHairFront]), ringSkin = static_cast<f32>(round[k][kPartFace] + round[k][kPartEars] + round[k][kPartNeck]);
@@ -1080,7 +1198,7 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
                 if (shade) { to[k] = kPartNeck; continue; }
                 // Longe da cor da pele e bem mais perto da do cabelo ou da roupa: o miolo escuro
                 // do cabelo e o capuz não são pescoço.
-                if (!blob && sd > 25.0f) {
+                if (!blob && !told && sd > 25.0f) {
                     if (hd + 15.0f < sd && hd <= cd && ringHair > 0.02f * ringSum) { score[mHair] = std::max(score[mHair], 1.1f); score[mSkin] *= 0.5f; }
                     else if (cd + 15.0f < sd && cd < hd && round[k][kPartBody] + votes[k][kPartBody] > 0) { score[mBody] = std::max(score[mBody], 1.1f); score[mSkin] *= 0.5f; }
                 }
@@ -1090,6 +1208,13 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
                 if (share[mBody] > 0.5f && ringHair < 2.0f * static_cast<f32>(round[k][kPartBody])) score[mHair] = share[mHair];
                 if (share[mBack] > 0.5f) score[mHair] = score[mSkin] = score[mBody] = 0.0f;
                 u8 win = static_cast<u8>(std::max_element(score, score + mCount) - score);
+                // Mecha fina, da mesma tinta do cabelo e longe das outras: em desenho simples a
+                // rede a toma por rosto, pescoço ou roupa, e ali a cor não deixa dúvida.
+                // A sombra dentro da gola, cercada de roupa, continua roupa.
+                if (taught && !blob && (win == mSkin || (win == mBody && static_cast<f32>(round[k][kPartBody]) < 0.08f * ringSum)) && hd < 5.0f && sd > hd + 12.0f && cd > hd + 12.0f && flat.spread[k] < 8.0f && fine[k] < 0.3f && q.y < 2.2f) {
+                    win = mHair;
+                    share[mHair] = std::min(share[mHair], 0.99f);
+                }
                 // Brinco: objeto pequeno pendurado na orelha anda com ela.
                 if (area2 < 0.10f * unitArea && side > 0.65f && side < 1.6f && q.y > -0.4f && q.y < 1.35f && round[k][kPartEars] + votes[k][kPartEars] > 0
                     && (blob || std::min(hd, sd) > (share[win] < 0.75f ? 8.0f : 24.0f)) && share[mBack] < 0.5f) { to[k] = kPartEars; continue; }
@@ -1114,9 +1239,21 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
                 } else if (win == mBody) r = kPartBody;
                 else if (win == mThing) r = kPartAccessory;
                 else if (win == mBack) r = share[mBack] > 0.6f ? static_cast<u8>(kPartBackground) : kNone;
+                // No meio do rosto não existe pescoço, e pele lisa entre as mechas é a testa.
+                if (taught && signed_distance(oval, mid[k].x, mid[k].y) < -0.08f * halfW && face_uv(mid[k].x, mid[k].y).y < 0.45f) {
+                    const Lab tone = flat.color[k];
+                    const bool bare = !hair.empty() && skin.distance(tone) < 12.0f && hair.distance(tone) > skin.distance(tone) + 12.0f;
+                    if (r == kPartNeck || r == kPartBody || (bare && (r == kPartHairFront || r == kPartHairBack))) r = kPartFace;
+                }
                 to[k] = r;
             }
             if (turn == 0 && std::getenv("AUREA_TRACE")) std::fprintf(stderr, "areas: %zu (%zu de tinta) traco %.1f\n", F, area.size(), static_cast<f64>(pen));
+            if (taught)
+                for (usize i = 0; i < n; ++i) {
+                    if (label[i] != kPartNeck) continue;
+                    const f32 fx = static_cast<f32>(i % w) + 0.5f, fy = static_cast<f32>(i / w) + 0.5f;
+                    if (signed_distance(oval, fx, fy) < -0.08f * halfW && face_uv(fx, fy).y < 0.45f) label[i] = kPartFace;
+                }
             std::vector<u8> next = label;
             for (usize i = 0; i < n; ++i) {
                 if (flat.id[i] < 0) continue;
@@ -1143,6 +1280,43 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
             // O traço: do mais à frente entre as áreas encostadas NELE.
             std::vector<f32> wide = half;
             extreme(wide, w, h, std::max(1, static_cast<i32>(std::lround(pen))), true);
+            // Orelha contra a franja: o traço entre as duas é de quem está na frente, e quem está
+            // na frente tem o lado convexo. Uma decisão só por orelha, para não rasgar o traço.
+            bool earAhead[2] = {false, false};
+            if (taught) {
+                f64 frac[2] = {0.0, 0.0};
+                u32 seen[2] = {0, 0};
+                const i32 near2 = std::max(3, static_cast<i32>(std::lround(1.5f * pen))), R = std::max(near2 + 2, static_cast<i32>(std::lround(0.18f * halfW))), hop = std::max(1, R / 12);
+                const auto who = [&](i32 x, i32 y) -> u8 {
+                    if (x < 0 || y < 0 || x >= W || y >= H) return kNone;
+                    const usize j = static_cast<usize>(y) * w + static_cast<usize>(x);
+                    return flat.id[j] >= 0 ? next[j] : kNone;
+                };
+                for (i32 y = 0; y < H; y += 2)
+                    for (i32 x = 0; x < W; x += 2) {
+                        if (!ink[static_cast<usize>(y) * w + static_cast<usize>(x)]) continue;
+                        bool ear = false, lockHere = false;
+                        for (const auto& d : {std::array<i32, 2>{near2, 0}, {-near2, 0}, {0, near2}, {0, -near2}}) {
+                            const u8 v = who(x + d[0], y + d[1]);
+                            ear |= v == kPartEars;
+                            lockHere |= v == kPartHairFront;
+                        }
+                        if (!ear || !lockHere) continue;
+                        u32 e = 0, l = 0;
+                        for (i32 dy = -R; dy <= R; dy += hop)
+                            for (i32 dx = -R; dx <= R; dx += hop) {
+                                if (dx * dx + dy * dy > R * R) continue;
+                                const u8 v = who(x + dx, y + dy);
+                                e += v == kPartEars;
+                                l += v == kPartHairFront;
+                            }
+                        const usize k = face_uv(static_cast<f32>(x), static_cast<f32>(y)).x < 0.0f ? 0 : 1;
+                        frac[k] += static_cast<f64>(e) / std::max(e + l, 1u);
+                        ++seen[k];
+                    }
+                for (usize k = 0; k < 2; ++k) earAhead[k] = seen[k] > 6 && frac[k] < 0.44 * seen[k];
+                if (turn == 0 && std::getenv("AUREA_TRACE")) std::fprintf(stderr, "orelha na frente: %.2f (%u) %.2f (%u)\n", frac[0] / std::max(seen[0], 1u), seen[0], frac[1] / std::max(seen[1], 1u), seen[1]);
+            }
             std::vector<u8> lone(n, 0);   // tinta sem área lisa por perto: ninguém votou nela
             for (u32 pass = 0; pass < 2; ++pass) {
             if (pass == 1) {
@@ -1260,6 +1434,7 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
                     }
                     i32 pick = -1;
                     for (i32 k = static_cast<i32>(kPartRoleCount); k-- > 1;) if (count[k] >= 3u) { pick = k; break; }
+                    if (pick == static_cast<i32>(kPartHairFront) && count[kPartEars] >= 3u && earAhead[face_uv(fx, fy).x < 0.0f ? 0 : 1]) pick = static_cast<i32>(kPartEars);
                     // O canto de uma sombra escura, fino demais para ser área, é da sombra: do da
                     // frente é só o que está à distância de um traço dele.
                     if (pick > 0 && like > 0 && like != pick && likeAt < nearest[pick] && static_cast<f32>(nearest[pick]) > (1.6f * pen + 1.5f) * (1.6f * pen + 1.5f)) pick = like;
@@ -1305,6 +1480,47 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
         }
     }
     report(0.65f);
+
+    // Depois de todas as passadas: pescoço preso na testa é rosto.
+    if (taught)
+        for (usize i = 0; i < n; ++i) {
+            if (label[i] != kPartNeck && label[i] != kPartBody) continue;
+            const f32 fx = static_cast<f32>(i % w) + 0.5f, fy = static_cast<f32>(i / w) + 0.5f, in = signed_distance(oval, fx, fy) / halfW;
+            const Vec2 q = face_uv(fx, fy);
+            // O queixo debaixo de uma boca enorme também é rosto: abre e vira com ela.
+            if (label[i] == kPartNeck && in < -0.04f && q.y < 1.0f && skin.distance(lab[i]) < 16.0f) { label[i] = kPartFace; continue; }
+            if (q.y < 0.45f && in < (label[i] == kPartNeck && std::fabs(q.x) < 0.85f ? 0.35f : -0.08f) && skin.distance(lab[i]) < 16.0f) label[i] = kPartFace;
+        }
+    // E "rosto" que passa do queixo e chega na roupa é pescoço: colado na cabeça, ele
+    // descolava da gola e abria um vão quando ela inclinava.
+    if (taught && out.drawing) {
+        std::vector<u8> m(n, 0);
+        for (usize i = 0; i < n; ++i) {
+            if (label[i] != kPartFace) continue;
+            const f32 fx = static_cast<f32>(i % w) + 0.5f, fy = static_cast<f32>(i / w) + 0.5f;
+            m[i] = face_uv(fx, fy).y > 0.7f && signed_distance(oval, fx, fy) > 0.0f;
+        }
+        std::vector<i32> id;
+        std::vector<u32> area;
+        components(m, w, h, id, area);
+        std::vector<u32> rests(area.size(), 0);   // colunas em que o trecho pousa na roupa
+        std::vector<i32> column(w, -1);           // e qual trecho pousa em cada uma: a tira do maxilar, ao lado, segue no rosto
+        const u32 reach = static_cast<u32>(std::max(2, static_cast<i32>(std::lround(0.06f * halfW))));
+        for (u32 x = 0; x < w; ++x)
+            for (u32 y = h; y-- > 0;) {
+                const usize i = static_cast<usize>(y) * w + x;
+                if (id[i] < 0) continue;
+                for (u32 k = 1; k <= reach && y + k < h; ++k)
+                    if (label[i + static_cast<usize>(k) * w] == kPartBody) { ++rests[static_cast<usize>(id[i])]; column[x] = id[i]; break; }
+                break;
+            }
+        const auto stands = [&](u32 x, i32 k) {
+            for (u32 q = x > reach ? x - reach : 0; q <= std::min(x + reach, w - 1); ++q) if (column[q] == k) return true;
+            return false;
+        };
+        for (usize i = 0; i < n; ++i)
+            if (id[i] >= 0 && stands(static_cast<u32>(i % w), id[i]) && static_cast<f32>(rests[static_cast<usize>(id[i])]) > 0.2f * halfW && static_cast<f32>(area[static_cast<usize>(id[i])]) > 0.02f * halfW * halfW) label[i] = kPartNeck;
+    }
 
     // --- 4) Olhos, boca, sobrancelhas, nariz e óculos, pixel a pixel. ---
     const auto at = [&](i32 x, i32 y) { return static_cast<usize>(y) * w + static_cast<usize>(x); };
@@ -1452,6 +1668,7 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
     std::vector<u8> eyeNs[2], eyeClosed[2];
     Box eyeBox[2]{};
     bool eyeGap[2]{};
+    bool eyeDot[2] = {false, false};   // pupila em bolinha, solta no branco
     // Sombra de maquiagem acima dos cílios: colorida como a íris, mas é da pele.
     // Reta do topo da pálpebra (y = x * k + d); só existe quando há sombra.
     bool shaded[2]{};
@@ -1635,6 +1852,7 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
             for (i32 x = b.x0; x < b.x1; ++x) {
                 const usize i = at(x, y);
                 if (!ns[i] || label[i] == kPartGlasses || std::fabs(x + 0.5f - c.x) > 0.75f * rx) continue;
+                if (taught && parts->at(x + 0.5f, y + 0.5f)[kAnimeEyes] < 0.25f && parts->at(x + 0.5f, y + 0.5f)[kAnimeFace] > 0.6f) continue;   // sombra da pele
                 if (y > whiteLow[static_cast<usize>(x - b.x0)] && whiteTop[static_cast<usize>(x - b.x0)] < H) continue;
                 const f32 chroma = std::hypot(lab[i].a, lab[i].b);
                 if (lab[i].l > 24.0f && chroma > 14.0f && skinD(i) > 14.0f) { xs.push_back(x + 0.5f); ys.push_back(y + 0.5f); }
@@ -1747,6 +1965,7 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
                     ic2 = Vec2{0.5f * static_cast<f32>(q[k][0] + q[k][2]), 0.5f * static_cast<f32>(q[k][1] + q[k][3])};
                     ir2 = Vec2{0.5f * dw + 1.0f, 0.5f * dh + 1.0f};
                 }
+                eyeDot[e] = dot;
             }
             if (!dot && some.size() > 6) {
                 const f32 usual = pct(some, 0.4f), least = std::max(1.7f * usual, usual + 0.12f * rx);
@@ -1816,6 +2035,8 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
             }
         }
         const Vec2 ic2 = out.iris[e], ir2 = out.irisR[e];
+        f32 rx2 = 0.0f;
+        for (const Vec2& q : eye[e]) rx2 = std::max(rx2, std::fabs(q.x - centroid(eye[e]).x));
         Lab tone{50.0f, 0.0f, 0.0f};
         {
             std::vector<Lab> m;
@@ -1832,6 +2053,7 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
             }
         }
         const auto disc = [&](i32 x, i32 y) { const f32 ex = (x + 0.5f - ic2.x) / ir2.x, ey = (y + 0.5f - ic2.y) / ir2.y; return ex * ex + ey * ey <= 1.0f; };
+        const auto reach2 = [&](i32 x, i32 y) { const f32 ex = (x + 0.5f - ic2.x) / (1.9f * ir2.x), ey = (y + 0.5f - ic2.y) / (1.7f * ir2.y); return ex * ex + ey * ey <= 1.0f; };
         // A faixa dos cílios em cada coluna: o primeiro traço escuro de cima para baixo.
         std::vector<i32> bandTop(static_cast<usize>(b.x1 - b.x0), -1), bandEnd(static_cast<usize>(b.x1 - b.x0), -1);
         {
@@ -2003,6 +2225,111 @@ bool trace_character(const u8* rgba, u32 w, u32 h, const Face& face, const Perso
                 for (i32 y = b.y0; y < b.y1; ++y) for (i32 x = b.x0; x < b.x1; ++x) if (sid[at(x, y)] >= 0 && label[at(x, y)] == kPartHairFront) held[static_cast<usize>(sid[at(x, y)])] = 1;
                 for (i32 y = b.y0; y < b.y1; ++y) for (i32 x = b.x0; x < b.x1; ++x) { const usize i = at(x, y); if (label[i] == lash && strand[i] && held[static_cast<usize>(sid[i])]) label[i] = kPartHairFront; }
             }
+        }
+        if (eyeDot[e]) {
+            // A bolinha é uma peça só: a metade de cima dela não é cílio.
+            for (i32 y = b.y0; y < b.y1; ++y)
+                for (i32 x = b.x0; x < b.x1; ++x) {
+                    const f32 ex = (x + 0.5f - ic2.x) / (ir2.x + 1.0f), ey = (y + 0.5f - ic2.y) / (ir2.y + 1.0f);
+                    if (const usize i = at(x, y); ex * ex + ey * ey <= 1.0f && label[i] == lash) label[i] = irisRole;
+                }
+        }
+        {
+            // O branco chapado que vai além da elipse da busca: a mesma cor lisa, até o traço.
+            // Só quando a pele do desenho não é branca também.
+            Lab tint{};
+            f32 count = 0.0f;
+            std::vector<usize> flow, grown;
+            std::vector<u8> seen(n, 0);
+            for (i32 y = b.y0; y < b.y1; ++y)
+                for (i32 x = b.x0; x < b.x1; ++x)
+                    if (const usize i = at(x, y); label[i] == white && line[i] < 0.3f && lab[i].l > 72.0f) {
+                        flow.push_back(i);
+                        seen[i] = 1;
+                        tint.l += lab[i].l; tint.a += lab[i].a; tint.b += lab[i].b;
+                        count += 1.0f;
+                    }
+            if (count > 0.05f * ir2.x * ir2.y) {
+                tint = Lab{tint.l / count, tint.a / count, tint.b / count};
+                // O branco tem sombra de um lado: vale a faixa toda, bem antes de chegar na pele.
+                const f32 away = dist(tint, skin.c[0]), reach3 = clampf(0.6f * away, 6.0f, 13.0f);
+                bool spilled = away < 14.0f;
+                const f32 wide = 3.0f * std::max(ir2.x, rx2);
+                for (usize head = 0; head < flow.size() && !spilled; ++head) {
+                    const usize i = flow[head];
+                    const i32 x = static_cast<i32>(i % w), y = static_cast<i32>(i / w);
+                    for (const auto& d : {std::array<i32, 2>{0, -1}, {0, 1}, {-1, 0}, {1, 0}}) {
+                        const i32 nx = x + d[0], ny = y + d[1];
+                        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+                        const usize t = at(nx, ny);
+                        if (seen[t] || !onFace(t) || over_lid(e, nx, ny) || line[t] > 0.5f || dist(lab[t], tint) > reach3) continue;
+                        seen[t] = 1;
+                        flow.push_back(t);
+                        if (label[t] == white) continue;
+                        grown.push_back(t);
+                        spilled = std::fabs(nx - ic2.x) > wide || std::fabs(ny - ic2.y) > wide;
+                    }
+                }
+                if (!spilled && static_cast<f32>(grown.size()) < 3.0f * count) for (const usize t : grown) label[t] = white;
+            }
+        }
+        if (taught) {
+            // O branco inteiro do olho, pela rede: num desenho chapado ele é um bloco que vai
+            // bem além da elipse, e o resto ficava no rosto (não piscava com o olho).
+            const Vec2 other = eyeC[1 - e];
+            for (i32 y = b.y0; y < b.y1; ++y)
+                for (i32 x = b.x0; x < b.x1; ++x) {
+                    const usize i = at(x, y);
+                    if (label[i] != kPartFace || over_lid(e, x, y) || line[i] > 0.5f || lab[i].l < 68.0f || std::hypot(lab[i].a, lab[i].b) > 18.0f) continue;
+                    if (std::hypot(x - ic2.x, y - ic2.y) > std::hypot(x - other.x, y - other.y)) continue;
+                    if (skinD(i) < 6.0f && std::hypot(lab[i].a, lab[i].b) > 0.6f * std::hypot(skin.c[0].a, skin.c[0].b)) continue;
+                    if (parts->at(x + 0.5f, y + 0.5f)[kAnimeEyes] > 0.55f) label[i] = white;
+                }
+        }
+        {
+            // Olho que não é redondo (desenho chapado, íris quadrada): a cor da íris vai até
+            // onde ela vai no desenho, sem atravessar traço, branco nem pele. O que ficasse de
+            // fora do disco sobraria parado quando o olhar se move ou o olho pisca.
+            const auto colored = [&](usize i) {
+                return lab[i].l > 14.0f && std::hypot(lab[i].a, lab[i].b) > 20.0f && skinD(i) > 18.0f && (hair.empty() || hair.distance(lab[i]) > 14.0f);
+            };
+            std::vector<usize> flow, grown;
+            std::vector<u8> seen(n, 0);
+            for (i32 y = b.y0; y < b.y1; ++y)
+                for (i32 x = b.x0; x < b.x1; ++x)
+                    if (const usize i = at(x, y); label[i] == irisRole && colored(i)) { flow.push_back(i); seen[i] = 1; }
+            const f32 inside = static_cast<f32>(flow.size());
+            bool spilled = false;
+            for (usize head = 0; head < flow.size(); ++head) {
+                const usize i = flow[head];
+                const i32 x = static_cast<i32>(i % w), y = static_cast<i32>(i / w);
+                for (const auto& d : {std::array<i32, 2>{0, -1}, {0, 1}, {-1, 0}, {1, 0}}) {
+                    const i32 nx = x + d[0], ny = y + d[1];
+                    if (nx < b.x0 || ny < b.y0 || nx >= b.x1 || ny >= b.y1) continue;
+                    const usize t = at(nx, ny);
+                    if (seen[t] || !vis[t] || label[t] == kPartGlasses || !colored(t) || dist(lab[t], lab[i]) > 24.0f) continue;
+                    seen[t] = 1;
+                    flow.push_back(t);
+                    if (label[t] == irisRole) continue;
+                    grown.push_back(t);
+                    // Encostou no limite da busca: é maquiagem ou roupa da mesma cor, não a íris.
+                    spilled |= !reach2(nx, ny);
+                }
+            }
+            if (!spilled && inside > 0.1f * ir2.x * ir2.y && static_cast<f32>(grown.size()) < 1.2f * inside)
+                for (const usize t : grown) label[t] = irisRole;
+        }
+        {
+            // Sombra clara e larga em cima do olho não é cílio: ela desceria com ele ao piscar.
+            std::vector<u8> m(n, 0);
+            for (i32 y = b.y0; y < b.y1; ++y) for (i32 x = b.x0; x < b.x1; ++x) if (const usize i = at(x, y); label[i] == lash) m[i] = lab[i].l > 52.0f;
+            std::vector<u8> core = m;
+            const i32 thin = std::max(1, static_cast<i32>(std::lround(0.10f * rx2)));
+            morph(core, w, h, thin, false);
+            morph(core, w, h, thin + 1, true);
+            for (i32 y = b.y0; y < b.y1; ++y) for (i32 x = b.x0; x < b.x1; ++x) if (const usize i = at(x, y); m[i] && core[i])
+                // Clara e sem cor num rosto de pele colorida: é o próprio branco do olho.
+                label[i] = lab[i].l > 68.0f && std::hypot(lab[i].a, lab[i].b) < 12.0f && dist(lab[i], skin.c[0]) > 16.0f ? white : static_cast<u8>(kPartFace);
         }
         {
             // Pedaço de "cílio" sem nada escuro é a dobra da pálpebra: fica no rosto.

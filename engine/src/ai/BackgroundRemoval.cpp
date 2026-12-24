@@ -78,6 +78,10 @@ void quantize(std::vector<f32>& matte) {
 
 u64 raw_slot_key(u64 matteKey, i64 frame) noexcept { return mix(mix(matteKey, 0xB6A3u), static_cast<u64>(frame)); }
 u64 refined_slot_key(u64 matteKey, i64 frame) noexcept { return mix(mix(matteKey, 0xB6F1u), static_cast<u64>(frame)); }
+/// O mesmo quadro com outra borda fina é outro pedido: pode dar certo.
+u64 failure_key(const BgRemoveService::Source& source, i64 frame) noexcept {
+    return mix(refined_slot_key(source.matteKey, frame), source.refine.on() ? source.refine.hash() : 0);
+}
 
 } // namespace
 
@@ -599,12 +603,24 @@ BgRemoveService::Result BgRemoveService::compute(const Source& source, i64 frame
 
 void BgRemoveService::ensure_thread() {
     if (running_) return;
-    thread_ = std::thread([this] { thread_main(); });
+    try {
+        thread_ = std::thread([this] { thread_main(); });
+    } catch (...) {
+        // Sem thread: o pedido não pode ficar na fila (o mesmo quadro nunca mais
+        // seria pedido) nem a análise ficar "rodando" para sempre em 0%.
+        pending_.reset();
+        focus_.reset();
+        progress_.running = false;
+        throw;
+    }
     running_ = true;
 }
 
 void BgRemoveService::request(const Source& source, i64 frame) try {
     std::lock_guard<std::mutex> lock(queueMutex_);
+    if (const auto it = failures_.find(failure_key(source, frame));
+        it != failures_.end() && monotonic_ns() < it->second.retryAtNs)
+        return;
     auto job = std::make_unique<Job>();
     job->source = source;
     job->first = job->last = frame;
@@ -620,6 +636,7 @@ void BgRemoveService::request(const Source& source, i64 frame) try {
 void BgRemoveService::analyze(const Source& source, i64 first, i64 last) try {
     std::lock_guard<std::mutex> lock(queueMutex_);
     generation_.fetch_add(1, std::memory_order_relaxed);   // a análise anterior para
+    failures_.clear();   // pedido explícito: tudo tenta de novo
     auto job = std::make_unique<Job>();
     job->source = source;
     // A análise guarda o recorte (o que vai para o arquivo). A borda fina é
@@ -667,6 +684,27 @@ void BgRemoveService::notify() {
     if (fn) fn(ctx);
 }
 
+void BgRemoveService::run_focus(const Job& job) {
+    const Result result = compute_impl(job.source, job.first, 0, nullptr, 0);
+    const bool complete = result.matte && (!job.source.refine.on() || result.refined);
+    const u64 key = failure_key(job.source, job.first);
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        if (complete) {
+            failures_.erase(key);
+        } else try {
+            if (failures_.size() >= kFailuresKept && !failures_.contains(key)) failures_.clear();
+            Failure& failure = failures_[key];
+            // 1 s, 2 s, 4 s... até 64 s.
+            failure.retryAtNs = monotonic_ns() + (1'000'000'000ull << std::min(failure.count, 6u));
+            ++failure.count;
+        } catch (const std::bad_alloc&) {
+            // Sem memória nem para a anotação: não derruba o worker.
+        }
+    }
+    notify();
+}
+
 void BgRemoveService::thread_main() noexcept {
     set_current_thread_name("aurea-bgremove");
     set_current_thread_priority(ThreadPriority::Background);
@@ -682,8 +720,7 @@ void BgRemoveService::thread_main() noexcept {
             gen = generation_.load(std::memory_order_relaxed);
         }
         if (!job->range) {
-            (void)compute_impl(job->source, job->first, 0, nullptr, 0);
-            notify();
+            run_focus(*job);
             continue;
         }
         lastFailure_.store(0, std::memory_order_relaxed);
@@ -697,7 +734,7 @@ void BgRemoveService::thread_main() noexcept {
                 std::lock_guard<std::mutex> lock(queueMutex_);
                 focus = std::move(focus_);
             }
-            if (focus) { (void)compute_impl(focus->source, focus->first, 0, nullptr, 0); notify(); }
+            if (focus) run_focus(*focus);
             // Um quadro que falha não para o resto do clipe; o status avisa.
             if (!compute_impl(job->source, f, 0, &generation_, gen).matte
                 && generation_.load(std::memory_order_relaxed) == gen)
@@ -736,6 +773,7 @@ void BgRemoveService::clear() noexcept {
         running_ = false;
         pending_.reset();
         focus_.reset();
+        failures_.clear();
         generation_.fetch_add(1, std::memory_order_relaxed);
         progress_ = Progress{};
     }

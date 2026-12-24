@@ -252,6 +252,7 @@ bool Engine::start_autorig_job(u64 layerId, const rig::AutoRigJoints* edit) noex
     job->finished.store(false);
     autoRig_ = job;
     // Ponteiro cru: o Engine é dono do job e o junta antes de soltar.
+    try {
     job->thread = std::thread([this, j = job.get(), source, copy, old, session, composition, joints, layerId]() mutable {
         struct Done { AutoRigJob* j; ~Done() { j->finished.store(true); } } done{j};
         auto finish = [&](rig::AutoRigError e) {
@@ -259,6 +260,8 @@ bool Engine::start_autorig_job(u64 layerId, const rig::AutoRigJoints* edit) noex
             j->state.store(e == rig::AutoRigError::None ? 2 : e == rig::AutoRigError::Cancelled ? 4 : 3);
             if (e == rig::AutoRigError::None) j->progress.store(1.0f);
         };
+        // O modelo inteiro é copiado aqui: sem memória é "pesado demais", não fechar o app.
+        try {
         rig::AutoRigControl ctl{&j->progress, &j->cancel};
         auto work = std::make_shared<scene3d::SceneAsset>(*source);
         const bool rigged = is_auto_spec(copy.model.rig);
@@ -286,13 +289,22 @@ bool Engine::start_autorig_job(u64 layerId, const rig::AutoRigJoints* edit) noex
         copy.model.hasSkeleton = true;
         // Asset novo (o id novo sobe a malha com skin na GPU); desfazer volta
         // a camada para o asset antigo, que continua no projeto.
+        // Mesmo arquivo, conteúdo outro: com a chave igual, add_asset devolveria o asset antigo.
+        copy.contentHash = 0;
         const AssetId fresh = project_->add_asset(std::move(copy));
         models_[fresh.pack()] = std::shared_ptr<const scene3d::SceneAsset>(std::move(work));
         l->model.scene = fresh;
         project_->mark_dirty();
         request_render();
         finish(rig::AutoRigError::None);
+        } catch (const std::bad_alloc&) {
+            finish(rig::AutoRigError::TooHeavy);
+        }
     });
+    } catch (const std::system_error&) {   // sem thread livre no processo
+        job->finished.store(true);
+        return fail(rig::AutoRigError::Failed);
+    }
     return true;
 }
 
@@ -387,6 +399,7 @@ bool Engine::humanoid_move_joint(u64 layerId, u32 bone, f32 compX, f32 compY) no
 bool Engine::humanoid_assign_bone(u64 layerId, u32 bone, i32 node) noexcept {
     if (bone >= rig::kHumanoidBoneCount) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -406,6 +419,7 @@ bool Engine::humanoid_assign_bone(u64 layerId, u32 bone, i32 node) noexcept {
     map.joint[bone] = node;
     Asset copy = *a;
     copy.model.rig = rig::encode_map_spec(map);
+    copy.contentHash = 0;   // asset à parte (ver AutoRig acima)
     history_.before_mutation(*comp, project_->timeline().current(), "corrigir esqueleto");
     bump_model_revision_locked();
     const AssetId fresh = project_->add_asset(std::move(copy));
@@ -424,6 +438,7 @@ Status Engine::set_bone_keys(u64 layerId, const rig::BoneKey* keys, usize count,
                              i64 clearFrom, i64 clearTo) noexcept {
     if (!keys && count) return Status{Errc::InvalidArgument};
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -469,6 +484,7 @@ Status Engine::set_bone_keys(u64 layerId, const rig::BoneKey* keys, usize count,
 bool Engine::drag_bone_translate(u64 layerId, u32 node, f32 dxPx, f32 dyPx, bool continuing) noexcept {
     if (!std::isfinite(dxPx) || !std::isfinite(dyPx)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -519,6 +535,7 @@ bool Engine::humanoid_set_ik(u64 layerId, u32 limb, bool on) noexcept {
     HumanoidBone endBone, midBone;
     if (!limb_end(limb, endBone, midBone)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -613,6 +630,7 @@ bool Engine::drag_humanoid_ik(u64 layerId, u32 limb, bool pole, f32 dxPx, f32 dy
     HumanoidBone endBone, midBone;
     if (!limb_end(limb, endBone, midBone) || !std::isfinite(dxPx) || !std::isfinite(dyPx)) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);
@@ -652,6 +670,7 @@ i32 Engine::toggle_humanoid_ik_key(u64 layerId, u32 limb) noexcept {
     HumanoidBone endBone, midBone;
     if (!limb_end(limb, endBone, midBone)) return -1;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = rig_layer(comp, layerId);

@@ -819,3 +819,68 @@ AUREA_TEST(AudioFx, GateClosesBelowTheThresholdAndMatchesMidStart) {
     const auto mid = rig.render(snap_of(clip), 24000, 8000);
     AUREA_CHECK_NEAR(mid[4000 * 2], whole[(24000 + 4000) * 2], 1e-5);
 }
+
+/// Energia de uma frequência num trecho estéreo (canal esquerdo).
+static f64 tone_energy(const std::vector<f32>& x, i64 from, i64 n, f64 hz) {
+    f64 re = 0.0, im = 0.0;
+    for (i64 i = 0; i < n; ++i) {
+        const f64 w = 0.5 - 0.5 * std::cos(2.0 * kPiFx * static_cast<f64>(i) / static_cast<f64>(n));
+        const f64 a = 2.0 * kPiFx * hz * static_cast<f64>(i) / static_cast<f64>(kSr);
+        re += w * x[static_cast<usize>((from + i) * 2)] * std::cos(a);
+        im += w * x[static_cast<usize>((from + i) * 2)] * std::sin(a);
+    }
+    return std::sqrt(re * re + im * im) / static_cast<f64>(n);
+}
+
+AUREA_TEST(AudioFx, VoiceChangerMovesThePitchAndMatchesMidStart) {
+    Rig rig;
+    const auto dry = rig.render(snap_of(dry_clip(kSr)), 0, kSr);
+    // Neutro: o som de antes, amostra por amostra.
+    const auto same = rig.render(snap_of(fx_clip(kSr, {stage(audio::FxKind::Voice, {0, 0, 0, 60, 0, 100})})), 0, kSr);
+    f64 worst = 0.0;
+    for (usize i = 0; i < dry.size(); ++i) worst = std::max(worst, static_cast<f64>(std::fabs(dry[i] - same[i])));
+    AUREA_CHECK(worst < 1e-6);
+    // Uma oitava acima e uma abaixo: 440 Hz vira 880 e 220.
+    for (const f32 st : {12.0f, -12.0f}) {
+        const f64 hz = st > 0 ? 880.0 : 220.0;
+        const auto out = rig.render(snap_of(fx_clip(kSr, {stage(audio::FxKind::Voice, {st, 0, 0, 60, 0, 100})})), 0, kSr);
+        f64 peak = 0.0, at = 0.0;
+        for (f64 f = 100.0; f < 1400.0; f += 10.0) {
+            const f64 e = tone_energy(out, 12000, 24000, f);
+            if (e > peak) { peak = e; at = f; }
+        }
+        std::printf("    voz %+.0f st: pico em %.0f Hz, original %.4f, novo %.4f\n", st, at, tone_energy(out, 12000, 24000, 440.0), peak);
+        AUREA_CHECK(std::fabs(at - hz) <= 45.0);
+        AUREA_CHECK(rms(out, 0, 12000, kSr) > 0.5 * rms(dry, 0, 12000, kSr));
+    }
+    // Começar no meio dá o mesmo que tocar do início, com tudo ligado.
+    auto clip = fx_clip(kSr, {stage(audio::FxKind::Voice, {5, 40, 30, 60, 50, 100})});
+    const auto whole = rig.render(snap_of(clip), 0, kSr);
+    const auto mid = rig.render(snap_of(clip), 24000, 8000);
+    for (const f32 v : whole) { if (!std::isfinite(v)) { AUREA_CHECK_MSG(false, "amostra não finita"); break; } }
+    for (const usize k : {0u, 777u, 4000u, 7999u}) AUREA_CHECK_NEAR(mid[k * 2], whole[(24000 + k) * 2], 2e-4);
+}
+
+AUREA_TEST(AudioFx, LevelerFollowsTheCompressorCurveAndMatchesMidStart) {
+    AUREA_CHECK_NEAR(audio::leveler_reduction_db(-40, -20, 4, 0), 0.0, 1e-6);
+    AUREA_CHECK_NEAR(audio::leveler_reduction_db(0, -20, 4, 0), -15.0, 1e-4);
+    AUREA_CHECK_NEAR(audio::leveler_reduction_db(-20, -20, 4, 8), -0.75, 1e-4);   // meio do joelho
+    AUREA_CHECK(audio::leveler_reduction_db(-23.9f, -20, 4, 8) > -1e-3f);          // começo do joelho: contínua
+    Rig rig;
+    const auto dry = rig.render(snap_of(dry_clip(kSr)), 0, kSr);
+    // Força 1:1 e ganho 0 = passa direto.
+    const auto same = rig.render(snap_of(fx_clip(kSr, {stage(audio::FxKind::Leveler, {-24, 1, 6, 8, 160, 0, 100})})), 0, kSr);
+    AUREA_CHECK_NEAR(rms(same, 0, 24000, kSr) / rms(dry, 0, 24000, kSr), 1.0, 1e-4);
+    // Seno estável acima do limiar: baixa e fica.
+    const auto down = rig.render(snap_of(fx_clip(kSr, {stage(audio::FxKind::Leveler, {-30, 20, 0, 1, 500, 0, 100})})), 0, kSr);
+    const f64 cut = 20.0 * std::log10(rms(down, 0, 24000, kSr) / rms(dry, 0, 24000, kSr));
+    std::printf("    nivelar: seno baixou %.1f dB\n", cut);
+    AUREA_CHECK(cut < -14.0 && cut > -30.0);
+    // Ganho de volta sobe o que está abaixo do limiar.
+    const auto up = rig.render(snap_of(fx_clip(kSr, {stage(audio::FxKind::Leveler, {0, 4, 0, 8, 160, 6, 100})})), 0, kSr);
+    AUREA_CHECK_NEAR(rms(up, 0, 24000, kSr) / rms(dry, 0, 24000, kSr), std::pow(10.0, 6.0 / 20.0), 0.01);
+    auto clip = fx_clip(kSr, {stage(audio::FxKind::Leveler, {-30, 8, 6, 5, 60, 6, 100})});
+    const auto whole = rig.render(snap_of(clip), 0, kSr);
+    const auto mid = rig.render(snap_of(clip), 24000, 8000);
+    AUREA_CHECK_NEAR(mid[4000 * 2], whole[(24000 + 4000) * 2], 2e-3);
+}

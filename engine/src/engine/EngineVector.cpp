@@ -103,6 +103,7 @@ void drop_group_tracks(Layer& l, u32 group) {
 
 Result<u64> Engine::add_vector_layer(u32 preset) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};
@@ -137,6 +138,7 @@ bool Engine::vector_document(u64 layerId, std::vector<f32>& out, std::string& na
 
 bool Engine::set_vector_document(u64 layerId, const f32* data, usize count, const std::string& names, bool continuing) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -219,6 +221,7 @@ bool Engine::vector_path_at(u64 layerId, u32 group, u32 path, std::vector<f32>& 
 
 bool Engine::set_vector_path(u64 layerId, u32 group, u32 path, const f32* bez, usize count, bool continuing) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -252,6 +255,7 @@ bool Engine::set_vector_path(u64 layerId, u32 group, u32 path, const f32* bez, u
 
 bool Engine::ensure_vector_path_key(u64 layerId, u32 group, u32 path) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -279,6 +283,7 @@ bool Engine::ensure_vector_path_key(u64 layerId, u32 group, u32 path) noexcept {
 
 bool Engine::toggle_vector_path_key(u64 layerId, u32 group, u32 path) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -306,6 +311,7 @@ bool Engine::toggle_vector_path_key(u64 layerId, u32 group, u32 path) noexcept {
 
 bool Engine::toggle_vector_path_points_key(u64 layerId, u32 group, u32 path, const u32* indices, u32 count) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -356,6 +362,7 @@ bool Engine::toggle_vector_path_points_key(u64 layerId, u32 group, u32 path, con
 
 i32 Engine::add_vector_group(u64 layerId, u32 pathKind) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -372,6 +379,7 @@ i32 Engine::add_vector_group(u64 layerId, u32 pathKind) noexcept {
 
 bool Engine::remove_vector_group(u64 layerId, u32 group) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -387,6 +395,7 @@ bool Engine::remove_vector_group(u64 layerId, u32 group) noexcept {
 
 i32 Engine::add_vector_path(u64 layerId, u32 group, u32 pathKind, const f32* bez, usize count) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -409,6 +418,7 @@ i32 Engine::add_vector_path(u64 layerId, u32 group, u32 pathKind, const f32* bez
 
 bool Engine::remove_vector_path(u64 layerId, u32 group, u32 path) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -424,6 +434,7 @@ bool Engine::remove_vector_path(u64 layerId, u32 group, u32 path) noexcept {
 
 bool Engine::make_vector_path_editable(u64 layerId, u32 group, u32 path) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -467,6 +478,7 @@ u32 Engine::query_vector_params(u64 layerId, u32 group, f32* out, u32 capacity) 
 
 bool Engine::set_vector_param(u64 layerId, u32 group, u32 param, f32 value, bool continuing) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -495,6 +507,7 @@ bool Engine::set_vector_param(u64 layerId, u32 group, u32 param, f32 value, bool
 
 bool Engine::ensure_vector_param_key(u64 layerId, u32 group, u32 param) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -514,6 +527,7 @@ bool Engine::ensure_vector_param_key(u64 layerId, u32 group, u32 param) noexcept
 
 bool Engine::toggle_vector_param_key(u64 layerId, u32 group, u32 param) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -565,6 +579,7 @@ u32 Engine::query_vector_modifiers(u64 layerId, u32 group, f32* out, u32 capacit
 
 i32 Engine::add_vector_modifier(u64 layerId, u32 group, u32 type) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -581,6 +596,7 @@ i32 Engine::add_vector_modifier(u64 layerId, u32 group, u32 type) noexcept {
 
 bool Engine::remove_vector_modifier(u64 layerId, u32 group, u32 index) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -597,6 +613,7 @@ bool Engine::remove_vector_modifier(u64 layerId, u32 group, u32 index) noexcept 
 
 bool Engine::move_vector_modifier(u64 layerId, u32 group, u32 from, u32 to) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -622,6 +639,7 @@ bool Engine::move_vector_modifier(u64 layerId, u32 group, u32 from, u32 to) noex
 
 bool Engine::set_vector_modifier_enabled(u64 layerId, u32 group, u32 index, bool enabled) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     Layer* l = vector_layer(comp, layerId);
@@ -814,6 +832,7 @@ bool Engine::toggle_shape_param_key(u64 layerId, u32 param) noexcept {
 Result<u64> Engine::add_freehand_path(u64 layerId, const f32* xy, usize count, f32 error) noexcept {
     if (!xy || count < 4) return Status{Errc::InvalidArgument, "traço vazio"};
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);
     Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return Status{Errc::InvalidState, "nenhum projeto aberto"};
@@ -856,6 +875,7 @@ Result<u64> Engine::import_svg(const std::string& text, const char* name) noexce
     std::string err;
     if (!vector::parse_svg(text, svg, &err)) return Status{Errc::UnsupportedFormat, err.empty() ? "SVG sem formas" : err.c_str()};
     std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
     if (!project_) return Status{Errc::InvalidState, "nenhum projeto aberto"};
     Composition* comp = current_composition();
     if (!comp) return Status{Errc::InvalidState, "projeto sem composicao"};

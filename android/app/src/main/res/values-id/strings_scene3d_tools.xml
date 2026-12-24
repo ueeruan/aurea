@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ferramentas de cena 3D (22/12/2026): deformar, espalhar, física e movimento de câmera. -->
+<resources>
+    <string name="s3t_title">Alat adegan</string>
+    <string name="s3t_deform_more">Tambah deformasi lain</string>
+    <string name="fx3d_name_deform">Deformasi 3D</string>
+    <string name="fx3d_desc_deform">Memuntir, menekuk, meruncingkan, meregangkan, menggelombangkan, atau membulatkan objek 3D. Bisa ditumpuk.</string>
+    <string name="fx3d_name_scatter">Sebar di permukaan</string>
+    <string name="fx3d_desc_scatter">Menempatkan salinan objek di atas lapisan 3D lain. Semuanya memakai satu mesh.</string>
+    <string name="fx3d_name_physics">Jatuh dengan fisika</string>
+    <string name="fx3d_desc_physics">Huruf, bagian, atau salinan jatuh, bertabrakan, dan menumpuk. Jika dibalik, objek tersusun.</string>
+    <string name="fx3d_name_camera_motion">Gerakan kamera</string>
+    <string name="fx3d_desc_camera_motion">Kamera genggam, orbit mengelilingi target, dolly zoom, dan fokus otomatis.</string>
+    <string name="fxp_deform_twist">Puntir</string>
+    <string name="fxp_deform_arc">Busur</string>
+    <string name="fxp_deform_ring">Cincin</string>
+    <string name="fxp_deform_tip">Ujung runcing</string>
+    <string name="fxp_deform_flag">Bendera</string>
+    <string name="fxp_deform_jelly">Jeli</string>
+    <string name="fxp_deform_ball">Bola</string>
+    <string name="fxp_physics_fall">Jatuh</string>
+    <string name="fxp_physics_rubber">Karet</string>
+    <string name="fxp_physics_burst">Meledak</string>
+    <string name="fxp_physics_build">Menyusun</string>
+    <string name="fxp_camera_hand">Genggam ringan</string>
+    <string name="fxp_camera_action">Aksi</string>
+    <string name="fxp_camera_orbit">Putaran penuh</string>
+    <string name="copies_sphere">Bola</string>
+    <string name="copies_spiral">Spiral</string>
+    <string name="copies_cube">Kubus</string>
+    <string name="copies_rise">Masuk bergelombang</string>
+</resources>

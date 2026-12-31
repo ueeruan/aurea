@@ -742,38 +742,38 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
             EffectPointStage.component = k.component
         }
     }
-    // O ⋮ da barra: o efeito aberto primeiro, depois o que vale para todos.
-    val minMenu: List<MenuEntry>? = if (!min) null else buildList {
+    // As opções do efeito aberto (⋯ no fim da barra de keyframes); o ⋮ da barra de cima vale para todos.
+    val effectMenu: List<MenuEntry>? = if (!min) null else buildList {
         val e = effects.firstOrNull { it.effectId == openId }
         if (e != null) {
             val at = effects.indexOf(e)
-            add(MenuEntry.Header(effectDisplayName(e.typeId, e.name)))
-            if (tabbed) {
-                add(MenuEntry.Item(stringResource(if (e.enabled) R.string.ac_tool_hide else R.string.conta_mostrar), enabled = !locked, tag = "effects.menu.eye") { store.setEffectEnabled(e.effectId, !e.enabled) })
-                if (at > 0) add(MenuEntry.Item(stringResource(R.string.amin_move_before), enabled = !locked, tag = "effects.menu.before") { store.reorderEffect(e.effectId, at - 1) })
-                if (at < effects.lastIndex) add(MenuEntry.Item(stringResource(R.string.amin_move_after), enabled = !locked, tag = "effects.menu.after") { store.reorderEffect(e.effectId, at + 1) })
+            val items = buildList {
+                if (tabbed) {
+                    add(MenuEntry.Item(stringResource(if (e.enabled) R.string.ac_tool_hide else R.string.conta_mostrar), enabled = !locked, tag = "effects.menu.eye") { store.setEffectEnabled(e.effectId, !e.enabled) })
+                    if (at > 0) add(MenuEntry.Item(stringResource(R.string.amin_move_before), enabled = !locked, tag = "effects.menu.before") { store.reorderEffect(e.effectId, at - 1) })
+                    if (at < effects.lastIndex) add(MenuEntry.Item(stringResource(R.string.amin_move_after), enabled = !locked, tag = "effects.menu.after") { store.reorderEffect(e.effectId, at + 1) })
+                }
+                addAll(fxEffectMenu(env, e, locked, selected, clipboardType,
+                    onDetails = { store.catalog.firstOrNull { it.typeId == e.typeId }?.let { aboutEntry = it } },
+                    onDuplicate = { store.duplicateEffect(e.effectId) }, onSavePreset = { saveDialog = e.effectId }).filterIsInstance<MenuEntry.Item>())
+                add(MenuEntry.Item(stringResource(R.string.panel_remover), enabled = !locked, destructive = true, tag = "effects.menu.remove") {
+                    EffectPointStage.hide()
+                    store.removeEffectWithUndo(e.effectId)
+                })
             }
-            addAll(fxEffectMenu(env, e, locked, selected, clipboardType,
-                onDetails = { store.catalog.firstOrNull { it.typeId == e.typeId }?.let { aboutEntry = it } },
-                onDuplicate = { store.duplicateEffect(e.effectId) }, onSavePreset = { saveDialog = e.effectId }))
-            add(MenuEntry.Item(stringResource(R.string.panel_remover), enabled = !locked, destructive = true, tag = "effects.menu.remove") {
-                EffectPointStage.hide()
-                store.removeEffectWithUndo(e.effectId)
-            })
-        }
-        if (tabbed) {
-            if (e != null) { add(MenuEntry.Divider); add(MenuEntry.Header(stringResource(R.string.amin_all_effects))) }
-            addAll(listMenu)
+            add(MenuEntry.Header(effectDisplayName(e.typeId, e.name)))
+            FxOptionsTop.forEach { tag -> items.firstOrNull { it.tag == "effects.menu.$tag" }?.let(::add) }
+            add(MenuEntry.Divider)
+            FxOptionsRest.forEach { tag -> items.firstOrNull { it.tag == "effects.menu.$tag" }?.let(::add) }
         }
     }
-    val keyNav = if (min && railAnimatable && !meshSelected && !remapOpen) store.trackNavigation(curveTrack()) else null
+    val minMenu = if (min && tabbed) listOf(MenuEntry.Header(stringResource(R.string.amin_all_effects))) + listMenu else null
 
     PanelFrame(
         rail = PanelRail(
             onBack = env.onClose,
             keyBar = min && openId != null,
-            onPreviousKey = keyNav?.takeIf { it.hasPrevious }?.let { { store.pause(); store.seek(it.previousFrame) } },
-            onNextKey = keyNav?.takeIf { it.hasNext }?.let { { store.pause(); store.seek(it.nextFrame) } },
+            keyBarOptions = effectMenu,
             keyframeLook = when {
                 remapKey >= 0 -> KeyframeLook.KeyHere
                 remapOpen -> if (remapKeys.isEmpty()) KeyframeLook.None else KeyframeLook.Animated
@@ -822,7 +822,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
                     if (k != null) openParamExpression(store, k.effectId, s, paramDisplay(store.typeOf(k.effectId), s).let { d -> d.labelRes?.let { context.getString(it) } ?: d.engineLabel })
                 }
             },
-            moreEntries = minMenu ?: keyNavMenu ?: if (tabbed) listMenu else null,
+            moreEntries = if (min) minMenu else keyNavMenu ?: if (tabbed) listMenu else null,
             moreEnabled = keyNavMenu != null || openId == null,
         ),
         tabs = host?.tabs.orEmpty(),
@@ -1929,6 +1929,10 @@ private fun AutoBeatControls(store: EditorStore) {
     }
 }
 
+/** O ⋯ do pé do painel: o que mais se usa em cima. A expressão fica de fora (é o "=" ao lado). */
+private val FxOptionsTop = listOf("copy", "paste_settings", "duplicate", "save_preset", "reset", "turbulence")
+private val FxOptionsRest = listOf("eye", "before", "after", "details", "remove")
+
 /**
  * O MENU ⋮ do efeito aberto (ordem da referência, `lG.hda`): Detalhes do efeito ·
  * Restaurar padrão · Duplicar · Copiar efeito · Colar configurações do efeito (só
@@ -2133,7 +2137,7 @@ private fun ColumnScope.FxMinBody(
 
 /**
  * A FILEIRA: "Adicionar" e a miniatura de cada efeito, na ordem em que agem. Toque = abre os ajustes;
- * segurar e arrastar = muda a ordem; ocultar, duplicar e apagar estão no ⋮ da barra.
+ * segurar e arrastar = muda a ordem; ocultar, copiar, duplicar, salvar como preset e apagar estão no ⋯ do pé do painel.
  */
 @Composable
 private fun FxMinStrip(

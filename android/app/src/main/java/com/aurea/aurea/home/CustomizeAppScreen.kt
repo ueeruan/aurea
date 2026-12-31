@@ -150,7 +150,7 @@ internal fun CustomizeAppScreen(store: EditorStore, onDismiss: () -> Unit, onThe
                     tag = "customize.transport", items = transportItems, order = custom.transport,
                     locked = AppCustomization.TRANSPORT_LOCKED,
                     onChange = { save(custom.copy(transport = it)) },
-                    onReset = { reset(custom.copy(transport = ButtonOrder(AppCustomization.TRANSPORT_DEFAULT))) },
+                    onReset = { reset(custom.copy(transport = AppCustomization.transportStart())) },
                 )
 
                 // Favoritos: os que o app já tem (efeitos e busca de comandos), sem sistema paralelo.

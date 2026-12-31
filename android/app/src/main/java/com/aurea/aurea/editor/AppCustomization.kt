@@ -137,10 +137,12 @@ internal data class AppCustomization(
 
         /**
          * UI v2 no toque (19/12/2026, imagem do dono): os sete botões dela mais o marcador das
-         * batidas, que o dono pediu de volta. Só a qualidade começa escondida; ela mora nos
+         * batidas, que o dono pediu de volta. A qualidade começa escondida; ela mora nos
          * Ajustes e volta em Ajustes › Personalizar o app.
+         * 31/12/2026 (pedido do dono, botões mais afastados): o painel de vista saiu da barra e
+         * fica no canto de cima da prévia ([StageFloatPills]), onde a coluna dele abre.
          */
-        val TRANSPORT_AM_HIDDEN = setOf("quality")
+        val TRANSPORT_AM_HIDDEN = setOf("quality", "viewModes")
         fun transportStart(): ButtonOrder = ButtonOrder(TRANSPORT_DEFAULT, if (amFlowOn) TRANSPORT_AM_HIDDEN else emptySet())
 
         val DEFAULT get() = AppCustomization()

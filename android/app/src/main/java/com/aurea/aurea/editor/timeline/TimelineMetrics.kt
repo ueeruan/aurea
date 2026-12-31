@@ -24,8 +24,9 @@ internal class TimelineMetrics(
     val rowsTop = if (referenceTrial) dp(42f + 14f * (fontScale.coerceIn(1f, 2f) - 1f)) else dp(AureaTimeline.RulerTicks.value + AureaTimeline.RulerGap.value)
     val barTop = dp(if (referenceTrial) 2.5f else 0f)
     // Reference density, expanded for larger system text; drawing and hits share it.
-    val row = dp(if (am) 28f + 24f * (fontScale.coerceIn(1f, 2f) - 1f) else if (referenceTrial) 32f + 24f * (fontScale.coerceIn(1f, 2f) - 1f) else AureaTimeline.Row.value)
-    val bar = dp(if (am) 23f + 20f * (fontScale.coerceIn(1f, 2f) - 1f) else if (referenceTrial) 27f + 20f * (fontScale.coerceIn(1f, 2f) - 1f) else AureaTimeline.Bar.value)
+    // 31/12/2026 (pedido do dono): camadas um pouco mais altas, 34 com barra de 29 (eram 28 e 23).
+    val row = dp(if (am) 34f + 24f * (fontScale.coerceIn(1f, 2f) - 1f) else if (referenceTrial) 32f + 24f * (fontScale.coerceIn(1f, 2f) - 1f) else AureaTimeline.Row.value)
+    val bar = dp(if (am) 29f + 20f * (fontScale.coerceIn(1f, 2f) - 1f) else if (referenceTrial) 27f + 20f * (fontScale.coerceIn(1f, 2f) - 1f) else AureaTimeline.Bar.value)
     // Omega (área 03): cartão com cantos de 3 dp (antes 1,5).
     val barRadius = dp(if (referenceTrial) 3f else AureaTimeline.BarRadius.value)
     val track = dp(AureaTimeline.KeyframeTrack.value)

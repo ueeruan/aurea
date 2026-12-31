@@ -488,10 +488,9 @@ internal class PanelRail(
     val onMore: (() -> Unit)? = null,
     val moreActive: Boolean = false,
     val supportsAnimation: Boolean = true,
-    /** Barra de keyframes do desenho sem caixas (Efeitos): ir ao keyframe anterior e ao próximo. */
+    /** Barra de keyframes do desenho sem caixas (Efeitos) e as opções do efeito aberto, no fim dela. */
     val keyBar: Boolean = false,
-    val onPreviousKey: (() -> Unit)? = null,
-    val onNextKey: (() -> Unit)? = null,
+    val keyBarOptions: List<MenuEntry>? = null,
     // Omega efeitos (área 07): o ⋯ a 15 % e sem toque (o ⋯ da lista de efeitos
     // fica inativo com os controles de um efeito abertos, como na referência).
     val moreEnabled: Boolean = true,
@@ -562,15 +561,14 @@ internal fun PanelFrame(
             Column(
                 Modifier.fillMaxWidth().weight(1f).testTag("panel.content")
                     .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-                content = content,
-            )
+            ) { androidx.compose.runtime.CompositionLocalProvider(com.aurea.aurea.ui.ds.LocalMinKeyBar provides rail.keyBar) { content() } }
             if (trailing != null) trailing()
             if (rail.keyBar) MinKeyBar(
-                look = rail.keyframeLook, onPrevious = rail.onPreviousKey, onKey = rail.onKeyframe,
+                look = rail.keyframeLook, onKey = rail.onKeyframe,
                 onKeyLong = if (rail.onDeleteAllKeyframes != null) ({ if (rail.keyframeLook == KeyframeLook.KeyHere) askDeleteAll = true }) else null,
-                onNext = rail.onNextKey, curveOn = rail.curveReady,
+                curveOn = rail.curveReady,
                 onCurve = rail.onCurve?.let { open -> { if (rail.curveReady) open() else curveWarning = true } },
-                expression = rail.expression, onExpression = rail.onExpression,
+                expression = rail.expression, onExpression = rail.onExpression, options = rail.keyBarOptions,
             )
         }
     } else Column(

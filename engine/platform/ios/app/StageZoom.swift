@@ -725,8 +725,34 @@ struct StageFloatPills: View {
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var modes = ViewModeState.shared
     @ObservedObject private var view = StageViewZoom.shared
+    @ObservedObject private var custom = AppCustomizationStore.shared
 
     var body: some View {
+        // Fora da barra de reprodução, o painel de vista mora aqui, no canto onde a coluna dele abre;
+        // com ela aberta, o botão encosta nela para fechar.
+        let corner: Bool = UiV2.shared.ligada && !custom.value.transport.visible.contains("viewModes")
+        VStack(alignment: .trailing, spacing: 0) {
+            if corner { viewButton.padding(.top, 10).padding(.trailing, modes.columnOpen ? columnWidth : 0) }
+            pills
+        }
+    }
+
+    private var columnWidth: CGFloat { ViewModeState.columnWidth(UIScreen.main.bounds.width) }
+
+    /// Abre e fecha a coluna de modos de vista (par do botão de zoom do outro canto).
+    private var viewButton: some View {
+        Button { modes.columnOpen.toggle() } label: {
+            TransportGlyph(icon: .sidebar, size: 17, color: modes.columnOpen ? AureaColors.accent : AureaColors.text)
+                .aureaDisc(size: 36)
+                .frame(width: 48, height: 48).contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle())
+        .accessibilityLabel(AureaText.t("om_tr_view_modes"))
+        .accessibilityValue(AureaText.t(modes.columnOpen ? "common_on" : "common_off"))
+        .accessibilityIdentifier("transport.viewModes")
+    }
+
+    @ViewBuilder private var pills: some View {
         // UI v2 (imagem do dono): palco limpo. O olho mora na coluna de modos; o zoom só aparece ampliado.
         if !modes.columnOpen && !(UiV2.shared.ligada && view.zoom == 1) {
             let on = AureaText.t("common_on"), off = AureaText.t("common_off")

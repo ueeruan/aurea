@@ -217,8 +217,8 @@ struct LayerPanelView: View {
                         if skin {
                             skinGrid(l, spec: spec, k: k)
                         } else if spec.tallRow3 {
-                            let row: [LayerSlot?] = plain ? spec.row3
-                                : tools.arrange(spec.row3.compactMap { $0 }, id: { $0.rawValue }).map { Optional($0) }
+                            let own: [LayerSlot] = spec.row3.compactMap { $0 }
+                            let row: [LayerSlot?] = (plain ? own : tools.arrange(own, id: { $0.rawValue })).map { Optional($0) }
                             gridRow(row, layer: l, spec: spec, tall: true).frame(height: 120 * k)
                         } else {
                             // 0.4.1: só as ferramentas que a camada tem, em fileiras cheias (antes as
@@ -301,8 +301,9 @@ struct LayerPanelView: View {
         let tools = custom.value.layerTools
         let plain: Bool = custom.value.layerToolsIsDefault
         if spec.tallRow3 {
-            if plain { return [spec.row3] }
-            return [tools.arrange(spec.row3.compactMap { $0 }, id: { $0.rawValue }).map { Optional($0) }]
+            // Ferramenta que a camada não tem não guarda lugar: a fileira fecha o espaço.
+            let own: [LayerSlot] = spec.row3.compactMap { $0 }
+            return [(plain ? own : tools.arrange(own, id: { $0.rawValue })).map { Optional($0) }]
         }
         let all: [LayerSlot] = (spec.row2 + spec.row3).compactMap { $0 }
         let packed = packedToolRows(plain ? all : tools.arrange(all, id: { $0.rawValue }))

@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">Esperando al decodificador de vídeo…</string>
     <string name="motion_link_media">Vincular medio</string>
     <string name="motion_view_layer">Ver capa</string>
-    <string name="motion_release_body">Aurea 1.2.7 (2253)\n• Nuevo aspecto de Aurea en la edición, la línea de tiempo y la vista previa.\n• Efectos en un solo panel: toca para probar, con keyframes y curva siempre a la vista.\n• 3D más fácil: material, color, imagen, luz, partes y escena en un solo lugar.\n• Cámara 3D y Nulo en la barra inferior; presets de texto y dibujo dentro de Elemento.\n• AUREACUT, el modo de corte rápido.\n• Correcciones de bloqueos y de errores reportados en Discord.</string>
+    <string name="motion_release_body">Aurea 1.2.7 (2254)\n• Nuevo aspecto de Aurea en la edición, la línea de tiempo y la vista previa.\n• Efectos en un solo panel: toca para probar, con keyframes y curva siempre a la vista.\n• 3D más fácil: material, color, imagen, luz, partes y escena en un solo lugar.\n• Cámara 3D y Nulo en la barra inferior; presets de texto y dibujo dentro de Elemento.\n• AUREACUT, el modo de corte rápido.\n• Correcciones de bloqueos y de errores reportados en Discord.</string>
     <string name="motion_export_checking_media">Verificando archivos…</string>
 </resources>

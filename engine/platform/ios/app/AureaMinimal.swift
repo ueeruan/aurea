@@ -6,6 +6,7 @@
 import SwiftUI
 
 private struct AureaMinKey: EnvironmentKey { static let defaultValue = false }
+private struct MinKeyBarKey: EnvironmentKey { static let defaultValue = false }
 private struct InMinStripKey: EnvironmentKey { static let defaultValue = false }
 private struct MinTabTitlesKey: EnvironmentKey { static let defaultValue: Set<String> = [] }
 extension EnvironmentValues {
@@ -18,6 +19,11 @@ extension EnvironmentValues {
     var aureaMin: Bool {
         get { self[AureaMinKey.self] }
         set { self[AureaMinKey.self] = newValue }
+    }
+    /// A barra de keyframes está no pé do painel (Efeitos): o ◆ dela vale para a linha tocada, e as linhas não repetem o seu.
+    var minKeyBar: Bool {
+        get { self[MinKeyBarKey.self] }
+        set { self[MinKeyBarKey.self] = newValue }
     }
     /// Dentro de uma `MinStrip` que já rola: as grades de materiais viram pedaços da mesma fileira.
     var inMinStrip: Bool {
@@ -143,14 +149,18 @@ private struct MinName: View {
     let selected: Bool
     let enabled: Bool
     let expression: ExpressionLook
+    var look: KeyframeLook = .none
     var lines = 1
     let onTap: (() -> Void)?
     let onLong: (() -> Void)?
     let onDouble: (() -> Void)?
+    @Environment(\.minKeyBar) private var bar
 
     var body: some View {
+        // Sem o ◆ ao lado, o ajuste que tem keyframe vem com o nome na cor da marca.
+        let ink: Color = bar && look != .none ? AureaSkin.brand : minInk(selected)
         let row = HStack(spacing: 6) {
-            Text(label).font(.aurea(size: 13.5, weight: selected ? .semibold : .medium)).foregroundStyle(minInk(selected))
+            Text(label).font(.aurea(size: 13.5, weight: selected ? .semibold : .medium)).foregroundStyle(ink)
                 .lineLimit(lines).truncationMode(.tail)
             if expression != .none { ExpressionBadge(look: expression) }
             Spacer(minLength: 0)
@@ -201,19 +211,22 @@ struct MinParam<Ruler: View>: View {
     var onValue: (() -> Void)? = nil
     var values: AnyView? = nil
     @ViewBuilder let ruler: () -> Ruler
+    @Environment(\.minKeyBar) private var bar
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    MinName(label: label, selected: selected, enabled: enabled, expression: expression,
+                    MinName(label: label, selected: selected, enabled: enabled, expression: expression, look: look,
                             onTap: onLabel ?? {}, onLong: onLabelLong, onDouble: onLabelDouble)
                     if let values { values } else { valueText }
                 }
                 .frame(height: MinDims.head)
                 ruler().frame(maxWidth: .infinity).frame(height: MinDims.ruler)
             }
-            if let onKey {
+            if bar {
+                Spacer().frame(width: MinDims.side)
+            } else if let onKey {
                 MinKey(look: look, label: label, tag: keyTag, enabled: enabled, onTap: onKey)
             } else {
                 Color.clear.frame(width: MinDims.key, height: MinDims.key)
@@ -285,18 +298,19 @@ struct MinLine<Control: View>: View {
     var onLabel: (() -> Void)? = nil
     var onLabelLong: (() -> Void)? = nil
     @ViewBuilder let control: () -> Control
+    @Environment(\.minKeyBar) private var bar
 
     var body: some View {
         HStack(spacing: 0) {
-            MinName(label: label, selected: selected, enabled: enabled, expression: expression, lines: 2,
+            MinName(label: label, selected: selected, enabled: enabled, expression: expression, look: look, lines: 2,
                     onTap: onLabel, onLong: onLabelLong, onDouble: nil)
                 .frame(minHeight: MinDims.line)
             Spacer().frame(width: 10)
             control()
-            if let onKey {
+            if let onKey, !bar {
                 MinKey(look: look, label: label, tag: keyTag, enabled: enabled, onTap: onKey)
             } else {
-                Spacer().frame(width: keySlot ? MinDims.key : MinDims.side)
+                Spacer().frame(width: keySlot && !bar ? MinDims.key : MinDims.side)
             }
         }
         .padding(.leading, MinDims.side)
@@ -365,29 +379,26 @@ private struct MinItemLong: ViewModifier {
     }
 }
 
-/// A BARRA DE KEYFRAMES do ajuste escolhido, sempre à vista no pé do painel: anterior · ◆ · próximo ·
-/// curva · expressão. O que não vale para o ajuste fica apagado, no mesmo lugar.
+/// A BARRA DE KEYFRAMES do ajuste escolhido, sempre à vista no pé do painel: ◆ · curva · expressão ·
+/// opções do efeito (`options`: copiar, duplicar, salvar preset…). Ir ao keyframe do lado é dos ⏮ ⏭ do
+/// transporte. O que não vale para o ajuste fica apagado, no mesmo lugar.
 struct MinKeyBar: View {
     let look: KeyframeLook
-    var onPrevious: (() -> Void)? = nil
     var onKey: (() -> Void)? = nil
     var onKeyLong: (() -> Void)? = nil
-    var onNext: (() -> Void)? = nil
     var curveOn = false
     var onCurve: (() -> Void)? = nil
     var expression: ExpressionLook = .none
     var onExpression: (() -> Void)? = nil
+    var options: (() -> [MenuEntry])? = nil
+    @State private var optionsOpen = false
 
     var body: some View {
         HStack(spacing: 0) {
             Spacer(minLength: 0)
-            cell("panel.keys.previous", "panel_keyframe_anterior", onPrevious) { MinStepKey(next: false) }
-            Spacer(minLength: 0)
             cell("panel.rail.keyframe", look == .keyHere ? "panel_tirar_keyframe_daqui" : "panel_marcar_keyframe_aqui", onKey, long: onKeyLong) {
                 KeyframeDiamondIcon(look: look, enabled: true)
             }
-            Spacer(minLength: 0)
-            cell("panel.keys.next", "panel_proximo_keyframe", onNext) { MinStepKey(next: true) }
             Spacer(minLength: 0)
             cell("panel.rail.curve", "panel_curva", onCurve) { CurveRailIcon(enabled: true, animated: curveOn) }
             Spacer(minLength: 0)
@@ -396,6 +407,13 @@ struct MinKeyBar: View {
                     .foregroundStyle(expression == .none ? AureaColors.text : AureaColors.accent)
             }
             Spacer(minLength: 0)
+            if let options {
+                cell("panel.keys.options", "edit_more", { optionsOpen = true }) {
+                    CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: 24, color: AureaColors.text)
+                }
+                .aureaAnchoredMenu(isPresented: $optionsOpen, alignEnd: true, tag: "panel.keys.options.menu", entries: options)
+                Spacer(minLength: 0)
+            }
         }
         .frame(height: MinDims.key)
         .accessibilityElement(children: .contain)
@@ -405,7 +423,7 @@ struct MinKeyBar: View {
     @ViewBuilder
     private func cell<Icon: View>(_ id: String, _ key: String, _ action: (() -> Void)?, long: (() -> Void)? = nil,
                                   @ViewBuilder icon: () -> Icon) -> some View {
-        let face = icon().frame(width: 52, height: MinDims.key).contentShape(Rectangle())
+        let face = icon().frame(width: 64, height: MinDims.key).contentShape(Rectangle())
             .opacity(action == nil ? 0.28 : 1)
         if let action {
             face.onTapGesture(perform: action)
@@ -430,28 +448,6 @@ private struct MinDeleteAllAction: ViewModifier {
     let action: (() -> Void)?
     func body(content: Content) -> some View {
         if let action { content.accessibilityAction(named: AureaText.t("om_panel_delete_all_keyframes_q"), action) } else { content }
-    }
-}
-
-/// ‹◆ e ◆›: ir ao keyframe do lado.
-private struct MinStepKey: View {
-    let next: Bool
-    var body: some View {
-        Canvas { context, size in
-            let w: CGFloat = 1.7, r: CGFloat = 4.5
-            let cy: CGFloat = size.height / 2, cx: CGFloat = r + w
-            var diamond = Path()
-            diamond.move(to: CGPoint(x: cx, y: cy - r)); diamond.addLine(to: CGPoint(x: cx + r, y: cy))
-            diamond.addLine(to: CGPoint(x: cx, y: cy + r)); diamond.addLine(to: CGPoint(x: cx - r, y: cy)); diamond.closeSubpath()
-            context.fill(diamond, with: .color(AureaColors.text))
-            let x: CGFloat = size.width - 6, a: CGFloat = 4
-            var arrow = Path()
-            arrow.move(to: CGPoint(x: x, y: cy - a)); arrow.addLine(to: CGPoint(x: x + a, y: cy)); arrow.addLine(to: CGPoint(x: x, y: cy + a))
-            context.stroke(arrow, with: .color(AureaColors.text), style: StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round))
-        }
-        .frame(width: 24, height: 14)
-        .scaleEffect(x: next ? 1 : -1, y: 1)
-        .keepLtr()
     }
 }
 
@@ -630,16 +626,17 @@ struct MinPanelFrame<Content: View>: View {
                     content()
                 }
             }
+            .environment(\.minKeyBar, rail.keyBar)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("panel.content")
             if let trailing { trailing }
             if rail.keyBar {
-                MinKeyBar(look: rail.keyframeLook, onPrevious: rail.onPreviousKey, onKey: rail.onKeyframe,
+                MinKeyBar(look: rail.keyframeLook, onKey: rail.onKeyframe,
                           onKeyLong: rail.keyframeLook == .keyHere && rail.onDeleteAllKeyframes != nil ? onDeleteAll : nil,
-                          onNext: rail.onNextKey, curveOn: rail.keyframeLook != .none,
+                          curveOn: rail.keyframeLook != .none,
                           onCurve: rail.onCurve.map { open in { if rail.curveReady { open() } else { onCurveWarning() } } },
-                          expression: rail.expression, onExpression: rail.onExpression)
+                          expression: rail.expression, onExpression: rail.onExpression, options: rail.keyBarOptions)
             }
         }
         .onAppear { model.panelBarMore = rail.moreEntries }

@@ -45,7 +45,7 @@ Referência: `build/fx3d/efeitos-minimalista.jpg` e `build/fx3d/3d-minimalista.j
 | Painel 3D | `Element3DMin.kt` | `Panel3DMin.swift` |
 | Adicionar 3D | `Add3DMin.kt` | `Add3DMin.swift` |
 | Barra de baixo | `AddLayerPanel.kt`, `AppCustomization.kt` | `AddPanelView.swift`, `AppCustomization.swift` |
-| Estado | ver "Verificação" abaixo | implementado; só checagem estática (não compilado, não visto em aparelho) |
+| Estado | ver "Verificação" abaixo | implementado e compilado (não visto em aparelho) |
 
 ### Verificação
 
@@ -54,4 +54,18 @@ Referência: `build/fx3d/efeitos-minimalista.jpg` e `build/fx3d/3d-minimalista.j
   Terreno e Texto 3D também vistos. Não vistos: Rig e Céu no painel novo.
 - Motor: grupo OmegaChrome, 7 testes sem falha (inclui `UndoStepsCountQueuedCommandsRightAway`).
 - Aurea PC: compilado; interface própria mantida.
-- iOS: `tools/_ios_check.py` sem problema de textos, símbolos e tipos; compilação pelo IPA da 1.2.7 (2253).
+- iOS: `tools/_ios_check.py` sem problema de textos, símbolos e tipos; compilado no IPA da 1.2.7 (2253), no TestFlight interno desde 31/12; não visto em aparelho.
+
+## Ajustes do teste do dono (31/12, build 2254)
+
+- Grade da camada: ferramenta que a camada não tem não guarda lugar; a fileira fecha o espaço (o buraco do Flare 3D).
+- Barra de keyframes de Efeitos: ◆ · curva · = · ⋯. O ⋯ abre as opções do efeito (copiar, colar ajustes, duplicar,
+  salvar preset, restaurar, ocultar, mover, detalhes, remover). Ir ao keyframe do lado saiu: é dos ⏮ ⏭ do transporte.
+  O ⋯ da barra de cima vale para todos os efeitos.
+- Um ◆ só em Efeitos: o da barra de baixo, para a linha tocada. As linhas não têm mais o seu; o ajuste com keyframe
+  vem com o nome na cor da marca. No 3D, que não tem essa barra, o ◆ da linha continua.
+- Marcar o instante: marcador de página no lugar do pino.
+- Transporte: 7 botões, com o ▶ no meio. O painel de vista foi para o canto de cima da prévia, onde a coluna dele
+  abre; volta para a barra em Ajustes › Personalizar o app.
+- Camadas da timeline: linha de 34 e barra de 29 (eram 28 e 23).
+- Android e iOS no mesmo trabalho. Android: visto no emulador. iOS: checagem estática; não visto em aparelho.

@@ -197,8 +197,8 @@ internal data class PanelLayer(
 )
 
 /**
- * A grade de um tipo. [row2] tem 3 vagas (+ Máscara no fim, bug #9b) e [row3] 2 a 4 (nula = invisível,
- * guarda o espaço). [tallRow3]: a fileira 2 inteira sumiu e a 3 ocupa as duas
+ * A grade de um tipo. [row2] tem 3 vagas (+ Máscara no fim, bug #9b) e [row3] 2 a 4 (nula = a camada
+ * não tem a ferramenta: a grade fecha o espaço, nunca deixa buraco). [tallRow3]: a fileira 2 inteira sumiu e a 3 ocupa as duas
  * alturas (colapso "a"). [speedArrow]: a seta ▾ da Velocidade (só no grupo).
  */
 internal data class LayerPanelSpec(
@@ -389,7 +389,7 @@ internal fun LayerPanel(store: EditorStore, ui: EditorUi, layerId: Long) {
             // valem para esta camada continuam fora). Sem personalização, a grade de sempre.
             val custom = appCustomization()
             val look = GridLook(custom.buttonSize.scale, custom.showLabels)
-            val rows = if (spec.tallRow3) listOf(if (custom.layerToolsDefault) spec.row3 else custom.layerTools.arrange(spec.row3.filterNotNull()) { it.tag })
+            val rows = if (spec.tallRow3) spec.row3.filterNotNull().let { tools -> listOf(if (custom.layerToolsDefault) tools else custom.layerTools.arrange(tools) { it.tag }) }
                 else (spec.row2 + spec.row3).filterNotNull().let { tools -> packedToolRows(if (custom.layerToolsDefault) tools else custom.layerTools.arrange(tools) { it.tag }) }
             if (skin) Column(
                 Modifier.weight(1f).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp)

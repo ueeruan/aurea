@@ -3,12 +3,13 @@ package com.aurea.aurea.ui.ds
 import com.aurea.aurea.ui.theme.CupertinoIcon
 import com.aurea.aurea.ui.theme.CupertinoGlyph
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -80,6 +81,14 @@ import com.aurea.aurea.ui.theme.tocavel
 
 /** Ligado dentro dos painéis de Efeitos e 3D: as peças comuns desenham sem caixa. */
 val LocalAureaMin = compositionLocalOf { false }
+
+/** A barra de keyframes está no pé do painel (Efeitos): o ◆ dela vale para a linha tocada, e as linhas não repetem o seu. */
+val LocalMinKeyBar = compositionLocalOf { false }
+
+/** Tinta do nome da linha: sem o ◆ ao lado, o ajuste que tem keyframe vem na cor da marca. */
+@Composable
+private fun minNameInk(selected: Boolean, look: KeyframeLook): Color =
+    if (LocalMinKeyBar.current && look != KeyframeLook.None) AureaSkin.brand else minInk(selected)
 
 @Composable
 fun AureaMin(on: Boolean = AureaSkin.on, content: @Composable () -> Unit) {
@@ -208,7 +217,7 @@ fun MinParam(
                     ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false), style = minText(selected, 13.5f).copy(fontWeight = if (selected) FontWeight.W600 else FontWeight.W500))
+                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false), style = minText(selected, 13.5f).copy(color = minNameInk(selected, look), fontWeight = if (selected) FontWeight.W600 else FontWeight.W500))
                     if (expression != ExpressionLook.None) ExpressionBadge(expression, Modifier.padding(start = 6.dp))
                 }
                 if (values != null) values()
@@ -223,7 +232,8 @@ fun MinParam(
             }
             ruler(Modifier.fillMaxWidth().height(MinDims.Ruler))
         }
-        if (onKey != null) MinKey(look, label, keyTag, onKey, enabled = enabled) else Spacer(Modifier.width(MinDims.Key))
+        if (LocalMinKeyBar.current) Spacer(Modifier.width(MinDims.Side))
+        else if (onKey != null) MinKey(look, label, keyTag, onKey, enabled = enabled) else Spacer(Modifier.width(MinDims.Key))
     }
 }
 
@@ -258,13 +268,14 @@ fun MinLine(
             ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false), style = minText(selected, 13.5f).copy(fontWeight = if (selected) FontWeight.W600 else FontWeight.W500))
+            Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false), style = minText(selected, 13.5f).copy(color = minNameInk(selected, look), fontWeight = if (selected) FontWeight.W600 else FontWeight.W500))
             if (expression != ExpressionLook.None) ExpressionBadge(expression, Modifier.padding(start = 6.dp))
         }
         Spacer(Modifier.width(10.dp))
         control()
-        if (onKey != null) MinKey(look, label, keyTag, onKey, enabled = enabled)
-        else Spacer(Modifier.width(if (keySlot) MinDims.Key else MinDims.Side))
+        val bar = LocalMinKeyBar.current
+        if (onKey != null && !bar) MinKey(look, label, keyTag, onKey, enabled = enabled)
+        else Spacer(Modifier.width(if (keySlot && !bar) MinDims.Key else MinDims.Side))
     }
 }
 
@@ -305,33 +316,36 @@ fun MinItem(
 }
 
 /**
- * A BARRA DE KEYFRAMES do ajuste escolhido, sempre à vista no pé do painel: anterior · ◆ · próximo ·
- * curva · expressão. O que não vale para o ajuste fica apagado, no mesmo lugar.
+ * A BARRA DE KEYFRAMES do ajuste escolhido, sempre à vista no pé do painel: ◆ · curva · expressão ·
+ * opções do efeito ([options]: copiar, duplicar, salvar preset…). Ir ao keyframe do lado é dos ⏮ ⏭ do
+ * transporte. O que não vale para o ajuste fica apagado, no mesmo lugar.
  */
 @Composable
 fun MinKeyBar(
     look: KeyframeLook,
-    onPrevious: (() -> Unit)?,
     onKey: (() -> Unit)?,
     onKeyLong: (() -> Unit)?,
-    onNext: (() -> Unit)?,
     curveOn: Boolean,
     onCurve: (() -> Unit)?,
     expression: ExpressionLook,
     onExpression: (() -> Unit)?,
+    options: List<MenuEntry>?,
     modifier: Modifier = Modifier,
 ) {
+    var open by remember { mutableStateOf(false) }
     val here = look == KeyframeLook.KeyHere
     Row(modifier.fillMaxWidth().height(MinDims.Key).testTag("panel.keys"), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        BarKey("panel.keys.previous", stringResource(R.string.panel_keyframe_anterior), onPrevious) { StepKey(false) }
         BarKey("panel.rail.keyframe", stringResource(if (here) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui), onKey, onKeyLong) {
             KeyframeDiamondIcon(look, enabled = true)
         }
-        BarKey("panel.keys.next", stringResource(R.string.panel_proximo_keyframe), onNext) { StepKey(true) }
         BarKey("panel.rail.curve", stringResource(R.string.panel_curva), onCurve) { CurveRailIcon(enabled = true, animated = curveOn) }
         BarKey("panel.rail.expression", stringResource(R.string.panel_expressao_3c65), onExpression) {
             Text("=", style = AureaType.Base.merge(TextStyle(fontSize = 22.sp, fontWeight = FontWeight.W500,
                 color = if (expression != ExpressionLook.None) AureaColors.Accent else AureaColors.Text)))
+        }
+        if (!options.isNullOrEmpty()) BarKey("panel.keys.options", stringResource(R.string.edit_more), { open = true }) {
+            CupertinoIcon(CupertinoGlyph.Ellipsis, 24.dp, AureaColors.Text)
+            AnchoredMenu(open, { open = false }, options, alignEnd = true, tag = "panel.keys.options.menu")
         }
     }
 }
@@ -339,26 +353,11 @@ fun MinKeyBar(
 @Composable
 private fun BarKey(tag: String, label: String, onClick: (() -> Unit)?, onLong: (() -> Unit)? = null, icon: @Composable () -> Unit) {
     Box(
-        Modifier.size(52.dp, MinDims.Key).testTag(tag).alpha(if (onClick != null) 1f else 0.28f)
+        Modifier.size(64.dp, MinDims.Key).testTag(tag).alpha(if (onClick != null) 1f else 0.28f)
             .semantics { contentDescription = label; if (onClick == null) disabled() }
             .then(if (onClick != null) Modifier.tocavel(onLongClick = onLong, onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) { icon() }
-}
-
-/** ‹◆ e ◆›: ir ao keyframe do lado. */
-@Composable
-private fun StepKey(next: Boolean) {
-    Canvas(Modifier.size(24.dp, 14.dp).graphicsLayer { scaleX = if (next) 1f else -1f }) {
-        val w = 1.7.dp.toPx()
-        val r = 4.5.dp.toPx()
-        val cy = size.height / 2f
-        val cx = r + w
-        drawPath(Path().apply { moveTo(cx, cy - r); lineTo(cx + r, cy); lineTo(cx, cy + r); lineTo(cx - r, cy); close() }, AureaColors.Text)
-        val x = size.width - 6.dp.toPx()
-        val a = 4.dp.toPx()
-        drawPath(Path().apply { moveTo(x, cy - a); lineTo(x + a, cy); lineTo(x, cy + a) }, AureaColors.Text, style = Stroke(w, join = StrokeJoin.Round, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-    }
 }
 
 /** Quanto vale um risco: a faixa inteira em ~120 riscos ou o passo da linha, o que for mais fino. */

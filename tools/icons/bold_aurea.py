@@ -55,9 +55,10 @@ ICONS["Undo"] = [("line", svg("M9 9.5h6a4.75 4.75 0 0 1 0 9.5h-4")), ("solid", s
 ICONS["Redo"] = mirror_parts(ICONS["Undo"])
 ICONS["JumpStart"] = [("ball", circle(5, 12, 3.3)), ("solid", svg("M19 6.5v11L11 12z"))]
 ICONS["JumpEnd"] = mirror_parts(ICONS["JumpStart"])
-_PIN = "M12 21 6.6 14.8a7.2 7.2 0 1 1 10.8 0z"
-ICONS["Bookmark"] = [("line", svg(_PIN)), ("ball", circle(12, 10, 2.9))]
-ICONS["BookmarkFill"] = [("solid", svg(_PIN)), ("hole", circle(12, 10, 2.9))]
+# Marcar o instante: a fita do marcador de página (o pino redondo parecia mapa).
+_TAG = "M8.4 3.6h7.2a2.6 2.6 0 0 1 2.6 2.6v14.2L12 15.8l-6.2 4.6V6.2a2.6 2.6 0 0 1 2.6-2.6z"
+ICONS["Bookmark"] = [("line", svg(_TAG)), ("ball", circle(12, 9.4, 2.5))]
+ICONS["BookmarkFill"] = [("solid", svg(_TAG)), ("hole", circle(12, 9.4, 2.5))]
 ICONS["Copy"] = [
     ("line", svg("M16 5.5A2.5 2.5 0 0 0 13.5 4H6.5A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 5.5 16")),
     ("solid", rrect(9, 9, 11, 11, 2)),

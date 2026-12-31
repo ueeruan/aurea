@@ -32,7 +32,7 @@ import UIKit
     func testTransportHasTheSevenReferenceCells() throws {
         _ = try launch("timeline-markers")
         let ids = ["transport.undo", "transport.redo", "transport.previous", "transport.play",
-                   "transport.next", "transport.marker", "transport.copyPaste", "transport.viewModes"]
+                   "transport.next", "transport.marker", "transport.copyPaste"]
         var frames: [CGRect] = []
         for id in ids {
             let button = app.buttons[id].firstMatch
@@ -45,7 +45,7 @@ import UIKit
         for gone in ["transport.grid", "transport.fastPreview", "transport.layers"] {
             XCTAssertFalse(app.buttons[gone].firstMatch.exists, gone)
         }
-        // O último botão abre a coluna de modos à direita da prévia.
+        // O botão do canto de cima da prévia abre a coluna de modos.
         app.buttons["transport.viewModes"].firstMatch.tap()
         XCTAssertTrue(app.otherElements["viewmode.column"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["transport.viewModes"].firstMatch.tap()

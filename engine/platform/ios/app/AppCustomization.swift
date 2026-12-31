@@ -111,9 +111,10 @@ struct AppCustomization: Equatable {
     /// 18/12: a qualidade do preview em tempo real fica depois do ↷ (par do Android).
     static let transportDefault = ["undo", "redo", "quality", "previous", "play", "next", "marker", "copyPaste", "viewModes"]
     /// UI v2 (19/12/2026, imagem do dono): os sete botões dela mais o marcador das batidas, que o
-    /// dono pediu de volta. Só a qualidade começa escondida; ela mora nos Ajustes e volta em
-    /// Ajustes › Personalizar o app. Par do AppCustomization.kt.
-    static let transportAmHidden: Set<String> = ["quality"]
+    /// dono pediu de volta. A qualidade começa escondida; ela mora nos Ajustes e volta em
+    /// Ajustes › Personalizar o app. 31/12/2026 (pedido do dono, botões mais afastados): o painel de
+    /// vista saiu da barra e fica no canto de cima da prévia (`StageFloatPills`). Par do AppCustomization.kt.
+    static let transportAmHidden: Set<String> = ["quality", "viewModes"]
     static var transportStart: AppButtonOrder {
         var order = AppButtonOrder(order: transportDefault)
         if UiV2.shared.ligada { order.hidden = transportAmHidden }

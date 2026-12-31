@@ -44,7 +44,7 @@ class CompactTransportClipboardTest {
         // 0.3.3 recursos: o marcador da 0.3.2 voltou ao transporte, depois do ⇥.
         val tags = listOf(
             "transport.undo", "transport.redo", "transport.previous", "transport.play",
-            "transport.next", "transport.marker", "transport.copyPaste", "transport.viewModes",
+            "transport.next", "transport.marker", "transport.copyPaste",
         )
         val bounds = tags.map { compose.onNodeWithTag(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
         for (i in 1 until bounds.size) assertTrue(tags[i], bounds[i - 1].right <= bounds[i].left + 1)
@@ -58,7 +58,7 @@ class CompactTransportClipboardTest {
         compose.waitUntil(5000) { store.playhead == 12 }
         compose.onNodeWithTag("transport.previous").performClick()
         compose.waitUntil(5000) { store.playhead == 0 }
-        // O último botão abre e fecha a coluna de modos à direita da prévia.
+        // O botão do canto de cima da prévia abre e fecha a coluna de modos.
         compose.onNodeWithTag("transport.viewModes").performClick()
         compose.onNodeWithTag("viewmode.column").assertIsDisplayed()
         compose.onNodeWithTag("viewmode.zoomIn").performClick()

@@ -36,12 +36,13 @@ struct TimelineMetrics {
     /// Large text grows rows without overlapping neighboring interactions.
     var rulerTicks: CGFloat { dp(AureaTimeline.rulerTicks) }
     var rowsTop: CGFloat { dp(reference ? AureaTimeline.referenceRowsTop + 14 * textScale : AureaTimeline.rulerTicks + AureaTimeline.rulerGap) }
-    var row: CGFloat { dp(reference ? (am ? 28 : AureaTimeline.referenceRow) + 24 * textScale : AureaTimeline.row) }
+    /// 31/12/2026 (pedido do dono): camadas um pouco mais altas, 34 com barra de 29 (eram 28 e 23).
+    var row: CGFloat { dp(reference ? (am ? 34 : AureaTimeline.referenceRow) + 24 * textScale : AureaTimeline.row) }
     var pillTop: CGFloat { dp(reference ? 1 : 4) }
     var pillHeight: CGFloat { reference ? row - dp(am ? 2 : 4) : dp(32) }   // 17/12: pílula de 28 com vão de 4 (vídeo do Alight)
     var pillRadius: CGFloat { pillHeight / 2 }
     var barTop: CGFloat { reference ? dp(AureaTimeline.referenceBarTop) : pillTop + dp(2) }
-    var bar: CGFloat { dp(reference ? (am ? 23 : AureaTimeline.referenceBar) + 20 * textScale : AureaTimeline.bar) }
+    var bar: CGFloat { dp(reference ? (am ? 29 : AureaTimeline.referenceBar) + 20 * textScale : AureaTimeline.bar) }
     // Omega (área 03): cartão com cantos de 3 (antes 1,5).
     var barRadius: CGFloat { dp(reference ? AureaTimeline.omegaBarRadius : AureaTimeline.barRadius) }
     var track: CGFloat { dp(11) }

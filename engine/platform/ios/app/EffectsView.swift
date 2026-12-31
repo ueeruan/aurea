@@ -184,16 +184,13 @@ struct EffectsView: View {
     private var panelRail: PanelRail {
         var rail = baseRail
         guard bare else { return rail }
-        // Sem caixas: a barra de keyframes do ajuste escolhido, sempre à vista, e o ⋮ na barra de cima.
+        // Sem caixas: a barra de keyframes do ajuste escolhido com as opções do efeito no fim (⋯); o ⋮
+        // da barra de cima vale para todos os efeitos.
         rail.keyBar = openId != nil
-        rail.moreEntries = { minMenuEntries() }
+        if openId != nil { rail.keyBarOptions = { effectOptionEntries() } }
+        rail.moreEntries = nil
+        if tabbed { rail.moreEntries = { allEffectsEntries() } }
         rail.moreEnabled = true
-        if canAnimate && !meshSelected && remapEffect == nil && railSelection != nil {
-            let now = model.localPlayhead
-            let track = selectedTrack
-            if track.contains(where: { $0.time < now }) { rail.onPreviousKey = { stepKey(next: false) } }
-            if track.contains(where: { $0.time > now }) { rail.onNextKey = { stepKey(next: true) } }
-        }
         return rail
     }
     private var baseRail: PanelRail {
@@ -213,16 +210,6 @@ struct EffectsView: View {
     /// do parâmetro ativo (par do Android). Na v1 o ⋯ fica apagado.
     private var keyNavEnabled: Bool {
         UiV2.shared.ligada && openId != nil && canAnimate && !meshSelected && remapEffect == nil && railSelection != nil
-    }
-    /// ‹◆ e ◆› da barra: vai ao keyframe do lado (o motor converte para o quadro da composição).
-    private func stepKey(next: Bool) {
-        guard let s = railSelection, let layer = model.primarySelection else { return }
-        let navigation = model.engine.keyframeNavigation(layer, property: 31, effect: s.effect,
-            param: s.param * 4 + UInt32(s.component), compositionFrame: Int64(model.status.playhead))
-        let flags = navigation?["flags"]?.uint32Value ?? 0
-        guard flags & (next ? 4 : 2) != 0, let frame = navigation?[next ? "nextFrame" : "previousFrame"]?.int64Value else { return }
-        model.engine.run { $0.pause() }
-        model.seek(toFrame: frame)
     }
     private func keyNavEntries() -> [MenuEntry] {
         guard let s = railSelection, let layer = model.primarySelection else { return [] }
@@ -2324,13 +2311,12 @@ struct EffectsView: View {
         return items
     }
 
-    /// Sem caixas, o ⋮ da barra: o efeito aberto primeiro, depois o que vale para todos.
-    private func minMenuEntries() -> [MenuEntry] {
+    /// Sem caixas, o ⋯ no fim da barra de keyframes: as opções do efeito aberto.
+    private func effectOptionEntries() -> [MenuEntry] {
         var items: [MenuEntry] = []
         let list = shown
         if let at = list.firstIndex(where: { $0.effectId == openId }) {
             let effect = list[at]
-            items.append(.header(displayName(effect)))
             if tabbed {
                 items.append(.item(AureaText.t(effect.enabled ? "ac_tool_hide" : "conta_mostrar"), enabled: !locked, tag: "effects.menu.eye") {
                     enable(effect, !effect.enabled)
@@ -2347,12 +2333,32 @@ struct EffectsView: View {
                 pointStage.deactivate()
                 model.removeEffectWithUndo(effect.effectId)
             })
+            // O que mais se usa em cima. A expressão fica de fora (é o "=" ao lado). Par do Android.
+            let top: [MenuEntry] = pick(["copy", "paste_settings", "duplicate", "save_preset", "reset", "turbulence"], from: items)
+            let rest: [MenuEntry] = pick(["eye", "before", "after", "details", "remove"], from: items)
+            let title: MenuEntry = .header(displayName(effect))
+            var ordered: [MenuEntry] = [title]
+            ordered.append(contentsOf: top)
+            ordered.append(.divider)
+            ordered.append(contentsOf: rest)
+            return ordered
         }
-        if tabbed {
-            if !items.isEmpty { items.append(.divider); items.append(.header(AureaText.t("amin_all_effects"))) }
-            items.append(contentsOf: listMenuEntries())
+        return []
+    }
+
+    /// O ⋮ da barra de cima: vale para todos os efeitos da camada.
+    private func allEffectsEntries() -> [MenuEntry] {
+        let title: MenuEntry = .header(AureaText.t("amin_all_effects"))
+        return [title] + listMenuEntries()
+    }
+
+    private func pick(_ tags: [String], from items: [MenuEntry]) -> [MenuEntry] {
+        tags.compactMap { tag in
+            items.first { entry in
+                if case .row(let item) = entry { return item.tag == "effects.menu." + tag }
+                return false
+            }
         }
-        return items
     }
 
     /// O ⋯ da lista (coluna esquerda, inativo com os controles abertos): Copiar

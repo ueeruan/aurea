@@ -49,5 +49,9 @@ Referência: `build/fx3d/efeitos-minimalista.jpg` e `build/fx3d/3d-minimalista.j
 
 ### Verificação
 
-- Android: compilado; testes JVM passando. Emulador: pendente.
-- iOS: `tools/_ios_check.py` sem problema de textos, símbolos e tipos. Falta compilar no Xcode.
+- Android: compilado; 770 testes JVM sem falha. Visto no emulador (30/12): barra, Elemento, Adicionar 3D e "Mais",
+  Efeitos (experimentar, usar, ◆, curva, ⋮, desfazer em um passo), painel 3D do cubo em todas as abas, Legendas.
+  Terreno e Texto 3D também vistos. Não vistos: Rig e Céu no painel novo.
+- Motor: grupo OmegaChrome, 7 testes sem falha (inclui `UndoStepsCountQueuedCommandsRightAway`).
+- Aurea PC: compilado; interface própria mantida.
+- iOS: `tools/_ios_check.py` sem problema de textos, símbolos e tipos; compilação pelo IPA da 1.2.7 (2253).

@@ -91,7 +91,9 @@ def main():
         'text input focuses, selects new text and types live':
             all(token in textmode for token in ['becomeFirstResponder()', 'selectAllInitially', 'NSRange', 'model.typeText(next)']),
         'text strip rises above the keyboard without shrinking the editor':
-            'keyboardWillChangeFrameNotification' in text and '.ignoresSafeArea(model.textModeActive ? .keyboard : [], edges: .bottom)' in editor,
+            # AUREACUT (sem TextEditPanel) fica acima do teclado; a folha "Adicionar efeito" tem campo próprio.
+            'keyboardWillChangeFrameNotification' in text and 'workspace.ignoresSafeArea((model.textModeActive && !model.usesCut) || model.effectSearch?.tries == true ? .keyboard : [], edges: .bottom)' in editor
+            and 'TextEditPanel()' not in ''.join(f.read_text(encoding='utf-8') for f in APP.glob('Cut*.swift')),
         'overlay uses the keyboard-adjusted viewport without subtracting its insets twice':
             'viewport: geometry.size.height' in overlay and 'geometry.safeAreaInsets' not in overlay and 'ignoresSafeArea(.keyboard' not in overlay,
         'overlay deducts measured fixed actions from scroll height':

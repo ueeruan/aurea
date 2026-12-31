@@ -9946,7 +9946,7 @@ u32 Engine::precomp_depth() noexcept {
 u32 Engine::undo_steps() noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
-    return history_.depth();
+    return static_cast<u32>(history_.cursor());
 }
 
 // =============================================================================

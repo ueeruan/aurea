@@ -171,8 +171,8 @@ struct TimelineMetrics {
     var balloonGap: CGFloat { dp(3) }
 
     // --- Cabeçote e relógio ----------------------------------------------------------
-    /// Cabeçote branco de 1 pt, de y 36 (abaixo do relógio) até o fim.
-    var playhead: CGFloat { dp(reference ? 1.5 : AureaTimeline.playhead) }
+    /// Cabeçote branco (2 pt na timeline do celular, par do Android), de y 36 (abaixo do relógio) até o fim.
+    var playhead: CGFloat { dp(am ? 2 : reference ? 1.5 : AureaTimeline.playhead) }
     var playheadTop: CGFloat { dp(reference ? 35 + 14 * textScale : 36) }
     /// Compacto (painel aberto): o cabeçote vermelho de antes, de cima a baixo.
     var compactPlayhead: CGFloat { dp(1.6) }

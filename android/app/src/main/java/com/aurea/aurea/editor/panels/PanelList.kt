@@ -1,5 +1,6 @@
 package com.aurea.aurea.editor.panels
 
+import com.aurea.aurea.ui.theme.AureaSkin
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -185,7 +186,7 @@ internal fun PanelItemRow(
             .fillMaxWidth()
             .padding(vertical = 3.dp)
             .heightIn(min = 37.dp)
-            .clip(RoundedCornerShape(5.dp))
+            .clip(RoundedCornerShape(AureaSkin.radius(5.dp, 14.dp)))
             .background(if (on) AureaColors.AccentDim else LocalPanelItemSurface.current ?: AureaColors.FxLowSurface)
             .testTag(tag)
             .semantics(mergeDescendants = true) { selected = on }

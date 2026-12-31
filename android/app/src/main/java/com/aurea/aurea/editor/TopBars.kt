@@ -1,5 +1,6 @@
 package com.aurea.aurea.editor
 
+import com.aurea.aurea.ui.theme.AureaSkin
 import com.aurea.aurea.editor.panels.EditorPanel
 import com.aurea.aurea.editor.panels.PanelRequests
 import com.aurea.aurea.editor.panels.TransformTab
@@ -500,7 +501,7 @@ internal fun ProjectTopBar(store: EditorStore, ui: EditorUi) {
                 bold = if (amFlowOn) com.aurea.aurea.ui.theme.BoldGlyph.ExitProject else null,
             )
             // UI v2 (imagem do dono): o fio embaixo do nome diz que ele é editável.
-            Box(Modifier.weight(1f).testTag("editor.topbar.title").then(if (!amFlowOn) Modifier else Modifier.drawBehind {
+            Box(Modifier.weight(1f).testTag("editor.topbar.title").then(if (!amFlowOn || AureaSkin.on) Modifier.padding(start = if (AureaSkin.on) 4.dp else 0.dp) else Modifier.drawBehind {
                 val y = size.height / 2f + 15.dp.toPx()
                 drawLine(Color.White.copy(alpha = 0.18f), Offset(4.dp.toPx(), y), Offset(size.width - 4.dp.toPx(), y), 1.dp.toPx())
             })) {
@@ -538,6 +539,7 @@ internal fun ProjectTopBar(store: EditorStore, ui: EditorUi) {
                 modifier = Modifier.testTag("editor.export").semantics { role = androidx.compose.ui.semantics.Role.Button },
                 size = if (amFlowOn) 21.dp else 23.dp, width = 44.dp, height = ShellDims.TopBar, tint = AureaColors.Accent,
                 bold = if (amFlowOn) com.aurea.aurea.ui.theme.BoldGlyph.ExportBox else null,
+                primary = amFlowOn,
             )
         }
     }
@@ -719,7 +721,7 @@ internal fun BatchTopBar(store: EditorStore, ui: EditorUi) {
         ChromeButton(CupertinoGlyph.Xmark, stringResource(R.string.editor_cancelar_selecao), onClick = {
             store.clearSelection()
             finish()
-        }, Modifier.testTag("batch.cancel"), size = 18.dp, height = ShellDims.TopBar, tint = ink)
+        }, Modifier.testTag("batch.cancel"), size = 18.dp, height = ShellDims.TopBar, tint = ink, disc = false)
         AnimatedContent(
             targetState = aligning,
             modifier = Modifier.weight(1f),
@@ -746,20 +748,20 @@ internal fun BatchTopBar(store: EditorStore, ui: EditorUi) {
                     ChromeButton(ShellGlyph.FolderBadgePlus, stringResource(R.string.editor_agrupar), onClick = {
                         store.precompose()
                         finish()
-                    }, Modifier.testTag("batch.group"), size = 19.dp, height = ShellDims.TopBar, tint = ink)
+                    }, Modifier.testTag("batch.group"), size = 19.dp, height = ShellDims.TopBar, tint = ink, disc = false)
                     ChromeButton(CupertinoGlyph.CircleLefthalfFill, stringResource(R.string.batch_group_mask_a11y), onClick = {
                         if (canMask) store.groupAndMask(false) else store.showToast(needTwo)
-                    }, Modifier.testTag("batch.groupMask"), size = 19.dp, height = ShellDims.TopBar, tint = if (canMask) ink else dim)
+                    }, Modifier.testTag("batch.groupMask"), size = 19.dp, height = ShellDims.TopBar, tint = if (canMask) ink else dim, disc = false)
                     ChromeButton(CupertinoGlyph.MinusCircle, stringResource(R.string.batch_group_exclude_a11y), onClick = {
                         if (canMask) store.groupAndMask(true) else store.showToast(needTwo)
-                    }, Modifier.testTag("batch.groupExclude"), size = 19.dp, height = ShellDims.TopBar, tint = if (canMask) ink else dim)
+                    }, Modifier.testTag("batch.groupExclude"), size = 19.dp, height = ShellDims.TopBar, tint = if (canMask) ink else dim, disc = false)
                     // Bug #6: com grupo na seleção, desagrupar na própria barra (antes
                     // só pelo ⋮ da camada; com a seleção ligada não havia caminho).
                     if (groups.isNotEmpty()) {
                         ChromeButton(ShellGlyph.SquareSplit2x2, stringResource(R.string.editor_desagrupar), onClick = {
                             store.ungroupPrecomps(groups)
                             finish()
-                        }, Modifier.testTag("batch.ungroup"), size = 19.dp, height = ShellDims.TopBar, tint = ink)
+                        }, Modifier.testTag("batch.ungroup"), size = 19.dp, height = ShellDims.TopBar, tint = ink, disc = false)
                     }
                     // Bug #9c: vincular TODAS as escolhidas a um pai (um nulo, por exemplo)
                     // num toque, como na barra de lote antes da 0.3.2 (o popup de pai
@@ -769,15 +771,15 @@ internal fun BatchTopBar(store: EditorStore, ui: EditorUi) {
                         ChromeButton(CupertinoGlyph.Link, stringResource(R.string.editor_vincular_escolhidas_camada), onClick = {
                             if (store.playing) store.pause()
                             linking = true
-                        }, Modifier.testTag("batch.link"), size = 19.dp, height = ShellDims.TopBar, tint = ink)
+                        }, Modifier.testTag("batch.link"), size = 19.dp, height = ShellDims.TopBar, tint = ink, disc = false)
                         if (linking) LinkMenu(store, store.editingSelection.toList()) { linking = false }
                     }
                     ChromeButton(CupertinoGlyph.Trash, stringResource(R.string.editor_excluir_selecao), onClick = {
                         LayerOps.delete(store, store.editingSelection)
                         finish()
-                    }, Modifier.testTag("batch.delete"), size = 19.dp, height = ShellDims.TopBar, tint = ink)
+                    }, Modifier.testTag("batch.delete"), size = 19.dp, height = ShellDims.TopBar, tint = ink, disc = false)
                     ChromeButton(CupertinoGlyph.ChevronRight, stringResource(R.string.om_sel_align), onClick = { aligning = true },
-                        Modifier.testTag("batch.align"), size = 17.dp, height = ShellDims.TopBar, tint = ink)
+                        Modifier.testTag("batch.align"), size = 17.dp, height = ShellDims.TopBar, tint = ink, disc = false)
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

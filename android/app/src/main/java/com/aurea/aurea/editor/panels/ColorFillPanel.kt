@@ -1,5 +1,8 @@
 package com.aurea.aurea.editor.panels
 
+import com.aurea.aurea.ui.theme.LocalBoldBall
+import com.aurea.aurea.ui.theme.aureaPick
+import com.aurea.aurea.ui.theme.AureaSkin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -382,7 +385,7 @@ private fun FillTypeBar(tabs: List<FillKind>, current: FillKind, enabled: Boolea
                 .align(Alignment.Center)
                 .fillMaxWidth()
                 .height(PanelMetrics.FieldHeight)  // 0.3.4 painéis: antes 29,5
-                .clip(RoundedCornerShape(PanelMetrics.FieldRadius))
+                .clip(RoundedCornerShape(AureaSkin.radius(PanelMetrics.FieldRadius, 18.dp)))
                 .background(AureaColors.ChipHigh),
         )
         Row(Modifier.fillMaxSize()) {
@@ -401,7 +404,10 @@ private fun FillTypeBar(tabs: List<FillKind>, current: FillKind, enabled: Boolea
                         .tocavel(enabled = enabled, shrink = 1f, haptic = true) { if (!on) onPick(k) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    CupertinoIcon(fillGlyph(k), 22.dp, if (on) AureaColors.Accent else AureaColors.Text)
+                    if (on && AureaSkin.on) Box(Modifier.fillMaxWidth().height(PanelMetrics.FieldHeight).padding(3.dp).aureaPick(true, AureaSkin.Capsule))
+                    androidx.compose.runtime.CompositionLocalProvider(LocalBoldBall provides if (on && AureaSkin.on) Color.White else null) {
+                        CupertinoIcon(fillGlyph(k), if (AureaSkin.on) 20.dp else 22.dp, if (on) (if (AureaSkin.on) Color.White else AureaColors.Accent) else AureaColors.Text)
+                    }
                 }
             }
         }
@@ -414,7 +420,7 @@ private fun BigFillIcon(glyph: Char, label: String) {
     Box(
         Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(5.dp))
+            .clip(RoundedCornerShape(AureaSkin.radius(5.dp)))
             .background(AureaColors.PanelFrameDivider)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -430,7 +436,7 @@ private fun OriginalContent(env: PanelEnv, isGroup: Boolean, isVector: Boolean) 
     Column(
         Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(5.dp))
+            .clip(RoundedCornerShape(AureaSkin.radius(5.dp)))
             .background(AureaColors.PanelFrameDivider)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -499,7 +505,7 @@ private fun GradientContent(env: PanelEnv, fill: FloatArray) {
                     .align(Alignment.Center)
                     .fillMaxWidth()
                     .height(PanelMetrics.FieldHeight)
-                    .clip(RoundedCornerShape(PanelMetrics.FieldRadius))
+                    .clip(RoundedCornerShape(AureaSkin.radius(PanelMetrics.FieldRadius, 18.dp)))
                     .background(AureaColors.ChipHigh),
             )
             Row(Modifier.fillMaxSize()) {
@@ -596,7 +602,7 @@ private fun GradientWell(color: FloatArray, tag: String, label: String, onOpen: 
             .tocavel(shrink = 0.9f) { rect[0]?.let(onOpen) },
         contentAlignment = Alignment.Center,
     ) {
-        val shape = RoundedCornerShape(PanelMetrics.FieldRadius)
+        val shape = RoundedCornerShape(AureaSkin.radius(PanelMetrics.FieldRadius, 18.dp))
         Box(
             Modifier
                 .size(30.dp)  // 0.3.4 painéis: antes 24,5

@@ -1,5 +1,7 @@
 package com.aurea.aurea.editor
 
+import androidx.compose.foundation.layout.widthIn
+import com.aurea.aurea.ui.theme.AureaSkin
 import android.app.Application
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
@@ -358,13 +360,17 @@ internal fun LayerPanel(store: EditorStore, ui: EditorUi, layerId: Long) {
             .fillMaxSize()
             .clipToBounds()
             .graphicsLayer { translationY = enter.value * density }
-            .background(AureaColors.LayerPanel)
+            .background(if (AureaSkin.on) AureaColors.EditorCanvas else AureaColors.LayerPanel)
             .testTag("layer.panel"),
     ) {
+        val skin = AureaSkin.on
         val k = (maxHeight.value / PANEL_BASE).coerceIn(0.6f, 2f)
+        // Visual do AUREA: a fileira de corte solta em cima da folha das ferramentas.
+        val barHeight = if (skin) (41f * k).coerceIn(34f, 44f) else 38f * k
+        val barTop = if (skin) (8f * k).coerceIn(8f, 12f) else 15f * k
         Column(Modifier.fillMaxSize()) {
-            Spacer(Modifier.height((15f * k).dp))
-            LayerTimeRow(store, l, spec, bits, height = (38f * k).dp,
+            Spacer(Modifier.height(barTop.dp))
+            LayerTimeRow(store, l, spec, bits, height = barHeight.dp,
                 onClose = {
                     ui.panel = null
                     if (store.groupInnerSelection != null) store.clearSelection()
@@ -378,22 +384,29 @@ internal fun LayerPanel(store: EditorStore, ui: EditorUi, layerId: Long) {
                 },
                 onAudio = { if (popout == LayerPopout.Volume) closePopout() else openPopout(LayerPopout.Volume) },
             )
-            Spacer(Modifier.height((10f * k).dp))
+            Spacer(Modifier.height(if (skin) 8.dp else (10f * k).dp))
             // 1.1.5: Ajustes › Personalizar o app reordena e esconde as ferramentas (as que não
             // valem para esta camada continuam fora). Sem personalização, a grade de sempre.
             val custom = appCustomization()
             val look = GridLook(custom.buttonSize.scale, custom.showLabels)
-            if (spec.tallRow3) {
-                val row = if (custom.layerToolsDefault) spec.row3
-                    else custom.layerTools.arrange(spec.row3.filterNotNull()) { it.tag }
-                GridRow(store, ui, l, spec, row, height = (120f * k).dp, tall = true, look = look)
-            } else {
-                val tools = (spec.row2 + spec.row3).filterNotNull()
-                val packed = packedToolRows(if (custom.layerToolsDefault) tools else custom.layerTools.arrange(tools) { it.tag })
-                packed.forEachIndexed { i, row ->
-                    if (i > 0) Spacer(Modifier.height((6f * k).dp))
-                    GridRow(store, ui, l, spec, row, height = (57f * k).dp, tall = false, look = look)
+            val rows = if (spec.tallRow3) listOf(if (custom.layerToolsDefault) spec.row3 else custom.layerTools.arrange(spec.row3.filterNotNull()) { it.tag })
+                else (spec.row2 + spec.row3).filterNotNull().let { tools -> packedToolRows(if (custom.layerToolsDefault) tools else custom.layerTools.arrange(tools) { it.tag }) }
+            if (skin) Column(
+                Modifier.weight(1f).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp)
+                    .clip(AureaSkin.Sheet).background(AureaSkin.panel).padding(horizontal = 6.dp, vertical = (8f * k).coerceIn(4f, 12f).dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val gap = 4.dp
+                    // Uma fileira só não estica até virar uma coluna de vãos: 96 dp no máximo.
+                    val each = ((maxHeight - gap * (rows.size - 1).coerceAtLeast(0)) / rows.size.coerceAtLeast(1)).coerceAtMost(96.dp)
+                    Column(Modifier.align(Alignment.Center), verticalArrangement = Arrangement.spacedBy(gap)) {
+                        rows.forEach { row -> GridRow(store, ui, l, spec, row, height = each, tall = false, look = look) }
+                    }
                 }
+            } else rows.forEachIndexed { i, row ->
+                if (i > 0) Spacer(Modifier.height((6f * k).dp))
+                GridRow(store, ui, l, spec, row, height = ((if (spec.tallRow3) 120f else 57f) * k).dp, tall = spec.tallRow3, look = look)
             }
         }
         if (popout != LayerPopout.None) {
@@ -409,8 +422,8 @@ internal fun LayerPanel(store: EditorStore, ui: EditorUi, layerId: Long) {
                     .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
             ) {
                 when (popout) {
-                    LayerPopout.Speed -> GroupSpeedPopout(store, l, bits, headHeight = (15f + 38f) * k, onClose = { closePopout() })
-                    LayerPopout.Volume -> VolumePopout(store, ui, headHeight = (15f + 38f) * k, onClose = { closePopout() })
+                    LayerPopout.Speed -> GroupSpeedPopout(store, l, bits, headHeight = barTop + barHeight, onClose = { closePopout() })
+                    LayerPopout.Volume -> VolumePopout(store, ui, headHeight = barTop + barHeight, onClose = { closePopout() })
                     LayerPopout.None -> Unit
                 }
             }
@@ -445,7 +458,14 @@ private fun LayerTimeRow(
     onAudio: () -> Unit,
 ) {
     val locked = bits and LayerPanelBits.LOCKED != 0
-    Row(Modifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
+    val skin = AureaSkin.on
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    Row(
+        if (skin) Modifier.padding(horizontal = 8.dp).widthIn(max = QUICK_BAR_MAX).fillMaxWidth().height(height)
+            .clip(AureaSkin.Capsule).background(AureaSkin.panel).padding(horizontal = 6.dp)
+        else Modifier.fillMaxWidth().height(height),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         val closeLabel = stringResource(R.string.common_close)
         PanelPress(
             Modifier.width(44.dp).fillMaxHeight().testTag("layer.panel.close")
@@ -480,9 +500,9 @@ private fun LayerTimeRow(
         KeepLtr {
             Row(
                 Modifier.weight(3f).fillMaxHeight().padding(horizontal = 2.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(AureaColors.LayerPanelButton),
+                    .then(if (skin) Modifier else Modifier.clip(RoundedCornerShape(4.dp)).background(AureaColors.LayerPanelButton)),
             ) {
+                if (skin) RowDivider()
                 val before = bits and LayerPanelBits.EXTEND_START != 0
                 val after = bits and LayerPanelBits.EXTEND_END != 0
                 when {
@@ -490,7 +510,7 @@ private fun LayerTimeRow(
                         TimeButton(TimeGlyph.MoveStart, R.string.om_lp_move_start_to_playhead, "layer.panel.timeLeft", 1f) {
                             timeEdit(store, l, locked) { if (!store.moveLayerToPlayhead(l.id, alignEnd = false)) store.toastText(R.string.timeline_cut_failed) }
                         }
-                        RowDivider()
+                        if (!skin) RowDivider()
                         TimeButton(TimeGlyph.ExtendStart, R.string.editor_extend_start_to_playhead, "layer.panel.timeRight", 1f) {
                             timeEdit(store, l, locked) { if (!store.extendToPlayhead(l.id, start = true)) store.toastText(R.string.timeline_cut_failed) }
                         }
@@ -499,7 +519,7 @@ private fun LayerTimeRow(
                         TimeButton(TimeGlyph.ExtendEnd, R.string.editor_extend_end_to_playhead, "layer.panel.timeLeft", 1f) {
                             timeEdit(store, l, locked) { if (!store.extendToPlayhead(l.id, start = false)) store.toastText(R.string.timeline_cut_failed) }
                         }
-                        RowDivider()
+                        if (!skin) RowDivider()
                         TimeButton(TimeGlyph.MoveEnd, R.string.om_lp_move_end_to_playhead, "layer.panel.timeRight", 1f) {
                             timeEdit(store, l, locked) { if (!store.moveLayerToPlayhead(l.id, alignEnd = true)) store.toastText(R.string.timeline_cut_failed) }
                         }
@@ -508,7 +528,7 @@ private fun LayerTimeRow(
                         TimeButton(TimeGlyph.TrimStart, R.string.editor_aparar_inicio_cabecote, "timeline.cut.start", 1f) {
                             insideEdit(store, l, locked) { live -> if (!store.trimToPlayhead(l.id, start = true, live = live)) store.toastText(R.string.timeline_cut_failed) }
                         }
-                        RowDivider()
+                        if (!skin) RowDivider()
                         TimeButton(TimeGlyph.Split, R.string.editor_dividir_cabecote, "timeline.cut.split", 1f) {
                             insideEdit(store, l, locked) {
                                 store.splitAtPlayhead(listOf(l.id))
@@ -516,12 +536,13 @@ private fun LayerTimeRow(
                                 if (amFlowOn) store.clearSelection()
                             }
                         }
-                        RowDivider()
+                        if (!skin) RowDivider()
                         TimeButton(TimeGlyph.TrimEnd, R.string.editor_aparar_fim_cabecote, "timeline.cut.end", 1f) {
                             insideEdit(store, l, locked) { live -> if (!store.trimToPlayhead(l.id, start = false, live = live)) store.toastText(R.string.timeline_cut_failed) }
                         }
                     }
                 }
+                if (skin) RowDivider()
             }
         }
         // Col. 5 · Áudio: abre o volume embutido; sem áudio fica desabilitado.
@@ -549,11 +570,16 @@ private fun LayerTimeRow(
             CupertinoIcon(CupertinoGlyph.ArrowtriangleDownFill, 7.dp, tint, Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp))
         }
     }
+    }
 }
+
+/** A cápsula do corte não passa disto (no tablet ela fica no meio, não esticada). */
+private val QUICK_BAR_MAX = 340.dp
 
 @Composable
 private fun RowDivider() {
-    Box(Modifier.width(1.dp).fillMaxHeight().background(AureaColors.LayerPanelPressed))
+    if (AureaSkin.on) Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 11.dp).background(AureaColors.Border))
+    else Box(Modifier.width(1.dp).fillMaxHeight().background(AureaColors.LayerPanelPressed))
 }
 
 @Composable
@@ -637,11 +663,12 @@ private fun GridButton(
     PanelPress(
         modifier.padding(horizontal = 2.dp).testTag("layer.panel.${slot.tag}").semantics { contentDescription = label },
         enabled = enabled,
-        radius = 6.dp,
+        radius = AureaSkin.radius(6.dp),
         haptic = true,
         onClick = onClick,
     ) {
-        Column(
+        if (AureaSkin.on) SkinTool(slotBold(slot, edit), label, look)
+        else Column(
             Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = if (tall) 10.dp else 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -656,6 +683,31 @@ private fun GridButton(
                     style = AureaType.Base.merge(TextStyle(color = AureaColors.Text, textAlign = TextAlign.Center, lineHeight = 13.sp)),
                     autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 11.5.sp, stepSize = 0.5.sp),
                     modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
+                )
+            }
+        }
+    }
+}
+
+/** Uma ferramenta no visual do AUREA: o ícone num bloco e o nome embaixo; o bloco cede quando falta altura. */
+@Composable
+private fun SkinTool(glyph: BoldGlyph, label: String, look: GridLook) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val oneLine = maxHeight < 60.dp
+        val text = if (!look.labels) 0.dp else if (oneLine) 14.dp else 27.dp
+        val tile = (maxHeight - text - 5.dp).coerceIn(22.dp, (41f * look.scale.coerceIn(0.8f, 1.2f)).dp)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(tile * 1.18f, tile).background(AureaSkin.tile, RoundedCornerShape(tile * 0.36f)), contentAlignment = Alignment.Center) {
+                BoldIcon(glyph, (tile * 0.58f), AureaColors.Text)
+            }
+            if (look.labels) {
+                Spacer(Modifier.height(4.dp))
+                BasicText(
+                    label,
+                    maxLines = if (oneLine) 1 else 2,
+                    style = AureaType.Base.merge(TextStyle(color = AureaColors.Text, textAlign = TextAlign.Center, lineHeight = 13.sp)),
+                    autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 11.sp, stepSize = 0.5.sp),
+                    modifier = Modifier.fillMaxWidth().height(text).clearAndSetSemantics { },
                 )
             }
         }
@@ -741,7 +793,11 @@ private fun onSlot(store: EditorStore, ui: EditorUi, l: PanelLayer, slot: LayerS
         // sombra (todas as camadas visuais) têm painel próprio.
         LayerSlot.ColorFill -> openPanel(store, ui, when {
             // F6: no 3D, Cor e preenchimento = Material (Editar = Objeto 3D; acabou a duplicata).
-            type == LayerType.Model3D -> EditorPanel.Element3D.also { com.aurea.aurea.editor.panels.Element3DRequest.face = com.aurea.aurea.editor.panels.Face3D.Material }
+            type == LayerType.Model3D -> EditorPanel.Element3D.also {
+                com.aurea.aurea.editor.panels.Element3DRequest.face = com.aurea.aurea.editor.panels.Face3D.Material
+                // Painel único: este botão abre na Cor; "Material e ambiente", no Material.
+                if (AureaSkin.on) com.aurea.aurea.editor.panels.Element3DRequest.tab = com.aurea.aurea.editor.panels.Tab3D.Material
+            }
             l.vector -> EditorPanel.VectorFill
             else -> EditorPanel.Shape
         })
@@ -763,6 +819,7 @@ private fun onSlot(store: EditorStore, ui: EditorUi, l: PanelLayer, slot: LayerS
             LayerEdit.Light, LayerEdit.Material -> {
                 com.aurea.aurea.editor.panels.Element3DRequest.face =
                     if (edit == LayerEdit.Light) com.aurea.aurea.editor.panels.Face3D.Scene else com.aurea.aurea.editor.panels.Face3D.Object
+                if (edit == LayerEdit.Material && AureaSkin.on) com.aurea.aurea.editor.panels.Element3DRequest.tab = com.aurea.aurea.editor.panels.Tab3D.Look
                 openPanel(store, ui, EditorPanel.Element3D)
             }
             LayerEdit.Particles -> openPanel(store, ui, EditorPanel.Particles)
@@ -877,8 +934,8 @@ private fun GroupSpeedPopout(store: EditorStore, l: PanelLayer, bits: Int, headH
             .testTag("layer.panel.groupSpeed")
             .padding(horizontal = 4.dp)
             .padding(top = 4.dp, bottom = 6.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(AureaColors.LayerPanelButton),
+            .then(if (AureaSkin.on) Modifier.padding(horizontal = 4.dp).clip(AureaSkin.Sheet).background(AureaSkin.panel)
+                else Modifier.clip(RoundedCornerShape(4.dp)).background(AureaColors.LayerPanelButton)),
     ) {
         // A "aba": a Velocidade ATIVA (destaque) com o cue ▴; tocar fecha.
         Row(Modifier.fillMaxWidth().height((headHeight - 4f).dp)) {

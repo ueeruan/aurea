@@ -3377,37 +3377,25 @@ final class TimelineTicker {
     /// por cima da régua no fim do `drawOmega`; e o menor início dos clipes que andam (marca na régua).
     var liftPoint: CGPoint?
     var moveMarkX: CGFloat?
-    private var swatches: [Int64: UInt32] = [:]
+    private var shapesRead: Set<Int64> = []
     private var shapeKinds: [Int64: (type: Int, sides: Int, aspect: CGFloat)] = [:]
-    /// Tipo, lados e largura ÷ altura da forma viva, lidos junto com a cor; nil = caminho livre ou vetorial.
+    /// Tipo, lados e largura ÷ altura da forma viva; nil = caminho livre ou vetorial.
     func shapeKind(_ id: Int64) -> (type: Int, sides: Int, aspect: CGFloat)? { shapeKinds[id] }
     private var swatchRevision: UInt64?
     private var swatchTime: TimeInterval = 0
 
-    /// A cor do preenchimento da forma, guardada: relida quando o modelo muda e no máximo 2 vezes por
-    /// segundo (a consulta pega a trava do modelo, e isto roda dentro do desenho). Par do `shapeSwatch` do Kotlin.
-    func swatch(id: Int64, inner: Bool, revision: UInt64, read: (Int64) -> [Float], params: (Int64) -> [Float]) -> UInt32 {
+    /// O desenho da forma, guardado: relido quando o modelo muda e no máximo 2 vezes por segundo
+    /// (a consulta pega a trava do modelo, e isto roda dentro do desenho). Par do `readSwatch` do Kotlin.
+    func readShape(id: Int64, revision: UInt64, params: (Int64) -> [Float]) {
         let now = CACurrentMediaTime()
-        if swatchRevision != revision && now - swatchTime > 0.5 { swatchRevision = revision; swatchTime = now; swatches.removeAll(); shapeKinds.removeAll() }
-        if let hit = swatches[id] { return hit }
-        let fallback = AmClipColors.of(kind: 5, id: id)
-        guard !inner else { return fallback }
-        let fill = read(id)
-        var argb = fallback
-        // [0] 1 = degradê · [2] preenchida · [3..] cor · [7..] cor do início do degradê (Engine::query_shape_fill).
-        if fill.count >= 11 && fill[2] >= 0.5 {
-            let at = fill[0] >= 0.5 ? 7 : 3
-            func byte(_ v: Float) -> UInt32 { v.isFinite ? UInt32((min(max(v, 0), 1) * 255).rounded()) : 0 }
-            argb = 0xFF00_0000 | (byte(fill[at]) << 16) | (byte(fill[at + 1]) << 8) | byte(fill[at + 2])
-        }
-        swatches[id] = argb
+        if swatchRevision != revision && now - swatchTime > 0.5 { swatchRevision = revision; swatchTime = now; shapesRead.removeAll(); shapeKinds.removeAll() }
+        guard shapesRead.insert(id).inserted else { return }
         // [0] tipo · [2] lados · [5] largura · [6] altura (Engine::query_shape_params).
         let shape = params(id)
         if shape.count > 6 && shape[0].isFinite && shape[2].isFinite && shape[5].isFinite && shape[6].isFinite {
             let aspect: CGFloat = shape[5] > 0 && shape[6] > 0 ? min(max(CGFloat(shape[5] / shape[6]), 0.2), 5) : 1
             shapeKinds[id] = (type: Int(shape[0]), sides: min(max(Int(shape[2].rounded()), 3), 24), aspect: aspect)
         }
-        return argb
     }
     func fitted(_ id: Int64, name: String, bucket: Int, width: CGFloat) -> String {
         if let hit = names[id], hit.bucket == bucket, hit.name == name { return hit.fitted }
@@ -4298,12 +4286,13 @@ extension TimelineView {
         let startF: Int32 = preview?.start ?? row.start
         let endF: Int32 = preview?.end ?? row.end
         let x0 = x(Double(startF), width: width), x1 = x(Double(endF), width: width)
-        let pad = m.barRadius * 2
+        let pad: CGFloat = m.am ? 24 : m.barRadius * 2
         if x1 >= -pad && x0 <= width + pad {
             let left = max(x0, -pad), right = min(x1, width + pad)
             let rect = CGRect(x: left, y: top, width: right - left, height: m.bar)
             let radius = ClipGeometry.cornerRadius(width: rect.width, height: rect.height, requested: m.barRadius)
-            let shape = Path(roundedRect: rect, cornerRadius: radius)
+            // Visual "Folha": dois cantos opostos bem redondos.
+            let shape: Path = m.am ? AureaSkin.leaf(rect) : Path(roundedRect: rect, cornerRadius: radius)
             let moving = !row.inner && movingIds.contains(row.id)
             // 17/12 (vídeo do Alight no iPhone): o clipe que anda fica translúcido no lugar,
             // sem sombra nem pulso, e a régua marca o começo dele em verde.
@@ -4316,11 +4305,11 @@ extension TimelineView {
             if moving { bar.opacity = TimelineLook.moveGhost }
             bar.clip(to: shape)
             // 1. 0.3.4 (bugs-034, cores): cor SÓLIDA do tipo, um pouco dessaturada (ClipColors.solid).
-            // UI v2: os tons claros da imagem do dono (AmClipColors), sem realce nem faixa do cursor.
-            let body: UInt32 = m.am ? AmClipColors.of(kind: row.type.kind, id: row.id) : ClipColors.solid(row.type.argb)
+            // Visual "Folha": a cor viva do tipo (AmClipColors), sem zebra, realce nem faixa do cursor.
+            let body: UInt32 = m.am ? AmClipColors.of(kind: row.type.kind) : ClipColors.solid(row.type.argb)
             bar.fill(Path(rect), with: .color(omegaColor(body)))
             // 2. Zebra de quadros.
-            omegaZebra(&bar, startFrame: startF, top: top, left: left, right: right, width: width)
+            if !m.am { omegaZebra(&bar, startFrame: startF, top: top, left: left, right: right, width: width) }
             // 3. Tira de miniaturas, sem véu nem divisórias.
             if let tiles = thumbnails[timelineMediaKey(row)] {
                 for tile in tiles {
@@ -4328,7 +4317,9 @@ extension TimelineView {
                     bar.draw(Image(uiImage: tile.image), in: CGRect(x: px, y: top, width: tile.width, height: m.bar))
                 }
             }
-            // 4. Onda de 1 pt.
+            let media: Bool = m.am && thumbnails[timelineMediaKey(row)] != nil
+            if media { bar.fill(Path(rect), with: .color(omegaColor(body).opacity(0.26))) }
+            // 4. Onda.
             omegaWave(&bar, row: row, top: top, x0: x0, x1: x1, width: width)
             // 17/12 (vídeo do Alight): faixa clara de 12 onde o cursor cruza o clipe.
             let now = Int32(clamping: clock.frame)
@@ -4356,8 +4347,14 @@ extension TimelineView {
             omegaLabel(&bar, row: row, top: top, x0: x0, x1: x1)
             // 7. Timeline do AE: as marcas da CAMADA (andam com o clipe).
             if !row.inner { drawLayerMarkers(&bar, layer: row.id, top: top, left: left, right: right, width: width) }
+            if m.am && (media || selected) {
+                var edge = context
+                edge.clip(to: shape)
+                if media { edge.stroke(shape, with: .color(omegaColor(body)), lineWidth: 3.2) }
+                if selected { edge.stroke(shape, with: .color(AureaTimeline.clipSelected), lineWidth: 4) }
+            }
             // Escolhida na visão geral: o contorno branco de 2 do AUREA.
-            if selected && !compact {
+            if selected && !compact && !m.am {
                 var outline = context
                 outline.clip(to: Path(rect))
                 let stroke = ClipGeometry.strokeWidth(width: rect.width, height: rect.height, requested: m.selStroke)
@@ -4412,6 +4409,7 @@ extension TimelineView {
         guard row.type == .audio || row.type == .video, let wave = waves[timelineMediaKey(row)] else { return }
         let left = max(x0, 0), right = min(x1, width)
         guard right > left else { return }
+        if m.am { leafWave(&context, row: row, wave: wave, top: top, left: left, right: right, width: width); return }
         let audio = row.type == .audio
         let areaTop: CGFloat = audio ? top : top + m.bar * 0.6
         let bottom: CGFloat = top + m.bar
@@ -4430,6 +4428,32 @@ extension TimelineView {
         context.stroke(path, with: .color(AureaTimeline.clipWave), lineWidth: m.omegaWave)
     }
 
+    /// A onda do visual "Folha": barras redondas de 2 a cada 3,6; cada uma leva o pico dos blocos que cobre.
+    private func leafWave(_ context: inout GraphicsContext, row: TimelineRow, wave: TimelineWaveStrip.Entry, top: CGFloat, left: CGFloat, right: CGFloat, width: CGFloat) {
+        guard ppf > 0, wave.fpb > 0 else { return }
+        let audio = row.type == .audio
+        let areaTop: CGFloat = audio ? top : top + m.bar * 0.6
+        let bottom: CGFloat = top + m.bar
+        let mid: CGFloat = (areaTop + bottom) / 2, half: CGFloat = (bottom - areaTop) / 2
+        // Passo em quadros: um múltiplo dos blocos lidos, para as barras não tremerem na rolagem.
+        let group: Int64 = Int64(max(1, min(4096, (3.6 / ppf / CGFloat(wave.fpb)).rounded(.up))))
+        let span: Double = Double(group) * wave.fpb
+        let first = Int64((frame(left, width: width) / span).rounded(.down)), last = Int64((frame(right, width: width) / span).rounded(.up))
+        guard last >= first, last - first < 4096 else { return }
+        var path = Path()
+        for index in first...last {
+            let px = x((Double(index) + 0.5) * span, width: width)
+            guard px >= left && px <= right else { continue }
+            var peak: CGFloat = 0
+            for k in 0..<min(group, 64) { peak = max(peak, CGFloat(wave.at(index * group + k)) / 256) }
+            let amplitude: CGFloat = max(0.4, peak * (half - 2))
+            path.move(to: CGPoint(x: px, y: mid - amplitude))
+            path.addLine(to: CGPoint(x: px, y: mid + amplitude))
+        }
+        let ink: Color = audio ? omegaColor(AmClipColors.wave) : Color.white.opacity(0.85)
+        context.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+    }
+
     /// Rótulo do clipe (D-3): na borda do clipe, não acompanha a rolagem; preto (branco no áudio).
     private func omegaLabel(_ context: inout GraphicsContext, row: TimelineRow, top: CGFloat, x0: CGFloat, x1: CGFloat) {
         guard !row.name.isEmpty else { return }
@@ -4438,17 +4462,16 @@ extension TimelineView {
         // 17/12 (vídeo do Alight no iPhone): o nome inteiro em negrito, 6 para dentro, cortado
         // pela borda do próprio clipe (o contexto já está recortado no cartão). Sem o filtro de
         // sombra: ele desenhava cada rótulo fora da tela a cada quadro e pesava na rolagem.
-        // Sobre as miniaturas o nome segue branco; nos tons claros da UI v2, tinta escura.
-        let overMedia = row.type == .video || row.type == .image
-        let ink: Color = m.am && !overMedia ? omegaColor(AmClipColors.ink) : AureaTimeline.clipLabel
-        let text = context.resolve(Text(row.name).font(.aurea(size: m.am ? 12 : 11, weight: m.am ? .medium : .bold)).foregroundColor(ink))
+        // Sobre as miniaturas e na câmera o nome é branco; nas outras cores, tinta escura.
+        let ink: Color = m.am && !AmClipColors.lightLabel(kind: row.type.kind) ? omegaColor(AmClipColors.ink) : AureaTimeline.clipLabel
+        let text = context.resolve(Text(row.name).font(.aurea(size: m.am ? 12 : 11, weight: .bold)).foregroundColor(ink))
         context.draw(text, at: CGPoint(x: x0 + m.omegaLabelInset, y: top + m.bar / 2), anchor: .leading)
     }
 
     /// Losango dos outros parâmetros (e de toda camada fora de edição): branco a 160/255, traço de 0,5.
     private func omegaAltKey(_ context: inout GraphicsContext, x px: CGFloat, cy: CGFloat, h: CGFloat) {
         let path = omegaDiamondPath(h).offsetBy(dx: px, dy: cy)
-        context.fill(path, with: .color(AureaTimeline.keyAlt))
+        context.fill(path, with: .color(m.am ? AureaTimeline.keyFill : AureaTimeline.keyAlt))
         context.stroke(path, with: .color(AureaTimeline.keyAltStroke), lineWidth: m.omegaKeyAltStroke)
     }
 
@@ -4486,7 +4509,7 @@ extension TimelineView {
         let pillWidth = max(xb - xa, ph)
         let rect = CGRect(x: (xa + xb) / 2 - pillWidth / 2, y: cy - ph / 2, width: pillWidth, height: ph)
         let path = Path(roundedRect: rect, cornerRadius: ph / 2)
-        context.fill(path, with: .color(editing ? AureaTimeline.keyFill : AureaTimeline.keyAlt))
+        context.fill(path, with: .color(editing || m.am ? AureaTimeline.keyFill : AureaTimeline.keyAlt))
         context.stroke(path, with: .color(editing ? AureaTimeline.keyStroke : AureaTimeline.keyAltStroke),
                        lineWidth: editing ? m.omegaKeyStroke : m.omegaKeyAltStroke)
     }
@@ -4520,6 +4543,11 @@ extension TimelineView {
             }
         }
         guard !row.instants.isEmpty else { return }
+        // Visual "Folha": um fio escuro liga os keyframes dentro da camada.
+        if m.am && row.track == nil, row.instants.count >= 2, let firstKey = row.instants.first, let lastKey = row.instants.last {
+            let a: CGFloat = max(x(Double(firstKey), width: width), 0), b: CGFloat = min(x(Double(lastKey), width: width), width)
+            if b > a { context.fill(Path(CGRect(x: a, y: cy - 0.75, width: b - a, height: 1.5)), with: .color(omegaColor(0x8C0C1016))) }
+        }
         var groups = [Int32](repeating: 0, count: 2 * Int((width + 2 * m.keyTouchHalf) / m.keyMergeGap) + 8)
         let count = Keyframes.visibleGroups(row.instants, view: viewFrame, pxPerFrame: ppf, centerX: width / 2, width: width,
                                             margin: m.keyTouchHalf, mergeGap: m.keyMergeGap, out: &groups)
@@ -4578,8 +4606,20 @@ extension TimelineView {
         let pillRect = CGRect(x: m.omegaPillLeft, y: pillTop, width: m.headerColumn - m.omegaPillLeft, height: m.pillHeight)
         let pill = Path(UIBezierPath(roundedRect: pillRect, byRoundingCorners: [.topRight, .bottomRight],
                                      cornerRadii: CGSize(width: m.pillHeight / 2, height: m.pillHeight / 2)).cgPath)
-        context.fill(pill, with: .color(activated ? AureaColors.accent : AureaTimeline.omegaHeader))
-        context.stroke(pill, with: .color(AureaTimeline.omegaHeaderBorder), lineWidth: m.omegaPillBorder)
+        if m.am {
+            // Visual "Folha": sem pílula; o fundo cobre as barras e some num esfumado à direita.
+            let solid: CGFloat = m.headerColumn - 12
+            let bg: Color = AureaColors.editorCanvas
+            context.fill(Path(CGRect(x: 0, y: rowTop, width: solid, height: height)), with: .color(bg))
+            context.fill(Path(CGRect(x: solid, y: rowTop, width: 18, height: height)),
+                         with: .linearGradient(Gradient(colors: [bg, bg.opacity(0)]), startPoint: CGPoint(x: solid, y: rowTop), endPoint: CGPoint(x: solid + 18, y: rowTop)))
+            if activated {
+                context.fill(Path(roundedRect: CGRect(x: 3, y: pillTop, width: solid - 3, height: m.pillHeight - 1), cornerRadius: 9), with: .color(AureaColors.accent))
+            }
+        } else {
+            context.fill(pill, with: .color(activated ? AureaColors.accent : AureaTimeline.omegaHeader))
+            context.stroke(pill, with: .color(AureaTimeline.omegaHeaderBorder), lineWidth: m.omegaPillBorder)
+        }
         let cy = pillTop + m.pillHeight / 2
         if !activated && row.label > 0 && Int(row.label) <= AureaColors.labelPalette.count {
             context.fill(Path(CGRect(x: 0, y: rowTop + m.omegaTagTop, width: m.omegaTagWidth, height: max(0, height - m.omegaTagTop - m.omegaTagBottomGap))),
@@ -4605,7 +4645,9 @@ extension TimelineView {
             context.fill(Path(CGRect(x: 0, y: rowTop, width: m.omegaTagWidth, height: height)), with: .color(AureaColors.accent.opacity(0.55)))
             context.draw(Text("↳").font(.aurea(size: m.glyphText, weight: .bold)).foregroundColor(ink.opacity(0.8)), at: CGPoint(x: m.eyeCx, y: cy))
         }
-        switch row.type {
+        if m.am && !activated {
+            leafTile(&thumb, row: row, center: center, scale: scale)
+        } else { switch row.type {
         case .group where !row.inner:
             // 0.5.3: o grupo troca a pasta pelo chevron que abre o conteúdo dele na timeline.
             let open = model.isInlineGroupOpen(row.id)
@@ -4623,24 +4665,12 @@ extension TimelineView {
             glyph(&thumb, CupertinoGlyph.MusicNote, size: 10, tint: ink.opacity(0.8), x: center.x, y: center.y)
         case .text:
             thumb.draw(Text("T").font(.aurea(size: m.glyphText, weight: .bold)).foregroundColor(ink), at: center)
-        case .shape where m.am && !activated:
-            // UI v2: a silhueta da forma na cor dela (a do preenchimento; sem ela, a do clipe).
-            let side: CGFloat = m.omegaThumbHeight * scale
-            let box: CGRect = CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
-            let engine = model.engine
-            let swatch: UInt32 = omegaText.swatch(id: row.id, inner: row.inner, revision: UInt64(model.status.modelRevision),
-                                                  read: { engine.shapeFill($0).map(\.floatValue) }, params: { engine.shapeParams($0).map(\.floatValue) })
-            if let shape = omegaText.shapeKind(row.id) {
-                ShapeEditGlyph.draw(shape.type, sides: shape.sides, aspect: shape.aspect, color: omegaColor(swatch), in: thumb, rect: box)
-            } else {
-                thumb.fill(Path(roundedRect: box, cornerRadius: m.glyphBoxRadius), with: .color(omegaColor(swatch)))
-            }
         case .shape:
             let r: CGFloat = m.shapeDot / 2 * scale
             thumb.fill(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)), with: .color(ink))
         default:
             glyph(&thumb, row.type.glyph, size: m.glyphIcon, tint: ink, x: center.x, y: center.y)
-        }
+        } }
         if row.clipToBelow {
             var indicator = context
             indicator.opacity = row.visible ? 1 : 0.5
@@ -4658,9 +4688,51 @@ extension TimelineView {
         }
     }
 
+    /// O bloco do tipo na cor da camada, com o símbolo em tinta escura (visual "Folha").
+    private func leafTile(_ context: inout GraphicsContext, row: TimelineRow, center: CGPoint, scale: CGFloat) {
+        let side: CGFloat = 20 * scale
+        let box = CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
+        context.fill(Path(roundedRect: box, cornerRadius: 6 * scale), with: .color(omegaColor(AmClipColors.of(kind: row.type.kind))))
+        let ink: Color = omegaColor(AmClipColors.ink)
+        let size: CGFloat = 13 * scale
+        switch row.type {
+        case .group where !row.inner:
+            // O grupo abre e fecha o conteúdo dele na timeline: a seta continua dizendo isso.
+            glyph(&context, model.isInlineGroupOpen(row.id) ? CupertinoGlyph.ChevronDown : CupertinoGlyph.ChevronRight, size: size, tint: ink, x: center.x, y: center.y)
+        case .audio:
+            glyph(&context, CupertinoGlyph.MusicNote, size: size, tint: ink, x: center.x, y: center.y)
+        case .text:
+            context.draw(Text("T").font(.aurea(size: m.glyphText, weight: .bold)).foregroundColor(ink), at: center)
+        case .shape:
+            // A silhueta da forma (sem forma viva, um círculo).
+            let engine = model.engine
+            if !row.inner { omegaText.readShape(id: row.id, revision: UInt64(model.status.modelRevision), params: { engine.shapeParams($0).map(\.floatValue) }) }
+            if let shape = omegaText.shapeKind(row.id) {
+                let rect = CGRect(x: center.x - size / 2, y: center.y - size / 2, width: size, height: size)
+                ShapeEditGlyph.draw(shape.type, sides: shape.sides, aspect: shape.aspect, color: ink, in: context, rect: rect)
+            } else {
+                let r: CGFloat = size * 0.4
+                context.fill(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)), with: .color(ink))
+            }
+        default:
+            glyph(&context, row.type.glyph, size: size, tint: ink, x: center.x, y: center.y)
+        }
+    }
+
     /// Alça ≡ da linha: três barrinhas de 8 a 5 da borda direita (o toque longo reordena).
     private func omegaGrip(_ context: inout GraphicsContext, rowTop: CGFloat, height: CGFloat, width: CGFloat) {
         let cy = rowTop + height / 2
+        if m.am {
+            let plate = CGRect(x: width - 21, y: cy - 9.5, width: 19, height: 19)
+            context.fill(Path(roundedRect: plate, cornerRadius: 6), with: .color(AureaColors.editorCanvas.opacity(0.78)))
+            var lines = Path()
+            for k in -1...1 {
+                let y: CGFloat = cy + CGFloat(k) * 3.6
+                lines.move(to: CGPoint(x: width - 16, y: y)); lines.addLine(to: CGPoint(x: width - 7, y: y))
+            }
+            context.stroke(lines, with: .color(AureaColors.text.opacity(0.8)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+            return
+        }
         let right = width - m.omegaGripRight, left = right - m.omegaGripWidth
         var shadows = Path(), bars = Path()
         for k in -1...1 {
@@ -4803,7 +4875,11 @@ extension TimelineView {
         tab.addQuadCurve(to: CGPoint(x: left, y: bottom - r), control: CGPoint(x: left, y: bottom))
         tab.addLine(to: CGPoint(x: left, y: top + ch))
         tab.closeSubpath()
-        context.fill(tab, with: .color(AureaTimeline.omegaTimeTab))
+        if m.am {
+            let tube = CGRect(x: left - 3, y: top, width: tabWidth + 6, height: bottom - top)
+            context.fill(Path(roundedRect: tube, cornerRadius: tube.height / 2),
+                         with: .linearGradient(AureaSkin.tubeGradient, startPoint: CGPoint(x: cx, y: top), endPoint: CGPoint(x: cx, y: bottom)))
+        } else { context.fill(tab, with: .color(AureaTimeline.omegaTimeTab)) }
         if marked { context.stroke(tab, with: .color(AureaTimeline.bookmarks[0]), lineWidth: m.omegaTabStroke) }
         context.draw(text, at: CGPoint(x: cx, y: (top + bottom) / 2), anchor: .center)
     }

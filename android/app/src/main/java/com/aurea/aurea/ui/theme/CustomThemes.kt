@@ -105,7 +105,7 @@ object CustomThemeCodec {
     /** Maior .aureatheme aceito na importação (a imagem de 1600 px cabe com folga). */
     const val MAX_FILE_BYTES = 8 * 1024 * 1024
     /** Ids dos temas prontos aceitos como base (os mesmos de [AureaPalette.all]). */
-    val BASES = listOf("amoled", "aurea", "old_aurea", "midnight", "graphite", "emerald", "amethyst", "sunset")
+    val BASES = listOf("night", "amoled", "aurea", "old_aurea", "midnight", "graphite", "emerald", "amethyst", "sunset")
 
     fun hex(argb: Int): String = String.format(Locale.ROOT, "#%06X", argb and 0xFFFFFF)
 

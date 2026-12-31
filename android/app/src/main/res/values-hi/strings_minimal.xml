@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="amin_add">जोड़ें</string>
+    <string name="amin_use">इस्तेमाल करें</string>
+    <string name="amin_search_effect">इफ़ेक्ट खोजें</string>
+    <string name="amin_favorites">पसंदीदा</string>
+    <string name="amin_recents">हाल के</string>
+    <string name="amin_new_category">श्रेणी</string>
+    <string name="amin_manage_plugins">प्लगइन प्रबंधित करें</string>
+    <string name="amin_details">इफ़ेक्ट का विवरण</string>
+    <string name="amin_favorite">पसंदीदा में जोड़ें</string>
+    <string name="amin_unfavorite">पसंदीदा से हटाएँ</string>
+    <string name="amin_move_before">पहले ले जाएँ</string>
+    <string name="amin_move_after">बाद में ले जाएँ</string>
+    <string name="amin_all_effects">सभी इफ़ेक्ट</string>
+    <string name="amin_effects_empty">इस लेयर पर इफ़ेक्ट आज़माने के लिए जोड़ें पर टैप करें।</string>
+    <string name="amin_create">बनाएँ</string>
+    <string name="amin_more">और</string>
+    <string name="amin_scene">दृश्य</string>
+    <string name="amin_photo_3d">3D फ़ोटो</string>
+    <string name="amin_my_model">मेरा मॉडल</string>
+    <string name="amin_part_pose">हिस्से की मुद्रा</string>
+    <string name="amin_left">बाएँ</string>
+    <string name="amin_right">दाएँ</string>
+    <string name="amin_up">ऊपर</string>
+    <string name="amin_down">नीचे</string>
+    <string name="amin_drag_light">लाइट को खींचें</string>
+    <string name="amin_light_position">लाइट की स्थिति</string>
+    <string name="amin_shadow">छाया</string>
+    <string name="amin_light_env">लाइट का परिवेश</string>
+    <string name="amin_show_background">पृष्ठभूमि में दिखाएँ</string>
+    <string name="amin_more_settings">और सेटिंग</string>
+    <string name="amin_more_settings_hint">लाइट, इफ़ेक्ट, क्वालिटी</string>
+</resources>

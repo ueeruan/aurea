@@ -108,17 +108,24 @@ internal fun Element3DPanel(env: PanelEnv) {
         else -> listOf(Tab3D.Look, Tab3D.Material, Tab3D.Texture, Tab3D.Shadow, Tab3D.Parts)
     }
     val allTabs = objectTabs + SceneTabs3D
-    var chosen by rememberSaveable { mutableIntStateOf(-1) }
+    // A aba pedida vale já na 1ª composição: lida só no efeito, a escolha pelo assunto passava na frente.
+    var chosen by rememberSaveable { mutableIntStateOf(Element3DRequest.tab?.ordinal ?: -1) }
     // 0.4.6: a Cena 3D abre o painel direto numa aba (Motion Capture → Esqueleto).
     androidx.compose.runtime.LaunchedEffect(Element3DRequest.tab) {
         Element3DRequest.tab?.let {
             if (it in allTabs) chosen = it.ordinal
             // Aba pedida fora do assunto atual: vai para o assunto dela.
-            if (Element3DRequest.face.tabs?.contains(it) != true) Element3DRequest.face = Face3D.of(it)
+            // (A nuvem e o terreno não têm Material: ficam no assunto pedido.)
+            if (Element3DRequest.face.tabs?.contains(it) != true && (it != Tab3D.Look || it in allTabs)) Element3DRequest.face = Face3D.of(it)
         }
         Element3DRequest.tab = null
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Element3DRequest.face = Face3D.All } }
+    // Celular e tablet (31/12/2026): um painel só, sem caixas, com todas as abas do objeto e a Cena.
+    if (com.aurea.aurea.ui.ds.LocalAureaMin.current && LocalElement3DOnly.current == null) {
+        Element3DMinPanel(env, objectTabs, text, image, shape, terrain, imported, chosen) { chosen = it }
+        return
+    }
     // F6: só as abas do assunto pedido (Cor 3D · Objeto 3D · Rig · Ambiente 3D). Aberto sem assunto:
     // a câmera e a luz mostram o ambiente; um objeto, a cor dele.
     androidx.compose.runtime.LaunchedEffect(Element3DRequest.face, camera) {
@@ -203,7 +210,7 @@ internal fun Element3DPanel(env: PanelEnv) {
 
 /** O conteúdo de uma aba do painel 3D (as duas molduras usam o mesmo). */
 @Composable
-private fun Tab3DContent(
+internal fun Tab3DContent(
     env: PanelEnv, tab: Tab3D, objectTabs: List<Tab3D>, only: Tab3D?, text: Text3DInfo?, image: FloatArray?,
     shape: com.aurea.aurea.state.Shape3DInfo?, terrain: FloatArray?, imported: Boolean,
 ) {
@@ -280,7 +287,7 @@ private fun Explode3DCard(env: PanelEnv) {
 
 /** 0.5.4: o aviso do texto 3D sem o acesso (o par do selo da linha de um efeito pago já aplicado). */
 @Composable
-private fun Text3DLockedNotice(onOpen: () -> Unit) {
+internal fun Text3DLockedNotice(onOpen: () -> Unit) {
     val label = stringResource(R.string.text3d_locked_existing)
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).clip(RoundedCornerShape(10.dp))
         .background(AureaColors.SurfaceHigh).tocavel(onClick = onOpen).padding(10.dp)

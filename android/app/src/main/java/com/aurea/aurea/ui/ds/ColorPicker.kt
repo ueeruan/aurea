@@ -1,5 +1,6 @@
 package com.aurea.aurea.ui.ds
 
+import com.aurea.aurea.ui.theme.AureaSkin
 import com.aurea.aurea.ui.i18n.KeepLtr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -994,6 +995,7 @@ private fun SwatchArea(
             Modifier
                 .fillMaxWidth()
                 .height(PickerDims.TitleHeight)
+                .then(if (AureaSkin.on) Modifier.clip(RoundedCornerShape(14.dp)) else Modifier)
                 .drawBehind {
                     drawChecker()
                     drawRect(rgbaColor(cur))

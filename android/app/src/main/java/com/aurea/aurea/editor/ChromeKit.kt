@@ -1,5 +1,7 @@
 package com.aurea.aurea.editor
 
+import com.aurea.aurea.ui.theme.aureaTube
+import com.aurea.aurea.ui.theme.AureaSkin
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -100,6 +102,10 @@ internal fun ChromeButton(
     onLongClick: (() -> Unit)? = null,
     /** UI v2: o desenho próprio no lugar do [glyph]. */
     bold: com.aurea.aurea.ui.theme.BoldGlyph? = null,
+    /** Visual do AUREA: o botão solto num disco (as barras coloridas passam `false`). */
+    disc: Boolean = AureaSkin.on,
+    /** A ação principal da barra (Exportar), em tubo azul com o ícone branco. */
+    primary: Boolean = false,
 ) {
     Box(
         modifier
@@ -108,8 +114,11 @@ internal fun ChromeButton(
             .tocavel(enabled = onClick != null, haptic = true, onLongClick = onLongClick) { onClick?.invoke() },
         contentAlignment = Alignment.Center,
     ) {
-        val ink = tint ?: if (onClick == null) AureaColors.Disabled else AureaColors.Text
-        if (bold != null) com.aurea.aurea.ui.theme.BoldIcon(bold, size, ink) else CupertinoIcon(glyph, size, ink)
+        if (primary && AureaSkin.on) Box(Modifier.size(38.dp, 33.dp).aureaTube())
+        else if (disc) Box(Modifier.size(34.dp).background(AureaColors.Chip, CircleShape))
+        val ink = if (primary && AureaSkin.on) Color.White else tint ?: if (onClick == null) AureaColors.Disabled else AureaColors.Text
+        if (primary && AureaSkin.on && bold != null) com.aurea.aurea.ui.theme.BoldIcon(bold, 19.dp, ink, ball = ink)
+        else if (bold != null) com.aurea.aurea.ui.theme.BoldIcon(bold, size, ink) else CupertinoIcon(glyph, size, ink)
     }
 }
 

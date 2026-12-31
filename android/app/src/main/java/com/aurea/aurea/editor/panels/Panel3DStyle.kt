@@ -282,6 +282,10 @@ internal fun Segment3D(options: List<String>, selected: Int, tag: String, modifi
 /** Linha "rótulo à esquerda, escolha à direita" do 3D (48 dp). */
 @Composable
 internal fun ChoiceLine3D(label: String, content: @Composable () -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAureaMin.current) {
+        com.aurea.aurea.ui.ds.MinLine(label, keySlot = false) { Box(Modifier.weight(1.4f), contentAlignment = Alignment.CenterEnd) { content() } }
+        return
+    }
     if (com.aurea.aurea.ui.ds.LocalAmParams.current) {
         Row(Modifier.fillMaxWidth().heightIn(min = com.aurea.aurea.ui.ds.FxRow.List), verticalAlignment = Alignment.CenterVertically) {
             AmLabel(label)

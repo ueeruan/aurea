@@ -162,6 +162,23 @@ internal fun fxSwipeIsHorizontal(dx: Float, dy: Float): Boolean =
 /** A curva padrão do Android (AccelerateDecelerate): `cos((t + 1)π)/2 + 0,5`. Seta da seção e abertura dos controles. */
 internal val FxAccelDecel = Easing { t -> (kotlin.math.cos((t + 1.0) * Math.PI) / 2.0 + 0.5).toFloat() }
 
+/** O nome da seção: os do motor, menos os que têm texto próprio do app. */
+@Composable
+internal fun fxSectionTitle(section: FxSection): String = when (section.id) {
+    "particle_emission" -> stringResource(R.string.particle_emission)
+    "particle_life" -> stringResource(R.string.particle_life)
+    "particle_air" -> stringResource(R.string.particle_air)
+    "particle_detail" -> stringResource(R.string.particle_detail)
+    "particle_connections" -> stringResource(R.string.particle_connections)
+    "repeat_distribution" -> stringResource(R.string.repeat_distribution)
+    "repeat_variation" -> stringResource(R.string.repeat_variation)
+    "repeat_proximity" -> stringResource(R.string.repeat_proximity)
+    "repeat_stagger" -> stringResource(R.string.repeat_stagger)
+    "repeat_colors" -> stringResource(R.string.repeat_colors)
+    "repeat_data" -> stringResource(R.string.repeat_data)
+    else -> section.label
+}
+
 /**
  * Cabeçalho de SEÇÃO da referência (`effect_setting_static_section`, 43 dp):
  * faixa «superfície baixa» de 40 colada embaixo (3 de folga em cima), seta de 20
@@ -183,20 +200,7 @@ internal fun FxSectionHeader(
     tag: String = "effects.section.$effectId.${section.ordinal}",
     toggleEnabled: Boolean = true,
 ) {
-    val title = when (section.id) {
-        "particle_emission" -> stringResource(R.string.particle_emission)
-        "particle_life" -> stringResource(R.string.particle_life)
-        "particle_air" -> stringResource(R.string.particle_air)
-        "particle_detail" -> stringResource(R.string.particle_detail)
-        "particle_connections" -> stringResource(R.string.particle_connections)
-        "repeat_distribution" -> stringResource(R.string.repeat_distribution)
-        "repeat_variation" -> stringResource(R.string.repeat_variation)
-        "repeat_proximity" -> stringResource(R.string.repeat_proximity)
-        "repeat_stagger" -> stringResource(R.string.repeat_stagger)
-        "repeat_colors" -> stringResource(R.string.repeat_colors)
-        "repeat_data" -> stringResource(R.string.repeat_data)
-        else -> section.label
-    }
+    val title = fxSectionTitle(section)
     val angle by animateFloatAsState(
         if (section.open) 90f else 0f, tween(300, easing = FxAccelDecel), label = "secao",
     )

@@ -16,6 +16,7 @@ final class UiV2: ObservableObject {
     private static let chaveVoltou: String = "aurea.uiV2.voltouSozinha"
     private static let chaveUltimaComV2: String = "aurea.uiV2.ultimaAberturaComV2"
     private static let chaveAnimClassica: String = "aurea.uiV2.animacaoClassica"
+    private static let chaveMacReparado: String = "aurea.uiV2.macReparado127"
 
     /// O build pode mostrar a opção "Interface nova (teste)".
     /// 1.2.0 (13/12/2026): o dono aprovou a v2 — vale para todos os builds, inclusive a App Store.
@@ -35,6 +36,13 @@ final class UiV2: ObservableObject {
 
     private init() {
         let d: UserDefaults = UserDefaults.standard
+        // 1.2.7 (MacBook sem as alças de aparar): até a 1.2.6 sair com ⌘Q contava como queda e
+        // duas saídas desligavam a v2. Uma vez por Mac, a v2 desligada sozinha volta.
+        if ProcessInfo.processInfo.isiOSAppOnMac && !d.bool(forKey: UiV2.chaveMacReparado) {
+            d.set(true, forKey: UiV2.chaveMacReparado)
+            d.set(false, forKey: UiV2.chaveVoltou)
+            d.set(0, forKey: UiV2.chaveFalhas)
+        }
         voltouSozinha = d.bool(forKey: UiV2.chaveVoltou)
         // Sem escolha gravada, a v2 vem ligada (padrão da 1.2.0); a opção dos Ajustes volta à v1.
         let escolhida: Bool = d.object(forKey: UiV2.chaveOn) == nil ? true : d.bool(forKey: UiV2.chaveOn)

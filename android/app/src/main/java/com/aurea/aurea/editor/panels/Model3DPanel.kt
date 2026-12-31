@@ -1,5 +1,10 @@
 package com.aurea.aurea.editor.panels
 
+import com.aurea.aurea.ui.ds.MinStrip
+import com.aurea.aurea.ui.ds.MinLine
+import com.aurea.aurea.ui.ds.MinItem
+import com.aurea.aurea.ui.ds.LocalInMinStrip
+import com.aurea.aurea.ui.ds.LocalAureaMin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -144,6 +149,8 @@ internal const val PARAM_ROUGH = 5
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LookGrid(content: @Composable () -> Unit) {
+    if (LocalInMinStrip.current) { content(); return }
+    if (LocalAureaMin.current) { MinStrip { content() }; return }
     if (Panel3DStyle.current) { LookGrid3D(content); return }
     FlowRow(
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -166,13 +173,19 @@ internal fun ModelLookGrid(env: PanelEnv, look: Int, target: Int = -1) {
     }
 }
 
+/** Dentro da fileira única os metais são itens soltos dela. */
+@Composable
+private fun MetalBox(content: @Composable () -> Unit) {
+    if (LocalInMinStrip.current) content() else Box(Modifier.testTag("panel3d.metalFinishes")) { content() }
+}
+
 /** Os metais. No texto 3D, [withOriginal] mostra a bola que tira o metal. */
 @Composable
 internal fun MetalLookGrid(env: PanelEnv, look: Int, withOriginal: Boolean, target: Int = -1) {
     val store = env.store
     val layer = store.primary ?: return
     val locked = store.detail?.locked == true
-    Box(Modifier.testTag("panel3d.metalFinishes")) {
+    MetalBox {
         LookGrid {
             if (withOriginal) LookBall(stringResource(R.string.m3d_look_original), rememberModelLookThumb(store, layer, 0), ModelLookSwatch[0], look == 0,
                 Modifier.testTag("panel3d.look.0"), wide = true, enabled = !locked) { if (look != 0) store.applyModelMaterialPreset(layer, 0) }
@@ -210,6 +223,10 @@ internal fun LookBall(
     label: String, thumb: ImageBitmap?, fallback: Color, on: Boolean, modifier: Modifier,
     wide: Boolean = false, enabled: Boolean = true, onClick: () -> Unit,
 ) {
+    if (LocalAureaMin.current) {
+        MinItem(label, on, modifier, width = androidx.compose.ui.unit.Dp.Unspecified, figure = 54.dp, enabled = enabled, onClick = onClick) { MaterialBall(thumb, fallback, 54.dp) }
+        return
+    }
     if (Panel3DStyle.current) { LookTile3D(label, thumb, fallback, on, modifier, enabled, onClick); return }
     Column(
         modifier.width(if (wide) 92.dp else 70.dp)
@@ -253,6 +270,12 @@ internal fun ModelColorRow(
     }
     val toggle = { if (!locked) store.toggleModelMaterialKeys(target, mask) }
     KeyRowSync(tag, look, toggle)
+    if (LocalAureaMin.current) {
+        MinLine(label, Modifier.testTag(tag), look = look, onKey = { Model3DKeys.claim(tag, look, toggle); toggle() }, keyTag = "$tag.key", onLabel = { open() }) {
+            AmSwatch(label, rgbaColor(display), Modifier.testTag("$tag.picker")) { open() }
+        }
+        return
+    }
     if (com.aurea.aurea.ui.ds.LocalAmParams.current) {
         Row(Modifier.fillMaxWidth().heightIn(min = com.aurea.aurea.ui.ds.FxRow.List).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
             AmLabel(label, Model3DKeys.target == tag, look) { Model3DKeys.claim(tag, look, toggle) }
@@ -295,6 +318,7 @@ internal fun MaterialSlider(env: PanelEnv, label: String, value01: Float, param:
             selected = Model3DKeys.target == tag,
             onSelect = { Model3DKeys.claim(tag, look, toggle) },
             keyframe = look,
+            onKeyframe = toggle.takeIf { LocalAureaMin.current }, keyTag = "$tag.key",
         )
     }
 }

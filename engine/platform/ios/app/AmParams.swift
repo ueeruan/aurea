@@ -27,7 +27,7 @@ extension EnvironmentValues {
 /// Medidas comuns (as de `FxParamMath`, dos Efeitos).
 enum AmMetrics {
     static let inset: CGFloat = 11
-    static let radius: CGFloat = 5
+    static var radius: CGFloat { AureaSkin.radius(5) }
     static let row: CGFloat = FxParamMath.ROW_LIST
 }
 
@@ -96,6 +96,7 @@ struct AmCard<Content: View>: View {
     private let content: () -> Content
     @State private var open: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.aureaMin) private var bare
 
     init(_ title: String, id: String = "", startOpen: Bool = true, on: Bool? = nil, onSwitch: ((Bool) -> Void)? = nil,
          @ViewBuilder content: @escaping () -> Content) {
@@ -105,7 +106,17 @@ struct AmCard<Content: View>: View {
     private var shown: Bool { open && on != false }
     private var motion: Animation? { reduceMotion ? nil : .easeOut(duration: 0.16) }
 
+    @Environment(\.minTabTitles) private var tabTitles
     var body: some View {
+        if bare && on == nil && tabTitles.contains(title) {
+            // O grupo que repete o nome da aba não ganha título: a aba já diz o que é.
+            AnyView(VStack(alignment: .leading, spacing: 0, content: content)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier(id))
+        } else { AnyView(card) }
+    }
+    private var card: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Button(action: pressed) { header }
@@ -120,10 +131,10 @@ struct AmCard<Content: View>: View {
                     }
                     .accessibilityLabel(title)
                     .accessibilityIdentifier(id + ".switch")
-                    .padding(.trailing, 8)
+                    .padding(.trailing, bare ? MinDims.side : 8)
                 }
             }
-            .frame(height: AmMetrics.row)
+            .frame(height: bare ? 44 : AmMetrics.row)
             if shown {
                 // AnyView: cartões dentro de cartões não podem esticar o tipo (pilha do iPhone).
                 AnyView(VStack(alignment: .leading, spacing: 0, content: content)
@@ -131,13 +142,28 @@ struct AmCard<Content: View>: View {
                     .padding(.bottom, 6))
             }
         }
-        .background(AureaColors.fxListSurface)
-        .clipShape(RoundedRectangle(cornerRadius: AmMetrics.radius))
-        .padding(.top, FxParamMath.LIST_GAP)
+        .background(bare ? Color.clear : AureaColors.fxListSurface)
+        .clipShape(RoundedRectangle(cornerRadius: bare ? 0 : AmMetrics.radius))
+        .padding(.top, bare ? 4 : FxParamMath.LIST_GAP)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(id)
     }
-    private var header: some View {
+    @ViewBuilder private var header: some View { if bare { minHeader } else { classicHeader } }
+    /// Sem caixa: o nome do grupo e a setinha na mesma linha.
+    private var minHeader: some View {
+        HStack(spacing: 7) {
+            Text(title).font(.aurea(size: 13.5, weight: .bold)).foregroundStyle(on == false ? AureaColors.muted : AureaColors.text)
+                .lineLimit(1).truncationMode(.tail)
+            CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 11, color: AureaColors.muted)
+                .rotationEffect(.degrees(shown ? 90 : 0))
+                .mirrorsInRtl()
+            Spacer(minLength: 6)
+        }
+        .padding(.leading, MinDims.side)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+    private var classicHeader: some View {
         HStack(spacing: 8) {
             CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 16, color: AureaColors.text.opacity(on == false ? 0.35 : 0.9))
                 .rotationEffect(.degrees(shown ? 90 : 0))
@@ -213,8 +239,33 @@ struct AmRuler: View {
     var onKeypad: (() -> Void)? = nil
     /// Volta ao padrão (toque duplo no rótulo e menu do rótulo).
     var onReset: (() -> Void)? = nil
+    /// O ◆ da própria linha (só no desenho sem caixas).
+    var onKey: (() -> Void)? = nil
+    var keyTag: String? = nil
+    @Environment(\.aureaMin) private var bare
 
-    var body: some View {
+    @ViewBuilder var body: some View { if bare { minBody } else { classicBody } }
+
+    private var minBody: some View {
+        MinParam(label: label, value: text, tag: identifier.isEmpty ? nil : identifier + ".row", selected: selected, enabled: enabled, look: look,
+                 keyTag: keyTag ?? (identifier.isEmpty ? "min.key" : identifier + ".key"), onKey: onKey, onLabel: onSelect, onLabelDouble: onReset, onValue: onKeypad) {
+            FxRuler(value: value, step: minStep, min: range.lowerBound, max: range.upperBound,
+                    snaps: FxParamRowMath.snapPoints(reset ?? 0), enabled: enabled,
+                    identifier: identifier.isEmpty ? nil : identifier, accessibilityLabel: spokenName ?? label, accessibilityValue: text,
+                    limits: range.lowerBound.isFinite && range.upperBound.isFinite,
+                    onBegin: { onSelect(); onBegin() }, onValue: onValue, onEnd: onEnd)
+        }
+        .contextMenu {
+            if let onReset { Button(AureaText.t("panel_voltar_padrao"), action: onReset) }
+        }
+    }
+    /// Riscos redondos: no máximo ~120 na faixa inteira (`minRulerStep`).
+    private var minStep: Float {
+        minRulerStep(unitsPerPoint: step, lo: range.lowerBound, hi: range.upperBound,
+                     decimals: step >= 1 ? 0 : step >= 0.1 ? 1 : 2)
+    }
+
+    private var classicBody: some View {
         HStack(spacing: 0) {
             FxParamLabel(label: label, active: selected, enabled: enabled, keyframe: look, onTap: onSelect, onDoubleTap: onReset)
                 .padding(.horizontal, FxParamMath.LABEL_MARGIN)
@@ -244,7 +295,23 @@ struct AmToggleRow: View {
     var id = ""
     var enabled = true
     let onChange: (Bool) -> Void
+    @Environment(\.aureaMin) private var bare
     var body: some View {
+        if bare {
+            MinLine(label: label, enabled: enabled, keySlot: false) {
+                AureaToggle(checked: on, enabled: enabled, onCheckedChange: onChange)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { if enabled { onChange(!on) } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityValue(AureaText.t(on ? "common_on" : "common_off"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { if enabled { onChange(!on) } }
+            .accessibilityIdentifier(id)
+        } else { classic }
+    }
+    private var classic: some View {
         HStack(spacing: 8) {
             Text(label).font(.aurea(size: PanelMetrics.label)).foregroundStyle(enabled ? AureaColors.fxLabelInk : AureaColors.fxDisabledText)
                 .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
@@ -275,9 +342,24 @@ struct AmColorRow: View {
         self.label = label; self.rgba = rgba; self.tag = tag; self.look = look; self.onKey = onKey; self.onTap = onTap
     }
     private func channel(_ i: Int) -> Float { rgba.indices.contains(i) ? rgba[i] : i == 3 ? 1 : 0 }
+    @Environment(\.aureaMin) private var bare
     private var code: String { (0..<3).map { "\(Int((max(0, min(1, channel($0))) * 255).rounded()))" }.joined(separator: " ") }
     var body: some View {
-        AmRowHost(row: tag, look: look, toggle: onKey) { lit, focus in line(lit, focus) }
+        AmRowHost(row: tag, look: look, toggle: onKey) { lit, focus in
+            if bare { minLine(lit, focus) } else { line(lit, focus) }
+        }
+    }
+    private func minLine(_ lit: Bool, _ focus: @escaping () -> Void) -> some View {
+        MinLine(label: label, selected: lit, look: look, keyTag: tag + ".key", onKey: onKey.map { key in { focus(); key() } }, onLabel: focus) {
+            Button { focus(); onTap() } label: {
+                Circle().fill(AureaColorSpace.color([channel(0), channel(1), channel(2), channel(3)]))
+                    .frame(width: 26, height: 26)
+                    .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(AureaPressStyle())
+            .accessibilityLabel(label).accessibilityValue(code).accessibilityIdentifier(tag)
+        }
     }
     private func line(_ lit: Bool, _ focus: @escaping () -> Void) -> some View {
         HStack(spacing: 0) {
@@ -313,7 +395,15 @@ struct AmChoiceRow: View {
         return count <= 4 && options.reduce(0, { $0 + $1.count }) <= 24 && options.allSatisfy { $0.count * count <= 30 }
     }
     private var current: String { options.indices.contains(selected) ? options[selected] : "—" }
+    @Environment(\.aureaMin) private var bare
     var body: some View {
+        if bare {
+            MinLine(label: label, enabled: enabled, keySlot: false) {
+                MinChoice(options: options, selected: selected, enabled: enabled, tag: tag, label: label, onPick: onPick)
+            }
+        } else { classic }
+    }
+    private var classic: some View {
         HStack(spacing: 0) {
             AmLabel(label: label)
             if short {
@@ -337,7 +427,33 @@ struct AmNavRow: View {
     var danger = false
     var chevron = true
     let action: () -> Void
+    @Environment(\.aureaMin) private var bare
     var body: some View {
+        if bare { minBody } else { classic }
+    }
+    private var minBody: some View {
+        let ink: Color = danger ? AureaColors.danger : AureaColors.text
+        return Button(action: action) {
+            HStack(spacing: 8) {
+                Text(label).font(.aurea(size: 13.5, weight: .semibold)).foregroundStyle(ink).lineLimit(2).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if let value { Text(value).font(minFont(false, 13)).foregroundStyle(AureaColors.muted).lineLimit(1).truncationMode(.tail) }
+                if chevron { CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 12, color: AureaColors.muted).mirrorsInRtl() }
+            }
+            .padding(.horizontal, MinDims.side)
+            .frame(minHeight: MinDims.line)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle(shrink: 1))
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(value ?? "")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(tag)
+    }
+    @ViewBuilder private var classic: some View {
         let ink: Color = !enabled ? AureaColors.fxDisabledText : danger ? AureaColors.danger : AureaColors.text
         Button(action: action) {
             HStack(spacing: 0) {
@@ -398,16 +514,17 @@ struct AmTile: View {
     let tag: String
     var locked = false
     let action: () -> Void
+    @Environment(\.aureaMin) private var bare
     var body: some View {
         Button { if !locked { action() } } label: {
             VStack(spacing: 4) {
-                CupertinoGlyph.text(glyph, size: 18, color: locked ? AureaColors.fxDisabledText : AureaColors.accent)
+                CupertinoGlyph.text(glyph, size: bare ? 21 : 18, color: locked ? AureaColors.fxDisabledText : bare ? AureaColors.text : AureaColors.accent)
                 Text(label).font(.aurea(size: 11.5)).foregroundStyle(locked ? AureaColors.fxDisabledText : AureaColors.text)
                     .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
             }
             .padding(.horizontal, 4).padding(.vertical, 7)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(AureaColors.fxLowSurface, in: RoundedRectangle(cornerRadius: AmMetrics.radius))
+            .background(bare ? Color.clear : AureaColors.fxLowSurface, in: RoundedRectangle(cornerRadius: AmMetrics.radius))
             .contentShape(Rectangle())
         }
         .buttonStyle(AureaPressStyle(shrink: 1))
@@ -423,7 +540,11 @@ struct AmChip: View {
     let label: String
     let on: Bool
     let action: () -> Void
+    @Environment(\.aureaMin) private var bare
     var body: some View {
+        if bare { MinWord(label: label, on: on, action: action) } else { classic }
+    }
+    private var classic: some View {
         Button(action: action) {
             Text(label).font(.aurea(size: PanelMetrics.label)).foregroundStyle(on ? AureaColors.accent : AureaColors.text).lineLimit(1)
                 .padding(.horizontal, 12).frame(height: 34)

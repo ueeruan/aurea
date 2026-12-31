@@ -176,7 +176,8 @@ internal fun EffectAddSheet(
     /** 1.2.2: abre na aba Plugins (o "Instalar" de um plugin ausente na pilha). */
     openPlugins: Boolean = false,
 ) {
-    val nav = remember { BrowserNav().apply { plugins = openPlugins } }
+    val minimal = com.aurea.aurea.ui.ds.LocalAureaMin.current && !inline
+    val nav = remember { BrowserNav().apply { plugins = openPlugins && !minimal } }
     val openedSelection = remember(store) { store.editingSelection.toSet() }
     val openedProject = remember(store) { store.projectGeneration }
     val openedComposition = remember(store) { store.composition?.id }
@@ -197,6 +198,23 @@ internal fun EffectAddSheet(
         return
     }
     val maxSize = LocalEffectSheetMaxSize.current
+    if (minimal) {
+        // Celular e tablet (31/12/2026): meia folha, com a prévia à vista. Fechar tira o efeito em experiência.
+        val trial = remember(store) { EffectTrial(store) }
+        val cancel = { trial.revert(); onDismiss() }
+        Dialog(
+            onDismissRequest = { if (nav.detail != null) nav.detailClose++ else cancel() },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            CompositionLocalProvider(LocalOverscrollFactory provides null) {
+                EffectBrowserBody(store, layerHasAudio, nav, onPick, onTool, onPickVariant, onDismiss, trial, openPlugins) {
+                    store.editingSelection == openedSelection && store.projectGeneration == openedProject &&
+                        store.composition?.id == openedComposition && store.groupInnerSelection == openedGroup
+                }
+            }
+        }
+        return
+    }
     Dialog(
         onDismissRequest = { nav.back(onDismiss) },
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -261,6 +279,9 @@ private fun EffectBrowserBody(
     onTool: (EffectTool) -> Unit,
     onPickVariant: ((EffectCatalogEntry, Int) -> Unit)?,
     onDismiss: () -> Unit,
+    /** Não nulo: a folha sem caixas; tocar experimenta. */
+    trial: EffectTrial? = null,
+    openPlugins: Boolean = false,
     targetsAreCurrent: () -> Boolean,
 ) {
     val prefs = store.effectPrefs
@@ -325,9 +346,11 @@ private fun EffectBrowserBody(
     val presetCount: (Int) -> Int = remember(store) { { t: Int -> if (effectToolOf(t) != null) 0 else store.effectPresets(t).size } }
     val recents = remember(prefs.recentRefs, compatibleEntries) { recentItems(prefs.recentRefs, compatibleEntries, presetCount) }
     val favorites = remember(prefs.favoriteRefs, compatibleEntries) { favoriteItems(prefs.favoriteRefs, compatibleEntries, presetCount) }
-    val applied = store.effects.map { it.typeId }
+    // Experimentando, a lista não muda de ordem a cada toque.
+    val appliedNow = store.effects.map { it.typeId }
+    val applied = if (trial != null) remember { appliedNow } else appliedNow
     val recommended = remember(applicableEntries, kind, applied, layerHasAudio) {
-        recommendedEffects(applicableEntries, kind, applied, 6, layerHasAudio)
+        recommendedEffects(applicableEntries, kind, applied, if (trial != null) 18 else 6, layerHasAudio)
     }
     // 0.3.2: efeito pago sem o acesso abre o paywall das assinaturas (HyperEffectGate).
     var hyperLocked by remember { mutableStateOf<EffectCatalogEntry?>(null) }
@@ -340,7 +363,11 @@ private fun EffectBrowserBody(
         if (isPluginEntry(e) && pluginEntries.none { it.typeId == e.typeId }) return@add
         if (HyperEffectGate.locked(e.typeId)) {
             hyperLocked = e
+        } else if (trial != null && effectTriesOut(e.typeId)) {
+            trial.start(e, preset)
+            nav.detail = null
         } else {
+            trial?.revert()
             val tool = effectToolOf(e.typeId)
             val variant = if (tool != null) -1 else preset
             prefs.addRecent(EffectRef(e.typeId, variant))
@@ -365,8 +392,43 @@ private fun EffectBrowserBody(
     val groupState = key(nav.groupId, nav.customGroupId) { rememberLazyListState() }
     val previewsOn = prefs.previewsEnabled
 
+    var newTab by remember { mutableStateOf<String?>(null) }
     CompositionLocalProvider(LocalNullEffectScope provides nullScope) {
-        Box(Modifier.fillMaxSize().background(AureaColors.FxListSurface)) {
+        if (trial != null) Box(Modifier.fillMaxSize()) {
+            MinEffectBrowser(
+                store, trial, browserEntries, recommended, recents.map { it.entry }.distinctBy { it.typeId }, favorites.map { it.entry }.distinctBy { it.typeId },
+                groups, categories.items, nav.searchChips, { nav.searchChips = it }, openPlugins, newTab, { newTab = null },
+                scope = if (nullLayer) ({
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("effects.scope.null"), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.fx_browser_null_scope), Modifier.weight(1f), style = AureaType.of(12f, color = AureaColors.Muted))
+                        Text(stringResource(if (nav.compatibleOnly) R.string.fx_browser_all_effects else R.string.fx_browser_compatible_effects),
+                            style = AureaType.of(13f, FontWeight.SemiBold, color = com.aurea.aurea.ui.theme.AureaSkin.brand),
+                            modifier = Modifier.testTag("effects.scope.toggle").tocavel(shrink = 0.98f) { nav.compatibleOnly = !nav.compatibleOnly }.padding(vertical = 12.dp))
+                    }
+                }) else null,
+                onTry = { add(it, -1) }, onDetail = openDetail,
+                onFavorite = { ref -> prefs.toggleFavorite(ref) }, isFavorite = { it in prefs.favoriteRefs },
+                onNewCategory = { categories.clearError(); creatingCategory = true },
+                customPage = { c ->
+                    CustomCategoryPage(store, categories, c, rememberLazyListState(), shortcutCandidates, compatibleEntries, knownEntries, previewsOn, add, openDetail)
+                },
+                onUse = {
+                    trial.ref?.let { prefs.addRecent(it) }
+                    trial.keep()
+                    onDismiss()
+                },
+                onCancel = { trial.revert(); onDismiss() },
+            )
+            nav.detail?.let { request ->
+                key(request) {
+                    EffectDetailOverlay(
+                        store = store, entries = request.entries, startIndex = request.index, closeSignal = nav.detailClose,
+                        onClosed = { if (nav.detail === request) nav.detail = null }, variants = true, onAdd = add,
+                        onTag = { tag -> nav.detail = null; nav.searchChips = listOf(tag) },
+                    )
+                }
+            }
+        } else Box(Modifier.fillMaxSize().background(AureaColors.FxListSurface)) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 val openId = nav.groupId?.takeIf { id -> groups.any { it.first.id == id } }
                 val open = groups.firstOrNull { it.first.id == openId }
@@ -451,7 +513,7 @@ private fun EffectBrowserBody(
     if (creatingCategory) {
         CreateEffectCategoryDialog(categories, onDismiss = { creatingCategory = false }) { id ->
             creatingCategory = false
-            nav.customGroupId = id
+            if (trial != null) newTab = id else nav.customGroupId = id
         }
     }
     hyperLocked?.let { locked ->
@@ -786,7 +848,7 @@ private fun EffectResults(
 }
 
 @Composable
-private fun EffectBadge(entry: EffectCatalogEntry, modifier: Modifier = Modifier) {
+internal fun EffectBadge(entry: EffectCatalogEntry, modifier: Modifier = Modifier) {
     when {
         HyperEffectGate.locked(entry.typeId) -> HyperLockBadge(modifier)
         effectCost(entry.effectClass) >= 3 -> HeavyBadge(modifier)
@@ -1158,7 +1220,7 @@ private fun categoryLabelRes(category: String): Int? = when (normalizeSearch(cat
  * etiquetas de cada efeito ([tags]), o nome em inglês ([english]) e o nome
  * mostrado ([names]).
  */
-private class SearchIndex(
+internal class SearchIndex(
     val docs: Map<Int, EffectSearchDoc>,
     val fields: Map<Int, EffectScoreFields>,
     val tags: Map<Int, List<String>>,
@@ -1173,7 +1235,7 @@ private class SearchIndex(
  * categoria. Refeito só quando o catálogo ou o idioma mudam.
  */
 @Composable
-private fun rememberEffectSearchIndex(entries: List<EffectCatalogEntry>): SearchIndex {
+internal fun rememberEffectSearchIndex(entries: List<EffectCatalogEntry>): SearchIndex {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val current = catalogHaystack(entries)

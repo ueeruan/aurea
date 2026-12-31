@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="amin_add">إضافة</string>
+    <string name="amin_use">استخدام</string>
+    <string name="amin_search_effect">ابحث عن تأثير</string>
+    <string name="amin_favorites">المفضلة</string>
+    <string name="amin_recents">الأخيرة</string>
+    <string name="amin_new_category">فئة</string>
+    <string name="amin_manage_plugins">إدارة الإضافات</string>
+    <string name="amin_details">تفاصيل التأثير</string>
+    <string name="amin_favorite">إضافة إلى المفضلة</string>
+    <string name="amin_unfavorite">إزالة من المفضلة</string>
+    <string name="amin_move_before">نقل إلى الأمام</string>
+    <string name="amin_move_after">نقل إلى الخلف</string>
+    <string name="amin_all_effects">كل التأثيرات</string>
+    <string name="amin_effects_empty">اضغط على إضافة لتجربة تأثير على هذه الطبقة.</string>
+    <string name="amin_create">إنشاء</string>
+    <string name="amin_more">المزيد</string>
+    <string name="amin_scene">المشهد</string>
+    <string name="amin_photo_3d">صورة ثلاثية الأبعاد</string>
+    <string name="amin_my_model">نموذجي</string>
+    <string name="amin_part_pose">وضعية الجزء</string>
+    <string name="amin_left">يسار</string>
+    <string name="amin_right">يمين</string>
+    <string name="amin_up">أعلى</string>
+    <string name="amin_down">أسفل</string>
+    <string name="amin_drag_light">اسحب الضوء</string>
+    <string name="amin_light_position">موضع الضوء</string>
+    <string name="amin_shadow">الظل</string>
+    <string name="amin_light_env">بيئة الضوء</string>
+    <string name="amin_show_background">إظهار في الخلفية</string>
+    <string name="amin_more_settings">إعدادات أخرى</string>
+    <string name="amin_more_settings_hint">الضوء والتأثيرات والجودة</string>
+</resources>

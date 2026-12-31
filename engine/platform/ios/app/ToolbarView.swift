@@ -39,7 +39,7 @@ enum OmegaChrome {
     /// 0.4.1 (mockup "interface 03"): o fundo da barra do topo (preto no AMOLED).
     static var bar: Color { AureaColors.editorTopBar }
     /// Barra da camada escolhida (A9).
-    static var layerBar: Color { AureaColors.surfaceHigh }
+    static var layerBar: Color { AureaSkin.on ? AureaColors.editorTopBar : AureaColors.surfaceHigh }
     /// Coluna de modos, barra inferior da seleção e o girador da grade (S9).
     static var column: Color { AureaColors.chipHigh }
     /// O primeiro item da trilha de grupos (S10).
@@ -189,7 +189,7 @@ struct TopBarView: View {
     /// título À ESQUERDA; as áreas põem ações à direita (`trailing`). O `‹`
     /// fecha a seção e volta às ferramentas da camada.
     private func sectionBar(_ title: String) -> some View {
-        PanelBar(title: title, onBack: { model.panel = .none }, tag: "editor.sectionBar", moreEntries: model.panelBarMore) {
+        PanelBar(title: model.panelBarTitle ?? title, onBack: { model.panel = .none }, tag: "editor.sectionBar", moreEntries: model.panelBarMore) {
             // Omega conteúdo (área 06, P0-6): o segmento do Editar pontos e as chaves do Editar forma.
             ContentSectionTrailing(panel: model.panel)
         }
@@ -219,13 +219,7 @@ struct TopBarView: View {
                                bold: UiV2.shared.ligada ? .exitProject : nil) { model.editorBack() }
                     .accessibilityIdentifier("editor.topbar.exit")
                 ShellInlineName(name: model.projectName, placeholder: AureaText.t("edt_untitled"), limit: 320) { model.renameCurrentProject(to: $0) }
-                    // UI v2 (imagem do dono): o fio embaixo do nome diz que ele é editável.
-                    .overlay(alignment: .bottom) {
-                        if UiV2.shared.ligada {
-                            Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1).padding(.horizontal, 4).padding(.bottom, 5)
-                                .allowsHitTesting(false).accessibilityHidden(true)
-                        }
-                    }
+                    .padding(.leading, AureaSkin.on ? 4 : 0)
                     .accessibilityIdentifier("editor.topbar.title")
                 ShellBarButton(glyph: OmegaGlyph.ellipsisVertical, description: AureaText.t("editor_mais"), size: 20, width: 40, height: EditorLayout.topBar) {
                     model.pause(); projectMore = true
@@ -263,7 +257,10 @@ struct TopBarView: View {
                     .accessibilityIdentifier("editor.projectMenu")
                 Button { model.pause(); model.openExport() } label: {
                     Group {
-                        if UiV2.shared.ligada { BoldIcon(glyph: .exportBox, size: 21, tint: AureaColors.accent) }
+                        if AureaSkin.on {
+                            BoldIcon(glyph: .exportBox, size: 19, tint: .white, ball: .white)
+                                .frame(width: 38, height: 33).aureaTube(Capsule())
+                        }
                         else { CupertinoGlyph.text(CupertinoGlyph.SquareArrowUp, size: 23, color: AureaColors.accent) }
                     }
                         .frame(width: 44, height: EditorLayout.topBar)
@@ -610,7 +607,7 @@ struct TopBarView: View {
         let three = count >= 3
         func finish() { model.changeTimelineLayerSelectMode(false) }
         return HStack(spacing: 0) {
-            ShellBarButton(glyph: CupertinoGlyph.Xmark, description: AureaText.t("editor_cancelar_selecao"), size: 18, width: 40, height: EditorLayout.topBar, tint: ink) {
+            ShellBarButton(glyph: CupertinoGlyph.Xmark, description: AureaText.t("editor_cancelar_selecao"), size: 18, width: 40, height: EditorLayout.topBar, tint: ink, disc: false) {
                 model.clearSelection(); finish()
             }.accessibilityIdentifier("batch.cancel")
             GeometryReader { geometry in
@@ -621,20 +618,20 @@ struct TopBarView: View {
                             Text(AureaText.plural("om_layers_selected", count))
                                 .font(.aurea(size: 13, weight: .bold)).foregroundStyle(ink)
                                 .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
-                            ShellBarButton(glyph: ShellGlyph.FolderBadgePlus, description: AureaText.t("editor_agrupar"), size: 19, width: 40, height: EditorLayout.topBar, tint: ink) {
+                            ShellBarButton(glyph: ShellGlyph.FolderBadgePlus, description: AureaText.t("editor_agrupar"), size: 19, width: 40, height: EditorLayout.topBar, tint: ink, disc: false) {
                                 model.groupSelection(); finish()
                             }.accessibilityIdentifier("batch.group")
                             ShellBarButton(glyph: CupertinoGlyph.CircleLefthalfFill, description: AureaText.t("batch_group_mask_a11y"), size: 19, width: 40, height: EditorLayout.topBar,
-                                           tint: canMask ? ink : dim) {
+                                           tint: canMask ? ink : dim, disc: false) {
                                 if canMask { model.groupAndMaskSelection() } else { model.toast = AureaText.t("batch_need_two_visual") }
                             }.accessibilityIdentifier("batch.groupMask")
                             ShellBarButton(glyph: CupertinoGlyph.MinusCircle, description: AureaText.t("batch_group_exclude_a11y"), size: 19, width: 40, height: EditorLayout.topBar,
-                                           tint: canMask ? ink : dim) {
+                                           tint: canMask ? ink : dim, disc: false) {
                                 if canMask { model.groupAndMaskSelection(exclude: true) } else { model.toast = AureaText.t("batch_need_two_visual") }
                             }.accessibilityIdentifier("batch.groupExclude")
                             // Bug #6 (par do BatchTopBar): com grupo na seleção, desagrupar na barra.
                             if !selectedGroups.isEmpty {
-                                ShellBarButton(glyph: ShellGlyph.SquareSplit2x2, description: AureaText.t("editor_desagrupar"), size: 19, width: 40, height: EditorLayout.topBar, tint: ink) {
+                                ShellBarButton(glyph: ShellGlyph.SquareSplit2x2, description: AureaText.t("editor_desagrupar"), size: 19, width: 40, height: EditorLayout.topBar, tint: ink, disc: false) {
                                     model.ungroup(groups: selectedGroups); finish()
                                 }.accessibilityIdentifier("batch.ungroup")
                             }
@@ -642,15 +639,15 @@ struct TopBarView: View {
                             // (um nulo, por exemplo) num toque; o motor liga num passo de desfazer.
                             GeometryReader { bounds in
                                 ShellBarButton(glyph: CupertinoGlyph.Link, description: AureaText.t("editor_vincular_escolhidas_camada"), size: 19, width: 40,
-                                               height: EditorLayout.topBar, tint: ink) {
+                                               height: EditorLayout.topBar, tint: ink, disc: false) {
                                     if model.status.playing != 0 { model.playPause() }
                                     shell.linkIds = Array(model.editingSelection); shell.linkAnchor = bounds.frame(in: .global)
                                 }.accessibilityIdentifier("batch.link")
                             }.frame(width: 40, height: EditorLayout.topBar)
-                            ShellBarButton(glyph: CupertinoGlyph.Trash, description: AureaText.t("editor_excluir_selecao"), size: 19, width: 40, height: EditorLayout.topBar, tint: ink) {
+                            ShellBarButton(glyph: CupertinoGlyph.Trash, description: AureaText.t("editor_excluir_selecao"), size: 19, width: 40, height: EditorLayout.topBar, tint: ink, disc: false) {
                                 removeSelection(); finish()
                             }.accessibilityIdentifier("batch.delete")
-                            ShellBarButton(glyph: CupertinoGlyph.ChevronRight, description: AureaText.t("om_sel_align"), size: 17, width: 40, height: EditorLayout.topBar, tint: ink) {
+                            ShellBarButton(glyph: CupertinoGlyph.ChevronRight, description: AureaText.t("om_sel_align"), size: 17, width: 40, height: EditorLayout.topBar, tint: ink, disc: false) {
                                 withAnimation(.easeIn(duration: 0.2)) { aligning = true }
                             }.accessibilityIdentifier("batch.align")
                         }
@@ -687,7 +684,7 @@ struct TopBarView: View {
 
     private func alignCell(_ glyph: Character, _ key: String, _ tag: String, _ tint: Color, _ width: CGFloat, size: CGFloat = 18,
                            action: @escaping () -> Void) -> some View {
-        ShellBarButton(glyph: glyph, description: AureaText.t(key), size: size, width: width, height: EditorLayout.topBar, tint: tint, action: action)
+        ShellBarButton(glyph: glyph, description: AureaText.t(key), size: size, width: width, height: EditorLayout.topBar, tint: tint, disc: false, action: action)
             .accessibilityIdentifier(tag)
     }
 
@@ -924,7 +921,8 @@ struct TransportView: View {
             // 19/12/2026 (pedido do dono): o tracinho de volta também na UI v2, mais à vista;
             // arrastar qualquer ponto da barra para cima ou para baixo troca as alturas.
             RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(UiV2.shared.ligada ? 0.5 : 0.28))
-                .frame(width: UiV2.shared.ligada ? 48 : 42, height: 4).padding(.top, 3)
+                // Com o play em folha (34 de altura) o tracinho sobe e afina: não encosta nele.
+                .frame(width: UiV2.shared.ligada ? 48 : 42, height: AureaSkin.on ? 3 : 4).padding(.top, AureaSkin.on ? 0 : 3)
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
         // Transporte em LTR mesmo em árabe (par do KeepLtr do Android): início
@@ -1245,7 +1243,12 @@ private struct PreRenderPlayControl: View {
                 // 0.4.1 (mockup "interface 03"): o ▶ do mockup, sem círculo, no destaque;
                 // tocando, o ⏸ gira pelo arco-íris (uma volta a cada 2 s). Sem animação
                 // com "Reduzir movimento".
-                if model.status.playing != 0 && !reduceMotion {
+                if AureaSkin.on {
+                    // 31/12/2026 (play "Folha", escolhido pelo dono): azul chapado, dois cantos opostos redondos.
+                    TransportGlyph(icon: model.status.playing != 0 ? .pause : .play, size: 18, color: .white)
+                        .frame(width: 40, height: 34)
+                        .background { AureaSkin.playShape.fill(AureaSkin.play) }
+                } else if model.status.playing != 0 && !reduceMotion {
                     SwiftUI.TimelineView(.animation) { context in
                         let hue = (context.date.timeIntervalSinceReferenceDate / 2).truncatingRemainder(dividingBy: 1)
                         TransportGlyph(icon: .pause, size: 18, color: Color(hue: hue, saturation: 0.75, brightness: 1))
@@ -1255,12 +1258,12 @@ private struct PreRenderPlayControl: View {
                 }
                 if model.preRenderPreparing || model.preRenderProgress.running || model.preRenderProgress.complete {
                     Circle().trim(from: 0, to: CGFloat(model.preRenderPreparing ? 0.08 : model.preRenderProgress.fraction))
-                        .stroke(AureaColors.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                        .frame(width: 40, height: 40).rotationEffect(.degrees(-90)).allowsHitTesting(false)
+                        .stroke(AureaSkin.on ? AureaColors.keyframe : AureaColors.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .frame(width: AureaSkin.on ? 45 : 40, height: AureaSkin.on ? 45 : 40).rotationEffect(.degrees(-90)).allowsHitTesting(false)
                 }
                 if model.looping {
                     // O selinho do laço, no canto do ícone (não da célula, que é larga).
-                    CupertinoGlyph.text(CupertinoGlyph.Repeat, size: 11, color: AureaColors.accent)
+                    CupertinoGlyph.text(CupertinoGlyph.Repeat, size: 11, color: AureaSkin.on ? AureaColors.keyframe : AureaColors.accent)
                         .frame(width: 44, height: 44, alignment: .bottomTrailing).allowsHitTesting(false)
                 }
             }.frame(width: side, height: EditorLayout.transport).contentShape(Rectangle())

@@ -40,6 +40,7 @@
     <string name="ae_err_save_failed">Proyek baru tidak dapat disimpan. Periksa ruang kosong lalu coba lagi.</string>
     <string name="ae_err_name_taken">Proyek dengan nama ini sudah ada. Coba lagi.</string>
     <string name="ae_err_choose_project">Pilih proyek After Effects .aep atau .aet, atau paket .zip atau .rar.</string>
+    <string name="ae_err_preset_in_editor">File ini adalah preset atau skrip After Effects, bukan proyek. Buka proyek, ketuk ikon roda gigi, lalu pilih %1$s › %2$s.</string>
     <string name="ae_err_choose_file">Pilih proyek .aep, preset .ffx, atau skrip .jsx After Effects.</string>
     <string name="ae_err_aep_unreadable">Proyek After Effects rusak atau tidak lengkap.</string>
     <string name="ae_err_ffx_unreadable">Preset After Effects rusak atau tidak lengkap.</string>

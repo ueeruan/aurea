@@ -1,5 +1,6 @@
 package com.aurea.aurea.editor
 
+import com.aurea.aurea.ui.theme.AureaSkin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -187,7 +188,9 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
         if (store.selection.size == 1 && !store.rawPlayback && !store.sceneEditor && !pads) {
             // Na Edição a "Vista 3D" ocupa o canto e o auto-keyframe fica no menu da barra.
             val studio = store.uiMode == com.aurea.aurea.state.UI_MODE_EDIT
-            Row(Modifier.align(Alignment.BottomStart).padding(8.dp).padding(bottom = if (studio) 50.dp else 0.dp)) {
+            Row(Modifier.align(Alignment.BottomStart).padding(8.dp).padding(bottom = if (studio) 50.dp else 0.dp)
+                // Visual novo: os três moram numa cápsula só.
+                .then(if (AureaSkin.on) Modifier.background(AureaColors.Chip, RoundedCornerShape(24.dp)) else Modifier)) {
                 if (store.gizmoAxes) {
                     val toolLabel = stringResource(R.string.gizmo_tool_label)
                     val toolName = stringResource(when (store.gizmoTool) {
@@ -199,7 +202,7 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
                     androidx.compose.material3.TextButton(
                         onClick = store::cycleGizmoTool,
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                        modifier = Modifier.width(48.dp).heightIn(min = 48.dp).background(AureaColors.EditorPanelHigh, RoundedCornerShape(8.dp))
+                        modifier = Modifier.width(48.dp).heightIn(min = 48.dp).then(if (AureaSkin.on) Modifier else Modifier.background(AureaColors.EditorPanelHigh, RoundedCornerShape(8.dp)))
                             .testTag("gizmo.tool").semantics { contentDescription = "$toolLabel: $toolName"; trackballHint?.let { stateDescription = it } },
                     ) {
                         CupertinoIcon(when (store.gizmoTool) {
@@ -215,7 +218,7 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
                 if (store.gizmoAxes && store.gizmoTool == GIZMO_MOVE) androidx.compose.material3.TextButton(
                     onClick = store::toggleGizmoSpace,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                    modifier = Modifier.width(48.dp).heightIn(min = 48.dp).background(AureaColors.EditorPanelHigh, RoundedCornerShape(8.dp))
+                    modifier = Modifier.width(48.dp).heightIn(min = 48.dp).then(if (AureaSkin.on) Modifier else Modifier.background(AureaColors.EditorPanelHigh, RoundedCornerShape(8.dp)))
                         .testTag("gizmo.space").semantics { contentDescription = spaceDescription },
                 ) { CupertinoIcon(if (store.gizmoLocalSpace) CupertinoGlyph.CubeFill else CupertinoGlyph.Cube, size = 22.dp, tint = AureaColors.Text) }
                 if (!store.sceneEditor && !studio) androidx.compose.material3.TextButton(
@@ -224,7 +227,7 @@ internal fun PreviewStage(store: EditorStore, ui: EditorUi, modifier: Modifier) 
                         store.showToast(AppText.get(store.getApplication<Application>(), if (store.autoKeyTransforms) R.string.edt_autokey_on_hint else R.string.edt_autokey_off_hint))
                     },
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                    modifier = Modifier.width(48.dp).heightIn(min = 48.dp).background(AureaColors.EditorPanelHigh, RoundedCornerShape(8.dp))
+                    modifier = Modifier.width(48.dp).heightIn(min = 48.dp).then(if (AureaSkin.on) Modifier else Modifier.background(AureaColors.EditorPanelHigh, RoundedCornerShape(8.dp)))
                         .testTag("stage.autokey").semantics { contentDescription = autoKeyDescription },
                 ) { CupertinoIcon(if (store.autoKeyTransforms) CupertinoGlyph.SuitDiamondFill else CupertinoGlyph.SuitDiamond, size = 22.dp, tint = if (store.autoKeyTransforms) AureaColors.Accent else AureaColors.Text) }
             }
@@ -274,9 +277,9 @@ private fun VectorToolBanner(store: EditorStore, modifier: Modifier) {
     val finishLabel = stringResource(R.string.editor_concluir_desenho)
     Row(
         modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(AureaSkin.radius(10.dp, 20.dp)))
             .background(AureaColors.EditorPanelHigh)
-            .border(1.dp, ShellColors.AccentHalf, RoundedCornerShape(10.dp))
+            .border(1.dp, ShellColors.AccentHalf, RoundedCornerShape(AureaSkin.radius(10.dp, 20.dp)))
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -332,9 +335,9 @@ private fun LockBanner(store: EditorStore, modifier: Modifier) {
     val unlockLabel = stringResource(R.string.editor_desbloquear)
     Row(
         modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(AureaSkin.radius(10.dp, 20.dp)))
             .background(AureaColors.EditorPanelHigh)
-            .border(1.dp, ShellColors.AccentHalf, RoundedCornerShape(10.dp))
+            .border(1.dp, ShellColors.AccentHalf, RoundedCornerShape(AureaSkin.radius(10.dp, 20.dp)))
             .padding(start = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

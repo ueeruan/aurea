@@ -32,7 +32,7 @@ struct EditorView: View {
     @AppStorage("editor.panelHeight") private var panelPreference: Double = 0
     private var tabletTextEntry: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && model.textModeActive && !model.fullscreen && !model.sceneEditor
-            && !model.usesStudio
+            && !model.usesStudio && !model.usesCut
     }
 
     private var workspace: some View {
@@ -44,7 +44,7 @@ struct EditorView: View {
             let roomy: Bool = width >= 600
             let floatingText: Bool = tabletTextEntry && roomy
             let studio: Bool = model.usesStudio
-            let curveSheet: Bool = !studio && model.sheetContent == .curve
+            let curveSheet: Bool = !studio && !model.usesCut && model.sheetContent == .curve
             let floatingCurve: Bool = !model.fullscreen && !model.sceneEditor && curveSheet && roomy && height >= 430
             let curveAllowsWide: Bool = model.panel != .curve || floatingCurve
             let wide: Bool = !model.fullscreen && curveAllowsWide && EditorLayout.isWide(width, height)
@@ -56,8 +56,8 @@ struct EditorView: View {
             let curveAlignment: Alignment = textLayoutBeside ? .bottomTrailing : .bottomLeading
             let aspect: CGFloat = model.compositionHeight > 0 ? CGFloat(model.compositionWidth) / CGFloat(model.compositionHeight) : 0
             // Fora da tela cheia o palco tem 8 pt de margem de cada lado.
-            // UI v2 (imagem do dono): a prévia vai de borda a borda.
-            let sideMargin: CGFloat = model.fullscreen || uiV2.ligada ? 0 : EditorLayout.previewSideMargin
+            // Visual do AUREA (31/12/2026): a prévia é um cartão de cantos redondos, com a mesma margem.
+            let sideMargin: CGFloat = model.fullscreen ? 0 : EditorLayout.previewSideMargin
             // A zona inferior cresce ao abrir o inspetor e a divisa permite ajustá-la.
             // Omega chrome (área 02, P0-4): com a seleção múltipla a timeline fica com a zona
             // inteira e a barra inferior flutua por cima dela (sem o painel de lote).
@@ -71,6 +71,9 @@ struct EditorView: View {
             Group {
                 if model.sceneEditor {
                     SceneLayoutWorkspace(height: geometry.size.height, width: geometry.size.width)
+                } else if model.usesCut {
+                    // AUREACUT (CutScreen.swift).
+                    AureaCutEditor()
                 } else if studio {
                     // 1.1.5: a interface de Edição (StudioView.swift).
                     StudioView()
@@ -81,6 +84,7 @@ struct EditorView: View {
                             VStack(spacing: 0) {
                                 PreviewStage(height: max(96, geometry.size.height - EditorLayout.topBar - EditorLayout.transport - EditorLayout.strip - EditorLayout.wideTimeline(geometry.size.height)
                                                          - (model.sheetContent == .addBar || model.sheetContent == .adding ? StageDim.addBar : 0)))
+                                    .overlay { StageCorners() }
                                     .padding(.horizontal, sideMargin)
                                 if EditorLayout.strip > 0 { Rectangle().fill(AureaColors.editorCanvas).frame(height: EditorLayout.strip) }
                                 TransportView().frame(height: EditorLayout.transport)
@@ -103,10 +107,8 @@ struct EditorView: View {
                     VStack(spacing: 0) {
                         if !model.fullscreen { TopBarView(height: metrics.topBar) }
                         PreviewStage(height: max(0, metrics.preview - (model.fullscreen ? StageDim.fullscreenTimeBar : 0)))
+                            .overlay { StageCorners() }
                             .padding(.horizontal, sideMargin)
-                            // UI v2 (imagem do dono): a prévia entre dois fios.
-                            .overlay(alignment: .top) { PreviewHairline() }
-                            .overlay(alignment: .bottom) { PreviewHairline() }
                             // Omega adicionar (área 08, P0-1): adicionar aberto, tocar no palco fecha.
                             .overlay { if model.sheetContent == .adding { Color.clear.contentShape(Rectangle()).onTapGesture { model.showAddLayer = false } } }
                         if model.fullscreen {
@@ -238,7 +240,7 @@ struct EditorView: View {
             }
             // Omega conteúdo (área 06, P0-3): os popups da barra de estilo do modo de texto.
             .overlay(alignment: .top) {
-                if !model.sceneEditor && !model.usesStudio && !model.fullscreen {
+                if !model.sceneEditor && !model.usesStudio && !model.usesCut && !model.fullscreen {
                     TextStylePopupLayer(top: wide ? EditorLayout.topBar : metrics.topBar)
                 }
             }
@@ -261,7 +263,9 @@ struct EditorView: View {
     var body: some View {
         ZStack(alignment: .top) {
             // Only the editor workspace extends behind the keyboard. The tablet input follows the safe area.
-            workspace.ignoresSafeArea(model.textModeActive ? .keyboard : [], edges: .bottom)
+            // No AUREACUT o painel de texto fica logo acima do teclado.
+            // A folha "Adicionar efeito" sem caixas tem o próprio campo de busca: a prévia não se mexe.
+            workspace.ignoresSafeArea((model.textModeActive && !model.usesCut) || model.effectSearch?.tries == true ? .keyboard : [], edges: .bottom)
             if tabletTextEntry { FloatingTextEntry() }
         }
         .fullScreenCover(isPresented: $model.showExport) { ExportView(model: model) }
@@ -288,7 +292,15 @@ struct EditorView: View {
         // 0.5.4: texto 3D pedido sem o acesso (Text3DGate em AureaModel.addText3D): o paywall (assinatura do
         // Texto 3D ou AureaHyper; 16/11/2026).
         // (o sheet está em EditorPresentations102, no fim do arquivo)
-        .fullScreenCover(item: $model.effectSearch, onDismiss: { model.presentAreaDeepLightAfterCatalog() }) { request in
+        .overlay {
+            // Meia folha, com a prévia à vista: tocar experimenta na camada (EffectMinBrowser.swift).
+            if let request = model.effectSearch, request.tries {
+                EffectAddSheet(request: request, close: { model.effectSearch = nil })
+                    .id(request.id)
+                    .onDisappear { model.presentAreaDeepLightAfterCatalog() }
+            }
+        }
+        .fullScreenCover(item: Binding(get: { model.effectSearch?.tries == true ? nil : model.effectSearch }, set: { model.effectSearch = $0 }), onDismiss: { model.presentAreaDeepLightAfterCatalog() }) { request in
             // A tela "Adicionar efeito" (ou só a busca): EffectsBrowser.swift.
             EffectAddSheet(request: request, close: { model.effectSearch = nil })
                 .environmentObject(model)
@@ -314,7 +326,7 @@ struct EditorView: View {
                 .presentationDetents([.medium, .large])
         }
         .overlay(alignment: .topTrailing) {
-            if model.fullscreen {
+            if model.fullscreen && !model.usesCut {
                 Button { model.fullscreen = false } label: {
                     CupertinoGlyph.text(CupertinoGlyph.FullscreenExit, size: 24)
                         .frame(width: 40, height: 40).background(StageInk.floatingDark, in: Circle())
@@ -614,13 +626,13 @@ private struct ModelOptimizePrompt: ViewModifier {
             }
             // A Cena 3D mantém as ferramentas no dock contextual.
             if !model.fullscreen && !model.rawPlayback && !model.sceneEditor && !pads.active(model), model.selection.count == 1, let id = model.primarySelection {
-                HStack(spacing: 6) {
+                HStack(spacing: AureaSkin.on ? 0 : 6) {
                     let hasGizmo = !model.engine.gizmo(id, length: ShellStageGeometry.gizmoLength).isEmpty
                     if hasGizmo {
                         Button { model.cycleGizmoTool() } label: {
                             CupertinoGlyph.text(model.gizmoTool == 1 ? CupertinoGlyph.ArrowCounterclockwise : model.gizmoTool == 2 ? CupertinoGlyph.ArrowDownRightSquare : CupertinoGlyph.ArrowUpDownSquare, size: 22, color: AureaColors.accent)
                                 .frame(width: 48, height: 48)
-                                .background(AureaColors.editorPanelHigh, in: RoundedRectangle(cornerRadius: 8))
+                                .background(AureaSkin.on ? Color.clear : AureaColors.editorPanelHigh, in: RoundedRectangle(cornerRadius: 8))
                         }.accessibilityLabel(AureaText.t("gizmo_tool_label"))
                             .accessibilityValue(AureaText.t(model.gizmoTool == 1 ? "gizmo_tool_rotate" : model.gizmoTool == 2 ? "gizmo_tool_scale" : "gizmo_tool_move"))
                             .accessibilityHint(GizmoOverlay.hint(model, tool: model.gizmoTool))
@@ -631,7 +643,7 @@ private struct ModelOptimizePrompt: ViewModifier {
                         Button { model.gizmoLocalSpace.toggle() } label: {
                             CupertinoGlyph.text(model.gizmoLocalSpace ? CupertinoGlyph.CubeFill : CupertinoGlyph.Cube, size: 22, color: AureaColors.text)
                                 .frame(width: 48, height: 48)
-                                .background(AureaColors.editorPanelHigh, in: RoundedRectangle(cornerRadius: 8))
+                                .background(AureaSkin.on ? Color.clear : AureaColors.editorPanelHigh, in: RoundedRectangle(cornerRadius: 8))
                         }.accessibilityLabel(model.gizmoLocalSpace ? "Local XYZ" : "World XYZ").accessibilityIdentifier("stage.gizmo.space")
                     }
                     if !model.sceneEditor && !model.usesStudio {
@@ -641,10 +653,12 @@ private struct ModelOptimizePrompt: ViewModifier {
                         } label: {
                             CupertinoGlyph.text(model.autoKeyTransforms ? CupertinoGlyph.SuitDiamondFill : CupertinoGlyph.SuitDiamond, size: 22, color: model.autoKeyTransforms ? AureaColors.accent : AureaColors.text)
                                 .frame(width: 48, height: 48)
-                                .background(AureaColors.editorPanelHigh, in: RoundedRectangle(cornerRadius: 8))
+                                .background(AureaSkin.on ? Color.clear : AureaColors.editorPanelHigh, in: RoundedRectangle(cornerRadius: 8))
                         }.accessibilityLabel(model.autoKeyTransforms ? "Auto-Key: On" : "Auto-Key: Off").accessibilityIdentifier("stage.autokey")
                     }
                 }.font(.aurea(size: 14)).foregroundStyle(AureaColors.text).buttonStyle(.plain)
+                    // Visual novo: os três moram numa cápsula só.
+                    .background { if AureaSkin.on { Capsule().fill(AureaColors.chip) } }
                     // Na Edição o canto de baixo é do botão "Vista 3D".
                     .padding(8).padding(.bottom, model.usesStudio ? 42 : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -694,7 +708,9 @@ private struct ModelOptimizePrompt: ViewModifier {
         // O palco não espelha em árabe: preview, gizmos, alças, rig e os
         // botões/selos dos cantos ficam onde estão no LTR (par do KeepLtr do stage).
         .keepLtr()
-        .onAppear { StageViewZoom.shared.resetIfProjectChanged(model.projectURL, engine: model.engine) }
+        .onAppear { StageViewZoom.shared.resetIfProjectChanged(model.projectURL, engine: model.engine); model.syncPreviewSurround() }
+        .onChange(of: model.usesStudio) { _ in model.syncPreviewSurround() }
+        .onChange(of: model.themeIdentity) { _ in model.syncPreviewSurround() }
         .onChange(of: model.projectURL) { url in StageViewZoom.shared.resetIfProjectChanged(url, engine: model.engine) }
     }
     private var previewLabel: String {
@@ -725,8 +741,8 @@ private struct ShellStageBanner: View {
                     .background(AureaColors.accent, in: Capsule()).padding(.horizontal, 4).frame(minHeight: 36)
             }.buttonStyle(AureaPressStyle(shrink: 1))
         }.frame(height: 36).padding(.leading, icon == nil ? 12 : 10).padding(.trailing, 4)
-            .background(AureaColors.editorPanelHigh, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(StageInk.accentHalf, lineWidth: 1))
+            .background(AureaColors.editorPanelHigh, in: RoundedRectangle(cornerRadius: AureaSkin.radius(10, 20)))
+            .overlay(RoundedRectangle(cornerRadius: AureaSkin.radius(10, 20)).stroke(StageInk.accentHalf, lineWidth: 1))
     }
 }
 
@@ -1157,6 +1173,9 @@ struct ContextSheet: View {
 
     var body: some View {
         let panel = retainedPanel ?? (showsActivePanel ? model.panel : .none)
+        // Visual do AUREA: cada painel é uma folha solta sobre o fundo do editor (na doca da camada
+        // quem desenha a folha é a grade, com a fileira de corte solta em cima dela).
+        let loose: Bool = AureaSkin.on && !model.usesStudio
         VStack(spacing: 0) {
             // ContextArea.kt: faixa VAZIA de 12; painel aberto começa no seu
             // próprio cabeçalho, sem puxador ou faixa adicionais.
@@ -1167,15 +1186,16 @@ struct ContextSheet: View {
 
             if realCamera.painting(model) {
                 // Real Camera ligada: os controles saem da prévia e ficam aqui.
-                RealCameraPanelView()
+                RealCameraPanelView().aureaLooseSheet(loose)
             } else if model.showAddLayer {
                 GeometryReader { geometry in
                     AddPanelView()
                         .frame(height: EditorLayout.wideAddContent(geometry.size.height))
                         .frame(maxHeight: .infinity, alignment: .bottom)
                 }
+                .aureaLooseSheet(loose)
             } else if model.selection.count > 1 && model.panel != .captions {
-                BatchToolsView()
+                BatchToolsView().aureaLooseSheet(loose)
             } else {
             // 0.4.1 (mockup "interface 03"): a ferramenta entra deslizando da direita por cima
             // das ferramentas da camada, e o ‹ volta deslizando (~300 ms; par do ContextArea.kt).
@@ -1195,9 +1215,9 @@ struct ContextSheet: View {
             case .text:
                 if model.usesStudio { StudioTextPanel() } else { TextPanelView() }
             case .effects:
-                PluginPanelOr("effects") { EffectsView() }
+                PluginPanelOr("effects") { EffectsView().environment(\.aureaMin, loose && model.selectedLayer != nil) }
             case .layer3D:
-                PluginPanelOr("material") { Panel3DView() }
+                PluginPanelOr("material") { Panel3DView().environment(\.aureaMin, loose && model.selectedLayer != nil) }
             case .exportPanel:
                 ExportView(model: model)
             case .appearance:
@@ -1263,18 +1283,19 @@ struct ContextSheet: View {
             }
             }
             .modifier(PanelEntrance(panel: panel, onAppear: false))
+            .aureaLooseSheet(loose)
             }
             }
         }
         // 0.4.1 (mockup "interface 03"): a folha do inspetor — cantos de cima de 28, fundo
         // #0E0E10, fio de 16 % e o puxador de 34 × 4 no topo.
         // 1.1.5: na Edição o painel encosta na faixa da camada, sem folha nem puxador.
-        .padding(.top, model.usesStudio ? 0 : 8)
-        .background(AureaColors.editorPanel)
-        .clipShape(DockSheetShape(radius: model.usesStudio ? 0 : 28))
-        .overlay { if !model.usesStudio { DockSheetShape(radius: 28).stroke(Color.white.opacity(0.16), lineWidth: 1) } }
+        .padding(.top, model.usesStudio || loose ? 0 : 8)
+        .background(loose ? AureaColors.editorCanvas : AureaColors.editorPanel)
+        .clipShape(DockSheetShape(radius: model.usesStudio || loose ? 0 : 28))
+        .overlay { if !model.usesStudio && !loose { DockSheetShape(radius: 28).stroke(Color.white.opacity(0.16), lineWidth: 1) } }
         .overlay(alignment: .top) {
-            if !model.usesStudio && !resizable {
+            if !model.usesStudio && !resizable && !loose {
                 RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.22))
                     .frame(width: 34, height: 4).padding(.top, 3)
                     .allowsHitTesting(false).accessibilityHidden(true)
@@ -3837,8 +3858,14 @@ private struct Scene3DLane: Hashable {
 enum ShellAddCategories {
     /// Índice da categoria "Presets de texto" (par do `AddTab.TextPresets` do Android).
     static let textPresets = 8
-    /// Ordem da barra rolável, igual ao Android.
-    static let order = [0, 1, 2, 3, 4, textPresets, 5, 6, 7]
+    /// As categorias da barra rolável, na ordem do Android (`ADD_BAR_TABS`). Presets de texto,
+    /// Desenho e Vetor moram dentro de Elemento (`inElement`).
+    static let order = [0, 1, 2, 3, 4, 5]
+    /// Abertas a partir de Elemento: o botão dele fica aceso e o toque volta para a grade.
+    static let inElement: Set<Int> = [textPresets, 6, 7]
+    /// Botões da barra que criam a camada na hora, sem folha (ids do Android).
+    static let camera = "Camera3D"
+    static let null = "Null"
     /// Omega adicionar (área 08, P0-12): o nome do `AddTab` do Android para o índice (ids iguais).
     static func name(_ index: Int) -> String {
         switch index {
@@ -4350,12 +4377,22 @@ struct SceneSheetLive: ViewModifier {
     }
 }
 
-/// UI v2: o fio de 1 pt em cima e embaixo da prévia. Par do `drawWithContent` do EditorScreen.kt.
-private struct PreviewHairline: View {
+/// O palco num cartão de cantos redondos. A imagem vem de uma superfície do Metal: em vez de recortar
+/// (custaria uma composição a mais por quadro), os quatro cantos são pintados por cima com o fundo do
+/// editor. Par do `stageCard` do EditorScreen.kt.
+private struct StageCorners: View {
     @EnvironmentObject private var model: AureaModel
     var body: some View {
-        if UiV2.shared.ligada && !model.fullscreen {
-            Rectangle().fill(Color.white.opacity(0.35)).frame(height: 1).allowsHitTesting(false).accessibilityHidden(true)
+        if AureaSkin.on && !model.fullscreen {
+            GeometryReader { geometry in
+                let size: CGSize = geometry.size
+                Path { path in
+                    path.addRect(CGRect(x: -0.5, y: -0.5, width: size.width + 1, height: size.height + 1))
+                    path.addRoundedRect(in: CGRect(origin: .zero, size: size), cornerSize: CGSize(width: 20, height: 20))
+                }
+                .fill(AureaColors.editorCanvas, style: FillStyle(eoFill: true))
+            }
+            .allowsHitTesting(false).accessibilityHidden(true)
         }
     }
 }

@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">正在等待视频解码器...</string>
     <string name="motion_link_media">重新链接媒体</string>
     <string name="motion_view_layer">查看图层</string>
-    <string name="motion_release_body">Aurea 1.2.6 (2252)\n• 3D 光晕重做：会被前方物体遮挡，并新增 8 种样式。\n• Aurea Live2D 采用全新 AI，可手动修正部件，自动动画可关闭。\n• 20 种 3D 材质，以及变形、重复器、表面散布、物理下落和摄像机运动。\n• 15 个新效果，卡片舞动重做。\n• 变声、音量均衡和仅导出音频。\n• 时间线不再吸附，一步撤销，卡顿更少。</string>
+    <string name="motion_release_body">Aurea 1.2.7 (2253)\n• 编辑器、时间轴和预览采用全新 Aurea 外观。\n• 效果集中在一个面板：点按即可试用，关键帧和曲线始终可见。\n• 3D 更简单：材质、颜色、图像、灯光、部件和场景都在一处。\n• 底部栏新增 3D 摄像机和空对象；文字预设和绘图移入“元素”。\n• AUREACUT 快速剪辑模式。\n• 修复卡顿以及 Discord 上反馈的问题。</string>
     <string name="motion_export_checking_media">正在检查媒体...</string>
 </resources>

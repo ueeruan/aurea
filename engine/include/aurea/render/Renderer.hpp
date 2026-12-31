@@ -1160,6 +1160,10 @@ public:
     /// compartilhado com o renderizador do export e salvo com o projeto (o
     /// motor o entrega aqui); sem ele, um cache próprio.
     void set_bg_matte_store(std::shared_ptr<ai::BgMatteStore> store) noexcept;
+    /// "Recuperar" de um projeto que derrubou o app ao abrir: a prévia não desenha
+    /// camadas 3D nem com efeito ligado. O projeto não muda; o export não usa isto.
+    void set_light_open(bool on) noexcept { lightOpen_ = on; }
+    [[nodiscard]] bool light_open() const noexcept { return lightOpen_; }
     [[nodiscard]] ai::BgRemoveService* bg_service() noexcept { return bg_.get(); }
     /// "Analisar clipe": os quadros da fonte que a camada usa, no worker.
     bool bg_analyze(const Project& project, const Composition& comp, const Layer& layer,
@@ -1806,6 +1810,7 @@ private:
     bool planFinal_ = false;
     bool planPlayback_ = false;      ///< prepare() em DecodeMode::Playback (tocando)
     bool planDeferLocalAi_ = false;
+    bool lightOpen_ = false;
     bool planWaitImages_ = false;   ///< RenderSettings::waitImages do quadro
     u32 imagesPending_ = 0;         ///< fotos a caminho neste preparo (entram em `missingVideoFrames`)
     /// Os pixels de `px` para quem os lê na CPU (mapas da IA). nullptr = a

@@ -1226,7 +1226,7 @@ Status prepare_original_export_models(Project& project, CompositionId root,
             std::string extension = dot == std::string::npos ? std::string{} : source->sourcePath.substr(dot);
             for (char& c : extension) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
             if (extension != ".glb" && extension != ".gltf" && extension != ".fbx" && extension != ".obj") {
-                const Status why{Errc::NotSupported, "nao foi possivel restaurar a fonte Original deste formato 3D"};
+                const Status why{Errc::MediaSourceMissing, "nao foi possivel restaurar a fonte Original deste formato 3D"};
                 if (keepPreview(why)) continue;
                 return why;
             }
@@ -1257,7 +1257,7 @@ Status prepare_original_export_models(Project& project, CompositionId root,
                 if (result.error == scene3d::ImportError::TooHeavy || result.error == scene3d::ImportError::OutOfMemory)
                     why = Status{Errc::BudgetExceeded, "memoria insuficiente para exportar o modelo com texturas Original"};
                 else if (result.error == scene3d::ImportError::UnsupportedFeature || result.error == scene3d::ImportError::UnsupportedCompression)
-                    why = Status{Errc::NotSupported, "uma textura Original usa um formato que este motor nao suporta"};
+                    why = Status{Errc::AssetCorrupted, "uma textura Original usa um formato que este motor nao suporta"};
                 else
                     why = Status{Errc::AssetCorrupted, "fonte ou textura do modelo Original ausente ou invalida"};
                 if (keepPreview(why)) continue;
@@ -1271,7 +1271,7 @@ Status prepare_original_export_models(Project& project, CompositionId root,
             const auto& full = *result.asset;
             Status why;
             if (full.stats.texturesReduced)
-                why = Status{Errc::NotSupported, "a GPU nao suporta a dimensao de uma textura Original deste modelo"};
+                why = Status{Errc::AssetCorrupted, "a GPU nao suporta a dimensao de uma textura Original deste modelo"};
             else if (full.stats.texturesSkipped || !full.missingTextures.empty() || !model_texture_references_complete(full))
                 why = Status{Errc::AssetCorrupted, "modelo Original nao tem todas as texturas necessarias para exportar"};
             else if (full.stats.sourceTriangles != full.stats.triangles
@@ -1847,6 +1847,22 @@ Status Engine::attach_surface(void* nativeWindow, u32 width, u32 height) noexcep
     apply_pending_surface_locked(false);
     cancel_preview_graph_locked();
     if (!gpu_) return Status{Errc::NotSupported, "sem backend grafico"};
+    // 1.2.7 (PC, "sem play e nenhum projeto abre" depois dos efeitos): com a GPU
+    // caida o anexo era recusado e a previa ficava preta ate fechar o app. A
+    // thread de render recria a GPU (leva segundos: nunca nesta thread) e anexa.
+    if (renderRunning_ && (gpuRecoveryPending_ || gpu_->requires_reinitialization())) {
+        surface_.nativeWindow = nullptr;   // a antiga morre com a GPU antiga
+        surfaceAttached_ = false;
+        pendingSurfaceSize_.store(0, std::memory_order_release);
+        {
+            std::lock_guard<std::mutex> pl(surfacePendingMutex_);
+            pendingAttach_ = PendingSurfaceAttach{nativeWindow, width, height, true};
+        }
+        surfaceOpPending_.store(true, std::memory_order_release);
+        wake_render();
+        AUREA_LOG_INFO("superficie: GPU em recuperacao; anexo adiado para a thread de render");
+        return OkStatus;
+    }
     if (const Status ready = poll_export_gpu_locked(); !ready.ok()) return ready;
     pendingSurfaceSize_.store(0, std::memory_order_release);
     lastCompletePreview_ = {};
@@ -1980,6 +1996,8 @@ void Engine::render_thread_main() noexcept {
     // recompilava tudo. Agora, com o motor PARADO há 500 ms (nada tocando, sem refino
     // nem preenchimento pendente) e pipelines novos desde a última gravação, grava.
     u32 savedPipelines = 0;
+    // Espera entre duas tentativas de recriar a GPU: 0,5 s dobrando ate 4 s.
+    u32 gpuRetryMs = 500;
     while (renderRunning_) {
         bool idleTimeout = false;
         {
@@ -1997,7 +2015,12 @@ void Engine::render_thread_main() noexcept {
             } else if (!surfaceAttached_ || state_ == EngineState::Suspended) {
                 // A pending play/buffer request must not spin when Android/iOS
                 // destroys its surface. Reattach/resume explicitly wakes us.
-                wakeCv_.wait(lock, [this] { return !renderRunning_ || wakeFlag_; });
+                const auto awake = [this] { return !renderRunning_ || wakeFlag_; };
+                // A recriacao que falhou soltou a superficie: sem prazo aqui
+                // ninguem tentava de novo e a previa morria ate fechar o app.
+                if (gpuRecoveryPending_ && state_ != EngineState::Suspended)
+                    wakeCv_.wait_for(lock, std::chrono::milliseconds(gpuRetryMs), awake);
+                else wakeCv_.wait(lock, awake);
             } else if (const u64 retryDue = previewRetryDueNs_.load(std::memory_order_acquire); retryDue) {
                 // A failed acquire/recording may never reach FIFO/vsync. Pace
                 // retries explicitly, including paused previews. Decoder/UI
@@ -2048,6 +2071,21 @@ void Engine::render_thread_main() noexcept {
             wakeFlag_ = false;
         }
         if (!renderRunning_) break;
+        if ((gpuRecoveryPending_ || surfaceOpPending_.load(std::memory_order_acquire))
+            && !surfaceAttached_ && state_ != EngineState::Suspended && !exportActive_.load(std::memory_order_acquire)) {
+            std::lock_guard<std::mutex> rl(renderMutex_);
+            const Status healthy = ensure_gpu_healthy_locked();
+            if (healthy.ok()) gpuRetryMs = 500;
+            else {
+                gpuRetryMs = std::min(gpuRetryMs * 2, 4000u);
+                // Ainda sem GPU: o anexo pendente continua na fila.
+                if (gpuRecoveryPending_) continue;
+                std::unique_lock<std::mutex> lock(wakeMutex_);
+                wakeCv_.wait_for(lock, std::chrono::milliseconds(20), [this] { return !renderRunning_; });
+                wakeFlag_ = true;   // GPU ainda terminando o que tinha: volta logo
+                continue;
+            }
+        }
         if (surfaceOpPending_.load(std::memory_order_acquire) && !exportActive_.load(std::memory_order_acquire)) {
             std::lock_guard<std::mutex> rl(renderMutex_);
             apply_pending_surface_locked();
@@ -2110,6 +2148,7 @@ Status Engine::new_project(u32 width, u32 height, f64 fps, const char* title, co
     if (const Status ready = poll_export_gpu_locked(); !ready.ok()) return ready;
     cancel_preview_graph_locked();
     renderer_.release_project_resources();
+    renderer_.set_light_open(false);
     snapshot_ = FrameSnapshot{};
     // 1.1.6: espera limitada. Um decoder preso no driver (ANR do Honor:
     // MediaCodec preso em onResourceError) prendia abrir/criar projeto para
@@ -2317,11 +2356,11 @@ bool load_strict(const std::string& path, Project& out, LoadReport& report, Stat
 
 } // namespace
 
-Status Engine::load_project(const char* path) noexcept {
+Status Engine::load_project(const char* path, bool light) noexcept {
     // 0.5.3 (medição): abrir um projeto não tinha tempo no log. Linha única, com o
     // total (ler o arquivo, religar mídia, decodificar imagens, fontes, modelos 3D).
     const u64 started = monotonic_ns();
-    const Status s = load_project_checked(path, nullptr);
+    const Status s = load_project_checked(path, nullptr, light);
     AUREA_LOG_INFO("projeto aberto em %.1f ms (%s)", static_cast<double>(monotonic_ns() - started) * 1e-6,
                    s.ok() ? "ok" : "falhou");
     return s;
@@ -2335,7 +2374,7 @@ bool Engine::export_restart_matches_locked(const ExportRestartGuard& guard) cons
 
 namespace { scene3d::HdriDecode read_hdri_file(const std::string& path, u64 memoryBudget); }
 
-Status Engine::load_project_checked(const char* path, ExportRestartGuard* restartGuard) noexcept {
+Status Engine::load_project_checked(const char* path, ExportRestartGuard* restartGuard, bool light) noexcept {
     if (!path || !*path) return Errc::InvalidArgument;
     const std::string main = path;
     u32 notice = 0;
@@ -2460,9 +2499,14 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
     // Use the same render -> model order as render_frame. The old decoder's
     // native buffers and GL context must outlive every old GPU submission.
     std::unique_lock<std::mutex> projectRenderLock(renderMutex_);
-    if (const Status ready = poll_export_gpu_locked(); !ready.ok()) return ready;
+    // Um quadro do export ainda na GPU recusava a abertura na hora ("nenhum
+    // projeto abre"): espera por ele como a espera dos decoders, logo abaixo.
+    if (const Status ready = poll_export_gpu_locked(5'000'000'000ull); !ready.ok()) return ready;
     cancel_preview_graph_locked();
     renderer_.release_project_resources();
+    const bool openedLight = renderer_.light_open();
+    renderer_.set_light_open(light);
+    if (light) notice |= kLoadLight;
     snapshot_ = FrameSnapshot{};
     // 1.1.6: espera limitada. Um decoder preso no driver (ANR do Honor:
     // MediaCodec preso em onResourceError) prendia abrir/criar projeto para
@@ -2477,7 +2521,7 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
         const bool reopenPresentedProject = project_ && project_->path() == main && !project_->dirty()
-            && !restartGuard && !(notice & (kLoadRecoveredCopy | kLoadPartial))
+            && !restartGuard && !light && !openedLight && !(notice & (kLoadRecoveredCopy | kLoadPartial))
             && lastCompletePreview_.session == projectSession_
             && lastCompletePreview_.revision == preview_pixel_revision()
             && lastCompletePreview_.composition == project_->timeline().root().pack();
@@ -3247,7 +3291,13 @@ Result<u64> Engine::freeze_frame(u64 layerId, i64 frame, i64 holdFrames) noexcep
     comp->layers().for_each([&](LayerId lid, const Layer& o) {
         if (lid != id && o.source == srcAsset && o.start.value == frame && o.kind == LayerKind::Video) after = lid;
     });
-    if (Layer* a = comp->layer(after)) {
+    // AUREACUT: na trilha principal, tudo o que vem depois abre espaço para o quadro.
+    CutFollowScope cutFollow(*this, comp);
+    const u32 cutTrack = project_->editor_settings().uiMode == kUiModeCut && comp->layer(id)->magneticTrack
+        ? comp->layer(id)->trackId : 0u;
+    if (cutTrack) {
+        comp->shift_track(FrameIndex{frame}, holdFrames, cutTrack);
+    } else if (Layer* a = comp->layer(after)) {
         a->start = FrameIndex{a->start.value + holdFrames};
         a->end = FrameIndex{a->end.value + holdFrames};
     }
@@ -3258,6 +3308,7 @@ Result<u64> Engine::freeze_frame(u64 layerId, i64 frame, i64 holdFrames) noexcep
     Layer* h = comp->layer(hold);
     if (!h) return Status{Errc::OutOfMemory, "camada nao criada"};
     h->name = (srcName.empty() ? std::string("Video") : srcName) + " (congelado)";
+    if (cutTrack) h->trackId = cutTrack;
     h->start = FrameIndex{frame};
     h->end = FrameIndex{frame + holdFrames};
     h->offset = FrameIndex{srcFrame};
@@ -9892,6 +9943,12 @@ u32 Engine::precomp_depth() noexcept {
     return pubPrecompDepth_.load(std::memory_order_acquire);
 }
 
+u32 Engine::undo_steps() noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    drain_commands_locked();
+    return history_.depth();
+}
+
 // =============================================================================
 // Copiar e colar
 // =============================================================================
@@ -11282,6 +11339,7 @@ bool Engine::ripple_delete(const u64* ids, u32 count) noexcept {
     const bool closeAll = tracks.empty();
     history_.before_mutation(*comp, project_->timeline().current(), "excluir e fechar o espaco");
     bump_model_revision_locked();
+    CutFollowScope cutFollow(*this, comp);
     ClipChainEdit clipChains(comp);
     for (u32 i = 0; i < count; ++i) {
         const LayerId id = LayerId::unpack(ids[i]);
@@ -11593,6 +11651,7 @@ bool Engine::edit_clip_time_locked(u64 layerId, u32 operation, i64 amount, u64 p
     const char* labels[] = {"aparar inicio", "aparar fim", "slip", "roll inicio", "roll fim", "slide", "mover camada", "estender clipe"};
     history_.before_mutation(*comp, project_->timeline().current(),
         extendOnly ? (operation == 0 ? "estender inicio" : "estender fim") : labels[operation]);
+    CutFollowScope cutFollow(*this, comp);
     *layer = std::move(edited);
     if (before) *before = std::move(left);
     if (after) *after = std::move(right);
@@ -11634,6 +11693,7 @@ bool Engine::reorder_clip(u64 layerId, i64 targetFrame) noexcept {
 
     history_.before_mutation(*comp, project_->timeline().current(), "reordenar a linha");
     bump_model_revision_locked();
+    CutFollowScope cutFollow(*this, comp);
     ClipChainEdit clipChains(comp);
     const LayerId id = LayerId::unpack(layerId);
     // 1. Tira o trecho da fita: o buraco que ele deixou fecha sozinho.
@@ -12300,7 +12360,10 @@ u64 Engine::source_asset_room_locked() const noexcept {
     // limite do cache (refresh_image_limit_locked) e saem quando falta espaço.
     for (const auto& [key, image] : images_) if (image) consume(image->rgba.capacity() + sizeof(*image));
     if (imageCache_) consume(imageCache_->fixed_bytes());
-    for (const auto& [key, model] : models_) if (model) consume(scene3d::scene_asset_memory_bytes(*model));
+    // A mesma imagem em várias formas é um buffer só: contada por forma, um projeto
+    // de cubos ficava "sem memória" e a próxima textura saía como ausente.
+    scene3d::SharedPixelLedger pixels;
+    for (const auto& [key, model] : models_) if (model) { consume(pixels.new_bytes(*model)); pixels.add(*model); }
     for (const auto& [key, hdri] : hdris_) if (hdri) consume(hdri->rgb.capacity() * sizeof(f32) + sizeof(*hdri));
     return room;
 }
@@ -19610,7 +19673,11 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
     if (settings.aiUpscale != 0 && settings.aiUpscale != 2 && settings.aiUpscale != 4)
         return Status{Errc::InvalidArgument, "escala neural deve ser 2x ou 4x"};
     if (!outputPath || !*outputPath) return Errc::InvalidArgument;
-    if (!gpu_ || !renderer_.ready()) return Status{Errc::NotSupported, "export precisa de GPU"};
+    // GPU que ja existiu e ainda nao voltou (driver reiniciado, app reaberto):
+    // e passageiro, a tela espera e refaz. "Nao suportado" virava "este
+    // aparelho nao exporta nesta resolucao".
+    if (!gpu_ || !renderer_.ready())
+        return gpu_ ? Status{Errc::DeviceLost, "a GPU ainda nao voltou"} : Status{Errc::NotSupported, "export precisa de GPU"};
     if (!config_.exportSinkFactory) return Status{Errc::NotSupported, "sem encoder de video nesta plataforma"};
     // 0.2.4 (C4): o PreRender usa o mesmo contexto. Exportar com ele rodando
     // dava "ja existe um export em andamento" (erro 5); agora o export o
@@ -20044,7 +20111,7 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
     }
 
     ctx->sink = config_.exportSinkFactory(config_.exportSinkContext);
-    if (!ctx->sink) return Status{Errc::NotSupported, "encoder indisponivel"};
+    if (!ctx->sink) return Status{Errc::EncoderUnavailable, "encoder indisponivel"};
     ctx->sink->set_cancel_flag(&ctx->cancelRequested);
     ctx->sink->set_heartbeat(&ctx->encoderBeatNs);
     ctx->sink->set_diagnostics(ctx->diagnostics);
@@ -20613,6 +20680,8 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
         record.attempt = std::min(requested.safeMode, kExportAttemptMax);
         record.request = ExportAttemptLedger::request_key(outputPath);
         record.code = result.raw();
+        AUREA_LOG_WARN("export: partida recusada codigo=%d degrau=%u motivo=%.*s", result.raw(), record.attempt,
+                       static_cast<int>(result.detail().size()), result.detail().empty() ? "" : result.detail().data());
         ExportAttemptLedger::process().record(record);
     }
     return result;
@@ -21078,7 +21147,7 @@ Status Engine::render_export_frame(FrameIndex time, const OffscreenTarget& targe
         c.preRenderMode ? &preRenderCancel_ : nullptr, c.diagnostics.get(), earlierFrameInFlight);
     // 1.0.7.1: quadro que estourou o prazo da GPU: a próxima tentativa (o
     // mesmo degrau, export_next_attempt) já sai um passe por envio.
-    if (result.code() == Errc::Timeout && !c.preRenderMode && gpu_) {
+    if ((result.code() == Errc::Timeout || result.code() == Errc::DeviceLost) && !c.preRenderMode && gpu_) {
         if (gpu_->export_pass_budget() != 1) gpu_->set_export_pass_split(true, 1);
         c.gpuPassSplitRequiredForRetry = gpu_->export_pass_budget() == 1;
     }
@@ -21367,17 +21436,23 @@ void Engine::export_thread_main() noexcept {
         }
     } passSplit{this, ctx};
     {
-        bool has3d = false;
+        bool has3d = false, blur3d = false;
         if (ctx.frozenProject) ctx.frozenProject->timeline().for_each_composition([&](CompositionId, const Composition& c) {
-            for (u32 i = 0; i < c.order().size() && !has3d; ++i) {
+            for (u32 i = 0; i < c.order().size(); ++i) {
                 const Layer* l = c.layer(c.order().at(i));
-                has3d = l && (l->threeD || l->kind == LayerKind::Model3D);
+                if (!l || (!l->threeD && l->kind != LayerKind::Model3D)) continue;
+                has3d = true;
+                blur3d |= l->motionBlur && c.motion_blur().enabled;
             }
         });
         std::lock_guard<std::mutex> rl(renderMutex_);
         if (gpu_) passSplit.originalBudget = gpu_->export_pass_budget();
         if (has3d && gpu_ && !gpu_->export_pass_split()) {
-            gpu_->set_export_pass_split(true, kPreventiveExportPasses);
+            // 1.2.7: na Mali (Galaxy S21 Ultra Exynos) 8 passes da cena 3D com
+            // sombra ainda passavam do vigia do driver no motion blur e o video
+            // recomecava. Um passe por envio: a mesma imagem.
+            const bool finest = blur3d && gpu_->capabilities().vendorId == 0x13B5u;
+            gpu_->set_export_pass_split(true, finest ? 1u : kPreventiveExportPasses);
         }
     }
 
@@ -24135,7 +24210,7 @@ Status Engine::apply_command_internal(const Command& cmd, const char* stringData
                 trim_clip_copy(*s, at.value, originalEnd.value, sourceLimit);
                 // Edição: os dois pedaços dividem a mesma faixa. Na Composição o
                 // pedaço novo ganha a linha dele.
-                if (project_->editor_settings().uiMode == kUiModeEdit) {
+                if (const u8 ui = project_->editor_settings().uiMode; ui == kUiModeEdit || ui == kUiModeCut) {
                     if (l->trackId == 0) l->trackId = comp->new_track_id();
                     s->trackId = l->trackId;
                     s->name = l->name;

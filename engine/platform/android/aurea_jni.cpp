@@ -2202,6 +2202,11 @@ AUREA_JNI jint AUREA_FN(nativePrecompDepth)(JNIEnv*, jclass, jlong handle) {
     return c ? static_cast<jint>(c->engine.precomp_depth()) : 0;
 }
 
+AUREA_JNI jint AUREA_FN(nativeUndoSteps)(JNIEnv*, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jint>(c->engine.undo_steps()) : 0;
+}
+
 AUREA_JNI jstring AUREA_FN(nativeCompositionName)(JNIEnv* env, jclass, jlong handle) {
     NativeContext* c = ctx_of(handle);
     const std::string n = c ? c->engine.current_composition_name() : std::string{};
@@ -6564,7 +6569,7 @@ AUREA_JNI jboolean AUREA_FN(nativeEditMode)(JNIEnv*, jclass, jlong handle) {
     return c && c->engine.edit_mode() ? JNI_TRUE : JNI_FALSE;
 }
 
-// Interface do projeto (0.2.5): 0 = Composição, 2 = Edição.
+// Interface do projeto (0.2.5): 0 = Composição, 3 = AUREACUT, 2 = Edição.
 AUREA_JNI jboolean AUREA_FN(nativeSetProjectUiMode)(JNIEnv*, jclass, jlong handle, jint mode) {
     NativeContext* c = ctx_of(handle);
     return c && mode >= 0 && c->engine.set_project_ui_mode(static_cast<u32>(mode)) ? JNI_TRUE : JNI_FALSE;
@@ -6573,6 +6578,47 @@ AUREA_JNI jboolean AUREA_FN(nativeSetProjectUiMode)(JNIEnv*, jclass, jlong handl
 AUREA_JNI jint AUREA_FN(nativeProjectUiMode)(JNIEnv*, jclass, jlong handle) {
     NativeContext* c = ctx_of(handle);
     return c ? static_cast<jint>(c->engine.project_ui_mode()) : 0;
+}
+
+// AUREACUT (kUiModeCut): as regras moram em EngineCut.cpp.
+AUREA_JNI void AUREA_FN(nativeSetCutFollow)(JNIEnv*, jclass, jlong handle, jboolean on) {
+    if (NativeContext* c = ctx_of(handle)) c->engine.set_cut_follow(on == JNI_TRUE);
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCutPrepare)(JNIEnv*, jclass, jlong handle) {
+    NativeContext* c = ctx_of(handle);
+    return c && c->engine.cut_prepare() ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCutInsertMain)(JNIEnv* env, jclass, jlong handle, jlongArray ids, jlong frame) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !ids) return JNI_FALSE;
+    const jsize n = env->GetArrayLength(ids);
+    std::vector<u64> v(static_cast<usize>(n));
+    env->GetLongArrayRegion(ids, 0, n, reinterpret_cast<jlong*>(v.data()));
+    return c->engine.cut_insert_main(v.data(), static_cast<u32>(n), static_cast<i64>(frame)) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCutToOverlay)(JNIEnv*, jclass, jlong handle, jlong layer, jlong atFrame) {
+    NativeContext* c = ctx_of(handle);
+    return c && c->engine.cut_to_overlay(static_cast<u64>(layer), static_cast<i64>(atFrame)) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeCutPlace)(JNIEnv*, jclass, jlong handle, jlong layer, jlong start, jlong length,
+                                            jlong laneOf, jboolean restack) {
+    NativeContext* c = ctx_of(handle);
+    return c && c->engine.cut_place(static_cast<u64>(layer), static_cast<i64>(start), static_cast<i64>(length),
+                                    static_cast<u64>(laneOf), restack == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
+}
+
+AUREA_JNI jlong AUREA_FN(nativeCutDuplicate)(JNIEnv*, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jlong>(c->engine.cut_duplicate(static_cast<u64>(layer))) : 0;
+}
+
+AUREA_JNI jlong AUREA_FN(nativeCutBackdrop)(JNIEnv*, jclass, jlong handle, jlong layer) {
+    NativeContext* c = ctx_of(handle);
+    return c ? static_cast<jlong>(c->engine.cut_backdrop(static_cast<u64>(layer))) : 0;
 }
 
 AUREA_JNI jboolean AUREA_FN(nativeMoveClipToOverlay)(JNIEnv*, jclass, jlong handle, jlong layer, jlong atFrame) {
@@ -7546,11 +7592,11 @@ AUREA_JNI jboolean AUREA_FN(nativeNewProject)(JNIEnv* env, jclass, jlong handle,
                                  t.c_str(), withBackground ? bg : nullptr).ok() ? JNI_TRUE : JNI_FALSE;
 }
 
-AUREA_JNI jint AUREA_FN(nativeLoadProject)(JNIEnv* env, jclass, jlong handle, jstring path) {
+AUREA_JNI jint AUREA_FN(nativeLoadProject)(JNIEnv* env, jclass, jlong handle, jstring path, jboolean light) {
     NativeContext* c = ctx_of(handle);
     if (!c) return static_cast<jint>(Errc::InvalidState);
     const std::string p = to_string(env, path);
-    return static_cast<jint>(c->engine.load_project(p.c_str()).raw());
+    return static_cast<jint>(c->engine.load_project(p.c_str(), light == JNI_TRUE).raw());
 }
 
 AUREA_JNI jint AUREA_FN(nativeSaveProject)(JNIEnv* env, jclass, jlong handle, jstring path) {
@@ -8761,6 +8807,7 @@ AUREA_JNI jlong AUREA_FN(nativeImportGif)(JNIEnv* env, jclass, jlong handle, jst
     return result_id(c->engine.import_gif(p,n.c_str()));
 }
 
+#if defined(__ANDROID__)
 // --- 1.2.5 WebP animado (Android 12+: AImageDecoder do sistema) ---------------
 // O NDK só tem a animação a partir da API 31 e o app roda desde a 26: as funções
 // vêm por dlsym (no aparelho antigo o WebP entra como imagem parada, como antes).
@@ -8803,6 +8850,7 @@ const AnimDecoderApi& anim_decoder_api() {
     return api;
 }
 } // namespace
+#endif
 
 /// Imagem animada (WebP) pelo decodificador do sistema → a pré-composição em loop
 /// do GIF (Engine::import_animated_frames). Id da camada; −código. −NotSupported =
@@ -8810,6 +8858,11 @@ const AnimDecoderApi& anim_decoder_api() {
 AUREA_JNI jlong AUREA_FN(nativeImportAnimatedImage)(JNIEnv* env, jclass, jlong handle, jstring path, jstring name) {
     NativeContext* c = ctx_of(handle);
     if (!c) return -static_cast<jlong>(Errc::InvalidState);
+#if !defined(__ANDROID__)
+    // Aurea PC: sem o decodificador do Android; a casca importa como imagem comum.
+    (void)env; (void)path; (void)name;
+    return -static_cast<jlong>(Errc::NotSupported);
+#else
     const AnimDecoderApi& api = anim_decoder_api();
     if (!api.ok) return -static_cast<jlong>(Errc::NotSupported);
     const std::string p = to_string(env, path), n = to_string(env, name);
@@ -8851,6 +8904,7 @@ AUREA_JNI jlong AUREA_FN(nativeImportAnimatedImage)(JNIEnv* env, jclass, jlong h
     if (durations.empty()) return -static_cast<jlong>(Errc::DecodeFailed);
     return result_id(c->engine.import_animated_frames(p, n.c_str(), static_cast<u32>(w), static_cast<u32>(h),
                                                      static_cast<u32>(durations.size()), frames.data(), durations.data()));
+#endif
 }
 
 AUREA_JNI jstring AUREA_FN(nativeForegroundModelDirectory)(JNIEnv* env,jclass,jlong handle) {
@@ -9482,6 +9536,10 @@ AUREA_JNI void AUREA_FN(nativeSetPreviewView)(JNIEnv* env, jclass, jlong handle,
     if (!c) return;
     const auto v = jlongs(env, ids);
     c->engine.set_preview_view(static_cast<u32>(mode), v.data(), static_cast<u32>(v.size()), pixel == JNI_TRUE);
+}
+
+AUREA_JNI void AUREA_FN(nativeSetPreviewSurround)(JNIEnv*, jclass, jlong handle, jint rgb) {
+    if (NativeContext* c = ctx_of(handle)) c->engine.set_preview_surround(static_cast<i32>(rgb));
 }
 
 #if !defined(__ANDROID__)

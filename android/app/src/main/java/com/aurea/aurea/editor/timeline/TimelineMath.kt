@@ -690,31 +690,33 @@ internal object GestureLimit {
  * no iOS (`ClipColors.solid`).
  */
 /**
- * As cores dos clipes na UI v2 (19/12/2026): tons claros com o nome em tinta escura, como na
- * imagem que o dono mandou. Forma, texto e nulo foram medidos nela; o grupo veio do vídeo de
- * 17/12; os tipos que só o AUREA tem seguem a mesma família. Par: `AmClipColors` (Swift).
+ * As cores das camadas (31/12/2026, desenho "Folha" escolhido pelo dono): uma cor viva e lisa por
+ * tipo, com o nome em tinta escura. Par: `AmClipColors` (Swift).
  */
 internal object AmClipColors {
-    /** A forma alterna três tons vizinhos, um por camada. */
-    val SHAPE: IntArray = intArrayOf(0xFF48B3CE.toInt(), 0xFF4EC4C1.toInt(), 0xFF4CBDC6.toInt())
-    /** O nome do clipe. */
-    const val INK: Int = 0xFF14181F.toInt()
+    /** O nome do clipe e o símbolo no bloco do tipo. */
+    const val INK: Int = 0xFF0C1016.toInt()
+    /** A onda do áudio. */
+    const val WAVE: Int = 0xFF06331A.toInt()
 
-    /** [kind] = `LayerType.kind`; [id] escolhe o tom da forma (o mesmo enquanto a camada existir). */
-    fun of(kind: Int, id: Long): Int = when (kind) {
-        5 -> SHAPE[Math.floorMod(id, SHAPE.size.toLong()).toInt()]
-        4 -> 0xFFF9B048.toInt()                       // texto
-        6, 7 -> 0xFFBCC2CD.toInt()                    // nulo e ajuste
-        12 -> 0xFFE8838A.toInt()                      // grupo
-        1 -> 0xFF8FA6F0.toInt()                       // vídeo
-        2 -> 0xFF86C7F0.toInt()                       // imagem
-        3 -> 0xFF7FD19B.toInt()                       // áudio
-        8 -> 0xFFB7A6F2.toInt()                       // câmera
-        9 -> 0xFFF2D06B.toInt()                       // luz
-        10 -> 0xFFF29A6B.toInt()                      // objeto 3D
-        11 -> 0xFFE79AC8.toInt()                      // partículas
-        else -> 0xFFBCC2CD.toInt()
+    /** [kind] = `LayerType.kind`. */
+    fun of(kind: Int): Int = when (kind) {
+        5 -> 0xFF12CDBC.toInt()                       // forma
+        4 -> 0xFFFFA21F.toInt()                       // texto
+        6, 7 -> 0xFF9DB2CC.toInt()                    // nulo e ajuste
+        12 -> 0xFFFF5C7C.toInt()                      // grupo
+        1 -> 0xFF6C74FF.toInt()                       // vídeo
+        2 -> 0xFF2FB0F8.toInt()                       // imagem
+        3 -> 0xFF2FD36B.toInt()                       // áudio
+        8 -> 0xFF9D6BFF.toInt()                       // câmera
+        9 -> 0xFFFFD43B.toInt()                       // luz
+        10 -> 0xFFFF7B42.toInt()                      // objeto 3D
+        11 -> 0xFFFF6FC4.toInt()                      // partículas
+        else -> 0xFF9DB2CC.toInt()
     }
+
+    /** Nome branco: mídia (sobre as miniaturas) e câmera. */
+    fun lightLabel(kind: Int): Boolean = kind == 1 || kind == 2 || kind == 8
 }
 
 internal object ClipColors {

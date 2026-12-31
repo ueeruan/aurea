@@ -1,5 +1,16 @@
 package com.aurea.aurea.editor.panels
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.lazy.LazyRow
+import com.aurea.aurea.ui.ds.MinParam
+import com.aurea.aurea.ui.ds.MinTabs
+import com.aurea.aurea.ui.ds.MinTab
+import com.aurea.aurea.ui.ds.MinItem
+import com.aurea.aurea.ui.ds.MinDims
+import com.aurea.aurea.ui.ds.LocalAureaMin
+import androidx.compose.ui.graphics.Color
+import com.aurea.aurea.ui.theme.aureaTube
+import com.aurea.aurea.ui.theme.AureaSkin
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -12,6 +23,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -352,6 +364,8 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
     val layerId = store.primary
     val timelineEditorOwner = remember { Any() }
     val tabbed = focusedType == null
+    // Celular e tablet (31/12/2026): fileira de miniaturas e os ajustes na mesma tela, sem caixas.
+    val min = LocalAureaMin.current
     val effects = store.effects.filter { if (tabbed) fxShownInEffectList(it) else it.typeId == focusedType }
     // `detail` muda a cada quadro da reprodução; o painel só quer o TIPO.
     val kind by remember(store) { derivedStateOf { store.effectLayerKind } }
@@ -467,7 +481,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
             // palco): é navegação, abre o efeito pedido sempre.
             requested >= 0 -> effects[requested].effectId
             // UI v2 (teste, E2 do AM): o efeito recém-adicionado já abre nos parâmetros.
-            com.aurea.aurea.config.UiV2.ligada && added.size == 1 && openId == null -> added.first()
+            com.aurea.aurea.config.UiV2.ligada && added.size == 1 && (openId == null || min) -> added.first()
 
             else -> null
         }
@@ -489,6 +503,14 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
             if (requested >= 0) store.consumeEffectFocus()
         } else if (openId != null && openId !in ids) {
             closeEffect(false)
+        }
+    }
+    // Sem lista para voltar: há sempre um efeito à vista (o último, quando nada foi escolhido).
+    LaunchedEffect(min, layerId, openId, effects) {
+        if (min && tabbed && openId == null) effects.lastOrNull { it.known && it.typeId != EffectTool.CameraTrack.typeId && it.typeId != EffectTool.Tracking.typeId }?.let {
+            closing = false
+            openId = it.effectId
+            progress.snapTo(1f)
         }
     }
     // Os controles abertos escolhem a sua primeira linha PRINCIPAL (◆± e Curva miram nela).
@@ -704,9 +726,54 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
         )
     } else null
 
+    val choose: (ParamKey, Boolean) -> Unit = { k, explicit ->
+        selectedMesh = null
+        selected = k
+        val prm = store.paramOf(k.effectId, k.param)
+        if (explicit && layerId != null && prm != null) {
+            if (com.aurea.aurea.editor.effectParamDraggable(prm.type, prm.flags) && prm.enabled) {
+                // P1-2: ativa no preview e mostra o guia "deslize para ajustar".
+                EffectPointStage.show(layerId, k.effectId, k.param, k.component, FxParamMath.controlFor(prm.control, prm.type))
+                EffectPointStage.showGuide(paramDisplay(store.typeOf(k.effectId), ParamSlot.of(prm)).let { d -> d.labelRes?.let { context.getString(it) } ?: d.engineLabel }, FxParamMath.Guide.Short)
+            } else {
+                EffectPointStage.hide()
+            }
+        } else if (EffectPointStage.param >= 0 && EffectPointStage.isActive(layerId, k.effectId, k.param)) {
+            EffectPointStage.component = k.component
+        }
+    }
+    // O ⋮ da barra: o efeito aberto primeiro, depois o que vale para todos.
+    val minMenu: List<MenuEntry>? = if (!min) null else buildList {
+        val e = effects.firstOrNull { it.effectId == openId }
+        if (e != null) {
+            val at = effects.indexOf(e)
+            add(MenuEntry.Header(effectDisplayName(e.typeId, e.name)))
+            if (tabbed) {
+                add(MenuEntry.Item(stringResource(if (e.enabled) R.string.ac_tool_hide else R.string.conta_mostrar), enabled = !locked, tag = "effects.menu.eye") { store.setEffectEnabled(e.effectId, !e.enabled) })
+                if (at > 0) add(MenuEntry.Item(stringResource(R.string.amin_move_before), enabled = !locked, tag = "effects.menu.before") { store.reorderEffect(e.effectId, at - 1) })
+                if (at < effects.lastIndex) add(MenuEntry.Item(stringResource(R.string.amin_move_after), enabled = !locked, tag = "effects.menu.after") { store.reorderEffect(e.effectId, at + 1) })
+            }
+            addAll(fxEffectMenu(env, e, locked, selected, clipboardType,
+                onDetails = { store.catalog.firstOrNull { it.typeId == e.typeId }?.let { aboutEntry = it } },
+                onDuplicate = { store.duplicateEffect(e.effectId) }, onSavePreset = { saveDialog = e.effectId }))
+            add(MenuEntry.Item(stringResource(R.string.panel_remover), enabled = !locked, destructive = true, tag = "effects.menu.remove") {
+                EffectPointStage.hide()
+                store.removeEffectWithUndo(e.effectId)
+            })
+        }
+        if (tabbed) {
+            if (e != null) { add(MenuEntry.Divider); add(MenuEntry.Header(stringResource(R.string.amin_all_effects))) }
+            addAll(listMenu)
+        }
+    }
+    val keyNav = if (min && railAnimatable && !meshSelected && !remapOpen) store.trackNavigation(curveTrack()) else null
+
     PanelFrame(
         rail = PanelRail(
             onBack = env.onClose,
+            keyBar = min && openId != null,
+            onPreviousKey = keyNav?.takeIf { it.hasPrevious }?.let { { store.pause(); store.seek(it.previousFrame) } },
+            onNextKey = keyNav?.takeIf { it.hasNext }?.let { { store.pause(); store.seek(it.nextFrame) } },
             keyframeLook = when {
                 remapKey >= 0 -> KeyframeLook.KeyHere
                 remapOpen -> if (remapKeys.isEmpty()) KeyframeLook.None else KeyframeLook.Animated
@@ -755,7 +822,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
                     if (k != null) openParamExpression(store, k.effectId, s, paramDisplay(store.typeOf(k.effectId), s).let { d -> d.labelRes?.let { context.getString(it) } ?: d.engineLabel })
                 }
             },
-            moreEntries = keyNavMenu ?: if (tabbed) listMenu else null,
+            moreEntries = minMenu ?: keyNavMenu ?: if (tabbed) listMenu else null,
             moreEnabled = keyNavMenu != null || openId == null,
         ),
         tabs = host?.tabs.orEmpty(),
@@ -764,7 +831,39 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
         scrollContent = false,
     ) {
         host?.header?.invoke()
-        Box(
+        if (min) {
+            val shown = effects.firstOrNull { it.effectId == openId }
+            if (tabbed) {
+                val away by remember(bodyState) { derivedStateOf { bodyState.firstVisibleItemIndex > 0 } }
+                PublishBarTitle(if (away && shown != null) effectDisplayName(shown.typeId, shown.name) else null)
+            }
+            FxMinBody(
+                env, shown, locked, selected, meshSelected, bodyState,
+                strip = if (!tabbed) null else ({
+                    FxMinStrip(
+                        store, order, openId, locked, reorder,
+                        onAdd = openAdd,
+                        onAnimators = if (kind == LayerType.Text.kind) env.onOpenAnimators else null,
+                        onOpen = { e ->
+                            when {
+                                e.typeId == EffectTool.CameraTrack.typeId -> openEffectTool(env, EffectTool.CameraTrack)
+                                e.typeId == EffectTool.Tracking.typeId -> openEffectTool(env, EffectTool.Tracking)
+                                !e.known -> unknownMenu = e
+                                e.effectId != openId -> { EffectPointStage.hide(); openEffect(e.effectId) }
+                            }
+                        },
+                    )
+                }),
+                intro = if (tabbed && kind == LayerType.Adjustment.kind) ({ AdjustmentIntensity(env) }) else null,
+                onSelect = choose,
+                onSelectMesh = { selected = null; selectedMesh = openId },
+                onParamMenu = { paramMenu = it },
+            )
+            if (shown == null && focusedType != null) {
+                val autoLayer = store.primary
+                LaunchedEffect(autoLayer, focusedType) { if (autoLayer != null && !locked) store.addEffect(focusedType) }
+            }
+        } else Box(
             Modifier
                 .fillMaxWidth().weight(1f)
                 .background(AureaColors.FxPanel)
@@ -858,7 +957,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
                 }
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Box(
-                        Modifier.fillMaxWidth().padding(FxRow.Gap).height(FxRow.List).clip(RoundedCornerShape(5.dp))
+                        Modifier.fillMaxWidth().padding(FxRow.Gap).height(FxRow.List).clip(RoundedCornerShape(AureaSkin.radius(5.dp)))
                             .background(AureaColors.FxLowSurface).tocavel(shrink = 1f) { store.addEffect(focusedType) },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1162,6 +1261,7 @@ private fun Modifier.reorderLongPress(
     enabled: Boolean,
     onTap: () -> Unit = {},
     onLift: () -> Unit = {},
+    horizontal: Boolean = false,
 ): Modifier = this.then(
     Modifier.pointerInput(id, visible, enabled) {
         val slop = viewConfiguration.touchSlop
@@ -1195,7 +1295,7 @@ private fun Modifier.reorderLongPress(
                             val e = awaitPointerEvent()
                             val c = e.changes.firstOrNull { it.id == down.id } ?: break
                             if (!c.pressed) break
-                            val dy = c.position.y - c.previousPosition.y
+                            val dy = if (horizontal) c.position.x - c.previousPosition.x else c.position.y - c.previousPosition.y
                             c.consume()
                             state.offset += dy
                             state.swapIfNeeded(list)
@@ -1367,7 +1467,7 @@ private fun FxToolRow(tool: EffectTool, count: Int, onOpen: () -> Unit, onRemove
             .padding(top = FxRow.Gap)
             .fillMaxWidth()
             .height(FxRow.List)
-            .clip(RoundedCornerShape(5.dp))
+            .clip(RoundedCornerShape(AureaSkin.radius(5.dp)))
             .background(AureaColors.FxListSurface),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1419,19 +1519,20 @@ private fun FxAddRow(onAdd: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 44.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (pressed) AureaColors.SurfaceHigh else AureaColors.AccentDim)
+                .then(if (AureaSkin.on && !pressed) Modifier.aureaTube()
+                    else Modifier.clip(RoundedCornerShape(AureaSkin.radius(10.dp, 22.dp))).background(if (AureaSkin.on) AureaColors.BrandDeep else if (pressed) AureaColors.SurfaceHigh else AureaColors.AccentDim))
                 .testTag("aurea.effects.add")
                 .semantics { role = Role.Button }
                 .clickable(interactionSource = interaction, indication = null, onClick = onAdd)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CupertinoIcon(CupertinoGlyph.Plus, 16.dp, AureaColors.Accent)
+            val ink = if (AureaSkin.on) Color.White else AureaColors.Accent
+            CupertinoIcon(CupertinoGlyph.Plus, 16.dp, ink)
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.panel_adicionar_efeito), Modifier.weight(1f),
-                style = AureaType.of(14f, FontWeight.SemiBold, color = AureaColors.Text))
-            CupertinoIcon(CupertinoGlyph.ChevronRight, 13.dp, AureaColors.Accent)
+                style = AureaType.of(14f, FontWeight.SemiBold, color = if (AureaSkin.on) Color.White else AureaColors.Text))
+            CupertinoIcon(CupertinoGlyph.ChevronRight, 13.dp, ink)
         }
     }
 }
@@ -1448,12 +1549,22 @@ private fun AdjustmentIntensity(env: PanelEnv) {
     val look by remember(store) { derivedStateOf { transformLook(store.detail, intArrayOf(TrackProperty.OPACITY)) } }
     val label = stringResource(R.string.panel_intensidade_camada_ajuste)
     val text = "${numeroPtBr(opacity, 0)}%"
+    if (LocalAureaMin.current) {
+        MinParam(label, text, Modifier.testTag("effects.intensity"), look = look, onValue = {
+            env.openKeypad(KeypadRequest(label, opacity, "%", 0f, 100f, 0) { store.setTransform(TrackProperty.OPACITY, it / 100f) })
+        }) { m ->
+            com.aurea.aurea.ui.ds.AureaSlider(value = opacity, min = 0f, max = 100f, step = 1f, origin = 0f, snap = 100f,
+                onStart = { store.beginGesture("opacidade") }, onValue = { store.setTransform(TrackProperty.OPACITY, it.coerceIn(0f, 100f) / 100f) },
+                onEnd = { store.endGesture() }, modifier = m.testTag("effects.intensity.slider"), a11yLabel = label, a11yValue = text)
+        }
+        return
+    }
     Row(
         Modifier
             .padding(top = FxRow.Gap)
             .fillMaxWidth()
             .height(FxRow.Slider)
-            .clip(RoundedCornerShape(5.dp))
+            .clip(RoundedCornerShape(AureaSkin.radius(5.dp)))
             .background(AureaColors.FxListSurface)
             .testTag("effects.intensity"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1686,35 +1797,7 @@ private fun FxSettingsOverlay(
             }
         }
         // Corpo.
-        val slots by remember(store, id) { derivedStateOf { store.effectParams[id]?.map { ParamSlot.of(it) } ?: emptyList() } }
-        val output = if (effect.typeId == areaDeepLightEffectType) {
-            store.paramOf(id, 12)?.value?.firstOrNull()?.roundToInt() ?: 0
-        } else null
-        val mapped = output == com.aurea.aurea.editor.AREA_DEEP_LIGHT_MAP_OUTPUT
-        val visible = if (output != null) {
-            val pointLight = store.paramOf(id, 16)?.value?.firstOrNull() == 1f
-            fun hasMap(index: Int) = (store.paramOf(id, index)?.value?.firstOrNull() ?: -1f) >= 0f
-            slots.filter { slot ->
-                !slot.hidden && when (output) {
-                    1 -> (slot.index <= 18 && (slot.index != 17 || pointLight)) || slot.index in 28..37
-                    2, 3, 4 -> slot.index == 12
-                    5 -> slot.index == 11 || slot.index == 12 || slot.index == 18
-                    6, 7, 8 -> slot.index == 12 || slot.index == output + 7
-                    com.aurea.aurea.editor.AREA_DEEP_LIGHT_MAP_OUTPUT -> when (slot.index) {
-                        11, 18 -> false
-                        13 -> !hasMap(21)
-                        14 -> !hasMap(22)
-                        15 -> !hasMap(25)
-                        17 -> pointLight
-                        26 -> hasMap(23)
-                        else -> true
-                    }
-                    else -> slot.index <= 12
-                }
-            }
-        } else {
-            slots.filter { !it.hidden }
-        }
+        val (visible, mapped) = fxVisibleSlots(store, effect)
         val bodyItems = if (effect.known) remember(visible, effect.typeId, advancedOpen, store.plugins) {
             // Bugs 0.3.4 (bug 3): um parâmetro listado em dois lugares do layout não
             // pode repetir a chave da LazyColumn (o app fechava).
@@ -1749,27 +1832,7 @@ private fun FxSettingsOverlay(
                 when (item) {
                     is FxBody.Special -> FxSpecialTools(env, effect, item.what, meshSelected, onSelectMesh)
                     is FxBody.Notice -> FxBodyNotice(stringResource(item.text))
-                    is FxBody.Variation -> {
-                        val explode = effect.typeId == effectTypeId("aurea.3d.explode")
-                        val studioLook = effect.typeId == colorStudioLookType
-                        val labels = item.presets.map { (pid, n) ->
-                            if (studioLook) {
-                                effectPresetName(effect.typeId, pid, n)
-                            } else {
-                                (if (explode) com.aurea.aurea.effects.explodePresetLabel(pid) else effectPresetLabel(pid))?.let { stringResource(it) } ?: n
-                            }
-                        }
-                        FxChoiceLayout(
-                            label = stringResource(if (studioLook) R.string.fx_studio_look_preset else R.string.om_fx_variation),
-                            options = labels,
-                            selected = -1,
-                            segmented = labels.size <= 4 && labels.all { it.length <= 10 },
-                            enabled = !locked,
-                            labelActive = false,
-                            tag = "effects.variation.$id",
-                            onPick = { store.applyEffectPreset(id, it) },
-                        )
-                    }
+                    is FxBody.Variation -> FxVariationRow(store, effect, item.presets, locked)
                     is FxBody.Section -> {
                         val sec = item.section
                         if (item.advanced) {
@@ -1914,6 +1977,236 @@ private fun fxEffectMenu(
         val reference = effect.typeId == effectTypeId("aurea.distort.turbulent_displace_reference")
         if (reference || effect.typeId == effectTypeId("aurea.distort.turbulence")) {
             add(MenuEntry.Item(turbulence, enabled = !locked, tag = "effects.menu.turbulence") { applyTurbulencePreset(store, id, reference) })
+        }
+    }
+}
+
+/** Os ajustes que o efeito mostra agora (a Luz profunda depende da saída escolhida) e se ela está no modo de mapas. */
+@Composable
+private fun fxVisibleSlots(store: EditorStore, effect: LayerEffect): Pair<List<ParamSlot>, Boolean> {
+    val id = effect.effectId
+    val slots by remember(store, id) { derivedStateOf { store.effectParams[id]?.map { ParamSlot.of(it) } ?: emptyList() } }
+    val output = if (effect.typeId == areaDeepLightEffectType) {
+        store.paramOf(id, 12)?.value?.firstOrNull()?.roundToInt() ?: 0
+    } else null
+    val mapped = output == com.aurea.aurea.editor.AREA_DEEP_LIGHT_MAP_OUTPUT
+    val visible = if (output != null) {
+        val pointLight = store.paramOf(id, 16)?.value?.firstOrNull() == 1f
+        fun hasMap(index: Int) = (store.paramOf(id, index)?.value?.firstOrNull() ?: -1f) >= 0f
+        slots.filter { slot ->
+            !slot.hidden && when (output) {
+                1 -> (slot.index <= 18 && (slot.index != 17 || pointLight)) || slot.index in 28..37
+                2, 3, 4 -> slot.index == 12
+                5 -> slot.index == 11 || slot.index == 12 || slot.index == 18
+                6, 7, 8 -> slot.index == 12 || slot.index == output + 7
+                com.aurea.aurea.editor.AREA_DEEP_LIGHT_MAP_OUTPUT -> when (slot.index) {
+                    11, 18 -> false
+                    13 -> !hasMap(21)
+                    14 -> !hasMap(22)
+                    15 -> !hasMap(25)
+                    17 -> pointLight
+                    26 -> hasMap(23)
+                    else -> true
+                }
+                else -> slot.index <= 12
+            }
+        }
+    } else {
+        slots.filter { !it.hidden }
+    }
+    return visible to mapped
+}
+
+/** "Variação": os prontos do efeito. */
+@Composable
+private fun FxVariationRow(store: EditorStore, effect: LayerEffect, presets: List<Pair<String, String>>, locked: Boolean) {
+    val id = effect.effectId
+    val explode = effect.typeId == effectTypeId("aurea.3d.explode")
+    val studioLook = effect.typeId == colorStudioLookType
+    val labels = presets.map { (pid, n) ->
+        if (studioLook) {
+            effectPresetName(effect.typeId, pid, n)
+        } else {
+            (if (explode) com.aurea.aurea.effects.explodePresetLabel(pid) else effectPresetLabel(pid))?.let { stringResource(it) } ?: n
+        }
+    }
+    FxChoiceLayout(
+        label = stringResource(if (studioLook) R.string.fx_studio_look_preset else R.string.om_fx_variation),
+        options = labels,
+        selected = -1,
+        segmented = labels.size <= 4 && labels.all { it.length <= 10 },
+        enabled = !locked,
+        labelActive = false,
+        tag = "effects.variation.$id",
+        onPick = { store.applyEffectPreset(id, it) },
+    )
+}
+
+// =============================================================================
+// EFEITOS SEM CAIXAS (31/12/2026): a fileira de miniaturas, os grupos em palavras e
+// os ajustes, tudo na mesma rolagem. Par do iOS: EffectsView.swift (`minBody`).
+// =============================================================================
+
+/** Um grupo de ajustes: uma aba de texto. */
+private class FxMinPage(val id: String, val label: String, val items: List<FxBody>)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ColumnScope.FxMinBody(
+    env: PanelEnv,
+    effect: LayerEffect?,
+    locked: Boolean,
+    selected: ParamKey?,
+    meshSelected: Boolean,
+    bodyState: LazyListState,
+    strip: (@Composable () -> Unit)?,
+    intro: (@Composable () -> Unit)?,
+    onSelect: (ParamKey, Boolean) -> Unit,
+    onSelectMesh: () -> Unit,
+    onParamMenu: (ParamMenuTarget) -> Unit,
+) {
+    val store = env.store
+    val (visible, mapped) = if (effect != null) fxVisibleSlots(store, effect) else emptyList<ParamSlot>() to false
+    val main = stringResource(R.string.studio_level_main)
+    val more = stringResource(R.string.om_fx_advanced)
+    val layout = remember(visible, effect?.typeId) { if (effect == null) null else effectLayout(effect.typeId, visible) }
+    val titles = layout?.sections.orEmpty().map { fxSectionTitle(it) }
+    val pages = remember(visible, effect?.effectId, effect?.typeId, titles, store.plugins) {
+        if (effect == null || layout == null) return@remember emptyList<FxMinPage>()
+        if (!effect.known) return@remember listOf(FxMinPage("main", main, listOf(FxBody.Notice(R.string.panel_este_efeito_saiu_catalogo_ele_nao))))
+        buildList {
+            val first = fxBodyItems(store, effect.effectId, effect.typeId, visible, false).takeWhile { it !is FxBody.Section }.distinctBy { it.key }
+            if (first.isNotEmpty()) add(FxMinPage("main", main, first))
+            if (effect.typeId == effectTypeId("aurea.time.remap")) return@buildList
+            layout.sections.forEachIndexed { i, s ->
+                val rows = listOfNotNull(s.toggle).map { FxBody.Param(it, null) } + s.params.map { FxBody.Param(it, s.toggle?.label ?: s.label) }
+                add(FxMinPage("s${s.ordinal}", titles[i], rows.distinctBy { it.key }))
+            }
+            if (layout.advanced.isNotEmpty()) add(FxMinPage("advanced", more, layout.advanced.map { FxBody.Param(it, null) }.distinctBy { it.key }))
+        }
+    }
+    var pageId by remember(effect?.effectId) { mutableStateOf<String?>(null) }
+    val page = pages.firstOrNull { it.id == pageId } ?: pages.firstOrNull()
+    // Um ajuste escolhido de fora (curva, linha do tempo, prévia) leva ao grupo dele.
+    LaunchedEffect(selected, effect?.effectId) {
+        val k = selected?.takeIf { it.effectId == effect?.effectId } ?: return@LaunchedEffect
+        val home = pages.firstOrNull { p -> p.items.any { it is FxBody.Param && it.slot.index == k.param } }
+        if (home != null && home.id != page?.id) pageId = home.id
+    }
+    val top = (if (strip != null) 1 else 0)
+    LaunchedEffect(page?.id, effect?.effectId) { if (bodyState.firstVisibleItemIndex > top) bodyState.scrollToItem(top) }
+    LazyColumn(
+        Modifier.fillMaxWidth().weight(1f).testTag(if (effect != null) "effects.settings.${effectCardId(effect.typeId)}" else "aurea.effects.stack"),
+        state = bodyState,
+        contentPadding = PaddingValues(bottom = 10.dp),
+    ) {
+        if (strip != null) item(key = "strip") { strip() }
+        if (pages.size > 1) stickyHeader(key = "tabs") {
+            MinTabs(pages.map { MinTab(it.id, it.label, "effects.page.${it.id}") }, page?.id, { id ->
+                pageId = id
+                val slot = pages.firstOrNull { it.id == id }?.items?.firstNotNullOfOrNull { (it as? FxBody.Param)?.slot?.takeIf { s -> s.animatable && s.enabled } }
+                if (slot != null && effect != null) onSelect(ParamKey(effect.effectId, slot.index, 0), false)
+            }, Modifier.background(AureaSkin.panel))
+        }
+        if (intro != null && page === pages.firstOrNull()) item(key = "intro") { intro() }
+        if (effect == null) {
+            if (strip != null) item(key = "empty") { FxBodyNotice(stringResource(R.string.amin_effects_empty), Modifier.padding(horizontal = 6.dp)) }
+            return@LazyColumn
+        }
+        if (mapped && page === pages.firstOrNull()) item(key = "deepLight.mapsHint") { FxBodyNotice(stringResource(R.string.deep_light_maps_hint)) }
+        if (effect.typeId == colorStudioLookType && page === pages.firstOrNull()) item(key = "looks.importFfx") {
+            AmNavRow(null, stringResource(R.string.fx_studio_look_import_ffx), "effects.looks.importFfx", enabled = !locked) { store.requestAeImport() }
+        }
+        items(page?.items.orEmpty(), key = { "${effect.effectId}.${it.key}" }) { item ->
+            Box(Modifier.alpha(if (effect.enabled) 1f else 0.45f)) {
+                when (item) {
+                    is FxBody.Special -> FxSpecialTools(env, effect, item.what, meshSelected, onSelectMesh)
+                    is FxBody.Notice -> FxBodyNotice(stringResource(item.text))
+                    is FxBody.Variation -> FxVariationRow(store, effect, item.presets, locked)
+                    is FxBody.Param -> Column { FxParamRow(env, effect.effectId, effect.typeId, item.slot, selected, onSelect, onParamMenu, item.disabledBy) }
+                    is FxBody.Section -> Unit
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A FILEIRA: "Adicionar" e a miniatura de cada efeito, na ordem em que agem. Toque = abre os ajustes;
+ * segurar e arrastar = muda a ordem; ocultar, duplicar e apagar estão no ⋮ da barra.
+ */
+@Composable
+private fun FxMinStrip(
+    store: EditorStore,
+    order: List<LayerEffect>,
+    openId: Int?,
+    locked: Boolean,
+    reorder: ReorderState,
+    onAdd: () -> Unit,
+    onAnimators: (() -> Unit)?,
+    onOpen: (LayerEffect) -> Unit,
+) {
+    val state = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
+    val ids = order.map { it.effectId }
+    LaunchedEffect(openId, ids.size) {
+        val at = ids.indexOf(openId)
+        if (at >= 0) {
+            val index = at + 1 + (if (onAnimators != null) 1 else 0)
+            val seen = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+            if (seen == null || seen.offset < 0 || seen.offset + seen.size > state.layoutInfo.viewportEndOffset) state.animateScrollToItem(index)
+        }
+    }
+    LazyRow(Modifier.fillMaxWidth().testTag("aurea.effects.stack"), state = state,
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        item(key = "add") {
+            MinItem(stringResource(R.string.amin_add), on = false, Modifier.testTag("aurea.effects.add"), dot = false, bring = false, onClick = onAdd) {
+                CupertinoIcon(CupertinoGlyph.Plus, 24.dp, AureaColors.Text)
+            }
+        }
+        if (onAnimators != null) item(key = "animators") {
+            MinItem(stringResource(R.string.la_animators), on = false, Modifier.testTag("effects.text.animators"), dot = false, bring = false, onClick = onAnimators) {
+                CupertinoIcon(CupertinoGlyph.Textformat, 24.dp, AureaColors.Text)
+            }
+        }
+        items(order, key = { it.effectId }) { e ->
+            val missing = if (e.known) AureaEngine.MISSING_NONE else remember(e.effectId, e.typeId, store.plugins) { store.missingEffectSource(e.effectId) }
+            val name = when {
+                e.known -> effectDisplayName(e.typeId, e.name)
+                missing == AureaEngine.MISSING_PLUGIN -> stringResource(R.string.fx_missing_plugin_name, e.name)
+                else -> stringResource(R.string.fx_missing_effect_name, e.name)
+            }
+            val dragged = reorder.dragging == e.effectId
+            val before = stringResource(R.string.amin_move_before)
+            val after = stringResource(R.string.amin_move_after)
+            val remove = stringResource(R.string.fxui_a11y_remove, name)
+            val eye = stringResource(if (e.enabled) R.string.fxui_a11y_disable else R.string.fxui_a11y_enable, name)
+            val at = ids.indexOf(e.effectId)
+            val entry = remember(e.typeId, store.catalog) { store.catalog.firstOrNull { it.typeId == e.typeId } }
+            MinItem(
+                name, on = e.effectId == openId, dim = !e.enabled, bring = false,
+                modifier = (if (dragged) Modifier.zIndex(1f).graphicsLayer { translationX = reorder.offset } else Modifier.animateItem())
+                    .testTag("effects.expand.${effectCardId(e.typeId)}")
+                    .reorderLongPress(e.effectId, reorder, state, store, ids, !locked, onTap = { onOpen(e) },
+                        onLift = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, horizontal = true)
+                    .semantics {
+                        role = Role.Button
+                        onClick(name) { onOpen(e); true }
+                        if (!locked) customActions = buildList {
+                            add(CustomAccessibilityAction(eye) { store.setEffectEnabled(e.effectId, !e.enabled); true })
+                            if (at > 0) add(CustomAccessibilityAction(before) { store.reorderEffect(e.effectId, at - 1); true })
+                            if (at < ids.lastIndex) add(CustomAccessibilityAction(after) { store.reorderEffect(e.effectId, at + 1); true })
+                            add(CustomAccessibilityAction(remove) { store.removeEffectWithUndo(e.effectId); true })
+                        }
+                    },
+                onClick = null,
+            ) {
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    if (entry != null) com.aurea.aurea.effects.EffectAfterPreview(entry, store.effectPreviews, store.effectPrefs.previewsEnabled)
+                    else CupertinoIcon(if (e.known) CupertinoGlyph.Sparkles else CupertinoGlyph.ExclamationmarkTriangle, 24.dp, AureaColors.Muted)
+                    if (HyperEffectGate.locked(e.typeId)) com.aurea.aurea.effects.HyperLockBadge(Modifier.align(Alignment.TopEnd).padding(3.dp))
+                }
+            }
         }
     }
 }

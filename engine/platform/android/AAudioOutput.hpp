@@ -41,7 +41,7 @@ public:
     u32 latency_frames() const noexcept override;
 
     // Callbacks do AAudio (públicos por serem chamados de funções C).
-    void on_data(f32* out, i32 frames) noexcept;
+    void on_data(AAudioStreamStruct* stream, f32* out, i32 frames) noexcept;
     void on_error(AAudioStreamStruct* failed) noexcept;
 
 private:
@@ -65,7 +65,10 @@ private:
     bool closed_ = true;
     /// Latência medida na rota atual. Durante o primeiro timestamp, usa o buffer do stream.
     std::atomic<u32> latency_{0};
-    u32 bufferFrames_ = 0;
+    std::atomic<u32> bufferFrames_{0};
+    /// Só do callback do stream atual (zerados antes de ele nascer): engasgos já vistos.
+    i32 seenXRuns_ = 0;
+    i32 burst_ = 0;
     i32 deviceId_ = 0;
     u32 sampleRate_ = audio::kMixRate;
 };

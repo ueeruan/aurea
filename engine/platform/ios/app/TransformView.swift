@@ -163,7 +163,7 @@ struct TransformView: View {
             content
         }
         // Ids próprios das abas (além de `panel.tab.<i>` da moldura); Pivô ocupa a célula 0.
-        .overlay(alignment: .bottom) { PanelTabTags(tags: tabTags, width: UiV2.shared.ligada && !tallPanel ? PanelFrameMetrics.iconTabsWidth : PanelFrameMetrics.railWidth).frame(maxHeight: tallPanel ? tallPanelControls : .infinity) }
+        .overlay(alignment: .bottom) { PanelTabTags(tags: tabTags, width: UiV2.shared.ligada && !tallPanel ? (AureaSkin.on ? PanelFrameMetrics.skinRail : PanelFrameMetrics.iconTabsWidth) : PanelFrameMetrics.railWidth).padding(AureaSkin.on ? PanelFrameMetrics.skinInset : 0).frame(maxHeight: tallPanel ? tallPanelControls : .infinity) }
         .id("transform:\(model.projectGeneration):\(model.composition[AureaCompositionId] ?? ""):\(id)")
         .foregroundStyle(AureaColors.text)
         .onAppear {
@@ -360,7 +360,7 @@ struct TransformView: View {
     /// A área do trackpad: cantos, guia central e o toque-empurrão de 1 px.
     private func padSurface(pivot: Bool, size: CGSize) -> some View {
         ZStack {
-            TransformCornerMarks()
+            if AureaSkin.on { TransformPadDots(fields: !pivot) } else { TransformCornerMarks() }
             padHint(pivot: pivot)
                 .opacity(gestureOpen || (expressionControlsTransform && !pivot) ? 0 : 1)
                 // 0.3.4 painéis: abaixo da fileira de campos maior (par do Android).
@@ -451,7 +451,7 @@ struct TransformView: View {
         let x = value(9) - sourceSize[0] / 2, y = value(10) - sourceSize[1] / 2
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: PanelMetrics.fieldGap) {
-                HStack(alignment: .top, spacing: 1) {
+                HStack(alignment: .top, spacing: AureaSkin.on ? 6 : 1) {
                     pillField(number(x, decimals: 2), label: "X", tint: AureaColors.accent, corners: .leading,
                               description: AureaText.t("panel_pivo_x"), identifier: "transform.pivot.x") {
                         keypad(AureaText.t("panel_pivo_x"), x, unit: "px", decimals: 2) { write([9: $0 + sourceSize[0] / 2]) }
@@ -470,7 +470,7 @@ struct TransformView: View {
                 Button { write([9: sourceSize[0] / 2, 10: sourceSize[1] / 2]) } label: {
                     Text(AureaText.t("panel_centro")).font(.aurea(size: PanelMetrics.chipText, weight: .semibold)).foregroundStyle(AureaColors.text)
                         .lineLimit(1).padding(.horizontal, UiV2.shared.ligada && PanelFrameMetrics.iconTabsWidth < 60 ? 8 : PanelMetrics.chipPad).frame(minHeight: PanelMetrics.fieldHeight)
-                        .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: PanelMetrics.fieldRadius))
+                        .background(AureaSkin.on ? AureaColors.chipHigh : AureaColors.chip, in: RoundedRectangle(cornerRadius: AureaSkin.radius(PanelMetrics.fieldRadius, 13)))
                         .frame(minHeight: PanelMetrics.touch, alignment: .top).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).disabled(locked)
@@ -651,7 +651,7 @@ struct TransformView: View {
     }
     /// 3D: X°/Y°/Z° (mesmo desenho da pílula); o ativo diz qual eixo a roda gira.
     private var rotationAxisRow: some View {
-        HStack(alignment: .top, spacing: 1) {
+        HStack(alignment: .top, spacing: AureaSkin.on ? 6 : 1) {
             ForEach(0..<3, id: \.self) { index in
                 let name = ["X", "Y", "Z"][index]
                 pillField(number(value(UInt32(6 + index)), decimals: 1) + "°", label: name,
@@ -757,7 +757,7 @@ struct TransformView: View {
         } label: {
             MaterialGlyph(linked ? "rounded.Link" : "rounded.LinkOff", size: 20, color: linked ? AureaColors.accent : AureaColors.text)
                 .frame(width: PanelMetrics.fieldHeight, height: PanelMetrics.fieldHeight)
-                .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: PanelMetrics.fieldRadius))
+                .background(AureaSkin.on ? AureaColors.chipHigh : AureaColors.chip, in: RoundedRectangle(cornerRadius: AureaSkin.radius(PanelMetrics.fieldRadius, 13)))
                 .frame(width: PanelMetrics.touch, height: PanelMetrics.touch, alignment: .top)
                 .contentShape(Rectangle())
         }
@@ -1146,6 +1146,8 @@ struct TransformView: View {
                            description: String, identifier: String, onLongPress: (() -> Void)? = nil,
                            onTap: @escaping () -> Void) -> some View {
         let isLocked = locked
+        // Visual do AUREA: a letra do eixo entra na caixa.
+        let inside: Bool = AureaSkin.on && label.count <= 2
         // Bug 6b (0.3.5): o toque é um `Button` (o toque mais confiável do SwiftUI,
         // também dentro de ScrollView e com o arrasto simultâneo do trackpad); antes
         // era `LongPressGesture.exclusively(before: TapGesture)`, que perdia toques.
@@ -1158,12 +1160,20 @@ struct TransformView: View {
             VStack(spacing: PanelMetrics.fieldLabelGap) {
                 Text(text).font(.aurea(size: PanelMetrics.fieldValue, weight: .semibold).monospacedDigit())
                     .foregroundStyle(isLocked ? AureaColors.muted : tint)
-                    .lineLimit(1).minimumScaleFactor(PanelMetrics.fieldValueMin / PanelMetrics.fieldValue).padding(.horizontal, 4)
+                    .lineLimit(1).minimumScaleFactor(PanelMetrics.fieldValueMin / PanelMetrics.fieldValue)
+                    .padding(.leading, inside ? 17 : 4).padding(.trailing, inside ? 6 : 4)
                     .frame(width: PanelMetrics.fieldWidth)
                     .frame(minHeight: PanelMetrics.fieldHeight)
+                    .overlay(alignment: .leading) {
+                        if inside {
+                            Text(label).font(.aurea(size: 10, weight: .bold)).foregroundStyle(AureaColors.muted).padding(.leading, 8)
+                        }
+                    }
                     .background(TransformPillShape(corners: corners).fill(AureaColors.chip))
-                Text(label).font(.aurea(size: PanelMetrics.fieldLabel)).foregroundStyle(AureaColors.muted)
-                    .lineLimit(1).minimumScaleFactor(0.7).frame(width: PanelMetrics.fieldWidth)
+                if !inside {
+                    Text(label).font(.aurea(size: PanelMetrics.fieldLabel)).foregroundStyle(AureaColors.muted)
+                        .lineLimit(1).minimumScaleFactor(0.7).frame(width: PanelMetrics.fieldWidth)
+                }
             }
             .frame(width: PanelMetrics.fieldWidth)
             .frame(minHeight: PanelMetrics.touch, alignment: .top)
@@ -1526,11 +1536,13 @@ enum TransformPillCorners { case all, leading, trailing, square }
 /// Retângulo com raio 5 só nos cantos pedidos (o `UnevenRoundedRectangle` é do iOS 17).
 struct TransformPillShape: Shape {
     var corners: TransformPillCorners = .all
-    var radius: CGFloat = PanelMetrics.fieldRadius
+    var radius: CGFloat = AureaSkin.radius(PanelMetrics.fieldRadius, 13)
     func path(in rect: CGRect) -> Path {
         let r = min(radius, rect.height / 2, rect.width / 2)
-        let left: CGFloat = corners == .all || corners == .leading ? r : 0
-        let right: CGFloat = corners == .all || corners == .trailing ? r : 0
+        // Visual do AUREA: cada campo é uma caixa solta, redonda dos quatro lados.
+        let whole: Bool = AureaSkin.on || corners == .all
+        let left: CGFloat = whole || corners == .leading ? r : 0
+        let right: CGFloat = whole || corners == .trailing ? r : 0
         var p = Path()
         p.move(to: CGPoint(x: rect.minX + left, y: rect.minY))
         p.addLine(to: CGPoint(x: rect.maxX - right, y: rect.minY))
@@ -1615,6 +1627,30 @@ struct PanelTabTags: View {
             }
             .allowsHitTesting(false)
         }
+    }
+}
+
+/// Visual do AUREA: o campo de pontinhos que diz "deslize aqui" (abaixo dos campos, quando há). Par do `PadDots`.
+private struct TransformPadDots: View {
+    let fields: Bool
+    var body: some View {
+        Canvas { context, size in
+            let step: CGFloat = 16, r: CGFloat = 1
+            let top: CGFloat = fields ? 62 : 14
+            let cols = Int((size.width - step) / step), rows = Int((size.height - top - step * 0.6) / step)
+            guard cols > 0, rows > 0 else { return }
+            let left: CGFloat = (size.width - CGFloat(cols) * step) / 2
+            var dots = Path()
+            for row in 0...rows {
+                for col in 0...cols {
+                    let x: CGFloat = left + CGFloat(col) * step - r
+                    let y: CGFloat = top + CGFloat(row) * step - r
+                    dots.addEllipse(in: CGRect(x: x, y: y, width: r * 2, height: r * 2))
+                }
+            }
+            context.fill(dots, with: .color(AureaColors.muted.opacity(0.3)))
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -1825,7 +1861,7 @@ struct AnchorPresetGrid: View {
         }
         // 0.3.4 painéis: 40 (antes 30), par do Android (campo de 36 + 4).
         .frame(width: PanelMetrics.fieldHeight + 4, height: PanelMetrics.fieldHeight + 4)
-        .background(AureaColors.controlButton, in: RoundedRectangle(cornerRadius: PanelMetrics.fieldRadius))
+        .background(AureaSkin.on ? AureaColors.chipHigh : AureaColors.controlButton, in: RoundedRectangle(cornerRadius: AureaSkin.radius(PanelMetrics.fieldRadius, 13)))
         .accessibilityLabel(AureaText.t("panel_ancora_predefinida"))
     }
 }

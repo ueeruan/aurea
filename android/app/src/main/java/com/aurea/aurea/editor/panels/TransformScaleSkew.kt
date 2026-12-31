@@ -1,5 +1,6 @@
 package com.aurea.aurea.editor.panels
 
+import com.aurea.aurea.ui.theme.AureaSkin
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -284,7 +285,7 @@ internal fun ColumnScope.ScaleFace(env: PanelEnv, depth: Boolean) {
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Box(
-                    Modifier.size(TfFieldDims.Height).clip(RoundedCornerShape(TfFieldDims.Radius)).background(AureaColors.ControlButton),
+                    Modifier.size(TfFieldDims.Height).clip(RoundedCornerShape(TfFieldDims.Radius)).background(if (AureaSkin.on) AureaColors.ChipHigh else AureaColors.ControlButton),
                     contentAlignment = Alignment.Center,
                 ) {
                     CupertinoIcon(CupertinoGlyph.Link, 20.dp, if (locked) AureaColors.Accent else AureaColors.Muted)

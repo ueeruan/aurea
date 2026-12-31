@@ -1,5 +1,6 @@
 package com.aurea.aurea.editor
 
+import com.aurea.aurea.ui.theme.AureaSkin
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.animation.core.Animatable
@@ -850,6 +851,7 @@ internal fun CanvasZoomMode(store: EditorStore, modifier: Modifier) {
                     .tocavel(enabled = hasSelection, haptic = true) { StageView.zoomLock = !StageView.zoomLock },
                 contentAlignment = Alignment.Center,
             ) {
+                if (AureaSkin.on) Box(Modifier.size(36.dp).background(AureaColors.Chip, androidx.compose.foundation.shape.CircleShape))
                 CupertinoIcon(
                     ShellGlyph.ZoomIn, 22.dp,
                     when {

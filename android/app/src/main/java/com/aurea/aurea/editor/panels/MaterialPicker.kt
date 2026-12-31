@@ -1,5 +1,9 @@
 package com.aurea.aurea.editor.panels
 
+import com.aurea.aurea.ui.ds.MinItem
+import com.aurea.aurea.ui.ds.MinStrip
+import com.aurea.aurea.ui.ds.MinFold
+import com.aurea.aurea.ui.ds.LocalAureaMin
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -93,6 +97,18 @@ internal fun MaterialPicker(
     val current = options.firstOrNull { it.id == selected } ?: options.first()
     val turn by animateFloatAsState(if (open) 180f else 0f, tween(180), label = "chevron")
     val hint = stringResource(R.string.mat3d_picker_hint)
+    if (LocalAureaMin.current) {
+        // As partes em bolas numa fileira: um toque escolhe quem recebe.
+        MinFold(stringResource(R.string.m3d_apply_to), current.label, tag, open, { open = it }) {
+            MinStrip(Modifier.testTag("$tag.card")) {
+                options.forEach { option ->
+                    MinItem(option.label, option.id == current.id, Modifier.testTag(option.tag), width = androidx.compose.ui.unit.Dp.Unspecified, figure = 44.dp,
+                        onClick = { if (option.id != current.id) onPick(option.id) }) { MaterialBall(option.thumb, option.fallback, 44.dp) }
+                }
+            }
+        }
+        return
+    }
     if (com.aurea.aurea.ui.ds.LocalAmParams.current) {
         // Jeito do Alight Motion: rótulo na coluna dos nomes, caixa com a bola e o nome; a lista abre embaixo.
         Column(Modifier.fillMaxWidth()) {

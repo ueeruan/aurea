@@ -911,6 +911,7 @@ para editar la curva.</string>
     <string name="settings_group_theme">Tema</string>
     <string name="settings_theme_note">Cambia los colores de la app al instante. El video exportado no cambia.</string>
     <string name="theme_aurea">Aurea</string>
+    <string name="theme_night">Noche</string>
     <string name="theme_midnight">Medianoche</string>
     <string name="theme_graphite">Grafito</string>
     <string name="theme_emerald">Esmeralda</string>
@@ -2537,6 +2538,7 @@ para editar la curva.</string>
     <string name="app_text_anim_add_failed">No se pudo añadir la animación de texto.</string>
     <string name="app_open_notice_damaged">el archivo principal estaba dañado; abrimos la última copia válida</string>
     <string name="app_open_notice_partial">el proyecto se abrió con partes faltantes (se guardó el archivo original)</string>
+    <string name="app_open_notice_light">el proyecto se abrió en modo ligero: las capas 3D y las que tienen un efecto activo no aparecen en la vista previa. Desactiva o elimina la que causó el problema y abre el proyecto de nuevo desde la pantalla de inicio</string>
     <string name="app_open_notice_old_version">proyecto de una versión anterior: se guardó una copia del original</string>
     <string name="app_open_notice_missing">%1$d medio(s)/fuente(s)/modelo(s) no encontrado(s): su lugar queda marcado para volver a vincular</string>
     <string name="app_project_copy_title">%1$s (copia)</string>

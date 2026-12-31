@@ -156,6 +156,8 @@ private fun KitBlock(content: @Composable ColumnScope.() -> Unit) =
 /** Uma aba de um assunto só: um cartão no fluxo novo, o bloco solto fora dele. */
 @Composable
 private fun SceneCardBlock(title: Int, tag: String, content: @Composable ColumnScope.() -> Unit) {
+    // A linha "Chão" que abriu isto já é o título.
+    if (com.aurea.aurea.ui.ds.LocalAureaMin.current && tag == "env3d.floor") { Column(Modifier.fillMaxWidth(), content = content); return }
     if (LocalAmParams.current) AmCard(stringResource(title), tag = tag, content = content) else KitBlock(content)
 }
 
@@ -713,4 +715,110 @@ private fun EnvValueRow(
         onKeyframe = onKeyframe,
         keyTag = keyTag,
     )
+}
+
+// =============================================================================
+// SEM CAIXAS (31/12/2026): a aba Luz com a bola e a aba Cena do painel único.
+// =============================================================================
+
+/** LUZ do objeto: arrasta-se a luz na bola; intensidade e claridade ao lado; o resto em "Mais ajustes". */
+@Composable
+internal fun LightMinPage(env: PanelEnv) {
+    val store = env.store
+    androidx.compose.runtime.LaunchedEffect(store.primary) { store.refreshObjectEnvironment() }
+    val e = store.objectEnvironment?.takeIf { it.size >= 5 }
+    val shadows by remember(store) { derivedStateOf { store.modelShadows } }
+    val locked = store.detail?.locked == true
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -> if (uri != null) store.importObjectHdri(uri) }
+    val shadow: @Composable () -> Unit = {
+        shadows?.let { cur -> EnvToggle(stringResource(R.string.amin_shadow), cur.first, "panel3d.shadow.cast") { store.setModelShadows(it, cur.second) } }
+    }
+    var openEnv by rememberSaveable { mutableStateOf(false) }
+    var openMore by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().testTag("panel3d.lightTab")) {
+        if (e != null) {
+            val asset = store.objectEnvironmentAsset
+            val own = e[0] >= 0.5f
+            val studio = if (own && (asset and -0x100000000L) == com.aurea.aurea.state.OBJECT_STUDIO_KEY) (asset and 0xFFFFFFFFL).toInt() else 0
+            val hdr = own && studio == 0 && asset != 0L
+            // Mexer na luz de quem usa a da cena dá ao objeto uma luz própria (estúdio Produto), no mesmo Desfazer.
+            val ensureOwn = { if ((store.objectEnvironment?.getOrNull(0) ?: 0f) < 0.5f) store.setObjectStudio(2) }
+            val light = remember(store.primary, store.detail, store.curveRevision, store.panelPlayhead, e) { if (own) store.queryObjectLight() else null }
+            fun look(i: Int) = when {
+                (light?.getOrNull(4 + i) ?: 0f) >= 1.5f -> com.aurea.aurea.ui.ds.KeyframeLook.KeyHere
+                (light?.getOrNull(4 + i) ?: 0f) >= 0.5f -> com.aurea.aurea.ui.ds.KeyframeLook.Animated
+                else -> com.aurea.aurea.ui.ds.KeyframeLook.None
+            }
+            fun value(i: Int, still: Float) = light?.getOrNull(i) ?: still
+            val rotation = if (own) value(1, e[3]) else 0f
+            val elevation = if (own) value(3, 0f) else 0f
+            @Composable fun row(label: Int, i: Int, shown: Float, lo: Float, hi: Float, unit: String, normal: Float, scale: Float, tag: String) =
+                EnvValueRow(env, stringResource(label), shown * scale, 1f, lo, hi, unit, normal, "luz do objeto", keyframe = look(i),
+                    onKeyframe = { store.beginGesture("luz do objeto"); ensureOwn(); store.toggleObjectLightKey(i); store.endGesture() }, keyTag = "panel3d.objlight.$tag.key") {
+                    ensureOwn(); store.setObjectLightParam(i, it / scale)
+                }
+            LightMinFrame(ball = { m ->
+                LightBall(rotation, elevation, own, !locked, onStart = { store.beginGesture("luz do objeto"); ensureOwn() },
+                    onMove = { r, h -> store.setObjectLightParam(1, r); store.setObjectLightParam(3, h) }, onEnd = { store.endGesture() }, modifier = m)
+            }) {
+                row(R.string.panel_intensidade, 0, if (own) value(0, e[2]) else 1f, 0f, 400f, "%", 100f, 100f, "intensity")
+                row(R.string.s3d_brightness, 2, if (own) value(2, e[4]) else 1f, 5f, 400f, "%", 100f, 100f, "exposure")
+                shadow()
+            }
+            val now = stringResource(when { !own -> R.string.s3d_light_scene; hdr -> R.string.s3d_light_yours; else -> EnvStudios.getOrElse(studio) { R.string.s3d_light_yours } })
+            com.aurea.aurea.ui.ds.MinFold(stringResource(R.string.amin_light_env), now, "panel3d.objlight", openEnv, { openEnv = it }) {
+                SceneCardRow {
+                    SceneCardTile(stringResource(R.string.s3d_light_scene), null, !own, "panel3d.objlight.scene", Modifier.width(SceneCardWidth), CupertinoGlyph.Cube) { if (own) store.setObjectEnvironment(0) }
+                    for (i in 1 until EnvStudios.size) {
+                        SceneCardTile(stringResource(EnvStudios[i]), rememberSceneCard(store, SCENE_CARD_LIGHT, i), studio == i, "panel3d.objlight.$i", Modifier.width(SceneCardWidth)) { if (studio != i) store.setObjectStudio(i) }
+                    }
+                    SceneCardTile(stringResource(R.string.s3d_light_yours), null, hdr, "panel3d.objlight.hdr", Modifier.width(SceneCardWidth), CupertinoGlyph.Photo) { pick.launch(HdrMimes) }
+                }
+            }
+            com.aurea.aurea.ui.ds.MinFold(stringResource(R.string.amin_more_settings), null, "panel3d.more", openMore, { openMore = it }) {
+                row(R.string.pn_env_rotate_light, 1, rotation, -360f, 360f, "°", 0f, 1f, "rotation")
+                row(R.string.m3d_obj_light_elevation, 3, elevation, -90f, 90f, "°", 0f, 1f, "elevation")
+                LightMinExtras(store)
+            }
+        } else {
+            shadow()
+            LightMinExtras(store)
+        }
+    }
+}
+
+/** Receber sombra, interior e cores sem luz: o que era do cartão "Mais". */
+@Composable
+private fun LightMinExtras(store: EditorStore) {
+    val shadows by remember(store) { derivedStateOf { store.modelShadows } }
+    shadows?.let { cur -> EnvToggle(stringResource(R.string.pn_t3d_receive_shadow), cur.second, "panel3d.shadow.receive") { store.setModelShadows(cur.first, it) } }
+    LightExtraToggles(store)
+}
+
+/** A CENA: o ambiente em fotos, mostrar no fundo, o chão e o resto (luz, efeitos e qualidade) dobrados. */
+@Composable
+internal fun SceneMinPage(env: PanelEnv) {
+    val store = env.store
+    val (settings, change) = rememberSceneSettings(store)
+    val now = settings.getOrNull(AT_MOOD)?.toInt() ?: -1
+    val floor = settings.getOrNull(AT_FLOOR_LOOK)?.toInt() ?: 0
+    val asked = Scene3DOpen.fold
+    Column(Modifier.fillMaxWidth().testTag("env3d.moods")) {
+        SceneCardRow {
+            SceneMoodOrder.forEach { i ->
+                SceneCardTile(stringResource(SceneMoods[i]), rememberSceneCard(store, SCENE_CARD_MOOD, i), now == i, "env3d.mood.$i", Modifier.width(100.dp)) { change(SET_MOOD, i.toFloat()) }
+            }
+        }
+        val background = (store.environment.getOrNull(3) ?: 0f) > .5f
+        EnvToggle(stringResource(R.string.amin_show_background), background, "env3d.background") { store.setEnvironmentBackground(it) }
+        com.aurea.aurea.ui.ds.MinFold(stringResource(R.string.fxl_floor), stringResource(EnvFloors.getOrElse(floor) { EnvFloors[0] }), "env3d.floorRow", asked == Tab3D.Floor,
+            { Scene3DOpen.fold = if (it) Tab3D.Floor else null }) { SceneFloorTab(env) }
+        val more = asked == Tab3D.Light || asked == Tab3D.Fx || asked == Tab3D.Render
+        com.aurea.aurea.ui.ds.MinFold(stringResource(R.string.amin_more_settings), stringResource(R.string.amin_more_settings_hint), "env3d.more", more,
+            { Scene3DOpen.fold = if (it) Tab3D.Light else null }) {
+            SceneLightTab(env)
+            SceneEffectsTab(env)
+            SceneQualityTab(env)
+        }
+    }
 }

@@ -112,6 +112,8 @@ inline constexpr u8 kUiModeComposition = 0;
 /// A Edição de trilha magnética (0.2.5 a 1.1.4). Só existe no arquivo: ao abrir, vira [kUiModeEdit].
 inline constexpr u8 kUiModeLegacyEdit = 1;
 inline constexpr u8 kUiModeEdit = 2;
+/// AUREACUT: corte rápido com trilha principal que se fecha sozinha (EngineCut.cpp).
+inline constexpr u8 kUiModeCut = 3;
 
 struct EditorSettings {
     PreviewScale previewScale = PreviewScale::Auto;
@@ -127,8 +129,8 @@ struct EditorSettings {
     std::vector<u64> selectedLayers;   ///< handles empacotados
     /// INTERFACE do projeto: 0 = Composição (camadas empilhadas, a principal e o
     /// padrão), 2 = Edição (1.1.5: as mesmas camadas em faixas, com as ferramentas
-    /// embaixo). Gravada no fim da seção do projeto: arquivo antigo, sem o byte,
-    /// abre em Composição; app antigo lê o 2 como 0.
+    /// embaixo), 3 = AUREACUT (corte rápido). Gravada no fim da seção do projeto: arquivo antigo, sem o byte,
+    /// abre em Composição; app antigo lê o 2 e o 3 como 0.
     u8   uiMode = kUiModeComposition;
     /// Só da leitura: o ímã ANTES da Edição antiga ([EditMagnetBefore]), para a conversão.
     u8   magnetBeforeEdit = 0;

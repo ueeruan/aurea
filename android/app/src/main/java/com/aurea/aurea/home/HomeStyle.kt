@@ -1,5 +1,7 @@
 package com.aurea.aurea.home
 
+import com.aurea.aurea.ui.theme.aureaPick
+import com.aurea.aurea.ui.theme.AureaSkin
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -138,16 +140,17 @@ internal fun HomePill(label: String, selected: Boolean, tag: String, onClick: ()
         }, tween(150), label = "pilula-fundo",
     )
     val ink = when {
-        selected -> AureaColors.HomeOnPillSelected
+        selected -> if (AureaSkin.on) Color.White else AureaColors.HomeOnPillSelected
         pressed -> AureaColors.HomeOnPillPressed
         else -> AureaColors.HomeOnPillUnselected
     }
     Box(
         Modifier
             .heightIn(min = OmegaHomeDims.PillHeight)
-            .homeShadow(12.dp, shape, if (selected) AureaColors.HomeShadowStrong else AureaColors.HomeShadowSoft)
-            .clip(shape)
-            .background(fill)
+            .then(if (AureaSkin.on) Modifier.aureaPick(selected, AureaSkin.Capsule) else Modifier
+                .homeShadow(12.dp, shape, if (selected) AureaColors.HomeShadowStrong else AureaColors.HomeShadowSoft)
+                .clip(shape)
+                .background(fill))
             .testTag(tag)
             .semantics { role = Role.Tab; this.selected = selected }
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -171,7 +174,10 @@ internal fun HomeSubtabs(options: List<Pair<String, String>>, selected: Int, onS
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(Modifier.width(4.dp))
-        options.forEachIndexed { i, (label, tag) ->
+        // Visual do AUREA: as abas dentro de uma cápsula, a escolhida em tubo.
+        if (AureaSkin.on) Row(Modifier.clip(AureaSkin.Capsule).background(AureaColors.Chip).padding(3.dp)) {
+            options.forEachIndexed { i, (label, tag) -> HomePill(label, i == selected, tag) { onSelect(i) } }
+        } else options.forEachIndexed { i, (label, tag) ->
             HomePill(label, i == selected, tag) { onSelect(i) }
         }
         Spacer(Modifier.width(4.dp))

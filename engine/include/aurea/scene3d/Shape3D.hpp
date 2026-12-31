@@ -153,6 +153,12 @@ using Shape3DPathResolver = std::function<std::string(const std::string&)>;
 /// Lê PNG/JPEG/BMP/TGA do disco para RGBA8 (reduzida até `maxSize`).
 [[nodiscard]] bool load_shape3d_image(const std::string& path, u32 maxSize, Image& out, u64 memoryBudget = 64ull << 20);
 
+/// A textura de uma forma ou texto 3D: `residentBudget` limita só os pixels que
+/// FICAM na memória. O rascunho da decodificação tem teto próprio e uma imagem que
+/// não caberia inteira entra reduzida (nunca abaixo de 128 px), em vez de virar
+/// "textura ausente" num projeto cheio. Uma cópia já viva em outra forma é reusada.
+[[nodiscard]] bool load_shape3d_texture(const std::string& path, u32 maxSize, Image& out, u64 residentBudget);
+
 /// Valor do canal da parte no instante local (fracionário): keyframes, ou o
 /// valor parado da trilha, ou o neutro (0 posição/rotação, 1 escala).
 [[nodiscard]] f32 shape3d_part_value(const Layer& layer, u32 part, u32 channel, f64 localTime) noexcept;

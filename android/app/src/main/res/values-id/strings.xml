@@ -910,6 +910,7 @@ untuk mengedit kurvanya.</string>
     <string name="settings_group_theme">Tema</string>
     <string name="settings_theme_note">Mengubah warna aplikasi seketika. Video yang diekspor tidak berubah.</string>
     <string name="theme_aurea">Aurea</string>
+    <string name="theme_night">Malam</string>
     <string name="theme_midnight">Tengah malam</string>
     <string name="theme_graphite">Grafit</string>
     <string name="theme_emerald">Zamrud</string>
@@ -2535,6 +2536,7 @@ untuk mengedit kurvanya.</string>
     <string name="app_text_anim_add_failed">Animasi teks tidak dapat ditambahkan.</string>
     <string name="app_open_notice_damaged">file utama rusak; kami membuka salinan valid terakhir</string>
     <string name="app_open_notice_partial">proyek terbuka dengan bagian yang hilang (file asli disimpan)</string>
+    <string name="app_open_notice_light">proyek dibuka dalam mode ringan: lapisan 3D dan lapisan dengan efek aktif tidak tampil di pratinjau. Matikan atau hapus lapisan penyebab masalah, lalu buka lagi proyek dari layar utama</string>
     <string name="app_open_notice_old_version">proyek dari versi sebelumnya: salinan aslinya telah disimpan</string>
     <string name="app_open_notice_missing">%1$d media/font/model tidak ditemukan — tempatnya ditandai untuk ditautkan ulang</string>
     <string name="app_project_copy_title">%1$s (salinan)</string>

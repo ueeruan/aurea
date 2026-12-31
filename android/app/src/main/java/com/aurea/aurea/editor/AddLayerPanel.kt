@@ -1,5 +1,10 @@
 package com.aurea.aurea.editor
 
+import com.aurea.aurea.ui.theme.boldBallColor
+import com.aurea.aurea.ui.theme.LocalBoldBall
+import com.aurea.aurea.ui.theme.BoldIcon
+import com.aurea.aurea.ui.theme.BoldGlyph
+import com.aurea.aurea.ui.theme.AureaSkin
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -144,28 +149,37 @@ internal fun AddLayerPanel(
     modifier: Modifier = Modifier.fillMaxSize(),
     /** A gaveta flutuante com o ✕ (tablet/celular). O Aurea PC passa `false`: painel fixo da biblioteca. */
     chrome: Boolean = true,
+    /** Celular e tablet: a aba 3D sem caixas. A janela do modo Edição passa `false`. */
+    minimal: Boolean = AureaSkin.on && chrome,
 ) {
     val close = { ui.adding = false }
+    var more3D by rememberSaveable { mutableStateOf(false) }
+    val min3D = minimal && ui.addTab == AddTab.Model3D
     val closeLabel = stringResource(R.string.editor_fechar_adicionar)
-    val card = RoundedCornerShape(16.dp)
+    val card = RoundedCornerShape(AureaSkin.radius(16.dp, 24.dp))
     Column(
         (if (chrome) modifier.padding(horizontal = 8.dp, vertical = 4.dp).clip(card)
-            .background(AureaColors.Surface).border(1.dp, AureaColors.EditorBarLine, card) else modifier)
+            .background(if (AureaSkin.on) AureaSkin.panel else AureaColors.Surface).then(if (AureaSkin.on) Modifier else Modifier.border(1.dp, AureaColors.EditorBarLine, card)) else modifier)
             .testTag("add.panel"),
     ) {
         if (chrome) {
             Row(
-                Modifier.fillMaxWidth().background(AureaColors.EditorBar).padding(start = 16.dp),
+                Modifier.fillMaxWidth().background(if (AureaSkin.on) Color.Transparent else AureaColors.EditorBar).padding(start = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AddBarIcon(ui.addTab, 21.dp, AureaColors.Accent)
-                Text(stringResource(ui.addTab.label), Modifier.weight(1f).semantics { heading() },
+                if (min3D && more3D) {
+                    val back = stringResource(R.string.shape3d_back)
+                    Box(Modifier.size(32.dp, 44.dp).testTag("add.model3d.back").semantics { contentDescription = back }.tocavel(shrink = 1f) { more3D = false },
+                        contentAlignment = Alignment.CenterStart) { CupertinoIcon(CupertinoGlyph.ChevronLeft, 18.dp, AureaColors.Text) }
+                } else if (!min3D) AddBarIcon(ui.addTab, 21.dp, if (AureaSkin.on) AureaColors.Text else AureaColors.Accent)
+                Text(stringResource(if (!min3D) ui.addTab.label else if (more3D) R.string.amin_more else R.string.studio_shapes), Modifier.weight(1f).semantics { heading() },
                     style = AureaType.of(17f, FontWeight.SemiBold, color = AureaColors.Text))
                 Box(Modifier.size(52.dp).testTag("add.close")
                     .semantics { contentDescription = closeLabel }
                     .tocavel(shrink = 1f, onClick = close), contentAlignment = Alignment.Center) {
-                    CupertinoIcon(CupertinoGlyph.Xmark, 16.dp, AureaColors.Muted)
+                    if (AureaSkin.on && !min3D) Box(Modifier.size(34.dp).background(AureaColors.Chip, CircleShape))
+                    CupertinoIcon(CupertinoGlyph.Xmark, 16.dp, if (AureaSkin.on) AureaColors.Text else AureaColors.Muted)
                 }
             }
         }
@@ -180,8 +194,8 @@ internal fun AddLayerPanel(
                     },
                 ))
                 AddTab.TextPresets -> TextPresetStrip(store, ui, close)
-                AddTab.Element -> ElementGrid(store, ui, close)
-                AddTab.Model3D -> Model3DGrid(store, ui, close)
+                AddTab.Element -> ElementGrid(store, ui, close, minimal)
+                AddTab.Model3D -> Model3DGrid(store, ui, close, minimal, more3D) { more3D = it }
                 AddTab.Draw -> ObjectGrid(listOf(
                     ObjectCell(stringResource(R.string.editor_mao_livre), "add.draw.freehand", glyph = ShellGlyph.Scribble) {
                         if (store.playing) store.pause()
@@ -240,12 +254,12 @@ internal fun ObjectGrid(cells: List<ObjectCell>, footer: String? = null, warning
 
 @Composable
 private fun ObjectCellView(cell: ObjectCell, modifier: Modifier) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(AureaSkin.radius(12.dp, 15.dp))
     Row(
         modifier
             .heightIn(min = 62.dp)
             .clip(shape)
-            .background(AureaColors.SurfaceHigh)
+            .background(if (AureaSkin.on) AureaSkin.tile else AureaColors.SurfaceHigh)
             .semantics { contentDescription = cell.label }
             .testTag(cell.tag)
             .tocavel(onClick = cell.onClick)
@@ -342,8 +356,8 @@ private fun ShapeCell(preset: Int, label: String, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(10.dp))
-            .background(AureaColors.SurfaceHigh)
+            .clip(RoundedCornerShape(AureaSkin.radius(10.dp)))
+            .background(if (AureaSkin.on) AureaSkin.tile else AureaColors.SurfaceHigh)
             .semantics { contentDescription = label }
             .testTag("add.shape.$preset")
             .tocavel(onClick = onClick)
@@ -488,7 +502,7 @@ internal fun DrawScope.drawShapePreset(preset: Int, fill: Color = ShellColors.Do
  * pela faixa dos outros projetos.
  */
 @Composable
-private fun ElementGrid(store: EditorStore, ui: EditorUi, close: () -> Unit) {
+private fun ElementGrid(store: EditorStore, ui: EditorUi, close: () -> Unit, minimal: Boolean) {
     var projects by rememberSaveable { mutableStateOf(false) }
     var transitions by rememberSaveable { mutableStateOf(false) }
     if (transitions) TransitionLibraryDialog(store, onDismiss = { transitions = false }, onApply = {
@@ -501,8 +515,15 @@ private fun ElementGrid(store: EditorStore, ui: EditorUi, close: () -> Unit) {
     }
     val pickToGroup = stringResource(R.string.sh_add_pick_layers_to_group)
     val emptyGroupName = stringResource(R.string.om_add_empty_group)
+    // Câmera e Nulo moram na barra de baixo; escondidos nela (Personalizar), voltam para cá.
+    val inBar = if (minimal) appCustomization().addBar.visible else emptyList()
+    // Presets de texto e Desenho saíram da barra e moram aqui, ao lado do Vetor.
+    val fromBar = if (!minimal) emptyList() else listOf(
+        ObjectCell(stringResource(R.string.tp_title), "add.element.textPresets", glyph = CupertinoGlyph.WandStars) { ui.addTab = AddTab.TextPresets },
+        ObjectCell(stringResource(R.string.sh_add_tab_draw), "add.element.draw", glyph = ShellGlyph.Scribble) { openAdd(store, ui, AddTab.Draw) },
+    )
     ObjectGrid(
-        listOf(
+        fromBar + listOf(
             // D6: Câmera aqui (referência) e também na 3D.
             ObjectCell(stringResource(R.string.om_add_camera), "add.element.camera", glyph = CupertinoGlyph.CameraFill) {
                 store.addCamera(); close()
@@ -544,7 +565,8 @@ private fun ElementGrid(store: EditorStore, ui: EditorUi, close: () -> Unit) {
             ObjectCell(stringResource(R.string.sh_add_tab_vector), "add.element.vector", glyph = CupertinoGlyph.PencilOutline) {
                 ui.addTab = AddTab.Vector
             },
-        ) + com.aurea.aurea.effects.pluginAddCells(store, close),
+        ).filterNot { (it.tag == "add.element.camera" && ADD_BAR_CAMERA in inBar) || (it.tag == "add.element.null" && ADD_BAR_NULL in inBar) } +
+            com.aurea.aurea.effects.pluginAddCells(store, close),
     )
 }
 
@@ -742,7 +764,7 @@ private fun DrawScope.drawTerrainIcon(c: Color = ShellColors.DockTileContent) {
 // =============================================================================
 
 @Composable
-private fun Model3DGrid(store: EditorStore, ui: EditorUi, close: () -> Unit) {
+private fun Model3DGrid(store: EditorStore, ui: EditorUi, close: () -> Unit, minimal: Boolean, more: Boolean, onMore: (Boolean) -> Unit) {
     // glTF/GLB/FBX/OBJ do aparelho. O tipo MIME de modelo 3D varia por
     // gerenciador de arquivos; o filtro real é a extensão, no store.
     // Seleção múltipla: o FBX/OBJ vem com as texturas e o .mtl (ou um .zip).
@@ -767,21 +789,20 @@ private fun Model3DGrid(store: EditorStore, ui: EditorUi, close: () -> Unit) {
         close()
         store.importLibraryModel(id, name)
     }, onDismiss = { library = false })
+    val shapeCells = com.aurea.aurea.state.Shape3DCatalog.names.indices.filter { it != com.aurea.aurea.state.Shape3DCatalog.CLOUD }.map { k ->
+        k to ObjectCell(stringResource(com.aurea.aurea.state.Shape3DCatalog.names[k]), "shape3d.add.$k", draw = { drawShape3DIcon(k) }) {
+            store.addShape3D(k)
+            close()
+        }
+    }
     if (shapes) {
         ObjectGrid(
-            listOf(ObjectCell(stringResource(R.string.shape3d_back), "add.model3d.back", glyph = CupertinoGlyph.ChevronLeft) { shapes = false }) +
-                com.aurea.aurea.state.Shape3DCatalog.names.indices.filter { it != com.aurea.aurea.state.Shape3DCatalog.CLOUD }.map { k ->
-                    ObjectCell(stringResource(com.aurea.aurea.state.Shape3DCatalog.names[k]), "shape3d.add.$k", draw = { drawShape3DIcon(k) }) {
-                        store.addShape3D(k)
-                        close()
-                    }
-                },
+            listOf(ObjectCell(stringResource(R.string.shape3d_back), "add.model3d.back", glyph = CupertinoGlyph.ChevronLeft) { shapes = false }) + shapeCells.map { it.second },
             footer = stringResource(R.string.shape3d_hint),
         )
         return
     }
-    ObjectGrid(
-        listOf(
+    val cells = listOf(
             ObjectCell(stringResource(R.string.model_library_3d), "add.model3d.library", glyph = CupertinoGlyph.Cube,
                 tint = AureaColors.Accent) { library = true },
             ObjectCell(stringResource(R.string.fx3d_name_money), "add.model3d.money", glyph = CupertinoGlyph.Sparkles, tint = ShellColors.Text3D) {
@@ -825,10 +846,23 @@ private fun Model3DGrid(store: EditorStore, ui: EditorUi, close: () -> Unit) {
                 draw = { drawShape3DIcon(com.aurea.aurea.state.Shape3DCatalog.CLOUD) }) {
                 if (store.addShape3D(com.aurea.aurea.state.Shape3DCatalog.CLOUD) >= 0) close()
             },
-        ),
-        footer = stringResource(R.string.sh_add_model_3d_hint),
-        warning = stringResource(R.string.model3d_risk_warning),
-    )
+        )
+    val footer = stringResource(R.string.sh_add_model_3d_hint)
+    val warning = stringResource(R.string.model3d_risk_warning)
+    if (minimal) {
+        val cameraInBar = ADD_BAR_CAMERA in appCustomization().addBar.visible
+        val names = mapOf("add.model3d.text" to null, "add.model3d.image" to R.string.amin_photo_3d, "add.model3d.file" to R.string.amin_my_model,
+            "add.model3d.terrain" to null, "add.model3d.cloud" to null)
+        val create = names.map { (tag, name) ->
+            val cell = cells.first { it.tag == tag }
+            if (name == null) cell else ObjectCell(stringResource(name), cell.tag, cell.glyph, cell.tint, cell.draw, cell.locked, cell.onClick)
+        } + ObjectCell(stringResource(R.string.amin_more), "add.model3d.more", glyph = CupertinoGlyph.Ellipsis) { onMore(true) }
+        Add3DMinGrid(shapeCells, create, cells.filter {
+            it.tag !in names && it.tag != "add.model3d.shapes" && !(it.tag == "add.model3d.camera" && cameraInBar)
+        }, more, footer, warning)
+        return
+    }
+    ObjectGrid(cells, footer = footer, warning = warning)
 }
 
 // =============================================================================
@@ -1050,7 +1084,7 @@ internal fun AddLayerOverlay(store: EditorStore, ui: EditorUi) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.widthIn(max = 380.dp).fillMaxWidth().heightIn(max = minOf(maxHeight, 300.dp)).height(EditorLayout.ADD_CONTENT.dp + 40.dp)
                 .clip(RoundedCornerShape(20.dp)).border(1.dp, AureaColors.Action, RoundedCornerShape(20.dp))) {
-                AddLayerPanel(store, ui, Modifier.fillMaxSize())
+                AddLayerPanel(store, ui, Modifier.fillMaxSize(), minimal = false)
             }
         }
     }
@@ -1060,11 +1094,18 @@ internal fun AddLayerOverlay(store: EditorStore, ui: EditorUi) {
 // Barra rolável de adicionar
 // =============================================================================
 
-/** Ordem da barra, com os mesmos destinos e identificadores do iOS. */
-internal val ADD_BAR_TABS = listOf(
-    AddTab.Shape, AddTab.Media, AddTab.Audio, AddTab.Text, AddTab.Element,
-    AddTab.TextPresets, AddTab.Model3D, AddTab.Draw, AddTab.Vector,
-)
+/**
+ * As categorias da barra, com os mesmos destinos e identificadores do iOS. Presets de texto,
+ * Desenho e Vetor moram dentro de Elemento ([ADD_IN_ELEMENT]).
+ */
+internal val ADD_BAR_TABS = listOf(AddTab.Shape, AddTab.Media, AddTab.Audio, AddTab.Text, AddTab.Element, AddTab.Model3D)
+
+/** Abertas a partir de Elemento: o botão dele fica aceso e o toque volta para a grade. */
+internal val ADD_IN_ELEMENT = setOf(AddTab.TextPresets, AddTab.Draw, AddTab.Vector)
+
+/** Botões da barra que criam a camada na hora, sem folha. */
+internal const val ADD_BAR_CAMERA = "Camera3D"
+internal const val ADD_BAR_NULL = "Null"
 
 /** 1.1.5: o id de Legendas na ordem personalizável da barra (os outros são `AddTab.name`). */
 internal const val ADD_BAR_CAPTIONS = "Captions"
@@ -1084,8 +1125,60 @@ private val ADD_BAR_STROKE: Float get() = AureaIconStyle.Line
  * nós; Elemento: flor; Desenho: imagem com lápis), com a mesma geometria no iOS.
  */
 @Composable
+internal fun AddBarNullIcon(size: Dp, tint: Color, modifier: Modifier = Modifier) {
+    val ball = LocalBoldBall.current ?: boldBallColor(tint)
+    Canvas(modifier.size(size)) {
+        if (!AureaSkin.on) { drawNullIcon(tint); return@Canvas }
+        // O quadrado do nulo aberto no canto da bolinha, com a diagonal até ela.
+        val (u, o) = addBarUnit()
+        fun p(x: Float, y: Float) = Offset(o.x + x * u, o.y + y * u)
+        val stroke = Stroke(2.2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val square = Path().apply {
+            moveTo(p(12.4f, 4.5f).x, p(12.4f, 4.5f).y)
+            lineTo(p(7.5f, 4.5f).x, p(7.5f, 4.5f).y)
+            quadraticTo(p(4.5f, 4.5f).x, p(4.5f, 4.5f).y, p(4.5f, 7.5f).x, p(4.5f, 7.5f).y)
+            lineTo(p(4.5f, 16.5f).x, p(4.5f, 16.5f).y)
+            quadraticTo(p(4.5f, 19.5f).x, p(4.5f, 19.5f).y, p(7.5f, 19.5f).x, p(7.5f, 19.5f).y)
+            lineTo(p(16.5f, 19.5f).x, p(16.5f, 19.5f).y)
+            quadraticTo(p(19.5f, 19.5f).x, p(19.5f, 19.5f).y, p(19.5f, 16.5f).x, p(19.5f, 16.5f).y)
+            lineTo(p(19.5f, 11.6f).x, p(19.5f, 11.6f).y)
+        }
+        drawPath(square, tint, style = stroke)
+        drawLine(tint, p(8.6f, 15.4f), p(14f, 10f), 2.2f * u, StrokeCap.Round)
+        drawCircle(ball, 3f * u, p(18f, 6f))
+    }
+}
+
+/** O ícone de um botão da barra pelo id (a barra e Ajustes › Personalizar o app). */
+@Composable
+internal fun AddBarIdIcon(id: String, size: Dp, tint: Color) {
+    when (id) {
+        ADD_BAR_CAPTIONS -> CupertinoIcon(CupertinoGlyph.CaptionsBubble, size, tint)
+        ADD_BAR_CAMERA -> CupertinoIcon(CupertinoGlyph.CameraFill, size, tint)
+        ADD_BAR_NULL -> AddBarNullIcon(size, tint)
+        else -> AddTab.entries.firstOrNull { it.name == id }?.let { AddBarIcon(it, size, tint) }
+    }
+}
+
+/** O nome do botão pelo id; `null` = id desconhecido. */
+@StringRes
+internal fun addBarLabel(id: String): Int? = when (id) {
+    ADD_BAR_CAPTIONS -> R.string.panel_legendas
+    ADD_BAR_CAMERA -> R.string.panel_camera_3d
+    ADD_BAR_NULL -> R.string.sh_add_null
+    else -> AddTab.entries.firstOrNull { it.name == id }?.label
+}
+
+@Composable
 internal fun AddBarIcon(tab: AddTab, size: Dp, tint: Color, modifier: Modifier = Modifier) {
-    when (tab) {
+    val own = if (!AureaSkin.on) null else when (tab) {
+        AddTab.Shape -> BoldGlyph.FrameShape
+        AddTab.Element -> BoldGlyph.Flower
+        AddTab.Draw -> BoldGlyph.EditDrawing
+        else -> null
+    }
+    if (own != null) BoldIcon(own, size, tint, modifier)
+    else when (tab) {
         AddTab.Shape -> Canvas(modifier.size(size)) { drawAddBarShape(tint) }
         AddTab.Element -> Canvas(modifier.size(size)) { drawAddBarFlower(tint) }
         AddTab.Draw -> Canvas(modifier.size(size)) { drawAddBarDrawing(tint) }
@@ -1158,7 +1251,8 @@ private fun DrawScope.drawAddBarDrawing(c: Color) {
 internal fun AddBar(store: EditorStore, ui: EditorUi, modifier: Modifier = Modifier) {
     val open = if (ui.adding) ui.addTab else null
     Box(
-        modifier.background(AureaColors.EditorBar)
+        if (AureaSkin.on) modifier.background(AureaColors.EditorCanvas).testTag("editor.addBar").padding(horizontal = 8.dp, vertical = 6.dp)
+        else modifier.background(AureaColors.EditorBar)
             .testTag("editor.addBar")
             .padding(horizontal = 10.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(26.dp))
@@ -1168,8 +1262,8 @@ internal fun AddBar(store: EditorStore, ui: EditorUi, modifier: Modifier = Modif
         Box(
             Modifier.fillMaxSize()
                 .clip(AddBarPillShape)
-                .background(AureaColors.Surface)
-                .border(1.dp, Color.White.copy(alpha = 0.12f), AddBarPillShape)
+                .background(if (AureaSkin.on) AureaSkin.panel else AureaColors.Surface)
+                .then(if (AureaSkin.on) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), AddBarPillShape))
                 .testTag("addBar.pill"),
         ) {
             Row(
@@ -1180,28 +1274,33 @@ internal fun AddBar(store: EditorStore, ui: EditorUi, modifier: Modifier = Modif
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // 1.1.5: a ordem e os escondidos vêm de Ajustes › Personalizar o app (o padrão
-                // é ADD_BAR_TABS com Legendas depois de Elemento, a barra de sempre).
+                // é ADD_BAR_TABS, Câmera 3D, Nulo e Legendas).
                 val custom = appCustomization()
                 val icon = (23f * custom.buttonSize.scale).dp
                 custom.addBar.visible.forEach { id ->
-                    if (id == ADD_BAR_CAPTIONS) {
-                        AddBarButton(
-                            label = stringResource(R.string.panel_legendas),
-                            tag = "addBar.Captions",
-                            color = AureaColors.Accent,
-                            showLabel = custom.showLabels,
-                            onClick = { openPanel(store, ui, EditorPanel.Captions) },
-                        ) { color -> CupertinoIcon(CupertinoGlyph.CaptionsBubble, icon, color) }
-                    } else {
-                        val tab = AddTab.entries.firstOrNull { it.name == id } ?: return@forEach
-                        AddBarButton(
-                            label = stringResource(tab.label),
-                            tag = "addBar.${tab.name}",
-                            active = open == tab,
-                            showLabel = custom.showLabels,
-                            onClick = { openAdd(store, ui, tab) },
-                        ) { color -> AddBarIcon(tab, icon, color) }
-                    }
+                    val label = addBarLabel(id) ?: return@forEach
+                    val tab = AddTab.entries.firstOrNull { it.name == id }
+                    val active = tab != null && (open == tab || (tab == AddTab.Element && open in ADD_IN_ELEMENT))
+                    AddBarButton(
+                        label = stringResource(label),
+                        tag = "addBar.$id",
+                        active = active,
+                        color = if (active) (if (AureaSkin.on) Color.White else AureaColors.Accent)
+                            else if (id == ADD_BAR_CAPTIONS && !AureaSkin.on) AureaColors.Accent else AureaColors.Text,
+                        showLabel = custom.showLabels,
+                        onClick = {
+                            when {
+                                tab != null -> openAdd(store, ui, tab)
+                                id == ADD_BAR_CAPTIONS -> openPanel(store, ui, EditorPanel.Captions)
+                                else -> {
+                                    if (store.playing) store.pause()
+                                    ui.panel = null
+                                    ui.adding = false
+                                    if (id == ADD_BAR_CAMERA) store.addCamera() else store.addNull(false)
+                                }
+                            }
+                        },
+                    ) { color -> AddBarIdIcon(id, icon, color) }
                 }
             }
         }
@@ -1212,26 +1311,26 @@ internal fun AddBar(store: EditorStore, ui: EditorUi, modifier: Modifier = Modif
 private fun AddBarButton(
     label: String,
     tag: String,
-    active: Boolean = false,
-    color: Color = if (active) AureaColors.Accent else AureaColors.Text,
-    showLabel: Boolean = true,
+    active: Boolean,
+    color: Color,
+    showLabel: Boolean,
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit,
 ) {
     val fill = if (active) AureaColors.Accent.copy(alpha = 0.22f).compositeOver(AureaColors.Surface) else Color.Transparent
     Column(
-        Modifier.fillMaxHeight().widthIn(min = ShellDims.AddBarItemMin)
-            .padding(vertical = 2.dp)
-            .clip(AddBarPillShape)
-            .background(fill)
+        Modifier.fillMaxHeight().widthIn(min = if (AureaSkin.on) 48.dp else ShellDims.AddBarItemMin)
+            .padding(vertical = if (AureaSkin.on) 4.dp else 2.dp)
+            .then(if (AureaSkin.on) Modifier else Modifier.clip(AddBarPillShape).background(fill))
             .testTag(tag)
             .semantics { contentDescription = label; selected = active }
             .tocavel(shrink = 1f, haptic = true, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 9.dp),
+            .padding(horizontal = if (AureaSkin.on) 5.dp else 9.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        icon(color)
+        if (active && AureaSkin.on) androidx.compose.runtime.CompositionLocalProvider(LocalBoldBall provides Color.White) { icon(color) }
+        else icon(color)
         if (showLabel) {
             Spacer(Modifier.height(2.dp))
             Text(
@@ -1239,5 +1338,7 @@ private fun AddBarButton(
                 style = AureaType.of(10f, FontWeight.W500, color = color),
             )
         }
+        // O aberto no visual do Aurea: branco com a bolinha embaixo, sem fundo.
+        if (AureaSkin.on) { Spacer(Modifier.height(3.dp)); com.aurea.aurea.ui.ds.MinDot(active) }
     }
 }

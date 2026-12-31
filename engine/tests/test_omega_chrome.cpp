@@ -145,6 +145,33 @@ AUREA_TEST(OmegaChrome, PasteStyleOnlyTheChosenParts) {
     AUREA_CHECK_EQ(r.e.paste_style_parts(&b, 1, Engine::StyleBorderShadow), 0u);
 }
 
+AUREA_TEST(OmegaChrome, PreviewSurroundIsKeptAndResets) {
+    ChromeRig r;
+    AUREA_CHECK_EQ(r.e.preview_surround(), -1);
+    r.e.set_preview_surround(0x0A0F15);
+    AUREA_CHECK_EQ(r.e.preview_surround(), 0x0A0F15);
+    r.e.set_preview_surround(-7);
+    AUREA_CHECK_EQ(r.e.preview_surround(), -1);
+}
+
+// "Experimentar" um efeito compara os passos antes de desfazer: a conta não pode ser a do quadro anterior.
+AUREA_TEST(OmegaChrome, UndoStepsCountQueuedCommandsRightAway) {
+    ChromeRig r;
+    const u64 a = r.null_layer(0, 30);
+    const u32 before = r.e.undo_steps();
+    Command cmd;                                   // só na fila: nenhum quadro rodou ainda
+    cmd.type = CommandType::LayerSetTimeRange;
+    cmd.layer_range.layer = LayerId::unpack(a);
+    cmd.layer_range.start = FrameIndex{0};
+    cmd.layer_range.end = FrameIndex{12};
+    cmd.layer_range.offset = FrameIndex{0};
+    cmd.layer_range.setOffset = false;
+    AUREA_CHECK_EQ(r.e.submit_commands(&cmd, 1), 1u);
+    AUREA_CHECK_EQ(r.e.undo_steps(), before + 1);
+    r.undo();
+    AUREA_CHECK_EQ(r.e.undo_steps(), before);
+}
+
 AUREA_TEST(OmegaChrome, PreviewViewModesAreKeptAndClamped) {
     ChromeRig r;
     const u64 a = r.null_layer(0, 30);

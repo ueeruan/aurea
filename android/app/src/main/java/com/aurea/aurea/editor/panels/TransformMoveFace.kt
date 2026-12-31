@@ -1,5 +1,7 @@
 package com.aurea.aurea.editor.panels
 
+import androidx.compose.ui.draw.drawWithCache
+import com.aurea.aurea.ui.theme.AureaSkin
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.Canvas
@@ -204,7 +206,7 @@ internal fun ColumnScope.PivotFace(env: PanelEnv, depth: Boolean) {
                 }
             }
         })
-    Column(Modifier.weight(1f).fillMaxWidth().background(AureaColors.Surface)) {
+    Column(Modifier.weight(1f).fillMaxWidth().background(if (AureaSkin.on) AureaSkin.well else AureaColors.Surface)) {
         TfFieldRow(top = PanelMetrics.FieldRowTop, scroll = true) {
             TfField(numeroPtBr(x, 2), "X", xLabel, active = true, tag = "transform.pivot.x", shape = TfPillStart,
                 enabled = enabled, onLongClick = { keypad(xLabel, x, 0) }) { keypad(xLabel, x, 0) }
@@ -231,7 +233,7 @@ internal fun ColumnScope.PivotFace(env: PanelEnv, depth: Boolean) {
             ) {
                 Box(
                     Modifier.heightIn(min = TfFieldDims.Height).clip(RoundedCornerShape(TfFieldDims.Radius))
-                        .background(AureaColors.ControlButton)
+                        .background(if (AureaSkin.on) AureaColors.ChipHigh else AureaColors.ControlButton)
                         // Duas colunas de 46 numa tela de 360 dp: com menos respiro a fileira do Pivô cabe inteira.
                         .padding(horizontal = if (com.aurea.aurea.editor.amFlowOn && iconTabsWidth() < PanelFrameDefaults.IconTabsWidth) 8.dp else PanelMetrics.ChipPad),
                     contentAlignment = Alignment.Center,
@@ -283,7 +285,7 @@ internal fun TransformPad(
     val nudgeHint = stringResource(R.string.om_ap_tf_nudge)
     Box(
         modifier
-            .background(AureaColors.Surface)
+            .background(if (AureaSkin.on) AureaSkin.well else AureaColors.Surface)
             .testTag(if (mode == PadMode.Pivot) "transform.pivot.pad" else "transform.move.pad")
             .semantics { contentDescription = "$hint. $nudgeHint" }
             .pointerInput(store, mode) {
@@ -299,7 +301,7 @@ internal fun TransformPad(
                 )
             },
     ) {
-        CornerMarks(Modifier.matchParentSize())
+        if (AureaSkin.on) PadDots(Modifier.matchParentSize(), fields = mode != PadMode.Pivot) else CornerMarks(Modifier.matchParentSize())
         header()
         // A instrução some enquanto o dedo arrasta (pela cor: nada é remedido).
         val ink = if (driven) AureaColors.Text else if (dragging) Color.Transparent else AureaColors.Muted
@@ -579,7 +581,7 @@ private fun AnchorPresetGrid(onPick: (Float, Float) -> Unit) {
             Modifier
                 .size(PanelMetrics.FieldHeight + 4.dp)
                 .clip(RoundedCornerShape(TfFieldDims.Radius))
-                .background(AureaColors.ControlButton)
+                .background(if (AureaSkin.on) AureaColors.ChipHigh else AureaColors.ControlButton)
                 .testTag("transform.pivot.anchor")
                 .semantics { contentDescription = label }
                 .pointerInput(Unit) {
@@ -598,6 +600,23 @@ private fun AnchorPresetGrid(onPick: (Float, Float) -> Unit) {
             }
         }
     }
+}
+
+/** Visual do AUREA: o campo de pontinhos que diz "deslize aqui" (abaixo dos campos, quando há). */
+@Composable
+private fun PadDots(modifier: Modifier, fields: Boolean) {
+    val ink = AureaColors.Muted.copy(alpha = 0.3f)
+    androidx.compose.foundation.layout.Spacer(modifier.drawWithCache {
+        val step = 16.dp.toPx()
+        val r = 1.dp.toPx()
+        val top = if (fields) 62.dp.toPx() else 14.dp.toPx()
+        val cols = ((size.width - step) / step).toInt().coerceAtLeast(0)
+        val rows = ((size.height - top - step * 0.6f) / step).toInt().coerceAtLeast(0)
+        val left = (size.width - cols * step) / 2f
+        val points = ArrayList<Offset>((cols + 1) * (rows + 1))
+        if (cols > 0 && rows > 0) for (y in 0..rows) for (x in 0..cols) points.add(Offset(left + x * step, top + y * step))
+        onDrawBehind { drawPoints(points, androidx.compose.ui.graphics.PointMode.Points, ink, r * 2f, StrokeCap.Round) }
+    })
 }
 
 /**

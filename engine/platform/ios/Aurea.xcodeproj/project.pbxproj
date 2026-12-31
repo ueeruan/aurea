@@ -45,6 +45,11 @@
 		F2A510000000000000000007 /* transition_grid_preview_index.json in Resources */ = {isa = PBXBuildFile; fileRef = F2A510000000000000000008 /* transition_grid_preview_index.json */; };
 		F2A520000000000000000001 /* TextPresetPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A520000000000000000002 /* TextPresetPreview.swift */; };
 		F2A530000000000000000001 /* AureaBoldIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A530000000000000000002 /* AureaBoldIcons.swift */; };
+		F2A540000000000000000001 /* AureaSkin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A540000000000000000002 /* AureaSkin.swift */; };
+		F2A540000000000000000041 /* EffectMinBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A540000000000000000042 /* EffectMinBrowser.swift */; };
+		F2A540000000000000000031 /* Add3DMin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A540000000000000000032 /* Add3DMin.swift */; };
+		F2A540000000000000000021 /* Panel3DMin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A540000000000000000022 /* Panel3DMin.swift */; };
+		F2A540000000000000000011 /* AureaMinimal.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A540000000000000000012 /* AureaMinimal.swift */; };
 		F2A520000000000000000003 /* text_preset_previews.jpgpack in Resources */ = {isa = PBXBuildFile; fileRef = F2A520000000000000000004 /* text_preset_previews.jpgpack */; };
 		F2A520000000000000000005 /* text_preset_preview_index.json in Resources */ = {isa = PBXBuildFile; fileRef = F2A520000000000000000006 /* text_preset_preview_index.json */; };
 		DA2113000000000000000001 /* PerformanceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2113000000000000000002 /* PerformanceTest.swift */; };
@@ -165,6 +170,19 @@
 		AE0000000000000000115E11 /* StudioPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000115E10 /* StudioPanels.swift */; };
 		AE0000000000000000115E31 /* StudioText.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000115E30 /* StudioText.swift */; };
 		AE0000000000000000115E21 /* StudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000115E20 /* StudioView.swift */; };
+		AE000000000000000AC00121 /* CutAdd.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000AC00120 /* CutAdd.swift */; };
+		AE000000000000000AC00221 /* CutControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000AC00220 /* CutControls.swift */; };
+		AE000000000000000AC00321 /* CutDock.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000AC00320 /* CutDock.swift */; };
+		AE000000000000000AC00421 /* CutIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000AC00420 /* CutIcons.swift */; };
+		AE000000000000000AC00521 /* CutLooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000AC00520 /* CutLooks.swift */; };
+		AE000000000000000AC00621 /* CutModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000AC00620 /* CutModel.swift */; };
+		AE000000000000000AC00721 /* CutPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000AC00720 /* CutPanels.swift */; };
+		AE000000000000000AC00821 /* CutScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000AC00820 /* CutScreen.swift */; };
+		AE000000000000000AC00921 /* CutStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000AC00920 /* CutStage.swift */; };
+		AE000000000000000AC00A21 /* CutState.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000AC00A20 /* CutState.swift */; };
+		AE000000000000000AC00B21 /* CutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000AC00B20 /* CutStore.swift */; };
+		AE000000000000000AC00C21 /* CutText.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000AC00C20 /* CutText.swift */; };
+		AE000000000000000AC00D21 /* CutTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE000000000000000AC00D20 /* CutTimeline.swift */; };
 		AE0000000000000000025A01 /* EditModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000025A00 /* EditModeView.swift */; };
 		AE00000000000000000000C3 /* EffectPreviewStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000000C2 /* EffectPreviewStore.swift */; };
 		AE00000000000000000000C5 /* previa_efeitos.jpg in Resources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000000C4 /* previa_efeitos.jpg */; };
@@ -221,6 +239,11 @@
 		F2A510000000000000000008 /* transition_grid_preview_index.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = transition_grid_preview_index.json; path = ../../../assets/transitions/transition_grid_preview_index.json; sourceTree = "<group>"; };
 		F2A520000000000000000002 /* TextPresetPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextPresetPreview.swift; sourceTree = "<group>"; };
 		F2A530000000000000000002 /* AureaBoldIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaBoldIcons.swift; sourceTree = "<group>"; };
+		F2A540000000000000000002 /* AureaSkin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaSkin.swift; sourceTree = "<group>"; };
+		F2A540000000000000000042 /* EffectMinBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectMinBrowser.swift; sourceTree = "<group>"; };
+		F2A540000000000000000032 /* Add3DMin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Add3DMin.swift; sourceTree = "<group>"; };
+		F2A540000000000000000022 /* Panel3DMin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panel3DMin.swift; sourceTree = "<group>"; };
+		F2A540000000000000000012 /* AureaMinimal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaMinimal.swift; sourceTree = "<group>"; };
 		F2A520000000000000000004 /* text_preset_previews.jpgpack */ = {isa = PBXFileReference; lastKnownFileType = file; name = text_preset_previews.jpgpack; path = ../../../assets/text_presets/text_preset_previews.jpgpack; sourceTree = "<group>"; };
 		F2A520000000000000000006 /* text_preset_preview_index.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = text_preset_preview_index.json; path = ../../../assets/text_presets/text_preset_preview_index.json; sourceTree = "<group>"; };
 		DA2113000000000000000002 /* PerformanceTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceTest.swift; sourceTree = "<group>"; };
@@ -348,6 +371,19 @@
 		AE0000000000000000115E10 /* StudioPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioPanels.swift; sourceTree = "<group>"; };
 		AE0000000000000000115E30 /* StudioText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioText.swift; sourceTree = "<group>"; };
 		AE0000000000000000115E20 /* StudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioView.swift; sourceTree = "<group>"; };
+		AE000000000000000AC00120 /* CutAdd.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutAdd.swift; sourceTree = "<group>"; };
+		AE000000000000000AC00220 /* CutControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutControls.swift; sourceTree = "<group>"; };
+		AE000000000000000AC00320 /* CutDock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutDock.swift; sourceTree = "<group>"; };
+		AE000000000000000AC00420 /* CutIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutIcons.swift; sourceTree = "<group>"; };
+		AE000000000000000AC00520 /* CutLooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutLooks.swift; sourceTree = "<group>"; };
+		AE000000000000000AC00620 /* CutModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutModel.swift; sourceTree = "<group>"; };
+		AE000000000000000AC00720 /* CutPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutPanels.swift; sourceTree = "<group>"; };
+		AE000000000000000AC00820 /* CutScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutScreen.swift; sourceTree = "<group>"; };
+		AE000000000000000AC00920 /* CutStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutStage.swift; sourceTree = "<group>"; };
+		AE000000000000000AC00A20 /* CutState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutState.swift; sourceTree = "<group>"; };
+		AE000000000000000AC00B20 /* CutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutStore.swift; sourceTree = "<group>"; };
+		AE000000000000000AC00C20 /* CutText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutText.swift; sourceTree = "<group>"; };
+		AE000000000000000AC00D20 /* CutTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutTimeline.swift; sourceTree = "<group>"; };
 		AE0000000000000000025A00 /* EditModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditModeView.swift; sourceTree = "<group>"; };
 		AE00000000000000000000C2 /* EffectPreviewStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectPreviewStore.swift; sourceTree = "<group>"; };
 		AE00000000000000000000C4 /* previa_efeitos.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = previa_efeitos.jpg; sourceTree = "<group>"; };
@@ -473,6 +509,11 @@
 				F2A510000000000000000002 /* CutTransitionLibraryView.swift */,
 				F2A520000000000000000002 /* TextPresetPreview.swift */,
 				F2A530000000000000000002 /* AureaBoldIcons.swift */,
+				F2A540000000000000000002 /* AureaSkin.swift */,
+				F2A540000000000000000042 /* EffectMinBrowser.swift */,
+				F2A540000000000000000032 /* Add3DMin.swift */,
+				F2A540000000000000000022 /* Panel3DMin.swift */,
+				F2A540000000000000000012 /* AureaMinimal.swift */,
 				F2A510000000000000000004 /* transition_catalog.json */,
 				F2A510000000000000000006 /* transition_grid_previews.jpgpack */,
 				F2A510000000000000000008 /* transition_grid_preview_index.json */,
@@ -534,6 +575,19 @@
 				AE0000000000000000115E10 /* StudioPanels.swift */,
 				AE0000000000000000115E30 /* StudioText.swift */,
 				AE0000000000000000115E20 /* StudioView.swift */,
+				AE000000000000000AC00120 /* CutAdd.swift */,
+				AE000000000000000AC00220 /* CutControls.swift */,
+				AE000000000000000AC00320 /* CutDock.swift */,
+				AE000000000000000AC00420 /* CutIcons.swift */,
+				AE000000000000000AC00520 /* CutLooks.swift */,
+				AE000000000000000AC00620 /* CutModel.swift */,
+				AE000000000000000AC00720 /* CutPanels.swift */,
+				AE000000000000000AC00820 /* CutScreen.swift */,
+				AE000000000000000AC00920 /* CutStage.swift */,
+				AE000000000000000AC00A20 /* CutState.swift */,
+				AE000000000000000AC00B20 /* CutStore.swift */,
+				AE000000000000000AC00C20 /* CutText.swift */,
+				AE000000000000000AC00D20 /* CutTimeline.swift */,
 				AE0000000000000000025A00 /* EditModeView.swift */,
 				AE00000000000000000000C2 /* EffectPreviewStore.swift */,
 				AE00000000000000000000C4 /* previa_efeitos.jpg */,
@@ -908,6 +962,11 @@
 				F2A510000000000000000001 /* CutTransitionLibraryView.swift in Sources */,
 				F2A520000000000000000001 /* TextPresetPreview.swift in Sources */,
 				F2A530000000000000000001 /* AureaBoldIcons.swift in Sources */,
+				F2A540000000000000000001 /* AureaSkin.swift in Sources */,
+				F2A540000000000000000041 /* EffectMinBrowser.swift in Sources */,
+				F2A540000000000000000031 /* Add3DMin.swift in Sources */,
+				F2A540000000000000000021 /* Panel3DMin.swift in Sources */,
+				F2A540000000000000000011 /* AureaMinimal.swift in Sources */,
 				0E08000000000000000008B2 /* MediaBrowserView.swift in Sources */,
 				0E08000000000000000008C2 /* AudioBrowserView.swift in Sources */,
 				0E05000000000000000000A4 /* ColorPickerKit.swift in Sources */,
@@ -921,6 +980,19 @@
 				AE0000000000000000115E11 /* StudioPanels.swift in Sources */,
 				AE0000000000000000115E31 /* StudioText.swift in Sources */,
 				AE0000000000000000115E21 /* StudioView.swift in Sources */,
+				AE000000000000000AC00121 /* CutAdd.swift in Sources */,
+				AE000000000000000AC00221 /* CutControls.swift in Sources */,
+				AE000000000000000AC00321 /* CutDock.swift in Sources */,
+				AE000000000000000AC00421 /* CutIcons.swift in Sources */,
+				AE000000000000000AC00521 /* CutLooks.swift in Sources */,
+				AE000000000000000AC00621 /* CutModel.swift in Sources */,
+				AE000000000000000AC00721 /* CutPanels.swift in Sources */,
+				AE000000000000000AC00821 /* CutScreen.swift in Sources */,
+				AE000000000000000AC00921 /* CutStage.swift in Sources */,
+				AE000000000000000AC00A21 /* CutState.swift in Sources */,
+				AE000000000000000AC00B21 /* CutStore.swift in Sources */,
+				AE000000000000000AC00C21 /* CutText.swift in Sources */,
+				AE000000000000000AC00D21 /* CutTimeline.swift in Sources */,
 				AE0000000000000000025A01 /* EditModeView.swift in Sources */,
 				AE00000000000000000000C3 /* EffectPreviewStore.swift in Sources */,
 				AE0000000000000000000046 /* AureaStrings.swift in Sources */,
@@ -997,8 +1069,8 @@
 				CODE_SIGN_ENTITLEMENTS = app/Aurea.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2252;
-				MARKETING_VERSION = 1.2.6;
+				CURRENT_PROJECT_VERSION = 2253;
+				MARKETING_VERSION = 1.2.7;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
@@ -1075,8 +1147,8 @@
 				CODE_SIGN_ENTITLEMENTS = app/Aurea.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2252;
-				MARKETING_VERSION = 1.2.6;
+				CURRENT_PROJECT_VERSION = 2253;
+				MARKETING_VERSION = 1.2.7;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",

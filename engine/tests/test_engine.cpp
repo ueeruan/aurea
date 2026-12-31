@@ -2042,6 +2042,39 @@ AUREA_TEST(SceneCuts, CaptureRejectsThePreviousDeviceEvenWhenTheBackendPointerIs
     e.shutdown();
 }
 
+// 1.2.7: a recriação que falha solta a superfície. A thread de render tem que
+// tentar de novo sozinha, e um anexo com a GPU caída não pode ser recusado.
+AUREA_TEST(RenderRecovery, RenderThreadRetriesAFailedRebuildAndKeepsThePreviewAlive) {
+    auto* mock = new aurea::test::MockBackend();
+    Engine e; auto cfg = headless_config(); cfg.backend = mock;
+    AUREA_CHECK(e.initialize(cfg).ok());
+    AUREA_CHECK(e.new_project(64, 64, 30, "gpu perdida").ok());
+    int window = 0;
+    AUREA_CHECK(e.attach_surface(&window, 64, 64).ok());
+    AUREA_CHECK(e.render_frame().ok());
+    mock->deviceLost = true;
+    mock->failInitializations = 2;
+    AUREA_CHECK(!e.render_frame().ok());   // recriação falhou: superfície solta
+    e.start_render_thread();
+    const auto alive = [&](u32 submitted) {
+        for (int i = 0; i < 600; ++i) {
+            if (mock->framesSubmitted > submitted) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return false;
+    };
+    AUREA_CHECK(alive(mock->framesSubmitted));
+    // Reabrir a prévia com a GPU caída outra vez.
+    e.detach_surface();
+    mock->deviceLost = true;
+    AUREA_CHECK(e.attach_surface(&window, 64, 64).ok());
+    e.request_render();
+    AUREA_CHECK(alive(mock->framesSubmitted));
+    AUREA_CHECK(!mock->deviceLost);
+    e.stop_render_thread();
+    e.shutdown();
+}
+
 AUREA_TEST(RenderRecovery, RecordingFaultWaitsForAllWorkAndPreservesEditableProject) {
     auto* mock = new aurea::test::MockBackend();
     Engine e; auto cfg = headless_config(); cfg.backend = mock;

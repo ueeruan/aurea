@@ -215,6 +215,206 @@ enum AureaText {
         ptPart32,
     ])
     private static var ptPart0: [String: String] { [
+        "ac_add": "Adicionar",
+        "ac_add_audio": "Adicionar som",
+        "ac_add_count": "Adicionar (%1$ld)",
+        "ac_add_media": "Adicionar mídia",
+        "ac_add_text": "Adicionar texto",
+        "ac_adjust_hint": "O ajuste vira uma faixa sobre o vídeo. Arraste as pontas para escolher onde ele vale.",
+        "ac_align_center": "Centro",
+        "ac_align_left": "Esquerda",
+        "ac_align_right": "Direita",
+        "ac_all": "Tudo",
+        "ac_allow": "Permitir acesso",
+        "ac_animation_in": "Entrada",
+        "ac_animation_out": "Saída",
+        "ac_apply_all": "Aplicar a todos",
+        "ac_audio_cant_play": "Este arquivo não pode ser ouvido aqui.",
+        "ac_audio_empty": "Nenhuma música usada ainda. Escolha um arquivo do aparelho.",
+        "ac_audio_files": "Arquivos",
+        "ac_audio_listen": "Ouvir %1$@",
+        "ac_back": "Voltar",
+        "ac_background_blur": "Fundo desfocado",
+        "ac_background_blur_hint": "Usa o clipe sob o cabeçote, ampliado e desfocado, para preencher as bordas. Ele acompanha os cortes do clipe.",
+        "ac_background_blur_make": "Usar o próprio vídeo",
+        "ac_beats_too_long": "Este som é longo demais para achar as batidas. Encurte o som e tente de novo.",
+        "ac_blend_mode": "Modo de mistura",
+        "ac_blur": "Desfoque",
+        "ac_cancel": "Cancelar",
+        "ac_captions_again": "Gerar de novo",
+        "ac_captions_highlight": "Destacar a palavra falada",
+        "ac_captions_make": "Gerar legendas",
+        "ac_captions_no_sound": "Adicione um vídeo ou um som com fala para criar legendas.",
+        "ac_captions_style": "Estilo da legenda",
+        "ac_captions_upper": "Tudo em maiúsculas",
+        "ac_captions_words": "Palavras por vez",
+        "ac_clear": "Limpar",
+        "ac_close_project": "Fechar projeto",
+        "ac_color": "Cor",
+        "ac_color_custom": "Outra cor",
+        "ac_curve_bullet": "Bala",
+        "ac_curve_fast_in": "Entrada rápida",
+        "ac_curve_fast_out": "Saída rápida",
+        "ac_curve_flat": "Plana",
+        "ac_curve_hero": "Herói",
+        "ac_curve_jump": "Salto",
+        "ac_curve_montage": "Montagem",
+        "ac_curve_smooth": "Suavizar",
+        "ac_done": "Concluir",
+        "ac_duration": "Duração",
+        "ac_effect_no_controls": "Este efeito não tem ajustes.",
+        "ac_emoji": "Emoji",
+        "ac_export": "Exportar",
+        "ac_fade_in": "Surgir",
+        "ac_fade_out": "Sumir",
+        "ac_files": "Arquivos",
+        "ac_fill": "Preencher",
+        "ac_fit": "Caber",
+        "ac_flip_h": "Espelhar",
+        "ac_flip_v": "Virar",
+        "ac_follow": "Vincular ao vídeo",
+        "ac_follow_hint": "Textos, efeitos e camadas acompanham o clipe quando você corta.",
+        "ac_follow_off": "Vínculo desligado: o que está por cima fica parado.",
+        "ac_follow_on": "Vínculo ligado: o que está por cima acompanha os cortes.",
+        "ac_font_default": "Padrão",
+        "ac_frame_rate": "Quadros por segundo",
+        "ac_fullscreen": "Tela cheia",
+        "ac_fullscreen_exit": "Sair da tela cheia",
+        "ac_height": "Altura",
+        "ac_image": "Imagem",
+        "ac_import_font": "Importar fonte",
+        "ac_interface": "Interface",
+        "ac_keep_pitch": "Manter o tom da voz",
+        "ac_key_add": "Adicionar keyframe",
+        "ac_key_remove": "Remover keyframe",
+        "ac_language": "Idioma da fala",
+        "ac_language_auto": "Automático",
+        "ac_letter_spacing": "Entre letras",
+        "ac_line_spacing": "Entre linhas",
+        "ac_look_dark": "Escuro",
+        "ac_look_label": "Etiqueta",
+        "ac_look_neon": "Neon",
+        "ac_look_outline": "Contorno",
+        "ac_look_paper": "Papel",
+        "ac_look_pink": "Rosa",
+        "ac_look_plain": "Simples",
+        "ac_look_red": "Vermelho",
+        "ac_look_shadow": "Sombra",
+        "ac_look_yellow": "Amarelo",
+        "ac_margin": "Margem",
+        "ac_mask_circle": "Círculo",
+        "ac_mask_feather": "Suavizar borda",
+        "ac_mask_grow": "Expandir",
+        "ac_mask_hint": "Escolha uma forma para mostrar só uma parte do clipe.",
+        "ac_mask_invert": "Inverter",
+        "ac_mask_rect": "Retângulo",
+        "ac_media_empty": "Nenhuma foto ou vídeo aqui.",
+        "ac_media_permission": "Permita o acesso às fotos e aos vídeos para escolher daqui, ou abra pelos arquivos.",
+        "ac_mode_hint": "Corte rápido: trilha única, textos, músicas e efeitos em poucos toques",
+        "ac_mode_name": "AUREACUT",
+        "ac_mute": "Sem som",
+        "ac_none": "Nenhum",
+        "ac_nothing_found": "Nada encontrado.",
+        "ac_opacity": "Opacidade",
+        "ac_outline": "Contorno",
+        "ac_pan": "Esquerda / direita",
+        "ac_pause": "Pausar",
+        "ac_photos": "Fotos",
+        "ac_play": "Reproduzir",
+        "ac_popular": "Populares",
+        "ac_position": "Posição no vídeo",
+        "ac_position_x": "Posição X",
+        "ac_position_y": "Posição Y",
+        "ac_preview": "Prévia do vídeo",
+        "ac_project": "Projeto",
+        "ac_project_name": "Nome do projeto",
+        "ac_radius": "Cantos",
+        "ac_ratio_hint": "Os clipes mantêm o tamanho e ficam no centro. Use Preencher em Ajustar tela para cobrir o quadro.",
+        "ac_record_voice": "Gravar voz",
+        "ac_redo": "Refazer",
+        "ac_remove": "Remover",
+        "ac_reset": "Redefinir",
+        "ac_resolution": "Resolução",
+        "ac_rotation": "Girar",
+        "ac_scale": "Tamanho",
+        "ac_search_audio": "Buscar som",
+        "ac_search_effects": "Buscar efeito",
+        "ac_search_fonts": "Buscar fonte",
+        "ac_search_transitions": "Buscar transição",
+        "ac_shadow": "Sombra",
+        "ac_shape_no_color": "Esta forma não tem cor de preenchimento.",
+        "ac_shapes": "Formas",
+        "ac_size": "Tamanho",
+        "ac_snapping": "Encaixar",
+        "ac_snapping_hint": "Os clipes grudam nas bordas e no cabeçote ao arrastar.",
+        "ac_spacing": "Espaçamento",
+        "ac_speed_curve": "Curva",
+        "ac_speed_curve_hint": "Escolha uma curva para a velocidade mudar ao longo do clipe.",
+        "ac_speed_graph_hint": "Arraste os pontos. Toque na linha para criar; segure um ponto para apagar.",
+        "ac_speed_length": "Duração do clipe: %1$@",
+        "ac_speed_normal": "Normal",
+        "ac_switched": "Interface AUREACUT.",
+        "ac_text_box": "Fundo",
+        "ac_text_font": "Fonte",
+        "ac_text_hint": "Escreva aqui",
+        "ac_text_none": "Escolha um texto na linha do tempo.",
+        "ac_text_write": "Escrever",
+        "ac_thickness": "Espessura",
+        "ac_timeline": "Linha do tempo",
+        "ac_tool_adjust": "Ajustes",
+        "ac_tool_animation": "Animação",
+        "ac_tool_audio": "Som",
+        "ac_tool_background": "Fundo",
+        "ac_tool_beats": "Batidas",
+        "ac_tool_blend": "Mistura",
+        "ac_tool_captions": "Legendas",
+        "ac_tool_chroma": "Chroma",
+        "ac_tool_color": "Cor",
+        "ac_tool_composition": "Abrir grupo",
+        "ac_tool_crop": "Cortar bordas",
+        "ac_tool_cutout": "Tirar fundo",
+        "ac_tool_delete": "Excluir",
+        "ac_tool_duplicate": "Duplicar",
+        "ac_tool_edit": "Editar",
+        "ac_tool_edit_text": "Editar",
+        "ac_tool_effects": "Efeitos",
+        "ac_tool_extract": "Extrair som",
+        "ac_tool_filters": "Filtros",
+        "ac_tool_follow": "Vincular",
+        "ac_tool_freeze": "Congelar",
+        "ac_tool_hide": "Ocultar",
+        "ac_tool_mask": "Máscara",
+        "ac_tool_motion_blur": "Motion blur",
+        "ac_tool_overlay": "Camada",
+        "ac_tool_ratio": "Formato",
+        "ac_tool_replace": "Trocar",
+        "ac_tool_reverse": "Inverter",
+        "ac_tool_show": "Mostrar",
+        "ac_tool_sound_effects": "Efeitos de voz",
+        "ac_tool_speed": "Velocidade",
+        "ac_tool_split": "Dividir",
+        "ac_tool_stickers": "Figurinhas",
+        "ac_tool_style": "Estilo",
+        "ac_tool_text": "Texto",
+        "ac_tool_to_main": "Trilha principal",
+        "ac_tool_to_overlay": "Virar camada",
+        "ac_tool_transform": "Ajustar tela",
+        "ac_tool_unlock": "Desbloquear",
+        "ac_tool_volume": "Volume",
+        "ac_transition": "Transição",
+        "ac_transition_basic": "Básicas",
+        "ac_transition_camera": "Câmera",
+        "ac_transition_fade": "Esmaecer",
+        "ac_transition_glitch": "Glitch",
+        "ac_transition_pan": "Deslizar",
+        "ac_undo": "Desfazer",
+        "ac_videos": "Vídeos",
+        "ac_voice_denied": "Permita o microfone nas configurações do aparelho para gravar.",
+        "ac_voice_failed": "Não foi possível abrir o microfone.",
+        "ac_voice_hint": "A gravação começa no cabeçote enquanto o vídeo toca.",
+        "ac_voice_start": "Começar a gravar",
+        "ac_voice_stop": "Parar a gravação",
+        "ac_width": "Largura",
         "add_element_aurora": "Aurora",
         "ae_anim_auto_orient": "Auto-orientar",
         "ae_anim_auto_orient_camera": "Para a câmera",
@@ -291,6 +491,7 @@ enum AureaText {
         "ae_err_no_space": "Espaço insuficiente para guardar as mídias do projeto.",
         "ae_err_nothing": "Nada do arquivo do After Effects pôde ser importado.",
         "ae_err_open_failed": "Não foi possível abrir o arquivo. Escolha-o de novo.",
+        "ae_err_preset_in_editor": "Este arquivo é um preset ou script do After Effects, não um projeto. Abra um projeto, toque na engrenagem e escolha %1$@ › %2$@.",
         "ae_err_project_changed": "O projeto aberto mudou durante a importação. Tente de novo.",
         "ae_err_save_failed": "Não foi possível salvar o novo projeto. Verifique o espaço livre e tente de novo.",
         "ae_err_too_big": "O arquivo passa do limite da importação (256 MB para .aep, 8 GB para pacotes).",
@@ -414,6 +615,8 @@ enum AureaText {
         "ae_shapeop_twist": "Torcer",
         "ae_shapeop_wiggle_paths": "Ondular caminhos",
         "ae_shapeop_wiggle_transform": "Ondular transformação",
+    ] }
+    private static var ptPart1: [String: String] { [
         "ae_shapeop_zigzag": "Zigue-zague",
         "ae_skipped_title": "Ficou de fora (%1$ld)",
         "ae_speed_reverse_hint": "Velocidade negativa toca a fonte para trás dentro da rampa (até o quadro 0)",
@@ -615,8 +818,6 @@ enum AureaText {
         "afx_p_freq3": "Frequência 3",
         "afx_p_freq4": "Frequência 4",
         "afx_p_freq5": "Frequência 5",
-    ] }
-    private static var ptPart1: [String: String] { [
         "afx_p_freq_bands": "Bandas de frequência",
         "afx_p_grid_spacing": "Espaçamento da grade",
         "afx_p_hue_interp": "Interpolação de matiz",
@@ -795,6 +996,7 @@ enum AureaText {
         "app_new_project_export_cap": "%1$@ Dá para editar em %2$ld × %3$ld; a exportação sai em no máximo %4$@.",
         "app_notice_dismiss": "Fechar aviso",
         "app_open_notice_damaged": "o arquivo principal estava danificado; abrimos a última cópia válida",
+        "app_open_notice_light": "o projeto abriu no modo leve: camadas 3D e camadas com efeito ligado não aparecem na prévia. Desligue ou apague a que causou o problema e abra o projeto de novo pela tela inicial",
         "app_open_notice_missing": "%1$ld mídia(s)/fonte(s)/modelo(s) não encontrada(s) — o espaço fica marcado para religar",
         "app_open_notice_old_version": "projeto de versão anterior: uma cópia do original foi guardada",
         "app_open_notice_partial": "o projeto abriu com partes faltando (o arquivo original foi guardado)",
@@ -815,6 +1017,8 @@ enum AureaText {
         "app_preset_curve_expo_out": "Saída exponencial",
         "app_preset_curve_strong_inout": "In-out forte",
         "app_preset_fx_bw": "Preto e branco",
+    ] }
+    private static var ptPart2: [String: String] { [
         "app_preset_fx_dream": "Sonho",
         "app_preset_fx_focus_in": "Foco de entrada",
         "app_preset_fx_luma_in": "Luma Dissolve (entrada)",
@@ -1017,8 +1221,6 @@ enum AureaText {
         "bone_attach_current": "Presa a: %1$@",
         "bone_attach_done": "Camada presa a %1$@",
         "bone_attach_failed": "Não deu para prender a camada a esse osso",
-    ] }
-    private static var ptPart2: [String: String] { [
         "bone_attach_hint": "A camada segue a posição e o giro do osso escolhido, na prévia e no export.",
         "bone_attach_menu_hint": "Seguir a mão, a cabeça ou outro osso de um modelo 3D",
         "bone_attach_no_rig": "Nenhum modelo 3D com rig nesta composição.",
@@ -1217,6 +1419,8 @@ enum AureaText {
         "cap053_export_failed": "Não deu para salvar o arquivo.",
         "cap053_export_srt": "Exportar SRT",
         "cap053_export_vtt": "Exportar VTT",
+    ] }
+    private static var ptPart3: [String: String] { [
         "cap053_exported": "Legendas exportadas.",
         "cap053_find": "Buscar",
         "cap053_find_replace": "Buscar e substituir",
@@ -1419,8 +1623,6 @@ enum AureaText {
         "conta_erro_expirada": "Sua sessão terminou. Entre de novo com seu e-mail e senha.",
         "conta_erro_limite": "Muitas tentativas. Espere alguns minutos e tente de novo.",
         "conta_erro_rede": "Sem conexão. Confira a internet e tente de novo.",
-    ] }
-    private static var ptPart3: [String: String] { [
         "conta_erro_senha": "A senha precisa ter de 8 a 128 caracteres.",
         "conta_erro_servico": "Não foi possível falar com o servidor agora. Tente mais tarde.",
         "conta_excluida": "Conta excluída.",
@@ -1619,6 +1821,8 @@ enum AureaText {
         "deep_light_maps_intro": "Importe os passes da Beeble na mesma composição, com a mesma proporção, o mesmo início e a mesma taxa de quadros do clipe. Oculte os passes na linha do tempo e vincule os mapas aqui.",
         "deep_light_maps_select": "Selecione o vídeo ou a imagem que você quer iluminar e abra Area Deep Light nessa camada.",
         "deep_light_material": "Material",
+    ] }
+    private static var ptPart4: [String: String] { [
         "deep_light_metallic_map": "Mapa metálico",
         "deep_light_normal_map": "Mapa de normais",
         "deep_light_output": "Saída",
@@ -1821,8 +2025,6 @@ enum AureaText {
         "editor_alinhar_topo_tela": "Alinhar ao topo da tela",
         "editor_altura": "Altura",
         "editor_aparar_empurra_camadas_seguintes_excluir_fecha": "Aparar empurra as camadas seguintes e excluir fecha o espaço",
-    ] }
-    private static var ptPart4: [String: String] { [
         "editor_aparar_fim_cabecote": "Aparar o fim no cabeçote",
         "editor_aparar_inicio_cabecote": "Aparar o início no cabeçote",
         "editor_aparar_projeto_cabecote": "Aparar o projeto no cabeçote",
@@ -2021,6 +2223,8 @@ enum AureaText {
         "editor_som_desligado_toque_ligar_segure_volume": "Som desligado · toque para ligar, segure para o volume",
         "editor_som_vira_camada_propria_video_fica": "O som vira uma camada própria e o vídeo fica mudo",
         "editor_tamanho": "Tamanho",
+    ] }
+    private static var ptPart5: [String: String] { [
         "editor_tamanho_estimado": "Tamanho estimado",
         "editor_tamanho_livre": "Tamanho livre",
         "editor_tela_cheia": "Tela cheia",
@@ -2223,8 +2427,6 @@ enum AureaText {
         "edt_prop_scramble": "Embaralhar letra",
         "edt_prop_skew": "Inclinação",
         "edt_prop_spacing": "Espaçamento",
-    ] }
-    private static var ptPart5: [String: String] { [
         "edt_remap_speed": "Velocidade no cabeçote: %1$@×",
         "edt_remap_speed_reverse": "Velocidade no cabeçote: %1$@× ao contrário",
         "edt_rotation_axis": "Rotação %1$@",
@@ -2423,6 +2625,8 @@ enum AureaText {
         "environment_start": "Início do fundo",
         "environment_texture": "Environment Texture",
         "exp2_advanced": "Avançado",
+    ] }
+    private static var ptPart6: [String: String] { [
         "exp2_animator_a11y": "Animador em pixel art desenhando os quadros do seu vídeo",
         "exp2_bitrate": "Taxa de bits (Mbps)",
         "exp2_bitrate_auto": "Auto",
@@ -2625,8 +2829,6 @@ enum AureaText {
         "fn_vec_paths_title": "Caminhos e operadores",
         "fonts_folder_cd": "Pasta %1$@",
         "fonts_folder_closed": "Fechada",
-    ] }
-    private static var ptPart6: [String: String] { [
         "fonts_folder_delete": "Apagar pasta",
         "fonts_folder_delete_msg": "As fontes não são apagadas: elas voltam para a lista geral.",
         "fonts_folder_delete_q": "Apagar a pasta “%1$@”?",
@@ -2825,6 +3027,8 @@ enum AureaText {
         "fx045g_corrupt_amount": "Força da corrupção",
         "fx045g_corrupt_offset": "Recuo da corrupção",
         "fx045g_corrupt_opacity": "Opacidade da corrupção",
+    ] }
+    private static var ptPart7: [String: String] { [
         "fx045g_desc_block_glitch": "Blocos retangulares deslocados, com canais trocados e separados, no estilo do Block Glitch do DaVinci Resolve. Controle o tamanho, a quantidade e a frequência dos blocos.",
         "fx045g_desc_hyper_glitch": "Glitch pesado: fatias que escorregam, blocos fora do lugar, separação RGB, rastros de pixels, compressão e cores trocadas — tudo por uma intensidade e uma semente animáveis.",
         "fx045g_desc_shift_channels": "Escolha de onde vem cada canal (alfa, vermelho, verde e azul): de outro canal, da luminância, matiz, claridade, saturação, cheio ou desligado. Como o Shift Channels do After Effects.",
@@ -3027,8 +3231,6 @@ enum AureaText {
         "fx_centro_y": "Centro Y",
         "fx_ciclos": "Ciclos",
         "fx_colorir": "Colorir",
-    ] }
-    private static var ptPart7: [String: String] { [
         "fx_comparar": "Comparar por",
         "fx_compensacao": "Compensação",
         "fx_complexidade": "Complexidade",
@@ -3227,6 +3429,8 @@ enum AureaText {
         "fx_desc_light_sweep": "Uma lâmina de luz atravessa a imagem. Com relevo, ela acende só onde a superfície está virada para ela.",
         "fx_desc_ll_light_leak_elements": "Vazamento de luz de câmera com até três manchas de cor que andam e cintilam.",
         "fx_desc_median_filter": "Remove pontos isolados avaliando a vizinhança de cada pixel.",
+    ] }
+    private static var ptPart8: [String: String] { [
         "fx_desc_motion_oscillate": "Faz a camada ir e vir numa direção, com giro e pulso de escala opcionais; o decaimento faz o movimento parar sozinho.",
         "fx_desc_motion_swing": "Balança a camada como um pêndulo em volta de um pivô, com frequência, fase e decaimento.",
         "fx_desc_motion_twitch": "Sacode a camada em trancos: a cada tranco um salto novo de posição, giro e escala, seguro ou suavizado até o próximo. Repetível pela semente.",
@@ -3429,8 +3633,6 @@ enum AureaText {
         "fx_desc_wn_wipe_pointalize_cells": "Cortina em células poligonais que trocam ao acaso.",
         "fx_desc_wn_wipe_weave_strands": "Cortina em tramas horizontais e verticais.",
         "fx_desc_zp_zap_bolts": "Raio elétrico entre dois pontos, com curvas, rugas, galhos e brilho colorido.",
-    ] }
-    private static var ptPart8: [String: String] { [
         "fx_deslocamento": "Deslocamento",
         "fx_deslocamento_x": "Deslocamento X",
         "fx_deslocamento_y": "Deslocamento Y",
@@ -3629,6 +3831,8 @@ enum AureaText {
         "fx_name_minimax": "Minimax",
         "fx_name_mirror": "Espelho",
         "fx_name_mosaic": "Mosaico / LED",
+    ] }
+    private static var ptPart9: [String: String] { [
         "fx_name_motion_curve_blur": "Desfoque de curvas de movimento",
         "fx_name_motion_tile": "Mosaico",
         "fx_name_multiscale_glow": "Brilho multiescala",
@@ -3831,8 +4035,6 @@ enum AureaText {
         "fx_soft_rgb_threshold_red": "Suavidade do vermelho",
         "fx_sombras": "Sombras",
         "fx_sombreado": "Sombreado",
-    ] }
-    private static var ptPart9: [String: String] { [
         "fx_studio_grade_desc": "Corrija exposição e balanço de branco. Refine a cor com rodas, curvas e ajustes seletivos.",
         "fx_studio_grade_name": "Estúdio de cor",
         "fx_studio_look_desc": "Escolha um look, ajuste a intensidade ou importe uma LUT .cube para finalizar a imagem.",
@@ -4031,6 +4233,8 @@ enum AureaText {
         "fxl_adj_scale_chroma": "Escala do croma",
         "fxl_adj_scale_colors": "Escala por cor",
         "fxl_adj_scale_green": "Escala do verde",
+    ] }
+    private static var ptPart10: [String: String] { [
         "fxl_adj_scale_lights": "Escala dos claros",
         "fxl_adj_scale_luma": "Escala do luma",
         "fxl_adj_scale_red": "Escala do vermelho",
@@ -4233,8 +4437,6 @@ enum AureaText {
         "fxl_block_height": "Altura do bloco",
         "fxl_block_offset": "Deslocamento dos blocos",
         "fxl_block_width": "Largura dos blocos",
-    ] }
-    private static var ptPart10: [String: String] { [
         "fxl_block_width_2": "Largura do bloco",
         "fxl_blotches": "Manchas",
         "fxl_blue_amount": "Intensidade do azul",
@@ -4433,6 +4635,8 @@ enum AureaText {
         "fxl_color_octaves": "Oitavas de cor",
         "fxl_color_phase": "Fase das cores",
         "fxl_color_phase_2": "Fase da cor",
+    ] }
+    private static var ptPart11: [String: String] { [
         "fxl_color_random": "Cor aleatória",
         "fxl_color_randomize": "Cor aleatória",
         "fxl_color_space": "Espaço de cor",
@@ -4635,8 +4839,6 @@ enum AureaText {
         "fxl_debug_view_x_offset": "Deslocamento X da vista",
         "fxl_debug_view_y_offset": "Deslocamento Y da vista",
         "fxl_default_path": "Caminho padrão",
-    ] }
-    private static var ptPart11: [String: String] { [
         "fxl_deformation_map": "Mapa de deformação",
         "fxl_dehalo": "Remover halos",
         "fxl_deinterlace": "Desentrelaçar",
@@ -4835,6 +5037,8 @@ enum AureaText {
         "fxl_er_to_sx": "Deslocamento X final",
         "fxl_er_to_sy": "Deslocamento Y final",
         "fxl_error_amplitude": "Amplitude dos erros",
+    ] }
+    private static var ptPart12: [String: String] { [
         "fxl_error_density": "Densidade dos erros",
         "fxl_error_rate": "Taxa de erros",
         "fxl_escape_limit": "Limite de escape",
@@ -5037,8 +5241,6 @@ enum AureaText {
         "fxl_green_luminance": "Verde: luz",
         "fxl_green_midtone": "Meio-tom do verde",
         "fxl_green_offset": "Deslocamento do verde",
-    ] }
-    private static var ptPart12: [String: String] { [
         "fxl_green_phase": "Fase do verde",
         "fxl_green_refraction": "Refração do verde",
         "fxl_green_saturation": "Verde: saturação",
@@ -5237,6 +5439,8 @@ enum AureaText {
         "fxl_left_hand": "Mão esquerda",
         "fxl_left_twist": "Torção à esquerda",
         "fxl_length": "Comprimento",
+    ] }
+    private static var ptPart13: [String: String] { [
         "fxl_lens_layer": "Camada da lente",
         "fxl_lens_softness": "Suavidade da lente",
         "fxl_lens_width": "Largura da lente",
@@ -5439,8 +5643,6 @@ enum AureaText {
         "fxl_minimum_luminance": "Luz mínima",
         "fxl_minimum_opacity": "Opacidade mínima",
         "fxl_minimum_saturation": "Saturação mínima",
-    ] }
-    private static var ptPart13: [String: String] { [
         "fxl_minimum_shake": "Mínimo do tremor",
         "fxl_minimum_shift": "Mínimo do deslocamento",
         "fxl_mirror_blend": "Mistura espelhada",
@@ -5639,6 +5841,8 @@ enum AureaText {
         "fxl_proximity_x": "Proximidade X",
         "fxl_proximity_y": "Proximidade Y",
         "fxl_proximity_z": "Proximidade Z",
+    ] }
+    private static var ptPart14: [String: String] { [
         "fxl_ps_all_x": "Deslocar todas as faixas X",
         "fxl_ps_all_y": "Deslocar todas as faixas Y",
         "fxl_ps_at_end": "No fim",
@@ -5841,8 +6045,6 @@ enum AureaText {
         "fxl_red_luminance": "Vermelho: luz",
         "fxl_red_midtone": "Meio-tom do vermelho",
         "fxl_red_offset": "Deslocamento do vermelho",
-    ] }
-    private static var ptPart14: [String: String] { [
         "fxl_red_phase": "Fase do vermelho",
         "fxl_red_refraction": "Refração do vermelho",
         "fxl_red_saturation": "Vermelho: saturação",
@@ -6041,6 +6243,8 @@ enum AureaText {
         "fxl_s6_thr_m": "Limiar dos médios",
         "fxl_s6_thr_mix": "Suavidade dos limiares",
         "fxl_s6_tile_edge": "Nitidez da borda do ladrilho",
+    ] }
+    private static var ptPart15: [String: String] { [
         "fxl_s6_tile_op": "Opacidade do ladrilho",
         "fxl_s6_tile_rough": "Aspereza do ladrilho",
         "fxl_s6_tile_shape": "Forma do ladrilho",
@@ -6243,8 +6447,6 @@ enum AureaText {
         "fxl_sk_bd2": "Brilho na diagonal 2",
         "fxl_sk_bx": "Brilho em X",
         "fxl_sk_by": "Brilho em Y",
-    ] }
-    private static var ptPart15: [String: String] { [
         "fxl_sk_sb": "Tamanho no azul",
         "fxl_sk_sd1": "Tamanho na diagonal 1",
         "fxl_sk_sd2": "Tamanho na diagonal 2",
@@ -6443,6 +6645,8 @@ enum AureaText {
         "fxl_table_position": "Posição na tabela",
         "fxl_table_value": "Valor da tabela",
         "fxl_take_matte_from_layer": "Tirar o fosco da camada",
+    ] }
+    private static var ptPart16: [String: String] { [
         "fxl_tape_errors": "Erros de fita",
         "fxl_tape_noise": "Ruído de fita",
         "fxl_taper_end": "Afinar no fim",
@@ -6645,8 +6849,6 @@ enum AureaText {
         "fxl_tr2_blur_rel_x": "Desfoque relativo X",
         "fxl_tr2_blur_rel_y": "Desfoque relativo Y",
         "fxl_tr2_blur_to": "Desfoque na entrada",
-    ] }
-    private static var ptPart16: [String: String] { [
         "fxl_tr2_foreground": "Primeiro plano",
         "fxl_tr2_freq_rel_y": "Frequência relativa Y",
         "fxl_tr2_invert_pattern": "Inverter o padrão",
@@ -6845,6 +7047,8 @@ enum AureaText {
         "fxl_vt_gamma_enhance": "Realçar gama (fonte linear)",
         "fxl_vt_high": "Alto",
         "fxl_vt_high_f": "Alta",
+    ] }
+    private static var ptPart17: [String: String] { [
         "fxl_vt_image_prep": "Preparo da imagem",
         "fxl_vt_input_fps": "Quadros por segundo da entrada",
         "fxl_vt_inverse": "Inverso",
@@ -7047,8 +7251,6 @@ enum AureaText {
         "fxo_all_2": "Tudo",
         "fxo_all_edges": "Todas as bordas",
         "fxo_all_locked": "Todas travadas",
-    ] }
-    private static var ptPart17: [String: String] { [
         "fxo_all_opaque": "Tudo opaco",
         "fxo_all_premultiplied": "Todos pré-multiplicados",
         "fxo_all_sources": "Todas as origens",
@@ -7247,6 +7449,8 @@ enum AureaText {
         "fxo_coarse_grain": "Grão grosso",
         "fxo_color_burn": "Superexposição de cor",
         "fxo_color_correction_mask": "Máscara de correção",
+    ] }
+    private static var ptPart18: [String: String] { [
         "fxo_color_dodge": "Subexposição de cor",
         "fxo_color_only": "Só a cor",
         "fxo_color_values": "Valores de cor",
@@ -7449,8 +7653,6 @@ enum AureaText {
         "fxo_horizontal": "Horizontal",
         "fxo_horizontal_12x4": "Horizontal 12x4",
         "fxo_horizontal_2x2": "Horizontal 2x2",
-    ] }
-    private static var ptPart18: [String: String] { [
         "fxo_horizontal_8x1": "Horizontal 8x1",
         "fxo_horizontal_and_vertical": "Horizontal e vertical",
         "fxo_horizontal_bands": "Faixas horizontais",
@@ -7649,6 +7851,8 @@ enum AureaText {
         "fxo_pin_light": "Luz do pino",
         "fxo_pin_right": "Direita travada",
         "fxo_pin_top": "Acima travada",
+    ] }
+    private static var ptPart19: [String: String] { [
         "fxo_pin_vertical": "Verticais travadas",
         "fxo_pixel_dust": "Poeira de pixels",
         "fxo_plane": "Plano",
@@ -7851,8 +8055,6 @@ enum AureaText {
         "fxo_stroke": "Contorno",
         "fxo_stroke_only": "Só o traço",
         "fxo_strong": "Forte",
-    ] }
-    private static var ptPart19: [String: String] { [
         "fxo_stucki": "Stucki",
         "fxo_sty1_composite": "Compor",
         "fxo_sty1_subtract_inv": "Subtrair invertido",
@@ -8051,6 +8253,8 @@ enum AureaText {
         "fxs_buffers": "Margens",
         "fxs_cards": "Cartões",
         "fxs_cloud_bank": "Banco de nuvens",
+    ] }
+    private static var ptPart20: [String: String] { [
         "fxs_cloud_light": "Luz",
         "fxs_cloud_motion": "Movimento",
         "fxs_cloud_realism": "Realismo",
@@ -8253,8 +8457,6 @@ enum AureaText {
         "fxui_tool_mask_desc": "Desenha formas que mostram ou escondem partes da camada.",
         "fxui_tool_mask_empty": "Vazia — toque para desenhar",
         "fxui_tool_masks_n": "Máscaras: %1$ld",
-    ] }
-    private static var ptPart20: [String: String] { [
         "fxui_tool_remove_captions_q": "Remover as legendas geradas desta camada?",
         "fxui_tool_remove_masks_q": "Remover todas as máscaras desta camada?",
         "gallery_access": "Permita acesso às fotos e vídeos para mostrar sua galeria aqui.",
@@ -8453,6 +8655,8 @@ enum AureaText {
         "home_no_presets": "Nenhum preset por aqui ainda.",
         "home_no_projects": "Nenhum projeto ainda",
         "home_no_projects_hint": "Toque em Novo projeto para começar.",
+    ] }
+    private static var ptPart21: [String: String] { [
         "home_no_results": "Nenhum projeto encontrado",
         "home_pin": "Fixar no topo",
         "home_pinned": "Fixados",
@@ -8655,8 +8859,6 @@ enum AureaText {
         "image3d_err_empty": "Essa imagem é toda transparente.",
         "image3d_from_files": "Arquivos",
         "image3d_from_photos": "Fotos",
-    ] }
-    private static var ptPart21: [String: String] { [
         "image3d_front": "Frente",
         "image3d_layer": "Imagem 3D",
         "image3d_no_alpha": "Imagem sem transparência: o objeto saiu com a forma do quadro. Use um PNG sem fundo.",
@@ -8855,6 +9057,8 @@ enum AureaText {
         "l2d_bp_waist": "Na cintura",
         "l2d_bp_wave": "Acenando",
         "l2d_breath": "Respirar",
+    ] }
+    private static var ptPart22: [String: String] { [
         "l2d_breath_rate": "Respirações por minuto",
         "l2d_brow_left": "Sobrancelha esquerda",
         "l2d_brow_right": "Sobrancelha direita",
@@ -9057,8 +9261,6 @@ enum AureaText {
         "layer_improve_source_checking": "Verificando a gravação…",
         "layer_improve_source_detail": "Escolha a mesma gravação completa em resolução maior",
         "layer_improve_source_done": "Fonte atualizada em maior resolução",
-    ] }
-    private static var ptPart22: [String: String] { [
         "layer_improve_source_failed": "Não foi possível melhorar a fonte. %1$@",
         "layer_improve_source_mismatch": "Escolha a mesma gravação, com o mesmo enquadramento, tempo e áudio.",
         "layer_improve_source_resolution": "Escolha um vídeo com largura e altura maiores.",
@@ -9257,6 +9459,8 @@ enum AureaText {
         "mat_lib_tempered": "Aço temperado",
         "mat_lib_velvet": "Veludo",
         "mat_lib_water": "Água",
+    ] }
+    private static var ptPart23: [String: String] { [
         "mat_lib_wax": "Cera",
         "mat_lib_wood": "Madeira",
         "mat_library": "Materiais realistas",
@@ -9459,8 +9663,6 @@ enum AureaText {
         "model3d_quality_light": "Leve",
         "model3d_quality_light_hint": "Até %1$@ triângulos, texturas até %2$ld px · mais fluido",
         "model3d_quality_original": "Original",
-    ] }
-    private static var ptPart23: [String: String] { [
         "model3d_quality_original_hint": "Fonte preservada, com prévia adaptável",
         "model3d_recommended": "recomendado",
         "model3d_risk_warning": "Modelos 3D extremamente pesados podem esgotar a memória, aquecer o aparelho, causar lentidão ou fechar o app. Use por sua conta e risco.",
@@ -9508,7 +9710,7 @@ enum AureaText {
         "motion_precomp_empty": "Nenhum controle disponível aqui.",
         "motion_precomp_publish": "Expor controle",
         "motion_precomp_reset": "Voltar ao original",
-        "motion_release_body": "Aurea 1.2.6 (2252)\n• Flare 3D refeito: fica atrás dos objetos e ganhou 8 estilos.\n• Aurea Live2D com IA nova, Corrigir partes e animação opcional.\n• 20 materiais 3D, Deformar, Repetidor, Espalhar, Queda com física e Movimento de câmera.\n• 15 efeitos novos e Dança de cartas refeita.\n• Mudador de voz, nivelar volume e exportar só o som.\n• Timeline sem ímã, Desfazer em um passo e menos travamentos.",
+        "motion_release_body": "Aurea 1.2.7 (2253)\n• Visual novo do Aurea na edição, na timeline e na prévia.\n• Efeitos num painel só: toque para experimentar, com keyframes e curva sempre à vista.\n• 3D mais fácil: material, cor, imagem, luz, partes e cena no mesmo lugar.\n• Câmera 3D e Nulo na barra de baixo; presets de texto e desenho dentro de Elemento.\n• AUREACUT, o modo de corte rápido.\n• Correções de travamentos e de bugs relatados no Discord.",
         "motion_repair_corners": "Marcar os quatro cantos",
         "motion_repair_end": "Toque na faixa para escolher o fim do trecho.",
         "motion_repair_range": "Corrigir trecho a partir daqui",
@@ -9659,6 +9861,8 @@ enum AureaText {
         "msg_posicione_o_cabecote_sobre_o_video": "Posicione o cabeçote sobre o vídeo para congelar o quadro.",
         "msg_preparando": "Preparando",
         "msg_preset_apagado": "Preset \"%1$@\" apagado",
+    ] }
+    private static var ptPart24: [String: String] { [
         "msg_preset_de_legenda_invalido": "Preset de legenda inválido",
         "msg_preset_nao_aplicado": "Preset não aplicado: %1$@",
         "msg_preset_salvo": "Preset \"%1$@\" salvo",
@@ -9861,8 +10065,6 @@ enum AureaText {
         "om_audio_title": "Áudio",
         "om_audio_unknown": "Desconhecido",
         "om_audio_unreadable": "Não foi possível ler a mídia.",
-    ] }
-    private static var ptPart24: [String: String] { [
         "om_audio_unsupported": "Este formato de áudio não é suportado pelo aparelho.",
         "om_badge_new": "NOVO",
         "om_convert_outline_035": "Converter em contorno",
@@ -10061,6 +10263,8 @@ enum AureaText {
         "om_gs_size": "Largura, altura do grupo",
         "om_home_account": "Conta",
         "om_home_action_export": "Exportar",
+    ] }
+    private static var ptPart25: [String: String] { [
         "om_home_empty_body": "Toque em %1$@ para criar seu primeiro projeto.",
         "om_home_my_presets": "Meus presets",
         "om_home_my_projects": "Meus projetos",
@@ -10263,8 +10467,6 @@ enum AureaText {
         "pack_text_1": "Digitação reversa",
         "pack_text_2": "Palavras em sequência",
         "pack_text_3": "Cintilação",
-    ] }
-    private static var ptPart25: [String: String] { [
         "pack_text_4": "Legenda suave",
         "pack_text_5": "Legenda luminosa",
         "palette_import": "Importar paleta (PNG, JPG, .gpl, .hex)",
@@ -10423,6 +10625,37 @@ enum AureaText {
         "panel_efeito_removido": "Efeito removido",
         "panel_efeitos": "Efeitos",
         "panel_efeitos_camada": "Efeitos da camada",
+        "amin_add": "Adicionar",
+        "amin_use": "Usar",
+        "amin_search_effect": "Buscar efeito",
+        "amin_favorites": "Favoritos",
+        "amin_recents": "Recentes",
+        "amin_new_category": "Categoria",
+        "amin_manage_plugins": "Gerenciar plugins",
+        "amin_details": "Detalhes do efeito",
+        "amin_favorite": "Favoritar",
+        "amin_unfavorite": "Tirar dos favoritos",
+        "amin_move_before": "Mover para antes",
+        "amin_move_after": "Mover para depois",
+        "amin_all_effects": "Todos os efeitos",
+        "amin_effects_empty": "Toque em Adicionar para experimentar um efeito nesta camada.",
+        "amin_create": "Criar",
+        "amin_more": "Mais",
+        "amin_scene": "Cena",
+        "amin_photo_3d": "Foto em 3D",
+        "amin_my_model": "Meu modelo",
+        "amin_part_pose": "Pose da parte",
+        "amin_left": "Esquerda",
+        "amin_right": "Direita",
+        "amin_up": "Para cima",
+        "amin_down": "Para baixo",
+        "amin_drag_light": "Arraste a luz",
+        "amin_light_position": "Posição da luz",
+        "amin_shadow": "Sombra",
+        "amin_light_env": "Ambiente da luz",
+        "amin_show_background": "Mostrar no fundo",
+        "amin_more_settings": "Mais ajustes",
+        "amin_more_settings_hint": "Luz, efeitos, qualidade",
         "panel_elipse": "Elipse",
         "panel_elipse_meio_camada_pronta_ajustar": "Uma elipse no meio da camada, pronta para ajustar.",
         "panel_encolher_caber": "Encolher para caber",
@@ -10463,6 +10696,8 @@ enum AureaText {
         "panel_extrair_audio_camada": "Extrair o áudio para uma camada",
         "panel_faiscas": "Faíscas",
         "panel_favoritar": "Favoritar",
+    ] }
+    private static var ptPart26: [String: String] { [
         "panel_fechar": "Fechar",
         "panel_fechar_caminho": "Fechar caminho",
         "panel_ferramentas_pontos_transformam_forma_pronta_caminho": "As ferramentas de pontos transformam a forma pronta em caminho livre.",
@@ -10665,8 +10900,6 @@ enum AureaText {
         "panel_som": "Som",
         "panel_somar": "Somar",
         "panel_sombra": "Sombra",
-    ] }
-    private static var ptPart26: [String: String] { [
         "panel_sombra_x": "sombra x",
         "panel_sombra_y": "sombra y",
         "panel_sorteado": "Sorteado",
@@ -10865,6 +11098,8 @@ enum AureaText {
         "particular_preset_fire": "Fogo",
         "particular_preset_fireflies": "Vaga-lumes",
         "particular_preset_fireworks": "Fogos de artifício",
+    ] }
+    private static var ptPart27: [String: String] { [
         "particular_preset_hearts": "Corações",
         "particular_preset_leaves": "Folhas caindo",
         "particular_preset_petals": "Pétalas",
@@ -11067,8 +11302,6 @@ enum AureaText {
         "plug_render_ms": "Quadro de teste: %1$@ ms",
         "plug_safety": "Plugins rodam só na GPU, sem acesso aos seus arquivos. O Aurea compila e testa cada um neste aparelho antes de instalar.",
         "plug_title": "Plugins de efeito",
-    ] }
-    private static var ptPart27: [String: String] { [
         "plugin_guide_download_detail": "Extraia o ZIP para acessar os guias e instalar os exemplos .aureaplugin.",
         "plugin_guide_download_failed": "Não foi possível salvar o pacote ZIP.",
         "plugin_guide_download_saved": "Pacote ZIP salvo.",
@@ -11267,6 +11500,8 @@ enum AureaText {
         "preset_logo_burst": "Explosão de logo",
         "preset_magic_dust": "Poeira mágica",
         "preset_rain": "Chuva",
+    ] }
+    private static var ptPart28: [String: String] { [
         "preset_starfield": "Campo de estrelas",
         "preview_buffer_limited": "Prévia parcial em memória · %1$ld quadros",
         "preview_buffer_note": "Buffer automático: os próximos quadros são preparados enquanto a reprodução está pausada.",
@@ -11469,8 +11704,6 @@ enum AureaText {
         "puppet_tab_mesh": "Malha",
         "puppet_tab_params": "Parâmetros",
         "puppet_tab_pins": "Pinos",
-    ] }
-    private static var ptPart28: [String: String] { [
         "puppet_tab_sway": "Balanço",
         "pv2_cancel_run": "Parar",
         "pv2_close": "Fechar",
@@ -11669,6 +11902,8 @@ enum AureaText {
         "roto_clip_status": "Clipe: %1$ld de %2$ld quadros com recorte",
         "roto_done": "Concluir",
         "roto_download_failed": "Não foi possível preparar o modelo. Verifique a conexão e o espaço livre; tente adicionar o efeito novamente.",
+    ] }
+    private static var ptPart29: [String: String] { [
         "roto_downloading": "Baixando modelo de recorte: %1$ld%%",
         "roto_failed": "A propagação falhou em algum quadro. Pinte mais um traço ou propague de novo.",
         "roto_frame_pending": "Este quadro: calculando o recorte…",
@@ -11871,8 +12106,6 @@ enum AureaText {
         "scene_light_cone": "Abertura do cone",
         "scene_light_directional": "Luz direcional",
         "scene_light_failed": "Não foi possível criar a luz.",
-    ] }
-    private static var ptPart29: [String: String] { [
         "scene_light_kind": "Tipo de luz",
         "scene_light_penumbra": "Penumbra",
         "scene_light_point": "Luz pontual",
@@ -12071,6 +12304,8 @@ enum AureaText {
         "sh_diag_ram": "RAM: %1$@ MB · orçamento %2$@ MB · heap nativo %3$@ MB · heap Java %4$@ MB",
         "sh_diag_scale": "Escala %1$@%2$@ · %3$@×%4$@ · %5$@",
         "sh_diag_seeks": "seeks %1$@ · agrupados %2$@ · quadros velhos %3$@",
+    ] }
+    private static var ptPart30: [String: String] { [
         "sh_diag_system_free": "Sistema: %1$@ MB livres de %2$@ MB",
         "sh_diag_textures": "texturas %1$@ · aliases %2$@ · pipelines %3$@ · compilações %4$@",
         "sh_diag_thermal_critical": "crítico",
@@ -12273,8 +12508,6 @@ enum AureaText {
         "social_attach_media": "Adicionar foto ou vídeo",
         "social_attach_preset": "Preset",
         "social_attach_project": "Projeto",
-    ] }
-    private static var ptPart30: [String: String] { [
         "social_badge_blue": "Criador • azul",
         "social_badge_gold": "Grande criador • dourado",
         "social_badge_green": "Testador • verde",
@@ -12473,6 +12706,8 @@ enum AureaText {
         "stress_last_export_hint": "O relatório contém dados técnicos, como codec, resolução e resultado da exportação.",
         "stress_last_export_report": "Última exportação de projeto",
         "stress_last_report": "Último relatório",
+    ] }
+    private static var ptPart31: [String: String] { [
         "stress_level_balanced": "Equilibrado",
         "stress_level_intense": "Intenso",
         "stress_preparando": "Preparando…",
@@ -12675,8 +12910,6 @@ enum AureaText {
         "terrain_mask_by_slope": "Inclinação",
         "terrain_mask_height": "Nas partes altas",
         "terrain_mask_none": "Em todo lugar",
-    ] }
-    private static var ptPart31: [String: String] { [
         "terrain_mask_painted": "Onde pintar",
         "terrain_mask_uniform": "Em tudo",
         "terrain_mat_dirt": "Terra",
@@ -12849,6 +13082,7 @@ enum AureaText {
         "text_transform_name": "Transformar texto",
         "theme_amethyst": "Ametista",
         "theme_amoled": "AMOLED",
+        "theme_night": "Noite",
         "theme_aurea": "Aurea",
         "theme_custom_base": "Tema de base",
         "theme_custom_blur": "Desfoque",
@@ -12875,6 +13109,8 @@ enum AureaText {
         "theme_custom_image": "Imagem de fundo",
         "theme_custom_image_change": "Trocar imagem",
         "theme_custom_image_failed": "Não foi possível abrir esta imagem.",
+    ] }
+    private static var ptPart32: [String: String] { [
         "theme_custom_image_note": "Aparece na tela inicial e nos Ajustes. O editor mantém o fundo do tema para não atrapalhar a leitura.",
         "theme_custom_image_pick": "Escolher imagem",
         "theme_custom_image_remove": "Remover imagem",
@@ -13077,8 +13313,6 @@ enum AureaText {
         "trash_restore_failed": "Não deu para restaurar o projeto.",
         "trash_restored": "%1$@ voltou para os projetos.",
         "trash_tab": "Lixeira",
-    ] }
-    private static var ptPart32: [String: String] { [
         "trash_tab_count": "Lixeira (%1$ld)",
         "trash_title": "Lixeira",
         "trk_apply_stabilization": "Aplicar estabilização",
@@ -13290,6 +13524,206 @@ enum AureaText {
         enPart32,
     ])
     private static var enPart0: [String: String] { [
+        "ac_add": "Add",
+        "ac_add_audio": "Add audio",
+        "ac_add_count": "Add (%1$ld)",
+        "ac_add_media": "Add media",
+        "ac_add_text": "Add text",
+        "ac_adjust_hint": "The adjustment becomes a track over the video. Drag its ends to choose where it applies.",
+        "ac_align_center": "Center",
+        "ac_align_left": "Left",
+        "ac_align_right": "Right",
+        "ac_all": "All",
+        "ac_allow": "Allow access",
+        "ac_animation_in": "In",
+        "ac_animation_out": "Out",
+        "ac_apply_all": "Apply to all",
+        "ac_audio_cant_play": "This file can’t be previewed here.",
+        "ac_audio_empty": "No music used yet. Choose a file from your device.",
+        "ac_audio_files": "Files",
+        "ac_audio_listen": "Play %1$@",
+        "ac_back": "Back",
+        "ac_background_blur": "Blurred background",
+        "ac_background_blur_hint": "Uses the clip under the playhead, enlarged and blurred, to fill the edges. It follows the clip’s cuts.",
+        "ac_background_blur_make": "Use the video itself",
+        "ac_beats_too_long": "This sound is too long to find the beats. Shorten it and try again.",
+        "ac_blend_mode": "Blend mode",
+        "ac_blur": "Blur",
+        "ac_cancel": "Cancel",
+        "ac_captions_again": "Generate again",
+        "ac_captions_highlight": "Highlight the spoken word",
+        "ac_captions_make": "Generate captions",
+        "ac_captions_no_sound": "Add a video or audio with speech to create captions.",
+        "ac_captions_style": "Caption style",
+        "ac_captions_upper": "All caps",
+        "ac_captions_words": "Words at a time",
+        "ac_clear": "Clear",
+        "ac_close_project": "Close project",
+        "ac_color": "Color",
+        "ac_color_custom": "Custom color",
+        "ac_curve_bullet": "Bullet",
+        "ac_curve_fast_in": "Fast in",
+        "ac_curve_fast_out": "Fast out",
+        "ac_curve_flat": "Flat",
+        "ac_curve_hero": "Hero",
+        "ac_curve_jump": "Jump",
+        "ac_curve_montage": "Montage",
+        "ac_curve_smooth": "Smooth",
+        "ac_done": "Done",
+        "ac_duration": "Duration",
+        "ac_effect_no_controls": "This effect has no settings.",
+        "ac_emoji": "Emoji",
+        "ac_export": "Export",
+        "ac_fade_in": "Fade in",
+        "ac_fade_out": "Fade out",
+        "ac_files": "Files",
+        "ac_fill": "Fill",
+        "ac_fit": "Fit",
+        "ac_flip_h": "Mirror",
+        "ac_flip_v": "Flip",
+        "ac_follow": "Link to video",
+        "ac_follow_hint": "Text, effects and overlays move with the clip when you cut.",
+        "ac_follow_off": "Linking off: what’s on top stays in place.",
+        "ac_follow_on": "Linking on: what’s on top follows your cuts.",
+        "ac_font_default": "Default",
+        "ac_frame_rate": "Frame rate",
+        "ac_fullscreen": "Full screen",
+        "ac_fullscreen_exit": "Exit full screen",
+        "ac_height": "Height",
+        "ac_image": "Image",
+        "ac_import_font": "Import font",
+        "ac_interface": "Interface",
+        "ac_keep_pitch": "Keep pitch",
+        "ac_key_add": "Add keyframe",
+        "ac_key_remove": "Remove keyframe",
+        "ac_language": "Spoken language",
+        "ac_language_auto": "Automatic",
+        "ac_letter_spacing": "Letter spacing",
+        "ac_line_spacing": "Line spacing",
+        "ac_look_dark": "Dark",
+        "ac_look_label": "Label",
+        "ac_look_neon": "Neon",
+        "ac_look_outline": "Outline",
+        "ac_look_paper": "Paper",
+        "ac_look_pink": "Pink",
+        "ac_look_plain": "Plain",
+        "ac_look_red": "Red",
+        "ac_look_shadow": "Shadow",
+        "ac_look_yellow": "Yellow",
+        "ac_margin": "Margin",
+        "ac_mask_circle": "Circle",
+        "ac_mask_feather": "Feather",
+        "ac_mask_grow": "Expand",
+        "ac_mask_hint": "Choose a shape to show only part of the clip.",
+        "ac_mask_invert": "Invert",
+        "ac_mask_rect": "Rectangle",
+        "ac_media_empty": "No photos or videos here.",
+        "ac_media_permission": "Allow access to photos and videos to pick them here, or open from files.",
+        "ac_mode_hint": "Fast cutting: one main track, text, music and effects in a few taps",
+        "ac_mode_name": "AUREACUT",
+        "ac_mute": "Mute",
+        "ac_none": "None",
+        "ac_nothing_found": "Nothing found.",
+        "ac_opacity": "Opacity",
+        "ac_outline": "Outline",
+        "ac_pan": "Left / right",
+        "ac_pause": "Pause",
+        "ac_photos": "Photos",
+        "ac_play": "Play",
+        "ac_popular": "Popular",
+        "ac_position": "Position in the video",
+        "ac_position_x": "Position X",
+        "ac_position_y": "Position Y",
+        "ac_preview": "Video preview",
+        "ac_project": "Project",
+        "ac_project_name": "Project name",
+        "ac_radius": "Corners",
+        "ac_ratio_hint": "Clips keep their size and stay centered. Use Fill in Transform to cover the frame.",
+        "ac_record_voice": "Record voice",
+        "ac_redo": "Redo",
+        "ac_remove": "Remove",
+        "ac_reset": "Reset",
+        "ac_resolution": "Resolution",
+        "ac_rotation": "Rotation",
+        "ac_scale": "Scale",
+        "ac_search_audio": "Search audio",
+        "ac_search_effects": "Search effects",
+        "ac_search_fonts": "Search fonts",
+        "ac_search_transitions": "Search transitions",
+        "ac_shadow": "Shadow",
+        "ac_shape_no_color": "This shape has no fill color.",
+        "ac_shapes": "Shapes",
+        "ac_size": "Size",
+        "ac_snapping": "Snapping",
+        "ac_snapping_hint": "Clips snap to edges and the playhead while dragging.",
+        "ac_spacing": "Spacing",
+        "ac_speed_curve": "Curve",
+        "ac_speed_curve_hint": "Choose a curve to change speed along the clip.",
+        "ac_speed_graph_hint": "Drag the points. Tap the line to add one; hold a point to delete it.",
+        "ac_speed_length": "Clip length: %1$@",
+        "ac_speed_normal": "Normal",
+        "ac_switched": "AUREACUT interface.",
+        "ac_text_box": "Background",
+        "ac_text_font": "Font",
+        "ac_text_hint": "Type here",
+        "ac_text_none": "Choose a text on the timeline.",
+        "ac_text_write": "Write",
+        "ac_thickness": "Thickness",
+        "ac_timeline": "Timeline",
+        "ac_tool_adjust": "Adjust",
+        "ac_tool_animation": "Animation",
+        "ac_tool_audio": "Audio",
+        "ac_tool_background": "Background",
+        "ac_tool_beats": "Beats",
+        "ac_tool_blend": "Blend",
+        "ac_tool_captions": "Captions",
+        "ac_tool_chroma": "Chroma key",
+        "ac_tool_color": "Color",
+        "ac_tool_composition": "Open group",
+        "ac_tool_crop": "Crop",
+        "ac_tool_cutout": "Remove BG",
+        "ac_tool_delete": "Delete",
+        "ac_tool_duplicate": "Duplicate",
+        "ac_tool_edit": "Edit",
+        "ac_tool_edit_text": "Edit",
+        "ac_tool_effects": "Effects",
+        "ac_tool_extract": "Extract audio",
+        "ac_tool_filters": "Filters",
+        "ac_tool_follow": "Link",
+        "ac_tool_freeze": "Freeze",
+        "ac_tool_hide": "Hide",
+        "ac_tool_mask": "Mask",
+        "ac_tool_motion_blur": "Motion blur",
+        "ac_tool_overlay": "Overlay",
+        "ac_tool_ratio": "Aspect ratio",
+        "ac_tool_replace": "Replace",
+        "ac_tool_reverse": "Reverse",
+        "ac_tool_show": "Show",
+        "ac_tool_sound_effects": "Voice effects",
+        "ac_tool_speed": "Speed",
+        "ac_tool_split": "Split",
+        "ac_tool_stickers": "Stickers",
+        "ac_tool_style": "Style",
+        "ac_tool_text": "Text",
+        "ac_tool_to_main": "Main track",
+        "ac_tool_to_overlay": "To overlay",
+        "ac_tool_transform": "Transform",
+        "ac_tool_unlock": "Unlock",
+        "ac_tool_volume": "Volume",
+        "ac_transition": "Transition",
+        "ac_transition_basic": "Basic",
+        "ac_transition_camera": "Camera",
+        "ac_transition_fade": "Fade",
+        "ac_transition_glitch": "Glitch",
+        "ac_transition_pan": "Slide",
+        "ac_undo": "Undo",
+        "ac_videos": "Videos",
+        "ac_voice_denied": "Allow the microphone in device settings to record.",
+        "ac_voice_failed": "Couldn’t open the microphone.",
+        "ac_voice_hint": "Recording starts at the playhead while the video plays.",
+        "ac_voice_start": "Start recording",
+        "ac_voice_stop": "Stop recording",
+        "ac_width": "Width",
         "add_element_aurora": "Aurora",
         "ae_anim_auto_orient": "Auto-Orient",
         "ae_anim_auto_orient_camera": "Towards camera",
@@ -13366,6 +13800,7 @@ enum AureaText {
         "ae_err_no_space": "Not enough space to store the project’s media.",
         "ae_err_nothing": "Nothing from the After Effects file could be imported.",
         "ae_err_open_failed": "Couldn’t open the file. Choose it again.",
+        "ae_err_preset_in_editor": "This file is an After Effects preset or script, not a project. Open a project, tap the gear and choose %1$@ › %2$@.",
         "ae_err_project_changed": "The open project changed during the import. Try again.",
         "ae_err_save_failed": "Couldn’t save the new project. Check free space and try again.",
         "ae_err_too_big": "The file exceeds the import limit (256 MB for .aep, 8 GB for packages).",
@@ -13489,6 +13924,8 @@ enum AureaText {
         "ae_shapeop_twist": "Twist",
         "ae_shapeop_wiggle_paths": "Wiggle paths",
         "ae_shapeop_wiggle_transform": "Wiggle transform",
+    ] }
+    private static var enPart1: [String: String] { [
         "ae_shapeop_zigzag": "Zig zag",
         "ae_skipped_title": "Left out (%1$ld)",
         "ae_speed_reverse_hint": "Negative speed plays the source backwards within the ramp (down to frame 0)",
@@ -13690,8 +14127,6 @@ enum AureaText {
         "afx_p_freq3": "Frequency 3",
         "afx_p_freq4": "Frequency 4",
         "afx_p_freq5": "Frequency 5",
-    ] }
-    private static var enPart1: [String: String] { [
         "afx_p_freq_bands": "Frequency bands",
         "afx_p_grid_spacing": "Grid spacing",
         "afx_p_hue_interp": "Hue interpolation",
@@ -13870,6 +14305,7 @@ enum AureaText {
         "app_new_project_export_cap": "%1$@ You can edit at %2$ld × %3$ld; the export will be at most %4$@.",
         "app_notice_dismiss": "Dismiss notice",
         "app_open_notice_damaged": "the main file was damaged; we opened the last valid copy",
+        "app_open_notice_light": "the project opened in light mode: 3D layers and layers with an effect on don’t show in the preview. Turn off or delete the one causing the problem, then open the project again from the home screen",
         "app_open_notice_missing": "%1$ld media/font/model file(s) not found — their place stays marked for relinking",
         "app_open_notice_old_version": "project from an earlier version: a copy of the original was kept",
         "app_open_notice_partial": "the project opened with missing parts (the original file was kept)",
@@ -13890,6 +14326,8 @@ enum AureaText {
         "app_preset_curve_expo_out": "Exponential out",
         "app_preset_curve_strong_inout": "Strong in-out",
         "app_preset_fx_bw": "Black and white",
+    ] }
+    private static var enPart2: [String: String] { [
         "app_preset_fx_dream": "Dream",
         "app_preset_fx_focus_in": "Focus in",
         "app_preset_fx_luma_in": "Luma Dissolve (in)",
@@ -14092,8 +14530,6 @@ enum AureaText {
         "bone_attach_current": "Attached to: %1$@",
         "bone_attach_done": "Layer attached to %1$@",
         "bone_attach_failed": "Couldn't attach the layer to that bone",
-    ] }
-    private static var enPart2: [String: String] { [
         "bone_attach_hint": "The layer follows the chosen bone's position and rotation, in the preview and the export.",
         "bone_attach_menu_hint": "Follow the hand, the head or another bone of a 3D model",
         "bone_attach_no_rig": "No rigged 3D model in this composition.",
@@ -14292,6 +14728,8 @@ enum AureaText {
         "cap053_export_failed": "Could not save the file.",
         "cap053_export_srt": "Export SRT",
         "cap053_export_vtt": "Export VTT",
+    ] }
+    private static var enPart3: [String: String] { [
         "cap053_exported": "Captions exported.",
         "cap053_find": "Find",
         "cap053_find_replace": "Find and replace",
@@ -14494,8 +14932,6 @@ enum AureaText {
         "conta_erro_expirada": "Your session ended. Sign in again with your email and password.",
         "conta_erro_limite": "Too many attempts. Wait a few minutes and try again.",
         "conta_erro_rede": "No connection. Check your internet and try again.",
-    ] }
-    private static var enPart3: [String: String] { [
         "conta_erro_senha": "The password must have 8 to 128 characters.",
         "conta_erro_servico": "Could not reach the server right now. Try again later.",
         "conta_excluida": "Account deleted.",
@@ -14694,6 +15130,8 @@ enum AureaText {
         "deep_light_maps_intro": "Import the Beeble passes into the same composition, with the same aspect ratio, start time and frame rate as the clip. Hide the passes in the timeline and link the maps here.",
         "deep_light_maps_select": "Select the video or image you want to light, then open Area Deep Light on that layer.",
         "deep_light_material": "Material",
+    ] }
+    private static var enPart4: [String: String] { [
         "deep_light_metallic_map": "Metallic map",
         "deep_light_normal_map": "Normal map",
         "deep_light_output": "Output",
@@ -14896,8 +15334,6 @@ enum AureaText {
         "editor_alinhar_topo_tela": "Align to top of screen",
         "editor_altura": "Height",
         "editor_aparar_empurra_camadas_seguintes_excluir_fecha": "Trim pushes the following layers; delete closes the gap",
-    ] }
-    private static var enPart4: [String: String] { [
         "editor_aparar_fim_cabecote": "Trim the end at the playhead",
         "editor_aparar_inicio_cabecote": "Trim the start at the playhead",
         "editor_aparar_projeto_cabecote": "Trim the project at the playhead",
@@ -15096,6 +15532,8 @@ enum AureaText {
         "editor_som_desligado_toque_ligar_segure_volume": "Sound off · tap to turn on, hold for volume",
         "editor_som_vira_camada_propria_video_fica": "The sound becomes its own layer and the video goes silent",
         "editor_tamanho": "Size",
+    ] }
+    private static var enPart5: [String: String] { [
         "editor_tamanho_estimado": "Estimated size",
         "editor_tamanho_livre": "Free size",
         "editor_tela_cheia": "Full screen",
@@ -15298,8 +15736,6 @@ enum AureaText {
         "edt_prop_scramble": "Scramble letters",
         "edt_prop_skew": "Skew",
         "edt_prop_spacing": "Spacing",
-    ] }
-    private static var enPart5: [String: String] { [
         "edt_remap_speed": "Speed at playhead: %1$@×",
         "edt_remap_speed_reverse": "Speed at playhead: %1$@× reversed",
         "edt_rotation_axis": "Rotation %1$@",
@@ -15498,6 +15934,8 @@ enum AureaText {
         "environment_start": "Background start",
         "environment_texture": "Environment Texture",
         "exp2_advanced": "Advanced",
+    ] }
+    private static var enPart6: [String: String] { [
         "exp2_animator_a11y": "Pixel-art animator drawing the frames of your video",
         "exp2_bitrate": "Bitrate (Mbps)",
         "exp2_bitrate_auto": "Auto",
@@ -15700,8 +16138,6 @@ enum AureaText {
         "fn_vec_paths_title": "Paths and operators",
         "fonts_folder_cd": "Folder %1$@",
         "fonts_folder_closed": "Collapsed",
-    ] }
-    private static var enPart6: [String: String] { [
         "fonts_folder_delete": "Delete folder",
         "fonts_folder_delete_msg": "The fonts are not deleted: they go back to the main list.",
         "fonts_folder_delete_q": "Delete the folder “%1$@”?",
@@ -15900,6 +16336,8 @@ enum AureaText {
         "fx045g_corrupt_amount": "Corruption strength",
         "fx045g_corrupt_offset": "Corruption offset",
         "fx045g_corrupt_opacity": "Corruption opacity",
+    ] }
+    private static var enPart7: [String: String] { [
         "fx045g_desc_block_glitch": "Rectangular blocks displaced, with swapped and split channels, in the style of the DaVinci Resolve Block Glitch. Control block size, amount and frequency.",
         "fx045g_desc_hyper_glitch": "Heavy glitch: sliding slices, misplaced blocks, RGB split, pixel streaks, compression and swapped colors — all driven by one animatable intensity and seed.",
         "fx045g_desc_shift_channels": "Choose where each channel (alpha, red, green and blue) comes from: another channel, luminance, hue, lightness, saturation, full or off. Like Shift Channels in After Effects.",
@@ -16102,8 +16540,6 @@ enum AureaText {
         "fx_centro_y": "Center Y",
         "fx_ciclos": "Cycles",
         "fx_colorir": "Colorize",
-    ] }
-    private static var enPart7: [String: String] { [
         "fx_comparar": "Compare by",
         "fx_compensacao": "Compensation",
         "fx_complexidade": "Complexity",
@@ -16302,6 +16738,8 @@ enum AureaText {
         "fx_desc_light_sweep": "A blade of light crosses the image. With relief, it lights only where the surface faces it.",
         "fx_desc_ll_light_leak_elements": "Camera light leak with up to three drifting, flickering color blobs.",
         "fx_desc_median_filter": "Removes isolated specks using neighboring pixels.",
+    ] }
+    private static var enPart8: [String: String] { [
         "fx_desc_motion_oscillate": "Moves the layer back and forth along a direction, with optional spin and scale pulse; decay lets the motion settle on its own.",
         "fx_desc_motion_swing": "Swings the layer like a pendulum around a pivot, with frequency, phase and decay.",
         "fx_desc_motion_twitch": "Shakes the layer in jolts: each jolt jumps to a new position, rotation and scale, held or eased into the next. Repeatable by seed.",
@@ -16504,8 +16942,6 @@ enum AureaText {
         "fx_desc_wn_wipe_pointalize_cells": "Wipe of polygon cells switching at random.",
         "fx_desc_wn_wipe_weave_strands": "Wipe through horizontal and vertical strands.",
         "fx_desc_zp_zap_bolts": "Electric lightning between two points, with curves, wrinkles, branches and a colored glow.",
-    ] }
-    private static var enPart8: [String: String] { [
         "fx_deslocamento": "Offset",
         "fx_deslocamento_x": "Offset X",
         "fx_deslocamento_y": "Offset Y",
@@ -16704,6 +17140,8 @@ enum AureaText {
         "fx_name_minimax": "Minimax",
         "fx_name_mirror": "Mirror",
         "fx_name_mosaic": "Mosaic / LED",
+    ] }
+    private static var enPart9: [String: String] { [
         "fx_name_motion_curve_blur": "Motion Curve Blur",
         "fx_name_motion_tile": "Motion Tile",
         "fx_name_multiscale_glow": "Multiscale Glow",
@@ -16906,8 +17344,6 @@ enum AureaText {
         "fx_soft_rgb_threshold_red": "Red softness",
         "fx_sombras": "Shadows",
         "fx_sombreado": "Shading",
-    ] }
-    private static var enPart9: [String: String] { [
         "fx_studio_grade_desc": "Correct exposure and white balance. Refine color with wheels, curves, and selective adjustments.",
         "fx_studio_grade_name": "Color Studio",
         "fx_studio_look_desc": "Choose a look, adjust its strength, or import a .cube LUT to finish the image.",
@@ -17106,6 +17542,8 @@ enum AureaText {
         "fxl_adj_scale_chroma": "Chroma scale",
         "fxl_adj_scale_colors": "Scale per color",
         "fxl_adj_scale_green": "Green scale",
+    ] }
+    private static var enPart10: [String: String] { [
         "fxl_adj_scale_lights": "Highlight scale",
         "fxl_adj_scale_luma": "Luma scale",
         "fxl_adj_scale_red": "Red scale",
@@ -17308,8 +17746,6 @@ enum AureaText {
         "fxl_block_height": "Block height",
         "fxl_block_offset": "Block offset",
         "fxl_block_width": "Block width",
-    ] }
-    private static var enPart10: [String: String] { [
         "fxl_block_width_2": "Block width",
         "fxl_blotches": "Blotches",
         "fxl_blue_amount": "Blue amount",
@@ -17508,6 +17944,8 @@ enum AureaText {
         "fxl_color_octaves": "Color octaves",
         "fxl_color_phase": "Color phase",
         "fxl_color_phase_2": "Color phase",
+    ] }
+    private static var enPart11: [String: String] { [
         "fxl_color_random": "Color random",
         "fxl_color_randomize": "Color Randomize",
         "fxl_color_space": "Color space",
@@ -17710,8 +18148,6 @@ enum AureaText {
         "fxl_debug_view_x_offset": "Debug View X-Offset",
         "fxl_debug_view_y_offset": "Debug View Y-Offset",
         "fxl_default_path": "Default path",
-    ] }
-    private static var enPart11: [String: String] { [
         "fxl_deformation_map": "Deformation map",
         "fxl_dehalo": "Dehalo",
         "fxl_deinterlace": "Deinterlace",
@@ -17910,6 +18346,8 @@ enum AureaText {
         "fxl_er_to_sx": "To shift X",
         "fxl_er_to_sy": "To shift Y",
         "fxl_error_amplitude": "Error amplitude",
+    ] }
+    private static var enPart12: [String: String] { [
         "fxl_error_density": "Error density",
         "fxl_error_rate": "Error rate",
         "fxl_escape_limit": "Escape limit",
@@ -18112,8 +18550,6 @@ enum AureaText {
         "fxl_green_luminance": "Green: luminance",
         "fxl_green_midtone": "Green midtone",
         "fxl_green_offset": "Green offset",
-    ] }
-    private static var enPart12: [String: String] { [
         "fxl_green_phase": "Green phase",
         "fxl_green_refraction": "Green refraction",
         "fxl_green_saturation": "Green: saturation",
@@ -18312,6 +18748,8 @@ enum AureaText {
         "fxl_left_hand": "Left hand",
         "fxl_left_twist": "Left twist",
         "fxl_length": "Length",
+    ] }
+    private static var enPart13: [String: String] { [
         "fxl_lens_layer": "Lens layer",
         "fxl_lens_softness": "Lens softness",
         "fxl_lens_width": "Lens width",
@@ -18514,8 +18952,6 @@ enum AureaText {
         "fxl_minimum_luminance": "Minimum luminance",
         "fxl_minimum_opacity": "Minimum opacity",
         "fxl_minimum_saturation": "Minimum saturation",
-    ] }
-    private static var enPart13: [String: String] { [
         "fxl_minimum_shake": "Minimum shake",
         "fxl_minimum_shift": "Minimum shift",
         "fxl_mirror_blend": "Mirror blend",
@@ -18714,6 +19150,8 @@ enum AureaText {
         "fxl_proximity_x": "Proximity X",
         "fxl_proximity_y": "Proximity Y",
         "fxl_proximity_z": "Proximity Z",
+    ] }
+    private static var enPart14: [String: String] { [
         "fxl_ps_all_x": "All strips shift X",
         "fxl_ps_all_y": "All strips shift Y",
         "fxl_ps_at_end": "End",
@@ -18916,8 +19354,6 @@ enum AureaText {
         "fxl_red_luminance": "Red: luminance",
         "fxl_red_midtone": "Red midtone",
         "fxl_red_offset": "Red offset",
-    ] }
-    private static var enPart14: [String: String] { [
         "fxl_red_phase": "Red phase",
         "fxl_red_refraction": "Red refraction",
         "fxl_red_saturation": "Red: saturation",
@@ -19116,6 +19552,8 @@ enum AureaText {
         "fxl_s6_thr_m": "Midtones threshold",
         "fxl_s6_thr_mix": "Threshold softness",
         "fxl_s6_tile_edge": "Tile edge sharpness",
+    ] }
+    private static var enPart15: [String: String] { [
         "fxl_s6_tile_op": "Tile opacity",
         "fxl_s6_tile_rough": "Tile roughness",
         "fxl_s6_tile_shape": "Tile shape",
@@ -19318,8 +19756,6 @@ enum AureaText {
         "fxl_sk_bd2": "Brightness diagonal 2",
         "fxl_sk_bx": "Brightness X",
         "fxl_sk_by": "Brightness Y",
-    ] }
-    private static var enPart15: [String: String] { [
         "fxl_sk_sb": "Blue size",
         "fxl_sk_sd1": "Size diagonal 1",
         "fxl_sk_sd2": "Size diagonal 2",
@@ -19518,6 +19954,8 @@ enum AureaText {
         "fxl_table_position": "Table position",
         "fxl_table_value": "Table value",
         "fxl_take_matte_from_layer": "Take matte from layer",
+    ] }
+    private static var enPart16: [String: String] { [
         "fxl_tape_errors": "Tape Errors",
         "fxl_tape_noise": "Tape noise",
         "fxl_taper_end": "Taper end",
@@ -19720,8 +20158,6 @@ enum AureaText {
         "fxl_tr2_blur_rel_x": "Relative X blur",
         "fxl_tr2_blur_rel_y": "Relative Y blur",
         "fxl_tr2_blur_to": "Incoming blur",
-    ] }
-    private static var enPart16: [String: String] { [
         "fxl_tr2_foreground": "Foreground",
         "fxl_tr2_freq_rel_y": "Relative Y frequency",
         "fxl_tr2_invert_pattern": "Invert pattern",
@@ -19920,6 +20356,8 @@ enum AureaText {
         "fxl_vt_gamma_enhance": "Gamma enhance (linear source)",
         "fxl_vt_high": "High",
         "fxl_vt_high_f": "High",
+    ] }
+    private static var enPart17: [String: String] { [
         "fxl_vt_image_prep": "Image prep",
         "fxl_vt_input_fps": "Input frame rate",
         "fxl_vt_inverse": "Inverse",
@@ -20122,8 +20560,6 @@ enum AureaText {
         "fxo_all_2": "All",
         "fxo_all_edges": "All edges",
         "fxo_all_locked": "All locked",
-    ] }
-    private static var enPart17: [String: String] { [
         "fxo_all_opaque": "All opaque",
         "fxo_all_premultiplied": "All premultiplied",
         "fxo_all_sources": "All Sources",
@@ -20322,6 +20758,8 @@ enum AureaText {
         "fxo_coarse_grain": "Coarse grain",
         "fxo_color_burn": "Color Burn",
         "fxo_color_correction_mask": "Color correction mask",
+    ] }
+    private static var enPart18: [String: String] { [
         "fxo_color_dodge": "Color Dodge",
         "fxo_color_only": "Color only",
         "fxo_color_values": "Color values",
@@ -20524,8 +20962,6 @@ enum AureaText {
         "fxo_horizontal": "Horizontal",
         "fxo_horizontal_12x4": "Horizontal 12x4",
         "fxo_horizontal_2x2": "Horizontal 2x2",
-    ] }
-    private static var enPart18: [String: String] { [
         "fxo_horizontal_8x1": "Horizontal 8x1",
         "fxo_horizontal_and_vertical": "Horizontal and vertical",
         "fxo_horizontal_bands": "Horizontal bands",
@@ -20724,6 +21160,8 @@ enum AureaText {
         "fxo_pin_light": "Pin Light",
         "fxo_pin_right": "Pin right",
         "fxo_pin_top": "Pin top",
+    ] }
+    private static var enPart19: [String: String] { [
         "fxo_pin_vertical": "Pin vertical",
         "fxo_pixel_dust": "Pixel dust",
         "fxo_plane": "Plane",
@@ -20926,8 +21364,6 @@ enum AureaText {
         "fxo_stroke": "Stroke",
         "fxo_stroke_only": "Stroke only",
         "fxo_strong": "Strong",
-    ] }
-    private static var enPart19: [String: String] { [
         "fxo_stucki": "Stucki",
         "fxo_sty1_composite": "Composite",
         "fxo_sty1_subtract_inv": "Subtract inverted",
@@ -21126,6 +21562,8 @@ enum AureaText {
         "fxs_buffers": "Buffers",
         "fxs_cards": "Cards",
         "fxs_cloud_bank": "Cloud bank",
+    ] }
+    private static var enPart20: [String: String] { [
         "fxs_cloud_light": "Light",
         "fxs_cloud_motion": "Motion",
         "fxs_cloud_realism": "Realism",
@@ -21328,8 +21766,6 @@ enum AureaText {
         "fxui_tool_mask_desc": "Draws shapes that reveal or hide parts of the layer.",
         "fxui_tool_mask_empty": "Empty — tap to draw",
         "fxui_tool_masks_n": "Masks: %1$ld",
-    ] }
-    private static var enPart20: [String: String] { [
         "fxui_tool_remove_captions_q": "Remove the generated captions from this layer?",
         "fxui_tool_remove_masks_q": "Remove all masks from this layer?",
         "gallery_access": "Allow photo and video access to show your gallery here.",
@@ -21528,6 +21964,8 @@ enum AureaText {
         "home_no_presets": "No presets here yet.",
         "home_no_projects": "No projects yet",
         "home_no_projects_hint": "Tap New project to start.",
+    ] }
+    private static var enPart21: [String: String] { [
         "home_no_results": "No projects found",
         "home_pin": "Pin to top",
         "home_pinned": "Pinned",
@@ -21730,8 +22168,6 @@ enum AureaText {
         "image3d_err_empty": "This image is fully transparent.",
         "image3d_from_files": "Files",
         "image3d_from_photos": "Photos",
-    ] }
-    private static var enPart21: [String: String] { [
         "image3d_front": "Front",
         "image3d_layer": "3D Image",
         "image3d_no_alpha": "This image has no transparency, so the object took the shape of the frame. Use a PNG with no background.",
@@ -21930,6 +22366,8 @@ enum AureaText {
         "l2d_bp_waist": "On hips",
         "l2d_bp_wave": "Waving",
         "l2d_breath": "Breathe",
+    ] }
+    private static var enPart22: [String: String] { [
         "l2d_breath_rate": "Breaths per minute",
         "l2d_brow_left": "Left eyebrow",
         "l2d_brow_right": "Right eyebrow",
@@ -22132,8 +22570,6 @@ enum AureaText {
         "layer_improve_source_checking": "Checking the recording…",
         "layer_improve_source_detail": "Choose the same full recording at a higher resolution",
         "layer_improve_source_done": "Source updated at a higher resolution",
-    ] }
-    private static var enPart22: [String: String] { [
         "layer_improve_source_failed": "Couldn’t improve the source. %1$@",
         "layer_improve_source_mismatch": "Choose the same recording with matching framing, timing and audio.",
         "layer_improve_source_resolution": "Choose a video with a greater width and height.",
@@ -22332,6 +22768,8 @@ enum AureaText {
         "mat_lib_tempered": "Tempered steel",
         "mat_lib_velvet": "Velvet",
         "mat_lib_water": "Water",
+    ] }
+    private static var enPart23: [String: String] { [
         "mat_lib_wax": "Wax",
         "mat_lib_wood": "Wood",
         "mat_library": "Realistic materials",
@@ -22534,8 +22972,6 @@ enum AureaText {
         "model3d_quality_light": "Light",
         "model3d_quality_light_hint": "Up to %1$@ triangles, textures up to %2$ld px · smoother",
         "model3d_quality_original": "Original",
-    ] }
-    private static var enPart23: [String: String] { [
         "model3d_quality_original_hint": "Original source with adaptive preview",
         "model3d_recommended": "recommended",
         "model3d_risk_warning": "Extremely heavy 3D models can exhaust memory, heat up your device, cause slowdowns or close the app. Use at your own risk.",
@@ -22583,7 +23019,7 @@ enum AureaText {
         "motion_precomp_empty": "No controls are available here.",
         "motion_precomp_publish": "Expose control",
         "motion_precomp_reset": "Restore original",
-        "motion_release_body": "Aurea 1.2.6 (2252)\n• 3D Flare rebuilt: it sits behind objects and has 8 new styles.\n• Aurea Live2D with new AI, part fixing and optional animation.\n• 20 3D materials, Deform, Repeater, Scatter, Physics fall and Camera motion.\n• 15 new effects and a rebuilt Card Dance.\n• Voice changer, volume leveler and audio-only export.\n• Timeline without snapping, one-step Undo and fewer freezes.",
+        "motion_release_body": "Aurea 1.2.7 (2253)\n• A new Aurea look in the editor, timeline and preview.\n• Effects in a single panel: tap to try, with keyframes and curve always in sight.\n• Easier 3D: material, color, image, light, parts and scene in one place.\n• 3D Camera and Null on the bottom bar; text presets and drawing inside Element.\n• AUREACUT, the quick cut mode.\n• Fixes for freezes and for bugs reported on Discord.",
         "motion_repair_corners": "Mark the four corners",
         "motion_repair_end": "Tap the review strip to set the end of the range.",
         "motion_repair_range": "Repair range from here",
@@ -22734,6 +23170,8 @@ enum AureaText {
         "msg_posicione_o_cabecote_sobre_o_video": "Place the playhead over the video to freeze the frame.",
         "msg_preparando": "Preparing",
         "msg_preset_apagado": "Preset \"%1$@\" deleted",
+    ] }
+    private static var enPart24: [String: String] { [
         "msg_preset_de_legenda_invalido": "Invalid caption preset",
         "msg_preset_nao_aplicado": "Preset not applied: %1$@",
         "msg_preset_salvo": "Preset \"%1$@\" saved",
@@ -22936,8 +23374,6 @@ enum AureaText {
         "om_audio_title": "Audio",
         "om_audio_unknown": "Unknown",
         "om_audio_unreadable": "Couldn't read the media.",
-    ] }
-    private static var enPart24: [String: String] { [
         "om_audio_unsupported": "This audio format isn't supported on this device.",
         "om_badge_new": "NEW",
         "om_convert_outline_035": "Convert to outline",
@@ -23136,6 +23572,8 @@ enum AureaText {
         "om_gs_size": "Group width, height",
         "om_home_account": "Account",
         "om_home_action_export": "Export",
+    ] }
+    private static var enPart25: [String: String] { [
         "om_home_empty_body": "Tap %1$@ to create your first project.",
         "om_home_my_presets": "My presets",
         "om_home_my_projects": "My projects",
@@ -23338,8 +23776,6 @@ enum AureaText {
         "pack_text_1": "Reverse typing",
         "pack_text_2": "Sequential words",
         "pack_text_3": "Flicker",
-    ] }
-    private static var enPart25: [String: String] { [
         "pack_text_4": "Soft caption",
         "pack_text_5": "Luminous caption",
         "palette_import": "Import palette (PNG, JPG, .gpl, .hex)",
@@ -23498,6 +23934,37 @@ enum AureaText {
         "panel_efeito_removido": "Effect removed",
         "panel_efeitos": "Effects",
         "panel_efeitos_camada": "Layer effects",
+        "amin_add": "Add",
+        "amin_use": "Use",
+        "amin_search_effect": "Search effects",
+        "amin_favorites": "Favorites",
+        "amin_recents": "Recent",
+        "amin_new_category": "Category",
+        "amin_manage_plugins": "Manage plugins",
+        "amin_details": "Effect details",
+        "amin_favorite": "Add to favorites",
+        "amin_unfavorite": "Remove from favorites",
+        "amin_move_before": "Move earlier",
+        "amin_move_after": "Move later",
+        "amin_all_effects": "All effects",
+        "amin_effects_empty": "Tap Add to try an effect on this layer.",
+        "amin_create": "Create",
+        "amin_more": "More",
+        "amin_scene": "Scene",
+        "amin_photo_3d": "3D photo",
+        "amin_my_model": "My model",
+        "amin_part_pose": "Part pose",
+        "amin_left": "Left",
+        "amin_right": "Right",
+        "amin_up": "Up",
+        "amin_down": "Down",
+        "amin_drag_light": "Drag the light",
+        "amin_light_position": "Light position",
+        "amin_shadow": "Shadow",
+        "amin_light_env": "Light environment",
+        "amin_show_background": "Show in background",
+        "amin_more_settings": "More settings",
+        "amin_more_settings_hint": "Light, effects, quality",
         "panel_elipse": "Ellipse",
         "panel_elipse_meio_camada_pronta_ajustar": "An ellipse in the middle of the layer, ready to adjust.",
         "panel_encolher_caber": "Shrink to fit",
@@ -23538,6 +24005,8 @@ enum AureaText {
         "panel_extrair_audio_camada": "Extract the audio to a layer",
         "panel_faiscas": "Sparks",
         "panel_favoritar": "Favourite",
+    ] }
+    private static var enPart26: [String: String] { [
         "panel_fechar": "Close",
         "panel_fechar_caminho": "Close path",
         "panel_ferramentas_pontos_transformam_forma_pronta_caminho": "The point tools turn the ready shape into a free path.",
@@ -23740,8 +24209,6 @@ enum AureaText {
         "panel_som": "Sound",
         "panel_somar": "Add",
         "panel_sombra": "Shadow",
-    ] }
-    private static var enPart26: [String: String] { [
         "panel_sombra_x": "shadow x",
         "panel_sombra_y": "shadow y",
         "panel_sorteado": "Randomised",
@@ -23940,6 +24407,8 @@ enum AureaText {
         "particular_preset_fire": "Fire",
         "particular_preset_fireflies": "Fireflies",
         "particular_preset_fireworks": "Fireworks",
+    ] }
+    private static var enPart27: [String: String] { [
         "particular_preset_hearts": "Hearts",
         "particular_preset_leaves": "Falling leaves",
         "particular_preset_petals": "Petals",
@@ -24142,8 +24611,6 @@ enum AureaText {
         "plug_render_ms": "Test frame: %1$@ ms",
         "plug_safety": "Plugins run only on the GPU, with no access to your files. Aurea compiles and tests each one on this device before installing it.",
         "plug_title": "Effect plugins",
-    ] }
-    private static var enPart27: [String: String] { [
         "plugin_guide_download_detail": "Extract the ZIP to access the guides and install the .aureaplugin examples.",
         "plugin_guide_download_failed": "Couldn’t save the ZIP package.",
         "plugin_guide_download_saved": "ZIP package saved.",
@@ -24342,6 +24809,8 @@ enum AureaText {
         "preset_logo_burst": "Logo burst",
         "preset_magic_dust": "Magic dust",
         "preset_rain": "Rain",
+    ] }
+    private static var enPart28: [String: String] { [
         "preset_starfield": "Star field",
         "preview_buffer_limited": "Partial preview in memory · %1$ld frames",
         "preview_buffer_note": "Automatic buffer: upcoming frames are prepared while playback is paused.",
@@ -24544,8 +25013,6 @@ enum AureaText {
         "puppet_tab_mesh": "Mesh",
         "puppet_tab_params": "Parameters",
         "puppet_tab_pins": "Pins",
-    ] }
-    private static var enPart28: [String: String] { [
         "puppet_tab_sway": "Sway",
         "pv2_cancel_run": "Stop",
         "pv2_close": "Close",
@@ -24744,6 +25211,8 @@ enum AureaText {
         "roto_clip_status": "Clip: %1$ld of %2$ld frames cut out",
         "roto_done": "Done",
         "roto_download_failed": "Could not prepare the model. Check connection and free space, then add the effect again.",
+    ] }
+    private static var enPart29: [String: String] { [
         "roto_downloading": "Downloading cutout model: %1$ld%%",
         "roto_failed": "Propagation failed on some frame. Paint one more stroke or propagate again.",
         "roto_frame_pending": "This frame: computing the cut-out…",
@@ -24946,8 +25415,6 @@ enum AureaText {
         "scene_light_cone": "Cone angle",
         "scene_light_directional": "Directional light",
         "scene_light_failed": "Could not create the light.",
-    ] }
-    private static var enPart29: [String: String] { [
         "scene_light_kind": "Light type",
         "scene_light_penumbra": "Penumbra",
         "scene_light_point": "Point light",
@@ -25146,6 +25613,8 @@ enum AureaText {
         "sh_diag_ram": "RAM: %1$@ MB · budget %2$@ MB · native heap %3$@ MB · Java heap %4$@ MB",
         "sh_diag_scale": "Scale %1$@%2$@ · %3$@×%4$@ · %5$@",
         "sh_diag_seeks": "seeks %1$@ · coalesced %2$@ · stale frames %3$@",
+    ] }
+    private static var enPart30: [String: String] { [
         "sh_diag_system_free": "System: %1$@ MB free of %2$@ MB",
         "sh_diag_textures": "textures %1$@ · aliases %2$@ · pipelines %3$@ · live compiles %4$@",
         "sh_diag_thermal_critical": "critical",
@@ -25348,8 +25817,6 @@ enum AureaText {
         "social_attach_media": "Add photo or video",
         "social_attach_preset": "Preset",
         "social_attach_project": "Project",
-    ] }
-    private static var enPart30: [String: String] { [
         "social_badge_blue": "Creator • blue",
         "social_badge_gold": "Leading creator • gold",
         "social_badge_green": "Tester • green",
@@ -25548,6 +26015,8 @@ enum AureaText {
         "stress_last_export_hint": "The report contains technical information such as the codec, resolution, and export result.",
         "stress_last_export_report": "Last project export",
         "stress_last_report": "Latest report",
+    ] }
+    private static var enPart31: [String: String] { [
         "stress_level_balanced": "Balanced",
         "stress_level_intense": "Intense",
         "stress_preparando": "Preparing…",
@@ -25750,8 +26219,6 @@ enum AureaText {
         "terrain_mask_by_slope": "Slope",
         "terrain_mask_height": "On high ground",
         "terrain_mask_none": "Everywhere",
-    ] }
-    private static var enPart31: [String: String] { [
         "terrain_mask_painted": "Where you paint",
         "terrain_mask_uniform": "Everywhere",
         "terrain_mat_dirt": "Dirt",
@@ -25924,6 +26391,7 @@ enum AureaText {
         "text_transform_name": "Text Transform",
         "theme_amethyst": "Amethyst",
         "theme_amoled": "AMOLED",
+        "theme_night": "Night",
         "theme_aurea": "Aurea",
         "theme_custom_base": "Base theme",
         "theme_custom_blur": "Blur",
@@ -25950,6 +26418,8 @@ enum AureaText {
         "theme_custom_image": "Background image",
         "theme_custom_image_change": "Change image",
         "theme_custom_image_failed": "Couldn't open this image.",
+    ] }
+    private static var enPart32: [String: String] { [
         "theme_custom_image_note": "Shows on the home screen and in Settings. The editor keeps the theme background so it stays easy to read.",
         "theme_custom_image_pick": "Choose image",
         "theme_custom_image_remove": "Remove image",
@@ -26152,8 +26622,6 @@ enum AureaText {
         "trash_restore_failed": "Could not restore the project.",
         "trash_restored": "%1$@ is back in your projects.",
         "trash_tab": "Trash",
-    ] }
-    private static var enPart32: [String: String] { [
         "trash_tab_count": "Trash (%1$ld)",
         "trash_title": "Trash",
         "trk_apply_stabilization": "Apply stabilization",
@@ -26365,6 +26833,206 @@ enum AureaText {
         esPart32,
     ])
     private static var esPart0: [String: String] { [
+        "ac_add": "Añadir",
+        "ac_add_audio": "Añadir audio",
+        "ac_add_count": "Añadir (%1$ld)",
+        "ac_add_media": "Añadir multimedia",
+        "ac_add_text": "Añadir texto",
+        "ac_adjust_hint": "El ajuste se convierte en una pista sobre el vídeo. Arrastra los extremos para elegir dónde se aplica.",
+        "ac_align_center": "Centro",
+        "ac_align_left": "Izquierda",
+        "ac_align_right": "Derecha",
+        "ac_all": "Todo",
+        "ac_allow": "Permitir acceso",
+        "ac_animation_in": "Entrada",
+        "ac_animation_out": "Salida",
+        "ac_apply_all": "Aplicar a todos",
+        "ac_audio_cant_play": "Este archivo no se puede escuchar aquí.",
+        "ac_audio_empty": "Aún no usaste música. Elige un archivo del dispositivo.",
+        "ac_audio_files": "Archivos",
+        "ac_audio_listen": "Escuchar %1$@",
+        "ac_back": "Atrás",
+        "ac_background_blur": "Fondo desenfocado",
+        "ac_background_blur_hint": "Usa el clip bajo el cabezal, ampliado y desenfocado, para rellenar los bordes. Sigue los cortes del clip.",
+        "ac_background_blur_make": "Usar el propio vídeo",
+        "ac_beats_too_long": "Este sonido es demasiado largo para encontrar los ritmos. Acórtalo e inténtalo de nuevo.",
+        "ac_blend_mode": "Modo de fusión",
+        "ac_blur": "Desenfoque",
+        "ac_cancel": "Cancelar",
+        "ac_captions_again": "Generar de nuevo",
+        "ac_captions_highlight": "Resaltar la palabra hablada",
+        "ac_captions_make": "Generar subtítulos",
+        "ac_captions_no_sound": "Añade un vídeo o audio con voz para crear subtítulos.",
+        "ac_captions_style": "Estilo de subtítulos",
+        "ac_captions_upper": "Todo en mayúsculas",
+        "ac_captions_words": "Palabras a la vez",
+        "ac_clear": "Borrar",
+        "ac_close_project": "Cerrar proyecto",
+        "ac_color": "Color",
+        "ac_color_custom": "Otro color",
+        "ac_curve_bullet": "Bala",
+        "ac_curve_fast_in": "Entrada rápida",
+        "ac_curve_fast_out": "Salida rápida",
+        "ac_curve_flat": "Plana",
+        "ac_curve_hero": "Héroe",
+        "ac_curve_jump": "Salto",
+        "ac_curve_montage": "Montaje",
+        "ac_curve_smooth": "Suavizar",
+        "ac_done": "Listo",
+        "ac_duration": "Duración",
+        "ac_effect_no_controls": "Este efecto no tiene ajustes.",
+        "ac_emoji": "Emoji",
+        "ac_export": "Exportar",
+        "ac_fade_in": "Aparecer",
+        "ac_fade_out": "Desvanecer",
+        "ac_files": "Archivos",
+        "ac_fill": "Rellenar",
+        "ac_fit": "Ajustar",
+        "ac_flip_h": "Reflejar",
+        "ac_flip_v": "Voltear",
+        "ac_follow": "Vincular al vídeo",
+        "ac_follow_hint": "Textos, efectos y capas siguen al clip cuando cortas.",
+        "ac_follow_off": "Vínculo desactivado: lo de encima no se mueve.",
+        "ac_follow_on": "Vínculo activado: lo de encima sigue los cortes.",
+        "ac_font_default": "Predeterminada",
+        "ac_frame_rate": "Fotogramas por segundo",
+        "ac_fullscreen": "Pantalla completa",
+        "ac_fullscreen_exit": "Salir de pantalla completa",
+        "ac_height": "Alto",
+        "ac_image": "Imagen",
+        "ac_import_font": "Importar fuente",
+        "ac_interface": "Interfaz",
+        "ac_keep_pitch": "Mantener el tono",
+        "ac_key_add": "Añadir fotograma clave",
+        "ac_key_remove": "Quitar fotograma clave",
+        "ac_language": "Idioma hablado",
+        "ac_language_auto": "Automático",
+        "ac_letter_spacing": "Entre letras",
+        "ac_line_spacing": "Entre líneas",
+        "ac_look_dark": "Oscuro",
+        "ac_look_label": "Etiqueta",
+        "ac_look_neon": "Neón",
+        "ac_look_outline": "Contorno",
+        "ac_look_paper": "Papel",
+        "ac_look_pink": "Rosa",
+        "ac_look_plain": "Simple",
+        "ac_look_red": "Rojo",
+        "ac_look_shadow": "Sombra",
+        "ac_look_yellow": "Amarillo",
+        "ac_margin": "Margen",
+        "ac_mask_circle": "Círculo",
+        "ac_mask_feather": "Suavizar borde",
+        "ac_mask_grow": "Expandir",
+        "ac_mask_hint": "Elige una forma para mostrar solo una parte del clip.",
+        "ac_mask_invert": "Invertir",
+        "ac_mask_rect": "Rectángulo",
+        "ac_media_empty": "No hay fotos ni vídeos aquí.",
+        "ac_media_permission": "Permite el acceso a fotos y vídeos para elegirlos aquí, o ábrelos desde archivos.",
+        "ac_mode_hint": "Corte rápido: una pista principal, textos, música y efectos en pocos toques",
+        "ac_mode_name": "AUREACUT",
+        "ac_mute": "Silenciar",
+        "ac_none": "Ninguno",
+        "ac_nothing_found": "No se encontró nada.",
+        "ac_opacity": "Opacidad",
+        "ac_outline": "Contorno",
+        "ac_pan": "Izquierda / derecha",
+        "ac_pause": "Pausar",
+        "ac_photos": "Fotos",
+        "ac_play": "Reproducir",
+        "ac_popular": "Populares",
+        "ac_position": "Posición en el vídeo",
+        "ac_position_x": "Posición X",
+        "ac_position_y": "Posición Y",
+        "ac_preview": "Vista previa del vídeo",
+        "ac_project": "Proyecto",
+        "ac_project_name": "Nombre del proyecto",
+        "ac_radius": "Esquinas",
+        "ac_ratio_hint": "Los clips mantienen su tamaño y quedan centrados. Usa Rellenar en Transformar para cubrir el cuadro.",
+        "ac_record_voice": "Grabar voz",
+        "ac_redo": "Rehacer",
+        "ac_remove": "Quitar",
+        "ac_reset": "Restablecer",
+        "ac_resolution": "Resolución",
+        "ac_rotation": "Rotación",
+        "ac_scale": "Tamaño",
+        "ac_search_audio": "Buscar audio",
+        "ac_search_effects": "Buscar efecto",
+        "ac_search_fonts": "Buscar fuente",
+        "ac_search_transitions": "Buscar transición",
+        "ac_shadow": "Sombra",
+        "ac_shape_no_color": "Esta forma no tiene color de relleno.",
+        "ac_shapes": "Formas",
+        "ac_size": "Tamaño",
+        "ac_snapping": "Imán",
+        "ac_snapping_hint": "Los clips se pegan a los bordes y al cabezal al arrastrar.",
+        "ac_spacing": "Espaciado",
+        "ac_speed_curve": "Curva",
+        "ac_speed_curve_hint": "Elige una curva para que la velocidad cambie a lo largo del clip.",
+        "ac_speed_graph_hint": "Arrastra los puntos. Toca la línea para crear; mantén uno para borrarlo.",
+        "ac_speed_length": "Duración del clip: %1$@",
+        "ac_speed_normal": "Normal",
+        "ac_switched": "Interfaz AUREACUT.",
+        "ac_text_box": "Fondo",
+        "ac_text_font": "Fuente",
+        "ac_text_hint": "Escribe aquí",
+        "ac_text_none": "Elige un texto en la línea de tiempo.",
+        "ac_text_write": "Escribir",
+        "ac_thickness": "Grosor",
+        "ac_timeline": "Línea de tiempo",
+        "ac_tool_adjust": "Ajustes",
+        "ac_tool_animation": "Animación",
+        "ac_tool_audio": "Audio",
+        "ac_tool_background": "Fondo",
+        "ac_tool_beats": "Ritmo",
+        "ac_tool_blend": "Fusión",
+        "ac_tool_captions": "Subtítulos",
+        "ac_tool_chroma": "Croma",
+        "ac_tool_color": "Color",
+        "ac_tool_composition": "Abrir grupo",
+        "ac_tool_crop": "Recortar",
+        "ac_tool_cutout": "Quitar fondo",
+        "ac_tool_delete": "Eliminar",
+        "ac_tool_duplicate": "Duplicar",
+        "ac_tool_edit": "Editar",
+        "ac_tool_edit_text": "Editar",
+        "ac_tool_effects": "Efectos",
+        "ac_tool_extract": "Extraer audio",
+        "ac_tool_filters": "Filtros",
+        "ac_tool_follow": "Vincular",
+        "ac_tool_freeze": "Congelar",
+        "ac_tool_hide": "Ocultar",
+        "ac_tool_mask": "Máscara",
+        "ac_tool_motion_blur": "Motion blur",
+        "ac_tool_overlay": "Capa",
+        "ac_tool_ratio": "Formato",
+        "ac_tool_replace": "Reemplazar",
+        "ac_tool_reverse": "Invertir",
+        "ac_tool_show": "Mostrar",
+        "ac_tool_sound_effects": "Efectos de voz",
+        "ac_tool_speed": "Velocidad",
+        "ac_tool_split": "Dividir",
+        "ac_tool_stickers": "Stickers",
+        "ac_tool_style": "Estilo",
+        "ac_tool_text": "Texto",
+        "ac_tool_to_main": "Pista principal",
+        "ac_tool_to_overlay": "Pasar a capa",
+        "ac_tool_transform": "Transformar",
+        "ac_tool_unlock": "Desbloquear",
+        "ac_tool_volume": "Volumen",
+        "ac_transition": "Transición",
+        "ac_transition_basic": "Básicas",
+        "ac_transition_camera": "Cámara",
+        "ac_transition_fade": "Fundido",
+        "ac_transition_glitch": "Glitch",
+        "ac_transition_pan": "Deslizar",
+        "ac_undo": "Deshacer",
+        "ac_videos": "Vídeos",
+        "ac_voice_denied": "Permite el micrófono en los ajustes del dispositivo para grabar.",
+        "ac_voice_failed": "No se pudo abrir el micrófono.",
+        "ac_voice_hint": "La grabación empieza en el cabezal mientras se reproduce el vídeo.",
+        "ac_voice_start": "Empezar a grabar",
+        "ac_voice_stop": "Detener grabación",
+        "ac_width": "Ancho",
         "add_element_aurora": "Aurora",
         "ae_anim_auto_orient": "Orientación automática",
         "ae_anim_auto_orient_camera": "Hacia la cámara",
@@ -26441,6 +27109,7 @@ enum AureaText {
         "ae_err_no_space": "No hay espacio suficiente para guardar los medios del proyecto.",
         "ae_err_nothing": "No se pudo importar nada del archivo de After Effects.",
         "ae_err_open_failed": "No se pudo abrir el archivo. Vuelve a elegirlo.",
+        "ae_err_preset_in_editor": "Este archivo es un preset o script de After Effects, no un proyecto. Abre un proyecto, toca el engranaje y elige %1$@ › %2$@.",
         "ae_err_project_changed": "El proyecto abierto cambió durante la importación. Inténtalo de nuevo.",
         "ae_err_save_failed": "No se pudo guardar el proyecto nuevo. Revisa el espacio libre e inténtalo de nuevo.",
         "ae_err_too_big": "El archivo supera el límite de importación (256 MB para .aep, 8 GB para paquetes).",
@@ -26564,6 +27233,8 @@ enum AureaText {
         "ae_shapeop_twist": "Torcer",
         "ae_shapeop_wiggle_paths": "Ondular trazados",
         "ae_shapeop_wiggle_transform": "Ondular transformación",
+    ] }
+    private static var esPart1: [String: String] { [
         "ae_shapeop_zigzag": "Zigzag",
         "ae_skipped_title": "Quedó fuera (%1$ld)",
         "ae_speed_reverse_hint": "La velocidad negativa reproduce la fuente hacia atrás dentro de la rampa (hasta el fotograma 0)",
@@ -26765,8 +27436,6 @@ enum AureaText {
         "afx_p_freq3": "Frecuencia 3",
         "afx_p_freq4": "Frecuencia 4",
         "afx_p_freq5": "Frecuencia 5",
-    ] }
-    private static var esPart1: [String: String] { [
         "afx_p_freq_bands": "Bandas de frecuencia",
         "afx_p_grid_spacing": "Espaciado de cuadrícula",
         "afx_p_hue_interp": "Interpolación de tono",
@@ -26945,6 +27614,7 @@ enum AureaText {
         "app_new_project_export_cap": "%1$@ Puedes editar en %2$ld × %3$ld; la exportación saldrá como máximo en %4$@.",
         "app_notice_dismiss": "Cerrar aviso",
         "app_open_notice_damaged": "el archivo principal estaba dañado; abrimos la última copia válida",
+        "app_open_notice_light": "el proyecto se abrió en modo ligero: las capas 3D y las que tienen un efecto activo no aparecen en la vista previa. Desactiva o elimina la que causó el problema y abre el proyecto de nuevo desde la pantalla de inicio",
         "app_open_notice_missing": "%1$ld medio(s)/fuente(s)/modelo(s) no encontrado(s): su lugar queda marcado para volver a vincular",
         "app_open_notice_old_version": "proyecto de una versión anterior: se guardó una copia del original",
         "app_open_notice_partial": "el proyecto se abrió con partes faltantes (se guardó el archivo original)",
@@ -26965,6 +27635,8 @@ enum AureaText {
         "app_preset_curve_expo_out": "Salida exponencial",
         "app_preset_curve_strong_inout": "In-out fuerte",
         "app_preset_fx_bw": "Blanco y negro",
+    ] }
+    private static var esPart2: [String: String] { [
         "app_preset_fx_dream": "Sueño",
         "app_preset_fx_focus_in": "Enfoque de entrada",
         "app_preset_fx_luma_in": "Luma Dissolve (entrada)",
@@ -27167,8 +27839,6 @@ enum AureaText {
         "bone_attach_current": "Sujeta a: %1$@",
         "bone_attach_done": "Capa sujeta a %1$@",
         "bone_attach_failed": "No se pudo sujetar la capa a ese hueso",
-    ] }
-    private static var esPart2: [String: String] { [
         "bone_attach_hint": "La capa sigue la posición y el giro del hueso elegido, en la vista previa y en la exportación.",
         "bone_attach_menu_hint": "Seguir la mano, la cabeza u otro hueso de un modelo 3D",
         "bone_attach_no_rig": "No hay ningún modelo 3D con rig en esta composición.",
@@ -27367,6 +28037,8 @@ enum AureaText {
         "cap053_export_failed": "No se pudo guardar el archivo.",
         "cap053_export_srt": "Exportar SRT",
         "cap053_export_vtt": "Exportar VTT",
+    ] }
+    private static var esPart3: [String: String] { [
         "cap053_exported": "Subtítulos exportados.",
         "cap053_find": "Buscar",
         "cap053_find_replace": "Buscar y reemplazar",
@@ -27569,8 +28241,6 @@ enum AureaText {
         "conta_erro_expirada": "Tu sesión terminó. Entra de nuevo con tu correo y contraseña.",
         "conta_erro_limite": "Demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
         "conta_erro_rede": "Sin conexión. Revisa internet y vuelve a intentarlo.",
-    ] }
-    private static var esPart3: [String: String] { [
         "conta_erro_senha": "La contraseña debe tener de 8 a 128 caracteres.",
         "conta_erro_servico": "No se pudo contactar con el servidor ahora. Inténtalo más tarde.",
         "conta_excluida": "Cuenta eliminada.",
@@ -27769,6 +28439,8 @@ enum AureaText {
         "deep_light_maps_intro": "Importa los pases de Beeble en la misma composición, con la misma relación de aspecto, el mismo inicio y la misma frecuencia de fotogramas del clip. Oculta los pases en la línea de tiempo y vincula los mapas aquí.",
         "deep_light_maps_select": "Selecciona el vídeo o la imagen que quieras iluminar y abre Area Deep Light en esa capa.",
         "deep_light_material": "Material",
+    ] }
+    private static var esPart4: [String: String] { [
         "deep_light_metallic_map": "Mapa metálico",
         "deep_light_normal_map": "Mapa de normales",
         "deep_light_output": "Salida",
@@ -27971,8 +28643,6 @@ enum AureaText {
         "editor_alinhar_topo_tela": "Alinear arriba de la pantalla",
         "editor_altura": "Altura",
         "editor_aparar_empurra_camadas_seguintes_excluir_fecha": "Recortar empuja las capas siguientes; eliminar cierra el hueco",
-    ] }
-    private static var esPart4: [String: String] { [
         "editor_aparar_fim_cabecote": "Recortar el final en el cabezal",
         "editor_aparar_inicio_cabecote": "Recortar el inicio en el cabezal",
         "editor_aparar_projeto_cabecote": "Recortar el proyecto en el cabezal",
@@ -28171,6 +28841,8 @@ enum AureaText {
         "editor_som_desligado_toque_ligar_segure_volume": "Sonido apagado · toca para encender, mantén para el volumen",
         "editor_som_vira_camada_propria_video_fica": "El sonido se vuelve una capa propia y el vídeo queda mudo",
         "editor_tamanho": "Tamaño",
+    ] }
+    private static var esPart5: [String: String] { [
         "editor_tamanho_estimado": "Tamaño estimado",
         "editor_tamanho_livre": "Tamaño libre",
         "editor_tela_cheia": "Pantalla completa",
@@ -28373,8 +29045,6 @@ enum AureaText {
         "edt_prop_scramble": "Mezclar letras",
         "edt_prop_skew": "Inclinación",
         "edt_prop_spacing": "Espaciado",
-    ] }
-    private static var esPart5: [String: String] { [
         "edt_remap_speed": "Velocidad en el cabezal: %1$@×",
         "edt_remap_speed_reverse": "Velocidad en el cabezal: %1$@× al revés",
         "edt_rotation_axis": "Rotación %1$@",
@@ -28573,6 +29243,8 @@ enum AureaText {
         "environment_start": "Inicio del fondo",
         "environment_texture": "Textura de entorno",
         "exp2_advanced": "Avanzado",
+    ] }
+    private static var esPart6: [String: String] { [
         "exp2_animator_a11y": "Animador en pixel art dibujando los fotogramas de tu video",
         "exp2_bitrate": "Tasa de bits (Mbps)",
         "exp2_bitrate_auto": "Auto",
@@ -28775,8 +29447,6 @@ enum AureaText {
         "fn_vec_paths_title": "Trazados y operadores",
         "fonts_folder_cd": "Carpeta %1$@",
         "fonts_folder_closed": "Cerrada",
-    ] }
-    private static var esPart6: [String: String] { [
         "fonts_folder_delete": "Eliminar carpeta",
         "fonts_folder_delete_msg": "Las fuentes no se eliminan: vuelven a la lista general.",
         "fonts_folder_delete_q": "¿Eliminar la carpeta “%1$@”?",
@@ -28975,6 +29645,8 @@ enum AureaText {
         "fx045g_corrupt_amount": "Fuerza de la corrupción",
         "fx045g_corrupt_offset": "Desfase de la corrupción",
         "fx045g_corrupt_opacity": "Opacidad de la corrupción",
+    ] }
+    private static var esPart7: [String: String] { [
         "fx045g_desc_block_glitch": "Bloques rectangulares desplazados, con canales intercambiados y separados, al estilo del Block Glitch de DaVinci Resolve. Controla el tamaño, la cantidad y la frecuencia de los bloques.",
         "fx045g_desc_hyper_glitch": "Glitch intenso: franjas que se deslizan, bloques fuera de lugar, separación RGB, estelas de píxeles, compresión y colores cambiados, todo con una intensidad y una semilla animables.",
         "fx045g_desc_shift_channels": "Elige de dónde viene cada canal (alfa, rojo, verde y azul): de otro canal, de la luminancia, el tono, la luminosidad, la saturación, lleno o apagado. Como el Shift Channels de After Effects.",
@@ -29177,8 +29849,6 @@ enum AureaText {
         "fx_centro_y": "Centro Y",
         "fx_ciclos": "Ciclos",
         "fx_colorir": "Colorear",
-    ] }
-    private static var esPart7: [String: String] { [
         "fx_comparar": "Comparar por",
         "fx_compensacao": "Compensación",
         "fx_complexidade": "Complejidad",
@@ -29377,6 +30047,8 @@ enum AureaText {
         "fx_desc_light_sweep": "Una hoja de luz atraviesa la imagen. Con relieve, solo ilumina donde la superficie mira hacia ella.",
         "fx_desc_ll_light_leak_elements": "Fuga de luz de cámara con hasta tres manchas de color que se mueven y parpadean.",
         "fx_desc_median_filter": "Elimina puntos aislados usando los píxeles vecinos.",
+    ] }
+    private static var esPart8: [String: String] { [
         "fx_desc_motion_oscillate": "Mueve la capa de ida y vuelta en una dirección, con giro y pulso de escala opcionales; el decaimiento hace que el movimiento se detenga solo.",
         "fx_desc_motion_swing": "Balancea la capa como un péndulo alrededor de un pivote, con frecuencia, fase y decaimiento.",
         "fx_desc_motion_twitch": "Sacude la capa a tirones: cada tirón salta a una nueva posición, giro y escala, fijo o suavizado hasta el siguiente. Repetible por semilla.",
@@ -29579,8 +30251,6 @@ enum AureaText {
         "fx_desc_wn_wipe_pointalize_cells": "Cortinilla de celdas poligonales que cambian al azar.",
         "fx_desc_wn_wipe_weave_strands": "Cortinilla con hebras horizontales y verticales.",
         "fx_desc_zp_zap_bolts": "Rayo eléctrico entre dos puntos, con curvas, arrugas, ramas y brillo de color.",
-    ] }
-    private static var esPart8: [String: String] { [
         "fx_deslocamento": "Desplazamiento",
         "fx_deslocamento_x": "Desplazamiento X",
         "fx_deslocamento_y": "Desplazamiento Y",
@@ -29779,6 +30449,8 @@ enum AureaText {
         "fx_name_minimax": "Minimax",
         "fx_name_mirror": "Espejo",
         "fx_name_mosaic": "Mosaico / LED",
+    ] }
+    private static var esPart9: [String: String] { [
         "fx_name_motion_curve_blur": "Desenfoque de curvas de movimiento",
         "fx_name_motion_tile": "Mosaico de movimiento",
         "fx_name_multiscale_glow": "Brillo multiescala",
@@ -29981,8 +30653,6 @@ enum AureaText {
         "fx_soft_rgb_threshold_red": "Suavidad del rojo",
         "fx_sombras": "Sombras",
         "fx_sombreado": "Sombreado",
-    ] }
-    private static var esPart9: [String: String] { [
         "fx_studio_grade_desc": "Correct exposure and white balance. Refine color with wheels, curves, and selective adjustments.",
         "fx_studio_grade_name": "Color Studio",
         "fx_studio_look_desc": "Choose a look, adjust its strength, or import a .cube LUT to finish the image.",
@@ -30181,6 +30851,8 @@ enum AureaText {
         "fxl_adj_scale_chroma": "Escala del croma",
         "fxl_adj_scale_colors": "Escala por color",
         "fxl_adj_scale_green": "Escala del verde",
+    ] }
+    private static var esPart10: [String: String] { [
         "fxl_adj_scale_lights": "Escala de los claros",
         "fxl_adj_scale_luma": "Escala del luma",
         "fxl_adj_scale_red": "Escala del rojo",
@@ -30383,8 +31055,6 @@ enum AureaText {
         "fxl_block_height": "Alto del bloque",
         "fxl_block_offset": "Desplazamiento de bloques",
         "fxl_block_width": "Ancho de bloques",
-    ] }
-    private static var esPart10: [String: String] { [
         "fxl_block_width_2": "Ancho del bloque",
         "fxl_blotches": "Manchas",
         "fxl_blue_amount": "Cantidad de azul",
@@ -30583,6 +31253,8 @@ enum AureaText {
         "fxl_color_octaves": "Octavas de color",
         "fxl_color_phase": "Fase del color",
         "fxl_color_phase_2": "Fase del color",
+    ] }
+    private static var esPart11: [String: String] { [
         "fxl_color_random": "Color aleatorio",
         "fxl_color_randomize": "Color aleatorio",
         "fxl_color_space": "Espacio de color",
@@ -30785,8 +31457,6 @@ enum AureaText {
         "fxl_debug_view_x_offset": "Desplazamiento X de la vista",
         "fxl_debug_view_y_offset": "Desplazamiento Y de la vista",
         "fxl_default_path": "Trazado predeterminado",
-    ] }
-    private static var esPart11: [String: String] { [
         "fxl_deformation_map": "Mapa de deformación",
         "fxl_dehalo": "Eliminar halos",
         "fxl_deinterlace": "Desentrelazar",
@@ -30985,6 +31655,8 @@ enum AureaText {
         "fxl_er_to_sx": "Desplazamiento X final",
         "fxl_er_to_sy": "Desplazamiento Y final",
         "fxl_error_amplitude": "Amplitud de errores",
+    ] }
+    private static var esPart12: [String: String] { [
         "fxl_error_density": "Densidad de errores",
         "fxl_error_rate": "Tasa de errores",
         "fxl_escape_limit": "Límite de escape",
@@ -31187,8 +31859,6 @@ enum AureaText {
         "fxl_green_luminance": "Verde: luminancia",
         "fxl_green_midtone": "Medios tonos del verde",
         "fxl_green_offset": "Desplazamiento del verde",
-    ] }
-    private static var esPart12: [String: String] { [
         "fxl_green_phase": "Fase del verde",
         "fxl_green_refraction": "Refracción del verde",
         "fxl_green_saturation": "Verde: saturación",
@@ -31387,6 +32057,8 @@ enum AureaText {
         "fxl_left_hand": "Mano izquierda",
         "fxl_left_twist": "Torsión a la izquierda",
         "fxl_length": "Longitud",
+    ] }
+    private static var esPart13: [String: String] { [
         "fxl_lens_layer": "Capa de lente",
         "fxl_lens_softness": "Suavidad de la lente",
         "fxl_lens_width": "Ancho de la lente",
@@ -31589,8 +32261,6 @@ enum AureaText {
         "fxl_minimum_luminance": "Luminancia mínima",
         "fxl_minimum_opacity": "Opacidad mínima",
         "fxl_minimum_saturation": "Saturación mínima",
-    ] }
-    private static var esPart13: [String: String] { [
         "fxl_minimum_shake": "Mínimo temblor",
         "fxl_minimum_shift": "Mínimo desplazamiento",
         "fxl_mirror_blend": "Mezcla espejada",
@@ -31789,6 +32459,8 @@ enum AureaText {
         "fxl_proximity_x": "Proximidad X",
         "fxl_proximity_y": "Proximidad Y",
         "fxl_proximity_z": "Proximidad Z",
+    ] }
+    private static var esPart14: [String: String] { [
         "fxl_ps_all_x": "Desplazar todas las franjas X",
         "fxl_ps_all_y": "Desplazar todas las franjas Y",
         "fxl_ps_at_end": "Al final",
@@ -31991,8 +32663,6 @@ enum AureaText {
         "fxl_red_luminance": "Rojo: luminancia",
         "fxl_red_midtone": "Medios tonos del rojo",
         "fxl_red_offset": "Desplazamiento del rojo",
-    ] }
-    private static var esPart14: [String: String] { [
         "fxl_red_phase": "Fase del rojo",
         "fxl_red_refraction": "Refracción del rojo",
         "fxl_red_saturation": "Rojo: saturación",
@@ -32191,6 +32861,8 @@ enum AureaText {
         "fxl_s6_thr_m": "Umbral de los medios",
         "fxl_s6_thr_mix": "Suavidad de los umbrales",
         "fxl_s6_tile_edge": "Nitidez del borde de la baldosa",
+    ] }
+    private static var esPart15: [String: String] { [
         "fxl_s6_tile_op": "Opacidad de la baldosa",
         "fxl_s6_tile_rough": "Aspereza de la baldosa",
         "fxl_s6_tile_shape": "Forma de la baldosa",
@@ -32393,8 +33065,6 @@ enum AureaText {
         "fxl_sk_bd2": "Brillo en la diagonal 2",
         "fxl_sk_bx": "Brillo en X",
         "fxl_sk_by": "Brillo en Y",
-    ] }
-    private static var esPart15: [String: String] { [
         "fxl_sk_sb": "Tamaño en el azul",
         "fxl_sk_sd1": "Tamaño en la diagonal 1",
         "fxl_sk_sd2": "Tamaño en la diagonal 2",
@@ -32593,6 +33263,8 @@ enum AureaText {
         "fxl_table_position": "Posición en la tabla",
         "fxl_table_value": "Valor de la tabla",
         "fxl_take_matte_from_layer": "Tomar el mate de la capa",
+    ] }
+    private static var esPart16: [String: String] { [
         "fxl_tape_errors": "Errores de cinta",
         "fxl_tape_noise": "Ruido de cinta",
         "fxl_taper_end": "Afinar al final",
@@ -32795,8 +33467,6 @@ enum AureaText {
         "fxl_tr2_blur_rel_x": "Desenfoque relativo X",
         "fxl_tr2_blur_rel_y": "Desenfoque relativo Y",
         "fxl_tr2_blur_to": "Desenfoque al entrar",
-    ] }
-    private static var esPart16: [String: String] { [
         "fxl_tr2_foreground": "Primer plano",
         "fxl_tr2_freq_rel_y": "Frecuencia relativa Y",
         "fxl_tr2_invert_pattern": "Invertir el patrón",
@@ -32995,6 +33665,8 @@ enum AureaText {
         "fxl_vt_gamma_enhance": "Realzar gamma (fuente lineal)",
         "fxl_vt_high": "Alto",
         "fxl_vt_high_f": "Alta",
+    ] }
+    private static var esPart17: [String: String] { [
         "fxl_vt_image_prep": "Preparación de imagen",
         "fxl_vt_input_fps": "Fotogramas por segundo de entrada",
         "fxl_vt_inverse": "Inverso",
@@ -33197,8 +33869,6 @@ enum AureaText {
         "fxo_all_2": "Todo",
         "fxo_all_edges": "Todos los bordes",
         "fxo_all_locked": "Todos bloqueados",
-    ] }
-    private static var esPart17: [String: String] { [
         "fxo_all_opaque": "Todo opaco",
         "fxo_all_premultiplied": "Todos premultiplicados",
         "fxo_all_sources": "Todas las fuentes",
@@ -33397,6 +34067,8 @@ enum AureaText {
         "fxo_coarse_grain": "Grano grueso",
         "fxo_color_burn": "Subexposición de color",
         "fxo_color_correction_mask": "Máscara de corrección",
+    ] }
+    private static var esPart18: [String: String] { [
         "fxo_color_dodge": "Sobreexposición de color",
         "fxo_color_only": "Solo el color",
         "fxo_color_values": "Valores de color",
@@ -33599,8 +34271,6 @@ enum AureaText {
         "fxo_horizontal": "Horizontal",
         "fxo_horizontal_12x4": "Horizontal 12x4",
         "fxo_horizontal_2x2": "Horizontal 2x2",
-    ] }
-    private static var esPart18: [String: String] { [
         "fxo_horizontal_8x1": "Horizontal 8x1",
         "fxo_horizontal_and_vertical": "Horizontal y vertical",
         "fxo_horizontal_bands": "Franjas horizontales",
@@ -33799,6 +34469,8 @@ enum AureaText {
         "fxo_pin_light": "Luz puntual",
         "fxo_pin_right": "Derecha fijada",
         "fxo_pin_top": "Arriba fijada",
+    ] }
+    private static var esPart19: [String: String] { [
         "fxo_pin_vertical": "Verticales fijados",
         "fxo_pixel_dust": "Polvo de píxeles",
         "fxo_plane": "Plano",
@@ -34001,8 +34673,6 @@ enum AureaText {
         "fxo_stroke": "Contorno",
         "fxo_stroke_only": "Solo el trazo",
         "fxo_strong": "Fuerte",
-    ] }
-    private static var esPart19: [String: String] { [
         "fxo_stucki": "Stucki",
         "fxo_sty1_composite": "Componer",
         "fxo_sty1_subtract_inv": "Restar invertido",
@@ -34201,6 +34871,8 @@ enum AureaText {
         "fxs_buffers": "Márgenes",
         "fxs_cards": "Tarjetas",
         "fxs_cloud_bank": "Banco de nubes",
+    ] }
+    private static var esPart20: [String: String] { [
         "fxs_cloud_light": "Luz",
         "fxs_cloud_motion": "Movimiento",
         "fxs_cloud_realism": "Realismo",
@@ -34403,8 +35075,6 @@ enum AureaText {
         "fxui_tool_mask_desc": "Dibuja formas que muestran u ocultan partes de la capa.",
         "fxui_tool_mask_empty": "Vacía — toca para dibujar",
         "fxui_tool_masks_n": "Máscaras: %1$ld",
-    ] }
-    private static var esPart20: [String: String] { [
         "fxui_tool_remove_captions_q": "¿Quitar los subtítulos generados de esta capa?",
         "fxui_tool_remove_masks_q": "¿Quitar todas las máscaras de esta capa?",
         "gallery_access": "Permite el acceso a fotos y vídeos para mostrar tu galería aquí.",
@@ -34603,6 +35273,8 @@ enum AureaText {
         "home_no_presets": "Todavía no hay presets aquí.",
         "home_no_projects": "Todavía no hay proyectos",
         "home_no_projects_hint": "Toca Nuevo proyecto para empezar.",
+    ] }
+    private static var esPart21: [String: String] { [
         "home_no_results": "No se encontraron proyectos",
         "home_pin": "Fijar arriba",
         "home_pinned": "Fijados",
@@ -34805,8 +35477,6 @@ enum AureaText {
         "image3d_err_empty": "Esta imagen es totalmente transparente.",
         "image3d_from_files": "Archivos",
         "image3d_from_photos": "Fotos",
-    ] }
-    private static var esPart21: [String: String] { [
         "image3d_front": "Frente",
         "image3d_layer": "Imagen 3D",
         "image3d_no_alpha": "Imagen sin transparencia: el objeto salió con la forma del cuadro. Usa un PNG sin fondo.",
@@ -35005,6 +35675,8 @@ enum AureaText {
         "l2d_bp_waist": "En la cintura",
         "l2d_bp_wave": "Saludando",
         "l2d_breath": "Respirar",
+    ] }
+    private static var esPart22: [String: String] { [
         "l2d_breath_rate": "Respiraciones por minuto",
         "l2d_brow_left": "Ceja izquierda",
         "l2d_brow_right": "Ceja derecha",
@@ -35207,8 +35879,6 @@ enum AureaText {
         "layer_improve_source_checking": "Comprobando la grabación…",
         "layer_improve_source_detail": "Elige la misma grabación completa en mayor resolución",
         "layer_improve_source_done": "Fuente actualizada en mayor resolución",
-    ] }
-    private static var esPart22: [String: String] { [
         "layer_improve_source_failed": "No se pudo mejorar la fuente. %1$@",
         "layer_improve_source_mismatch": "Elige la misma grabación con el mismo encuadre, tiempo y audio.",
         "layer_improve_source_resolution": "Elige un video con mayor ancho y alto.",
@@ -35407,6 +36077,8 @@ enum AureaText {
         "mat_lib_tempered": "Acero templado",
         "mat_lib_velvet": "Terciopelo",
         "mat_lib_water": "Agua",
+    ] }
+    private static var esPart23: [String: String] { [
         "mat_lib_wax": "Cera",
         "mat_lib_wood": "Madera",
         "mat_library": "Materiales realistas",
@@ -35609,8 +36281,6 @@ enum AureaText {
         "model3d_quality_light": "Ligero",
         "model3d_quality_light_hint": "Hasta %1$@ triángulos, texturas de hasta %2$ld px · más fluido",
         "model3d_quality_original": "Original",
-    ] }
-    private static var esPart23: [String: String] { [
         "model3d_quality_original_hint": "Fuente original con vista previa adaptable",
         "model3d_recommended": "recomendado",
         "model3d_risk_warning": "Los modelos 3D extremadamente pesados pueden agotar la memoria, calentar el dispositivo, causar lentitud o cerrar la app. Úsalos bajo tu responsabilidad.",
@@ -35658,7 +36328,7 @@ enum AureaText {
         "motion_precomp_empty": "No hay controles disponibles aquí.",
         "motion_precomp_publish": "Mostrar control",
         "motion_precomp_reset": "Restaurar original",
-        "motion_release_body": "Aurea 1.2.6 (2252)\n• Destello 3D rehecho: queda detrás de los objetos y tiene 8 estilos nuevos.\n• Aurea Live2D con IA nueva, corrección de partes y animación opcional.\n• 20 materiales 3D, Deformar, Repetidor, Esparcir, Caída con física y Movimiento de cámara.\n• 15 efectos nuevos y Danza de cartas rehecha.\n• Cambiador de voz, nivelar volumen y exportar solo audio.\n• Línea de tiempo sin imán, Deshacer en un paso y menos bloqueos.",
+        "motion_release_body": "Aurea 1.2.7 (2253)\n• Nuevo aspecto de Aurea en la edición, la línea de tiempo y la vista previa.\n• Efectos en un solo panel: toca para probar, con keyframes y curva siempre a la vista.\n• 3D más fácil: material, color, imagen, luz, partes y escena en un solo lugar.\n• Cámara 3D y Nulo en la barra inferior; presets de texto y dibujo dentro de Elemento.\n• AUREACUT, el modo de corte rápido.\n• Correcciones de bloqueos y de errores reportados en Discord.",
         "motion_repair_corners": "Marcar las cuatro esquinas",
         "motion_repair_end": "Toca la barra de revisión para elegir el final del tramo.",
         "motion_repair_range": "Corregir el tramo desde aquí",
@@ -35809,6 +36479,8 @@ enum AureaText {
         "msg_posicione_o_cabecote_sobre_o_video": "Coloca el cabezal sobre el video para congelar el fotograma.",
         "msg_preparando": "Preparando",
         "msg_preset_apagado": "Preset \"%1$@\" eliminado",
+    ] }
+    private static var esPart24: [String: String] { [
         "msg_preset_de_legenda_invalido": "Preset de subtítulos no válido",
         "msg_preset_nao_aplicado": "Preset no aplicado: %1$@",
         "msg_preset_salvo": "Preset \"%1$@\" guardado",
@@ -36011,8 +36683,6 @@ enum AureaText {
         "om_audio_title": "Audio",
         "om_audio_unknown": "Desconocido",
         "om_audio_unreadable": "No se pudo leer el medio.",
-    ] }
-    private static var esPart24: [String: String] { [
         "om_audio_unsupported": "Este formato de audio no es compatible con el dispositivo.",
         "om_badge_new": "NUEVO",
         "om_convert_outline_035": "Convertir en contorno",
@@ -36211,6 +36881,8 @@ enum AureaText {
         "om_gs_size": "Ancho, alto del grupo",
         "om_home_account": "Cuenta",
         "om_home_action_export": "Exportar",
+    ] }
+    private static var esPart25: [String: String] { [
         "om_home_empty_body": "Toca %1$@ para crear tu primer proyecto.",
         "om_home_my_presets": "Mis presets",
         "om_home_my_projects": "Mis proyectos",
@@ -36413,8 +37085,6 @@ enum AureaText {
         "pack_text_1": "Escritura inversa",
         "pack_text_2": "Palabras en secuencia",
         "pack_text_3": "Parpadeo",
-    ] }
-    private static var esPart25: [String: String] { [
         "pack_text_4": "Subtítulo suave",
         "pack_text_5": "Subtítulo luminoso",
         "palette_import": "Importar paleta (PNG, JPG, .gpl, .hex)",
@@ -36573,6 +37243,37 @@ enum AureaText {
         "panel_efeito_removido": "Efecto quitado",
         "panel_efeitos": "Efectos",
         "panel_efeitos_camada": "Efectos de la capa",
+        "amin_add": "Añadir",
+        "amin_use": "Usar",
+        "amin_search_effect": "Buscar efecto",
+        "amin_favorites": "Favoritos",
+        "amin_recents": "Recientes",
+        "amin_new_category": "Categoría",
+        "amin_manage_plugins": "Administrar plugins",
+        "amin_details": "Detalles del efecto",
+        "amin_favorite": "Añadir a favoritos",
+        "amin_unfavorite": "Quitar de favoritos",
+        "amin_move_before": "Mover antes",
+        "amin_move_after": "Mover después",
+        "amin_all_effects": "Todos los efectos",
+        "amin_effects_empty": "Toca Añadir para probar un efecto en esta capa.",
+        "amin_create": "Crear",
+        "amin_more": "Más",
+        "amin_scene": "Escena",
+        "amin_photo_3d": "Foto en 3D",
+        "amin_my_model": "Mi modelo",
+        "amin_part_pose": "Pose de la parte",
+        "amin_left": "Izquierda",
+        "amin_right": "Derecha",
+        "amin_up": "Arriba",
+        "amin_down": "Abajo",
+        "amin_drag_light": "Arrastra la luz",
+        "amin_light_position": "Posición de la luz",
+        "amin_shadow": "Sombra",
+        "amin_light_env": "Ambiente de la luz",
+        "amin_show_background": "Mostrar en el fondo",
+        "amin_more_settings": "Más ajustes",
+        "amin_more_settings_hint": "Luz, efectos, calidad",
         "panel_elipse": "Elipse",
         "panel_elipse_meio_camada_pronta_ajustar": "Una elipse en medio de la capa, lista para ajustar.",
         "panel_encolher_caber": "Encoger para que quepa",
@@ -36613,6 +37314,8 @@ enum AureaText {
         "panel_extrair_audio_camada": "Extraer el audio a una capa",
         "panel_faiscas": "Chispas",
         "panel_favoritar": "Favorito",
+    ] }
+    private static var esPart26: [String: String] { [
         "panel_fechar": "Cerrar",
         "panel_fechar_caminho": "Cerrar camino",
         "panel_ferramentas_pontos_transformam_forma_pronta_caminho": "Las herramientas de puntos convierten la forma lista en camino libre.",
@@ -36815,8 +37518,6 @@ enum AureaText {
         "panel_som": "Sonido",
         "panel_somar": "Sumar",
         "panel_sombra": "Sombra",
-    ] }
-    private static var esPart26: [String: String] { [
         "panel_sombra_x": "sombra x",
         "panel_sombra_y": "sombra y",
         "panel_sorteado": "Aleatorio",
@@ -37015,6 +37716,8 @@ enum AureaText {
         "particular_preset_fire": "Fuego",
         "particular_preset_fireflies": "Luciérnagas",
         "particular_preset_fireworks": "Fuegos artificiales",
+    ] }
+    private static var esPart27: [String: String] { [
         "particular_preset_hearts": "Corazones",
         "particular_preset_leaves": "Hojas cayendo",
         "particular_preset_petals": "Pétalos",
@@ -37217,8 +37920,6 @@ enum AureaText {
         "plug_render_ms": "Fotograma de prueba: %1$@ ms",
         "plug_safety": "Los plugins solo se ejecutan en la GPU, sin acceso a tus archivos. Aurea compila y prueba cada uno en este dispositivo antes de instalarlo.",
         "plug_title": "Plugins de efectos",
-    ] }
-    private static var esPart27: [String: String] { [
         "plugin_guide_download_detail": "Extrae el ZIP para acceder a las guías e instalar los ejemplos .aureaplugin.",
         "plugin_guide_download_failed": "No se pudo guardar el paquete ZIP.",
         "plugin_guide_download_saved": "Paquete ZIP guardado.",
@@ -37417,6 +38118,8 @@ enum AureaText {
         "preset_logo_burst": "Explosión de logo",
         "preset_magic_dust": "Polvo mágico",
         "preset_rain": "Lluvia",
+    ] }
+    private static var esPart28: [String: String] { [
         "preset_starfield": "Campo de estrellas",
         "preview_buffer_limited": "Vista previa parcial en memoria · %1$ld fotogramas",
         "preview_buffer_note": "Búfer automático: los próximos fotogramas se preparan mientras la reproducción está en pausa.",
@@ -37619,8 +38322,6 @@ enum AureaText {
         "puppet_tab_mesh": "Malla",
         "puppet_tab_params": "Parámetros",
         "puppet_tab_pins": "Pines",
-    ] }
-    private static var esPart28: [String: String] { [
         "puppet_tab_sway": "Balanceo",
         "pv2_cancel_run": "Detener",
         "pv2_close": "Cerrar",
@@ -37819,6 +38520,8 @@ enum AureaText {
         "roto_clip_status": "Clip: %1$ld de %2$ld fotogramas con recorte",
         "roto_done": "Listo",
         "roto_download_failed": "No se pudo preparar el modelo. Revisa la conexión y el espacio libre; intenta añadir el efecto de nuevo.",
+    ] }
+    private static var esPart29: [String: String] { [
         "roto_downloading": "Descargando modelo de recorte: %1$ld%%",
         "roto_failed": "La propagación falló en algún fotograma. Pinta un trazo más o propaga de nuevo.",
         "roto_frame_pending": "Este fotograma: calculando el recorte…",
@@ -38021,8 +38724,6 @@ enum AureaText {
         "scene_light_cone": "Apertura del cono",
         "scene_light_directional": "Luz direccional",
         "scene_light_failed": "No se pudo crear la luz.",
-    ] }
-    private static var esPart29: [String: String] { [
         "scene_light_kind": "Tipo de luz",
         "scene_light_penumbra": "Penumbra",
         "scene_light_point": "Luz puntual",
@@ -38221,6 +38922,8 @@ enum AureaText {
         "sh_diag_ram": "RAM: %1$@ MB · presupuesto %2$@ MB · heap nativo %3$@ MB · heap Java %4$@ MB",
         "sh_diag_scale": "Escala %1$@%2$@ · %3$@×%4$@ · %5$@",
         "sh_diag_seeks": "seeks %1$@ · agrupados %2$@ · fotogramas obsoletos %3$@",
+    ] }
+    private static var esPart30: [String: String] { [
         "sh_diag_system_free": "Sistema: %1$@ MB libres de %2$@ MB",
         "sh_diag_textures": "texturas %1$@ · alias %2$@ · pipelines %3$@ · compilaciones %4$@",
         "sh_diag_thermal_critical": "crítico",
@@ -38423,8 +39126,6 @@ enum AureaText {
         "social_attach_media": "Añadir foto o vídeo",
         "social_attach_preset": "Preset",
         "social_attach_project": "Proyecto",
-    ] }
-    private static var esPart30: [String: String] { [
         "social_badge_blue": "Creador • azul",
         "social_badge_gold": "Gran creador • dorado",
         "social_badge_green": "Tester • verde",
@@ -38623,6 +39324,8 @@ enum AureaText {
         "stress_last_export_hint": "El informe contiene datos técnicos como el códec, la resolución y el resultado de la exportación.",
         "stress_last_export_report": "Última exportación de proyecto",
         "stress_last_report": "Último informe",
+    ] }
+    private static var esPart31: [String: String] { [
         "stress_level_balanced": "Equilibrado",
         "stress_level_intense": "Intenso",
         "stress_preparando": "Preparando…",
@@ -38825,8 +39528,6 @@ enum AureaText {
         "terrain_mask_by_slope": "Pendiente",
         "terrain_mask_height": "En las zonas altas",
         "terrain_mask_none": "En todas partes",
-    ] }
-    private static var esPart31: [String: String] { [
         "terrain_mask_painted": "Donde pintes",
         "terrain_mask_uniform": "En todo",
         "terrain_mat_dirt": "Tierra",
@@ -38999,6 +39700,7 @@ enum AureaText {
         "text_transform_name": "Transformar texto",
         "theme_amethyst": "Amatista",
         "theme_amoled": "AMOLED",
+        "theme_night": "Noche",
         "theme_aurea": "Aurea",
         "theme_custom_base": "Tema base",
         "theme_custom_blur": "Desenfoque",
@@ -39025,6 +39727,8 @@ enum AureaText {
         "theme_custom_image": "Imagen de fondo",
         "theme_custom_image_change": "Cambiar imagen",
         "theme_custom_image_failed": "No se pudo abrir esta imagen.",
+    ] }
+    private static var esPart32: [String: String] { [
         "theme_custom_image_note": "Aparece en la pantalla de inicio y en Ajustes. El editor mantiene el fondo del tema para no dificultar la lectura.",
         "theme_custom_image_pick": "Elegir imagen",
         "theme_custom_image_remove": "Quitar imagen",
@@ -39227,8 +39931,6 @@ enum AureaText {
         "trash_restore_failed": "No se pudo restaurar el proyecto.",
         "trash_restored": "%1$@ volvió a tus proyectos.",
         "trash_tab": "Papelera",
-    ] }
-    private static var esPart32: [String: String] { [
         "trash_tab_count": "Papelera (%1$ld)",
         "trash_title": "Papelera",
         "trk_apply_stabilization": "Aplicar estabilización",
@@ -39440,6 +40142,206 @@ enum AureaText {
         ruPart32,
     ])
     private static var ruPart0: [String: String] { [
+        "ac_add": "Добавить",
+        "ac_add_audio": "Добавить звук",
+        "ac_add_count": "Добавить (%1$ld)",
+        "ac_add_media": "Добавить медиа",
+        "ac_add_text": "Добавить текст",
+        "ac_adjust_hint": "Коррекция становится дорожкой над видео. Потяните за края, чтобы выбрать, где она действует.",
+        "ac_align_center": "По центру",
+        "ac_align_left": "Слева",
+        "ac_align_right": "Справа",
+        "ac_all": "Все",
+        "ac_allow": "Разрешить доступ",
+        "ac_animation_in": "Появление",
+        "ac_animation_out": "Исчезновение",
+        "ac_apply_all": "Применить ко всем",
+        "ac_audio_cant_play": "Этот файл нельзя прослушать здесь.",
+        "ac_audio_empty": "Музыки пока нет. Выберите файл на устройстве.",
+        "ac_audio_files": "Файлы",
+        "ac_audio_listen": "Прослушать %1$@",
+        "ac_back": "Назад",
+        "ac_background_blur": "Размытый фон",
+        "ac_background_blur_hint": "Заполняет края увеличенным и размытым клипом под курсором. Следует за обрезкой клипа.",
+        "ac_background_blur_make": "Использовать само видео",
+        "ac_beats_too_long": "Звук слишком длинный, чтобы найти ритм. Укоротите его и попробуйте снова.",
+        "ac_blend_mode": "Режим наложения",
+        "ac_blur": "Размытие",
+        "ac_cancel": "Отмена",
+        "ac_captions_again": "Создать заново",
+        "ac_captions_highlight": "Выделять произносимое слово",
+        "ac_captions_make": "Создать субтитры",
+        "ac_captions_no_sound": "Добавьте видео или звук с речью, чтобы создать субтитры.",
+        "ac_captions_style": "Стиль субтитров",
+        "ac_captions_upper": "Все заглавные",
+        "ac_captions_words": "Слов за раз",
+        "ac_clear": "Очистить",
+        "ac_close_project": "Закрыть проект",
+        "ac_color": "Цвет",
+        "ac_color_custom": "Другой цвет",
+        "ac_curve_bullet": "Пуля",
+        "ac_curve_fast_in": "Быстрый вход",
+        "ac_curve_fast_out": "Быстрый выход",
+        "ac_curve_flat": "Ровная",
+        "ac_curve_hero": "Герой",
+        "ac_curve_jump": "Скачок",
+        "ac_curve_montage": "Монтаж",
+        "ac_curve_smooth": "Сгладить",
+        "ac_done": "Готово",
+        "ac_duration": "Длительность",
+        "ac_effect_no_controls": "У этого эффекта нет настроек.",
+        "ac_emoji": "Эмодзи",
+        "ac_export": "Экспорт",
+        "ac_fade_in": "Нарастание",
+        "ac_fade_out": "Затухание",
+        "ac_files": "Файлы",
+        "ac_fill": "Заполнить",
+        "ac_fit": "Вписать",
+        "ac_flip_h": "Отразить",
+        "ac_flip_v": "Перевернуть",
+        "ac_follow": "Привязать к видео",
+        "ac_follow_hint": "Тексты, эффекты и слои следуют за клипом при монтаже.",
+        "ac_follow_off": "Привязка выключена: верхние слои остаются на месте.",
+        "ac_follow_on": "Привязка включена: верхние слои следуют за монтажом.",
+        "ac_font_default": "По умолчанию",
+        "ac_frame_rate": "Частота кадров",
+        "ac_fullscreen": "Во весь экран",
+        "ac_fullscreen_exit": "Выйти из полного экрана",
+        "ac_height": "Высота",
+        "ac_image": "Картинка",
+        "ac_import_font": "Импорт шрифта",
+        "ac_interface": "Интерфейс",
+        "ac_keep_pitch": "Сохранять тон",
+        "ac_key_add": "Добавить ключевой кадр",
+        "ac_key_remove": "Удалить ключевой кадр",
+        "ac_language": "Язык речи",
+        "ac_language_auto": "Автоматически",
+        "ac_letter_spacing": "Между буквами",
+        "ac_line_spacing": "Между строками",
+        "ac_look_dark": "Тёмный",
+        "ac_look_label": "Этикетка",
+        "ac_look_neon": "Неон",
+        "ac_look_outline": "Контур",
+        "ac_look_paper": "Бумага",
+        "ac_look_pink": "Розовый",
+        "ac_look_plain": "Простой",
+        "ac_look_red": "Красный",
+        "ac_look_shadow": "Тень",
+        "ac_look_yellow": "Жёлтый",
+        "ac_margin": "Отступ",
+        "ac_mask_circle": "Круг",
+        "ac_mask_feather": "Растушёвка",
+        "ac_mask_grow": "Расширить",
+        "ac_mask_hint": "Выберите форму, чтобы показать только часть клипа.",
+        "ac_mask_invert": "Инвертировать",
+        "ac_mask_rect": "Прямоугольник",
+        "ac_media_empty": "Здесь нет фото и видео.",
+        "ac_media_permission": "Разрешите доступ к фото и видео или откройте через файлы.",
+        "ac_mode_hint": "Быстрый монтаж: одна дорожка, тексты, музыка и эффекты в пару касаний",
+        "ac_mode_name": "AUREACUT",
+        "ac_mute": "Без звука",
+        "ac_none": "Нет",
+        "ac_nothing_found": "Ничего не найдено.",
+        "ac_opacity": "Непрозрачность",
+        "ac_outline": "Контур",
+        "ac_pan": "Влево / вправо",
+        "ac_pause": "Пауза",
+        "ac_photos": "Фото",
+        "ac_play": "Воспроизвести",
+        "ac_popular": "Популярные",
+        "ac_position": "Позиция в видео",
+        "ac_position_x": "Позиция X",
+        "ac_position_y": "Позиция Y",
+        "ac_preview": "Предпросмотр видео",
+        "ac_project": "Проект",
+        "ac_project_name": "Название проекта",
+        "ac_radius": "Углы",
+        "ac_ratio_hint": "Клипы сохраняют размер и остаются по центру. Чтобы заполнить кадр, нажмите «Заполнить» в трансформации.",
+        "ac_record_voice": "Записать голос",
+        "ac_redo": "Повторить",
+        "ac_remove": "Удалить",
+        "ac_reset": "Сбросить",
+        "ac_resolution": "Разрешение",
+        "ac_rotation": "Поворот",
+        "ac_scale": "Масштаб",
+        "ac_search_audio": "Поиск звука",
+        "ac_search_effects": "Поиск эффекта",
+        "ac_search_fonts": "Поиск шрифта",
+        "ac_search_transitions": "Поиск перехода",
+        "ac_shadow": "Тень",
+        "ac_shape_no_color": "У этой фигуры нет цвета заливки.",
+        "ac_shapes": "Фигуры",
+        "ac_size": "Размер",
+        "ac_snapping": "Привязка",
+        "ac_snapping_hint": "При перетаскивании клипы липнут к краям и курсору.",
+        "ac_spacing": "Интервалы",
+        "ac_speed_curve": "Кривая",
+        "ac_speed_curve_hint": "Выберите кривую, чтобы скорость менялась по ходу клипа.",
+        "ac_speed_graph_hint": "Перетаскивайте точки. Нажмите на линию, чтобы добавить; удерживайте точку, чтобы удалить.",
+        "ac_speed_length": "Длина клипа: %1$@",
+        "ac_speed_normal": "Обычная",
+        "ac_switched": "Интерфейс AUREACUT.",
+        "ac_text_box": "Фон",
+        "ac_text_font": "Шрифт",
+        "ac_text_hint": "Введите текст",
+        "ac_text_none": "Выберите текст на шкале времени.",
+        "ac_text_write": "Текст",
+        "ac_thickness": "Толщина",
+        "ac_timeline": "Шкала времени",
+        "ac_tool_adjust": "Коррекция",
+        "ac_tool_animation": "Анимация",
+        "ac_tool_audio": "Звук",
+        "ac_tool_background": "Фон",
+        "ac_tool_beats": "Биты",
+        "ac_tool_blend": "Наложение",
+        "ac_tool_captions": "Субтитры",
+        "ac_tool_chroma": "Хромакей",
+        "ac_tool_color": "Цвет",
+        "ac_tool_composition": "Открыть группу",
+        "ac_tool_crop": "Кадрировать",
+        "ac_tool_cutout": "Убрать фон",
+        "ac_tool_delete": "Удалить",
+        "ac_tool_duplicate": "Дублировать",
+        "ac_tool_edit": "Правка",
+        "ac_tool_edit_text": "Изменить",
+        "ac_tool_effects": "Эффекты",
+        "ac_tool_extract": "Извлечь звук",
+        "ac_tool_filters": "Фильтры",
+        "ac_tool_follow": "Привязка",
+        "ac_tool_freeze": "Стоп-кадр",
+        "ac_tool_hide": "Скрыть",
+        "ac_tool_mask": "Маска",
+        "ac_tool_motion_blur": "Размытие движения",
+        "ac_tool_overlay": "Слой",
+        "ac_tool_ratio": "Формат",
+        "ac_tool_replace": "Заменить",
+        "ac_tool_reverse": "Реверс",
+        "ac_tool_show": "Показать",
+        "ac_tool_sound_effects": "Эффекты голоса",
+        "ac_tool_speed": "Скорость",
+        "ac_tool_split": "Разделить",
+        "ac_tool_stickers": "Стикеры",
+        "ac_tool_style": "Стиль",
+        "ac_tool_text": "Текст",
+        "ac_tool_to_main": "На основную",
+        "ac_tool_to_overlay": "В слой",
+        "ac_tool_transform": "Трансформация",
+        "ac_tool_unlock": "Разблокировать",
+        "ac_tool_volume": "Громкость",
+        "ac_transition": "Переход",
+        "ac_transition_basic": "Базовые",
+        "ac_transition_camera": "Камера",
+        "ac_transition_fade": "Затухание",
+        "ac_transition_glitch": "Глитч",
+        "ac_transition_pan": "Сдвиг",
+        "ac_undo": "Отменить",
+        "ac_videos": "Видео",
+        "ac_voice_denied": "Разрешите доступ к микрофону в настройках устройства.",
+        "ac_voice_failed": "Не удалось открыть микрофон.",
+        "ac_voice_hint": "Запись начинается с курсора, пока идёт видео.",
+        "ac_voice_start": "Начать запись",
+        "ac_voice_stop": "Остановить запись",
+        "ac_width": "Ширина",
         "add_element_aurora": "Аврора",
         "ae_anim_auto_orient": "Автоориентация",
         "ae_anim_auto_orient_camera": "К камере",
@@ -39516,6 +40418,7 @@ enum AureaText {
         "ae_err_no_space": "Недостаточно места для медиафайлов проекта.",
         "ae_err_nothing": "Из файла After Effects ничего не удалось импортировать.",
         "ae_err_open_failed": "Не удалось открыть файл. Выберите его снова.",
+        "ae_err_preset_in_editor": "Это пресет или скрипт After Effects, а не проект. Откройте проект, нажмите на шестерёнку и выберите %1$@ › %2$@.",
         "ae_err_project_changed": "Открытый проект изменился во время импорта. Попробуйте снова.",
         "ae_err_save_failed": "Не удалось сохранить новый проект. Проверьте свободное место и попробуйте снова.",
         "ae_err_too_big": "Файл превышает предел импорта (256 МБ для .aep, 8 ГБ для архивов).",
@@ -39639,6 +40542,8 @@ enum AureaText {
         "ae_shapeop_twist": "Скручивание",
         "ae_shapeop_wiggle_paths": "Колебание контуров",
         "ae_shapeop_wiggle_transform": "Колебание трансформации",
+    ] }
+    private static var ruPart1: [String: String] { [
         "ae_shapeop_zigzag": "Зигзаг",
         "ae_skipped_title": "Не перенесено (%1$ld)",
         "ae_speed_reverse_hint": "Отрицательная скорость проигрывает источник назад внутри рампы (до кадра 0)",
@@ -39840,8 +40745,6 @@ enum AureaText {
         "afx_p_freq3": "Частота 3",
         "afx_p_freq4": "Частота 4",
         "afx_p_freq5": "Частота 5",
-    ] }
-    private static var ruPart1: [String: String] { [
         "afx_p_freq_bands": "Полосы частот",
         "afx_p_grid_spacing": "Шаг сетки",
         "afx_p_hue_interp": "Интерполяция оттенка",
@@ -40020,6 +40923,7 @@ enum AureaText {
         "app_new_project_export_cap": "%1$@ Редактировать можно в %2$ld × %3$ld; экспорт будет не выше %4$@.",
         "app_notice_dismiss": "Закрыть уведомление",
         "app_open_notice_damaged": "основной файл был повреждён; открыта последняя рабочая копия",
+        "app_open_notice_light": "проект открыт в облегчённом режиме: 3D-слои и слои с включённым эффектом не видны в предпросмотре. Отключите или удалите слой, вызвавший сбой, и откройте проект снова с главного экрана",
         "app_open_notice_missing": "Не найдено медиа/шрифтов/моделей: %1$ld — их место отмечено для повторной привязки",
         "app_open_notice_old_version": "проект из предыдущей версии: копия оригинала сохранена",
         "app_open_notice_partial": "проект открыт с недостающими частями (исходный файл сохранён)",
@@ -40040,6 +40944,8 @@ enum AureaText {
         "app_preset_curve_expo_out": "Экспоненциальный выход",
         "app_preset_curve_strong_inout": "Сильный in-out",
         "app_preset_fx_bw": "Чёрно-белый",
+    ] }
+    private static var ruPart2: [String: String] { [
         "app_preset_fx_dream": "Мечта",
         "app_preset_fx_focus_in": "Фокусировка при входе",
         "app_preset_fx_luma_in": "Luma Dissolve (появление)",
@@ -40242,8 +41148,6 @@ enum AureaText {
         "bone_attach_current": "Прикреплён к: %1$@",
         "bone_attach_done": "Слой прикреплён к %1$@",
         "bone_attach_failed": "Не удалось прикрепить слой к этой кости",
-    ] }
-    private static var ruPart2: [String: String] { [
         "bone_attach_hint": "Слой повторяет положение и поворот выбранной кости — в превью и при экспорте.",
         "bone_attach_menu_hint": "Следовать за рукой, головой или другой костью 3D-модели",
         "bone_attach_no_rig": "В этой композиции нет 3D-модели с ригом.",
@@ -40442,6 +41346,8 @@ enum AureaText {
         "cap053_export_failed": "Не удалось сохранить файл.",
         "cap053_export_srt": "Экспорт SRT",
         "cap053_export_vtt": "Экспорт VTT",
+    ] }
+    private static var ruPart3: [String: String] { [
         "cap053_exported": "Субтитры экспортированы.",
         "cap053_find": "Найти",
         "cap053_find_replace": "Найти и заменить",
@@ -40644,8 +41550,6 @@ enum AureaText {
         "conta_erro_expirada": "Сеанс завершён. Войдите снова с почтой и паролем.",
         "conta_erro_limite": "Слишком много попыток. Подождите несколько минут и попробуйте снова.",
         "conta_erro_rede": "Нет подключения. Проверьте интернет и попробуйте снова.",
-    ] }
-    private static var ruPart3: [String: String] { [
         "conta_erro_senha": "Пароль должен содержать от 8 до 128 символов.",
         "conta_erro_servico": "Не удалось связаться с сервером. Попробуйте позже.",
         "conta_excluida": "Аккаунт удалён.",
@@ -40844,6 +41748,8 @@ enum AureaText {
         "deep_light_maps_intro": "Импортируйте проходы Beeble в ту же композицию с теми же пропорциями кадра, временем начала и частотой кадров, что и у клипа. Скрывайте слои проходов на шкале времени и привязывайте карты здесь.",
         "deep_light_maps_select": "Выберите видео или изображение для освещения и откройте Area Deep Light для этого слоя.",
         "deep_light_material": "Материал",
+    ] }
+    private static var ruPart4: [String: String] { [
         "deep_light_metallic_map": "Карта металличности",
         "deep_light_normal_map": "Карта нормалей",
         "deep_light_output": "Выход",
@@ -41046,8 +41952,6 @@ enum AureaText {
         "editor_alinhar_topo_tela": "Выровнять по верху экрана",
         "editor_altura": "Высота",
         "editor_aparar_empurra_camadas_seguintes_excluir_fecha": "Обрезка сдвигает следующие слои; удаление закрывает промежуток",
-    ] }
-    private static var ruPart4: [String: String] { [
         "editor_aparar_fim_cabecote": "Обрезать конец по курсору",
         "editor_aparar_inicio_cabecote": "Обрезать начало по курсору",
         "editor_aparar_projeto_cabecote": "Обрезать проект по курсору",
@@ -41246,6 +42150,8 @@ enum AureaText {
         "editor_som_desligado_toque_ligar_segure_volume": "Звук выключен · коснитесь для включения, удерживайте для громкости",
         "editor_som_vira_camada_propria_video_fica": "Звук становится отдельным слоем, а видео — беззвучным",
         "editor_tamanho": "Размер",
+    ] }
+    private static var ruPart5: [String: String] { [
         "editor_tamanho_estimado": "Оценка размера",
         "editor_tamanho_livre": "Свободный размер",
         "editor_tela_cheia": "Полный экран",
@@ -41448,8 +42354,6 @@ enum AureaText {
         "edt_prop_scramble": "Перемешать буквы",
         "edt_prop_skew": "Наклон",
         "edt_prop_spacing": "Интервал",
-    ] }
-    private static var ruPart5: [String: String] { [
         "edt_remap_speed": "Скорость под указателем: %1$@×",
         "edt_remap_speed_reverse": "Скорость под указателем: %1$@× в обратную сторону",
         "edt_rotation_axis": "Поворот %1$@",
@@ -41648,6 +42552,8 @@ enum AureaText {
         "environment_start": "Начало фона",
         "environment_texture": "Текстура окружения",
         "exp2_advanced": "Дополнительно",
+    ] }
+    private static var ruPart6: [String: String] { [
         "exp2_animator_a11y": "Пиксельный аниматор рисует кадры вашего видео",
         "exp2_bitrate": "Битрейт (Мбит/с)",
         "exp2_bitrate_auto": "Авто",
@@ -41850,8 +42756,6 @@ enum AureaText {
         "fn_vec_paths_title": "Контуры и операторы",
         "fonts_folder_cd": "Папка %1$@",
         "fonts_folder_closed": "Свёрнута",
-    ] }
-    private static var ruPart6: [String: String] { [
         "fonts_folder_delete": "Удалить папку",
         "fonts_folder_delete_msg": "Шрифты не удаляются: они вернутся в общий список.",
         "fonts_folder_delete_q": "Удалить папку «%1$@»?",
@@ -42050,6 +42954,8 @@ enum AureaText {
         "fx045g_corrupt_amount": "Сила порчи",
         "fx045g_corrupt_offset": "Смещение порчи",
         "fx045g_corrupt_opacity": "Непрозрачность порчи",
+    ] }
+    private static var ruPart7: [String: String] { [
         "fx045g_desc_block_glitch": "Смещённые прямоугольные блоки с перепутанными и разделёнными каналами, в стиле Block Glitch из DaVinci Resolve. Настройте размер, количество и частоту блоков.",
         "fx045g_desc_hyper_glitch": "Мощный глитч: скользящие полосы, смещённые блоки, разделение RGB, шлейфы пикселей, сжатие и перепутанные цвета — всё управляется одной анимируемой интенсивностью и зерном.",
         "fx045g_desc_shift_channels": "Выберите, откуда берётся каждый канал (альфа, красный, зелёный и синий): из другого канала, яркости, тона, светлоты, насыщенности, полный или выключен. Как Shift Channels в After Effects.",
@@ -42252,8 +43158,6 @@ enum AureaText {
         "fx_centro_y": "Центр Y",
         "fx_ciclos": "Циклы",
         "fx_colorir": "Тонировать",
-    ] }
-    private static var ruPart7: [String: String] { [
         "fx_comparar": "Сравнивать по",
         "fx_compensacao": "Компенсация",
         "fx_complexidade": "Сложность",
@@ -42452,6 +43356,8 @@ enum AureaText {
         "fx_desc_light_sweep": "Полоса света пересекает изображение. С рельефом освещает только там, где поверхность обращена к ней.",
         "fx_desc_ll_light_leak_elements": "Засветка плёнки: до трёх плывущих мерцающих цветовых пятен.",
         "fx_desc_median_filter": "Удаляет одиночные точки по соседним пикселям.",
+    ] }
+    private static var ruPart8: [String: String] { [
         "fx_desc_motion_oscillate": "Двигает слой туда-обратно в заданном направлении, с поворотом и пульсацией масштаба; затухание само останавливает движение.",
         "fx_desc_motion_swing": "Раскачивает слой как маятник вокруг опорной точки, с частотой, фазой и затуханием.",
         "fx_desc_motion_twitch": "Трясёт слой рывками: каждый рывок — новое положение, поворот и масштаб, удержанные или плавно переходящие в следующий. Повторяемо по зерну.",
@@ -42654,8 +43560,6 @@ enum AureaText {
         "fx_desc_wn_wipe_pointalize_cells": "Шторка из многоугольных ячеек, меняющихся случайно.",
         "fx_desc_wn_wipe_weave_strands": "Шторка из горизонтальных и вертикальных нитей.",
         "fx_desc_zp_zap_bolts": "Электрическая молния между двумя точками: изгибы, изломы, ветви и цветное свечение.",
-    ] }
-    private static var ruPart8: [String: String] { [
         "fx_deslocamento": "Смещение",
         "fx_deslocamento_x": "Смещение X",
         "fx_deslocamento_y": "Смещение Y",
@@ -42854,6 +43758,8 @@ enum AureaText {
         "fx_name_minimax": "Minimax",
         "fx_name_mirror": "Зеркало",
         "fx_name_mosaic": "Мозаика / LED",
+    ] }
+    private static var ruPart9: [String: String] { [
         "fx_name_motion_curve_blur": "Размытие по кривым движения",
         "fx_name_motion_tile": "Мозаика движения",
         "fx_name_multiscale_glow": "Многомасштабное свечение",
@@ -43056,8 +43962,6 @@ enum AureaText {
         "fx_soft_rgb_threshold_red": "Мягкость красного",
         "fx_sombras": "Тени",
         "fx_sombreado": "Затенение",
-    ] }
-    private static var ruPart9: [String: String] { [
         "fx_studio_grade_desc": "Correct exposure and white balance. Refine color with wheels, curves, and selective adjustments.",
         "fx_studio_grade_name": "Color Studio",
         "fx_studio_look_desc": "Choose a look, adjust its strength, or import a .cube LUT to finish the image.",
@@ -43256,6 +44160,8 @@ enum AureaText {
         "fxl_adj_scale_chroma": "Масштаб цветности",
         "fxl_adj_scale_colors": "Масштаб по цветам",
         "fxl_adj_scale_green": "Масштаб зелёного",
+    ] }
+    private static var ruPart10: [String: String] { [
         "fxl_adj_scale_lights": "Масштаб светов",
         "fxl_adj_scale_luma": "Масштаб яркости",
         "fxl_adj_scale_red": "Масштаб красного",
@@ -43458,8 +44364,6 @@ enum AureaText {
         "fxl_block_height": "Высота блока",
         "fxl_block_offset": "Смещение блоков",
         "fxl_block_width": "Ширина блоков",
-    ] }
-    private static var ruPart10: [String: String] { [
         "fxl_block_width_2": "Ширина блока",
         "fxl_blotches": "Пятна",
         "fxl_blue_amount": "Количество синего",
@@ -43658,6 +44562,8 @@ enum AureaText {
         "fxl_color_octaves": "Октавы цвета",
         "fxl_color_phase": "Фаза цвета",
         "fxl_color_phase_2": "Фаза цвета",
+    ] }
+    private static var ruPart11: [String: String] { [
         "fxl_color_random": "Случайный цвет",
         "fxl_color_randomize": "Случайный цвет",
         "fxl_color_space": "Цветовое пространство",
@@ -43860,8 +44766,6 @@ enum AureaText {
         "fxl_debug_view_x_offset": "Смещение вида по X",
         "fxl_debug_view_y_offset": "Смещение вида по Y",
         "fxl_default_path": "Путь по умолчанию",
-    ] }
-    private static var ruPart11: [String: String] { [
         "fxl_deformation_map": "Карта деформации",
         "fxl_dehalo": "Убрать ореолы",
         "fxl_deinterlace": "Деинтерлейсинг",
@@ -44060,6 +44964,8 @@ enum AureaText {
         "fxl_er_to_sx": "Конечный сдвиг X",
         "fxl_er_to_sy": "Конечный сдвиг Y",
         "fxl_error_amplitude": "Амплитуда ошибок",
+    ] }
+    private static var ruPart12: [String: String] { [
         "fxl_error_density": "Плотность ошибок",
         "fxl_error_rate": "Частота ошибок",
         "fxl_escape_limit": "Предел ухода",
@@ -44262,8 +45168,6 @@ enum AureaText {
         "fxl_green_luminance": "Зелёный: яркость",
         "fxl_green_midtone": "Средние тона зелёного",
         "fxl_green_offset": "Смещение зелёного",
-    ] }
-    private static var ruPart12: [String: String] { [
         "fxl_green_phase": "Фаза зелёного",
         "fxl_green_refraction": "Преломление зелёного",
         "fxl_green_saturation": "Зелёный: насыщенность",
@@ -44462,6 +45366,8 @@ enum AureaText {
         "fxl_left_hand": "Левая кисть",
         "fxl_left_twist": "Закрутка слева",
         "fxl_length": "Длина",
+    ] }
+    private static var ruPart13: [String: String] { [
         "fxl_lens_layer": "Слой линзы",
         "fxl_lens_softness": "Мягкость линзы",
         "fxl_lens_width": "Ширина линзы",
@@ -44664,8 +45570,6 @@ enum AureaText {
         "fxl_minimum_luminance": "Мин. яркость",
         "fxl_minimum_opacity": "Минимальная непрозрачность",
         "fxl_minimum_saturation": "Мин. насыщенность",
-    ] }
-    private static var ruPart13: [String: String] { [
         "fxl_minimum_shake": "Минимум тряски",
         "fxl_minimum_shift": "Минимум сдвига",
         "fxl_mirror_blend": "Зеркальное смешивание",
@@ -44864,6 +45768,8 @@ enum AureaText {
         "fxl_proximity_x": "Близость X",
         "fxl_proximity_y": "Близость Y",
         "fxl_proximity_z": "Близость Z",
+    ] }
+    private static var ruPart14: [String: String] { [
         "fxl_ps_all_x": "Сдвиг всех полос X",
         "fxl_ps_all_y": "Сдвиг всех полос Y",
         "fxl_ps_at_end": "В конце",
@@ -45066,8 +45972,6 @@ enum AureaText {
         "fxl_red_luminance": "Красный: яркость",
         "fxl_red_midtone": "Средние тона красного",
         "fxl_red_offset": "Смещение красного",
-    ] }
-    private static var ruPart14: [String: String] { [
         "fxl_red_phase": "Фаза красного",
         "fxl_red_refraction": "Преломление красного",
         "fxl_red_saturation": "Красный: насыщенность",
@@ -45266,6 +46170,8 @@ enum AureaText {
         "fxl_s6_thr_m": "Порог полутонов",
         "fxl_s6_thr_mix": "Мягкость порогов",
         "fxl_s6_tile_edge": "Резкость края плитки",
+    ] }
+    private static var ruPart15: [String: String] { [
         "fxl_s6_tile_op": "Непрозрачность плитки",
         "fxl_s6_tile_rough": "Шероховатость плитки",
         "fxl_s6_tile_shape": "Форма плитки",
@@ -45468,8 +46374,6 @@ enum AureaText {
         "fxl_sk_bd2": "Яркость по диагонали 2",
         "fxl_sk_bx": "Яркость по X",
         "fxl_sk_by": "Яркость по Y",
-    ] }
-    private static var ruPart15: [String: String] { [
         "fxl_sk_sb": "Размер в синем",
         "fxl_sk_sd1": "Размер по диагонали 1",
         "fxl_sk_sd2": "Размер по диагонали 2",
@@ -45668,6 +46572,8 @@ enum AureaText {
         "fxl_table_position": "Позиция в таблице",
         "fxl_table_value": "Значение таблицы",
         "fxl_take_matte_from_layer": "Взять маску из слоя",
+    ] }
+    private static var ruPart16: [String: String] { [
         "fxl_tape_errors": "Ошибки ленты",
         "fxl_tape_noise": "Шум ленты",
         "fxl_taper_end": "Сужение в конце",
@@ -45870,8 +46776,6 @@ enum AureaText {
         "fxl_tr2_blur_rel_x": "Относительное размытие X",
         "fxl_tr2_blur_rel_y": "Относительное размытие Y",
         "fxl_tr2_blur_to": "Размытие на входе",
-    ] }
-    private static var ruPart16: [String: String] { [
         "fxl_tr2_foreground": "Передний план",
         "fxl_tr2_freq_rel_y": "Относительная частота Y",
         "fxl_tr2_invert_pattern": "Инвертировать узор",
@@ -46070,6 +46974,8 @@ enum AureaText {
         "fxl_vt_gamma_enhance": "Усилить гамму (линейный источник)",
         "fxl_vt_high": "Высокое",
         "fxl_vt_high_f": "Высокое",
+    ] }
+    private static var ruPart17: [String: String] { [
         "fxl_vt_image_prep": "Подготовка изображения",
         "fxl_vt_input_fps": "Частота кадров источника",
         "fxl_vt_inverse": "Обратная",
@@ -46272,8 +47178,6 @@ enum AureaText {
         "fxo_all_2": "Все",
         "fxo_all_edges": "Все края",
         "fxo_all_locked": "Все закреплены",
-    ] }
-    private static var ruPart17: [String: String] { [
         "fxo_all_opaque": "Всё непрозрачно",
         "fxo_all_premultiplied": "Все с умножением",
         "fxo_all_sources": "Все источники",
@@ -46472,6 +47376,8 @@ enum AureaText {
         "fxo_coarse_grain": "Крупное зерно",
         "fxo_color_burn": "Затемнение основы",
         "fxo_color_correction_mask": "Маска коррекции",
+    ] }
+    private static var ruPart18: [String: String] { [
         "fxo_color_dodge": "Осветление основы",
         "fxo_color_only": "Только цвет",
         "fxo_color_values": "Значения цвета",
@@ -46674,8 +47580,6 @@ enum AureaText {
         "fxo_horizontal": "По горизонтали",
         "fxo_horizontal_12x4": "Horizontal 12x4",
         "fxo_horizontal_2x2": "Horizontal 2x2",
-    ] }
-    private static var ruPart18: [String: String] { [
         "fxo_horizontal_8x1": "Horizontal 8x1",
         "fxo_horizontal_and_vertical": "По горизонтали и вертикали",
         "fxo_horizontal_bands": "Горизонтальные полосы",
@@ -46874,6 +47778,8 @@ enum AureaText {
         "fxo_pin_light": "Точечный свет",
         "fxo_pin_right": "Закрепить справа",
         "fxo_pin_top": "Закрепить сверху",
+    ] }
+    private static var ruPart19: [String: String] { [
         "fxo_pin_vertical": "Закрепить по вертикали",
         "fxo_pixel_dust": "Пиксельная пыль",
         "fxo_plane": "Плоскость",
@@ -47076,8 +47982,6 @@ enum AureaText {
         "fxo_stroke": "Обводка",
         "fxo_stroke_only": "Только обводка",
         "fxo_strong": "Сильный",
-    ] }
-    private static var ruPart19: [String: String] { [
         "fxo_stucki": "Stucki",
         "fxo_sty1_composite": "Наложение",
         "fxo_sty1_subtract_inv": "Вычесть инвертированное",
@@ -47276,6 +48180,8 @@ enum AureaText {
         "fxs_buffers": "Поля",
         "fxs_cards": "Карточки",
         "fxs_cloud_bank": "Гряда облаков",
+    ] }
+    private static var ruPart20: [String: String] { [
         "fxs_cloud_light": "Свет",
         "fxs_cloud_motion": "Движение",
         "fxs_cloud_realism": "Реализм",
@@ -47478,8 +48384,6 @@ enum AureaText {
         "fxui_tool_mask_desc": "Рисует фигуры, которые показывают или скрывают части слоя.",
         "fxui_tool_mask_empty": "Пусто — нажмите, чтобы нарисовать",
         "fxui_tool_masks_n": "Масок: %1$ld",
-    ] }
-    private static var ruPart20: [String: String] { [
         "fxui_tool_remove_captions_q": "Удалить созданные субтитры этого слоя?",
         "fxui_tool_remove_masks_q": "Удалить все маски этого слоя?",
         "gallery_access": "Разрешите доступ к фото и видео, чтобы показать галерею здесь.",
@@ -47678,6 +48582,8 @@ enum AureaText {
         "home_no_presets": "Здесь пока нет пресетов.",
         "home_no_projects": "Проектов пока нет",
         "home_no_projects_hint": "Нажмите «Новый проект», чтобы начать.",
+    ] }
+    private static var ruPart21: [String: String] { [
         "home_no_results": "Проекты не найдены",
         "home_pin": "Закрепить вверху",
         "home_pinned": "Закреплённые",
@@ -47880,8 +48786,6 @@ enum AureaText {
         "image3d_err_empty": "Это изображение полностью прозрачное.",
         "image3d_from_files": "Файлы",
         "image3d_from_photos": "Фото",
-    ] }
-    private static var ruPart21: [String: String] { [
         "image3d_front": "Лицевая сторона",
         "image3d_layer": "3D-изображение",
         "image3d_no_alpha": "В изображении нет прозрачности, поэтому объект принял форму кадра. Используйте PNG без фона.",
@@ -48080,6 +48984,8 @@ enum AureaText {
         "l2d_bp_waist": "На поясе",
         "l2d_bp_wave": "Машет",
         "l2d_breath": "Дыхание",
+    ] }
+    private static var ruPart22: [String: String] { [
         "l2d_breath_rate": "Вдохов в минуту",
         "l2d_brow_left": "Левая бровь",
         "l2d_brow_right": "Правая бровь",
@@ -48282,8 +49188,6 @@ enum AureaText {
         "layer_improve_source_checking": "Проверяем запись…",
         "layer_improve_source_detail": "Выберите ту же полную запись в более высоком разрешении",
         "layer_improve_source_done": "Источник обновлён в более высоком разрешении",
-    ] }
-    private static var ruPart22: [String: String] { [
         "layer_improve_source_failed": "Не удалось улучшить источник. %1$@",
         "layer_improve_source_mismatch": "Выберите ту же запись с тем же кадрированием, временем и звуком.",
         "layer_improve_source_resolution": "Выберите видео с большей шириной и высотой.",
@@ -48482,6 +49386,8 @@ enum AureaText {
         "mat_lib_tempered": "Закалённая сталь",
         "mat_lib_velvet": "Бархат",
         "mat_lib_water": "Вода",
+    ] }
+    private static var ruPart23: [String: String] { [
         "mat_lib_wax": "Воск",
         "mat_lib_wood": "Дерево",
         "mat_library": "Реалистичные материалы",
@@ -48684,8 +49590,6 @@ enum AureaText {
         "model3d_quality_light": "Лёгкая",
         "model3d_quality_light_hint": "До %1$@ треугольников, текстуры до %2$ld px · плавнее",
         "model3d_quality_original": "Оригинал",
-    ] }
-    private static var ruPart23: [String: String] { [
         "model3d_quality_original_hint": "Оригинал с адаптивным предпросмотром",
         "model3d_recommended": "рекомендуется",
         "model3d_risk_warning": "Очень тяжёлые 3D-модели могут исчерпать память, вызвать нагрев устройства, замедление или закрытие приложения. Используйте их на свой риск.",
@@ -48733,7 +49637,7 @@ enum AureaText {
         "motion_precomp_empty": "Доступных настроек нет.",
         "motion_precomp_publish": "Открыть настройку",
         "motion_precomp_reset": "Вернуть исходное значение",
-        "motion_release_body": "Aurea 1.2.6 (2252)\n• 3D-блик переработан: он прячется за объектами и получил 8 новых стилей.\n• Aurea Live2D с новым ИИ, исправлением частей и отключаемой анимацией.\n• 20 3D-материалов, деформация, повторитель, рассеивание, физическое падение и движение камеры.\n• 15 новых эффектов и переработанный «Танец карт».\n• Изменение голоса, выравнивание громкости и экспорт только звука.\n• Таймлайн без прилипания, отмена за один шаг и меньше зависаний.",
+        "motion_release_body": "Aurea 1.2.7 (2253)\n• Новый облик Aurea в редакторе, на таймлайне и в предпросмотре.\n• Эффекты в одной панели: коснитесь, чтобы попробовать; ключевые кадры и кривая всегда на виду.\n• 3D проще: материал, цвет, изображение, свет, части и сцена в одном месте.\n• 3D-камера и нуль-объект на нижней панели; пресеты текста и рисование внутри «Элемента».\n• AUREACUT, режим быстрой нарезки.\n• Исправлены зависания и ошибки, о которых сообщили в Discord.",
         "motion_repair_corners": "Отметить четыре угла",
         "motion_repair_end": "Нажмите на полосу просмотра, чтобы выбрать конец участка.",
         "motion_repair_range": "Исправить участок отсюда",
@@ -48884,6 +49788,8 @@ enum AureaText {
         "msg_posicione_o_cabecote_sobre_o_video": "Поставьте указатель на видео, чтобы сделать стоп-кадр.",
         "msg_preparando": "Подготовка",
         "msg_preset_apagado": "Пресет \"%1$@\" удалён",
+    ] }
+    private static var ruPart24: [String: String] { [
         "msg_preset_de_legenda_invalido": "Недопустимый пресет субтитров",
         "msg_preset_nao_aplicado": "Пресет не применён: %1$@",
         "msg_preset_salvo": "Пресет \"%1$@\" сохранён",
@@ -49086,8 +49992,6 @@ enum AureaText {
         "om_audio_title": "Аудио",
         "om_audio_unknown": "Неизвестно",
         "om_audio_unreadable": "Не удалось прочитать медиафайл.",
-    ] }
-    private static var ruPart24: [String: String] { [
         "om_audio_unsupported": "Этот аудиоформат не поддерживается устройством.",
         "om_badge_new": "НОВОЕ",
         "om_convert_outline_035": "Преобразовать в контур",
@@ -49286,6 +50190,8 @@ enum AureaText {
         "om_gs_size": "Ширина, высота группы",
         "om_home_account": "Аккаунт",
         "om_home_action_export": "Экспорт",
+    ] }
+    private static var ruPart25: [String: String] { [
         "om_home_empty_body": "Нажмите %1$@, чтобы создать первый проект.",
         "om_home_my_presets": "Мои пресеты",
         "om_home_my_projects": "Мои проекты",
@@ -49488,8 +50394,6 @@ enum AureaText {
         "pack_text_1": "Обратная печать",
         "pack_text_2": "Слова по очереди",
         "pack_text_3": "Мерцание",
-    ] }
-    private static var ruPart25: [String: String] { [
         "pack_text_4": "Плавные субтитры",
         "pack_text_5": "Светящиеся субтитры",
         "palette_import": "Импорт палитры (PNG, JPG, .gpl, .hex)",
@@ -49648,6 +50552,37 @@ enum AureaText {
         "panel_efeito_removido": "Эффект удалён",
         "panel_efeitos": "Эффекты",
         "panel_efeitos_camada": "Эффекты слоя",
+        "amin_add": "Добавить",
+        "amin_use": "Применить",
+        "amin_search_effect": "Поиск эффекта",
+        "amin_favorites": "Избранное",
+        "amin_recents": "Недавние",
+        "amin_new_category": "Категория",
+        "amin_manage_plugins": "Управление плагинами",
+        "amin_details": "Сведения об эффекте",
+        "amin_favorite": "Добавить в избранное",
+        "amin_unfavorite": "Убрать из избранного",
+        "amin_move_before": "Сдвинуть раньше",
+        "amin_move_after": "Сдвинуть позже",
+        "amin_all_effects": "Все эффекты",
+        "amin_effects_empty": "Нажмите «Добавить», чтобы попробовать эффект на этом слое.",
+        "amin_create": "Создать",
+        "amin_more": "Ещё",
+        "amin_scene": "Сцена",
+        "amin_photo_3d": "Фото в 3D",
+        "amin_my_model": "Моя модель",
+        "amin_part_pose": "Поза части",
+        "amin_left": "Влево",
+        "amin_right": "Вправо",
+        "amin_up": "Вверх",
+        "amin_down": "Вниз",
+        "amin_drag_light": "Перетащите свет",
+        "amin_light_position": "Положение света",
+        "amin_shadow": "Тень",
+        "amin_light_env": "Окружение света",
+        "amin_show_background": "Показывать на фоне",
+        "amin_more_settings": "Другие настройки",
+        "amin_more_settings_hint": "Свет, эффекты, качество",
         "panel_elipse": "Эллипс",
         "panel_elipse_meio_camada_pronta_ajustar": "Эллипс в середине слоя, готовый к настройке.",
         "panel_encolher_caber": "Уменьшить, чтобы поместилось",
@@ -49688,6 +50623,8 @@ enum AureaText {
         "panel_extrair_audio_camada": "Извлечь звук в отдельный слой",
         "panel_faiscas": "Искры",
         "panel_favoritar": "В избранное",
+    ] }
+    private static var ruPart26: [String: String] { [
         "panel_fechar": "Закрыть",
         "panel_fechar_caminho": "Замкнуть контур",
         "panel_ferramentas_pontos_transformam_forma_pronta_caminho": "Инструменты точек превращают готовую фигуру в свободный контур.",
@@ -49890,8 +50827,6 @@ enum AureaText {
         "panel_som": "Звук",
         "panel_somar": "Сложить",
         "panel_sombra": "Тень",
-    ] }
-    private static var ruPart26: [String: String] { [
         "panel_sombra_x": "тень x",
         "panel_sombra_y": "тень y",
         "panel_sorteado": "Случайно",
@@ -50090,6 +51025,8 @@ enum AureaText {
         "particular_preset_fire": "Огонь",
         "particular_preset_fireflies": "Светлячки",
         "particular_preset_fireworks": "Фейерверк",
+    ] }
+    private static var ruPart27: [String: String] { [
         "particular_preset_hearts": "Сердечки",
         "particular_preset_leaves": "Падающие листья",
         "particular_preset_petals": "Лепестки",
@@ -50292,8 +51229,6 @@ enum AureaText {
         "plug_render_ms": "Тестовый кадр: %1$@ мс",
         "plug_safety": "Плагины работают только на GPU, без доступа к вашим файлам. Aurea компилирует и проверяет каждый на этом устройстве перед установкой.",
         "plug_title": "Плагины эффектов",
-    ] }
-    private static var ruPart27: [String: String] { [
         "plugin_guide_download_detail": "Распакуйте ZIP, чтобы открыть руководства и установить примеры .aureaplugin.",
         "plugin_guide_download_failed": "Не удалось сохранить ZIP-архив.",
         "plugin_guide_download_saved": "ZIP-архив сохранён.",
@@ -50492,6 +51427,8 @@ enum AureaText {
         "preset_logo_burst": "Взрыв логотипа",
         "preset_magic_dust": "Волшебная пыль",
         "preset_rain": "Дождь",
+    ] }
+    private static var ruPart28: [String: String] { [
         "preset_starfield": "Звёздное поле",
         "preview_buffer_limited": "Частичный предпросмотр в памяти · %1$ld кадров",
         "preview_buffer_note": "Автоматический буфер: следующие кадры подготавливаются, пока воспроизведение приостановлено.",
@@ -50694,8 +51631,6 @@ enum AureaText {
         "puppet_tab_mesh": "Сетка",
         "puppet_tab_params": "Параметры",
         "puppet_tab_pins": "Булавки",
-    ] }
-    private static var ruPart28: [String: String] { [
         "puppet_tab_sway": "Покачивание",
         "pv2_cancel_run": "Остановить",
         "pv2_close": "Закрыть",
@@ -50894,6 +51829,8 @@ enum AureaText {
         "roto_clip_status": "Клип: %1$ld из %2$ld кадров с вырезом",
         "roto_done": "Готово",
         "roto_download_failed": "Не удалось подготовить модель. Проверьте подключение и свободное место, затем снова добавьте эффект.",
+    ] }
+    private static var ruPart29: [String: String] { [
         "roto_downloading": "Загрузка модели вырезания: %1$ld%%",
         "roto_failed": "Распространение не удалось на одном из кадров. Добавьте штрих или повторите.",
         "roto_frame_pending": "Этот кадр: вычисляется вырез…",
@@ -51096,8 +52033,6 @@ enum AureaText {
         "scene_light_cone": "Угол конуса",
         "scene_light_directional": "Направленный свет",
         "scene_light_failed": "Не удалось создать источник света.",
-    ] }
-    private static var ruPart29: [String: String] { [
         "scene_light_kind": "Тип света",
         "scene_light_penumbra": "Полутень",
         "scene_light_point": "Точечный свет",
@@ -51296,6 +52231,8 @@ enum AureaText {
         "sh_diag_ram": "ОЗУ: %1$@ МБ · бюджет %2$@ МБ · нативная куча %3$@ МБ · куча Java %4$@ МБ",
         "sh_diag_scale": "Масштаб %1$@%2$@ · %3$@×%4$@ · %5$@",
         "sh_diag_seeks": "переходы %1$@ · объединено %2$@ · устаревшие кадры %3$@",
+    ] }
+    private static var ruPart30: [String: String] { [
         "sh_diag_system_free": "Система: свободно %1$@ МБ из %2$@ МБ",
         "sh_diag_textures": "текстуры %1$@ · псевдонимы %2$@ · конвейеры %3$@ · компиляции на лету %4$@",
         "sh_diag_thermal_critical": "критично",
@@ -51498,8 +52435,6 @@ enum AureaText {
         "social_attach_media": "Добавить фото или видео",
         "social_attach_preset": "Пресет",
         "social_attach_project": "Проект",
-    ] }
-    private static var ruPart30: [String: String] { [
         "social_badge_blue": "Автор • синий",
         "social_badge_gold": "Ведущий автор • золотой",
         "social_badge_green": "Тестировщик • зелёный",
@@ -51698,6 +52633,8 @@ enum AureaText {
         "stress_last_export_hint": "Отчёт содержит технические данные, в том числе кодек, разрешение и результат экспорта.",
         "stress_last_export_report": "Последний экспорт проекта",
         "stress_last_report": "Последний отчёт",
+    ] }
+    private static var ruPart31: [String: String] { [
         "stress_level_balanced": "Сбалансированный",
         "stress_level_intense": "Интенсивный",
         "stress_preparando": "Подготовка…",
@@ -51900,8 +52837,6 @@ enum AureaText {
         "terrain_mask_by_slope": "Уклон",
         "terrain_mask_height": "На возвышенностях",
         "terrain_mask_none": "Везде",
-    ] }
-    private static var ruPart31: [String: String] { [
         "terrain_mask_painted": "Где нарисуете",
         "terrain_mask_uniform": "Везде",
         "terrain_mat_dirt": "Грунт",
@@ -52074,6 +53009,7 @@ enum AureaText {
         "text_transform_name": "Преобразование текста",
         "theme_amethyst": "Аметист",
         "theme_amoled": "AMOLED",
+        "theme_night": "Ночь",
         "theme_aurea": "Aurea",
         "theme_custom_base": "Базовая тема",
         "theme_custom_blur": "Размытие",
@@ -52100,6 +53036,8 @@ enum AureaText {
         "theme_custom_image": "Фоновое изображение",
         "theme_custom_image_change": "Заменить изображение",
         "theme_custom_image_failed": "Не удалось открыть изображение.",
+    ] }
+    private static var ruPart32: [String: String] { [
         "theme_custom_image_note": "Показывается на главном экране и в настройках. В редакторе остаётся фон темы, чтобы не мешать чтению.",
         "theme_custom_image_pick": "Выбрать изображение",
         "theme_custom_image_remove": "Убрать изображение",
@@ -52302,8 +53240,6 @@ enum AureaText {
         "trash_restore_failed": "Не удалось восстановить проект.",
         "trash_restored": "«%1$@» снова в проектах.",
         "trash_tab": "Корзина",
-    ] }
-    private static var ruPart32: [String: String] { [
         "trash_tab_count": "Корзина (%1$ld)",
         "trash_title": "Корзина",
         "trk_apply_stabilization": "Применить стабилизацию",
@@ -52515,6 +53451,206 @@ enum AureaText {
         hiPart32,
     ])
     private static var hiPart0: [String: String] { [
+        "ac_add": "जोड़ें",
+        "ac_add_audio": "ऑडियो जोड़ें",
+        "ac_add_count": "जोड़ें (%1$ld)",
+        "ac_add_media": "मीडिया जोड़ें",
+        "ac_add_text": "टेक्स्ट जोड़ें",
+        "ac_adjust_hint": "एडजस्टमेंट वीडियो के ऊपर एक ट्रैक बन जाता है। यह कहाँ लागू हो, चुनने के लिए सिरे खींचें।",
+        "ac_align_center": "बीच",
+        "ac_align_left": "बाएँ",
+        "ac_align_right": "दाएँ",
+        "ac_all": "सभी",
+        "ac_allow": "एक्सेस दें",
+        "ac_animation_in": "प्रवेश",
+        "ac_animation_out": "निकास",
+        "ac_apply_all": "सभी पर लागू करें",
+        "ac_audio_cant_play": "यह फ़ाइल यहाँ नहीं सुनी जा सकती।",
+        "ac_audio_empty": "अभी तक कोई संगीत नहीं। डिवाइस से फ़ाइल चुनें।",
+        "ac_audio_files": "फ़ाइलें",
+        "ac_audio_listen": "%1$@ सुनें",
+        "ac_back": "वापस",
+        "ac_background_blur": "धुंधला बैकग्राउंड",
+        "ac_background_blur_hint": "किनारे भरने के लिए प्लेहेड वाली क्लिप को बड़ा और धुंधला करता है। यह क्लिप के कट के साथ चलता है।",
+        "ac_background_blur_make": "वीडियो का ही इस्तेमाल करें",
+        "ac_beats_too_long": "यह ध्वनि बीट खोजने के लिए बहुत लंबी है। इसे छोटा करके फिर कोशिश करें।",
+        "ac_blend_mode": "ब्लेंड मोड",
+        "ac_blur": "धुंधलापन",
+        "ac_cancel": "रद्द करें",
+        "ac_captions_again": "फिर से बनाएँ",
+        "ac_captions_highlight": "बोला गया शब्द हाइलाइट करें",
+        "ac_captions_make": "कैप्शन बनाएँ",
+        "ac_captions_no_sound": "कैप्शन बनाने के लिए आवाज़ वाला वीडियो या ऑडियो जोड़ें।",
+        "ac_captions_style": "कैप्शन स्टाइल",
+        "ac_captions_upper": "सभी बड़े अक्षर",
+        "ac_captions_words": "एक बार में शब्द",
+        "ac_clear": "साफ़ करें",
+        "ac_close_project": "प्रोजेक्ट बंद करें",
+        "ac_color": "रंग",
+        "ac_color_custom": "दूसरा रंग",
+        "ac_curve_bullet": "बुलेट",
+        "ac_curve_fast_in": "तेज़ शुरुआत",
+        "ac_curve_fast_out": "तेज़ अंत",
+        "ac_curve_flat": "सपाट",
+        "ac_curve_hero": "हीरो",
+        "ac_curve_jump": "जंप",
+        "ac_curve_montage": "मोंटाज",
+        "ac_curve_smooth": "स्मूद",
+        "ac_done": "हो गया",
+        "ac_duration": "अवधि",
+        "ac_effect_no_controls": "इस इफ़ेक्ट में कोई सेटिंग नहीं है।",
+        "ac_emoji": "इमोजी",
+        "ac_export": "एक्सपोर्ट",
+        "ac_fade_in": "फ़ेड इन",
+        "ac_fade_out": "फ़ेड आउट",
+        "ac_files": "फ़ाइलें",
+        "ac_fill": "भरें",
+        "ac_fit": "फ़िट",
+        "ac_flip_h": "मिरर",
+        "ac_flip_v": "पलटें",
+        "ac_follow": "वीडियो से जोड़ें",
+        "ac_follow_hint": "काटने पर टेक्स्ट, इफ़ेक्ट और लेयर क्लिप के साथ चलते हैं।",
+        "ac_follow_off": "लिंक बंद: ऊपर की चीज़ें अपनी जगह रहेंगी।",
+        "ac_follow_on": "लिंक चालू: ऊपर की चीज़ें कट के साथ चलेंगी।",
+        "ac_font_default": "डिफ़ॉल्ट",
+        "ac_frame_rate": "फ़्रेम रेट",
+        "ac_fullscreen": "फ़ुल स्क्रीन",
+        "ac_fullscreen_exit": "फ़ुल स्क्रीन से बाहर",
+        "ac_height": "ऊँचाई",
+        "ac_image": "इमेज",
+        "ac_import_font": "फ़ॉन्ट इम्पोर्ट करें",
+        "ac_interface": "इंटरफ़ेस",
+        "ac_keep_pitch": "आवाज़ का सुर बनाए रखें",
+        "ac_key_add": "कीफ़्रेम जोड़ें",
+        "ac_key_remove": "कीफ़्रेम हटाएँ",
+        "ac_language": "बोली की भाषा",
+        "ac_language_auto": "ऑटोमैटिक",
+        "ac_letter_spacing": "अक्षरों के बीच",
+        "ac_line_spacing": "लाइनों के बीच",
+        "ac_look_dark": "गहरा",
+        "ac_look_label": "लेबल",
+        "ac_look_neon": "नियॉन",
+        "ac_look_outline": "आउटलाइन",
+        "ac_look_paper": "पेपर",
+        "ac_look_pink": "गुलाबी",
+        "ac_look_plain": "सादा",
+        "ac_look_red": "लाल",
+        "ac_look_shadow": "छाया",
+        "ac_look_yellow": "पीला",
+        "ac_margin": "मार्जिन",
+        "ac_mask_circle": "गोला",
+        "ac_mask_feather": "किनारा नरम करें",
+        "ac_mask_grow": "फैलाएँ",
+        "ac_mask_hint": "क्लिप का सिर्फ़ एक हिस्सा दिखाने के लिए आकार चुनें।",
+        "ac_mask_invert": "उलटें",
+        "ac_mask_rect": "आयत",
+        "ac_media_empty": "यहाँ कोई फ़ोटो या वीडियो नहीं है।",
+        "ac_media_permission": "यहाँ से चुनने के लिए फ़ोटो और वीडियो का एक्सेस दें, या फ़ाइलों से खोलें।",
+        "ac_mode_hint": "तेज़ कटिंग: एक मुख्य ट्रैक, कुछ ही टैप में टेक्स्ट, संगीत और इफ़ेक्ट",
+        "ac_mode_name": "AUREACUT",
+        "ac_mute": "म्यूट",
+        "ac_none": "कोई नहीं",
+        "ac_nothing_found": "कुछ नहीं मिला।",
+        "ac_opacity": "ओपैसिटी",
+        "ac_outline": "आउटलाइन",
+        "ac_pan": "बाएँ / दाएँ",
+        "ac_pause": "रोकें",
+        "ac_photos": "फ़ोटो",
+        "ac_play": "चलाएँ",
+        "ac_popular": "लोकप्रिय",
+        "ac_position": "वीडियो में स्थिति",
+        "ac_position_x": "स्थिति X",
+        "ac_position_y": "स्थिति Y",
+        "ac_preview": "वीडियो प्रीव्यू",
+        "ac_project": "प्रोजेक्ट",
+        "ac_project_name": "प्रोजेक्ट का नाम",
+        "ac_radius": "कोने",
+        "ac_ratio_hint": "क्लिप का आकार वही रहता है और वे बीच में रहती हैं। फ़्रेम भरने के लिए ट्रांसफ़ॉर्म में \"भरें\" चुनें।",
+        "ac_record_voice": "आवाज़ रिकॉर्ड करें",
+        "ac_redo": "फिर से करें",
+        "ac_remove": "हटाएँ",
+        "ac_reset": "रीसेट",
+        "ac_resolution": "रिज़ॉल्यूशन",
+        "ac_rotation": "घुमाव",
+        "ac_scale": "आकार",
+        "ac_search_audio": "ऑडियो खोजें",
+        "ac_search_effects": "इफ़ेक्ट खोजें",
+        "ac_search_fonts": "फ़ॉन्ट खोजें",
+        "ac_search_transitions": "ट्रांज़िशन खोजें",
+        "ac_shadow": "छाया",
+        "ac_shape_no_color": "इस आकार में भरने का रंग नहीं है।",
+        "ac_shapes": "आकार",
+        "ac_size": "आकार",
+        "ac_snapping": "स्नैप",
+        "ac_snapping_hint": "खींचते समय क्लिप किनारों और प्लेहेड से चिपकती हैं।",
+        "ac_spacing": "स्पेसिंग",
+        "ac_speed_curve": "कर्व",
+        "ac_speed_curve_hint": "क्लिप के दौरान गति बदलने के लिए कर्व चुनें।",
+        "ac_speed_graph_hint": "बिंदु खींचें। जोड़ने के लिए लाइन पर टैप करें; हटाने के लिए बिंदु दबाए रखें।",
+        "ac_speed_length": "क्लिप की लंबाई: %1$@",
+        "ac_speed_normal": "सामान्य",
+        "ac_switched": "AUREACUT इंटरफ़ेस।",
+        "ac_text_box": "बैकग्राउंड",
+        "ac_text_font": "फ़ॉन्ट",
+        "ac_text_hint": "यहाँ लिखें",
+        "ac_text_none": "टाइमलाइन पर टेक्स्ट चुनें।",
+        "ac_text_write": "लिखें",
+        "ac_thickness": "मोटाई",
+        "ac_timeline": "टाइमलाइन",
+        "ac_tool_adjust": "एडजस्ट",
+        "ac_tool_animation": "एनिमेशन",
+        "ac_tool_audio": "ऑडियो",
+        "ac_tool_background": "बैकग्राउंड",
+        "ac_tool_beats": "बीट",
+        "ac_tool_blend": "ब्लेंड",
+        "ac_tool_captions": "कैप्शन",
+        "ac_tool_chroma": "क्रोमा",
+        "ac_tool_color": "रंग",
+        "ac_tool_composition": "ग्रुप खोलें",
+        "ac_tool_crop": "क्रॉप",
+        "ac_tool_cutout": "बैकग्राउंड हटाएँ",
+        "ac_tool_delete": "डिलीट",
+        "ac_tool_duplicate": "डुप्लिकेट",
+        "ac_tool_edit": "एडिट",
+        "ac_tool_edit_text": "एडिट",
+        "ac_tool_effects": "इफ़ेक्ट",
+        "ac_tool_extract": "ऑडियो निकालें",
+        "ac_tool_filters": "फ़िल्टर",
+        "ac_tool_follow": "लिंक",
+        "ac_tool_freeze": "फ़्रीज़",
+        "ac_tool_hide": "छिपाएँ",
+        "ac_tool_mask": "मास्क",
+        "ac_tool_motion_blur": "मोशन ब्लर",
+        "ac_tool_overlay": "ओवरले",
+        "ac_tool_ratio": "अनुपात",
+        "ac_tool_replace": "बदलें",
+        "ac_tool_reverse": "रिवर्स",
+        "ac_tool_show": "दिखाएँ",
+        "ac_tool_sound_effects": "वॉइस इफ़ेक्ट",
+        "ac_tool_speed": "स्पीड",
+        "ac_tool_split": "बाँटें",
+        "ac_tool_stickers": "स्टिकर",
+        "ac_tool_style": "स्टाइल",
+        "ac_tool_text": "टेक्स्ट",
+        "ac_tool_to_main": "मुख्य ट्रैक",
+        "ac_tool_to_overlay": "ओवरले बनाएँ",
+        "ac_tool_transform": "ट्रांसफ़ॉर्म",
+        "ac_tool_unlock": "अनलॉक",
+        "ac_tool_volume": "वॉल्यूम",
+        "ac_transition": "ट्रांज़िशन",
+        "ac_transition_basic": "बेसिक",
+        "ac_transition_camera": "कैमरा",
+        "ac_transition_fade": "फ़ेड",
+        "ac_transition_glitch": "ग्लिच",
+        "ac_transition_pan": "स्लाइड",
+        "ac_undo": "पूर्ववत करें",
+        "ac_videos": "वीडियो",
+        "ac_voice_denied": "रिकॉर्ड करने के लिए डिवाइस सेटिंग में माइक की अनुमति दें।",
+        "ac_voice_failed": "माइक नहीं खुल सका।",
+        "ac_voice_hint": "वीडियो चलते समय रिकॉर्डिंग प्लेहेड से शुरू होती है।",
+        "ac_voice_start": "रिकॉर्डिंग शुरू करें",
+        "ac_voice_stop": "रिकॉर्डिंग रोकें",
+        "ac_width": "चौड़ाई",
         "add_element_aurora": "ऑरोरा",
         "ae_anim_auto_orient": "स्वतः-अभिमुखन",
         "ae_anim_auto_orient_camera": "कैमरे की ओर",
@@ -52591,6 +53727,7 @@ enum AureaText {
         "ae_err_no_space": "प्रोजेक्ट की मीडिया रखने के लिए जगह कम है।",
         "ae_err_nothing": "After Effects फ़ाइल से कुछ भी इम्पोर्ट नहीं हो सका।",
         "ae_err_open_failed": "फ़ाइल नहीं खुल सकी। उसे फिर से चुनें।",
+        "ae_err_preset_in_editor": "यह After Effects का प्रीसेट या स्क्रिप्ट है, प्रोजेक्ट नहीं। कोई प्रोजेक्ट खोलें, गियर पर टैप करें और %1$@ › %2$@ चुनें।",
         "ae_err_project_changed": "इम्पोर्ट के दौरान खुला प्रोजेक्ट बदल गया। फिर से कोशिश करें।",
         "ae_err_save_failed": "नया प्रोजेक्ट सेव नहीं हो सका। खाली जगह जाँचें और फिर से कोशिश करें।",
         "ae_err_too_big": "फ़ाइल इम्पोर्ट सीमा से बड़ी है (.aep के लिए 256 MB, पैकेज के लिए 8 GB)।",
@@ -52714,6 +53851,8 @@ enum AureaText {
         "ae_shapeop_twist": "मरोड़",
         "ae_shapeop_wiggle_paths": "पाथ हिलाएँ",
         "ae_shapeop_wiggle_transform": "ट्रांसफ़ॉर्म हिलाएँ",
+    ] }
+    private static var hiPart1: [String: String] { [
         "ae_shapeop_zigzag": "ज़िगज़ैग",
         "ae_skipped_title": "छूट गया (%1$ld)",
         "ae_speed_reverse_hint": "नेगेटिव स्पीड रैंप के भीतर सोर्स को पीछे की ओर चलाती है (फ़्रेम 0 तक)",
@@ -52915,8 +54054,6 @@ enum AureaText {
         "afx_p_freq3": "आवृत्ति 3",
         "afx_p_freq4": "आवृत्ति 4",
         "afx_p_freq5": "आवृत्ति 5",
-    ] }
-    private static var hiPart1: [String: String] { [
         "afx_p_freq_bands": "आवृत्ति बैंड",
         "afx_p_grid_spacing": "ग्रिड दूरी",
         "afx_p_hue_interp": "ह्यू इंटरपोलेशन",
@@ -53095,6 +54232,7 @@ enum AureaText {
         "app_new_project_export_cap": "%1$@ आप %2$ld × %3$ld में एडिट कर सकते हैं; एक्सपोर्ट अधिकतम %4$@ में होगा।",
         "app_notice_dismiss": "सूचना बंद करें",
         "app_open_notice_damaged": "मुख्य फ़ाइल खराब थी; हमने आख़िरी मान्य कॉपी खोली",
+        "app_open_notice_light": "प्रोजेक्ट हल्के मोड में खुला: 3D लेयर और चालू इफ़ेक्ट वाली लेयर प्रीव्यू में नहीं दिखतीं। समस्या वाली लेयर या इफ़ेक्ट बंद करें या हटाएँ, फिर होम स्क्रीन से प्रोजेक्ट दोबारा खोलें",
         "app_open_notice_missing": "%1$ld मीडिया/फ़ॉन्ट/मॉडल नहीं मिले — उनकी जगह दोबारा जोड़ने के लिए चिह्नित है",
         "app_open_notice_old_version": "पिछले संस्करण का प्रोजेक्ट: मूल की एक कॉपी सहेज ली गई",
         "app_open_notice_partial": "प्रोजेक्ट कुछ हिस्सों के बिना खुला (मूल फ़ाइल सहेज ली गई)",
@@ -53115,6 +54253,8 @@ enum AureaText {
         "app_preset_curve_expo_out": "एक्सपोनेंशियल आउट",
         "app_preset_curve_strong_inout": "तेज़ इन-आउट",
         "app_preset_fx_bw": "ब्लैक एंड व्हाइट",
+    ] }
+    private static var hiPart2: [String: String] { [
         "app_preset_fx_dream": "सपना",
         "app_preset_fx_focus_in": "फ़ोकस इन",
         "app_preset_fx_luma_in": "Luma Dissolve (प्रवेश)",
@@ -53317,8 +54457,6 @@ enum AureaText {
         "bone_attach_current": "जुड़ी है: %1$@",
         "bone_attach_done": "लेयर %1$@ से जुड़ गई",
         "bone_attach_failed": "लेयर को उस हड्डी से नहीं जोड़ा जा सका",
-    ] }
-    private static var hiPart2: [String: String] { [
         "bone_attach_hint": "लेयर चुनी गई हड्डी की स्थिति और घुमाव के साथ चलती है, प्रीव्यू और एक्सपोर्ट दोनों में।",
         "bone_attach_menu_hint": "3D मॉडल के हाथ, सिर या किसी और हड्डी के साथ चलें",
         "bone_attach_no_rig": "इस कंपोज़िशन में रिग वाला कोई 3D मॉडल नहीं है।",
@@ -53517,6 +54655,8 @@ enum AureaText {
         "cap053_export_failed": "फ़ाइल सेव नहीं हो सकी।",
         "cap053_export_srt": "SRT एक्सपोर्ट करें",
         "cap053_export_vtt": "VTT एक्सपोर्ट करें",
+    ] }
+    private static var hiPart3: [String: String] { [
         "cap053_exported": "कैप्शन एक्सपोर्ट हो गए।",
         "cap053_find": "ढूँढें",
         "cap053_find_replace": "ढूँढें और बदलें",
@@ -53719,8 +54859,6 @@ enum AureaText {
         "conta_erro_expirada": "आपका सत्र समाप्त हो गया। ईमेल और पासवर्ड से फिर साइन इन करें।",
         "conta_erro_limite": "बहुत अधिक प्रयास। कुछ मिनट रुककर फिर कोशिश करें।",
         "conta_erro_rede": "कनेक्शन नहीं है। इंटरनेट जाँचकर फिर कोशिश करें।",
-    ] }
-    private static var hiPart3: [String: String] { [
         "conta_erro_senha": "पासवर्ड में 8 से 128 अक्षर होने चाहिए।",
         "conta_erro_servico": "अभी सर्वर से संपर्क नहीं हो सका। बाद में कोशिश करें।",
         "conta_excluida": "खाता हटा दिया गया।",
@@ -53919,6 +55057,8 @@ enum AureaText {
         "deep_light_maps_intro": "Beeble के पास उसी कंपोज़िशन में इंपोर्ट करें। उनका आसपेक्ट रेशियो, शुरू होने का समय और फ़्रेम रेट क्लिप जैसा रखें। टाइमलाइन में पास छिपाएँ और यहाँ मैप लिंक करें।",
         "deep_light_maps_select": "जिस वीडियो या इमेज पर रोशनी डालनी है, उसे चुनें और उस लेयर पर Area Deep Light खोलें।",
         "deep_light_material": "मटीरियल",
+    ] }
+    private static var hiPart4: [String: String] { [
         "deep_light_metallic_map": "मेटैलिक मैप",
         "deep_light_normal_map": "नॉर्मल मैप",
         "deep_light_output": "आउटपुट",
@@ -54121,8 +55261,6 @@ enum AureaText {
         "editor_alinhar_topo_tela": "स्क्रीन के ऊपर संरेखित करें",
         "editor_altura": "ऊँचाई",
         "editor_aparar_empurra_camadas_seguintes_excluir_fecha": "ट्रिम आगे की लेयर को धकेलता है; हटाने से ख़ाली जगह भर जाती है",
-    ] }
-    private static var hiPart4: [String: String] { [
         "editor_aparar_fim_cabecote": "प्लेहेड पर अंत ट्रिम करें",
         "editor_aparar_inicio_cabecote": "प्लेहेड पर शुरुआत ट्रिम करें",
         "editor_aparar_projeto_cabecote": "प्लेहेड पर प्रोजेक्ट ट्रिम करें",
@@ -54321,6 +55459,8 @@ enum AureaText {
         "editor_som_desligado_toque_ligar_segure_volume": "आवाज़ बंद · चालू करने के लिए दबाएँ, वॉल्यूम के लिए दबाए रखें",
         "editor_som_vira_camada_propria_video_fica": "आवाज़ अपनी अलग लेयर बन जाती है और वीडियो चुप हो जाता है",
         "editor_tamanho": "आकार",
+    ] }
+    private static var hiPart5: [String: String] { [
         "editor_tamanho_estimado": "अनुमानित आकार",
         "editor_tamanho_livre": "मुक्त आकार",
         "editor_tela_cheia": "फ़ुल स्क्रीन",
@@ -54523,8 +55663,6 @@ enum AureaText {
         "edt_prop_scramble": "अक्षर गड्डमड्ड करें",
         "edt_prop_skew": "तिरछापन",
         "edt_prop_spacing": "स्पेसिंग",
-    ] }
-    private static var hiPart5: [String: String] { [
         "edt_remap_speed": "प्लेहेड पर गति: %1$@×",
         "edt_remap_speed_reverse": "प्लेहेड पर गति: %1$@× उल्टी",
         "edt_rotation_axis": "रोटेशन %1$@",
@@ -54723,6 +55861,8 @@ enum AureaText {
         "environment_start": "बैकग्राउंड की शुरुआत",
         "environment_texture": "एनवायरनमेंट टेक्सचर",
         "exp2_advanced": "उन्नत",
+    ] }
+    private static var hiPart6: [String: String] { [
         "exp2_animator_a11y": "पिक्सेल-आर्ट एनिमेटर आपके वीडियो के फ़्रेम बना रहा है",
         "exp2_bitrate": "बिटरेट (Mbps)",
         "exp2_bitrate_auto": "ऑटो",
@@ -54925,8 +56065,6 @@ enum AureaText {
         "fn_vec_paths_title": "पाथ और ऑपरेटर",
         "fonts_folder_cd": "फ़ोल्डर %1$@",
         "fonts_folder_closed": "बंद",
-    ] }
-    private static var hiPart6: [String: String] { [
         "fonts_folder_delete": "फ़ोल्डर हटाएँ",
         "fonts_folder_delete_msg": "फ़ॉन्ट नहीं हटेंगे: वे सामान्य सूची में लौट आएँगे।",
         "fonts_folder_delete_q": "फ़ोल्डर “%1$@” हटाएँ?",
@@ -55125,6 +56263,8 @@ enum AureaText {
         "fx045g_corrupt_amount": "करप्शन की ताकत",
         "fx045g_corrupt_offset": "करप्शन ऑफ़सेट",
         "fx045g_corrupt_opacity": "करप्शन की अपारदर्शिता",
+    ] }
+    private static var hiPart7: [String: String] { [
         "fx045g_desc_block_glitch": "आयताकार ब्लॉक खिसकते हैं, चैनल बदले और अलग होते हैं — DaVinci Resolve के Block Glitch की शैली में। ब्लॉक का आकार, मात्रा और आवृत्ति नियंत्रित करें।",
         "fx045g_desc_hyper_glitch": "भारी ग्लिच: खिसकती पट्टियाँ, जगह से हटे ब्लॉक, RGB विभाजन, पिक्सेल की लकीरें, कंप्रेशन और बदले हुए रंग — सब एक एनिमेट होने वाली तीव्रता और सीड से।",
         "fx045g_desc_shift_channels": "चुनें कि हर चैनल (अल्फ़ा, लाल, हरा और नीला) कहाँ से आए: किसी दूसरे चैनल, ल्यूमिनेंस, ह्यू, लाइटनेस, सैचुरेशन, पूरा या बंद। After Effects के Shift Channels की तरह।",
@@ -55327,8 +56467,6 @@ enum AureaText {
         "fx_centro_y": "केंद्र Y",
         "fx_ciclos": "साइकिल",
         "fx_colorir": "रंग भरें",
-    ] }
-    private static var hiPart7: [String: String] { [
         "fx_comparar": "इसके आधार पर तुलना करें",
         "fx_compensacao": "कंपनसेशन",
         "fx_complexidade": "जटिलता",
@@ -55527,6 +56665,8 @@ enum AureaText {
         "fx_desc_light_sweep": "रोशनी की एक पट्टी इमेज को पार करती है। रिलीफ़ के साथ, यह वहीं रोशन करती है जहाँ सतह उसकी ओर हो।",
         "fx_desc_ll_light_leak_elements": "कैमरा लाइट लीक: तीन तक बहते, टिमटिमाते रंगीन धब्बे।",
         "fx_desc_median_filter": "आसपास के पिक्सेल देखकर अलग-अलग धब्बे हटाता है।",
+    ] }
+    private static var hiPart8: [String: String] { [
         "fx_desc_motion_oscillate": "लेयर को एक दिशा में आगे-पीछे चलाता है, वैकल्पिक घुमाव और स्केल पल्स के साथ; डिके से गति अपने आप रुक जाती है।",
         "fx_desc_motion_swing": "लेयर को एक पिवट के चारों ओर पेंडुलम की तरह झुलाता है, आवृत्ति, फेज़ और डिके के साथ।",
         "fx_desc_motion_twitch": "लेयर को झटकों में हिलाता है: हर झटके पर नई स्थिति, घुमाव और स्केल, स्थिर या अगले तक सहज। सीड से दोहराने योग्य।",
@@ -55729,8 +56869,6 @@ enum AureaText {
         "fx_desc_wn_wipe_pointalize_cells": "बहुभुज सेल वाला वाइप जो यादृच्छिक बदलता है।",
         "fx_desc_wn_wipe_weave_strands": "क्षैतिज और ऊर्ध्वाधर धागों वाला वाइप।",
         "fx_desc_zp_zap_bolts": "दो बिंदुओं के बीच बिजली, मोड़, सिलवटों, शाखाओं और रंगीन चमक के साथ।",
-    ] }
-    private static var hiPart8: [String: String] { [
         "fx_deslocamento": "ऑफ़सेट",
         "fx_deslocamento_x": "ऑफ़सेट X",
         "fx_deslocamento_y": "ऑफ़सेट Y",
@@ -55929,6 +57067,8 @@ enum AureaText {
         "fx_name_minimax": "मिनिमैक्स",
         "fx_name_mirror": "दर्पण",
         "fx_name_mosaic": "मोज़ेक / LED",
+    ] }
+    private static var hiPart9: [String: String] { [
         "fx_name_motion_curve_blur": "मोशन कर्व ब्लर",
         "fx_name_motion_tile": "मोशन टाइल",
         "fx_name_multiscale_glow": "बहु-स्तरीय चमक",
@@ -56131,8 +57271,6 @@ enum AureaText {
         "fx_soft_rgb_threshold_red": "लाल की कोमलता",
         "fx_sombras": "शैडो",
         "fx_sombreado": "शेडिंग",
-    ] }
-    private static var hiPart9: [String: String] { [
         "fx_studio_grade_desc": "एक्सपोज़र और व्हाइट बैलेंस ठीक करें। कलर व्हील, कर्व और चुनिंदा एडजस्टमेंट से रंग संवारें।",
         "fx_studio_grade_name": "कलर स्टूडियो",
         "fx_studio_look_desc": "लुक चुनें, उसकी तीव्रता बदलें या इमेज को अंतिम रूप देने के लिए .cube LUT इंपोर्ट करें।",
@@ -56331,6 +57469,8 @@ enum AureaText {
         "fxl_adj_scale_chroma": "क्रोमा का स्केल",
         "fxl_adj_scale_colors": "हर रंग का स्केल",
         "fxl_adj_scale_green": "हरे का स्केल",
+    ] }
+    private static var hiPart10: [String: String] { [
         "fxl_adj_scale_lights": "हाइलाइट्स का स्केल",
         "fxl_adj_scale_luma": "ल्यूमा का स्केल",
         "fxl_adj_scale_red": "लाल का स्केल",
@@ -56533,8 +57673,6 @@ enum AureaText {
         "fxl_block_height": "ब्लॉक की ऊँचाई",
         "fxl_block_offset": "ब्लॉक ऑफ़सेट",
         "fxl_block_width": "ब्लॉक की चौड़ाई",
-    ] }
-    private static var hiPart10: [String: String] { [
         "fxl_block_width_2": "ब्लॉक की चौड़ाई",
         "fxl_blotches": "धब्बे",
         "fxl_blue_amount": "नीले की मात्रा",
@@ -56733,6 +57871,8 @@ enum AureaText {
         "fxl_color_octaves": "कलर ऑक्टेव",
         "fxl_color_phase": "रंग फ़ेज़",
         "fxl_color_phase_2": "कलर फ़ेज़",
+    ] }
+    private static var hiPart11: [String: String] { [
         "fxl_color_random": "यादृच्छिक रंग",
         "fxl_color_randomize": "रंग रैंडम करें",
         "fxl_color_space": "कलर स्पेस",
@@ -56935,8 +58075,6 @@ enum AureaText {
         "fxl_debug_view_x_offset": "व्यू X ऑफ़सेट",
         "fxl_debug_view_y_offset": "व्यू Y ऑफ़सेट",
         "fxl_default_path": "डिफ़ॉल्ट पथ",
-    ] }
-    private static var hiPart11: [String: String] { [
         "fxl_deformation_map": "विकृति मैप",
         "fxl_dehalo": "हेलो हटाएँ",
         "fxl_deinterlace": "डीइंटरलेस",
@@ -57135,6 +58273,8 @@ enum AureaText {
         "fxl_er_to_sx": "अंतिम खिसकाव X",
         "fxl_er_to_sy": "अंतिम खिसकाव Y",
         "fxl_error_amplitude": "त्रुटि का आयाम",
+    ] }
+    private static var hiPart12: [String: String] { [
         "fxl_error_density": "त्रुटि घनत्व",
         "fxl_error_rate": "त्रुटि दर",
         "fxl_escape_limit": "एस्केप सीमा",
@@ -57337,8 +58477,6 @@ enum AureaText {
         "fxl_green_luminance": "हरा: ल्यूमिनेंस",
         "fxl_green_midtone": "हरे का मिडटोन",
         "fxl_green_offset": "हरे का ऑफ़सेट",
-    ] }
-    private static var hiPart12: [String: String] { [
         "fxl_green_phase": "हरे का फ़ेज़",
         "fxl_green_refraction": "हरे का अपवर्तन",
         "fxl_green_saturation": "हरा: संतृप्ति",
@@ -57537,6 +58675,8 @@ enum AureaText {
         "fxl_left_hand": "बायाँ पंजा",
         "fxl_left_twist": "बाईं मरोड़",
         "fxl_length": "लंबाई",
+    ] }
+    private static var hiPart13: [String: String] { [
         "fxl_lens_layer": "लेंस लेयर",
         "fxl_lens_softness": "लेंस की नरमी",
         "fxl_lens_width": "लेंस की चौड़ाई",
@@ -57739,8 +58879,6 @@ enum AureaText {
         "fxl_minimum_luminance": "न्यूनतम ल्यूमिनेंस",
         "fxl_minimum_opacity": "न्यूनतम अपारदर्शिता",
         "fxl_minimum_saturation": "न्यूनतम संतृप्ति",
-    ] }
-    private static var hiPart13: [String: String] { [
         "fxl_minimum_shake": "न्यूनतम कंपन",
         "fxl_minimum_shift": "न्यूनतम विस्थापन",
         "fxl_mirror_blend": "मिरर ब्लेंड",
@@ -57939,6 +59077,8 @@ enum AureaText {
         "fxl_proximity_x": "निकटता X",
         "fxl_proximity_y": "निकटता Y",
         "fxl_proximity_z": "निकटता Z",
+    ] }
+    private static var hiPart14: [String: String] { [
         "fxl_ps_all_x": "सभी पट्टियाँ खिसकाएँ X",
         "fxl_ps_all_y": "सभी पट्टियाँ खिसकाएँ Y",
         "fxl_ps_at_end": "अंत में",
@@ -58141,8 +59281,6 @@ enum AureaText {
         "fxl_red_luminance": "लाल: ल्यूमिनेंस",
         "fxl_red_midtone": "लाल का मिडटोन",
         "fxl_red_offset": "लाल का ऑफ़सेट",
-    ] }
-    private static var hiPart14: [String: String] { [
         "fxl_red_phase": "लाल का फ़ेज़",
         "fxl_red_refraction": "लाल का अपवर्तन",
         "fxl_red_saturation": "लाल: संतृप्ति",
@@ -58341,6 +59479,8 @@ enum AureaText {
         "fxl_s6_thr_m": "मध्य टोन की सीमा",
         "fxl_s6_thr_mix": "सीमाओं का मुलायमपन",
         "fxl_s6_tile_edge": "टाइल किनारे की स्पष्टता",
+    ] }
+    private static var hiPart15: [String: String] { [
         "fxl_s6_tile_op": "टाइल की अपारदर्शिता",
         "fxl_s6_tile_rough": "टाइल का खुरदरापन",
         "fxl_s6_tile_shape": "टाइल का आकार",
@@ -58543,8 +59683,6 @@ enum AureaText {
         "fxl_sk_bd2": "चमक विकर्ण 2 में",
         "fxl_sk_bx": "चमक X में",
         "fxl_sk_by": "चमक Y में",
-    ] }
-    private static var hiPart15: [String: String] { [
         "fxl_sk_sb": "नीले में आकार",
         "fxl_sk_sd1": "आकार विकर्ण 1 में",
         "fxl_sk_sd2": "आकार विकर्ण 2 में",
@@ -58743,6 +59881,8 @@ enum AureaText {
         "fxl_table_position": "टेबल पोज़िशन",
         "fxl_table_value": "टेबल मान",
         "fxl_take_matte_from_layer": "इस लेयर से मैट लें",
+    ] }
+    private static var hiPart16: [String: String] { [
         "fxl_tape_errors": "टेप त्रुटियां",
         "fxl_tape_noise": "टेप नॉइज़",
         "fxl_taper_end": "अंत में पतला",
@@ -58945,8 +60085,6 @@ enum AureaText {
         "fxl_tr2_blur_rel_x": "सापेक्ष X धुंधलापन",
         "fxl_tr2_blur_rel_y": "सापेक्ष Y धुंधलापन",
         "fxl_tr2_blur_to": "आते समय धुंधलापन",
-    ] }
-    private static var hiPart16: [String: String] { [
         "fxl_tr2_foreground": "अग्रभूमि",
         "fxl_tr2_freq_rel_y": "सापेक्ष Y आवृत्ति",
         "fxl_tr2_invert_pattern": "पैटर्न उलटें",
@@ -59145,6 +60283,8 @@ enum AureaText {
         "fxl_vt_gamma_enhance": "गामा बढ़ाएँ (लीनियर स्रोत)",
         "fxl_vt_high": "उच्च",
         "fxl_vt_high_f": "उच्च",
+    ] }
+    private static var hiPart17: [String: String] { [
         "fxl_vt_image_prep": "इमेज तैयारी",
         "fxl_vt_input_fps": "इनपुट फ़्रेम दर",
         "fxl_vt_inverse": "इनवर्स",
@@ -59347,8 +60487,6 @@ enum AureaText {
         "fxo_all_2": "सभी",
         "fxo_all_edges": "सभी किनारे",
         "fxo_all_locked": "सभी लॉक",
-    ] }
-    private static var hiPart17: [String: String] { [
         "fxo_all_opaque": "सब अपारदर्शी",
         "fxo_all_premultiplied": "सभी प्रीमल्टीप्लाइड",
         "fxo_all_sources": "सभी स्रोत",
@@ -59547,6 +60685,8 @@ enum AureaText {
         "fxo_coarse_grain": "मोटा ग्रेन",
         "fxo_color_burn": "कलर बर्न",
         "fxo_color_correction_mask": "सुधार मास्क",
+    ] }
+    private static var hiPart18: [String: String] { [
         "fxo_color_dodge": "कलर डॉज",
         "fxo_color_only": "सिर्फ़ रंग",
         "fxo_color_values": "रंग के मान",
@@ -59749,8 +60889,6 @@ enum AureaText {
         "fxo_horizontal": "हॉरिज़ॉन्टल",
         "fxo_horizontal_12x4": "क्षैतिज 12×4",
         "fxo_horizontal_2x2": "क्षैतिज 2×2",
-    ] }
-    private static var hiPart18: [String: String] { [
         "fxo_horizontal_8x1": "क्षैतिज 8×1",
         "fxo_horizontal_and_vertical": "हॉरिज़ॉन्टल और वर्टिकल",
         "fxo_horizontal_bands": "क्षैतिज पट्टियाँ",
@@ -59949,6 +61087,8 @@ enum AureaText {
         "fxo_pin_light": "पिन लाइट",
         "fxo_pin_right": "दायां स्थिर",
         "fxo_pin_top": "ऊपर स्थिर",
+    ] }
+    private static var hiPart19: [String: String] { [
         "fxo_pin_vertical": "ऊर्ध्वाधर स्थिर",
         "fxo_pixel_dust": "पिक्सेल धूल",
         "fxo_plane": "समतल",
@@ -60151,8 +61291,6 @@ enum AureaText {
         "fxo_stroke": "स्ट्रोक",
         "fxo_stroke_only": "सिर्फ़ रेखा",
         "fxo_strong": "तेज़",
-    ] }
-    private static var hiPart19: [String: String] { [
         "fxo_stucki": "Stucki",
         "fxo_sty1_composite": "कंपोज़िट",
         "fxo_sty1_subtract_inv": "उल्टा घटाएँ",
@@ -60351,6 +61489,8 @@ enum AureaText {
         "fxs_buffers": "मार्जिन",
         "fxs_cards": "कार्ड",
         "fxs_cloud_bank": "बादलों का समूह",
+    ] }
+    private static var hiPart20: [String: String] { [
         "fxs_cloud_light": "रोशनी",
         "fxs_cloud_motion": "गति",
         "fxs_cloud_realism": "यथार्थता",
@@ -60553,8 +61693,6 @@ enum AureaText {
         "fxui_tool_mask_desc": "ऐसी आकृतियाँ बनाता है जो लेयर के हिस्से दिखाती या छिपाती हैं।",
         "fxui_tool_mask_empty": "खाली — बनाने के लिए टैप करें",
         "fxui_tool_masks_n": "मास्क: %1$ld",
-    ] }
-    private static var hiPart20: [String: String] { [
         "fxui_tool_remove_captions_q": "इस लेयर के बनाए गए कैप्शन हटाएँ?",
         "fxui_tool_remove_masks_q": "इस लेयर के सभी मास्क हटाएँ?",
         "gallery_access": "यहाँ गैलरी दिखाने के लिए फ़ोटो और वीडियो की अनुमति दें।",
@@ -60753,6 +61891,8 @@ enum AureaText {
         "home_no_presets": "यहाँ अभी कोई प्रीसेट नहीं है।",
         "home_no_projects": "अभी कोई प्रोजेक्ट नहीं",
         "home_no_projects_hint": "शुरू करने के लिए नया प्रोजेक्ट दबाएँ।",
+    ] }
+    private static var hiPart21: [String: String] { [
         "home_no_results": "कोई प्रोजेक्ट नहीं मिला",
         "home_pin": "ऊपर पिन करें",
         "home_pinned": "पिन किए गए",
@@ -60955,8 +62095,6 @@ enum AureaText {
         "image3d_err_empty": "यह इमेज पूरी तरह पारदर्शी है।",
         "image3d_from_files": "फ़ाइलें",
         "image3d_from_photos": "फ़ोटो",
-    ] }
-    private static var hiPart21: [String: String] { [
         "image3d_front": "सामने",
         "image3d_layer": "3D इमेज",
         "image3d_no_alpha": "इमेज में पारदर्शिता नहीं है, इसलिए ऑब्जेक्ट फ़्रेम के आकार का बना। बिना बैकग्राउंड वाला PNG इस्तेमाल करें।",
@@ -61155,6 +62293,8 @@ enum AureaText {
         "l2d_bp_waist": "कमर पर",
         "l2d_bp_wave": "हाथ हिलाना",
         "l2d_breath": "साँस लेना",
+    ] }
+    private static var hiPart22: [String: String] { [
         "l2d_breath_rate": "प्रति मिनट साँसें",
         "l2d_brow_left": "बाईं भौंह",
         "l2d_brow_right": "दाईं भौंह",
@@ -61357,8 +62497,6 @@ enum AureaText {
         "layer_improve_source_checking": "रिकॉर्डिंग की जाँच हो रही है…",
         "layer_improve_source_detail": "उसी पूरी रिकॉर्डिंग का ज़्यादा रिज़ॉल्यूशन वाला वीडियो चुनें",
         "layer_improve_source_done": "स्रोत ज़्यादा रिज़ॉल्यूशन में अपडेट हुआ",
-    ] }
-    private static var hiPart22: [String: String] { [
         "layer_improve_source_failed": "स्रोत की गुणवत्ता नहीं बढ़ाई जा सकी। %1$@",
         "layer_improve_source_mismatch": "उसी फ़्रेमिंग, समय और ऑडियो वाली रिकॉर्डिंग चुनें।",
         "layer_improve_source_resolution": "ज़्यादा चौड़ाई और ऊँचाई वाला वीडियो चुनें।",
@@ -61557,6 +62695,8 @@ enum AureaText {
         "mat_lib_tempered": "तपाया हुआ स्टील",
         "mat_lib_velvet": "मखमल",
         "mat_lib_water": "पानी",
+    ] }
+    private static var hiPart23: [String: String] { [
         "mat_lib_wax": "मोम",
         "mat_lib_wood": "लकड़ी",
         "mat_library": "यथार्थवादी सामग्री",
@@ -61759,8 +62899,6 @@ enum AureaText {
         "model3d_quality_light": "हल्का",
         "model3d_quality_light_hint": "%1$@ त्रिकोण तक, टेक्सचर %2$ld px तक · ज़्यादा स्मूद",
         "model3d_quality_original": "मूल",
-    ] }
-    private static var hiPart23: [String: String] { [
         "model3d_quality_original_hint": "मूल स्रोत और डिवाइस के अनुसार प्रीव्यू",
         "model3d_recommended": "सुझाया गया",
         "model3d_risk_warning": "बहुत भारी 3D मॉडल से मेमोरी खत्म हो सकती है, डिवाइस गर्म हो सकता है, ऐप धीमा पड़ सकता है या बंद हो सकता है। अपने जोखिम पर उपयोग करें।",
@@ -61808,7 +62946,7 @@ enum AureaText {
         "motion_precomp_empty": "यहाँ कोई नियंत्रण उपलब्ध नहीं है।",
         "motion_precomp_publish": "नियंत्रण दिखाएँ",
         "motion_precomp_reset": "मूल मान लौटाएँ",
-        "motion_release_body": "Aurea 1.2.6 (2252)\n• 3D फ्लेयर नए सिरे से: अब वस्तुओं के पीछे रहता है और 8 नई शैलियाँ हैं।\n• नई AI वाला Aurea Live2D, हिस्सों को ठीक करना और वैकल्पिक एनिमेशन।\n• 20 3D मटेरियल, डिफ़ॉर्म, रिपीटर, स्कैटर, फ़िज़िक्स से गिरना और कैमरा मूवमेंट।\n• 15 नए इफ़ेक्ट और नया कार्ड डांस।\n• आवाज़ बदलना, वॉल्यूम बराबर करना और केवल ऑडियो एक्सपोर्ट।\n• बिना चिपकने वाली टाइमलाइन, एक कदम में अनडू और कम रुकावटें।",
+        "motion_release_body": "Aurea 1.2.7 (2253)\n• एडिटर, टाइमलाइन और प्रीव्यू में Aurea का नया रूप।\n• इफ़ेक्ट एक ही पैनल में: आज़माने के लिए टैप करें, कीफ़्रेम और कर्व हमेशा सामने।\n• आसान 3D: मटीरियल, रंग, इमेज, लाइट, हिस्से और सीन एक ही जगह।\n• नीचे की बार में 3D कैमरा और नल; टेक्स्ट प्रीसेट और ड्रॉइंग एलिमेंट के अंदर।\n• AUREACUT, तेज़ कट मोड।\n• फ़्रीज़ और Discord पर बताए गए बग ठीक किए गए।",
         "motion_repair_corners": "चारों कोने चिह्नित करें",
         "motion_repair_end": "हिस्से का अंत चुनने के लिए समीक्षा पट्टी पर टैप करें।",
         "motion_repair_range": "यहाँ से इस हिस्से को सुधारें",
@@ -61959,6 +63097,8 @@ enum AureaText {
         "msg_posicione_o_cabecote_sobre_o_video": "फ़्रेम फ़्रीज़ करने के लिए प्लेहेड को वीडियो पर रखें।",
         "msg_preparando": "तैयार हो रहा है",
         "msg_preset_apagado": "प्रीसेट \"%1$@\" डिलीट किया गया",
+    ] }
+    private static var hiPart24: [String: String] { [
         "msg_preset_de_legenda_invalido": "अमान्य कैप्शन प्रीसेट",
         "msg_preset_nao_aplicado": "प्रीसेट लागू नहीं हुआ: %1$@",
         "msg_preset_salvo": "प्रीसेट \"%1$@\" सेव किया गया",
@@ -62161,8 +63301,6 @@ enum AureaText {
         "om_audio_title": "ऑडियो",
         "om_audio_unknown": "अज्ञात",
         "om_audio_unreadable": "मीडिया पढ़ा नहीं जा सका।",
-    ] }
-    private static var hiPart24: [String: String] { [
         "om_audio_unsupported": "यह ऑडियो फ़ॉर्मैट इस डिवाइस पर समर्थित नहीं है।",
         "om_badge_new": "नया",
         "om_convert_outline_035": "आउटलाइन में बदलें",
@@ -62361,6 +63499,8 @@ enum AureaText {
         "om_gs_size": "ग्रुप की चौड़ाई, ऊँचाई",
         "om_home_account": "खाता",
         "om_home_action_export": "एक्सपोर्ट",
+    ] }
+    private static var hiPart25: [String: String] { [
         "om_home_empty_body": "अपना पहला प्रोजेक्ट बनाने के लिए %1$@ पर टैप करें।",
         "om_home_my_presets": "मेरे प्रीसेट",
         "om_home_my_projects": "मेरे प्रोजेक्ट",
@@ -62563,8 +63703,6 @@ enum AureaText {
         "pack_text_1": "उल्टा टाइपिंग",
         "pack_text_2": "क्रमिक शब्द",
         "pack_text_3": "झिलमिलाहट",
-    ] }
-    private static var hiPart25: [String: String] { [
         "pack_text_4": "कोमल कैप्शन",
         "pack_text_5": "चमकीला कैप्शन",
         "palette_import": "पैलेट आयात करें (PNG, JPG, .gpl, .hex)",
@@ -62723,6 +63861,37 @@ enum AureaText {
         "panel_efeito_removido": "इफ़ेक्ट हटाया गया",
         "panel_efeitos": "इफ़ेक्ट",
         "panel_efeitos_camada": "लेयर के इफ़ेक्ट",
+        "amin_add": "जोड़ें",
+        "amin_use": "इस्तेमाल करें",
+        "amin_search_effect": "इफ़ेक्ट खोजें",
+        "amin_favorites": "पसंदीदा",
+        "amin_recents": "हाल के",
+        "amin_new_category": "श्रेणी",
+        "amin_manage_plugins": "प्लगइन प्रबंधित करें",
+        "amin_details": "इफ़ेक्ट का विवरण",
+        "amin_favorite": "पसंदीदा में जोड़ें",
+        "amin_unfavorite": "पसंदीदा से हटाएँ",
+        "amin_move_before": "पहले ले जाएँ",
+        "amin_move_after": "बाद में ले जाएँ",
+        "amin_all_effects": "सभी इफ़ेक्ट",
+        "amin_effects_empty": "इस लेयर पर इफ़ेक्ट आज़माने के लिए जोड़ें पर टैप करें।",
+        "amin_create": "बनाएँ",
+        "amin_more": "और",
+        "amin_scene": "दृश्य",
+        "amin_photo_3d": "3D फ़ोटो",
+        "amin_my_model": "मेरा मॉडल",
+        "amin_part_pose": "हिस्से की मुद्रा",
+        "amin_left": "बाएँ",
+        "amin_right": "दाएँ",
+        "amin_up": "ऊपर",
+        "amin_down": "नीचे",
+        "amin_drag_light": "लाइट को खींचें",
+        "amin_light_position": "लाइट की स्थिति",
+        "amin_shadow": "छाया",
+        "amin_light_env": "लाइट का परिवेश",
+        "amin_show_background": "पृष्ठभूमि में दिखाएँ",
+        "amin_more_settings": "और सेटिंग",
+        "amin_more_settings_hint": "लाइट, इफ़ेक्ट, क्वालिटी",
         "panel_elipse": "दीर्घवृत्त",
         "panel_elipse_meio_camada_pronta_ajustar": "लेयर के बीच एक दीर्घवृत्त, समायोजन के लिए तैयार।",
         "panel_encolher_caber": "फ़िट होने तक छोटा करें",
@@ -62763,6 +63932,8 @@ enum AureaText {
         "panel_extrair_audio_camada": "ऑडियो को अलग लेयर में निकालें",
         "panel_faiscas": "चिंगारियाँ",
         "panel_favoritar": "पसंदीदा",
+    ] }
+    private static var hiPart26: [String: String] { [
         "panel_fechar": "बंद करें",
         "panel_fechar_caminho": "पथ बंद करें",
         "panel_ferramentas_pontos_transformam_forma_pronta_caminho": "बिंदु औज़ार तैयार आकृति को मुक्त पथ में बदल देते हैं।",
@@ -62965,8 +64136,6 @@ enum AureaText {
         "panel_som": "आवाज़",
         "panel_somar": "जोड़ें",
         "panel_sombra": "छाया",
-    ] }
-    private static var hiPart26: [String: String] { [
         "panel_sombra_x": "छाया x",
         "panel_sombra_y": "छाया y",
         "panel_sorteado": "बेतरतीब",
@@ -63165,6 +64334,8 @@ enum AureaText {
         "particular_preset_fire": "आग",
         "particular_preset_fireflies": "जुगनू",
         "particular_preset_fireworks": "आतिशबाज़ी",
+    ] }
+    private static var hiPart27: [String: String] { [
         "particular_preset_hearts": "दिल",
         "particular_preset_leaves": "गिरते पत्ते",
         "particular_preset_petals": "पंखुड़ियाँ",
@@ -63367,8 +64538,6 @@ enum AureaText {
         "plug_render_ms": "टेस्ट फ़्रेम: %1$@ ms",
         "plug_safety": "प्लगइन सिर्फ़ GPU पर चलते हैं, आपकी फ़ाइलों तक पहुँच के बिना। Aurea हर एक को इंस्टॉल करने से पहले इस डिवाइस पर कंपाइल और टेस्ट करता है।",
         "plug_title": "इफ़ेक्ट प्लगइन",
-    ] }
-    private static var hiPart27: [String: String] { [
         "plugin_guide_download_detail": "गाइड देखने और .aureaplugin के उदाहरण इन्स्टॉल करने के लिए ZIP फ़ाइल एक्सट्रैक्ट करें।",
         "plugin_guide_download_failed": "ZIP पैकेज सहेजा नहीं जा सका।",
         "plugin_guide_download_saved": "ZIP पैकेज सहेजा गया।",
@@ -63567,6 +64736,8 @@ enum AureaText {
         "preset_logo_burst": "लोगो विस्फोट",
         "preset_magic_dust": "जादुई धूल",
         "preset_rain": "बारिश",
+    ] }
+    private static var hiPart28: [String: String] { [
         "preset_starfield": "तारा-क्षेत्र",
         "preview_buffer_limited": "मेमोरी में आंशिक प्रीव्यू · %1$ld फ़्रेम",
         "preview_buffer_note": "स्वचालित बफ़र: प्लेबैक रुका होने पर अगले फ़्रेम तैयार होते हैं।",
@@ -63769,8 +64940,6 @@ enum AureaText {
         "puppet_tab_mesh": "जाल",
         "puppet_tab_params": "पैरामीटर",
         "puppet_tab_pins": "पिन",
-    ] }
-    private static var hiPart28: [String: String] { [
         "puppet_tab_sway": "झूलना",
         "pv2_cancel_run": "रोकें",
         "pv2_close": "बंद करें",
@@ -63969,6 +65138,8 @@ enum AureaText {
         "roto_clip_status": "क्लिप: %2$ld में से %1$ld फ़्रेम कटे",
         "roto_done": "हो गया",
         "roto_download_failed": "मॉडल तैयार नहीं हो सका। कनेक्शन और खाली जगह जाँचें, फिर इफ़ेक्ट दोबारा जोड़ें।",
+    ] }
+    private static var hiPart29: [String: String] { [
         "roto_downloading": "कटआउट मॉडल डाउनलोड हो रहा है: %1$ld%%",
         "roto_failed": "किसी फ़्रेम पर प्रसार विफल रहा। एक और स्ट्रोक बनाएँ या फिर से प्रसार करें।",
         "roto_frame_pending": "यह फ़्रेम: कटआउट की गणना हो रही है…",
@@ -64171,8 +65342,6 @@ enum AureaText {
         "scene_light_cone": "कोन का कोण",
         "scene_light_directional": "दिशात्मक प्रकाश",
         "scene_light_failed": "प्रकाश नहीं बनाया जा सका।",
-    ] }
-    private static var hiPart29: [String: String] { [
         "scene_light_kind": "लाइट का प्रकार",
         "scene_light_penumbra": "उपछाया",
         "scene_light_point": "बिंदु प्रकाश",
@@ -64371,6 +65540,8 @@ enum AureaText {
         "sh_diag_ram": "RAM: %1$@ MB · बजट %2$@ MB · नेटिव हीप %3$@ MB · Java हीप %4$@ MB",
         "sh_diag_scale": "स्केल %1$@%2$@ · %3$@×%4$@ · %5$@",
         "sh_diag_seeks": "सीक %1$@ · मर्ज किए %2$@ · पुराने फ़्रेम %3$@",
+    ] }
+    private static var hiPart30: [String: String] { [
         "sh_diag_system_free": "सिस्टम: %2$@ MB में से %1$@ MB खाली",
         "sh_diag_textures": "टेक्सचर %1$@ · एलियास %2$@ · पाइपलाइन %3$@ · लाइव कंपाइल %4$@",
         "sh_diag_thermal_critical": "गंभीर",
@@ -64573,8 +65744,6 @@ enum AureaText {
         "social_attach_media": "फ़ोटो या वीडियो जोड़ें",
         "social_attach_preset": "प्रीसेट",
         "social_attach_project": "प्रोजेक्ट",
-    ] }
-    private static var hiPart30: [String: String] { [
         "social_badge_blue": "क्रिएटर • नीला",
         "social_badge_gold": "प्रमुख क्रिएटर • सुनहरा",
         "social_badge_green": "टेस्टर • हरा",
@@ -64773,6 +65942,8 @@ enum AureaText {
         "stress_last_export_hint": "रिपोर्ट में कोडेक, रिज़ॉल्यूशन और एक्सपोर्ट का नतीजा जैसी तकनीकी जानकारी होती है।",
         "stress_last_export_report": "पिछला प्रोजेक्ट एक्सपोर्ट",
         "stress_last_report": "पिछली रिपोर्ट",
+    ] }
+    private static var hiPart31: [String: String] { [
         "stress_level_balanced": "संतुलित",
         "stress_level_intense": "गहन",
         "stress_preparando": "तैयार हो रहा है…",
@@ -64975,8 +66146,6 @@ enum AureaText {
         "terrain_mask_by_slope": "ढलान",
         "terrain_mask_height": "ऊँचे हिस्सों पर",
         "terrain_mask_none": "हर जगह",
-    ] }
-    private static var hiPart31: [String: String] { [
         "terrain_mask_painted": "जहाँ आप रंगें",
         "terrain_mask_uniform": "हर जगह",
         "terrain_mat_dirt": "मिट्टी",
@@ -65149,6 +66318,7 @@ enum AureaText {
         "text_transform_name": "टेक्स्ट रूपांतरण",
         "theme_amethyst": "जमुनिया",
         "theme_amoled": "AMOLED",
+        "theme_night": "रात",
         "theme_aurea": "Aurea",
         "theme_custom_base": "बेस थीम",
         "theme_custom_blur": "धुंधलापन",
@@ -65175,6 +66345,8 @@ enum AureaText {
         "theme_custom_image": "बैकग्राउंड इमेज",
         "theme_custom_image_change": "इमेज बदलें",
         "theme_custom_image_failed": "यह इमेज नहीं खुल सकी।",
+    ] }
+    private static var hiPart32: [String: String] { [
         "theme_custom_image_note": "होम स्क्रीन और सेटिंग्स में दिखती है। एडिटर में थीम का बैकग्राउंड रहता है ताकि पढ़ना आसान रहे।",
         "theme_custom_image_pick": "इमेज चुनें",
         "theme_custom_image_remove": "इमेज हटाएँ",
@@ -65377,8 +66549,6 @@ enum AureaText {
         "trash_restore_failed": "प्रोजेक्ट वापस नहीं लाया जा सका।",
         "trash_restored": "%1$@ प्रोजेक्ट में वापस आ गया।",
         "trash_tab": "ट्रैश",
-    ] }
-    private static var hiPart32: [String: String] { [
         "trash_tab_count": "ट्रैश (%1$ld)",
         "trash_title": "ट्रैश",
         "trk_apply_stabilization": "स्टेबलाइज़ेशन लागू करें",
@@ -65590,6 +66760,206 @@ enum AureaText {
         arPart32,
     ])
     private static var arPart0: [String: String] { [
+        "ac_add": "إضافة",
+        "ac_add_audio": "إضافة صوت",
+        "ac_add_count": "إضافة (%1$ld)",
+        "ac_add_media": "إضافة وسائط",
+        "ac_add_text": "إضافة نص",
+        "ac_adjust_hint": "يصبح الضبط مسارًا فوق الفيديو. اسحب طرفيه لاختيار مكان تطبيقه.",
+        "ac_align_center": "وسط",
+        "ac_align_left": "يسار",
+        "ac_align_right": "يمين",
+        "ac_all": "الكل",
+        "ac_allow": "السماح بالوصول",
+        "ac_animation_in": "دخول",
+        "ac_animation_out": "خروج",
+        "ac_apply_all": "تطبيق على الكل",
+        "ac_audio_cant_play": "لا يمكن الاستماع إلى هذا الملف هنا.",
+        "ac_audio_empty": "لم تُستخدم أي موسيقى بعد. اختر ملفًا من الجهاز.",
+        "ac_audio_files": "الملفات",
+        "ac_audio_listen": "تشغيل %1$@",
+        "ac_back": "رجوع",
+        "ac_background_blur": "خلفية ضبابية",
+        "ac_background_blur_hint": "يملأ الحواف بالمقطع الموجود تحت المؤشر مكبّرًا وضبابيًا. ويتبع قصّ المقطع.",
+        "ac_background_blur_make": "استخدام الفيديو نفسه",
+        "ac_beats_too_long": "هذا الصوت أطول من أن نعثر على إيقاعاته. قصّره ثم حاول مجددًا.",
+        "ac_blend_mode": "وضع المزج",
+        "ac_blur": "ضبابية",
+        "ac_cancel": "إلغاء",
+        "ac_captions_again": "إنشاء من جديد",
+        "ac_captions_highlight": "تمييز الكلمة المنطوقة",
+        "ac_captions_make": "إنشاء ترجمات",
+        "ac_captions_no_sound": "أضف فيديو أو صوتًا فيه كلام لإنشاء الترجمات.",
+        "ac_captions_style": "نمط الترجمة",
+        "ac_captions_upper": "أحرف كبيرة",
+        "ac_captions_words": "كلمات في كل مرة",
+        "ac_clear": "مسح",
+        "ac_close_project": "إغلاق المشروع",
+        "ac_color": "اللون",
+        "ac_color_custom": "لون آخر",
+        "ac_curve_bullet": "رصاصة",
+        "ac_curve_fast_in": "بداية سريعة",
+        "ac_curve_fast_out": "نهاية سريعة",
+        "ac_curve_flat": "مستوٍ",
+        "ac_curve_hero": "بطل",
+        "ac_curve_jump": "قفزة",
+        "ac_curve_montage": "مونتاج",
+        "ac_curve_smooth": "تنعيم",
+        "ac_done": "تم",
+        "ac_duration": "المدة",
+        "ac_effect_no_controls": "لا توجد إعدادات لهذا التأثير.",
+        "ac_emoji": "رموز تعبيرية",
+        "ac_export": "تصدير",
+        "ac_fade_in": "ظهور تدريجي",
+        "ac_fade_out": "تلاشٍ",
+        "ac_files": "الملفات",
+        "ac_fill": "ملء",
+        "ac_fit": "ملاءمة",
+        "ac_flip_h": "عكس أفقي",
+        "ac_flip_v": "قلب عمودي",
+        "ac_follow": "ربط بالفيديو",
+        "ac_follow_hint": "تتحرك النصوص والتأثيرات والطبقات مع المقطع عند القص.",
+        "ac_follow_off": "الربط متوقف: ما في الأعلى يبقى مكانه.",
+        "ac_follow_on": "الربط مفعّل: ما في الأعلى يتبع القص.",
+        "ac_font_default": "افتراضي",
+        "ac_frame_rate": "معدل الإطارات",
+        "ac_fullscreen": "ملء الشاشة",
+        "ac_fullscreen_exit": "الخروج من ملء الشاشة",
+        "ac_height": "الارتفاع",
+        "ac_image": "صورة",
+        "ac_import_font": "استيراد خط",
+        "ac_interface": "الواجهة",
+        "ac_keep_pitch": "الحفاظ على طبقة الصوت",
+        "ac_key_add": "إضافة إطار رئيسي",
+        "ac_key_remove": "إزالة إطار رئيسي",
+        "ac_language": "لغة الكلام",
+        "ac_language_auto": "تلقائي",
+        "ac_letter_spacing": "بين الأحرف",
+        "ac_line_spacing": "بين الأسطر",
+        "ac_look_dark": "داكن",
+        "ac_look_label": "ملصق",
+        "ac_look_neon": "نيون",
+        "ac_look_outline": "محدد",
+        "ac_look_paper": "ورق",
+        "ac_look_pink": "وردي",
+        "ac_look_plain": "بسيط",
+        "ac_look_red": "أحمر",
+        "ac_look_shadow": "ظل",
+        "ac_look_yellow": "أصفر",
+        "ac_margin": "الهامش",
+        "ac_mask_circle": "دائرة",
+        "ac_mask_feather": "تنعيم الحافة",
+        "ac_mask_grow": "توسيع",
+        "ac_mask_hint": "اختر شكلًا لإظهار جزء من المقطع فقط.",
+        "ac_mask_invert": "عكس",
+        "ac_mask_rect": "مستطيل",
+        "ac_media_empty": "لا توجد صور أو فيديوهات هنا.",
+        "ac_media_permission": "اسمح بالوصول إلى الصور والفيديوهات لاختيارها من هنا، أو افتحها من الملفات.",
+        "ac_mode_hint": "قص سريع: مسار رئيسي واحد ونصوص وموسيقى وتأثيرات بلمسات قليلة",
+        "ac_mode_name": "AUREACUT",
+        "ac_mute": "كتم",
+        "ac_none": "بدون",
+        "ac_nothing_found": "لا توجد نتائج.",
+        "ac_opacity": "العتامة",
+        "ac_outline": "الحد الخارجي",
+        "ac_pan": "يسار / يمين",
+        "ac_pause": "إيقاف مؤقت",
+        "ac_photos": "الصور",
+        "ac_play": "تشغيل",
+        "ac_popular": "شائعة",
+        "ac_position": "الموضع في الفيديو",
+        "ac_position_x": "الموضع X",
+        "ac_position_y": "الموضع Y",
+        "ac_preview": "معاينة الفيديو",
+        "ac_project": "المشروع",
+        "ac_project_name": "اسم المشروع",
+        "ac_radius": "الزوايا",
+        "ac_ratio_hint": "تحافظ المقاطع على حجمها وتبقى في الوسط. استخدم «ملء» في التحويل لتغطية الإطار.",
+        "ac_record_voice": "تسجيل الصوت",
+        "ac_redo": "إعادة",
+        "ac_remove": "إزالة",
+        "ac_reset": "إعادة تعيين",
+        "ac_resolution": "الدقة",
+        "ac_rotation": "التدوير",
+        "ac_scale": "الحجم",
+        "ac_search_audio": "بحث عن صوت",
+        "ac_search_effects": "بحث عن تأثير",
+        "ac_search_fonts": "بحث عن خط",
+        "ac_search_transitions": "بحث عن انتقال",
+        "ac_shadow": "الظل",
+        "ac_shape_no_color": "لا يوجد لون تعبئة لهذا الشكل.",
+        "ac_shapes": "الأشكال",
+        "ac_size": "الحجم",
+        "ac_snapping": "المحاذاة",
+        "ac_snapping_hint": "تلتصق المقاطع بالحواف والمؤشر أثناء السحب.",
+        "ac_spacing": "التباعد",
+        "ac_speed_curve": "منحنى",
+        "ac_speed_curve_hint": "اختر منحنى لتتغير السرعة على طول المقطع.",
+        "ac_speed_graph_hint": "اسحب النقاط. المس الخط لإضافة نقطة، واضغط مطولًا على نقطة لحذفها.",
+        "ac_speed_length": "مدة المقطع: %1$@",
+        "ac_speed_normal": "عادي",
+        "ac_switched": "واجهة AUREACUT.",
+        "ac_text_box": "الخلفية",
+        "ac_text_font": "الخط",
+        "ac_text_hint": "اكتب هنا",
+        "ac_text_none": "اختر نصًا في المخطط الزمني.",
+        "ac_text_write": "كتابة",
+        "ac_thickness": "السُمك",
+        "ac_timeline": "المخطط الزمني",
+        "ac_tool_adjust": "ضبط",
+        "ac_tool_animation": "حركة",
+        "ac_tool_audio": "صوت",
+        "ac_tool_background": "خلفية",
+        "ac_tool_beats": "إيقاع",
+        "ac_tool_blend": "مزج",
+        "ac_tool_captions": "ترجمات",
+        "ac_tool_chroma": "كروما",
+        "ac_tool_color": "لون",
+        "ac_tool_composition": "فتح المجموعة",
+        "ac_tool_crop": "اقتصاص",
+        "ac_tool_cutout": "إزالة الخلفية",
+        "ac_tool_delete": "حذف",
+        "ac_tool_duplicate": "تكرار",
+        "ac_tool_edit": "تعديل",
+        "ac_tool_edit_text": "تعديل",
+        "ac_tool_effects": "تأثيرات",
+        "ac_tool_extract": "استخراج الصوت",
+        "ac_tool_filters": "فلاتر",
+        "ac_tool_follow": "ربط",
+        "ac_tool_freeze": "تجميد",
+        "ac_tool_hide": "إخفاء",
+        "ac_tool_mask": "قناع",
+        "ac_tool_motion_blur": "ضبابية الحركة",
+        "ac_tool_overlay": "طبقة",
+        "ac_tool_ratio": "الأبعاد",
+        "ac_tool_replace": "استبدال",
+        "ac_tool_reverse": "عكس",
+        "ac_tool_show": "إظهار",
+        "ac_tool_sound_effects": "تأثيرات الصوت",
+        "ac_tool_speed": "السرعة",
+        "ac_tool_split": "تقسيم",
+        "ac_tool_stickers": "ملصقات",
+        "ac_tool_style": "نمط",
+        "ac_tool_text": "نص",
+        "ac_tool_to_main": "المسار الرئيسي",
+        "ac_tool_to_overlay": "إلى طبقة",
+        "ac_tool_transform": "تحويل",
+        "ac_tool_unlock": "إلغاء القفل",
+        "ac_tool_volume": "مستوى الصوت",
+        "ac_transition": "انتقال",
+        "ac_transition_basic": "أساسية",
+        "ac_transition_camera": "كاميرا",
+        "ac_transition_fade": "تلاشٍ",
+        "ac_transition_glitch": "خلل",
+        "ac_transition_pan": "انزلاق",
+        "ac_undo": "تراجع",
+        "ac_videos": "الفيديوهات",
+        "ac_voice_denied": "اسمح بالميكروفون في إعدادات الجهاز للتسجيل.",
+        "ac_voice_failed": "تعذّر فتح الميكروفون.",
+        "ac_voice_hint": "يبدأ التسجيل من موضع المؤشر أثناء تشغيل الفيديو.",
+        "ac_voice_start": "بدء التسجيل",
+        "ac_voice_stop": "إيقاف التسجيل",
+        "ac_width": "العرض",
         "add_element_aurora": "الشفق القطبي",
         "ae_anim_auto_orient": "التوجيه التلقائي",
         "ae_anim_auto_orient_camera": "نحو الكاميرا",
@@ -65666,6 +67036,7 @@ enum AureaText {
         "ae_err_no_space": "لا توجد مساحة كافية لحفظ وسائط المشروع.",
         "ae_err_nothing": "تعذّر استيراد أي شيء من ملف After Effects.",
         "ae_err_open_failed": "تعذّر فتح الملف. اختره مرة أخرى.",
+        "ae_err_preset_in_editor": "هذا الملف إعداد مسبق أو سكربت من After Effects وليس مشروعًا. افتح مشروعًا واضغط على الترس ثم اختر %1$@ › %2$@.",
         "ae_err_project_changed": "تغيّر المشروع المفتوح أثناء الاستيراد. حاول مجددًا.",
         "ae_err_save_failed": "تعذّر حفظ المشروع الجديد. تحقّق من المساحة الفارغة وحاول مجددًا.",
         "ae_err_too_big": "يتجاوز الملف حد الاستيراد (256 ميغابايت لملف .aep و8 غيغابايت للحزم).",
@@ -65789,6 +67160,8 @@ enum AureaText {
         "ae_shapeop_twist": "لَيّ",
         "ae_shapeop_wiggle_paths": "تمويج المسارات",
         "ae_shapeop_wiggle_transform": "تمويج التحويل",
+    ] }
+    private static var arPart1: [String: String] { [
         "ae_shapeop_zigzag": "متعرج",
         "ae_skipped_title": "لم يُستورد (%1$ld)",
         "ae_speed_reverse_hint": "السرعة السالبة تشغّل المصدر للخلف داخل المنحدر (حتى الإطار 0)",
@@ -65990,8 +67363,6 @@ enum AureaText {
         "afx_p_freq3": "التردد 3",
         "afx_p_freq4": "التردد 4",
         "afx_p_freq5": "التردد 5",
-    ] }
-    private static var arPart1: [String: String] { [
         "afx_p_freq_bands": "نطاقات التردد",
         "afx_p_grid_spacing": "تباعد الشبكة",
         "afx_p_hue_interp": "استيفاء تدرج اللون",
@@ -66170,6 +67541,7 @@ enum AureaText {
         "app_new_project_export_cap": "%1$@ يمكنك التعديل بدقة ⁨%2$ld × %3$ld⁩؛ وسيكون التصدير بحد أقصى ⁨%4$@⁩.",
         "app_notice_dismiss": "إغلاق التنبيه",
         "app_open_notice_damaged": "كان الملف الرئيسي تالفًا؛ فتحنا آخر نسخة صالحة",
+        "app_open_notice_light": "فُتح المشروع في الوضع الخفيف: لا تظهر في المعاينة الطبقات ثلاثية الأبعاد ولا الطبقات التي عليها تأثير مفعّل. أوقف الطبقة المسببة للمشكلة أو احذفها ثم افتح المشروع من جديد من الشاشة الرئيسية",
         "app_open_notice_missing": "لم يُعثر على %1$ld من ملفات الوسائط/الخطوط/النماذج — يبقى مكانها معلَّمًا لإعادة الربط",
         "app_open_notice_old_version": "مشروع من إصدار سابق: تم الاحتفاظ بنسخة من الأصل",
         "app_open_notice_partial": "فُتح المشروع مع أجزاء مفقودة (تم الاحتفاظ بالملف الأصلي)",
@@ -66190,6 +67562,8 @@ enum AureaText {
         "app_preset_curve_expo_out": "خروج أُسّي",
         "app_preset_curve_strong_inout": "دخول وخروج قوي",
         "app_preset_fx_bw": "أبيض وأسود",
+    ] }
+    private static var arPart2: [String: String] { [
         "app_preset_fx_dream": "حلم",
         "app_preset_fx_focus_in": "تركيز عند الدخول",
         "app_preset_fx_luma_in": "Luma Dissolve (دخول)",
@@ -66392,8 +67766,6 @@ enum AureaText {
         "bone_attach_current": "مربوطة بـ: %1$@",
         "bone_attach_done": "رُبطت الطبقة بـ %1$@",
         "bone_attach_failed": "تعذّر ربط الطبقة بهذه العظمة",
-    ] }
-    private static var arPart2: [String: String] { [
         "bone_attach_hint": "تتبع الطبقة موضع العظمة المختارة ودورانها في المعاينة والتصدير.",
         "bone_attach_menu_hint": "تتبّع اليد أو الرأس أو عظمة أخرى لنموذج ثلاثي الأبعاد",
         "bone_attach_no_rig": "لا يوجد نموذج ثلاثي الأبعاد بهيكل عظمي في هذا التكوين.",
@@ -66592,6 +67964,8 @@ enum AureaText {
         "cap053_export_failed": "تعذّر حفظ الملف.",
         "cap053_export_srt": "تصدير SRT",
         "cap053_export_vtt": "تصدير VTT",
+    ] }
+    private static var arPart3: [String: String] { [
         "cap053_exported": "تم تصدير الترجمات.",
         "cap053_find": "بحث",
         "cap053_find_replace": "بحث واستبدال",
@@ -66794,8 +68168,6 @@ enum AureaText {
         "conta_erro_expirada": "انتهت جلستك. سجّل الدخول مجددًا ببريدك وكلمة المرور.",
         "conta_erro_limite": "محاولات كثيرة جدًا. انتظر بضع دقائق ثم أعد المحاولة.",
         "conta_erro_rede": "لا يوجد اتصال. تحقّق من الإنترنت وحاول مجددًا.",
-    ] }
-    private static var arPart3: [String: String] { [
         "conta_erro_senha": "يجب أن تتكون كلمة المرور من 8 إلى 128 حرفًا.",
         "conta_erro_servico": "تعذّر الوصول إلى الخادم الآن. حاول لاحقًا.",
         "conta_excluida": "تم حذف الحساب.",
@@ -66994,6 +68366,8 @@ enum AureaText {
         "deep_light_maps_intro": "استورد مخرجات Beeble إلى التركيب نفسه بنسبة الأبعاد ووقت البدء ومعدل الإطارات نفسها للمقطع. أخفِ طبقات المخرجات في المخطط الزمني واربط الخرائط هنا.",
         "deep_light_maps_select": "حدد الفيديو أو الصورة التي تريد إضاءتها ثم افتح Area Deep Light لتلك الطبقة.",
         "deep_light_material": "الخامة",
+    ] }
+    private static var arPart4: [String: String] { [
         "deep_light_metallic_map": "خريطة المعدنية",
         "deep_light_normal_map": "خريطة الاتجاهات",
         "deep_light_output": "المخرجات",
@@ -67196,8 +68570,6 @@ enum AureaText {
         "editor_alinhar_topo_tela": "محاذاة إلى أعلى الشاشة",
         "editor_altura": "الارتفاع",
         "editor_aparar_empurra_camadas_seguintes_excluir_fecha": "التشذيب يدفع الطبقات التالية؛ والحذف يسدّ الفراغ",
-    ] }
-    private static var arPart4: [String: String] { [
         "editor_aparar_fim_cabecote": "تشذيب النهاية عند رأس التشغيل",
         "editor_aparar_inicio_cabecote": "تشذيب البداية عند رأس التشغيل",
         "editor_aparar_projeto_cabecote": "تشذيب المشروع عند رأس التشغيل",
@@ -67396,6 +68768,8 @@ enum AureaText {
         "editor_som_desligado_toque_ligar_segure_volume": "الصوت مكتوم · اضغط للتشغيل، اضغط مطوّلًا لمستوى الصوت",
         "editor_som_vira_camada_propria_video_fica": "يصبح الصوت طبقة مستقلة ويصمت الفيديو",
         "editor_tamanho": "الحجم",
+    ] }
+    private static var arPart5: [String: String] { [
         "editor_tamanho_estimado": "الحجم التقديري",
         "editor_tamanho_livre": "مقاس حر",
         "editor_tela_cheia": "ملء الشاشة",
@@ -67598,8 +68972,6 @@ enum AureaText {
         "edt_prop_scramble": "خلط الحروف",
         "edt_prop_skew": "الإمالة",
         "edt_prop_spacing": "التباعد",
-    ] }
-    private static var arPart5: [String: String] { [
         "edt_remap_speed": "السرعة عند رأس التشغيل: ⁨%1$@×⁩",
         "edt_remap_speed_reverse": "السرعة عند رأس التشغيل: ⁨%1$@×⁩ معكوسة",
         "edt_rotation_axis": "الدوران %1$@",
@@ -67798,6 +69170,8 @@ enum AureaText {
         "environment_start": "بداية الخلفية",
         "environment_texture": "نسيج البيئة",
         "exp2_advanced": "متقدم",
+    ] }
+    private static var arPart6: [String: String] { [
         "exp2_animator_a11y": "رسام متحرك بفن البكسل يرسم إطارات الفيديو",
         "exp2_bitrate": "معدل البت (Mbps)",
         "exp2_bitrate_auto": "تلقائي",
@@ -68000,8 +69374,6 @@ enum AureaText {
         "fn_vec_paths_title": "المسارات والعوامل",
         "fonts_folder_cd": "المجلد %1$@",
         "fonts_folder_closed": "مغلق",
-    ] }
-    private static var arPart6: [String: String] { [
         "fonts_folder_delete": "حذف المجلد",
         "fonts_folder_delete_msg": "لن تُحذف الخطوط: ستعود إلى القائمة العامة.",
         "fonts_folder_delete_q": "حذف المجلد “%1$@”؟",
@@ -68200,6 +69572,8 @@ enum AureaText {
         "fx045g_corrupt_amount": "قوة التلف",
         "fx045g_corrupt_offset": "إزاحة التلف",
         "fx045g_corrupt_opacity": "عتامة التلف",
+    ] }
+    private static var arPart7: [String: String] { [
         "fx045g_desc_block_glitch": "كتل مستطيلة مُزاحة بقنوات متبدلة ومنفصلة، بأسلوب Block Glitch في DaVinci Resolve. تحكّم في حجم الكتل وكميتها وتكرارها.",
         "fx045g_desc_hyper_glitch": "غليتش قوي: شرائح تنزلق، كتل في غير مكانها، فصل RGB، آثار بكسلات، ضغط وألوان متبدلة — كلها بشدة وبذرة قابلتين للتحريك.",
         "fx045g_desc_shift_channels": "اختر مصدر كل قناة (ألفا والأحمر والأخضر والأزرق): من قناة أخرى أو من الإضاءة أو التدرج أو السطوع أو التشبع أو ممتلئة أو مطفأة. مثل Shift Channels في After Effects.",
@@ -68402,8 +69776,6 @@ enum AureaText {
         "fx_centro_y": "المركز Y",
         "fx_ciclos": "الدورات",
         "fx_colorir": "تلوين",
-    ] }
-    private static var arPart7: [String: String] { [
         "fx_comparar": "المقارنة حسب",
         "fx_compensacao": "التعويض",
         "fx_complexidade": "التعقيد",
@@ -68602,6 +69974,8 @@ enum AureaText {
         "fx_desc_light_sweep": "شفرة من الضوء تعبر الصورة. مع التضاريس، تُضيء فقط حيث يواجهها السطح.",
         "fx_desc_ll_light_leak_elements": "تسرب ضوء الكاميرا بما يصل إلى ثلاث بقع لونية متحركة ومتلألئة.",
         "fx_desc_median_filter": "يزيل النقاط المعزولة بالاعتماد على البكسلات المجاورة.",
+    ] }
+    private static var arPart8: [String: String] { [
         "fx_desc_motion_oscillate": "يحرّك الطبقة ذهابًا وإيابًا في اتجاه محدد، مع دوران ونبض حجم اختياريين؛ والتخامد يجعل الحركة تهدأ تلقائيًا.",
         "fx_desc_motion_swing": "يؤرجح الطبقة كالبندول حول نقطة ارتكاز، مع التردد والطور والتخامد.",
         "fx_desc_motion_twitch": "يهز الطبقة بهزّات مفاجئة: تقفز كل هزة إلى موضع ودوران وحجم جديدة، فتبقى ثابتة أو تنتقل بسلاسة إلى التالية. قابلة للتكرار عبر قيمة البذرة.",
@@ -68804,8 +70178,6 @@ enum AureaText {
         "fx_desc_wn_wipe_pointalize_cells": "مسح بخلايا مضلعة تتبدل عشوائيًا.",
         "fx_desc_wn_wipe_weave_strands": "مسح عبر خيوط أفقية وعمودية.",
         "fx_desc_zp_zap_bolts": "برق كهربائي بين نقطتين مع انحناءات وتجاعيد وفروع ووهج ملون.",
-    ] }
-    private static var arPart8: [String: String] { [
         "fx_deslocamento": "الإزاحة",
         "fx_deslocamento_x": "الإزاحة X",
         "fx_deslocamento_y": "الإزاحة Y",
@@ -69004,6 +70376,8 @@ enum AureaText {
         "fx_name_minimax": "Minimax",
         "fx_name_mirror": "مرآة",
         "fx_name_mosaic": "فسيفساء / LED",
+    ] }
+    private static var arPart9: [String: String] { [
         "fx_name_motion_curve_blur": "تمويه منحنيات الحركة",
         "fx_name_motion_tile": "تبليط",
         "fx_name_multiscale_glow": "توهج متعدد المقاييس",
@@ -69206,8 +70580,6 @@ enum AureaText {
         "fx_soft_rgb_threshold_red": "نعومة الأحمر",
         "fx_sombras": "الظلال",
         "fx_sombreado": "التظليل",
-    ] }
-    private static var arPart9: [String: String] { [
         "fx_studio_grade_desc": "Correct exposure and white balance. Refine color with wheels, curves, and selective adjustments.",
         "fx_studio_grade_name": "Color Studio",
         "fx_studio_look_desc": "Choose a look, adjust its strength, or import a .cube LUT to finish the image.",
@@ -69406,6 +70778,8 @@ enum AureaText {
         "fxl_adj_scale_chroma": "مقياس الكروما",
         "fxl_adj_scale_colors": "مقياس لكل لون",
         "fxl_adj_scale_green": "مقياس الأخضر",
+    ] }
+    private static var arPart10: [String: String] { [
         "fxl_adj_scale_lights": "مقياس المناطق الفاتحة",
         "fxl_adj_scale_luma": "مقياس اللوما",
         "fxl_adj_scale_red": "مقياس الأحمر",
@@ -69608,8 +70982,6 @@ enum AureaText {
         "fxl_block_height": "ارتفاع الكتلة",
         "fxl_block_offset": "إزاحة الكتل",
         "fxl_block_width": "عرض الكتل",
-    ] }
-    private static var arPart10: [String: String] { [
         "fxl_block_width_2": "عرض الكتلة",
         "fxl_blotches": "بقع",
         "fxl_blue_amount": "كمية الأزرق",
@@ -69808,6 +71180,8 @@ enum AureaText {
         "fxl_color_octaves": "أوكتافات اللون",
         "fxl_color_phase": "طور الألوان",
         "fxl_color_phase_2": "طور اللون",
+    ] }
+    private static var arPart11: [String: String] { [
         "fxl_color_random": "تفاوت اللون",
         "fxl_color_randomize": "لون عشوائي",
         "fxl_color_space": "فضاء اللون",
@@ -70010,8 +71384,6 @@ enum AureaText {
         "fxl_debug_view_x_offset": "إزاحة العرض X",
         "fxl_debug_view_y_offset": "إزاحة العرض Y",
         "fxl_default_path": "المسار الافتراضي",
-    ] }
-    private static var arPart11: [String: String] { [
         "fxl_deformation_map": "خريطة التشويه",
         "fxl_dehalo": "إزالة الهالات",
         "fxl_deinterlace": "إلغاء التشابك",
@@ -70210,6 +71582,8 @@ enum AureaText {
         "fxl_er_to_sx": "الإزاحة X النهائية",
         "fxl_er_to_sy": "الإزاحة Y النهائية",
         "fxl_error_amplitude": "سعة الأخطاء",
+    ] }
+    private static var arPart12: [String: String] { [
         "fxl_error_density": "كثافة الأخطاء",
         "fxl_error_rate": "معدل الأخطاء",
         "fxl_escape_limit": "حد الهروب",
@@ -70412,8 +71786,6 @@ enum AureaText {
         "fxl_green_luminance": "أخضر: الإنارة",
         "fxl_green_midtone": "الدرجات المتوسطة للأخضر",
         "fxl_green_offset": "إزاحة الأخضر",
-    ] }
-    private static var arPart12: [String: String] { [
         "fxl_green_phase": "طور الأخضر",
         "fxl_green_refraction": "انكسار الأخضر",
         "fxl_green_saturation": "أخضر: التشبع",
@@ -70612,6 +71984,8 @@ enum AureaText {
         "fxl_left_hand": "اليد اليسرى",
         "fxl_left_twist": "الالتواء الأيسر",
         "fxl_length": "الطول",
+    ] }
+    private static var arPart13: [String: String] { [
         "fxl_lens_layer": "طبقة العدسة",
         "fxl_lens_softness": "نعومة العدسة",
         "fxl_lens_width": "عرض العدسة",
@@ -70814,8 +72188,6 @@ enum AureaText {
         "fxl_minimum_luminance": "أدنى إنارة",
         "fxl_minimum_opacity": "العتامة الدنيا",
         "fxl_minimum_saturation": "أدنى تشبع",
-    ] }
-    private static var arPart13: [String: String] { [
         "fxl_minimum_shake": "حد أدنى الاهتزاز",
         "fxl_minimum_shift": "حد أدنى الإزاحة",
         "fxl_mirror_blend": "مزج معكوس",
@@ -71014,6 +72386,8 @@ enum AureaText {
         "fxl_proximity_x": "التقارب X",
         "fxl_proximity_y": "التقارب Y",
         "fxl_proximity_z": "التقارب Z",
+    ] }
+    private static var arPart14: [String: String] { [
         "fxl_ps_all_x": "إزاحة كل الشرائط X",
         "fxl_ps_all_y": "إزاحة كل الشرائط Y",
         "fxl_ps_at_end": "في النهاية",
@@ -71216,8 +72590,6 @@ enum AureaText {
         "fxl_red_luminance": "أحمر: الإنارة",
         "fxl_red_midtone": "الدرجات المتوسطة للأحمر",
         "fxl_red_offset": "إزاحة الأحمر",
-    ] }
-    private static var arPart14: [String: String] { [
         "fxl_red_phase": "طور الأحمر",
         "fxl_red_refraction": "انكسار الأحمر",
         "fxl_red_saturation": "أحمر: التشبع",
@@ -71416,6 +72788,8 @@ enum AureaText {
         "fxl_s6_thr_m": "عتبة المتوسط",
         "fxl_s6_thr_mix": "نعومة العتبات",
         "fxl_s6_tile_edge": "حدة حافة البلاطة",
+    ] }
+    private static var arPart15: [String: String] { [
         "fxl_s6_tile_op": "عتامة البلاطة",
         "fxl_s6_tile_rough": "خشونة البلاطة",
         "fxl_s6_tile_shape": "شكل البلاطة",
@@ -71618,8 +72992,6 @@ enum AureaText {
         "fxl_sk_bd2": "السطوع في القطر 2",
         "fxl_sk_bx": "السطوع في X",
         "fxl_sk_by": "السطوع في Y",
-    ] }
-    private static var arPart15: [String: String] { [
         "fxl_sk_sb": "الحجم في الأزرق",
         "fxl_sk_sd1": "الحجم في القطر 1",
         "fxl_sk_sd2": "الحجم في القطر 2",
@@ -71818,6 +73190,8 @@ enum AureaText {
         "fxl_table_position": "الموضع في الجدول",
         "fxl_table_value": "قيمة الجدول",
         "fxl_take_matte_from_layer": "أخذ القناع من الطبقة",
+    ] }
+    private static var arPart16: [String: String] { [
         "fxl_tape_errors": "أخطاء الشريط",
         "fxl_tape_noise": "ضوضاء الشريط",
         "fxl_taper_end": "ترقيق النهاية",
@@ -72020,8 +73394,6 @@ enum AureaText {
         "fxl_tr2_blur_rel_x": "تمويه X النسبي",
         "fxl_tr2_blur_rel_y": "تمويه Y النسبي",
         "fxl_tr2_blur_to": "التمويه عند الدخول",
-    ] }
-    private static var arPart16: [String: String] { [
         "fxl_tr2_foreground": "المقدمة",
         "fxl_tr2_freq_rel_y": "تردد Y النسبي",
         "fxl_tr2_invert_pattern": "عكس النمط",
@@ -72220,6 +73592,8 @@ enum AureaText {
         "fxl_vt_gamma_enhance": "تعزيز جاما (مصدر خطي)",
         "fxl_vt_high": "عالية",
         "fxl_vt_high_f": "عالية",
+    ] }
+    private static var arPart17: [String: String] { [
         "fxl_vt_image_prep": "تحضير الصورة",
         "fxl_vt_input_fps": "معدل إطارات الدخل",
         "fxl_vt_inverse": "عكسي",
@@ -72422,8 +73796,6 @@ enum AureaText {
         "fxo_all_2": "الكل",
         "fxo_all_edges": "كل الحواف",
         "fxo_all_locked": "الكل مثبّت",
-    ] }
-    private static var arPart17: [String: String] { [
         "fxo_all_opaque": "الكل معتم",
         "fxo_all_premultiplied": "الكل مضروب مسبقًا",
         "fxo_all_sources": "كل المصادر",
@@ -72622,6 +73994,8 @@ enum AureaText {
         "fxo_coarse_grain": "حبيبات خشنة",
         "fxo_color_burn": "حرق اللون",
         "fxo_color_correction_mask": "قناع التصحيح",
+    ] }
+    private static var arPart18: [String: String] { [
         "fxo_color_dodge": "تفتيح اللون",
         "fxo_color_only": "اللون فقط",
         "fxo_color_values": "قيم اللون",
@@ -72824,8 +74198,6 @@ enum AureaText {
         "fxo_horizontal": "أفقي",
         "fxo_horizontal_12x4": "Horizontal 12x4",
         "fxo_horizontal_2x2": "Horizontal 2x2",
-    ] }
-    private static var arPart18: [String: String] { [
         "fxo_horizontal_8x1": "Horizontal 8x1",
         "fxo_horizontal_and_vertical": "أفقي وعمودي",
         "fxo_horizontal_bands": "شرائط أفقية",
@@ -73024,6 +74396,8 @@ enum AureaText {
         "fxo_pin_light": "ضوء نقطي",
         "fxo_pin_right": "تثبيت اليمين",
         "fxo_pin_top": "تثبيت الأعلى",
+    ] }
+    private static var arPart19: [String: String] { [
         "fxo_pin_vertical": "تثبيت الرأسية",
         "fxo_pixel_dust": "غبار البكسل",
         "fxo_plane": "مستوٍ",
@@ -73226,8 +74600,6 @@ enum AureaText {
         "fxo_stroke": "الحد",
         "fxo_stroke_only": "الخط فقط",
         "fxo_strong": "قوي",
-    ] }
-    private static var arPart19: [String: String] { [
         "fxo_stucki": "Stucki",
         "fxo_sty1_composite": "تركيب",
         "fxo_sty1_subtract_inv": "طرح معكوس",
@@ -73426,6 +74798,8 @@ enum AureaText {
         "fxs_buffers": "الهوامش",
         "fxs_cards": "البطاقات",
         "fxs_cloud_bank": "مجموعة سحب",
+    ] }
+    private static var arPart20: [String: String] { [
         "fxs_cloud_light": "الضوء",
         "fxs_cloud_motion": "الحركة",
         "fxs_cloud_realism": "الواقعية",
@@ -73628,8 +75002,6 @@ enum AureaText {
         "fxui_tool_mask_desc": "يرسم أشكالًا تُظهر أجزاء من الطبقة أو تخفيها.",
         "fxui_tool_mask_empty": "فارغ — اضغط للرسم",
         "fxui_tool_masks_n": "الأقنعة: %1$ld",
-    ] }
-    private static var arPart20: [String: String] { [
         "fxui_tool_remove_captions_q": "إزالة الترجمة المصاحبة المُنشأة من هذه الطبقة؟",
         "fxui_tool_remove_masks_q": "إزالة كل الأقنعة من هذه الطبقة؟",
         "gallery_access": "اسمح بالوصول إلى الصور والفيديو لعرض المعرض هنا.",
@@ -73828,6 +75200,8 @@ enum AureaText {
         "home_no_presets": "لا توجد إعدادات مسبقة هنا بعد.",
         "home_no_projects": "لا توجد مشاريع بعد",
         "home_no_projects_hint": "اضغط على «مشروع جديد» للبدء.",
+    ] }
+    private static var arPart21: [String: String] { [
         "home_no_results": "لم يُعثر على مشاريع",
         "home_pin": "تثبيت في الأعلى",
         "home_pinned": "المثبتة",
@@ -74030,8 +75404,6 @@ enum AureaText {
         "image3d_err_empty": "هذه الصورة شفافة بالكامل.",
         "image3d_from_files": "الملفات",
         "image3d_from_photos": "الصور",
-    ] }
-    private static var arPart21: [String: String] { [
         "image3d_front": "الواجهة",
         "image3d_layer": "صورة ثلاثية الأبعاد",
         "image3d_no_alpha": "لا تحتوي الصورة على شفافية، لذا أخذ الكائن شكل الإطار. استخدم ملف PNG بلا خلفية.",
@@ -74230,6 +75602,8 @@ enum AureaText {
         "l2d_bp_waist": "على الخصر",
         "l2d_bp_wave": "تلويح",
         "l2d_breath": "التنفس",
+    ] }
+    private static var arPart22: [String: String] { [
         "l2d_breath_rate": "أنفاس في الدقيقة",
         "l2d_brow_left": "الحاجب الأيسر",
         "l2d_brow_right": "الحاجب الأيمن",
@@ -74432,8 +75806,6 @@ enum AureaText {
         "layer_improve_source_checking": "جارٍ التحقق من التسجيل…",
         "layer_improve_source_detail": "اختر التسجيل الكامل نفسه بدقة أعلى",
         "layer_improve_source_done": "تم تحديث المصدر بدقة أعلى",
-    ] }
-    private static var arPart22: [String: String] { [
         "layer_improve_source_failed": "تعذّر تحسين المصدر. %1$@",
         "layer_improve_source_mismatch": "اختر التسجيل نفسه بالتأطير والتوقيت والصوت نفسه.",
         "layer_improve_source_resolution": "اختر فيديو بعرض وارتفاع أكبر.",
@@ -74632,6 +76004,8 @@ enum AureaText {
         "mat_lib_tempered": "فولاذ مُقسّى",
         "mat_lib_velvet": "مخمل",
         "mat_lib_water": "ماء",
+    ] }
+    private static var arPart23: [String: String] { [
         "mat_lib_wax": "شمع",
         "mat_lib_wood": "خشب",
         "mat_library": "خامات واقعية",
@@ -74834,8 +76208,6 @@ enum AureaText {
         "model3d_quality_light": "خفيف",
         "model3d_quality_light_hint": "حتى %1$@ مثلث، وأنسجة حتى ⁨%2$ld px⁩ · أكثر سلاسة",
         "model3d_quality_original": "الأصلي",
-    ] }
-    private static var arPart23: [String: String] { [
         "model3d_quality_original_hint": "المصدر الأصلي مع معاينة قابلة للتكيّف",
         "model3d_recommended": "موصى به",
         "model3d_risk_warning": "قد تستنفد النماذج ثلاثية الأبعاد الثقيلة جدًا الذاكرة، وتتسبب في سخونة الجهاز أو بطئه أو إغلاق التطبيق. استخدمها على مسؤوليتك.",
@@ -74883,7 +76255,7 @@ enum AureaText {
         "motion_precomp_empty": "لا تتوفر عناصر تحكم هنا.",
         "motion_precomp_publish": "إظهار عنصر تحكم",
         "motion_precomp_reset": "استعادة القيمة الأصلية",
-        "motion_release_body": "Aurea 1.2.6 (2252)\n• توهج ثلاثي الأبعاد جديد: يبقى خلف العناصر مع 8 أنماط جديدة.\n• Aurea Live2D بذكاء اصطناعي جديد وتصحيح الأجزاء وتحريك اختياري.\n• 20 خامة ثلاثية الأبعاد، وتشويه وتكرار ونثر وسقوط فيزيائي وحركة كاميرا.\n• 15 تأثيرًا جديدًا ورقصة البطاقات بعد إعادة بنائها.\n• مغيّر الصوت وموازنة مستوى الصوت وتصدير الصوت فقط.\n• خط زمني بلا التصاق، وتراجع بخطوة واحدة، وتجمّد أقل.",
+        "motion_release_body": "Aurea 1.2.7 (2253)\n• مظهر جديد لـ Aurea في المحرر والمخطط الزمني والمعاينة.\n• المؤثرات في لوحة واحدة: المس للتجربة، والإطارات المفتاحية والمنحنى ظاهرة دائمًا.\n• ثلاثي الأبعاد أسهل: الخامة واللون والصورة والإضاءة والأجزاء والمشهد في مكان واحد.\n• الكاميرا ثلاثية الأبعاد والعنصر الفارغ في الشريط السفلي؛ وقوالب النص والرسم داخل «عنصر».\n• AUREACUT، وضع القص السريع.\n• إصلاح حالات التجمد والأخطاء المبلَّغ عنها في Discord.",
         "motion_repair_corners": "تحديد الزوايا الأربع",
         "motion_repair_end": "اضغط على شريط المراجعة لاختيار نهاية المقطع.",
         "motion_repair_range": "إصلاح المقطع من هنا",
@@ -75034,6 +76406,8 @@ enum AureaText {
         "msg_posicione_o_cabecote_sobre_o_video": "ضع رأس التشغيل فوق الفيديو لتجميد الإطار.",
         "msg_preparando": "جارٍ التحضير",
         "msg_preset_apagado": "حُذف الإعداد المسبق «%1$@»",
+    ] }
+    private static var arPart24: [String: String] { [
         "msg_preset_de_legenda_invalido": "إعداد مسبق للترجمة المصاحبة غير صالح",
         "msg_preset_nao_aplicado": "لم يُطبَّق الإعداد المسبق: %1$@",
         "msg_preset_salvo": "حُفظ الإعداد المسبق «%1$@»",
@@ -75236,8 +76610,6 @@ enum AureaText {
         "om_audio_title": "الصوت",
         "om_audio_unknown": "غير معروف",
         "om_audio_unreadable": "تعذّرت قراءة الوسائط.",
-    ] }
-    private static var arPart24: [String: String] { [
         "om_audio_unsupported": "صيغة الصوت هذه غير مدعومة على هذا الجهاز.",
         "om_badge_new": "جديد",
         "om_convert_outline_035": "تحويل إلى مخطط",
@@ -75436,6 +76808,8 @@ enum AureaText {
         "om_gs_size": "عرض المجموعة وارتفاعها",
         "om_home_account": "الحساب",
         "om_home_action_export": "تصدير",
+    ] }
+    private static var arPart25: [String: String] { [
         "om_home_empty_body": "اضغط على %1$@ لإنشاء مشروعك الأول.",
         "om_home_my_presets": "إعداداتي المسبقة",
         "om_home_my_projects": "مشاريعي",
@@ -75638,8 +77012,6 @@ enum AureaText {
         "pack_text_1": "كتابة عكسية",
         "pack_text_2": "كلمات متتابعة",
         "pack_text_3": "وميض",
-    ] }
-    private static var arPart25: [String: String] { [
         "pack_text_4": "ترجمة ناعمة",
         "pack_text_5": "ترجمة مضيئة",
         "palette_import": "استيراد لوحة ألوان (PNG وJPG و.gpl و.hex)",
@@ -75798,6 +77170,37 @@ enum AureaText {
         "panel_efeito_removido": "تمت إزالة التأثير",
         "panel_efeitos": "التأثيرات",
         "panel_efeitos_camada": "تأثيرات الطبقة",
+        "amin_add": "إضافة",
+        "amin_use": "استخدام",
+        "amin_search_effect": "ابحث عن تأثير",
+        "amin_favorites": "المفضلة",
+        "amin_recents": "الأخيرة",
+        "amin_new_category": "فئة",
+        "amin_manage_plugins": "إدارة الإضافات",
+        "amin_details": "تفاصيل التأثير",
+        "amin_favorite": "إضافة إلى المفضلة",
+        "amin_unfavorite": "إزالة من المفضلة",
+        "amin_move_before": "نقل إلى الأمام",
+        "amin_move_after": "نقل إلى الخلف",
+        "amin_all_effects": "كل التأثيرات",
+        "amin_effects_empty": "اضغط على إضافة لتجربة تأثير على هذه الطبقة.",
+        "amin_create": "إنشاء",
+        "amin_more": "المزيد",
+        "amin_scene": "المشهد",
+        "amin_photo_3d": "صورة ثلاثية الأبعاد",
+        "amin_my_model": "نموذجي",
+        "amin_part_pose": "وضعية الجزء",
+        "amin_left": "يسار",
+        "amin_right": "يمين",
+        "amin_up": "أعلى",
+        "amin_down": "أسفل",
+        "amin_drag_light": "اسحب الضوء",
+        "amin_light_position": "موضع الضوء",
+        "amin_shadow": "الظل",
+        "amin_light_env": "بيئة الضوء",
+        "amin_show_background": "إظهار في الخلفية",
+        "amin_more_settings": "إعدادات أخرى",
+        "amin_more_settings_hint": "الضوء والتأثيرات والجودة",
         "panel_elipse": "شكل بيضاوي",
         "panel_elipse_meio_camada_pronta_ajustar": "شكل بيضاوي في وسط الطبقة، جاهز للضبط.",
         "panel_encolher_caber": "تصغير للملاءمة",
@@ -75838,6 +77241,8 @@ enum AureaText {
         "panel_extrair_audio_camada": "استخراج الصوت إلى طبقة",
         "panel_faiscas": "شرر",
         "panel_favoritar": "إضافة إلى المفضّلة",
+    ] }
+    private static var arPart26: [String: String] { [
         "panel_fechar": "إغلاق",
         "panel_fechar_caminho": "إغلاق المسار",
         "panel_ferramentas_pontos_transformam_forma_pronta_caminho": "تحوّل أدوات النقاط الشكلَ الجاهز إلى مسار حر.",
@@ -76040,8 +77445,6 @@ enum AureaText {
         "panel_som": "الصوت",
         "panel_somar": "جمع",
         "panel_sombra": "ظلّ",
-    ] }
-    private static var arPart26: [String: String] { [
         "panel_sombra_x": "الظل x",
         "panel_sombra_y": "الظل y",
         "panel_sorteado": "عشوائي",
@@ -76240,6 +77643,8 @@ enum AureaText {
         "particular_preset_fire": "نار",
         "particular_preset_fireflies": "يراعات",
         "particular_preset_fireworks": "ألعاب نارية",
+    ] }
+    private static var arPart27: [String: String] { [
         "particular_preset_hearts": "قلوب",
         "particular_preset_leaves": "أوراق متساقطة",
         "particular_preset_petals": "بتلات",
@@ -76442,8 +77847,6 @@ enum AureaText {
         "plug_render_ms": "إطار الاختبار: %1$@ مللي ثانية",
         "plug_safety": "تعمل الإضافات على GPU فقط، دون الوصول إلى ملفاتك. يجمّع Aurea كل إضافة ويختبرها على هذا الجهاز قبل تثبيتها.",
         "plug_title": "إضافات التأثيرات",
-    ] }
-    private static var arPart27: [String: String] { [
         "plugin_guide_download_detail": "استخرج محتويات ملف ZIP للوصول إلى الأدلة وتثبيت أمثلة ‎.aureaplugin.",
         "plugin_guide_download_failed": "تعذّر حفظ حزمة ZIP.",
         "plugin_guide_download_saved": "تم حفظ حزمة ZIP.",
@@ -76642,6 +78045,8 @@ enum AureaText {
         "preset_logo_burst": "انفجار الشعار",
         "preset_magic_dust": "غبار سحري",
         "preset_rain": "مطر",
+    ] }
+    private static var arPart28: [String: String] { [
         "preset_starfield": "حقل نجوم",
         "preview_buffer_limited": "معاينة جزئية في الذاكرة · %1$ld إطار",
         "preview_buffer_note": "تخزين مؤقت تلقائي: يتم تحضير الإطارات التالية أثناء توقف التشغيل مؤقتًا.",
@@ -76844,8 +78249,6 @@ enum AureaText {
         "puppet_tab_mesh": "الشبكة",
         "puppet_tab_params": "المعاملات",
         "puppet_tab_pins": "الدبابيس",
-    ] }
-    private static var arPart28: [String: String] { [
         "puppet_tab_sway": "التمايل",
         "pv2_cancel_run": "إيقاف",
         "pv2_close": "إغلاق",
@@ -77044,6 +78447,8 @@ enum AureaText {
         "roto_clip_status": "المقطع: %1$ld من %2$ld إطارًا مقصوصًا",
         "roto_done": "تم",
         "roto_download_failed": "تعذّر تجهيز النموذج. تحقق من الاتصال والمساحة الفارغة ثم أضف التأثير مجددًا.",
+    ] }
+    private static var arPart29: [String: String] { [
         "roto_downloading": "جارٍ تنزيل نموذج القص: %1$ld%%",
         "roto_failed": "فشل الانتشار في أحد الإطارات. ارسم ضربة أخرى أو كرّر الانتشار.",
         "roto_frame_pending": "هذا الإطار: يجري حساب القصّ…",
@@ -77246,8 +78651,6 @@ enum AureaText {
         "scene_light_cone": "زاوية المخروط",
         "scene_light_directional": "ضوء اتجاهي",
         "scene_light_failed": "تعذّر إنشاء الضوء.",
-    ] }
-    private static var arPart29: [String: String] { [
         "scene_light_kind": "نوع الضوء",
         "scene_light_penumbra": "شبه الظل",
         "scene_light_point": "ضوء نقطي",
@@ -77446,6 +78849,8 @@ enum AureaText {
         "sh_diag_ram": "الذاكرة: %1$@ ميغابايت · الميزانية %2$@ ميغابايت · الكومة الأصلية %3$@ ميغابايت · كومة Java ‏%4$@ ميغابايت",
         "sh_diag_scale": "المقياس ⁨%1$@%2$@⁩ · ⁨%3$@×%4$@⁩ · %5$@",
         "sh_diag_seeks": "الانتقالات %1$@ · مدمجة %2$@ · إطارات قديمة %3$@",
+    ] }
+    private static var arPart30: [String: String] { [
         "sh_diag_system_free": "النظام: %1$@ ميغابايت متاحة من %2$@ ميغابايت",
         "sh_diag_textures": "الأنسجة %1$@ · الأسماء المستعارة %2$@ · خطوط المعالجة %3$@ · تصريفات فورية %4$@",
         "sh_diag_thermal_critical": "حرجة",
@@ -77648,8 +79053,6 @@ enum AureaText {
         "social_attach_media": "إضافة صورة أو فيديو",
         "social_attach_preset": "إعداد مسبق",
         "social_attach_project": "مشروع",
-    ] }
-    private static var arPart30: [String: String] { [
         "social_badge_blue": "صانع محتوى • أزرق",
         "social_badge_gold": "صانع محتوى بارز • ذهبي",
         "social_badge_green": "مختبِر • أخضر",
@@ -77848,6 +79251,8 @@ enum AureaText {
         "stress_last_export_hint": "يتضمن التقرير معلومات تقنية مثل الترميز والدقة ونتيجة التصدير.",
         "stress_last_export_report": "آخر تصدير لمشروع",
         "stress_last_report": "آخر تقرير",
+    ] }
+    private static var arPart31: [String: String] { [
         "stress_level_balanced": "متوازن",
         "stress_level_intense": "مكثّف",
         "stress_preparando": "جارٍ التحضير…",
@@ -78050,8 +79455,6 @@ enum AureaText {
         "terrain_mask_by_slope": "الميل",
         "terrain_mask_height": "في المناطق المرتفعة",
         "terrain_mask_none": "في كل مكان",
-    ] }
-    private static var arPart31: [String: String] { [
         "terrain_mask_painted": "حيث ترسم",
         "terrain_mask_uniform": "في كل مكان",
         "terrain_mat_dirt": "تراب",
@@ -78224,6 +79627,7 @@ enum AureaText {
         "text_transform_name": "تحويل النص",
         "theme_amethyst": "جمشت",
         "theme_amoled": "AMOLED",
+        "theme_night": "ليل",
         "theme_aurea": "Aurea",
         "theme_custom_base": "السمة الأساسية",
         "theme_custom_blur": "التمويه",
@@ -78250,6 +79654,8 @@ enum AureaText {
         "theme_custom_image": "صورة الخلفية",
         "theme_custom_image_change": "تغيير الصورة",
         "theme_custom_image_failed": "تعذّر فتح هذه الصورة.",
+    ] }
+    private static var arPart32: [String: String] { [
         "theme_custom_image_note": "تظهر في الشاشة الرئيسية والإعدادات. يحتفظ المحرر بخلفية السمة لتبقى القراءة سهلة.",
         "theme_custom_image_pick": "اختيار صورة",
         "theme_custom_image_remove": "إزالة الصورة",
@@ -78452,8 +79858,6 @@ enum AureaText {
         "trash_restore_failed": "تعذّرت استعادة المشروع.",
         "trash_restored": "عاد %1$@ إلى المشاريع.",
         "trash_tab": "المهملات",
-    ] }
-    private static var arPart32: [String: String] { [
         "trash_tab_count": "المهملات (%1$ld)",
         "trash_title": "المهملات",
         "trk_apply_stabilization": "تطبيق التثبيت",
@@ -78665,6 +80069,206 @@ enum AureaText {
         idPart32,
     ])
     private static var idPart0: [String: String] { [
+        "ac_add": "Tambah",
+        "ac_add_audio": "Tambah audio",
+        "ac_add_count": "Tambah (%1$ld)",
+        "ac_add_media": "Tambah media",
+        "ac_add_text": "Tambah teks",
+        "ac_adjust_hint": "Penyesuaian menjadi trek di atas video. Seret ujungnya untuk memilih bagian yang terkena.",
+        "ac_align_center": "Tengah",
+        "ac_align_left": "Kiri",
+        "ac_align_right": "Kanan",
+        "ac_all": "Semua",
+        "ac_allow": "Izinkan akses",
+        "ac_animation_in": "Masuk",
+        "ac_animation_out": "Keluar",
+        "ac_apply_all": "Terapkan ke semua",
+        "ac_audio_cant_play": "File ini tidak dapat diputar di sini.",
+        "ac_audio_empty": "Belum ada musik. Pilih file dari perangkat.",
+        "ac_audio_files": "File",
+        "ac_audio_listen": "Putar %1$@",
+        "ac_back": "Kembali",
+        "ac_background_blur": "Latar buram",
+        "ac_background_blur_hint": "Memakai klip di bawah playhead, diperbesar dan diburamkan, untuk mengisi tepi. Mengikuti potongan klip.",
+        "ac_background_blur_make": "Pakai video itu sendiri",
+        "ac_beats_too_long": "Suara ini terlalu panjang untuk mencari ketukannya. Pendekkan lalu coba lagi.",
+        "ac_blend_mode": "Mode campuran",
+        "ac_blur": "Buram",
+        "ac_cancel": "Batal",
+        "ac_captions_again": "Buat ulang",
+        "ac_captions_highlight": "Sorot kata yang diucapkan",
+        "ac_captions_make": "Buat teks otomatis",
+        "ac_captions_no_sound": "Tambahkan video atau audio berisi ucapan untuk membuat teks.",
+        "ac_captions_style": "Gaya teks",
+        "ac_captions_upper": "Huruf besar semua",
+        "ac_captions_words": "Kata per tampilan",
+        "ac_clear": "Hapus",
+        "ac_close_project": "Tutup proyek",
+        "ac_color": "Warna",
+        "ac_color_custom": "Warna lain",
+        "ac_curve_bullet": "Peluru",
+        "ac_curve_fast_in": "Masuk cepat",
+        "ac_curve_fast_out": "Keluar cepat",
+        "ac_curve_flat": "Datar",
+        "ac_curve_hero": "Hero",
+        "ac_curve_jump": "Lompat",
+        "ac_curve_montage": "Montase",
+        "ac_curve_smooth": "Haluskan",
+        "ac_done": "Selesai",
+        "ac_duration": "Durasi",
+        "ac_effect_no_controls": "Efek ini tidak punya pengaturan.",
+        "ac_emoji": "Emoji",
+        "ac_export": "Ekspor",
+        "ac_fade_in": "Fade in",
+        "ac_fade_out": "Fade out",
+        "ac_files": "File",
+        "ac_fill": "Penuhi",
+        "ac_fit": "Paskan",
+        "ac_flip_h": "Cermin",
+        "ac_flip_v": "Balik",
+        "ac_follow": "Tautkan ke video",
+        "ac_follow_hint": "Teks, efek, dan lapisan mengikuti klip saat dipotong.",
+        "ac_follow_off": "Tautan mati: yang di atas tetap di tempat.",
+        "ac_follow_on": "Tautan aktif: yang di atas mengikuti potongan.",
+        "ac_font_default": "Bawaan",
+        "ac_frame_rate": "Frame per detik",
+        "ac_fullscreen": "Layar penuh",
+        "ac_fullscreen_exit": "Keluar layar penuh",
+        "ac_height": "Tinggi",
+        "ac_image": "Gambar",
+        "ac_import_font": "Impor font",
+        "ac_interface": "Antarmuka",
+        "ac_keep_pitch": "Pertahankan nada",
+        "ac_key_add": "Tambah keyframe",
+        "ac_key_remove": "Hapus keyframe",
+        "ac_language": "Bahasa ucapan",
+        "ac_language_auto": "Otomatis",
+        "ac_letter_spacing": "Antarhuruf",
+        "ac_line_spacing": "Antarbaris",
+        "ac_look_dark": "Gelap",
+        "ac_look_label": "Label",
+        "ac_look_neon": "Neon",
+        "ac_look_outline": "Garis tepi",
+        "ac_look_paper": "Kertas",
+        "ac_look_pink": "Merah muda",
+        "ac_look_plain": "Polos",
+        "ac_look_red": "Merah",
+        "ac_look_shadow": "Bayangan",
+        "ac_look_yellow": "Kuning",
+        "ac_margin": "Margin",
+        "ac_mask_circle": "Lingkaran",
+        "ac_mask_feather": "Haluskan tepi",
+        "ac_mask_grow": "Perluas",
+        "ac_mask_hint": "Pilih bentuk untuk menampilkan sebagian klip saja.",
+        "ac_mask_invert": "Balikkan",
+        "ac_mask_rect": "Persegi panjang",
+        "ac_media_empty": "Tidak ada foto atau video di sini.",
+        "ac_media_permission": "Izinkan akses foto dan video untuk memilih di sini, atau buka dari file.",
+        "ac_mode_hint": "Potong cepat: satu trek utama, teks, musik, dan efek dalam beberapa ketukan",
+        "ac_mode_name": "AUREACUT",
+        "ac_mute": "Bisukan",
+        "ac_none": "Tidak ada",
+        "ac_nothing_found": "Tidak ditemukan.",
+        "ac_opacity": "Opasitas",
+        "ac_outline": "Garis tepi",
+        "ac_pan": "Kiri / kanan",
+        "ac_pause": "Jeda",
+        "ac_photos": "Foto",
+        "ac_play": "Putar",
+        "ac_popular": "Populer",
+        "ac_position": "Posisi di video",
+        "ac_position_x": "Posisi X",
+        "ac_position_y": "Posisi Y",
+        "ac_preview": "Pratinjau video",
+        "ac_project": "Proyek",
+        "ac_project_name": "Nama proyek",
+        "ac_radius": "Sudut",
+        "ac_ratio_hint": "Klip tetap berukuran sama dan di tengah. Pakai Penuhi di Transformasi untuk menutup bingkai.",
+        "ac_record_voice": "Rekam suara",
+        "ac_redo": "Ulangi",
+        "ac_remove": "Hapus",
+        "ac_reset": "Atur ulang",
+        "ac_resolution": "Resolusi",
+        "ac_rotation": "Rotasi",
+        "ac_scale": "Skala",
+        "ac_search_audio": "Cari audio",
+        "ac_search_effects": "Cari efek",
+        "ac_search_fonts": "Cari font",
+        "ac_search_transitions": "Cari transisi",
+        "ac_shadow": "Bayangan",
+        "ac_shape_no_color": "Bentuk ini tidak punya warna isi.",
+        "ac_shapes": "Bentuk",
+        "ac_size": "Ukuran",
+        "ac_snapping": "Magnet",
+        "ac_snapping_hint": "Klip menempel ke tepi dan playhead saat diseret.",
+        "ac_spacing": "Jarak",
+        "ac_speed_curve": "Kurva",
+        "ac_speed_curve_hint": "Pilih kurva agar kecepatan berubah sepanjang klip.",
+        "ac_speed_graph_hint": "Seret titik. Ketuk garis untuk menambah; tahan titik untuk menghapus.",
+        "ac_speed_length": "Durasi klip: %1$@",
+        "ac_speed_normal": "Normal",
+        "ac_switched": "Antarmuka AUREACUT.",
+        "ac_text_box": "Latar",
+        "ac_text_font": "Font",
+        "ac_text_hint": "Tulis di sini",
+        "ac_text_none": "Pilih teks di linimasa.",
+        "ac_text_write": "Tulis",
+        "ac_thickness": "Ketebalan",
+        "ac_timeline": "Linimasa",
+        "ac_tool_adjust": "Sesuaikan",
+        "ac_tool_animation": "Animasi",
+        "ac_tool_audio": "Audio",
+        "ac_tool_background": "Latar",
+        "ac_tool_beats": "Ketukan",
+        "ac_tool_blend": "Campuran",
+        "ac_tool_captions": "Teks otomatis",
+        "ac_tool_chroma": "Chroma",
+        "ac_tool_color": "Warna",
+        "ac_tool_composition": "Buka grup",
+        "ac_tool_crop": "Pangkas",
+        "ac_tool_cutout": "Hapus latar",
+        "ac_tool_delete": "Hapus",
+        "ac_tool_duplicate": "Duplikat",
+        "ac_tool_edit": "Edit",
+        "ac_tool_edit_text": "Edit",
+        "ac_tool_effects": "Efek",
+        "ac_tool_extract": "Ekstrak audio",
+        "ac_tool_filters": "Filter",
+        "ac_tool_follow": "Tautkan",
+        "ac_tool_freeze": "Bekukan",
+        "ac_tool_hide": "Sembunyikan",
+        "ac_tool_mask": "Masker",
+        "ac_tool_motion_blur": "Motion blur",
+        "ac_tool_overlay": "Lapisan",
+        "ac_tool_ratio": "Rasio",
+        "ac_tool_replace": "Ganti",
+        "ac_tool_reverse": "Balik",
+        "ac_tool_show": "Tampilkan",
+        "ac_tool_sound_effects": "Efek suara",
+        "ac_tool_speed": "Kecepatan",
+        "ac_tool_split": "Pisah",
+        "ac_tool_stickers": "Stiker",
+        "ac_tool_style": "Gaya",
+        "ac_tool_text": "Teks",
+        "ac_tool_to_main": "Trek utama",
+        "ac_tool_to_overlay": "Jadikan lapisan",
+        "ac_tool_transform": "Transformasi",
+        "ac_tool_unlock": "Buka kunci",
+        "ac_tool_volume": "Volume",
+        "ac_transition": "Transisi",
+        "ac_transition_basic": "Dasar",
+        "ac_transition_camera": "Kamera",
+        "ac_transition_fade": "Memudar",
+        "ac_transition_glitch": "Glitch",
+        "ac_transition_pan": "Geser",
+        "ac_undo": "Urungkan",
+        "ac_videos": "Video",
+        "ac_voice_denied": "Izinkan mikrofon di setelan perangkat untuk merekam.",
+        "ac_voice_failed": "Tidak dapat membuka mikrofon.",
+        "ac_voice_hint": "Rekaman mulai dari playhead saat video diputar.",
+        "ac_voice_start": "Mulai merekam",
+        "ac_voice_stop": "Hentikan rekaman",
+        "ac_width": "Lebar",
         "add_element_aurora": "Aurora",
         "ae_anim_auto_orient": "Orientasi Otomatis",
         "ae_anim_auto_orient_camera": "Menghadap kamera",
@@ -78741,6 +80345,7 @@ enum AureaText {
         "ae_err_no_space": "Ruang tidak cukup untuk menyimpan media proyek.",
         "ae_err_nothing": "Tidak ada isi file After Effects yang bisa diimpor.",
         "ae_err_open_failed": "File tidak dapat dibuka. Pilih lagi.",
+        "ae_err_preset_in_editor": "File ini adalah preset atau skrip After Effects, bukan proyek. Buka proyek, ketuk ikon roda gigi, lalu pilih %1$@ › %2$@.",
         "ae_err_project_changed": "Proyek yang terbuka berubah saat impor. Coba lagi.",
         "ae_err_save_failed": "Proyek baru tidak dapat disimpan. Periksa ruang kosong lalu coba lagi.",
         "ae_err_too_big": "File melebihi batas impor (256 MB untuk .aep, 8 GB untuk paket).",
@@ -78864,6 +80469,8 @@ enum AureaText {
         "ae_shapeop_twist": "Puntir",
         "ae_shapeop_wiggle_paths": "Goyangkan jalur",
         "ae_shapeop_wiggle_transform": "Goyangkan transformasi",
+    ] }
+    private static var idPart1: [String: String] { [
         "ae_shapeop_zigzag": "Zig-zag",
         "ae_skipped_title": "Tertinggal (%1$ld)",
         "ae_speed_reverse_hint": "Kecepatan negatif memutar sumber mundur di dalam ramp (hingga frame 0)",
@@ -79065,8 +80672,6 @@ enum AureaText {
         "afx_p_freq3": "Frekuensi 3",
         "afx_p_freq4": "Frekuensi 4",
         "afx_p_freq5": "Frekuensi 5",
-    ] }
-    private static var idPart1: [String: String] { [
         "afx_p_freq_bands": "Band frekuensi",
         "afx_p_grid_spacing": "Jarak grid",
         "afx_p_hue_interp": "Interpolasi hue",
@@ -79245,6 +80850,7 @@ enum AureaText {
         "app_new_project_export_cap": "%1$@ Anda bisa mengedit di %2$ld × %3$ld; ekspor paling tinggi %4$@.",
         "app_notice_dismiss": "Tutup pemberitahuan",
         "app_open_notice_damaged": "file utama rusak; kami membuka salinan valid terakhir",
+        "app_open_notice_light": "proyek dibuka dalam mode ringan: lapisan 3D dan lapisan dengan efek aktif tidak tampil di pratinjau. Matikan atau hapus lapisan penyebab masalah, lalu buka lagi proyek dari layar utama",
         "app_open_notice_missing": "%1$ld media/font/model tidak ditemukan — tempatnya ditandai untuk ditautkan ulang",
         "app_open_notice_old_version": "proyek dari versi sebelumnya: salinan aslinya telah disimpan",
         "app_open_notice_partial": "proyek terbuka dengan bagian yang hilang (file asli disimpan)",
@@ -79265,6 +80871,8 @@ enum AureaText {
         "app_preset_curve_expo_out": "Keluar eksponensial",
         "app_preset_curve_strong_inout": "In-out kuat",
         "app_preset_fx_bw": "Hitam putih",
+    ] }
+    private static var idPart2: [String: String] { [
         "app_preset_fx_dream": "Mimpi",
         "app_preset_fx_focus_in": "Fokus masuk",
         "app_preset_fx_luma_in": "Luma Dissolve (masuk)",
@@ -79467,8 +81075,6 @@ enum AureaText {
         "bone_attach_current": "Tertempel ke: %1$@",
         "bone_attach_done": "Lapisan tertempel ke %1$@",
         "bone_attach_failed": "Lapisan tidak bisa ditempel ke tulang itu",
-    ] }
-    private static var idPart2: [String: String] { [
         "bone_attach_hint": "Lapisan mengikuti posisi dan putaran tulang yang dipilih, di pratinjau dan ekspor.",
         "bone_attach_menu_hint": "Ikuti tangan, kepala, atau tulang lain dari model 3D",
         "bone_attach_no_rig": "Tidak ada model 3D dengan rig di komposisi ini.",
@@ -79667,6 +81273,8 @@ enum AureaText {
         "cap053_export_failed": "Tidak bisa menyimpan file.",
         "cap053_export_srt": "Ekspor SRT",
         "cap053_export_vtt": "Ekspor VTT",
+    ] }
+    private static var idPart3: [String: String] { [
         "cap053_exported": "Teks diekspor.",
         "cap053_find": "Cari",
         "cap053_find_replace": "Cari dan ganti",
@@ -79869,8 +81477,6 @@ enum AureaText {
         "conta_erro_expirada": "Sesi Anda berakhir. Masuk lagi dengan email dan kata sandi.",
         "conta_erro_limite": "Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.",
         "conta_erro_rede": "Tidak ada koneksi. Periksa internet lalu coba lagi.",
-    ] }
-    private static var idPart3: [String: String] { [
         "conta_erro_senha": "Kata sandi harus terdiri dari 8 hingga 128 karakter.",
         "conta_erro_servico": "Tidak dapat menghubungi server saat ini. Coba lagi nanti.",
         "conta_excluida": "Akun dihapus.",
@@ -80069,6 +81675,8 @@ enum AureaText {
         "deep_light_maps_intro": "Impor pass Beeble ke komposisi yang sama dengan rasio aspek, waktu mulai, dan laju bingkai yang sama seperti klip. Sembunyikan pass di linimasa dan tautkan peta di sini.",
         "deep_light_maps_select": "Pilih video atau gambar yang ingin diterangi, lalu buka Area Deep Light pada lapisan itu.",
         "deep_light_material": "Material",
+    ] }
+    private static var idPart4: [String: String] { [
         "deep_light_metallic_map": "Peta metalik",
         "deep_light_normal_map": "Peta normal",
         "deep_light_output": "Keluaran",
@@ -80271,8 +81879,6 @@ enum AureaText {
         "editor_alinhar_topo_tela": "Rata ke atas layar",
         "editor_altura": "Tinggi",
         "editor_aparar_empurra_camadas_seguintes_excluir_fecha": "Pemangkasan menggeser lapisan berikutnya; menghapus menutup celah",
-    ] }
-    private static var idPart4: [String: String] { [
         "editor_aparar_fim_cabecote": "Pangkas akhir di kepala playback",
         "editor_aparar_inicio_cabecote": "Pangkas awal di kepala playback",
         "editor_aparar_projeto_cabecote": "Pangkas proyek di kepala playback",
@@ -80471,6 +82077,8 @@ enum AureaText {
         "editor_som_desligado_toque_ligar_segure_volume": "Suara mati · ketuk untuk menyalakan, tahan untuk volume",
         "editor_som_vira_camada_propria_video_fica": "Suara jadi lapisan sendiri dan videonya jadi bisu",
         "editor_tamanho": "Ukuran",
+    ] }
+    private static var idPart5: [String: String] { [
         "editor_tamanho_estimado": "Perkiraan ukuran",
         "editor_tamanho_livre": "Ukuran bebas",
         "editor_tela_cheia": "Layar penuh",
@@ -80673,8 +82281,6 @@ enum AureaText {
         "edt_prop_scramble": "Acak huruf",
         "edt_prop_skew": "Kemiringan",
         "edt_prop_spacing": "Spasi",
-    ] }
-    private static var idPart5: [String: String] { [
         "edt_remap_speed": "Kecepatan di playhead: %1$@×",
         "edt_remap_speed_reverse": "Kecepatan di playhead: %1$@× terbalik",
         "edt_rotation_axis": "Rotasi %1$@",
@@ -80873,6 +82479,8 @@ enum AureaText {
         "environment_start": "Awal latar",
         "environment_texture": "Tekstur Lingkungan",
         "exp2_advanced": "Lanjutan",
+    ] }
+    private static var idPart6: [String: String] { [
         "exp2_animator_a11y": "Animator pixel art sedang menggambar frame videomu",
         "exp2_bitrate": "Laju bit (Mbps)",
         "exp2_bitrate_auto": "Otomatis",
@@ -81075,8 +82683,6 @@ enum AureaText {
         "fn_vec_paths_title": "Jalur dan operator",
         "fonts_folder_cd": "Folder %1$@",
         "fonts_folder_closed": "Tertutup",
-    ] }
-    private static var idPart6: [String: String] { [
         "fonts_folder_delete": "Hapus folder",
         "fonts_folder_delete_msg": "Font tidak dihapus: font kembali ke daftar umum.",
         "fonts_folder_delete_q": "Hapus folder “%1$@”?",
@@ -81275,6 +82881,8 @@ enum AureaText {
         "fx045g_corrupt_amount": "Kekuatan korupsi",
         "fx045g_corrupt_offset": "Offset korupsi",
         "fx045g_corrupt_opacity": "Opasitas korupsi",
+    ] }
+    private static var idPart7: [String: String] { [
         "fx045g_desc_block_glitch": "Blok persegi panjang bergeser, dengan kanal tertukar dan terpisah, bergaya Block Glitch DaVinci Resolve. Atur ukuran, jumlah, dan frekuensi blok.",
         "fx045g_desc_hyper_glitch": "Glitch berat: irisan yang bergeser, blok yang berpindah, pemisahan RGB, jejak piksel, kompresi, dan warna tertukar — semua dikendalikan satu intensitas dan seed yang bisa dianimasikan.",
         "fx045g_desc_shift_channels": "Pilih asal setiap kanal (alfa, merah, hijau, dan biru): dari kanal lain, luminans, hue, kecerahan, saturasi, penuh, atau mati. Seperti Shift Channels di After Effects.",
@@ -81477,8 +83085,6 @@ enum AureaText {
         "fx_centro_y": "Pusat Y",
         "fx_ciclos": "Siklus",
         "fx_colorir": "Warnai",
-    ] }
-    private static var idPart7: [String: String] { [
         "fx_comparar": "Bandingkan menurut",
         "fx_compensacao": "Kompensasi",
         "fx_complexidade": "Kompleksitas",
@@ -81677,6 +83283,8 @@ enum AureaText {
         "fx_desc_light_sweep": "Bilah cahaya melintasi gambar. Dengan relief, cahaya hanya jatuh di permukaan yang menghadapnya.",
         "fx_desc_ll_light_leak_elements": "Kebocoran cahaya kamera dengan hingga tiga bercak warna yang bergerak dan berkedip.",
         "fx_desc_median_filter": "Menghapus bintik terisolasi dengan menggunakan piksel di sekitarnya.",
+    ] }
+    private static var idPart8: [String: String] { [
         "fx_desc_motion_oscillate": "Menggerakkan layer maju-mundur ke satu arah, dengan putaran dan denyut skala opsional; peluruhan membuat gerakan berhenti sendiri.",
         "fx_desc_motion_swing": "Mengayunkan layer seperti bandul di sekitar titik pivot, dengan frekuensi, fase, dan peluruhan.",
         "fx_desc_motion_twitch": "Mengguncang layer dengan sentakan: tiap sentakan melompat ke posisi, rotasi, dan skala baru, ditahan atau dihaluskan ke berikutnya. Dapat diulang lewat seed.",
@@ -81879,8 +83487,6 @@ enum AureaText {
         "fx_desc_wn_wipe_pointalize_cells": "Sapuan sel poligon yang berganti acak.",
         "fx_desc_wn_wipe_weave_strands": "Sapuan untaian horizontal dan vertikal.",
         "fx_desc_zp_zap_bolts": "Petir listrik di antara dua titik, dengan lengkungan, kerutan, cabang, dan cahaya berwarna.",
-    ] }
-    private static var idPart8: [String: String] { [
         "fx_deslocamento": "Geser",
         "fx_deslocamento_x": "Geser X",
         "fx_deslocamento_y": "Geser Y",
@@ -82079,6 +83685,8 @@ enum AureaText {
         "fx_name_minimax": "Minimax",
         "fx_name_mirror": "Cermin",
         "fx_name_mosaic": "Mosaik / LED",
+    ] }
+    private static var idPart9: [String: String] { [
         "fx_name_motion_curve_blur": "Buram Kurva Gerak",
         "fx_name_motion_tile": "Ubin Gerak",
         "fx_name_multiscale_glow": "Pendar Multiskala",
@@ -82281,8 +83889,6 @@ enum AureaText {
         "fx_soft_rgb_threshold_red": "Kehalusan merah",
         "fx_sombras": "Bayangan",
         "fx_sombreado": "Bayangan",
-    ] }
-    private static var idPart9: [String: String] { [
         "fx_studio_grade_desc": "Koreksi eksposur dan keseimbangan putih. Sempurnakan warna dengan roda warna, kurva, dan penyesuaian selektif.",
         "fx_studio_grade_name": "Studio Warna",
         "fx_studio_look_desc": "Pilih tampilan, atur intensitasnya, atau impor LUT .cube untuk menyelesaikan gambar.",
@@ -82481,6 +84087,8 @@ enum AureaText {
         "fxl_adj_scale_chroma": "Skala kroma",
         "fxl_adj_scale_colors": "Skala per warna",
         "fxl_adj_scale_green": "Skala hijau",
+    ] }
+    private static var idPart10: [String: String] { [
         "fxl_adj_scale_lights": "Skala area terang",
         "fxl_adj_scale_luma": "Skala luma",
         "fxl_adj_scale_red": "Skala merah",
@@ -82683,8 +84291,6 @@ enum AureaText {
         "fxl_block_height": "Tinggi blok",
         "fxl_block_offset": "Offset blok",
         "fxl_block_width": "Lebar blok",
-    ] }
-    private static var idPart10: [String: String] { [
         "fxl_block_width_2": "Lebar blok",
         "fxl_blotches": "Noda",
         "fxl_blue_amount": "Jumlah biru",
@@ -82883,6 +84489,8 @@ enum AureaText {
         "fxl_color_octaves": "Oktaf warna",
         "fxl_color_phase": "Fase warna",
         "fxl_color_phase_2": "Fase warna",
+    ] }
+    private static var idPart11: [String: String] { [
         "fxl_color_random": "Warna acak",
         "fxl_color_randomize": "Acak warna",
         "fxl_color_space": "Ruang warna",
@@ -83085,8 +84693,6 @@ enum AureaText {
         "fxl_debug_view_x_offset": "Offset X tampilan",
         "fxl_debug_view_y_offset": "Offset Y tampilan",
         "fxl_default_path": "Jalur bawaan",
-    ] }
-    private static var idPart11: [String: String] { [
         "fxl_deformation_map": "Peta deformasi",
         "fxl_dehalo": "Hapus halo",
         "fxl_deinterlace": "Hilangkan pemindaian berselang",
@@ -83285,6 +84891,8 @@ enum AureaText {
         "fxl_er_to_sx": "Geser akhir X",
         "fxl_er_to_sy": "Geser akhir Y",
         "fxl_error_amplitude": "Amplitudo kesalahan",
+    ] }
+    private static var idPart12: [String: String] { [
         "fxl_error_density": "Kepadatan kesalahan",
         "fxl_error_rate": "Tingkat kesalahan",
         "fxl_escape_limit": "Batas lolos",
@@ -83487,8 +85095,6 @@ enum AureaText {
         "fxl_green_luminance": "Hijau: luminans",
         "fxl_green_midtone": "Midtone hijau",
         "fxl_green_offset": "Offset hijau",
-    ] }
-    private static var idPart12: [String: String] { [
         "fxl_green_phase": "Fase hijau",
         "fxl_green_refraction": "Refraksi hijau",
         "fxl_green_saturation": "Hijau: saturasi",
@@ -83687,6 +85293,8 @@ enum AureaText {
         "fxl_left_hand": "Tangan kiri",
         "fxl_left_twist": "Pelintir kiri",
         "fxl_length": "Panjang",
+    ] }
+    private static var idPart13: [String: String] { [
         "fxl_lens_layer": "Lapisan lensa",
         "fxl_lens_softness": "Kelembutan lensa",
         "fxl_lens_width": "Lebar lensa",
@@ -83889,8 +85497,6 @@ enum AureaText {
         "fxl_minimum_luminance": "Luminans minimum",
         "fxl_minimum_opacity": "Opasitas minimum",
         "fxl_minimum_saturation": "Saturasi minimum",
-    ] }
-    private static var idPart13: [String: String] { [
         "fxl_minimum_shake": "Minimum guncangan",
         "fxl_minimum_shift": "Minimum pergeseran",
         "fxl_mirror_blend": "Campuran cermin",
@@ -84089,6 +85695,8 @@ enum AureaText {
         "fxl_proximity_x": "Kedekatan X",
         "fxl_proximity_y": "Kedekatan Y",
         "fxl_proximity_z": "Kedekatan Z",
+    ] }
+    private static var idPart14: [String: String] { [
         "fxl_ps_all_x": "Geser semua strip X",
         "fxl_ps_all_y": "Geser semua strip Y",
         "fxl_ps_at_end": "Di akhir",
@@ -84291,8 +85899,6 @@ enum AureaText {
         "fxl_red_luminance": "Merah: luminans",
         "fxl_red_midtone": "Midtone merah",
         "fxl_red_offset": "Offset merah",
-    ] }
-    private static var idPart14: [String: String] { [
         "fxl_red_phase": "Fase merah",
         "fxl_red_refraction": "Refraksi merah",
         "fxl_red_saturation": "Merah: saturasi",
@@ -84491,6 +86097,8 @@ enum AureaText {
         "fxl_s6_thr_m": "Ambang nada tengah",
         "fxl_s6_thr_mix": "Kelembutan ambang",
         "fxl_s6_tile_edge": "Ketajaman tepi ubin",
+    ] }
+    private static var idPart15: [String: String] { [
         "fxl_s6_tile_op": "Opasitas ubin",
         "fxl_s6_tile_rough": "Kekasaran ubin",
         "fxl_s6_tile_shape": "Bentuk ubin",
@@ -84693,8 +86301,6 @@ enum AureaText {
         "fxl_sk_bd2": "Kecerahan diagonal 2",
         "fxl_sk_bx": "Kecerahan X",
         "fxl_sk_by": "Kecerahan Y",
-    ] }
-    private static var idPart15: [String: String] { [
         "fxl_sk_sb": "Ukuran biru",
         "fxl_sk_sd1": "Ukuran diagonal 1",
         "fxl_sk_sd2": "Ukuran diagonal 2",
@@ -84893,6 +86499,8 @@ enum AureaText {
         "fxl_table_position": "Posisi tabel",
         "fxl_table_value": "Nilai tabel",
         "fxl_take_matte_from_layer": "Ambil matte dari layer",
+    ] }
+    private static var idPart16: [String: String] { [
         "fxl_tape_errors": "Kesalahan pita",
         "fxl_tape_noise": "Noise pita",
         "fxl_taper_end": "Runcing di akhir",
@@ -85095,8 +86703,6 @@ enum AureaText {
         "fxl_tr2_blur_rel_x": "Blur relatif X",
         "fxl_tr2_blur_rel_y": "Blur relatif Y",
         "fxl_tr2_blur_to": "Blur saat masuk",
-    ] }
-    private static var idPart16: [String: String] { [
         "fxl_tr2_foreground": "Latar depan",
         "fxl_tr2_freq_rel_y": "Frekuensi relatif Y",
         "fxl_tr2_invert_pattern": "Balik pola",
@@ -85295,6 +86901,8 @@ enum AureaText {
         "fxl_vt_gamma_enhance": "Tingkatkan gamma (sumber linear)",
         "fxl_vt_high": "Tinggi",
         "fxl_vt_high_f": "Tinggi",
+    ] }
+    private static var idPart17: [String: String] { [
         "fxl_vt_image_prep": "Persiapan gambar",
         "fxl_vt_input_fps": "Frame rate masukan",
         "fxl_vt_inverse": "Terbalik",
@@ -85497,8 +87105,6 @@ enum AureaText {
         "fxo_all_2": "Semua",
         "fxo_all_edges": "Semua tepi",
         "fxo_all_locked": "Semua terkunci",
-    ] }
-    private static var idPart17: [String: String] { [
         "fxo_all_opaque": "Semua buram",
         "fxo_all_premultiplied": "Semua premultiplied",
         "fxo_all_sources": "Semua sumber",
@@ -85697,6 +87303,8 @@ enum AureaText {
         "fxo_coarse_grain": "Butiran kasar",
         "fxo_color_burn": "Bakar warna",
         "fxo_color_correction_mask": "Mask koreksi",
+    ] }
+    private static var idPart18: [String: String] { [
         "fxo_color_dodge": "Pencerah warna",
         "fxo_color_only": "Hanya warna",
         "fxo_color_values": "Nilai warna",
@@ -85899,8 +87507,6 @@ enum AureaText {
         "fxo_horizontal": "Horizontal",
         "fxo_horizontal_12x4": "Horizontal 12x4",
         "fxo_horizontal_2x2": "Horizontal 2x2",
-    ] }
-    private static var idPart18: [String: String] { [
         "fxo_horizontal_8x1": "Horizontal 8x1",
         "fxo_horizontal_and_vertical": "Horizontal dan vertikal",
         "fxo_horizontal_bands": "Pita horizontal",
@@ -86099,6 +87705,8 @@ enum AureaText {
         "fxo_pin_light": "Cahaya pin",
         "fxo_pin_right": "Kunci kanan",
         "fxo_pin_top": "Kunci atas",
+    ] }
+    private static var idPart19: [String: String] { [
         "fxo_pin_vertical": "Kunci vertikal",
         "fxo_pixel_dust": "Debu piksel",
         "fxo_plane": "Bidang",
@@ -86301,8 +87909,6 @@ enum AureaText {
         "fxo_stroke": "Garis tepi",
         "fxo_stroke_only": "Hanya garis",
         "fxo_strong": "Kuat",
-    ] }
-    private static var idPart19: [String: String] { [
         "fxo_stucki": "Stucki",
         "fxo_sty1_composite": "Komposit",
         "fxo_sty1_subtract_inv": "Kurangi terbalik",
@@ -86501,6 +88107,8 @@ enum AureaText {
         "fxs_buffers": "Margin",
         "fxs_cards": "Kartu",
         "fxs_cloud_bank": "Gugus awan",
+    ] }
+    private static var idPart20: [String: String] { [
         "fxs_cloud_light": "Cahaya",
         "fxs_cloud_motion": "Gerak",
         "fxs_cloud_realism": "Realisme",
@@ -86703,8 +88311,6 @@ enum AureaText {
         "fxui_tool_mask_desc": "Menggambar bentuk yang menampilkan atau menyembunyikan bagian layer.",
         "fxui_tool_mask_empty": "Kosong — ketuk untuk menggambar",
         "fxui_tool_masks_n": "Masker: %1$ld",
-    ] }
-    private static var idPart20: [String: String] { [
         "fxui_tool_remove_captions_q": "Hapus teks yang dibuat dari layer ini?",
         "fxui_tool_remove_masks_q": "Hapus semua masker dari layer ini?",
         "gallery_access": "Izinkan akses foto dan video untuk menampilkan galeri di sini.",
@@ -86903,6 +88509,8 @@ enum AureaText {
         "home_no_presets": "Belum ada preset di sini.",
         "home_no_projects": "Belum ada proyek",
         "home_no_projects_hint": "Ketuk Proyek baru untuk mulai.",
+    ] }
+    private static var idPart21: [String: String] { [
         "home_no_results": "Proyek tidak ditemukan",
         "home_pin": "Sematkan di atas",
         "home_pinned": "Disematkan",
@@ -87105,8 +88713,6 @@ enum AureaText {
         "image3d_err_empty": "Gambar ini sepenuhnya transparan.",
         "image3d_from_files": "File",
         "image3d_from_photos": "Foto",
-    ] }
-    private static var idPart21: [String: String] { [
         "image3d_front": "Depan",
         "image3d_layer": "Gambar 3D",
         "image3d_no_alpha": "Gambar tidak punya transparansi, jadi objek berbentuk bingkai. Gunakan PNG tanpa latar.",
@@ -87305,6 +88911,8 @@ enum AureaText {
         "l2d_bp_waist": "Di pinggang",
         "l2d_bp_wave": "Melambai",
         "l2d_breath": "Bernapas",
+    ] }
+    private static var idPart22: [String: String] { [
         "l2d_breath_rate": "Napas per menit",
         "l2d_brow_left": "Alis kiri",
         "l2d_brow_right": "Alis kanan",
@@ -87507,8 +89115,6 @@ enum AureaText {
         "layer_improve_source_checking": "Memeriksa rekaman…",
         "layer_improve_source_detail": "Pilih rekaman lengkap yang sama dengan resolusi lebih tinggi",
         "layer_improve_source_done": "Sumber diperbarui pada resolusi lebih tinggi",
-    ] }
-    private static var idPart22: [String: String] { [
         "layer_improve_source_failed": "Sumber tidak dapat ditingkatkan. %1$@",
         "layer_improve_source_mismatch": "Pilih rekaman yang sama dengan bingkai, waktu, dan audio yang sama.",
         "layer_improve_source_resolution": "Pilih video dengan lebar dan tinggi yang lebih besar.",
@@ -87707,6 +89313,8 @@ enum AureaText {
         "mat_lib_tempered": "Baja temper",
         "mat_lib_velvet": "Beludru",
         "mat_lib_water": "Air",
+    ] }
+    private static var idPart23: [String: String] { [
         "mat_lib_wax": "Lilin",
         "mat_lib_wood": "Kayu",
         "mat_library": "Material realistis",
@@ -87909,8 +89517,6 @@ enum AureaText {
         "model3d_quality_light": "Ringan",
         "model3d_quality_light_hint": "Hingga %1$@ segitiga, tekstur hingga %2$ld px · lebih lancar",
         "model3d_quality_original": "Asli",
-    ] }
-    private static var idPart23: [String: String] { [
         "model3d_quality_original_hint": "Sumber asli dengan pratinjau adaptif",
         "model3d_recommended": "disarankan",
         "model3d_risk_warning": "Model 3D yang sangat berat dapat menghabiskan memori, membuat perangkat panas, memperlambat atau menutup aplikasi. Gunakan dengan risiko Anda sendiri.",
@@ -87958,7 +89564,7 @@ enum AureaText {
         "motion_precomp_empty": "Tidak ada kontrol yang tersedia di sini.",
         "motion_precomp_publish": "Tampilkan kontrol",
         "motion_precomp_reset": "Kembalikan nilai asli",
-        "motion_release_body": "Aurea 1.2.6 (2252)\n• Flare 3D dibuat ulang: berada di belakang objek dan punya 8 gaya baru.\n• Aurea Live2D dengan AI baru, perbaikan bagian, dan animasi opsional.\n• 20 material 3D, Deformasi, Pengulang, Sebar, Jatuh dengan fisika, dan Gerakan kamera.\n• 15 efek baru dan Tarian Kartu yang dibuat ulang.\n• Pengubah suara, perata volume, dan ekspor audio saja.\n• Timeline tanpa magnet, Urungkan satu langkah, dan lebih jarang macet.",
+        "motion_release_body": "Aurea 1.2.7 (2253)\n• Tampilan baru Aurea di editor, timeline, dan pratinjau.\n• Efek dalam satu panel: ketuk untuk mencoba, dengan keyframe dan kurva selalu terlihat.\n• 3D lebih mudah: material, warna, gambar, cahaya, bagian, dan adegan di satu tempat.\n• Kamera 3D dan Null di bilah bawah; preset teks dan gambar tangan di dalam Elemen.\n• AUREACUT, mode potong cepat.\n• Perbaikan macet dan bug yang dilaporkan di Discord.",
         "motion_repair_corners": "Tandai keempat sudut",
         "motion_repair_end": "Ketuk bilah peninjauan untuk memilih akhir rentang.",
         "motion_repair_range": "Perbaiki rentang dari sini",
@@ -88109,6 +89715,8 @@ enum AureaText {
         "msg_posicione_o_cabecote_sobre_o_video": "Letakkan playhead di atas video untuk membekukan frame.",
         "msg_preparando": "Menyiapkan",
         "msg_preset_apagado": "Preset \"%1$@\" dihapus",
+    ] }
+    private static var idPart24: [String: String] { [
         "msg_preset_de_legenda_invalido": "Preset teks tidak valid",
         "msg_preset_nao_aplicado": "Preset tidak diterapkan: %1$@",
         "msg_preset_salvo": "Preset \"%1$@\" disimpan",
@@ -88311,8 +89919,6 @@ enum AureaText {
         "om_audio_title": "Audio",
         "om_audio_unknown": "Tidak diketahui",
         "om_audio_unreadable": "Media tidak dapat dibaca.",
-    ] }
-    private static var idPart24: [String: String] { [
         "om_audio_unsupported": "Format audio ini tidak didukung oleh perangkat.",
         "om_badge_new": "BARU",
         "om_convert_outline_035": "Ubah jadi garis luar",
@@ -88511,6 +90117,8 @@ enum AureaText {
         "om_gs_size": "Lebar, tinggi grup",
         "om_home_account": "Akun",
         "om_home_action_export": "Ekspor",
+    ] }
+    private static var idPart25: [String: String] { [
         "om_home_empty_body": "Ketuk %1$@ untuk membuat proyek pertama Anda.",
         "om_home_my_presets": "Preset saya",
         "om_home_my_projects": "Proyek saya",
@@ -88713,8 +90321,6 @@ enum AureaText {
         "pack_text_1": "Ketik terbalik",
         "pack_text_2": "Kata berurutan",
         "pack_text_3": "Kerlip",
-    ] }
-    private static var idPart25: [String: String] { [
         "pack_text_4": "Takarir lembut",
         "pack_text_5": "Takarir bercahaya",
         "palette_import": "Impor palet (PNG, JPG, .gpl, .hex)",
@@ -88873,6 +90479,37 @@ enum AureaText {
         "panel_efeito_removido": "Efek dihapus",
         "panel_efeitos": "Efek",
         "panel_efeitos_camada": "Efek lapisan",
+        "amin_add": "Tambah",
+        "amin_use": "Gunakan",
+        "amin_search_effect": "Cari efek",
+        "amin_favorites": "Favorit",
+        "amin_recents": "Terbaru",
+        "amin_new_category": "Kategori",
+        "amin_manage_plugins": "Kelola plugin",
+        "amin_details": "Detail efek",
+        "amin_favorite": "Tambahkan ke favorit",
+        "amin_unfavorite": "Hapus dari favorit",
+        "amin_move_before": "Pindahkan ke depan",
+        "amin_move_after": "Pindahkan ke belakang",
+        "amin_all_effects": "Semua efek",
+        "amin_effects_empty": "Ketuk Tambah untuk mencoba efek pada lapisan ini.",
+        "amin_create": "Buat",
+        "amin_more": "Lainnya",
+        "amin_scene": "Adegan",
+        "amin_photo_3d": "Foto 3D",
+        "amin_my_model": "Model saya",
+        "amin_part_pose": "Pose bagian",
+        "amin_left": "Kiri",
+        "amin_right": "Kanan",
+        "amin_up": "Atas",
+        "amin_down": "Bawah",
+        "amin_drag_light": "Seret cahaya",
+        "amin_light_position": "Posisi cahaya",
+        "amin_shadow": "Bayangan",
+        "amin_light_env": "Lingkungan cahaya",
+        "amin_show_background": "Tampilkan di latar",
+        "amin_more_settings": "Setelan lainnya",
+        "amin_more_settings_hint": "Cahaya, efek, kualitas",
         "panel_elipse": "Elips",
         "panel_elipse_meio_camada_pronta_ajustar": "Sebuah elips di tengah lapisan, siap disesuaikan.",
         "panel_encolher_caber": "Kecilkan agar muat",
@@ -88913,6 +90550,8 @@ enum AureaText {
         "panel_extrair_audio_camada": "Ekstrak audionya ke lapisan",
         "panel_faiscas": "Percikan",
         "panel_favoritar": "Favoritkan",
+    ] }
+    private static var idPart26: [String: String] { [
         "panel_fechar": "Tutup",
         "panel_fechar_caminho": "Tutup jalur",
         "panel_ferramentas_pontos_transformam_forma_pronta_caminho": "Alat titik mengubah bentuk siap jadi jalur bebas.",
@@ -89115,8 +90754,6 @@ enum AureaText {
         "panel_som": "Suara",
         "panel_somar": "Jumlahkan",
         "panel_sombra": "Bayangan",
-    ] }
-    private static var idPart26: [String: String] { [
         "panel_sombra_x": "bayangan x",
         "panel_sombra_y": "bayangan y",
         "panel_sorteado": "Acak",
@@ -89315,6 +90952,8 @@ enum AureaText {
         "particular_preset_fire": "Api",
         "particular_preset_fireflies": "Kunang-kunang",
         "particular_preset_fireworks": "Kembang api",
+    ] }
+    private static var idPart27: [String: String] { [
         "particular_preset_hearts": "Hati",
         "particular_preset_leaves": "Daun berguguran",
         "particular_preset_petals": "Kelopak",
@@ -89517,8 +91156,6 @@ enum AureaText {
         "plug_render_ms": "Bingkai uji: %1$@ md",
         "plug_safety": "Plugin hanya berjalan di GPU, tanpa akses ke file Anda. Aurea mengompilasi dan menguji setiap plugin di perangkat ini sebelum memasangnya.",
         "plug_title": "Plugin efek",
-    ] }
-    private static var idPart27: [String: String] { [
         "plugin_guide_download_detail": "Ekstrak ZIP untuk membuka panduan dan memasang contoh .aureaplugin.",
         "plugin_guide_download_failed": "Paket ZIP tidak dapat disimpan.",
         "plugin_guide_download_saved": "Paket ZIP tersimpan.",
@@ -89717,6 +91354,8 @@ enum AureaText {
         "preset_logo_burst": "Ledakan logo",
         "preset_magic_dust": "Debu magis",
         "preset_rain": "Hujan",
+    ] }
+    private static var idPart28: [String: String] { [
         "preset_starfield": "Medan bintang",
         "preview_buffer_limited": "Sebagian pratinjau dalam memori · %1$ld frame",
         "preview_buffer_note": "Buffer otomatis: frame berikutnya disiapkan saat pemutaran dijeda.",
@@ -89919,8 +91558,6 @@ enum AureaText {
         "puppet_tab_mesh": "Jaring",
         "puppet_tab_params": "Parameter",
         "puppet_tab_pins": "Pin",
-    ] }
-    private static var idPart28: [String: String] { [
         "puppet_tab_sway": "Ayunan",
         "pv2_cancel_run": "Hentikan",
         "pv2_close": "Tutup",
@@ -90119,6 +91756,8 @@ enum AureaText {
         "roto_clip_status": "Klip: %1$ld dari %2$ld bingkai terpotong",
         "roto_done": "Selesai",
         "roto_download_failed": "Model tidak dapat disiapkan. Periksa koneksi dan ruang kosong, lalu tambahkan efek lagi.",
+    ] }
+    private static var idPart29: [String: String] { [
         "roto_downloading": "Mengunduh model potong: %1$ld%%",
         "roto_failed": "Propagasi gagal di suatu bingkai. Gambar satu goresan lagi atau propagasi ulang.",
         "roto_frame_pending": "Bingkai ini: menghitung potongan…",
@@ -90321,8 +91960,6 @@ enum AureaText {
         "scene_light_cone": "Sudut kerucut",
         "scene_light_directional": "Cahaya terarah",
         "scene_light_failed": "Tidak dapat membuat cahaya.",
-    ] }
-    private static var idPart29: [String: String] { [
         "scene_light_kind": "Jenis cahaya",
         "scene_light_penumbra": "Penumbra",
         "scene_light_point": "Cahaya titik",
@@ -90521,6 +92158,8 @@ enum AureaText {
         "sh_diag_ram": "RAM: %1$@ MB · anggaran %2$@ MB · heap native %3$@ MB · heap Java %4$@ MB",
         "sh_diag_scale": "Skala %1$@%2$@ · %3$@×%4$@ · %5$@",
         "sh_diag_seeks": "seek %1$@ · digabung %2$@ · frame usang %3$@",
+    ] }
+    private static var idPart30: [String: String] { [
         "sh_diag_system_free": "Sistem: %1$@ MB bebas dari %2$@ MB",
         "sh_diag_textures": "tekstur %1$@ · alias %2$@ · pipeline %3$@ · kompilasi langsung %4$@",
         "sh_diag_thermal_critical": "kritis",
@@ -90723,8 +92362,6 @@ enum AureaText {
         "social_attach_media": "Tambahkan foto atau video",
         "social_attach_preset": "Preset",
         "social_attach_project": "Proyek",
-    ] }
-    private static var idPart30: [String: String] { [
         "social_badge_blue": "Kreator • biru",
         "social_badge_gold": "Kreator unggulan • emas",
         "social_badge_green": "Penguji • hijau",
@@ -90923,6 +92560,8 @@ enum AureaText {
         "stress_last_export_hint": "Laporan berisi informasi teknis seperti codec, resolusi, dan hasil ekspor.",
         "stress_last_export_report": "Ekspor proyek terakhir",
         "stress_last_report": "Laporan terakhir",
+    ] }
+    private static var idPart31: [String: String] { [
         "stress_level_balanced": "Seimbang",
         "stress_level_intense": "Intensif",
         "stress_preparando": "Menyiapkan…",
@@ -91125,8 +92764,6 @@ enum AureaText {
         "terrain_mask_by_slope": "Kemiringan",
         "terrain_mask_height": "Di bagian tinggi",
         "terrain_mask_none": "Di mana saja",
-    ] }
-    private static var idPart31: [String: String] { [
         "terrain_mask_painted": "Di area yang dicat",
         "terrain_mask_uniform": "Di semua tempat",
         "terrain_mat_dirt": "Tanah",
@@ -91299,6 +92936,7 @@ enum AureaText {
         "text_transform_name": "Transformasi teks",
         "theme_amethyst": "Kecubung",
         "theme_amoled": "AMOLED",
+        "theme_night": "Malam",
         "theme_aurea": "Aurea",
         "theme_custom_base": "Tema dasar",
         "theme_custom_blur": "Buram",
@@ -91325,6 +92963,8 @@ enum AureaText {
         "theme_custom_image": "Gambar latar",
         "theme_custom_image_change": "Ganti gambar",
         "theme_custom_image_failed": "Gambar ini tidak dapat dibuka.",
+    ] }
+    private static var idPart32: [String: String] { [
         "theme_custom_image_note": "Tampil di layar utama dan Setelan. Editor tetap memakai latar tema agar mudah dibaca.",
         "theme_custom_image_pick": "Pilih gambar",
         "theme_custom_image_remove": "Hapus gambar",
@@ -91527,8 +93167,6 @@ enum AureaText {
         "trash_restore_failed": "Proyek tidak bisa dipulihkan.",
         "trash_restored": "%1$@ kembali ke proyek.",
         "trash_tab": "Sampah",
-    ] }
-    private static var idPart32: [String: String] { [
         "trash_tab_count": "Sampah (%1$ld)",
         "trash_title": "Sampah",
         "trk_apply_stabilization": "Terapkan stabilisasi",
@@ -91740,6 +93378,206 @@ enum AureaText {
         zhPart32,
     ])
     private static var zhPart0: [String: String] { [
+        "ac_add": "添加",
+        "ac_add_audio": "添加音频",
+        "ac_add_count": "添加 (%1$ld)",
+        "ac_add_media": "添加媒体",
+        "ac_add_text": "添加文字",
+        "ac_adjust_hint": "调整会成为视频上方的一条轨道。拖动两端选择生效范围。",
+        "ac_align_center": "居中",
+        "ac_align_left": "左对齐",
+        "ac_align_right": "右对齐",
+        "ac_all": "全部",
+        "ac_allow": "允许访问",
+        "ac_animation_in": "入场",
+        "ac_animation_out": "出场",
+        "ac_apply_all": "应用到全部",
+        "ac_audio_cant_play": "无法在此试听该文件。",
+        "ac_audio_empty": "还没有用过的音乐。请从设备中选择文件。",
+        "ac_audio_files": "文件",
+        "ac_audio_listen": "试听 %1$@",
+        "ac_back": "返回",
+        "ac_background_blur": "模糊背景",
+        "ac_background_blur_hint": "将播放头所在的片段放大并模糊，填满边缘，并跟随该片段的剪辑。",
+        "ac_background_blur_make": "使用视频本身",
+        "ac_beats_too_long": "声音太长，无法识别节拍。请缩短后重试。",
+        "ac_blend_mode": "混合模式",
+        "ac_blur": "模糊",
+        "ac_cancel": "取消",
+        "ac_captions_again": "重新生成",
+        "ac_captions_highlight": "高亮正在说的词",
+        "ac_captions_make": "生成字幕",
+        "ac_captions_no_sound": "添加带有语音的视频或音频以生成字幕。",
+        "ac_captions_style": "字幕样式",
+        "ac_captions_upper": "全部大写",
+        "ac_captions_words": "每次显示词数",
+        "ac_clear": "清除",
+        "ac_close_project": "关闭项目",
+        "ac_color": "颜色",
+        "ac_color_custom": "自定义颜色",
+        "ac_curve_bullet": "子弹",
+        "ac_curve_fast_in": "闪进",
+        "ac_curve_fast_out": "闪出",
+        "ac_curve_flat": "平直",
+        "ac_curve_hero": "英雄",
+        "ac_curve_jump": "跳接",
+        "ac_curve_montage": "蒙太奇",
+        "ac_curve_smooth": "平滑",
+        "ac_done": "完成",
+        "ac_duration": "时长",
+        "ac_effect_no_controls": "此特效没有可调项。",
+        "ac_emoji": "表情",
+        "ac_export": "导出",
+        "ac_fade_in": "淡入",
+        "ac_fade_out": "淡出",
+        "ac_files": "文件",
+        "ac_fill": "填充",
+        "ac_fit": "适应",
+        "ac_flip_h": "水平翻转",
+        "ac_flip_v": "垂直翻转",
+        "ac_follow": "关联视频",
+        "ac_follow_hint": "剪辑时，文字、特效和图层会跟随片段移动。",
+        "ac_follow_off": "关联已关闭：上方内容保持不动。",
+        "ac_follow_on": "关联已开启：上方内容跟随剪辑。",
+        "ac_font_default": "默认",
+        "ac_frame_rate": "帧率",
+        "ac_fullscreen": "全屏",
+        "ac_fullscreen_exit": "退出全屏",
+        "ac_height": "高度",
+        "ac_image": "图片",
+        "ac_import_font": "导入字体",
+        "ac_interface": "界面",
+        "ac_keep_pitch": "保持音调",
+        "ac_key_add": "添加关键帧",
+        "ac_key_remove": "删除关键帧",
+        "ac_language": "语音语言",
+        "ac_language_auto": "自动",
+        "ac_letter_spacing": "字间距",
+        "ac_line_spacing": "行间距",
+        "ac_look_dark": "深色",
+        "ac_look_label": "标签",
+        "ac_look_neon": "霓虹",
+        "ac_look_outline": "描边",
+        "ac_look_paper": "纸张",
+        "ac_look_pink": "粉色",
+        "ac_look_plain": "简洁",
+        "ac_look_red": "红色",
+        "ac_look_shadow": "阴影",
+        "ac_look_yellow": "黄色",
+        "ac_margin": "边距",
+        "ac_mask_circle": "圆形",
+        "ac_mask_feather": "羽化",
+        "ac_mask_grow": "扩展",
+        "ac_mask_hint": "选择一个形状，只显示片段的一部分。",
+        "ac_mask_invert": "反转",
+        "ac_mask_rect": "矩形",
+        "ac_media_empty": "这里没有照片或视频。",
+        "ac_media_permission": "允许访问照片和视频即可在此选择，或从文件中打开。",
+        "ac_mode_hint": "快速剪辑：一条主轨道，轻点几下即可添加文字、音乐和特效",
+        "ac_mode_name": "AUREACUT",
+        "ac_mute": "静音",
+        "ac_none": "无",
+        "ac_nothing_found": "未找到结果。",
+        "ac_opacity": "不透明度",
+        "ac_outline": "描边",
+        "ac_pan": "左 / 右声道",
+        "ac_pause": "暂停",
+        "ac_photos": "照片",
+        "ac_play": "播放",
+        "ac_popular": "热门",
+        "ac_position": "视频位置",
+        "ac_position_x": "位置 X",
+        "ac_position_y": "位置 Y",
+        "ac_preview": "视频预览",
+        "ac_project": "项目",
+        "ac_project_name": "项目名称",
+        "ac_radius": "圆角",
+        "ac_ratio_hint": "片段保持大小并居中。要铺满画面，请在变换中选择“填充”。",
+        "ac_record_voice": "录音",
+        "ac_redo": "重做",
+        "ac_remove": "移除",
+        "ac_reset": "重置",
+        "ac_resolution": "分辨率",
+        "ac_rotation": "旋转",
+        "ac_scale": "缩放",
+        "ac_search_audio": "搜索音频",
+        "ac_search_effects": "搜索特效",
+        "ac_search_fonts": "搜索字体",
+        "ac_search_transitions": "搜索转场",
+        "ac_shadow": "阴影",
+        "ac_shape_no_color": "此形状没有填充颜色。",
+        "ac_shapes": "形状",
+        "ac_size": "大小",
+        "ac_snapping": "吸附",
+        "ac_snapping_hint": "拖动时片段会吸附到边缘和播放头。",
+        "ac_spacing": "间距",
+        "ac_speed_curve": "曲线",
+        "ac_speed_curve_hint": "选择曲线，让速度随片段变化。",
+        "ac_speed_graph_hint": "拖动控制点。轻点线条可添加，长按控制点可删除。",
+        "ac_speed_length": "片段时长：%1$@",
+        "ac_speed_normal": "常规",
+        "ac_switched": "AUREACUT 界面。",
+        "ac_text_box": "背景",
+        "ac_text_font": "字体",
+        "ac_text_hint": "在此输入",
+        "ac_text_none": "请在时间线上选择文字。",
+        "ac_text_write": "输入",
+        "ac_thickness": "粗细",
+        "ac_timeline": "时间线",
+        "ac_tool_adjust": "调节",
+        "ac_tool_animation": "动画",
+        "ac_tool_audio": "音频",
+        "ac_tool_background": "背景",
+        "ac_tool_beats": "踩点",
+        "ac_tool_blend": "混合",
+        "ac_tool_captions": "字幕",
+        "ac_tool_chroma": "抠像",
+        "ac_tool_color": "颜色",
+        "ac_tool_composition": "打开组",
+        "ac_tool_crop": "裁剪",
+        "ac_tool_cutout": "去背景",
+        "ac_tool_delete": "删除",
+        "ac_tool_duplicate": "复制",
+        "ac_tool_edit": "剪辑",
+        "ac_tool_edit_text": "编辑",
+        "ac_tool_effects": "特效",
+        "ac_tool_extract": "提取音频",
+        "ac_tool_filters": "滤镜",
+        "ac_tool_follow": "关联",
+        "ac_tool_freeze": "定格",
+        "ac_tool_hide": "隐藏",
+        "ac_tool_mask": "蒙版",
+        "ac_tool_motion_blur": "运动模糊",
+        "ac_tool_overlay": "画中画",
+        "ac_tool_ratio": "比例",
+        "ac_tool_replace": "替换",
+        "ac_tool_reverse": "倒放",
+        "ac_tool_show": "显示",
+        "ac_tool_sound_effects": "声音效果",
+        "ac_tool_speed": "变速",
+        "ac_tool_split": "分割",
+        "ac_tool_stickers": "贴纸",
+        "ac_tool_style": "样式",
+        "ac_tool_text": "文字",
+        "ac_tool_to_main": "切主轨",
+        "ac_tool_to_overlay": "切画中画",
+        "ac_tool_transform": "变换",
+        "ac_tool_unlock": "解锁",
+        "ac_tool_volume": "音量",
+        "ac_transition": "转场",
+        "ac_transition_basic": "基础",
+        "ac_transition_camera": "运镜",
+        "ac_transition_fade": "淡入淡出",
+        "ac_transition_glitch": "故障",
+        "ac_transition_pan": "滑动",
+        "ac_undo": "撤销",
+        "ac_videos": "视频",
+        "ac_voice_denied": "请在设备设置中允许使用麦克风。",
+        "ac_voice_failed": "无法打开麦克风。",
+        "ac_voice_hint": "录音从播放头开始，同时播放视频。",
+        "ac_voice_start": "开始录音",
+        "ac_voice_stop": "停止录音",
+        "ac_width": "宽度",
         "add_element_aurora": "奥罗拉",
         "ae_anim_auto_orient": "自动东方",
         "ae_anim_auto_orient_camera": "转向相机",
@@ -91816,6 +93654,7 @@ enum AureaText {
         "ae_err_no_space": "没有足够的空间存储项目媒体。",
         "ae_err_nothing": "无法从 After Effects 文件导入任何文件。",
         "ae_err_open_failed": "无法打开文件。再选一次",
+        "ae_err_preset_in_editor": "此文件是 After Effects 预设或脚本，不是项目。请打开一个项目，点按齿轮，然后选择 %1$@ › %2$@。",
         "ae_err_project_changed": "导入时打开的项目已更改。再试一次",
         "ae_err_save_failed": "无法保存新工程。检查空闲空间再试一次",
         "ae_err_too_big": "文件超过导入限额(包件超过256 MB,.aep,8 GB)。",
@@ -91939,6 +93778,8 @@ enum AureaText {
         "ae_shapeop_twist": "转动",
         "ae_shapeop_wiggle_paths": "摇摆的路径",
         "ae_shapeop_wiggle_transform": "扭动变形",
+    ] }
+    private static var zhPart1: [String: String] { [
         "ae_shapeop_zigzag": "齐格扎格",
         "ae_skipped_title": "丢弃(%1$ld)",
         "ae_speed_reverse_hint": "负速将源向后播放在斜坡内(下至帧 0)",
@@ -92140,8 +93981,6 @@ enum AureaText {
         "afx_p_freq3": "频率 3",
         "afx_p_freq4": "频率 4",
         "afx_p_freq5": "频率 5",
-    ] }
-    private static var zhPart1: [String: String] { [
         "afx_p_freq_bands": "频带",
         "afx_p_grid_spacing": "网格间距",
         "afx_p_hue_interp": "色调内插",
@@ -92320,6 +94159,7 @@ enum AureaText {
         "app_new_project_export_cap": "%1$@ 您可以在 %2$ld × %3$ld 编辑; 导出最多为 %4$@。",
         "app_notice_dismiss": "解散",
         "app_open_notice_damaged": "主文件被损坏; 我们打开了最后一个有效副本",
+        "app_open_notice_light": "项目已以轻量模式打开：预览中不显示 3D 图层和启用了效果的图层。请关闭或删除引发问题的图层，然后从主屏幕重新打开项目",
         "app_open_notice_missing": "找不到 %1$ld 介质/font/ model 文件—— 位置保留以重新链接",
         "app_open_notice_old_version": "原版工程:原版原版保存",
         "app_open_notice_partial": "以缺失部件打开工程(原始文件被保存)",
@@ -92340,6 +94180,8 @@ enum AureaText {
         "app_preset_curve_expo_out": "指数缓出",
         "app_preset_curve_strong_inout": "强出局",
         "app_preset_fx_bw": "黑白两边",
+    ] }
+    private static var zhPart2: [String: String] { [
         "app_preset_fx_dream": "梦",
         "app_preset_fx_focus_in": "重点在",
         "app_preset_fx_luma_in": "鲁马解析(英寸)",
@@ -92542,8 +94384,6 @@ enum AureaText {
         "bone_attach_current": "已附加到：%1$@",
         "bone_attach_done": "%1$@的图层",
         "bone_attach_failed": "无法将层连接到骨骼上",
-    ] }
-    private static var zhPart2: [String: String] { [
         "bone_attach_hint": "该层沿着所选骨头的位置和旋转,在预览和导出中。",
         "bone_attach_menu_hint": "跟着手、头或三维模型的骨头",
         "bone_attach_no_rig": "没有在这种组合中操作的 3D 模型。",
@@ -92742,6 +94582,8 @@ enum AureaText {
         "cap053_export_failed": "无法保存文件。",
         "cap053_export_srt": "导出 SRT",
         "cap053_export_vtt": "导出 VTT",
+    ] }
+    private static var zhPart3: [String: String] { [
         "cap053_exported": "标题导出。",
         "cap053_find": "查找",
         "cap053_find_replace": "查找和替换",
@@ -92944,8 +94786,6 @@ enum AureaText {
         "conta_erro_expirada": "你的会议结束了。使用您的电子邮件和密码再次签名。",
         "conta_erro_limite": "太多的尝试。等几分钟再试一次",
         "conta_erro_rede": "没有连接。检查一下你的互联网再试一次",
-    ] }
-    private static var zhPart3: [String: String] { [
         "conta_erro_senha": "密码必须有8到128个字符。",
         "conta_erro_servico": "无法马上到达服务器。等会再试",
         "conta_excluida": "账户删除。",
@@ -93144,6 +94984,8 @@ enum AureaText {
         "deep_light_maps_intro": "导入贝贝时, 以与剪辑相同的宽度、 起始时间和帧率, 将波贝转换成相同的组成。隐藏时间轴中的通行证, 并将地图链接到这里。",
         "deep_light_maps_select": "选择要点亮的视频或图像, 然后打开该层的深光。",
         "deep_light_material": "材质",
+    ] }
+    private static var zhPart4: [String: String] { [
         "deep_light_metallic_map": "金属图",
         "deep_light_normal_map": "普通地图",
         "deep_light_output": "产出",
@@ -93346,8 +95188,6 @@ enum AureaText {
         "editor_alinhar_topo_tela": "与屏幕顶部对齐",
         "editor_altura": "高度",
         "editor_aparar_empurra_camadas_seguintes_excluir_fecha": "修剪会移动后续图层，删除会自动填补空隙",
-    ] }
-    private static var zhPart4: [String: String] { [
         "editor_aparar_fim_cabecote": "在播放头处修剪末尾",
         "editor_aparar_inicio_cabecote": "在播放头处修剪开头",
         "editor_aparar_projeto_cabecote": "在播放头处修剪项目",
@@ -93546,6 +95386,8 @@ enum AureaText {
         "editor_som_desligado_toque_ligar_segure_volume": "已静音 · 轻点恢复声音，长按调节音量",
         "editor_som_vira_camada_propria_video_fica": "声音会成为独立音频图层，原视频将静音",
         "editor_tamanho": "大小",
+    ] }
+    private static var zhPart5: [String: String] { [
         "editor_tamanho_estimado": "预计文件大小",
         "editor_tamanho_livre": "自定义尺寸",
         "editor_tela_cheia": "全屏",
@@ -93748,8 +95590,6 @@ enum AureaText {
         "edt_prop_scramble": "易移动字母",
         "edt_prop_skew": "扭曲",
         "edt_prop_spacing": "间距",
-    ] }
-    private static var zhPart5: [String: String] { [
         "edt_remap_speed": "播放头的速度: %1$@x",
         "edt_remap_speed_reverse": "播放头的速度: %1$@x 反转",
         "edt_rotation_axis": "旋转 %1$@",
@@ -93948,6 +95788,8 @@ enum AureaText {
         "environment_start": "背景开始",
         "environment_texture": "环境质地",
         "exp2_advanced": "高级",
+    ] }
+    private static var zhPart6: [String: String] { [
         "exp2_animator_a11y": "绘制视频框的像素艺术动画器",
         "exp2_bitrate": "比特率 (Mbps)",
         "exp2_bitrate_auto": "自动",
@@ -94150,8 +95992,6 @@ enum AureaText {
         "fn_vec_paths_title": "路径和运算符",
         "fonts_folder_cd": "文件夹 %1$@",
         "fonts_folder_closed": "已收起",
-    ] }
-    private static var zhPart6: [String: String] { [
         "fonts_folder_delete": "删除文件夹",
         "fonts_folder_delete_msg": "字体不会被删除，会回到总列表。",
         "fonts_folder_delete_q": "删除文件夹“%1$@”？",
@@ -94350,6 +96190,8 @@ enum AureaText {
         "fx045g_corrupt_amount": "腐败的力量",
         "fx045g_corrupt_offset": "腐败抵销",
         "fx045g_corrupt_opacity": "腐败不透明",
+    ] }
+    private static var zhPart7: [String: String] { [
         "fx045g_desc_block_glitch": "矩形区块被移位, 以 DaVinci 解析 Block Glitch 的风格, 互换和分割通道。控制区块大小、数量和频率。",
         "fx045g_desc_hyper_glitch": "重故障:滑动切片、错位块、RGB分割、像素纹理、压缩和交换颜色——所有这些都是由一个可想象的强度和种子驱动的。",
         "fx045g_desc_shift_channels": "选择每个频道(阿尔法、 红色、 绿色和蓝色)的来源: 另一频道、 亮度、 光度、 亮度、 饱和度、 满度或关闭。就像After Effects中的变换频道。",
@@ -94552,8 +96394,6 @@ enum AureaText {
         "fx_centro_y": "Y 中心",
         "fx_ciclos": "周期",
         "fx_colorir": "颜色化",
-    ] }
-    private static var zhPart7: [String: String] { [
         "fx_comparar": "比较",
         "fx_compensacao": "补偿",
         "fx_complexidade": "复杂程度",
@@ -94752,6 +96592,8 @@ enum AureaText {
         "fx_desc_light_sweep": "光刃穿过图像有了松动,它只照亮表面。",
         "fx_desc_ll_light_leak_elements": "相机漏光：最多三个漂移闪烁的色块。",
         "fx_desc_median_filter": "使用相邻像素删除孤立的斑点。",
+    ] }
+    private static var zhPart8: [String: String] { [
         "fx_desc_motion_oscillate": "沿着一个方向前后移动层,有可选的旋转和比例脉冲;衰变使运动自行定下来。",
         "fx_desc_motion_swing": "挥动层像一个钟摆围绕一个轴, 频率,阶段和腐烂。",
         "fx_desc_motion_twitch": "摇动一层:每次摇动都跳到一个新的位置、旋转和尺度,保持或放松到下一个位置。由种子重复。",
@@ -94954,8 +96796,6 @@ enum AureaText {
         "fx_desc_wn_wipe_pointalize_cells": "多边形单元随机切换的擦除。",
         "fx_desc_wn_wipe_weave_strands": "横竖交织的擦除。",
         "fx_desc_zp_zap_bolts": "两点之间的电光闪电，带弯曲、褶皱、分支和彩色辉光。",
-    ] }
-    private static var zhPart8: [String: String] { [
         "fx_deslocamento": "偏移",
         "fx_deslocamento_x": "偏移 X",
         "fx_deslocamento_y": "偏移 Y",
@@ -95154,6 +96994,8 @@ enum AureaText {
         "fx_name_minimax": "最小马克思",
         "fx_name_mirror": "镜像",
         "fx_name_mosaic": "马赛克 / LED",
+    ] }
+    private static var zhPart9: [String: String] { [
         "fx_name_motion_curve_blur": "动作曲线模糊",
         "fx_name_motion_tile": "移动牌",
         "fx_name_multiscale_glow": "多级光线",
@@ -95356,8 +97198,6 @@ enum AureaText {
         "fx_soft_rgb_threshold_red": "红软度",
         "fx_sombras": "阴影",
         "fx_sombreado": "阴影",
-    ] }
-    private static var zhPart9: [String: String] { [
         "fx_studio_grade_desc": "正确的暴露和白平衡。用轮子、曲线和选择性调整来调整颜色。",
         "fx_studio_grade_name": "色彩工作室",
         "fx_studio_look_desc": "选择一个外观, 调整其强度, 或导入 .cube LUT 以完成图像。",
@@ -95556,6 +97396,8 @@ enum AureaText {
         "fxl_adj_scale_chroma": "色度缩放",
         "fxl_adj_scale_colors": "按颜色缩放",
         "fxl_adj_scale_green": "绿色缩放",
+    ] }
+    private static var zhPart10: [String: String] { [
         "fxl_adj_scale_lights": "亮部缩放",
         "fxl_adj_scale_luma": "亮度缩放",
         "fxl_adj_scale_red": "红色缩放",
@@ -95758,8 +97600,6 @@ enum AureaText {
         "fxl_block_height": "块高",
         "fxl_block_offset": "块偏移",
         "fxl_block_width": "块宽度",
-    ] }
-    private static var zhPart10: [String: String] { [
         "fxl_block_width_2": "块宽度",
         "fxl_blotches": "闪闪发光",
         "fxl_blue_amount": "蓝色数额",
@@ -95958,6 +97798,8 @@ enum AureaText {
         "fxl_color_octaves": "颜色八进制",
         "fxl_color_phase": "颜色阶段",
         "fxl_color_phase_2": "颜色阶段",
+    ] }
+    private static var zhPart11: [String: String] { [
         "fxl_color_random": "颜色随机",
         "fxl_color_randomize": "颜色随机化",
         "fxl_color_space": "颜色空间",
@@ -96160,8 +98002,6 @@ enum AureaText {
         "fxl_debug_view_x_offset": "调试视图 X 关闭",
         "fxl_debug_view_y_offset": "调试视图 Y 关闭",
         "fxl_default_path": "默认路径",
-    ] }
-    private static var zhPart11: [String: String] { [
         "fxl_deformation_map": "变形图",
         "fxl_dehalo": "德哈罗",
         "fxl_deinterlace": "解开交错",
@@ -96360,6 +98200,8 @@ enum AureaText {
         "fxl_er_to_sx": "结束偏移 X",
         "fxl_er_to_sy": "结束偏移 Y",
         "fxl_error_amplitude": "错误振幅",
+    ] }
+    private static var zhPart12: [String: String] { [
         "fxl_error_density": "错误密度",
         "fxl_error_rate": "错误率",
         "fxl_escape_limit": "逃逸限制",
@@ -96562,8 +98404,6 @@ enum AureaText {
         "fxl_green_luminance": "绿色: 亮光",
         "fxl_green_midtone": "绿中色",
         "fxl_green_offset": "绿色部分",
-    ] }
-    private static var zhPart12: [String: String] { [
         "fxl_green_phase": "绿色阶段",
         "fxl_green_refraction": "绿色折射",
         "fxl_green_saturation": "绿色:饱和度",
@@ -96762,6 +98602,8 @@ enum AureaText {
         "fxl_left_hand": "左手",
         "fxl_left_twist": "左转",
         "fxl_length": "长度",
+    ] }
+    private static var zhPart13: [String: String] { [
         "fxl_lens_layer": "镜头层",
         "fxl_lens_softness": "镜头柔软",
         "fxl_lens_width": "镜头宽度",
@@ -96964,8 +98806,6 @@ enum AureaText {
         "fxl_minimum_luminance": "最小亮度",
         "fxl_minimum_opacity": "最小不透明度",
         "fxl_minimum_saturation": "最小饱和度",
-    ] }
-    private static var zhPart13: [String: String] { [
         "fxl_minimum_shake": "最小抖动",
         "fxl_minimum_shift": "最低轮班",
         "fxl_mirror_blend": "镜像混合",
@@ -97164,6 +99004,8 @@ enum AureaText {
         "fxl_proximity_x": "近似度 X",
         "fxl_proximity_y": "近似 Y",
         "fxl_proximity_z": "近似度 Z",
+    ] }
+    private static var zhPart14: [String: String] { [
         "fxl_ps_all_x": "全部条带偏移 X",
         "fxl_ps_all_y": "全部条带偏移 Y",
         "fxl_ps_at_end": "结束时",
@@ -97366,8 +99208,6 @@ enum AureaText {
         "fxl_red_luminance": "红: 亮度",
         "fxl_red_midtone": "红中色",
         "fxl_red_offset": "红偏移",
-    ] }
-    private static var zhPart14: [String: String] { [
         "fxl_red_phase": "红色阶段",
         "fxl_red_refraction": "红色折射",
         "fxl_red_saturation": "红色:饱和度",
@@ -97566,6 +99406,8 @@ enum AureaText {
         "fxl_s6_thr_m": "中间调阈值",
         "fxl_s6_thr_mix": "阈值柔和度",
         "fxl_s6_tile_edge": "瓦片边缘锐度",
+    ] }
+    private static var zhPart15: [String: String] { [
         "fxl_s6_tile_op": "瓦片不透明度",
         "fxl_s6_tile_rough": "瓦片粗糙度",
         "fxl_s6_tile_shape": "瓦片形状",
@@ -97768,8 +99610,6 @@ enum AureaText {
         "fxl_sk_bd2": "对角线 2 亮度",
         "fxl_sk_bx": "X 亮度",
         "fxl_sk_by": "Y 亮度",
-    ] }
-    private static var zhPart15: [String: String] { [
         "fxl_sk_sb": "蓝色大小",
         "fxl_sk_sd1": "对角线 1 大小",
         "fxl_sk_sd2": "对角线 2 大小",
@@ -97968,6 +99808,8 @@ enum AureaText {
         "fxl_table_position": "表格位置",
         "fxl_table_value": "表格价值",
         "fxl_take_matte_from_layer": "遮罩来源图层",
+    ] }
+    private static var zhPart16: [String: String] { [
         "fxl_tape_errors": "磁带错误",
         "fxl_tape_noise": "磁带噪音",
         "fxl_taper_end": "磁带尾端",
@@ -98170,8 +100012,6 @@ enum AureaText {
         "fxl_tr2_blur_rel_x": "X 相对模糊",
         "fxl_tr2_blur_rel_y": "Y 相对模糊",
         "fxl_tr2_blur_to": "入场模糊",
-    ] }
-    private static var zhPart16: [String: String] { [
         "fxl_tr2_foreground": "前景",
         "fxl_tr2_freq_rel_y": "Y 相对频率",
         "fxl_tr2_invert_pattern": "反转图案",
@@ -98370,6 +100210,8 @@ enum AureaText {
         "fxl_vt_gamma_enhance": "增强伽马 (线性源)",
         "fxl_vt_high": "高",
         "fxl_vt_high_f": "高",
+    ] }
+    private static var zhPart17: [String: String] { [
         "fxl_vt_image_prep": "图像预处理",
         "fxl_vt_input_fps": "输入帧率",
         "fxl_vt_inverse": "反向",
@@ -98572,8 +100414,6 @@ enum AureaText {
         "fxo_all_2": "全部",
         "fxo_all_edges": "全部边缘",
         "fxo_all_locked": "全部锁定",
-    ] }
-    private static var zhPart17: [String: String] { [
         "fxo_all_opaque": "全部不透明",
         "fxo_all_premultiplied": "全部提前变数",
         "fxo_all_sources": "全部来源",
@@ -98772,6 +100612,8 @@ enum AureaText {
         "fxo_coarse_grain": "粗粮",
         "fxo_color_burn": "颜色刻录",
         "fxo_color_correction_mask": "色彩校正蒙版",
+    ] }
+    private static var zhPart18: [String: String] { [
         "fxo_color_dodge": "颜色道奇",
         "fxo_color_only": "仅颜色",
         "fxo_color_values": "颜色值",
@@ -98974,8 +100816,6 @@ enum AureaText {
         "fxo_horizontal": "水平",
         "fxo_horizontal_12x4": "水平 12x4",
         "fxo_horizontal_2x2": "水平 2x2",
-    ] }
-    private static var zhPart18: [String: String] { [
         "fxo_horizontal_8x1": "水平 8x1",
         "fxo_horizontal_and_vertical": "水平和垂直",
         "fxo_horizontal_bands": "水平带",
@@ -99174,6 +101014,8 @@ enum AureaText {
         "fxo_pin_light": "平线",
         "fxo_pin_right": "右侧刺",
         "fxo_pin_top": "顶部",
+    ] }
+    private static var zhPart19: [String: String] { [
         "fxo_pin_vertical": "平线垂直",
         "fxo_pixel_dust": "像素粉尘",
         "fxo_plane": "平面",
@@ -99376,8 +101218,6 @@ enum AureaText {
         "fxo_stroke": "描边",
         "fxo_stroke_only": "只切换",
         "fxo_strong": "强",
-    ] }
-    private static var zhPart19: [String: String] { [
         "fxo_stucki": "斯图奇",
         "fxo_sty1_composite": "合成",
         "fxo_sty1_subtract_inv": "反向相减",
@@ -99576,6 +101416,8 @@ enum AureaText {
         "fxs_buffers": "缓冲",
         "fxs_cards": "贺卡",
         "fxs_cloud_bank": "云团",
+    ] }
+    private static var zhPart20: [String: String] { [
         "fxs_cloud_light": "光照",
         "fxs_cloud_motion": "运动",
         "fxs_cloud_realism": "真实感",
@@ -99778,8 +101620,6 @@ enum AureaText {
         "fxui_tool_mask_desc": "绘制显示或隐藏层段的形状。",
         "fxui_tool_mask_empty": "空 - 点击以绘制",
         "fxui_tool_masks_n": "蒙版：%1$ld",
-    ] }
-    private static var zhPart20: [String: String] { [
         "fxui_tool_remove_captions_q": "删除此层生成的字幕 ?",
         "fxui_tool_remove_masks_q": "从此层移除全部蒙版吗 ?",
         "gallery_access": "允许照片和视频显示您的画廊在这里。",
@@ -99978,6 +101818,8 @@ enum AureaText {
         "home_no_presets": "这里还没有预设。",
         "home_no_projects": "暂无项目",
         "home_no_projects_hint": "轻点「新建项目」开始创作。",
+    ] }
+    private static var zhPart21: [String: String] { [
         "home_no_results": "未找到项目",
         "home_pin": "置顶",
         "home_pinned": "已置顶",
@@ -100180,8 +102022,6 @@ enum AureaText {
         "image3d_err_empty": "这张图是完全透明的。",
         "image3d_from_files": "文件",
         "image3d_from_photos": "照片",
-    ] }
-    private static var zhPart21: [String: String] { [
         "image3d_front": "前方",
         "image3d_layer": "3D 图像",
         "image3d_no_alpha": "此图像没有透明度, 所以对象以帧的形状。使用 PNG , 没有背景。",
@@ -100380,6 +102220,8 @@ enum AureaText {
         "l2d_bp_waist": "叉腰",
         "l2d_bp_wave": "挥手",
         "l2d_breath": "呼吸",
+    ] }
+    private static var zhPart22: [String: String] { [
         "l2d_breath_rate": "每分钟呼吸次数",
         "l2d_brow_left": "左眉",
         "l2d_brow_right": "右眉",
@@ -100582,8 +102424,6 @@ enum AureaText {
         "layer_improve_source_checking": "正在检查录音...",
         "layer_improve_source_detail": "在高分辨率选择相同的完整记录",
         "layer_improve_source_done": "来源经更高分辨率更新",
-    ] }
-    private static var zhPart22: [String: String] { [
         "layer_improve_source_failed": "无法增强源素材。%1$@",
         "layer_improve_source_mismatch": "选择匹配框架、 时间和音频的相同记录。",
         "layer_improve_source_resolution": "选择宽度和高度较大的视频。",
@@ -100782,6 +102622,8 @@ enum AureaText {
         "mat_lib_tempered": "回火钢",
         "mat_lib_velvet": "天鹅绒",
         "mat_lib_water": "水",
+    ] }
+    private static var zhPart23: [String: String] { [
         "mat_lib_wax": "蜡",
         "mat_lib_wood": "木材",
         "mat_library": "逼真材质",
@@ -100984,8 +102826,6 @@ enum AureaText {
         "model3d_quality_light": "灯光",
         "model3d_quality_light_hint": "至 %1$@ 三角形,至 %2$ld px 的纹理",
         "model3d_quality_original": "原始",
-    ] }
-    private static var zhPart23: [String: String] { [
         "model3d_quality_original_hint": "具有适应性预览的原始源",
         "model3d_recommended": "建议",
         "model3d_risk_warning": "极重的三维模型可以耗尽内存、加热设备、减速或关闭应用程序。自己冒着生命危险使用",
@@ -101033,7 +102873,7 @@ enum AureaText {
         "motion_precomp_empty": "这里没有可用的控件。",
         "motion_precomp_publish": "展示控制",
         "motion_precomp_reset": "恢复原样",
-        "motion_release_body": "Aurea 1.2.6 (2252)\n• 3D 光晕重做：会被前方物体遮挡，并新增 8 种样式。\n• Aurea Live2D 采用全新 AI，可手动修正部件，自动动画可关闭。\n• 20 种 3D 材质，以及变形、重复器、表面散布、物理下落和摄像机运动。\n• 15 个新效果，卡片舞动重做。\n• 变声、音量均衡和仅导出音频。\n• 时间线不再吸附，一步撤销，卡顿更少。",
+        "motion_release_body": "Aurea 1.2.7 (2253)\n• 编辑器、时间轴和预览采用全新 Aurea 外观。\n• 效果集中在一个面板：点按即可试用，关键帧和曲线始终可见。\n• 3D 更简单：材质、颜色、图像、灯光、部件和场景都在一处。\n• 底部栏新增 3D 摄像机和空对象；文字预设和绘图移入“元素”。\n• AUREACUT 快速剪辑模式。\n• 修复卡顿以及 Discord 上反馈的问题。",
         "motion_repair_corners": "标记四角",
         "motion_repair_end": "点击审查条以设定范围末端。",
         "motion_repair_range": "维修范围从这里开始",
@@ -101184,6 +103024,8 @@ enum AureaText {
         "msg_posicione_o_cabecote_sobre_o_video": "把播放头放在视频上冻结帧。",
         "msg_preparando": "准备",
         "msg_preset_apagado": "删除预设“ %1$@ ”",
+    ] }
+    private static var zhPart24: [String: String] { [
         "msg_preset_de_legenda_invalido": "无效的标题预设",
         "msg_preset_nao_aplicado": "未应用预设: %1$@",
         "msg_preset_salvo": "预设“ %1$@” 已保存",
@@ -101386,8 +103228,6 @@ enum AureaText {
         "om_audio_title": "音频",
         "om_audio_unknown": "未知数",
         "om_audio_unreadable": "无法读取媒体",
-    ] }
-    private static var zhPart24: [String: String] { [
         "om_audio_unsupported": "此设备不支持此音频格式。",
         "om_badge_new": "新设",
         "om_convert_outline_035": "转换为大纲",
@@ -101586,6 +103426,8 @@ enum AureaText {
         "om_gs_size": "组宽度、 高度",
         "om_home_account": "账户",
         "om_home_action_export": "导出",
+    ] }
+    private static var zhPart25: [String: String] { [
         "om_home_empty_body": "Tap %1$@ 创建您的第一个工程。",
         "om_home_my_presets": "我的预设",
         "om_home_my_projects": "我的项目",
@@ -101788,8 +103630,6 @@ enum AureaText {
         "pack_text_1": "反转打字",
         "pack_text_2": "顺序单词",
         "pack_text_3": "闪烁器",
-    ] }
-    private static var zhPart25: [String: String] { [
         "pack_text_4": "软标题",
         "pack_text_5": "光辉的字幕",
         "palette_import": "导入调色板(PNG, JPG, .gpl, .hex)",
@@ -101948,6 +103788,37 @@ enum AureaText {
         "panel_efeito_removido": "效果已删除",
         "panel_efeitos": "效果",
         "panel_efeitos_camada": "图层效果",
+        "amin_add": "添加",
+        "amin_use": "使用",
+        "amin_search_effect": "搜索效果",
+        "amin_favorites": "收藏",
+        "amin_recents": "最近",
+        "amin_new_category": "分类",
+        "amin_manage_plugins": "管理插件",
+        "amin_details": "效果详情",
+        "amin_favorite": "加入收藏",
+        "amin_unfavorite": "取消收藏",
+        "amin_move_before": "前移",
+        "amin_move_after": "后移",
+        "amin_all_effects": "所有效果",
+        "amin_effects_empty": "点按“添加”，在此图层上试用效果。",
+        "amin_create": "创建",
+        "amin_more": "更多",
+        "amin_scene": "场景",
+        "amin_photo_3d": "3D 照片",
+        "amin_my_model": "我的模型",
+        "amin_part_pose": "部件姿态",
+        "amin_left": "向左",
+        "amin_right": "向右",
+        "amin_up": "向上",
+        "amin_down": "向下",
+        "amin_drag_light": "拖动光源",
+        "amin_light_position": "光源位置",
+        "amin_shadow": "阴影",
+        "amin_light_env": "光照环境",
+        "amin_show_background": "在背景中显示",
+        "amin_more_settings": "更多设置",
+        "amin_more_settings_hint": "光照、效果、质量",
         "panel_elipse": "椭圆",
         "panel_elipse_meio_camada_pronta_ajustar": "一层中间的椭圆准备调整",
         "panel_encolher_caber": "缩小到适合",
@@ -101988,6 +103859,8 @@ enum AureaText {
         "panel_extrair_audio_camada": "音频解开到一层",
         "panel_faiscas": "闪光",
         "panel_favoritar": "最爱",
+    ] }
+    private static var zhPart26: [String: String] { [
         "panel_fechar": "关闭",
         "panel_fechar_caminho": "关闭路径",
         "panel_ferramentas_pontos_transformam_forma_pronta_caminho": "点数工具将准备的形状变成一条自由的道路。",
@@ -102190,8 +104063,6 @@ enum AureaText {
         "panel_som": "声音",
         "panel_somar": "添加",
         "panel_sombra": "阴影",
-    ] }
-    private static var zhPart26: [String: String] { [
         "panel_sombra_x": "阴影 x",
         "panel_sombra_y": "阴影 y",
         "panel_sorteado": "随机",
@@ -102390,6 +104261,8 @@ enum AureaText {
         "particular_preset_fire": "开火",
         "particular_preset_fireflies": "萤火虫",
         "particular_preset_fireworks": "烟花",
+    ] }
+    private static var zhPart27: [String: String] { [
         "particular_preset_hearts": "红心",
         "particular_preset_leaves": "落叶",
         "particular_preset_petals": "金属",
@@ -102592,8 +104465,6 @@ enum AureaText {
         "plug_render_ms": "测试帧: %1$@毫秒",
         "plug_safety": "插件只运行在 GPU, 无法访问您的文件。Aurea在安装之前对设备进行编译和测试。",
         "plug_title": "效果插件",
-    ] }
-    private static var zhPart27: [String: String] { [
         "plugin_guide_download_detail": "提取 ZIP 访问指南并安装 .aureaplugin 示例。",
         "plugin_guide_download_failed": "无法保存 ZIP 软件包。",
         "plugin_guide_download_saved": "ZIP 软件包已保存。",
@@ -102792,6 +104663,8 @@ enum AureaText {
         "preset_logo_burst": "登录破灭",
         "preset_magic_dust": "魔尘",
         "preset_rain": "下雨声",
+    ] }
+    private static var zhPart28: [String: String] { [
         "preset_starfield": "星区",
         "preview_buffer_limited": "内存部分预览 / %1$ld 帧",
         "preview_buffer_note": "自动缓冲 : 准备即将到来的帧, 暂停播放。",
@@ -102994,8 +104867,6 @@ enum AureaText {
         "puppet_tab_mesh": "网格",
         "puppet_tab_params": "参数",
         "puppet_tab_pins": "图钉",
-    ] }
-    private static var zhPart28: [String: String] { [
         "puppet_tab_sway": "摆动",
         "pv2_cancel_run": "停止",
         "pv2_close": "关闭",
@@ -103194,6 +105065,8 @@ enum AureaText {
         "roto_clip_status": "剪切: %1$ld 切除 %2$ld 帧",
         "roto_done": "完成",
         "roto_download_failed": "无法准备模型。检查连接和空格, 然后再次添加效果。",
+    ] }
+    private static var zhPart29: [String: String] { [
         "roto_downloading": "正在下载剪切模型: %1$ld%%",
         "roto_failed": "某些帧的传播失败。再画一次中风或再次传播。",
         "roto_frame_pending": "这个帧: 计算剪断...",
@@ -103396,8 +105269,6 @@ enum AureaText {
         "scene_light_cone": "锥形角",
         "scene_light_directional": "方向光线",
         "scene_light_failed": "无法创建光。",
-    ] }
-    private static var zhPart29: [String: String] { [
         "scene_light_kind": "轻型号",
         "scene_light_penumbra": "薄膜",
         "scene_light_point": "点光",
@@ -103596,6 +105467,8 @@ enum AureaText {
         "sh_diag_ram": "内存：%1$@ MB · 预算 %2$@ MB · 原生堆 %3$@ MB · Java 堆 %4$@ MB",
         "sh_diag_scale": "缩放%1$@%2$@ 缩放%3$@X%4$@ 缩放%5$@",
         "sh_diag_seeks": "%1$@ 合并的%2$@ 标模帧 %3$@",
+    ] }
+    private static var zhPart30: [String: String] { [
         "sh_diag_system_free": "系统:%1$@ MB 不含%2$@ MB",
         "sh_diag_textures": "%1$@;别名%2$@;输油管%3$@;实时汇编%4$@",
         "sh_diag_thermal_critical": "关键",
@@ -103798,8 +105671,6 @@ enum AureaText {
         "social_attach_media": "添加照片或视频",
         "social_attach_preset": "预设",
         "social_attach_project": "项目",
-    ] }
-    private static var zhPart30: [String: String] { [
         "social_badge_blue": "创作者 · 蓝色",
         "social_badge_gold": "优秀创作者 · 金色",
         "social_badge_green": "测试员 · 绿色",
@@ -103998,6 +105869,8 @@ enum AureaText {
         "stress_last_export_hint": "报告包含编解码器、分辨率和导出结果等技术信息。",
         "stress_last_export_report": "上次项目导出",
         "stress_last_report": "最近的报告",
+    ] }
+    private static var zhPart31: [String: String] { [
         "stress_level_balanced": "均衡",
         "stress_level_intense": "高负载",
         "stress_preparando": "准备...",
@@ -104200,8 +106073,6 @@ enum AureaText {
         "terrain_mask_by_slope": "坡度",
         "terrain_mask_height": "高处",
         "terrain_mask_none": "所有位置",
-    ] }
-    private static var zhPart31: [String: String] { [
         "terrain_mask_painted": "绘制区域",
         "terrain_mask_uniform": "全部",
         "terrain_mat_dirt": "泥土",
@@ -104374,6 +106245,7 @@ enum AureaText {
         "text_transform_name": "文本转换",
         "theme_amethyst": "氨基",
         "theme_amoled": "AMOLED",
+        "theme_night": "夜晚",
         "theme_aurea": "Aurea",
         "theme_custom_base": "基础主题",
         "theme_custom_blur": "模糊",
@@ -104400,6 +106272,8 @@ enum AureaText {
         "theme_custom_image": "背景图片",
         "theme_custom_image_change": "更换图片",
         "theme_custom_image_failed": "无法打开这张图片。",
+    ] }
+    private static var zhPart32: [String: String] { [
         "theme_custom_image_note": "显示在主屏幕和设置中。编辑器保留主题背景，以免影响阅读。",
         "theme_custom_image_pick": "选择图片",
         "theme_custom_image_remove": "移除图片",
@@ -104602,8 +106476,6 @@ enum AureaText {
         "trash_restore_failed": "无法恢复项目。",
         "trash_restored": "%1$@ 已回到项目中。",
         "trash_tab": "回收站",
-    ] }
-    private static var zhPart32: [String: String] { [
         "trash_tab_count": "回收站（%1$ld）",
         "trash_title": "回收站",
         "trk_apply_stabilization": "应用稳定",

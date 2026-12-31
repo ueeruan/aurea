@@ -58,6 +58,9 @@ u32 foreign_family(bool hasForeign) noexcept {
     return hasForeign ? VK_QUEUE_FAMILY_FOREIGN_EXT : VK_QUEUE_FAMILY_EXTERNAL;
 }
 
+/// Handle do Vulkan como palavra da chave (ponteiro em 64 bits, inteiro em 32).
+template <class H> [[nodiscard]] u64 handle_word(H h) noexcept { return (u64)h; }
+
 } // namespace
 
 // =============================================================================
@@ -444,12 +447,6 @@ bool CommandListImpl::flush_descriptors() noexcept {
         // deslocamento dinâmico (barato: nada é escrito no set).
         return true;
     }
-    VkDescriptorSet set = backend_->allocate_set(*frame_, pipeline_->setLayout);
-    if (!set) {
-        (void)backend_->fail_recording(VK_ERROR_OUT_OF_DEVICE_MEMORY, "frame descriptor allocation");
-        return false;
-    }
-
     VkDescriptorImageInfo images[binding::kTextureSlots]{};
     VkDescriptorImageInfo storage[binding::kStorageImageSlots]{};
     VkDescriptorBufferInfo ubo{};
@@ -457,6 +454,9 @@ bool CommandListImpl::flush_descriptors() noexcept {
     VkDescriptorBufferInfo ssbo1{};
     VkWriteDescriptorSet writes[binding::kBindingCount]{};
     u32 n = 0;
+    DescriptorKey key;
+    u64* k = key.word;
+    u64 generalMask = 0;
 
     Texture& dummy = backend_->dummy_texture();
     for (u32 i = 0; i < binding::kTextureSlots; ++i) {
@@ -468,8 +468,10 @@ bool CommandListImpl::flush_descriptors() noexcept {
                                                                          : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         images[i].sampler = s ? s->sampler : backend_->default_sampler();
         if (t) t->lastUsedFrame = frame_->frameNumber;
+        *k++ = handle_word(images[i].imageView);
+        *k++ = handle_word(images[i].sampler);
+        if (images[i].imageLayout == VK_IMAGE_LAYOUT_GENERAL) generalMask |= 1ull << i;
         writes[n] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        writes[n].dstSet = set;
         writes[n].dstBinding = i;
         writes[n].descriptorCount = 1;
         writes[n].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -481,7 +483,6 @@ bool CommandListImpl::flush_descriptors() noexcept {
     ubo.offset = 0;
     ubo.range = uniformBuffer_ ? std::max<u32>(uniformSize_, 16) : 16;
     writes[n] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-    writes[n].dstSet = set;
     writes[n].dstBinding = binding::kUniform;
     writes[n].descriptorCount = 1;
     writes[n].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
@@ -501,8 +502,8 @@ bool CommandListImpl::flush_descriptors() noexcept {
         }
         storage[i].imageView = t ? t->view : dummyStorage.view;
         storage[i].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        *k++ = handle_word(storage[i].imageView);
         writes[n] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        writes[n].dstSet = set;
         writes[n].dstBinding = binding::kStorageImage0 + i;
         writes[n].descriptorCount = 1;
         writes[n].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
@@ -515,7 +516,6 @@ bool CommandListImpl::flush_descriptors() noexcept {
     ssbo.offset = 0;
     ssbo.range = VK_WHOLE_SIZE;
     writes[n] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-    writes[n].dstSet = set;
     writes[n].dstBinding = binding::kStorageBuffer;
     writes[n].descriptorCount = 1;
     writes[n].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -527,14 +527,31 @@ bool CommandListImpl::flush_descriptors() noexcept {
     ssbo1.offset = 0;
     ssbo1.range = VK_WHOLE_SIZE;
     writes[n] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-    writes[n].dstSet = set;
     writes[n].dstBinding = binding::kStorageBuffer1;
     writes[n].descriptorCount = 1;
     writes[n].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     writes[n].pBufferInfo = &ssbo1;
     ++n;
 
-    backend_->device_dispatch().vkUpdateDescriptorSets(backend_->device(), n, writes, 0, nullptr);
+    *k++ = handle_word(pipeline_->setLayout);
+    *k++ = generalMask;
+    *k++ = handle_word(ubo.buffer);
+    *k++ = ubo.range;
+    *k++ = handle_word(ssbo.buffer);
+    *k++ = handle_word(ssbo1.buffer);
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (const auto known = frame_->descriptorSets.find(key); known != frame_->descriptorSets.end()) {
+        set = known->second;
+    } else {
+        set = backend_->allocate_set(*frame_, pipeline_->setLayout);
+        if (!set) {
+            (void)backend_->fail_recording(VK_ERROR_OUT_OF_DEVICE_MEMORY, "frame descriptor allocation");
+            return false;
+        }
+        for (u32 i = 0; i < n; ++i) writes[i].dstSet = set;
+        backend_->device_dispatch().vkUpdateDescriptorSets(backend_->device(), n, writes, 0, nullptr);
+        frame_->descriptorSets.emplace(key, set);
+    }
     const u32 dynamicOffset = uniformBuffer_ ? uniformOffset_ : 0;
     backend_->device_dispatch().vkCmdBindDescriptorSets(cmd_, pipeline_->bindPoint, pipeline_->layout, 0, 1, &set, 1, &dynamicOffset);
     dirty_ = false;
@@ -1017,6 +1034,7 @@ Status Backend::begin_frame_impl(FrameBegin& out, bool withSurface) noexcept {
         if (const VkResult r = deviceFunctions_.vkResetDescriptorPool(device_, p, 0); r != VK_SUCCESS)
             return fail_recording(r, "vkResetDescriptorPool frame");
     f.descriptorPoolCursor = 0;
+    f.descriptorSets.clear();
     f.uniforms.reset();
     f.staging.reset();
     f.timerLabels.clear();

@@ -709,11 +709,18 @@ struct HomeFormatPlaceholder: View {
 // =============================================================================
 /// home/AureaLogo.kt: the four stroked passes and sphere, on the same 108-unit artboard.
 struct HomeBrandLogo: View {
+    /// Só o desenho, sem o quadrado de fundo e ocupando o espaço todo.
+    var bare = false
     var body: some View {
         Canvas { context, size in
             var drawing = context
-            drawing.scaleBy(x: size.width / 108, y: size.height / 108)
-            drawing.fill(Path(CGRect(x: 0, y: 0, width: 108, height: 108)), with: .color(AureaColors.background))
+            if bare {
+                drawing.scaleBy(x: size.width / 80, y: size.height / 80)
+                drawing.translateBy(x: -19, y: -13)
+            } else {
+                drawing.scaleBy(x: size.width / 108, y: size.height / 108)
+                drawing.fill(Path(CGRect(x: 0, y: 0, width: 108, height: 108)), with: .color(AureaColors.background))
+            }
             var tube = Path()
             tube.move(to: CGPoint(x: 26, y: 77))
             tube.addCurve(to: CGPoint(x: 62, y: 29), control1: CGPoint(x: 26, y: 45), control2: CGPoint(x: 39, y: 29))
@@ -738,7 +745,7 @@ struct HomeBrandLogo: View {
                          with: .radialGradient(sphereGradient, center: CGPoint(x: 83.4, y: 72), startRadius: 0, endRadius: 16.8))
             drawing.fill(Path(ellipseIn: CGRect(x: 83, y: 71.6, width: 3.2, height: 3.2)), with: .color(Color(hex: 0xEAF6FF).opacity(179.0 / 255.0)))
         }
-        .clipShape(RoundedRectangle(cornerRadius: HomeDims.logo * 0.22))
+        .clipShape(RoundedRectangle(cornerRadius: bare ? 0 : HomeDims.logo * 0.22))
         .accessibilityHidden(true)
     }
 }
@@ -943,7 +950,8 @@ struct OmegaProjectRow: View {
     private var card: some View {
         HStack(spacing: 0) {
             OmegaProjectThumb(entry: entry)
-            VStack(alignment: .leading, spacing: 8) {
+            // Com a linha das tags sobra menos altura: a ficha inteira cabe na linha.
+            VStack(alignment: .leading, spacing: entry.tags.isEmpty ? 8 : 4) {
                 // 1.2.0 (F12): ⚑ fixado e ★ favorito ao lado do nome; as tags embaixo.
                 HStack(spacing: 4) {
                     if entry.pinned {
@@ -970,15 +978,15 @@ struct OmegaProjectRow: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .omegaCardBackground(AureaColors.lightSurface, AureaColors.homeShadowSoft)
+        .omegaCardBackground(AureaSkin.on ? AureaColors.surface : AureaColors.lightSurface, cornerRadius: AureaSkin.radius(12, 22), AureaColors.homeShadowSoft)
         .overlay {
             if selecting && !marked {
-                RoundedRectangle(cornerRadius: 12).fill(AureaColors.lightSurface.opacity(0.5)).allowsHitTesting(false)
+                RoundedRectangle(cornerRadius: AureaSkin.radius(12, 22)).fill(AureaColors.lightSurface.opacity(0.5)).allowsHitTesting(false)
             }
         }
         // O retângulo é medido no toque do ⋯ (sem refazer a linha a cada quadro de rolagem).
         .background(OmegaFrameProbe(box: box))
-        .contentShape(RoundedRectangle(cornerRadius: 12))
+        .contentShape(RoundedRectangle(cornerRadius: AureaSkin.radius(12, 22)))
         .modifier(OmegaRowGestures(enabled: interactive, onTap: onOpen, onLong: {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             onLongPress()
@@ -1056,7 +1064,7 @@ struct OmegaProjectThumb: View {
         }
         .frame(width: OmegaHomeDims.thumb, height: OmegaHomeDims.thumb)
         .background(AureaColors.homeThumb)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: AureaSkin.radius(8, 15)))
     }
 }
 
@@ -1157,13 +1165,26 @@ private struct OmegaPillStyle: ButtonStyle {
     let selected: Bool
     func makeBody(configuration: Configuration) -> some View {
         let fill = selected ? AureaColors.homePillSelected : configuration.isPressed ? AureaColors.homePillPressed : AureaColors.homePillUnselected
-        let ink = selected ? AureaColors.homeOnPillSelected : configuration.isPressed ? AureaColors.homeOnPillPressed : AureaColors.homeOnPillUnselected
+        let ink: Color = selected ? (AureaSkin.on ? Color.white : AureaColors.homeOnPillSelected) : configuration.isPressed ? AureaColors.homeOnPillPressed : AureaColors.homeOnPillUnselected
         return Text(label).font(OmegaHomeType.pill).foregroundStyle(ink).lineLimit(1)
             .padding(.horizontal, 16).padding(.bottom, 2)
             .frame(minHeight: OmegaHomeDims.pill)
-            .background(fill, in: RoundedRectangle(cornerRadius: 12))
-            .omegaShadow(12, selected ? AureaColors.homeShadowStrong : AureaColors.homeShadowSoft)
+            .modifier(OmegaPillFace(selected: selected, fill: fill))
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+/// O fundo da pílula: a escolhida em tubo (visual do AUREA) ou o cartãozinho com sombra de antes.
+private struct OmegaPillFace: ViewModifier {
+    let selected: Bool
+    let fill: Color
+    @ViewBuilder func body(content: Content) -> some View {
+        if AureaSkin.on {
+            content.aureaPick(selected, Capsule(), idle: .clear)
+        } else {
+            content.background(fill, in: RoundedRectangle(cornerRadius: 12))
+                .omegaShadow(12, selected ? AureaColors.homeShadowStrong : AureaColors.homeShadowSoft)
+        }
     }
 }
 
@@ -1174,11 +1195,15 @@ struct OmegaSubtabs: View {
     let onSelect: (Int) -> Void
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
+            HStack(spacing: AureaSkin.on ? 0 : 12) {
                 ForEach(Array(options.enumerated()), id: \.offset) { index, option in
                     OmegaPill(label: option.label, selected: index == selected, tag: option.tag) { onSelect(index) }
                 }
-            }.padding(.horizontal, 16).padding(.vertical, 6)
+            }
+            // Visual do AUREA: as abas dentro de uma cápsula, a escolhida em tubo.
+            .padding(AureaSkin.on ? 3 : 0)
+            .background { if AureaSkin.on { Capsule().fill(AureaColors.chip) } }
+            .padding(.horizontal, 16).padding(.vertical, 6)
         }
     }
 }
@@ -1429,7 +1454,7 @@ struct HomeFilterChip: View {
             Text(label).font(OmegaHomeType.small).lineLimit(1)
                 .foregroundStyle(selected ? Color.white : AureaColors.lightText)
                 .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(Capsule().fill(selected ? AureaColors.accent : Color.white.opacity(0.08)))
+                .aureaPick(selected && AureaSkin.on, Capsule(), idle: AureaSkin.on ? AureaColors.chip : selected ? AureaColors.accent : Color.white.opacity(0.08))
         }
         .buttonStyle(AureaPressStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])

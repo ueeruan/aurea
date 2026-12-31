@@ -384,6 +384,24 @@ struct DeferredRelease {
     void* ctx = nullptr;
 };
 
+/// O que um conjunto de descritores aponta. O deslocamento do uniform fica de
+/// fora (é dinâmico): desenhos que só mudam ele usam o mesmo conjunto.
+struct DescriptorKey {
+    static constexpr u32 kWords = binding::kTextureSlots * 2 + binding::kStorageImageSlots + 6;
+    u64 word[kWords]{};
+    [[nodiscard]] bool operator==(const DescriptorKey& o) const noexcept {
+        for (u32 i = 0; i < kWords; ++i) if (word[i] != o.word[i]) return false;
+        return true;
+    }
+};
+struct DescriptorKeyHash {
+    [[nodiscard]] usize operator()(const DescriptorKey& k) const noexcept {
+        u64 h = 0xcbf29ce484222325ull;
+        for (const u64 w : k.word) { h ^= w; h *= 0x9E3779B97F4A7C15ull; h ^= h >> 29; }
+        return static_cast<usize>(h);
+    }
+};
+
 struct FrameContext {
     VkCommandPool   pool = VK_NULL_HANDLE;
     VkCommandBuffer cmd = VK_NULL_HANDLE;
@@ -395,6 +413,10 @@ struct FrameContext {
     VkSemaphore     acquired = VK_NULL_HANDLE;
     std::vector<VkDescriptorPool> descriptorPools;
     u32             descriptorPoolCursor = 0;
+    /// Conjuntos já escritos neste quadro. Uma cena 3D com sombras repete as mesmas
+    /// texturas em cada passe e gastava um conjunto novo por desenho: no Adreno isso
+    /// acabava em aborto dentro de vkAllocateDescriptorSets ao abrir o projeto.
+    std::unordered_map<DescriptorKey, VkDescriptorSet, DescriptorKeyHash> descriptorSets;
     HostRing        uniforms;
     HostRing        staging;
     VkQueryPool     queries = VK_NULL_HANDLE;

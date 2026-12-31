@@ -27,6 +27,8 @@ struct PreviewMetalView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MetalPreviewView {
         let view = MetalPreviewView()
+        // A mesma cor que o motor põe em volta do quadro, para não piscar antes do primeiro.
+        if AureaSkin.on && !model.usesStudio { view.backgroundColor = UIColor(AureaColors.editorCanvas) }
         view.device = model.device
         view.engine = model.engine
         // Commands, resource completion and refinement wake the shared render

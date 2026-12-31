@@ -181,7 +181,10 @@ fun PanelContent(
         // Com camada escolhida, o título da seção mora na barra de cima
         // (SectionTopBar, redesenho 2026-09-29); o cabeçalho próprio só fica
         // para o painel aberto sem camada (legendas).
-        if (panel != EditorPanel.Curve && (!hasLayer || alwaysHeader)) PanelHeader(title, onBack = onClose)
+        val min = com.aurea.aurea.ui.theme.AureaSkin.on && !studio && hasLayer && (panel == EditorPanel.Effects || panel == EditorPanel.Element3D)
+        if (min && alwaysHeader) PanelBar(title, onClose, moreEntries = PanelBarActions.more, trailing = { PanelBarActions.trailing?.invoke(this) })
+        else if (panel != EditorPanel.Curve && (!hasLayer || alwaysHeader)) PanelHeader(title, onBack = onClose)
+        com.aurea.aurea.ui.ds.AureaMin(min) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             // Legendas não dependem de camada escolhida: ficam FORA do `hasLayer`.
             if (panel == EditorPanel.Captions) {
@@ -238,8 +241,9 @@ fun PanelContent(
             }
             // UI v2 (teste): o teclado abre na área do painel, nunca por cima da timeline.
             if (com.aurea.aurea.config.UiV2.animV2) keypad?.let { r ->
-                androidx.compose.runtime.key(r) { NumericKeypadSheet(r, inline = true, onDismiss = { if (keypad === r) keypad = null }) }
+                androidx.compose.runtime.key(r) { com.aurea.aurea.ui.ds.AureaMinOff { NumericKeypadSheet(r, inline = true, onDismiss = { if (keypad === r) keypad = null }) } }
             }
+        }
         }
     }
 
@@ -278,6 +282,15 @@ internal object PanelRequests {
 internal object PanelBarActions {
     var more by mutableStateOf<List<MenuEntry>?>(null)
     var trailing by mutableStateOf<(@Composable RowScope.() -> Unit)?>(null)
+    /** Título próprio do painel aberto (o nome do efeito ou do objeto 3D); nulo = o da seção. */
+    var title by mutableStateOf<String?>(null)
+}
+
+/** O título da barra enquanto o painel estiver na tela. */
+@Composable
+internal fun PublishBarTitle(title: String?) {
+    androidx.compose.runtime.SideEffect { PanelBarActions.title = title }
+    DisposableEffect(Unit) { onDispose { PanelBarActions.title = null } }
 }
 
 /** Publica as ações da barra enquanto o painel estiver na tela (some ao sair). */
@@ -305,7 +318,7 @@ fun EffectsBrowserSheet(store: EditorStore, onOpenPanel: (EditorPanel) -> Unit =
 @Composable
 internal fun panelSectionTitle(store: EditorStore, panel: EditorPanel): String = when (panel) {
     EditorPanel.Transform -> stringResource(R.string.sh_dock_transform)
-    EditorPanel.Effects -> stringResource(R.string.panel_efeitos)
+    EditorPanel.Effects -> PanelBarActions.title ?: stringResource(R.string.panel_efeitos)
     EditorPanel.Curve -> stringResource(R.string.panel_easing_curve)
     EditorPanel.Appearance -> stringResource(R.string.panel_mistura_opacidade)
     EditorPanel.Speed -> stringResource(R.string.panel_tempo_velocidade)
@@ -317,7 +330,7 @@ internal fun panelSectionTitle(store: EditorStore, panel: EditorPanel): String =
     EditorPanel.Particles -> stringResource(R.string.panel_particulas)
     EditorPanel.Tracking -> stringResource(R.string.trk_motion_title)
     EditorPanel.CameraTracking -> stringResource(R.string.cam_tracker_title)
-    EditorPanel.Element3D -> when (Element3DRequest.face) {
+    EditorPanel.Element3D -> PanelBarActions.title ?: when (Element3DRequest.face) {
         // F6: o título diz o assunto aberto.
         Face3D.All, Face3D.Material -> stringResource(R.string.c3d_title)
         Face3D.Object -> when {

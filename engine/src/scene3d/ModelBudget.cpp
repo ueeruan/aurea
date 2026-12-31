@@ -73,6 +73,22 @@ u64 scene_asset_memory_bytes(const SceneAsset& s) noexcept {
     return bytes;
 }
 
+void SharedPixelLedger::add(const SceneAsset& scene) {
+    for (const Image& i : scene.images) if (i.sharedRgba) used_.insert(i.sharedRgba.get());
+}
+
+u64 SharedPixelLedger::new_bytes(const SceneAsset& scene) const noexcept {
+    u64 bytes = scene_asset_memory_bytes(scene);
+    for (usize n = 0; n < scene.images.size(); ++n) {
+        const auto& shared = scene.images[n].sharedRgba;
+        if (!shared || !used_.contains(shared.get())) continue;
+        if (std::any_of(scene.images.begin(), scene.images.begin() + static_cast<std::ptrdiff_t>(n),
+                [&](const Image& earlier) { return earlier.sharedRgba == shared; })) continue;
+        bytes -= std::min<u64>(bytes, shared->capacity());
+    }
+    return bytes;
+}
+
 u64 model_memory_budget(const DeviceMemoryHint& hint) noexcept {
     // Pico, não residente: o import segura o arquivo lido, a parte em
     // precisão cheia e a cópia de envio para a GPU ao mesmo tempo. Uma fração

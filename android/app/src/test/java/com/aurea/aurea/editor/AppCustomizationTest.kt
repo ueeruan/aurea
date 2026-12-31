@@ -17,8 +17,7 @@ class AppCustomizationTest {
         val c = AppCustomization.decode { null }
         assertTrue(c.isDefault)
         assertEquals(AppCustomization.DEFAULT, c)
-        // A barra de adicionar de hoje: ADD_BAR_TABS com Legendas depois de Elemento.
-        val today = ADD_BAR_TABS.flatMap { if (it == AddTab.Element) listOf(it.name, ADD_BAR_CAPTIONS) else listOf(it.name) }
+        val today = ADD_BAR_TABS.map { it.name } + listOf(ADD_BAR_CAMERA, ADD_BAR_NULL, ADD_BAR_CAPTIONS)
         assertEquals(today, c.addBar.visible)
         assertEquals(AppCustomization.TRANSPORT_DEFAULT, c.transport.visible)
     }
@@ -73,18 +72,18 @@ class AppCustomizationTest {
     }
 
     @Test fun futureVersionButtonAppearsAutomatically() {
-        // Gravado por uma versão sem "Vector" e com um id que não existe mais.
+        // Gravado antes de Câmera 3D e Nulo na barra, com ids que saíram dela.
         val saved = mapOf(
             AppCustomization.KEY_SCHEMA to "1",
             AppCustomization.KEY_ADD_ORDER to "Media,Shape,Audio,Text,Element,Captions,TextPresets,Model3D,Draw,Old",
-            AppCustomization.KEY_ADD_HIDDEN to "Old,Draw",
+            AppCustomization.KEY_ADD_HIDDEN to "Old,Draw,Audio",
         )
         val c = AppCustomization.decode { saved[it] }
         assertEquals(
-            listOf("Media", "Shape", "Audio", "Text", "Element", "Captions", "TextPresets", "Model3D", "Draw", "Vector"),
+            listOf("Media", "Shape", "Audio", "Text", "Element", "Captions", "Model3D", "Camera3D", "Null"),
             c.addBar.order,
         )
-        assertEquals(setOf("Draw"), c.addBar.hidden)
+        assertEquals(setOf("Audio"), c.addBar.hidden)
         assertTrue(c.layerToolsDefault)
         assertTrue(c.transportDefault)
         assertEquals(ButtonSize.Normal, c.buttonSize)

@@ -351,6 +351,22 @@ AUREA_TEST(BgRemove, AnalyzeCachesEveryFrameAndMatchesOnDemandExport) {
     }
 }
 
+// Discord 1587127223541047497: o clipe do iPhone com Remover fundo não exportava.
+// Taxa variável: a contagem estimada passa do último quadro que existe.
+AUREA_TEST(BgRemove, FramesPastTheRealEndReuseTheLastFrame) {
+    constexpr u32 real = 6;
+    aurea::test::SyntheticFactory factory(video_config(real));
+    ai::DepthMapService fg(true);
+    ai::BgRemoveService service(ai::make_bg_matte_store());
+    auto src = make_source(&fg, &factory, real);
+    src.frameCount = real + 3;
+    src.asset.video.frameCount = FrameIndex{real + 3};
+    for (const i64 frame : {i64{real - 1}, i64{real}, i64{real + 2}})
+        AUREA_CHECK(service.compute(src, frame).matte != nullptr);
+    src.refine.radius = 4.0f;
+    AUREA_CHECK(service.compute(src, real + 2).refined != nullptr);
+}
+
 AUREA_TEST(BgRemove, UnreadableFrameDoesNotKeepTheWorkerSpinning) {
     // A prévia: cada aviso de "pronto" redesenha e pede o mesmo quadro de novo.
     struct Preview {

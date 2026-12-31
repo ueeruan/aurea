@@ -601,6 +601,7 @@ private fun SecretDialogField(value: String, onValueChange: (String) -> Unit, pl
 /** Nome de cada tema (o id é o salvo nos Ajustes). */
 @Composable
 internal fun themeName(id: String): String = stringResource(when (id) {
+    "night" -> R.string.theme_night
     "amoled" -> R.string.theme_amoled
     "old_aurea" -> R.string.theme_old_aurea
     "midnight" -> R.string.theme_midnight

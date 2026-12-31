@@ -1173,6 +1173,8 @@ struct EffectSearchRequest: Identifiable {
     var targetsAreCurrent: () -> Bool = { true }
     /// 1.2.2: abre na aba Plugins (o "Instalar" de um plugin ausente na pilha).
     var plugins = false
+    /// Sem caixas (31/12/2026): meia folha com a prévia à vista; tocar experimenta (EffectMinBrowser.swift).
+    var tries = false
 }
 
 /// Rows and details use the same compatibility information for a null layer.
@@ -1180,7 +1182,7 @@ private struct FxNullEffectScopeKey: EnvironmentKey {
     static let defaultValue: Set<UInt32>? = nil
 }
 
-private extension EnvironmentValues {
+extension EnvironmentValues {
     var fxNullEffectScope: Set<UInt32>? {
         get { self[FxNullEffectScopeKey.self] }
         set { self[FxNullEffectScopeKey.self] = newValue }
@@ -1214,14 +1216,14 @@ private struct FxThumbnailWorkKey: EnvironmentKey {
     static let defaultValue = true
 }
 
-private extension EnvironmentValues {
+extension EnvironmentValues {
     var fxThumbnailWork: Bool {
         get { self[FxThumbnailWorkKey.self] }
         set { self[FxThumbnailWorkKey.self] = newValue }
     }
 }
 
-private extension View {
+extension View {
     @ViewBuilder
     func observeFxScrolling(_ scrolling: Binding<Bool>) -> some View {
         if #available(iOS 18.0, *) {
@@ -1232,7 +1234,7 @@ private extension View {
     }
 }
 
-private struct FxCustomCategory: Decodable, Identifiable {
+struct FxCustomCategory: Decodable, Identifiable {
     let id: String
     let name: String
     let items: [UInt32]
@@ -1295,6 +1297,11 @@ struct EffectAddSheet: View {
     @State private var compatibleOnly = false
     /// 0.3.2: efeito pago sem o acesso abre o paywall das assinaturas (HyperEffectGate; 16/11/2026).
     @State private var hyperLocked: PaidItem?
+    /// Sem caixas: o efeito em experiência, a aba pedida e os efeitos que a camada tinha ao abrir
+    /// (experimentando, os recomendados não mudam de ordem a cada toque).
+    @StateObject private var trial = EffectTrial()
+    @State private var minTab: String?
+    @State private var appliedAtOpen: [UInt32]?
     @ObservedObject private var entitlements = HyperEntitlements.shared
     @ObservedObject private var runtime = PluginRuntime.shared
 
@@ -1319,10 +1326,16 @@ struct EffectAddSheet: View {
         let plugins = compatiblePlugins(enabledPlugins)
         let pickable = applicable + plugins
         ZStack {
-            browser(catalog: catalog, applicable: applicable, plugins: plugins, nullLayer: nullLayer)
-                .allowsHitTesting(!searching && detail == nil)
-                .accessibilityHidden(searching || detail != nil)
-            if searching {
+            if request.tries {
+                AnyView(minBrowser(catalog: catalog, applicable: applicable, plugins: plugins, nullLayer: nullLayer))
+                    .allowsHitTesting(detail == nil)
+                    .accessibilityHidden(detail != nil)
+            } else {
+                browser(catalog: catalog, applicable: applicable, plugins: plugins, nullLayer: nullLayer)
+                    .allowsHitTesting(!searching && detail == nil)
+                    .accessibilityHidden(searching || detail != nil)
+            }
+            if searching && !request.tries {
                 FxSearchPane(sorted: fxDistinctEffects(catalog + plugins),
                              chips: $searchChips, onAdd: add, onDetail: openDetail,
                              onClose: { if request.browse { searching = false } else { close() } })
@@ -1333,12 +1346,13 @@ struct EffectAddSheet: View {
             if let current = detail {
                 FxDetailOverlay(entries: current.entries, startIndex: current.index, closeSignal: detailClose, variants: true,
                                 prefs: prefs, onClosed: { if detail?.id == current.id { detail = nil } }, onAdd: add,
-                                onTag: { tag in detail = nil; openSearch([tag]) })
+                                onTag: { tag in detail = nil; if request.tries { searchChips = [tag] } else { openSearch([tag]) } })
                     .id(current.id)
             }
         }
         .environment(\.fxNullEffectScope, Set(pickable.map(\.typeId)))
         .onAppear {
+            if appliedAtOpen == nil { appliedAtOpen = model.effects.map(\.typeId) }
             if request.browse { runCategory(FxCategoryCommand(op: "list")) }
         }
         .sheet(item: $hyperLocked) { item in PaywallSheet(item: item) { hyperLocked = nil } }
@@ -1350,7 +1364,7 @@ struct EffectAddSheet: View {
                                   busy: categoryBusy, error: categoryError,
                                   onCancel: { categorySheet = nil }, onSave: { command in
                 runCategory(command) { reply in
-                    if let id = reply.id { customGroupId = id }
+                    if let id = reply.id { if request.tries { minTab = id } else { customGroupId = id } }
                     categorySheet = nil
                 }
             })
@@ -1407,12 +1421,20 @@ struct EffectAddSheet: View {
     /// Adicionar (do detalhe ou de Recentes/Favoritos): grava nos recentes, fecha
     /// e adiciona — com a variação — ou abre a ferramenta.
     private func add(_ entry: EffectCatalogItem, _ preset: Int) {
-        guard request.targetsAreCurrent() else { close(); return }
+        guard request.targetsAreCurrent() else { trial.keep(); close(); return }
         if fxEffectGroupOf(entry) == .plugins || model.plugins.contains(where: { $0.effectTypeId == entry.typeId }) {
             guard compatiblePlugins(enabledPluginEffects).contains(where: { $0.typeId == entry.typeId }) else { return }
         } else if model.selectedEffectCatalogKind == UInt32(TimelineLayerType.null.kind) &&
                     !request.sorted.contains(where: { $0.typeId == entry.typeId }) { return }
         if HyperEffectGate.locked(typeId: entry.typeId) { hyperLocked = .effect(entry.typeId, name: fxPickerEntryName(entry)); return }
+        if request.tries {
+            if fxEffectTriesOut(entry.typeId) {
+                trial.start(entry, preset: preset, in: model)
+                detail = nil
+                return
+            }
+            trial.revert(in: model)
+        }
         let tool = fxEffectToolOf(entry.typeId)
         let variant = tool == nil ? preset : -1
         prefs.addRecent(FxEffectRef(entry.typeId, preset: variant))
@@ -1431,6 +1453,52 @@ struct EffectAddSheet: View {
         if let pickVariant = request.onPickVariant { pickVariant(entry, variant) }
         else if variant < 0 { request.onPick(entry) }
         else { model.addEffectWithPreset(entry.typeId, preset: variant) }
+    }
+
+    /// A folha sem caixas (EffectMinBrowser.swift), com o mesmo catálogo e as mesmas categorias.
+    private func minBrowser(catalog: [EffectCatalogItem], applicable: [EffectCatalogItem],
+                            plugins: [EffectCatalogItem], nullLayer: Bool) -> some View {
+        let sorted: [EffectCatalogItem] = applicable + plugins
+        let presetCount: (UInt32) -> Int = { typeId in fxEffectToolOf(typeId) == nil ? model.engine.effectPresets(typeId).count / 2 : 0 }
+        let recents: [EffectCatalogItem] = fxDistinctEffects(fxRecentItems(prefs.recentRefs, sorted, presetCount: presetCount).map(\.entry))
+        let favorites: [EffectCatalogItem] = fxDistinctEffects(fxFavoriteItems(prefs.favoriteRefs, sorted, presetCount: presetCount).map(\.entry))
+        let layerHasAudio = ((model.detail["audioFlags"] as? NSNumber)?.uint32Value ?? 0) & 4 != 0
+        let recommended: [EffectCatalogItem] = fxRecommendedEffects(applicable, layerKind: model.selectedEffectCatalogKind,
+            applied: appliedAtOpen ?? model.effects.map(\.typeId), max: 18, layerHasAudio: layerHasAudio)
+        let scope: AnyView? = nullLayer ? AnyView(HStack(spacing: 8) {
+            Text(AureaText.t("fx_browser_null_scope")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button { compatibleOnly.toggle() } label: {
+                Text(AureaText.t(compatibleOnly ? "fx_browser_all_effects" : "fx_browser_compatible_effects"))
+                    .font(.aurea(size: 13, weight: .semibold)).foregroundStyle(AureaSkin.brand).frame(minHeight: AureaDims.minTap)
+            }
+            .buttonStyle(.plain).accessibilityIdentifier("effects.scope.toggle")
+        }.padding(.horizontal, 20)) : nil
+        return EffectMinBrowser(trial: trial, prefs: prefs, entries: fxDistinctEffects(catalog + plugins), recommended: recommended,
+                                recents: recents, favorites: favorites, groups: fxSortedGroups(catalog),
+                                plugins: fxSortedByName(plugins, fxPickerEntryName), custom: customCategories, chips: $searchChips,
+                                startOnPlugins: request.plugins, selectTab: $minTab, scope: scope,
+                                onTry: { add($0, -1) }, onDetail: openDetail,
+                                onNewCategory: { categoryError = nil; categorySheet = .create },
+                                customPage: { category in AnyView(customPane(category, catalog: catalog)) },
+                                onUse: {
+                                    if let ref = trial.ref { prefs.addRecent(ref) }
+                                    trial.keep()
+                                    close()
+                                },
+                                onCancel: { trial.revert(in: model); close() })
+    }
+
+    private func customPane(_ category: FxCustomCategory, catalog: [EffectCatalogItem]) -> some View {
+        let entries = fxDistinctEffects(catalog + fxVisibleCatalogEffects(model.effectCatalog))
+        return FxCustomCategoryPane(category: category, entries: entries, store: model.effectPreviews,
+                                    busy: categoryBusy, error: categoryError, onAdd: add, onDetail: openDetail,
+                                    onOpenPicker: { categoryError = nil; categorySheet = .add(category) },
+                                    onRemove: { runCategory(FxCategoryCommand(op: "remove", id: category.id, items: [$0])) },
+                                    onReorder: { items, done in
+            runCategory(FxCategoryCommand(op: "reorder", id: category.id, items: items)) { _ in done() }
+        }, onClearError: { categoryError = nil })
+        .id(category.id)
     }
 
     private func browser(catalog: [EffectCatalogItem], applicable: [EffectCatalogItem],
@@ -1466,15 +1534,7 @@ struct EffectAddSheet: View {
                 if showingPlugins {
                     PluginManagerView()
                 } else if let customGroup {
-                    let entries = fxDistinctEffects(catalog + fxVisibleCatalogEffects(model.effectCatalog))
-                    FxCustomCategoryPane(category: customGroup, entries: entries, store: model.effectPreviews,
-                                         busy: categoryBusy, error: categoryError, onAdd: add, onDetail: openDetail,
-                                         onOpenPicker: { categoryError = nil; categorySheet = .add(customGroup) },
-                                         onRemove: { runCategory(FxCategoryCommand(op: "remove", id: customGroup.id, items: [$0])) },
-                                         onReorder: { items, done in
-                        runCategory(FxCategoryCommand(op: "reorder", id: customGroup.id, items: items)) { _ in done() }
-                    }, onClearError: { categoryError = nil })
-                    .id(customGroup.id)
+                    customPane(customGroup, catalog: catalog)
                 } else if let group {
                     FxGroupGrid(entries: group.entries, store: model.effectPreviews, onAdd: add, onDetail: openDetail,
                                 onScrolled: { if gridScrolled != $0 { gridScrolled = $0 } },
@@ -2114,7 +2174,7 @@ private struct FxHyperLockBadge: View {
 }
 
 /// O selo de 23 no canto: cadeado Hyper ou o "!" de efeito pesado.
-private struct FxEffectBadge: View {
+struct FxEffectBadge: View {
     let entry: EffectCatalogItem
     var body: some View {
         if HyperEffectGate.locked(typeId: entry.typeId) {
@@ -2149,7 +2209,7 @@ private struct FxNewBadge: View {
 /// A prévia do motor no quadro (a foto inteira com o efeito). Ferramenta
 /// mostra a cartela dela; sem prévia (desligada, gerando ou indisponível), a
 /// cartela da categoria.
-private struct FxAfterThumb: View {
+struct FxAfterThumb: View {
     let entry: EffectCatalogItem
     let store: EffectPreviewStore
     var generate = true
@@ -2478,7 +2538,7 @@ private struct FxCatalogEffectRow: View {
 // =============================================================================
 
 /// Cantos de cima arredondados (o `UnevenRoundedRectangle` é só do iOS 17).
-private struct FxTopRoundedShape: Shape {
+struct FxTopRoundedShape: Shape {
     let radius: CGFloat
     func path(in rect: CGRect) -> Path {
         Path(UIBezierPath(roundedRect: rect, byRoundingCorners: [.topLeft, .topRight],
@@ -2954,7 +3014,7 @@ struct EffectAboutSheet: View {
 //  um shader ISF (.fs), ver o que está instalado (autor, versão, se funciona neste
 //  aparelho) e remover. O guia de criação completo mora em docs/plugins.
 // =============================================================================
-private struct PluginManagerView: View {
+struct PluginManagerView: View {
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var runtime = PluginRuntime.shared
     @State private var removing: FxPluginInfo?

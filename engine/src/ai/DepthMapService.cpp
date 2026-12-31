@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <cstring>
 #include <new>
 #include <system_error>
@@ -384,15 +385,42 @@ bool DepthMapService::decode_locked(const Job& job, FrameRef& frame) {
         decoderPts_ = -1;
     }
     frame = FrameRef{};
+    const u64 pressureUntil = monotonic_ns() + 2'000'000'000ull;
     bool broken = true;   // sem quadro e sem fim de arquivo: o decoder não serve
     // Um GOP longo no máximo: um decoder que nunca chega ao alvo não prende o worker.
     for (u32 i = 0; i < 1200 && !frame; ++i) {
         if (cancel_.load(std::memory_order_relaxed)) return false;
         i64 pts = 0;
         bool eos = false;
-        if (!dec.next_frame(deliverFrom, frame, pts, eos).ok()) break;
+        const Status next = dec.next_frame(deliverFrom, frame, pts, eos);
+        // Buffers ocupados (o export decodifica o mesmo clipe): passa sozinho.
+        if (next.code() == Errc::BudgetExceeded && monotonic_ns() < pressureUntil) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            continue;
+        }
+        if (!next.ok()) break;
         decoderPts_ = pts;
         if (eos && !frame) { broken = false; break; }
+    }
+    // Vídeo de taxa variável (iPhone) ou com som mais longo que a imagem: a
+    // contagem de quadros passa do último quadro real. O último vale até o fim,
+    // como na tela; sem isto o Remover fundo falhava ali e o export parava.
+    if (!frame && !broken) {
+        for (const i64 back : {4 * job.frameUs, i64{1'000'000}, job.targetUs}) {
+            const i64 from = std::max<i64>(0, job.targetUs - back);
+            if (!dec.seek_to_keyframe(from).ok()) { broken = true; break; }
+            for (u32 i = 0; i < 1200; ++i) {
+                if (cancel_.load(std::memory_order_relaxed)) return false;
+                FrameRef later;
+                i64 pts = 0;
+                bool eos = false;
+                if (!dec.next_frame(from, later, pts, eos).ok()) break;
+                if (later) frame = std::move(later);
+                if (eos) break;
+            }
+            if (frame || from == 0) break;
+        }
+        if (frame) { decoderPts_ = -1; return true; }
     }
     if (!frame) {
         decoderPts_ = -1;   // a posição é desconhecida: o próximo pedido faz seek

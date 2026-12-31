@@ -402,21 +402,25 @@ AUREA_TEST(ExportAttempts, GpuHeavyFailuresArmALighterRetryOfTheSameRequest) {
     AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0), 0u);
     ledger.record(ran(0, 2.0, 59));
     AUREA_CHECK_EQ(ledger.next_at(0, ExportRetryKind::GpuTime, request, t0), 0u | kExportAttemptWait);
-    AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0 + 1'500'000'000ull), 1u);
+    AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0 + 1'500'000'000ull), 2u);
     AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0 + 1'600'000'000ull), 0u);   // lido e desarmado
-    // O mesmo degrau de novo e outro estouro: nível 2.
+    // O mesmo degrau de novo e outro estouro: nível 3, o último.
     ledger.record(ran(0, 2.0, 59));
     AUREA_CHECK_EQ(ledger.next_at(0, ExportRetryKind::GpuTime, request, t0), 0u | kExportAttemptWait);
-    AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0), 2u);
+    AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0), 3u);
     // Falha de encoder depois: a tentativa seguinte mantém o nível já aprendido.
     ExportAttemptRecord encoder = ran(0, 3.0, 89);
     encoder.code = code(Errc::EncodeFailed); encoder.failure = why(ExportFailure::Encoder);
     ledger.record(encoder);
     AUREA_CHECK_EQ(ledger.next_at(0, ExportRetryKind::Encoder, request, t0), 1u);
-    AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0), 2u);
-    // Prazo vencido (a tela não refez logo): a sessão seguinte não herda.
+    AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0), 3u);
+    // Estourou no nível mais leve: refazer igual só recomeçaria o vídeo.
     ledger.record(ran(1, 2.0, 59));
-    AUREA_CHECK_EQ(ledger.next_at(1, ExportRetryKind::GpuTime, request, t0), 1u | kExportAttemptWait);
+    AUREA_CHECK_EQ(ledger.next_at(1, ExportRetryKind::GpuTime, request, t0), 0u);
+    AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0), 0u);
+    // Prazo vencido (a tela não refez logo): a sessão seguinte não herda.
+    ledger.record(ran(0, 2.0, 59, 30.0, 98));
+    AUREA_CHECK_EQ(ledger.next_at(0, ExportRetryKind::GpuTime, request, t0), 0u | kExportAttemptWait);
     AUREA_CHECK_EQ(ledger.take_retry_reduction_at(t0 + kExportRetryReductionWindowNs + 1), 0u);
     // Outro pedido começa com a qualidade inteira.
     ledger.record(ran(0, 2.0, 59, 30.0, 99));
@@ -430,7 +434,7 @@ AUREA_TEST(ExportAttempts, GpuHeavyFailuresArmALighterRetryOfTheSameRequest) {
     deviceLost.code = code(Errc::DeviceLost);
     lost.record(deviceLost);
     AUREA_CHECK_EQ(export_next_attempt_with_history(0, ExportRetryKind::Busy, request, lost), 0u | kExportAttemptWait);
-    AUREA_CHECK_EQ(lost.reductionLevel, 1u);
+    AUREA_CHECK_EQ(lost.reductionLevel, 2u);
     ExportAttemptHistory refused;
     ExportAttemptRecord busy; busy.request = 7; busy.code = code(Errc::Busy);
     refused.record(busy);

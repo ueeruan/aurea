@@ -24,6 +24,7 @@
 #include "aurea/scene3d/SceneAsset.hpp"
 
 #include <string>
+#include <unordered_set>
 
 namespace aurea::scene3d {
 
@@ -94,6 +95,17 @@ struct ModelPlan {
 /// CPU allocations retained by an immutable scene, including animation, LODs,
 /// morphs and spare vector capacity. Shared image storage is counted conservatively.
 [[nodiscard]] u64 scene_asset_memory_bytes(const SceneAsset& scene) noexcept;
+
+/// Os pixels compartilhados que já foram contados em outro modelo: dez cubos com
+/// a mesma imagem seguram UMA cópia dela. `used` guarda os buffers já vistos.
+class SharedPixelLedger {
+public:
+    void add(const SceneAsset& scene);
+    /// scene_asset_memory_bytes sem os buffers que `add` já viu.
+    [[nodiscard]] u64 new_bytes(const SceneAsset& scene) const noexcept;
+private:
+    std::unordered_set<const void*> used_;
+};
 
 /// Limites de uma qualidade. `textureCap` é o teto do motor (2048 no celular).
 [[nodiscard]] ModelBudget model_budget(const DeviceMemoryHint& hint, ModelQuality quality, u32 textureCap) noexcept;

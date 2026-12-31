@@ -65,34 +65,49 @@ enum OmegaAddPrefs {
 struct AddPanelView: View {
     @EnvironmentObject private var model: AureaModel
     @EnvironmentObject private var shell: ShellPresentation
+    /// A aba 3D sem caixas (31/12/2026): "Mais" aberto no lugar das formas.
+    @State private var more3D = false
 
     var body: some View {
         let category = shell.addCategory
+        let min3D: Bool = category == 5 && AureaSkin.on && !model.usesStudio
+        let title: String = min3D ? (more3D ? "amin_more" : "studio_shapes") : ShellAddCategories.all[category].0
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                AddBarIcon(category: category, size: 21, color: AureaColors.accent).accessibilityHidden(true)
-                Text(AureaText.t(ShellAddCategories.all[category].0))
+                if min3D && more3D {
+                    Button { more3D = false } label: {
+                        CupertinoGlyph.text(CupertinoGlyph.ChevronLeft, size: 18, color: AureaColors.text).mirrorsInRtl()
+                            .frame(width: 32, height: 44, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(AureaText.t("shape3d_back"))
+                    .accessibilityIdentifier("add.model3d.back")
+                } else if !min3D {
+                    AddBarIcon(category: category, size: 21, color: AureaSkin.on ? AureaColors.text : AureaColors.accent).accessibilityHidden(true)
+                }
+                Text(AureaText.t(title))
                     .font(.aurea(size: 17, weight: .semibold))
                     .foregroundStyle(AureaColors.text)
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button(action: close) {
-                    CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 16, color: AureaColors.muted)
+                    CupertinoGlyph.text(CupertinoGlyph.Xmark, size: 16, color: AureaSkin.on ? AureaColors.text : AureaColors.muted)
+                        .aureaDisc()
                         .frame(width: 52, height: 52).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(AureaText.t("editor_fechar_adicionar"))
                 .accessibilityIdentifier("add.close")
             }
-            .padding(.leading, 16).background(AureaColors.editorBar)
+            .padding(.leading, 16).background(AureaSkin.on ? Color.clear : AureaColors.editorBar)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("editor.addPanel")
         }
-        .background(AureaColors.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(AureaColors.editorBarLine).allowsHitTesting(false))
+        .background(AureaSkin.on ? AureaSkin.panel : AureaColors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: AureaSkin.radius(16, 24)))
+        .overlay { if !AureaSkin.on { RoundedRectangle(cornerRadius: 16).strokeBorder(AureaColors.editorBarLine).allowsHitTesting(false) } }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("add.panel")
@@ -109,7 +124,7 @@ struct AddPanelView: View {
             }])
         case ShellAddCategories.textPresets: TextPresetStripView(close: close)
         case 4: ElementGridView(close: close)
-        case 5: Model3DGridView(close: close)
+        case 5: Model3DGridView(close: close, minimal: AureaSkin.on && !model.usesStudio, more: $more3D)
         case 6:
             ObjectGridView(cells: [ObjectCell(label: AureaText.t("editor_mao_livre"), tag: "add.draw.freehand", glyph: ShellGlyph.Scribble) {
                 close(); model.addVector(0, freehand: true)
@@ -182,7 +197,7 @@ private struct ObjectCellView: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 62)
-            .background(AureaColors.surfaceHigh, in: RoundedRectangle(cornerRadius: 12))
+            .background(AureaSkin.on ? AureaSkin.tile : AureaColors.surfaceHigh, in: RoundedRectangle(cornerRadius: AureaSkin.radius(12, 15)))
             .contentShape(Rectangle())
         }
         .buttonStyle(AureaPressStyle())
@@ -260,7 +275,7 @@ private struct ShapesPagerView: View {
             }
                 .padding(.horizontal, 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(AureaColors.surfaceHigh, in: RoundedRectangle(cornerRadius: 10))
+                .background(AureaSkin.on ? AureaSkin.tile : AureaColors.surfaceHigh, in: RoundedRectangle(cornerRadius: AureaSkin.radius(10)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(AureaPressStyle())
@@ -321,7 +336,7 @@ struct StripActionCell: View {
             }
             .padding(4)
             .frame(width: card, height: card)
-            .background(AureaColors.addTile, in: RoundedRectangle(cornerRadius: 10))
+            .background(AureaColors.addTile, in: RoundedRectangle(cornerRadius: AureaSkin.radius(10)))
             .overlay(alignment: .topTrailing) {
                 if let badge {
                     Text(badge).font(.aurea(size: 7, weight: .bold)).foregroundStyle(AureaColors.addOnNewBadge)
@@ -410,6 +425,8 @@ extension BrowserTopBar where Trailing == EmptyView {
 private struct ElementGridView: View {
     @EnvironmentObject private var model: AureaModel
     @EnvironmentObject private var shell: ShellPresentation
+    /// Câmera e Nulo moram na barra de baixo; escondidos nela (Personalizar), voltam para cá.
+    @ObservedObject private var custom = AppCustomizationStore.shared
     let close: () -> Void
     @State private var projects = false
     @State private var transitions = false
@@ -418,7 +435,14 @@ private struct ElementGridView: View {
         if projects {
             ProjectStripView(close: close) { projects = false }
         } else {
-            ObjectGridView(cells: pluginAppended([
+            ObjectGridView(cells: pluginAppended(([
+                // Presets de texto e Desenho saíram da barra e moram aqui, ao lado do Vetor.
+                ObjectCell(label: AureaText.t("tp_title"), tag: "add.element.textPresets", glyph: CupertinoGlyph.WandStars) {
+                    shell.addCategory = ShellAddCategories.textPresets
+                },
+                ObjectCell(label: AureaText.t("sh_add_tab_draw"), tag: "add.element.draw", glyph: ShellGlyph.Scribble) {
+                    close(); model.addVector(0, freehand: true)
+                },
                 // D6: Câmera aqui (referência) e também na 3D.
                 ObjectCell(label: AureaText.t("om_add_camera"), tag: "add.element.camera", glyph: CupertinoGlyph.CameraFill) { model.addCamera(); close() },
                 ObjectCell(label: AureaText.t("sh_add_null"), tag: "add.element.null", icon: AnyView(ShellNullGlyph())) { model.addNull(threeD: false); close() },
@@ -449,7 +473,7 @@ private struct ElementGridView: View {
                 ObjectCell(label: AureaText.t("sh_add_tab_vector"), tag: "add.element.vector", glyph: CupertinoGlyph.PencilOutline) {
                     shell.addCategory = 7
                 },
-            ], close: close))
+            ] as [ObjectCell]).filter { !inBar($0.tag) }, close: close))
             .fullScreenCover(isPresented: $transitions) {
                 CutTransitionLibraryView(onDismiss: { transitions = false }, onApply: {
                     transitions = false
@@ -457,6 +481,14 @@ private struct ElementGridView: View {
                 }).environmentObject(model)
             }
         }
+    }
+
+    private func inBar(_ tag: String) -> Bool {
+        // A janela do modo Edição não tem a barra: lá a Câmera e o Nulo continuam em Elemento.
+        guard !model.usesStudio else { return false }
+        let bar = custom.value.addBar.visible
+        return (tag == "add.element.camera" && bar.contains(ShellAddCategories.camera))
+            || (tag == "add.element.null" && bar.contains(ShellAddCategories.null))
     }
 }
 
@@ -557,22 +589,81 @@ private struct ProjectPickerView: View {
 private struct Model3DGridView: View {
     @EnvironmentObject private var model: AureaModel
     @EnvironmentObject private var shell: ShellPresentation
+    @ObservedObject private var custom = AppCustomizationStore.shared
     let close: () -> Void
+    let minimal: Bool
+    @Binding var more: Bool
     @State private var shapes = false
     @State private var library = false
     @State private var choosingImage3D = false
     @State private var pickingImage3D = false
 
+    private var shapeCells: [(kind: Int, cell: ObjectCell)] {
+        Shape3DState.surfaceKinds.map { kind in
+            (kind, ObjectCell(label: AureaText.t(Shape3DState.names[kind]), tag: "shape3d.add.\(kind)", icon: AnyView(Shape3DGlyph(kind: kind))) {
+                model.addShape3D(kind: kind); close()
+            })
+        }
+    }
+
+    /// Os seis de "Criar", nesta ordem, com o nome curto de alguns; o resto fica em "Mais".
+    private static let createNames: [(tag: String, name: String?)] = [
+        ("add.model3d.text", nil), ("add.model3d.image", "amin_photo_3d"), ("add.model3d.file", "amin_my_model"),
+        ("add.model3d.terrain", nil), ("add.model3d.cloud", nil),
+    ]
+
+    private var minGrid: some View {
+        let all: [ObjectCell] = cells
+        let taken = Set(Self.createNames.map(\.tag) + ["add.model3d.shapes"])
+        let cameraInBar: Bool = custom.value.addBar.visible.contains(ShellAddCategories.camera)
+        var create: [ObjectCell] = Self.createNames.compactMap { item in
+            guard let cell = all.first(where: { $0.tag == item.tag }) else { return nil }
+            guard let name = item.name else { return cell }
+            return ObjectCell(label: AureaText.t(name), tag: cell.tag, glyph: cell.glyph, tint: cell.tint, icon: cell.icon, locked: cell.locked, action: cell.action)
+        }
+        create.append(ObjectCell(label: AureaText.t("amin_more"), tag: "add.model3d.more", glyph: CupertinoGlyph.Ellipsis) { more = true })
+        let rest: [ObjectCell] = all.filter { !taken.contains($0.tag) && !($0.tag == "add.model3d.camera" && cameraInBar) }
+        return Add3DMinGrid(shapes: shapeCells, create: create, more: rest, moreOpen: more,
+                            footer: AureaText.t("sh_add_model_3d_hint"), warning: AureaText.t("model3d_risk_warning"))
+    }
+
     var body: some View {
-        if shapes {
+        if shapes && !minimal {
             ObjectGridView(cells: [ObjectCell(label: AureaText.t("shape3d_back"), tag: "add.model3d.back", glyph: CupertinoGlyph.ChevronLeft) { shapes = false }]
-                           + Shape3DState.surfaceKinds.map { kind in
-                ObjectCell(label: AureaText.t(Shape3DState.names[kind]), tag: "shape3d.add.\(kind)", icon: AnyView(Shape3DGlyph(kind: kind))) {
-                    model.addShape3D(kind: kind); close()
-                }
-            }, footer: AureaText.t("shape3d_hint"))
+                           + shapeCells.map(\.cell), footer: AureaText.t("shape3d_hint"))
         } else {
-            ObjectGridView(cells: [
+            Group {
+                if minimal { AnyView(minGrid) }
+                else { ObjectGridView(cells: cells, footer: AureaText.t("sh_add_model_3d_hint"), warning: AureaText.t("model3d_risk_warning")) }
+            }
+            .fullScreenCover(isPresented: $library) {
+                ModelLibraryView(actionKey: "model_shop_insert", onUse: { url, name in
+                    library = false
+                    model.importModelFiles(urls: [url], displayName: name)
+                    close()
+                }, onClose: { library = false })
+            }
+            // O seletor de Fotos não abre o app Arquivos, onde costuma estar o PNG sem fundo.
+            .confirmationDialog(AureaText.t("image3d_add"), isPresented: $choosingImage3D, titleVisibility: .visible) {
+                Button(AureaText.t("image3d_from_photos")) { pickingImage3D = true }
+                Button(AureaText.t("image3d_from_files")) {
+                    DocumentImportPicker.present(types: [.png, .webP, .image]) { urls in
+                        guard let url = urls?.first else { return }
+                        model.addImage3D(url: url); close()
+                    }
+                }
+            }
+            .sheet(isPresented: $pickingImage3D) {
+                ShellMediaPicker(selectionLimit: 1, filter: .images) { items in
+                    pickingImage3D = false
+                    if let (url, _) = items.first { model.addImage3D(url: url); close() }
+                }
+            }
+        }
+    }
+
+    private var cells: [ObjectCell] {
+        [
                 ObjectCell(label: AureaText.t("model_library_3d"), tag: "add.model3d.library", glyph: CupertinoGlyph.Cube,
                            tint: AureaColors.accent) { library = true },
                 ObjectCell(label: AureaText.t("shape3d_title"), tag: "add.model3d.shapes", icon: AnyView(Shape3DGlyph(kind: 0))) { shapes = true },
@@ -607,31 +698,7 @@ private struct Model3DGridView: View {
                 ObjectCell(label: AureaText.t("sh_add_null_3d"), tag: "add.model3d.null", icon: AnyView(ShellNullGlyph())) { model.addNull(threeD: true); close() },
                 ObjectCell(label: AureaText.t("shape3d_cloud"), tag: "add.model3d.cloud",
                            icon: AnyView(Shape3DGlyph(kind: Shape3DState.cloud))) { model.addShape3D(kind: Shape3DState.cloud); close() },
-            ], footer: AureaText.t("sh_add_model_3d_hint"), warning: AureaText.t("model3d_risk_warning"))
-            .fullScreenCover(isPresented: $library) {
-                ModelLibraryView(actionKey: "model_shop_insert", onUse: { url, name in
-                    library = false
-                    model.importModelFiles(urls: [url], displayName: name)
-                    close()
-                }, onClose: { library = false })
-            }
-            // O seletor de Fotos não abre o app Arquivos, onde costuma estar o PNG sem fundo.
-            .confirmationDialog(AureaText.t("image3d_add"), isPresented: $choosingImage3D, titleVisibility: .visible) {
-                Button(AureaText.t("image3d_from_photos")) { pickingImage3D = true }
-                Button(AureaText.t("image3d_from_files")) {
-                    DocumentImportPicker.present(types: [.png, .webP, .image]) { urls in
-                        guard let url = urls?.first else { return }
-                        model.addImage3D(url: url); close()
-                    }
-                }
-            }
-            .sheet(isPresented: $pickingImage3D) {
-                ShellMediaPicker(selectionLimit: 1, filter: .images) { items in
-                    pickingImage3D = false
-                    if let (url, _) = items.first { model.addImage3D(url: url); close() }
-                }
-            }
-        }
+        ]
     }
 }
 
@@ -802,7 +869,22 @@ struct AddBarIcon: View {
     let size: CGFloat
     var color: Color = AureaColors.text
 
+    /// Visual do AUREA: os três desenhos próprios, encorpados como os outros.
+    private var own: BoldGlyph? {
+        guard AureaSkin.on else { return nil }
+        switch category {
+        case 0: return .frameShape
+        case 4: return .flower
+        case 6: return .editDrawing
+        default: return nil
+        }
+    }
+
     var body: some View {
+        if let own { BoldIcon(glyph: own, size: size, tint: color) } else { drawn }
+    }
+
+    @ViewBuilder private var drawn: some View {
         switch category {
         case 0, 4, 6:
             Canvas { context, box in AddBarDrawing.draw(category, context, box, color) }
@@ -813,6 +895,51 @@ struct AddBarIcon: View {
         default:
             CupertinoGlyph.text(ShellAddCategories.all[category].1, size: size, color: color).frame(width: size, height: size)
         }
+    }
+}
+
+/// O ícone de um botão da barra pelo id (a barra e Ajustes › Personalizar o app).
+struct AddBarIdIcon: View {
+    let id: String
+    let size: CGFloat
+    var color: Color = AureaColors.text
+
+    var body: some View {
+        switch id {
+        case "Captions": CupertinoGlyph.text(CupertinoGlyph.CaptionsBubble, size: size, color: color).frame(width: size, height: size)
+        case ShellAddCategories.camera: CupertinoGlyph.text(CupertinoGlyph.CameraFill, size: size, color: color).frame(width: size, height: size)
+        case ShellAddCategories.null:
+            if AureaSkin.on { AddBarNullIcon(size: size, tint: color) } else { ShellNullGlyph().frame(width: size, height: size) }
+        default:
+            if let index = ShellAddCategories.index(named: id) { AddBarIcon(category: index, size: size, color: color) }
+        }
+    }
+}
+
+/// O quadrado do nulo aberto no canto da bolinha, com a diagonal até ela. Par do `AddBarNullIcon` do Android.
+struct AddBarNullIcon: View {
+    let size: CGFloat
+    let tint: Color
+    @Environment(\.boldBall) private var pickedBall
+
+    var body: some View {
+        Canvas { context, box in
+            let u = min(box.width, box.height) / 24
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * u, y: y * u) }
+            var square = Path()
+            square.move(to: p(12.4, 4.5)); square.addLine(to: p(7.5, 4.5))
+            square.addQuadCurve(to: p(4.5, 7.5), control: p(4.5, 4.5)); square.addLine(to: p(4.5, 16.5))
+            square.addQuadCurve(to: p(7.5, 19.5), control: p(4.5, 19.5)); square.addLine(to: p(16.5, 19.5))
+            square.addQuadCurve(to: p(19.5, 16.5), control: p(19.5, 19.5)); square.addLine(to: p(19.5, 11.6))
+            let style = StrokeStyle(lineWidth: 2.2 * u, lineCap: .round, lineJoin: .round)
+            context.stroke(square, with: .color(tint), style: style)
+            var diagonal = Path(); diagonal.move(to: p(8.6, 15.4)); diagonal.addLine(to: p(14, 10))
+            context.stroke(diagonal, with: .color(tint), style: style)
+            context.fill(Path(ellipseIn: CGRect(x: 15 * u, y: 3 * u, width: 6 * u, height: 6 * u)),
+                         with: .color(pickedBall ?? BoldIconData.ballColor(tint)))
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
@@ -888,13 +1015,9 @@ private enum AddBarDrawing {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
-                // O padrão é `ShellAddCategories.order` com Legendas depois de Elemento (a barra de sempre).
+                // O padrão é `ShellAddCategories.order`, Câmera 3D, Nulo e Legendas.
                 ForEach(custom.value.addBar.visible, id: \.self) { id in
-                    if id == "Captions" {
-                        captions
-                    } else if let index = ShellAddCategories.index(named: id) {
-                        item(index)
-                    }
+                    if let key = ShellAddCategories.label(named: id) { item(id, key) }
                 }
             }
             .padding(.horizontal, 4)
@@ -902,52 +1025,58 @@ private enum AddBarDrawing {
         }
         .accessibilityIdentifier("addBar.scroll")
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AureaColors.surface, in: Capsule())
+        .background(AureaSkin.on ? AureaSkin.panel : AureaColors.surface, in: Capsule())
         .clipShape(Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12)).allowsHitTesting(false))
-        .padding(6)
-        .background(AureaColors.background, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
+        .overlay { if !AureaSkin.on { Capsule().strokeBorder(Color.white.opacity(0.12)).allowsHitTesting(false) } }
+        .padding(AureaSkin.on ? 0 : 6)
+        .background(AureaSkin.on ? Color.clear : AureaColors.background, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .padding(.horizontal, AureaSkin.on ? 8 : 10)
+        .padding(.vertical, AureaSkin.on ? 6 : 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AureaColors.editorBar.ignoresSafeArea(edges: .bottom))
+        .background((AureaSkin.on ? AureaColors.editorCanvas : AureaColors.editorBar).ignoresSafeArea(edges: .bottom))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("editor.addBar")
     }
 
-    private func item(_ index: Int) -> some View {
-        let name = AureaText.t(ShellAddCategories.all[index].0)
-        let active = model.showAddLayer && shell.addCategory == index
-        let color = active ? AureaColors.accent : AureaColors.text
-        return button(name, id: "addBar.\(ShellAddCategories.name(index))", active: active, color: color,
-                      action: { open(index) }) {
-            AddBarIcon(category: index, size: iconSize, color: color)
+    private func item(_ id: String, _ key: String) -> some View {
+        let index = ShellAddCategories.index(named: id)
+        let shown = shell.addCategory
+        let active = model.showAddLayer && index != nil
+            && (shown == index || (index == 4 && ShellAddCategories.inElement.contains(shown)))
+        let idle = id == "Captions" && !AureaSkin.on ? AureaColors.accent : AureaColors.text
+        let color: Color = active ? (AureaSkin.on ? Color.white : AureaColors.accent) : idle
+        return button(AureaText.t(key), id: "addBar.\(id)", active: active, color: color, action: { tap(id, index) }) {
+            AddBarIdIcon(id: id, size: iconSize, color: color)
         }
     }
 
-    private var captions: some View {
-        button(AureaText.t("panel_legendas"), id: "addBar.Captions", active: false, color: AureaColors.accent,
-               action: { model.openPanel(.captions) }) {
-            CupertinoGlyph.text(CupertinoGlyph.CaptionsBubble, size: iconSize, color: AureaColors.accent)
-        }
+    private func tap(_ id: String, _ index: Int?) {
+        if let index { open(index); return }
+        if id == "Captions" { model.openPanel(.captions); return }
+        // Câmera 3D e Nulo: a camada nasce na hora, sem folha.
+        model.openAddLayer()
+        model.showAddLayer = false
+        if id == ShellAddCategories.camera { model.addCamera() } else { model.addNull(threeD: false) }
     }
 
     private func button<Icon: View>(_ label: String, id: String, active: Bool, color: Color,
                                     action: @escaping () -> Void, @ViewBuilder icon: () -> Icon) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
-                icon().accessibilityHidden(true)
+                icon().accessibilityHidden(true).environment(\.boldBall, active && AureaSkin.on ? Color.white : nil)
                 if custom.value.showLabels {
                     Text(label).font(.aurea(size: 10, weight: .medium))
                         .foregroundColor(color).lineLimit(1)
                 }
+                // O aberto no visual do Aurea: branco com a bolinha embaixo, sem fundo.
+                if AureaSkin.on { MinDot(on: active).padding(.top, 1) }
             }
-            .padding(.horizontal, 9)
-            .frame(minWidth: StageDim.addBarItemMin, maxHeight: .infinity)
-            .background(active ? AureaColors.accent.opacity(0.22) : Color.clear, in: Capsule())
+            .padding(.horizontal, AureaSkin.on ? 5 : 9)
+            .frame(minWidth: AureaSkin.on ? 48 : StageDim.addBarItemMin, maxHeight: .infinity)
+            .background(active && !AureaSkin.on ? AureaColors.accent.opacity(0.22) : Color.clear, in: Capsule())
             .contentShape(Rectangle())
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, AureaSkin.on ? 4 : 2)
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityAddTraits(active ? .isSelected : [])

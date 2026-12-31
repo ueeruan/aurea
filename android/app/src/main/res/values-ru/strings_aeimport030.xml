@@ -40,6 +40,7 @@
     <string name="ae_err_save_failed">Не удалось сохранить новый проект. Проверьте свободное место и попробуйте снова.</string>
     <string name="ae_err_name_taken">Проект с таким именем уже существует. Попробуйте снова.</string>
     <string name="ae_err_choose_project">Выберите проект After Effects .aep или .aet либо архив .zip или .rar.</string>
+    <string name="ae_err_preset_in_editor">Это пресет или скрипт After Effects, а не проект. Откройте проект, нажмите на шестерёнку и выберите %1$s › %2$s.</string>
     <string name="ae_err_choose_file">Выберите проект .aep, пресет .ffx или скрипт .jsx из After Effects.</string>
     <string name="ae_err_aep_unreadable">Проект After Effects повреждён или неполный.</string>
     <string name="ae_err_ffx_unreadable">Пресет After Effects повреждён или неполный.</string>

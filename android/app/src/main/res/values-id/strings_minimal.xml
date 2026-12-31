@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="amin_add">Tambah</string>
+    <string name="amin_use">Gunakan</string>
+    <string name="amin_search_effect">Cari efek</string>
+    <string name="amin_favorites">Favorit</string>
+    <string name="amin_recents">Terbaru</string>
+    <string name="amin_new_category">Kategori</string>
+    <string name="amin_manage_plugins">Kelola plugin</string>
+    <string name="amin_details">Detail efek</string>
+    <string name="amin_favorite">Tambahkan ke favorit</string>
+    <string name="amin_unfavorite">Hapus dari favorit</string>
+    <string name="amin_move_before">Pindahkan ke depan</string>
+    <string name="amin_move_after">Pindahkan ke belakang</string>
+    <string name="amin_all_effects">Semua efek</string>
+    <string name="amin_effects_empty">Ketuk Tambah untuk mencoba efek pada lapisan ini.</string>
+    <string name="amin_create">Buat</string>
+    <string name="amin_more">Lainnya</string>
+    <string name="amin_scene">Adegan</string>
+    <string name="amin_photo_3d">Foto 3D</string>
+    <string name="amin_my_model">Model saya</string>
+    <string name="amin_part_pose">Pose bagian</string>
+    <string name="amin_left">Kiri</string>
+    <string name="amin_right">Kanan</string>
+    <string name="amin_up">Atas</string>
+    <string name="amin_down">Bawah</string>
+    <string name="amin_drag_light">Seret cahaya</string>
+    <string name="amin_light_position">Posisi cahaya</string>
+    <string name="amin_shadow">Bayangan</string>
+    <string name="amin_light_env">Lingkungan cahaya</string>
+    <string name="amin_show_background">Tampilkan di latar</string>
+    <string name="amin_more_settings">Setelan lainnya</string>
+    <string name="amin_more_settings_hint">Cahaya, efek, kualitas</string>
+</resources>

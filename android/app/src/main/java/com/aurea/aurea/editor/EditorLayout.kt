@@ -135,10 +135,10 @@ internal object EditorLayout {
     // a altura é guardada no aparelho. Medido no emulador (411 × 914 dp): o painel tinha 200 dp sem
     // a divisa e 272 dp com a divisa arrastada para cima (cresce junto com a zona).
     /**
-     * A altura padrão (era 200): a menor em que o trilho ‹ ◆ curva ⋯ cabe sem rolar (4 × 44 dp
-     * abaixo dos 8 dp de borda) e as ferramentas da camada ainda ficam com 50 dp (57 × 0,88).
+     * A altura padrão. 31/12/2026: 228 no visual novo aprovado pelo dono (a fileira de corte solta
+     * em cima da folha e as ferramentas em blocos com o nome embaixo); era 184.
      */
-    const val PANEL_DEFAULT = 184f
+    const val PANEL_DEFAULT = 228f
     /** A mais baixa: o título de um cartão (42) e uma linha de parâmetro (52) com as folgas. */
     const val PANEL_MIN = 136f
     /** Passo do ajuste pelo TalkBack/VoiceOver. */

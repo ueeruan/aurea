@@ -911,6 +911,7 @@
     <string name="settings_group_theme">थीम</string>
     <string name="settings_theme_note">ऐप के रंग तुरंत बदलता है। एक्सपोर्ट किया गया वीडियो नहीं बदलता।</string>
     <string name="theme_aurea">Aurea</string>
+    <string name="theme_night">रात</string>
     <string name="theme_midnight">आधी रात</string>
     <string name="theme_graphite">ग्रेफ़ाइट</string>
     <string name="theme_emerald">पन्ना</string>
@@ -2537,6 +2538,7 @@
     <string name="app_text_anim_add_failed">टेक्स्ट एनिमेशन नहीं जोड़ा जा सका।</string>
     <string name="app_open_notice_damaged">मुख्य फ़ाइल खराब थी; हमने आख़िरी मान्य कॉपी खोली</string>
     <string name="app_open_notice_partial">प्रोजेक्ट कुछ हिस्सों के बिना खुला (मूल फ़ाइल सहेज ली गई)</string>
+    <string name="app_open_notice_light">प्रोजेक्ट हल्के मोड में खुला: 3D लेयर और चालू इफ़ेक्ट वाली लेयर प्रीव्यू में नहीं दिखतीं। समस्या वाली लेयर या इफ़ेक्ट बंद करें या हटाएँ, फिर होम स्क्रीन से प्रोजेक्ट दोबारा खोलें</string>
     <string name="app_open_notice_old_version">पिछले संस्करण का प्रोजेक्ट: मूल की एक कॉपी सहेज ली गई</string>
     <string name="app_open_notice_missing">%1$d मीडिया/फ़ॉन्ट/मॉडल नहीं मिले — उनकी जगह दोबारा जोड़ने के लिए चिह्नित है</string>
     <string name="app_project_copy_title">%1$s (कॉपी)</string>

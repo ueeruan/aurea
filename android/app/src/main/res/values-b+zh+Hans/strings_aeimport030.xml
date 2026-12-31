@@ -38,6 +38,7 @@
     <string name="ae_err_save_failed">无法保存新工程。检查空闲空间再试一次</string>
     <string name="ae_err_name_taken">此名称的项目已经存在。再试一次</string>
     <string name="ae_err_choose_project">选择 After Effects .aep 或 .aet 项目,或 .zip 或 .rar 包件。</string>
+    <string name="ae_err_preset_in_editor">此文件是 After Effects 预设或脚本，不是项目。请打开一个项目，点按齿轮，然后选择 %1$s › %2$s。</string>
     <string name="ae_err_choose_file">选择 After Effects .aep 工程, .ffx 预设或 .jsx 脚本。</string>
     <string name="ae_err_aep_unreadable">After Effects项目被损坏或不完整。</string>
     <string name="ae_err_ffx_unreadable">After Effects预设已损坏或不完整。</string>

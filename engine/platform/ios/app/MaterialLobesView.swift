@@ -25,6 +25,7 @@ struct MaterialTargetPicker: View {
     let materials: [[Float]]
     let target: Int
     let tag: String
+    var titleKey = "ui3d_tab_material"
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var thumbs = MaterialThumbStore.shared
 
@@ -41,7 +42,7 @@ struct MaterialTargetPicker: View {
             return MaterialOption(id: id, label: name, image: thumb(id),
                                   fallback: AureaColorSpace.color([values[2], values[3], values[4], 1]), tag: "panel3d.adjust.\(id)")
         }
-        return MaterialPickerView(title: AureaText.t("ui3d_tab_material"), options: [whole] + parts, selected: target, tag: tag) { part in
+        return MaterialPickerView(title: AureaText.t(titleKey), options: [whole] + parts, selected: target, tag: tag) { part in
             if shapeKind != nil { Shape3DState.shared.choose(model, part) } else { ModelPartPick.shared.choose(layerId, part) }
         }
     }
@@ -65,6 +66,7 @@ struct ModelLookCards: View {
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var pick = ModelPartPick.shared
     @ObservedObject private var shape = Shape3DState.shared
+    @Environment(\.aureaMin) private var bare
 
     private var materials: [[Float]] {
         guard !isText else { return [] }
@@ -72,11 +74,17 @@ struct ModelLookCards: View {
         return stride(from: 0, to: flat.count - flat.count % 8, by: 8).map { Array(flat[$0..<($0 + 8)]) }
     }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
         let parts = materials
         let wanted = isText ? -1 : shapeKind != nil ? shape.part(model) : pick.of(layerId)
         let target = parts.contains(where: { Int($0[0]) == wanted }) ? wanted : -1
         let look = target < 0 ? model.engine.modelMaterialPreset(layerId) : model.engine.modelMaterialPreset(layerId, material: UInt32(target))
+        if bare {
+            // Sem caixas: tudo numa fileira só (prontos, metais e a biblioteca).
+            MinStrip(tag: "panel3d.readyMaterials") {
+                ModelLookGallery(layerId: layerId, look: look, presets: Array(0..<(shapeKind == Shape3DState.cloud ? 18 : 38))) { apply($0, target) }
+            }
+        } else {
         VStack(alignment: .leading, spacing: 0) {
             if parts.count > 1 {
                 AmCard(AureaText.t("m3d_apply_to"), id: "panel3d.applyTo") {
@@ -98,6 +106,7 @@ struct ModelLookCards: View {
                         .accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.library")
                 }
             }
+        }
         }
     }
     private func apply(_ preset: Int, _ target: Int) {

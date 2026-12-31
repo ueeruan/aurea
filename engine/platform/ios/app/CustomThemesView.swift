@@ -238,7 +238,7 @@ struct CustomThemesView: View {
     /// Tema novo: nasce com as cores do tema em uso (ou da base do tema próprio em uso).
     private func create() {
         let current = AureaTheme.palette.id
-        let base = AureaPalette.all.first { $0.id == current } ?? store.find(current).map { AureaPalette.of($0.base) } ?? .amoled
+        let base = AureaPalette.all.first { $0.id == current } ?? store.find(current).map { AureaPalette.of($0.base) } ?? .night
         let theme = CustomTheme(id: CustomThemeCodec.newId(taken: store.takenIds), name: AureaText.t("theme_custom_default_name"),
                                 base: base.id, primary: base.accent.aureaArgb, secondary: base.brand.aureaArgb)
         editing = ThemeEditRequest(theme: theme, isNew: true)

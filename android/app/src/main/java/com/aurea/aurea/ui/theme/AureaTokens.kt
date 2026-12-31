@@ -45,7 +45,7 @@ object AureaColors {
      * de destaque mudam; estados (erro, aviso, sucesso) e o texto ficam.
      */
     // 0.3.3 tema: a paleta AUREA (azul) é o padrão; a Omega saiu.
-    var palette by mutableStateOf(AureaPalette.Amoled)
+    var palette by mutableStateOf(AureaPalette.Night)
     // --- Marca ---------------------------------------------------------------
     val BrandDeep: Color get() = palette.brandDeep
     val Brand: Color get() = palette.brand          // preenchimento de ação (Exportar, "+")
@@ -610,7 +610,45 @@ data class AureaPalette(
             editorGlyphBox = Color(0xFF232A36),
             onBrand = Color(0xFF0B0E12),
         )
-        // 0.4.1: tema do mockup "interface 03" (Hanszx, iOS True AMOLED) — o padrão.
+        /** 31/12/2026: o azul-noite do visual próprio do AUREA — o padrão no celular e no tablet. */
+        val Night = AureaPalette(
+            id = "night",
+            brandDeep = Color(0xFF00237F),
+            brand = Color(0xFF0A62F5),
+            accent = Color(0xFF3FA2FF),
+            keyframe = Color(0xFF6DB8FF),
+            background = Color(0xFF0A0F15),
+            surface = Color(0xFF111923),
+            surfaceHigh = Color(0xFF16202C),
+            chip = Color(0xFF1A2430),
+            chipHigh = Color(0xFF1D2A3A),
+            border = Color(0xFF233140),
+            muted = Color(0xFF8D9EB1),
+            subtle = Color(0xFF74869A),
+            onAccent = Color(0xFF04101F),
+            accentDim = Color(0xFF10294A),
+            keyframeDim = Color(0xFF14304F),
+            stage = Color(0xFF0D141C),
+            hairline = Color(0x66233140),
+            editorTopBar = Color(0xFF0A0F15),
+            editorPanel = Color(0xFF111923),
+            editorPanelHigh = Color(0xFF16202C),
+            pill = Color(0xFF1A2430),
+            actionDim = Color(0xFF10294A),
+            statusBarVeil = Color(0xFF0A0F15),
+            systemBarVeil = Color(0xFF0A0F15),
+            tickWeak = Color(0xFF3A4A5C),
+            tickStrong = Color(0xFF6B7D91),
+            railModeFill = Color(0xFF1A2430),
+            fieldFilled = Color(0xFF0B1118),
+            editorCanvas = Color(0xFF0A0F15),
+            editorBar = Color(0xFF0A0F15),
+            editorBarLine = Color(0xFF233140),
+            editorRowPill = Color(0xFF1A2430),
+            editorGlyphBox = Color(0xFF1D2A3A),
+            onBrand = Color(0xFFFFFFFF),
+        )
+        // 0.4.1: tema do mockup "interface 03" (Hanszx, iOS True AMOLED) — o padrão do Aurea PC.
         val Amoled = AureaPalette(
             id = "amoled",
             brandDeep = Color(0xFF003A80),
@@ -803,9 +841,11 @@ data class AureaPalette(
             railModeFill = Color(0xFF271E17),
             fieldFilled = Color(0xFF2E251E),
         )
-        val all = listOf(Amoled, Aurea, OldAurea, Midnight, Graphite, Emerald, Amethyst, Sunset)
-        /** Id desconhecido ou nenhum salvo: o AMOLED (padrão da 0.4.1). */
-        fun of(id: String?): AureaPalette = all.firstOrNull { it.id == id } ?: Amoled
+        val all = listOf(Night, Amoled, Aurea, OldAurea, Midnight, Graphite, Emerald, Amethyst, Sunset)
+        /** O tema de quem nunca escolheu: Noite no celular e no tablet, AMOLED no Aurea PC. */
+        val standard: AureaPalette get() = if (com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe) Amoled else Night
+        /** Id desconhecido ou nenhum salvo: o padrão. */
+        fun of(id: String?): AureaPalette = all.firstOrNull { it.id == id } ?: standard
     }
 }
 

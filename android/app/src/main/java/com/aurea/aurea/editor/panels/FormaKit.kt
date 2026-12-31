@@ -111,6 +111,18 @@ internal fun HumanRow(
         else if (am) { if (onKeyframe != null) Model3DKeys.claim(row, keyframe, onKeyframe) else focusAmRow(row) }
     }
     val lit = selected || (am && onSelect == null && Model3DKeys.target == row)
+    if (com.aurea.aurea.ui.ds.LocalAureaMin.current) {
+        val shown = { v: Float -> comUnidade(numeroPtBr(v, decimals), unit) }
+        var live by remember { mutableStateOf<Float?>(null) }
+        com.aurea.aurea.ui.ds.MinParam(
+            label, shown(live ?: value), selected = lit, look = keyframe, onKey = onKeyframe?.let { k -> { choose(); k() } }, keyTag = keyTag,
+            onLabel = choose, onLabelLong = if (default != null) ({ menu = true }) else null,
+            onValue = { env.openKeypad(KeypadRequest(label, value, unit, min, max, decimals) { if (currentOwner()) onCommit(it.coerceIn(min, max)) }) },
+        ) { m ->
+            com.aurea.aurea.ui.ds.MinRuler(label, value, step, min, max, decimals, shown, { choose(); onStart() }, { live = it; if (currentOwner()) onValue(it) },
+                { live = null; onEnd() }, m, snaps = listOfNotNull(default, 0f))
+        }
+    } else
     // heightIn: com o rótulo em cima (painéis 3D, seções) a linha cresce em vez de cortar.
     Row(Modifier.fillMaxWidth().heightIn(min = if (am) com.aurea.aurea.ui.ds.FxRow.Ruler else 56.dp), verticalAlignment = Alignment.CenterVertically) {
         com.aurea.aurea.ui.ds.PropertyRow(label, value, step, min, max,
@@ -184,6 +196,11 @@ internal fun ColorLine(label: String, color: Color, onClick: () -> Unit) {
 /** Subtítulo de seção (13 sp w700 muted). */
 @Composable
 internal fun KitTitle(text: String) {
+    if (com.aurea.aurea.ui.ds.LocalAureaMin.current) {
+        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = com.aurea.aurea.ui.ds.MinDims.Side, top = 10.dp, bottom = 4.dp),
+            style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.W600, color = AureaColors.Text)))
+        return
+    }
     if (com.aurea.aurea.ui.ds.LocalAmParams.current) {
         Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 11.dp, top = 8.dp, bottom = 2.dp),
             style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, color = AureaColors.FxTipText)))

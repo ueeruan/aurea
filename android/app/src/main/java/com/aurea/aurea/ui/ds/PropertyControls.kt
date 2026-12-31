@@ -752,6 +752,14 @@ fun PropertyRow(
     val send by rememberUpdatedState(onValue)
     val end by rememberUpdatedState(onGestureEnd)
     val shown = if (dragging) live else value
+    if (LocalAureaMin.current) {
+        MinParam(label, format(shown), modifier, selected = selected, enabled = enabled, look = keyframe, expression = expression,
+            onLabel = onSelect, onLabelLong = onExpression, onValue = onTapValue) { m ->
+            MinRuler(label, value, unitsPerDp, min, max, 3, format, { live = current; dragging = true; select(); begin() }, { live = it; send(it) }, { dragging = false; end() },
+                m, enabled, snaps.toList())
+        }
+        return
+    }
     val am = LocalAmParams.current
     val stacked = !am && LocalParamRowStacked.current
     val minimal = stacked && LocalParamRowMinimal.current
@@ -862,6 +870,32 @@ fun VectorPropertyRow(
     DisposableEffect(Unit) { onDispose { end() } }
     val shownAxis = if (dragging) gestureAxis else axis
     val look = keyframes.getOrElse(shownAxis) { KeyframeLook.None }
+    if (LocalAureaMin.current) {
+        MinParam(label, "", modifier.testTag(tag), selected = selected, enabled = enabled, look = look, expression = expression,
+            onLabel = { choose(axis) }, onLabelLong = onExpression,
+            values = {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    axisLabels.forEachIndexed { c, name ->
+                        val on = c == shownAxis
+                        val v = if (dragging && c == gestureAxis) live else values[c]
+                        Row(
+                            Modifier.fillMaxHeight().testTag("$tag.axis.$c").semantics(mergeDescendants = true) {
+                                contentDescription = "$label · $name"; stateDescription = format(v); role = Role.Button; this.selected = on
+                            }.tocavel(enabled = enabled, shrink = 0.96f, onLongClick = { choose(c); onTapValue(c) }) { if (selected && on) onTapValue(c) else choose(c) }.padding(start = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(name, style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.W700, color = if (on) com.aurea.aurea.ui.theme.AureaSkin.brand else AureaColors.Muted)))
+                            Spacer(Modifier.width(4.dp))
+                            Text(displayFormat(v), maxLines = 1, style = minText(on, 13.5f).copy(fontWeight = if (on) FontWeight.W600 else FontWeight.W500, fontFeatureSettings = "tnum"))
+                        }
+                    }
+                }
+            }) { m ->
+            MinRuler("$label · ${axisLabels[shownAxis]}", values[axis], unitsPerDp, min, max, 3, format,
+                { gestureAxis = axis; live = current[axis]; dragging = true; choose(axis); begin(axis) }, { live = it; send(gestureAxis, it) }, ::end, m.testTag("$tag.ruler"), enabled)
+        }
+        return
+    }
     BoxWithConstraints(modifier.fillMaxWidth().heightIn(min = ParamRowDims.Row).testTag(tag)
         .alpha(if (enabled) 1f else .45f)) {
         val gaps = 4.dp * (values.size - 1)
@@ -1002,10 +1036,13 @@ fun AureaToggle(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val x by animateDpAsState(if (checked) 22.dp else 2.dp, tween(200), label = "toggle")
+    // Efeitos e 3D sem caixas: a chave menor (42 × 25), a mesma forma.
+    val small = LocalAureaMin.current
+    val knob = if (small) 21.dp else 27.dp
+    val x by animateDpAsState(if (checked) (if (small) 19.dp else 22.dp) else 2.dp, tween(200), label = "toggle")
     Box(
         modifier
-            .size(width = 51.dp, height = 31.dp)
+            .size(width = if (small) 42.dp else 51.dp, height = if (small) 25.dp else 31.dp)
             .alpha(if (enabled) 1f else 0.45f)
             .clip(RoundedCornerShape(15.5.dp))
             .background(if (checked) AureaColors.Action else LocalToggleOffTrack.current ?: AureaColors.ChipHigh)
@@ -1014,7 +1051,7 @@ fun AureaToggle(
         Box(
             Modifier
                 .offset(x = x, y = 2.dp)
-                .size(27.dp)
+                .size(knob)
                 .shadow(2.dp, CircleShape)
                 .background(Color.White, CircleShape),
         )

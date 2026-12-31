@@ -486,7 +486,7 @@ struct NativePanelRuler: View {
                     onSelect: { if let onSelect { onSelect() } else { focus() } },
                     onBegin: { live = value; dragging = true; model.beginGesture(label) }, onValue: { live = $0; set($0) }, onEnd: finish,
                     onKeypad: keypad ? openKeypad : nil,
-                    onReset: reset == nil ? nil : backToDefault)
+                    onReset: reset == nil ? nil : backToDefault, onKey: toggleKey.map { key in { focus(); key() } })
         }
         .onDisappear(perform: finish)
     }
@@ -1039,7 +1039,11 @@ struct PresetsPanel: View {
         } catch { model.toast = AureaText.t("msg_nao_foi_possivel_salvar_o_preset") }
     }
     private func delete(_ entry: PanelPresetEntry) {
-        guard let file = entry.file, file.deletingLastPathComponent().standardizedFileURL == entry.kind.directory.standardizedFileURL else { return }
+        // 1.2.7 (MacBook): no Mac a lista da pasta pode vir com o endereço escrito de outro jeito
+        // (atalhos, /private) e a comparação antiga desistia calada. O arquivo é sempre o de
+        // mesmo nome DENTRO da pasta do tipo.
+        guard let name = entry.file?.lastPathComponent, !name.isEmpty else { return }
+        let file = entry.kind.directory.appendingPathComponent(name)
         do {
             try FileManager.default.removeItem(at: file)
             favorites.remove(entry.id); recents.removeAll { $0 == entry.id }
@@ -1173,6 +1177,21 @@ private struct PresetCardView: View {
                         .accessibilityLabel(AureaText.t("pqr_share")).accessibilityIdentifier("presets.card.qr")
                 }
             }
+            .modifier(PresetMacMenu(onDelete: onDelete))
+    }
+}
+
+/// 1.2.7: no Mac, o botão direito no cartão também apaga (no iPhone e no iPad segue só a lixeira).
+private struct PresetMacMenu: ViewModifier {
+    let onDelete: (() -> Void)?
+    @ViewBuilder func body(content: Content) -> some View {
+        if ProcessInfo.processInfo.isiOSAppOnMac, let onDelete {
+            content.contextMenu {
+                Button(role: .destructive, action: onDelete) { Text(AureaText.t("panel_apagar_preset")) }
+            }
+        } else {
+            content
+        }
     }
 }
 
@@ -2254,7 +2273,7 @@ struct PanelItemRow: View {
                 if chevron { CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 12, color: AureaColors.muted).mirrorsInRtl() }
             }
             .padding(.horizontal, 8).frame(minHeight: 37)
-            .background(on ? AureaColors.accentDim : surface ?? AureaColors.fxLowSurface, in: RoundedRectangle(cornerRadius: 5))
+            .background(on ? AureaColors.accentDim : surface ?? AureaColors.fxLowSurface, in: RoundedRectangle(cornerRadius: AureaSkin.radius(5)))
             .contentShape(Rectangle())
         }
         .buttonStyle(AureaPressStyle(shrink: 1))

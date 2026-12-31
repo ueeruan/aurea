@@ -1,5 +1,6 @@
 package com.aurea.aurea.editor.panels
 
+import com.aurea.aurea.ui.ds.LocalAureaMin
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -75,6 +76,7 @@ internal fun Look3DTab(env: PanelEnv, text: Text3DInfo?, image: FloatArray?, sha
     val store = env.store
     val layer = store.primary ?: return
     val am = com.aurea.aurea.ui.ds.LocalAmParams.current
+    if (LocalAureaMin.current) { LookMinPage(env, text, image, shape); return }
     Page("panel3d.lookTab") {
         if (text != null || image != null) {
             // O Cartoon e o Pôster são só do texto 3D (o motor recusa na Imagem 3D).
@@ -172,8 +174,11 @@ private fun PartColors(env: PanelEnv, shape: Shape3DInfo?) {
     MaterialTargetPicker(env, stringResource(R.string.ui3d_tab_material), "panel3d.materialPicker", shape, materials, target)
     ModelColorRow(env, stringResource(R.string.panel_cor), floatArrayOf(values[2], values[3], values[4]), 0, MASK_COLOR,
         target, lookOf(MASK_COLOR), locked, "panel3d.mat.color", "cor do modelo 3D")
+    // Sem caixas: metálico e rugosidade ficam na aba Material, embaixo das bolas.
+    if (!LocalAureaMin.current) {
     MaterialSlider(env, stringResource(R.string.pn_t3d_metallic), values[2 + PARAM_METAL], PARAM_METAL, target, lookOf(1 shl PARAM_METAL), "panel3d.mat.metal")
     MaterialSlider(env, stringResource(R.string.pn_t3d_roughness), values[2 + PARAM_ROUGH], PARAM_ROUGH, target, lookOf(1 shl PARAM_ROUGH), "panel3d.mat.rough")
+    }
     MaterialSlider(env, stringResource(R.string.panel_opacidade), values[2 + PARAM_OPACITY], PARAM_OPACITY, target, lookOf(1 shl PARAM_OPACITY), "panel3d.mat.opacity")
     }
     // BRILHO (v76): a luz própria do material — cor e intensidade, cada uma com ◆.
@@ -397,6 +402,88 @@ private fun CartoonColors(env: PanelEnv, info: Text3DInfo) {
     }
     }
     KitNote(stringResource(R.string.t3d_cartoon_hint))
+}
+
+/** Interior e "sem luz" (só a cor pura), quando o objeto tem. */
+@Composable
+internal fun LightExtraToggles(store: EditorStore) {
+    InteriorToggle(store)
+    val layer = store.primary
+    if (layer != null && store.text3d == null && store.image3d == null) {
+        val unlit = remember(layer, store.curveRevision, store.modelClipRevision, store.detail) { store.modelUnlitColors(layer) }
+        Box(Modifier.testTag("panel3d.material.unlit")) {
+            ToggleLine(stringResource(R.string.c3d_unlit), unlit) { if (store.detail?.locked != true) store.setModelUnlitColors(layer, it) }
+        }
+    }
+}
+
+/**
+ * MATERIAL sem caixas (31/12/2026): uma fileira só de bolas (prontos, metais e realistas) e, embaixo,
+ * Metálico e Rugosidade. Com mais de um material, a primeira linha diz qual parte recebe.
+ */
+@Composable
+private fun LookMinPage(env: PanelEnv, text: Text3DInfo?, image: FloatArray?, shape: Shape3DInfo?) {
+    val store = env.store
+    val layer = store.primary ?: return
+    val playhead = store.panelPlayhead
+    Column(Modifier.fillMaxWidth().testTag("panel3d.lookTab")) {
+        if (text != null || image != null) {
+            val presets = listOf(Text3DPreset.CinematicMetal) + Text3DPreset.entries.filter {
+                it != Text3DPreset.CinematicMetal && (text != null || (it != Text3DPreset.Cartoon && it != Text3DPreset.InkPoster))
+            }
+            val kind = if (text != null) "text3d" else "image3d"
+            val metals = text != null && !text.cartoon
+            val look = if (metals) remember(layer, store.curveRevision, store.modelClipRevision, store.detail, playhead) { store.modelMaterialPreset(layer) } else -1
+            com.aurea.aurea.ui.ds.MinStrip(Modifier.testTag("panel3d.readyMaterials")) {
+                androidx.compose.runtime.CompositionLocalProvider(com.aurea.aurea.ui.ds.LocalInMinStrip provides true) {
+                    presets.forEach { preset ->
+                        Box {
+                            LookBall(stringResource(preset.labelRes), rememberPresetThumb(store, preset.ordinal), Text3DPresetSwatch[preset] ?: Color.White,
+                                on = false, Modifier.testTag("$kind.materialPreset.${preset.ordinal}")) {
+                                if (text != null) store.applyText3DPreset(preset) else store.applyImage3DPreset(preset)
+                            }
+                            if (preset == Text3DPreset.InkPoster && com.aurea.aurea.effects.Text3DGate.locked()) com.aurea.aurea.effects.HyperLockBadge(Modifier.align(Alignment.TopEnd))
+                        }
+                    }
+                    if (metals) { MetalLookGrid(env, look, withOriginal = true); LibraryLookGrid(env, look, -1) }
+                }
+            }
+            if (metals) {
+                val keys = remember(layer, store.detail, store.curveRevision, playhead, text) { store.queryText3DMaterialKeys() }
+                fun lookOf(row: Int) = (keys?.getOrNull(row) ?: 0f).let { if (it >= 1.5f) KeyframeLook.KeyHere else if (it >= 0.5f) KeyframeLook.Animated else KeyframeLook.None }
+                fun keyed(row: Int, at: Int, still: Float) = if (keys != null && lookOf(row) != KeyframeLook.None) keys[at] else still
+                T3DRow(env, stringResource(R.string.pn_t3d_metallic), keyed(1, 9, text!!.metallic), 1f, 0f, "metalico",
+                    keyframe = lookOf(1), onKeyframe = { store.toggleText3DMaterialKey(1) }, keyTag = "text3d.material.metallic.key") { t, v -> t.copy(metallic = v) }
+                T3DRow(env, stringResource(R.string.pn_t3d_roughness), keyed(2, 10, text.roughness), 1f, 0.35f, "rugosidade",
+                    keyframe = lookOf(2), onKeyframe = { store.toggleText3DMaterialKey(2) }, keyTag = "text3d.material.roughness.key") { t, v -> t.copy(roughness = v) }
+            } else if (image != null) {
+                I3DRow(env, stringResource(R.string.pn_t3d_metallic), image, Image3DField.FRONT_METALLIC, 1f, 0f, "metalico da frente")
+                I3DRow(env, stringResource(R.string.pn_t3d_roughness), image, Image3DField.FRONT_ROUGHNESS, 1f, 0.45f, "rugosidade da frente")
+            }
+        } else {
+            MissingTexturesRow(store, layer)
+            val materials = remember(layer, store.curveRevision, store.modelClipRevision, store.detail, playhead) { store.queryMaterials() }
+            val target = (if (shape != null) store.shapePartOf(layer) else ModelPartPick.of(layer)).takeIf { t -> t < 0 || materials.any { it[0].toInt() == t } } ?: -1
+            val look = remember(layer, target, store.curveRevision, store.modelClipRevision, store.detail, playhead) { store.modelMaterialPreset(layer, target) }
+            com.aurea.aurea.ui.ds.MinStrip(Modifier.testTag("panel3d.readyMaterials")) {
+                androidx.compose.runtime.CompositionLocalProvider(com.aurea.aurea.ui.ds.LocalInMinStrip provides true) {
+                    ModelLookGrid(env, look, target)
+                    MetalLookGrid(env, look, withOriginal = false, target = target)
+                    if (shape?.kind != Shape3DCatalog.CLOUD) LibraryLookGrid(env, look, target)
+                }
+            }
+            if (materials.size > 1) MaterialTargetPicker(env, stringResource(R.string.m3d_apply_to), "panel3d.lookTarget", shape, materials, target)
+            val values = materials.firstOrNull { it[0].toInt() == target } ?: materials.firstOrNull() ?: return@Column
+            val targets = if (target < 0) materials.map { it[0].toInt() }.toSet() else setOf(target)
+            val local = store.detail?.localFrame(playhead)
+            val keys = store.primaryKeys().filter { it.property == TrackProperty.MATERIAL_PARAM && it.effectIndex in targets }
+            fun lookOf(param: Int): KeyframeLook = keys.filter { it.paramIndex == param }.let { ks ->
+                if (ks.any { it.time == local }) KeyframeLook.KeyHere else if (ks.isNotEmpty()) KeyframeLook.Animated else KeyframeLook.None
+            }
+            MaterialSlider(env, stringResource(R.string.pn_t3d_metallic), values[2 + PARAM_METAL], PARAM_METAL, target, lookOf(PARAM_METAL), "panel3d.mat.metal")
+            MaterialSlider(env, stringResource(R.string.pn_t3d_roughness), values[2 + PARAM_ROUGH], PARAM_ROUGH, target, lookOf(PARAM_ROUGH), "panel3d.mat.rough")
+        }
+    }
 }
 
 // --- Imagem -----------------------------------------------------------------------

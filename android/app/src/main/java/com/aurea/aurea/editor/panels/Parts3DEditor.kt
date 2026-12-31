@@ -190,6 +190,7 @@ private fun TextureParamRow(
             selected = keyable && Model3DKeys.target == tag,
             onSelect = if (keyable) ({ Model3DKeys.claim(tag, look, toggle) }) else null,
             keyframe = look,
+            onKeyframe = toggle.takeIf { com.aurea.aurea.ui.ds.LocalAureaMin.current && keyable }, keyTag = "$tag.key",
         )
     }
 }

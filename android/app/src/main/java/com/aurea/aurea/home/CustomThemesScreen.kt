@@ -236,7 +236,7 @@ internal fun CustomThemesScreen(store: EditorStore, vm: HomeViewModel, onDismiss
                         TileRow(leading = { CupertinoIcon(CupertinoGlyph.Plus, 22.dp, AureaColors.LightText) },
                             title = stringResource(R.string.theme_custom_create), tag = "settings.theme.create",
                             onClick = {
-                                val base = AureaPalette.all.firstOrNull { it.id == current } ?: CustomThemeStore.find(current)?.let { AureaPalette.of(it.base) } ?: AureaPalette.Amoled
+                                val base = AureaPalette.all.firstOrNull { it.id == current } ?: CustomThemeStore.find(current)?.let { AureaPalette.of(it.base) } ?: AureaPalette.standard
                                 creating = true
                                 editing = CustomTheme(
                                     id = CustomThemeCodec.newId(CustomThemeStore.takenIds()), name = defaultName, base = base.id,

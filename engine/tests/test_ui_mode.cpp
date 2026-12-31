@@ -59,7 +59,7 @@ AUREA_TEST(UiMode, NewProjectOpensInCompositionAndRejectsUnknownModes) {
     UiRig r;
     AUREA_CHECK_EQ(r.e.project_ui_mode(), 0u);
     AUREA_CHECK(!r.e.set_project_ui_mode(kUiModeLegacyEdit));
-    AUREA_CHECK(!r.e.set_project_ui_mode(3));
+    AUREA_CHECK(!r.e.set_project_ui_mode(9));
     AUREA_CHECK_EQ(r.e.project_ui_mode(), 0u);
     AUREA_CHECK(!r.e.edit_mode());
 }

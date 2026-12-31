@@ -84,6 +84,7 @@ internal fun rememberSceneCard(store: EditorStore, kind: Int, index: Int): Image
 internal fun SceneCardTile(
     label: String, thumb: ImageBitmap?, on: Boolean, tag: String, modifier: Modifier = Modifier, glyph: Char? = null, onClick: () -> Unit,
 ) {
+    val min = com.aurea.aurea.ui.ds.LocalAureaMin.current
     Column(
         modifier.testTag(tag)
             .semantics(mergeDescendants = true) { selected = on; role = Role.Button; contentDescription = label }
@@ -92,19 +93,23 @@ internal fun SceneCardTile(
     ) {
         // 18/12/2026 (painéis 3D refeitos): cantos 12, sem moldura em repouso; aceso = borda destaque.
         val am = com.aurea.aurea.ui.ds.LocalAmParams.current
-        val corner = if (am) 6.dp else 12.dp
+        val corner = if (am && !min) 6.dp else 12.dp
         val shape = RoundedCornerShape(corner)
         Box(
             Modifier.fillMaxWidth().aspectRatio(SCENE_CARD_W.toFloat() / SCENE_CARD_H).clip(shape)
-                .background(if (on) AureaColors.AccentDim else if (am) AureaColors.FxLowSurface else AureaColors.Chip)
-                .border(if (on) 1.5.dp else 0.dp, if (on) AureaColors.Accent else Color.Transparent, shape),
+                .background(if (min) Color.Transparent else if (on) AureaColors.AccentDim else if (am) AureaColors.FxLowSurface else AureaColors.Chip)
+                .border(if (on && !min) 1.5.dp else 0.dp, if (on && !min) AureaColors.Accent else Color.Transparent, shape),
             contentAlignment = Alignment.Center,
         ) {
-            if (thumb != null) Image(thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().padding(if (on) 3.dp else 0.dp).clip(RoundedCornerShape(if (on) corner - 3.dp else corner)))
-            else if (glyph != null) CupertinoIcon(glyph, 20.dp, if (on) AureaColors.Accent else AureaColors.Muted)
+            if (thumb != null) Image(thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().padding(if (on && !min) 3.dp else 0.dp).clip(RoundedCornerShape(if (on && !min) corner - 3.dp else corner)))
+            else if (glyph != null) CupertinoIcon(glyph, if (min) 24.dp else 20.dp, if (min) com.aurea.aurea.ui.ds.minInk(on) else if (on) AureaColors.Accent else AureaColors.Muted)
         }
         Spacer(Modifier.height(5.dp))
-        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+        if (min) {
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = com.aurea.aurea.ui.ds.minText(on, 11.5f))
+            Spacer(Modifier.height(4.dp))
+            com.aurea.aurea.ui.ds.MinDot(on)
+        } else Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             style = AureaType.Base.merge(TextStyle(fontSize = 11.5.sp, fontWeight = if (on) FontWeight.W700 else FontWeight.W500,
                 color = if (on) AureaColors.Accent else AureaColors.Text)))
     }
@@ -113,6 +118,7 @@ internal fun SceneCardTile(
 /** Cartões numa fileira que rola para o lado: sobra lugar para os ajustes logo abaixo. */
 @Composable
 internal fun SceneCardRow(content: @Composable RowScope.() -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalAureaMin.current) { com.aurea.aurea.ui.ds.MinStrip(gap = 10.dp, content = content); return }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = if (com.aurea.aurea.ui.ds.LocalAmParams.current) 4.dp else 8.dp, horizontal = 8.dp - kitSide(8.dp)),
         horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }

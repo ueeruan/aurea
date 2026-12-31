@@ -355,6 +355,7 @@ set(AUREA_CORE_SOURCES
     src/engine/EngineCaptions.cpp
     src/engine/EngineTextExplode.cpp
     src/engine/EngineUiMode.cpp
+    src/engine/EngineCut.cpp
     src/engine/EngineCaptionPresets.cpp
     src/autoedit/AutoEditAudio.cpp     # 1.0.8 Edição automática (regras puras)
     src/autoedit/AutoEditCuts.cpp

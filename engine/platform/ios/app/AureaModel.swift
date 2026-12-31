@@ -193,6 +193,9 @@ struct LayerItem: Identifiable, Equatable {
     var cutAdjustment: Bool = false
     /// Desfoque de movimento ligado (bit 26): o símbolo dele no cabeçalho da linha do tempo.
     var motionBlur: Bool = false
+    /// AUREACUT: o clipe tem som / o som dele está mudo.
+    var hasSound: Bool = false
+    var muted: Bool = false
 
     var duration: Int32 { max(0, endFrame - startFrame) }
     // A layer backed by a null can still process the composition when marked as an adjustment.
@@ -230,7 +233,9 @@ struct LayerItem: Identifiable, Equatable {
                   shy: flags & (1 << 16) != 0,
                   preserveTransparency: flags & (1 << 17) != 0,
                   cutAdjustment: flags & (1 << 22) != 0,
-                  motionBlur: flags & (1 << 26) != 0)
+                  motionBlur: flags & (1 << 26) != 0,
+                  hasSound: flags & (1 << 23) != 0,
+                  muted: flags & (1 << 24) != 0)
     }
 }
 
@@ -629,7 +634,9 @@ final class LayerRowSnapshot {
                          shy: flags & (1 << 16) != 0,
                          preserveTransparency: flags & (1 << 17) != 0,
                          cutAdjustment: flags & (1 << 22) != 0,
-                         motionBlur: flags & (1 << 26) != 0)
+                         motionBlur: flags & (1 << 26) != 0,
+                         hasSound: flags & (1 << 23) != 0,
+                         muted: flags & (1 << 24) != 0)
     }
 }
 
@@ -1126,7 +1133,7 @@ final class AureaModel: ObservableObject {
     /// ajustes do projeto troca nos dois casos. Par: EditorStore.kt.
     var snapping: Bool {
         // 1.2.6: também sem a v2 (a v2 que se desliga sozinha trazia o ímã de volta).
-        get { snappingChoice ?? (uiMode == AureaUiMode.edit) }
+        get { snappingChoice ?? (uiMode == AureaUiMode.edit || uiMode == AureaUiMode.cut) }
         set { snappingChoice = newValue }
     }
     /// Losangos de keyframe em todas as linhas (padrão); desligado, só as escolhidas mostram e deixam tocar.
@@ -3109,7 +3116,10 @@ final class AureaModel: ObservableObject {
             let nextHideShy = engine.hideShy()
             if hideShy != nextHideShy { hideShy = nextHideShy }
             let nextUiMode = engine.projectUiMode
-            if uiMode != nextUiMode { uiMode = nextUiMode }
+            if uiMode != nextUiMode { uiMode = nextUiMode; syncNewLayerSeconds() }
+            // AUREACUT: a trilha principal existe e os cortes estão em ordem antes de a tela ler (EngineCut.cpp).
+            // No meio de uma importação não: o primeiro arquivo viraria a trilha antes de o lote entrar em ordem.
+            if nextUiMode == AureaUiMode.cut && !importingMedia { _ = engine.cutPrepare() }
         }
         let depth = light ? lastPrecompDepth : engine.precompDepth
         // Bug #6 (par do EditorStore.refreshModel): a composição mudou por fora do
@@ -4236,6 +4246,15 @@ final class AureaModel: ObservableObject {
     private var lastPrecompDepth: UInt32 = 0
     /// A Edição (StudioView.swift) vale também dentro dos grupos: ela tem a navegação por níveis.
     var usesStudio: Bool { uiMode == AureaUiMode.edit }
+    /// AUREACUT (CutScreen.swift): o cortador.
+    var usesCut: Bool { uiMode == AureaUiMode.cut && !sceneEditor }
+    /// "Vincular à trilha" (CutStore.swift): textos, figurinhas e camadas andam junto com o clipe de baixo.
+    @Published var cutFollow = true
+
+    /// Foto, texto e figurinha novos nascem com 3 s no AUREACUT (2 s nas outras interfaces).
+    private func syncNewLayerSeconds() {
+        engine.setNewLayerSeconds(uiMode == AureaUiMode.cut ? 3 : UiV2.shared.ligada ? 2 : 0)
+    }
 
     /// Renomeia o projeto ABERTO (arquivo + capa), mantendo o editor nele.
     func renameCurrentProject(to newName: String) {
@@ -4389,6 +4408,7 @@ final class AureaModel: ObservableObject {
     /// Same back order as EditorScreen.shellBack on Android.
     func editorBack() {
         guard !aeImportExecuting else { return }
+        if usesCut && cutBack(self, CutState.shared) { return }
         // Omega conteúdo (área 06): o modo de texto sai primeiro.
         if textEditLayer != nil { closeTextEdit(); return }
         if showAddLayer { showAddLayer = false }
@@ -4936,6 +4956,8 @@ final class AureaModel: ObservableObject {
         // "Camada" da Edição: cada mídia numa linha própria, no cabeçote.
         let asOverlay = pendingOverlayImport, overlayFrame = status.playhead
         pendingOverlayImport = false
+        let cut = uiMode == AureaUiMode.cut
+        let mark: Int64 = cut ? cutMark() : 0
         let scoped = items.map(\.0).filter { $0.startAccessingSecurityScopedResource() }
         mediaQueue.async { [weak self] in
             defer { scoped.forEach { $0.stopAccessingSecurityScopedResource() } }
@@ -4994,12 +5016,20 @@ final class AureaModel: ObservableObject {
                 self.lastImportResult = (ids.count, failed, budgetFull)
                 self.importingMedia = false
                 if !ids.isEmpty {
-                    if asOverlay { self.engine.run { e in ids.forEach { if !audioOnly.contains($0) { _ = e.moveClipToOverlay($0, atFrame: overlayFrame) } } } }
+                    if cut { self.landCutImports(ids, audio: audioOnly, overlay: asOverlay, at: overlayFrame, mark: mark) }
+                    else if asOverlay { self.engine.run { e in ids.forEach { if !audioOnly.contains($0) { _ = e.moveClipToOverlay($0, atFrame: overlayFrame) } } } }
                     // 1.1.5: "Sobreposições" da Edição já entra com o modo de mesclagem (Tela).
                     if let blendMode { self.mutate { e in ids.forEach { if !audioOnly.contains($0) { e.setLayer($0, blendMode: blendMode) } } } }
-                    self.engine.selectLayers(ids.map { NSNumber(value: $0) })
-                    self.selection = Set(ids)
-                    self.refreshModel(force: true)
+                    if cut && !asOverlay, let first = ids.first(where: { !audioOnly.contains($0) }) {
+                        // Na trilha principal ninguém fica escolhido; o cabeçote vai ao começo do que entrou.
+                        self.clearSelection()
+                        self.refreshModel(force: true)
+                        if let row = self.layers.first(where: { $0.id == first }) { self.seek(toFrame: Int64(row.startFrame)) }
+                    } else {
+                        self.engine.selectLayers(ids.map { NSNumber(value: $0) })
+                        self.selection = Set(ids)
+                        self.refreshModel(force: true)
+                    }
                     self.saveImportedMedia()
                 } else {
                     self.endImportBackgroundTask()
@@ -5129,6 +5159,7 @@ final class AureaModel: ObservableObject {
         operationMessage = AureaText.t("ios_importing_media")
         pause()
         let importer = engine
+        let mark: Int64 = uiMode == AureaUiMode.cut ? cutMark() : 0
         mediaQueue.async { [weak self] in
             let result = importer.importAudio(url.path, name: name)
             let raw = importer.lastImportError
@@ -5139,6 +5170,7 @@ final class AureaModel: ObservableObject {
                     self.toast = raw.isEmpty ? AureaText.t("ios_import_failed_code", String(-result)) : AureaEngineText.sentence(raw, code: Int(-result))
                     return
                 }
+                self.landCutSound(result, mark)
                 self.engine.selectLayers([NSNumber(value: result)]); self.selection = [result]
                 self.refreshModel(force: true)
                 _ = self.saveProject(writeThumbnail: false)
@@ -5201,6 +5233,7 @@ final class AureaModel: ObservableObject {
         let scoped = url.startAccessingSecurityScopedResource()
         let name = url.deletingPathExtension().lastPathComponent
         let importer = engine
+        let mark: Int64 = uiMode == AureaUiMode.cut ? cutMark() : 0
         mediaQueue.async { [weak self] in
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             var result: Int64 = -1
@@ -5228,6 +5261,7 @@ final class AureaModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.importingMedia = false
+                if kind == .audio && importFailure.isEmpty { self.landCutSound(importedId, mark) }
                 if !importFailure.isEmpty { self.toast = importFailure; self.endImportBackgroundTask(); return }
                 if kind == .hdri { self.toast = AureaText.t("eng_environment_imported") }
                 else { self.engine.selectLayers([NSNumber(value: importedId)]); self.selection = [importedId] }
@@ -5256,6 +5290,7 @@ final class AureaModel: ObservableObject {
         operationMessage = AureaText.t("voice_saving")
         importingMedia = true
         let importer = engine
+        let mark: Int64 = uiMode == AureaUiMode.cut ? cutMark() : 0
         mediaQueue.async { [weak self] in
             // O `import_audio` drena a fila (pausa + seek) antes de ler o cabeçote.
             let result = importer.importAudio(url.path, name: name)
@@ -5268,6 +5303,7 @@ final class AureaModel: ObservableObject {
                     self.toast = raw.isEmpty ? AureaText.t("voice_save_failed") : AureaEngineText.sentence(raw, code: Int(-result))
                     return
                 }
+                self.landCutSound(result, mark, whole: true)
                 self.engine.selectLayers([NSNumber(value: result)]); self.selection = [result]
                 self.refreshModel(force: true)
                 self.saveImportedMedia()
@@ -6119,6 +6155,17 @@ final class AureaModel: ObservableObject {
         return nil
     }
 
+    /// 1.2.7: preset (.ffx, RIFX + FaFX) ou script (.jsx) do After Effects?
+    nonisolated static func isAePresetSource(_ url: URL) -> Bool {
+        if ["ffx", "jsx"].contains(url.pathExtension.lowercased()) { return true }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        let header = [UInt8]((try? handle.read(upToCount: 12)) ?? Data())
+        return header.count >= 12 && Array(header[0 ..< 4]) == Array("RIFX".utf8) && Array(header[8 ..< 12]) == Array("FaFX".utf8)
+    }
+
     /// 1.0.8: o ZIP traz um .aep/.aet (pacote do AE)? Lê só o diretório central
     /// do fim do arquivo, sem descompactar. nil = não deu para ler.
     nonisolated static func zipHasAeProject(_ url: URL) -> Bool? {
@@ -6344,7 +6391,10 @@ final class AureaModel: ObservableObject {
         if openingProject { toast = AureaText.t("ae_import_busy"); return }
         guard canChangeProject() else { return }
         guard let sourceKind = Self.aeSourceKind(url) else {
-            toast = AureaText.t("ae_err_choose_project")
+            // 1.2.7: um preset não vira projeto; a mensagem diz onde ele entra.
+            toast = Self.isAePresetSource(url)
+                ? AureaText.t("ae_err_preset_in_editor", AureaText.t("om_settings_import"), AureaText.t("ae_import_menu"))
+                : AureaText.t("ae_err_choose_project")
             return
         }
         let basename = url.deletingPathExtension().lastPathComponent
@@ -6790,6 +6840,7 @@ final class AureaModel: ObservableObject {
         } else {
             let errorCode = count == Int64.min ? Int64.max : -count
             toast = count == 0 ? AureaText.t("msg_nenhuma_batida_clara_neste_som")
+                : count == -8 ? AureaText.t("ac_beats_too_long")
                 : AureaText.t("msg_nao_foi_possivel_analisar_o_som", String(errorCode))
         }
     }
@@ -7116,6 +7167,7 @@ final class AureaModel: ObservableObject {
     /// O assistente pediu uma tela (o motor devolveu {"ui":"open_panel"}): fecha o chat e abre.
     func assistantOpenPanel(_ panel: String) {
         assistantOpen = false
+        if usesCut && openCutPanel(self, CutState.shared, panel) { return }
         switch panel {
         case "media": omegaMediaBrowser = true
         case "export": pause(); openExport()
@@ -8871,7 +8923,10 @@ final class AureaModel: ObservableObject {
         if status.playing != 0 { pause() }
         clearSelection()
         refreshModel(force: true)
-        if announce { toast = AureaText.t(mode == AureaUiMode.edit ? "ui_mode_switched_edit" : "ui_mode_switched_composition") }
+        if announce {
+            let key: String = mode == AureaUiMode.edit ? "ui_mode_switched_edit" : mode == AureaUiMode.cut ? "ac_switched" : "ui_mode_switched_composition"
+            toast = AureaText.t(key)
+        }
     }
 
     /// Transição num corte da trilha (duração por lado; um passo de desfazer).
@@ -9350,6 +9405,8 @@ final class AureaModel: ObservableObject {
     /// par do `PanelBarActions.more` do Android). Nil = sem ⋮. O painel publica no
     /// `onAppear` e limpa no `onDisappear`; a barra da seção (ToolbarView) lê daqui.
     @Published var panelBarMore: (() -> [MenuEntry])? = nil
+    /// O nome que o painel aberto põe na barra da seção (o efeito ou o objeto 3D). Nil = o título da seção.
+    @Published var panelBarTitle: String? = nil
 
     func editClipTime(_ operation: UInt32, amount: Int64, previous: Int64 = 0, next: Int64 = 0) {
         guard let id = primarySelection else { return }
@@ -10926,6 +10983,8 @@ enum AureaUiMode {
     /// Edição (1.1.5): as camadas da Composição em faixas, cabeçote no meio e ferramentas embaixo.
     /// O 1 era a Edição antiga; o motor converte ao abrir o projeto.
     static let edit: UInt32 = 2
+    /// AUREACUT: o cortador (trilha principal magnética e faixas; regras em EngineCut.cpp).
+    static let cut: UInt32 = 3
 }
 
 // MARK: - Omega chrome (área 02): moldura do editor (EngineOmegaChrome.cpp)
@@ -11001,6 +11060,15 @@ extension AureaModel {
     func setPreviewView(mode: UInt32, pixel: Bool) {
         let ids = mode != 0 ? selection.map { NSNumber(value: $0) } : []
         engine.setPreviewView(mode, ids: ids, pixel: pixel)
+    }
+
+    /// A cor em volta da composição na prévia: a do fundo do editor (visual do AUREA) ou a de fábrica.
+    func syncPreviewSurround() {
+        guard AureaSkin.on && !usesStudio else { engine.setPreviewSurround(-1); return }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        UIColor(AureaColors.editorCanvas).getRed(&r, green: &g, blue: &b, alpha: &a)
+        let red = Int32((r * 255).rounded()), green = Int32((g * 255).rounded()), blue = Int32((b * 255).rounded())
+        engine.setPreviewSurround((red << 16) | (green << 8) | blue)
     }
 }
 

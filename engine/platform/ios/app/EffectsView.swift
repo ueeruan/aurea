@@ -79,6 +79,11 @@ struct EffectsView: View {
     @State private var scrollParam: UInt32?
     @State private var scrollToken = 0
     @Environment(\.layoutDirection) private var layoutDirection
+    /// Sem caixas (31/12/2026): a fileira de miniaturas e os ajustes na mesma tela (`minBody`).
+    @Environment(\.aureaMin) private var bare
+    /// A aba de ajustes aberta (nula = a primeira) e se a fileira já rolou para fora.
+    @State private var minPage: String?
+    @State private var stripAway = false
 
     /// Abrir/fechar: 200 ms, acelera-desacelera (a curva padrão do Android).
     private static let openAnimation = Animation.timingCurve(0.42, 0, 0.58, 1, duration: Double(FxParamMath.OPEN_MS) / 1000)
@@ -177,6 +182,21 @@ struct EffectsView: View {
     /// escolhido; "=" abre a expressão dele; ⋯ = menu da lista, inativo com os
     /// controles de um efeito abertos (referência: `enableOverflow`).
     private var panelRail: PanelRail {
+        var rail = baseRail
+        guard bare else { return rail }
+        // Sem caixas: a barra de keyframes do ajuste escolhido, sempre à vista, e o ⋮ na barra de cima.
+        rail.keyBar = openId != nil
+        rail.moreEntries = { minMenuEntries() }
+        rail.moreEnabled = true
+        if canAnimate && !meshSelected && remapEffect == nil && railSelection != nil {
+            let now = model.localPlayhead
+            let track = selectedTrack
+            if track.contains(where: { $0.time < now }) { rail.onPreviousKey = { stepKey(next: false) } }
+            if track.contains(where: { $0.time > now }) { rail.onNextKey = { stepKey(next: true) } }
+        }
+        return rail
+    }
+    private var baseRail: PanelRail {
         PanelRail(onBack: { model.panel = .none },
                   keyframeLook: openId != nil ? railLook : .none,
                   onKeyframe: canAnimate ? { keyframeTapped() } : nil,
@@ -193,6 +213,16 @@ struct EffectsView: View {
     /// do parâmetro ativo (par do Android). Na v1 o ⋯ fica apagado.
     private var keyNavEnabled: Bool {
         UiV2.shared.ligada && openId != nil && canAnimate && !meshSelected && remapEffect == nil && railSelection != nil
+    }
+    /// ‹◆ e ◆› da barra: vai ao keyframe do lado (o motor converte para o quadro da composição).
+    private func stepKey(next: Bool) {
+        guard let s = railSelection, let layer = model.primarySelection else { return }
+        let navigation = model.engine.keyframeNavigation(layer, property: 31, effect: s.effect,
+            param: s.param * 4 + UInt32(s.component), compositionFrame: Int64(model.status.playhead))
+        let flags = navigation?["flags"]?.uint32Value ?? 0
+        guard flags & (next ? 4 : 2) != 0, let frame = navigation?[next ? "nextFrame" : "previousFrame"]?.int64Value else { return }
+        model.engine.run { $0.pause() }
+        model.seek(toFrame: frame)
     }
     private func keyNavEntries() -> [MenuEntry] {
         guard let s = railSelection, let layer = model.primarySelection else { return [] }
@@ -219,6 +249,9 @@ struct EffectsView: View {
             PanelFrame(rail: panelRail, tabs: hostTabs, selectedTab: hostTab, onTab: onHostTab, scrollContent: false) {
                 VStack(spacing: 0) {
                 if let hostHead { hostHead }
+                if bare {
+                    AnyView(minBody)
+                } else {
                 GeometryReader { geometry in
                     ZStack(alignment: .top) {
                         list
@@ -242,6 +275,7 @@ struct EffectsView: View {
                 // coluna ‹ ◆ Curva ⋯ do canto inferior esquerdo. O toque fica no painel.
                 .contentShape(Rectangle())
                 }
+                }
             }
         }
         .onAppear {
@@ -253,8 +287,9 @@ struct EffectsView: View {
             updateTimelineFocus()
         }
         .onChange(of: model.primarySelection) { _ in refreshTools(); enterLayer() }
-        .onChange(of: selected) { _ in updateTimelineFocus() }
-        .onChange(of: openId) { _ in updateTimelineFocus(); syncStage() }
+        .onChange(of: selected) { _ in updateTimelineFocus(); followPage() }
+        .onChange(of: openId) { _ in minPage = nil; followPage(); updateTimelineFocus(); syncStage() }
+        .onChange(of: bare) { on in if on { openFirstMin() } }
         .onChange(of: puppet.layer) { _ in updateTimelineFocus() }
         .onChange(of: puppet.effect) { _ in updateTimelineFocus() }
         .onChange(of: puppet.editing) { _ in updateTimelineFocus() }
@@ -332,6 +367,26 @@ struct EffectsView: View {
             if let first = shown.first { open(first.effectId, animated: false) }
             return
         }
+        openFirstMin()
+    }
+
+    /// Sem caixas não há lista: sempre um efeito aberto (o que acabou de entrar ou o primeiro).
+    private func openFirstMin() {
+        guard bare, tabbed, let layer = model.primarySelection else { return }
+        let ids = shown.map(\.effectId)
+        let seen = model.seenEffectIds[layer]
+        model.seenEffectIds[layer] = Set(ids)
+        if let seen {
+            let added = ids.filter { !seen.contains($0) }
+            if added.count == 1, let id = added.first {
+                pendingPick = nil
+                if openId != id { open(id, animated: false) }
+                return
+            }
+            if !added.isEmpty { pendingPick = nil }
+        }
+        if let openId, ids.contains(openId) { return }
+        if let first = ids.first { open(first, animated: false) } else if openId != nil { closeNow() }
     }
 
     @discardableResult
@@ -369,6 +424,7 @@ struct EffectsView: View {
         if let current = openId ?? overlayId, !ids.contains(current) {
             closeNow()
         }
+        openFirstMin()
     }
 
     /// Atualiza a pilha e mantém o controle fechado até o usuário abrir a linha.
@@ -539,7 +595,7 @@ struct EffectsView: View {
         model.effectSearch = EffectSearchRequest(
             prefs: prefs, sorted: fxPickerEntries(model, layerHasAudio: hasAudio), onPick: pick,
             onFavorite: { entry in _ = prefs.toggleFavorite(entry.typeId) }, browse: true,
-            onTool: { tool in fxOpenEffectTool(tool, in: model) }, plugins: true)
+            onTool: { tool in fxOpenEffectTool(tool, in: model) }, plugins: true, tries: bare)
     }
 
     private func currentParam(_ index: UInt32) -> EffectParamItem? { model.effectParams.first { $0.index == index } }
@@ -658,7 +714,7 @@ struct EffectsView: View {
                         } label: {
                             Text(AureaText.t("t3d_enable_letters")).font(.aurea(size: 14)).foregroundStyle(AureaColors.text)
                                 .frame(maxWidth: .infinity).frame(height: FxParamMath.ROW_LIST)
-                                .background(AureaColors.fxLowSurface, in: RoundedRectangle(cornerRadius: 5))
+                                .background(AureaColors.fxLowSurface, in: RoundedRectangle(cornerRadius: AureaSkin.radius(5)))
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(AureaPressStyle(shrink: 1))
@@ -788,8 +844,8 @@ struct EffectsView: View {
     }
 
     /// Arrasto vertical: só a ordem local muda; a pilha recebe UM comando ao soltar.
-    private func reorder(_ effect: EffectItem, translation: CGFloat) {
-        guard !locked, overlayId == nil else { return }
+    private func reorder(_ effect: EffectItem, translation: CGFloat, step: CGFloat? = nil) {
+        guard !locked, bare || overlayId == nil else { return }
         if dragId == nil {
             dragId = effect.effectId
             dragOrder = shown.map(\.effectId)
@@ -800,7 +856,7 @@ struct EffectsView: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
         guard dragId == effect.effectId, var order = dragOrder, let current = order.firstIndex(of: effect.effectId) else { return }
-        let pitch = FxParamMath.ROW_LIST + gap
+        let pitch = step ?? (FxParamMath.ROW_LIST + gap)
         let target = Swift.min(Swift.max(dragStart + Int((translation / pitch).rounded()), 0), order.count - 1)
         if target != current {
             order.remove(at: current)
@@ -832,7 +888,7 @@ struct EffectsView: View {
         let enabled = overlayId == nil && dragId == nil && !locked
         return ZStack(alignment: .trailing) {
             if active && swipeOffset < 0 {
-                RoundedRectangle(cornerRadius: 5).fill(AureaColors.danger)
+                RoundedRectangle(cornerRadius: AureaSkin.radius(5)).fill(AureaColors.danger)
                     .overlay(alignment: .trailing) {
                         CupertinoGlyph.text(CupertinoGlyph.Trash, size: 18, color: AureaColors.text).padding(.trailing, 14)
                     }
@@ -876,13 +932,14 @@ struct EffectsView: View {
     /// (pressionado `fxListSurface`), "+" 12 e o texto 14 centralizados.
     /// Contêiner `effects.add.row`, tocável `aurea.effects.add` (mantido).
     private var addRow: some View {
-        Button { showAdd() } label: {
+        let ink: Color = AureaSkin.on ? .white : AureaColors.accent
+        return Button { showAdd() } label: {
             HStack(spacing: 8) {
-                CupertinoGlyph.text(CupertinoGlyph.Plus, size: 16, color: AureaColors.accent)
+                CupertinoGlyph.text(CupertinoGlyph.Plus, size: 16, color: ink)
                     .accessibilityHidden(true)
                 Text(AureaText.t("panel_adicionar_efeito")).font(.aurea(size: 14, weight: .semibold))
-                    .foregroundStyle(AureaColors.text).frame(maxWidth: .infinity, alignment: .leading)
-                CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 13, color: AureaColors.accent)
+                    .foregroundStyle(AureaSkin.on ? Color.white : AureaColors.text).frame(maxWidth: .infinity, alignment: .leading)
+                CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 13, color: ink)
                     .mirrorsInRtl().accessibilityHidden(true)
             }
             .padding(.horizontal, 12)
@@ -968,7 +1025,7 @@ struct EffectsView: View {
             Color.clear.frame(width: 32, height: FxParamMath.ROW_LIST)
         }
         .frame(height: FxParamMath.ROW_LIST)
-        .background(AureaColors.fxListSurface, in: RoundedRectangle(cornerRadius: 5))
+        .background(AureaColors.fxListSurface, in: RoundedRectangle(cornerRadius: AureaSkin.radius(5)))
     }
     private func confirmRemoveTool(_ tool: FxEffectTool) {
         let question = AureaText.t(tool == .mask ? "fxui_tool_remove_masks_q" : "fxui_tool_remove_captions_q")
@@ -1006,7 +1063,18 @@ struct EffectsView: View {
         let label = AureaText.t("panel_opacidade")
         let text = comUnidade(numeroPtBr(value, casas: 0), "%")
         let boxH = FxParamMath.ROW_SLIDER - 2 * FxParamMath.LABEL_MARGIN
-        return VStack(alignment: .leading, spacing: 0) {
+        if bare {
+            let title = AureaText.t("panel_intensidade_camada_ajuste")
+            return AnyView(MinParam(label: title, value: text, tag: "effects.intensity", enabled: !locked, look: opacityLook, onValue: {
+                model.numericKeypad = KeypadRequest(title: title, value: value, unit: "%", min: 0, max: 100, decimals: 0, onValue: { setOpacity($0) })
+            }) {
+                AureaSlider(value: value, min: 0, max: 100, origin: 0, step: 1, snaps: [100], enabled: !locked,
+                            identifier: "effects.intensity.slider",
+                            accessibilityLabel: AureaText.t("om_fx_slider", title), accessibilityValue: text,
+                            onBegin: { model.beginGesture("opacidade") }, onValue: { setOpacity($0) }, onEnd: { model.endGesture() })
+            })
+        }
+        return AnyView(VStack(alignment: .leading, spacing: 0) {
             Text(AureaText.t("panel_intensidade_camada_ajuste"))
                 .font(.aurea(size: 12)).foregroundStyle(AureaColors.fxTipText)
                 .padding(.leading, 8).padding(.top, 6)
@@ -1026,9 +1094,9 @@ struct EffectsView: View {
             }
             .frame(height: FxParamMath.ROW_SLIDER)
         }
-        .background(AureaColors.fxListSurface, in: RoundedRectangle(cornerRadius: 5))
+        .background(AureaColors.fxListSurface, in: RoundedRectangle(cornerRadius: AureaSkin.radius(5)))
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("effects.intensity")
+        .accessibilityIdentifier("effects.intensity"))
     }
     private var opacityLook: KeyframeLook {
         guard let layer = model.primarySelection else { return .none }
@@ -1038,6 +1106,247 @@ struct EffectsView: View {
     private func setOpacity(_ value: Float) {
         guard let layer = model.primarySelection, model.selectedLayer?.locked != true else { return }
         model.setTransform(12, value: Swift.min(1, Swift.max(0, value / 100)), layer: layer)
+    }
+
+    // =========================================================================
+    // SEM CAIXAS (31/12/2026): a fileira de miniaturas, os grupos em palavras e os
+    // ajustes, tudo na mesma rolagem. Par do Android: EffectsPanel.kt (`FxMinBody`).
+    // =========================================================================
+
+    private static let stripGap: CGFloat = 6
+    private static let stripItem: CGFloat = MinDims.thumb + 8
+
+    /// O efeito aberto (sem caixas há sempre um, quando a camada tem efeito).
+    private var openEffect: EffectItem? { shown.first { $0.effectId == openId } }
+
+    /// Efeitos com ferramenta própria no alto da primeira aba (`specialTools`).
+    private static let toolTypes: Set<UInt32> = Set([
+        bgRemoveEffectKey, "aurea.distort.headbop", "aurea.key.rotobrush", "aurea.ai.depth_map", "aurea.time.remap",
+        "aurea.distort.mesh_warp", "aurea.move.autobeat", "aurea.distort.puppet", "aurea.rig.face", "aurea.rig.deformers",
+        "aurea.light.saber", "aurea.layout.grid_builder",
+    ].map { fxEffectTypeId($0) })
+
+    /// Os grupos de ajustes do efeito, um por aba. Remapear tempo é uma tela só.
+    private func minPages(_ effect: EffectItem) -> [FxMinPage] {
+        let main = AureaText.t("studio_level_main")
+        guard effect.known, effect.typeId != fxEffectTypeId("aurea.time.remap") else { return [FxMinPage(id: "main", title: main, rows: [])] }
+        let body = layout(effect.effectId)
+        var pages: [FxMinPage] = []
+        if !body.main.isEmpty || body.isEmpty || Self.toolTypes.contains(effect.typeId) || !model.engine.effectPresets(effect.typeId).isEmpty {
+            pages.append(FxMinPage(id: "main", title: main, rows: body.main))
+        }
+        for section in body.sections {
+            let by: String = section.toggle.map { display($0, effectId: effect.effectId).label } ?? section.label
+            pages.append(FxMinPage(id: "s\(section.ordinal)", title: sectionTitle(section, effect),
+                                   rows: (section.toggle.map { [$0] } ?? []) + section.params, toggle: section.toggle?.index, disabledBy: by))
+        }
+        if !body.advanced.isEmpty { pages.append(FxMinPage(id: "advanced", title: AureaText.t("om_fx_advanced"), rows: body.advanced)) }
+        return pages
+    }
+
+    /// Um ajuste escolhido de fora (curva, linha do tempo, prévia) leva ao grupo dele.
+    private func followPage() {
+        guard bare, let choice = selected, choice.effect == openId, let effect = openEffect else { return }
+        let pages = minPages(effect)
+        let now: String? = pages.first { $0.id == minPage }?.id ?? pages.first?.id
+        guard let home = pages.first(where: { page in page.rows.contains { $0.index == choice.param } }), home.id != now else { return }
+        minPage = home.id
+    }
+
+    private func pickPage(_ id: String, _ pages: [FxMinPage]) {
+        minPage = id
+        guard let effect = openId, let page = pages.first(where: { $0.id == id }),
+              let first = page.rows.first(where: { $0.flags & 1 != 0 && fxComponentCount(Int($0.type)) > 0 && $0.enabled }) else { return }
+        choose(first, effect: effect, component: 0, explicit: false)
+    }
+
+    private var minBody: some View {
+        let effect: EffectItem? = openEffect
+        let pages: [FxMinPage] = effect.map { minPages($0) } ?? []
+        let page: FxMinPage? = pages.first { $0.id == minPage } ?? pages.first
+        let title: String? = stripAway ? effect.map { displayName($0) } : nil
+        return ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    if tabbed {
+                        AnyView(minStrip).background(GeometryReader { geometry in
+                            Color.clear.preference(key: FxStripAway.self, value: geometry.frame(in: .named("fx.min")).maxY <= 0)
+                        })
+                    }
+                    Color.clear.frame(height: 0).id("fx.min.top")
+                    Section {
+                        AnyView(minRows(effect, page: page, first: page?.id == pages.first?.id))
+                    } header: {
+                        if pages.count > 1 {
+                            MinTabs(tabs: pages.map { MinTab(id: $0.id, label: $0.title, tag: "effects.page." + $0.id) },
+                                    selected: page?.id, onTab: { pickPage($0, pages) })
+                                .background(AureaSkin.panel)
+                        }
+                    }
+                }
+                .padding(.bottom, 10)
+            }
+            .coordinateSpace(name: "fx.min")
+            .onPreferenceChange(FxStripAway.self) { away in if stripAway != away { stripAway = away } }
+            .onChange(of: page?.id) { _ in if stripAway { proxy.scrollTo("fx.min.top", anchor: .top) } }
+            .onChange(of: openId) { _ in if stripAway { proxy.scrollTo("fx.min.top", anchor: .top) } }
+            .onChange(of: scrollToken) { _ in
+                guard let index = scrollParam, let id = openId else { return }
+                // No próximo giro: o ajuste pode estar numa aba que acabou de abrir (`followPage`).
+                DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("fx.param.\(id).\(index)", anchor: .center) } }
+            }
+        }
+        .modifier(PanelTitleIfMin(on: tabbed, title: title))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(effect.map { "effects.settings." + fxEffectCardId($0.typeId) } ?? "effects.settings.empty")
+    }
+
+    private func minRows(_ effect: EffectItem?, page: FxMinPage?, first: Bool) -> some View {
+        VStack(spacing: 0) {
+            if tabbed && model.selectedLayer?.adjustment == true && (first || effect == nil) { adjustmentIntensity }
+            if let effect, let page {
+                VStack(spacing: 0) {
+                    if first { AnyView(minExtras(effect)) }
+                    if page.id == "main" { AnyView(minHead(effect)) }
+                    ForEach(page.rows) { param in
+                        parameter(param, effect: effect.effectId, disabledBy: param.index == page.toggle ? nil : page.disabledBy)
+                    }
+                }
+                .opacity(effect.enabled ? 1 : 0.45)
+            } else if tabbed {
+                FxBodyNotice(text: AureaText.t("amin_effects_empty"))
+            } else if let type = focusedType {
+                // O editor embutido (letras do texto 3D, céu da nuvem) põe o efeito sozinho.
+                Color.clear.frame(height: 1).task(id: model.primarySelection) {
+                    guard let layer = model.primarySelection, !locked else { return }
+                    model.mutate { $0.addEffect(type, toLayer: layer, at: UInt32.max) }
+                }
+            }
+        }
+    }
+
+    /// O que vale para o efeito inteiro, na primeira aba.
+    @ViewBuilder private func minExtras(_ effect: EffectItem) -> some View {
+        if effect.typeId == fxEffectTypeId("aurea.color.area_deep_light"), currentParam(12)?.scalar == areaDeepLightMapsOutput {
+            FxBodyNotice(text: AureaText.t("deep_light_maps_hint"))
+        }
+        if effect.typeId == fxColorStudioLookType {
+            AmNavRow(label: AureaText.t("fx_studio_look_import_ffx"), tag: "effects.looks.importFfx", enabled: !locked) {
+                OmegaChromeRequests.shared.aeImport = .aeImport
+            }
+        }
+    }
+
+    /// O alto da aba principal: avisos, a ferramenta do efeito, as variações e o gráfico do EQ.
+    @ViewBuilder private func minHead(_ effect: EffectItem) -> some View {
+        if !effect.known {
+            FxBodyNotice(text: AureaText.t("panel_este_efeito_saiu_catalogo_ele_nao"))
+        } else {
+            specialTools(effect)
+            if effect.typeId != fxEffectTypeId("aurea.time.remap") {
+                if layout(effect.effectId).isEmpty {
+                    FxBodyNotice(text: AureaText.t("panel_este_efeito_nao_tem_ajustes"))
+                } else {
+                    variationRow(effect)
+                    if effect.typeId == fxEffectTypeId("aurea.audio.parametric_eq") {
+                        FxEqResponseGraph(values: (0..<12).map { i in model.effectParams.first { $0.index == UInt32(i) }?.scalar ?? 0 })
+                    }
+                }
+            }
+        }
+    }
+
+    /// A FILEIRA: "Adicionar" e a miniatura de cada efeito, na ordem em que agem. Toque = abre os
+    /// ajustes; segurar e arrastar = muda a ordem; ocultar, duplicar e apagar estão no ⋮ da barra.
+    private var minStrip: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: Self.stripGap) {
+                    MinItem(label: AureaText.t("amin_add"), on: false, tag: "aurea.effects.add", dot: false, onTap: { showAdd() }) {
+                        CupertinoGlyph.text(CupertinoGlyph.Plus, size: 24, color: AureaColors.text)
+                    }
+                    if model.selectedLayer?.kind == 4 {
+                        MinItem(label: AureaText.t("la_animators"), on: false, tag: "effects.text.animators", dot: false, onTap: {
+                            AnimationPanelRequest.tab = .text
+                            model.openPanel(.animation)
+                        }) {
+                            CupertinoGlyph.text(CupertinoGlyph.Textformat, size: 24, color: AureaColors.text)
+                        }
+                    }
+                    ForEach(ordered) { effect in
+                        AnyView(minThumb(effect))
+                            .background(GeometryReader { geometry in
+                                Color.clear.preference(key: EffectRowSlots.self, value: [effect.effectId: geometry.frame(in: .named(Self.listContentSpace))])
+                            })
+                            .offset(x: dragId == effect.effectId ? dragOffset : 0)
+                            .zIndex(dragId == effect.effectId ? 1 : 0)
+                            .id(effect.effectId)
+                    }
+                }
+                .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 2)
+                .coordinateSpace(name: Self.listContentSpace)
+                .background(FxStripDragBridge(enabled: { !locked },
+                                              hit: { point in rowSlots.first { $0.value.contains(point) }?.key },
+                                              onMove: { id, dx, ended in stripReorder(id, dx: dx, ended: ended) })
+                    .accessibilityHidden(true))
+            }
+            .scrollDisabled(dragId != nil)
+            .onPreferenceChange(EffectRowSlots.self) { rowSlots = $0 }
+            .onAppear { if let openId { proxy.scrollTo(openId) } }
+            .onChange(of: openId) { id in
+                guard let id else { return }
+                DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id) } }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("aurea.effects.stack")
+    }
+
+    private func minThumb(_ effect: EffectItem) -> some View {
+        let name: String = displayName(effect)
+        let order = shown.map(\.effectId)
+        let at: Int = order.firstIndex(of: effect.effectId) ?? 0
+        let entry: EffectCatalogItem? = model.effectCatalog.first { $0.typeId == effect.typeId }
+        let state: String = [effect.enabled ? "" : AureaText.t("fxui_effect_off"), badgeLabel(effect)].filter { !$0.isEmpty }.joined(separator: ", ")
+        return MinItem(label: name, on: effect.effectId == openId, tag: "effects.expand." + fxEffectCardId(effect.typeId),
+                       dim: !effect.enabled, onTap: { tapMin(effect) }) {
+            ZStack {
+                if let entry {
+                    FxAfterThumb(entry: entry, store: model.effectPreviews)
+                } else {
+                    CupertinoGlyph.text(effect.known ? CupertinoGlyph.Sparkles : CupertinoGlyph.ExclamationmarkTriangle, size: 24, color: AureaColors.muted)
+                }
+            }
+            .frame(width: MinDims.thumb, height: MinDims.thumb)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(alignment: .topTrailing) {
+                if HyperEffectGate.locked(typeId: effect.typeId) { HyperLockBadge().padding(3) }
+            }
+        }
+        .accessibilityValue(state)
+        .accessibilityAction(named: AureaText.t(effect.enabled ? "fxui_a11y_disable" : "fxui_a11y_enable", name)) { if !locked { enable(effect, !effect.enabled) } }
+        .accessibilityAction(named: AureaText.t("amin_move_before")) { if !locked && at > 0 { move(effect, toListIndex: at - 1) } }
+        .accessibilityAction(named: AureaText.t("amin_move_after")) { if !locked && at < order.count - 1 { move(effect, toListIndex: at + 1) } }
+        .accessibilityAction(named: AureaText.t("fxui_a11y_remove", name)) { if !locked { model.removeEffectWithUndo(effect.effectId) } }
+    }
+
+    private func tapMin(_ effect: EffectItem) {
+        guard dragId == nil, liftedTap != effect.effectId else { return }
+        if !effect.known { confirmUnknown(effect); return }
+        if let tool = fxEffectToolOf(effect.typeId), tool == .cameraTrack || tool == .tracking {
+            fxOpenEffectTool(tool, in: model)
+            return
+        }
+        guard openId != effect.effectId else { return }
+        pointStage.deactivate()
+        open(effect.effectId, animated: false)
+    }
+
+    /// O arrasto da fileira: o passo é a largura do item; em árabe a ordem corre para a esquerda.
+    private func stripReorder(_ id: UInt32, dx: CGFloat, ended: Bool) {
+        if ended { finishReorder(); return }
+        guard let effect = shown.first(where: { $0.effectId == id }) else { return }
+        reorder(effect, translation: layoutDirection == .rightToLeft ? -dx : dx, step: Self.stripItem + Self.stripGap)
     }
 
     // =========================================================================
@@ -1057,8 +1366,8 @@ struct EffectsView: View {
             settingsHeader(effect, cardId: cardId)
             settingsBody(effect).frame(maxHeight: .infinity)
         }
-        .background(AureaColors.fxListSurface, in: RoundedRectangle(cornerRadius: 5))
-        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .background(AureaColors.fxListSurface, in: RoundedRectangle(cornerRadius: AureaSkin.radius(5)))
+        .clipShape(RoundedRectangle(cornerRadius: AureaSkin.radius(5)))
         .padding(gap)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .mask(alignment: .top) { Rectangle().frame(height: reveal) }
@@ -1265,12 +1574,15 @@ struct EffectsView: View {
         }
     }
 
+    private func sectionTitle(_ section: FxSection, _ effect: EffectItem) -> String {
+        let localSections = fxIsCopyLayoutEffect(effect.typeId) || effect.typeId == fxEffectTypeId("aurea.generate.particular")
+        return localSections ? AureaText.t(section.key) : section.label
+    }
     /// Uma seção do motor: cabeçalho (seta, título, interruptor) e, aberta, as linhas.
     /// Com a seção desligada, o motor manda os membros desabilitados.
     @ViewBuilder private func sectionView(_ section: FxSection, effect: EffectItem) -> some View {
         let id = effect.effectId
-        let localSections = fxIsCopyLayoutEffect(effect.typeId) || effect.typeId == fxEffectTypeId("aurea.generate.particular")
-        let title = localSections ? AureaText.t(section.key) : section.label
+        let title = sectionTitle(section, effect)
         let toggleLabel = section.toggle.map { display($0, effectId: id).label } ?? title
         FxSectionHeader(title: title, open: section.open, count: section.params.count,
                         identifier: "effects.section.\(id).\(section.ordinal)",
@@ -1385,7 +1697,7 @@ struct EffectsView: View {
     /// motor. Tudo na UNIDADE HUMANA (motor × escala); a escrita desfaz a escala e
     /// prende na faixa DIGITADA. Tocar no valor: teclado. Ids
     /// `effects.param.<e>.<i>.0` (linha), `effects.slider|ruler.<e>.<i>`.
-    private func numberRow(_ param: EffectParamItem, effect: UInt32, control: Int, disabledBy: String?) -> some View {
+    private func numberRow(_ param: EffectParamItem, effect: UInt32, control: Int, disabledBy: String?) -> AnyView {
         let d = display(param, effectId: effect)
         let key = EffectParamSelection(effect: effect, param: param.index, component: 0)
         let enabled = rowEnabled(param)
@@ -1418,19 +1730,42 @@ struct EffectsView: View {
         }
         let begin: () -> Void = { choose(param, effect: effect, component: 0, explicit: false); model.beginGesture("ajustar " + d.label) }
         let turns: (turns: Int, rest: Float) = Int(param.type) == fxParamAngle ? FxParamMath.angleTurns(shown) : (turns: 0, rest: shown)
-        return HStack(spacing: 0) {
+        // Toque duplo no nome volta ao padrão (um passo de desfazer, com háptico).
+        let resetRow: () -> Void = {
+            guard ok() else { return }
+            model.beginGesture("redefinir " + d.label)
+            writeVector(param.index, effect: effect, values: param.defaultValue)
+            model.endGesture()
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }
+        if bare {
+            let whole: Float = isInt ? Swift.max(1, step) : step
+            let tick: Float = slider ? FxParamMath.sliderRulerStep(min: shownLo, max: shownHi, step: whole) : step
+            let place: Float = slider ? Swift.min(shownHi, Swift.max(shownLo, shown)) : shown
+            let stops: [Float] = [def, slider ? d.toDisplay(param.origin) : 0].filter { $0.isFinite && $0 >= shownLo && $0 <= shownHi }
+            let read: String = format(slider ? shown : turns.rest)
+            let more: String? = !slider && turns.turns != 0 ? "\(turns.turns)× +" : nil
+            let spoken: String = AureaText.t(slider ? "om_fx_slider" : "om_fx_ruler", d.label)
+            let rulerTag: String = (slider ? "effects.slider." : "effects.ruler.") + "\(effect).\(param.index)"
+            return AnyView(MinParam(label: d.label, value: read, tag: "effects.param.\(effect).\(param.index).0",
+                                    selected: selected == key, enabled: enabled, look: look(effect: effect, param: param.index, component: 0),
+                                    keyTag: "effects.key.\(effect).\(param.index)", expression: expressionLooks[param.index] ?? .none, aux: more,
+                                    onKey: rowKey(param, effect: effect, component: 0),
+                                    onLabel: { choose(param, effect: effect, component: 0, explicit: true) },
+                                    onLabelLong: { paramMenu(param, effect: effect) },
+                                    onLabelDouble: UiV2.shared.animV2 ? resetRow : nil, onValue: keypad) {
+                FxRuler(value: place, step: tick, min: shownLo, max: shownHi, snaps: stops, enabled: enabled, identifier: rulerTag,
+                        accessibilityLabel: spoken, accessibilityValue: enabled ? format(shown) : off, limits: slider,
+                        onBegin: begin, onValue: write, onEnd: { model.endGesture() })
+            })
+        }
+        return AnyView(HStack(spacing: 0) {
             FxParamLabel(label: d.label, height: boxH, active: selected == key, enabled: enabled,
                          keyframe: look(effect: effect, param: param.index, component: 0), expression: expressionLooks[param.index] ?? .none,
                          onTap: { choose(param, effect: effect, component: 0, explicit: true) },
                          onLongPress: { paramMenu(param, effect: effect) },
                          // UI v2 (teste): toque duplo no rótulo volta ao padrão (um passo de desfazer, com háptico).
-                         onDoubleTap: UiV2.shared.animV2 ? {
-                             guard ok() else { return }
-                             model.beginGesture("redefinir " + d.label)
-                             writeVector(param.index, effect: effect, values: param.defaultValue)
-                             model.endGesture()
-                             UINotificationFeedbackGenerator().notificationOccurred(.success)
-                         } : nil)
+                         onDoubleTap: UiV2.shared.animV2 ? resetRow : nil)
                 .padding(FxParamMath.LABEL_MARGIN)
             if slider {
                 AureaSlider(value: shown, min: shownLo, max: shownHi, origin: d.toDisplay(param.origin),
@@ -1457,7 +1792,16 @@ struct EffectsView: View {
         }
         .frame(height: rowH)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("effects.param.\(effect).\(param.index).0")
+        .accessibilityIdentifier("effects.param.\(effect).\(param.index).0"))
+    }
+
+    /// O ◆ da linha: escolhe o ajuste e marca (ou tira) o keyframe no cabeçote. Nulo = não anima.
+    private func rowKey(_ param: EffectParamItem, effect: UInt32, component: Int) -> (() -> Void)? {
+        guard param.flags & 1 != 0, fxComponentCount(Int(param.type)) > 0 else { return nil }
+        return {
+            choose(param, effect: effect, component: component, explicit: false)
+            toggleKey(EffectParamSelection(effect: effect, param: param.index, component: component))
+        }
     }
 
     /// PONTO / XYZ / ORIENTAÇÃO (57): rótulo · régua do eixo escolhido (agulha na
@@ -1465,7 +1809,7 @@ struct EffectsView: View {
     /// no eixo já escolhido abre o teclado; TOQUE LONGO zera aquele componente
     /// (Point também). Orientação: α/β/γ e rótulo de 42. Ids
     /// `effects.vector.<e>.<i>` (linha), `.ruler` e `effects.axis.<e>.<i>.<c>`.
-    private func vectorRow(_ param: EffectParamItem, effect: UInt32, control: Int, disabledBy: String?) -> some View {
+    private func vectorRow(_ param: EffectParamItem, effect: UInt32, control: Int, disabledBy: String?) -> AnyView {
         let d = display(param, effectId: effect)
         let orientation = control == FxParamControl.orientation
         let comps = Swift.min(Swift.max(fxComponentCount(Int(param.type)), 2), 3)
@@ -1523,6 +1867,30 @@ struct EffectsView: View {
         let tapAxis: (Int) -> Void = { component in
             if own && component == axis { keypad(component) } else { choose(param, effect: effect, component: component, explicit: true) }
         }
+        if bare {
+            let axes = AnyView(HStack(spacing: 0) {
+                ForEach(0..<comps, id: \.self) { c in
+                    MinAxis(name: names[c], text: compact(values[c]), on: c == axis, label: d.label + " · " + spoken[c],
+                            spoken: enabled ? format(values[c]) : off, enabled: enabled, tag: "effects.axis.\(effect).\(param.index).\(c)",
+                            onTap: { tapAxis(c) }, onLong: { zero(c) })
+                        .accessibilityAction(named: AureaText.t("om_fx_axis_reset", spoken[c])) { zero(c) }
+                }
+            }.frame(maxHeight: .infinity).keepLtr())
+            let low: Float = Swift.min(lo, hi), high: Float = Swift.max(lo, hi)
+            let stops: [Float] = low <= 0 && high >= 0 ? [0] : []
+            return AnyView(MinParam(label: d.label, tag: tag, selected: own, enabled: enabled,
+                                    look: look(effect: effect, param: param.index, component: axis),
+                                    keyTag: "effects.key.\(effect).\(param.index)", expression: expressionLooks[param.index] ?? .none,
+                                    onKey: rowKey(param, effect: effect, component: axis),
+                                    onLabel: { choose(param, effect: effect, component: axis, explicit: true) },
+                                    onLabelLong: { paramMenu(param, effect: effect) }, values: axes) {
+                FxRuler(value: values[axis], step: step, min: low, max: high, snaps: stops, enabled: enabled, identifier: tag + ".ruler",
+                        accessibilityLabel: d.label + " · " + spoken[axis], accessibilityValue: enabled ? format(values[axis]) : off,
+                        onBegin: { choose(param, effect: effect, component: axis, explicit: false); model.beginGesture("ajustar " + d.label) },
+                        onValue: { write(axis, $0) }, onEnd: { model.endGesture() })
+                    .id(axis)
+            })
+        }
         func box(_ component: Int, letter: String?) -> FxAxisBox {
             FxAxisBox(text: compact(values[component]), color: fxAxisColor(component), active: own && component == axis,
                       enabled: enabled, letter: letter, accessibilityLabel: d.label + " · " + spoken[component],
@@ -1531,7 +1899,7 @@ struct EffectsView: View {
                       identifier: "effects.axis.\(effect).\(param.index).\(component)",
                       onTap: { tapAxis(component) }, onLongPress: { zero(component) })
         }
-        return HStack(spacing: 0) {
+        return AnyView(HStack(spacing: 0) {
             FxParamLabel(label: d.label, height: orientation ? 42 : FxParamMath.ROW_RULER - 12, active: own, enabled: enabled,
                          keyframe: look(effect: effect, param: param.index, component: axis), expression: expressionLooks[param.index] ?? .none,
                          onTap: { choose(param, effect: effect, component: axis, explicit: true) },
@@ -1577,20 +1945,36 @@ struct EffectsView: View {
         }
         .frame(height: FxParamMath.ROW_RULER)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(tag)
+        .accessibilityIdentifier(tag))
     }
 
     /// INTERRUPTOR (38): padding 8 · rótulo em TEXTO SIMPLES (sem chip e sem ◆, como
     /// a referência) · interruptor. Tocar no texto escolhe o parâmetro; segurar abre
     /// o menu do parâmetro (extra do AUREA). Id `effects.toggle.<e>.<i>`.
-    private func boolRow(_ param: EffectParamItem, effect: UInt32, disabledBy: String?) -> some View {
+    private func boolRow(_ param: EffectParamItem, effect: UInt32, disabledBy: String?) -> AnyView {
         let d = display(param, effectId: effect)
         let enabled = rowEnabled(param)
         let ok = writeGuard(effect)
         let on = param.scalar >= 0.5
         let chosen = selected?.effect == effect && selected?.param == param.index
         let off = disabledText(disabledBy)
-        return HStack(spacing: 0) {
+        if bare {
+            return AnyView(MinLine(label: d.label, selected: chosen, enabled: enabled, look: look(effect: effect, param: param.index, component: 0),
+                                   keyTag: "effects.key.\(effect).\(param.index)", expression: expressionLooks[param.index] ?? .none,
+                                   onKey: rowKey(param, effect: effect, component: 0),
+                                   onLabel: { choose(param, effect: effect, component: 0, explicit: true) },
+                                   onLabelLong: { paramMenu(param, effect: effect) }) {
+                AureaToggle(checked: on, enabled: enabled) { value in
+                    choose(param, effect: effect, component: 0, explicit: false)
+                    guard ok() else { return }
+                    writeComponent(param.index, effect: effect, component: 0, value: value ? 1 : 0)
+                }
+                .accessibilityLabel(d.label)
+                .accessibilityValue(enabled ? AureaText.t(on ? "common_on" : "common_off") : off)
+                .accessibilityIdentifier("effects.toggle.\(effect).\(param.index)")
+            })
+        }
+        return AnyView(HStack(spacing: 0) {
             Text(d.label)
                 .font(.aurea(size: 14))
                 .foregroundStyle(!enabled ? AureaColors.fxDisabledText : chosen ? AureaColors.accent : AureaColors.text)
@@ -1611,7 +1995,7 @@ struct EffectsView: View {
             .accessibilityIdentifier("effects.toggle.\(effect).\(param.index)")
         }
         .padding(.horizontal, 8)
-        .frame(height: FxParamMath.ROW_SMALL)
+        .frame(height: FxParamMath.ROW_SMALL))
     }
 
     /// ESCOLHA (38): rótulo 10 (até 75, margem 15) · botões segmentados de 27,5
@@ -1654,7 +2038,9 @@ struct EffectsView: View {
                             labelActive: chosen, tag: "effects.choice.\(effect).\(param.index)",
                             disabledState: enabled ? nil : disabledText(disabledBy),
                             onLabel: { choose(param, effect: effect, component: 0, explicit: true) },
-                            onLabelLong: { paramMenu(param, effect: effect) }) { index in
+                            onLabelLong: { paramMenu(param, effect: effect) },
+                            look: bare ? look(effect: effect, param: param.index, component: 0) : .none,
+                            onKey: rowKey(param, effect: effect, component: 0)) { index in
             choose(param, effect: effect, component: 0, explicit: false)
             guard ok() else { return }
             if HyperEffectGate.optionLocked(typeId: type, param: param.index, value: Float(index)) {
@@ -1672,8 +2058,16 @@ struct EffectsView: View {
     private func choiceLayout(label: String, options: [String], current: Int, segmented: Bool, enabled: Bool,
                               labelActive: Bool, tag: String, disabledState: String? = nil,
                               onLabel: (() -> Void)? = nil, onLabelLong: (() -> Void)? = nil,
-                              onPick: @escaping (Int) -> Void) -> some View {
-        HStack(spacing: 0) {
+                              look: KeyframeLook = .none, onKey: (() -> Void)? = nil,
+                              onPick: @escaping (Int) -> Void) -> AnyView {
+        if bare {
+            return AnyView(MinLine(label: label, selected: labelActive, enabled: enabled, look: look, keyTag: tag + ".key",
+                                   onKey: onKey, onLabel: onLabel, onLabelLong: onLabelLong) {
+                MinChoice(options: options, selected: current, enabled: enabled, tag: tag, label: label, onPick: onPick)
+            }
+            .accessibilityValue(disabledState ?? ""))
+        }
+        return AnyView(HStack(spacing: 0) {
             Text(label)
                 .font(.aurea(size: PanelMetrics.label))  // 0.3.4 painéis: antes 10
                 .foregroundStyle(!enabled ? AureaColors.fxDisabledText : labelActive ? AureaColors.accent : AureaColors.text)
@@ -1696,12 +2090,12 @@ struct EffectsView: View {
         .padding(.trailing, FxParamMath.LABEL_MARGIN)
         .frame(height: FxParamMath.ROW_SMALL)
         .accessibilityElement(children: .contain)
-        .accessibilityValue(disabledState ?? "")
+        .accessibilityValue(disabledState ?? ""))
     }
 
     /// COR (38): rótulo 75 · "R G B" 10 em `fxColorText` · amostra 24,5 (alvo 44)
     /// que abre o seletor; a folha inteira = UM passo de desfazer.
-    private func colorRow(_ param: EffectParamItem, effect: UInt32, disabledBy: String?) -> some View {
+    private func colorRow(_ param: EffectParamItem, effect: UInt32, disabledBy: String?) -> AnyView {
         let d = display(param, effectId: effect)
         let enabled = rowEnabled(param)
         let shownColor = AureaColorSpace.engineToDisplay(param.value)
@@ -1711,7 +2105,29 @@ struct EffectsView: View {
         }.joined(separator: " ")
         let chosen = selected?.effect == effect && selected?.param == param.index
         let off = disabledText(disabledBy)
-        return HStack(spacing: 0) {
+        if bare {
+            return AnyView(MinLine(label: d.label, selected: chosen, enabled: enabled, look: look(effect: effect, param: param.index),
+                                   keyTag: "effects.key.\(effect).\(param.index)", expression: expressionLooks[param.index] ?? .none,
+                                   onKey: rowKey(param, effect: effect, component: 0),
+                                   onLabel: { choose(param, effect: effect, component: 0, explicit: true) },
+                                   onLabelLong: { paramMenu(param, effect: effect) }) {
+                GeometryReader { geo in
+                    Button { openColor(param, effect: effect, label: d.label, frame: geo.frame(in: .global)) } label: {
+                        AureaColorSwatch(color: color(param.value))
+                            .frame(width: 26, height: 26).clipShape(Circle())
+                            .overlay(Circle().stroke(AureaColors.onImage.opacity(0.22), lineWidth: 1))
+                            .frame(width: 48, height: 44, alignment: .trailing).contentShape(Rectangle())
+                    }
+                    .buttonStyle(AureaPressStyle())
+                    .disabled(!enabled)
+                    .accessibilityLabel(d.label)
+                    .accessibilityValue(enabled ? rgb : off)
+                    .accessibilityIdentifier("effects.color.\(effect).\(param.index)")
+                }
+                .frame(width: 48, height: 44)
+            })
+        }
+        return AnyView(HStack(spacing: 0) {
             FxParamLabel(label: d.label, height: FxParamMath.ROW_SMALL - 2 * FxParamMath.LABEL_MARGIN, active: chosen, enabled: enabled,
                          keyframe: look(effect: effect, param: param.index), expression: expressionLooks[param.index] ?? .none,
                          onTap: { choose(param, effect: effect, component: 0, explicit: true) },
@@ -1729,19 +2145,7 @@ struct EffectsView: View {
             // a tela cheia, que não tem conta-gotas; ela continua no "Mais cores" do balão.
             GeometryReader { geo in
                 Button {
-                    let f = geo.frame(in: .global)
-                    let owner = model.primarySelection
-                    choose(param, effect: effect, component: 0, explicit: false)
-                    model.beginGesture("cor")
-                    // 0.4.5: o conta-gotas pega a cor que ENTRA no efeito (o fundo verde antes
-                    // do Chroma Key tirá-lo), na camada do painel. Par do FxColorRow.
-                    model.colorSheet = ColorSheetRequest(title: d.label,
-                        initial: AureaColorSpace.engineToDisplay(param.value),
-                        anchor: CGRect(x: f.minX, y: f.midY - 15, width: f.width, height: 30),
-                        sampleLayer: owner ?? 0, sampleEffect: Int32(bitPattern: effect), onChange: { r, g, b, a in
-                            guard model.primarySelection == owner else { return }
-                            writeVector(param.index, effect: effect, values: AureaColorSpace.displayToEngine(r, g, b, a))
-                        }, onDone: { model.endGesture() })
+                    openColor(param, effect: effect, label: d.label, frame: geo.frame(in: .global))
                 } label: {
                     AureaColorSwatch(color: color(param.value))
                         .frame(width: 30, height: 30)  // 0.3.4 painéis: antes 24,5
@@ -1759,12 +2163,28 @@ struct EffectsView: View {
             }
             .frame(width: 44, height: FxParamMath.ROW_SMALL)
         }
-        .frame(height: FxParamMath.ROW_SMALL)
+        .frame(height: FxParamMath.ROW_SMALL))
+    }
+
+    /// O seletor de cor preso à amostra; a folha inteira = UM passo de desfazer.
+    private func openColor(_ param: EffectParamItem, effect: UInt32, label: String, frame f: CGRect) {
+        let owner = model.primarySelection
+        choose(param, effect: effect, component: 0, explicit: false)
+        model.beginGesture("cor")
+        // 0.4.5: o conta-gotas pega a cor que ENTRA no efeito (o fundo verde antes
+        // do Chroma Key tirá-lo), na camada do painel. Par do FxColorRow.
+        model.colorSheet = ColorSheetRequest(title: label,
+            initial: AureaColorSpace.engineToDisplay(param.value),
+            anchor: CGRect(x: f.minX, y: f.midY - 15, width: f.width, height: 30),
+            sampleLayer: owner ?? 0, sampleEffect: Int32(bitPattern: effect), onChange: { r, g, b, a in
+                guard model.primarySelection == owner else { return }
+                writeVector(param.index, effect: effect, values: AureaColorSpace.displayToEngine(r, g, b, a))
+            }, onDone: { model.endGesture() })
     }
 
     /// Outra camada ("Camada de áudio"): o menu lista as camadas da composição; o
     /// motor recebe o ÍNDICE da camada (−1 = nenhuma).
-    private func layerRefRow(_ param: EffectParamItem, effect: UInt32) -> some View {
+    private func layerRefRow(_ param: EffectParamItem, effect: UInt32) -> AnyView {
         let d = display(param, effectId: effect)
         let type = typeOf(effect)
         let kinds = Self.fxLayerKinds(type: type, index: param.index)
@@ -1774,7 +2194,31 @@ struct EffectsView: View {
             layer.id != model.primarySelection && (kinds?.contains(Int(layer.kind)) ?? true) &&
                 fxAcceptsLayer(param.flags, kind: layer.kind)
         }
-        return HStack(spacing: 0) {
+        if bare {
+            return AnyView(MinLine(label: d.label, selected: selected?.effect == effect && selected?.param == param.index, enabled: !locked,
+                                   onLabel: { selected = EffectParamSelection(effect: effect, param: param.index, component: 0) },
+                                   onLabelLong: { paramMenu(param, effect: effect) }) {
+                Menu {
+                    Button(noMap) { writeLayerRef(param.index, effect: effect, layerIndex: -1) }
+                    ForEach(options) { layer in
+                        Button(layer.name.isEmpty ? "#\(fxLayerIndex(layer.id))" : layer.name) {
+                            writeLayerRef(param.index, effect: effect, layerIndex: fxLayerIndex(layer.id))
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(currentName).font(minFont(true, 13)).foregroundStyle(AureaColors.text).lineLimit(1)
+                        CupertinoGlyph.text(CupertinoGlyph.ChevronDown, size: 11, color: AureaColors.muted)
+                    }
+                    .frame(minHeight: MinDims.key).contentShape(Rectangle())
+                }
+                .disabled(locked)
+                .accessibilityLabel(d.label)
+                .accessibilityValue(currentName)
+                .accessibilityIdentifier("effects.layer_ref.\(effect).\(param.index)")
+            })
+        }
+        return AnyView(HStack(spacing: 0) {
             FxParamLabel(label: d.label, height: FxParamMath.ROW_SMALL - 2 * FxParamMath.LABEL_MARGIN,
                          onTap: { selected = EffectParamSelection(effect: effect, param: param.index, component: 0) },
                          onLongPress: { paramMenu(param, effect: effect) })
@@ -1796,7 +2240,7 @@ struct EffectsView: View {
             .accessibilityValue(currentName)
             .accessibilityIdentifier("effects.layer_ref.\(effect).\(param.index)")
         }
-        .frame(height: FxParamMath.ROW_SMALL)
+        .frame(height: FxParamMath.ROW_SMALL))
     }
     /// Parâmetros que só servem com certos tipos de camada (os números são o LayerKind do
     /// motor). Nulo = qualquer camada, e "nenhuma" quer dizer a própria. Par do `layerKindsFor` do Android.
@@ -1850,7 +2294,7 @@ struct EffectsView: View {
             .item(AureaText.t("om_fx_menu_reset_defaults"), enabled: !locked, tag: "effects.menu.reset") { reset(effect) },
             .item(AureaText.t("common_duplicate"), enabled: !locked, tag: "effects.menu.duplicate") {
                 model.duplicateEffect(id)
-                close(animated: true)
+                if !bare { close(animated: true) }
             },
             .item(AureaText.t("om_fx_menu_copy_effect"), tag: "effects.menu.copy") {
                 if let layer = model.primarySelection { model.engine.copyEffect(id, fromLayer: layer) }
@@ -1876,6 +2320,37 @@ struct EffectsView: View {
             items.append(.item(AureaText.t("app_preset_fx_turbulence"), enabled: !locked, tag: "effects.menu.turbulence") {
                 applyTurbulencePreset(effect, reference: reference)
             })
+        }
+        return items
+    }
+
+    /// Sem caixas, o ⋮ da barra: o efeito aberto primeiro, depois o que vale para todos.
+    private func minMenuEntries() -> [MenuEntry] {
+        var items: [MenuEntry] = []
+        let list = shown
+        if let at = list.firstIndex(where: { $0.effectId == openId }) {
+            let effect = list[at]
+            items.append(.header(displayName(effect)))
+            if tabbed {
+                items.append(.item(AureaText.t(effect.enabled ? "ac_tool_hide" : "conta_mostrar"), enabled: !locked, tag: "effects.menu.eye") {
+                    enable(effect, !effect.enabled)
+                })
+                if at > 0 {
+                    items.append(.item(AureaText.t("amin_move_before"), enabled: !locked, tag: "effects.menu.before") { move(effect, toListIndex: at - 1) })
+                }
+                if at < list.count - 1 {
+                    items.append(.item(AureaText.t("amin_move_after"), enabled: !locked, tag: "effects.menu.after") { move(effect, toListIndex: at + 1) })
+                }
+            }
+            items.append(contentsOf: effectMenuEntries(effect))
+            items.append(.item(AureaText.t("panel_remover"), enabled: !locked, destructive: true, tag: "effects.menu.remove") {
+                pointStage.deactivate()
+                model.removeEffectWithUndo(effect.effectId)
+            })
+        }
+        if tabbed {
+            if !items.isEmpty { items.append(.divider); items.append(.header(AureaText.t("amin_all_effects"))) }
+            items.append(contentsOf: listMenuEntries())
         }
         return items
     }
@@ -2030,7 +2505,10 @@ struct EffectsView: View {
             }
             return
         }
-        guard let selection = railSelection, let param = currentParam(selection.param), let layer = model.primarySelection,
+        if let selection = railSelection { toggleKey(selection) }
+    }
+    private func toggleKey(_ selection: EffectParamSelection) {
+        guard let param = currentParam(selection.param), let layer = model.primarySelection,
               model.selectedLayer?.locked != true, param.flags & 1 != 0 else { return }
         let here = (model.keysForLayer(layer) ?? []).filter { $0.property == 31 && $0.effectIndex == selection.effect && $0.paramIndex / 4 == param.index && $0.time == model.localPlayhead }
         model.beginGesture("keyframe de efeito")
@@ -2204,7 +2682,7 @@ struct EffectsView: View {
                 return model.editingSelection == selection && model.projectGeneration == project &&
                     (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value == composition &&
                     model.groupInnerSelection == group
-            })
+            }, tries: bare)
     }
     /// Adiciona ao fim da pilha das camadas selecionadas.
     private func pick(_ entry: EffectCatalogItem) {
@@ -2222,25 +2700,46 @@ struct EffectsView: View {
     }
 }
 
+/// Um grupo de ajustes sem caixas: uma aba de texto e as linhas dela.
+private struct FxMinPage: Identifiable {
+    let id: String
+    let title: String
+    let rows: [EffectParamItem]
+    /// O interruptor da seção (ele mesmo nunca fica "desligado por").
+    var toggle: UInt32? = nil
+    var disabledBy: String? = nil
+}
+
+/// A fileira saiu da tela? Fora da árvore (lista preguiçosa) também conta como saiu.
+private struct FxStripAway: PreferenceKey {
+    static var defaultValue = true
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value && nextValue() }
+}
+
 /// O fundo do "+ Adicionar efeito": `fxLowSurface`, pressionado `fxListSurface`.
 private struct FxAddRowStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(configuration.isPressed ? AureaColors.surfaceHigh : AureaColors.accentDim,
-                        in: RoundedRectangle(cornerRadius: 10))
+            .aureaPicked(AureaSkin.on && !configuration.isPressed, Capsule(), idle: idle(configuration.isPressed))
+    }
+
+    private func idle(_ pressed: Bool) -> Color {
+        if AureaSkin.on { return AureaColors.brandDeep }
+        return pressed ? AureaColors.surfaceHigh : AureaColors.accentDim
     }
 }
 
 /// Uma caixa de aviso dentro do corpo (efeito sem ajustes, IA local…).
 private struct FxBodyNotice: View {
     let text: String
+    @Environment(\.aureaMin) private var bare
     var body: some View {
         Text(text)
             .font(.aurea(size: 12))
             .foregroundStyle(AureaColors.fxTipText)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(8)
+            .padding(.vertical, 8).padding(.horizontal, bare ? MinDims.side : 8)
     }
 }
 
@@ -2771,6 +3270,109 @@ private struct FxListTouchBridge: UIViewRepresentable {
         gestures.onReorder = onReorder
         view.gestures = gestures
         gestures.attach(view)
+    }
+}
+
+/// Segurar (0,4 s) e arrastar na fileira de miniaturas, no UIScrollView dela: o gesto do SwiftUI
+/// em cada item prendia a rolagem (a mesma razão de `FxListGestures`).
+@MainActor private final class FxStripDrag: NSObject {
+    var enabled: () -> Bool = { false }
+    var hit: (CGPoint) -> UInt32? = { _ in nil }
+    var onMove: (UInt32, CGFloat, Bool) -> Void = { _, _, _ in }
+    private weak var probe: UIView?
+    private weak var scroll: UIScrollView?
+    private var press: UILongPressGestureRecognizer?
+    private var target: UInt32?
+    private var startX: CGFloat = 0
+
+    func attach(_ view: UIView) {
+        probe = view
+        guard view.window != nil else { detach(); return }
+        var ancestor = view.superview
+        while let current = ancestor, !(current is UIScrollView) { ancestor = current.superview }
+        guard let found = ancestor as? UIScrollView else { return }
+        if found === scroll, press?.view === found { return }
+        detach()
+        let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:)))
+        recognizer.minimumPressDuration = 0.4
+        found.addGestureRecognizer(recognizer)
+        press = recognizer
+        scroll = found
+    }
+
+    func detach() {
+        if let press { press.view?.removeGestureRecognizer(press) }
+        press = nil
+        scroll = nil
+        guard let id = target else { return }
+        target = nil
+        let end = onMove
+        DispatchQueue.main.async { end(id, 0, true) }
+    }
+
+    func release() {
+        detach()
+        enabled = { false }
+        hit = { _ in nil }
+        onMove = { _, _, _ in }
+    }
+
+    @objc private func pressed(_ gesture: UILongPressGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            guard let probe, enabled(), let id = hit(gesture.location(in: probe)) else { return }
+            target = id
+            startX = gesture.location(in: nil).x
+            onMove(id, 0, false)
+        case .changed:
+            if let id = target { onMove(id, gesture.location(in: nil).x - startX, false) }
+        case .ended, .cancelled, .failed:
+            guard let id = target else { return }
+            target = nil
+            onMove(id, gesture.location(in: nil).x - startX, true)
+        default: break
+        }
+    }
+}
+
+private final class FxStripProbe: UIView {
+    var drag: FxStripDrag?
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        accessibilityElementsHidden = true
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        drag?.attach(self)
+    }
+}
+
+@MainActor
+private struct FxStripDragBridge: UIViewRepresentable {
+    let enabled: () -> Bool
+    let hit: (CGPoint) -> UInt32?
+    let onMove: (UInt32, CGFloat, Bool) -> Void
+
+    func makeCoordinator() -> FxStripDrag { FxStripDrag() }
+    func makeUIView(context: Context) -> FxStripProbe {
+        let view = FxStripProbe()
+        configure(context.coordinator, view)
+        return view
+    }
+    func updateUIView(_ view: FxStripProbe, context: Context) { configure(context.coordinator, view) }
+    static func dismantleUIView(_ view: FxStripProbe, coordinator: FxStripDrag) {
+        view.drag = nil
+        coordinator.release()
+    }
+    private func configure(_ drag: FxStripDrag, _ view: FxStripProbe) {
+        drag.enabled = enabled
+        drag.hit = hit
+        drag.onMove = onMove
+        view.drag = drag
+        drag.attach(view)
     }
 }
 

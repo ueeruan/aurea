@@ -40,6 +40,7 @@
     <string name="ae_err_save_failed">تعذّر حفظ المشروع الجديد. تحقّق من المساحة الفارغة وحاول مجددًا.</string>
     <string name="ae_err_name_taken">يوجد مشروع بهذا الاسم بالفعل. حاول مجددًا.</string>
     <string name="ae_err_choose_project">اختر مشروع After Effects بصيغة .aep أو .aet، أو حزمة .zip أو .rar.</string>
+    <string name="ae_err_preset_in_editor">هذا الملف إعداد مسبق أو سكربت من After Effects وليس مشروعًا. افتح مشروعًا واضغط على الترس ثم اختر %1$s › %2$s.</string>
     <string name="ae_err_choose_file">اختر مشروع .aep أو إعدادًا مسبقًا .ffx أو سكربت .jsx من After Effects.</string>
     <string name="ae_err_aep_unreadable">مشروع After Effects تالف أو غير مكتمل.</string>
     <string name="ae_err_ffx_unreadable">الإعداد المسبق لـ After Effects تالف أو غير مكتمل.</string>

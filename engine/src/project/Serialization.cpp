@@ -2742,7 +2742,7 @@ void apply_project_section(const u8* data, usize size, Project& p) {
     ed.uiMode = 0;
     if (r.good() && r.remaining() >= 1) {
         const u8 mode = r.u8v();
-        ed.uiMode = mode == kUiModeEdit || mode == kUiModeLegacyEdit ? mode : kUiModeComposition;
+        ed.uiMode = mode == kUiModeEdit || mode == kUiModeLegacyEdit || mode == kUiModeCut ? mode : kUiModeComposition;
     }
     // 0.3.6: ausente (arquivo antigo) = não registrado.
     ed.magnetBeforeEdit = 0;

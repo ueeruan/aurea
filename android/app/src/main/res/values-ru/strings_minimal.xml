@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="amin_add">Добавить</string>
+    <string name="amin_use">Применить</string>
+    <string name="amin_search_effect">Поиск эффекта</string>
+    <string name="amin_favorites">Избранное</string>
+    <string name="amin_recents">Недавние</string>
+    <string name="amin_new_category">Категория</string>
+    <string name="amin_manage_plugins">Управление плагинами</string>
+    <string name="amin_details">Сведения об эффекте</string>
+    <string name="amin_favorite">Добавить в избранное</string>
+    <string name="amin_unfavorite">Убрать из избранного</string>
+    <string name="amin_move_before">Сдвинуть раньше</string>
+    <string name="amin_move_after">Сдвинуть позже</string>
+    <string name="amin_all_effects">Все эффекты</string>
+    <string name="amin_effects_empty">Нажмите «Добавить», чтобы попробовать эффект на этом слое.</string>
+    <string name="amin_create">Создать</string>
+    <string name="amin_more">Ещё</string>
+    <string name="amin_scene">Сцена</string>
+    <string name="amin_photo_3d">Фото в 3D</string>
+    <string name="amin_my_model">Моя модель</string>
+    <string name="amin_part_pose">Поза части</string>
+    <string name="amin_left">Влево</string>
+    <string name="amin_right">Вправо</string>
+    <string name="amin_up">Вверх</string>
+    <string name="amin_down">Вниз</string>
+    <string name="amin_drag_light">Перетащите свет</string>
+    <string name="amin_light_position">Положение света</string>
+    <string name="amin_shadow">Тень</string>
+    <string name="amin_light_env">Окружение света</string>
+    <string name="amin_show_background">Показывать на фоне</string>
+    <string name="amin_more_settings">Другие настройки</string>
+    <string name="amin_more_settings_hint">Свет, эффекты, качество</string>
+</resources>

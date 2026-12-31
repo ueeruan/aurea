@@ -1,5 +1,8 @@
 package com.aurea.aurea.editor
 
+import com.aurea.aurea.ui.theme.LocalBoldBall
+import com.aurea.aurea.ui.theme.aureaPick
+import com.aurea.aurea.ui.theme.AureaSkin
 import android.app.Application
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -185,8 +188,8 @@ internal fun ProjectSettingsSheet(store: EditorStore, ui: EditorUi, onDismiss: (
                     .fillMaxWidth()
                     .heightIn(max = maxPanel)
                     .graphicsLayer { translationY = enter.value * size.height }
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                    .background(OmegaChrome.Column)
+                    .clip(RoundedCornerShape(topStart = AureaSkin.radius(20.dp, 28.dp), topEnd = AureaSkin.radius(20.dp, 28.dp)))
+                    .background(if (AureaSkin.on) AureaSkin.panel else OmegaChrome.Column)
                     .testTag("projectSettings")
                     // O toque dentro do painel não fecha.
                     .pointerInput(Unit) { detectTapGestures { } }
@@ -372,19 +375,21 @@ internal fun ProjectSettingsSheet(store: EditorStore, ui: EditorUi, onDismiss: (
 @Composable
 private fun SettingsTabs(selected: ProjectSettingsTab, onSelect: (ProjectSettingsTab) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).testTag("projectSettings.tabs"),
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
+            .then(if (AureaSkin.on) Modifier.clip(RoundedCornerShape(30.dp)).background(AureaSkin.tile).padding(4.dp) else Modifier)
+            .testTag("projectSettings.tabs"),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ProjectSettingsTab.entries.forEach { t ->
             val on = t == selected
-            val ink = if (on) AureaColors.Accent else AureaColors.Muted
+            val ink = if (on) (if (AureaSkin.on) Color.White else AureaColors.Accent) else AureaColors.Muted
             val name = stringResource(t.label)
             Column(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 52.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (on) AureaColors.AccentDim else Color.Transparent)
+                    .then(if (AureaSkin.on) Modifier.aureaPick(on, RoundedCornerShape(26.dp))
+                        else Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) AureaColors.AccentDim else Color.Transparent))
                     .testTag("projectSettings.tab.${t.id}")
                     .semantics {
                         role = Role.Tab
@@ -396,7 +401,7 @@ private fun SettingsTabs(selected: ProjectSettingsTab, onSelect: (ProjectSetting
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                CupertinoIcon(t.glyph, 18.dp, ink)
+                androidx.compose.runtime.CompositionLocalProvider(LocalBoldBall provides if (on && AureaSkin.on) Color.White else null) { CupertinoIcon(t.glyph, 18.dp, ink) }
                 Spacer(Modifier.height(3.dp))
                 Text(
                     name,
@@ -407,7 +412,7 @@ private fun SettingsTabs(selected: ProjectSettingsTab, onSelect: (ProjectSetting
             }
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(AureaColors.Border))
+    if (!AureaSkin.on) Box(Modifier.fillMaxWidth().height(1.dp).background(AureaColors.Border))
 }
 
 /**

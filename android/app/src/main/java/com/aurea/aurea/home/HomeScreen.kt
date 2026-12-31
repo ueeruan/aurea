@@ -1,5 +1,8 @@
 package com.aurea.aurea.home
 
+import androidx.compose.ui.draw.drawBehind
+import com.aurea.aurea.ui.theme.LocalBoldBall
+import com.aurea.aurea.ui.theme.AureaSkin
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -405,17 +408,24 @@ internal fun RegisteredUsersLine(count: Int?) {
  */
 @Composable
 internal fun HomeDock(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Unit, pluginTab: Pair<String, Char>? = null) {
+    val skin = AureaSkin.on
     Box(
-        Modifier
+        if (skin) Modifier.fillMaxWidth().background(AureaColors.HomePage)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+            .testTag("home.dock").padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+        else Modifier
             .fillMaxWidth()
             .background(AureaColors.LightSurface)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
             .testTag("home.dock"),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(AureaColors.LightDivider))
+        // Visual do AUREA: o dock solto da borda, em cápsula.
+        if (skin) Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().height(62.dp).background(AureaColors.Surface, AureaSkin.Capsule))
+        else Box(Modifier.fillMaxWidth().height(1.dp).background(AureaColors.LightDivider))
         Row(
             Modifier.align(Alignment.TopCenter).widthIn(max = 480.dp).fillMaxWidth()
-                .height(OmegaHomeDims.Dock).padding(horizontal = 8.dp, vertical = 8.dp),
+                .height(if (skin) 62.dp else OmegaHomeDims.Dock).padding(horizontal = 8.dp, vertical = if (skin) 3.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // 20/12/2026: a primeira aba é Projetos (todos os projetos e a Lixeira), com o ícone de projetos.
@@ -427,15 +437,14 @@ internal fun HomeDock(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Un
                 val createLabel = stringResource(R.string.home_new_project)
                 Box(
                     Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(AureaColors.Accent)
+                        .then(if (skin) Modifier.size(54.dp).clip(CircleShape).drawBehind { drawCircle(AureaSkin.ballBrush(size.width)) }
+                            else Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(AureaColors.Accent))
                         .testTag("home.create")
                         .semantics { contentDescription = createLabel }
                         .clickable(role = Role.Button, onClick = onCreate),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CupertinoIcon(CupertinoGlyph.Plus, 30.dp, AureaColors.OnAccent)
+                    CupertinoIcon(CupertinoGlyph.Plus, if (skin) 28.dp else 30.dp, if (skin) Color.White else AureaColors.OnAccent)
                 }
             }
             // Modelos: edits e presets da comunidade para usar (a grade de modelos).
@@ -460,13 +469,13 @@ internal fun HomeDock(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Un
  */
 @Composable
 private fun RowScope.DockTab(icon: Char, iconOn: Char, label: String, active: Boolean, tag: String, onClick: () -> Unit) {
-    val ink = if (active) AureaColors.LightAccentInk else AureaColors.LightTextMuted
+    val ink = if (active) (if (AureaSkin.on) AureaColors.LightText else AureaColors.LightAccentInk) else AureaColors.LightTextMuted
     Column(
         Modifier
             .weight(1f)
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (active) AureaColors.AccentDim else Color.Transparent)
+            .background(if (active && !AureaSkin.on) AureaColors.AccentDim else Color.Transparent)
             .testTag(tag)
             .semantics { selected = active; contentDescription = label }
             .clickable(role = Role.Tab, onClick = onClick),

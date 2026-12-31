@@ -1,5 +1,6 @@
 package com.aurea.aurea.home
 
+import com.aurea.aurea.ui.theme.AureaSkin
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -100,7 +101,7 @@ internal fun ProjectRowCard(
     val haptics = LocalHapticFeedback.current
     val shift by animateDpAsState(if (selecting) 40.dp else 0.dp, tween(300), label = "linha-desliza")
     val holder = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(AureaSkin.radius(12.dp, 22.dp))
     Box(modifier.fillMaxWidth().height(OmegaHomeDims.Row).testTag("home.project.row")) {
         if (selecting || shift > 0.dp) {
             Box(
@@ -121,7 +122,7 @@ internal fun ProjectRowCard(
                 .fillMaxSize()
                 .homeShadow(12.dp, shape, AureaColors.HomeShadowSoft)
                 .clip(shape)
-                .background(AureaColors.LightSurface)
+                .background(if (AureaSkin.on) AureaColors.Surface else AureaColors.LightSurface)
                 .onGloballyPositioned { holder[0] = it }
                 .semantics(mergeDescendants = true) {
                     if (selecting) selected = marked
@@ -167,7 +168,8 @@ internal fun ProjectRowCard(
                     Text(entry.tags.joinToString("  ") { "#$it" }, style = OmegaHomeType.Small, color = AureaColors.LightTextMuted,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("home.project.tags"))
                 }
-                Spacer(Modifier.height(8.dp))
+                // Com a linha das tags sobra menos altura: a ficha inteira cabe na linha.
+                Spacer(Modifier.height(if (entry.tags.isNotEmpty()) 2.dp else 8.dp))
                 ProjectMetaGrid(entry)
             }
             val menuLabel = stringResource(R.string.home_menu_content)
@@ -206,7 +208,7 @@ internal fun ProjectThumb(entry: ProjectEntry, thumbs: HomeThumbnails) {
     // Omega 0.3.4: o brilho só enquanto carrega; sem capa fica o fundo `HomeThumb` parado.
     val load = rememberProjectThumbnailLoad(thumbs, entry, 256)
     val image = load.image
-    Box(Modifier.size(OmegaHomeDims.Thumb).clip(RoundedCornerShape(8.dp)).background(AureaColors.HomeThumb)) {
+    Box(Modifier.size(OmegaHomeDims.Thumb).clip(RoundedCornerShape(AureaSkin.radius(8.dp, 15.dp))).background(AureaColors.HomeThumb)) {
         if (image != null) {
             Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Low)
         } else if (!load.finished) {

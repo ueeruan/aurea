@@ -10,6 +10,7 @@ tem um estilo (ver STYLES):
   dot   pontilhado redondo (um rastro)
   cut   apaga um traço (o vazado de um ícone cheio: o ✓ dentro do círculo)
   hole  apaga uma área cheia
+  ball  a bolinha da logo: na cor de destaque quando o ícone é claro; senão, na cor do ícone
 """
 from __future__ import annotations
 
@@ -79,6 +80,56 @@ class P:
             self.C(p0[0] - k * math.sin(s), p0[1] + k * math.cos(s),
                    p3[0] + k * math.sin(e), p3[1] - k * math.cos(e), *p3)
         return self
+
+
+def svg(d: str) -> P:
+    """Caminho SVG (M L H V C S Q A Z, absoluto ou relativo) nos comandos do kit."""
+    import re
+    toks = re.findall(r"[A-Za-z]|[-+]?(?:\d*\.\d+|\d+\.?)", d)
+    p, i, cmd = P(), 0, ""
+    x = y = sx = sy = px = py = 0.0
+    size = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Q": 4, "A": 7, "Z": 0}
+    while i < len(toks):
+        if toks[i].isalpha():
+            cmd = toks[i]; i += 1
+        up, rel = cmd.upper(), cmd.islower()
+        n = size[up]
+        v = [float(t) for t in toks[i:i + n]]; i += n
+        ox, oy = (x, y) if rel else (0.0, 0.0)
+        if up == "Z":
+            p.Z(); x, y = sx, sy; continue
+        if up == "M":
+            x, y = v[0] + ox, v[1] + oy; sx, sy = x, y; p.M(x, y); cmd = "l" if rel else "L"
+        elif up == "L":
+            x, y = v[0] + ox, v[1] + oy; p.L(x, y)
+        elif up == "H":
+            x = v[0] + ox; p.L(x, y)
+        elif up == "V":
+            y = v[0] + oy; p.L(x, y)
+        elif up in "CS":
+            if up == "S":
+                v = [2 * x - px - ox, 2 * y - py - oy] + v
+            a = [v[j] + (ox if j % 2 == 0 else oy) for j in range(6)]
+            p.C(*a); px, py, x, y = a[2], a[3], a[4], a[5]; continue
+        elif up == "Q":
+            p.Q(v[0] + ox, v[1] + oy, v[2] + ox, v[3] + oy); x, y = v[2] + ox, v[3] + oy
+        elif up == "A":
+            x1, y1 = v[5] + ox, v[6] + oy
+            r, large, sweep = v[0], v[3] != 0, v[4] != 0          # só arcos de círculo
+            dx, dy = x1 - x, y1 - y
+            dist = math.hypot(dx, dy)
+            if dist > 1e-9:
+                r = max(r, dist / 2)
+                h = math.sqrt(max(0.0, r * r - dist * dist / 4)) * (1 if large != sweep else -1)
+                cx, cy = (x + x1) / 2 - dy / dist * h, (y + y1) / 2 + dx / dist * h
+                a0 = math.degrees(math.atan2(y - cy, x - cx)); a1 = math.degrees(math.atan2(y1 - cy, x1 - cx))
+                if sweep and a1 < a0: a1 += 360
+                if not sweep and a1 > a0: a1 -= 360
+                q = P().arc(cx, cy, r, a0, a1)
+                p.ops.extend(q.ops[1:])
+            x, y = x1, y1
+        px, py = x, y
+    return p
 
 
 def circle(cx, cy, r):
@@ -198,4 +249,4 @@ def part_styles(name):
     return {s for s, _ in ICONS[name]}
 
 
-STYLES = {"line": 0, "dash": 1, "solid": 2, "tone": 3, "dot": 4, "cut": 5, "hole": 6}
+STYLES = {"line": 0, "dash": 1, "solid": 2, "tone": 3, "dot": 4, "cut": 5, "hole": 6, "ball": 7}

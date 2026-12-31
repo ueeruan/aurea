@@ -1,5 +1,6 @@
 package com.aurea.aurea.home
 
+import com.aurea.aurea.ui.theme.AureaSkin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,15 +70,21 @@ internal fun HomeTopBar(
                 .semantics { contentDescription = menuLabel }.tocavel(onClick = onMenu),
             contentAlignment = Alignment.Center,
         ) {
-            CupertinoIcon(CupertinoGlyph.LineHorizontal3, 21.dp, AureaColors.LightText)
+            if (AureaSkin.on) Box(Modifier.size(38.dp).background(AureaColors.Chip, CircleShape))
+            CupertinoIcon(CupertinoGlyph.LineHorizontal3, if (AureaSkin.on) 19.dp else 21.dp, AureaColors.LightText)
+        }
+        if (AureaSkin.on) {
+            Spacer(Modifier.width(6.dp))
+            AureaLogo(30.dp, withBackground = false)
+            Spacer(Modifier.width(7.dp))
         }
         Text("Aurea", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = AureaType.of(23f, FontWeight.Bold, color = AureaColors.LightText))
         Box {
             val importLabel = stringResource(R.string.home_project_import)
             Row(
-                Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(11.dp))
-                    .background(AureaColors.LightSurface).testTag("home.import")
+                Modifier.heightIn(min = if (AureaSkin.on) 40.dp else 44.dp).clip(RoundedCornerShape(AureaSkin.radius(11.dp, 22.dp)))
+                    .background(if (AureaSkin.on) AureaColors.Chip else AureaColors.LightSurface).testTag("home.import")
                     .semantics { contentDescription = importLabel }.tocavel { importMenuOpen = true }
                     .padding(horizontal = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -132,7 +139,7 @@ internal fun HomeTopBar(
 private fun HomeAvatar(email: String?) {
     val initial = email?.trim()?.firstOrNull()?.uppercaseChar()
     if (initial == null) {
-        Box(Modifier.size(40.dp).padding(5.dp).clip(CircleShape).background(AureaColors.HomeAvatar), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).padding(if (AureaSkin.on) 1.dp else 5.dp).clip(CircleShape).background(if (AureaSkin.on) AureaColors.Chip else AureaColors.HomeAvatar), contentAlignment = Alignment.Center) {
             CupertinoIcon(CupertinoGlyph.PersonCropCircle, 22.dp, AureaColors.HomeOnAvatar)
         }
     } else {

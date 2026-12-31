@@ -196,17 +196,27 @@ struct LayerPanelView: View {
             let bits = model.layerPanelBits(row.id)
             GeometryReader { geometry in
                 let k = min(max(geometry.size.height / 200, 0.6), 2)
+                // Visual do AUREA: a fileira de corte solta em cima da folha das ferramentas.
+                let skin: Bool = AureaSkin.on
+                let barHeight: CGFloat = skin ? min(max(41 * k, 34), 44) : 38 * k
+                let barTop: CGFloat = skin ? min(max(8 * k, 8), 12) : 15 * k
+                let barWidth: CGFloat = skin ? min(Self.quickBarMax, max(0, geometry.size.width - 16)) : geometry.size.width
                 ZStack(alignment: .topLeading) {
                     VStack(spacing: 0) {
-                        Color.clear.frame(height: 15 * k)
-                        timeRow(l, spec: spec, bits: bits, column: max(0, geometry.size.width - 44) / 5)
-                            .frame(height: 38 * k)
-                        Color.clear.frame(height: 10 * k)
+                        Color.clear.frame(height: barTop)
+                        timeRow(l, spec: spec, bits: bits, column: max(0, barWidth - (skin ? 12 : 0) - 44) / 5)
+                            .padding(.horizontal, skin ? 6 : 0)
+                            .frame(height: barHeight)
+                            .background { if skin { Capsule().fill(AureaSkin.panel) } }
+                            .frame(width: skin ? barWidth : nil)
+                        Color.clear.frame(height: skin ? 8 : 10 * k)
                         // 1.1.5: a ordem e os escondidos de Ajustes › Personalizar o app (as ferramentas
                         // que não valem para esta camada continuam fora). Sem personalização, a grade de sempre.
                         let tools = custom.value.layerTools
                         let plain = custom.value.layerToolsIsDefault
-                        if spec.tallRow3 {
+                        if skin {
+                            skinGrid(l, spec: spec, k: k)
+                        } else if spec.tallRow3 {
                             let row: [LayerSlot?] = plain ? spec.row3
                                 : tools.arrange(spec.row3.compactMap { $0 }, id: { $0.rawValue }).map { Optional($0) }
                             gridRow(row, layer: l, spec: spec, tall: true).frame(height: 120 * k)
@@ -220,10 +230,10 @@ struct LayerPanelView: View {
                                 gridRow(item.element.map { Optional($0) }, layer: l, spec: spec, tall: false).frame(height: 57 * k)
                             }
                         }
-                        Spacer(minLength: 0)
+                        if !skin { Spacer(minLength: 0) }
                     }
                     if popout != .none && popoutLayer == row.id {
-                        popoutView(l, bits: bits, head: (15 + 38) * k, column: geometry.size.width / 5)
+                        popoutView(l, bits: bits, head: barTop + barHeight, column: geometry.size.width / 5)
                             .frame(width: geometry.size.width, height: geometry.size.height)
                             .mask(alignment: popout == .volume ? .topTrailing : .topLeading) {
                                 Rectangle().frame(width: geometry.size.width * reveal, height: geometry.size.height * reveal)
@@ -231,7 +241,7 @@ struct LayerPanelView: View {
                     }
                 }
             }
-            .background(AureaColors.layerPanel)
+            .background(AureaSkin.on ? AureaColors.editorCanvas : AureaColors.layerPanel)
             .clipped()
             .offset(y: enter)
             .accessibilityElement(children: .contain)
@@ -262,6 +272,41 @@ struct LayerPanelView: View {
                 }
             }
         }
+    }
+
+    /// A cápsula do corte não passa disto (no tablet ela fica no meio, não esticada).
+    private static let quickBarMax: CGFloat = 340
+
+    /// A folha das ferramentas: as mesmas fileiras de sempre, cada ícone num bloco.
+    private func skinGrid(_ l: PanelLayerInfo, spec: LayerPanelSpec, k: CGFloat) -> some View {
+        let rows: [[LayerSlot?]] = skinRows(spec)
+        let gap: CGFloat = 4
+        return GeometryReader { sheet in
+            let count: CGFloat = CGFloat(max(1, rows.count))
+            // Uma fileira só não estica até virar uma coluna de vãos: 96 no máximo.
+            let each: CGFloat = min(96, max(0, (sheet.size.height - gap * (count - 1)) / count))
+            VStack(spacing: gap) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { item in
+                    gridRow(item.element, layer: l, spec: spec, tall: false).frame(height: each)
+                }
+            }
+            .frame(width: sheet.size.width, height: sheet.size.height)
+        }
+        .padding(.horizontal, 6).padding(.vertical, min(max(8 * k, 4), 12))
+        .background(AureaSkin.panel, in: RoundedRectangle(cornerRadius: AureaSkin.sheet))
+        .padding(.horizontal, 8).padding(.bottom, 6)
+    }
+
+    private func skinRows(_ spec: LayerPanelSpec) -> [[LayerSlot?]] {
+        let tools = custom.value.layerTools
+        let plain: Bool = custom.value.layerToolsIsDefault
+        if spec.tallRow3 {
+            if plain { return [spec.row3] }
+            return [tools.arrange(spec.row3.compactMap { $0 }, id: { $0.rawValue }).map { Optional($0) }]
+        }
+        let all: [LayerSlot] = (spec.row2 + spec.row3).compactMap { $0 }
+        let packed = packedToolRows(plain ? all : tools.arrange(all, id: { $0.rawValue }))
+        return packed.map { line in line.map { Optional($0) } }
     }
 
     // MARK: Fileira 1
@@ -309,7 +354,7 @@ struct LayerPanelView: View {
                     timeButton(.moveStart, "om_lp_move_start_to_playhead", "layer.panel.timeLeft") {
                         pairEdit(locked) { if !model.moveLayerToPlayhead(l.id, alignEnd: false) { model.toast = AureaText.t("timeline_cut_failed") } }
                     }
-                    rowDivider
+                    if !AureaSkin.on { rowDivider }
                     timeButton(.extendStart, "editor_extend_start_to_playhead", "layer.panel.timeRight") {
                         pairEdit(locked) { if !model.extendToPlayhead(l.id, start: true) { model.toast = AureaText.t("timeline_cut_failed") } }
                     }
@@ -317,7 +362,7 @@ struct LayerPanelView: View {
                     timeButton(.extendEnd, "editor_extend_end_to_playhead", "layer.panel.timeLeft") {
                         pairEdit(locked) { if !model.extendToPlayhead(l.id, start: false) { model.toast = AureaText.t("timeline_cut_failed") } }
                     }
-                    rowDivider
+                    if !AureaSkin.on { rowDivider }
                     timeButton(.moveEnd, "om_lp_move_end_to_playhead", "layer.panel.timeRight") {
                         pairEdit(locked) { if !model.moveLayerToPlayhead(l.id, alignEnd: true) { model.toast = AureaText.t("timeline_cut_failed") } }
                     }
@@ -325,7 +370,7 @@ struct LayerPanelView: View {
                     timeButton(.trimStart, "editor_aparar_inicio_cabecote", "timeline.cut.start") {
                         insideEdit(l, locked) { if !model.trimToPlayhead(l.id, start: true) { model.toast = AureaText.t("timeline_cut_failed") } }
                     }
-                    rowDivider
+                    if !AureaSkin.on { rowDivider }
                     timeButton(.split, "editor_dividir_cabecote", "timeline.cut.split") {
                         insideEdit(l, locked) {
                             model.splitAtPlayhead([l.id])
@@ -333,15 +378,18 @@ struct LayerPanelView: View {
                             if UiV2.shared.ligada { model.clearSelection() }
                         }
                     }
-                    rowDivider
+                    if !AureaSkin.on { rowDivider }
                     timeButton(.trimEnd, "editor_aparar_fim_cabecote", "timeline.cut.end") {
                         insideEdit(l, locked) { if !model.trimToPlayhead(l.id, start: false) { model.toast = AureaText.t("timeline_cut_failed") } }
                     }
                 }
             }
             .frame(maxHeight: .infinity)
-            .background(AureaColors.layerPanelButton, in: RoundedRectangle(cornerRadius: 4))
+            .background(AureaSkin.on ? Color.clear : AureaColors.layerPanelButton, in: RoundedRectangle(cornerRadius: 4))
             .clipShape(RoundedRectangle(cornerRadius: 4))
+            // Na cápsula solta, só um fio de cada lado do trio.
+            .overlay(alignment: .leading) { if AureaSkin.on { rowDivider } }
+            .overlay(alignment: .trailing) { if AureaSkin.on { rowDivider } }
             .padding(.horizontal, 2)
             .keepLtr()
             .frame(width: column * 3)
@@ -370,7 +418,9 @@ struct LayerPanelView: View {
         }
     }
 
-    private var rowDivider: some View { AureaColors.layerPanelPressed.frame(width: 1) }
+    private var rowDivider: some View {
+        (AureaSkin.on ? AureaColors.border : AureaColors.layerPanelPressed).frame(width: 1).padding(.vertical, AureaSkin.on ? 11 : 0)
+    }
 
     private func timeButton(_ glyph: TimeGlyph, _ key: String, _ tag: String, action: @escaping () -> Void) -> some View {
         PanelPressButton(tag: tag, label: AureaText.t(key), action: action) {
@@ -415,15 +465,14 @@ struct LayerPanelView: View {
 
     private func gridButton(_ slot: LayerSlot, layer l: PanelLayerInfo, edit: LayerEdit?, tall: Bool) -> some View {
         let label = AureaText.t(Self.slotLabel(slot, edit))
-        return PanelPressButton(tag: "layer.panel.\(slot.rawValue)", label: label, radius: 6) {
+        return PanelPressButton(tag: "layer.panel.\(slot.rawValue)", label: label, radius: AureaSkin.radius(6)) {
             onSlot(slot, layer: l, edit: edit)
         } icon: {
+            if AureaSkin.on {
+                SkinTool(glyph: Self.slotBold(slot, edit), label: label, scale: custom.value.buttonSize.scale, labels: custom.value.showLabels)
+            } else {
             VStack(spacing: 4) {
-                if UiV2.shared.ligada {
-                    BoldIcon(glyph: Self.slotBold(slot, edit), size: 26 * custom.value.buttonSize.scale, tint: AureaColors.text)
-                } else {
-                    CupertinoGlyph.text(Self.slotGlyph(slot, edit), size: 24 * custom.value.buttonSize.scale)
-                }
+                CupertinoGlyph.text(Self.slotGlyph(slot, edit), size: 24 * custom.value.buttonSize.scale)
                 // 7 a 11,5 com redução automática (`panelbutton_autotext_*`).
                 if custom.value.showLabels {
                     Text(label)
@@ -437,6 +486,7 @@ struct LayerPanelView: View {
             }
             .padding(.horizontal, 3).padding(.vertical, tall ? 10 : 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .padding(.horizontal, 2)
     }
@@ -520,7 +570,11 @@ struct LayerPanelView: View {
             // Redesenho do vetor: Cor e preenchimento do vetor (como na referência).
             if l.vector { model.vectorFace = .fill }
             // F6: no 3D, Cor e preenchimento = Material (Editar = Objeto 3D; acabou a duplicata).
-            if l.kind == 10 { model.face3D = .material }
+            if l.kind == 10 {
+                model.face3D = .material
+                // Painel único: este botão abre na Cor; "Material e ambiente", no Material.
+                if AureaSkin.on && !model.usesStudio { Panel3DRequest.tab = .material }
+            }
             model.openPanel(l.kind == 10 ? .layer3D : l.vector ? .vector : .shape)
         case .borderShadow:
             model.openPanel(.borderShadow)
@@ -539,7 +593,10 @@ struct LayerPanelView: View {
             case .mediaShape: model.openPanel(.mask)
             case .camera: model.openPanel(.camera)   // Omega aparência (P1-6): Opções da câmera
             // F6: Editar do objeto 3D = Objeto 3D (forma, partes, animação); Opções da luz = Cena 3D.
-            case .light, .material: model.face3D = edit == .light ? .scene : .object; model.openPanel(.layer3D)
+            case .light, .material:
+                model.face3D = edit == .light ? .scene : .object
+                if edit == .material && AureaSkin.on && !model.usesStudio { Panel3DRequest.tab = .look }
+                model.openPanel(.layer3D)
             case .particles: model.openPanel(.particles)
             case nil: break
             }
@@ -634,8 +691,9 @@ struct LayerPanelView: View {
                     .background(AureaColors.layerPanelBody,
                                 in: UnevenRoundedRectangleCompat(bottom: 4))
             }
-            .background(AureaColors.layerPanelButton, in: RoundedRectangle(cornerRadius: 4))
-            .padding(.horizontal, 4).padding(.top, 4).padding(.bottom, 6)
+            .background(AureaSkin.on ? AureaSkin.panel : AureaColors.layerPanelButton, in: RoundedRectangle(cornerRadius: AureaSkin.radius(4, 24)))
+            .clipShape(RoundedRectangle(cornerRadius: AureaSkin.radius(4, 24)))
+            .padding(.horizontal, AureaSkin.on ? 8 : 4).padding(.top, 4).padding(.bottom, 6)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("layer.panel.groupSpeed")
         case .volume:
@@ -712,6 +770,40 @@ struct UnevenRoundedRectangleCompat: Shape {
 }
 
 /// Botão do painel: sem fundo; pressionado = `layerPanelPressed` (A11).
+/// Uma ferramenta no visual do AUREA: o ícone num bloco e o nome embaixo; o bloco cede quando falta altura.
+private struct SkinTool: View {
+    let glyph: BoldGlyph
+    let label: String
+    let scale: CGFloat
+    let labels: Bool
+
+    var body: some View {
+        GeometryReader { box in
+            let oneLine: Bool = box.size.height < 60
+            let text: CGFloat = !labels ? 0 : oneLine ? 14 : 27
+            let most: CGFloat = 41 * min(max(scale, 0.8), 1.2)
+            let tile: CGFloat = min(max(box.size.height - text - 5, 22), most)
+            VStack(spacing: 4) {
+                BoldIcon(glyph: glyph, size: tile * 0.58, tint: AureaColors.text)
+                    .frame(width: tile * 1.18, height: tile)
+                    .background(AureaSkin.tile, in: RoundedRectangle(cornerRadius: tile * 0.36))
+                if labels {
+                    Text(label)
+                        .font(.aurea(size: 11))
+                        .minimumScaleFactor(0.62)
+                        .lineLimit(oneLine ? 1 : 2)
+                        .multilineTextAlignment(.center)
+                        .foregroundColor(AureaColors.text)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: text, alignment: .top)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(width: box.size.width, height: box.size.height)
+        }
+    }
+}
+
 struct PanelPressButton<Icon: View>: View {
     let tag: String
     let label: String

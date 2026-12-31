@@ -1752,6 +1752,7 @@
     <string name="settings_group_theme">Tema</string>
     <string name="settings_theme_note">Muda as cores do app na hora. O vídeo exportado não muda.</string>
     <string name="theme_aurea">Aurea</string>
+    <string name="theme_night">Noite</string>
     <string name="theme_old_aurea" translatable="false">Old Aurea</string>
     <string name="theme_midnight">Meia-noite</string>
     <string name="theme_graphite">Grafite</string>
@@ -2612,6 +2613,7 @@
     <string name="app_text_anim_add_failed">Não foi possível adicionar a animação de texto.</string>
     <string name="app_open_notice_damaged">o arquivo principal estava danificado; abrimos a última cópia válida</string>
     <string name="app_open_notice_partial">o projeto abriu com partes faltando (o arquivo original foi guardado)</string>
+    <string name="app_open_notice_light">o projeto abriu no modo leve: camadas 3D e camadas com efeito ligado não aparecem na prévia. Desligue ou apague a que causou o problema e abra o projeto de novo pela tela inicial</string>
     <string name="app_open_notice_old_version">projeto de versão anterior: uma cópia do original foi guardada</string>
     <string name="app_open_notice_missing">%1$d mídia(s)/fonte(s)/modelo(s) não encontrada(s) — o espaço fica marcado para religar</string>
     <string name="app_project_copy_title">%1$s (cópia)</string>

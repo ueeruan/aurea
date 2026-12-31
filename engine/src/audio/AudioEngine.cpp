@@ -68,6 +68,10 @@ private:
 };
 
 constexpr u32 kLeadChunks = 24;   ///< ~128 ms mixados à frente
+/// 1.2.7: aparelho que já engasgou nesta sessão ganha folga, um passo por
+/// engasgo (até ~300 ms). Não atrasa nada: o relógio segue a amostra que soa e
+/// uma edição descarta o que estava na fila.
+constexpr u32 kLeadStep = 8, kLeadMax = 56;
 constexpr u64 kOutputRetryFirstNs = 100'000'000ull;   ///< 1ª nova tentativa de abrir/iniciar a saída
 constexpr u64 kOutputRetryMaxNs = 2'000'000'000ull;
 
@@ -389,6 +393,8 @@ void AudioEngine::mixer_main() {
     i64 starvedPos = -1;
     u64 starvedGen = 0, starvedSince = 0;
     bool starvedLogged = false;
+    u32 lead = kLeadChunks;
+    auto seenUnderruns = underruns_.load(std::memory_order_relaxed);
     std::unique_lock<std::mutex> lock(mutex_);
     while (!quit_) {
         if (service_output(lock)) continue;
@@ -398,7 +404,11 @@ void AudioEngine::mixer_main() {
             continue;
         }
         const u32 queued = head_.load(std::memory_order_relaxed) - tail_.load(std::memory_order_acquire);
-        if (queued >= kLeadChunks || queued >= kRingChunks) {
+        if (const auto now = underruns_.load(std::memory_order_relaxed); now != seenUnderruns) {
+            seenUnderruns = now;
+            lead = std::min(lead + kLeadStep, kLeadMax);
+        }
+        if (queued >= lead || queued >= kRingChunks) {
             wake_.wait_for(lock, std::chrono::milliseconds(2));
             continue;
         }

@@ -57,7 +57,7 @@ enum ColorFillMetrics {
     static let barHeight: CGFloat = PanelMetrics.fieldHeight
     static let barRow: CGFloat = 44
     static let barTop: CGFloat = 13
-    static let radius: CGFloat = PanelMetrics.fieldRadius
+    static var radius: CGFloat { AureaSkin.radius(PanelMetrics.fieldRadius, 18) }
     static let side: CGFloat = 9
     static let content: CGFloat = 127.5
     static let gradientButton = CGSize(width: PanelMetrics.fieldWidth, height: PanelMetrics.fieldHeight)
@@ -223,8 +223,12 @@ struct ColorFillPanel: View {
     private func typeButton(_ tab: ColorFillTab) -> some View {
         let on = tab == currentTab
         return Button { select(tab) } label: {
-            CupertinoGlyph.text(tab.glyph, size: 22, color: on ? AureaColors.accent : AureaColors.text)
+            let ink: Color = on ? (AureaSkin.on ? Color.white : AureaColors.accent) : AureaColors.text
+            CupertinoGlyph.text(tab.glyph, size: AureaSkin.on ? 20 : 22, color: ink)
                 .frame(maxWidth: .infinity)
+                .frame(height: ColorFillMetrics.barHeight - 6)
+                .aureaPicked(on && AureaSkin.on, Capsule())
+                .padding(.horizontal, 3)
                 .frame(height: ColorFillMetrics.barRow)
                 .contentShape(Rectangle())
         }

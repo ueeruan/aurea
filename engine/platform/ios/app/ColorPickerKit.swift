@@ -643,6 +643,7 @@ struct EmbeddedColorPicker: View {
             }
         }
         .frame(height: ColorPickerMetrics.titleStrip)
+        .clipShape(RoundedRectangle(cornerRadius: AureaSkin.radius(0, 14)))
     }
 
     private var swatchGrid: some View {

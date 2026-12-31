@@ -679,6 +679,7 @@ struct CanvasZoomMode: View {
                 Button { view.zoomLock.toggle() } label: {
                     CupertinoGlyph.text(OmegaGlyph.zoomIn, size: 22,
                                         color: !hasSelection ? OmegaChrome.secondary : view.zoomLock ? AureaColors.accent : AureaColors.text)
+                        .aureaDisc(size: 36)
                         .frame(width: 48, height: 48).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

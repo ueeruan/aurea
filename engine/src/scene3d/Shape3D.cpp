@@ -737,7 +737,26 @@ bool decode_shape3d(const std::string& src, Shape3DSpec& out) {
 // Imagem
 // =============================================================================
 
-bool load_shape3d_image(const std::string& path, u32 maxSize, Image& out, u64 memoryBudget) {
+namespace {
+/// Rascunho da decodificação de uma textura: cobre um PNG de 2048 × 2048 (o que
+/// os apps gravam) com folga, seja qual for a memória livre do projeto.
+constexpr u64 kTextureDecodePeak = 96ull << 20;
+constexpr u32 kTextureMinSide = 128;
+
+/// O maior lado (≤ maxSize) com que w × h, reduzida pela metade, cabe em `bytes`; 0 = nenhum.
+u32 texture_side_for(u32 w, u32 h, u32 maxSize, u64 bytes) noexcept {
+    u32 side = maxSize ? maxSize : std::max(w, h);
+    for (;;) {
+        u32 nw = w, nh = h;
+        while ((nw > side || nh > side) && nw > 1 && nh > 1) { nw = std::max(1u, nw / 2); nh = std::max(1u, nh / 2); }
+        if (static_cast<u64>(nw) * nh * 4 <= bytes) return side;
+        const u32 next = std::max(nw, nh) / 2;
+        if (next < kTextureMinSide) return 0;
+        side = next;
+    }
+}
+
+bool load_image_file(const std::string& path, u32 maxSize, Image& out, u64 memoryBudget, u64 residentBudget, bool fit) {
     if (path.empty()) return false;
     namespace fs = std::filesystem;
     std::error_code ec;
@@ -751,7 +770,7 @@ bool load_shape3d_image(const std::string& path, u32 maxSize, Image& out, u64 me
         std::lock_guard<std::mutex> lock(image_cache_mutex());
         const auto it = image_cache().find(key);
         const auto cached = it == image_cache().end() ? nullptr : it->second.rgba.lock();
-        if (cached && it->second.stamp == stamp && it->second.bytes == bytes && cached->capacity() <= memoryBudget) {
+        if (cached && it->second.stamp == stamp && it->second.bytes == bytes && (fit || cached->capacity() <= memoryBudget)) {
             out.sharedRgba = cached;
             out.width = it->second.w;
             out.height = it->second.h;
@@ -800,7 +819,9 @@ bool load_shape3d_image(const std::string& path, u32 maxSize, Image& out, u64 me
         stbi_image_free(px);
     }
     u32 uw = static_cast<u32>(w), uh = static_cast<u32>(h);
-    halve_until(rgba, uw, uh, maxSize);
+    const u32 side = fit ? texture_side_for(uw, uh, maxSize, residentBudget) : maxSize;
+    if (fit && side == 0) return false;
+    halve_until(rgba, uw, uh, side);
     CachedImage c;
     const auto pixels = std::make_shared<const std::vector<u8>>(std::move(rgba));
     c.rgba = pixels;
@@ -809,7 +830,9 @@ bool load_shape3d_image(const std::string& path, u32 maxSize, Image& out, u64 me
     c.alpha = comp == 2 || comp == 4;
     c.stamp = stamp;
     c.bytes = bytes;
-    {
+    // Reduzida por falta de memória: fora do cache, para a próxima carga (com mais
+    // espaço) poder vir inteira.
+    if (!fit || side == maxSize || std::max(static_cast<u32>(w), static_cast<u32>(h)) <= side) {
         std::lock_guard<std::mutex> lock(image_cache_mutex());
         auto& cache = image_cache();
         if (cache.size() >= kImageCacheMax) cache.clear();
@@ -822,6 +845,15 @@ bool load_shape3d_image(const std::string& path, u32 maxSize, Image& out, u64 me
     out.rgba.clear();
     out.uri = path;
     return true;
+}
+} // namespace
+
+bool load_shape3d_image(const std::string& path, u32 maxSize, Image& out, u64 memoryBudget) {
+    return load_image_file(path, maxSize, out, memoryBudget, memoryBudget, false);
+}
+
+bool load_shape3d_texture(const std::string& path, u32 maxSize, Image& out, u64 residentBudget) {
+    return load_image_file(path, maxSize, out, std::max(residentBudget, kTextureDecodePeak), residentBudget, true);
 }
 
 // =============================================================================
@@ -1003,7 +1035,7 @@ ImportResult build_shape3d(const Shape3DSpec& in, const Shape3DPathResolver& res
             Image img;
             const std::string path = resolve ? resolve(part.image) : part.image;
             const u64 held = scene_asset_memory_bytes(*asset);
-            if (load_shape3d_image(path, maxTextureSize, img, held < memoryBudget / 2 ? memoryBudget / 2 - held : 0)) {
+            if (load_shape3d_texture(path, maxTextureSize, img, held < memoryBudget / 2 ? memoryBudget / 2 - held : 0)) {
                 img.name = mat.name;
                 mat.baseColorTex.image = static_cast<i32>(asset->images.size());
                 mat.authoredBaseColorTexture = true;

@@ -165,7 +165,7 @@ internal class TimelineMetrics(
     val balloonGap = dp(3f)
 
     // --- Cabeçote e relógio ----------------------------------------------------------
-    val playhead = dp(if (referenceTrial) 1.5f else AureaTimeline.Playhead.value)
+    val playhead = dp(if (am) 2f else if (referenceTrial) 1.5f else AureaTimeline.Playhead.value)
     val knob = dp(AureaTimeline.PlayheadKnob.value)
     val knobRadius = dp(2f)
     /** Triângulo do cabeçote no alto da régua (camada escolhida): 10 × 8, em destaque. */
@@ -293,4 +293,18 @@ internal class TimelineMetrics(
     val omegaHandle = dp(if (am) 30f else 26f)
     val omegaHandleChevron = dp(5f)
     val omegaHandleStroke = dp(2f)
+
+    // --- Visual "Folha" (31/12/2026) ------------------------------------------------------
+    /** Bloco do tipo no cabeçalho, na cor da camada. */
+    val leafTile = dp(20f)
+    val leafTileRadius = dp(6f)
+    val leafTileGlyph = 13f
+    /** Esfumado do cabeçalho onde a barra passa por baixo. */
+    val leafFade = dp(12f)
+    /** Contorno da mídia e da camada escolhida. */
+    val leafLine = dp(1.6f)
+    val leafSelected = dp(2f)
+    /** Onda do áudio: barras redondas de 2 dp a cada 3,6 dp. */
+    val leafWave = dp(2f)
+    val leafWaveStep = dp(3.6f)
 }

@@ -1,5 +1,6 @@
 package com.aurea.aurea.home
 
+import com.aurea.aurea.ui.theme.AureaSkin
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -69,7 +70,8 @@ internal fun ReleaseNotesEntry(button: Boolean = true) {
             .tocavel { showing = true },
         contentAlignment = Alignment.Center,
     ) {
-        CupertinoIcon(CupertinoGlyph.Sparkles, 22.dp, AureaColors.LightText)
+        if (AureaSkin.on) Box(Modifier.size(38.dp).background(AureaColors.Chip, androidx.compose.foundation.shape.CircleShape))
+        CupertinoIcon(CupertinoGlyph.Sparkles, if (AureaSkin.on) 20.dp else 22.dp, AureaColors.LightText)
     }
     if (showing) {
         ReleaseNotesScreen(stringResource(R.string.motion_release_body)) {

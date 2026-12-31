@@ -1,5 +1,8 @@
 package com.aurea.aurea.ui.ds
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import com.aurea.aurea.ui.theme.AureaSkin
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateDecay
@@ -161,11 +164,12 @@ fun FxParamLabel(
     val pressed by interaction.collectIsPressedAsState()
     val textColor = when {
         !enabled -> AureaColors.FxDisabledText
+        LocalAureaMin.current -> minInk(active)
         active -> AureaColors.Accent
         else -> AureaColors.FxLabelInk
     }
     val fill = when {
-        !enabled -> Color.Transparent
+        !enabled || LocalAureaMin.current -> Color.Transparent
         active -> AureaColors.FxLabelLit
         pressed -> AureaColors.FxSunken
         else -> Color.Transparent
@@ -300,9 +304,9 @@ fun FxValueBox(
                     ),
                 ),
             )
-            // O fio sob o número (no lugar do véu).
+            // O fio sob o número (no lugar do véu); sem ele no desenho sem caixas.
             Spacer(Modifier.height(3.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(AureaColors.FxHairline))
+            if (!LocalAureaMin.current) Box(Modifier.fillMaxWidth().height(1.dp).background(AureaColors.FxHairline))
         }
     }
 }
@@ -460,6 +464,8 @@ fun FxRuler(
     val snapList by rememberUpdatedState(snaps)
     val stepNow = if (step > 0f && step.isFinite()) step else 1f
     val stepRef by rememberUpdatedState(stepNow)
+    // Efeitos e 3D: a agulha na cor da marca (a dos eixos continua a do eixo).
+    val needleInk = if (LocalAureaMin.current && needle == AureaColors.FxNeedle) AureaSkin.brand else needle
     fun finishEditing() {
         state.live = null
         if (state.open) {
@@ -594,7 +600,7 @@ fun FxRuler(
             if (max.isNaN()) Float.POSITIVE_INFINITY else max,
             if (limits) Float.NaN else shownNow,
         )
-        drawFxRuler(shownNow, stepNow, spacing, if (enabled) needle else AureaColors.FxDisabledText, snaps, drawLo, drawHi)
+        drawFxRuler(shownNow, stepNow, spacing, if (enabled) needleInk else AureaColors.FxDisabledText, snaps, drawLo, drawHi)
     }
 }
 
@@ -688,6 +694,27 @@ fun FxSegmented(
     enabled: Boolean = true,
     tag: String = "fx.segmented",
 ) {
+    if (LocalAureaMin.current) {
+        // Sem moldura: as opções em palavras, a escolhida com a bolinha.
+        Row(modifier.heightIn(min = 44.dp).testTag(tag), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            options.forEachIndexed { i, o ->
+                val on = i == selected
+                Column(
+                    Modifier.weight(1f, fill = false).height(44.dp).widthIn(min = 40.dp).testTag("$tag.$i")
+                        .semantics { role = Role.RadioButton; this.selected = on; if (!enabled) disabled() }
+                        .tocavel(enabled = enabled, shrink = 0.96f, role = null) { onSelect(i) }
+                        .padding(horizontal = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(o, maxLines = 1, overflow = TextOverflow.Ellipsis, style = minText(on, 13f))
+                    Spacer(Modifier.height(3.dp))
+                    MinDot(on)
+                }
+            }
+        }
+        return
+    }
     Row(
         modifier
             .height(FxRow.Segment)
@@ -749,6 +776,22 @@ fun FxDropdownBox(
     contentDescription: String = text,
 ) {
     var open by remember { mutableStateOf(false) }
+    if (LocalAureaMin.current) {
+        Box(modifier, contentAlignment = Alignment.CenterEnd) {
+            Row(
+                Modifier.heightIn(min = 44.dp).widthIn(min = 56.dp).testTag(tag)
+                    .semantics { this.contentDescription = contentDescription; if (!enabled) disabled() }
+                    .tocavel(enabled = enabled, shrink = 0.98f) { open = true }.padding(start = 8.dp),
+                horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false), style = minText(true, 13.5f).copy(fontWeight = FontWeight.W600))
+                Spacer(Modifier.width(6.dp))
+                CupertinoIcon(CupertinoGlyph.ChevronDown, 12.dp, AureaColors.Muted)
+            }
+            AnchoredMenu(expanded = open, onDismiss = { open = false }, entries = entries, alignEnd = true, tag = "$tag.menu")
+        }
+        return
+    }
     Box(modifier) {
         Row(
             Modifier

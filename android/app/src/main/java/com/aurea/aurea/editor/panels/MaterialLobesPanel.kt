@@ -84,11 +84,16 @@ private val LibraryLooks = listOf(
 
 /** Materiais realistas: vidro, tecido, madeira, pele… no objeto inteiro ou na parte [target]. */
 @Composable
+private fun LibraryBox(content: @Composable () -> Unit) {
+    if (com.aurea.aurea.ui.ds.LocalInMinStrip.current) content() else Box(Modifier.testTag("panel3d.library")) { content() }
+}
+
+@Composable
 internal fun LibraryLookGrid(env: PanelEnv, look: Int, target: Int) {
     val store = env.store
     val layer = store.primary ?: return
     val locked = store.detail?.locked == true
-    Box(Modifier.testTag("panel3d.library")) {
+    LibraryBox {
         LookGrid {
             LibraryLooks.forEachIndexed { offset, (label, swatch) ->
                 val preset = FirstLibraryLook + offset
@@ -200,6 +205,7 @@ private fun LobeSlider(env: PanelEnv, lobe: Lobe, value: Float, target: Int, loo
             selected = Model3DKeys.target == tag,
             onSelect = { Model3DKeys.claim(tag, look, toggle) },
             keyframe = look,
+            onKeyframe = toggle.takeIf { com.aurea.aurea.ui.ds.LocalAureaMin.current }, keyTag = "$tag.key",
         )
     }
 }

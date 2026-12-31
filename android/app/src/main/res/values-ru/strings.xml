@@ -913,6 +913,7 @@
     <string name="settings_group_theme">Тема</string>
     <string name="settings_theme_note">Сразу меняет цвета приложения. Экспортированное видео не меняется.</string>
     <string name="theme_aurea">Aurea</string>
+    <string name="theme_night">Ночь</string>
     <string name="theme_midnight">Полночь</string>
     <string name="theme_graphite">Графит</string>
     <string name="theme_emerald">Изумруд</string>
@@ -2541,6 +2542,7 @@
     <string name="app_text_anim_add_failed">Не удалось добавить анимацию текста.</string>
     <string name="app_open_notice_damaged">основной файл был повреждён; открыта последняя рабочая копия</string>
     <string name="app_open_notice_partial">проект открыт с недостающими частями (исходный файл сохранён)</string>
+    <string name="app_open_notice_light">проект открыт в облегчённом режиме: 3D-слои и слои с включённым эффектом не видны в предпросмотре. Отключите или удалите слой, вызвавший сбой, и откройте проект снова с главного экрана</string>
     <string name="app_open_notice_old_version">проект из предыдущей версии: копия оригинала сохранена</string>
     <string name="app_open_notice_missing">Не найдено медиа/шрифтов/моделей: %1$d — их место отмечено для повторной привязки</string>
     <string name="app_project_copy_title">%1$s (копия)</string>

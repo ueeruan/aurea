@@ -305,7 +305,11 @@ Status Engine::set_shape3d(u64 layerId, const scene3d::Shape3DSpec& in, bool req
     const Asset* old = project_->asset(l->model.scene);
     scene3d::Shape3DSpec prev;
     if (!old || !scene3d::decode_shape3d(old->sourcePath, prev)) return Status{Errc::InvalidArgument, "selecione uma forma 3D"};
-    if (scene3d::scene_asset_memory_bytes(*scene) > source_asset_room_locked()) return Errc::BudgetExceeded;
+    {
+        scene3d::SharedPixelLedger pixels;
+        for (const auto& [key, model] : models_) if (model) pixels.add(*model);
+        if (pixels.new_bytes(*scene) > source_asset_room_locked()) return Errc::BudgetExceeded;
+    }
     history_.before_mutation(*comp, project_->timeline().current(), "editar forma 3D");
     bump_model_revision_locked();
     const FrameIndex local = l->local_time(editing_frame_locked());
@@ -374,7 +378,14 @@ Status Engine::set_shape3d_part_style(u64 layerId, i32 part, const f32* rgba, co
     if (!query_shape3d(layerId, spec)) return Status{Errc::InvalidArgument, "selecione uma forma 3D"};
     if (part >= static_cast<i32>(spec.parts.size())) return Errc::InvalidArgument;
     std::string stored;
-    if (image && *image) stored = store_asset_path(image);
+    if (image && *image) {
+        // Imagem que não abre falha aqui, com aviso na tela, em vez de entrar no
+        // projeto como "textura ausente".
+        scene3d::Image probe;
+        if (!scene3d::load_shape3d_texture(resolve_asset_path(image), model_texture_cap(), probe, 64ull << 20))
+            return Status{Errc::UnsupportedFormat, "textura ilegivel ou muito grande"};
+        stored = store_asset_path(image);
+    }
     for (u32 i = 0; i < spec.parts.size(); ++i) {
         if (part >= 0 && static_cast<u32>(part) != i) continue;
         if (rgba) {

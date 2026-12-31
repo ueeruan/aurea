@@ -7,10 +7,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -96,7 +98,10 @@ private fun ShapePartRows(env: PanelEnv, part: Int) {
     val (animated, here) = store.shapePartKeyBits(part)
     // Preserve existing part tracks alongside the part effects below.
     // Fluxo novo: o ◆ da parte é o do trilho.
-    if (am) AmKeySync("shape3d.part.$part", if (here != 0) KeyframeLook.KeyHere else if (animated != 0) KeyframeLook.Animated else KeyframeLook.None) { store.toggleShapePartKey(part) }
+    if (com.aurea.aurea.ui.ds.LocalAureaMin.current) com.aurea.aurea.ui.ds.MinLine(stringResource(R.string.amin_part_pose),
+        look = if (here != 0) KeyframeLook.KeyHere else if (animated != 0) KeyframeLook.Animated else KeyframeLook.None,
+        onKey = { store.toggleShapePartKey(part) }, keyTag = "shape3d.key") {}
+    else if (am) AmKeySync("shape3d.part.$part", if (here != 0) KeyframeLook.KeyHere else if (animated != 0) KeyframeLook.Animated else KeyframeLook.None) { store.toggleShapePartKey(part) }
     else Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ShapeChip((if (here != 0) "◆ " else "◇ ") + stringResource(if (here != 0) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui),
             on = here != 0, modifier = Modifier.testTag("shape3d.key")) { store.toggleShapePartKey(part) }
@@ -198,7 +203,7 @@ private fun SplitCubeBox(env: PanelEnv) {
         }
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        ShapeChip(stringResource(R.string.shape3d_split_apply), on = true, modifier = Modifier.testTag("shape3d.split.apply")) {
+        ShapeChip(stringResource(R.string.shape3d_split_apply), on = true, action = true, modifier = Modifier.testTag("shape3d.split.apply")) {
             store.splitShape3D(axis, count)
         }
     }
@@ -224,8 +229,28 @@ private fun ShapeChip(
     modifier: Modifier = Modifier,
     dot: Color? = null,
     thumb: ImageBitmap? = null,
+    /** Uma ação ("Dividir"), não uma escolha: sem caixas ela é só a palavra na cor da marca. */
+    action: Boolean = false,
     onClick: () -> Unit,
 ) {
+    if (com.aurea.aurea.ui.ds.LocalAureaMin.current) {
+        Column(
+            modifier.heightIn(min = 44.dp).tocavel(shrink = 0.96f, onClick = onClick).padding(start = if (dot != null) 6.dp else 12.dp, end = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (dot != null) {
+                    MaterialBall(thumb, dot, 26.dp)
+                    Spacer(Modifier.width(6.dp))
+                }
+                val style = com.aurea.aurea.ui.ds.minText(on || action, 13f)
+                Text(label, maxLines = 1, style = if (action) style.copy(color = com.aurea.aurea.ui.theme.AureaSkin.brand) else style)
+            }
+            Spacer(Modifier.height(3.dp))
+            com.aurea.aurea.ui.ds.MinDot(on && !action)
+        }
+        return
+    }
     val am = com.aurea.aurea.ui.ds.LocalAmParams.current
     Row(
         modifier.then(if (am) Modifier.height(38.dp) else Modifier).clip(RoundedCornerShape(if (am) 5.dp else 8.dp))

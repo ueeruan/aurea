@@ -40,6 +40,7 @@
     <string name="ae_err_save_failed">No se pudo guardar el proyecto nuevo. Revisa el espacio libre e inténtalo de nuevo.</string>
     <string name="ae_err_name_taken">Ya existe un proyecto con ese nombre. Inténtalo de nuevo.</string>
     <string name="ae_err_choose_project">Elige un proyecto .aep o .aet, o un paquete .zip o .rar de After Effects.</string>
+    <string name="ae_err_preset_in_editor">Este archivo es un preset o script de After Effects, no un proyecto. Abre un proyecto, toca el engranaje y elige %1$s › %2$s.</string>
     <string name="ae_err_choose_file">Elige un proyecto .aep, un preset .ffx o un script .jsx de After Effects.</string>
     <string name="ae_err_aep_unreadable">El proyecto de After Effects está dañado o incompleto.</string>
     <string name="ae_err_ffx_unreadable">El preset de After Effects está dañado o incompleto.</string>

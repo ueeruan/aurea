@@ -383,6 +383,19 @@ void Engine::set_preview_view(u32 selectionView, const u64* ids, u32 count, bool
     request_render();
 }
 
+void Engine::set_preview_surround(i32 rgb) noexcept {
+    const i32 next = rgb < 0 ? -1 : (rgb & 0xFFFFFF);
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    if (next == previewSurround_) return;
+    previewSurround_ = next;
+    request_render();
+}
+
+i32 Engine::preview_surround() noexcept {
+    std::lock_guard<std::mutex> lock(modelMutex_);
+    return previewSurround_;
+}
+
 u32 Engine::preview_view_mode() noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     return omegaViewMode_ | (omegaPixelPreview_ ? 0x100u : 0u) | (static_cast<u32>(omegaViewIds_.size()) << 16);
@@ -391,6 +404,9 @@ u32 Engine::preview_view_mode() noexcept {
 void Engine::apply_omega_view_locked(RenderSettings& rs) const noexcept {
     if (rs.finalQuality) return;
     // AE layers (B10): guias da prévia, só na saída da tela (EngineAeLayers.cpp).
+    if (previewSurround_ >= 0)
+        rs.pasteboard = Vec4{static_cast<f32>((previewSurround_ >> 16) & 0xFF) / 255.0f, static_cast<f32>((previewSurround_ >> 8) & 0xFF) / 255.0f,
+                             static_cast<f32>(previewSurround_ & 0xFF) / 255.0f, 1.0f};
     rs.previewGuides = previewGuides_;
     rs.guideGridSpacing = previewGridSpacing_;
     rs.guideGridRgb = previewGridRgb_;

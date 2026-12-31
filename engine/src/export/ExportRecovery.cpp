@@ -71,7 +71,7 @@ Status add_path(Package& package, PathIndex& index, std::string& path, const Pat
     if (real.rfind("file://", 0) == 0) {
         real.erase(0, 7);
         if (real.rfind("localhost/", 0) == 0) real.erase(0, 9);
-        if (real.empty() || real.front() != '/') return Errc::NotSupported;
+        if (real.empty() || real.front() != '/') return allowUri ? Errc::MediaSourceMissing : Errc::NotSupported;
         std::string decoded;
         auto hex = [](char c) -> int {
             if (c >= '0' && c <= '9') return c - '0';
@@ -91,6 +91,9 @@ Status add_path(Package& package, PathIndex& index, std::string& path, const Pat
 #endif
         real = std::move(decoded);
     }
+    // Sem recuperacao, caminho que nao resolve e midia ausente: "nao suportado"
+    // fazia a tela culpar a resolucao (E0-6-3 num projeto de 720x720).
+    if (allowUri && real.empty()) return Status{Errc::MediaSourceMissing, "uma midia do projeto nao tem mais arquivo"};
     if (real.empty() || unsupported_uri(real))
         return Status{Errc::NotSupported, "recuperacao exige fontes em arquivos persistentes"};
     std::error_code ec;
@@ -325,6 +328,14 @@ Status capture_snapshot(std::vector<u8> initial, CompositionId composition, cons
         const auto trackPath = [&](std::string& path, bool allowUri = false) {
             return add_path(candidate, pathIndex, path, resolve, allowUri);
         };
+        // Textura, mapa, fonte ou quadro usado por uma receita (forma, texto e PNG
+        // 3D, terreno, sequencia): a mesma regra da midia, e o que nao resolve sai
+        // como a previa mostra (sem a textura, com a fonte de reserva).
+        const auto trackExtra = [&](std::string& path) -> Status {
+            if (requirePersistentSources) return trackPath(path);
+            const Status s = trackPath(path, true);
+            return s.code() == Errc::MediaSourceMissing ? OkStatus : s;
+        };
         Status status;
         copy->for_each_asset([&](AssetId id, Asset& asset) {
             if (!status.ok()) return;
@@ -343,7 +354,7 @@ Status capture_snapshot(std::vector<u8> initial, CompositionId composition, cons
                 std::string folder;
                 for (i64 n : sequence.present_numbers()) {
                     std::string path = sequence.directory + "/" + sequence.file_name(n);
-                    status = trackPath(path);
+                    status = trackExtra(path);
                     if (!status.ok()) return;
                     if (folder.empty()) folder = utf8(std::filesystem::u8path(path).parent_path());
                 }
@@ -354,22 +365,22 @@ Status capture_snapshot(std::vector<u8> initial, CompositionId composition, cons
                     text.fontPath = font->source_path();
                     TextData data; data.content = text.content;
                     for (auto path : aurea::text::source_dependencies(*font, data)) {
-                        status = trackPath(path); if (!status.ok()) return;
+                        status = trackExtra(path); if (!status.ok()) return;
                     }
-                    status = trackPath(text.fontPath);
+                    status = trackExtra(text.fontPath);
                 }
                 // Fonte nao resolvida: o render usa a de reserva (como na previa);
                 // antes isto derrubava o export inteiro com "midia nao pode ser lida".
-                if (status.ok()) status = trackPath(text.texturePath);
+                if (status.ok()) status = trackExtra(text.texturePath);
                 asset.sourcePath = scene3d::encode_text3d(text);
             } else if (scene3d::decode_shape3d(asset.sourcePath, shape)) {
-                scene3d::visit_shape3d_images(shape, [&](std::string& path) { if (status.ok()) status = trackPath(path); });
+                scene3d::visit_shape3d_images(shape, [&](std::string& path) { if (status.ok()) status = trackExtra(path); });
                 asset.sourcePath = scene3d::encode_shape3d(shape);
             } else if (scene3d::decode_image3d(asset.sourcePath, image3d)) {
-                status = trackPath(image3d.imagePath);
+                status = trackExtra(image3d.imagePath);
                 asset.sourcePath = scene3d::encode_image3d(image3d);
             } else if (scene3d::TerrainSpec terrain; scene3d::decode_terrain(asset.sourcePath, terrain)) {
-                scene3d::visit_terrain_paths(terrain, [&](std::string& path) { if (status.ok() && !path.empty()) status = trackPath(path); });
+                scene3d::visit_terrain_paths(terrain, [&](std::string& path) { if (status.ok() && !path.empty()) status = trackExtra(path); });
                 asset.sourcePath = scene3d::encode_terrain(terrain);
             } else if (!asset.sourcePath.empty()) {
                 status = trackPath(asset.sourcePath, !requirePersistentSources);
@@ -387,9 +398,9 @@ Status capture_snapshot(std::vector<u8> initial, CompositionId composition, cons
                 if (const auto font = text::FontManager::instance().font_for(layer.text)) {
                     layer.text.fontPath = font->source_path();
                     for (auto path : text::source_dependencies(*font, layer.text)) {
-                        status = trackPath(path); if (!status.ok()) return;
+                        status = trackExtra(path); if (!status.ok()) return;
                     }
-                    status = trackPath(layer.text.fontPath);
+                    status = trackExtra(layer.text.fontPath);
                 }   // sem fonte resolvida: a de reserva, igual a previa
             });
         });

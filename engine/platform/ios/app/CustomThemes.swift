@@ -295,7 +295,7 @@ enum CustomThemeCodec {
     static let maxName = 40
     static let maxImageSide: CGFloat = 1600
     static let maxFileBytes = 8 * 1024 * 1024
-    static let bases = ["amoled", "aurea", "old_aurea", "midnight", "graphite", "emerald", "amethyst", "sunset"]
+    static let bases = ["night", "amoled", "aurea", "old_aurea", "midnight", "graphite", "emerald", "amethyst", "sunset"]
 
     static func hex(_ argb: UInt32) -> String { String(format: "#%06X", argb & 0xFF_FFFF) }
     static func parseHex(_ text: String?) -> UInt32? {
@@ -312,7 +312,7 @@ enum CustomThemeCodec {
         let t = String(flat.trimmingCharacters(in: .whitespaces).prefix(maxName)).trimmingCharacters(in: .whitespaces)
         return t.isEmpty ? fallback : t
     }
-    static func cleanBase(_ base: String?) -> String { base.flatMap { bases.contains($0) ? $0 : nil } ?? "amoled" }
+    static func cleanBase(_ base: String?) -> String { base.flatMap { bases.contains($0) ? $0 : nil } ?? "night" }
     static func cleanImageName(_ name: String?) -> String? {
         guard let name, !name.hasPrefix("."), (1...80).contains(name.count),
               name.unicodeScalars.allSatisfy({ CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-").contains($0) })

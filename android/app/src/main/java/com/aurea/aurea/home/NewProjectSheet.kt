@@ -294,7 +294,7 @@ internal fun NewProjectSheet(
                     UiModeToggle(uiMode) { uiMode = it }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        stringResource(if (uiMode == com.aurea.aurea.state.UI_MODE_EDIT) R.string.ui_mode_edit_hint else R.string.ui_mode_composition_hint),
+                        stringResource(if (uiMode == com.aurea.aurea.state.UI_MODE_EDIT) R.string.ui_mode_edit_hint else if (uiMode == com.aurea.aurea.state.UI_MODE_CUT) R.string.ac_mode_hint else R.string.ui_mode_composition_hint),
                         style = AureaType.of(12f, color = AureaColors.LightTextMuted),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth(),
@@ -482,9 +482,10 @@ private fun SheetRow(label: String, sub1: String? = null, sub2: String? = null, 
  */
 @Composable
 private fun UiModeToggle(selected: Int, onSelect: (Int) -> Unit) {
-    val modes = listOf(com.aurea.aurea.state.UI_MODE_COMPOSITION, com.aurea.aurea.state.UI_MODE_EDIT)
+    val modes = listOf(com.aurea.aurea.state.UI_MODE_COMPOSITION, com.aurea.aurea.state.UI_MODE_CUT, com.aurea.aurea.state.UI_MODE_EDIT)
     val labels = mapOf(
         com.aurea.aurea.state.UI_MODE_COMPOSITION to stringResource(R.string.ui_mode_composition),
+        com.aurea.aurea.state.UI_MODE_CUT to stringResource(R.string.ac_mode_name),
         com.aurea.aurea.state.UI_MODE_EDIT to stringResource(R.string.ui_mode_edit),
     )
     OmegaSegmented(
@@ -495,8 +496,14 @@ private fun UiModeToggle(selected: Int, onSelect: (Int) -> Unit) {
         modifier = Modifier.widthIn(max = 320.dp),
         height = 44.dp,
         radius = 8.dp,
-        tag = { if (it == com.aurea.aurea.state.UI_MODE_EDIT) "newProject.uiMode.edit" else "newProject.uiMode.composition" },
+        tag = ::uiModeTag,
     )
+}
+
+private fun uiModeTag(mode: Int): String = when (mode) {
+    com.aurea.aurea.state.UI_MODE_EDIT -> "newProject.uiMode.edit"
+    com.aurea.aurea.state.UI_MODE_CUT -> "newProject.uiMode.cut"
+    else -> "newProject.uiMode.composition"
 }
 
 /** (3) O nome: campo de 40 dp (até 320), 15 sp, dica = nome sugerido e ✕ que limpa. */
@@ -698,6 +705,7 @@ internal fun SheetTextField(
 internal fun UiModeChoice(selected: Int, onSelect: (Int) -> Unit) {
     val modes = listOf(
         Triple(com.aurea.aurea.state.UI_MODE_COMPOSITION, R.string.ui_mode_composition, R.string.ui_mode_composition_hint),
+        Triple(com.aurea.aurea.state.UI_MODE_CUT, R.string.ac_mode_name, R.string.ac_mode_hint),
         Triple(com.aurea.aurea.state.UI_MODE_EDIT, R.string.ui_mode_edit, R.string.ui_mode_edit_hint),
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -716,7 +724,7 @@ internal fun UiModeChoice(selected: Int, onSelect: (Int) -> Unit) {
                         this.selected = active
                         contentDescription = "$name. $detail"
                     }
-                    .testTag(if (mode == com.aurea.aurea.state.UI_MODE_EDIT) "newProject.uiMode.edit" else "newProject.uiMode.composition")
+                    .testTag(uiModeTag(mode))
                     .pressHighlight { onSelect(mode) }
                     .padding(horizontal = 12.dp, vertical = 12.dp),
             ) {

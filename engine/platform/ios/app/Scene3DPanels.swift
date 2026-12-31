@@ -47,8 +47,33 @@ struct SceneCardTile: View {
     private static let pixels = (w: 192, h: 132)
     /// Largura do cartão nas fileiras que rolam para o lado.
     static let rowWidth: CGFloat = 84
+    @Environment(\.aureaMin) private var bare
 
-    var body: some View {
+    @ViewBuilder var body: some View { if bare { loose } else { classic } }
+    /// Sem caixas: a foto solta e, embaixo, o nome com a bolinha.
+    private var loose: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                ZStack {
+                    Color.clear
+                    if let image = photo { Image(uiImage: image).resizable().interpolation(.high).scaledToFill() }
+                    else if let glyph { CupertinoGlyph.text(glyph, size: 24, color: minInk(on)) }
+                }
+                .aspectRatio(CGFloat(Self.pixels.w) / CGFloat(Self.pixels.h), contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                Text(label).font(minFont(on, 11.5)).foregroundStyle(minInk(on)).lineLimit(1).truncationMode(.tail)
+                MinDot(on: on)
+            }
+            .frame(width: width).frame(maxWidth: width == nil ? .infinity : nil)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : [.isButton])
+        .accessibilityIdentifier(id)
+    }
+    private var classic: some View {
         Button(action: action) {
             VStack(spacing: 4) {
                 ZStack {
@@ -91,7 +116,9 @@ struct SceneCardTile: View {
 struct SceneCardRow<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @Environment(\.amParams) private var am
-    var body: some View {
+    @Environment(\.aureaMin) private var bare
+    @ViewBuilder var body: some View { if bare { MinStrip(gap: 10, content: content) } else { classic } }
+    private var classic: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 8, content: content).padding(.horizontal, am ? 8 : 0)
         }.padding(.vertical, am ? 4 : 8)
@@ -143,9 +170,13 @@ struct SceneSwitchBlock<Content: View>: View {
 struct Panel3DTitle: View {
     let key: String
     @Environment(\.amParams) private var am
+    @Environment(\.aureaMin) private var bare
     init(_ key: String) { self.key = key }
     var body: some View {
-        if am {
+        if bare {
+            Text(AureaText.t(key)).font(.aurea(size: 13, weight: .semibold)).foregroundStyle(AureaColors.text).lineLimit(1)
+                .padding(.horizontal, MinDims.side).padding(.top, 12).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
+        } else if am {
             Text(AureaText.t(key)).font(.aurea(size: 12)).foregroundStyle(AureaColors.fxTipText).lineLimit(1)
                 .padding(.horizontal, AmMetrics.inset).padding(.top, 8).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
         } else { classic }
@@ -255,6 +286,9 @@ struct Panel3DActionTile: View {
 @MainActor
 struct Environment3DView: View {
     let tab: Panel3DTab
+    /// Sem caixas: a Cena inteira numa aba; o que está aberto dentro dela (Chão, ou Luz/Efeitos/Qualidade).
+    var fold: Binding<Panel3DTab?>? = nil
+    @Environment(\.aureaMin) private var bare
     @EnvironmentObject private var model: AureaModel
     @State private var settings: [Float] = []
     @State private var vfx: [Float] = []
@@ -274,7 +308,8 @@ struct Environment3DView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if settings.count > 30 {
+            if settings.count > 30, let fold { AnyView(scene(fold)) }
+            else if settings.count > 30 {
                 switch tab {
                 case .mood: AnyView(moods)
                 case .light: AnyView(light)
@@ -290,6 +325,33 @@ struct Environment3DView: View {
         .onAppear(perform: load)
         .onChange(of: model.status.modelRevision) { _ in load() }
         .onDisappear(perform: finish)
+    }
+
+    /// A CENA: o ambiente em fotos, mostrar no fundo, o chão e o resto (luz, efeitos e qualidade) dobrados.
+    private func scene(_ fold: Binding<Panel3DTab?>) -> some View {
+        let now = Int(settings[29]), look = Int(settings[30])
+        let floorName: String = AureaText.t(Self.floorKeys.indices.contains(look) ? Self.floorKeys[look] : Self.floorKeys[0])
+        let asked: Panel3DTab? = fold.wrappedValue
+        return VStack(alignment: .leading, spacing: 0) {
+            SceneCardRow {
+                ForEach(Self.moodOrder, id: \.self) { i in
+                    SceneCardTile(label: AureaText.t("s3d_mood_" + String(i)), kind: .mood, index: i, on: now == i, id: "env3d.mood.\(i)",
+                                  width: 100) { set(30, Float(i)) }
+                }
+            }
+            Panel3DToggle(key: "amin_show_background", on: environment.count > 3 && environment[3] > 0.5, id: "env3d.background") {
+                _ = model.engine.setEnvironmentBackground($0); refresh()
+            }
+            MinFold(label: AureaText.t("fxl_floor"), value: floorName, tag: "env3d.floorRow", open: asked == .floor,
+                    onOpen: { fold.wrappedValue = $0 ? .floor : nil }) { AnyView(floorRows) }
+            MinFold(label: AureaText.t("amin_more_settings"), value: AureaText.t("amin_more_settings_hint"), tag: "env3d.more",
+                    open: asked == .light || asked == .fx || asked == .render, onOpen: { fold.wrappedValue = $0 ? .light : nil }) {
+                AnyView(light)
+                AnyView(effects)
+                AnyView(quality)
+            }
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("env3d.moods")
     }
 
     private var moods: some View {
@@ -333,14 +395,17 @@ struct Environment3DView: View {
                 _ = model.engine.setEnvironmentIntensity(environment[1], rotation: $0); refresh()
             }
             rule("s3d_brightness", settings[4] * 100, 1...400, "%", 100, "exposicao 3D") { set(4, $0 / 100) }
-            backgroundToggle
+            if fold == nil { backgroundToggle }
         }
     }
 
     /// O tipo num cartão; embaixo, só o que vale para ele.
     private var floor: some View {
+        AmGroup("s3d_tab_floor", id: "env3d.floor") { floorRows }
+    }
+    private var floorRows: some View {
         let look = Int(settings[30])
-        return AmGroup("s3d_tab_floor", id: "env3d.floor") {
+        return VStack(alignment: .leading, spacing: 0) {
             SceneCardRow {
                 ForEach(Self.floorKeys.indices, id: \.self) { i in
                     SceneCardTile(label: AureaText.t(Self.floorKeys[i]), kind: .floor, index: i, on: look == i, id: "panel3d.floor.\(i)",
@@ -560,8 +625,17 @@ struct LookBall: View {
     @Environment(\.paramRowMinimal) private var style3d
     @Environment(\.amParams) private var am
     private var radius: CGFloat { am ? 6 : 14 }
+    @Environment(\.aureaMin) private var bare
     var body: some View {
-        if style3d || am { tile } else { ball }
+        if bare { loose } else if style3d || am { tile } else { ball }
+    }
+    /// Sem caixas: a bola solta, o nome e a bolinha.
+    private var loose: some View {
+        MinItem(label: label, on: on, tag: id, width: nil, figure: 54, enabled: model.selectedLayer?.locked != true, onTap: action) {
+            MaterialBallView(image: image, fallback: AureaColorSpace.color(fallback), size: 54)
+                .overlay(alignment: .topTrailing) { if paid { HyperLockBadge() } }
+        }
+        .accessibilityLabel(paid ? label + " · " + AureaText.t("hyper_title") : label)
     }
     /// 18/12/2026: ladrilho do 3D — quadrado arredondado com a bola, o nome embaixo (2 linhas).
     /// Par do Android `LookTile3D`. A grade (4 colunas iguais) dá a largura.
@@ -665,14 +739,21 @@ struct ModelLookGallery: View {
         ("mat_lib_tempered", [0.55, 0.58, 0.71, 1]),
     ]
 
-    var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 5), spacing: 10) {
-            ForEach(presets, id: \.self) { preset in
-                let on = look == Int32(preset)
-                LookBall(label: AureaText.t(Self.looks[preset].0), image: lookThumb(preset), fallback: Self.looks[preset].1, on: on,
-                         id: "panel3d.look.\(preset)", wide: !compact) { if !on { apply(preset) } }
-            }
-        }.padding(.vertical, am ? 4 : 8).padding(.horizontal, am ? 8 : 0)
+    @Environment(\.inMinStrip) private var inStrip
+    @Environment(\.aureaMin) private var bare
+    @ViewBuilder var body: some View {
+        if inStrip { balls } else if bare { MinStrip { balls } } else { grid }
+    }
+    private var balls: some View {
+        ForEach(presets, id: \.self) { preset in
+            let on = look == Int32(preset)
+            LookBall(label: AureaText.t(Self.looks[preset].0), image: lookThumb(preset), fallback: Self.looks[preset].1, on: on,
+                     id: "panel3d.look.\(preset)", wide: !compact) { if !on { apply(preset) } }
+        }
+    }
+    private var grid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 5), spacing: 10) { balls }
+            .padding(.vertical, am ? 4 : 8).padding(.horizontal, am ? 8 : 0)
     }
 
     private func lookThumb(_ preset: Int) -> UIImage? {
@@ -720,8 +801,11 @@ struct Model3DColorView: View {
     let layerId: Int64
     /// A forma 3D (nula = modelo importado): as fichas usam os nomes das partes e a parte do palco.
     let shapeKind: Int?
+    /// Só "Aplicar em", metálico e rugosidade (a aba Material sem caixas).
+    var brief = false
     /// A linha de textura de UM material (`Panel3DView.materialTextureRow`).
     let textureRow: (UInt32) -> AnyView
+    @Environment(\.aureaMin) private var bare
     @EnvironmentObject private var model: AureaModel
     @ObservedObject private var shape = Shape3DState.shared
     @State private var materials: [[Float]] = []
@@ -742,12 +826,19 @@ struct Model3DColorView: View {
                 Panel3DNote("m3d_no_materials").padding(.top, 10)
             } else {
                 let values = materials.first(where: { Int($0[0]) == target }) ?? materials[0]
+                if brief {
+                    MaterialTargetPicker(layerId: layerId, shapeKind: shapeKind, materials: materials, target: target, tag: "panel3d.lookTarget", titleKey: "m3d_apply_to")
+                    slider("pn_t3d_metallic", values[6], param: 4, id: "panel3d.mat.metal")
+                    slider("pn_t3d_roughness", values[7], param: 5, id: "panel3d.mat.rough")
+                } else {
                 AmGroup("ui3d_tab_material", id: "panel3d.material") {
                 MaterialTargetPicker(layerId: layerId, shapeKind: shapeKind, materials: materials, target: target, tag: "panel3d.materialPicker")
                 colorRow("panel_cor", linear: [values[2], values[3], values[4]], firstParam: 0, mask: model3DColorMask,
                          tag: "panel3d.mat.color", gesture: "cor do modelo 3D")
-                slider("pn_t3d_metallic", values[6], param: 4, id: "panel3d.mat.metal")
-                slider("pn_t3d_roughness", values[7], param: 5, id: "panel3d.mat.rough")
+                if !bare {
+                    slider("pn_t3d_metallic", values[6], param: 4, id: "panel3d.mat.metal")
+                    slider("pn_t3d_roughness", values[7], param: 5, id: "panel3d.mat.rough")
+                }
                 slider("panel_opacidade", values[5], param: 3, id: "panel3d.mat.opacity")
                 }
                 // BRILHO (v76): a luz própria do material (emissão) — cor e intensidade, cada uma com ◆.
@@ -762,6 +853,7 @@ struct Model3DColorView: View {
                 if am { MaterialLobeCards(layerId: layerId, target: target) }
                 // A textura DESTE material (arquivo ou camada da timeline).
                 if shapeKind == nil && target >= 0 { textureRow(UInt32(target)) }
+                }
             }
         }
         .kitSide(12).padding(.top, am ? 0 : 6)
@@ -880,8 +972,24 @@ struct MaterialPickerView: View {
 
     private var current: MaterialOption? { options.first(where: { $0.id == selected }) ?? options.first }
 
+    @Environment(\.aureaMin) private var bare
     var body: some View {
-        if am { AnyView(amPicker) } else { AnyView(classic) }
+        if bare { AnyView(loose) } else if am { AnyView(amPicker) } else { AnyView(classic) }
+    }
+    /// Sem caixas: as partes em bolas numa fileira; um toque escolhe quem recebe.
+    @ViewBuilder private var loose: some View {
+        if let current {
+            MinFold(label: AureaText.t("m3d_apply_to"), value: current.label, tag: tag, open: open, onOpen: { open = $0 }) {
+                MinStrip(tag: "\(tag).card") {
+                    ForEach(options) { option in
+                        MinItem(label: option.label, on: option.id == current.id, tag: option.tag, width: nil, figure: 44,
+                                onTap: { if option.id != current.id { onPick(option.id) } }) {
+                            MaterialBallView(image: option.image, fallback: option.fallback, size: 44)
+                        }
+                    }
+                }
+            }
+        }
     }
     /// Jeito do Alight Motion: rótulo · caixa com a bola e o nome; tocar abre a lista embaixo.
     @ViewBuilder private var amPicker: some View {

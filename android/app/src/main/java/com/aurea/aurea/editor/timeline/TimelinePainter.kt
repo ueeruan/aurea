@@ -1,5 +1,7 @@
 package com.aurea.aurea.editor.timeline
 
+import androidx.compose.ui.graphics.drawscope.clipPath
+import com.aurea.aurea.ui.theme.AureaSkin
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.LongSparseArray
@@ -94,6 +96,7 @@ internal class TimelinePainter(
     private val waves = WaveStrip(WAVE_MAX)
     private val waveLines = FloatArray(WAVE_MAX * 4)
     private val wavePaint = Paint().apply { isAntiAlias = false; strokeCap = Paint.Cap.BUTT }
+    private val leafWavePaint = Paint().apply { isAntiAlias = true; strokeCap = Paint.Cap.ROUND }
     private var waveStore: com.aurea.aurea.state.EditorStore? = null
     /**
      * Relatório #10: a lista de camadas que vale para o som. Arrastar um clipe troca
@@ -1330,7 +1333,7 @@ internal class TimelinePainter(
         repeat(count - 1) { div *= 10 }
         while (div > 0) {
             val layout = digits[(value / div) % 10]!!
-            drawText(layout, color = com.aurea.aurea.ui.theme.AureaColors.Accent, topLeft = Offset(x + (digitWidth - layout.size.width) / 2f, top))
+            drawText(layout, color = if (m.am) Color.White else com.aurea.aurea.ui.theme.AureaColors.Accent, topLeft = Offset(x + (digitWidth - layout.size.width) / 2f, top))
             x += digitWidth
             div /= 10
         }
@@ -1338,7 +1341,7 @@ internal class TimelinePainter(
     }
 
     private fun DrawScope.drawColon(x: Float, top: Float): Float {
-        drawText(digits[10]!!, color = com.aurea.aurea.ui.theme.AureaColors.Accent, topLeft = Offset(x, top))
+        drawText(digits[10]!!, color = if (m.am) Color.White else com.aurea.aurea.ui.theme.AureaColors.Accent, topLeft = Offset(x, top))
         return x + colonWidth
     }
 
@@ -1373,7 +1376,7 @@ internal class TimelinePainter(
             val bold = boldGlyphFor(glyph)
             if (bold != null) {
                 val side = sizeDp * m.density
-                drawBoldIcon(bold, side, tint, Offset(cx - side / 2f, cy - side / 2f))
+                drawBoldIcon(bold, side, tint, Offset(cx - side / 2f, cy - side / 2f), com.aurea.aurea.ui.theme.boldBallColor(tint))
                 return
             }
         }
@@ -1415,6 +1418,15 @@ internal class TimelinePainter(
         )
     }
     private val omegaPillStroke = Stroke(m.omegaPillBorder)
+    /** Visual "Folha": o contorno do clipe, reaproveitado a cada clipe. */
+    private val leafPath = Path()
+    private val leafEdge = Stroke(m.leafLine * 2f)
+    private val leafSelStroke = Stroke(m.leafSelected * 2f)
+    private val leafRadii = FloatArray(8)
+    private var leafFadeColor = Color.Unspecified
+    private var leafFadeBrush: androidx.compose.ui.graphics.Brush? = null
+    private var leafTabColor = Color.Unspecified
+    private var leafTabBrush: androidx.compose.ui.graphics.Brush? = null
     private val omegaTabStroke = Stroke(m.omegaTabStroke)
     private val omegaKeyStroke = Stroke(m.omegaKeyStroke, join = StrokeJoin.Round)
     private val omegaKeyAltStroke = Stroke(m.omegaKeyAltStroke, join = StrokeJoin.Round)
@@ -1434,7 +1446,7 @@ internal class TimelinePainter(
     private val omegaNames = LongSparseArray<NameLayout>()
     private val omegaLabelStyle = TextStyle(
         fontSize = if (m.am) 12.sp else 11.sp,
-        fontWeight = if (m.am) FontWeight.W500 else FontWeight.W700,
+        fontWeight = FontWeight.W700,
         platformStyle = PlatformTextStyle(includeFontPadding = false),
     )
     /** As quatro aparências dos marcadores em ARGB (para achar a de cada marca). */
@@ -1706,7 +1718,7 @@ internal class TimelinePainter(
         val endF = if (stretching) st.stretchEnd else r.end
         val x0 = TimeAxis.xOf(startF.toDouble(), view, ppf, cx)
         val x1 = TimeAxis.xOf(endF.toDouble(), view, ppf, cx)
-        val pad = m.barRadius * 2f
+        val pad = if (m.am) m.barTop + 24f * m.density else m.barRadius * 2f
         if (x1 >= -pad && x0 <= w + pad) {
             val left = max(x0, -pad)
             val right = min(x1, w + pad)
@@ -1724,18 +1736,23 @@ internal class TimelinePainter(
                 val canvas = platformCanvas
                 rectF.set(left, top, right, bottom)
                 barClip.reset()
-                barClip.addRoundRect(rectF, radius, radius, android.graphics.Path.Direction.CW)
+                if (m.am) {
+                    val (big, small) = AureaSkin.leafRadii(right - left, m.bar, m.density)
+                    for (k in 0..7) leafRadii[k] = if (k == 0 || k == 1 || k == 4 || k == 5) big else small
+                    barClip.addRoundRect(rectF, leafRadii, android.graphics.Path.Direction.CW)
+                } else barClip.addRoundRect(rectF, radius, radius, android.graphics.Path.Direction.CW)
                 val clipDepth = canvas.save()
                 canvas.clipPath(barClip)
                 // 1. 0.3.4 (bugs-034, cores): cor SÓLIDA do tipo, um pouco dessaturada (ClipColors.solid).
-                // UI v2: os tons claros da imagem do dono (AmClipColors), sem realce nem faixa do cursor.
-                drawRect(Color(if (m.am) AmClipColors.of(r.type.kind, r.id) else ClipColors.solid(r.type.color.toArgb())), Offset(left, top), Size(right - left, m.bar))
+                // Visual "Folha": a cor viva do tipo (AmClipColors), sem zebra, realce nem faixa do cursor.
+                drawRect(Color(if (m.am) AmClipColors.of(r.type.kind) else ClipColors.solid(r.type.color.toArgb())), Offset(left, top), Size(right - left, m.bar))
                 // 2. Zebra de quadros.
-                omegaZebra(startF, top, left, right, view, ppf, cx)
+                if (!m.am) omegaZebra(startF, top, left, right, view, ppf, cx)
                 // 3. Tira de miniaturas, sem véu nem divisórias.
                 bitmapPaint.alpha = 255
                 if (r.hasThumbs) drawThumbs(canvas, r, top, x0, x1, w, view, ppf, cx, fps, cache, generation, dividers = false)
-                // 4. Onda de 1 dp.
+                if (m.am && r.hasThumbs) drawRect(Color(AmClipColors.of(r.type.kind)).copy(alpha = 0.26f), Offset(left, top), Size(right - left, m.bar))
+                // 4. Onda.
                 if (r.type == LayerType.Audio || r.type == LayerType.Video) omegaWave(canvas, r, top, x0, x1, w, view, ppf, cx)
                 // 17/12 (vídeo do Alight): faixa clara de 12 dp onde o cursor cruza o clipe.
                 if (!m.am && playheadFrame in startF until endF) {
@@ -1776,8 +1793,15 @@ internal class TimelinePainter(
                 if (!r.inner) drawLayerMarkers(store.layerMarkers, r.id, top, left, right, view, ppf, cx)
                 canvas.restoreToCount(clipDepth)
             }
+            if (m.am && (r.hasThumbs || selected)) {
+                AureaSkin.leafInto(leafPath, left, top, right, bottom, m.density)
+                clipPath(leafPath) {
+                    if (r.hasThumbs) drawPath(leafPath, Color(AmClipColors.of(r.type.kind)), style = leafEdge)
+                    if (selected) drawPath(leafPath, AureaTimeline.ClipSelected, style = leafSelStroke)
+                }
+            }
             // Escolhida na visão geral: o contorno branco de 2 dp do AUREA.
-            if (selected && !compact) {
+            if (selected && !compact && !m.am) {
                 clipRect(left, top, right, bottom) {
                     val stroke = ClipGeometry.strokeWidth(right - left, m.bar, m.selStroke)
                     if (right - left <= stroke) {
@@ -1842,7 +1866,7 @@ internal class TimelinePainter(
         val visL = max(x0, 0f)
         val visR = min(x1, w)
         if (visR <= visL || ppf <= 0f) return
-        val fpb = WaveGrid.framesPerBucket(max(1f, m.density * 1.5f), ppf)
+        val fpb = WaveGrid.framesPerBucket(if (m.am) m.leafWaveStep else max(1f, m.density * 1.5f), ppf)
         val first = WaveGrid.bucketAt(TimeAxis.frameAt(visL, view, ppf, cx), fpb)
         val last = WaveGrid.bucketAt(TimeAxis.frameAt(visR, view, ppf, cx), fpb)
         val e = if (r.inner) {
@@ -1859,16 +1883,22 @@ internal class TimelinePainter(
         var k = 0
         var b = first
         while (b <= last && k + 4 <= waveLines.size) {
-            val v = e.at(b) / 256f * half
+            val v = if (m.am) max(m.density * 0.4f, e.at(b) / 256f * (half - m.leafWave)) else e.at(b) / 256f * half
             val x = TimeAxis.xOf((b + 0.5) * fpb, view, ppf, cx)
             b++
-            if (v < 0.5f || x < visL || x > visR) continue
+            if (x < visL || x > visR || v < 0.5f && !m.am) continue
             waveLines[k++] = x
             waveLines[k++] = mid - v
             waveLines[k++] = x
             waveLines[k++] = mid + v
         }
         if (k == 0) return
+        if (m.am) {
+            leafWavePaint.color = if (audio) AmClipColors.WAVE else Color.White.copy(alpha = 0.85f).toArgb()
+            leafWavePaint.strokeWidth = m.leafWave
+            canvas.drawLines(waveLines, 0, k, leafWavePaint)
+            return
+        }
         wavePaint.color = AureaTimeline.ClipWave.toArgb()
         wavePaint.strokeWidth = m.omegaWave
         canvas.drawLines(waveLines, 0, k, wavePaint)
@@ -1888,9 +1918,9 @@ internal class TimelinePainter(
             omegaFullNames.put(r.id, NameLayout(r.name, 0, measured))
             measured
         }
-        // Sobre as miniaturas o nome segue branco; nos tons claros da UI v2, tinta escura.
+        // Sobre as miniaturas e na câmera o nome é branco; nas outras cores, tinta escura.
         drawText(
-            layout, color = if (m.am && !r.hasThumbs) Color(AmClipColors.INK) else AureaTimeline.ClipLabel,
+            layout, color = if (m.am && !AmClipColors.lightLabel(r.type.kind)) Color(AmClipColors.INK) else AureaTimeline.ClipLabel,
             topLeft = Offset(x0 + m.omegaLabelInset, top + m.bar / 2f - layout.size.height / 2f),
         )
     }
@@ -1941,7 +1971,7 @@ internal class TimelinePainter(
     private fun DrawScope.omegaAltKey(x: Float, cy: Float, h: Float) {
         val path = omegaDiamond(h)
         translate(x, cy) {
-            drawPath(path, AureaTimeline.KeyAlt)
+            drawPath(path, if (m.am) AureaTimeline.KeyFill else AureaTimeline.KeyAlt)
             drawPath(path, AureaTimeline.KeyAltStroke, style = omegaKeyAltStroke)
         }
     }
@@ -1985,7 +2015,7 @@ internal class TimelinePainter(
         val wPill = max(xb - xa, ph)
         val left = (xa + xb) / 2f - wPill / 2f
         val corner = CornerRadius(ph / 2f)
-        drawRoundRect(if (editing) AureaTimeline.KeyFill else AureaTimeline.KeyAlt, Offset(left, cy - ph / 2f), Size(wPill, ph), corner)
+        drawRoundRect(if (editing || m.am) AureaTimeline.KeyFill else AureaTimeline.KeyAlt, Offset(left, cy - ph / 2f), Size(wPill, ph), corner)
         drawRoundRect(
             if (editing) AureaTimeline.KeyStroke else AureaTimeline.KeyAltStroke,
             Offset(left, cy - ph / 2f), Size(wPill, ph), corner,
@@ -2052,6 +2082,12 @@ internal class TimelinePainter(
         }
         val inst = r.instants
         if (inst.isEmpty()) return
+        // Visual "Folha": um fio escuro liga os keyframes dentro da camada.
+        if (m.am && r.track == null && inst.size >= 2) {
+            val a = max(TimeAxis.xOf(inst.first().toDouble(), view, ppf, cx), 0f)
+            val b = min(TimeAxis.xOf(inst.last().toDouble(), view, ppf, cx), w)
+            if (b > a) drawLine(LEAF_WIRE, Offset(a, cy), Offset(b, cy), 1.5f * m.density)
+        }
         val selKey = store.selectedKeyframe
         val selFrame = if (editing && selKey != null && selKey.first == r.id) r.selectedFrame(selKey.second) else Snap.NONE
         val dragFrame = if (st.dragKeyLayer == r.id) st.dragKeyFrame else Snap.NONE
@@ -2118,7 +2154,19 @@ internal class TimelinePainter(
      */
     private fun DrawScope.omegaHeader(c: TimelineController, r: RowModel, rowTop: Float, activated: Boolean, hideEye: Boolean, fps: Float) {
         val pillTop = rowTop + m.omegaPillTop
-        translate(0f, pillTop) {
+        if (m.am) {
+            // Visual "Folha": sem pílula; o fundo cobre as barras e some num esfumado à direita.
+            val rh = c.rowHeight(r)
+            val solid = m.headerColumn - m.leafFade
+            val bg = AureaColors.EditorCanvas
+            drawRect(bg, Offset(0f, rowTop), Size(solid, rh))
+            if (leafFadeColor != bg) {
+                leafFadeColor = bg
+                leafFadeBrush = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(bg, bg.copy(alpha = 0f)), solid, m.headerColumn + m.leafFade / 2f)
+            }
+            leafFadeBrush?.let { drawRect(it, Offset(solid, rowTop), Size(m.leafFade * 1.5f, rh)) }
+            if (activated) drawRoundRect(AureaColors.Accent, Offset(3f * m.density, pillTop), Size(solid - 3f * m.density, m.pillHeight - m.density), CornerRadius(9f * m.density))
+        } else translate(0f, pillTop) {
             drawPath(omegaPill, if (activated) AureaColors.Accent else AureaTimeline.OmegaHeader)
             drawPath(omegaPill, AureaTimeline.OmegaHeaderBorder, style = omegaPillStroke)
         }
@@ -2155,7 +2203,8 @@ internal class TimelinePainter(
             val layout = glyphClip ?: measurer.measure("↳", clipGlyphStyle).also { glyphClip = it }
             drawText(layout, color = ink, alpha = 0.8f, topLeft = Offset(m.gutterEyeCx - layout.size.width / 2f, cy - layout.size.height / 2f))
         }
-        when (r.type) {
+        if (m.am && !activated) leafTile(c, r, bcx, cy, scale, alpha)
+        else when (r.type) {
             // 0.5.3: o grupo troca a pasta pelo chevron que abre o conteúdo dele na timeline.
             LayerType.Group -> if (!r.inner) {
                 val open = c.store.isInlineGroupOpen(r.id)
@@ -2170,16 +2219,7 @@ internal class TimelinePainter(
                 val layout = glyphT ?: measurer.measure("T", glyphTextStyle).also { glyphT = it }
                 drawText(layout, color = ink, alpha = alpha, topLeft = Offset(bcx - layout.size.width / 2f, cy - layout.size.height / 2f))
             }
-            LayerType.Shape -> if (m.am && !activated) {
-                // UI v2: a silhueta da forma na cor dela (a do preenchimento; sem ela, a do clipe).
-                val side = m.omegaThumbHeight * scale
-                val color = Color(shapeSwatch(c, r)).copy(alpha = alpha)
-                val shape = swatchShapes.get(r.id)
-                val x = bcx - side / 2f
-                val y = cy - side / 2f
-                if (shape == null) drawRoundRect(color, Offset(x, y), Size(side, side), CornerRadius(m.glyphBoxRadius))
-                else inset(x, y, size.width - x - side, size.height - y - side) { drawShapeGlyph(shape[0].toInt(), color, shape[1].toInt(), shape[2]) }
-            } else drawCircle(tinted, m.glyphDot / 2f * scale, Offset(bcx, cy))
+            LayerType.Shape -> drawCircle(tinted, m.glyphDot / 2f * scale, Offset(bcx, cy))
             else -> drawGlyph(r.type.glyph, m.glyphIcon, tinted, bcx, cy)
         }
         if (clipped) {
@@ -2198,37 +2238,58 @@ internal class TimelinePainter(
         if (r.locked) drawGlyph(CupertinoGlyph.LockFill, 9f, AureaColors.Muted, m.omegaLockCx, rowTop + m.omegaLockCy)
     }
 
-    private val swatches = LongSparseArray<Int>()
-    /** Tipo, lados e largura ÷ altura da forma, lidos junto com a cor; sem forma viva, ausente. */
+    /** O bloco do tipo na cor da camada, com o símbolo em tinta escura (visual "Folha"). */
+    private fun DrawScope.leafTile(c: TimelineController, r: RowModel, x: Float, cy: Float, scale: Float, alpha: Float) {
+        val side = m.leafTile * scale
+        val left = x - side / 2f
+        val top = cy - side / 2f
+        drawRoundRect(Color(AmClipColors.of(r.type.kind)).copy(alpha = alpha), Offset(left, top), Size(side, side), CornerRadius(m.leafTileRadius * scale))
+        val ink = Color(AmClipColors.INK)
+        val glyph = m.leafTileGlyph * scale
+        when (r.type) {
+            // O grupo abre e fecha o conteúdo dele na timeline: a seta continua dizendo isso.
+            LayerType.Group -> drawGlyph(
+                if (r.inner) r.type.glyph else if (c.store.isInlineGroupOpen(r.id)) CupertinoGlyph.ChevronDown else CupertinoGlyph.ChevronRight,
+                glyph, ink, x, cy)
+            LayerType.Audio -> drawGlyph(CupertinoGlyph.MusicNote, glyph, ink, x, cy)
+            LayerType.Text -> {
+                val layout = glyphT ?: measurer.measure("T", glyphTextStyle).also { glyphT = it }
+                drawText(layout, color = ink, topLeft = Offset(x - layout.size.width / 2f, cy - layout.size.height / 2f))
+            }
+            LayerType.Shape -> {
+                // A silhueta da forma (sem forma viva, um círculo).
+                readSwatch(c, r)
+                val shape = swatchShapes.get(r.id)
+                val s = glyph * m.density
+                if (shape == null) drawCircle(ink, s * 0.4f, Offset(x, cy))
+                else inset(x - s / 2f, cy - s / 2f, size.width - x - s / 2f, size.height - cy - s / 2f) { drawShapeGlyph(shape[0].toInt(), ink, shape[1].toInt(), shape[2]) }
+            }
+            else -> drawGlyph(r.type.glyph, glyph, ink, x, cy)
+        }
+    }
+
+    private val swatches = LongSparseArray<Boolean>()
+    /** Tipo, lados e largura ÷ altura da forma; sem forma viva, ausente. */
     private val swatchShapes = LongSparseArray<FloatArray>()
     private var swatchRows: Any? = null
     private var swatchNanos = 0L
 
     /**
-     * A cor do preenchimento da forma, guardada: só é relida quando as linhas mudam e no máximo
-     * 2 vezes por segundo (a consulta pega a trava do modelo, e isto roda dentro do desenho).
+     * O desenho da forma, guardado: só é relido quando as linhas mudam e no máximo 2 vezes por
+     * segundo (a consulta pega a trava do modelo, e isto roda dentro do desenho).
      */
-    private fun shapeSwatch(c: TimelineController, r: RowModel): Int {
+    private fun readSwatch(c: TimelineController, r: RowModel) {
         val rows = c.rows.value
         if (rows !== swatchRows && frameNanos - swatchNanos > SWATCH_REFRESH_NANOS) {
             swatchRows = rows; swatchNanos = frameNanos; swatches.clear(); swatchShapes.clear()
         }
-        swatches.get(r.id)?.let { return it }
-        val fallback = AmClipColors.of(r.type.kind, r.id)
-        if (r.inner) return fallback
-        val fill = c.store.shapeFillOf(r.id)
-        // [0] 1 = degradê · [2] preenchida · [3..] cor · [7..] cor do início do degradê (Engine::query_shape_fill).
-        val at = if (fill != null && fill.size >= 11 && fill[0] >= 0.5f) 7 else 3
-        val argb = if (fill != null && fill.size >= 11 && fill[2] >= 0.5f && (at until at + 3).all { fill[it].isFinite() }) {
-            Color(fill[at].coerceIn(0f, 1f), fill[at + 1].coerceIn(0f, 1f), fill[at + 2].coerceIn(0f, 1f)).toArgb()
-        } else fallback
-        swatches.put(r.id, argb)
+        if (r.inner || swatches.get(r.id) != null) return
+        swatches.put(r.id, true)
         val params = c.store.shapeParamsOf(r.id)
         if (params != null && params.size > 6 && (0..6).all { params[it].isFinite() }) {
             val aspect = if (params[5] > 0f && params[6] > 0f) (params[5] / params[6]).coerceIn(0.2f, 5f) else 1f
             swatchShapes.put(r.id, floatArrayOf(params[0], params[2].coerceIn(3f, 24f), aspect))
         }
-        return argb
     }
 
     /** Miniatura da mídia AJUSTADA na caixa (sem cortar), da mesma tira em cache da barra. */
@@ -2254,6 +2315,11 @@ internal class TimelinePainter(
         val right = w - m.omegaGripRight
         val left = right - m.omegaGripWidth
         val d = m.density
+        if (m.am) {
+            drawRoundRect(AureaColors.EditorCanvas.copy(alpha = 0.78f), Offset(w - 21f * d, cy - 9.5f * d), Size(19f * d, 19f * d), CornerRadius(6f * d))
+            for (k in -1..1) drawLine(AureaColors.Text.copy(alpha = 0.8f), Offset(w - 16f * d, cy + k * 3.6f * d), Offset(w - 7f * d, cy + k * 3.6f * d), 1.3f * d, StrokeCap.Round)
+            return
+        }
         for (k in -1..1) {
             val y = cy + k * 3f * d - d / 2f
             drawRect(AureaTimeline.OmegaGripShadow, Offset(left, y + d), Size(m.omegaGripWidth, d))
@@ -2471,7 +2537,14 @@ internal class TimelinePainter(
         omegaTabPath.quadraticTo(left, bottom, left, bottom - r)
         omegaTabPath.lineTo(left, top + ch)
         omegaTabPath.close()
-        drawPath(omegaTabPath, AureaTimeline.OmegaTimeTab)
+        if (m.am) {
+            val brand = AureaSkin.brand
+            if (leafTabColor != brand) {
+                leafTabColor = brand
+                leafTabBrush = AureaSkin.tube(top, bottom, brand)
+            }
+            leafTabBrush?.let { drawRoundRect(it, Offset(left - 3f * m.density, top), Size(tabW + 6f * m.density, bottom - top), CornerRadius((bottom - top) / 2f)) }
+        } else drawPath(omegaTabPath, AureaTimeline.OmegaTimeTab)
         if (marked) drawPath(omegaTabPath, AureaTimeline.Bookmarks[0], style = omegaTabStroke)
         val textTop = m.omegaTimecodeBaseline - digitBaseline
         var x = cx - total / 2f
@@ -2518,6 +2591,7 @@ internal class TimelinePainter(
         const val DIAGONAL = 1.4142135f
         val TRACK_SHADE = Color.Black.copy(alpha = 0.22f)
         val GRIP = Color.Black.copy(alpha = 0.38f)
+        val LEAF_WIRE = Color(0x8C0C1016)
         val ARROW_TINT = Color.White.copy(alpha = 0.7f)
         /** Chevron escuro da tampa branca da fileira compacta (#161C2A do mockup). */
         val CAP_INK = Color(0xFF161C2A)

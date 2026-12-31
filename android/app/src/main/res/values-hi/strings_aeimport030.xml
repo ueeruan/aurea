@@ -40,6 +40,7 @@
     <string name="ae_err_save_failed">नया प्रोजेक्ट सेव नहीं हो सका। खाली जगह जाँचें और फिर से कोशिश करें।</string>
     <string name="ae_err_name_taken">इस नाम का प्रोजेक्ट पहले से है। फिर से कोशिश करें।</string>
     <string name="ae_err_choose_project">After Effects का .aep या .aet प्रोजेक्ट, या .zip या .rar पैकेज चुनें।</string>
+    <string name="ae_err_preset_in_editor">यह After Effects का प्रीसेट या स्क्रिप्ट है, प्रोजेक्ट नहीं। कोई प्रोजेक्ट खोलें, गियर पर टैप करें और %1$s › %2$s चुनें।</string>
     <string name="ae_err_choose_file">After Effects का .aep प्रोजेक्ट, .ffx प्रीसेट या .jsx स्क्रिप्ट चुनें।</string>
     <string name="ae_err_aep_unreadable">After Effects प्रोजेक्ट खराब या अधूरा है।</string>
     <string name="ae_err_ffx_unreadable">After Effects प्रीसेट खराब या अधूरा है।</string>

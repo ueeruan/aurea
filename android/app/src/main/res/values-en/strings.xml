@@ -1719,6 +1719,7 @@ to edit the curve.</string>
     <string name="settings_group_theme">Theme</string>
     <string name="settings_theme_note">Changes the app colors right away. Exported videos are not affected.</string>
     <string name="theme_aurea">Aurea</string>
+    <string name="theme_night">Night</string>
     <string name="theme_midnight">Midnight</string>
     <string name="theme_graphite">Graphite</string>
     <string name="theme_emerald">Emerald</string>
@@ -2579,6 +2580,7 @@ to edit the curve.</string>
     <string name="app_text_anim_add_failed">Couldn\'t add the text animation.</string>
     <string name="app_open_notice_damaged">the main file was damaged; we opened the last valid copy</string>
     <string name="app_open_notice_partial">the project opened with missing parts (the original file was kept)</string>
+    <string name="app_open_notice_light">the project opened in light mode: 3D layers and layers with an effect on don’t show in the preview. Turn off or delete the one causing the problem, then open the project again from the home screen</string>
     <string name="app_open_notice_old_version">project from an earlier version: a copy of the original was kept</string>
     <string name="app_open_notice_missing">%1$d media/font/model file(s) not found — their place stays marked for relinking</string>
     <string name="app_project_copy_title">%1$s (copy)</string>

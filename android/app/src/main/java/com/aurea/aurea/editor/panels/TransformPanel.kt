@@ -1,5 +1,7 @@
 package com.aurea.aurea.editor.panels
 
+import androidx.compose.foundation.layout.offset
+import com.aurea.aurea.ui.theme.AureaSkin
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -615,6 +617,7 @@ internal object TfFieldDims {
 
 internal val TfPillStart: Shape = RoundedCornerShape(topStart = TfFieldDims.Radius, bottomStart = TfFieldDims.Radius)
 internal val TfPillEnd: Shape = RoundedCornerShape(topEnd = TfFieldDims.Radius, bottomEnd = TfFieldDims.Radius)
+private val SkinField: Shape = RoundedCornerShape(13.dp)
 internal val TfPillAlone: Shape = RoundedCornerShape(TfFieldDims.Radius)
 
 /**
@@ -637,6 +640,8 @@ internal fun TfField(
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    // Visual do AUREA: a letra do eixo entra na caixa.
+    val inside = AureaSkin.on && label.length <= 2
     Column(
         modifier
             .width(TfFieldDims.Width)
@@ -650,9 +655,14 @@ internal fun TfField(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.fillMaxWidth().heightIn(min = TfFieldDims.Height).clip(shape).background(AureaColors.Chip).padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().heightIn(min = TfFieldDims.Height).clip(if (AureaSkin.on) SkinField else shape).background(AureaColors.Chip)
+                .padding(start = if (inside) 17.dp else 4.dp, end = if (inside) 6.dp else 4.dp),
             contentAlignment = Alignment.Center,
         ) {
+            if (inside) Text(
+                label, maxLines = 1, modifier = Modifier.align(Alignment.CenterStart).offset(x = (-9).dp),
+                style = AureaType.Base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.W700, color = AureaColors.Muted)),
+            )
             // 0.3.4 painéis: 15 sp; encolhe (até 9) antes de vazar — número longo ou fonte grande.
             androidx.compose.foundation.text.BasicText(
                 text,
@@ -669,7 +679,7 @@ internal fun TfField(
                 )),
             )
         }
-        Text(
+        if (!inside) Text(
             label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -682,7 +692,7 @@ internal fun TfField(
 /** O fio de 1 dp entre X e Y da pílula. */
 @Composable
 internal fun TfPillGap() {
-    Spacer(Modifier.width(1.dp))
+    Spacer(Modifier.width(if (AureaSkin.on) 6.dp else 1.dp))
 }
 
 /**

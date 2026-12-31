@@ -743,14 +743,34 @@ scene3d::SceneCamera camera_for_frac(const Composition& comp, f64 timeF, u32 w, 
     return cam;
 }
 
+f64 flow_retime_timeline(const Layer& l, const EffectInstance& e, f64 timelineTime, f64 compFps = 0.0) noexcept;
+bool flow_retime_repeats_frames(const Layer& l, const EffectInstance& e, f64 timelineTime) noexcept;
+
+/// 1.2.7: a câmera rastreada tem um keyframe por quadro da FONTE. Com Retime
+/// óptico (ou Hyper Motion) no clipe a imagem mostra outro instante; a câmera
+/// tem que ser lida nele, senão ela treme em cima do vídeo.
+f64 tracked_camera_time(const Composition& comp, const Layer& camera, f64 timeF) noexcept {
+    const Layer* source = camera.cameraTrackSource.valid() ? comp.layer(camera.cameraTrackSource) : nullptr;
+    if (!source || source->kind != LayerKind::Video) return timeF;
+    static const EffectTypeId retimeType = effect_type_id(effect_keys::kOpticalRetime);
+    static const EffectTypeId hyperType = effect_type_id(hyper::effect_keys::kHyperMotion);
+    for (const EffectInstance& e : source->effects) {
+        if (!e.enabled || (e.type != retimeType && e.type != hyperType)) continue;
+        const f64 shown = flow_retime_timeline(*source, e, timeF, comp.fps());
+        return flow_retime_repeats_frames(*source, e, timeF) ? std::floor(shown + 1e-3) : shown;
+    }
+    return timeF;
+}
+
 scene3d::SceneCamera camera_for_frac_own(const Composition& comp, f64 timeF, u32 w, u32 h, CameraCandidates* candidates) {
     scene3d::SceneCamera cam = scene3d::default_camera(w, h);
     cam.pixelsPerMeter = scene3d::scene_pixels_per_meter(comp.height());
     // Como no After Effects: a câmera visível mais de CIMA no instante (0.3.0;
     // antes, a de baixo). Várias câmeras com trechos diferentes = cortes.
     if (const Layer* l = active_camera_frac(comp, timeF, candidates)) {
-        const f64 local = timeF - static_cast<f64>(l->start.value) + static_cast<f64>(l->offset.value);
-        const Mat4 wm = world_3d_frac(comp, *l, timeF);
+        const f64 posed = tracked_camera_time(comp, *l, timeF);
+        const f64 local = posed - static_cast<f64>(l->start.value) + static_cast<f64>(l->offset.value);
+        const Mat4 wm = world_3d_frac(comp, *l, posed);
         const Vec3 right{wm.col[0].x, wm.col[0].y, wm.col[0].z};
         const Vec3 up{wm.col[1].x, wm.col[1].y, wm.col[1].z};
         Vec3 z = Vec3{wm.col[2].x, wm.col[2].y, wm.col[2].z}.normalized();
@@ -1246,7 +1266,7 @@ Status Renderer::initialize(GPUBackend& backend, const EffectRegistry& effects) 
 }
 
 void Renderer::scan_for_warmup(const Project& project) noexcept {
-    if (!effects_ || !shaders_.ready()) return;
+    if (!effects_ || !shaders_.ready() || lightOpen_) return;
     // Sem alocação no caso comum: tudo já visto → nenhuma inserção.
     warmSceneQualities_ = 0;
     // 0.5.3: o conjunto do fluxo óptico (video_flow + flow_vector_blur, abaixo) não é
@@ -2381,7 +2401,16 @@ f32 flow_reach(f32 sensitivity) noexcept {
     return s >= 0.999f ? 0.0f : 0.5f + 54.0f * std::pow(s, 1.5f);
 }
 
-f64 flow_retime_timeline(const Layer& l, const EffectInstance& e, f64 timelineTime, f64 compFps = 0.0) noexcept {
+/// Sem vetores + Mais próximo: a imagem repete quadros inteiros.
+bool flow_retime_repeats_frames(const Layer& l, const EffectInstance& e, f64 timelineTime) noexcept {
+    if (e.type != effect_type_id(effect_keys::kOpticalRetime)) return false;
+    const f64 local = timelineTime - static_cast<f64>(l.start.value) + static_cast<f64>(l.offset.value);
+    const bool vectors = flow_fx_param(l, e, retime_param::kSensitivity, local, 70.0f, false) >= 0.5f
+        && flow_fx_param(l, e, retime_param::kTracking, local, 4.0f, true) >= 0.5f;
+    return !vectors && flow_fx_param(l, e, retime_param::kInterp, local, 1.0f, true) < 0.5f;
+}
+
+f64 flow_retime_timeline(const Layer& l, const EffectInstance& e, f64 timelineTime, f64 compFps) noexcept {
     const f64 elapsed = std::max(0.0, timelineTime - static_cast<f64>(l.start.value));
     const f64 l0 = static_cast<f64>(l.offset.value);
     if (e.type == effect_type_id(hyper::effect_keys::kHyperMotion))
@@ -3471,6 +3500,8 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         // Effects sample their input source outside the layer's composition
         // interval as well. Keep start/offset intact for the media clock.
         if (!l || (!temporalHost && !contains_time_frac(*l,compositionTime))) continue;
+        if (lightOpen_ && (l->kind == LayerKind::Model3D || l->threeD
+            || std::any_of(l->effects.begin(), l->effects.end(), [](const EffectInstance& e) { return e.enabled; }))) continue;
         if (instance && l->precompExposed) {
             std::unique_ptr<Layer> edited;
             for (const auto& value : instance->overrides) {

@@ -1,5 +1,7 @@
 package com.aurea.aurea.home
 
+import com.aurea.aurea.ui.theme.aureaPick
+import com.aurea.aurea.ui.theme.AureaSkin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -277,8 +279,8 @@ private fun ProjectFilterRow(current: ProjectFilter, favorites: Boolean, tags: L
 internal fun FilterChip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) AureaColors.Accent else Color.White.copy(alpha = 0.08f))
+            .then(if (AureaSkin.on) Modifier.aureaPick(selected, AureaSkin.Capsule, AureaColors.Chip)
+                else Modifier.clip(RoundedCornerShape(16.dp)).background(if (selected) AureaColors.Accent else Color.White.copy(alpha = 0.08f)))
             .tocavel(onClick = onClick)
             .semantics { this.selected = selected }
             .testTag(tag)

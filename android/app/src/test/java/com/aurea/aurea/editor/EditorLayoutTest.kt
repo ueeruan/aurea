@@ -213,8 +213,8 @@ class EditorLayoutTest {
     // 20/12/2026 (pedido dos usuários): o painel de baixo ajustável, só no fluxo novo (fixedPreview).
     private val overlays = listOf(SheetContent.Dock, SheetContent.Panel, SheetContent.Curve)
 
-    @Test fun adjustablePanelIsLowerByDefaultAndOpeningItKeepsThePreview() {
-        assertTrue(EditorLayout.PANEL_DEFAULT < EditorLayout.layerPanel())
+    @Test fun openingTheAdjustablePanelKeepsThePreview() {
+        assertTrue(EditorLayout.PANEL_DEFAULT in EditorLayout.PANEL_MIN..EditorLayout.PANEL_MAX)
         for (h in phones) {
             val rest = EditorLayout.solve(h, SheetContent.AddBar, false, fixedPreview = true)
             assertEquals(EditorLayout.PANEL_DEFAULT + 84f, rest.zone, 0.01f)

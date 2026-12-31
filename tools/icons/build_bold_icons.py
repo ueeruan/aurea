@@ -2,6 +2,7 @@
 
   bold_kit.py   medidas, caminhos e o registro
   bold_core.py  barra de reprodução e painel da camada
+  bold_aurea.py o visual de 31/12/2026: os botões principais com a bolinha da logo
   bold_app.py   o resto do app, e o mapa glifo da fonte -> ícone novo
 
 Gera:
@@ -32,6 +33,7 @@ GLYPH_SOURCES = [
 ]
 
 bold_app.finish()
+import bold_aurea  # noqa: E402,F401  (troca os principais pelo desenho novo)
 
 
 def without_tone(parts):
@@ -113,16 +115,20 @@ def kotlin() -> str:
         "import androidx.compose.ui.geometry.Rect",
         "import androidx.compose.ui.geometry.Size",
         "import androidx.compose.ui.graphics.BlendMode",
+        "import androidx.compose.ui.graphics.Brush",
         "import androidx.compose.ui.graphics.Color",
         "import androidx.compose.ui.graphics.Paint",
         "import androidx.compose.ui.graphics.Path",
         "import androidx.compose.ui.graphics.PathEffect",
+        "import androidx.compose.ui.graphics.SolidColor",
         "import androidx.compose.ui.graphics.StrokeCap",
         "import androidx.compose.ui.graphics.StrokeJoin",
         "import androidx.compose.ui.graphics.drawscope.DrawScope",
         "import androidx.compose.ui.graphics.drawscope.Stroke",
         "import androidx.compose.ui.graphics.drawscope.scale",
         "import androidx.compose.ui.graphics.drawscope.translate",
+        "import androidx.compose.ui.graphics.lerp",
+        "import androidx.compose.ui.graphics.luminance",
         "import androidx.compose.ui.unit.Dp",
         "",
         "/**",
@@ -133,15 +139,22 @@ def kotlin() -> str:
         "enum class BoldGlyph { " + ", ".join(names) + " }",
         "",
         "@Composable",
-        "fun BoldIcon(glyph: BoldGlyph, size: Dp, tint: Color, modifier: Modifier = Modifier) {",
+        "fun BoldIcon(glyph: BoldGlyph, size: Dp, tint: Color, modifier: Modifier = Modifier, ball: Color = LocalBoldBall.current ?: boldBallColor(tint)) {",
         "    Canvas(modifier.size(size)) {",
         "        val side = this.size.minDimension",
-        "        drawBoldIcon(glyph, side, tint, Offset((this.size.width - side) / 2f, (this.size.height - side) / 2f))",
+        "        drawBoldIcon(glyph, side, tint, Offset((this.size.width - side) / 2f, (this.size.height - side) / 2f), ball)",
         "    }",
         "}",
         "",
+        "/** A cor da bolinha num trecho da tela (branca em cima do tubo azul). */",
+        "val LocalBoldBall = androidx.compose.runtime.staticCompositionLocalOf<Color?> { null }",
+        "",
+        "/** A bolinha da logo: na cor de destaque do tema quando o ícone é claro; senão, na cor do ícone. */",
+        "fun boldBallColor(tint: Color): Color =",
+        "    if (tint.alpha >= 0.85f && tint.luminance() > 0.7f) AureaColors.Accent else tint",
+        "",
         "/** Desenha o ícone numa caixa `sizePx`×`sizePx` com o canto em [topLeft] (a timeline usa direto). */",
-        "fun DrawScope.drawBoldIcon(glyph: BoldGlyph, sizePx: Float, tint: Color, topLeft: Offset = Offset.Zero) {",
+        "fun DrawScope.drawBoldIcon(glyph: BoldGlyph, sizePx: Float, tint: Color, topLeft: Offset = Offset.Zero, ball: Color = tint) {",
         "    val parts = BoldIconData.parts(glyph)",
         "    val k = sizePx / 24f",
         "    val layer = glyph in BoldIconData.Hollow",
@@ -154,6 +167,7 @@ def kotlin() -> str:
         "                BoldIconData.SOLID -> { drawPath(p.path, tint); drawPath(p.path, tint, style = BoldIconData.Soft) }",
         "                BoldIconData.DOT -> drawPath(p.path, tint, style = BoldIconData.Dot)",
         "                BoldIconData.CUT -> drawPath(p.path, Color.Black, style = BoldIconData.Line, blendMode = BlendMode.Clear)",
+        "                BoldIconData.BALL -> drawPath(p.path, if (ball == tint) SolidColor(tint) else BoldIconData.ballBrush(p.path.getBounds(), ball))",
         "                BoldIconData.HOLE -> drawPath(p.path, Color.Black, blendMode = BlendMode.Clear)",
         "                else -> drawPath(p.path, tint.copy(alpha = tint.alpha * BoldIconData.TONE_ALPHA))",
         "            }",
@@ -180,6 +194,12 @@ def kotlin() -> str:
         "    const val DOT = 4",
         "    const val CUT = 5",
         "    const val HOLE = 6",
+        "    const val BALL = 7",
+        "    /** Luz no alto à direita e sombra embaixo, como a bolinha da logo. */",
+        "    fun ballBrush(b: Rect, c: Color): Brush = Brush.radialGradient(",
+        "        0f to lerp(c, Color.White, 0.6f), 0.45f to c, 1f to lerp(c, Color.Black, 0.28f),",
+        "        center = Offset(b.left + b.width * 0.64f, b.top + b.height * 0.3f), radius = b.width * 0.8f,",
+        "    )",
         f"    const val TONE_ALPHA = {num(TONE_ALPHA, 'f')}",
         f"    val Line = Stroke({num(LINE_W, 'f')}, cap = StrokeCap.Round, join = StrokeJoin.Round)",
         f"    val Dash = Stroke({num(LINE_W, 'f')}, cap = StrokeCap.Round, join = StrokeJoin.Round, "
@@ -289,13 +309,15 @@ def swift() -> str:
         "    let glyph: BoldGlyph",
         "    var size: CGFloat",
         "    var tint: Color",
+        "    /// A bolinha da logo; nil = destaque do tema no ícone claro, senão a cor do ícone.",
+        "    var ball: Color? = nil",
         "",
         "    var body: some View {",
         "        Canvas { context, canvas in",
         "            let side = min(canvas.width, canvas.height)",
         "            BoldIconData.draw(glyph, in: &context,",
         "                              rect: CGRect(x: (canvas.width - side) / 2, y: (canvas.height - side) / 2, width: side, height: side),",
-        "                              shading: .color(tint))",
+        "                              shading: .color(tint), ball: ball ?? BoldIconData.ballColor(tint))",
         "        }",
         "        .frame(width: size, height: size)",
         "        .accessibilityHidden(true)",
@@ -322,7 +344,8 @@ def swift() -> str:
         "        draw(glyph, in: &context, rect: rect, shading: .color(tint))",
         "    }",
         "",
-        "    static func draw(_ glyph: BoldGlyph, in context: inout GraphicsContext, rect: CGRect, shading: GraphicsContext.Shading) {",
+        "    static func draw(_ glyph: BoldGlyph, in context: inout GraphicsContext, rect: CGRect, shading: GraphicsContext.Shading,",
+        "                     ball: Color? = nil) {",
         "        let k = min(rect.width, rect.height) / 24",
         "        context.drawLayer { layer in",
         "            layer.translateBy(x: rect.minX, y: rect.minY)",
@@ -339,6 +362,9 @@ def swift() -> str:
         "                    layer.blendMode = .destinationOut",
         "                    layer.stroke(part.path, with: .color(.black), style: line)",
         "                    layer.blendMode = .normal",
+        "                case 7:",
+        "                    if let ball { layer.fill(part.path, with: ballShading(part.path.boundingRect, ball)) }",
+        "                    else { layer.fill(part.path, with: shading) }",
         "                case 6:",
         "                    layer.blendMode = .destinationOut",
         "                    layer.fill(part.path, with: .color(.black))",
@@ -351,6 +377,20 @@ def swift() -> str:
         "                }",
         "            }",
         "        }",
+        "    }",
+        "",
+        "    /// Na cor de destaque do tema quando o ícone é claro; senão nil (a cor do ícone).",
+        "    static func ballColor(_ tint: Color) -> Color? {",
+        "        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0",
+        "        guard UIColor(tint).getRed(&r, green: &g, blue: &b, alpha: &a), a >= 0.85 else { return nil }",
+        "        return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.85 ? AureaColors.accent : nil",
+        "    }",
+        "",
+        "    /// Luz no alto à direita e sombra embaixo, como a bolinha da logo.",
+        "    static func ballShading(_ b: CGRect, _ c: Color) -> GraphicsContext.Shading {",
+        "        .radialGradient(Gradient(stops: [.init(color: aureaMix(c, .white, 0.6), location: 0), .init(color: c, location: 0.45),",
+        "                                         .init(color: aureaMix(c, .black, 0.28), location: 1)]),",
+        "                        center: CGPoint(x: b.minX + b.width * 0.64, y: b.minY + b.height * 0.3), startRadius: 0, endRadius: b.width * 0.8)",
         "    }",
         "",
         "    private static let cache: [BoldGlyph: [BoldPart]] = Dictionary(uniqueKeysWithValues: BoldGlyph.allCases.map { glyph in",
@@ -462,7 +502,10 @@ def render_icon(parts, px, fg=(255, 255, 255), bg=(29, 33, 41)):
         layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
         d = ImageDraw.Draw(layer)
         subs = flatten(path)
-        if style in ("solid", "tone"):
+        if style == "ball":
+            for pts, _ in subs:
+                d.polygon([(x * s, y * s) for x, y in pts], fill=(63, 146, 255, 255))
+        elif style in ("solid", "tone"):
             for pts, _ in subs:
                 d.polygon([(x * s, y * s) for x, y in pts], fill=fg + (255,))
             if style == "solid":

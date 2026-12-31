@@ -1,5 +1,13 @@
 package com.aurea.aurea.editor.panels
 
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
+import com.aurea.aurea.ui.ds.minInk
+import com.aurea.aurea.ui.ds.MinDims
+import com.aurea.aurea.ui.ds.MinLine
+import com.aurea.aurea.ui.ds.MinParam
+import com.aurea.aurea.ui.ds.LocalAureaMin
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -302,6 +310,38 @@ private fun FxNumberRow(
             }
         }
     } else null
+    if (LocalAureaMin.current) {
+        val ruler = rememberFxRulerState()
+        val now = ruler.live ?: shown
+        val (turns, rest) = if (!slider && s.type == ParamType.ANGLE) FxParamMath.angleTurns(now) else 0 to now
+        val a11y = stringResource(if (slider) R.string.om_fx_slider else R.string.om_fx_ruler, label)
+        val closed = slider && shownLo.isFinite() && shownHi.isFinite() && shownHi > shownLo
+        MinParam(
+            label, format(rest), Modifier.testTag("effects.param.$effectId.${s.index}.0").semantics { if (!enabled) stateDescription = off },
+            selected = selected, enabled = enabled, look = look, onKey = fxKeyToggle(env, effectId, s, 0, onSelect),
+            keyTag = "effects.key.$effectId.${s.index}", expression = expr, aux = if (turns != 0) "$turns× +" else null,
+            onLabel = { onSelect(key, true) }, onLabelLong = onMenu, onLabelDouble = resetOnDoubleTap, onValue = keypad,
+        ) { m ->
+            FxRuler(
+                value = if (closed) shown.coerceIn(shownLo, shownHi) else shown,
+                step = if (closed) FxParamMath.sliderRulerStep(shownLo, shownHi, if (s.type == ParamType.INT) max(1f, step) else step) else step,
+                min = shownLo, max = shownHi,
+                onStart = { onSelect(key, false); store.beginGesture("ajustar $label") }, onValue = ::write, onEnd = { store.endGesture() },
+                modifier = m.testTag((if (closed) "effects.slider." else "effects.ruler.") + "$effectId.${s.index}")
+                    .semantics {
+                        contentDescription = a11y; stateDescription = format(now)
+                        if (closed && enabled) setProgress { next ->
+                            if (!next.isFinite()) return@setProgress false
+                            store.beginGesture("ajustar $label"); write(next.coerceIn(shownLo, shownHi)); store.endGesture(); true
+                        }
+                    },
+                state = ruler, enabled = enabled,
+                snaps = listOf(def, if (closed) d.toDisplay(s.origin) else 0f).filter { it.isFinite() && it >= shownLo && it <= shownHi }.distinct(),
+                limits = closed,
+            )
+        }
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -362,6 +402,13 @@ private fun FxNumberRow(
         }
     }
 }
+
+/** O ◆ da própria linha (desenho sem caixas): escolhe o ajuste e marca ou tira o keyframe. */
+private fun fxKeyToggle(env: PanelEnv, effectId: Int, s: ParamSlot, component: Int, onSelect: (ParamKey, Boolean) -> Unit): (() -> Unit)? =
+    if (!s.animatable) null else ({
+        onSelect(ParamKey(effectId, s.index, component), false)
+        env.store.paramOf(effectId, s.index)?.let { env.store.toggleEffectKeyframe(effectId, it) }
+    })
 
 /** Cor do eixo (X «eixo X», Y texto, Z «eixo Z»). */
 internal fun fxAxisColor(component: Int): Color = when (component) {
@@ -467,6 +514,47 @@ private fun FxVectorRow(
     val ruler = remember(axis) { FxRulerState() }
     val off = disabledText(disabledBy)
     val tag = "effects.vector.$effectId.${s.index}"
+    if (LocalAureaMin.current) {
+        val now = ruler.live ?: values[axis]
+        MinParam(
+            label, "", Modifier.testTag(tag).semantics { if (!enabled) stateDescription = off },
+            selected = own != null, enabled = enabled, look = looks.getOrElse(axis) { KeyframeLook.None },
+            onKey = fxKeyToggle(env, effectId, s, axis, onSelect), keyTag = "effects.key.$effectId.${s.index}", expression = expr,
+            onLabel = { choose(axis, true) }, onLabelLong = onMenu,
+            values = {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    (0 until comps).forEach { c ->
+                        val v = if (c == axis) now else values[c]
+                        val on = c == axis
+                        val zeroLabel = stringResource(R.string.om_fx_axis_reset, a11yNames[c])
+                        Row(
+                            Modifier.fillMaxHeight().testTag("effects.axis.$effectId.${s.index}.$c")
+                                .semantics {
+                                    contentDescription = "$label · ${a11yNames[c]}"; stateDescription = format(v); this.selected = on
+                                    customActions = listOf(CustomAccessibilityAction(zeroLabel) { zero(c); true })
+                                }
+                                .tocavel(enabled = enabled, shrink = 0.96f, onLongClick = { zero(c) }) { if (own != null && on) keypad(c) else choose(c, true) }
+                                .padding(start = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(names[c], style = AureaType.Base.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.W700, color = if (on) com.aurea.aurea.ui.theme.AureaSkin.brand else AureaColors.Muted)))
+                            Spacer(Modifier.width(4.dp))
+                            Text(compact(v), maxLines = 1, style = AureaType.Base.merge(TextStyle(fontSize = 13.5.sp, fontWeight = if (on) FontWeight.W600 else FontWeight.W500,
+                                color = minInk(on), fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr)))
+                        }
+                    }
+                }
+            },
+        ) { m ->
+            FxRuler(
+                value = values[axis], step = step, min = min(lo, hi), max = max(lo, hi),
+                onStart = { choose(axis, false); store.beginGesture("ajustar $label") }, onValue = { write(axis, it) }, onEnd = { store.endGesture() },
+                modifier = m.testTag("$tag.ruler").semantics { contentDescription = "$label · ${a11yNames[axis]}"; stateDescription = format(now) },
+                state = ruler, enabled = enabled, snaps = listOf(0f).filter { it >= min(lo, hi) && it <= max(lo, hi) },
+            )
+        }
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -653,6 +741,24 @@ private fun FxBoolRow(
     val locked = rememberLocked(env)
     val enabled = s.enabled && !locked
     val off = disabledText(disabledBy)
+    if (LocalAureaMin.current) {
+        val look = rememberLook(env, effectId, s.index, 0)
+        val set = { on: Boolean ->
+            onSelect(ParamKey(effectId, s.index, 0), false)
+            store.paramOf(effectId, s.index)?.let { store.setEffectParam(effectId, it, if (on) 1f else 0f) }
+            Unit
+        }
+        MinLine(label, Modifier.semantics { if (!enabled) stateDescription = off }, selected = selected, enabled = enabled, look = look,
+            onKey = fxKeyToggle(env, effectId, s, 0, onSelect), keyTag = "effects.key.$effectId.${s.index}",
+            onLabel = { onSelect(ParamKey(effectId, s.index, 0), true) }, onLabelLong = onMenu) {
+            AureaToggle(checked = value >= 0.5f, enabled = enabled, onCheckedChange = set,
+                modifier = Modifier.testTag("effects.toggle.$effectId.${s.index}").semantics {
+                    contentDescription = label; role = Role.Switch
+                    toggleableState = if (value >= 0.5f) ToggleableState.On else ToggleableState.Off
+                })
+        }
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -759,6 +865,8 @@ private fun FxChoiceRow(
         disabledState = if (enabled) null else disabledText(disabledBy),
         onLabel = { onSelect(ParamKey(effectId, s.index, 0), true) },
         onLabelLong = onMenu,
+        look = if (LocalAureaMin.current) rememberLook(env, effectId, s.index, 0) else KeyframeLook.None,
+        onKey = fxKeyToggle(env, effectId, s, 0, onSelect),
         onPick = pick,
     )
 }
@@ -779,8 +887,15 @@ internal fun FxChoiceLayout(
     disabledState: String? = null,
     onLabel: (() -> Unit)? = null,
     onLabelLong: (() -> Unit)? = null,
+    look: KeyframeLook = KeyframeLook.None,
+    onKey: (() -> Unit)? = null,
     onPick: (Int) -> Unit,
 ) {
+    if (LocalAureaMin.current) {
+        MinLine(label, Modifier.semantics { if (disabledState != null) stateDescription = disabledState }, selected = labelActive, enabled = enabled,
+            look = look, onKey = onKey, keyTag = "$tag.key", onLabel = onLabel, onLabelLong = onLabelLong) { MinChoice(label, options, selected, tag, enabled, onPick) }
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -874,6 +989,21 @@ private fun FxColorRow(
         )
     }
     val off = disabledText(disabledBy)
+    if (LocalAureaMin.current) {
+        MinLine(label, Modifier.semantics { if (!enabled) stateDescription = off }, selected = selected, enabled = enabled, look = look,
+            onKey = fxKeyToggle(env, effectId, s, 0, onSelect), keyTag = "effects.key.$effectId.${s.index}", expression = expr,
+            onLabel = { onSelect(ParamKey(effectId, s.index, 0), true) }, onLabelLong = onMenu) {
+            Box(
+                Modifier.size(48.dp, 44.dp).semantics { contentDescription = label; role = Role.Button; if (!enabled) disabled() }
+                    .testTag("effects.color.$effectId.${s.index}").tocavel(enabled = enabled, shrink = 1f, onClick = pick),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Box(Modifier.size(26.dp).onGloballyPositioned { anchor[0] = it.boundsInWindow() }.clip(CircleShape).background(color)
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape))
+            }
+        }
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()

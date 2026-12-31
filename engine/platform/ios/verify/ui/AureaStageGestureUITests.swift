@@ -1566,7 +1566,7 @@ import UIKit
         _ = try launch("layer-dock")
         app.buttons["Back (clear the selection)"].firstMatch.tap()
         XCTAssertFalse(app.buttons["addBar.more"].firstMatch.exists)
-        for name in ["Shape", "Media", "Audio", "Text", "Element", "Captions", "TextPresets", "Model3D", "Draw", "Vector"] {
+        for name in ["Shape", "Media", "Audio", "Text", "Element", "Model3D", "Camera3D", "Null", "Captions"] {
             XCTAssertTrue(scrollToAddCategory(name).isHittable)
         }
         app.scrollViews["addBar.scroll"].firstMatch.swipeRight()
@@ -1575,14 +1575,17 @@ import UIKit
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Direct 3D gallery"; shot.lifetime = .keepAlways; self.add(shot)
         app.buttons["add.close"].firstMatch.tap()
-        scrollToAddCategory("Vector").tap()
+        app.scrollViews["addBar.scroll"].firstMatch.swipeRight()
+        scrollToAddCategory("Element").tap()
+        app.buttons["add.element.vector"].firstMatch.tap()
         XCTAssertTrue(app.buttons["add.vector.rect"].firstMatch.waitForExistence(timeout: 5))
     }
 
     func testTextPresetFromTheAddBarAddsOneAnimatedText() throws {
         let before = try launch("layer-dock")
         app.buttons["Back (clear the selection)"].firstMatch.tap()
-        scrollToAddCategory("TextPresets").tap()
+        scrollToAddCategory("Element").tap()
+        app.buttons["add.element.textPresets"].firstMatch.tap()
         let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Add text with")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5)); card.tap()
         _ = try awaitSnapshot("Text preset adds one layer") { $0.layerCount == before.layerCount + 1 }

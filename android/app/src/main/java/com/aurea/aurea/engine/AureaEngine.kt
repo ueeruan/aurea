@@ -1022,6 +1022,9 @@ class AureaEngine private constructor() {
         nativeUngroupPrecomps(nativeHandle, layers, effectsToAdjustment)
     fun closePrecomp(): Boolean = nativeClosePrecomp(nativeHandle)
     fun precompDepth(): Int = nativePrecompDepth(nativeHandle)
+
+    /** Passos do Desfazer agora, com a fila já aplicada (o status pode ser o do quadro anterior). */
+    fun undoSteps(): Int = nativeUndoSteps(nativeHandle)
     fun compositionName(): String = nativeCompositionName(nativeHandle) ?: ""
 
     /** Rastreio/estabilização (síncrono, fora da UI). Id da camada com os keyframes ou −Errc. */
@@ -2086,6 +2089,21 @@ class AureaEngine private constructor() {
     /** Interface do projeto (0.2.5): 0 = Composição (padrão), 2 = Edição. Só a tela muda. */
     fun setProjectUiMode(mode: Int): Boolean = nativeSetProjectUiMode(nativeHandle, mode)
     fun projectUiMode(): Int = nativeProjectUiMode(nativeHandle)
+    // AUREACUT (modo 3): as regras moram no motor (EngineCut.cpp).
+    /** "Vincular": o que está por cima acompanha o corte de baixo. */
+    fun setCutFollow(on: Boolean) = nativeSetCutFollow(nativeHandle, on)
+    /** Garante a trilha principal e a duração no fim do conteúdo; sem passo de desfazer. true = algo mudou. */
+    fun cutPrepare(): Boolean = nativeCutPrepare(nativeHandle)
+    /** Mídias entram na trilha principal, na emenda mais perto de [frame] (negativo = no fim). Um passo de desfazer. */
+    fun cutInsertMain(ids: LongArray, frame: Long): Boolean = nativeCutInsertMain(nativeHandle, ids, frame)
+    /** O corte sai da trilha principal para uma faixa por cima, em [atFrame] (negativo = no mesmo tempo). */
+    fun cutToOverlay(layer: Long, atFrame: Long): Boolean = nativeCutToOverlay(nativeHandle, layer, atFrame)
+    /** Move na linha do tempo: [laneOf] 0 = a faixa dela ou a primeira em que couber; -1 = faixa nova; [restack] para camada recém-criada. */
+    fun cutPlace(layer: Long, start: Long, length: Long = 0L, laneOf: Long = 0L, restack: Boolean = false): Boolean =
+        nativeCutPlace(nativeHandle, layer, start, length, laneOf, restack)
+    /** Cópia encostada no fim do original; 0 = recusado. */
+    fun cutDuplicate(layer: Long): Long = nativeCutDuplicate(nativeHandle, layer)
+    fun cutBackdrop(layer: Long): Long = nativeCutBackdrop(nativeHandle, layer)
     /** "Para camada": linha própria acima da trilha principal; [atFrame] >= 0 leva ao quadro. Um passo de desfazer. */
     fun moveClipToOverlay(layer: Long, atFrame: Long = -1): Boolean = nativeMoveClipToOverlay(nativeHandle, layer, atFrame)
     /** "Para trilha principal": entra no fim dela, magnético. Um passo de desfazer. */
@@ -2158,6 +2176,9 @@ class AureaEngine private constructor() {
     fun pasteStyleParts(ids: LongArray, parts: Int): Int = nativePasteStyleParts(nativeHandle, ids, parts)
     /** Modos de visão da prévia (0 normal, 1 só as escolhidas, 2 escolhidas a 50 %) e pixels reais. Nunca no export. */
     fun setPreviewView(mode: Int, ids: LongArray, pixel: Boolean) = nativeSetPreviewView(nativeHandle, mode, ids, pixel)
+    /** A cor em volta da composição na prévia (0xRRGGBB); negativo = a de fábrica. Nunca no export. */
+    fun setPreviewSurround(rgb: Int) = nativeSetPreviewSurround(nativeHandle, rgb)
+    private external fun nativeSetPreviewSurround(handle: Long, rgb: Int)
     private external fun nativeCompositionTrail(handle: Long): String?
     private external fun nativeQueryTransportNavigation(handle: Long, layer: Long, frame: Long, direction: Int): Long
     private external fun nativeQueryMultiTimeActions(handle: Long, ids: LongArray, frame: Long): Int
@@ -2439,7 +2460,8 @@ class AureaEngine private constructor() {
     fun newProject(width: Int, height: Int, fps: Double, title: String, background: FloatArray?): Boolean =
         nativeWork.run(false) { nativeNewProject(nativeHandle, width, height, fps, title, background) }
 
-    fun loadProject(path: String): Int = nativeWork.run(5) { nativeLoadProject(nativeHandle, path) }
+    /** [light] = "Recuperar": a prévia não desenha camadas 3D nem com efeito (o projeto não muda). */
+    fun loadProject(path: String, light: Boolean = false): Int = nativeWork.run(5) { nativeLoadProject(nativeHandle, path, light) }
     fun saveProject(path: String): Int = nativeWork.run(5) { nativeSaveProject(nativeHandle, path) }
     fun autosaveProject(): Int = nativeWork.run(5) { nativeSaveProject(nativeHandle, null) }
     /** Sair do app: grava qualquer mudança (fila drenada). [SAVE_CLEAN] = nada a gravar. */
@@ -2750,6 +2772,13 @@ class AureaEngine private constructor() {
     private external fun nativeSetEditMode(handle: Long, on: Boolean)
     private external fun nativeSetProjectUiMode(handle: Long, mode: Int): Boolean
     private external fun nativeProjectUiMode(handle: Long): Int
+    private external fun nativeSetCutFollow(handle: Long, on: Boolean)
+    private external fun nativeCutPrepare(handle: Long): Boolean
+    private external fun nativeCutInsertMain(handle: Long, ids: LongArray, frame: Long): Boolean
+    private external fun nativeCutToOverlay(handle: Long, layer: Long, atFrame: Long): Boolean
+    private external fun nativeCutPlace(handle: Long, layer: Long, start: Long, length: Long, laneOf: Long, restack: Boolean): Boolean
+    private external fun nativeCutDuplicate(handle: Long, layer: Long): Long
+    private external fun nativeCutBackdrop(handle: Long, layer: Long): Long
     private external fun nativeMoveClipToOverlay(handle: Long, layer: Long, atFrame: Long): Boolean
     private external fun nativeMoveClipToMainTrack(handle: Long, layer: Long): Boolean
     private external fun nativeSetCutTransition(handle: Long, outgoing: Long, incoming: Long, type: Int, frames: Int, layerName: String?): Boolean
@@ -3182,6 +3211,7 @@ class AureaEngine private constructor() {
     private external fun nativeQueryGroupWaveform(handle: Long, group: Long, layer: Long, startFrame: Double, framesPerBucket: Double, count: Int, out: ByteBuffer): Int
     private external fun nativeClosePrecomp(handle: Long): Boolean
     private external fun nativePrecompDepth(handle: Long): Int
+    private external fun nativeUndoSteps(handle: Long): Int
     private external fun nativeCompositionName(handle: Long): String?
     private external fun nativeSetCompositionMotionBlur(handle: Long, on: Boolean)
     private external fun nativeSetShutterAngle(handle: Long, degrees: Float)
@@ -3262,7 +3292,7 @@ class AureaEngine private constructor() {
     private external fun nativeSetImportTrimTransparent(handle: Long, on: Boolean)
     private external fun nativeImportsTrimmed(handle: Long): Int
     private external fun nativeNewProject(handle: Long, width: Int, height: Int, fps: Double, title: String, background: FloatArray?): Boolean
-    private external fun nativeLoadProject(handle: Long, path: String): Int
+    private external fun nativeLoadProject(handle: Long, path: String, light: Boolean): Int
     private external fun nativeSaveProject(handle: Long, path: String?): Int
     private external fun nativeSaveProjectIfDirty(handle: Long): Int
     private external fun nativeLoadNotice(handle: Long): Int

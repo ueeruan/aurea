@@ -912,7 +912,33 @@ struct VectorPropertyRow: View {
         return (0..<count).map { min(text($0).count > 6 ? 64 : 44, maximum) }
     }
     private func inline(_ width: CGFloat) -> Bool { width >= 44 + widths(width).reduce(0, +) + CGFloat(max(0, count - 1)) * 4 + 84 }
-    var body: some View {
+    @Environment(\.aureaMin) private var bare
+    @ViewBuilder var body: some View { if bare { minBody } else { classicBody } }
+    /// Sem caixas: os eixos em texto (o escolhido na cor da marca) e uma régua só, a do eixo.
+    private var minBody: some View {
+        let lit: Int = axis
+        let name: String = axes.indices.contains(lit) ? axes[lit] : ""
+        let decimals: Int = unitsPerPoint >= 1 ? 0 : unitsPerPoint >= 0.1 ? 1 : 3
+        return MinParam(label: label, tag: identifier, selected: selected, enabled: enabled, look: look, expression: expression,
+                        onLabel: { if !dragging { onSelect(axis) } }, onLabelLong: onMenu, values: AnyView(minAxes)) {
+            MinRuler(label: label + " · " + name, value: dragging ? live : amount, unitsPerPoint: unitsPerPoint, range: range, decimals: decimals,
+                     text: formattedValue(lit, dragging ? live : amount), enabled: enabled && count > 0, identifier: identifier + ".ruler",
+                     onBegin: { dragAxis = axis; live = amount; dragging = true; onSelect(dragAxis); onBegin() },
+                     onValue: { live = $0; onValue(dragAxis, $0) }, onEnd: finish)
+        }
+        .onDisappear(perform: finish)
+    }
+    private var minAxes: some View {
+        HStack(spacing: 0) {
+            ForEach(0..<count, id: \.self) { index in
+                MinAxis(name: axes[index], text: text(index), on: index == axis, label: label + " · " + axes[index],
+                        spoken: formattedValue(index, values[index]), enabled: enabled && !dragging, tag: identifier + ".axis.\(index)",
+                        onTap: { if selected && index == axis { onKeypad(index) } else { finish(); onSelect(index) } },
+                        onLong: { onSelect(index); onKeypad(index) })
+            }
+        }.keepLtr()
+    }
+    private var classicBody: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let boxWidths = widths(width)
@@ -1115,6 +1141,7 @@ extension EnvironmentValues {
 
 struct AureaToggle: View {
     @Environment(\.toggleOffTrack) private var offTrack
+    @Environment(\.aureaMin) private var bare
     private let checked: Bool
     private let enabled: Bool
     private let onCheckedChange: (Bool) -> Void
@@ -1138,10 +1165,10 @@ struct AureaToggle: View {
             Circle()
                 .fill(Color.white)
                 .shadow(radius: 2, y: 1)
-                .frame(width: AureaDims.toggleKnob, height: AureaDims.toggleKnob)
-                .padding(.leading, checked ? AureaDims.toggleTravel : AureaDims.togglePad)
+                .frame(width: bare ? 21 : AureaDims.toggleKnob, height: bare ? 21 : AureaDims.toggleKnob)
+                .padding(.leading, bare ? (checked ? 19 : 2) : checked ? AureaDims.toggleTravel : AureaDims.togglePad)
         }
-        .frame(width: AureaDims.toggleW, height: AureaDims.toggleH)
+        .frame(width: bare ? 42 : AureaDims.toggleW, height: bare ? 25 : AureaDims.toggleH)
         .opacity(enabled ? 1 : 0.45)
         .animation(.easeOut(duration: AureaMotion.normal), value: checked)
         .contentShape(Rectangle())
@@ -1442,10 +1469,9 @@ struct RightRail: View {
                     let on = index == selected
                     railIcon(mode, cell: cell, on: on)
                         .frame(width: cell, height: cell)
-                        .background(on ? AureaColors.railModeFill : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: AureaDims.railModeRadius))
+                        .aureaPicked(on && AureaSkin.on, RoundedRectangle(cornerRadius: AureaSkin.radius(AureaDims.railModeRadius, 15)), idle: on ? AureaColors.railModeFill : Color.clear)
                         .overlay {
-                            if on {
+                            if on && !AureaSkin.on {
                                 RoundedRectangle(cornerRadius: AureaDims.railModeRadius)
                                     .stroke(AureaColors.accent, lineWidth: AureaDims.railModeStroke)
                             }
@@ -1469,7 +1495,7 @@ struct RightRail: View {
 
     @ViewBuilder
     private func railIcon(_ mode: String, cell: CGFloat, on: Bool) -> some View {
-        let tint = on ? AureaColors.accent : AureaColors.muted
+        let tint: Color = on ? (AureaSkin.on ? Color.white : AureaColors.accent) : AureaColors.muted
         let side = min(24, cell * 0.6)  // 0.3.4 painéis: 24 (par do RightRail do Android)
         if mode.hasPrefix("material:") {
             MaterialGlyph(String(mode.dropFirst(9)), size: side, color: tint)
@@ -1514,20 +1540,19 @@ struct ParamTabs: View {
                 HStack(spacing: AureaDims.paramTabDot) {
                     Text(tab)
                         .font(.aurea(size: PanelMetrics.paramTabsText, weight: on ? .bold : .medium))
-                        .foregroundStyle(on ? AureaColors.accent : AureaColors.text)
+                        .foregroundStyle(on ? (AureaSkin.on ? Color.white : AureaColors.accent) : AureaColors.text)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     if animated(index) {
                         Circle()
-                            .fill(AureaColors.accent)
+                            .fill(on && AureaSkin.on ? Color.white : AureaColors.accent)
                             .frame(width: AureaDims.paramTabDot, height: AureaDims.paramTabDot)
                     }
                 }
                 .padding(.horizontal, AureaDims.paramTabPadH)
                 .frame(maxWidth: .infinity)
                 .frame(height: PanelMetrics.paramTabsHeight - 2 * AureaDims.paramTabPadV)
-                .background(on ? AureaColors.accentDim : AureaColors.chip,
-                            in: RoundedRectangle(cornerRadius: AureaDims.paramTabRadius))
+                .aureaPicked(on && AureaSkin.on, RoundedRectangle(cornerRadius: AureaSkin.radius(AureaDims.paramTabRadius, 18)), idle: on && !AureaSkin.on ? AureaColors.accentDim : AureaColors.chip)
                 .padding(.horizontal, AureaDims.paramTabGap)
                 .contentShape(Rectangle())
                 .aureaTappable(shrink: 1) { onSelect(index) }
@@ -1863,6 +1888,9 @@ enum PanelFrameMetrics {
     /// Abaixo de 400 pt de tela ficam em `railWidth` (com 60 a fileira do Pivô era cortada). Par do PanelChrome.kt.
     static var iconTabsWidth: CGFloat { UIScreen.main.bounds.width >= 400 ? 60 : railWidth }
     static let divider: CGFloat = 0.7
+    /// Visual do AUREA: largura dos trilhos soltos e o vão entre as três peças (o conteúdo fica do tamanho de antes).
+    static let skinRail: CGFloat = 48
+    static let skinInset: CGFloat = 6
     static let tabRadius: CGFloat = PanelMetrics.tabRadius
     static let disabledAlpha: Double = 0.15
 }
@@ -2006,6 +2034,10 @@ struct PanelRail {
     // Omega efeitos (área 07): o ⋯ a 15 % e sem toque (o ⋯ da lista de efeitos
     // fica inativo com os controles de um efeito abertos, como na referência).
     var moreEnabled: Bool = true
+    /// Sem caixas (`\.aureaMin`): a barra de keyframes no pé do painel e o que ‹◆ e ◆› fazem.
+    var keyBar: Bool = false
+    var onPreviousKey: (() -> Void)? = nil
+    var onNextKey: (() -> Void)? = nil
 }
 
 /// 1.1.5: painel ALTO ao lado do palco (tablet deitado). O trilho troca o ◆ com o
@@ -2040,6 +2072,7 @@ struct PanelFrame<Content: View>: View {
     private let iconTabs: Bool
     private let content: () -> Content
     @Environment(\.tallPanel) private var tallPanel
+    @Environment(\.aureaMin) private var bare
     /// F11: 0 = a moldura inteira; 1 = só a coluna esquerda (`LeftRail`); 2 = só as abas (`PanelIconTabs`).
     private var only = 0
     @State private var moreOpen = false
@@ -2061,7 +2094,11 @@ struct PanelFrame<Content: View>: View {
         switch only {
         case 1: leftRail.background(AureaColors.panelFrameBackground)
         case 2: tabStrip
-        default: fullFrame
+        default:
+            if bare && leftColumn == nil {
+                MinPanelFrame(rail: rail, tabs: tabs, selectedTab: selectedTab, onTab: onTab, scrollContent: scrollContent, trailing: trailing,
+                              onDeleteAll: { askDeleteAll() }, onCurveWarning: { curveWarning() }, content: content)
+            } else { fullFrame }
         }
     }
 
@@ -2084,7 +2121,8 @@ struct PanelFrame<Content: View>: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(AureaColors.panelFrameContent)
+                .background(AureaSkin.on ? AureaSkin.wellFill : AureaColors.panelFrameContent)
+                .clipShape(RoundedRectangle(cornerRadius: AureaSkin.on ? AureaSkin.well : 0))
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("panel.content")
                 if let trailing {
@@ -2098,7 +2136,8 @@ struct PanelFrame<Content: View>: View {
             }
             .frame(maxHeight: tall ? tallPanelControls : .infinity)
         }
-        .background(AureaColors.panelFrameBackground)
+        .padding(AureaSkin.on ? PanelFrameMetrics.skinInset : 0)
+        .background(AureaSkin.on ? Color.clear : AureaColors.panelFrameBackground)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.frame")
     }
@@ -2113,10 +2152,14 @@ struct PanelFrame<Content: View>: View {
             return false
         }
     }
-    private var columnWidth: CGFloat { sideIcons ? PanelFrameMetrics.iconTabsWidth : PanelFrameMetrics.railWidth }
+    private var columnWidth: CGFloat {
+        guard sideIcons else { return PanelFrameMetrics.railWidth }
+        return AureaSkin.on ? PanelFrameMetrics.skinRail : PanelFrameMetrics.iconTabsWidth
+    }
 
     private var divider: some View {
-        Rectangle().fill(AureaColors.panelFrameDivider).frame(width: PanelFrameMetrics.divider).frame(maxHeight: .infinity)
+        Rectangle().fill(AureaSkin.on ? Color.clear : AureaColors.panelFrameDivider)
+            .frame(width: AureaSkin.on ? PanelFrameMetrics.skinInset : PanelFrameMetrics.divider).frame(maxHeight: .infinity)
     }
 
     private func railLayout<Rows: View>(_ count: Int, @ViewBuilder rows: @escaping (CGFloat) -> Rows) -> some View {
@@ -2130,6 +2173,8 @@ struct PanelFrame<Content: View>: View {
             .scrollDisabled(!overflow)
         }
         .frame(width: columnWidth)
+        .background(AureaSkin.on ? AureaSkin.tile : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: AureaSkin.on ? AureaSkin.well : 0))
     }
 
     private var leftRail: some View {
@@ -2229,13 +2274,15 @@ struct PanelFrame<Content: View>: View {
         }
         .frame(width: columnWidth)
         .frame(maxHeight: .infinity)
+        .background(AureaSkin.on ? AureaSkin.tile : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: AureaSkin.on ? AureaSkin.well : 0))
     }
 
     private func sideTab(_ tab: PanelTab, index: Int) -> some View {
         let altOn: Bool = tab.alt.map { selectedTab == $0.id } ?? false
         let on: Bool = selectedTab == tab.id || altOn
         let shown: PanelTab = altOn ? (tab.alt ?? tab) : tab
-        let tint: Color = on ? AureaColors.accent : AureaColors.text
+        let tint: Color = on ? (AureaSkin.on ? Color.white : AureaColors.accent) : AureaColors.text
         let fill: Color = on ? AureaColors.accent.opacity(0.14) : Color.clear
         return Button {
             if let alt = tab.alt, selectedTab == tab.id { onTab(alt.id) } else { onTab(tab.id) }
@@ -2247,8 +2294,8 @@ struct PanelFrame<Content: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(fill, in: RoundedRectangle(cornerRadius: 10))
-            .padding(2)
+            .aureaPicked(on && AureaSkin.on, RoundedRectangle(cornerRadius: AureaSkin.radius(10, 15)), idle: fill)
+            .padding(AureaSkin.on ? 3 : 2)
             .contentShape(Rectangle())
         }
         .buttonStyle(AureaPressStyle(shrink: 1))
@@ -2265,7 +2312,7 @@ struct PanelFrame<Content: View>: View {
                         let altOn = tab.alt.map { selectedTab == $0.id } ?? false
                         let on = selectedTab == tab.id || altOn
                         let shown = altOn ? (tab.alt ?? tab) : tab
-                        let tint = on ? AureaColors.accent : AureaColors.text
+                        let tint: Color = on ? (AureaSkin.on ? Color.white : AureaColors.accent) : AureaColors.text
                         Button {
                             if let alt = tab.alt, selectedTab == tab.id { onTab(alt.id) } else { onTab(tab.id) }
                         } label: {
@@ -2279,9 +2326,9 @@ struct PanelFrame<Content: View>: View {
                             .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
-                            .frame(minHeight: 48)
-                            .background(on ? AureaColors.accent.opacity(0.14) : Color.clear,
-                                        in: RoundedRectangle(cornerRadius: PanelFrameMetrics.tabRadius))
+                            .frame(minHeight: AureaSkin.on ? 40 : 48)
+                            .aureaPicked(on && AureaSkin.on, RoundedRectangle(cornerRadius: AureaSkin.radius(PanelFrameMetrics.tabRadius, 20)), idle: on ? AureaColors.accent.opacity(0.14) : Color.clear)
+                            .padding(.vertical, AureaSkin.on ? 4 : 0)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(AureaPressStyle(shrink: 1))
@@ -2298,7 +2345,7 @@ struct PanelFrame<Content: View>: View {
             .onChange(of: selectedTab) { _ in revealSelectedTab(proxy) }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .background(AureaColors.panelFrameBackground)
+        .background(AureaSkin.on ? Color.clear : AureaColors.panelFrameBackground)
     }
 
     private func revealSelectedTab(_ proxy: ScrollViewProxy) {
@@ -2353,12 +2400,14 @@ struct PanelBar<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 0) {
             Button(action: onBack) {
-                CupertinoGlyph.text(CupertinoGlyph.ChevronLeft, size: 22).mirrorsInRtl()
+                CupertinoGlyph.text(CupertinoGlyph.ChevronLeft, size: AureaSkin.on ? 20 : 22).mirrorsInRtl()
+                    .aureaDisc()
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(AureaPressStyle(shrink: 1))
             .accessibilityLabel(AureaText.t("pn_back_to_layer_tools"))
             .accessibilityIdentifier("panel.bar.back")
+            .padding(.trailing, AureaSkin.on ? 4 : 0)
             Text(title)
                 .font(.aurea(size: 15, weight: .semibold))
                 .foregroundStyle(AureaColors.text)
@@ -2369,7 +2418,8 @@ struct PanelBar<Trailing: View>: View {
             trailing()
             if let moreEntries {
                 Button { moreOpen = true } label: {
-                    CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: 22)
+                    CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: AureaSkin.on ? 20 : 22)
+                        .aureaDisc()
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(AureaPressStyle(shrink: 1))
@@ -2382,7 +2432,7 @@ struct PanelBar<Trailing: View>: View {
         }
         .frame(height: EditorLayout.topBar)
         .frame(maxWidth: .infinity)
-        .background(AureaColors.panelBar)
+        .background(AureaSkin.on ? AureaColors.editorTopBar : AureaColors.panelBar)
         .accessibilityElement(children: .contain)
         .modifier(OptionalIdentifier(tag: tag))
     }
@@ -2646,6 +2696,8 @@ struct FxRuler: View {
     let onEnd: () -> Void
 
     @Environment(\.displayScale) private var displayScale
+    /// Sem caixas a agulha é sempre a da marca.
+    @Environment(\.aureaMin) private var minimal
     @State private var token = UUID()
     /// Passo de desfazer aberto (arrastando ou arremessando): a fita mostra `live`.
     @State private var dragging = false
@@ -2764,7 +2816,7 @@ struct FxRuler: View {
             tick(x, snapH, AureaColors.text.opacity(Double(0.85 * fade)))
         }
         // Agulha: cápsula de 3 × 24 e um ponto de 5 logo abaixo (cabe na altura).
-        let tint = enabled ? needle : AureaColors.fxDisabledText
+        let tint = enabled ? (minimal ? AureaSkin.brand : needle) : AureaColors.fxDisabledText
         let dot: CGFloat = 5, gap: CGFloat = 2
         let needleH = Swift.min(24, size.height - 2 * (dot + gap))
         if needleH > 0 {
@@ -2913,8 +2965,23 @@ struct FxSegmented: View {
     var identifier: String? = nil
     var label = ""
     let onSelect: (Int) -> Void
+    @Environment(\.aureaMin) private var bare
 
-    var body: some View {
+    var body: some View { if bare { words } else { classic } }
+
+    /// Sem caixa: as opções em palavras, com a bolinha na escolhida.
+    private var words: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(options.enumerated()), id: \.offset) { k, option in
+                MinWord(label: option, on: k == selected, enabled: enabled, tag: identifier.map { "\($0).\(k)" },
+                        spoken: label.isEmpty ? option : label + " · " + option) { onSelect(k) }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .modifier(OptionalIdentifier(tag: identifier))
+    }
+
+    private var classic: some View {
         HStack(spacing: 0) {
             ForEach(Array(options.enumerated()), id: \.offset) { k, option in
                 let on = k == selected
@@ -2959,6 +3026,7 @@ struct FxDropdownBox: View {
     var headers: [Int: String] = [:]
     let onPick: (Int) -> Void
     @State private var open = false
+    @Environment(\.aureaMin) private var bare
 
     private var entries: [MenuEntry] {
         var out: [MenuEntry] = []
@@ -2969,7 +3037,27 @@ struct FxDropdownBox: View {
         return out
     }
 
-    var body: some View {
+    var body: some View { if bare { word } else { classic } }
+
+    /// Sem caixa: o valor de agora com ⌄; o toque abre a mesma lista.
+    private var word: some View {
+        Button { aureaReopenMenu($open) } label: {
+            HStack(spacing: 6) {
+                Text(text).font(.aurea(size: 13.5, weight: .semibold)).foregroundStyle(AureaColors.text).lineLimit(1).truncationMode(.tail)
+                CupertinoGlyph.text(CupertinoGlyph.ChevronDown, size: 12, color: AureaColors.muted)
+            }
+            .frame(maxWidth: 190, minHeight: 44, alignment: .trailing)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle(shrink: 1))
+        .disabled(!enabled)
+        .aureaAnchoredMenu(isPresented: $open, alignEnd: true, tag: tag.map { "\($0).menu" }) { entries }
+        .accessibilityLabel(label.isEmpty ? text : label)
+        .accessibilityValue(text)
+        .modifier(OptionalIdentifier(tag: tag))
+    }
+
+    private var classic: some View {
         let ink = enabled ? AureaColors.accent : AureaColors.fxDisabledText
         return Button { aureaReopenMenu($open) } label: {
             HStack(spacing: 6) {

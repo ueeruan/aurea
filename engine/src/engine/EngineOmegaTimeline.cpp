@@ -118,6 +118,7 @@ bool Engine::stretch_layer_span(u64 layerId, i64 newStart, i64 newEnd) noexcept 
 
     const f64 scale = static_cast<f64>(d1) / static_cast<f64>(d0);
     history_.before_mutation(*comp, project_->timeline().current(), "esticar velocidade");
+    CutFollowScope cutFollow(*this, comp, true);
     const i64 anchor = layer->offset.value;
     for (u32 i = 0; i < layer->tracks.size(); ++i) {
         Track& t = layer->tracks.at(i);

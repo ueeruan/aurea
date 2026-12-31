@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="amin_add">添加</string>
+    <string name="amin_use">使用</string>
+    <string name="amin_search_effect">搜索效果</string>
+    <string name="amin_favorites">收藏</string>
+    <string name="amin_recents">最近</string>
+    <string name="amin_new_category">分类</string>
+    <string name="amin_manage_plugins">管理插件</string>
+    <string name="amin_details">效果详情</string>
+    <string name="amin_favorite">加入收藏</string>
+    <string name="amin_unfavorite">取消收藏</string>
+    <string name="amin_move_before">前移</string>
+    <string name="amin_move_after">后移</string>
+    <string name="amin_all_effects">所有效果</string>
+    <string name="amin_effects_empty">点按“添加”，在此图层上试用效果。</string>
+    <string name="amin_create">创建</string>
+    <string name="amin_more">更多</string>
+    <string name="amin_scene">场景</string>
+    <string name="amin_photo_3d">3D 照片</string>
+    <string name="amin_my_model">我的模型</string>
+    <string name="amin_part_pose">部件姿态</string>
+    <string name="amin_left">向左</string>
+    <string name="amin_right">向右</string>
+    <string name="amin_up">向上</string>
+    <string name="amin_down">向下</string>
+    <string name="amin_drag_light">拖动光源</string>
+    <string name="amin_light_position">光源位置</string>
+    <string name="amin_shadow">阴影</string>
+    <string name="amin_light_env">光照环境</string>
+    <string name="amin_show_background">在背景中显示</string>
+    <string name="amin_more_settings">更多设置</string>
+    <string name="amin_more_settings_hint">光照、效果、质量</string>
+</resources>

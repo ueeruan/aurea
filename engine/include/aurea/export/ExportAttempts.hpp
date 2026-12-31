@@ -305,6 +305,11 @@ enum class ExportLadderStop : u32 { None = 0, Deterministic = 1, RenderedCap = 2
 //    1  amostras 3D uma por envio (mesma imagem) e até 16 amostras por grupo 3D
 //    2  + sombra 2048 e MSAA ≤ 2× (Renderer::reduce_export_scene_memory), 8 amostras
 //    3  4 amostras
+//  1.2.7 (Galaxy S21 Ultra: cena 3D de 2 s com motion blur recomecava 4 vezes):
+//  prazo da GPU e dispositivo perdido pulam o nivel 1. As amostras ja saem uma
+//  por envio, entao menos amostras nao alivia o envio que derrubou a GPU; a
+//  sombra e o MSAA menores (nivel 2) aliviam. Falhou no nivel 3 = para e mostra
+//  o motivo, em vez de recomecar igual.
 //  O 2D não muda (amostra 2D é barata). A escada (degraus, encoder, tamanho,
 //  taxa) é a mesma; o nível viaja pelo ExportAttemptLedger (as pontes já
 //  perguntam a ele) até o renderizador da próxima sessão de export.
@@ -389,8 +394,14 @@ struct ExportAttemptHistory {
     const u32 next = export_next_attempt(attempt, kind, r);
     // 1.1.4: a próxima tentativa deste pedido sai mais leve na GPU.
     if (next != 0 && h.count && h.items[h.count - 1].attempt == attempt
-        && export_failure_reduces_gpu_work(kind, h.items[h.count - 1]))
-        h.reductionLevel = std::min(h.reductionLevel + 1, kExportRetryReductionMax);
+        && export_failure_reduces_gpu_work(kind, h.items[h.count - 1])) {
+        if ((next & kExportAttemptWait) && h.reductionLevel >= kExportRetryReductionMax) {
+            h.lastStop = ExportLadderStop::Deterministic;
+            return 0;
+        }
+        const u32 step = kind != ExportRetryKind::Memory && h.reductionLevel == 0 ? 2u : 1u;
+        h.reductionLevel = std::min(h.reductionLevel + step, kExportRetryReductionMax);
+    }
     if (next == 0 || (next & kExportAttemptWait)) return next;
     // Sem registro desta tentativa (o app morreu no export anterior e a tela
     // pergunta o degrau inicial): a escada de sempre.

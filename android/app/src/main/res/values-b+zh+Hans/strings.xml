@@ -1670,6 +1670,7 @@
     <string name="settings_group_theme">主题</string>
     <string name="settings_theme_note">立即更改应用配色，已导出的视频不受影响。</string>
     <string name="theme_aurea">Aurea</string>
+    <string name="theme_night">夜晚</string>
     <string name="theme_midnight">午夜时间</string>
     <string name="theme_graphite">石墨</string>
     <string name="theme_emerald">翡翠灯</string>
@@ -2512,6 +2513,7 @@
     <string name="app_text_anim_add_failed">无法添加文字动画。</string>
     <string name="app_open_notice_damaged">主文件被损坏; 我们打开了最后一个有效副本</string>
     <string name="app_open_notice_partial">以缺失部件打开工程(原始文件被保存)</string>
+    <string name="app_open_notice_light">项目已以轻量模式打开：预览中不显示 3D 图层和启用了效果的图层。请关闭或删除引发问题的图层，然后从主屏幕重新打开项目</string>
     <string name="app_open_notice_old_version">原版工程:原版原版保存</string>
     <string name="app_open_notice_missing">找不到 %1$d 介质/font/ model 文件—— 位置保留以重新链接</string>
     <string name="app_project_copy_title">%1$s(副本)</string>

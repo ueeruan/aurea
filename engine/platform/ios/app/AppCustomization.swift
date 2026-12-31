@@ -102,8 +102,8 @@ struct AppCustomization: Equatable {
     static let keys = [keySchema, keyAddOrder, keyAddHidden, keyToolsOrder, keyToolsHidden,
                        keyTransportOrder, keyTransportHidden, keySize, keyLabels]
 
-    /// A barra de adicionar de hoje: os nomes de `ShellAddCategories` e Legendas depois de Elemento.
-    static let addBarDefault = ["Shape", "Media", "Audio", "Text", "Element", "Captions", "TextPresets", "Model3D", "Draw", "Vector"]
+    /// A barra de adicionar de hoje (30/12/2026): `ShellAddCategories.order`, Câmera 3D, Nulo e Legendas.
+    static let addBarDefault = ["Shape", "Media", "Audio", "Text", "Element", "Model3D", ShellAddCategories.camera, ShellAddCategories.null, "Captions"]
     /// A grade da camada (`LayerSlot.rawValue`) numa ordem que contém a de todos os tipos de `LayerPanelSpec.of`.
     static let layerToolsDefault = ["colorFill", "live2d", "ungroup", "borderShadow", "environment", "blendOpacity", "mask", "moveTransform", "motionSculpt",
                                     "edit", "presets", "cutTransition", "effects", "lyricEdits"]
@@ -210,6 +210,15 @@ final class AppCustomizationStore: ObservableObject {
 extension ShellAddCategories {
     /// O índice da categoria pelo nome (`addBar.<nome>`), ou nil.
     static func index(named name: String) -> Int? { order.first { self.name($0) == name } }
+    /// A chave do nome do botão pelo id; nil = id desconhecido.
+    static func label(named id: String) -> String? {
+        switch id {
+        case "Captions": return "panel_legendas"
+        case camera: return "panel_camera_3d"
+        case null: return "sh_add_null"
+        default: return index(named: id).map { all[$0].0 }
+        }
+    }
 }
 
 // =============================================================================
@@ -359,15 +368,8 @@ struct CustomizeAppView: View {
 
     private var addItems: [CustomItem] {
         AppCustomization.addBarDefault.compactMap { id in
-            if id == "Captions" {
-                return CustomItem(id: id, label: AureaText.t("panel_legendas")) { c in
-                    AnyView(CupertinoGlyph.text(CupertinoGlyph.CaptionsBubble, size: 20, color: c))
-                }
-            }
-            guard let index = ShellAddCategories.index(named: id) else { return nil }
-            return CustomItem(id: id, label: AureaText.t(ShellAddCategories.all[index].0)) { c in
-                AnyView(AddBarIcon(category: index, size: 20, color: c))
-            }
+            guard let key = ShellAddCategories.label(named: id) else { return nil }
+            return CustomItem(id: id, label: AureaText.t(key)) { c in AnyView(AddBarIdIcon(id: id, size: 20, color: c)) }
         }
     }
 

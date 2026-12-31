@@ -236,8 +236,8 @@ struct ProjectSettingsPanel: View {
                 }
                 .frame(maxHeight: bounds.size.height * 0.85)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity).background(OmegaChrome.column)
-                .clipShape(TopCorners())
+                .frame(maxWidth: .infinity).background(AureaSkin.on ? AureaSkin.panel : OmegaChrome.column)
+                .clipShape(TopCorners(radius: AureaSkin.radius(20, 28)))
                 // O painel inteiro é alvo de toque: o toque no vazio dele não chega ao véu.
                 // Bug 6b (0.3.5): sem o `.onTapGesture {}` que ficava aqui — um toque de
                 // ANCESTRAL disputa o toque com os botões e caixas de dentro da rolagem.
@@ -272,7 +272,7 @@ struct ProjectSettingsPanel: View {
             HStack(spacing: 4) {
                 ForEach(Self.tabs, id: \.id) { tab in
                     let on = model.projectSettingsTab == tab.id
-                    let ink = on ? AureaColors.accent : AureaColors.muted
+                    let ink: Color = on ? (AureaSkin.on ? Color.white : AureaColors.accent) : AureaColors.muted
                     Button { model.projectSettingsTab = tab.id } label: {
                         VStack(spacing: 3) {
                             CupertinoGlyph.text(tab.glyph, size: 18, color: ink)
@@ -280,7 +280,7 @@ struct ProjectSettingsPanel: View {
                                 .foregroundStyle(ink).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(on ? AureaColors.accentDim : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                        .aureaPicked(on && AureaSkin.on, RoundedRectangle(cornerRadius: AureaSkin.radius(10, 26)), idle: on ? AureaColors.accentDim : Color.clear)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -288,8 +288,11 @@ struct ProjectSettingsPanel: View {
                     .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
                     .accessibilityIdentifier("projectSettings.tab.\(tab.id)")
                 }
-            }.padding(.horizontal, 10).padding(.vertical, 4).accessibilityIdentifier("projectSettings.tabs")
-            AureaColors.border.frame(height: 1)
+            }
+            .padding(AureaSkin.on ? 4 : 0)
+            .background { if AureaSkin.on { RoundedRectangle(cornerRadius: 30).fill(AureaSkin.tile) } }
+            .padding(.horizontal, 10).padding(.vertical, 4).accessibilityIdentifier("projectSettings.tabs")
+            if !AureaSkin.on { AureaColors.border.frame(height: 1) }
         }
     }
 

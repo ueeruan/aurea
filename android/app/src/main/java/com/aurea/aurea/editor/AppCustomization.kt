@@ -115,9 +115,9 @@ internal data class AppCustomization(
         val KEYS = listOf(KEY_SCHEMA, KEY_ADD_ORDER, KEY_ADD_HIDDEN, KEY_TOOLS_ORDER, KEY_TOOLS_HIDDEN,
             KEY_TRANSPORT_ORDER, KEY_TRANSPORT_HIDDEN, KEY_SIZE, KEY_LABELS)
 
-        /** A barra de adicionar de hoje: os `AddTab.name` e Legendas depois de Elemento. */
+        /** A barra de adicionar de hoje (30/12/2026): `ADD_BAR_TABS`, Câmera 3D, Nulo e Legendas. */
         val ADD_BAR_DEFAULT = listOf(
-            "Shape", "Media", "Audio", "Text", "Element", "Captions", "TextPresets", "Model3D", "Draw", "Vector",
+            "Shape", "Media", "Audio", "Text", "Element", "Model3D", "Camera3D", "Null", "Captions",
         )
 
         /**

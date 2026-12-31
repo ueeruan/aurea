@@ -639,6 +639,7 @@ NSDictionary<NSString*, id>* layer_detail_dict(const aurea::bridge::LayerDetailP
         @"sourceFrames":          @(d.sourceFrames),
         @"audioFadeIn":           @(d.audioFadeIn),
         @"audioFadeOut":          @(d.audioFadeOut),
+        @"transitions":           @(d.reserved0),
         AureaDetailPosition:       floats_to_array(d.position, 3),
         AureaDetailScale:          floats_to_array(d.scale, 3),
         AureaDetailRotation:       floats_to_array(d.rotation, 3),
@@ -1683,6 +1684,11 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
     return e ? e->precomp_depth() : 0;
 }
 
+- (uint32_t)undoSteps {
+    auto* e = self.engine;
+    return e ? e->undo_steps() : 0;
+}
+
 - (BOOL)openPrecomp:(long long)layerId {
     auto* e = self.engine;
     return e && e->open_precomp(static_cast<aurea::u64>(layerId)) ? YES : NO;
@@ -2068,6 +2074,48 @@ bool aurea_vision_person_segment(void*, uint32_t model, const uint8_t* rgb, uint
 - (uint32_t)projectUiMode {
     auto* e = self.engine;
     return e ? e->project_ui_mode() : 0;
+}
+
+- (int64_t)mergeUndo:(int64_t)mark {
+    auto* e = self.engine;
+    return e ? static_cast<int64_t>(e->merge_undo(mark)) : 0;
+}
+
+- (void)setCutFollow:(BOOL)on {
+    if (auto* e = self.engine) e->set_cut_follow(on != NO);
+}
+
+- (BOOL)cutPrepare {
+    auto* e = self.engine;
+    return e && e->cut_prepare();
+}
+
+- (BOOL)cutInsertMain:(NSArray<NSNumber*>*)layerIds frame:(int64_t)frame {
+    auto* e = self.engine;
+    std::vector<aurea::u64> ids;
+    for (NSNumber* n in layerIds) ids.push_back(static_cast<aurea::u64>(n.longLongValue));
+    return e && e->cut_insert_main(ids.data(), static_cast<aurea::u32>(ids.size()), static_cast<aurea::i64>(frame));
+}
+
+- (BOOL)cutToOverlay:(long long)layerId atFrame:(int64_t)frame {
+    auto* e = self.engine;
+    return e && e->cut_to_overlay(static_cast<aurea::u64>(layerId), static_cast<aurea::i64>(frame));
+}
+
+- (BOOL)cutPlace:(long long)layerId start:(int64_t)start length:(int64_t)length laneOf:(long long)lane restack:(BOOL)restack {
+    auto* e = self.engine;
+    return e && e->cut_place(static_cast<aurea::u64>(layerId), static_cast<aurea::i64>(start), static_cast<aurea::i64>(length),
+                             static_cast<aurea::u64>(lane), restack != NO);
+}
+
+- (long long)cutBackdrop:(long long)layerId {
+    auto* e = self.engine;
+    return e ? static_cast<long long>(e->cut_backdrop(static_cast<aurea::u64>(layerId))) : 0;
+}
+
+- (long long)cutDuplicate:(long long)layerId {
+    auto* e = self.engine;
+    return e ? static_cast<long long>(e->cut_duplicate(static_cast<aurea::u64>(layerId))) : 0;
 }
 
 - (BOOL)moveClipToOverlay:(long long)layerId atFrame:(int64_t)frame {
@@ -8126,6 +8174,10 @@ static std::vector<aurea::u64> omega_chrome_ids(NSArray<NSNumber*>* list) {
     if (!e) return;
     const auto v = omega_chrome_ids(ids);
     e->set_preview_view(mode, v.data(), static_cast<aurea::u32>(v.size()), pixel == YES);
+}
+
+- (void)setPreviewSurround:(int32_t)rgb {
+    if (auto* e = self.engine) e->set_preview_surround(rgb);
 }
 
 @end

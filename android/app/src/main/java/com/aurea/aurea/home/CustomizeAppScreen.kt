@@ -1,5 +1,7 @@
 package com.aurea.aurea.home
 
+import com.aurea.aurea.editor.AddBarIdIcon
+import com.aurea.aurea.editor.addBarLabel
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -49,9 +51,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.aurea.aurea.R
-import com.aurea.aurea.editor.ADD_BAR_CAPTIONS
-import com.aurea.aurea.editor.AddBarIcon
-import com.aurea.aurea.editor.AddTab
 import com.aurea.aurea.editor.AppCustomization
 import com.aurea.aurea.editor.AppCustomizationState
 import com.aurea.aurea.editor.ButtonOrder
@@ -184,12 +183,8 @@ private fun sizeLabel(size: ButtonSize) = when (size) {
 
 @Composable
 private fun addBarItems(): List<CustomItem> = AppCustomization.ADD_BAR_DEFAULT.mapNotNull { id ->
-    if (id == ADD_BAR_CAPTIONS) {
-        CustomItem(id, stringResource(R.string.panel_legendas)) { c -> CupertinoIcon(CupertinoGlyph.CaptionsBubble, 20.dp, c) }
-    } else {
-        val tab = AddTab.entries.firstOrNull { it.name == id } ?: return@mapNotNull null
-        CustomItem(id, stringResource(tab.label)) { c -> AddBarIcon(tab, 20.dp, c) }
-    }
+    val label = addBarLabel(id) ?: return@mapNotNull null
+    CustomItem(id, stringResource(label)) { c -> AddBarIdIcon(id, 20.dp, c) }
 }
 
 @Composable

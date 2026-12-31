@@ -1,5 +1,7 @@
 #include "TestFramework.hpp"
+#include "aurea/export/ExportAttempts.hpp"
 #include "aurea/export/ExportRecovery.hpp"
+#include "aurea/scene3d/Shape3D.hpp"
 #include "aurea/project/FileIO.hpp"
 #include "aurea/project/Serialization.hpp"
 #include "aurea/text/FontManager.hpp"
@@ -215,6 +217,30 @@ AUREA_TEST(ExportRecovery, UnsupportedEphemeralSourcesFailWithoutChangingEditor)
     recovery::Package package; std::unique_ptr<Project> frozen;
     AUREA_CHECK_EQ(recovery::capture(p, p.timeline().root(), ExportSettings{}, {}, frozen, package).code(), Errc::NotSupported);
     AUREA_CHECK(!frozen); AUREA_CHECK_EQ(p.asset(id)->sourcePath, std::string("fd:123"));
+}
+
+// Discord 1586359106976088064: E0-6-3 em qualquer tamanho (720x720, 1080x1080, 1080x1920).
+AUREA_TEST(ExportRecovery, ShapeTexturesByUriOrMissingDoNotRefuseTheExport) {
+    for (const auto& [w, h] : {std::pair{720u, 720u}, std::pair{1080u, 1080u}, std::pair{1080u, 1920u}}) {
+        const auto size = export_attempt_frame_size(w, h, 0, false);
+        AUREA_CHECK_EQ(size.width, w); AUREA_CHECK_EQ(size.height, h);
+    }
+    for (const char* image : {"content://media/external/images/1", "docs:formas3d/sumiu.png"}) {
+        auto p = project();
+        scene3d::Shape3DSpec spec = scene3d::default_shape3d(scene3d::Shape3DKind::Cube);
+        for (auto& part : spec.parts) part.image = image;
+        Asset a; a.kind = AssetKind::Model3D; a.sourcePath = scene3d::encode_shape3d(spec); (void)use(p, p.add_asset(a));
+        const auto resolve = [](const std::string& s) { return s.rfind("docs:", 0) == 0 ? std::string{} : s; };
+        recovery::Package package; std::unique_ptr<Project> frozen;
+        AUREA_CHECK_EQ(recovery::capture(p, p.timeline().root(), ExportSettings{}, resolve, frozen, package).code(), Errc::NotSupported);
+        AUREA_CHECK(recovery::capture(p, p.timeline().root(), ExportSettings{}, resolve, frozen, package, false).ok());
+        AUREA_CHECK(frozen != nullptr);
+    }
+    // Vídeo sem arquivo continua recusado, com o motivo certo.
+    auto p = project(); Asset v; v.kind = AssetKind::Video; v.sourcePath = "docs:sumiu.mp4"; (void)use(p, p.add_asset(v));
+    recovery::Package package; std::unique_ptr<Project> frozen;
+    AUREA_CHECK_EQ(recovery::capture(p, p.timeline().root(), ExportSettings{}, [](const std::string&) { return std::string{}; },
+        frozen, package, false).code(), Errc::MediaSourceMissing);
 }
 
 AUREA_TEST(ExportRecovery, ColonInLocalFilenameIsNotAnEphemeralUriScheme) {

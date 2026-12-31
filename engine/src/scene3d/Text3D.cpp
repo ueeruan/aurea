@@ -1993,7 +1993,7 @@ ImportResult build_text3d(const text::Font& font, const Text3DSpec& spec,
         Image image;
         const std::string path = resolvePath ? resolvePath(spec.texturePath) : spec.texturePath;
         const u64 held = scene_asset_memory_bytes(*asset);
-        if (held < memoryBudget && load_shape3d_image(path, maxTextureSize, image, memoryBudget - held)) {
+        if (held < memoryBudget && load_shape3d_texture(path, maxTextureSize, image, memoryBudget - held)) {
             image.name = "Text texture";
             const i32 index = static_cast<i32>(asset->images.size());
             asset->images.push_back(std::move(image));

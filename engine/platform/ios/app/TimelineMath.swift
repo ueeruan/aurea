@@ -672,33 +672,33 @@ enum GestureLimit {
 //  "Omega" de TimelineMath.kt; os mesmos números (verify/check_timeline_omega.py).
 // =============================================================================
 
-/// As cores dos clipes na UI v2 (19/12/2026): tons claros com o nome em tinta escura, como na
-/// imagem que o dono mandou. Par de `AmClipColors` (TimelineMath.kt): os mesmos valores.
+/// As cores das camadas (31/12/2026, desenho "Folha" escolhido pelo dono): uma cor viva e lisa por
+/// tipo, com o nome em tinta escura. Par de `AmClipColors` (TimelineMath.kt): os mesmos valores.
 enum AmClipColors {
-    /// A forma alterna três tons vizinhos, um por camada.
-    static let shape: [UInt32] = [0xFF48B3CE, 0xFF4EC4C1, 0xFF4CBDC6]
-    /// O nome do clipe.
-    static let ink: UInt32 = 0xFF14181F
+    /// O nome do clipe e o símbolo no bloco do tipo.
+    static let ink: UInt32 = 0xFF0C1016
+    /// A onda do áudio.
+    static let wave: UInt32 = 0xFF06331A
 
-    /// `kind` = o tipo da camada no motor; `id` escolhe o tom da forma.
-    static func of(kind: Int, id: Int64) -> UInt32 {
+    static func of(kind: Int) -> UInt32 {
         switch kind {
-        case 5:
-            let count = Int64(shape.count)
-            return shape[Int(((id % count) + count) % count)]
-        case 4: return 0xFFF9B048            // texto
-        case 6, 7: return 0xFFBCC2CD         // nulo e ajuste
-        case 12: return 0xFFE8838A           // grupo
-        case 1: return 0xFF8FA6F0            // vídeo
-        case 2: return 0xFF86C7F0            // imagem
-        case 3: return 0xFF7FD19B            // áudio
-        case 8: return 0xFFB7A6F2            // câmera
-        case 9: return 0xFFF2D06B            // luz
-        case 10: return 0xFFF29A6B           // objeto 3D
-        case 11: return 0xFFE79AC8           // partículas
-        default: return 0xFFBCC2CD
+        case 5: return 0xFF12CDBC            // forma
+        case 4: return 0xFFFFA21F            // texto
+        case 6, 7: return 0xFF9DB2CC         // nulo e ajuste
+        case 12: return 0xFFFF5C7C           // grupo
+        case 1: return 0xFF6C74FF            // vídeo
+        case 2: return 0xFF2FB0F8            // imagem
+        case 3: return 0xFF2FD36B            // áudio
+        case 8: return 0xFF9D6BFF            // câmera
+        case 9: return 0xFFFFD43B            // luz
+        case 10: return 0xFFFF7B42           // objeto 3D
+        case 11: return 0xFFFF6FC4           // partículas
+        default: return 0xFF9DB2CC
         }
     }
+
+    /// Nome branco: mídia (sobre as miniaturas) e câmera.
+    static func lightLabel(kind: Int) -> Bool { kind == 1 || kind == 2 || kind == 8 }
 }
 
 /// 0.3.4 (bugs-034, cores): cor do cartão do clipe, identidade própria do AUREA

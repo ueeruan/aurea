@@ -18,8 +18,8 @@
 namespace aurea::android {
 namespace {
 
-aaudio_data_callback_result_t data_cb(AAudioStream*, void* user, void* audioData, int32_t numFrames) {
-    static_cast<AAudioOutput*>(user)->on_data(static_cast<f32*>(audioData), numFrames);
+aaudio_data_callback_result_t data_cb(AAudioStream* stream, void* user, void* audioData, int32_t numFrames) {
+    static_cast<AAudioOutput*>(user)->on_data(reinterpret_cast<AAudioStreamStruct*>(stream), static_cast<f32*>(audioData), numFrames);
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
@@ -73,11 +73,13 @@ Status AAudioOutput::open_stream_locked() noexcept {
     // segura o som quando a CPU está ocupada com decode e render (dois estalava).
     const int32_t burst = AAudioStream_getFramesPerBurst(s);
     if (burst > 0) AAudioStream_setBufferSizeInFrames(s, burst * 4);
+    burst_ = burst;
+    seenXRuns_ = 0;
     streamBase_.store(delivered_.load());
     stream_ = reinterpret_cast<AAudioStreamStruct*>(s);
     bufferFrames_ = static_cast<u32>(std::max<int32_t>(0, AAudioStream_getBufferSizeInFrames(s)));
     deviceId_ = AAudioStream_getDeviceId(s);
-    latency_.store(bufferFrames_, std::memory_order_relaxed);
+    latency_.store(bufferFrames_.load(std::memory_order_relaxed), std::memory_order_relaxed);
     AUREA_LOG_INFO("audio: AAudio %u Hz, burst %d, buffer %d quadros", sampleRate_, burst,
                    AAudioStream_getBufferSizeInFrames(s));
     return OkStatus;
@@ -170,7 +172,7 @@ bool AAudioOutput::presented(u64 nowNs, i64& frames) noexcept {
     const i32 device = AAudioStream_getDeviceId(stream);
     if (device != deviceId_) {
         deviceId_ = device;
-        latency_.store(bufferFrames_, std::memory_order_relaxed);
+        latency_.store(bufferFrames_.load(std::memory_order_relaxed), std::memory_order_relaxed);
     }
     int64_t pos = 0, t = 0;
     if (AAudioStream_getTimestamp(stream, CLOCK_MONOTONIC, &pos, &t) != AAUDIO_OK || pos < 0 || t <= 0)
@@ -193,7 +195,18 @@ u32 AAudioOutput::latency_frames() const noexcept {
     return latency_.load(std::memory_order_relaxed);
 }
 
-void AAudioOutput::on_data(f32* out, i32 frames) noexcept {
+void AAudioOutput::on_data(AAudioStreamStruct* stream, f32* out, i32 frames) noexcept {
+    // 1.2.7: o sistema avisou que o buffer secou (som picotado): um burst a mais por
+    // engasgo, até a capacidade do stream. As duas chamadas são permitidas no callback.
+    auto* s = reinterpret_cast<AAudioStream*>(stream);
+    if (const int32_t xruns = AAudioStream_getXRunCount(s); xruns > seenXRuns_) {
+        seenXRuns_ = xruns;
+        const int32_t size = AAudioStream_getBufferSizeInFrames(s);
+        if (burst_ > 0 && size > 0 && size + burst_ <= AAudioStream_getBufferCapacityInFrames(s)) {
+            const int32_t grown = AAudioStream_setBufferSizeInFrames(s, size + burst_);
+            if (grown > 0) bufferFrames_.store(static_cast<u32>(grown), std::memory_order_relaxed);
+        }
+    }
     if (fn_) fn_(ctx_, out, static_cast<u32>(frames));
     else std::memset(out, 0, static_cast<usize>(frames) * audio::kMixChannels * sizeof(f32));
     delivered_.fetch_add(frames, std::memory_order_release);

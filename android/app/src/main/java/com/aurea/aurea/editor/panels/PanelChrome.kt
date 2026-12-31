@@ -1,5 +1,12 @@
 package com.aurea.aurea.editor.panels
 
+import com.aurea.aurea.ui.ds.MinKeyBar
+import com.aurea.aurea.ui.ds.MinTabs
+import com.aurea.aurea.ui.ds.MinTab
+import com.aurea.aurea.ui.ds.LocalAureaMin
+import com.aurea.aurea.ui.theme.LocalBoldBall
+import com.aurea.aurea.ui.theme.aureaPick
+import com.aurea.aurea.ui.theme.AureaSkin
 import com.aurea.aurea.ui.i18n.mirrorInRtl
 import com.aurea.aurea.engine.ExpressionLook
 import com.aurea.aurea.ui.ds.expressionColor
@@ -265,8 +272,8 @@ internal fun ParamTabs(
                     .weight(1f)
                     .fillMaxHeight()
                     .padding(horizontal = 3.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (on) AureaColors.AccentDim else AureaColors.Chip)
+                    .then(if (AureaSkin.on) Modifier.aureaPick(on, AureaSkin.Capsule, AureaColors.Chip)
+                        else Modifier.clip(RoundedCornerShape(9.dp)).background(if (on) AureaColors.AccentDim else AureaColors.Chip))
                     .tocavel(shrink = 1f) { onSelect(i) }
                     .padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.Center,
@@ -281,13 +288,13 @@ internal fun ParamTabs(
                         TextStyle(
                             fontSize = PanelMetrics.ParamTabsText,
                             fontWeight = if (on) FontWeight.W700 else FontWeight.W500,
-                            color = if (on) AureaColors.Accent else AureaColors.Text,
+                            color = if (on) (if (AureaSkin.on) Color.White else AureaColors.Accent) else AureaColors.Text,
                         ),
                     ),
                 )
                 if (animated(i)) {
                     Spacer(Modifier.width(5.dp))
-                    Box(Modifier.size(5.dp).background(AureaColors.Accent, CircleShape))
+                    Box(Modifier.size(5.dp).background(if (on && AureaSkin.on) Color.White else AureaColors.Accent, CircleShape))
                 }
             }
         }
@@ -481,6 +488,10 @@ internal class PanelRail(
     val onMore: (() -> Unit)? = null,
     val moreActive: Boolean = false,
     val supportsAnimation: Boolean = true,
+    /** Barra de keyframes do desenho sem caixas (Efeitos): ir ao keyframe anterior e ao próximo. */
+    val keyBar: Boolean = false,
+    val onPreviousKey: (() -> Unit)? = null,
+    val onNextKey: (() -> Unit)? = null,
     // Omega efeitos (área 07): o ⋯ a 15 % e sem toque (o ⋯ da lista de efeitos
     // fica inativo com os controles de um efeito abertos, como na referência).
     val moreEnabled: Boolean = true,
@@ -539,13 +550,34 @@ internal fun PanelFrame(
     val tall = tallHeader != null && LocalTallPanel.current
     // Aba sem ícone não cabe numa coluna só de ícones: aí a faixa com rótulo continua.
     val side = iconTabs && !tall && tabs.all { it.glyph != null || it.icon != null }
-    val railWidth = if (side) iconTabsWidth() else PanelFrameDefaults.RailWidth
+    val railWidth = if (side) (if (AureaSkin.on) SkinRail else iconTabsWidth()) else PanelFrameDefaults.RailWidth
+    val skin = AureaSkin.on
     var askDeleteAll by remember { mutableStateOf(false) }
     var curveWarning by remember { mutableStateOf(false) }
-    Column(
+    if (LocalAureaMin.current && leftColumn == null) {
+        // Efeitos e 3D: sem trilho nem colunas. O ‹, o título e o ⋮ são os da barra de cima.
+        PublishBarActions(rail.moreEntries)
+        Column(modifier.fillMaxSize().testTag("panel.frame")) {
+            if (tabs.size >= 2) MinTabs(tabs.map { MinTab(it.id, it.label, it.tag ?: "panel.tab.${it.id}") }, selectedTab, onTab)
+            Column(
+                Modifier.fillMaxWidth().weight(1f).testTag("panel.content")
+                    .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                content = content,
+            )
+            if (trailing != null) trailing()
+            if (rail.keyBar) MinKeyBar(
+                look = rail.keyframeLook, onPrevious = rail.onPreviousKey, onKey = rail.onKeyframe,
+                onKeyLong = if (rail.onDeleteAllKeyframes != null) ({ if (rail.keyframeLook == KeyframeLook.KeyHere) askDeleteAll = true }) else null,
+                onNext = rail.onNextKey, curveOn = rail.curveReady,
+                onCurve = rail.onCurve?.let { open -> { if (rail.curveReady) open() else curveWarning = true } },
+                expression = rail.expression, onExpression = rail.onExpression,
+            )
+        }
+    } else Column(
         modifier
             .fillMaxSize()
-            .background(AureaColors.PanelFrameBackground)
+            .background(if (skin) Color.Transparent else AureaColors.PanelFrameBackground)
+            .then(if (skin) Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp) else Modifier)
             .testTag("panel.frame"),
     ) {
         if (tall) Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).testTag("panel.tall.header"), content = tallHeader!!)
@@ -560,7 +592,7 @@ internal fun PanelFrame(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .background(AureaColors.PanelFrameContent)
+                    .then(if (skin) Modifier.clip(AureaSkin.Well).background(AureaSkin.well) else Modifier.background(AureaColors.PanelFrameContent))
                     .testTag("panel.content")
                     .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                 content = content,
@@ -602,22 +634,23 @@ internal fun PanelFrame(
 @Composable
 private fun SideTabs(tabs: List<PanelTab>, selectedId: String?, onTab: (String) -> Unit, width: Dp, labels: Boolean) {
     val icon = if (labels) 22.dp else 24.dp
-    Column(Modifier.width(width).fillMaxHeight().selectableGroup()) {
+    Column(Modifier.width(width).fillMaxHeight().then(if (AureaSkin.on) Modifier.clip(AureaSkin.Well).background(AureaSkin.tile) else Modifier).selectableGroup()) {
         tabs.forEachIndexed { index, tab ->
             val alt = tab.alt
             val shown = if (alt != null && selectedId == alt.id) alt else tab
             val selected = selectedId == shown.id
-            val tint = if (selected) AureaColors.Accent else AureaColors.Text
+            val tint = if (selected) (if (AureaSkin.on) Color.White else AureaColors.Accent) else AureaColors.Text
             Column(
-                Modifier.weight(1f).fillMaxWidth().padding(3.dp).clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) AureaColors.Accent.copy(alpha = 0.14f) else Color.Transparent)
+                Modifier.weight(1f).fillMaxWidth().padding(3.dp)
+                    .then(if (AureaSkin.on) Modifier.aureaPick(selected, AureaSkin.Tile)
+                        else Modifier.clip(RoundedCornerShape(10.dp)).background(if (selected) AureaColors.Accent.copy(alpha = 0.14f) else Color.Transparent))
                     .testTag(tab.tag ?: "panel.tab.$index")
                     .then(if (labels) Modifier else Modifier.semantics { contentDescription = shown.label })
                     .selectable(selected = selected, role = Role.Tab) { onTab(if (selectedId == tab.id && alt != null) alt.id else tab.id) },
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                shown.glyph?.let { CupertinoIcon(it, icon, tint) }
+                shown.glyph?.let { OnPick(selected) { CupertinoIcon(it, icon, tint) } }
                 shown.icon?.let { Icon(it, contentDescription = null, tint = tint, modifier = Modifier.size(icon)) }
                 if (labels) Text(shown.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = AureaType.Base.merge(TextStyle(fontSize = 11.sp, color = tint)))
             }
@@ -636,18 +669,18 @@ internal fun InspectorTabs(tabs: List<PanelTab>, selectedId: String?, onTab: (St
             val alt = tab.alt
             val shown = if (alt != null && selectedId == alt.id) alt else tab
             val selected = selectedId == shown.id
-            val tint = if (selected) AureaColors.Accent else AureaColors.Text
+            val tint = if (selected) (if (AureaSkin.on) Color.White else AureaColors.Accent) else AureaColors.Text
             Row(
                 Modifier.heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) AureaColors.Accent.copy(alpha = 0.14f) else Color.Transparent)
+                    .then(if (AureaSkin.on) Modifier.padding(vertical = 4.dp).aureaPick(selected, AureaSkin.Capsule)
+                        else Modifier.clip(RoundedCornerShape(10.dp)).background(if (selected) AureaColors.Accent.copy(alpha = 0.14f) else Color.Transparent))
                     .testTag(tab.tag ?: "panel.tab.$index")
                     .selectable(selected = selected, role = Role.Tab) { onTab(if (selectedId == tab.id && alt != null) alt.id else tab.id) }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                shown.glyph?.let { CupertinoIcon(it, 18.dp, tint) }
+                shown.glyph?.let { OnPick(selected) { CupertinoIcon(it, 18.dp, tint) } }
                 shown.icon?.let { Icon(it, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp)) }
                 Text(shown.label, style = AureaType.Base.merge(TextStyle(fontSize = 14.sp, color = tint)))
             }
@@ -655,14 +688,25 @@ internal fun InspectorTabs(tabs: List<PanelTab>, selectedId: String?, onTab: (St
     }
 }
 
+/** Largura dos trilhos soltos: com as folgas, o conteúdo fica do tamanho de antes. */
+private val SkinRail = 48.dp
+
+/** Em cima do tubo azul a bolinha dos ícones é branca. */
+@Composable
+private fun OnPick(selected: Boolean, icon: @Composable () -> Unit) {
+    if (selected && AureaSkin.on) androidx.compose.runtime.CompositionLocalProvider(LocalBoldBall provides Color.White) { icon() } else icon()
+}
+
 @Composable
 private fun FrameDivider() {
+    if (AureaSkin.on) { Spacer(Modifier.width(6.dp)); return }
     Box(Modifier.width(PanelFrameDefaults.Divider).fillMaxHeight().background(AureaColors.PanelFrameDivider))
 }
 
 @Composable
 private fun RailColumn(rows: Int, content: @Composable (Dp) -> Unit) {
-    BoxWithConstraints(Modifier.width(LocalRailWidth.current).fillMaxHeight()) {
+    BoxWithConstraints(Modifier.width(LocalRailWidth.current).fillMaxHeight()
+        .then(if (AureaSkin.on) Modifier.clip(AureaSkin.Well).background(AureaSkin.tile) else Modifier)) {
         val count = rows.coerceAtLeast(1)
         val overflow = constraints.hasBoundedHeight && maxHeight < PanelMetrics.Touch * count
         val height = if (constraints.hasBoundedHeight) maxOf(PanelMetrics.Touch, maxHeight / count) else PanelMetrics.Touch
@@ -823,7 +867,7 @@ internal fun PanelBar(
         modifier
             .fillMaxWidth()
             .height(ShellDims.TopBar)
-            .background(AureaColors.PanelBar)
+            .background(if (AureaSkin.on) AureaColors.EditorTopBar else AureaColors.PanelBar)
             .then(tag?.let { Modifier.testTag(it) } ?: Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -835,8 +879,10 @@ internal fun PanelBar(
                 .tocavel(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
-            CupertinoIcon(CupertinoGlyph.ChevronLeft, 22.dp, AureaColors.Text)
+            if (AureaSkin.on) Box(Modifier.size(34.dp).background(AureaColors.Chip, CircleShape))
+            CupertinoIcon(CupertinoGlyph.ChevronLeft, if (AureaSkin.on) 20.dp else 22.dp, AureaColors.Text)
         }
+        if (AureaSkin.on) Spacer(Modifier.width(4.dp))
         Text(
             title,
             maxLines = 1,
@@ -856,7 +902,8 @@ internal fun PanelBar(
                         .tocavel { moreOpen = true },
                     contentAlignment = Alignment.Center,
                 ) {
-                    CupertinoIcon(CupertinoGlyph.Ellipsis, 22.dp, AureaColors.Text)
+                    if (AureaSkin.on) Box(Modifier.size(34.dp).background(AureaColors.Chip, CircleShape))
+                    CupertinoIcon(CupertinoGlyph.Ellipsis, if (AureaSkin.on) 20.dp else 22.dp, AureaColors.Text)
                 }
                 AnchoredMenu(
                     expanded = moreOpen,

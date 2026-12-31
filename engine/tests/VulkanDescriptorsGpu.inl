@@ -83,4 +83,58 @@ AUREA_TEST(VulkanDescriptorsGpu, ColdPbrDrawRemainsValidAcrossProjectResets) {
     engine.shutdown();
     AUREA_CHECK_EQ(vk::Backend::validation_errors() - errors, 0u);
 }
+// 1.2.7: abrir um projeto 3D esgotava os descritores no Adreno (um conjunto
+// novo por desenho). Desenhos com os mesmos recursos dividem o conjunto, e o
+// "Recuperar" abre sem desenhar o 3D que derrubou o app.
+inline PFN_vkAllocateDescriptorSets gRealAllocateSets = nullptr;
+inline std::atomic<u32> gAllocatedSets{0};
+inline VKAPI_ATTR VkResult VKAPI_CALL count_descriptor_sets(VkDevice d, const VkDescriptorSetAllocateInfo* i, VkDescriptorSet* o) {
+    gAllocatedSets += i->descriptorSetCount;
+    return gRealAllocateSets(d, i, o);
+}
+AUREA_TEST(VulkanDescriptorsGpu, RepeatedDrawsShareSetsAndLightOpenSkipsTheScene) {
+    AUREA_REQUIRE_GPU();
+    Engine engine;
+    EngineConfig config;
+    auto* backend = new vk::Backend();
+    config.backend = backend;
+    config.backendConfig.enableValidation = true;
+    config.disableAutosave = true;
+    config.workerCount = 2;
+    AUREA_CHECK(engine.initialize(config).ok());
+    const u32 errors = vk::Backend::validation_errors();
+    gRealAllocateSets = backend->device_dispatch().vkAllocateDescriptorSets;
+    backend->device_dispatch().vkAllocateDescriptorSets = &count_descriptor_sets;
+    const auto shot = [&](u32& sets) {
+        Image8 image;
+        gAllocatedSets = 0;
+        AUREA_CHECK(engine.capture_frame_rgba(160, image.rgba, image.width, image.height).ok());
+        sets = gAllocatedSets.load();
+        return coverage(image);
+    };
+    AUREA_CHECK(engine.new_project(160, 90, 30., "conjuntos").ok());
+    AUREA_CHECK(engine.add_shape3d(0, "cubo").ok());
+    u32 one = 0, many = 0, light = 0, back = 0;
+    (void)shot(one);
+    const f32 before = shot(one);
+    for (int i = 0; i < 24; ++i) AUREA_CHECK(engine.add_shape3d(0, "cubo").ok());
+    (void)shot(many);
+    (void)shot(many);
+    AUREA_CHECK(before > .01f);
+    const std::string path = "aurea_teste_abertura_leve.aurea";
+    AUREA_CHECK(engine.save_project(path.c_str()).ok());
+    AUREA_CHECK(engine.load_project(path.c_str(), true).ok());
+    AUREA_CHECK((engine.last_load_notice() & Engine::kLoadLight) != 0);
+    const f32 hidden = shot(light);
+    AUREA_CHECK(engine.load_project(path.c_str()).ok());
+    AUREA_CHECK((engine.last_load_notice() & Engine::kLoadLight) == 0);
+    const f32 shown = shot(back);
+    std::printf("    conjuntos: 1 cubo %u, 25 cubos %u, leve %u; cobertura leve %.3f, normal %.3f\n", one, many, light, hidden, shown);
+    AUREA_CHECK(many < one + 25);   // antes: um por desenho em cada passe
+    AUREA_CHECK(hidden < .001f);
+    AUREA_CHECK(shown > .01f);
+    AUREA_CHECK_EQ(vk::Backend::validation_errors() - errors, 0u);
+    engine.shutdown();
+    std::remove(path.c_str()); std::remove((path + ".bak").c_str());
+}
 #endif

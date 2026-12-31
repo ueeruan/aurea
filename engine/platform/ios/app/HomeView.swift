@@ -731,12 +731,16 @@ struct OmegaHomeTopBar: View {
     var body: some View {
         HStack(spacing: 0) {
             Button(action: onMenu) {
-                CupertinoGlyph.text(CupertinoGlyph.LineHorizontal3, size: 21, color: AureaColors.lightText)
+                CupertinoGlyph.text(CupertinoGlyph.LineHorizontal3, size: AureaSkin.on ? 19 : 21, color: AureaColors.lightText)
+                    .aureaDisc(size: 38)
                     .frame(width: 48, height: 48).contentShape(Rectangle())
             }
             .buttonStyle(AureaPressStyle())
             .accessibilityLabel(AureaText.t("home_tab_settings"))
             .accessibilityIdentifier("home.menu")
+            if AureaSkin.on {
+                HomeBrandLogo(bare: true).frame(width: 30, height: 30).padding(.leading, 6).padding(.trailing, 7)
+            }
             Text(verbatim: "Aurea").font(.aurea(size: 23, weight: .bold))
                 .foregroundStyle(AureaColors.lightText).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -748,8 +752,9 @@ struct OmegaHomeTopBar: View {
                         .font(.aurea(size: 13, weight: .semibold)).foregroundStyle(AureaColors.lightText)
                         .lineLimit(1).frame(maxWidth: 93)
                 }
-                .padding(.horizontal, 10).frame(minHeight: 44)
-                .background(AureaColors.lightSurface, in: RoundedRectangle(cornerRadius: 11))
+                .padding(.horizontal, 10).frame(minHeight: AureaSkin.on ? 40 : 44)
+                .background(AureaSkin.on ? AureaColors.chip : AureaColors.lightSurface, in: RoundedRectangle(cornerRadius: AureaSkin.radius(11, 22)))
+                .frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(AureaPressStyle())
             .accessibilityLabel(AureaText.t("home_project_import"))
@@ -764,7 +769,8 @@ struct OmegaHomeTopBar: View {
             }
             if let onWhatsNew {
                 Button(action: onWhatsNew) {
-                    CupertinoGlyph.text(CupertinoGlyph.Sparkles, size: 22, color: AureaColors.lightText)
+                    CupertinoGlyph.text(CupertinoGlyph.Sparkles, size: AureaSkin.on ? 20 : 22, color: AureaColors.lightText)
+                        .aureaDisc(size: 38)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(AureaPressStyle()).padding(.leading, 4)
@@ -792,7 +798,7 @@ struct OmegaHomeTopBar: View {
                 .frame(width: 30, height: 30).background(AureaColors.lightInk, in: Circle())
         } else {
             CupertinoGlyph.text(CupertinoGlyph.PersonCropCircle, size: 22, color: AureaColors.homeOnAvatar)
-                .frame(width: 30, height: 30).background(AureaColors.homeAvatar, in: Circle())
+                .frame(width: AureaSkin.on ? 38 : 30, height: AureaSkin.on ? 38 : 30).background(AureaSkin.on ? AureaColors.chip : AureaColors.homeAvatar, in: Circle())
         }
     }
 }
@@ -952,9 +958,12 @@ struct OmegaHomeDock: View {
                 tab(.community, CupertinoGlyph.Person3, CupertinoGlyph.Person3Fill, "social_community", "home.community")
                     .frame(width: width)
                 Button(action: onCreate) {
-                    CupertinoGlyph.text(CupertinoGlyph.Plus, size: 30, color: AureaColors.onAccent)
-                        .frame(width: 48, height: 48)
-                        .background(AureaColors.accent, in: RoundedRectangle(cornerRadius: 15))
+                    CupertinoGlyph.text(CupertinoGlyph.Plus, size: AureaSkin.on ? 28 : 30, color: AureaSkin.on ? Color.white : AureaColors.onAccent)
+                        .frame(width: AureaSkin.on ? 54 : 48, height: AureaSkin.on ? 54 : 48)
+                        .background {
+                            if AureaSkin.on { Circle().fill(AureaSkin.ball(54)) }
+                            else { RoundedRectangle(cornerRadius: 15).fill(AureaColors.accent) }
+                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(AureaPressStyle())
@@ -974,7 +983,7 @@ struct OmegaHomeDock: View {
                                 .lineLimit(1).truncationMode(.tail)
                         }
                         .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
-                        .background(pluginSelected ? AureaColors.accentDim : .clear, in: RoundedRectangle(cornerRadius: 12))
+                        .background(pluginSelected && !AureaSkin.on ? AureaColors.accentDim : .clear, in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(plugin.0)
@@ -984,19 +993,23 @@ struct OmegaHomeDock: View {
                 }
             }.frame(maxHeight: .infinity)
         }
-        .padding(.horizontal, 8).padding(.vertical, 8)
+        .padding(.horizontal, 8).padding(.vertical, AureaSkin.on ? 3 : 8)
         .frame(maxWidth: 480)
+        // Visual do AUREA: o dock solto da borda, em cápsula (62 + 6 em cima e o resto embaixo = a altura de sempre).
+        .frame(height: AureaSkin.on ? 62 : OmegaHomeDims.dock)
+        .background { if AureaSkin.on { Capsule().fill(AureaColors.surface) } }
+        .padding(.horizontal, AureaSkin.on ? 8 : 0)
         .frame(height: OmegaHomeDims.dock)
         .frame(maxWidth: .infinity)
-        .background(AureaColors.lightSurface.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { AureaColors.lightDivider.frame(height: 1) }
+        .background((AureaSkin.on ? AureaColors.homePage : AureaColors.lightSurface).ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { if !AureaSkin.on { AureaColors.lightDivider.frame(height: 1) } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.dock")
     }
 
     private func tab(_ kind: HomeTabKind, _ glyph: Character, _ glyphOn: Character, _ label: String, _ tag: String) -> some View {
         let on = selected == kind
-        let ink = on ? AureaColors.lightAccentInk : AureaColors.lightTextMuted
+        let ink: Color = on ? (AureaSkin.on ? AureaColors.lightText : AureaColors.lightAccentInk) : AureaColors.lightTextMuted
         return Button { onSelect(kind) } label: {
             VStack(spacing: 2) {
                 CupertinoGlyph.text(on ? glyphOn : glyph, size: 24, color: ink)
@@ -1004,7 +1017,7 @@ struct OmegaHomeDock: View {
                     .lineLimit(1).truncationMode(.tail)
             }
             .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
-            .background(on ? AureaColors.accentDim : .clear, in: RoundedRectangle(cornerRadius: 12))
+            .background(on && !AureaSkin.on ? AureaColors.accentDim : .clear, in: RoundedRectangle(cornerRadius: 12))
         }.buttonStyle(.plain).padding(.horizontal, 2)
             .accessibilityLabel(AureaText.t(label))
             .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
@@ -1857,7 +1870,7 @@ struct NewProjectSheet: View {
             autoEditButton
             musicEditButton
             uiModeToggle
-            Text(AureaText.t(uiMode == AureaUiMode.edit ? "ui_mode_edit_hint" : "ui_mode_composition_hint"))
+            Text(AureaText.t(uiModeHint))
                 .font(.aurea(size: 12)).foregroundStyle(AureaColors.lightTextMuted).multilineTextAlignment(.center)
                 .frame(maxWidth: 320).padding(.top, 6)
             nameField.padding(.top, 29)
@@ -1886,11 +1899,33 @@ struct NewProjectSheet: View {
 
     /// (1) A interface como o alternador Projeto · Elemento da referência (44, raio 8).
     private var uiModeToggle: some View {
-        OmegaSegmented(values: [AureaUiMode.composition, AureaUiMode.edit], selected: $uiMode,
-                       label: { AureaText.t($0 == AureaUiMode.edit ? "ui_mode_edit" : "ui_mode_composition") },
+        OmegaSegmented(values: [AureaUiMode.composition, AureaUiMode.cut, AureaUiMode.edit], selected: $uiMode,
+                       label: { AureaText.t(Self.uiModeName($0)) },
                        height: 44, radius: 8,
-                       tag: { $0 == AureaUiMode.edit ? "newProject.uiMode.edit" : "newProject.uiMode.composition" })
+                       tag: { Self.uiModeTag($0) })
             .frame(maxWidth: 320)
+    }
+
+    private var uiModeHint: String {
+        switch uiMode {
+        case AureaUiMode.edit: return "ui_mode_edit_hint"
+        case AureaUiMode.cut: return "ac_mode_hint"
+        default: return "ui_mode_composition_hint"
+        }
+    }
+    private static func uiModeName(_ mode: UInt32) -> String {
+        switch mode {
+        case AureaUiMode.edit: return "ui_mode_edit"
+        case AureaUiMode.cut: return "ac_mode_name"
+        default: return "ui_mode_composition"
+        }
+    }
+    private static func uiModeTag(_ mode: UInt32) -> String {
+        switch mode {
+        case AureaUiMode.edit: return "newProject.uiMode.edit"
+        case AureaUiMode.cut: return "newProject.uiMode.cut"
+        default: return "newProject.uiMode.composition"
+        }
     }
 
     /// (3) O nome: 40 (até 320), 15, dica = nome sugerido, ✕ que limpa.
@@ -3037,8 +3072,8 @@ private struct HomeMediaPicker: UIViewControllerRepresentable {
     }
 }
 
-/// A INTERFACE do projeto em dois cartões (Composição, com o selo "Padrão",
-/// e Edição). Fica para os Ajustes do projeto no editor (escuro, AppPanels.swift);
+/// A INTERFACE do projeto em três cartões (Composição, com o selo "Padrão",
+/// AUREACUT e Edição). Fica para os Ajustes do projeto no editor (escuro, AppPanels.swift);
 /// a folha "Novo projeto" usa o alternador da referência (`OmegaSegmented`).
 struct UiModeChoice: View {
     let selected: UInt32
@@ -3047,6 +3082,7 @@ struct UiModeChoice: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             card(AureaUiMode.composition, title: "ui_mode_composition", hint: "ui_mode_composition_hint", id: "newProject.uiMode.composition")
+            card(AureaUiMode.cut, title: "ac_mode_name", hint: "ac_mode_hint", id: "newProject.uiMode.cut")
             card(AureaUiMode.edit, title: "ui_mode_edit", hint: "ui_mode_edit_hint", id: "newProject.uiMode.edit")
         }
     }

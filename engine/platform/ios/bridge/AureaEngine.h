@@ -439,6 +439,8 @@ NS_SWIFT_NAME(AureaEngine)
 @property (nonatomic, readonly, copy) NSString* compositionName;
 /// Pré-composição aberta (0 = principal).
 @property (nonatomic, readonly) uint32_t precompDepth;
+/// Passos do Desfazer agora, com a fila já aplicada.
+@property (nonatomic, readonly) uint32_t undoSteps;
 - (BOOL)openPrecomp:(long long)layerId;
 - (BOOL)closePrecomp;
 // --- 0.5.3: o grupo aberto NA timeline (EngineGroupInline.cpp) -----------------
@@ -573,9 +575,26 @@ NS_SWIFT_NAME(AureaEngine)
 - (void)rippleDeleteLayers:(NSArray<NSNumber*>*)layerIds;
 - (void)setEditMode:(BOOL)on;
 @property(nonatomic, readonly) BOOL timelineEditMode;
-/// Interface do projeto (0.2.5): 0 = Composição (padrão), 2 = Edição. Só a tela muda.
+/// Interface do projeto (0.2.5): 0 = Composição (padrão), 3 = AUREACUT, 2 = Edição.
 - (BOOL)setProjectUiMode:(uint32_t)mode NS_SWIFT_NAME(setProjectUiMode(_:));
 @property(nonatomic, readonly) uint32_t projectUiMode;
+// AUREACUT (modo 3): as regras moram no motor (EngineCut.cpp).
+/// "Vincular": o que está por cima acompanha o corte de baixo.
+- (void)setCutFollow:(BOOL)on NS_SWIFT_NAME(setCutFollow(_:));
+/// Garante a trilha principal e a duração no fim do conteúdo; sem passo de desfazer. YES = algo mudou.
+- (BOOL)cutPrepare;
+/// Mídias entram na trilha principal, na emenda mais perto de `frame` (negativo = no fim). Um passo de desfazer.
+- (BOOL)cutInsertMain:(NSArray<NSNumber*>*)layerIds frame:(int64_t)frame NS_SWIFT_NAME(cutInsertMain(_:frame:));
+/// O corte sai da trilha principal para uma faixa por cima, em `frame` (negativo = no mesmo tempo).
+- (BOOL)cutToOverlay:(long long)layerId atFrame:(int64_t)frame NS_SWIFT_NAME(cutToOverlay(_:atFrame:));
+/// Move na linha do tempo: laneOf 0 = a faixa dela ou a primeira em que couber; -1 = faixa nova; restack para camada recém-criada.
+- (BOOL)cutPlace:(long long)layerId start:(int64_t)start length:(int64_t)length laneOf:(long long)lane restack:(BOOL)restack
+    NS_SWIFT_NAME(cutPlace(_:start:length:laneOf:restack:));
+/// Cópia encostada no fim do original; 0 = recusado.
+- (long long)cutDuplicate:(long long)layerId NS_SWIFT_NAME(cutDuplicate(_:));
+- (long long)cutBackdrop:(long long)layerId NS_SWIFT_NAME(cutBackdrop(_:));
+/// Junta passos de desfazer: -1 só devolve a marca de agora; com a marca (0 inclusive), tudo desde ela vira um passo só.
+- (int64_t)mergeUndo:(int64_t)mark NS_SWIFT_NAME(mergeUndo(_:));
 /// "Para camada": linha própria acima da trilha principal; atFrame >= 0 leva ao quadro. Um passo de desfazer.
 - (BOOL)moveClipToOverlay:(long long)layerId atFrame:(int64_t)frame NS_SWIFT_NAME(moveClipToOverlay(_:atFrame:));
 /// "Para trilha principal": entra no fim dela, magnético. Um passo de desfazer.
@@ -2215,6 +2234,8 @@ NS_SWIFT_NAME(AureaEngine)
 - (uint32_t)pasteStyleParts:(NSArray<NSNumber*>*)ids parts:(uint32_t)parts NS_SWIFT_NAME(pasteStyleParts(_:parts:));
 /// Modos de visão da prévia (0 normal, 1 só as escolhidas, 2 escolhidas a 50 %) e pixels reais. Nunca no export.
 - (void)setPreviewView:(uint32_t)mode ids:(NSArray<NSNumber*>*)ids pixel:(BOOL)pixel NS_SWIFT_NAME(setPreviewView(_:ids:pixel:));
+/// A cor em volta da composição na prévia (0xRRGGBB); negativo = a de fábrica. Nunca no export.
+- (void)setPreviewSurround:(int32_t)rgb NS_SWIFT_NAME(setPreviewSurround(_:));
 @end
 
 // =============================================================================

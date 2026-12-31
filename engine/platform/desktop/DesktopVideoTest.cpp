@@ -150,7 +150,7 @@ int wmain(int argc, wchar_t** argv) {
     auto nativeInitialize = sym<jboolean(JNICALL*)(JNIEnv*, jclass, jlong, jfloat, jstring, jstring, jboolean, jlongArray,
                                                    jintArray, jstring)>(ENGINE(nativeInitialize));
     auto nativeStartupError = sym<jstring(JNICALL*)(JNIEnv*, jclass, jlong)>(ENGINE(nativeStartupError));
-    auto nativeLoadProject = sym<jint(JNICALL*)(JNIEnv*, jclass, jlong, jstring)>(ENGINE(nativeLoadProject));
+    auto nativeLoadProject = sym<jint(JNICALL*)(JNIEnv*, jclass, jlong, jstring, jboolean)>(ENGINE(nativeLoadProject));
     auto nativeAttachSurface = sym<jboolean(JNICALL*)(JNIEnv*, jclass, jlong, jobject, jint, jint)>(ENGINE(nativeAttachSurface));
     auto nativeSubmitCommands = sym<jint(JNICALL*)(JNIEnv*, jclass, jlong, jobject, jint, jobject, jint)>(ENGINE(nativeSubmitCommands));
     auto nativeCaptureFrame = sym<jint(JNICALL*)(JNIEnv*, jclass, jlong, jint, jobject, jintArray)>(ENGINE(nativeCaptureFrame));
@@ -200,7 +200,7 @@ int wmain(int argc, wchar_t** argv) {
         jstr((work / L"docs").wstring()), JNI_FALSE, probeArray, codecArray, jstr((work / L"plugins").wstring())) == JNI_TRUE;
     check(initialized, "nativeInitialize");
     if (!initialized) { std::printf("       erro: %s\n", str(nativeStartupError(env, nullptr, h)).c_str()); return 1; }
-    const jint loaded = nativeLoadProject(env, nullptr, h, jstr(project.wstring()));
+    const jint loaded = nativeLoadProject(env, nullptr, h, jstr(project.wstring()), JNI_FALSE);
     std::printf("       projeto: %ls (resultado %d)\n", project.filename().c_str(), loaded);
     check(loaded == 0, "nativeLoadProject");
 

@@ -760,6 +760,7 @@ struct Shape3DPanelSection: View {
     @State private var selectedVector: String?
     @State private var activeScalar: String?
     @Environment(\.amParams) private var am
+    @Environment(\.aureaMin) private var bare
 
     /// Jeito do Alight Motion (par do Shape3DSection.kt): partes num cartão, dividir noutro.
     @ViewBuilder private func amShape(_ info: Shape3DInfo, _ part: Int, _ title: String) -> some View {
@@ -788,6 +789,11 @@ struct Shape3DPanelSection: View {
             model.refreshModel(force: true)
         }
         return AmRowHost(row: "shape3d.part.\(part)", look: here != 0 ? .keyHere : animated != 0 ? .animated : .none, toggle: mark) { _, focus in
+            if bare {
+                // O ◆ da parte inteira (as 9 trilhas dela).
+                MinLine(label: AureaText.t("amin_part_pose"), look: here != 0 ? .keyHere : animated != 0 ? .animated : .none,
+                        keyTag: "shape3d.key", onKey: mark) { EmptyView() }
+            }
             partRows(part, v, focus: focus)
             AmNavRow(glyph: CupertinoGlyph.ArrowCounterclockwise, label: AureaText.t("shape3d_reset"), tag: "shape3d.part.reset", chevron: false) { resetPart(part) }
         }
@@ -987,7 +993,7 @@ struct Shape3DPanelSection: View {
                 .accessibilityLabel(AureaText.t("shape3d_split_more"))
                 .accessibilityIdentifier("shape3d.split.more")
         }.frame(height: 44)
-        chip(AureaText.t("shape3d_split_apply"), on: true) {
+        chip(AureaText.t("shape3d_split_apply"), on: true, verb: true) {
             model.splitShape3D(layerId, axis: splitAxis, count: splitCount)
         }
         .accessibilityIdentifier("shape3d.split.apply")
@@ -1034,16 +1040,19 @@ struct Shape3DPanelSection: View {
         return thumbs.image(key)
     }
 
-    private func chip(_ label: String, on: Bool, dot: Color? = nil, thumb: UIImage? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func chip(_ label: String, on: Bool, dot: Color? = nil, thumb: UIImage? = nil, verb: Bool = false, action: @escaping () -> Void) -> some View {
+        // `verb`: uma ação ("Dividir"), não uma escolha; sem caixas ela é só a palavra na cor da marca.
+        let ink: Color = bare ? (verb ? AureaSkin.brand : minInk(on)) : on ? AureaColors.accent : AureaColors.text
+        return Button(action: action) {
             HStack(spacing: 6) {
                 // Parte: a bola do material (com a imagem, se houver); a cor chapada até ela chegar.
                 if let dot { MaterialBallView(image: thumb, fallback: dot, size: 26) }
-                Text(label).font(.aurea(size: 12)).foregroundStyle(on ? AureaColors.accent : AureaColors.text)
+                Text(label).font(bare ? minFont(on, 13) : .aurea(size: 12)).foregroundStyle(ink)
             }
             .padding(.leading, dot == nil ? 12 : 6).padding(.trailing, 12).padding(.vertical, dot == nil ? 6 : 3)
             .frame(minHeight: am ? 38 : 44)
-            .background(on ? AureaColors.accentDim : am ? AureaColors.fxLowSurface : AureaColors.chip, in: RoundedRectangle(cornerRadius: am ? AmMetrics.radius : 8))
+            .background(bare ? Color.clear : on ? AureaColors.accentDim : am ? AureaColors.fxLowSurface : AureaColors.chip, in: RoundedRectangle(cornerRadius: am ? AmMetrics.radius : 8))
+            .overlay(alignment: .bottom) { if bare { MinDot(on: on && !verb) } }
             .contentShape(Rectangle())
         }.buttonStyle(AureaPressStyle())
     }

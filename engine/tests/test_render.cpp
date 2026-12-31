@@ -2230,6 +2230,54 @@ AUREA_TEST(SceneCuts, TopmostVisibleCameraWins) {
     AUREA_CHECK_NEAR(comp_camera(*f.comp, FrameIndex{5}, 1920, 1080).position.x, 700.f, .001f);
 }
 
+// 1.2.7 (Discord): Retime óptico num clipe com câmera rastreada tremia: a imagem
+// mostrava outro quadro da fonte e a câmera seguia lida no quadro da timeline.
+AUREA_TEST(SceneCuts, TrackedCameraFollowsTheRetimedSourceFrame) {
+    RenderFixture f;
+    const auto videoId = f.comp->add_layer(LayerKind::Video, "fonte rastreada");
+    const auto camId = f.comp->add_layer(LayerKind::Camera, "camera rastreada");
+    for (const LayerId id : {videoId, camId}) {
+        f.comp->layer(id)->start = FrameIndex{20};
+        f.comp->layer(id)->end = FrameIndex{80};
+    }
+    Layer* cam = f.comp->layer(camId);
+    cam->camera.active = true;
+    cam->cameraTrackSource = videoId;
+    Track& px = cam->tracks.get_or_create(TrackProperty::PositionX);
+    const f32 shake[4] = {0.0f, 40.0f, -30.0f, 15.0f};   // o tremido da filmagem, quadro a quadro
+    auto pose = [&](i64 i) { return 100.0f * static_cast<f32>(i) + shake[i % 4]; };
+    for (i64 i = 0; i < 60; ++i) px.set(cam->local_time(FrameIndex{20 + i}), pose(i), Interpolation::Linear);
+    auto x = [&](i64 t) { return comp_camera(*f.comp, FrameIndex{t}, 1920, 1080).position.x; };
+    AUREA_CHECK_NEAR(x(30), pose(10), .01f);
+
+    EffectInstance e;
+    e.type = effect_type_id(effect_keys::kOpticalRetime);
+    e.id = 1;
+    const ParameterRegistry* params = f.effects.params(e.type);
+    AUREA_CHECK(params != nullptr); if (!params) return;
+    for (u32 i = 0; i < params->count(); ++i) {
+        ParamSlot s;
+        s.constant = params->at(i).defaultValue;
+        e.params.push_back(s);
+    }
+    f.comp->layer(videoId)->effects.push_back(e);   // padrão: 50 %, Mistura com vetores
+    AUREA_CHECK_NEAR(x(20), pose(0), .01f);
+    AUREA_CHECK_NEAR(x(30), pose(5), .01f);
+    AUREA_CHECK_NEAR(x(31), 0.5f * (pose(5) + pose(6)), .01f);   // quadro inventado no meio
+    AUREA_CHECK_NEAR(x(40), pose(10), .01f);
+
+    // Sem vetores + Mais próximo: a imagem repete o quadro e a câmera também.
+    auto& fx = f.comp->layer(videoId)->effects[0];
+    fx.params[4].constant = ParamValue::scalar(0.0f);
+    fx.params[5].constant = ParamValue::scalar(0.0f);
+    AUREA_CHECK_NEAR(x(31), pose(5), .01f);
+    fx.enabled = false;
+    AUREA_CHECK_NEAR(x(31), pose(11), .01f);
+    fx.enabled = true;
+    f.comp->layer(camId)->cameraTrackSource = {};   // câmera comum: nada muda
+    AUREA_CHECK_NEAR(x(31), pose(11), .01f);
+}
+
 AUREA_TEST(SceneCuts, PanoramaRespectsItsOwnHalfOpenIntervalWithoutRequiringACamera) {
     RenderFixture f;
     auto& env = f.comp->environment();

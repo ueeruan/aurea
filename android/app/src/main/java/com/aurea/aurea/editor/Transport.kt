@@ -1,5 +1,6 @@
 package com.aurea.aurea.editor
 
+import com.aurea.aurea.ui.theme.AureaSkin
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -138,7 +139,8 @@ private fun TransportBarContent(store: EditorStore, ui: EditorUi) {
     // 19/12/2026 (pedido do dono): o tracinho de volta também na UI v2, mais à vista; arrastar
     // qualquer ponto da barra para cima ou para baixo troca as alturas ([previewDividerDrag]).
     Box(
-        Modifier.align(Alignment.TopCenter).padding(top = 3.dp).size(if (amFlowOn) 48.dp else 42.dp, 4.dp)
+        // Com o play em folha (34 de altura) o tracinho sobe e afina: não encosta nele.
+        Modifier.align(Alignment.TopCenter).padding(top = if (AureaSkin.on) 0.dp else 3.dp).size(if (amFlowOn) 48.dp else 42.dp, if (AureaSkin.on) 3.dp else 4.dp)
             .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = if (amFlowOn) 0.5f else 0.28f)),
     )
     if (amFlowOn) Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -365,11 +367,16 @@ internal fun PlayButton(store: EditorStore, modifier: Modifier = Modifier, tag: 
     ) {
         // 0.4.1 (mockup "interface 03"): o ▶ do mockup, sem círculo, no destaque; tocando,
         // o ⏸ gira pelas cores do arco-íris (rgbCycleColor).
-        TransportGlyph(if (playing) TransportIcon.Pause else TransportIcon.Play, 18.dp,
+        // 31/12/2026 (play "Folha", escolhido pelo dono): azul chapado, dois cantos opostos redondos.
+        if (AureaSkin.on) {
+            Box(Modifier.size(40.dp, 34.dp).background(AureaSkin.play, AureaSkin.PlayShape), contentAlignment = Alignment.Center) {
+                TransportGlyph(if (playing) TransportIcon.Pause else TransportIcon.Play, 18.dp, Color.White)
+            }
+        } else TransportGlyph(if (playing) TransportIcon.Pause else TransportIcon.Play, 18.dp,
             rgbCycleColor(running = playing && !com.aurea.aurea.effects.rememberReduceMotion(), idle = AureaColors.Accent))
         if (store.preRenderPreparing || progress.running || progress.complete) {
             val color = AureaColors.Accent
-            Canvas(Modifier.size(40.dp)) {
+            Canvas(Modifier.size(if (AureaSkin.on) 45.dp else 40.dp)) {
                 drawArc(color, -90f, 360f * if (store.preRenderPreparing) 0.08f else progress.fraction,
                     false, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = StrokeCap.Round))
             }
@@ -380,7 +387,7 @@ internal fun PlayButton(store: EditorStore, modifier: Modifier = Modifier, tag: 
                 CupertinoIcon(
                     CupertinoGlyph.Repeat,
                     11.dp,
-                    AureaColors.Accent,
+                    if (AureaSkin.on) AureaColors.Keyframe else AureaColors.Accent,
                     Modifier.align(Alignment.BottomEnd),
                 )
             }

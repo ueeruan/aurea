@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="amin_add">Añadir</string>
+    <string name="amin_use">Usar</string>
+    <string name="amin_search_effect">Buscar efecto</string>
+    <string name="amin_favorites">Favoritos</string>
+    <string name="amin_recents">Recientes</string>
+    <string name="amin_new_category">Categoría</string>
+    <string name="amin_manage_plugins">Administrar plugins</string>
+    <string name="amin_details">Detalles del efecto</string>
+    <string name="amin_favorite">Añadir a favoritos</string>
+    <string name="amin_unfavorite">Quitar de favoritos</string>
+    <string name="amin_move_before">Mover antes</string>
+    <string name="amin_move_after">Mover después</string>
+    <string name="amin_all_effects">Todos los efectos</string>
+    <string name="amin_effects_empty">Toca Añadir para probar un efecto en esta capa.</string>
+    <string name="amin_create">Crear</string>
+    <string name="amin_more">Más</string>
+    <string name="amin_scene">Escena</string>
+    <string name="amin_photo_3d">Foto en 3D</string>
+    <string name="amin_my_model">Mi modelo</string>
+    <string name="amin_part_pose">Pose de la parte</string>
+    <string name="amin_left">Izquierda</string>
+    <string name="amin_right">Derecha</string>
+    <string name="amin_up">Arriba</string>
+    <string name="amin_down">Abajo</string>
+    <string name="amin_drag_light">Arrastra la luz</string>
+    <string name="amin_light_position">Posición de la luz</string>
+    <string name="amin_shadow">Sombra</string>
+    <string name="amin_light_env">Ambiente de la luz</string>
+    <string name="amin_show_background">Mostrar en el fondo</string>
+    <string name="amin_more_settings">Más ajustes</string>
+    <string name="amin_more_settings_hint">Luz, efectos, calidad</string>
+</resources>

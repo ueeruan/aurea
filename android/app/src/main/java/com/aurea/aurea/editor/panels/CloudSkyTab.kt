@@ -101,8 +101,9 @@ internal fun CloudSkyTab(env: PanelEnv, host: FxHost? = null) {
                 com.aurea.aurea.ui.ds.MenuEntry.Item(stringResource(res), selected = value == current, tag = "panel3d.sky.type.$value") { pick(value) }
             }
         }
+        val bare = com.aurea.aurea.ui.ds.LocalAureaMin.current
         val head: @Composable () -> Unit = {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 6.dp).clip(RoundedCornerShape(5.dp)).background(AureaColors.FxListSurface)
+            Row(Modifier.fillMaxWidth().then(if (bare) Modifier else Modifier.padding(horizontal = 6.dp).padding(top = 6.dp).clip(RoundedCornerShape(5.dp)).background(AureaColors.FxListSurface))
                 .testTag("panel3d.sky"), verticalAlignment = Alignment.CenterVertically) {
                 val title = stringResource(R.string.cloud3d_type_title)
                 AmLabel(title)

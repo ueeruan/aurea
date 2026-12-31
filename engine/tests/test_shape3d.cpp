@@ -42,14 +42,14 @@ std::string temp_file(const char* name) {
 }
 
 /// PNG de teste: quadriculado vermelho/azul (8×8 casas).
-std::string checker_png(const char* name) {
+std::string checker_png(const char* name, u32 side = 64) {
     test::Image8 img;
-    img.width = img.height = 64;
-    img.rgba.resize(64u * 64u * 4u);
-    for (u32 y = 0; y < 64; ++y)
-        for (u32 x = 0; x < 64; ++x) {
-            u8* p = &img.rgba[(static_cast<usize>(y) * 64 + x) * 4];
-            const bool a = ((x / 8) + (y / 8)) % 2 == 0;
+    img.width = img.height = side;
+    img.rgba.resize(static_cast<usize>(side) * side * 4u);
+    for (u32 y = 0; y < side; ++y)
+        for (u32 x = 0; x < side; ++x) {
+            u8* p = &img.rgba[(static_cast<usize>(y) * side + x) * 4];
+            const bool a = ((x / (side / 8)) + (y / (side / 8))) % 2 == 0;
             p[0] = a ? 230 : 20; p[1] = 30; p[2] = a ? 20 : 230; p[3] = 255;
         }
     const std::string path = temp_file(name);
@@ -87,6 +87,31 @@ AUREA_TEST(Shape3D, ImageDecodeChecksPeakBudgetAndCacheDoesNotRetainClosedSource
     Image reopened;
     AUREA_CHECK(load_shape3d_image(path, 64, reopened, 128 * 1024));
     AUREA_CHECK_EQ(reopened.width, 64u);
+    std::remove(path.c_str());
+}
+
+// Discord 1586405808680206336: num projeto cheio a imagem do cubo virava "ausente".
+AUREA_TEST(Shape3D, TextureShrinksToTheRoomLeftInsteadOfGoingMissing) {
+    const std::string path = checker_png("aurea-shape-tight.png", 1024);
+    Image tight;
+    AUREA_CHECK(load_shape3d_texture(path, 1024, tight, 512 * 512 * 4));
+    AUREA_CHECK_EQ(tight.width, 512u);
+    Image none;
+    AUREA_CHECK(!load_shape3d_texture(path, 1024, none, 16 * 1024));
+    // A versão reduzida não fica no lugar da inteira.
+    Image full;
+    AUREA_CHECK(load_shape3d_texture(path, 1024, full, 64ull << 20));
+    AUREA_CHECK_EQ(full.width, 1024u);
+    // A cópia já viva em outra forma serve mesmo sem espaço: não custa nada.
+    Image again;
+    AUREA_CHECK(load_shape3d_texture(path, 1024, again, 0));
+    AUREA_CHECK(again.sharedRgba == full.sharedRgba);
+    // Dez cubos com a mesma imagem seguram uma só.
+    SceneAsset a, b;
+    a.images.push_back(full); b.images.push_back(again);
+    SharedPixelLedger ledger;
+    ledger.add(a);
+    AUREA_CHECK(ledger.new_bytes(b) + 1024ull * 1024 * 4 <= scene_asset_memory_bytes(b));
     std::remove(path.c_str());
 }
 

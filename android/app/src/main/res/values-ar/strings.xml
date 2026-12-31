@@ -933,6 +933,7 @@
     <string name="settings_group_theme">السمة</string>
     <string name="settings_theme_note">يغيّر ألوان التطبيق فورًا. الفيديو المُصدَّر لا يتغير.</string>
     <string name="theme_aurea">Aurea</string>
+    <string name="theme_night">ليل</string>
     <string name="theme_midnight">منتصف الليل</string>
     <string name="theme_graphite">جرافيت</string>
     <string name="theme_emerald">زمرد</string>
@@ -2563,6 +2564,7 @@
     <string name="app_text_anim_add_failed">تعذّرت إضافة حركة النص.</string>
     <string name="app_open_notice_damaged">كان الملف الرئيسي تالفًا؛ فتحنا آخر نسخة صالحة</string>
     <string name="app_open_notice_partial">فُتح المشروع مع أجزاء مفقودة (تم الاحتفاظ بالملف الأصلي)</string>
+    <string name="app_open_notice_light">فُتح المشروع في الوضع الخفيف: لا تظهر في المعاينة الطبقات ثلاثية الأبعاد ولا الطبقات التي عليها تأثير مفعّل. أوقف الطبقة المسببة للمشكلة أو احذفها ثم افتح المشروع من جديد من الشاشة الرئيسية</string>
     <string name="app_open_notice_old_version">مشروع من إصدار سابق: تم الاحتفاظ بنسخة من الأصل</string>
     <string name="app_open_notice_missing">لم يُعثر على %1$d من ملفات الوسائط/الخطوط/النماذج — يبقى مكانها معلَّمًا لإعادة الربط</string>
     <string name="app_project_copy_title">%1$s (نسخة)</string>

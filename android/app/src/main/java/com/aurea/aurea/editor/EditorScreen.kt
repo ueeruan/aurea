@@ -1,5 +1,7 @@
 package com.aurea.aurea.editor
 
+import androidx.compose.ui.draw.drawWithCache
+import com.aurea.aurea.ui.theme.AureaSkin
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -42,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -118,6 +121,8 @@ internal class EditorUi {
     /** 0.4.6: o chat do assistente de IA aberto. */
     var assistant by mutableStateOf(false)
     var sheet by mutableStateOf<ShellSheet?>(null)
+    /** AUREACUT: o que está aberto na tela dele (pacote cut). */
+    val cut = com.aurea.aurea.cut.CutState()
 
     /** Um dedo manipula algo no palco: o transporte vira a barra de informações. */
     var manipulating by mutableStateOf(false)
@@ -223,6 +228,8 @@ internal fun openSheet(store: EditorStore, ui: EditorUi, sheet: ShellSheet) {
  */
 internal fun shellBack(store: EditorStore, ui: EditorUi) {
     if (store.aeImportExecuting) return
+    // No AUREACUT quem abre e fecha é a tela dele; sem nada aberto, a ordem é a mesma.
+    if (store.uiMode == com.aurea.aurea.state.UI_MODE_CUT && !store.sceneEditor && com.aurea.aurea.cut.cutBack(store, ui.cut)) return
     when {
         // Omega conteúdo (área 06): o Voltar sai do modo de texto (o texto já está salvo).
         store.textEditLayer != null -> store.closeTextEdit()
@@ -259,6 +266,13 @@ internal fun shellBack(store: EditorStore, ui: EditorUi) {
 fun EditorScreen(store: EditorStore) {
     LaunchedEffect(store, store.engineReady, EditorTimelineRefresh.enabled) {
         if (store.engineReady) store.setContentBoundedPlayback(EditorTimelineRefresh.enabled)
+    }
+    // Pedido do dono (31/12/2026): sem faixas cinza em volta do quadro; a sobra tem a cor do editor.
+    val canvas = AureaColors.EditorCanvas
+    LaunchedEffect(store, store.engineReady, store.uiMode, canvas, AureaSkin.on) {
+        if (store.engineReady) store.setPreviewSurround(
+            if (AureaSkin.on && store.uiMode == com.aurea.aurea.state.UI_MODE_COMPOSITION) canvas.toArgb() and 0xFFFFFF else -1,
+        )
     }
     val ui = rememberSaveable(saver = EditorUi.Saver) { EditorUi() }
     // Aurea PC (interface do iPad): os atalhos do teclado abrem painéis desta casca.
@@ -388,6 +402,8 @@ fun EditorScreen(store: EditorStore) {
     val panelPreference = remember { mutableFloatStateOf(previewPrefs.getFloat(PANEL_HEIGHT_KEY, 0f)) }
     // A Edição vale em todos os níveis (dentro de grupo também).
     val studioWorkspace = store.uiMode == com.aurea.aurea.state.UI_MODE_EDIT
+    // AUREACUT: tela, painéis e linha do tempo próprios (pacote cut); só a Cena 3D é a de sempre.
+    val cutWorkspace = store.uiMode == com.aurea.aurea.state.UI_MODE_CUT && !store.sceneEditor
     Box(Modifier.fillMaxSize().background(AureaColors.EditorCanvas)) {
         Column(Modifier.fillMaxSize()) {
             // As barras do sistema são tratadas UMA vez, aqui: a de status no
@@ -403,16 +419,16 @@ fun EditorScreen(store: EditorStore) {
                 val w = maxWidth.value
                 val h = maxHeight.value
                 val mobileWorkspace = !com.aurea.aurea.ui.platform.PlatformFeatures.desktopAe
-                val floatingText = store.textEditLayer != null && !studioWorkspace && !ui.fullscreen && !store.sceneEditor && mobileWorkspace &&
+                val floatingText = store.textEditLayer != null && !studioWorkspace && !cutWorkspace && !ui.fullscreen && !store.sceneEditor && mobileWorkspace &&
                     w >= 600f && LocalConfiguration.current.smallestScreenWidthDp >= 600
-                val floatingCurve = !studioWorkspace && !ui.fullscreen && !store.sceneEditor && content == SheetContent.Curve &&
+                val floatingCurve = !studioWorkspace && !cutWorkspace && !ui.fullscreen && !store.sceneEditor && content == SheetContent.Curve &&
                     mobileWorkspace && w >= 600f && h >= 430f
                 val wide = !ui.fullscreen && (ui.panel != EditorPanel.Curve || floatingCurve) && EditorLayout.isWide(w, h)
                 val layoutContent = if (floatingCurve) SheetContent.Dock else content
                 val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 // Um palco por pai (ver o comentário acima): mudou o layout, o palco é
                 // recriado no lugar novo em vez de movido (o nó movido deixava o vazio).
-                val stage = remember(store, ui, store.sceneEditor, studioWorkspace,
+                val stage = remember(store, ui, store.sceneEditor, studioWorkspace, cutWorkspace,
                     if (studioWorkspace) EditorLayout.editIsWide(w, h) && !ui.fullscreen else wide) {
                     movableContentOf { modifier: Modifier -> PreviewStage(store, ui, modifier) }
                 }
@@ -430,6 +446,8 @@ fun EditorScreen(store: EditorStore) {
                     // Aurea PC: a Cena 3D do PC (SceneWorkspaceHost); nulo no celular = a de sempre.
                     val platformScene = SceneWorkspaceHost.workspace
                     if (platformScene != null) platformScene(store, ui, stage) else SceneLayoutWorkspace(store, ui, stage)
+                } else if (cutWorkspace) {
+                    com.aurea.aurea.cut.AureaCutEditor(store, ui.cut, w, h) { ui.exporting = true }
                 } else if (studioWorkspace) {
                     StudioEditor(store, ui, stage, wide = EditorLayout.editIsWide(w, h) && !ui.fullscreen)
                 } else if (wide) {
@@ -487,7 +505,7 @@ fun EditorScreen(store: EditorStore) {
                 if (ui.adding && !store.sceneEditor && studioWorkspace && !PlatformStudio.desktop) AddLayerOverlay(store, ui)
                 // Adicionar aberto: tocar no palco fecha (o palco não recebe o toque).
                 if (ui.adding && content == SheetContent.Adding && !wide && !ui.fullscreen && !store.sceneEditor &&
-                    !studioWorkspace) {
+                    !studioWorkspace && !cutWorkspace) {
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -503,7 +521,7 @@ fun EditorScreen(store: EditorStore) {
                 // 0.3.4 plugins: o painel de plugin aberto (moldura comum), alertas e consentimento.
                 com.aurea.aurea.effects.PluginEditorPanelHost(store, Modifier.align(Alignment.BottomCenter))
                 // A.01: o círculo "Voltar ao editor" no canto (a HEAD perdeu — bug 1).
-                if (ui.fullscreen) {
+                if (ui.fullscreen && !cutWorkspace) {
                     val backLabel = stringResource(R.string.editor_voltar_editor)
                     Box(
                         Modifier
@@ -595,6 +613,7 @@ fun EditorScreen(store: EditorStore) {
         val panel = assistantPanel ?: return@LaunchedEffect
         store.assistantPanel = null
         ui.assistant = false
+        if (store.uiMode == com.aurea.aurea.state.UI_MODE_CUT && com.aurea.aurea.cut.openCutPanel(store, ui.cut, panel)) return@LaunchedEffect
         when (panel) {
             "media" -> ui.mediaBrowser = true
             "export" -> ui.exporting = true
@@ -637,10 +656,10 @@ private fun NarrowEditor(
         KeepLtr {
             stage(
                 Modifier.fillMaxWidth()
-                    .padding(horizontal = if (ui.fullscreen || amFlowOn) 0.dp else ShellDims.PreviewMargin)
+                    .padding(horizontal = if (AureaSkin.on && !ui.fullscreen) 8.dp else if (ui.fullscreen || amFlowOn) 0.dp else ShellDims.PreviewMargin)
                     .height(previewH.dp)
                     // UI v2 (imagem do dono): a prévia de borda a borda entre dois fios.
-                    .then(if (ui.fullscreen || !amFlowOn) Modifier else Modifier.drawWithContent {
+                    .then(if (ui.fullscreen || !amFlowOn) Modifier else if (AureaSkin.on) Modifier.stageCard() else Modifier.drawWithContent {
                         drawContent()
                         val line = 1.dp.toPx()
                         val ink = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f)
@@ -819,7 +838,7 @@ internal fun WideEditor(
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 // Palco e timeline em LTR mesmo em árabe (ver `KeepLtr`).
                 KeepLtr {
-                    stage(Modifier.fillMaxWidth().weight(1f).padding(horizontal = ShellDims.PreviewMargin))
+                    stage(Modifier.fillMaxWidth().weight(1f).padding(horizontal = ShellDims.PreviewMargin).then(if (AureaSkin.on) Modifier.stageCard() else Modifier))
                     TransportBar(store, ui)
                     TimelineHost(store, ui, Modifier.fillMaxWidth().height(EditorLayout.wideTimeline(totalHeight).dp),
                         floatingCurve = content == SheetContent.Dock && ui.panel == EditorPanel.Curve)
@@ -850,6 +869,24 @@ internal fun WideEditor(
                 ContextArea(store, ui, c, Modifier.width(sheetWidth.dp).fillMaxHeight(), retainedPanel = retained)
             }
         }
+    }
+}
+
+/**
+ * O palco num cartão de cantos redondos. A imagem vem de uma superfície do sistema, que não aceita
+ * recorte: os quatro cantos são pintados por cima com o fundo do editor.
+ */
+private fun Modifier.stageCard(): Modifier = drawWithCache {
+    val r = androidx.compose.ui.geometry.CornerRadius(20.dp.toPx())
+    val corners = androidx.compose.ui.graphics.Path().apply {
+        fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+        // Meio pixel de folga: sem a beirada da superfície aparecendo no arredondamento.
+        addRect(androidx.compose.ui.geometry.Rect(-1f, -1f, size.width + 1f, size.height + 1f))
+        addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, r))
+    }
+    onDrawWithContent {
+        drawContent()
+        drawPath(corners, AureaColors.EditorCanvas)
     }
 }
 
@@ -1009,8 +1046,12 @@ internal fun ContextArea(store: EditorStore, ui: EditorUi, content: SheetContent
     val sheetShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val latestResize by rememberUpdatedState(resize)
     Box(if (resize != null) modifier.panelResizeDrag { latestResize } else modifier) {
+    // Visual do AUREA: a folha solta da borda; na camada, a fileira de corte fica fora dela e a
+    // própria grade desenha a folha ([LayerPanel]).
+    val loose = chrome && AureaSkin.on
     Column(
-        if (chrome) Modifier.fillMaxSize()
+        if (loose) Modifier.fillMaxSize().background(AureaColors.EditorCanvas)
+        else if (chrome) Modifier.fillMaxSize()
             .clip(sheetShape)
             .background(AureaColors.EditorPanel)
             .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f), sheetShape)
@@ -1019,7 +1060,7 @@ internal fun ContextArea(store: EditorStore, ui: EditorUi, content: SheetContent
     ) {
         // Real Camera ligada: os controles saem da prévia e ficam aqui.
         if (realCameraShowing(store)) {
-            RealCameraPanel(store, Modifier.fillMaxSize())
+            Box(if (loose) Modifier.fillMaxSize().looseSheet() else Modifier.fillMaxSize()) { RealCameraPanel(store, Modifier.fillMaxSize()) }
             return@Column
         }
         // 0.4.1 (mockup "interface 03"): a ferramenta entra deslizando da direita por cima
@@ -1048,11 +1089,12 @@ internal fun ContextArea(store: EditorStore, ui: EditorUi, content: SheetContent
                     onClose = { ui.panel = null },
                     onOpenPanel = { openPanel(store, ui, it) },
                     onOpenEffectsBrowser = { ui.effectsBrowser = true },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = if (loose) Modifier.fillMaxSize().looseSheet() else Modifier.fillMaxSize(),
                     alwaysHeader = retainedPanel != null,
                 )
             } else if (!panelPage) {
-                Column(Modifier.fillMaxSize()) {
+                val tools = content == SheetContent.Dock || content == SheetContent.Panel || content == SheetContent.Curve
+                Column(if (loose && !tools) Modifier.fillMaxSize().looseSheet() else Modifier.fillMaxSize()) {
                     if (chrome && !EditorTimelineRefresh.enabled) Spacer(Modifier.height(ShellDims.SheetHandle))
                     SheetBody {
                         when (content) {
@@ -1071,13 +1113,17 @@ internal fun ContextArea(store: EditorStore, ui: EditorUi, content: SheetContent
         }
     }
     if (chrome && resize != null) PanelResizeGrabber(resize)
-    else if (chrome) Box(
+    else if (chrome && !loose) Box(
         Modifier.align(Alignment.TopCenter).padding(top = 3.dp).size(34.dp, 4.dp)
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
             .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f)),
     )
     }
 }
+
+/** A folha solta: 8 dp dos lados, 6 embaixo, cantos redondos. */
+private fun Modifier.looseSheet(): Modifier =
+    padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 6.dp).clip(AureaSkin.Sheet).background(AureaSkin.panel)
 
 @Composable
 private fun ColumnScope.SheetBody(content: @Composable () -> Unit) {

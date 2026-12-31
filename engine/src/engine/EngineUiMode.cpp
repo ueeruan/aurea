@@ -1,5 +1,5 @@
 // =============================================================================
-//  INTERFACE DO PROJETO: Composição (padrão) ou Edição (1.1.5). As duas usam as
+//  INTERFACE DO PROJETO: Composição (padrão), AUREACUT ou Edição. As três usam as
 //  mesmas camadas e regras; só a apresentação muda. Um projeto salvo na Edição
 //  antiga, de trilha magnética, é convertido na leitura (Serialization.cpp).
 //
@@ -39,18 +39,25 @@ const Layer* deepest_media(const Composition& comp, LayerId* outId) noexcept {
 } // namespace
 
 bool Engine::set_project_ui_mode(u32 mode) noexcept {
-    if (mode != kUiModeComposition && mode != kUiModeEdit) return false;
+    if (mode != kUiModeComposition && mode != kUiModeEdit && mode != kUiModeCut) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
     if (!project_) return false;
     EditorSettings& ed = project_->editor_settings();
     if (ed.uiMode != mode) {
+        const bool leavingCut = ed.uiMode == kUiModeCut;
         ed.uiMode = static_cast<u8>(mode);
         // 1.2.6: a trilha principal da Edição não segue magnética na Composição, onde as
         // camadas são livres. Com a "Timeline magnética" ligada pela pessoa, fica.
-        if (mode == kUiModeComposition) project_->timeline().for_each_composition([&](CompositionId id, const Composition&) {
+        // A do AUREACUT não segue para nenhuma das outras duas; as faixas ficam.
+        if (mode == kUiModeComposition || leavingCut) project_->timeline().for_each_composition([&](CompositionId id, const Composition&) {
             if (Composition* c = project_->timeline().composition(id); c && !c->edit_mode()) c->release_magnetic_lines();
         });
+        if (mode == kUiModeCut) if (Composition* c = current_composition()) {
+            cut_enter_locked(*c, true);
+            bump_model_revision_locked();
+            request_render();
+        }
         publish_ui_mode_locked();
         project_->mark_dirty();
     }

@@ -503,7 +503,9 @@ public:
     /// futura → UnsupportedVersion, sem tentar cópias (abrir uma mais velha e
     /// salvar por cima perderia o trabalho). O que foi preciso fazer fica em
     /// `last_load_notice()`.
-    [[nodiscard]] Status load_project(const char* path) noexcept;
+    /// `light`: "Recuperar" (Renderer::set_light_open) — abre sem desenhar camadas
+    /// 3D nem com efeito; dura até abrir ou criar outro projeto.
+    [[nodiscard]] Status load_project(const char* path, bool light = false) noexcept;
     /// Grava: copia o modelo sob o lock (encode) e faz a E/S com fsync FORA
     /// dele. Uma gravação por vez; o "sujo" só é limpo se nada mudou durante
     /// a escrita. Disco cheio → StorageFull, com o arquivo anterior intacto.
@@ -524,6 +526,7 @@ public:
         kLoadPartial       = 1u << 1,   ///< abriu com seções faltando (a timeline veio)
         kLoadOlderFormat   = 1u << 2,   ///< formato antigo: cópia guardada antes de regravar
         kLoadMissingMedia  = 1u << 3,   ///< imagem/fonte/modelo 3D ausente: fica o espaço, religar
+        kLoadLight         = 1u << 4,   ///< abriu no modo leve: 3D e efeitos fora da prévia
     };
     [[nodiscard]] u32 last_load_notice() const noexcept { return lastLoadNotice_.load(std::memory_order_relaxed); }
     /// Assets que a última abertura não conseguiu ler (imagens + modelos + fontes).
@@ -2785,6 +2788,9 @@ public:
     bool close_precomp() noexcept;
     /// Profundidade atual (0 = principal).
     [[nodiscard]] u32 precomp_depth() noexcept;
+    /// Passos do Desfazer AGORA (aplica a fila antes). O `undoDepth` do status pode
+    /// ser o do quadro anterior quando o desenho está com o modelo.
+    [[nodiscard]] u32 undo_steps() noexcept;
     /// Nome da composição aberta.
     [[nodiscard]] std::string current_composition_name() noexcept;
     struct ExportSourceIssue { u64 composition, layer; std::string name; bool missing; };
@@ -2852,6 +2858,25 @@ private:
         std::vector<u64> previousSelection_;
         bool previousActive_ = false, previousRejected_ = false, active_ = false, mutation_ = false, restore_ = false;
     };
+    /// AUREACUT: guarda quem está por cima de cada corte e, no fim da edição, leva
+    /// junto e arruma transições e duração. Fora do modo, não faz nada.
+    class CutFollowScope {
+    public:
+        CutFollowScope(Engine& engine, Composition* comp, bool stretch = false) noexcept;
+        ~CutFollowScope();
+        CutFollowScope(const CutFollowScope&) = delete;
+        CutFollowScope& operator=(const CutFollowScope&) = delete;
+    private:
+        struct Anchor { LayerId id; i64 start, end, offset; };
+        struct Follower { LayerId id; u32 anchor; bool backdrop; };
+        Engine& engine_;
+        Composition* comp_ = nullptr;
+        bool stretch_ = false;
+        std::vector<Anchor> anchors_;
+        std::vector<Follower> followers_;
+    };
+    void cut_tidy_locked(Composition& comp, bool dropBroken) noexcept;
+    void cut_enter_locked(Composition& comp, bool promote) noexcept;
     [[nodiscard]] FrameIndex editing_frame_locked() const noexcept;
     std::atomic<u64> inlineEditOuter_{0}, inlineEditGroup_{0}, inlineEditLayer_{0}, inlineEditInner_{0};
     FrameIndex inlineSampleTime_{};
@@ -2967,9 +2992,10 @@ public:
     /// já existe não muda — a opção de cada uma manda.
     void set_edit_mode(bool on) noexcept;
     [[nodiscard]] bool edit_mode() noexcept;
-    /// INTERFACE DO PROJETO: `kUiModeComposition` (padrão) ou `kUiModeEdit`. Fica
-    /// no projeto (cada projeto reabre na interface em que foi deixado) e não
-    /// entra no desfazer: é um modo de tela, nenhuma camada muda.
+    /// INTERFACE DO PROJETO: `kUiModeComposition` (padrão), `kUiModeCut` ou
+    /// `kUiModeEdit`. Fica no projeto (cada projeto reabre na interface em que foi
+    /// deixado) e não entra no desfazer: é um modo de tela, nenhuma camada muda de
+    /// tempo nem de imagem. Entrar no AUREACUT arruma as faixas e marca a principal.
     /// false = sem projeto ou modo inválido.
     bool set_project_ui_mode(u32 mode) noexcept;
     [[nodiscard]] u32 project_ui_mode() noexcept;
@@ -2981,6 +3007,33 @@ public:
     /// "Para trilha principal": o corte entra no FIM da trilha principal,
     /// magnético, logo abaixo do trecho mais alto dela. Um passo de desfazer.
     bool move_clip_to_main_track(u64 layerId) noexcept;
+    // --- AUREACUT (kUiModeCut) — src/engine/EngineCut.cpp ---------------------------
+    /// "Vincular": o que está por cima acompanha o corte de baixo quando ele anda
+    /// (aparar, apagar, reordenar, inserir, velocidade). Ligado por padrão; som não
+    /// acompanha. Só vale com o projeto no AUREACUT.
+    void set_cut_follow(bool on) noexcept;
+    [[nodiscard]] bool cut_follow() const noexcept;
+    /// Depois de abrir, desfazer ou importar: garante a trilha principal e a duração
+    /// no fim do conteúdo. Não cria passo de desfazer. true = algo mudou.
+    bool cut_prepare() noexcept;
+    /// Mídias entram na trilha principal, em ordem, na emenda mais perto de `frame`
+    /// (negativo = no fim), e o resto abre espaço. Um passo de desfazer.
+    bool cut_insert_main(const u64* ids, u32 count, i64 frame) noexcept;
+    /// O corte sai da trilha principal para uma faixa por cima, em `atFrame`
+    /// (negativo = no mesmo tempo), e a trilha fecha o buraco.
+    bool cut_to_overlay(u64 layerId, i64 atFrame) noexcept;
+    /// Põe uma camada fora da trilha principal em `start` (negativo = onde está) com
+    /// `length` quadros (0 = a de agora). `laneOf` = entra na faixa dessa camada se
+    /// couber; 0 = a dela ou a primeira em que couber; `kTrackAbove` = faixa nova.
+    /// `restack` (camada recém-criada): imagem < efeito < figurinha e texto; o som entra até
+    /// o fim da trilha principal (`length` negativo = inteiro: narração, som extraído).
+    bool cut_place(u64 layerId, i64 start, i64 length, u64 laneOf, bool restack) noexcept;
+    /// Cópia encostada no fim do original (na trilha principal, o resto abre espaço).
+    [[nodiscard]] u64 cut_duplicate(u64 layerId) noexcept;
+    /// Uma cópia muda do clipe da trilha principal, no mesmo trecho e embaixo de tudo,
+    /// que apara, anda e sai junto com ele. Devolve a cópia (0 = não deu).
+    [[nodiscard]] u64 cut_backdrop(u64 layerId) noexcept;
+
     /// TRANSIÇÃO NUM CORTE da trilha (o quadradinho entre dois trechos): a saída
     /// de `outgoing` e a entrada de `incoming` com o mesmo tipo (0 nenhuma, 1
     /// dissolver, 2 deslizar p/ cima, 3 deslizar da esquerda, 4 zoom, 5 girar) e
@@ -3190,6 +3243,10 @@ public:
     /// outras normais). `pixelPreview`: a composição na resolução dela e a saída
     /// por vizinho mais próximo. Mudar redesenha (o quadro guardado é descartado).
     void set_preview_view(u32 selectionView, const u64* ids, u32 count, bool pixelPreview) noexcept;
+    /// A cor em volta da composição na prévia (0xRRGGBB, a do fundo do editor no tema); negativo = a
+    /// de fábrica. Só na tela, nunca no export.
+    void set_preview_surround(i32 rgb) noexcept;
+    [[nodiscard]] i32 preview_surround() noexcept;
     /// O que vale agora: modo (bits 0..7), pixels (bit 8) e quantos ids (bits 16+).
     [[nodiscard]] u32 preview_view_mode() noexcept;
     static constexpr u32 kOmegaViewMaxIds = 64;
@@ -4441,7 +4498,7 @@ private:
         CompositionId composition{};
     };
     [[nodiscard]] bool export_restart_matches_locked(const ExportRestartGuard& guard) const noexcept;
-    [[nodiscard]] Status load_project_checked(const char* path, ExportRestartGuard* guard) noexcept;
+    [[nodiscard]] Status load_project_checked(const char* path, ExportRestartGuard* guard, bool light = false) noexcept;
     /// `hyper` (job Hyper, src/hyper/HyperExport.hpp): exporta o projeto que
     /// vem nele em vez do aberto, com o grafo Hyper entre readback e encoder.
     [[nodiscard]] Status start_export_checked(const ExportSettings& settings, const char* outputPath,
@@ -4499,7 +4556,7 @@ private:
     u64                pendingExportGpuFrame_ = 0, pendingExportGpuGeneration_ = 0; ///< renderMutex_
     std::atomic<u64>   exportOriginalModelBytes_{0}; ///< extra CPU sources, outside the preview/shared model map
     u64                gpuGeneration_ = 0; ///< under renderMutex_; survives backend/device recreation
-    bool               gpuRecoveryPending_ = false; ///< renderMutex_; failed rebuild remains retryable
+    std::atomic<bool>  gpuRecoveryPending_{false}; ///< escrita sob renderMutex_; a thread de render le para tentar de novo
     Renderer           renderer_;
     /// Embrulha a fábrica da plataforma (sequência de imagens no motor). Antes
     /// de media_/thumbs_/audio_: eles usam a fábrica até serem destruídos.
@@ -4548,6 +4605,7 @@ private:
     // Omega chrome (área 02): modos de visão da prévia (EngineOmegaChrome.cpp; sob modelMutex_).
     u32 omegaViewMode_ = 0;              ///< 0 normal, 1 só as escolhidas, 2 escolhidas a 50 %
     bool omegaPixelPreview_ = false;
+    i32 previewSurround_ = -1;   ///< cor em volta da composição (Engine::set_preview_surround)
     /// O último "abaixar com a voz": o volume de antes e o que foi gravado.
     struct DuckMemory { u64 layer = 0; u64 session = 0; Track base; std::vector<Keyframe> result; } duckMemory_;
     u32 previewGuides_ = 0;              ///< set_preview_guides (EngineAeLayers.cpp)

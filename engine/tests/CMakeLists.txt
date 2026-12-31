@@ -115,6 +115,7 @@ add_executable(aurea_tests
     test_face_rig_parts.cpp   # Rig 2D v2: separar em partes, preencher, mover
     test_edit.cpp
     test_ui_mode.cpp
+    test_cut_mode.cpp
     test_plugins_v3.cpp
     test_export_attempts.cpp
     test_editor_reference.cpp

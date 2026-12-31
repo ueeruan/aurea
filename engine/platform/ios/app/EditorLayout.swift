@@ -223,6 +223,8 @@ struct ShellBarButton: View {
     var mirror = false
     /// UI v2: o desenho próprio no lugar do glifo.
     var bold: BoldGlyph? = nil
+    /// Visual do AUREA: o botão solto num disco (as barras coloridas passam `false`).
+    var disc: Bool = AureaSkin.on
     var onLongPress: (() -> Void)?
     var action: () -> Void
 
@@ -240,6 +242,7 @@ struct ShellBarButton: View {
                 // Voltar/chevrons/desfazer espelham em árabe; dentro de `keepLtr()`
                 // (transporte, timeline) o ambiente é LTR e nada vira.
                 .mirrorsInRtl(CupertinoGlyph.mirrorsInRtl(glyph))
+                .aureaDisc(disc)
                 .frame(width: width, height: height)
                 .contentShape(Rectangle())
         }

@@ -726,6 +726,43 @@ AUREA_TEST(Audio, ImportAudioCreatesAudioLayerSizedToTheSound) {
     e.shutdown();
 }
 
+// 1.2.7 (Discord, "áudio com lag"): depois de um engasgo o mixer trabalha com mais folga.
+AUREA_TEST(Audio, MixerKeepsALargerLeadAfterAnUnderrun) {
+    const SyntheticConfig cfg = audio_cfg(48000);
+    SyntheticFactory f(cfg);
+    FakeOutput out;
+    audio::AudioEngine eng;
+    eng.initialize(&f, &out, 32ull << 20);
+    auto snap = std::make_shared<audio::AudioMixSnapshot>();
+    audio::AudioClip c;
+    c.asset = 5;
+    c.start = 0;
+    c.end = 10 * 48000;
+    c.sourceLength = 10 * 48000;
+    c.fadeTo = c.end;
+    snap->clips.push_back(c);
+    snap->endSample = c.end;
+    eng.cache()->register_asset(5, audio::AudioAssetRef{"s", 10 * 48000});
+    for (i64 b = 0; b < 8; ++b) AUREA_CHECK(eng.cache()->fetch(5, b) != nullptr);
+    eng.set_snapshot(snap);
+    eng.play(0);
+    wait_until([&] { return eng.stats().queuedMs >= 120; });
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    const u32 before = eng.stats().queuedMs;
+    AUREA_CHECK(before >= 120 && before <= 140);
+
+    std::vector<f32> buf(48000 * 2);
+    eng.debug_render(buf.data(), 480);
+    eng.debug_render(buf.data(), 48000);   // o alto-falante pede muito mais do que há na fila
+    AUREA_CHECK(eng.stats().underruns >= 1u);
+    wait_until([&] { return eng.stats().queuedMs >= before + 35; });
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    AUREA_CHECK(eng.stats().queuedMs >= before + 35);
+    AUREA_CHECK(eng.stats().queuedMs <= 310);
+    eng.stop();
+    eng.shutdown();
+}
+
 AUREA_TEST(Audio, EngineClockFollowsTheSampleAtTheSpeaker) {
     const SyntheticConfig cfg = audio_cfg(48000);
     SyntheticFactory f(cfg);

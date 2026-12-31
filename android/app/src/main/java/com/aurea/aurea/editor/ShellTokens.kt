@@ -144,7 +144,7 @@ internal object OmegaChrome {
     /** 0.4.1 (mockup "interface 03"): o fundo da barra do topo (preto no AMOLED). */
     val Bar get() = AureaColors.EditorTopBar
     /** Barra da camada escolhida (A9). */
-    val LayerBar get() = AureaColors.SurfaceHigh
+    val LayerBar get() = if (com.aurea.aurea.ui.theme.AureaSkin.on) AureaColors.EditorTopBar else AureaColors.SurfaceHigh
     /** Coluna de modos, barra inferior da sele\u00E7\u00E3o e o girador da grade (S9). */
     val Column get() = AureaColors.ChipHigh
     /** O primeiro item da trilha de grupos (S10). */

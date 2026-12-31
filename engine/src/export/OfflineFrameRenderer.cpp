@@ -80,6 +80,14 @@ Status OfflineFrameRenderer::initialize(GPUBackend& gpu, const EffectRegistry& e
     if (!status.ok()) return status;
     return OkStatus;
 }
+namespace {
+/// O quadro acumula amostras de obturador 3D (com menos delas, ele fica mais leve)?
+[[nodiscard]] bool has_scene_blur(const FrameSnapshot& snap, u32 depth = 0) noexcept {
+    for (const auto& scene : snap.scenes) if (!scene.blurFrames.empty()) return true;
+    if (depth < 8) for (const auto& child : snap.nested) if (child && has_scene_blur(*child, depth + 1)) return true;
+    return false;
+}
+} // namespace
 void OfflineFrameRenderer::apply_retry_reduction(u32 level) noexcept {
     retryChecked_ = true;
     level = std::min(level, kExportRetryReductionMax);
@@ -257,7 +265,11 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
                     || !Renderer::has_unblurred_scene_targets(snapshot_));
                 // 1.2.6: antes de falhar, o quadro ainda pode usar a folga até o piso menor.
                 const bool lowerFloor = exhausted && headroomMeasure_ && !lastHeadroomFloor_;
-                if (exhausted && renderer_.export_scene_memory_reduced() && !lowerFloor) return rendered;
+                // 1.2.7: o ultimo recurso e menos amostras 3D NESTE quadro e nos
+                // seguintes; falhar aqui fazia a tela recomecar o video do zero.
+                const bool fewerSamples = exhausted && renderer_.export_scene_memory_reduced() && !lowerFloor;
+                if (fewerSamples && (requireCompleteFrames_ || !has_scene_blur(snapshot_)
+                    || retryReduction_ >= kExportRetryReductionMax)) return rendered;
                 snapshot_.release_video_frames();
                 if (gpuLock.owns_lock()) gpuLock.unlock();
                 if (const Status ready = wait_gpu(submittedFrame, settings.cancelFlag, pollingMutex, additionalCancel); !ready.ok()) return ready;
@@ -266,6 +278,11 @@ Status OfflineFrameRenderer::render(const Project& project, CompositionId compos
                 if (const Status ready = renderer_.reclaim_failed_transients(); !ready.ok()) return ready;
                 if (!reclaimed && rendered.code() == Errc::OutOfDeviceMemory) {
                     reclaimed = true;
+                    continue;
+                }
+                if (fewerSamples) {
+                    apply_retry_reduction(std::max(retryReduction_ + 1, 2u));
+                    (void)renderer_.trim_memory(4, ~0ull);
                     continue;
                 }
                 if (exhausted) {

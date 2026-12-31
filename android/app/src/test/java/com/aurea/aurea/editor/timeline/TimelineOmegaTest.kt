@@ -52,6 +52,27 @@ class TimelineOmegaTest {
         assertEquals(0xFF000000.toInt() or 0x808080, ClipColors.mix(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 1, 2))
     }
 
+    @Test fun `cores das camadas na cor do tema, com o nome branco legivel`() {
+        // Os tons da imagem que o dono escolheu (31/12), na marca do tema preto.
+        val black = AmClipColors.table(0xFF0A84FF.toInt())
+        assertEquals(0xFF4574B2.toInt(), black[9])
+        assertEquals(0xFF3D679E.toInt(), black[4])
+        assertEquals(0xFF335684.toInt(), black[5])
+        assertEquals(0xFF203653.toInt(), black[8])
+        // Cada marca de tema, e também preto, branco e cinza (temas personalizados).
+        val brands = intArrayOf(0x0A84FF, 0x245D8C, 0xB8FF3D, 0x0A62F5, 0x2C66A0, 0x566273, 0x1C7A5E, 0x6246B8, 0xB45A1E,
+            0x000000, 0xFFFFFF, 0x808080, 0xFFFF00, 0xFF0000)
+        for (rgb in brands) {
+            val colors = AmClipColors.table((0xFF shl 24) or rgb)
+            for (kind in colors.indices) {
+                assertEquals(0xFF, colors[kind] ushr 24)
+                assertTrue("contraste do tipo $kind em ${rgb.toString(16)}", contrastWithWhite(colors[kind]) >= 4.5)
+            }
+            // Cada tipo tem o tom dele.
+            assertEquals(10, intArrayOf(1, 2, 3, 4, 5, 8, 9, 10, 11, 12).map { colors[it] }.toSet().size)
+        }
+    }
+
     private fun contrastWithWhite(argb: Int): Double {
         fun lin(v: Int): Double { val c = v / 255.0; return if (c <= 0.04045) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4) }
         val l = 0.2126 * lin((argb ushr 16) and 0xFF) + 0.7152 * lin((argb ushr 8) and 0xFF) + 0.0722 * lin(argb and 0xFF)

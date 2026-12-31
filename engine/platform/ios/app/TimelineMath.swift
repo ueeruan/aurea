@@ -672,33 +672,95 @@ enum GestureLimit {
 //  "Omega" de TimelineMath.kt; os mesmos números (verify/check_timeline_omega.py).
 // =============================================================================
 
-/// As cores das camadas (31/12/2026, desenho "Folha" escolhido pelo dono): uma cor viva e lisa por
-/// tipo, com o nome em tinta escura. Par de `AmClipColors` (TimelineMath.kt): os mesmos valores.
+/// As cores das camadas (31/12/2026, "Cor do app", escolhida pelo dono): tons da marca do tema, um
+/// claro/escuro por tipo, com o nome sempre branco (contraste ≥ 4,5). Nulo e ajuste são quase cinza.
+/// Contas em OKLCH. Par de `AmClipColors` (TimelineMath.kt): os mesmos números.
 enum AmClipColors {
     /// O nome do clipe e o símbolo no bloco do tipo.
-    static let ink: UInt32 = 0xFF0C1016
-    /// A onda do áudio.
-    static let wave: UInt32 = 0xFF06331A
+    static let ink: UInt32 = 0xFFFFFFFF
 
-    static func of(kind: Int) -> UInt32 {
+    static let kinds: Int = 13
+
+    /// Claridade do tipo, 0 a 1.
+    static func lightness(kind: Int) -> Double {
         switch kind {
-        case 5: return 0xFF12CDBC            // forma
-        case 4: return 0xFFFFA21F            // texto
-        case 6, 7: return 0xFF9DB2CC         // nulo e ajuste
-        case 12: return 0xFFFF5C7C           // grupo
-        case 1: return 0xFF6C74FF            // vídeo
-        case 2: return 0xFF2FB0F8            // imagem
-        case 3: return 0xFF2FD36B            // áudio
-        case 8: return 0xFF9D6BFF            // câmera
-        case 9: return 0xFFFFD43B            // luz
-        case 10: return 0xFFFF7B42           // objeto 3D
-        case 11: return 0xFFFF6FC4           // partículas
-        default: return 0xFF9DB2CC
+        case 9: return 0.555                 // luz
+        case 10: return 0.54                 // objeto 3D
+        case 11: return 0.525                // partículas
+        case 4: return 0.51                  // texto
+        case 2: return 0.47                  // imagem
+        case 5: return 0.45                  // forma
+        case 1: return 0.42                  // vídeo
+        case 3: return 0.39                  // áudio
+        case 12: return 0.36                 // grupo
+        case 8: return 0.33                  // câmera
+        default: return 0.40                 // nulo e ajuste
         }
     }
 
-    /// Nome branco: mídia (sobre as miniaturas) e câmera.
-    static func lightLabel(kind: Int) -> Bool { kind == 1 || kind == 2 || kind == 8 }
+    private static func neutral(_ kind: Int) -> Bool { kind < 1 || kind > 12 || kind == 6 || kind == 7 }
+
+    /// A cor do tipo na marca `brand` (ARGB).
+    static func of(kind: Int, brand: UInt32) -> UInt32 {
+        let r: Double = linear((brand >> 16) & 0xFF)
+        let g: Double = linear((brand >> 8) & 0xFF)
+        let b: Double = linear(brand & 0xFF)
+        let lr: Double = 0.4122214708 * r, lg: Double = 0.5363325363 * g, lb: Double = 0.0514459929 * b
+        let mr: Double = 0.2119034982 * r, mg: Double = 0.6806995451 * g, mb: Double = 0.1073969566 * b
+        let sr: Double = 0.0883024619 * r, sg: Double = 0.2817188376 * g, sb: Double = 0.6299787005 * b
+        let l: Double = cbrt(lr + lg + lb)
+        let m: Double = cbrt(mr + mg + mb)
+        let s: Double = cbrt(sr + sg + sb)
+        let a: Double = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
+        let u: Double = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+        let chroma: Double = (a * a + u * u).squareRoot()
+        let vivid: Double = min(1.0, chroma / 0.10)   // marca cinza dá camadas cinza
+        var light: Double = lightness(kind: kind)
+        while true {
+            let base: Double = neutral(kind) ? 0.02 : 0.03 + 0.225 * (light - 0.2)
+            let k: Double = chroma > 1e-6 ? base * vivid / chroma : 0
+            let out: UInt32 = fromLab(light, a * k, u * k)
+            if light <= 0.3 || whiteContrast(out) >= 4.5 { return out }
+            light -= 0.01
+        }
+    }
+
+    /// As cores de todos os tipos, por `kind`, para o desenho não refazer a conta a cada quadro.
+    static func table(brand: UInt32) -> [UInt32] { (0..<kinds).map { of(kind: $0, brand: brand) } }
+
+    /// A onda do áudio: meio caminho entre a camada e o branco.
+    static func wave(_ body: UInt32) -> UInt32 { ClipColors.mix(body, ink, 1, 2) }
+
+    static func whiteContrast(_ argb: UInt32) -> Double {
+        let r: Double = 0.2126 * linear((argb >> 16) & 0xFF)
+        let g: Double = 0.7152 * linear((argb >> 8) & 0xFF)
+        let b: Double = 0.0722 * linear(argb & 0xFF)
+        return 1.05 / (r + g + b + 0.05)
+    }
+
+    private static func linear(_ v: UInt32) -> Double {
+        let c: Double = Double(v) / 255.0
+        return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    }
+
+    private static func byte(_ v: Double) -> UInt32 {
+        let c: Double = min(max(v, 0.0), 1.0)
+        let e: Double = c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1.0 / 2.4) - 0.055
+        return UInt32(min(max(Int(e * 255.0 + 0.5), 0), 255))
+    }
+
+    private static func fromLab(_ light: Double, _ a: Double, _ b: Double) -> UInt32 {
+        let x: Double = light + 0.3963377774 * a + 0.2158037573 * b
+        let y: Double = light - 0.1055613458 * a - 0.0638541728 * b
+        let z: Double = light - 0.0894841775 * a - 1.2914855480 * b
+        let l: Double = x * x * x
+        let m: Double = y * y * y
+        let s: Double = z * z * z
+        let red: UInt32 = byte(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s)
+        let green: UInt32 = byte(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s)
+        let blue: UInt32 = byte(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+        return 0xFF000000 | (red << 16) | (green << 8) | blue
+    }
 }
 
 /// 0.3.4 (bugs-034, cores): cor do cartão do clipe, identidade própria do AUREA

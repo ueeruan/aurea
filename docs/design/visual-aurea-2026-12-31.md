@@ -6,7 +6,7 @@ botão saiu do lugar, da ordem ou da função. O Aurea PC e o modo Edição mant
 - Tokens e formas: `ui/theme/AureaSkin.kt` e `AureaSkin.swift` (tubo, bolinha, folha, poço, raios).
 - Tema padrão novo: Noite. Quem já escolheu um tema continua com ele.
 - Tubo só no que está ligado ou é a ação principal; disco nos botões soltos das barras.
-- Timeline: camadas em folha, uma cor por tipo; etiqueta do tempo em tubo com número branco; alças de
+- Timeline: camadas em folha, um tom da cor do tema por tipo; etiqueta do tempo em tubo com número branco; alças de
   aparar como eram (pílula translúcida com ‹ ›); fundo, etiqueta e ícones saem do tema.
 - Marca clara demais (Old Aurea, temas personalizados) escurece no tubo até o branco ficar legível.
 - Sem faixas em volta do quadro: na Composição a cor em volta da prévia é a do editor
@@ -68,4 +68,7 @@ Referência: `build/fx3d/efeitos-minimalista.jpg` e `build/fx3d/3d-minimalista.j
 - Transporte: 7 botões, com o ▶ no meio. O painel de vista foi para o canto de cima da prévia, onde a coluna dele
   abre; volta para a barra em Ajustes › Personalizar o app.
 - Camadas da timeline: linha de 34 e barra de 29 (eram 28 e 23).
+- Cores das camadas ("Cor do app", escolhida entre cinco versões): as cores vivas por tipo saíram. Cada tipo é um
+  claro/escuro da marca do tema (OKLCH), com nome e símbolo em branco (contraste ≥ 4,5); nulo e ajuste são quase
+  cinza. Trocar o tema troca as camadas. `AmClipColors` nas duas plataformas, os mesmos números.
 - Android e iOS no mesmo trabalho. Android: visto no emulador. iOS: checagem estática; não visto em aparelho.

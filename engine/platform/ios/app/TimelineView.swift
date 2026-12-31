@@ -4305,8 +4305,8 @@ extension TimelineView {
             if moving { bar.opacity = TimelineLook.moveGhost }
             bar.clip(to: shape)
             // 1. 0.3.4 (bugs-034, cores): cor SÓLIDA do tipo, um pouco dessaturada (ClipColors.solid).
-            // Visual "Folha": a cor viva do tipo (AmClipColors), sem zebra, realce nem faixa do cursor.
-            let body: UInt32 = m.am ? AmClipColors.of(kind: row.type.kind) : ClipColors.solid(row.type.argb)
+            // Visual "Folha": o tom do tipo na cor do tema (AmClipColors), sem zebra, realce nem faixa do cursor.
+            let body: UInt32 = m.am ? AureaSkin.layerArgb(kind: row.type.kind) : ClipColors.solid(row.type.argb)
             bar.fill(Path(rect), with: .color(omegaColor(body)))
             // 2. Zebra de quadros.
             if !m.am { omegaZebra(&bar, startFrame: startF, top: top, left: left, right: right, width: width) }
@@ -4450,7 +4450,7 @@ extension TimelineView {
             path.move(to: CGPoint(x: px, y: mid - amplitude))
             path.addLine(to: CGPoint(x: px, y: mid + amplitude))
         }
-        let ink: Color = audio ? omegaColor(AmClipColors.wave) : Color.white.opacity(0.85)
+        let ink: Color = audio ? omegaColor(AmClipColors.wave(AureaSkin.layerArgb(kind: row.type.kind))) : Color.white.opacity(0.85)
         context.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
     }
 
@@ -4462,8 +4462,7 @@ extension TimelineView {
         // 17/12 (vídeo do Alight no iPhone): o nome inteiro em negrito, 6 para dentro, cortado
         // pela borda do próprio clipe (o contexto já está recortado no cartão). Sem o filtro de
         // sombra: ele desenhava cada rótulo fora da tela a cada quadro e pesava na rolagem.
-        // Sobre as miniaturas e na câmera o nome é branco; nas outras cores, tinta escura.
-        let ink: Color = m.am && !AmClipColors.lightLabel(kind: row.type.kind) ? omegaColor(AmClipColors.ink) : AureaTimeline.clipLabel
+        let ink: Color = m.am ? omegaColor(AmClipColors.ink) : AureaTimeline.clipLabel
         let text = context.resolve(Text(row.name).font(.aurea(size: m.am ? 12 : 11, weight: .bold)).foregroundColor(ink))
         context.draw(text, at: CGPoint(x: x0 + m.omegaLabelInset, y: top + m.bar / 2), anchor: .leading)
     }
@@ -4688,11 +4687,11 @@ extension TimelineView {
         }
     }
 
-    /// O bloco do tipo na cor da camada, com o símbolo em tinta escura (visual "Folha").
+    /// O bloco do tipo na cor da camada, com o símbolo em branco (visual "Folha").
     private func leafTile(_ context: inout GraphicsContext, row: TimelineRow, center: CGPoint, scale: CGFloat) {
         let side: CGFloat = 20 * scale
         let box = CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
-        context.fill(Path(roundedRect: box, cornerRadius: 6 * scale), with: .color(omegaColor(AmClipColors.of(kind: row.type.kind))))
+        context.fill(Path(roundedRect: box, cornerRadius: 6 * scale), with: .color(omegaColor(AureaSkin.layerArgb(kind: row.type.kind))))
         let ink: Color = omegaColor(AmClipColors.ink)
         let size: CGFloat = 13 * scale
         switch row.type {

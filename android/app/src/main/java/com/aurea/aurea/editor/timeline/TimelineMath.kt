@@ -690,33 +690,89 @@ internal object GestureLimit {
  * no iOS (`ClipColors.solid`).
  */
 /**
- * As cores das camadas (31/12/2026, desenho "Folha" escolhido pelo dono): uma cor viva e lisa por
- * tipo, com o nome em tinta escura. Par: `AmClipColors` (Swift).
+ * As cores das camadas (31/12/2026, "Cor do app", escolhida pelo dono): tons da marca do tema, um
+ * claro/escuro por tipo, com o nome sempre branco (contraste ≥ 4,5). Nulo e ajuste são quase cinza.
+ * Contas em OKLCH. Par: `AmClipColors` (Swift), os mesmos números.
  */
 internal object AmClipColors {
     /** O nome do clipe e o símbolo no bloco do tipo. */
-    const val INK: Int = 0xFF0C1016.toInt()
-    /** A onda do áudio. */
-    const val WAVE: Int = 0xFF06331A.toInt()
+    const val INK: Int = 0xFFFFFFFF.toInt()
 
-    /** [kind] = `LayerType.kind`. */
-    fun of(kind: Int): Int = when (kind) {
-        5 -> 0xFF12CDBC.toInt()                       // forma
-        4 -> 0xFFFFA21F.toInt()                       // texto
-        6, 7 -> 0xFF9DB2CC.toInt()                    // nulo e ajuste
-        12 -> 0xFFFF5C7C.toInt()                      // grupo
-        1 -> 0xFF6C74FF.toInt()                       // vídeo
-        2 -> 0xFF2FB0F8.toInt()                       // imagem
-        3 -> 0xFF2FD36B.toInt()                       // áudio
-        8 -> 0xFF9D6BFF.toInt()                       // câmera
-        9 -> 0xFFFFD43B.toInt()                       // luz
-        10 -> 0xFFFF7B42.toInt()                      // objeto 3D
-        11 -> 0xFFFF6FC4.toInt()                      // partículas
-        else -> 0xFF9DB2CC.toInt()
+    private const val KINDS = 13
+
+    /** Claridade do tipo ([kind] = `LayerType.kind`), 0 a 1. */
+    fun lightness(kind: Int): Double = when (kind) {
+        9 -> 0.555                                    // luz
+        10 -> 0.54                                    // objeto 3D
+        11 -> 0.525                                   // partículas
+        4 -> 0.51                                     // texto
+        2 -> 0.47                                     // imagem
+        5 -> 0.45                                     // forma
+        1 -> 0.42                                     // vídeo
+        3 -> 0.39                                     // áudio
+        12 -> 0.36                                    // grupo
+        8 -> 0.33                                     // câmera
+        else -> 0.40                                  // nulo e ajuste
     }
 
-    /** Nome branco: mídia (sobre as miniaturas) e câmera. */
-    fun lightLabel(kind: Int): Boolean = kind == 1 || kind == 2 || kind == 8
+    private fun neutral(kind: Int): Boolean = kind !in 1..12 || kind == 6 || kind == 7
+
+    /** A cor do tipo na marca [brand] (ARGB). */
+    fun of(kind: Int, brand: Int): Int {
+        val r = linear((brand ushr 16) and 0xFF)
+        val g = linear((brand ushr 8) and 0xFF)
+        val b = linear(brand and 0xFF)
+        val l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+        val m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+        val s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+        val a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
+        val u = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+        val chroma = Math.sqrt(a * a + u * u)
+        val vivid = minOf(1.0, chroma / 0.10)         // marca cinza dá camadas cinza
+        var light = lightness(kind)
+        while (true) {
+            val c = (if (neutral(kind)) 0.02 else 0.03 + 0.225 * (light - 0.2)) * vivid
+            val k = if (chroma > 1e-6) c / chroma else 0.0
+            val out = fromLab(light, a * k, u * k)
+            if (light <= 0.3 || whiteContrast(out) >= 4.5) return out
+            light -= 0.01
+        }
+    }
+
+    /** As cores de todos os tipos, por `kind`, para o desenho não refazer a conta a cada quadro. */
+    fun table(brand: Int): IntArray = IntArray(KINDS) { of(it, brand) }
+
+    /** A onda do áudio: meio caminho entre a camada e o branco. */
+    fun wave(body: Int): Int = ClipColors.mix(body, INK, 1, 2)
+
+    fun whiteContrast(argb: Int): Double {
+        val y = 0.2126 * linear((argb ushr 16) and 0xFF) + 0.7152 * linear((argb ushr 8) and 0xFF) + 0.0722 * linear(argb and 0xFF)
+        return 1.05 / (y + 0.05)
+    }
+
+    private fun linear(v: Int): Double {
+        val c = v / 255.0
+        return if (c <= 0.04045) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+    }
+
+    private fun byte(v: Double): Int {
+        val c = v.coerceIn(0.0, 1.0)
+        val e = if (c <= 0.0031308) 12.92 * c else 1.055 * Math.pow(c, 1.0 / 2.4) - 0.055
+        return (e * 255.0 + 0.5).toInt().coerceIn(0, 255)
+    }
+
+    private fun fromLab(light: Double, a: Double, b: Double): Int {
+        val x = light + 0.3963377774 * a + 0.2158037573 * b
+        val y = light - 0.1055613458 * a - 0.0638541728 * b
+        val z = light - 0.0894841775 * a - 1.2914855480 * b
+        val l = x * x * x
+        val m = y * y * y
+        val s = z * z * z
+        val red = byte(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s)
+        val green = byte(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s)
+        val blue = byte(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+        return (0xFF shl 24) or (red shl 16) or (green shl 8) or blue
+    }
 }
 
 internal object ClipColors {

@@ -1419,6 +1419,19 @@ internal class TimelinePainter(
     }
     private val omegaPillStroke = Stroke(m.omegaPillBorder)
     /** Visual "Folha": o contorno do clipe, reaproveitado a cada clipe. */
+    /** As cores das camadas no tema atual (`AmClipColors.table`), refeitas só quando a marca muda. */
+    private var leafBrand = Color.Unspecified
+    private var leafColors = IntArray(0)
+
+    private fun leafArgb(kind: Int): Int {
+        val brand = AureaColors.Brand
+        if (leafColors.isEmpty() || brand != leafBrand) {
+            leafBrand = brand
+            leafColors = AmClipColors.table(brand.toArgb())
+        }
+        return leafColors[if (kind in leafColors.indices) kind else 0]
+    }
+
     private val leafPath = Path()
     private val leafEdge = Stroke(m.leafLine * 2f)
     private val leafSelStroke = Stroke(m.leafSelected * 2f)
@@ -1744,14 +1757,14 @@ internal class TimelinePainter(
                 val clipDepth = canvas.save()
                 canvas.clipPath(barClip)
                 // 1. 0.3.4 (bugs-034, cores): cor SÓLIDA do tipo, um pouco dessaturada (ClipColors.solid).
-                // Visual "Folha": a cor viva do tipo (AmClipColors), sem zebra, realce nem faixa do cursor.
-                drawRect(Color(if (m.am) AmClipColors.of(r.type.kind) else ClipColors.solid(r.type.color.toArgb())), Offset(left, top), Size(right - left, m.bar))
+                // Visual "Folha": o tom do tipo na cor do tema (AmClipColors), sem zebra, realce nem faixa do cursor.
+                drawRect(Color(if (m.am) leafArgb(r.type.kind) else ClipColors.solid(r.type.color.toArgb())), Offset(left, top), Size(right - left, m.bar))
                 // 2. Zebra de quadros.
                 if (!m.am) omegaZebra(startF, top, left, right, view, ppf, cx)
                 // 3. Tira de miniaturas, sem véu nem divisórias.
                 bitmapPaint.alpha = 255
                 if (r.hasThumbs) drawThumbs(canvas, r, top, x0, x1, w, view, ppf, cx, fps, cache, generation, dividers = false)
-                if (m.am && r.hasThumbs) drawRect(Color(AmClipColors.of(r.type.kind)).copy(alpha = 0.26f), Offset(left, top), Size(right - left, m.bar))
+                if (m.am && r.hasThumbs) drawRect(Color(leafArgb(r.type.kind)).copy(alpha = 0.26f), Offset(left, top), Size(right - left, m.bar))
                 // 4. Onda.
                 if (r.type == LayerType.Audio || r.type == LayerType.Video) omegaWave(canvas, r, top, x0, x1, w, view, ppf, cx)
                 // 17/12 (vídeo do Alight): faixa clara de 12 dp onde o cursor cruza o clipe.
@@ -1796,7 +1809,7 @@ internal class TimelinePainter(
             if (m.am && (r.hasThumbs || selected)) {
                 AureaSkin.leafInto(leafPath, left, top, right, bottom, m.density)
                 clipPath(leafPath) {
-                    if (r.hasThumbs) drawPath(leafPath, Color(AmClipColors.of(r.type.kind)), style = leafEdge)
+                    if (r.hasThumbs) drawPath(leafPath, Color(leafArgb(r.type.kind)), style = leafEdge)
                     if (selected) drawPath(leafPath, AureaTimeline.ClipSelected, style = leafSelStroke)
                 }
             }
@@ -1894,7 +1907,7 @@ internal class TimelinePainter(
         }
         if (k == 0) return
         if (m.am) {
-            leafWavePaint.color = if (audio) AmClipColors.WAVE else Color.White.copy(alpha = 0.85f).toArgb()
+            leafWavePaint.color = if (audio) AmClipColors.wave(leafArgb(r.type.kind)) else Color.White.copy(alpha = 0.85f).toArgb()
             leafWavePaint.strokeWidth = m.leafWave
             canvas.drawLines(waveLines, 0, k, leafWavePaint)
             return
@@ -1918,9 +1931,8 @@ internal class TimelinePainter(
             omegaFullNames.put(r.id, NameLayout(r.name, 0, measured))
             measured
         }
-        // Sobre as miniaturas e na câmera o nome é branco; nas outras cores, tinta escura.
         drawText(
-            layout, color = if (m.am && !AmClipColors.lightLabel(r.type.kind)) Color(AmClipColors.INK) else AureaTimeline.ClipLabel,
+            layout, color = if (m.am) Color(AmClipColors.INK) else AureaTimeline.ClipLabel,
             topLeft = Offset(x0 + m.omegaLabelInset, top + m.bar / 2f - layout.size.height / 2f),
         )
     }
@@ -2238,12 +2250,12 @@ internal class TimelinePainter(
         if (r.locked) drawGlyph(CupertinoGlyph.LockFill, 9f, AureaColors.Muted, m.omegaLockCx, rowTop + m.omegaLockCy)
     }
 
-    /** O bloco do tipo na cor da camada, com o símbolo em tinta escura (visual "Folha"). */
+    /** O bloco do tipo na cor da camada, com o símbolo em branco (visual "Folha"). */
     private fun DrawScope.leafTile(c: TimelineController, r: RowModel, x: Float, cy: Float, scale: Float, alpha: Float) {
         val side = m.leafTile * scale
         val left = x - side / 2f
         val top = cy - side / 2f
-        drawRoundRect(Color(AmClipColors.of(r.type.kind)).copy(alpha = alpha), Offset(left, top), Size(side, side), CornerRadius(m.leafTileRadius * scale))
+        drawRoundRect(Color(leafArgb(r.type.kind)).copy(alpha = alpha), Offset(left, top), Size(side, side), CornerRadius(m.leafTileRadius * scale))
         val ink = Color(AmClipColors.INK)
         val glyph = m.leafTileGlyph * scale
         when (r.type) {

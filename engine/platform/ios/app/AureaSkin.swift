@@ -31,6 +31,22 @@ enum AureaSkin {
     /// uma marca clara (Old Aurea, temas personalizados) escurece até o branco ficar legível.
     static var brand: Color { underWhite(AureaColors.brand) }
 
+    private static var layerBrand: Color?
+    private static var layerTable: [UInt32] = []
+
+    /// O tom da camada do tipo `kind` no tema atual (`AmClipColors`), refeito só quando a marca muda.
+    static func layerArgb(kind: Int) -> UInt32 {
+        let brand: Color = AureaColors.brand
+        if layerTable.isEmpty || layerBrand != brand {
+            let p = rgb(brand)
+            func byte(_ v: Double) -> UInt32 { UInt32(min(max(Int(v * 255 + 0.5), 0), 255)) }
+            let argb: UInt32 = 0xFF000000 | (byte(p.0) << 16) | (byte(p.1) << 8) | byte(p.2)
+            layerBrand = brand
+            layerTable = AmClipColors.table(brand: argb)
+        }
+        return layerTable[layerTable.indices.contains(kind) ? kind : 0]
+    }
+
     private static func rgb(_ c: Color) -> (Double, Double, Double) {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, o: CGFloat = 1
         UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &o)

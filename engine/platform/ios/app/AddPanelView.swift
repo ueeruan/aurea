@@ -936,7 +936,7 @@ struct AddBarNullIcon: View {
             var diagonal = Path(); diagonal.move(to: p(8.6, 15.4)); diagonal.addLine(to: p(14, 10))
             context.stroke(diagonal, with: .color(tint), style: style)
             context.fill(Path(ellipseIn: CGRect(x: 15 * u, y: 3 * u, width: 6 * u, height: 6 * u)),
-                         with: .color(pickedBall ?? BoldIconData.ballColor(tint)))
+                         with: .color(pickedBall ?? BoldIconData.ballColor(tint) ?? tint))
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)

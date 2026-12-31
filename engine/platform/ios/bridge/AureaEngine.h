@@ -1944,7 +1944,8 @@ NS_SWIFT_NAME(AureaEngine)
 - (void)setEchoForLayer:(long long)layerId count:(uint32_t)count delay:(float)delay decay:(float)decay;
 - (void)setRgbTimeForLayer:(long long)layerId delay:(float)delay;
 - (void)setMotionBlur:(BOOL)on forLayer:(long long)layerId;
-- (void)setTransitionForLayer:(long long)layerId out:(BOOL)out type:(uint32_t)type frames:(uint32_t)frames;
+- (void)setTransitionForLayer:(long long)layerId out:(BOOL)out type:(uint32_t)type frames:(uint32_t)frames
+    NS_SWIFT_NAME(setTransition(forLayer:out:type:frames:));
 - (BOOL)setTrackMatteForLayer:(long long)layerId matte:(long long)matteLayerId mode:(uint32_t)mode;
 - (void)setFrameBlendForLayer:(long long)layerId mode:(uint32_t)mode;
 /// Ao contrário do Remapear tempo: espelha a curva no clipe (liga se preciso).

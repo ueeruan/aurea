@@ -126,13 +126,13 @@ private struct CutTextInput: UIViewRepresentable {
 }
 
 private final class CutFocusedTextView: UITextView {
-    private var focused = false
+    private var tookFocus = false
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        guard window != nil, !focused else { return }
+        guard window != nil, !tookFocus else { return }
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.window != nil, !self.focused, self.becomeFirstResponder() else { return }
-            self.focused = true
+            guard let self, self.window != nil, !self.tookFocus, self.becomeFirstResponder() else { return }
+            self.tookFocus = true
             self.selectedRange = NSRange(location: 0, length: ((self.text ?? "") as NSString).length)
         }
     }

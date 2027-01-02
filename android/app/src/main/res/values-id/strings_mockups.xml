@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 01/2027: biblioteca de modelos do editor -->
+<resources>
+    <string name="mock_title">Templat</string>
+    <string name="mock_fields">Isian</string>
+    <string name="mock_all">Semua</string>
+    <string name="mock_favorites">Favorit</string>
+    <string name="mock_favorite">Tambahkan ke favorit</string>
+    <string name="mock_unfavorite">Hapus dari favorit</string>
+    <string name="mock_no_favorites">Templat favoritmu muncul di sini.</string>
+    <string name="mock_search">Cari templat</string>
+    <string name="mock_clear">Hapus pencarian</string>
+    <string name="mock_empty">Tidak ada templat yang cocok.</string>
+    <string name="mock_which_music">Mengikuti lagu yang mana?</string>
+    <string name="mock_import_music">Impor musik</string>
+    <string name="mock_add">Tambahkan</string>
+    <string name="mock_failed">Templat gagal diubah. Coba lagi.</string>
+    <string name="mock_not_model">Pilih templat untuk mengubah isiannya.</string>
+    <string name="mock_color">Warna</string>
+    <string name="mock_theme">Latar</string>
+    <string name="mock_dark">Gelap</string>
+    <string name="mock_light">Terang</string>
+    <string name="mock_duration">Durasi</string>
+    <string name="mock_choose">Pilih</string>
+    <string name="mock_replace">Ganti</string>
+    <string name="mock_remove">Hapus</string>
+    <string name="mock_music">Musik</string>
+    <string name="mock_no_music">Tidak ada</string>
+    <string name="mock_span">Waktu yang tampil</string>
+    <string name="mock_span_part">Bagian di video</string>
+    <string name="mock_span_full">Lagu penuh</string>
+</resources>

@@ -276,6 +276,7 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.move.autobeat", FxEffectHuman(keywords: "beat batida audio música music pulso sync", principal: [0, 1, 2, 3])),
     ("aurea.move.path", FxEffectHuman(name: "beta_move_path", keywords: "move along path caminho vetor trajetória percurso orientar", principal: [0, 1, 2, 3, 4, 5])),
     ("aurea.distort.bender", FxEffectHuman(name: "fx_name_bender", keywords: "bender bend curve curvar pontos", principal: [0, 1, 2, 3])),
+    ("aurea.distort.bend_arc", FxEffectHuman(name: "fx27_name_bend", keywords: "bend curvar arco arc curve dobrar curva warp arquear", principal: [0, 1, 2, 3, 4])),
     ("aurea.distort.bend", FxEffectHuman(name: "fx_name_bend", keywords: "bend fold dobra papel", principal: [0, 1, 2, 5])),
     ("aurea.distort.curl", FxEffectHuman(name: "fx_name_curl", keywords: "curl roll enrolar cilindro", principal: [0, 1, 2, 3, 6])),
     ("aurea.distort.page_turn", FxEffectHuman(name: "fx_name_page_turn", keywords: "page turn pagina papel cc", principal: [0, 1, 2, 3, 8])),
@@ -286,6 +287,7 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.rig.part", FxEffectHuman(name: "fx_name_face_rig_part", keywords: "rig parte live2d camada profundidade controle", principal: [1, 2])),
     ("aurea.distort.headbop", FxEffectHuman(name: "fx_name_headbop", keywords: "headbop head bop cabeça balançar batida musica ritmo danca dancar pessoa beat nod groove", principal: [0, 1, 2, 3, 13])),
     ("aurea.distort.liquid_glass", FxEffectHuman(name: "fx_name_liquid_glass", keywords: "liquid glass vidro liquido lente refracao glassmorphism", principal: [0, 1, 2, 3, 5])),
+    ("aurea.stylize.liquid_lens", FxEffectHuman(name: "fxlg_name", keywords: "liquid glass vidro liquido lente refracao glassmorphism capsula ajuste transparente", principal: [2, 3, 4, 0, 1, 6, 8])),
     ("aurea.transition.noise_dissolve", FxEffectHuman(name: "fx_name_noise_dissolve", keywords: "dissolve dissolver ruido queimar desintegrar", principal: [0, 1, 3, 8, 10])),
     ("aurea.stylize.eight_bit", FxEffectHuman(name: "fx_name_eight_bit", keywords: "8 bit 8bit pixel retro dither pontilhado game", principal: [0, 1, 2, 3])),
     ("aurea.glitch.jpeg_codec", FxEffectHuman(keywords: "jpeg glitch compression compressao dct quantization dano", principal: [0, 1, 2, 4, 5])),
@@ -333,6 +335,9 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.3d.physics", FxEffectHuman(name: "fx3d_name_physics",
         keywords: "fisica physics queda cair fall gravidade gravity colisao collision empilhar pile rigido rigid quicar bounce letras montar 3d",
         principal: [0, 1, 2, 3])),
+    ("aurea.3d.force_field", FxEffectHuman(name: "fx3d_name_force",
+        keywords: "force field campo de forca ima magnet atrair attract puxar pull repelir repel afastar push orbita orbit gravidade gravity girar em volta swirl galaxia galaxy 3d",
+        principal: [0, 1, 2, 5, 9])),
     ("aurea.camera.motion", FxEffectHuman(name: "fx3d_name_camera_motion",
         keywords: "camera tremor shake mao handheld orbita orbit dolly zoom vertigem vertigo foco focus automatico 3d",
         principal: [0])),
@@ -1243,7 +1248,7 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.time.optical_retime", FxEffectHuman(
         name: "fx_name_optical_retime",
         keywords: "retime optico optical retime twixtor kee flow retime camera lenta slow motion slowmo super slow optical flow vetores interpolar interpolacao quadros frame interpolation velocidade numero do quadro frame number remapear tempo time remap timewarp suave duplicados repetidos duplicate frames chronos topaz camara lenta rife neural ia ai fantasma ghosting deformacao warping inverse forward smart blend motion weighted blend замедленная съемка замедление स्लो मोशन धीमी गति حركة بطيئة gerak lambat",
-        principal: [1, 2, 3, 4, 5, 6, 8, 11],
+        principal: [2, 4, 11],   // velocidade, qualidade e desfoque; o resto em Mais
         params: [
             8: FxParamHuman(decimals: 0),
             // Fração de obturador como nos plugins (0,5 = 180°), nunca "50%".
@@ -1258,7 +1263,7 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
     ("aurea.hyper.enchance", FxEffectHuman(
         name: "hyper_preset_enchance",
         keywords: "aurea enhance enchance reconstrução upscale 2x super resolution detalhes imagem vídeo nitidez qualidade melhorar compressão restaurar sharpen edit cor look grão grain",
-        principal: [0, 1, 2, 3],
+        principal: [0, 1, 2, 3, 4],
         params: [
             0: FxParamHuman(label: "fxl_amount", suffix: "%", decimals: 0),
             1: FxParamHuman(suffix: "%", decimals: 0),
@@ -2012,7 +2017,7 @@ private let FxTable: [(key: String, effect: FxEffectHuman)] = [
         keywords: "time displacement deslocamento no tempo deslocamento temporal slit scan fenda atraso mapa luminancia brilho after effects ae kee",
         principal: [0, 1, 2, 3, 4, 5], params: [2: FxParamHuman(decimals: 2), 3: FxParamHuman(decimals: 0)])),
     // 0.4.6: efeitos novos (GapEffects046.cpp).
-    ("aurea.distort.swirl", FxEffectHuman(name: "fx046_name_swirl", keywords: "swirl twirl redemoinho girar espiral vortex", principal: [0, 1, 2, 3])),
+    ("aurea.distort.swirl", FxEffectHuman(name: "fx046_name_swirl", keywords: "swirl twirl redemoinho girar espiral vortex", principal: [0, 1, 2, 3, 4])),
     ("aurea.distort.polar_coordinates", FxEffectHuman(name: "fx046_name_polar", keywords: "polar coordinates coordenadas polares circulo planeta tiny planet", principal: [0, 1, 2])),
     ("aurea.distort.tunnel", FxEffectHuman(name: "fx046_name_tunnel", keywords: "tunnel tunel infinito viagem warp", principal: [0, 1, 2, 3, 4, 5])),
     ("aurea.distort.magnify", FxEffectHuman(name: "fx046_name_magnify", keywords: "magnify lupa zoom ampliar lente", principal: [0, 1, 2, 3, 4, 5])),
@@ -2776,6 +2781,8 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.glitch.cross", "fx_desc_glitch_cross")
     put("aurea.time.posterize", "fx_desc_time_posterize", FxTimeTargets, "stop motion quadros taxa travada")
     put("aurea.transition.card_wipe_reference", "fx_ref_card_wipe_desc", FxAllTargets, "card wipe cartoes cartas virar flip transicao 3d after effects")
+    put("aurea.distort.bend_arc", "fx27_desc_bend", FxAllTargets, "bend curvar arco")
+    put("aurea.stylize.liquid_lens", "fxlg_desc", FxVisualTargets, "liquid glass vidro liquido lente refracao glassmorphism capsula ajuste transparente")
     put("aurea.3d.card_dance_reference", "fx_ref_card_dance_desc", FxAllTargets, "card dance cartoes cartas gradiente 3d grade after effects")
     put("aurea.time.posterize_reference", "fx_desc_time_posterize", FxTimeTargets, "stop motion quadros taxa travada after effects")
     put("aurea.time.time_displacement_reference", "fx045d_desc_time_displacement", [.video, .preComposicao], "time displacement deslocamento no tempo slit scan mapa luminancia after effects")
@@ -2927,6 +2934,7 @@ private let FxMetaTable: [UInt32: (description: String, targets: [FxTarget], key
     put("aurea.3d.deform", "fx3d_desc_deform", [.cena3D], "deformar deform torcer twist dobrar bend afunilar taper esticar stretch onda wave ruido noise esfera sphere bandeira gelatina modificador 3d")
     put("aurea.3d.scatter_surface", "fx3d_desc_scatter", [.cena3D], "espalhar superficie scatter surface distribuir copias instancias grama flores pedras distribute grass 3d")
     put("aurea.3d.physics", "fx3d_desc_physics", [.cena3D], "fisica physics queda cair fall gravidade gravity colisao collision empilhar pile rigido rigid quicar bounce letras montar 3d")
+    put("aurea.3d.force_field", "fx3d_desc_force", [.cena3D], "force field campo de forca ima magnet atrair attract puxar pull repelir repel afastar push orbita orbit gravidade gravity girar em volta swirl galaxia galaxy 3d")
     put("aurea.camera.motion", "fx3d_desc_camera_motion", [.cena3D], "camera tremor shake mao handheld orbita orbit dolly zoom vertigem vertigo foco focus automatico 3d")
     put("aurea.3d.toon", "fx_model_toon_desc", [.cena3D])
     put("aurea.repeat.arrange", "fx_copy_arrange_desc", FxVisualTargets + [.cena3D])

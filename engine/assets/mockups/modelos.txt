@@ -1,0 +1,1241 @@
+# =============================================================================
+#  Modelos do editor do Aurea. Um arquivo só para Android e iOS: o motor lê
+#  (engine/src/project/Mockups.cpp) e monta com camadas de verdade
+#  (engine/src/engine/EngineMockups.cpp). Desenho próprio do Aurea.
+#
+#  cat id "pt|en|es|ru|hi|ar|id|zh"           categoria
+#  str chave "…8 idiomas…"                    texto usado com @chave
+#  model id categoria W H segundos "nome" [music] [full] [light] [notheme]
+#        fit=largura no quadro  y=altura no quadro  in/out=pop|rise|drop|left|right|fade|tilt|none
+#  layer "nome" [id=] [parent=] [at=x,y]      camada de formas
+#    rect cx cy w h r · oval cx cy w h · line x1 y1 x2 y2 · poly cx cy r pontas
+#    star cx cy r ri pontas · path cx cy escala "d"     (+forma = soma na anterior; hole=1 fura)
+#    f=cor s=contorno sw=espessura trim=de,até rep=n,dx,dy,giro rot= op= pivot=x,y grow=sombra
+#    cor: #RRGGBB, $accent $accent2 $accent3 $deep $on $bg $bg2 $bg3 $ink $ink2 $line, :opacidade
+#         $a>$b@ângulo (degradê) ou @r (do centro)
+#  text "nome" cx cy w h size= font=b|s|n|r|a|c|q|v c= al=l|c|r f=campo "conteúdo"
+#    T expressão                               o texto vem da conta
+#  media "nome" cx cy w h r= art=1..6 f=campo  lugar de imagem ou vídeo
+#  k prop t:v … e=out|back|io|in|hold|lin      keyframes da última forma (K = da camada)
+#  x prop expressão                            conta na última forma (X = na camada); $k = escala
+#  a t dx dy / p t (A / P)                     aparece deslizando / crescendo
+#  number id "nome" padrão mín máx · lines id "nome" "falas"   campos sem camada
+#  for i 0 9 … {i*20+4} … end                  repete
+# =============================================================================
+cat musica "Música|Music|Música|Музыка|संगीत|موسيقى|Musik|音乐"
+cat social "Social|Social|Social|Соцсети|सोशल|تواصل|Sosial|社交"
+cat telas "Telas|Screens|Pantallas|Экраны|स्क्रीन|شاشات|Layar|屏幕"
+cat tempo "Tempo|Time|Tiempo|Время|समय|وقت|Waktu|时间"
+cat dados "Dados|Data|Datos|Данные|डेटा|بيانات|Data|数据"
+cat camera "Câmera|Camera|Cámara|Камера|कैमरा|كاميرا|Kamera|相机"
+cat titulos "Títulos|Titles|Títulos|Титры|शीर्षक|عناوين|Judul|标题"
+cat papel "Papel|Paper|Papel|Бумага|काग़ज़|ورق|Kertas|纸张"
+
+str song "Nome da música|Song name|Nombre de la canción|Название песни|गाने का नाम|اسم الأغنية|Nama lagu|歌曲名"
+str artist "Artista|Artist|Artista|Исполнитель|कलाकार|الفنان|Artis|歌手"
+str l_title "Título|Title|Título|Название|शीर्षक|العنوان|Judul|标题"
+str l_artist "Artista|Artist|Artista|Исполнитель|कलाकार|الفنان|Artis|歌手"
+str l_cover "Capa|Cover|Portada|Обложка|कवर|الغلاف|Sampul|封面"
+str n_card "Cartão|Card|Tarjeta|Карточка|कार्ड|بطاقة|Kartu|卡片"
+str n_button "Botão|Button|Botón|Кнопка|बटन|زر|Tombol|按钮"
+str n_progress "Progresso|Progress|Progreso|Прогресс|प्रगति|التقدم|Progres|进度"
+str n_bars "Barras|Bars|Barras|Полосы|बार|أعمدة|Batang|条形"
+str n_now "Tempo atual|Current time|Tiempo actual|Текущее время|मौजूदा समय|الوقت الحالي|Waktu kini|当前时间"
+str n_total "Duração|Duration|Duración|Длительность|अवधि|المدة|Durasi|时长"
+str l_text "Texto|Text|Texto|Текст|पाठ|النص|Teks|文字"
+str l_name "Nome|Name|Nombre|Имя|नाम|الاسم|Nama|名称"
+str l_message "Mensagem|Message|Mensaje|Сообщение|संदेश|الرسالة|Pesan|消息"
+str l_photo "Foto|Photo|Foto|Фото|फ़ोटो|الصورة|Foto|照片"
+str l_screen "Tela|Screen|Pantalla|Экран|स्क्रीन|الشاشة|Layar|屏幕"
+str l_when "Quando|When|Cuándo|Когда|कब|متى|Kapan|时间"
+str l_sub "Subtítulo|Subtitle|Subtítulo|Подзаголовок|उपशीर्षक|العنوان الفرعي|Subjudul|副标题"
+str l_value "Valor|Value|Valor|Значение|मान|القيمة|Nilai|数值"
+str now "agora|now|ahora|сейчас|अभी|الآن|baru saja|刚刚"
+str person "Nome da pessoa|Person name|Nombre|Имя|व्यक्ति का नाम|اسم الشخص|Nama orang|姓名"
+str msg1 "Chegou! Dá uma olhada no que eu te mandei.|It is here! Take a look at what I sent you.|¡Llegó! Mira lo que te mandé.|Пришло! Посмотри, что я отправил.|आ गया! देखो मैंने क्या भेजा है।|وصل! ألق نظرة على ما أرسلته.|Sudah sampai! Lihat yang aku kirim.|到了！看看我发给你的。"
+str n_phone "Celular|Phone|Móvil|Телефон|फ़ोन|هاتف|Ponsel|手机"
+str n_shadow "Sombra|Shadow|Sombra|Тень|छाया|ظل|Bayangan|阴影"
+str n_hand "Ponteiro|Hand|Aguja|Стрелка|सुई|العقرب|Jarum|指针"
+str n_dial "Mostrador|Dial|Esfera|Циферблат|डायल|القرص|Muka jam|表盘"
+str n_line "Linha|Line|Línea|Линия|रेखा|الخط|Garis|线条"
+str n_grid "Grade|Grid|Cuadrícula|Сетка|ग्रिड|الشبكة|Kisi|网格"
+str growth "Crescimento|Growth|Crecimiento|Рост|वृद्धि|النمو|Pertumbuhan|增长"
+str week "Últimos 7 dias|Last 7 days|Últimos 7 días|Последние 7 дней|पिछले 7 दिन|آخر 7 أيام|7 hari terakhir|最近 7 天"
+str role "O que a pessoa faz|What they do|A qué se dedica|Чем занимается|वे क्या करते हैं|ماذا يعمل|Pekerjaannya|职业介绍"
+
+# ----------------------------------------------------------------- música
+model player_cartao musica 980 1220 8 "Player cartão|Card player|Reproductor tarjeta|Плеер-карточка|कार्ड प्लेयर|مشغل بطاقة|Pemutar kartu|卡片播放器" music fit=0.78 in=rise out=pop accent=#FF6A4D tags="musica player cancao tocar som"
+  layer "@n_card" id=card
+    rect 490 620 880 1120 72 f=#000000:3 grow=53
+    rect 490 606 880 1120 72 f=$bg
+  media "@l_cover" 490 440 800 720 r=48 art=3 f=cover label=@l_cover
+  text "@l_title" 400 880 620 76 size=58 font=b f=title label=@l_title "@song"
+    A 0.15 0 30
+  text "@l_artist" 400 948 620 50 size=36 font=s c=$ink2 f=artist label=@l_artist "@artist"
+    A 0.22 0 30
+  layer "@n_button" at=766,800
+    oval 766 800 196 196 f=$bg
+    oval 766 800 164 164 f=$accent
+      x sc 100+5*music("bass")
+    path 772 800 1 "M -22 -32 C -22 -38 -16 -41 -11 -38 L 32 -7 C 37 -3 37 3 32 7 L -11 38 C -16 41 -22 38 -22 32 Z" f=$on
+      x op 100*(1-music("playing"))
+    rect 745 800 18 64 9 f=$on
+    +rect 787 800 18 64 9
+      x op 100*music("playing")
+    P 0.25
+  layer "@n_progress"
+    line 97 1046 883 1046 s=$bg3 sw=16
+    line 97 1046 883 1046 s=$accent sw=16 trim=0,23
+      x te 100*music("progress")
+    oval 97 1046 38 38 f=$ink
+      x px value+786*$k*music("progress")
+  text "@n_now" 190 1106 200 42 size=30 font=s c=$ink2 "0:47"
+    T music("clock")
+  text "@n_total" 790 1106 200 42 size=30 font=s c=$ink2 al=r "3:24"
+    T music("clockTotal")
+
+# ----------------------------------------------------------------- social
+model notificacao social 1000 300 4 "Notificação|Notification|Notificación|Уведомление|सूचना|إشعار|Notifikasi|通知" fit=0.9 y=0.2 in=drop out=drop light accent=#3D6BFF tags="aviso alerta mensagem"
+  layer "@n_card"
+    rect 500 156 900 200 52 f=#000000:3 grow=46
+    rect 500 142 900 200 40 f=$bg
+    rect 68 142 14 128 7 f=$accent
+  media "@l_photo" 162 142 128 128 r=round art=4 f=photo label=@l_photo
+    P 0.2
+  text "@l_name" 490 102 500 52 size=38 font=b f=name label=@l_name "@person"
+  text "@l_when" 826 104 170 40 size=30 font=s c=$ink2 al=r f=when label=@l_when "@now"
+  text "@l_message" 580 174 680 88 size=35 font=n c=$ink2 lh=1.25 f=message label=@l_message "@msg1"
+  layer "@n_button" at=212,200
+    oval 212 200 44 44 f=$bg
+    oval 212 200 30 30 f=$accent
+      x sc 100+12*Math.sin(time*5)
+    P 0.45
+
+# ----------------------------------------------------------------- telas
+model celular telas 760 1440 6 "Celular|Phone|Móvil|Телефон|फ़ोन|هاتف|Ponsel|手机" fit=0.62 in=rise out=rise notheme accent=#7B5CFF tags="telefone smartphone tela video mockup"
+  layer "@n_shadow"
+    rect 380 746 600 1300 90 f=#000000:3 grow=74
+  layer "@n_phone"
+    rect 704 470 14 190 7 f=$deep
+    rect 380 720 644 1344 82 f=$accent>$deep@80
+    rect 380 720 616 1316 70 f=#08090B
+  media "@l_screen" 380 720 580 1280 r=54 art=2 f=screen label=@l_screen
+  layer "@n_line"
+    rect 560 124 92 26 13 f=#08090B:78
+    oval 588 124 14 14 f=$accent
+
+# ----------------------------------------------------------------- tempo
+model cronometro tempo 900 1000 8 "Cronômetro|Stopwatch|Cronómetro|Секундомер|स्टॉपवॉच|ساعة إيقاف|Stopwatch|秒表" fit=0.7 in=pop out=pop accent=#FFB020 tags="tempo relogio segundos contagem"
+  number start "@n_start" 0 0 3600
+  layer "@n_dial" at=450,540
+    oval 450 548 760 760 f=#000000:4 grow=44
+    rect 450 112 92 84 20 f=$bg3
+    rect 450 70 150 46 18 f=$accent
+    rect 730 258 90 44 16 f=$bg3 rot=45
+    oval 450 540 760 760 f=$bg
+    line 450 540 450 204 s=$ink2:60 sw=5 trim=92,100 rep=60,0,0,6
+    line 450 540 450 204 s=$ink sw=9 trim=88,100 rep=12,0,0,30
+    oval 450 540 560 560 s=$accent sw=14 trim=0,0
+      x te 100*((time+field("start"))%60)/60
+  layer "@n_hand" at=450,540
+    line 450 600 450 236 s=$accent sw=12
+    oval 450 540 44 44 f=$accent
+    oval 450 540 16 16 f=$bg
+    X rot 6*(time+field("start"))
+  text "@n_now" 450 690 420 110 size=88 font=b al=c "0:00.0"
+    T (function(){var t=Math.max(0,time+field("start")); var m=Math.floor(t/60); var s=Math.floor(t%60); return m+":"+(s<10?"0":"")+s+"."+Math.floor((t*10)%10)})()
+
+# ----------------------------------------------------------------- dados
+model grafico_linha dados 1000 820 6 "Gráfico subindo|Rising chart|Gráfico en alza|Растущий график|बढ़ता चार्ट|رسم صاعد|Grafik naik|上升图表" fit=0.88 in=rise out=fade accent=#19B88A tags="grafico crescimento vendas dados"
+  layer "@n_card"
+    rect 500 424 900 720 60 f=#000000:3 grow=48
+    rect 500 410 900 720 60 f=$bg
+  text "@l_title" 370 130 540 56 size=40 font=b f=title label=@l_title "@growth"
+  text "@l_sub" 370 184 540 44 size=32 font=s c=$ink2 f=sub label=@l_sub "@week"
+  text "@l_value" 750 152 300 96 size=72 font=b c=$accent al=r f=value label=@l_value "+248%"
+    T count(value,0.35,2.1)
+  layer "@n_grid"
+    line 110 640 890 640 s=$line sw=3 rep=4,0,-120,0
+  layer "@n_line"
+    path 500 460 1 "M -390 180 C -330 170 -300 120 -240 130 C -180 140 -160 60 -100 70 C -40 80 -20 110 40 60 C 100 10 120 20 180 -40 C 240 -100 270 -60 320 -130 C 350 -170 370 -180 390 -190 L 390 180 Z" f=$accent:42>$accent:0@90
+      k op 1.0:0 1.8:100 e=io
+    path 500 460 1 "M -390 180 C -330 170 -300 120 -240 130 C -180 140 -160 60 -100 70 C -40 80 -20 110 40 60 C 100 10 120 20 180 -40 C 240 -100 270 -60 320 -130 C 350 -170 370 -180 390 -190" s=$accent sw=12 trim=0,0
+      k te 0.3:0 2.0:100 e=io
+    oval 890 270 92 92 f=$accent:24
+      x sc 100+16*Math.sin(time*4)
+      k op 1.85:0 2.1:100 e=out
+    oval 890 270 40 40 f=$accent
+      k op 1.85:0 2.0:100 e=out
+  layer "@n_days"
+    oval 110 704 14 14 f=$ink2:60 rep=7,130,0,0
+
+# ----------------------------------------------------------------- títulos
+model terco_inferior titulos 1080 320 5 "Terço inferior|Lower third|Tercio inferior|Нижняя плашка|लोअर थर्ड|الثلث السفلي|Sepertiga bawah|下方标题条" fit=0.92 y=0.8 in=none out=fade accent=#F2C14E tags="nome legenda entrevista rodape"
+  layer "@n_card"
+    rect 560 160 940 190 28 f=$bg
+      k px 0:-1100 0.7:0 e=out
+  layer "@n_line"
+    rect 72 160 22 236 11 f=$accent
+      k sc 0:0 0.45:100 e=back
+  text "@l_name" 560 126 850 82 size=62 font=b f=name label=@l_name "@person"
+    A 0.3 -60 0
+  text "@l_sub" 560 200 850 50 size=34 font=s c=$ink2 f=role label=@l_sub "@role"
+    A 0.42 -60 0
+
+str n_start "Começa em (segundos)|Starts at (seconds)|Empieza en (segundos)|Начало (секунды)|शुरुआत (सेकंड)|يبدأ عند (ثوان)|Mulai di (detik)|起始（秒）"
+str n_days "Dias|Days|Días|Дни|दिन|أيام|Hari|天"
+
+# ----------------------------------------------------------------- mais música
+str n_disc "Disco|Disc|Disco|Диск|डिस्क|القرص|Cakram|唱片"
+str n_arm "Braço|Arm|Brazo|Тонарм|आर्म|الذراع|Lengan|唱臂"
+str n_reel "Carretel|Reel|Carrete|Катушка|रील|البكرة|Gulungan|卷轴"
+str n_tape "Fita|Tape|Cinta|Лента|टेप|الشريط|Pita|胶带"
+str n_wave "Onda|Wave|Onda|Волна|तरंग|الموجة|Gelombang|波形"
+str n_prev "Linha de antes|Previous line|Línea anterior|Предыдущая строка|पिछली पंक्ति|السطر السابق|Baris sebelumnya|上一句"
+str n_cur "Linha de agora|Current line|Línea actual|Текущая строка|मौजूदा पंक्ति|السطر الحالي|Baris sekarang|当前句"
+str n_next "Linha de depois|Next line|Línea siguiente|Следующая строка|अगली पंक्ति|السطر التالي|Baris berikutnya|下一句"
+str l_lines "Legenda (uma frase por linha)|Caption (one phrase per line)|Leyenda (una frase por línea)|Титры (фраза на строку)|कैप्शन (हर पंक्ति में एक वाक्य)|التسمية (جملة في كل سطر)|Teks (satu frasa per baris)|字幕（每行一句）"
+str l_perline "Segundos por linha|Seconds per line|Segundos por línea|Секунд на строку|प्रति पंक्ति सेकंड|ثوانٍ لكل سطر|Detik per baris|每行秒数"
+str d_lines "Escreva aqui a sua frase\nCada linha entra na hora\nTroque o texto quando quiser\nE deixe a música levar|Write your phrase here\nEach line arrives on time\nSwap the words anytime\nAnd let the music lead|Escribe aquí tu frase\nCada línea entra a tiempo\nCambia el texto cuando quieras\nY deja que la música guíe|Напишите здесь фразу\nКаждая строка вовремя\nМеняйте текст когда угодно\nИ пусть ведёт музыка|अपना वाक्य यहाँ लिखें\nहर पंक्ति समय पर आती है\nजब चाहें शब्द बदलें\nबाकी संगीत पर छोड़ दें|اكتب عبارتك هنا\nكل سطر يصل في وقته\nغيّر النص متى شئت\nودع الموسيقى تقود|Tulis kalimatmu di sini\nTiap baris muncul tepat waktu\nGanti teks kapan saja\nBiarkan musik memimpin|在这里写下你的句子\n每一行准时出现\n随时更换文字\n让音乐带路"
+
+model player_capa musica 900 1300 8 "Player capa|Cover player|Reproductor portada|Плеер-обложка|कवर प्लेयर|مشغل الغلاف|Pemutar sampul|封面播放器" music notheme fit=0.74 in=rise out=fade accent=#F0A63C tags="musica player cancao foto"
+  layer "@n_shadow"
+    rect 450 674 820 1200 70 f=#000000:3 grow=53
+  media "@l_cover" 450 650 820 1200 r=70 art=1 f=cover label=@l_cover
+  layer "@n_card"
+    rect 450 900 820 700 70 f=#000000:0>#000000:84@90
+  layer "@n_bars"
+  for i 0 4
+    line {676+i*27} 1034 {676+i*27} 950 s=$accent sw=15 trim=0,20
+      x te 14+86*music("band",{i},5)
+  end
+  text "@l_title" 380 984 520 84 size=64 font=b c=#FFFFFF f=title label=@l_title "@song"
+    A 0.15 0 30
+  text "@l_artist" 380 1052 520 50 size=36 font=s c=#FFFFFF:76 f=artist label=@l_artist "@artist"
+    A 0.22 0 30
+  layer "@n_progress"
+    line 114 1128 786 1128 s=#FFFFFF:30 sw=10
+    line 114 1128 786 1128 s=#FFFFFF sw=10 trim=0,23
+      x te 100*music("progress")
+  text "@n_now" 210 1174 200 40 size=32 font=s c=#FFFFFF:80 "0:47"
+    T music("clock")
+  text "@n_total" 690 1174 200 40 size=32 font=s c=#FFFFFF:80 al=r "-2:37"
+    T music("clockLeft")
+
+model player_disco musica 1000 1240 8 "Toca-discos|Turntable|Tocadiscos|Проигрыватель|टर्नटेबल|مشغل أسطوانات|Pemutar piringan|唱片机" music fit=0.8 in=pop out=pop accent=#E8553F tags="musica vinil disco player girando"
+  layer "@n_card"
+    rect 500 636 920 1160 76 f=#000000:3 grow=48
+    rect 500 620 920 1160 76 f=$bg
+    rect 500 474 860 808 54 f=$bg2
+  layer "@n_disc"
+    oval 470 474 724 724 f=#000000:28
+    oval 470 466 720 720 f=#131418
+    oval 470 466 650 650 s=#FFFFFF:8 sw=3
+    oval 470 466 580 580 s=#FFFFFF:8 sw=3
+    oval 470 466 510 510 s=#FFFFFF:8 sw=3
+    oval 470 466 440 440 s=#FFFFFF:8 sw=3
+    oval 470 466 560 560 s=#FFFFFF:7 sw=130 trim=6,15 cap=b
+    oval 470 466 560 560 s=#FFFFFF:7 sw=130 trim=56,65 cap=b
+  media "@l_cover" 470 466 330 330 r=round art=5 f=cover label=@l_cover
+    X rot music("time")*96
+  layer "@n_arm" at=850,170
+    oval 470 466 30 30 f=$bg
+    oval 850 170 112 112 f=$bg3
+    line 850 170 850 520 s=$ink sw=14
+    line 850 520 790 640 s=$ink sw=14
+    rect 780 660 44 84 12 f=$accent rot=26
+    oval 850 170 52 52 f=$accent
+    X rot 2+14*music("progress")
+  text "@l_title" 500 956 800 76 size=58 font=b al=c f=title label=@l_title "@song"
+    A 0.2 0 26
+  text "@l_artist" 500 1022 800 48 size=34 font=s c=$ink2 al=c f=artist label=@l_artist "@artist"
+    A 0.27 0 26
+  layer "@n_progress"
+    line 250 1108 750 1108 s=$bg3 sw=10
+    line 250 1108 750 1108 s=$accent sw=10 trim=0,23
+      x te 100*music("progress")
+  text "@n_now" 170 1108 120 42 size=31 font=s c=$ink2 al=c "0:47"
+    T music("clock")
+  text "@n_total" 830 1108 120 42 size=31 font=s c=$ink2 al=c "3:24"
+    T music("clockTotal")
+
+model player_pilula musica 1060 340 8 "Player pílula|Pill player|Reproductor píldora|Плеер-капсула|पिल प्लेयर|مشغل كبسولة|Pemutar kapsul|胶囊播放器" music fit=0.9 y=0.8 in=drop out=drop accent=#FFC247 tags="musica player pequeno mini topo" notheme
+  layer "@n_card"
+    rect 570 190 880 184 92 f=#000000:3 grow=44
+    rect 570 170 880 184 92 f=$accent>$accent2@20
+  layer "@n_disc"
+    oval 170 180 300 300 f=#000000:3 grow=40
+    oval 170 166 300 300 f=#141416
+    oval 170 166 250 250 s=#FFFFFF:12 sw=3
+    oval 170 166 212 212 s=#FFFFFF:12 sw=3
+  media "@l_cover" 170 166 168 168 r=round art=2 f=cover label=@l_cover
+    X rot music("time")*40
+  layer "@n_progress"
+    oval 170 166 276 276 s=#FFFFFF:18 sw=10
+    oval 170 166 276 276 s=$accent sw=10 trim=0,23
+      x te 100*music("progress")
+  text "@l_title" 550 142 400 60 size=46 font=b c=#17181C f=title label=@l_title "@song"
+    A 0.2 30 0
+  text "@l_artist" 550 200 400 46 size=33 font=s c=#17181C:72 f=artist label=@l_artist "@artist"
+    A 0.27 30 0
+  layer "@n_bars"
+  for i 0 6
+    line {796+i*26} 114 {796+i*26} 226 s=#17181C sw=13 trim=42,58
+      x ts 46-46*music("band",{i},8)
+      x te 54+46*music("band",{i},8)
+  end
+
+model player_fita musica 1060 740 8 "Fita cassete|Cassette tape|Casete|Кассета|कैसेट|شريط كاسيت|Kaset pita|磁带" music light fit=0.9 in=tilt out=fade accent=#F2643D tags="musica retro fita player anos"
+  layer "@n_card"
+    rect 530 390 980 640 54 f=#000000:3 grow=46
+    rect 530 370 980 640 54 f=$accent>$deep@90
+    rect 530 370 940 600 40 s=#FFFFFF:20 sw=4
+    oval 92 102 26 26 f=#000000:34
+    oval 968 102 26 26 f=#000000:34
+    oval 92 638 26 26 f=#000000:34
+    oval 968 638 26 26 f=#000000:34
+    path 530 634 1 "M -330 56 L -290 -44 L 290 -44 L 330 56 Z" f=#000000:22
+    rect 530 318 820 400 30 f=$bg
+    rect 530 176 820 16 0 f=$accent2
+    rect 530 484 820 26 0 f=$accent
+    rect 530 370 600 176 88 f=#15161A
+  layer "@n_tape"
+    oval 340 370 128 128 f=#5A3A2C
+      x sc 150-46*music("progress")
+    oval 720 370 128 128 f=#5A3A2C
+      x sc 104+46*music("progress")
+    rect 530 370 600 176 88 s=$bg sw=26
+  layer "@n_reel" at=340,370
+    oval 340 370 104 104 f=#F4F1EA
+    line 340 370 340 322 s=#15161A sw=13 trim=62,100 rep=6,0,0,60
+    oval 340 370 44 44 f=#15161A
+    X rot music("time")*130
+  layer "@n_reel" at=720,370
+    oval 720 370 104 104 f=#F4F1EA
+    line 720 370 720 322 s=#15161A sw=13 trim=62,100 rep=6,0,0,60
+    oval 720 370 44 44 f=#15161A
+    X rot music("time")*130
+  text "@l_title" 460 226 620 66 size=48 font=b f=title label=@l_title "@song"
+    A 0.25 24 0
+  text "@n_now" 862 226 120 50 size=32 font=s c=$ink2 al=r "0:47"
+    T music("clock")
+  text "@l_artist" 530 640 480 44 size=30 font=s c=#FFFFFF al=c f=artist label=@l_artist "@artist"
+    A 0.32 0 16
+
+model player_onda musica 1060 430 8 "Player onda|Waveform player|Reproductor onda|Плеер-волна|वेवफ़ॉर्म प्लेयर|مشغل موجي|Pemutar gelombang|波形播放器" music fit=0.92 y=0.74 in=rise out=fade accent=#6C7BFF tags="musica audio onda player podcast"
+  layer "@n_card"
+    rect 530 230 1000 350 56 f=#000000:3 grow=41
+    rect 530 215 1000 350 56 f=$bg
+  text "@l_title" 400 106 620 58 size=42 font=b f=title label=@l_title "@song"
+  text "@l_artist" 400 158 620 42 size=32 font=s c=$ink2 f=artist label=@l_artist "@artist"
+  text "@n_now" 880 106 200 50 size=34 font=b c=$accent al=r "0:47"
+    T music("clock")
+  text "@n_total" 880 156 200 42 size=32 font=s c=$ink2 al=r "3:24"
+    T music("clockTotal")
+  layer "@n_wave"
+  for i 0 43
+    line {100+i*20} 226 {100+i*20} 354 s=$bg3 sw=10 trim=30,70
+      x ts 50-46*music("wave",{i},44)
+      x te 50+46*music("wave",{i},44)
+  end
+  layer "@n_progress"
+  for i 0 43
+    line {100+i*20} 226 {100+i*20} 354 s=$accent sw=10 trim=30,70
+      x ts 50-46*music("wave",{i},44)
+      x te 50+46*music("wave",{i},44)
+      x so 100*clamp(music("progress")*44-{i},0,1)
+  end
+
+model barras musica 1000 460 8 "Barras de som|Sound bars|Barras de sonido|Звуковые полосы|साउंड बार|أعمدة الصوت|Batang suara|声音条" music notheme fit=0.9 y=0.72 in=rise out=fade accent=#FF4D8D tags="musica onda equalizador audio visual"
+  layer "@n_bars"
+  for i 0 23
+    line {63+i*38} 410 {63+i*38} 50 s=$accent2>$accent@90 sw=22 trim=0,8
+      x te 4+96*music("band",{i},24)
+  end
+
+model circulo_som musica 1000 1000 8 "Círculo de som|Sound circle|Círculo de sonido|Звуковой круг|साउंड सर्कल|دائرة الصوت|Lingkaran suara|声音圆环" music notheme fit=0.86 in=pop out=pop accent=#35D0C0 tags="musica audio visual capa redonda"
+  layer "@n_bars"
+  for i 0 47
+    line 500 500 500 20 s=$accent sw=13 trim=63,68 rot={i*7.5}
+      x te 66+34*music("band",Math.abs(24-{i}),25)
+  end
+  layer "@n_progress"
+    oval 500 500 566 566 s=#FFFFFF:26 sw=8
+    oval 500 500 566 566 s=#FFFFFF sw=8 trim=0,23
+      x te 100*music("progress")
+  media "@l_cover" 500 500 520 520 r=round art=1 f=cover label=@l_cover
+    X sc 97+5*music("bass")
+
+model legenda_musica musica 1000 420 9 "Legenda na música|Synced caption|Leyenda sincronizada|Титры под музыку|संगीत के साथ कैप्शन|تسمية متزامنة|Teks tersinkron|同步字幕" music notheme fit=0.92 y=0.62 in=fade out=fade accent=#FFFFFF tags="letra legenda frase texto karaoke sincronizada"
+  lines lines "@l_lines" "@d_lines"
+  number perline "@l_perline" 2 0.4 12
+  text "@n_prev" 500 84 940 60 size=42 font=b c=#FFFFFF al=c "@l_text"
+    T music("line",-1)
+    X op 42
+    X py value+60*$k*Math.pow(1-music("linePhase"),3)
+  text "@n_cur" 500 200 960 116 size=76 font=b c=$accent al=c "@l_text"
+    T music("line",0)
+    X op 40+60*music("linePhase")
+    X py value+84*$k*Math.pow(1-music("linePhase"),3)
+  text "@n_next" 500 322 940 60 size=42 font=b c=#FFFFFF al=c "@l_text"
+    T music("line",1)
+    X op 42*music("linePhase")
+    X py value+50*$k*Math.pow(1-music("linePhase"),3)
+
+# ----------------------------------------------------------------- mais social
+str c1 "Você já viu como ficou?|Did you see how it turned out?|¿Ya viste cómo quedó?|Видел, что получилось?|देखा कैसा बना?|هل رأيت كيف أصبح؟|Sudah lihat hasilnya?|你看到成品了吗？"
+str c2 "Ainda não, me manda!|Not yet, send it!|¡Aún no, mándamelo!|Ещё нет, пришли!|अभी नहीं, भेजो!|ليس بعد، أرسله!|Belum, kirim dong!|还没有，发给我！"
+str c3 "Olha só isso aqui|Take a look at this|Mira esto|Смотри, вот оно|ये देखो|انظر إلى هذا|Lihat ini|看看这个"
+str l_msg1 "Mensagem 1|Message 1|Mensaje 1|Сообщение 1|संदेश 1|الرسالة 1|Pesan 1|消息 1"
+str l_msg2 "Mensagem 2|Message 2|Mensaje 2|Сообщение 2|संदेश 2|الرسالة 2|Pesan 2|消息 2"
+str l_msg3 "Mensagem 3|Message 3|Mensaje 3|Сообщение 3|संदेश 3|الرسالة 3|Pesan 3|消息 3"
+str n_typing "Digitando|Typing|Escribiendo|Печатает|लिख रहे हैं|يكتب|Mengetik|正在输入"
+str calling "Chamando…|Calling…|Llamando…|Звонит…|कॉल आ रही है…|يتصل…|Memanggil…|来电…"
+str n_accept "Atender|Answer|Contestar|Ответить|जवाब दें|رد|Jawab|接听"
+str n_decline "Recusar|Decline|Rechazar|Отклонить|अस्वीकार|رفض|Tolak|拒绝"
+str n_rings "Ondas|Rings|Ondas|Волны|तरंगें|حلقات|Riak|光圈"
+str comment1 "Ficou incrível! Como você fez essa parte?|This looks amazing! How did you do that part?|¡Quedó increíble! ¿Cómo hiciste esa parte?|Выглядит потрясающе! Как ты это сделал?|कमाल है! यह हिस्सा कैसे बनाया?|رائع جدًا! كيف صنعت هذا الجزء؟|Keren banget! Bagian itu dibuatnya gimana?|太棒了！那部分是怎么做的？"
+str l_likes "Curtidas|Likes|Me gusta|Лайки|लाइक|الإعجابات|Suka|点赞数"
+str n_heart "Coração|Heart|Corazón|Сердце|दिल|القلب|Hati|爱心"
+str q1 "como editar um vídeo|how to edit a video|cómo editar un video|как смонтировать видео|वीडियो कैसे एडिट करें|كيف أحرر فيديو|cara mengedit video|怎么剪视频"
+str s1 "ideias para gravar hoje|ideas to film today|ideas para grabar hoy|идеи для съёмки сегодня|आज क्या शूट करें|أفكار للتصوير اليوم|ide rekaman hari ini|今天拍什么"
+str s2 "melhor luz para filmar|best light for filming|mejor luz para grabar|лучший свет для съёмки|शूटिंग के लिए सही रोशनी|أفضل إضاءة للتصوير|cahaya terbaik untuk merekam|拍摄最佳光线"
+str l_search "Busca|Search|Búsqueda|Поиск|खोज|البحث|Pencarian|搜索内容"
+str l_hint1 "Sugestão 1|Suggestion 1|Sugerencia 1|Подсказка 1|सुझाव 1|اقتراح 1|Saran 1|建议 1"
+str l_hint2 "Sugestão 2|Suggestion 2|Sugerencia 2|Подсказка 2|सुझाव 2|اقتراح 2|Saran 2|建议 2"
+str followers "seguidores|followers|seguidores|подписчиков|फ़ॉलोअर|متابع|pengikut|粉丝"
+str follow "Seguir|Follow|Seguir|Подписаться|फ़ॉलो करें|متابعة|Ikuti|关注"
+str l_button "Texto do botão|Button text|Texto del botón|Текст кнопки|बटन का पाठ|نص الزر|Teks tombol|按钮文字"
+str l_count "Número|Number|Número|Число|संख्या|الرقم|Angka|数字"
+str n_burst "Explosão|Burst|Estallido|Вспышка|धमाका|انفجار|Ledakan|迸发"
+str poll_q "Qual você prefere?|Which one do you prefer?|¿Cuál prefieres?|Что вам больше нравится?|आपको कौन सा पसंद है?|أيهما تفضل؟|Kamu pilih yang mana?|你更喜欢哪一个？"
+str opt_a "Primeira opção|First option|Primera opción|Первый вариант|पहला विकल्प|الخيار الأول|Pilihan pertama|第一个选项"
+str opt_b "Segunda opção|Second option|Segunda opción|Второй вариант|दूसरा विकल्प|الخيار الثاني|Pilihan kedua|第二个选项"
+str l_question "Pergunta|Question|Pregunta|Вопрос|सवाल|السؤال|Pertanyaan|问题"
+str l_opta "Opção A|Option A|Opción A|Вариант А|विकल्प A|الخيار أ|Opsi A|选项 A"
+str l_optb "Opção B|Option B|Opción B|Вариант Б|विकल्प B|الخيار ب|Opsi B|选项 B"
+str l_pcta "Votos da opção A (%)|Option A votes (%)|Votos de la opción A (%)|Голоса за А (%)|विकल्प A के वोट (%)|أصوات الخيار أ (%)|Suara opsi A (%)|选项 A 票数（%）"
+str bio "Uma frase curta sobre você|A short line about you|Una frase corta sobre ti|Коротко о себе|आपके बारे में एक छोटी पंक्ति|جملة قصيرة عنك|Kalimat singkat tentangmu|一句话介绍自己"
+str l_bio "Descrição|Bio|Descripción|Описание|विवरण|الوصف|Deskripsi|简介"
+str l_banner "Imagem de cima|Top image|Imagen superior|Верхнее фото|ऊपर की तस्वीर|الصورة العلوية|Gambar atas|顶部图片"
+str works "trabalhos|works|trabajos|работ|काम|أعمال|karya|作品"
+str l_num1 "Número 1|Number 1|Número 1|Число 1|संख्या 1|الرقم 1|Angka 1|数字 1"
+str l_num2 "Número 2|Number 2|Número 2|Число 2|संख्या 2|الرقم 2|Angka 2|数字 2"
+str l_cap1 "Legenda 1|Label 1|Etiqueta 1|Подпись 1|लेबल 1|التسمية 1|Label 1|标签 1"
+str l_cap2 "Legenda 2|Label 2|Etiqueta 2|Подпись 2|लेबल 2|التسمية 2|Label 2|标签 2"
+
+model conversa social 920 900 6 "Conversa|Chat|Conversación|Переписка|चैट|محادثة|Obrolan|聊天" fit=0.84 in=none out=fade light accent=#FFC53D tags="mensagem balao chat conversa digitando"
+  layer "@l_msg1" id=b1 at=50,225
+    rect 350 150 600 150 46 f=$bg
+    +rect 90 185 80 80 10
+    P 0.1
+  text "@l_msg1" 350 150 520 100 size=43 font=n lh=1.16 f=m1 label=@l_msg1 "@c1"
+    A 0.25 0 10
+  layer "@l_msg2" id=b2 at=870,425
+    rect 590 350 560 150 46 f=$accent
+    +rect 830 385 80 80 10
+    P 1.1
+  text "@l_msg2" 590 350 480 100 size=43 font=n c=$on lh=1.16 f=m2 label=@l_msg2 "@c2"
+    A 1.25 0 10
+  layer "@n_typing" at=50,625
+    rect 180 555 260 140 46 f=$bg
+      k op 2.0:0 2.12:100 3.0:100 3.1:0 e=io
+    +rect 90 585 80 80 10
+    for i 0 2
+    rect {120+i*60} 555 30 30 9 f=$accent
+      k op 2.0:0 2.12:100 3.0:100 3.1:0 e=io
+      x py value-12*$k*Math.max(0,Math.sin(time*9-{i}))
+    end
+  layer "@l_msg3" at=50,635
+    rect 350 560 600 150 46 f=$bg
+    +rect 90 595 80 80 10
+    P 3.1
+  text "@l_msg3" 350 560 520 100 size=43 font=n lh=1.16 f=m3 label=@l_msg3 "@c3"
+    A 3.25 0 10
+  media "@l_photo" 350 762 600 210 r=46 art=1 f=photo label=@l_photo
+    P 3.5
+
+model chamada social 760 1160 6 "Chamada recebida|Incoming call|Llamada entrante|Входящий звонок|आने वाली कॉल|مكالمة واردة|Panggilan masuk|来电" fit=0.66 in=rise out=drop accent=#2FBF71 tags="telefone ligacao chamada tocando"
+  layer "@n_card"
+    rect 380 596 680 1080 84 f=#000000:3 grow=48
+    rect 380 580 680 1080 84 f=$bg
+  layer "@n_rings"
+    for i 0 2
+    oval 380 370 330 330 f=$accent:22
+      x sc 90+62*((time*0.55+{i/3})%1)
+      x op 100*(1-((time*0.55+{i/3})%1))
+    end
+  media "@l_photo" 380 370 290 290 r=round art=4 f=photo label=@l_photo
+    X sc 100+2*Math.sin(time*6)
+  text "@l_name" 380 620 560 78 size=58 font=b al=c f=name label=@l_name "@person"
+    A 0.2 0 24
+  text "@l_sub" 380 686 560 48 size=34 font=s c=$ink2 al=c f=sub label=@l_sub "@calling"
+    A 0.28 0 24
+  layer "@n_decline" at=220,920
+    rect 220 920 270 160 56 f=$bg3
+    path 220 926 1.25 "M -46 8 C -46 -22 46 -22 46 8 L 46 18 C 46 24 42 27 36 26 L 20 23 C 15 22 13 19 13 14 L 13 4 C 6 2 -6 2 -13 4 L -13 14 C -13 19 -15 22 -20 23 L -36 26 C -42 27 -46 24 -46 18 Z" f=#F0443E
+    P 0.35
+  layer "@n_accept" at=540,920
+    rect 540 920 270 160 56 f=$accent
+    path 540 920 1.25 "M -46 8 C -46 -22 46 -22 46 8 L 46 18 C 46 24 42 27 36 26 L 20 23 C 15 22 13 19 13 14 L 13 4 C 6 2 -6 2 -13 4 L -13 14 C -13 19 -15 22 -20 23 L -36 26 C -42 27 -46 24 -46 18 Z" f=$on rot=-135
+    X rot 9*Math.sin(time*26)*Math.max(0,Math.sin(time*3.2))
+    P 0.45
+
+model comentario social 1040 320 5 "Comentário|Comment|Comentario|Комментарий|टिप्पणी|تعليق|Komentar|评论" fit=0.9 y=0.7 in=left out=fade light accent=#FF4567 tags="comentario resposta curtir"
+  layer "@n_card"
+    rect 520 174 960 244 54 f=#000000:3 grow=44
+    rect 520 160 960 244 54 f=$bg
+  media "@l_photo" 142 160 128 128 r=round art=4 f=photo label=@l_photo
+  text "@l_name" 510 98 560 52 size=38 font=b f=name label=@l_name "@person"
+  text "@l_message" 510 192 560 112 size=39 font=n c=$ink2 lh=1.22 f=message label=@l_message "@comment1"
+  layer "@n_heart" at=900,138
+    path 900 148 1.5 "M 0 30 C -46 0 -40 -36 -18 -36 C -8 -36 -2 -28 0 -22 C 2 -28 8 -36 18 -36 C 40 -36 46 0 0 30 Z" s=$ink2 sw=6
+      k op 0:100 1.2:100 1.21:0 e=hold
+    path 900 148 1.5 "M 0 30 C -46 0 -40 -36 -18 -36 C -8 -36 -2 -28 0 -22 C 2 -28 8 -36 18 -36 C 40 -36 46 0 0 30 Z" f=$accent
+      k op 0:0 1.2:0 1.21:100 e=hold
+      k sc 1.2:40 1.65:100 e=back
+  text "@l_likes" 900 222 130 42 size=33 font=s c=$ink2 al=c f=likes label=@l_likes "1.284"
+
+model busca social 1060 560 6 "Busca digitando|Typing search|Búsqueda escribiendo|Поиск с набором|टाइप होती खोज|بحث يُكتب|Pencarian mengetik|输入搜索" fit=0.92 y=0.34 in=pop out=fade light accent=#E5484D tags="pesquisa busca digitar pergunta"
+  layer "@n_card"
+    rect 530 314 980 452 60 f=#000000:3 grow=44
+      k op 0:0 1.9:0 2.3:100 e=out
+    rect 530 300 980 452 60 f=$bg
+      k op 0:0 1.9:0 2.2:100 e=out
+    rect 530 140 980 132 66 f=$bg
+    oval 126 134 42 42 s=$accent sw=8
+    line 142 150 160 168 s=$accent sw=8
+  text "@l_search" 560 140 760 70 size=44 font=s f=query label=@l_search "@q1"
+    T value.substr(0,Math.floor(clamp((time-0.5)/1.4,0,1)*value.length+0.001))+(Math.floor(time*2)%2==0||time<2?"|":"")
+  layer "@n_line"
+    line 90 216 970 216 s=$line sw=3
+      k op 2.1:0 2.4:100 e=out
+    for i 0 1
+    oval 126 {302+i*112} 34 34 s=$ink2 sw=6
+      k op {2.25+i*0.12}:0 {2.5+i*0.12}:100 e=out
+    line 138 {314+i*112} 150 {326+i*112} s=$ink2 sw=6
+      k op {2.25+i*0.12}:0 {2.5+i*0.12}:100 e=out
+    end
+  text "@l_hint1" 570 306 780 58 size=36 font=n c=$ink2 f=h1 label=@l_hint1 "@s1"
+    A 2.25 0 20
+  text "@l_hint2" 570 418 780 58 size=36 font=n c=$ink2 f=h2 label=@l_hint2 "@s2"
+    A 2.37 0 20
+
+model seguidores social 940 460 5 "Contador de seguidores|Follower counter|Contador de seguidores|Счётчик подписчиков|फ़ॉलोअर काउंटर|عداد المتابعين|Penghitung pengikut|粉丝计数" fit=0.86 in=pop out=pop accent=#8B5CF6 tags="seguidores inscritos contagem numero crescer"
+  layer "@n_card"
+    rect 470 246 860 372 64 f=#000000:3 grow=44
+    rect 470 230 860 372 64 f=$bg
+  media "@l_photo" 180 160 140 140 r=round art=4 f=photo label=@l_photo
+  text "@l_count" 560 142 560 110 size=92 font=b f=count label=@l_count "100.000"
+    T count(value,0.3,2.6)
+  text "@l_sub" 560 216 560 48 size=34 font=s c=$ink2 f=sub label=@l_sub "@followers"
+  layer "@n_button" at=470,336
+    rect 470 336 720 96 48 f=$accent
+    X sc 100-6*Math.max(0,1-Math.abs(time-2.7)/0.16)
+  text "@l_button" 470 336 620 56 size=36 font=b c=$on al=c f=button label=@l_button "@follow"
+
+model curtida social 600 640 4 "Curtida|Like burst|Me gusta|Лайк|लाइक|إعجاب|Suka|点赞" notheme fit=0.5 in=none out=pop accent=#FF3B5C tags="coracao curtir amor like"
+  layer "@n_burst" at=300,280
+    for i 0 11
+    line 300 280 300 20 s=$accent2 sw=14 trim=60,60 rot={i*30}
+      k ts 0.28:58 0.9:100 e=out
+      k te 0.22:58 0.7:100 e=out
+    end
+    oval 300 280 420 420 s=$accent sw=20
+      k sc 0.15:20 0.7:108 e=out
+      k op 0.15:0 0.2:100 0.5:60 0.75:0 e=out
+  layer "@n_heart" at=300,290
+    path 300 292 5 "M 0 30 C -46 0 -40 -36 -18 -36 C -8 -36 -2 -28 0 -22 C 2 -28 8 -36 18 -36 C 40 -36 46 0 0 30 Z" f=$accent>$deep@90
+    path 218 212 1 "M -22 28 C -34 -8 -8 -36 24 -34" s=#FFFFFF:70 sw=16
+    X rot 3*Math.sin(time*2.4)
+    P 0.12
+  text "@l_count" 300 540 480 96 size=76 font=b c=#FFFFFF al=c f=count label=@l_count "12.480"
+    T count(value,0.5,1.9)
+    A 0.4 0 26
+
+model enquete social 960 720 6 "Enquete|Poll|Encuesta|Опрос|पोल|استطلاع|Jajak pendapat|投票" fit=0.86 in=rise out=fade light accent=#FF8A3D tags="votacao pergunta enquete escolha"
+  number pa "@l_pcta" 68 0 100
+  layer "@n_card"
+    rect 480 376 880 632 64 f=#000000:3 grow=46
+    rect 480 360 880 632 64 f=$bg
+  text "@l_question" 480 148 760 110 size=52 font=b al=c lh=1.14 f=question label=@l_question "@poll_q"
+  layer "@l_opta"
+    rect 480 332 760 130 40 f=$bg2
+    path 480 332 1 "M -334 0 L 334 0" s=$accent sw=130 trim=0,0
+      x op time>1.02?100:0
+      x te field("pa")*(1-Math.pow(1-clamp((time-1)/1.1,0,1),4))
+    rect 480 332 782 152 50 s=$bg sw=22
+    rect 480 332 760 130 40 s=$accent sw=5
+      k op 0.8:0 1.0:100 e=out
+  layer "@l_optb"
+    rect 480 496 760 130 40 f=$bg2
+    path 480 496 1 "M -334 0 L 334 0" s=$bg3 sw=130 trim=0,0
+      x op time>1.02?100:0
+      x te (100-field("pa"))*(1-Math.pow(1-clamp((time-1)/1.1,0,1),4))
+    rect 480 496 782 152 50 s=$bg sw=22
+  text "@l_opta" 390 332 480 70 size=38 font=b f=a label=@l_opta "@opt_a"
+  text "%" 770 332 140 70 size=40 font=b al=r "68%"
+    T Math.round(field("pa")*(1-Math.pow(1-clamp((time-1)/1.1,0,1),4)))+"%"
+    A 0.9
+  text "@l_optb" 390 496 480 70 size=38 font=b f=b label=@l_optb "@opt_b"
+  text "%" 770 496 140 70 size=40 font=b al=r "32%"
+    T Math.round((100-field("pa"))*(1-Math.pow(1-clamp((time-1)/1.1,0,1),4)))+"%"
+    A 0.9
+  layer "@n_line"
+    for i 0 2
+    oval {440+i*40} 614 14 14 f=$ink2:50
+    end
+
+model perfil social 860 1100 6 "Cartão de perfil|Profile card|Tarjeta de perfil|Карточка профиля|प्रोफ़ाइल कार्ड|بطاقة ملف|Kartu profil|个人名片" fit=0.72 in=rise out=pop light accent=#12A594 tags="perfil pessoa apresentacao contato"
+  layer "@n_card"
+    rect 430 566 780 1020 72 f=#000000:3 grow=48
+    rect 430 550 780 1020 72 f=$bg
+  media "@l_banner" 430 208 740 296 r=54 art=3 f=banner label=@l_banner
+  layer "@n_line"
+    oval 430 366 250 250 f=$bg
+    P 0.15
+  media "@l_photo" 430 366 220 220 r=round art=4 f=photo label=@l_photo
+    P 0.2
+  text "@l_name" 430 538 660 76 size=56 font=b al=c f=name label=@l_name "@person"
+    A 0.25 0 22
+  text "@l_bio" 430 618 620 72 size=33 font=n c=$ink2 al=c f=bio label=@l_bio "@bio"
+    A 0.31 0 22
+  text "@l_num1" 260 738 300 76 size=58 font=b al=c f=n1 label=@l_num1 "248"
+    T count(value,0.4,1.8)
+  text "@l_cap1" 260 794 300 42 size=32 font=s c=$ink2 al=c f=c1 label=@l_cap1 "@works"
+  text "@l_num2" 600 738 300 76 size=58 font=b al=c f=n2 label=@l_num2 "36.900"
+    T count(value,0.4,2.0)
+  text "@l_cap2" 600 794 300 42 size=32 font=s c=$ink2 al=c f=c2 label=@l_cap2 "@followers"
+  layer "@n_button" at=430,938
+    line 430 712 430 808 s=$line sw=4
+    rect 430 938 640 118 59 f=$accent
+    P 0.5
+  text "@l_button" 430 938 540 60 size=40 font=b c=$on al=c f=button label=@l_button "@follow"
+    A 0.62
+
+model voz social 1040 250 8 "Mensagem de voz|Voice message|Mensaje de voz|Голосовое сообщение|वॉइस मैसेज|رسالة صوتية|Pesan suara|语音消息" music light fit=0.9 y=0.7 in=right out=fade accent=#F0603A tags="audio voz mensagem fala gravacao"
+  layer "@n_card"
+    rect 520 136 960 186 93 f=#000000:3 grow=37
+    rect 520 122 960 186 93 f=$bg
+    oval 136 122 130 130 f=$accent
+    rect 120 122 16 52 6 f=$on
+    +rect 152 122 16 52 6
+  layer "@n_wave"
+  for i 0 31
+    line {246+i*16} 66 {246+i*16} 178 s=$bg3 sw=8 trim=40,60
+      x ts 50-44*music("wave",{i},32)
+      x te 50+44*music("wave",{i},32)
+    line {246+i*16} 66 {246+i*16} 178 s=$accent sw=8 trim=40,60
+      x ts 50-44*music("wave",{i},32)
+      x te 50+44*music("wave",{i},32)
+      x so 100*clamp(music("progress")*32-{i},0,1)
+  end
+  text "@n_now" 804 122 90 46 size=33 font=s c=$ink2 al=c "0:12"
+    T music("clock")
+  media "@l_photo" 914 122 126 126 r=round art=4 f=photo label=@l_photo
+
+# ----------------------------------------------------------------- mais telas
+str n_keys "Teclado|Keyboard|Teclado|Клавиатура|कीबोर्ड|لوحة المفاتيح|Papan ketik|键盘"
+str l_address "Endereço|Address|Dirección|Адрес|पता|العنوان|Alamat|网址"
+str site "seusite.com|yoursite.com|tusitio.com|vashsait.com|aapkisite.com|mawqiak.com|situsmu.com|nidewangzhan.com"
+str vtitle "Título do vídeo|Video title|Título del video|Название видео|वीडियो का शीर्षक|عنوان الفيديو|Judul video|视频标题"
+str l_video "Vídeo|Video|Video|Видео|वीडियो|الفيديو|Video|视频"
+str filename "ideia.txt|idea.txt|idea.txt|ideya.txt|idea.txt|fikra.txt|ide.txt|xiangfa.txt"
+str l_file "Nome do arquivo|File name|Nombre del archivo|Имя файла|फ़ाइल का नाम|اسم الملف|Nama berkas|文件名"
+str typed "pegar a câmera\ngravar sem pensar muito\ncortar o que sobra\nmostrar para alguém|grab the camera\nfilm without overthinking\ncut what is left over\nshow it to someone|tomar la cámara\ngrabar sin pensarlo tanto\ncortar lo que sobra\nmostrárselo a alguien|взять камеру\nснять не раздумывая\nубрать лишнее\nпоказать кому-нибудь|कैमरा उठाओ\nज़्यादा सोचे बिना शूट करो\nफालतू काट दो\nकिसी को दिखाओ|خذ الكاميرا\nصوّر بلا تفكير كثير\nاحذف الزائد\nاعرضه على أحد|ambil kamera\nrekam tanpa banyak pikir\npotong yang berlebih\ntunjukkan ke seseorang|拿起相机\n别想太多先拍\n剪掉多余的\n给别人看看"
+
+model notebook telas 1300 860 6 "Notebook|Laptop|Portátil|Ноутбук|लैपटॉप|حاسوب محمول|Laptop|笔记本电脑" fit=0.94 in=rise out=rise accent=#4F7BFF tags="computador notebook tela video mockup"
+  layer "@n_shadow"
+    rect 650 800 1120 40 20 f=#000000:5 grow=46
+  layer "@n_card"
+    rect 650 390 1020 690 44 f=$bg3
+    rect 650 390 1008 678 38 f=#0A0B0D
+  media "@l_screen" 650 390 956 626 r=18 art=2 f=screen label=@l_screen
+  layer "@n_keys"
+    path 650 766 1 "M -600 -32 L 600 -32 L 600 -6 C 600 22 576 32 546 32 L -546 32 C -576 32 -600 22 -600 -6 Z" f=$bg3>$bg2@90
+    rect 650 742 860 16 8 f=$accent
+
+model tablet telas 1300 960 6 "Tablet|Tablet|Tableta|Планшет|टैबलेट|جهاز لوحي|Tablet|平板" fit=0.92 in=tilt out=rise notheme accent=#FF7A59 tags="tablet tela video mockup deitado"
+  layer "@n_shadow"
+    rect 650 506 1200 860 70 f=#000000:3 grow=62
+  layer "@n_card"
+    rect 650 480 1224 884 64 f=$accent>$deep@60
+    rect 650 480 1196 856 52 f=#0A0B0D
+    oval 72 480 16 16 f=$accent
+  media "@l_screen" 650 480 1120 780 r=34 art=3 f=screen label=@l_screen
+
+model navegador telas 1240 900 6 "Janela de site|Website window|Ventana de sitio|Окно сайта|वेबसाइट विंडो|نافذة موقع|Jendela situs|网站窗口" fit=0.94 in=rise out=fade light accent=#1FA7A0 tags="site navegador janela pagina web"
+  layer "@n_card"
+    rect 620 468 1160 820 44 f=#000000:3 grow=53
+    rect 620 450 1160 820 44 f=$bg
+    rect 670 100 760 68 34 f=$bg2
+    line 88 88 124 88 s=$ink2 sw=7
+    line 88 104 112 104 s=$ink2 sw=7
+    path 184 97 1 "M 9 -14 L -7 0 L 9 14" s=$ink2 sw=7
+    path 236 97 1 "M -9 -14 L 7 0 L -9 14" s=$ink2:45 sw=7
+    line 1116 97 1148 97 s=$accent sw=8
+    line 1132 81 1132 113 s=$accent sw=8
+  layer "@n_progress"
+    line 46 150 1194 150 s=$accent sw=6 trim=0,0
+      k te 0.3:0 0.9:62 1.5:100 e=io
+      k op 1.5:100 1.9:0 e=out
+  text "@l_address" 690 100 620 46 size=30 font=s c=$ink2 al=c f=address label=@l_address "@site"
+    T value.substr(0,Math.ceil(value.length*clamp(time/0.6,0,1)))
+  media "@l_screen" 620 504 1104 660 r=28 art=3 f=screen label=@l_screen
+    A 0.7 0 30
+
+model janela_video telas 1200 840 6 "Player de vídeo|Video player|Reproductor de video|Видеоплеер|वीडियो प्लेयर|مشغل فيديو|Pemutar video|视频播放器" fit=0.94 in=pop out=pop accent=#F5B83D tags="video tela assistir player"
+  layer "@n_card"
+    rect 600 440 1130 760 56 f=#000000:3 grow=53
+    rect 600 420 1130 760 56 f=$bg
+  media "@l_video" 600 366 1076 598 r=36 art=5 f=screen label=@l_video
+  layer "@n_button" at=600,366
+    oval 600 366 170 170 f=#000000:46
+    path 606 366 1.5 "M -20 -28 C -20 -34 -14 -36 -10 -33 L 27 -6 C 32 -3 32 3 27 6 L -10 33 C -14 36 -20 34 -20 28 Z" f=#FFFFFF
+    X op 100*clamp(1-(time-0.9)/0.3,0,1)
+    X sc 100+40*clamp((time-0.9)/0.3,0,1)
+  text "@l_title" 420 732 680 56 size=38 font=b f=title label=@l_title "@vtitle"
+  text "@n_now" 1010 732 250 46 size=33 font=s c=$ink2 al=r "0:00"
+    T (function(){var t=Math.max(0,Math.floor(time-0.9)); var s=t%60; return Math.floor(t/60)+":"+(s<10?"0":"")+s})()
+  layer "@n_progress"
+    line 80 690 1120 690 s=$bg3 sw=10
+    line 80 690 1120 690 s=$accent sw=10 trim=0,0
+      x te 100*clamp((time-0.9)/Math.max(0.5,outPoint-0.9),0,1)
+    oval 80 690 30 30 f=$accent
+      x px value+1040*$k*clamp((time-0.9)/Math.max(0.5,outPoint-0.9),0,1)
+
+model bloco_notas telas 1080 620 7 "Texto digitado|Typed note|Texto escrito|Набираемый текст|टाइप होता नोट|ملاحظة تُكتب|Catatan diketik|打字便签" fit=0.92 in=rise out=fade accent=#57D08B tags="codigo digitar texto editor terminal lista"
+  layer "@n_card"
+    rect 540 328 980 520 48 f=#000000:3 grow=48
+    rect 540 310 980 520 48 f=$bg
+    rect 540 98 980 96 48 f=$bg2
+    +rect 540 122 980 48 0
+    oval 112 98 24 24 f=$accent
+  text "@l_file" 540 98 620 50 size=31 font=s c=$ink2 al=c f=file label=@l_file "@filename"
+  text "1 2 3" 124 365 60 350 size=40 font=c c=$ink2:60 al=r lh=1.9 va=t "1\n2\n3\n4"
+  text "@l_text" 610 365 800 350 size=42 font=c lh=1.81 va=t f=text label=@l_text "@typed"
+    T value.substr(0,Math.floor(clamp((time-0.5)/3.6,0,1)*value.length+0.001))+(Math.floor(time*2.4)%2==0?"|":" ")
+
+# ----------------------------------------------------------------- mais tempo
+str go "Já!|Go!|¡Ya!|Поехали!|शुरू!|انطلق!|Mulai!|开始！"
+str l_end "No fim|At the end|Al final|В конце|अंत में|في النهاية|Di akhir|结束时"
+str n_from "Conta a partir de|Count from|Cuenta desde|Считать от|यहाँ से गिनें|عد من|Hitung dari|从几开始"
+str wake "Hora de acordar|Time to wake up|Hora de despertar|Пора вставать|उठने का समय|حان وقت الاستيقاظ|Waktunya bangun|该起床了"
+str l_hour "Hora|Time|Hora|Время|समय|الوقت|Jam|时间"
+str n_bell "Sino|Bell|Campana|Звонок|घंटी|الجرس|Lonceng|铃铛"
+str month "MARÇO|MARCH|MARZO|МАРТ|मार्च|مارس|MARET|三月"
+str weekday "sexta-feira|Friday|viernes|пятница|शुक्रवार|الجمعة|Jumat|星期五"
+str l_month "Mês|Month|Mes|Месяц|महीना|الشهر|Bulan|月份"
+str l_day "Dia|Day|Día|День|दिन|اليوم|Tanggal|日期"
+str l_weekday "Dia da semana|Weekday|Día de la semana|День недели|सप्ताह का दिन|يوم الأسبوع|Hari|星期"
+str n_page "Folha|Page|Hoja|Лист|पन्ना|الورقة|Lembar|纸页"
+str city "Sua cidade|Your city|Tu ciudad|Ваш город|आपका शहर|مدينتك|Kotamu|你的城市"
+str sky "Sol com poucas nuvens|Sunny with few clouds|Sol con pocas nubes|Солнечно, лёгкие облака|धूप, हल्के बादल|مشمس مع غيوم قليلة|Cerah sedikit berawan|晴，少云"
+str l_city "Lugar|Place|Lugar|Место|जगह|المكان|Tempat|地点"
+str l_sky "Tempo|Weather|Clima|Погода|मौसम|الطقس|Cuaca|天气"
+str n_sun "Sol|Sun|Sol|Солнце|सूरज|الشمس|Matahari|太阳"
+str n_cloud "Nuvem|Cloud|Nube|Облако|बादल|الغيمة|Awan|云"
+
+model contagem tempo 800 800 5 "Contagem regressiva|Countdown|Cuenta atrás|Обратный отсчёт|उलटी गिनती|عد تنازلي|Hitung mundur|倒计时" fit=0.62 in=pop out=pop accent=#FF5A36 tags="contagem tres dois um inicio tempo"
+  number from "@n_from" 3 1 99
+  layer "@n_dial" at=400,400
+    oval 400 408 660 660 f=#000000:4 grow=42
+    oval 400 400 660 660 f=$bg
+    oval 400 400 560 560 s=$bg3 sw=34
+    oval 400 400 560 560 s=$accent sw=34 trim=0,100
+      x te time<field("from")?100*(1-(time%1)):100
+  text "@n_now" 400 400 420 300 size=250 font=b al=c "3"
+    T time<field("from")?String(Math.ceil(field("from")-time)):""
+    X sc 100+22*Math.pow(1-(time%1),5)
+  text "@l_end" 400 400 440 200 size=120 font=b c=$accent al=c f=end label=@l_end "@go"
+    T time<field("from")?"":value
+    X sc time<field("from")?100:100+30*Math.pow(1-clamp((time-field("from"))/0.5,0,1),4)
+
+model despertador tempo 960 480 5 "Despertador|Alarm|Despertador|Будильник|अलार्म|منبه|Alarm|闹钟" fit=0.88 in=drop out=pop light accent=#FF9F1C tags="alarme hora acordar relogio"
+  layer "@n_card"
+    rect 480 256 880 400 68 f=#000000:3 grow=46
+    rect 480 240 880 400 68 f=$bg
+  text "@l_hour" 340 214 480 190 size=160 font=b f=hour label=@l_hour "07:30"
+  text "@l_text" 340 342 480 52 size=35 font=s c=$ink2 f=text label=@l_text "@wake"
+  layer "@n_bell" at=760,130
+    path 760 178 1.5 "M -42 22 C -30 10 -32 -8 -30 -20 C -27 -38 -14 -48 0 -48 C 14 -48 27 -38 30 -20 C 32 -8 30 10 42 22 C 44 26 42 30 38 30 L -38 30 C -42 30 -44 26 -42 22 Z" f=$accent
+    oval 760 234 34 26 f=$accent
+    X rot 15*Math.sin(time*34)*Math.max(0,Math.sin(time*2.6))
+  layer "@n_button"
+    rect 760 340 148 80 40 f=$bg3
+    rect 760 340 148 80 40 f=$accent
+      k op 0.7:0 0.95:100 e=io
+    oval 726 340 62 62 f=#FFFFFF
+      k px 0.7:0 1.05:68 e=back
+
+model calendario tempo 820 900 5 "Folha de calendário|Calendar page|Hoja de calendario|Лист календаря|कैलेंडर पन्ना|ورقة تقويم|Lembar kalender|日历页" fit=0.68 in=pop out=rise light accent=#2FA38F tags="data dia calendario agenda evento"
+  layer "@n_card"
+    rect 410 476 700 760 64 f=#000000:3 grow=48
+    rect 410 482 660 760 56 f=$bg3
+    rect 410 460 700 760 64 f=$bg
+    path 410 172 1 "M -350 92 L -350 -28 C -350 -66 -324 -92 -286 -92 L 286 -92 C 324 -92 350 -66 350 -28 L 350 92 Z" f=$accent
+    rect 250 74 30 92 15 f=$ink
+    rect 570 74 30 92 15 f=$ink
+  text "@l_month" 410 184 560 80 size=58 font=b c=$on al=c f=month label=@l_month "@month"
+  text "@l_day" 410 500 600 360 size=340 font=b al=c f=day label=@l_day "14"
+    A 0.55 0 -40
+  text "@l_weekday" 410 752 560 64 size=44 font=s c=$ink2 al=c f=weekday label=@l_weekday "@weekday"
+    A 0.7 0 20
+  layer "@n_page" at=410,264
+    path 410 552 1 "M -350 -288 L 350 -288 L 350 224 C 350 262 324 288 286 288 L -286 288 C -324 288 -350 262 -350 224 Z" f=$bg
+    path 410 500 1 "M -120 -30 L 120 -30" s=$bg3 sw=44
+    K py 0.25:0 0.8:900 e=in
+    K rot 0.25:0 0.8:16 e=in
+    K op 0.5:100 0.78:0 e=in
+
+model clima tempo 900 620 6 "Previsão do tempo|Weather card|Pronóstico|Погода|मौसम कार्ड|بطاقة الطقس|Kartu cuaca|天气卡片" fit=0.84 in=rise out=fade notheme accent=#0B8FA3 tags="clima sol nuvem temperatura previsao"
+  layer "@n_card"
+    rect 450 328 820 540 70 f=#000000:3 grow=48
+    rect 450 310 820 540 70 f=$accent2>$accent@70
+  layer "@n_sun" at=690,210
+    oval 690 210 170 170 f=#FFD34D
+    line 690 210 690 72 s=#FFD34D sw=16 trim=84,100 rep=12,0,0,30
+    X rot time*14
+  layer "@n_cloud"
+    oval 640 300 120 120 f=#FFFFFF
+    +oval 710 272 150 150
+    +oval 784 304 110 110
+    +rect 712 326 260 68 34
+    X px value+16*$k*Math.sin(time*0.9)
+  text "@l_value" 280 232 380 190 size=160 font=b c=#FFFFFF f=value label=@l_value "27°"
+    T count(value,0.3,1.7)
+  text "@l_city" 400 412 620 62 size=46 font=b c=#FFFFFF f=city label=@l_city "@city"
+    A 0.25 0 20
+  text "@l_sky" 400 478 620 52 size=34 font=s c=#FFFFFF:82 f=sky label=@l_sky "@sky"
+    A 0.32 0 20
+
+# ----------------------------------------------------------------- mais dados
+str n_map "Mapa|Map|Mapa|Карта|नक्शा|الخريطة|Peta|地图"
+str n_route "Rota|Route|Ruta|Маршрут|रास्ता|المسار|Rute|路线"
+str n_pin "Alfinete|Pin|Marcador|Метка|पिन|الدبوس|Penanda|图钉"
+str arrive "Chega em 12 min|Arrives in 12 min|Llega en 12 min|Прибытие через 12 мин|12 मिनट में पहुँचेगा|يصل خلال 12 دقيقة|Tiba dalam 12 menit|12 分钟后到达"
+str dest "Destino|Destination|Destino|Пункт назначения|मंज़िल|الوجهة|Tujuan|目的地"
+str l_dest "Lugar|Place|Lugar|Место|जगह|المكان|Tempat|地点"
+str product "Nome do produto|Product name|Nombre del producto|Название товара|उत्पाद का नाम|اسم المنتج|Nama produk|产品名称"
+str buy "Quero um|Get yours|Lo quiero|Хочу такой|मुझे चाहिए|أريد واحدًا|Mau satu|我想要"
+str price "R$ 129,90|$129.90|$129.90|1 290 ₽|₹1,299|129.90 $|Rp129.000|¥129"
+str oldprice "R$ 189,90|$189.90|$189.90|1 890 ₽|₹1,899|189.90 $|Rp189.000|¥189"
+str l_price "Preço|Price|Precio|Цена|कीमत|السعر|Harga|价格"
+str l_old "Preço antigo|Old price|Precio anterior|Старая цена|पुरानी कीमत|السعر القديم|Harga lama|原价"
+str sales "Resultado do mês|This month|Resultado del mes|Итоги месяца|महीने का नतीजा|نتائج الشهر|Hasil bulan ini|本月成绩"
+str l_bar "Altura das barras (%)|Bar heights (%)|Altura de las barras (%)|Высота столбцов (%)|बार की ऊँचाई (%)|ارتفاع الأعمدة (%)|Tinggi batang (%)|柱高（%）"
+str todo "Lista de hoje|Today’s list|Lista de hoy|Список на сегодня|आज की सूची|قائمة اليوم|Daftar hari ini|今日清单"
+str t1 "Separar as ideias|Gather the ideas|Reunir las ideas|Собрать идеи|विचार जुटाना|جمع الأفكار|Kumpulkan ide|整理想法"
+str t2 "Gravar as cenas|Film the scenes|Grabar las escenas|Снять сцены|दृश्य शूट करना|تصوير المشاهد|Rekam adegan|拍摄场景"
+str t3 "Montar o vídeo|Edit the video|Montar el video|Смонтировать видео|वीडियो जोड़ना|مونتاج الفيديو|Susun videonya|剪辑视频"
+str t4 "Mostrar para todos|Show everyone|Mostrarlo a todos|Показать всем|सबको दिखाना|عرضه على الجميع|Tunjukkan ke semua|分享给大家"
+str l_item1 "Item 1|Item 1|Elemento 1|Пункт 1|आइटम 1|العنصر 1|Butir 1|项目 1"
+str l_item2 "Item 2|Item 2|Elemento 2|Пункт 2|आइटम 2|العنصر 2|Butir 2|项目 2"
+str l_item3 "Item 3|Item 3|Elemento 3|Пункт 3|आइटम 3|العنصر 3|Butir 3|项目 3"
+str l_item4 "Item 4|Item 4|Elemento 4|Пункт 4|आइटम 4|العنصر 4|Butir 4|项目 4"
+str n_checks "Marcas|Checks|Marcas|Отметки|निशान|العلامات|Centang|勾选"
+str goal "Quase lá|Almost there|Casi listo|Почти готово|बस हो गया|اقتربنا|Hampir sampai|快完成了"
+str l_target "Até onde vai (%)|Goes up to (%)|Hasta dónde llega (%)|До скольких (%)|कहाँ तक (%)|يصل إلى (%)|Sampai berapa (%)|达到（%）"
+str loading "Carregando|Loading|Cargando|Загрузка|लोड हो रहा है|جارٍ التحميل|Memuat|加载中"
+str reviews "de 2.310 avaliações|from 2,310 reviews|de 2.310 reseñas|из 2 310 отзывов|2,310 समीक्षाओं से|من 2,310 تقييمًا|dari 2.310 ulasan|来自 2,310 条评价"
+str n_stars "Estrelas|Stars|Estrellas|Звёзды|तारे|النجوم|Bintang|星星"
+
+model mapa_rota dados 940 1060 6 "Mapa com rota|Route map|Mapa con ruta|Карта с маршрутом|रास्ते वाला नक्शा|خريطة بمسار|Peta rute|路线地图" fit=0.8 in=rise out=fade light accent=#FF5A4E tags="mapa rota entrega viagem lugar"
+  layer "@n_card"
+    rect 470 546 860 980 70 f=#000000:3 grow=48
+    rect 470 530 860 980 70 f=$bg
+  layer "@n_map"
+    rect 470 430 820 740 54 f=$bg2
+    path 250 250 1 "M -180 -110 C -120 -130 0 -120 60 -100 C 90 -60 70 20 40 60 C -30 90 -130 80 -180 60 Z" f=#E9B44C:42
+    path 690 640 1 "M 180 -60 C 120 -90 60 -40 0 -20 C -80 10 -130 60 -140 140 L 120 140 C 160 138 184 112 184 80 Z" f=#8C96E6:42
+    path 470 430 1 "M -410 -40 L 410 -120" s=$bg sw=30
+    path 470 430 1 "M -410 190 C -200 170 -40 120 120 130 C 240 136 330 100 410 60" s=$bg sw=30
+    path 470 430 1 "M -210 -370 L -130 370" s=$bg sw=30
+    path 470 430 1 "M 120 -370 C 130 -180 150 0 90 370" s=$bg sw=30
+    path 470 430 1 "M -410 -210 L 410 -270" s=$bg sw=16
+    path 470 430 1 "M 290 -370 L 330 110" s=$bg sw=16
+    path 470 430 1 "M -20 -370 L 20 370" s=$bg sw=16
+  layer "@n_route"
+    path 470 430 1 "M -150 276 L -175 182 C -60 165 20 128 118 130 C 138 20 136 -40 130 -92 L 318 -110 L 306 -190" s=$accent:30 sw=34 trim=0,0
+      k te 0.5:0 2.4:100 e=io
+    path 470 430 1 "M -150 276 L -175 182 C -60 165 20 128 118 130 C 138 20 136 -40 130 -92 L 318 -110 L 306 -190" s=$accent sw=16 trim=0,0
+      k te 0.5:0 2.4:100 e=io
+    oval 320 706 46 46 f=#FFFFFF
+    oval 320 706 28 28 f=$accent
+  layer "@n_pin" at=776,240
+    oval 776 244 40 16 f=#000000:24
+    line 776 240 776 92 s=$ink sw=11
+    path 776 122 1 "M 2 -38 L 84 -30 L 60 -4 L 84 22 L 2 30 Z" f=$accent
+    k op 0:100 e=out
+    K op 2.2:0 2.3:100 e=out
+    K py 2.2:-120 2.7:0 e=back
+  text "@l_dest" 400 858 620 60 size=44 font=b f=dest label=@l_dest "@dest"
+    A 0.4 0 20
+  text "@l_sub" 400 924 620 50 size=33 font=s c=$ink2 f=sub label=@l_sub "@arrive"
+    A 0.47 0 20
+  layer "@n_button" at=806,890
+    oval 806 890 116 116 f=$accent
+    path 806 890 1.1 "M -28 8 L 30 -28 L 6 32 L -2 6 Z" f=$on
+    P 0.6
+
+model produto dados 840 1160 6 "Produto com preço|Product card|Producto con precio|Товар с ценой|कीमत वाला उत्पाद|بطاقة منتج|Kartu produk|商品卡片" fit=0.7 in=pop out=pop light accent=#FF5C35 tags="produto preco venda loja oferta desconto"
+  layer "@n_card"
+    rect 420 596 760 1080 72 f=#000000:3 grow=48
+    rect 420 580 760 1080 72 f=$bg
+  media "@l_photo" 420 372 700 604 r=50 art=2 f=photo label=@l_photo
+  text "@l_title" 420 746 660 70 size=46 font=b f=title label=@l_title "@product"
+    A 0.25 0 20
+  text "@l_price" 300 836 420 96 size=72 font=b c=$accent f=price label=@l_price "@price"
+    T count(value,0.5,1.7)
+  text "@l_old" 640 846 220 54 size=36 font=s c=$ink2 al=r f=old label=@l_old "@oldprice"
+    A 0.6
+  layer "@n_line"
+    line 596 850 756 842 s=$accent sw=6 trim=0,0
+      k te 0.9:0 1.25:100 e=out
+  layer "@n_button" at=420,986
+    rect 420 986 660 130 65 f=$accent
+    P 0.5
+    X sc 100+2.5*Math.max(0,Math.sin(time*4))
+  text "@l_button" 420 986 560 64 size=42 font=b c=$on al=c f=button label=@l_button "@buy"
+    A 0.62
+
+model grafico_barras dados 1000 860 6 "Gráfico de barras|Bar chart|Gráfico de barras|Столбчатый график|बार चार्ट|رسم أعمدة|Grafik batang|柱状图" fit=0.88 in=rise out=fade light accent=#7C5CFC tags="grafico barras resultado vendas dados"
+  layer "@n_card"
+    rect 500 446 900 760 62 f=#000000:3 grow=48
+    rect 500 430 900 760 62 f=$bg
+  text "@l_title" 380 134 560 60 size=44 font=b f=title label=@l_title "@sales"
+  text "@l_value" 780 134 240 80 size=56 font=b c=$accent al=r f=value label=@l_value "R$ 48k"
+    T count(value,0.4,2.0)
+  layer "@n_line"
+    line 110 700 890 700 s=$line sw=4
+    line 110 570 890 570 s=$line sw=3 dash=2,14
+    line 110 440 890 440 s=$line sw=3 dash=2,14
+    line 110 310 890 310 s=$line sw=3 dash=2,14
+  layer "@n_bars"
+    line 175 650 175 570 s=$accent:38 sw=78 trim=0,0
+      k te 0.4:0 1.1:100 e=out
+    line 305 650 305 500 s=$accent:38 sw=78 trim=0,0
+      k te 0.5:0 1.2:100 e=out
+    line 435 650 435 540 s=$accent:38 sw=78 trim=0,0
+      k te 0.6:0 1.3:100 e=out
+    line 565 650 565 430 s=$accent:38 sw=78 trim=0,0
+      k te 0.7:0 1.4:100 e=out
+    line 695 650 695 470 s=$accent:38 sw=78 trim=0,0
+      k te 0.8:0 1.5:100 e=out
+    line 825 650 825 320 s=$accent sw=78 trim=0,0
+      k te 0.9:0 1.8:100 e=out
+  layer "@n_button" at=825,230
+    path 825 232 1 "M -26 12 L 0 -16 L 26 12" s=$accent sw=12
+    P 1.75
+  layer "@n_days"
+    oval 175 744 14 14 f=$ink2:60 rep=6,130,0,0
+
+model lista dados 920 960 7 "Lista marcando|Checklist|Lista de tareas|Чек-лист|चेकलिस्ट|قائمة مهام|Daftar centang|清单" fit=0.82 in=rise out=fade light accent=#18A957 tags="lista tarefas passos marcar checklist"
+  layer "@n_card"
+    rect 460 496 820 860 66 f=#000000:3 grow=48
+    rect 460 480 820 860 66 f=$bg
+  text "@l_title" 460 142 680 76 size=54 font=b f=title label=@l_title "@todo"
+  layer "@n_line"
+    for i 0 3
+    rect 156 {292+i*150} 72 72 24 s=$bg3 sw=7
+    end
+  layer "@n_checks"
+    for i 0 3
+    rect 156 {292+i*150} 80 80 27 f=$accent
+      k sc {0.9+i*0.9}:0 {1.3+i*0.9}:100 e=back
+    path 156 {292+i*150} 1 "M -18 1 L -5 14 L 19 -13" s=$on sw=10 trim=0,0
+      k te {1.05+i*0.9}:0 {1.35+i*0.9}:100 e=out
+    end
+  text "@l_item1" 530 292 560 66 size=42 font=s f=i1 label=@l_item1 "@t1"
+    A 0.2 30 0
+  text "@l_item2" 530 442 560 66 size=42 font=s f=i2 label=@l_item2 "@t2"
+    A 0.28 30 0
+  text "@l_item3" 530 592 560 66 size=42 font=s f=i3 label=@l_item3 "@t3"
+    A 0.36 30 0
+  text "@l_item4" 530 742 560 66 size=42 font=s f=i4 label=@l_item4 "@t4"
+    A 0.44 30 0
+
+model progresso dados 1040 340 5 "Barra de progresso|Progress bar|Barra de progreso|Полоса прогресса|प्रगति पट्टी|شريط التقدم|Bilah progres|进度条" fit=0.9 in=pop out=pop accent=#22C7E0 tags="progresso meta porcentagem barra"
+  number to "@l_target" 86 0 100
+  layer "@n_card"
+    rect 520 186 960 268 60 f=#000000:3 grow=44
+    rect 520 170 960 268 60 f=$bg
+  text "@l_title" 420 122 620 64 size=44 font=b f=title label=@l_title "@goal"
+  text "%" 838 122 200 76 size=56 font=b c=$accent al=r "86%"
+    T Math.round(field("to")*(1-Math.pow(1-clamp((time-0.4)/2.2,0,1),3)))+"%"
+  layer "@n_progress"
+    line 118 220 922 220 s=$bg3 sw=40
+    line 118 220 922 220 s=$accent sw=40 trim=0,0
+      x op time>0.42?100:0
+      x te field("to")*(1-Math.pow(1-clamp((time-0.4)/2.2,0,1),3))
+    line 118 212 922 212 s=#FFFFFF:34 sw=6 trim=0,0
+      x op time>0.42?100:0
+      x te Math.max(0,field("to")*(1-Math.pow(1-clamp((time-0.4)/2.2,0,1),3))-1)
+
+model carregando dados 560 560 4 "Carregando|Loading|Cargando|Загрузка|लोडिंग|تحميل|Memuat|加载中" fit=0.44 in=pop out=pop accent=#A66BFF tags="carregar espera girando loading"
+  layer "@n_card"
+    rect 280 296 480 480 90 f=#000000:3 grow=41
+    rect 280 280 480 480 90 f=$bg
+  layer "@n_progress" at=280,238
+    oval 280 238 190 190 s=$bg3 sw=22
+    oval 280 238 190 190 s=$accent sw=22 trim=0,30
+      x te 12+26*(1+Math.sin(time*3.4))
+    oval 280 238 86 86 f=$accent:26
+      x sc 86+18*Math.sin(time*3.4)
+    X rot time*300
+  text "@l_text" 280 422 400 56 size=36 font=s c=$ink2 al=c f=text label=@l_text "@loading"
+
+model avaliacao dados 940 480 5 "Avaliação|Star rating|Valoración|Оценка|रेटिंग|تقييم|Penilaian|星级评分" fit=0.86 in=pop out=pop light accent=#F5A400 tags="estrelas nota avaliacao opiniao cliente"
+  layer "@n_card"
+    rect 470 256 860 400 66 f=#000000:3 grow=44
+    rect 470 240 860 400 66 f=$bg
+  layer "@n_stars"
+    for i 0 4
+    star {190+i*140} 158 62 30 5 f=$bg3
+    end
+    for i 0 4
+    star {190+i*140} 158 62 30 5 f=$accent
+      k sc {0.4+i*0.16}:0 {0.8+i*0.16}:100 e=back
+      k rot {0.4+i*0.16}:-50 {0.85+i*0.16}:0 e=out
+    end
+  text "@l_value" 290 322 260 130 size=104 font=b al=r f=value label=@l_value "4,9"
+    T count(value,0.4,1.7)
+  text "@l_text" 650 330 420 90 size=34 font=s c=$ink2 f=text label=@l_text "@reviews"
+    A 0.8 20 0
+
+# ----------------------------------------------------------------- câmera
+str n_corners "Cantos|Corners|Esquinas|Углы|कोने|الزوايا|Sudut|边角"
+str n_battery "Bateria|Battery|Batería|Батарея|बैटरी|البطارية|Baterai|电池"
+str l_info "Informação|Info|Información|Информация|जानकारी|معلومات|Info|信息"
+str n_focus "Foco|Focus|Enfoque|Фокус|फ़ोकस|التركيز|Fokus|对焦"
+str n_flash "Flash|Flash|Flash|Вспышка|फ़्लैश|الفلاش|Kilat|闪光"
+str n_flashat "Foto no segundo|Shot at second|Foto en el segundo|Снимок на секунде|फ़ोटो किस सेकंड पर|الصورة عند الثانية|Foto pada detik|拍照时刻（秒）"
+str l_pic1 "Quadro 1|Frame 1|Cuadro 1|Кадр 1|फ़्रेम 1|الإطار 1|Bingkai 1|画格 1"
+str l_pic2 "Quadro 2|Frame 2|Cuadro 2|Кадр 2|फ़्रेम 2|الإطار 2|Bingkai 2|画格 2"
+str l_pic3 "Quadro 3|Frame 3|Cuadro 3|Кадр 3|फ़्रेम 3|الإطار 3|Bingkai 3|画格 3"
+
+model camera_rec camera 1080 1920 8 "Câmera gravando|Recording camera|Cámara grabando|Камера пишет|रिकॉर्डिंग कैमरा|كاميرا تسجل|Kamera merekam|录像取景框" full notheme in=fade out=fade accent=#FF3B30 tags="gravando rec camera moldura visor"
+  layer "@n_corners"
+    path 70 70 1 "M 0 110 L 0 0 L 110 0" s=#FFFFFF sw=8
+    path W-70 70 1 "M 0 110 L 0 0 L -110 0" s=#FFFFFF sw=8
+    path 70 H-70 1 "M 0 -110 L 0 0 L 110 0" s=#FFFFFF sw=8
+    path W-70 H-70 1 "M 0 -110 L 0 0 L -110 0" s=#FFFFFF sw=8
+    line W/2-34 H/2 W/2+34 H/2 s=#FFFFFF:80 sw=5
+    line W/2 H/2-34 W/2 H/2+34 s=#FFFFFF:80 sw=5
+  layer "@n_grid"
+    line W/3 70 W/3 H-70 s=#FFFFFF:20 sw=3
+    line W*2/3 70 W*2/3 H-70 s=#FFFFFF:20 sw=3
+    line 70 H/3 W-70 H/3 s=#FFFFFF:20 sw=3
+    line 70 H*2/3 W-70 H*2/3 s=#FFFFFF:20 sw=3
+  layer "@n_button"
+    oval 138 140 38 38 f=$accent
+      x op time%1.2<0.75?100:0
+  text "REC" 270 140 200 60 size=44 font=b c=#FFFFFF "REC"
+  text "@n_now" W/2 140 320 60 size=40 font=s c=#FFFFFF al=c "00:00:00"
+    T (function(){var t=Math.max(0,time); var p=function(n){return (n<10?"0":"")+n}; return p(Math.floor(t/60))+":"+p(Math.floor(t%60))+":"+p(Math.floor((t%1)*30))})()
+  layer "@n_battery"
+    rect W-170 140 88 44 12 s=#FFFFFF sw=6
+    rect W-118 140 8 20 4 f=#FFFFFF
+    line W-198 140 W-142 140 s=#FFFFFF sw=24 cap=b trim=0,80
+      x te Math.max(12,86-time*1.2)
+  text "@l_info" W/2 H-130 W-420 56 size=34 font=s c=#FFFFFF al=c f=info label=@l_info "4K · 24 · ISO 400"
+
+model visor_foto camera 1080 1920 5 "Clique da foto|Photo shutter|Disparo de foto|Снимок|फ़ोटो क्लिक|لقطة صورة|Jepretan foto|拍照取景" full notheme in=fade out=fade accent=#FFD60A tags="foto flash foco clique camera"
+  number at "@n_flashat" 1.6 0.6 60
+  layer "@n_focus" at=W/2,H/2
+    path W/2-150 H/2-150 1 "M 0 70 L 0 0 L 70 0" s=$accent sw=7
+    path W/2+150 H/2-150 1 "M 0 70 L 0 0 L -70 0" s=$accent sw=7
+    path W/2-150 H/2+150 1 "M 0 -70 L 0 0 L 70 0" s=$accent sw=7
+    path W/2+150 H/2+150 1 "M 0 -70 L 0 0 L -70 0" s=$accent sw=7
+    X sc 100+46*Math.pow(1-clamp((time-0.35)/0.5,0,1),4)
+    X op time>field("at")+0.3?0:(time>0.9&&time<1.2&&Math.floor(time*16)%2==0?35:100)
+  layer "@n_corners"
+    path 64 64 1 "M 0 90 L 0 0 L 90 0" s=#FFFFFF:85 sw=6
+    path W-64 64 1 "M 0 90 L 0 0 L -90 0" s=#FFFFFF:85 sw=6
+    path 64 H-64 1 "M 0 -90 L 0 0 L 90 0" s=#FFFFFF:85 sw=6
+    path W-64 H-64 1 "M 0 -90 L 0 0 L -90 0" s=#FFFFFF:85 sw=6
+  layer "@n_button" at=W/2,H-190
+    oval W/2 H-190 150 150 s=#FFFFFF sw=10
+    oval W/2 H-190 118 118 f=$accent
+      x sc 100-20*Math.max(0,1-Math.abs(time-field("at"))/0.14)
+  layer "@n_flash"
+    rect W/2 H/2 W+80 H+80 0 f=#FFFFFF
+      x op time<field("at")?0:100*Math.pow(1-clamp((time-field("at"))/0.55,0,1),2)
+
+model filme camera 1200 560 7 "Tira de filme|Film strip|Tira de película|Киноплёнка|फ़िल्म पट्टी|شريط فيلم|Strip film|胶片条" notheme fit=1 in=none out=fade accent=#F28C38 tags="filme pelicula fotos tira cinema"
+  layer "@n_card" id=strip
+    rect 600 280 1340 500 0 f=#141416
+    rect -10 72 46 34 9 f=#F5F1E8 rep=18,74,0,0
+    rect -10 488 46 34 9 f=#F5F1E8 rep=18,74,0,0
+    K px 0:1300 1.0:0 e=out
+  media "@l_pic1" 200 280 376 300 r=16 art=1 f=p1 label=@l_pic1 parent=strip
+  media "@l_pic2" 600 280 376 300 r=16 art=3 f=p2 label=@l_pic2 parent=strip
+  media "@l_pic3" 1000 280 376 300 r=16 art=5 f=p3 label=@l_pic3 parent=strip
+
+# ----------------------------------------------------------------- mais títulos
+str chapter "CAPÍTULO 1|CHAPTER 1|CAPÍTULO 1|ГЛАВА 1|अध्याय 1|الفصل 1|BAB 1|第一章"
+str ctitle "O começo de tudo|How it all began|Cómo empezó todo|С чего всё началось|सब कैसे शुरू हुआ|كيف بدأ كل شيء|Awal semuanya|一切的开始"
+str l_over "Linha de cima|Top line|Línea superior|Верхняя строка|ऊपर की पंक्ति|السطر العلوي|Baris atas|上方小字"
+str quote "Escreva aqui uma frase sua, daquelas que ficam na cabeça.|Write a line of your own here, the kind that stays with people.|Escribe aquí una frase tuya, de esas que se quedan.|Напишите здесь свою фразу, которая запоминается.|यहाँ अपनी एक बात लिखें, जो याद रह जाए।|اكتب هنا عبارة من عندك تبقى في الذاكرة.|Tulis kalimatmu sendiri di sini, yang mudah diingat.|在这里写一句你自己的话，让人记得住。"
+str n_quote "Aspas|Quotation mark|Comillas|Кавычка|उद्धरण चिह्न|علامة اقتباس|Tanda kutip|引号"
+str l_author "Autor|Author|Autor|Автор|लेखक|الكاتب|Penulis|作者"
+str callout "Repare neste detalhe|Notice this detail|Fíjate en este detalle|Обратите внимание|इस बारीकी पर ध्यान दें|لاحظ هذا التفصيل|Perhatikan detail ini|注意这个细节"
+str n_dot "Ponto|Dot|Punto|Точка|बिंदु|النقطة|Titik|圆点"
+str before "ANTES|BEFORE|ANTES|ДО|पहले|قبل|SEBELUM|之前"
+str after "DEPOIS|AFTER|DESPUÉS|ПОСЛЕ|बाद में|بعد|SESUDAH|之后"
+str l_before "Antes|Before|Antes|До|पहले|قبل|Sebelum|之前"
+str l_after "Depois|After|Después|После|बाद|بعد|Sesudah|之后"
+str l_tbefore "Texto de antes|Before text|Texto de antes|Текст «до»|पहले का पाठ|نص قبل|Teks sebelum|之前文字"
+str l_tafter "Texto de depois|After text|Texto de después|Текст «после»|बाद का पाठ|نص بعد|Teks sesudah|之后文字"
+str n_window "Janela|Window|Ventana|Окно|खिड़की|النافذة|Jendela|窗口"
+str n_divider "Divisória|Divider|Divisor|Разделитель|विभाजक|الفاصل|Pembatas|分隔线"
+
+model capitulo titulos 1080 480 5 "Título de capítulo|Chapter title|Título de capítulo|Заголовок главы|अध्याय शीर्षक|عنوان فصل|Judul bab|章节标题" notheme fit=0.94 in=none out=fade accent=#FFC53D tags="titulo abertura capitulo texto"
+  layer "@n_line"
+    line 540 236 90 236 s=$accent sw=8 trim=0,0
+      k te 0.15:0 0.9:100 e=out
+    line 540 236 990 236 s=$accent sw=8 trim=0,0
+      k te 0.15:0 0.9:100 e=out
+  text "@l_over" 540 168 860 64 size=42 font=s c=$accent al=c tr=8 f=over label=@l_over "@chapter"
+    A 0.45 0 44
+  text "@l_title" 540 326 980 130 size=96 font=b c=#FFFFFF al=c f=title label=@l_title "@ctitle"
+    A 0.5 0 -56
+
+model citacao titulos 1040 860 7 "Citação|Quote|Cita|Цитата|उद्धरण|اقتباس|Kutipan|引用" fit=0.88 in=rise out=fade light accent=#C4532D tags="frase citacao texto aspas"
+  layer "@n_card"
+    rect 520 446 940 760 44 f=#000000:3 grow=48
+    rect 520 430 940 760 44 f=$bg
+    rect 62 430 24 640 12 f=$accent
+  layer "@n_quote" at=196,172
+    path 160 176 1 "M 32 -50 C -12 -42 -36 -12 -36 24 C -36 46 -22 60 -2 60 C 18 60 32 46 32 27 C 32 8 18 -4 1 -5 C 4 -20 16 -31 38 -36 Z" f=$accent
+    path 258 176 1 "M 32 -50 C -12 -42 -36 -12 -36 24 C -36 46 -22 60 -2 60 C 18 60 32 46 32 27 C 32 8 18 -4 1 -5 C 4 -20 16 -31 38 -36 Z" f=$accent
+    P 0.2
+  text "@l_text" 530 436 780 350 size=62 font=q lh=1.34 f=text label=@l_text "@quote"
+    A 0.3 0 30
+  layer "@n_line"
+    line 142 700 212 700 s=$accent sw=6 trim=0,0
+      k te 0.7:0 1.1:100 e=out
+  text "@l_author" 580 700 680 56 size=36 font=s c=$ink2 f=author label=@l_author "@person"
+    A 0.8 24 0
+
+model etiqueta titulos 980 460 5 "Seta com texto|Callout label|Etiqueta con línea|Выноска|कॉलआउट लेबल|وسم توضيحي|Label penunjuk|标注标签" fit=0.8 in=none out=fade accent=#4DD0A5 tags="apontar detalhe legenda callout seta"
+  layer "@n_dot" at=110,370
+    oval 110 370 96 96 s=$accent sw=7
+      x sc 50+70*((time*0.8)%1)
+      x op 100*(1-((time*0.8)%1))
+    oval 110 370 38 38 f=$accent
+    P 0.05
+  layer "@n_line"
+    path 110 370 1 "M 0 0 L 130 -210 L 260 -210" s=$accent sw=7 trim=0,0
+      k te 0.2:0 0.75:100 e=io
+  layer "@n_card" at=370,160
+    rect 650 160 560 160 36 f=$bg
+    P 0.65
+  text "@l_text" 650 160 480 100 size=42 font=b lh=1.16 f=text label=@l_text "@callout"
+    A 0.8 20 0
+
+model antes_depois titulos 960 1160 7 "Antes e depois|Before and after|Antes y después|До и после|पहले और बाद|قبل وبعد|Sebelum dan sesudah|前后对比" fit=0.82 in=pop out=fade accent=#FFB23F notheme tags="comparar antes depois transformacao"
+  layer "@n_shadow"
+    rect 480 600 880 1080 56 f=#000000:3 grow=51
+  media "@l_after" 480 580 880 1080 r=56 art=3 f=after label=@l_after
+  layer "@n_window"
+    line 40 580 920 580 s=#FFFFFF sw=1080 cap=b trim=0,100
+      k te 0.7:100 1.7:22 2.7:78 3.7:50 e=io
+  media "@l_before" 480 580 880 1080 r=56 art=3 mono=1 f=before label=@l_before clip=1
+  layer "@n_divider"
+    line 920 50 920 1110 s=#FFFFFF sw=8
+      k px 0.7:0 1.7:-686 2.7:-194 3.7:-440 e=io
+    oval 920 580 104 104 f=#FFFFFF
+      k px 0.7:0 1.7:-686 2.7:-194 3.7:-440 e=io
+    path 920 580 1 "M -12 -20 L -30 0 L -12 20" s=#17181C sw=8
+      k px 0.7:0 1.7:-686 2.7:-194 3.7:-440 e=io
+    path 920 580 1 "M 12 -20 L 30 0 L 12 20" s=#17181C sw=8
+      k px 0.7:0 1.7:-686 2.7:-194 3.7:-440 e=io
+  layer "@n_button"
+    rect 190 1040 220 76 38 f=#000000:58
+    rect 770 1040 220 76 38 f=#000000:58
+  text "@l_tbefore" 190 1040 180 48 size=33 font=b c=#FFFFFF al=c f=t1 label=@l_tbefore "@before"
+  text "@l_tafter" 770 1040 180 48 size=33 font=b c=#FFFFFF al=c f=t2 label=@l_tafter "@after"
+
+# ----------------------------------------------------------------- papel
+str event "Nome do evento|Event name|Nombre del evento|Название события|इवेंट का नाम|اسم الحدث|Nama acara|活动名称"
+str eplace "Lugar e cidade|Venue and city|Lugar y ciudad|Место и город|स्थान और शहर|المكان والمدينة|Tempat dan kota|地点与城市"
+str edate "14 MAR · 20:00|MAR 14 · 8 PM|14 MAR · 20:00|14 МАР · 20:00|14 मार्च · 20:00|14 مارس · 20:00|14 MAR · 20.00|3月14日 · 20:00"
+str seat "LUGAR 27|SEAT 27|ASIENTO 27|МЕСТО 27|सीट 27|مقعد 27|KURSI 27|座位 27"
+str l_date "Data|Date|Fecha|Дата|तारीख|التاريخ|Tanggal|日期"
+str l_seat "Lugar marcado|Seat|Asiento|Место|सीट|المقعد|Kursi|座位"
+str n_code "Código|Code|Código|Код|कोड|الرمز|Kode|条码"
+str memory "um dia bom|a good day|un buen día|хороший день|एक अच्छा दिन|يوم جميل|hari yang indah|美好的一天"
+str note "Não esquecer:\ncomeçar antes de estar pronto.|Do not forget:\nstart before you feel ready.|No olvidar:\nempezar antes de estar listo.|Не забыть:\nначать, не дожидаясь готовности.|याद रखना:\nतैयार होने से पहले शुरू करो।|لا تنس:\nابدأ قبل أن تكون جاهزًا.|Jangan lupa:\nmulai sebelum merasa siap.|别忘了：\n还没准备好也先开始。"
+str team_a "Time A|Team A|Equipo A|Команда А|टीम A|الفريق أ|Tim A|A 队"
+str team_b "Time B|Team B|Equipo B|Команда Б|टीम B|الفريق ب|Tim B|B 队"
+str l_teama "Lado A|Side A|Lado A|Сторона А|पक्ष A|الجانب أ|Sisi A|A 方"
+str l_teamb "Lado B|Side B|Lado B|Сторона Б|पक्ष B|الجانب ب|Sisi B|B 方"
+str l_scorea "Pontos A|Score A|Puntos A|Очки А|अंक A|نقاط أ|Skor A|A 分"
+str l_scoreb "Pontos B|Score B|Puntos B|Очки Б|अंक B|نقاط ب|Skor B|B 分"
+str period "2º tempo|2nd half|2.º tiempo|2-й тайм|दूसरा हाफ़|الشوط الثاني|Babak 2|下半场"
+str l_period "Momento|Period|Momento|Период|समय|الفترة|Babak|时段"
+
+model bilhete papel 1080 520 6 "Ingresso|Ticket|Entrada|Билет|टिकट|تذكرة|Tiket|门票" fit=0.94 in=tilt out=drop light accent=#F0476A tags="ingresso bilhete evento show viagem"
+  layer "@n_card"
+    rect 540 276 980 400 36 f=#000000:3 grow=44
+    path 540 260 1 "M -454 -200 L 196 -200 C 196 -172 218 -150 246 -150 C 274 -150 296 -172 296 -200 L 454 -200 C 474 -200 490 -184 490 -164 L 490 164 C 490 184 474 200 454 200 L 296 200 C 296 172 274 150 246 150 C 218 150 196 172 196 200 L -454 200 C -474 200 -490 184 -490 164 L -490 -164 C -490 -184 -474 -200 -454 -200 Z" f=$bg
+    path 110 260 1 "M 0 -200 L -24 -200 C -44 -200 -60 -184 -60 -164 L -60 164 C -60 184 -44 200 -24 200 L 0 200 Z" f=$accent
+    line 786 134 786 386 s=$line sw=5 dash=3,18
+  text "@l_title" 440 176 560 92 size=66 font=b f=title label=@l_title "@event"
+    A 0.25 24 0
+  text "@l_sub" 440 252 560 52 size=34 font=s c=$ink2 f=place label=@l_sub "@eplace"
+    A 0.32 24 0
+  text "@l_date" 440 370 560 64 size=44 font=b c=$accent f=date label=@l_date "@edate"
+    A 0.39 24 0
+  layer "@n_code"
+    for i 0 10
+    rect {836+i*15} 232 {6+i*7/10} 190 0 f=$ink
+      k op {0.5+i*0.03}:0 {0.6+i*0.03}:100 e=out
+    end
+  text "@l_seat" 908 376 200 50 size=30 font=b al=c f=seat label=@l_seat "@seat"
+    A 0.8
+
+model foto_instantanea papel 760 920 6 "Foto na mesa|Instant photo|Foto instantánea|Мгновенное фото|इंस्टेंट फ़ोटो|صورة فورية|Foto instan|即时照片" notheme fit=0.7 in=tilt out=fade accent=#D98E5F tags="foto lembranca papel moldura"
+  layer "@n_card"
+    rect 380 480 640 800 16 f=#000000:3 grow=46
+    rect 380 460 640 800 14 f=#FBF8F1
+  media "@l_photo" 380 430 560 660 r=8 art=1 f=photo label=@l_photo
+  layer "@n_flash"
+    rect 380 430 560 660 8 f=#2A2622
+      k op 0.3:100 2.2:0 e=io
+  layer "@n_tape" at=380,792
+    rect 380 792 470 104 8 f=$accent2 rot=-2
+    P 1.1
+  text "@l_text" 380 792 430 92 size=62 font=v c=#2A211A al=c rot=-2 f=text label=@l_text "@memory"
+    A 1.35
+
+model nota_papel papel 800 820 6 "Recado colado|Taped note|Nota pegada|Записка на скотче|चिपकाया नोट|ملاحظة ملصقة|Catatan tempel|便利贴" notheme fit=0.7 in=pop out=drop accent=#9FE3C4 tags="recado bilhete papel fita anotacao"
+  layer "@n_card" at=400,420
+    rect 412 454 640 640 8 f=#000000:3 grow=41
+    path 400 430 1 "M -320 -310 L 320 -310 L 320 236 L 238 318 L -320 318 Z" f=$accent
+    path 400 430 1 "M 320 236 L 238 318 L 236 250 C 236 240 242 234 252 235 Z" f=#000000:20
+    X rot 0.8*Math.sin(time*1.3)
+  layer "@n_tape"
+    rect 400 118 240 70 4 f=#FFFFFF:62 rot=2
+    A 0.2
+  text "@l_text" 400 420 520 440 size=60 font=n c=#2B2618 lh=1.3 f=text label=@l_text "@note"
+    T value.substr(0,Math.floor(clamp((time-0.4)/1.8,0,1)*value.length+0.001))
+
+model placar papel 1060 380 6 "Placar|Scoreboard|Marcador|Табло|स्कोरबोर्ड|لوحة النتائج|Papan skor|记分牌" fit=0.94 y=0.18 in=drop out=drop accent=#2E90FA tags="placar jogo esporte pontos time"
+  layer "@n_card"
+    rect 530 188 980 260 58 f=#000000:3 grow=41
+    rect 530 300 320 104 34 f=$bg2
+    rect 530 172 980 260 58 f=$bg
+    rect 530 172 320 200 44 f=$bg2
+    rect 90 172 16 130 8 f=$accent
+    rect 970 172 16 130 8 f=#FF7A45
+    rect 530 172 30 10 5 f=$ink2
+  text "@l_teama" 236 172 250 80 size=42 font=b al=c f=ta label=@l_teama "@team_a"
+  text "@l_teamb" 824 172 250 80 size=42 font=b al=c f=tb label=@l_teamb "@team_b"
+  text "@l_scorea" 446 172 130 150 size=112 font=b al=c f=sa label=@l_scorea "3"
+    T count(value,0.4,1.4)
+  text "@l_scoreb" 614 172 130 150 size=112 font=b al=c f=sb label=@l_scoreb "2"
+    T count(value,0.4,1.4)
+  text "@l_period" 530 328 280 42 size=33 font=s c=$ink al=c f=period label=@l_period "@period"
+    A 0.5

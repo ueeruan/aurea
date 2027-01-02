@@ -187,6 +187,7 @@ AUREA_TEST(HyperGpu, AureaDetailUsesOutputResolutionAndHonorsZeroStrength) {
 
 AUREA_TEST(HyperGpu, AureaEnchanceAppliesLearnedFilterAndPreservesMatte) {
     AUREA_REQUIRE_GPU();
+    for (const bool classic : {true, false}) {
     constexpr u32 W = 63, H = 35;
     const auto image = [&](bool cutout) {
         ImagePixels px = uniform_image(W, H, 64, 105, 150);
@@ -204,7 +205,11 @@ AUREA_TEST(HyperGpu, AureaEnchanceAppliesLearnedFilterAndPreservesMatte) {
         const auto id = s.image(px, W, H, 2.0f);
         if (key) {
             EffectInstance& e = s.add_effect(id, key);
-            if (!finish) e.params[1].constant = e.params[2].constant = ParamValue::scalar(0.0f);
+            if (e.params.size() > 4) {
+                if (classic) e.params[4].constant = ParamValue::scalar(0.0f);
+                e.params[2].constant = ParamValue::scalar(finish && classic ? 100.0f : 0.0f);
+                if (!finish) e.params[1].constant = ParamValue::scalar(0.0f);
+            }
         }
         return s.render(FrameIndex{0}, 1, true);
     };
@@ -242,6 +247,7 @@ AUREA_TEST(HyperGpu, AureaEnchanceAppliesLearnedFilterAndPreservesMatte) {
     AUREA_CHECK_MSG(std::abs(net) <= 1.0, "the transparent area does not darken the rim of the object");
     AUREA_CHECK_MSG(rim <= 24.0, "no pixel at the rim changes a lot");
     AUREA_CHECK_MSG(changed > 35.0, "the network ran instead of the Aurea Detail fallback");
+    }
 }
 
 AUREA_TEST(HyperGpu, AureaEnchanceSameSizeSharpensSoftEdgesAndKeepsTheMatte) {
@@ -290,22 +296,24 @@ AUREA_TEST(HyperGpu, AureaEnchanceSameSizeSharpensSoftEdgesAndKeepsTheMatte) {
     AUREA_CHECK_NEAR(hy::code(after, 52, H / 2), 180.0, 4.0);
 }
 
-AUREA_TEST(HyperGpu, AureaEnchanceDefaultIsVisibleAndOldProjectsKeepTheirColour) {
+AUREA_TEST(HyperGpu, AureaEnchanceLookIsVisibleAndOffByDefaultAndInOldProjects) {
     AUREA_REQUIRE_GPU();
-    // A hazy blue-grey, as in a phone clip: the edit colour removes the haze.
+    // A hazy blue-grey, as in a phone clip: the edit colour removes the haze. It
+    // is a choice since 01/01/2027: the default restores and keeps the colour.
     constexpr u32 W = 48, H = 32;
     const ImagePixels px = uniform_image(W, H, 70, 84, 120);
-    enum { Plain, Default, Legacy };
+    enum { Plain, Default, Look, Legacy };
     const auto render = [&](int mode) {
         Scene s(W, H);
         const auto id = s.image(px, W * 0.5f, H * 0.5f, 1.0f);
         if (mode != Plain) {
             EffectInstance& e = s.add_effect(id, hyper::effect_keys::kHyperEnchance);
+            if (mode == Look) e.params[2].constant = ParamValue::scalar(100.0f);
             if (mode == Legacy) e.params.resize(1);   // saved when only "amount" existed
         }
         return s.render(FrameIndex{0}, 1, true);
     };
-    const FloatImage plain = render(Plain), now = render(Default), old = render(Legacy);
+    const FloatImage plain = render(Plain), now = render(Look), old = render(Legacy), fresh = render(Default);
     const auto cast = [](const FloatImage& im) { const Vec4 c = im.v(24, 16); return c.z - c.x; };
     // Largest channel change, in 8-bit codes (hy::code reads only red).
     const auto delta = [](const FloatImage& a, const FloatImage& b) {
@@ -314,8 +322,9 @@ AUREA_TEST(HyperGpu, AureaEnchanceDefaultIsVisibleAndOldProjectsKeepTheirColour)
         return std::max({std::abs(code(p.x) - code(q.x)), std::abs(code(p.y) - code(q.y)), std::abs(code(p.z) - code(q.z))});
     };
     const f64 change = delta(now, plain);
-    std::printf("[mudanca no padrao %.1f; azul-vermelho %.3f -> %.3f] ", change, cast(plain), cast(now));
-    AUREA_CHECK_MSG(change >= 8.0, "applying the effect changes the picture visibly");
+    std::printf("[cor de edit %.1f; padrao %.1f; azul-vermelho %.3f -> %.3f] ", change, delta(fresh, plain), cast(plain), cast(now));
+    AUREA_CHECK_MSG(change >= 8.0, "the edit colour changes the picture visibly");
+    AUREA_CHECK_MSG(delta(fresh, plain) <= 2.0, "the default keeps the colour");
     AUREA_CHECK_MSG(cast(now) < cast(plain) * 0.5f, "the blue haze goes away");
     AUREA_CHECK_MSG(delta(old, plain) <= 3.0, "an old project keeps its colour");
 }
@@ -327,7 +336,7 @@ AUREA_TEST(HyperGpu, AureaEnchanceLookKeepsVividColoursAndSkin) {
     const auto saturation = [](u8 r, u8 g, u8 b, bool effect) {
         Scene s(48, 32);
         const auto id = s.image(uniform_image(48, 32, r, g, b), 24.0f, 16.0f, 1.0f);
-        if (effect) s.add_effect(id, hyper::effect_keys::kHyperEnchance);
+        if (effect) s.add_effect(id, hyper::effect_keys::kHyperEnchance).params[2].constant = ParamValue::scalar(100.0f);
         const Vec4 c = s.render(FrameIndex{0}, 1, true).v(24, 16);
         const auto code = [](f32 v) { return v <= 0.0031308f ? 12.92f * v : 1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f; };
         const f32 x = code(c.x), y = code(c.y), z = code(c.z), top = std::max({x, y, z});
@@ -378,7 +387,7 @@ AUREA_TEST(HyperGpu, AureaEnchanceDetailIsCrispWithoutHaloOrNoise) {
     AUREA_CHECK_MSG(noise <= 2.0, "flat areas stay flat");
 }
 
-AUREA_TEST(HyperGpu, AureaEnchanceDefaultSmoothsStairSteps) {
+AUREA_TEST(HyperGpu, AureaEnchanceClassicSmoothsStairSteps) {
     AUREA_REQUIRE_GPU();
     // A hard diagonal edge in steps of three pixels, as compressed video leaves
     // it. The edge position of each row is compared with the straight line.
@@ -393,7 +402,12 @@ AUREA_TEST(HyperGpu, AureaEnchanceDefaultSmoothsStairSteps) {
     const auto roughness = [&](bool effect) {
         Scene s(W, H);
         const auto id = s.image(px, W * 0.5f, H * 0.5f, 1.0f);
-        if (effect) s.add_effect(id, hyper::effect_keys::kHyperEnchance).params[2].constant = ParamValue::scalar(0.0f);
+        if (effect) {
+            EffectInstance& e = s.add_effect(id, hyper::effect_keys::kHyperEnchance);
+            e.params[1].constant = ParamValue::scalar(100.0f);
+            e.params[2].constant = ParamValue::scalar(0.0f);
+            e.params[4].constant = ParamValue::scalar(0.0f);   // v5 only: its stair-step pass
+        }
         const FloatImage im = s.render(FrameIndex{0}, 1, true);
         f64 mean = 0, square = 0;
         u32 n = 0;
@@ -412,6 +426,69 @@ AUREA_TEST(HyperGpu, AureaEnchanceDefaultSmoothsStairSteps) {
     const f64 before = roughness(false), after = roughness(true);
     std::printf("[degrau %.3f -> %.3f px] ", before, after);
     AUREA_CHECK_MSG(after <= before * 0.6, "the default leaves the edge smoother than it came");
+}
+
+AUREA_TEST(HyperGpu, AureaEnchanceOldProjectsKeepTheClassicNetwork) {
+    AUREA_REQUIRE_GPU();
+    constexpr u32 W = 96, H = 54;
+    ImagePixels px = uniform_image(W, H, 90, 100, 120);
+    for (u32 y = 0; y < H; ++y) for (u32 x = 0; x < W; ++x) {
+        u8* p = &px.rgba[(static_cast<usize>(y) * W + x) * 4];
+        const int v = static_cast<int>(34.0 * std::sin(x * 0.7 + y * 0.3) + 20.0 * std::sin(y * 1.1));
+        for (int c = 0; c < 3; ++c) p[c] = static_cast<u8>(std::clamp(p[c] + v, 0, 255));
+    }
+    // 0 = saved before the version existed (four values); 1 = Classic chosen; 2 = New.
+    const auto render = [&](int mode) {
+        Scene s(W * 2, H * 2);
+        const auto id = s.image(px, W, H, 2.0f);
+        EffectInstance& e = s.add_effect(id, hyper::effect_keys::kHyperEnchance);
+        AUREA_CHECK_EQ(e.params.size(), static_cast<usize>(5));
+        AUREA_CHECK_NEAR(e.params[4].constant.v[0], 1.0f, 0.0f);
+        e.params[1].constant = ParamValue::scalar(40.0f);
+        e.params[2].constant = ParamValue::scalar(30.0f);
+        if (mode == 0) e.params.resize(4);
+        if (mode == 1) e.params[4].constant = ParamValue::scalar(0.0f);
+        return s.render(FrameIndex{0}, 1, true);
+    };
+    const FloatImage old = render(0), classic = render(1), fresh = render(2);
+    f64 same = 0, differs = 0;
+    for (u32 y = 0; y < H * 2; ++y) for (u32 x = 0; x < W * 2; ++x) {
+        same = std::max(same, std::abs(hy::code(old, x, y) - hy::code(classic, x, y)));
+        differs = std::max(differs, std::abs(hy::code(old, x, y) - hy::code(fresh, x, y)));
+    }
+    std::printf("[antigo x Classico %.3f; antigo x Novo %.1f] ", same, differs);
+    AUREA_CHECK_MSG(same <= 0.01, "an old project looks exactly as it did");
+    AUREA_CHECK_MSG(differs >= 1.0, "the new version is another network");
+}
+
+AUREA_TEST(HyperGpu, AureaEnchanceNewUsesTheNeighboursAndFlickersLess) {
+    AUREA_REQUIRE_GPU();
+    // A still texture under noise that changes every frame: what flickers.
+    constexpr u32 W = 128, H = 72, N = 24;
+    enh::FnFactory video(W, H, N, [](u32 x, u32 y, u32 i) {
+        const f64 v = 120.0 + 30.0 * std::sin(x * 0.5 + y * 0.2) * std::cos(y * 0.4);
+        return enh::to_code(v + 8.0 * enh::pixel_noise(x, y, i));
+    });
+    const auto flicker = [&](int mode) {   // 0 = no effect, 1 = Classic, 2 = New
+        FloatImage f[2];
+        for (u32 i = 0; i < 2; ++i) {
+            Scene s(W, H);
+            const LayerId id = enh::add_video(s, s.comp, video, W, H, N);
+            if (mode) {
+                EffectInstance& e = s.add_effect(id, hyper::effect_keys::kHyperEnchance);
+                e.params[1].constant = e.params[2].constant = ParamValue::scalar(0.0f);
+                e.params[4].constant = ParamValue::scalar(mode == 2 ? 1.0f : 0.0f);
+            }
+            f[i] = s.render(FrameIndex{10 + i}, 1, true);
+        }
+        f64 sum = 0;
+        u32 n = 0;
+        for (u32 y = 8; y < H - 8; ++y) for (u32 x = 8; x < W - 8; ++x) { sum += std::abs(hy::code(f[1], x, y) - hy::code(f[0], x, y)); ++n; }
+        return sum / n;
+    };
+    const f64 raw = flicker(0), classic = flicker(1), fresh = flicker(2);
+    std::printf("[cintilacao: original %.2f, Classico %.2f, Novo %.2f] ", raw, classic, fresh);
+    AUREA_CHECK_MSG(fresh < raw, "the new version flickers less than the video it got");
 }
 
 AUREA_TEST(HyperGpu, AnimeUpscaleKeepsLinesDarkAndThin) {

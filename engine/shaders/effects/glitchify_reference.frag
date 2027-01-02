@@ -35,93 +35,13 @@ vec4 base_at(ivec2 t, bool clampEdges, out bool inside) {
 }
 vec4 base_at(ivec2 t) { bool unused; return base_at(t, true, unused); }
 
-// --- Channel Glitch ------------------------------------------------------------
+// Channel Glitch lives in glitchify_reference_channel.comp (scatter per line).
 vec3 rgb2ycc(vec3 c) {
     const float y = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
     return vec3(y, 128.0 + (c.b - y) * 0.564, 128.0 + (c.r - y) * 0.713);
 }
 vec3 ycc2rgb(vec3 y) {
     return vec3(y.x + 1.403 * (y.z - 128.0), y.x - 0.344 * (y.y - 128.0) - 0.714 * (y.z - 128.0), y.x + 1.773 * (y.y - 128.0));
-}
-vec3 rgb2hsv(vec3 c) {
-    const float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), d = mx - mn;
-    float h = 0.0;
-    if (d > 0.0) {
-        if (mx == c.r) h = (c.g - c.b) / d; else if (mx == c.g) h = 2.0 + (c.b - c.r) / d; else h = 4.0 + (c.r - c.g) / d;
-        h = h < 0.0 ? h + 6.0 : h;
-    }
-    return vec3(h / 6.0 * 255.0, mx > 0.0 ? d / mx * 255.0 : 0.0, mx);
-}
-vec3 hsv2rgb(vec3 h) {
-    const float s = h.y / 255.0, v = h.z, hh = mod(h.x / 255.0 * 6.0, 6.0);
-    const float c = v * s, x = c * (1.0 - abs(mod(hh, 2.0) - 1.0)), m = v - c;
-    vec3 r = hh < 1.0 ? vec3(c, x, 0) : hh < 2.0 ? vec3(x, c, 0) : hh < 3.0 ? vec3(0, c, x)
-           : hh < 4.0 ? vec3(0, x, c) : hh < 5.0 ? vec3(x, 0, c) : vec3(c, 0, x);
-    return r + m;
-}
-
-vec4 split_at(ivec2 t) {
-    const vec4 here = gx_to_bytes(base_at(t));
-    bool inside;
-    // Native: the moved component is read at (x + dx, y + dy), clamped with Repeat Edge Pixels.
-    const vec4 moved = gx_to_bytes(base_at(t + ivec2(u.split.yz), u.split.w > 0.5, inside));
-    const int mode = int(u.split.x + 0.5);
-    vec4 b = here;
-    if (mode < 3) {
-        b[mode] = moved[mode];
-    } else if (mode < 6) {
-        vec3 a = rgb2ycc(here.rgb);
-        a[mode - 3] = rgb2ycc(moved.rgb)[mode - 3];
-        b.rgb = clamp(floor(ycc2rgb(a) + 0.5), 0.0, 255.0);
-    } else {
-        vec3 a = rgb2hsv(here.rgb);
-        a[mode - 6] = rgb2hsv(moved.rgb)[mode - 6];
-        b.rgb = clamp(floor(hsv2rgb(a) + 0.5), 0.0, 255.0);
-    }
-    return b;
-}
-float scale_key(vec4 b) {
-    const int ch = int(u.scale.x + 0.5);
-    const float mx = max(b.r, max(b.g, b.b)), mn = min(b.r, min(b.g, b.b));
-    if (ch == 0) return floor((299.0 * b.r + 587.0 * b.g + 114.0 * b.b) / 1000.0);
-    if (ch == 1) return floor((mx + mn) * 0.5);
-    if (ch == 2) return rgb2hsv(b.rgb).x;
-    if (ch == 3) return mx > 0.0 ? floor((mx - mn) * 255.0 / mx) : 0.0;
-    if (ch == 4) return b.r;
-    if (ch == 5) return b.g;
-    if (ch == 6) return b.b;
-    return b.a;
-}
-/// Channel Scale (native 0x180057E60/0x1800589F0): each pixel of the split
-/// world is SCATTERED along the axis to
-///     x' = ((255 − trunc(S·k/100)) · (x − c)) / 255 + c      (integer math)
-/// k = its key, c = the Offset line; when several land on one pixel the
-/// larger key wins (a later equal key replaces). Unwritten pixels stay
-/// transparent. Reproduced here as a gather over a bounded window.
-int scatter_target(int x, int c, float key) {
-    const int s = int(u.scale.w);
-    return ((255 - (s * int(key)) / 100) * (x - c)) / 255 + c;
-}
-vec4 channel_at(ivec2 t) {
-    if (abs(u.scale.w) < 0.5) return split_at(t);
-    const bool vertical = u.scale.y > 0.5;
-    const ivec2 size = tex_size();
-    const int axis = vertical ? t.y : t.x;
-    const int line = int(u.scale.z);
-    const int extent = vertical ? size.y : size.x;
-    const int reach = min(96, int(ceil(abs(u.scale.w) * 2.55 / 255.0 * float(extent))) + 1);
-    vec4 best = vec4(0.0);
-    float bestKey = -1.0;
-    for (int d = -reach; d <= reach; ++d) {
-        const int src = axis + d;
-        if (src < 0 || src >= extent) continue;
-        const ivec2 q = vertical ? ivec2(t.x, src) : ivec2(src, t.y);
-        const vec4 b = split_at(q);
-        const float k = scale_key(b);
-        if (scatter_target(src, line, k) != axis) continue;
-        if (k >= bestKey) { bestKey = k; best = b; }
-    }
-    return best;
 }
 
 // --- Image Glitch --------------------------------------------------------------
@@ -137,7 +57,7 @@ vec4 slice_at(ivec2 t, vec2 px) {
     // (whose decoded copy is near white) stay close to the original. Before
     // the noise-picked column it is clean.
     const vec4 c = base_at(t);
-    const float breakX = floor(gx_noise_map(30.0, 30.0, u.layer.w, 1.0) * 0.25 * u.layer.x / 16.0) * 16.0;
+    const float breakX = u.compress.w;   // the same column for the whole frame: picked on the CPU
     if (px.x - u.region.x < breakX || u.slice.w <= 0.0) return c;
     const vec4 b = gx_to_bytes(c);
     const ivec2 origin = (t / 4) * 4;
@@ -151,6 +71,9 @@ vec4 slice_at(ivec2 t, vec2 px) {
     ycc.x = luma + (255.0 - luma) * 0.22 * u.slice.w;
     return gx_from_bytes(vec4(clamp(ycc2rgb(ycc), 0.0, 255.0), b.a));
 }
+float cell_noise(ivec2 corner) {
+    return gx_noise_map(trunc(float(corner.x) * u.block2.x), trunc(float(corner.y) * u.block2.x), u.block2.y, 100.0);
+}
 /// Glitch Block (native 0x180065A50/0x180065CD0): the layer is cut into
 /// cells of Size px (row-major index i); a cell whose noise
 /// v = map(x·G, y·G, 0..100) (x, y = the cell's corner px, G = Grouping)
@@ -161,10 +84,11 @@ vec4 block_at(ivec2 t, vec2 px) {
     if (u.block.y < 1.0 || u.block.z < 1.0) return vec4(0.0);
     const vec2 local = floor(px - u.region.xy + 1e-3);
     const ivec2 size = ivec2(u.block.yz);
-    const int columns = max(1, int(ceil(u.layer.x / u.block.y)));
+    const int columns = max(1, int(ceil(max(u.layer.x, u.region.z) / u.block.y)));
     const ivec2 cell = ivec2(local) / size;
     const ivec2 corner = cell * size;
-    const float v = gx_noise_map(trunc(float(corner.x) * u.block2.x), trunc(float(corner.y) * u.block2.x), u.block2.y, 100.0);
+    // One noise per CELL: read from the cell texture when the frame has one.
+    const float v = u.compress.w > 0.5 ? texelFetch(u_bytes, cell, 0).x : cell_noise(corner);
     if (v < u.block.x) return vec4(0.0);
     ivec2 from = corner;
     const int dir = int(u.block.w + 0.5);
@@ -175,7 +99,7 @@ vec4 block_at(ivec2 t, vec2 px) {
     }
     if (dir != 0) from.y = (cell.y - 3 + int(v / 5.0 + 4.0) % 6) * size.y;
     // The copied size is clipped by the layer at both the source and the cell.
-    const ivec2 layerSize = ivec2(u.layer.xy);
+    const ivec2 layerSize = ivec2(max(u.layer.xy, u.region.zw));
     const ivec2 extent = min(min(size, layerSize - from), layerSize - corner);
     const ivec2 offset = ivec2(local) - corner;
     if (from.y < 0 || any(greaterThanEqual(offset, extent))) return vec4(0.0);
@@ -214,16 +138,16 @@ void main() {
     vec4 O = base_at(t);
     const int stage = int(u.compress.z + 0.5);
     if (stage == 1) {
-        O = gx_transfer(int(u.modes.x + 0.5), O, gx_from_bytes(channel_at(t)), 1.0);
+        // The noise of every Glitch Block cell, one texel per cell (r32f).
+        O = vec4(cell_noise(t * ivec2(u.block.yz)));
     } else if (stage == 2) {
+        // One rgba8 texel per pixel (pixel walk) or four r32f ones, A R G B (byte walk).
         const int x4 = t.x * 4;
-        const vec4 b = vec4(texelFetch(u_bytes, ivec2(x4 + 1, t.y), 0).x, texelFetch(u_bytes, ivec2(x4 + 2, t.y), 0).x,
+        const vec4 b = u.compress.w > 0.5 ? floor(texelFetch(u_bytes, t, 0) * 255.0 + 0.5) : vec4(texelFetch(u_bytes, ivec2(x4 + 1, t.y), 0).x, texelFetch(u_bytes, ivec2(x4 + 2, t.y), 0).x,
                             texelFetch(u_bytes, ivec2(x4 + 3, t.y), 0).x, texelFetch(u_bytes, ivec2(x4, t.y), 0).x);
         O = gx_transfer(int(u.modes.y + 0.5), O, gx_from_bytes(b), u.block2.z);
     } else if (stage == 3) {
-        const int x4 = t.x * 4;   // Pixel Streak bytes (compute pass), A R G B
-        O = gx_from_bytes(vec4(texelFetch(u_bytes, ivec2(x4 + 1, t.y), 0).x, texelFetch(u_bytes, ivec2(x4 + 2, t.y), 0).x,
-                               texelFetch(u_bytes, ivec2(x4 + 3, t.y), 0).x, texelFetch(u_bytes, ivec2(x4, t.y), 0).x));
+        O = gx_from_bytes(floor(texelFetch(u_bytes, t, 0) * 255.0 + 0.5));   // Pixel Streak, straight bytes
     } else if (stage == 4) {
         O = gx_transfer(int(u.modes.z + 0.5), O, slice_at(t, px), u.slice.z);
     } else {

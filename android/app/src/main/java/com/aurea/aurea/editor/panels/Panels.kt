@@ -79,6 +79,7 @@ enum class EditorPanel {
     MotionSculpt,  // 1.1.1: gravar o movimento com o dedo (no fim: o ordinal fica salvo)
     Character,     // Aurea Live2D: a imagem vira personagem (no fim: o ordinal fica salvo)
     Bones,         // 20/12/2026: criador de ossos 2D (BonesPanel.kt; no fim: o ordinal fica salvo)
+    Mockup,        // 01/2027: a ficha do modelo do editor (MockupPanel.kt; no fim: o ordinal fica salvo)
 }
 
 /**
@@ -237,6 +238,7 @@ fun PanelContent(
                     EditorPanel.MotionSculpt -> MotionSculptPanel(env)
                     EditorPanel.Character -> CharacterPanel(env)
                     EditorPanel.Bones -> BonesPanel(env)
+                    EditorPanel.Mockup -> MockupPanel(env)
                 }
             }
             // UI v2 (teste): o teclado abre na área do painel, nunca por cima da timeline.
@@ -362,6 +364,7 @@ internal fun panelSectionTitle(store: EditorStore, panel: EditorPanel): String =
     EditorPanel.Animation -> stringResource(R.string.panel_animacao)
     EditorPanel.Character -> stringResource(R.string.l2d_title)
     EditorPanel.Bones -> stringResource(R.string.bones2d_title)
+    EditorPanel.Mockup -> stringResource(R.string.mock_fields)
     EditorPanel.MotionSculpt -> stringResource(
         if (store.detail?.kind == LayerType.Camera.kind) R.string.camera_sculpt_title else R.string.sculpt_title,
     )

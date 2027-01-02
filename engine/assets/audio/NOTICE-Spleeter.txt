@@ -1,0 +1,17 @@
+Spleeter 2stems: "Separar voz e música"
+
+Origem: https://github.com/deezer/spleeter (Deezer SA). Arquivo: 2stems.tar.gz.
+Licença do código em LICENSE-Spleeter.txt.
+
+RESSALVA SOBRE OS PESOS: a licença MIT do repositório fala do código. O artigo dos
+autores (Journal of Open Source Software, 2020) diz que o código e os modelos
+treinados são distribuídos sob MIT, mas não há uma licença escrita junto do arquivo
+dos pesos, e os mantenedores não confirmaram isso por escrito. A licença dos pesos
+deve ser tratada como NÃO TOTALMENTE CONFIRMADA.
+
+Por isso a rede fica isolada e pode sair do AUREA sem quebrar o recurso, que volta
+à conta própria do aplicativo.
+
+O que mudou: só a rede da voz é usada (a do instrumental ficou de fora), com os
+pesos em 8 bits num formato do AUREA (divisao-voz.anet). Roda no aparelho; nenhum
+som é enviado.

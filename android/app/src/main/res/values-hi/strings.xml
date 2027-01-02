@@ -482,7 +482,7 @@
     <string name="panel_desligada_propriedade_usa_keyframes">बंद: यह प्रॉपर्टी कीफ़्रेम इस्तेमाल करती है।</string>
     <string name="panel_desligar_efeito">इफ़ेक्ट बंद करें</string>
     <string name="panel_desligar_efeitos">इफ़ेक्ट बंद करें</string>
-    <string name="panel_desligar_todos">सभी बंद करें</string>
+    <string name="panel_desligar_todos">सभी छिपाएँ</string>
     <string name="panel_deslize_ajustar_profundidade_toque_z_voltar">गहराई समायोजित करने के लिए स्लाइड करें · X/Y पर लौटने के लिए Z दबाएँ</string>
     <string name="panel_deslize_mover_camada">लेयर हिलाने के लिए स्लाइड करें</string>
     <string name="panel_deslize_mover_toque_z_profundidade">हिलाने के लिए स्लाइड करें · गहराई के लिए Z दबाएँ</string>
@@ -595,7 +595,7 @@
     <string name="panel_ligada">चालू</string>
     <string name="panel_ligar_efeito">इफ़ेक्ट चालू करें</string>
     <string name="panel_ligar_efeitos">इफ़ेक्ट चालू करें</string>
-    <string name="panel_ligar_todos">सभी चालू करें</string>
+    <string name="panel_ligar_todos">सभी दिखाएँ</string>
     <string name="panel_limite_canto">कोने की सीमा</string>
     <string name="panel_limpar_busca">खोज साफ़ करें</string>
     <string name="panel_linear">रैखिक</string>
@@ -3552,8 +3552,8 @@
     <string name="pn_blend_exclude">बाहर करें</string>
     <string name="pn_blend_mask_desc">नीचे की लेयर्स को इस लेयर के आकार में काटता है</string>
     <string name="pn_blend_exclude_desc">नीचे की लेयर्स से इस लेयर का आकार काट देता है</string>
-    <string name="gizmo_trackball_hint">ट्रैकबॉल: स्वतंत्र रूप से घुमाने के लिए गोले को खींचें; लाल, हरा और नीला छल्ला केवल X, Y या Z पर घुमाते हैं; ग्रे छल्ला दृश्य के चारों ओर घुमाता है</string>
-    <string name="gizmo_axes_hint">स्टेज के तीर: X लाल, Y हरा, Z नीला; केवल उसी अक्ष को बदलने के लिए अक्ष का सिरा खींचें</string>
+    <string name="gizmo_trackball_hint">स्टेज के चाप: केवल उसी अक्ष पर घुमाने के लिए X, Y या Z का बिंदु खींचें; स्वतंत्र रूप से घुमाने के लिए बीच में खींचें; चापों के ठीक बाहर खींचने पर दृश्य के चारों ओर घूमता है</string>
+    <string name="gizmo_axes_hint">स्टेज के तीर: केवल उसी अक्ष को बदलने के लिए X, Y या Z का सिरा खींचें</string>
     <string name="fx_name_mesh_warp">मेश वार्प</string>
     <string name="mesh_warp_reset">मेश रीसेट करें</string>
     <string name="mesh_warp_hint">वीडियो पर मेश के बिंदु खींचें। हैंडल देखने के लिए किसी बिंदु पर टैप करें।</string>
@@ -6328,4 +6328,18 @@
     <string name="fxo_behind_objects">ऑब्जेक्ट के पीछे</string>
     <string name="fxo_fades_when_covered">ढकने पर गायब</string>
     <string name="fxo_always_in_front">हमेशा सामने</string>
+    <string name="aclean_tab">आवाज़ साफ़ करें</string>
+    <string name="aclean_title">आवाज़ साफ़ करें</string>
+    <string name="aclean_denoise">शोर हटाएँ</string>
+    <string name="aclean_voice">आवाज़ बेहतर करें</string>
+    <string name="aclean_amount">तीव्रता</string>
+    <string name="aclean_split">आवाज़ और संगीत अलग करें</string>
+    <string name="aclean_refresh">नया हिस्सा साफ़ करें</string>
+    <string name="aclean_working">साफ़ हो रहा है %1$d%%</string>
+    <string name="aclean_splitting">अलग हो रहा है %1$d%%</string>
+    <string name="aclean_cancel">रद्द करें</string>
+    <string name="aclean_done">आवाज़ साफ़ हो गई</string>
+    <string name="aclean_split_done">आवाज़ और संगीत अब अलग लेयर में हैं</string>
+    <string name="aclean_layer_voice">आवाज़</string>
+    <string name="aclean_layer_music">वाद्य संगीत</string>
 </resources>

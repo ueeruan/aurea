@@ -405,6 +405,20 @@ struct ImageSequenceImport {
     std::string displayName;                               ///< vazio = o padrão ("render_####.png")
 };
 
+/// AureaEnchance Image 1.0: o andamento da foto (image_enhance_status).
+struct ImageEnhanceStatus {
+    enum State : i32 { Idle = 0, Running = 1, Ready = 2, Failed = 3, Cancelled = 4 };
+    i32 state = Idle;
+    Errc error = Errc::Ok;
+    f32 progress = 0.0f;                 ///< 0..1
+    u64 layer = 0;
+    u32 scale = 0;                       ///< o pedido: 2 ou 4
+    u32 sourceWidth = 0, sourceHeight = 0;
+    u32 width = 0, height = 0;           ///< o resultado (limitado a 12 MP)
+    bool gpu = false;
+    f32 milliseconds = 0.0f;
+};
+
 class Engine {
 public:
     Engine();
@@ -598,6 +612,18 @@ public:
                                                   usize rowBytes = 0) noexcept;
     [[nodiscard]] Result<u64> replace_layer_image_pixels(u64 layerId, ImagePixels&& rgba,
                                                          const char* name, const char* sourcePath) noexcept;
+    /// AureaEnchance Image 1.0 (EngineImageEnhance.cpp): a foto da camada
+    /// restaurada e ampliada (2 ou 4 vezes) em segundo plano. Um por vez.
+    [[nodiscard]] static bool image_enhance_available() noexcept;
+    [[nodiscard]] Status image_enhance_start(u64 layerId, u32 scale) noexcept;
+    void image_enhance_cancel() noexcept;
+    [[nodiscard]] ImageEnhanceStatus image_enhance_status() const noexcept;
+    /// O original ampliado ou o resultado, do mesmo tamanho (até `maxSide`).
+    [[nodiscard]] bool image_enhance_preview(bool enhanced, u32 maxSide, ImagePixels& out) const noexcept;
+    /// Grava e troca a imagem da camada: um passo de desfazer. `amount` 0..1
+    /// mistura com o original. Lento (codifica o PNG): fora da thread da tela.
+    [[nodiscard]] Status image_enhance_apply(f32 amount) noexcept;
+    void image_enhance_discard() noexcept;
     /// Arquivo de origem da camada de vídeo, áudio ou imagem (caminho legível
     /// neste aparelho ou URI). Vazio = sem arquivo. É o "Informações da mídia".
     [[nodiscard]] std::string layer_source_path(u64 layerId) noexcept;
@@ -1525,6 +1551,13 @@ public:
     /// de desfazer. Devolve {"ok":true,"layer","states","phrases",...} ou
     /// {"ok":false,"error","message"}.
     [[nodiscard]] std::string lyric_edit(u64 audioLayer, const std::string& requestJson) noexcept;
+    /// 01/2027 MODELOS do editor (project/Mockups.hpp): um pedido em JSON, a
+    /// resposta em JSON. "op": "list" (categorias e modelos), "insert" (no
+    /// cabeçote, um desfazer), "fields" (a ficha do modelo), "set" (um campo),
+    /// "music" (liga a camada de som), "begin" (marca do desfazer), "media"/"media_clear"
+    /// (imagem ou vídeo no lugar), "duration", "candidates" (camadas com som).
+    /// Erro: {"ok":false,"error","message"}. Ver engine/EngineMockups.cpp.
+    [[nodiscard]] std::string mockup_command(const std::string& requestJson) noexcept;
     /// Split a media layer, or the visible scene at the playhead when sourceLayer is zero.
     [[nodiscard]] std::string area_deep_light(u64 sourceLayer, const std::string& requestJson) noexcept;
     /// 1.1.6 "Cena 3D (IA)": a imagem/PNG/vídeo vira relevo 3D pelo mapa de
@@ -3433,6 +3466,28 @@ public:
     /// parte do volume de antes. Devolve o número de falas (0 = nada mudou).
     /// Síncrono (decodifica a voz): fora da thread de UI.
     [[nodiscard]] Result<u32> duck_audio(u64 musicId, u64 voiceId, f32 amountDb, f32 sensitivity, f32 downSeconds, f32 upSeconds) noexcept;
+    // Limpeza de som (EngineAudioClean.cpp; contas em audio/AudioClean.hpp).
+    struct AudioCleanState {
+        f32 denoise = 0.0f, voice = 0.0f;   ///< o que está aplicado (0..1)
+        bool stale = false;                 ///< a camada saiu do trecho limpo: toca o original
+    };
+    /// Tira o ruído e melhora a voz do som da camada (0..1 cada; 0 e 0 = volta ao
+    /// original, na hora). O resultado é um WAV em `folder`, na régua da fonte:
+    /// corte, velocidade, volume e efeitos ficam como estão. Um desfazer. Síncrono
+    /// e longo: fora da thread de UI. Um de cada vez (InvalidState = já há um).
+    [[nodiscard]] Status clean_layer_audio(u64 layerId, f32 denoise, f32 voice, const std::string& folder) noexcept;
+    /// Separa a voz da música em duas camadas de áudio no lugar do som da camada,
+    /// que fica muda. As duas juntas soam como o original. Um desfazer. `created`:
+    /// voz e instrumental. Mesmas regras de thread.
+    [[nodiscard]] Status split_layer_voice(u64 layerId, const std::string& folder, const std::string& voiceName,
+                                           const std::string& musicName, u64 created[2]) noexcept;
+    /// false = camada sem som (nem vídeo nem áudio).
+    bool audio_clean_state(u64 layerId, AudioCleanState& out) noexcept;
+    /// 0..1 do trabalho em andamento; −1 = nenhum.
+    [[nodiscard]] f32 audio_clean_progress() const noexcept {
+        return audioCleanBusy_.load(std::memory_order_acquire) ? audioCleanProgress_.load(std::memory_order_relaxed) : -1.0f;
+    }
+    void cancel_audio_clean() noexcept { audioCleanCancel_.store(true, std::memory_order_relaxed); }
     /// Lote X (AE: Convert Audio to Keyframes). Cria o nulo "Amplitude de áudio"
     /// (ou `name`) com três Controles deslizantes, nesta ordem: canal esquerdo,
     /// canal direito e os dois; um keyframe por quadro da área de trabalho (ou da
@@ -4608,6 +4663,12 @@ private:
     i32 previewSurround_ = -1;   ///< cor em volta da composição (Engine::set_preview_surround)
     /// O último "abaixar com a voz": o volume de antes e o que foi gravado.
     struct DuckMemory { u64 layer = 0; u64 session = 0; Track base; std::vector<Keyframe> result; } duckMemory_;
+    std::atomic<bool> audioCleanBusy_{false}, audioCleanCancel_{false};
+    std::atomic<f32> audioCleanProgress_{0.0f};
+    struct CleanSource;
+    Status clean_source_locked(u64 layerId, bool original, CleanSource& out) noexcept;
+    AssetId add_clean_asset_locked(const CleanSource& source, const std::string& path, const std::string& name);
+    void drop_missing_clean_sound_locked() noexcept;
     u32 previewGuides_ = 0;              ///< set_preview_guides (EngineAeLayers.cpp)
     f32 previewGridSpacing_ = 100.0f;
     u32 previewGridRgb_ = 0xFFFFFF;
@@ -4750,6 +4811,13 @@ private:
     [[nodiscard]] Result<ImageSequenceProbe> probe_sequence_files(const std::vector<std::string>& paths,
                                                                   ImageSequenceSpec& spec) noexcept;
 
+    /// Modelos do editor: a tabela do som das músicas ligadas.
+    struct MockupState;
+    std::shared_ptr<MockupState> mockups_;
+    void start_mockups() noexcept;
+    /// Antes de congelar o projeto para exportar: as músicas ligadas ficam
+    /// conhecidas (e calculadas) para quem desenha a cópia congelada.
+    void prepare_mockup_music_locked() noexcept;
     LayerId rawPlaybackLayer_{};
     SceneEditorView sceneEditor_{}; ///< modelMutex protected, never serialized (a vista EFETIVA)
     /// 0.4.6: a vista pedida pela cena 3D (set_scene_editor) vence a do palco;
@@ -5131,6 +5199,14 @@ private:
     struct OmegaLayerStateDeleter { void operator()(OmegaLayerState* s) const noexcept; };
     std::unique_ptr<OmegaLayerState, OmegaLayerStateDeleter> omegaLayer_;
     [[nodiscard]] OmegaLayerState& omega_layer_state() noexcept;
+
+    // --- AureaEnchance Image 1.0 (src/engine/EngineImageEnhance.cpp) ---------
+    struct ImageEnhanceState;
+    struct ImageEnhanceStateDeleter { void operator()(ImageEnhanceState* s) const noexcept; };
+    mutable std::once_flag imageEnhanceOnce_;
+    mutable std::unique_ptr<ImageEnhanceState, ImageEnhanceStateDeleter> imageEnhance_;
+    [[nodiscard]] ImageEnhanceState* image_enhance_state() const noexcept;
+    void image_enhance_shutdown() noexcept;
 
     // --- AureaHyper (src/engine/EngineHyper.cpp) -----------------------------
     struct HyperState;

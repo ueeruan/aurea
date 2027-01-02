@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">正在等待视频解码器...</string>
     <string name="motion_link_media">重新链接媒体</string>
     <string name="motion_view_layer">查看图层</string>
-    <string name="motion_release_body">Aurea 1.2.7 (2254)\n• 编辑器、时间轴和预览采用全新 Aurea 外观。\n• 效果集中在一个面板：点按即可试用，关键帧和曲线始终可见。\n• 3D 更简单：材质、颜色、图像、灯光、部件和场景都在一处。\n• 底部栏新增 3D 摄像机和空对象；文字预设和绘图移入“元素”。\n• AUREACUT 快速剪辑模式。\n• 修复卡顿以及 Discord 上反馈的问题。</string>
+    <string name="motion_release_body">Aurea 2.0.0 V27 (2255)，测试中\n• 光晕 3D 文字：正面发亮、侧面深色、四周发光，另有斜向方块版本。\n• Bend 和 Twirl 效果。\n• 效果：只有一个列表，每个效果就地展开，关键帧、曲线、复制和添加始终在左侧。\n• 所有效果都有新的预览图。\n• 时间轴：边缘箭头提示屏幕外图层的方向。\n• Live2D 的眼睛、嘴和头发更自然。\n• 导出中断后再次导出更稳定。\n• 3D 场景全新改版：对象在上方，下方只有一个面板，每个轴都有标尺。全新的白色细线操控器。</string>
     <string name="motion_export_checking_media">正在检查媒体...</string>
 </resources>

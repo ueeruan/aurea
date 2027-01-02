@@ -19,7 +19,7 @@ class Text3DCartoonInfoTest {
             tubular = true, tubeRadius = 0.125f,
         )
         val fields = info.toFields()
-        assertEquals(52, Text3DInfo.FIELDS)
+        assertEquals(62, Text3DInfo.FIELDS)
         assertEquals(Text3DInfo.FIELDS, fields.size)
         assertArrayEquals(floatArrayOf(1f, 2f, 3f, 4f, 0.25f, 1f, 0.125f), fields.copyOfRange(45, 52), 0f)
         assertTrue(Text3DInfo.of(info.content, fields).sameAs(info))
@@ -52,6 +52,28 @@ class Text3DCartoonInfoTest {
         assertFalse(info.cartoon)
         assertTrue(info.toonSideAuto)
         assertEquals(8f, info.outlineWidth)
+    }
+
+    @Test fun theGlowFieldsRoundTripAndAnOlderArrayKeepsTheDefaults() {
+        val info = base().copy(
+            style = Text3DInfo.STYLE_GLOW, glowColor = floatArrayOf(.1f, .2f, .3f, 1f), glowEdgeColor = floatArrayOf(.4f, .5f, .6f, 1f),
+            glowSize = 1.5f, glowStrength = .25f, dropLength = 9f, dropAngle = -40f,
+        )
+        val f = info.toFields()
+        assertArrayEquals(floatArrayOf(.1f, .2f, .3f, .4f, .5f, .6f, 1.5f, .25f, 9f, -40f), f.copyOfRange(52, 62), 0f)
+        val back = Text3DInfo.of("Pop", f)
+        assertTrue(back.glow && back.flat && !back.cartoon)
+        assertTrue(back.sameAs(info))
+        assertFalse(back.sameAs(info.copy(dropLength = 0f)))
+        assertEquals(.75f, Text3DInfo.of("Pop", f.copyOf(52)).glowSize)
+    }
+
+    @Test fun theRowShowsTheNewStylesFirstAndOnlyOnText() {
+        assertEquals(listOf(Text3DPreset.Glow, Text3DPreset.GlowBlock), Text3DPreset.shown(true).take(2))
+        assertEquals(Text3DPreset.entries.toSet(), Text3DPreset.shown(true).toSet())
+        assertTrue(Text3DPreset.shown(false).none { it.textOnly })
+        assertEquals(16, Text3DPreset.Glow.ordinal)
+        assertEquals(17, Text3DPreset.GlowBlock.ordinal)
     }
 
     @Test fun theCartoonPresetHasTheEngineIndex() {

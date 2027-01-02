@@ -11101,5 +11101,8 @@
  },
  "Sempre na frente": {
   "en": "Always in front", "es": "Siempre delante", "ru": "Всегда спереди", "hi": "हमेशा सामने", "id": "Selalu di depan", "ar": "دائمًا في المقدمة", "zh": "始终在前面"
+ },
+ "Tempo que a força leva para chegar ao valor cheio quando a camada começa.": {
+  "en": "How long the force takes to reach full strength when the layer starts.", "es": "Tiempo que tarda la fuerza en llegar al máximo cuando empieza la capa.", "ru": "За какое время сила достигает полного значения после начала слоя.", "hi": "लेयर शुरू होने पर बल को पूरी ताकत तक पहुँचने में लगने वाला समय।", "id": "Lama gaya mencapai kekuatan penuh saat lapisan dimulai.", "ar": "الوقت اللازم لتصل القوة إلى قيمتها الكاملة عند بدء الطبقة.", "zh": "图层开始后，力达到最大值所需的时间。"
  }
 }

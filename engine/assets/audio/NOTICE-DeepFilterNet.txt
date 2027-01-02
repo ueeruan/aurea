@@ -1,0 +1,8 @@
+DeepFilterNet3: "Remover ruído" e "Melhorar voz"
+
+Origem: https://github.com/Rikorose/DeepFilterNet (Hendrik Schröter e outros).
+Arquivo: DeepFilterNet3_onnx.tar.gz. Licença em LICENSE-DeepFilterNet.txt.
+
+O que mudou: os pesos foram guardados em meia precisão num formato do AUREA
+(ruido-voz.anet), e a rede foi escrita de novo em C++ no motor. Roda no aparelho;
+nenhum som é enviado.

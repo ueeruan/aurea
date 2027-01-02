@@ -144,7 +144,9 @@ enum AeExprId : u32 {
     GArrayNs = 40, GObjectNs, GNumberNs,
     FRgbToHsl = 1000, FHslToRgb, FHexToRgb, FFootage, FCreatePath, FSampleImage, FIsNaN, FIsFinite, FMask, FContent,
     FSign, FTrunc, FHypot, FCbrt, FLog10, FLog2, FIsArray, FObjKeys, FObjValues, FObjEntries, FFromCharCode,
-    FNumIsInteger, FExprFnEnd,
+    FNumIsInteger,
+    FMusic, FField, FCount,   ///< modelos do editor: music(...), field("id"), count(texto, t0, t1)
+    FExprFnEnd,
     MArrPush = 2000, MArrPop, MArrShift, MArrUnshift, MArrSlice, MArrSplice, MArrConcat, MArrJoin, MArrIndexOf,
     MArrLastIndexOf, MArrIncludes, MArrReverse, MArrSort, MArrMap, MArrFilter, MArrReduce, MArrForEach, MArrSome,
     MArrEvery, MArrFind, MArrFindIndex, MArrFill, MArrToString, MArrFlat, MArrAt,
@@ -201,6 +203,7 @@ constexpr NameEntry kGlobals[] = {
     {"createPath", FCreatePath}, {"sampleImage", FSampleImage}, {"isNaN", FIsNaN}, {"isFinite", FIsFinite},
     {"mask", FMask}, {"content", FContent}, {"fromCompToSurface", FFromComp},
     {"Array", GArrayNs}, {"Object", GObjectNs},
+    {"music", FMusic}, {"field", FField}, {"count", FCount},
 };
 /// Nomes que entraram no lote E: uma expressão antiga que atribui a um deles
 /// sem declarar (`mask = 3`) continua valendo (vira variável, como antes).
@@ -2169,6 +2172,7 @@ struct Ctx {
         if (v.k != K::Str) return {};
         return v.b ? std::string_view(rtStrings[v.a]) : std::string_view(p->strings[v.a]);
     }
+    Val music_value(const std::string& what, f64 a, f64 b);   ///< depois dos provedores
     Val make_str(std::string s) {
         (void)charge(s.size() + 24);
         rtStrings.push_back(std::move(s));
@@ -4187,6 +4191,29 @@ Val Ctx::call_fn(u32 id, const Val* args, u32 argc, u32 pos) {
             if (id == FNumber) { while (*end == ' ' || *end == '\t') ++end; if (*end) return Val::num(std::nan("")); }
             return Val::num(v);
         }
+        // --- modelos do editor (project/Mockups.hpp) -------------------------------------
+        case FMusic: {
+            if (!need(1, 3, "music(o que[, i, n])")) return Val{};
+            f64 a = 0.0, b = 0.0;
+            if (argc >= 2 && !want_num(args[1], a, pos, "i")) return Val{};
+            if (argc >= 3 && !want_num(args[2], b, pos, "n")) return Val{};
+            return music_value(std::string(str(args[0])), a, b);
+        }
+        case FField: {
+            if (!need(1, 1, "field(id)")) return Val{};
+            const MockupData* m = e.comp ? e.comp->mockup().get() : nullptr;
+            const std::string* v = m ? m->value(str(args[0])) : nullptr;
+            if (!v) return Val::num(0.0);
+            char* end = nullptr;
+            const f64 x = std::strtod(v->c_str(), &end);
+            return end && end != v->c_str() && *end == 0 && std::isfinite(x) ? Val::num(x) : make_str(*v);
+        }
+        case FCount: {
+            f64 t0 = 0.0, t1 = 1.0;
+            if (!need(3, 3, "count(texto, t0, t1)") || !want_num(args[1], t0, pos, "t0") || !want_num(args[2], t1, pos, "t1")) return Val{};
+            const f64 p = t1 > t0 ? std::clamp((nowF / e.fps - t0) / (t1 - t0), 0.0, 1.0) : 1.0;
+            return make_str(mockup::count_text(to_text(args[0]), 1.0 - std::pow(1.0 - p, 4.0)));
+        }
         case FTimeToTimecode: case FTimeToCurrentFormat: {
             // timeToTimecode([t[, base]]): HH:MM:SS:QQ (base = quadros por segundo).
             f64 tt = nowF / e.fps, base = std::round(e.fps);
@@ -4737,6 +4764,7 @@ Val Ctx::source_rect(const Val& layerVal, const Val* args, u32 argc, u32 pos) {
 namespace {
 struct FootageEntry { FootageProvider fn; void* ctx; };
 std::vector<FootageEntry> g_footageProviders;     // sob g_providerMutex
+std::vector<std::pair<MusicProvider, void*>> g_musicProviders;   // sob g_providerMutex
 
 struct ImageKey {
     const Timeline* tl = nullptr;
@@ -5139,6 +5167,21 @@ Val Ctx::color_fn(u32 id, const Val* args, u32 argc, u32 pos) {
         out[2] = hue(h - 1.0 / 3.0);
     }
     return Val::vec(out, 4);
+}
+
+/// music(...): quem conhece a música ligada (o Engine) responde; sem ninguém
+/// (teste solto), o silêncio.
+Val Ctx::music_value(const std::string& what, f64 a, f64 b) {
+    std::vector<std::pair<MusicProvider, void*>> providers;
+    {
+        std::lock_guard<std::mutex> g(g_providerMutex);
+        providers = g_musicProviders;
+    }
+    MusicAnswer r;
+    if (env->comp && env->tl)
+        for (const auto& [fn, ctx] : providers)
+            if (fn && fn(ctx, env->tl, *env->comp, nowF, what, a, b, r)) return r.isText ? make_str(std::move(r.text)) : Val::num(r.number);
+    return Val::num(0.0);
 }
 
 /// footage("nome") / layer.source: quem conhece os arquivos (o Engine) responde.
@@ -5911,6 +5954,16 @@ bool is_menu_control(u32 effectType) noexcept { return is_dropdown_control(effec
 std::vector<std::string> menu_items(const EffectInstance& effect) {
     if (!effect.menuItems.empty()) return effect.menuItems;
     return {"Item 1", "Item 2", "Item 3"};
+}
+
+void register_music_provider(MusicProvider fn, void* ctx) {
+    std::lock_guard<std::mutex> g(g_providerMutex);
+    g_musicProviders.emplace_back(fn, ctx);
+}
+
+void unregister_music_provider(void* ctx) {
+    std::lock_guard<std::mutex> g(g_providerMutex);
+    std::erase_if(g_musicProviders, [ctx](const auto& p) { return p.second == ctx; });
 }
 
 void register_footage_provider(FootageProvider fn, void* ctx) {

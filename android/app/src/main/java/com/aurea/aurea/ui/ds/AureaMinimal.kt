@@ -82,13 +82,13 @@ import com.aurea.aurea.ui.theme.tocavel
 /** Ligado dentro dos painéis de Efeitos e 3D: as peças comuns desenham sem caixa. */
 val LocalAureaMin = compositionLocalOf { false }
 
-/** A barra de keyframes está no pé do painel (Efeitos): o ◆ dela vale para a linha tocada, e as linhas não repetem o seu. */
-val LocalMinKeyBar = compositionLocalOf { false }
+/** O trilho está à esquerda (Efeitos): o ◆ dele vale para a linha tocada, e as linhas ficam numa altura só, sem ◆ próprio. */
+val LocalMinTrail = compositionLocalOf { false }
 
 /** Tinta do nome da linha: sem o ◆ ao lado, o ajuste que tem keyframe vem na cor da marca. */
 @Composable
 private fun minNameInk(selected: Boolean, look: KeyframeLook): Color =
-    if (LocalMinKeyBar.current && look != KeyframeLook.None) AureaSkin.brand else minInk(selected)
+    if (LocalMinTrail.current && look != KeyframeLook.None) AureaSkin.brand else minInk(selected)
 
 @Composable
 fun AureaMin(on: Boolean = AureaSkin.on, content: @Composable () -> Unit) {
@@ -109,7 +109,15 @@ object MinDims {
     val Tabs: Dp = 44.dp
     val Thumb: Dp = 56.dp
     val Dot: Dp = 5.dp
+    /** O trilho de Efeitos e a folga entre ele e o conteúdo. */
+    val Trail: Dp = 46.dp
+    val TrailGap: Dp = 8.dp
+    val TrailLine: Dp = 44.dp
 }
+
+/** A margem de começo da linha: ao lado do trilho ela é menor. */
+@Composable
+private fun minSide(): Dp = if (LocalMinTrail.current) MinDims.TrailGap else MinDims.Side
 
 /** Tinta do que está escolhido e do que não está. */
 internal fun minInk(on: Boolean): Color = if (on) AureaColors.Text else AureaColors.Muted
@@ -128,9 +136,9 @@ class MinTab(val id: String, val label: String, val tag: String)
 /** As abas: palavras que correm para o lado; a aberta fica clara, com a bolinha embaixo. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun MinTabs(tabs: List<MinTab>, selected: String?, onTab: (String) -> Unit, modifier: Modifier = Modifier, size: Float = 14.5f, height: Dp = MinDims.Tabs) {
+fun MinTabs(tabs: List<MinTab>, selected: String?, onTab: (String) -> Unit, modifier: Modifier = Modifier, size: Float = 14.5f, height: Dp = MinDims.Tabs, edge: Dp = 4.dp) {
     Row(
-        modifier.fillMaxWidth().height(height).horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = 4.dp),
+        modifier.fillMaxWidth().height(height).horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = edge),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEach { tab ->
@@ -204,8 +212,36 @@ fun MinParam(
     values: (@Composable RowScope.() -> Unit)? = null,
     ruler: @Composable (Modifier) -> Unit,
 ) {
+    if (LocalMinTrail.current && values == null) {
+        // Ao lado do trilho: nome, régua e valor na mesma altura.
+        Row(modifier.fillMaxWidth().height(MinDims.TrailLine).padding(start = MinDims.TrailGap, end = 12.dp).alpha(if (enabled) 1f else 0.45f),
+            verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.width(92.dp).fillMaxHeight().combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = enabled, role = Role.Button,
+                    onLongClick = onLabelLong, onDoubleClick = onLabelDouble, onClick = onLabel,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                    style = minText(selected, 13f).copy(color = minNameInk(selected, look), lineHeight = 15.sp))
+                if (expression != ExpressionLook.None) ExpressionBadge(expression, Modifier.padding(start = 4.dp))
+            }
+            ruler(Modifier.weight(1f).padding(start = 6.dp).height(MinDims.Ruler))
+            Box(
+                Modifier.fillMaxHeight().widthIn(min = 58.dp)
+                    .then(if (onValue != null) Modifier.tocavel(enabled = enabled, shrink = 0.96f, onClick = onValue) else Modifier),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Text(if (aux.isNullOrEmpty()) value else "$aux $value", maxLines = 1,
+                    style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.W600, color = AureaColors.Text,
+                        textAlign = TextAlign.End, fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr)))
+            }
+        }
+        return
+    }
     Row(
-        modifier.fillMaxWidth().height(MinDims.Head + MinDims.Ruler).padding(start = MinDims.Side).alpha(if (enabled) 1f else 0.45f),
+        modifier.fillMaxWidth().height(MinDims.Head + MinDims.Ruler).padding(start = minSide()).alpha(if (enabled) 1f else 0.45f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -232,7 +268,7 @@ fun MinParam(
             }
             ruler(Modifier.fillMaxWidth().height(MinDims.Ruler))
         }
-        if (LocalMinKeyBar.current) Spacer(Modifier.width(MinDims.Side))
+        if (LocalMinTrail.current) Spacer(Modifier.width(MinDims.Side))
         else if (onKey != null) MinKey(look, label, keyTag, onKey, enabled = enabled) else Spacer(Modifier.width(MinDims.Key))
     }
 }
@@ -256,7 +292,7 @@ fun MinLine(
     control: @Composable RowScope.() -> Unit,
 ) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = MinDims.Line).padding(start = MinDims.Side).alpha(if (enabled) 1f else 0.45f),
+        modifier.fillMaxWidth().heightIn(min = if (LocalMinTrail.current) MinDims.TrailLine else MinDims.Line).padding(start = minSide()).alpha(if (enabled) 1f else 0.45f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -273,7 +309,7 @@ fun MinLine(
         }
         Spacer(Modifier.width(10.dp))
         control()
-        val bar = LocalMinKeyBar.current
+        val bar = LocalMinTrail.current
         if (onKey != null && !bar) MinKey(look, label, keyTag, onKey, enabled = enabled)
         else Spacer(Modifier.width(if (keySlot && !bar) MinDims.Key else MinDims.Side))
     }
@@ -307,7 +343,10 @@ fun MinItem(
             .then(if (onClick != null) Modifier.tocavel(enabled = enabled, shrink = 0.96f, onLongClick = onLongClick, onClick = onClick) else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(figure).alpha(if (dim) 0.3f else 1f), contentAlignment = Alignment.Center) { content() }
+        Box(Modifier.size(figure), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(figure).alpha(if (dim) 0.3f else 1f), contentAlignment = Alignment.Center) { content() }
+            if (dim) CupertinoIcon(CupertinoGlyph.EyeSlash, 22.dp, AureaColors.Text)
+        }
         Spacer(Modifier.height(5.dp))
         Text(label, maxLines = lines, minLines = lines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             style = minText(on, 11.5f).copy(lineHeight = 13.5.sp), modifier = if (width == Dp.Unspecified) Modifier else Modifier.fillMaxWidth())
@@ -315,49 +354,95 @@ fun MinItem(
     }
 }
 
+/** O que só o trilho de Efeitos tem: os menus de copiar e ⋯ e o "+" do pé. Nulo = sem o botão. */
+class MinTrail(val copy: List<MenuEntry>?, val more: List<MenuEntry>?, val onAdd: (() -> Unit)? = null)
+
+/** A miniatura em folha do trilho: dois cantos opostos bem redondos. */
+val MinLeaf = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 11.dp, topEnd = 4.dp, bottomEnd = 11.dp, bottomStart = 4.dp)
+
 /**
- * A BARRA DE KEYFRAMES do ajuste escolhido, sempre à vista no pé do painel: ◆ · curva · expressão ·
- * opções do efeito ([options]: copiar, duplicar, salvar preset…). Ir ao keyframe do lado é dos ⏮ ⏭ do
- * transporte. O que não vale para o ajuste fica apagado, no mesmo lugar.
+ * O TRILHO de Efeitos (01/01/2027, escolhido pelo dono): ◆ · curva · copiar · ⋯ e, no pé, adicionar.
+ * Sem fundo; o ◆ e a curva valem para o ajuste tocado. [curveOpen] põe a bolinha embaixo da curva.
+ * O que não vale fica apagado, no mesmo lugar. Par do iOS: `MinTrailRail` (AureaMinimal.swift).
  */
 @Composable
-fun MinKeyBar(
+fun MinTrailRail(
+    trail: MinTrail,
     look: KeyframeLook,
     onKey: (() -> Unit)?,
     onKeyLong: (() -> Unit)?,
-    curveOn: Boolean,
     onCurve: (() -> Unit)?,
-    expression: ExpressionLook,
-    onExpression: (() -> Unit)?,
-    options: List<MenuEntry>?,
+    curveOpen: Boolean = false,
+    onInvert: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    var open by remember { mutableStateOf(false) }
     val here = look == KeyframeLook.KeyHere
-    Row(modifier.fillMaxWidth().height(MinDims.Key).testTag("panel.keys"), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        BarKey("panel.rail.keyframe", stringResource(if (here) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui), onKey, onKeyLong) {
-            KeyframeDiamondIcon(look, enabled = true)
+    Column(modifier.width(MinDims.Trail).fillMaxHeight().testTag("panel.trail"), horizontalAlignment = Alignment.CenterHorizontally) {
+        TrailKey("panel.rail.keyframe", stringResource(if (here) R.string.panel_tirar_keyframe_daqui else R.string.panel_marcar_keyframe_aqui), onKey, onKeyLong) {
+            Canvas(Modifier.size(17.dp)) {
+                val w = 1.8.dp.toPx()
+                val p = Path().apply {
+                    moveTo(size.width / 2f, w / 2f); lineTo(size.width - w / 2f - 1.dp.toPx(), size.height / 2f)
+                    lineTo(size.width / 2f, size.height - w / 2f); lineTo(w / 2f + 1.dp.toPx(), size.height / 2f); close()
+                }
+                val ink = if (look == KeyframeLook.None) AureaColors.Text else AureaSkin.brand
+                if (here) drawPath(p, ink)
+                drawPath(p, ink, style = Stroke(w, join = StrokeJoin.Round))
+            }
         }
-        BarKey("panel.rail.curve", stringResource(R.string.panel_curva), onCurve) { CurveRailIcon(enabled = true, animated = curveOn) }
-        BarKey("panel.rail.expression", stringResource(R.string.panel_expressao_3c65), onExpression) {
-            Text("=", style = AureaType.Base.merge(TextStyle(fontSize = 22.sp, fontWeight = FontWeight.W500,
-                color = if (expression != ExpressionLook.None) AureaColors.Accent else AureaColors.Text)))
+        TrailKey("panel.rail.curve", stringResource(R.string.panel_curva), onCurve, dot = curveOpen) {
+            Canvas(Modifier.size(20.dp)) {
+                val r = 2.1.dp.toPx()
+                val p = Path().apply {
+                    moveTo(r, size.height - 3.dp.toPx())
+                    cubicTo(size.width * .6f, size.height - 3.dp.toPx(), size.width * .4f, 2.dp.toPx(), size.width - 1.dp.toPx(), 2.dp.toPx())
+                }
+                drawPath(p, AureaColors.Text, style = Stroke(1.8.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                drawCircle(AureaSkin.brand, r, androidx.compose.ui.geometry.Offset(r, size.height - 3.dp.toPx()))
+            }
         }
-        if (!options.isNullOrEmpty()) BarKey("panel.keys.options", stringResource(R.string.edit_more), { open = true }) {
-            CupertinoIcon(CupertinoGlyph.Ellipsis, 24.dp, AureaColors.Text)
-            AnchoredMenu(open, { open = false }, options, alignEnd = true, tag = "panel.keys.options.menu")
+        TrailMenu("panel.rail.copy", stringResource(R.string.amin_copy_paste), trail.copy) { CupertinoIcon(CupertinoGlyph.DocOnDoc, 21.dp, AureaColors.Text) }
+        if (onInvert != null || curveOpen) TrailKey("curve.reverse", stringResource(R.string.om_curve_reverse), onInvert) {
+            CupertinoIcon(CupertinoGlyph.ArrowRightArrowLeft, 19.dp, AureaColors.Text)
+        }
+        TrailMenu("panel.rail.more", stringResource(R.string.edit_more), trail.more) { CupertinoIcon(CupertinoGlyph.Ellipsis, 22.dp, AureaColors.Text) }
+        if (trail.onAdd != null) {
+            val label = stringResource(R.string.panel_adicionar_efeito)
+            Box(
+                Modifier.padding(bottom = 10.dp).size(MinDims.Trail, 44.dp).testTag("aurea.effects.add").semantics { contentDescription = label; role = Role.Button }
+                    .tocavel(onClick = trail.onAdd),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(38.dp).background(AureaSkin.brand, AureaSkin.PlayShape), contentAlignment = Alignment.Center) {
+                    CupertinoIcon(CupertinoGlyph.Plus, 20.dp, Color.White)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun BarKey(tag: String, label: String, onClick: (() -> Unit)?, onLong: (() -> Unit)? = null, icon: @Composable () -> Unit) {
-    Box(
-        Modifier.size(64.dp, MinDims.Key).testTag(tag).alpha(if (onClick != null) 1f else 0.28f)
-            .semantics { contentDescription = label; if (onClick == null) disabled() }
+private fun androidx.compose.foundation.layout.ColumnScope.TrailKey(
+    tag: String, label: String, onClick: (() -> Unit)?, onLong: (() -> Unit)? = null, dot: Boolean = false, icon: @Composable () -> Unit,
+) {
+    Column(
+        Modifier.weight(1f).heightIn(max = 60.dp).fillMaxWidth().testTag(tag).alpha(if (onClick != null) 1f else 0.28f)
+            .semantics { contentDescription = label; if (dot) selected = true; if (onClick == null) disabled() }
             .then(if (onClick != null) Modifier.tocavel(onLongClick = onLong, onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) { icon() }
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        icon()
+        if (dot) { Spacer(Modifier.height(4.dp)); MinDot(true) }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.TrailMenu(tag: String, label: String, entries: List<MenuEntry>?, icon: @Composable () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val ready = entries?.any { it is MenuEntry.Item && it.enabled } == true
+    TrailKey(tag, label, if (ready) ({ open = true }) else null) {
+        Box { icon(); AnchoredMenu(open, { open = false }, entries.orEmpty(), tag = "$tag.menu") }
+    }
 }
 
 /** Quanto vale um risco: a faixa inteira em ~120 riscos ou o passo da linha, o que for mais fino. */

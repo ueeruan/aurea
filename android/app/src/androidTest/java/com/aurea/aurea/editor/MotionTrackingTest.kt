@@ -29,7 +29,7 @@ class MotionTrackingTest {
 
     private fun addTracker(tool: EffectTool, label: Int) {
         compose.onNodeWithTag("layer.panel.effects").performClick()
-        compose.onNodeWithTag("aurea.effects.add").performScrollTo().performClick()
+        compose.onNodeWithTag("aurea.effects.add").performClick()
         compose.onNodeWithTag("effects.search").performClick()
         compose.onNodeWithTag("effects.search.field").performTextInput(context.getString(label))
         val tracker = "effects.result.${effectCardId(tool.typeId)}"

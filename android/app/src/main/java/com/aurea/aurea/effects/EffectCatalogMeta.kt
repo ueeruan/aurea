@@ -193,6 +193,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
     ))
     put("aurea.transition.card_wipe_reference", EffectMeta(R.string.fx_ref_card_wipe_desc, AllTargets,
         "card wipe cartoes cartas virar flip transicao 3d after effects"))
+    put("aurea.distort.bend_arc", EffectMeta(R.string.fx27_desc_bend, AllTargets))
+    put("aurea.stylize.liquid_lens", EffectMeta(R.string.fxlg_desc, visual.filter { it != EffectTarget.Cena3D }, "liquid glass vidro liquido lente refracao glassmorphism capsula ajuste transparente"))
     put("aurea.3d.card_dance_reference", EffectMeta(R.string.fx_ref_card_dance_desc, AllTargets,
         "card dance cartoes cartas gradiente 3d grade after effects"))
     put("aurea.time.posterize_reference", EffectMeta(
@@ -434,6 +436,8 @@ private val Table: Map<Int, EffectMeta> = buildMap {
         "espalhar superficie scatter surface distribuir copias instancias grama flores pedras distribute grass 3d"))
     put("aurea.3d.physics", EffectMeta(R.string.fx3d_desc_physics, listOf(EffectTarget.Cena3D),
         "fisica physics queda cair fall gravidade gravity colisao collision empilhar pile rigido rigid quicar bounce letras montar 3d"))
+    put("aurea.3d.force_field", EffectMeta(R.string.fx3d_desc_force, listOf(EffectTarget.Cena3D),
+        "force field campo de forca ima magnet atrair attract puxar pull repelir repel afastar push orbita orbit gravidade gravity girar em volta swirl galaxia galaxy 3d"))
     put("aurea.camera.motion", EffectMeta(R.string.fx3d_desc_camera_motion, listOf(EffectTarget.Cena3D),
         "camera tremor shake mao handheld orbita orbit dolly zoom vertigem vertigo foco focus automatico 3d"))
     put("aurea.3d.shatter", EffectMeta(R.string.fx3d_desc_shatter,
@@ -1207,7 +1211,7 @@ private val TagByKey: Map<Int, List<String>> by lazy {
         "3d" to listOf(
             "aurea.distort.sphere_wrap", "aurea.distort.cylinder_wrap", "aurea.generate.raster_extrude",
             "aurea.3d.part_transform", "aurea.3d.part_hide", "aurea.3d.part_texture", "aurea.3d.spacing", "aurea.3d.shatter",
-            "aurea.3d.deform", "aurea.3d.scatter_surface", "aurea.3d.physics", "aurea.camera.motion",
+            "aurea.3d.deform", "aurea.3d.scatter_surface", "aurea.3d.physics", "aurea.3d.force_field", "aurea.camera.motion",
             "aurea.3d.explode", "aurea.3d.stroke", "aurea.shape3d.layout", "aurea.shape3d.cloud", "aurea.generate.aurora", "aurea.generate.constellation",
             "aurea.ai.depth_map", EffectTool.CameraTrack.key, "aurea.distort.hollow_box",
         ),

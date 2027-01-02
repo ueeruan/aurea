@@ -26,6 +26,7 @@ internal const val DEFORM3D_KEY = "aurea.3d.deform"
 internal const val REPEAT3D_KEY = "aurea.3d.replicator"
 internal const val SCATTER3D_KEY = "aurea.3d.scatter_surface"
 internal const val PHYSICS3D_KEY = "aurea.3d.physics"
+internal const val FORCE3D_KEY = "aurea.3d.force_field"
 internal const val CAMERA_MOTION_KEY = "aurea.camera.motion"
 
 /** Abre os controles do efeito [key] na camada: o que já existe ou, sem ele (ou com [another]), um novo. */
@@ -51,6 +52,10 @@ internal fun sceneToolPresetLabel(id: String): Int? = when (id) {
     "physics_rubber" -> R.string.fxp_physics_rubber
     "physics_burst" -> R.string.fxp_physics_burst
     "physics_build" -> R.string.fxp_physics_build
+    "force_magnet" -> R.string.fxp_force_magnet
+    "force_orbit" -> R.string.fxp_force_orbit
+    "force_repel" -> R.string.fxp_force_repel
+    "force_galaxy" -> R.string.fxp_force_galaxy
     "camera_hand" -> R.string.fxp_camera_hand
     "camera_action" -> R.string.fxp_camera_action
     "camera_orbit" -> R.string.fxp_camera_orbit
@@ -71,6 +76,7 @@ internal fun Scene3DToolsCard(env: PanelEnv) {
         Triple(REPEAT3D_KEY, R.string.fx_model_repeat, R.string.fx_model_repeat_desc),
         Triple(SCATTER3D_KEY, R.string.fx3d_name_scatter, R.string.fx3d_desc_scatter),
         Triple(PHYSICS3D_KEY, R.string.fx3d_name_physics, R.string.fx3d_desc_physics),
+        Triple(FORCE3D_KEY, R.string.fx3d_name_force, R.string.fx3d_desc_force),
     )
     if (LocalAmParams.current) {
         AmCard(stringResource(R.string.s3t_title), tag = "panel3d.tools") {

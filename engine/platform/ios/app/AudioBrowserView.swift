@@ -171,6 +171,8 @@ enum OmegaAudioLibrary {
             if url.lastPathComponent == "sequences" { walker.skipDescendants(); continue }
             guard extensions.contains(url.pathExtension.lowercased()),
                   (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+            // Resultado do "Limpar som": é do projeto e sai com ele, não é da biblioteca.
+            if url.lastPathComponent.range(of: "^som-[0-9a-f]{16}\\.wav$", options: .regularExpression) != nil { continue }
             let asset = AVURLAsset(url: url)
             let duration = CMTimeGetSeconds(asset.duration)
             guard duration.isFinite, duration > 0 else { continue }

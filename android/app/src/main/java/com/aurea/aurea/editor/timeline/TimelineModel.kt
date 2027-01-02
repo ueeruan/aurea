@@ -891,3 +891,13 @@ internal fun timelineRowIndex(rows: List<RowModel>, y: Float, layerHeight: Float
     }
     return rows.size
 }
+
+/** 2.0.0: o clipe da linha [r] que está fora da vista (o mais perto) e o lado dele; nulo = aparece, ou é trilha. */
+internal fun edgeFlagOf(r: RowModel, m: TimelineMetrics, w: Float, view: Double, ppf: Float, cx: Float): Pair<RowModel, Int>? {
+    if (r.track != null) return null
+    val (index, side) = EdgeFlag.nearest(
+        r.segments.map { TimeAxis.xOf(it.start.toDouble(), view, ppf, cx) to TimeAxis.xOf(it.end.toDouble(), view, ppf, cx) },
+        m.headerColumn, w - m.edgeFlagRight,
+    ) ?: return null
+    return r.segments[index] to side
+}

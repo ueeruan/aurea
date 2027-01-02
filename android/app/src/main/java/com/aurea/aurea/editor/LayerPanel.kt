@@ -156,6 +156,8 @@ internal enum class LayerSlot(val tag: String) {
     LyricEdits("lyricEdits"),
     /** Aurea Live2D: a imagem vira personagem; no grupo do personagem, os controles dele. */
     Live2D("live2d"),
+    /** 01/2027: o grupo que veio da biblioteca de modelos; abre a ficha dele. */
+    Mockup("mockup"),
     /** 16/12/2026: Ambiente 3D — luz, chão e clima da cena (antes só pela câmera). */
     Environment("environment"),
 }
@@ -194,6 +196,8 @@ internal data class PanelLayer(
     val cutTransition: Boolean = false,
     /** Pré-composição de um personagem do Aurea Live2D. */
     val character: Boolean = false,
+    /** Grupo que veio da biblioteca de modelos do editor. */
+    val mockup: Boolean = false,
 )
 
 /**
@@ -242,7 +246,7 @@ internal fun layerPanelSpec(l: PanelLayer): LayerPanelSpec {
         LayerType.Video -> LayerPanelSpec(listOf(null, b, m), std, LayerEdit.MediaShape, false, false, SpeedRoute.Panel)
         // 1.1.5: a vaga livre da fileira 2 do grupo é "Desfazer pré-composição" (antes só no menu ⋯).
         // No personagem do Live2D a vaga é dele (desfazer segue no menu ⋯).
-        LayerType.Group -> LayerPanelSpec(listOf(if (l.character) LayerSlot.Live2D else LayerSlot.Ungroup, b, m, k), std, LayerEdit.Group, false, true, SpeedRoute.Group)
+        LayerType.Group -> LayerPanelSpec(listOf(when { l.character -> LayerSlot.Live2D; l.mockup -> LayerSlot.Mockup; else -> LayerSlot.Ungroup }, b, m, k), std, LayerEdit.Group, false, true, SpeedRoute.Group)
         LayerType.Particles -> LayerPanelSpec(listOf(null, null, m, k), std, LayerEdit.Particles, false, false, SpeedRoute.Constant)
         // Áudio: os efeitos de áudio na largura toda e altos (colapso "c").
         // 1.2.0: e a Biblioteca de edits (o edit de letra sobre a música).
@@ -304,6 +308,7 @@ private fun panelLayerOf(store: EditorStore, layerId: Long): PanelLayer? {
             effectCount = it.effectCount,
             cutTransition = it.cutAdjustment,
             character = it.kind == LayerType.Group.kind && store.characterInfo(it.id)?.exists == true,
+            mockup = it.kind == LayerType.Group.kind && store.mockups.isModel(it.id),
         )
     }
 }
@@ -731,6 +736,7 @@ internal fun slotGlyph(slot: LayerSlot, edit: LayerEdit?): Char = when (slot) {
     LayerSlot.Ungroup -> CupertinoGlyph.SquareGrid2x2
     LayerSlot.LyricEdits -> CupertinoGlyph.MusicNote
     LayerSlot.Live2D -> CupertinoGlyph.PersonCropCircle
+    LayerSlot.Mockup -> CupertinoGlyph.SquareGrid2x2
     LayerSlot.Environment -> CupertinoGlyph.Lightbulb
 }
 
@@ -759,6 +765,7 @@ internal fun slotBold(slot: LayerSlot, edit: LayerEdit?): BoldGlyph = when (slot
     LayerSlot.Ungroup -> BoldGlyph.Ungroup
     LayerSlot.LyricEdits -> BoldGlyph.MusicNotes
     LayerSlot.Live2D -> BoldGlyph.Person
+    LayerSlot.Mockup -> BoldGlyph.Presets
     LayerSlot.Environment -> BoldGlyph.Light
 }
 
@@ -778,6 +785,7 @@ private fun slotLabel(slot: LayerSlot, edit: LayerEdit?): Int = when (slot) {
     LayerSlot.Ungroup -> R.string.lp_undo_precomp
     LayerSlot.LyricEdits -> R.string.edits_tool
     LayerSlot.Live2D -> R.string.l2d_short
+    LayerSlot.Mockup -> R.string.mock_fields
     LayerSlot.Environment -> R.string.s3d_env_title
 }
 
@@ -834,6 +842,7 @@ private fun onSlot(store: EditorStore, ui: EditorUi, l: PanelLayer, slot: LayerS
         LayerSlot.Ungroup -> if (l.locked) store.toastText(R.string.editor_camada_bloqueada_desbloqueie_editar)
             else store.ungroupPrecomp(l.id)
         LayerSlot.Live2D -> openPanel(store, ui, EditorPanel.Character)
+        LayerSlot.Mockup -> openPanel(store, ui, EditorPanel.Mockup)
         LayerSlot.Environment -> {
             com.aurea.aurea.editor.panels.Element3DRequest.face = com.aurea.aurea.editor.panels.Face3D.Scene
             openPanel(store, ui, EditorPanel.Element3D)

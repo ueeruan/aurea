@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 01/2027: biblioteca de modelos do editor -->
+<resources>
+    <string name="mock_title">Modelos</string>
+    <string name="mock_fields">Campos</string>
+    <string name="mock_all">Todos</string>
+    <string name="mock_favorites">Favoritos</string>
+    <string name="mock_favorite">Favoritar</string>
+    <string name="mock_unfavorite">Tirar dos favoritos</string>
+    <string name="mock_no_favorites">Os modelos que você favoritar ficam aqui.</string>
+    <string name="mock_search">Buscar modelo</string>
+    <string name="mock_clear">Limpar a busca</string>
+    <string name="mock_empty">Nenhum modelo com esse nome.</string>
+    <string name="mock_which_music">Qual música ele acompanha?</string>
+    <string name="mock_import_music">Importar música</string>
+    <string name="mock_add">Adicionar</string>
+    <string name="mock_failed">Não deu para mudar o modelo. Tente de novo.</string>
+    <string name="mock_not_model">Selecione um modelo para editar os campos.</string>
+    <string name="mock_color">Cor</string>
+    <string name="mock_theme">Fundo</string>
+    <string name="mock_dark">Escuro</string>
+    <string name="mock_light">Claro</string>
+    <string name="mock_duration">Duração</string>
+    <string name="mock_choose">Escolher</string>
+    <string name="mock_replace">Trocar</string>
+    <string name="mock_remove">Tirar</string>
+    <string name="mock_music">Música</string>
+    <string name="mock_no_music">Nenhuma</string>
+    <string name="mock_span">Tempo mostrado</string>
+    <string name="mock_span_part">Trecho do vídeo</string>
+    <string name="mock_span_full">Música inteira</string>
+</resources>

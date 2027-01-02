@@ -70,9 +70,9 @@ Status same_region_pass(EffectBuildContext& ctx, const LayerImage& input, const 
 // --- Redemoinho ---------------------------------------------------------------
 class Swirl final : public Effect {
 public:
-    enum : u32 { kCenter = 0, kRadius, kAngle, kMix };
+    enum : u32 { kCenter = 0, kRadius, kAngle, kMix, kEdges };
     const EffectInfo& info() const noexcept override {
-        static const EffectInfo i{kSwirlKey, "Redemoinho", "Distorcer", EffectClass::Domain};
+        static const EffectInfo i{kSwirlKey, "Twirl", "Distorcer", EffectClass::Domain};
         return i;
     }
     void declare_parameters(ParameterRegistry& p) const override {
@@ -82,6 +82,10 @@ public:
         p.typed_range(0.1f, 2000.0f);
         p.add_angle("angle", "Ângulo", 180.0f);
         p.add_float("mix", "Mistura", 100.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
+        // 2.0.0: o que aparece quando o giro puxa de fora da imagem (com o raio grande, os cantos
+        // ficavam vazios). Transparente = como sempre foi.
+        static const char* const edges[] = {"Transparente", "Espelhar", "Repetir"};
+        p.add_enum("edges", "Bordas", edges, 3, 0);
     }
     bool is_identity(const EffectEval& e) const noexcept override {
         return std::fabs(e.f(kAngle)) < 0.01f || e.f(kMix) < 0.01f;
@@ -100,7 +104,8 @@ public:
         u.p0 = Vec4{c.x, c.y, std::clamp(finite_or(e.f(kRadius), 45.0f) * 0.01f, 1e-4f, 20.0f) * hs,
                     finite_or(e.f(kAngle), 0.0f) * kDeg2Rad};
         u.p1 = Vec4{pct(e, kMix), 0.0f, 0.0f, 0.0f};
-        return same_region_pass(ctx, input, u, ShaderId::effects_swirl_frag, "redemoinho", CommonSampler::LinearBorder, out);
+        return same_region_pass(ctx, input, u, ShaderId::effects_swirl_frag, "redemoinho",
+                                e.e(kEdges) == 1 ? CommonSampler::LinearMirror : e.e(kEdges) == 2 ? CommonSampler::LinearRepeat : CommonSampler::LinearBorder, out);
     }
 };
 

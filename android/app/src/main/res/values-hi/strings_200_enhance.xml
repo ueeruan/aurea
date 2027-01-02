@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_enhance_title">AureaEnchance Image</string>
+    <string name="image_enhance_short">बेहतर करें</string>
+    <string name="image_enhance_detail">बारीकियाँ लौटाता है और फ़ोटो को 2x या 4x बड़ा करता है</string>
+    <string name="image_enhance_scale">बड़ा करें</string>
+    <string name="image_enhance_amount">तीव्रता</string>
+    <string name="image_enhance_apply">लागू करें</string>
+    <string name="image_enhance_start">फ़ोटो बेहतर करें</string>
+    <string name="image_enhance_working">फ़ोटो बेहतर हो रही है</string>
+    <string name="image_enhance_cancelled">रद्द किया गया। फ़ोटो नहीं बदली।</string>
+    <string name="image_enhance_error">यह फ़ोटो बेहतर नहीं हो सकी।</string>
+    <string name="image_enhance_error_memory">मेमोरी कम है। दूसरे ऐप बंद करें या 2x चुनें।</string>
+    <string name="image_enhance_error_apply">लागू नहीं हो सका। लेयर की फ़ोटो पहले जैसी है।</string>
+    <string name="image_enhance_done">फ़ोटो बेहतर हो गई</string>
+    <string name="image_enhance_compare">तुलना। बाईं ओर मूल फ़ोटो, दाईं ओर बेहतर फ़ोटो।</string>
+    <string name="fxl_enchance_model">मॉडल</string>
+    <string name="fxo_enchance_classic">क्लासिक</string>
+    <string name="fxo_enchance_new">नया</string>
+    <string name="fxt_enchance_model">नया आस-पास के फ़्रेम इस्तेमाल करता है और बनावट बनाए रखता है। क्लासिक पुराने प्रोजेक्ट वाला है।</string>
+</resources>

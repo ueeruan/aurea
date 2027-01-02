@@ -18,6 +18,7 @@
 #include "aurea/effects/FaceRig.hpp"
 
 #include <cmath>
+#include <functional>
 #include <vector>
 
 namespace aurea::face_rig {
@@ -69,6 +70,28 @@ enum PartParam : u32 {
     kPartParamMouthLine,     ///< oculto: linha entre os lábios: inclinação e curva (frações da meia largura)
     kPartParamFrame,         ///< oculto: x = 1 quando a imagem tem fundo: nada passa da moldura dela; y = giro da moldura (rad)
     kPartParamFrameSize,     ///< oculto: tamanho da imagem antes de girar (px): a moldura, centrada na girada
+    // Olho de desenho em peças (EyeShape, px da imagem original), nas peças do olho; tudo
+    // 0 = projeto antigo ou olho sem cílio.
+    kPartParamEyeSpan,       ///< oculto: meio e meia largura da abertura
+    kPartParamEyeArc,        ///< oculto: topo da abertura e linha de baixo, no meio
+    kPartParamEyeBend,       ///< oculto: inclinação e curva da borda de cima
+    kPartParamEyePen,        ///< oculto: altura do cílio (x); y = 1: olho redondo
+    kPartParamEyeTip0,       ///< oculto: 1ª ponta do cílio: raiz (u da borda), largura (em meias larguras do olho)
+    kPartParamEyeTip0To,     ///< oculto: da raiz à ponta (em meias larguras)
+    kPartParamEyeTip1,
+    kPartParamEyeTip1To,
+    // Boca que já nasce aberta num desenho (MouthCut, px da imagem original), na peça da
+    // boca; tudo 0 = projeto antigo ou boca que não se deixou medir.
+    kPartParamMouthSpan,     ///< oculto: meio e meia largura
+    kPartParamMouthChord,    ///< oculto: linha entre os cantos: altura no meio e inclinação
+    kPartParamMouthRise,     ///< oculto: quanto a borda de cima sobe e a de baixo desce dessa linha
+    kPartParamMouthUp,       ///< oculto: forma da borda de cima
+    kPartParamMouthLow,      ///< oculto: forma da borda de baixo
+    kPartParamMouthPen,      ///< oculto: traço do contorno
+    kPartParamMouthTeeth,    ///< oculto: dentes: altura no meio e quanto cresce até os cantos
+    kPartParamMouthTongue,   ///< oculto: língua: altura e meia largura
+    kPartParamMouthInk,      ///< oculto: cor do traço e do miolo (RGB565)
+    kPartParamMouthFill,     ///< oculto: cor dos dentes e da língua (RGB565)
     kPartParamCount,
 };
 
@@ -95,6 +118,29 @@ enum MouthKind : u32 {
     kMouthDrawnOpen,    ///< já aberta na imagem
 };
 
+/// A boca aberta do desenho (px da imagem original). Com u = -1..1 de canto a canto, a
+/// linha dos cantos é y + slope·u; a borda de cima fica `rise` acima dela e a de baixo
+/// `fall` abaixo, cada uma com a forma (1 - |u|^a)^b. Mexendo, o desenho é refeito com
+/// outra forma e as mesmas cores, dentes e traço: nada estica.
+struct MouthCut {
+    f32 x = 0.0f, half = 0.0f;       ///< half 0 = não medida
+    f32 y = 0.0f, slope = 0.0f;
+    f32 rise = 0.0f, fall = 0.0f;
+    Vec2 up{2.0f, 1.0f}, low{2.0f, 1.0f};
+    f32 pen = 0.0f;
+    Vec2 teeth{}, tongue{};
+    u16 ink = 0, inside = 0, enamel = 0, flesh = 0;   ///< RGB565
+    [[nodiscard]] bool ok() const noexcept { return half > 2.0f && rise + fall > 2.0f; }
+};
+
+/// A forma da boca agora (px da imagem original).
+struct MouthPose {
+    f32 half = 0.0f, y = 0.0f, slope = 0.0f, lift = 0.0f;   ///< lift: os cantos sobem lift·(u² - 0,4)
+    f32 rise = 0.0f, fall = 0.0f;
+    Vec2 up{}, low{}, teeth{}, tongue{};
+    f32 act = 0.0f;                  ///< 0 = a própria imagem
+};
+
 /// A boca medida na parte separada (px da imagem original).
 struct MouthShape {
     u32 kind = kMouthLegacy;
@@ -102,6 +148,21 @@ struct MouthShape {
     f32 half = 0.0f;          ///< meia largura
     f32 slope = 0.0f, curve = 0.0f;   ///< y = center.y + half·(slope·u + curve·u²), u = -1..1
     f32 thick = 0.0f;         ///< espessura do traço, ou altura dos lábios
+    MouthCut cut;             ///< kMouthDrawnOpen num desenho
+};
+
+/// O olho de desenho medido (px da imagem original). A borda de baixo da pálpebra de
+/// cima, com u = -1..1 de canto a canto: y = top + slope·u + bend·u². Fechando, ela desce
+/// até `low`, presa nos cantos: a pele cobre, o cílio anda inteiro, o olho não deforma.
+struct EyeShape {
+    f32 x = 0.0f, half = 0.0f;       ///< meio e meia largura da abertura; half 0 = não medido
+    f32 top = 0.0f, low = 0.0f;      ///< no meio: borda de cima e linha de baixo
+    f32 slope = 0.0f, bend = 0.0f;
+    f32 pen = 0.0f;                  ///< altura do cílio acima da borda
+    bool round = false;              ///< olho redondo de contorno fino: no lugar de u², o arco de elipse (lid_curve)
+    Vec2 tip[2]{}, tipTo[2]{};       ///< pontas de fora do cílio: raiz (u) e largura; da raiz à ponta. Em meias larguras; largura 0 = não há
+    bool fold = false;               ///< a dobra da pálpebra anda na peça do cílio
+    [[nodiscard]] bool ok() const noexcept { return half > 0.5f && low - top > 1.0f; }
 };
 
 struct PartSet {
@@ -113,6 +174,7 @@ struct PartSet {
     /// Abertura medida de cada olho (topo e linha de baixo do branco + íris), em
     /// frações do raio y do olho a partir do centro: o "lid" das partes do olho.
     Vec2 lid[2]{{-0.6f, 0.7f}, {-0.6f, 0.7f}};
+    EyeShape eye[2];               ///< só desenho com cílio; senão vale o `lid`
     MouthShape mouth;
     bool drawing = false;          ///< desenho com traço: o olho fechado vira um arco de tinta
 };
@@ -155,6 +217,30 @@ bool build_parts(const u8* rgba, u32 w, u32 h, const Anchors& anchors, PartLabel
 
 /// Mede a linha dos lábios na parte da boca. `open`: o de PartLabels::mouthOpen.
 [[nodiscard]] MouthShape measure_mouth(const Part& part, i32 open, Vec2 left = {}, Vec2 right = {});
+/// A boca aberta do desenho, pela diferença para a pele que está por baixo (`face`).
+[[nodiscard]] MouthCut measure_open_mouth(const Part& mouth, const Part& face);
+/// A forma da boca aberta numa pose. `chin` = altura do queixo.
+[[nodiscard]] MouthPose mouth_pose(const MouthCut& c, f32 faceR, f32 chin, f32 drop, f32 open, f32 smile, f32 form) noexcept;
+/// Descida do queixo do desenho ao abrir a boca: o contorno de baixo desce inteiro e liso.
+[[nodiscard]] f32 jaw_dy(const Rig& r, f32 chin, f32 open, Vec2 p) noexcept;
+
+/// Mede o olho `eye` no mapa de papéis. `image` = RGBA8; `skin(x, y, rgb)` = a pele do rosto
+/// por baixo do pixel (false = não há). `edge`, se pedido: a borda de cima de cada coluna a
+/// partir de `edgeX` (-1 = coluna sem olho).
+[[nodiscard]] EyeShape measure_eye(const u8* image, const std::vector<u8>& role, u32 w, u32 h, const Rig& rig, u32 eye,
+                                   const std::function<bool(i32, i32, u8 (&)[3])>& skin,
+                                   std::vector<i32>* edge = nullptr, i32* edgeX = nullptr);
+
+/// O olho na pose: o que o fragmento precisa (px). `drop` = quanto a pálpebra desceu no meio,
+/// `rise` = quanto a de baixo subiu, `corner` = quanto os cantos desceram.
+struct LidPose { f32 drop = 0.0f, rise = 0.0f, tilt = 0.0f, corner = 0.0f, shut = 0.0f; };
+/// A forma da borda em repouso: 0 no meio, 1 nos cantos.
+[[nodiscard]] f32 lid_curve(bool round, f32 u) noexcept;
+/// A borda da pálpebra de cima na coluna `x` (sem a cara de bravo). Igual ao `lid_at` do fragmento.
+[[nodiscard]] f32 lid_edge(const EyeShape& s, const LidPose& p, f32 x) noexcept;
+/// Altura do cílio com o olho `shut` fechado: inteira aberto, perto da metade fechado (contorno fino não muda).
+[[nodiscard]] f32 lash_height(const EyeShape& s, f32 shut) noexcept;
+[[nodiscard]] LidPose lid_pose(const EyeShape& s, const Rig& rig, u32 eye, f32 open, f32 smile, f32 brow) noexcept;
 
 /// Composição das partes (sobre, de trás para a frente) na pose de repouso,
 /// em luz LINEAR como o renderer: RGBA linear de alfa PRÉ-multiplicado (0..1),

@@ -88,6 +88,7 @@ import kotlin.math.hypot
 import androidx.compose.foundation.gestures.detectDragGestures
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /**
@@ -884,9 +885,9 @@ private fun gizmoTips(m: StageMapper, g: FloatArray, zOffset: Float): FloatArray
 }
 
 /**
- * Gizmo 3D: eixos X (vermelho), Y (verde) e Z (azul) na origem da camada.
- * A ponta diz a ferramenta: cone = mover, anel = girar, cubo = escala (com o
- * cubo branco do centro para escala uniforme). Desenho em GizmoStage.kt.
+ * Gizmo 3D: eixos X, Y e Z na origem da camada, em traço branco fino. A ponta
+ * diz a ferramenta: seta = mover, quadradinho = escala (o centro escala os três
+ * juntos); o Girar é o de TrackballStage.kt. Desenho em GizmoStage.kt.
  */
 private fun DrawScope.drawGizmo(m: StageMapper, g: FloatArray, tool: Int) {
     drawGizmoHandles(gizmoTips(m, g, 44.dp.toPx()), tool)
@@ -953,7 +954,17 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.giz
     var moved = false
     var upTime = down.uptimeMillis
     var pinch: PointerEvent? = null
-    GizmoDrag.axis = axis   // o eixo agarrado acende (GizmoStage.kt)
+    // O valor em cima da ponta (GizmoStage.kt): a posição no eixo do mundo, quanto andou no eixo
+    // local ou numa parte, os graus girados e a escala em %.
+    var walked = 0f
+    val worldMove = !store.gizmoLocalSpace && store.shapePartOf(store.primary) < 0
+    fun tag(v: Float, unit: String = "") { if (v.isFinite()) GizmoDrag.value = "${v.roundToInt()}$unit" }
+    when (tool) {
+        GIZMO_ROTATE -> tag(0f, "°")
+        GIZMO_SCALE -> tag(base[if (axis == 3) 0 else axis] * 100f, "%")
+        else -> tag(if (worldMove) base[axis] else 0f)
+    }
+    GizmoDrag.axis = axis   // só o eixo agarrado continua no palco (GizmoStage.kt)
     try {
         while (true) {
             val e = awaitPointerEvent()
@@ -988,6 +999,7 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.giz
                     }
                     val out = base.copyOf()
                     out[axis] = base[axis] + swept
+                    tag(swept, "°")
                     store.gizmoSetComponents(TrackProperty.ROTATION_X, out)
                 }
                 GIZMO_SCALE -> {
@@ -1008,6 +1020,7 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.giz
                         out = com.aurea.aurea.engine.AureaEngine.gestureScale3D(d.kind, base[0], base[1], base[2], axis, f)
                         for (i in 0..2) out[i] = gizmoScale(out[i])
                     }
+                    tag(out[if (axis == 3) 0 else axis] * 100f, "%")
                     store.gizmoSetComponents(TrackProperty.SCALE_X, out)
                 }
                 else -> {
@@ -1019,7 +1032,11 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.giz
                     } else {
                         0f
                     }
-                    if (amount != 0f) store.gizmoDrag(axis, amount)
+                    if (amount != 0f) {
+                        walked += amount
+                        store.gizmoDrag(axis, amount)
+                        tag(if (worldMove) store.detail?.position?.getOrNull(axis) ?: (base[axis] + walked) else walked)
+                    }
                 }
             }
         }
@@ -1354,6 +1371,10 @@ private suspend fun PointerInputScope.stageGestures(
         // Saber (cartão aberto, núcleo único): os pontos de início/fim têm a vez;
         // fora deles, o palco segue normal.
         // Ponto de efeito ativo: a alça tem a vez; fora dela, o palco segue normal.
+        if (m.valid && pickGlassSize(store, m, downX, downY, 24.dp.toPx(), 52.dp.toPx())) {
+            glassSizeGesture(store, m, down)
+            return@awaitEachGesture
+        }
         if (m.valid && effectPointActive(store) && pickEffectPoint(store, m, downX, downY, 24.dp.toPx())) {
             effectPointGesture(store, m, down)
             return@awaitEachGesture

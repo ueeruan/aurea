@@ -504,7 +504,7 @@
     <string name="panel_desligada_propriedade_usa_keyframes">معطّلة: تستخدم الخاصية الإطارات المفتاحية.</string>
     <string name="panel_desligar_efeito">تعطيل التأثير</string>
     <string name="panel_desligar_efeitos">تعطيل التأثيرات</string>
-    <string name="panel_desligar_todos">تعطيل الكل</string>
+    <string name="panel_desligar_todos">إخفاء الكل</string>
     <string name="panel_deslize_ajustar_profundidade_toque_z_voltar">اسحب لضبط العمق · اضغط Z للعودة إلى X/Y</string>
     <string name="panel_deslize_mover_camada">اسحب لتحريك الطبقة</string>
     <string name="panel_deslize_mover_toque_z_profundidade">اسحب للتحريك · اضغط Z للعمق</string>
@@ -617,7 +617,7 @@
     <string name="panel_ligada">مفعّلة</string>
     <string name="panel_ligar_efeito">تفعيل التأثير</string>
     <string name="panel_ligar_efeitos">تفعيل التأثيرات</string>
-    <string name="panel_ligar_todos">تفعيل الكل</string>
+    <string name="panel_ligar_todos">إظهار الكل</string>
     <string name="panel_limite_canto">حدّ الزاوية</string>
     <string name="panel_limpar_busca">مسح البحث</string>
     <string name="panel_linear">خطّي</string>
@@ -3594,8 +3594,8 @@
     <string name="pn_blend_exclude">استبعاد</string>
     <string name="pn_blend_mask_desc">يقص الطبقات السفلية بشكل هذه الطبقة</string>
     <string name="pn_blend_exclude_desc">يقطع شكل هذه الطبقة من الطبقات السفلية</string>
-    <string name="gizmo_trackball_hint">كرة التتبع: اسحب الكرة للتدوير بحرية؛ الحلقات الحمراء والخضراء والزرقاء تدور حول X أو Y أو Z فقط؛ الحلقة الرمادية تدور حول محور العرض</string>
-    <string name="gizmo_axes_hint">أسهم المسرح: X أحمر، Y أخضر، Z أزرق؛ اسحب طرف محور لتغيير ذلك المحور فقط</string>
+    <string name="gizmo_trackball_hint">أقواس المسرح: اسحب نقطة X أو Y أو Z للتدوير حول ذلك المحور فقط؛ اسحب الوسط للتدوير بحرية؛ وخارج الأقواس مباشرة يدور حول محور العرض</string>
+    <string name="gizmo_axes_hint">أسهم المسرح: اسحب طرف X أو Y أو Z لتغيير ذلك المحور فقط</string>
     <string name="fx_name_mesh_warp">تشويه الشبكة</string>
     <string name="mesh_warp_reset">إعادة ضبط الشبكة</string>
     <string name="mesh_warp_hint">اسحب نقاط الشبكة على الفيديو. اضغط على نقطة لإظهار مقابضها.</string>
@@ -6326,4 +6326,18 @@
     <string name="fxo_behind_objects">خلف الكائنات</string>
     <string name="fxo_fades_when_covered">يختفي عند تغطيته</string>
     <string name="fxo_always_in_front">دائمًا في المقدمة</string>
+    <string name="aclean_tab">تنقية الصوت</string>
+    <string name="aclean_title">تنقية الصوت</string>
+    <string name="aclean_denoise">إزالة الضوضاء</string>
+    <string name="aclean_voice">تحسين الصوت البشري</string>
+    <string name="aclean_amount">الشدة</string>
+    <string name="aclean_split">فصل الصوت عن الموسيقى</string>
+    <string name="aclean_refresh">تنقية المقطع الجديد</string>
+    <string name="aclean_working">جارٍ التنقية %1$d%%</string>
+    <string name="aclean_splitting">جارٍ الفصل %1$d%%</string>
+    <string name="aclean_cancel">إلغاء</string>
+    <string name="aclean_done">تمت تنقية الصوت</string>
+    <string name="aclean_split_done">الصوت والموسيقى الآن في طبقتين منفصلتين</string>
+    <string name="aclean_layer_voice">الصوت</string>
+    <string name="aclean_layer_music">موسيقى بلا غناء</string>
 </resources>

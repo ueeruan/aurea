@@ -135,6 +135,7 @@ struct PreviewMetalView: UIViewRepresentable {
         private var gizmoFacing = false
         private var gizmoMoved = false
         private var gizmoBase: SIMD3<Float> = .zero
+        private var gizmoWalked: Float = 0
         private var gizmoSwept: CGFloat = 0
         private var gizmoAlong: CGFloat = 0
         private var gizmoLastAngle: CGFloat = 0
@@ -1351,7 +1352,7 @@ struct PreviewMetalView: UIViewRepresentable {
             // Escala: o quadrado do centro escala X, Y e Z juntos.
             if gizmoAxis < 0 && tool == 2 && hypot(point.x - tips[0].x, point.y - tips[0].y) < 20 { gizmoAxis = 3 }
             guard gizmoAxis >= 0 else { return false }
-            GizmoOverlay.activeAxis = gizmoAxis   // o eixo agarrado acende
+            GizmoOverlay.activeAxis = gizmoAxis   // só o eixo agarrado continua no palco
             gizmoTool = tool
             gizmoOrigin = tips[0]
             if gizmoAxis < 3 {
@@ -1367,11 +1368,23 @@ struct PreviewMetalView: UIViewRepresentable {
             gizmoCollapsed = gizmoAxis == 2 && gizmoFacing
             let key = tool == 1 ? "rotation" : tool == 2 ? "scale" : "position"
             gizmoBase = vector(model.detail[key])
+            gizmoWalked = 0
+            // O valor em cima da ponta: a posição no eixo do mundo, quanto andou no eixo local, os graus
+            // girados e a escala em % (par do gizmoGesture em Stage.kt).
+            switch tool {
+            case 1: gizmoTag(0, "°")
+            case 2: gizmoTag(gizmoBase[gizmoAxis == 3 ? 0 : gizmoAxis] * 100, "%")
+            default: gizmoTag(model.gizmoLocalSpace ? 0 : gizmoBase[gizmoAxis])
+            }
             gizmoSwept = 0; gizmoAlong = 0; gizmoMoved = false
             gizmoLastAngle = atan2(point.y - tips[0].y, point.x - tips[0].x)
             gizmoDownTime = CACurrentMediaTime()
             lastGizmoPoint = point
             return true
+        }
+        private func gizmoTag(_ value: Float, _ unit: String = "") {
+            guard value.isFinite else { return }
+            GizmoOverlay.value = "\(Int(min(9_999_999, max(-9_999_999, value)).rounded()))\(unit)"
         }
         private func stepGizmo(_ point: CGPoint, view: UIView) {
             if let trackball {
@@ -1404,6 +1417,7 @@ struct PreviewMetalView: UIViewRepresentable {
                     gizmoSwept += (-dx * gizmoVector.y + dy * gizmoVector.x) / length * 0.5
                 }
                 out[gizmoAxis] = gizmoBase[gizmoAxis] + Float(gizmoSwept)
+                gizmoTag(Float(gizmoSwept), "°")
                 beginEdit("girar no eixo \(axisName)")
                 model.gizmoSetComponents(id, base: 6, values: out)
             case 2:
@@ -1416,6 +1430,7 @@ struct PreviewMetalView: UIViewRepresentable {
                 let factor: Float = gizmoAxis == 3 ? Float(exp(Double(gizmoAlong) / 120)) : max(0.01, 1 + Float(gizmoAlong / handleLength))
                 out = model.engine.gestureScale3D(Int32(StageGeom.layerKind(model.detail)), scaleX: gizmoBase.x, scaleY: gizmoBase.y,
                                                   scaleZ: gizmoBase.z, axis: Int32(gizmoAxis), factor: factor).map { gizmoScale($0.floatValue) }
+                gizmoTag((gizmoAxis == 3 ? out.first ?? 1 : out.indices.contains(gizmoAxis) ? out[gizmoAxis] : 1) * 100, "%")
                 beginEdit(gizmoAxis == 3 ? "escala uniforme" : "escala no eixo \(axisName)")
                 model.gizmoSetComponents(id, base: 3, values: out)
             default:
@@ -1424,7 +1439,9 @@ struct PreviewMetalView: UIViewRepresentable {
                 guard amount != 0 else { return }
                 beginEdit("mover no eixo \(axisName)")
                 let next = model.engine.gizmoMoveLocal(id, axis: UInt32(gizmoAxis + (model.gizmoLocalSpace ? 3 : 0)), amount: amount).map(\.floatValue)
+                gizmoWalked += amount
                 model.applyGizmoPosition(id, next)
+                gizmoTag(model.gizmoLocalSpace || next.count < 3 ? gizmoWalked : next[gizmoAxis])
             }
         }
         /// Escala do gizmo: mantém o sinal (espelho) e |escala| em [0,001; 100].

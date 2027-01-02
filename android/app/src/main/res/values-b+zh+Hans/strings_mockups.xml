@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 01/2027: biblioteca de modelos do editor -->
+<resources>
+    <string name="mock_title">模板</string>
+    <string name="mock_fields">字段</string>
+    <string name="mock_all">全部</string>
+    <string name="mock_favorites">收藏</string>
+    <string name="mock_favorite">添加收藏</string>
+    <string name="mock_unfavorite">取消收藏</string>
+    <string name="mock_no_favorites">你收藏的模板会显示在这里。</string>
+    <string name="mock_search">搜索模板</string>
+    <string name="mock_clear">清除搜索</string>
+    <string name="mock_empty">没有匹配的模板。</string>
+    <string name="mock_which_music">跟随哪首音乐？</string>
+    <string name="mock_import_music">导入音乐</string>
+    <string name="mock_add">添加</string>
+    <string name="mock_failed">无法更改模板，请重试。</string>
+    <string name="mock_not_model">选择一个模板来编辑字段。</string>
+    <string name="mock_color">颜色</string>
+    <string name="mock_theme">背景</string>
+    <string name="mock_dark">深色</string>
+    <string name="mock_light">浅色</string>
+    <string name="mock_duration">时长</string>
+    <string name="mock_choose">选择</string>
+    <string name="mock_replace">替换</string>
+    <string name="mock_remove">移除</string>
+    <string name="mock_music">音乐</string>
+    <string name="mock_no_music">无</string>
+    <string name="mock_span">显示的时间</string>
+    <string name="mock_span_part">视频中的片段</string>
+    <string name="mock_span_full">整首音乐</string>
+</resources>

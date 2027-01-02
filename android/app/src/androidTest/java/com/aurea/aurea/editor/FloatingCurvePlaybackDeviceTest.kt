@@ -149,7 +149,7 @@ class FloatingCurvePlaybackDeviceTest {
         assertCompactPlacement("transport.play", aboveTransport = false)
         playAndPause("transport.play")
 
-        compose.onNodeWithTag("curve.menu", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("panel.rail.more", useUnmergedTree = true).performClick()
         compose.onNodeWithTag("curve.fullscreen", useUnmergedTree = true).performScrollTo().performClick()
         compose.onNodeWithTag("curve.expanded.play", useUnmergedTree = true).assertIsDisplayed()
         playAndPause("curve.expanded.play")
@@ -170,8 +170,8 @@ class FloatingCurvePlaybackDeviceTest {
             store.seek(0)
         }
         compose.waitUntil(5_000) { store.sceneEditor && store.primary == layer && store.playhead == 0 }
-        compose.onNodeWithTag("scene.header.more").assertIsDisplayed().performClick()
-        compose.onNodeWithText(context.getString(R.string.s3d_curve)).performScrollTo()
+        compose.onNodeWithTag("scene.timeline.expand").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("scene.graph").assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
         val scenePlay = compose.onNodeWithTag("curve.scene.play", useUnmergedTree = true)
         try {

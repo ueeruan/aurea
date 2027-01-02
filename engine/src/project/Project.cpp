@@ -94,6 +94,7 @@ namespace {
 // "não referenciado" (Ajustes, coleta ao salvar) e o "alcançável" do export.
 void collect_layer_assets(const Layer& l, std::vector<AssetId>& used) {
     if (l.source.valid()) used.push_back(l.source);
+    if (l.cleanSound.asset.valid() && l.cleanSound.of == l.source) used.push_back(l.cleanSound.asset);
     if (l.model.scene.valid()) used.push_back(l.model.scene);
     // These are packed AssetIds, independent of a source layer. A
     // particle texture still lives after its original image is deleted.
@@ -129,6 +130,34 @@ void collect_layer_assets(const Layer& l, std::vector<AssetId>& used) {
 void collect_composition_assets(const Composition& comp, std::vector<AssetId>& used) {
     comp.layers().for_each([&](LayerId, const Layer& l) { collect_layer_assets(l, used); });
     if (comp.environment().hdri.valid()) used.push_back(comp.environment().hdri);
+}
+
+const Asset* Project::layer_sound(const Layer& layer, AssetId* id) const noexcept {
+    if (layer.kind != LayerKind::Video && layer.kind != LayerKind::Audio) return nullptr;
+    const Asset* source = asset(layer.source);
+    if (!source || !source->has_audio()) return nullptr;
+    if (id) *id = layer.source;
+    const Layer::CleanSound& c = layer.cleanSound;
+    if (!c.asset.valid() || c.of != layer.source) return source;
+    const Asset* clean = asset(c.asset);
+    if (!clean || !clean->has_audio() || clean->audio.sampleRate == 0) return source;
+    // De um som longo só o trecho usado foi limpo: se a camada cresceu para fora
+    // dele, toca o original até limpar de novo.
+    const auto seconds = [](const Asset& a) { return static_cast<f64>(a.audio.sampleCount.value) / std::max<u32>(a.audio.sampleRate, 1u); };
+    const f64 from = static_cast<f64>(clean->windowStartUs) / 1e6, to = seconds(*clean), all = seconds(*source);
+    const f64 fps = clean->timebaseFps > 0.0 ? clean->timebaseFps : 30.0, slack = 1.5 / fps;
+    if (clean->windowStartUs > source->windowStartUs || to < all - slack) {
+        f64 lo = layer.source_frame_f(static_cast<f64>(layer.start.value)), hi = lo;
+        const i64 n = std::max<i64>(1, layer.end.value - layer.start.value);
+        const i64 step = layer.source_time_varies() ? std::max<i64>(1, n / 600) : n;
+        for (i64 f = step; f - step < n; f += step) {
+            const f64 at = layer.source_frame_f(static_cast<f64>(layer.start.value + std::min(f, n)));
+            lo = std::min(lo, at); hi = std::max(hi, at);
+        }
+        if (std::max(lo / fps, static_cast<f64>(source->windowStartUs) / 1e6) < from - slack || std::min(hi / fps, all) > to + slack) return source;
+    }
+    if (id) *id = c.asset;
+    return clean;
 }
 
 std::vector<AssetId> Project::unreferenced_assets() const {

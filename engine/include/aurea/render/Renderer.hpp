@@ -665,6 +665,7 @@ struct RenderSettings {
     /// do buffer antes do play e no export: false. O TimeSlice em vídeo não
     /// tira o decoder do fluxo do playback para buscar faixas enquanto toca.
     bool previewPlaying = false;
+    bool previewWarming = false;   ///< preparo dos primeiros quadros do play (mesma regra de quadros de quem toca)
     u64 previewPlaybackGeneration = 0; ///< discontinuities, including seeks and scrub
     /// Opt-in completed540p composition. Default leaves ordinary preview/export
     /// unchanged; presentation still applies the normal zoom/color/checkerboard.
@@ -1097,6 +1098,7 @@ public:
     }
     [[nodiscard]] f32 effect_quality() const noexcept override { return heavyQ_.effects; }
     [[nodiscard]] f32 motion_analysis_scale() const noexcept override { return heavyQ_.flow; }
+    [[nodiscard]] bool playback_frame() const noexcept override { return planPlayback_ && !heavyQ_.exportFrame; }
 
     // --- EffectResources -----------------------------------------------------
     bool motion_state(const Layer*, u64, f64, bool, EffectMotionState&) noexcept override;

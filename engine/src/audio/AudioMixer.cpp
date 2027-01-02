@@ -30,9 +30,7 @@ i64 asset_length(const Asset& a) {
 }
 
 const Asset* audio_source(const Layer& l, const Project& project) {
-    if (l.kind != LayerKind::Video && l.kind != LayerKind::Audio) return nullptr;
-    const Asset* a = project.asset(l.source);
-    return a && a->has_audio() ? a : nullptr;
+    return project.layer_sound(l);
 }
 
 /// Mistura de hash (fluxo dos efeitos: identidade e conteúdo do clipe).
@@ -276,7 +274,9 @@ struct Flatten {
             AudioClip c;
             if (nestedAsset) c.asset = nestedAsset;
             else if (source) {
-                c.asset = l.source.pack();
+                AssetId sound = l.source;
+                (void)project.layer_sound(l, &sound);
+                c.asset = sound.pack();
                 if (cache) {
                     // Many edited clips share a source. Resolve and register it once
                     // per snapshot, then keep each clip's contribution to the revision.

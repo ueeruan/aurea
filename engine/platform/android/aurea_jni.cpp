@@ -2907,7 +2907,9 @@ namespace {
 // 0.5.4: 35..44 = estilo Cartoon (estilo, lateral auto, lateral RGB, brilho,
 // contorno RGB, largura do contorno em px).
 constexpr jint kText3DBaseFields = 45;
-constexpr jint kText3DFields = 52;
+constexpr jint kText3DPathFields = 52;
+// 2.0.0: 52..61 = estilo Brilho (meio RGB, pontas RGB, alcance, força, comprimento, direção).
+constexpr jint kText3DFields = 62;
 
 void write_text3d(const aurea::scene3d::Text3DSpec& s, f32* v) {
     v[0] = s.depth;
@@ -2941,6 +2943,10 @@ void write_text3d(const aurea::scene3d::Text3DSpec& s, f32* v) {
     v[49] = s.helixPhase;
     v[50] = s.tubular ? 1.f : 0.f;
     v[51] = s.tubeRadius;
+    v[52] = s.glowColor.x; v[53] = s.glowColor.y; v[54] = s.glowColor.z;
+    v[55] = s.glowEdgeColor.x; v[56] = s.glowEdgeColor.y; v[57] = s.glowEdgeColor.z;
+    v[58] = s.glowSize; v[59] = s.glowStrength;
+    v[60] = s.dropLength; v[61] = s.dropAngle;
 }
 
 bool read_text3d(JNIEnv* env, jstring content, jfloatArray p, aurea::scene3d::Text3DSpec& s) {
@@ -2951,7 +2957,7 @@ bool read_text3d(JNIEnv* env, jstring content, jfloatArray p, aurea::scene3d::Te
     const jint fields = env->GetArrayLength(p);
     if (fields < kText3DBaseFields) return false;
     f32 v[kText3DFields]{};
-    env->GetFloatArrayRegion(p, 0, fields >= kText3DFields ? kText3DFields : kText3DBaseFields, v);
+    env->GetFloatArrayRegion(p, 0, fields >= kText3DFields ? kText3DFields : fields >= kText3DPathFields ? kText3DPathFields : kText3DBaseFields, v);
     s.depth = v[0];
     s.alignment = static_cast<u32>(std::max(0.0f, v[1]));
     s.color = Vec4{v[2], v[3], v[4], 1.0f};
@@ -2973,13 +2979,19 @@ bool read_text3d(JNIEnv* env, jstring content, jfloatArray p, aurea::scene3d::Te
     s.animationStagger = std::clamp(v[31], 0.f, 1.f);
     s.animationAmount = std::clamp(v[32], 0.f, 2.f);
     s.surfaceFinish = static_cast<u32>(std::clamp(v[33], 0.f, 4.f)); s.separateGlyphs = v[34] >= .5f;
-    s.style = v[35] >= 0.5f ? aurea::scene3d::kText3DStyleCartoon : aurea::scene3d::kText3DStyleStandard;
+    s.style = static_cast<u32>(std::clamp(v[35] + .5f, 0.f, 2.f));
     s.toonSideAuto = v[36] >= 0.5f;
     s.toonSideColor = Vec4{v[37], v[38], v[39], 1.0f};
     s.toonHighlight = v[40];
     s.outlineColor = Vec4{v[41], v[42], v[43], 1.0f};
     s.outlineWidth = v[44];
     if (fields >= kText3DFields) {
+        s.glowColor = Vec4{v[52], v[53], v[54], 1.0f};
+        s.glowEdgeColor = Vec4{v[55], v[56], v[57], 1.0f};
+        s.glowSize = v[58]; s.glowStrength = v[59];
+        s.dropLength = v[60]; s.dropAngle = v[61];
+    }
+    if (fields >= kText3DPathFields) {
         s.helix = v[45] >= .5f;
         s.helixRadius = v[46];
         s.helixTurns = v[47];
@@ -3283,7 +3295,7 @@ AUREA_JNI jstring AUREA_FN(nativeQueryText3d)(JNIEnv* env, jclass, jlong handle,
     f32 v[kText3DFields]{};
     write_text3d(s, v);
     const jint fields = env->GetArrayLength(out);
-    env->SetFloatArrayRegion(out, 0, fields >= kText3DFields ? kText3DFields : kText3DBaseFields, v);
+    env->SetFloatArrayRegion(out, 0, fields >= kText3DFields ? kText3DFields : fields >= kText3DPathFields ? kText3DPathFields : kText3DBaseFields, v);
     return utf_string(env, s.content.c_str());
 }
 
@@ -4939,6 +4951,11 @@ AUREA_JNI jbyteArray AUREA_FN(nativeLyricEdit)(JNIEnv* env, jclass, jlong handle
     auto* c = ctx_of(handle);
     return bytes_of(env, c ? c->engine.lyric_edit(static_cast<u64>(layer), utf8_of(env, request)) : std::string("{\"ok\":false,\"error\":\"engine\"}"));
 }
+// 01/2027: modelos do editor (Engine::mockup_command): pedido e resposta em JSON.
+AUREA_JNI jbyteArray AUREA_FN(nativeMockup)(JNIEnv* env, jclass, jlong handle, jbyteArray request) {
+    auto* c = ctx_of(handle);
+    return bytes_of(env, c ? c->engine.mockup_command(utf8_of(env, request)) : std::string("{\"ok\":false,\"error\":\"engine\"}"));
+}
 AUREA_JNI jint AUREA_FN(nativeAutoEditProgress)(JNIEnv*, jclass, jlong handle, jboolean cancel) {
     auto* c = ctx_of(handle); if (!c) return 0;
     if (cancel) c->engine.autoEditCancelled.store(true);
@@ -5338,6 +5355,55 @@ AUREA_JNI jlongArray AUREA_FN(nativeRotoStatus)(JNIEnv* env, jclass, jlong handl
     jlongArray out = env->NewLongArray(11);
     if (out) env->SetLongArrayRegion(out, 0, 11, v);
     return out;
+}
+
+// --- AureaEnchance Image 1.0 (EngineImageEnhance.cpp) --------------------------
+AUREA_JNI jboolean AUREA_FN(nativeImageEnhanceAvailable)(JNIEnv*, jclass) {
+    return Engine::image_enhance_available() ? JNI_TRUE : JNI_FALSE;
+}
+AUREA_JNI jint AUREA_FN(nativeImageEnhanceStart)(JNIEnv*, jclass, jlong handle, jlong layer, jint scale) {
+    NativeContext* c = ctx_of(handle);
+    return static_cast<jint>(c ? c->engine.image_enhance_start(static_cast<u64>(layer), static_cast<u32>(std::max<jint>(scale, 0))).raw()
+                               : static_cast<i32>(Errc::InvalidState));
+}
+AUREA_JNI void AUREA_FN(nativeImageEnhanceCancel)(JNIEnv*, jclass, jlong handle) {
+    if (NativeContext* c = ctx_of(handle)) c->engine.image_enhance_cancel();
+}
+/// [estado, erro, progresso em milésimos, camada, escala, largura e altura de
+///  entrada, largura e altura de saída, GPU, milissegundos]
+AUREA_JNI jlongArray AUREA_FN(nativeImageEnhanceStatus)(JNIEnv* env, jclass, jlong handle) {
+    jlong v[11]{};
+    if (NativeContext* c = ctx_of(handle)) {
+        const ImageEnhanceStatus s = c->engine.image_enhance_status();
+        v[0] = s.state; v[1] = static_cast<jlong>(s.error); v[2] = static_cast<jlong>(s.progress * 1000.0f);
+        v[3] = static_cast<jlong>(s.layer); v[4] = s.scale; v[5] = s.sourceWidth; v[6] = s.sourceHeight;
+        v[7] = s.width; v[8] = s.height; v[9] = s.gpu ? 1 : 0; v[10] = static_cast<jlong>(s.milliseconds);
+    }
+    jlongArray out = env->NewLongArray(11);
+    if (out) env->SetLongArrayRegion(out, 0, 11, v);
+    return out;
+}
+/// RGBA8 reto do original (ou do resultado), do mesmo tamanho; size = [w, h]. Lento: fora da main.
+AUREA_JNI jbyteArray AUREA_FN(nativeImageEnhancePreview)(JNIEnv* env, jclass, jlong handle, jboolean enhanced, jint maxSide, jintArray size) {
+    NativeContext* c = ctx_of(handle);
+    ImagePixels px;
+    if (!c || maxSide < 16 || !c->engine.image_enhance_preview(enhanced == JNI_TRUE, static_cast<u32>(maxSide), px)) return nullptr;
+    const jint wh[2] = {static_cast<jint>(px.width), static_cast<jint>(px.height)};
+    if (!size || env->GetArrayLength(size) < 2) return nullptr;
+    jbyteArray out = env->NewByteArray(static_cast<jsize>(px.rgba.size()));
+    if (!out) { if (env->ExceptionCheck()) env->ExceptionClear(); return nullptr; }   // sem memória: a prévia some, o app não
+    env->SetByteArrayRegion(out, 0, static_cast<jsize>(px.rgba.size()), reinterpret_cast<const jbyte*>(px.rgba.data()));
+    env->SetIntArrayRegion(size, 0, 2, wh);
+    return out;
+}
+/// Grava e troca a imagem da camada (um Desfazer). Lento: fora da main.
+AUREA_JNI jint AUREA_FN(nativeImageEnhanceApply)(JNIEnv*, jclass, jlong handle, jfloat amount) {
+    NativeContext* c = ctx_of(handle);
+    return static_cast<jint>(c ? c->engine.image_enhance_apply(std::isfinite(amount) ? std::clamp(amount, 0.0f, 1.0f) : 1.0f).raw()
+                               : static_cast<i32>(Errc::InvalidState));
+}
+AUREA_JNI void AUREA_FN(nativeImageEnhanceDiscard)(JNIEnv*, jclass, jlong handle) {
+    if (NativeContext* c = ctx_of(handle)) c->engine.image_enhance_discard();
 }
 
 // --- Remover fundo (EngineBgRemove.cpp, 0.4.5) ---------------------------------
@@ -7080,6 +7146,36 @@ AUREA_JNI jint AUREA_FN(nativeExportAudioFile)(JNIEnv* env, jclass, jlong handle
     NativeContext* c = ctx_of(handle);
     if (!c || !path) return static_cast<jint>(Errc::InvalidState);
     return static_cast<jint>(c->engine.export_audio_file(to_string(env, path)).code());
+}
+
+// Limpeza de som (EngineAudioClean.cpp).
+AUREA_JNI jint AUREA_FN(nativeCleanLayerAudio)(JNIEnv* env, jclass, jlong handle, jlong layerId, jfloat denoise, jfloat voice, jstring folder) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !folder) return static_cast<jint>(Errc::InvalidState);
+    return static_cast<jint>(c->engine.clean_layer_audio(static_cast<u64>(layerId), denoise, voice, to_string(env, folder)).code());
+}
+
+AUREA_JNI jint AUREA_FN(nativeSplitLayerVoice)(JNIEnv* env, jclass, jlong handle, jlong layerId, jstring folder, jstring voiceName, jstring musicName) {
+    NativeContext* c = ctx_of(handle);
+    if (!c || !folder || !voiceName || !musicName) return static_cast<jint>(Errc::InvalidState);
+    return static_cast<jint>(c->engine.split_layer_voice(static_cast<u64>(layerId), to_string(env, folder), to_string(env, voiceName),
+                                                         to_string(env, musicName), nullptr).code());
+}
+
+AUREA_JNI jfloat AUREA_FN(nativeAudioCleanProgress)(JNIEnv*, jclass, jlong handle, jboolean cancel) {
+    NativeContext* c = ctx_of(handle);
+    if (!c) return -1.0f;
+    if (cancel) c->engine.cancel_audio_clean();
+    return c->engine.audio_clean_progress();
+}
+
+AUREA_JNI jboolean AUREA_FN(nativeAudioCleanState)(JNIEnv* env, jclass, jlong handle, jlong layerId, jfloatArray out) {
+    NativeContext* c = ctx_of(handle);
+    Engine::AudioCleanState state;
+    if (!c || !out || env->GetArrayLength(out) < 3 || !c->engine.audio_clean_state(static_cast<u64>(layerId), state)) return JNI_FALSE;
+    const jfloat v[3] = {state.denoise, state.voice, state.stale ? 1.0f : 0.0f};
+    env->SetFloatArrayRegion(out, 0, 3, v);
+    return JNI_TRUE;
 }
 
 // Lote X do AE (EngineAeAssist.cpp, EngineAeTextOutline.cpp): id da camada criada ou -Errc.

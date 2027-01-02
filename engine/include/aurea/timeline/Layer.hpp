@@ -1066,6 +1066,13 @@ struct Layer {
     u32      audioTrackId = 0;
     /// O áudio já virou um clipe próprio ("Separar áudio").
     bool     audioUnlinked = false;
+    /// O som desta camada depois de "Remover ruído" e "Melhorar voz": um WAV na
+    /// mesma régua de tempo da fonte (EngineAudioClean.cpp). Só vale enquanto a
+    /// fonte for a mesma; quem decide é `layer_sound` (Project.hpp).
+    struct CleanSound {
+        AssetId asset{}, of{};
+        f32 denoise = 0.0f, voice = 0.0f;   ///< 0..1, o que foi pedido
+    } cleanSound;
     /// "S" de uma faixa de som (Aurea PC): só o som obedece, a imagem não some.
     /// É da sessão: não vai para o arquivo.
     bool     soundSolo = false;

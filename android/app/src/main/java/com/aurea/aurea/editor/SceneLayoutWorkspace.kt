@@ -33,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import com.aurea.aurea.ui.theme.AureaColors
+import com.aurea.aurea.ui.theme.AureaSkin
+import androidx.compose.ui.graphics.toArgb
 import com.aurea.aurea.ui.theme.CupertinoGlyph
 import com.aurea.aurea.ui.theme.CupertinoIcon
 import com.aurea.aurea.ui.theme.LayerType
@@ -87,7 +89,6 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
     var area by remember { mutableIntStateOf(0) }
     var hierarchy by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
-    var transform by remember { mutableStateOf(false) }
     var materialPanel by remember { mutableStateOf(EditorPanel.Element3D) }
     var addonEffect by remember { mutableStateOf<Int?>(null) }
     val addonPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -161,110 +162,88 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
     val openCameraSculpt = {
         hierarchy = false
         fullscreen = false
-        transform = false
         chooseArea(AREA_CAMERA_SCULPT)
     }
-    val menus = studioMenus(store, selected, openMaterial, openLights) { chooseArea(AREA_SKELETON) }
-    LaunchedEffect(store.primary) { if (store.primary == null) transform = false }
     val needKeys = stringResource(R.string.s3d_curve_need_keys)
-    val openCurve = {
-        val lane = store.primary?.let { SceneLane(it, if (rigPoseActive(store)) store.poseBone else -1) }
+    val openCurve = { lane: SceneLane? ->
         val start = lane?.let { store.curveStart(laneTrack(store, it)) }
         if (lane != null && start != null) {
             store.selectKeyframe(lane.layer, start)
             materialPanel = EditorPanel.Curve; materials = true
         } else store.showToast(needKeys)
     }
-    val moreEntries = listOf(
-        MenuEntry.Item(stringResource(R.string.s3d_fullscreen), glyph = CupertinoGlyph.Fullscreen) { fullscreen = !fullscreen },
-        MenuEntry.Item(stringResource(R.string.s3d_area_properties), glyph = CupertinoGlyph.SliderHorizontal3, enabled = selected != null) { chooseArea(1) },
-        MenuEntry.Item(stringResource(R.string.s3d_menu_view), submenu = menus.view),
-        MenuEntry.Item(stringResource(R.string.s3d_menu_object), submenu = menus.mode),
-        MenuEntry.Item(stringResource(R.string.s3d_menu_select), submenu = menus.select),
-        MenuEntry.Item(stringResource(R.string.s3d_tool_hand), glyph = CupertinoGlyph.HandRaised) {
-            if (rigPoseActive(store)) store.choosePoseTool(com.aurea.aurea.state.POSE_TOOL_HAND)
-            else store.chooseSceneTool(com.aurea.aurea.state.SCENE_TOOL_HAND)
-        },
-        MenuEntry.Item(stringResource(R.string.s3d_menu_select), glyph = CupertinoGlyph.SmallcircleCircle) {
-            if (rigPoseActive(store)) store.choosePoseTool(com.aurea.aurea.state.POSE_TOOL_SELECT)
-            else store.chooseSceneTool(com.aurea.aurea.state.SCENE_TOOL_SELECT)
-        },
-        MenuEntry.Item(stringResource(R.string.skeleton_ik), glyph = CupertinoGlyph.Link, enabled = rigPoseActive(store)) { store.choosePoseTool(com.aurea.aurea.state.POSE_TOOL_IK) },
-        MenuEntry.Item(stringResource(R.string.s3d_prev_key), glyph = CupertinoGlyph.BackwardEnd) { store.stepToKeyframe(-1) },
-        MenuEntry.Item(stringResource(R.string.s3d_next_key), glyph = CupertinoGlyph.ForwardEnd) { store.stepToKeyframe(1) },
-        MenuEntry.Item(stringResource(if (store.autoKeyTransforms) R.string.s3d_autokey_on else R.string.s3d_autokey_off), checked = store.autoKeyTransforms, keepOpen = true) { store.autoKeyTransforms = !store.autoKeyTransforms },
-        MenuEntry.Item(stringResource(R.string.s3d_curve), glyph = CupertinoGlyph.Scribble, enabled = selected != null, onClick = openCurve),
-        MenuEntry.Item(stringResource(R.string.s3d_delete_key), glyph = CupertinoGlyph.Xmark, enabled = selected != null) {
-            store.primary?.let { id ->
-                val lane = SceneLane(id, if (rigPoseActive(store)) store.poseBone else -1)
-                val shift = laneShift(store, id)
-                store.deleteKeyframesTogether(id, laneKeys(store, lane).filter { it.time + shift == store.playhead })
-            }
-        },
-    ) + listOfNotNull(
-        if (isCamera) {
-            MenuEntry.Item(stringResource(R.string.camera_sculpt_title), glyph = CupertinoGlyph.Scribble,
-                enabled = canSculptCamera, tag = "scene.more.cameraSculpt", onClick = openCameraSculpt)
-        } else null,
-    ) + menus.more
-    androidx.activity.compose.BackHandler(enabled = hierarchy || transform || area != 0 || expanded || addMenu || fullscreen) {
+    val moreEntries = sceneMoreEntries(store, fullscreen) { fullscreen = !fullscreen }
+    val viewEntries = sceneViewEntries(store)
+    val pose = rigPoseActive(store)
+    val keyHere = when {
+        pose -> store.primary?.let { id -> store.playhead in laneFrames(store, SceneLane(id, store.poseBone)) } == true
+        else -> store.detail?.takeIf { it.id == store.primary }?.let { d -> (0..8).any { d.hasKeyAtPlayhead(it) } } == true
+    }
+    androidx.activity.compose.BackHandler(enabled = hierarchy || area != 0 || expanded || addMenu || fullscreen || store.primary != null) {
         when {
             addMenu -> addMenu = false
             hierarchy -> hierarchy = false
             area != 0 -> chooseArea(0)
-            transform -> transform = false
             expanded -> expanded = false
-            else -> fullscreen = false
+            fullscreen -> fullscreen = false
+            else -> store.clearSelection()
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(AureaColors.Background)) {
         val available = maxHeight
         val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
-        val headerHeight = (48f + 12f * (fontScale - 1f)).dp
-        val dockHeight = (70f + 18f * (fontScale - 1f)).dp
-        val transportHeight = 44.dp
-        val hierarchyWidth = minOf(300.dp, maxWidth * .65f, (maxWidth - 108.dp).coerceAtLeast(0.dp))
+        val headerHeight = SceneDims.Header + (12f * (fontScale - 1f)).dp
+        val listWidth = minOf(300.dp, maxWidth * .72f)
         Column(Modifier.fillMaxSize()) {
-            SceneMobileHeader(
-                store, ui, selected?.name, headerHeight, hierarchy,
-                onHierarchy = { hierarchy = !hierarchy },
-                onAdd = { hierarchy = false; addMenu = true },
-                entries = moreEntries,
-            )
+            SceneMobileHeader(store, selected, headerHeight, hierarchy, onList = { hierarchy = !hierarchy }, entries = moreEntries)
             Box(Modifier.fillMaxWidth().weight(1f).background(AureaColors.EditorCanvas)) {
                 KeepLtr { stage(Modifier.fillMaxSize()) }
-                SceneViewportControls(store, Modifier.align(Alignment.TopStart).padding(8.dp))
-                val hierarchyShape = RoundedCornerShape(14.dp)
-                if (hierarchy) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)
-                    .width(hierarchyWidth).fillMaxHeight(if (wide) 1f else .68f)
-                    .clip(hierarchyShape).background(AureaColors.EditorPanel)
-                    .border(1.dp, AureaColors.EditorBarLine, hierarchyShape).testTag("scene.hierarchy.panel")) {
-                    StudioOutliner(store)
+                SceneViewTabs(store, Modifier.align(Alignment.TopStart).padding(start = 4.dp))
+                SceneCompass(store, viewEntries, Modifier.align(Alignment.TopEnd).padding(end = 4.dp))
+                if (hierarchy) {
+                    // Tocar fora da lista fecha.
+                    Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); hierarchy = false } })
+                    Box(Modifier.align(Alignment.TopStart).padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                        .width(listWidth).heightIn(max = if (wide) available else available * .5f)
+                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp))
+                        .background(AureaSkin.panel).testTag("scene.hierarchy.panel")) {
+                        StudioOutliner(store) { hierarchy = false }
+                    }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (transform && selected != null && !rigPoseActive(store)) SceneXYZControls(store)
                     if (store.rigFixMode && store.humanoidJoints != null) RigFixBar(store)
                 }
             }
             if (!fullscreen) {
-                SceneMobileTransport(store, expanded, { expanded = !expanded })
-                val panelOpen = area == 1 || area == AREA_SKELETON || area == AREA_CAMERA_SCULPT
-                val roomBelowPreview = (available - headerHeight - transportHeight - 80.dp).coerceAtLeast(0.dp)
+                SceneMobileTransport(store, expanded, keyHere, onKey = {
+                    if (pose) store.togglePoseKey(store.poseBone < 0)
+                    else store.primary?.let { store.toggleTransformKeyframe(IntArray(9) { it }, it) }
+                }) { expanded = !expanded }
+                val panelOpen = area == AREA_SKELETON || area == AREA_CAMERA_SCULPT
+                val roomBelowPreview = (available - headerHeight - SceneDims.Transport - 80.dp).coerceAtLeast(0.dp)
                 val panelHeight = minOf((available * .32f).coerceIn(96.dp, 230.dp), roomBelowPreview)
-                val lowerHeight = if (panelOpen) panelHeight else dockHeight
-                val desiredTimeline = if (expanded) (available * .40f).coerceIn(96.dp, 280.dp)
-                    else (available * .24f).coerceIn(64.dp, 130.dp) + ((fontScale - 1f) * 20f).dp
-                val timelineHeight = minOf(desiredTimeline, (roomBelowPreview - lowerHeight).coerceAtLeast(0.dp))
+                val fontGrowth = ((fontScale - 1f) * 20f).dp
+                // Aberta, a timeline toma o lugar dos eixos; deitado os dois cabem numa linha.
+                val showAxes = !expanded || wide
+                val lowerHeight = when {
+                    panelOpen -> panelHeight
+                    selected == null -> if (wide) 70.dp else SceneDims.AddHead + SceneDims.Tools + 14.dp
+                    wide -> SceneDims.Tools + (if (pose) 0.dp else SceneDims.Axis) + 8.dp
+                    else -> SceneDims.Tabs + SceneDims.Tools + 8.dp + (if (showAxes && !pose) SceneDims.Axis * 3 else 0.dp)
+                } + fontGrowth
+                val lanes = when { pose -> 4; selected != null -> 1; else -> store.layers.count { it.isThreeD } }
+                val curve = laneHasCurve(store, store.primary?.let { SceneLane(it, if (pose) store.poseBone else -1) })
+                val allLanes = store.layers.count { it.isThreeD } + (store.poseBones?.let { it.size / BONE_FLOATS } ?: 0)
+                // A altura é a do que há para mostrar: poucas camadas não deixam um vazio embaixo.
+                val openTimeline = SceneDims.Ruler + SceneDims.Lane * allLanes + (if (curve && !wide) 93.dp else 8.dp) + fontGrowth
+                val desiredTimeline = if (expanded) minOf(openTimeline, (available * .40f).coerceIn(96.dp, 300.dp))
+                    else minOf(SceneDims.Ruler + SceneDims.Lane * lanes + 8.dp, (available * .28f).coerceAtLeast(68.dp)) + fontGrowth
+                val timelineHeight = minOf(desiredTimeline, (roomBelowPreview - minOf(lowerHeight, 116.dp)).coerceAtLeast(0.dp))
                 if (timelineHeight >= 30.dp) Box(Modifier.fillMaxWidth().height(timelineHeight)) {
                     var picked by remember(store.primary) { mutableStateOf<Pair<SceneLane, Int>?>(null) }
                     SceneAnimation(store, picked, { picked = it }, {
-                        val lane = picked?.first ?: store.primary?.let { SceneLane(it, if (rigPoseActive(store)) store.poseBone else -1) }
-                        val start = lane?.let { store.curveStart(laneTrack(store, it)) }
-                        if (lane != null && start != null) {
-                            store.selectKeyframe(lane.layer, start)
-                            materialPanel = EditorPanel.Curve; materials = true
-                        }
+                        openCurve(picked?.first ?: store.primary?.let { SceneLane(it, if (pose) store.poseBone else -1) })
                     }, expanded)
                 }
                 if (area == AREA_CAMERA_SCULPT) {
@@ -281,148 +260,39 @@ internal fun SceneLayoutWorkspace(store: EditorStore, ui: EditorUi, stage: @Comp
                         alwaysHeader = true,
                     )
                 } else if (panelOpen) {
-                    Column(Modifier.fillMaxWidth().height(panelHeight).background(AureaColors.EditorPanel)) {
+                    Column(Modifier.fillMaxWidth().height(panelHeight).clip(ScenePanelShape).background(AureaSkin.panel)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ScenePanelBack { chooseArea(0) }
                             Text(
-                                stringResource(if (area == AREA_SKELETON) R.string.skeleton_title else R.string.s3d_area_properties),
+                                stringResource(R.string.skeleton_title),
                                 color = AureaColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             )
                         }
-                        if (area == AREA_SKELETON) {
-                            SceneToolbar(store, Modifier.fillMaxWidth())
-                            com.aurea.aurea.editor.panels.SkeletonPanel(store, Modifier.fillMaxWidth().weight(1f))
-                        } else StudioProperties(store, openMaterial, openLights)
+                        SceneToolbar(store, Modifier.fillMaxWidth())
+                        com.aurea.aurea.editor.panels.SkeletonPanel(store, Modifier.fillMaxWidth().weight(1f))
                     }
-                } else SceneMobileDock(store, ui, dockHeight, openMaterial, openLights,
-                    onAddon = openAddon, onDrawPlane = drawPlane, onImportAddon = {
-                        addonPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
-                    },
-                    onTransform = { tool ->
-                        if (rigPoseActive(store)) store.choosePoseTool(if (tool == com.aurea.aurea.state.GIZMO_MOVE) com.aurea.aurea.state.POSE_TOOL_MOVE else com.aurea.aurea.state.POSE_TOOL_ROTATE)
-                        else store.chooseSceneTool(tool)
-                        transform = true
-                    }, onAnimation = { expanded = !expanded; transform = false }, onPivot = {
-                        com.aurea.aurea.editor.panels.PanelRequests.transformTab = com.aurea.aurea.editor.panels.TransformTab.Pivo
-                        materialPanel = EditorPanel.Transform; materials = true
-                    }, onParts = {
-                        com.aurea.aurea.editor.panels.Element3DRequest.tab = com.aurea.aurea.editor.panels.Tab3D.Parts
-                        openMaterial()
-                    }, onCameraSculpt = openCameraSculpt,
-                    onBack = { transform = false; store.clearSelection() })
-            }
-        }
-    }
-}
-
-@Composable
-private fun SceneMobileHeader(
-    store: EditorStore, ui: EditorUi, selectedName: String?, height: Dp,
-    hierarchy: Boolean, onHierarchy: () -> Unit, onAdd: () -> Unit, entries: List<MenuEntry>,
-) {
-    Column(Modifier.fillMaxWidth().height(height).background(AureaColors.EditorBar)) {
-        Row(Modifier.weight(1f).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            SceneMobileIcon(CupertinoGlyph.ChevronLeft, stringResource(R.string.editor_voltar_editor), "scene.home", onClick = store::exitSceneEditor)
-            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                Text(stringResource(R.string.scene_workspace), color = AureaColors.Text, fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("scene.header.title"))
-                if (!selectedName.isNullOrBlank()) Text(selectedName, color = AureaColors.Muted, fontSize = 11.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            SceneMobileIcon(CupertinoGlyph.RectangleStack, stringResource(R.string.editor_escalonar_camadas),
-                "scene.hierarchy", hierarchy, onClick = onHierarchy)
-            SceneMobileIcon(CupertinoGlyph.Plus, stringResource(R.string.panel_adicionar), "scene.add", prominent = true, onClick = onAdd)
-            SceneMobileMenu(entries, "scene.header.more")
-            SceneMobileIcon(CupertinoGlyph.SquareArrowUp, stringResource(R.string.om_tb_share), "scene.export") {
-                if (store.playing) store.pause()
-                ui.exporting = true
-            }
-        }
-        HorizontalDivider(color = AureaColors.EditorBarLine)
-    }
-}
-
-@Composable
-private fun SceneViewportControls(store: EditorStore, modifier: Modifier) {
-    val shape = RoundedCornerShape(12.dp)
-    Row(modifier.clip(shape).background(AureaColors.EditorBar.copy(alpha = .94f))
-        .border(1.dp, AureaColors.EditorBarLine, shape)) {
-        SceneMobileIcon(
-            if (store.sceneCameraView) CupertinoGlyph.Cube else CupertinoGlyph.Videocam,
-            stringResource(if (store.sceneCameraView) R.string.s3d_view_perspective else R.string.s3d_view_camera),
-            "scene.viewport.camera", store.sceneCameraView, enabled = store.sculpt?.spatialCamera != true,
-            onClick = store::toggleSceneCameraView,
-        )
-        SceneMobileIcon(CupertinoGlyph.CameraViewfinder, stringResource(R.string.s3d_view_frame),
-            "scene.viewport.frame", onClick = { sceneFrameAll(store) })
-    }
-}
-
-@Composable
-private fun SceneMobileIcon(glyph: Char, label: String, tag: String, selected: Boolean = false,
-                            enabled: Boolean = true, prominent: Boolean = false, destructive: Boolean = false,
-                            onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).testTag(tag)
-        .semantics {
-            contentDescription = label
-            role = androidx.compose.ui.semantics.Role.Button
-            if (selected) this.selected = true
-        }
-        .tocavel(enabled = enabled, haptic = true, onClick = onClick), contentAlignment = Alignment.Center) {
-        val tint = when {
-            !enabled -> AureaColors.Disabled
-            prominent -> AureaColors.OnAction
-            selected -> AureaColors.Accent
-            destructive -> AureaColors.Danger
-            else -> AureaColors.Text
-        }
-        val fill = when {
-            prominent -> AureaColors.Brand
-            selected -> AureaColors.AccentDim
-            else -> Color.Transparent
-        }
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(fill), contentAlignment = Alignment.Center) {
-            CupertinoIcon(glyph, 20.dp, tint)
-        }
-    }
-}
-
-@Composable
-private fun SceneMobileMenu(entries: List<MenuEntry>, tag: String) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        SceneMobileIcon(CupertinoGlyph.Ellipsis, stringResource(R.string.s3d_more), tag) { open = true }
-        AnchoredMenu(open, { open = false }, entries, tone = AureaSurfaceTone.Editor, alignEnd = true, tag = "$tag.list")
-    }
-}
-
-@Composable
-private fun SceneMobileTransport(store: EditorStore, expanded: Boolean, onExpand: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(44.dp).background(AureaColors.EditorBar)) {
-        Row(Modifier.align(Alignment.CenterStart)) {
-            SceneMobileIcon(CupertinoGlyph.ArrowUturnLeft, stringResource(R.string.editor_desfazer), "scene.undo", enabled = store.project.canUndo, onClick = store::undo)
-            SceneMobileIcon(CupertinoGlyph.ArrowUturnRight, stringResource(R.string.editor_refazer), "scene.redo", enabled = store.project.canRedo, onClick = store::redo)
-            val selection = store.selection
-            if (selection.isNotEmpty()) {
-                SceneMobileIcon(CupertinoGlyph.Trash,
-                    stringResource(if (selection.size == 1) R.string.editor_excluir_camada else R.string.editor_excluir_selecao),
-                    "scene.delete", enabled = store.layers.any { it.id in selection && !it.locked }, destructive = true) {
-                    store.deleteLayers(selection, ripple = false)
+                } else SceneBottomSheet((roomBelowPreview - timelineHeight).coerceAtLeast(96.dp)) {
+                    if (selected == null) SceneAddPanel(sceneAddTools(store, ui, openLights), wide) { addMenu = true }
+                    else SceneObjectPanel(store, selected, sceneObjectTools(store, selected, openMaterial, openLights, canSculptCamera,
+                        onCameraSculpt = openCameraSculpt,
+                        onAnimation = { expanded = !expanded },
+                        onParts = {
+                            com.aurea.aurea.editor.panels.Element3DRequest.tab = com.aurea.aurea.editor.panels.Tab3D.Parts
+                            openMaterial()
+                        },
+                        onSkeleton = { chooseArea(AREA_SKELETON) },
+                        onPivot = {
+                            com.aurea.aurea.editor.panels.PanelRequests.transformTab = com.aurea.aurea.editor.panels.TransformTab.Pivo
+                            materialPanel = EditorPanel.Transform; materials = true
+                        },
+                        onAddon = openAddon, onDrawPlane = drawPlane,
+                        onImportAddon = { addonPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }),
+                        wide, showAxes, onTool = { tool ->
+                            if (pose) store.choosePoseTool(if (tool == com.aurea.aurea.state.GIZMO_MOVE) com.aurea.aurea.state.POSE_TOOL_MOVE else com.aurea.aurea.state.POSE_TOOL_ROTATE)
+                            else store.chooseSceneTool(tool)
+                        }, onDeselect = store::clearSelection)
                 }
             }
-        }
-        Box(Modifier.align(Alignment.Center)) {
-            SceneMobileIcon(if (store.playing) CupertinoGlyph.PauseFill else CupertinoGlyph.PlayFill,
-                stringResource(if (store.playing) R.string.s3d_pause else R.string.s3d_play), "scene.transport.play", onClick = store::togglePlayback)
-        }
-        Row(Modifier.align(Alignment.CenterEnd)) {
-            SceneMobileIcon(CupertinoGlyph.SuitDiamond, stringResource(R.string.s3d_insert_key_desc), "scene.key", enabled = store.primary != null) {
-                if (rigPoseActive(store)) store.togglePoseKey(store.poseBone < 0)
-                else store.primary?.let { store.toggleTransformKeyframe(IntArray(9) { it }, it) }
-            }
-            SceneMobileIcon(if (expanded) CupertinoGlyph.ChevronDown else CupertinoGlyph.ChevronUp,
-                stringResource(if (expanded) R.string.s3d_mobile_collapse else R.string.panel_expandir), "scene.timeline.expand", expanded, onClick = onExpand)
         }
     }
 }
@@ -432,123 +302,107 @@ private fun ScenePanelBack(onBack: () -> Unit) {
     SceneMobileIcon(CupertinoGlyph.ChevronLeft, stringResource(R.string.edit_back), "scene.dock.back", onClick = onBack)
 }
 
+/** Nada escolhido: o que entra na cena com um toque (o + abre a lista completa). */
 @Composable
-private fun SceneMobileDock(store: EditorStore, ui: EditorUi, height: Dp,
-                            onMaterial: () -> Unit, onLights: () -> Unit, onAddon: (Int) -> Unit,
-                            onDrawPlane: () -> Unit, onImportAddon: () -> Unit, onTransform: (Int) -> Unit,
-                            onAnimation: () -> Unit, onPivot: () -> Unit, onParts: () -> Unit,
-                            onCameraSculpt: () -> Unit, onBack: () -> Unit) {
-    val selected = store.layers.firstOrNull { it.id == store.primary }
-    Row(Modifier.fillMaxWidth().height(height).background(AureaColors.EditorBar)
-        .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
-        .testTag("scene.dock"), verticalAlignment = Alignment.CenterVertically) {
-        if (selected != null) ScenePanelBack(onBack)
-        Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (selected == null) {
-                SceneDockAction(CupertinoGlyph.Cube, stringResource(R.string.s3d_mobile_models), "scene.add.model") {
-                    ui.addTab = AddTab.Model3D; ui.adding = true
-                }
-                SceneDockAction(CupertinoGlyph.Videocam, stringResource(R.string.panel_camera_3d), "scene.add.camera") { store.addCamera() }
-                SceneDockAction(CupertinoGlyph.Lightbulb, stringResource(R.string.pn_t3d_lighting), "scene.add.light", onClick = onLights)
-                SceneDockAction(CupertinoGlyph.PhotoOnRectangle, stringResource(R.string.sh_add_tab_media), "scene.add.media") {
-                    ui.addTab = AddTab.Media; ui.adding = true
-                }
-                SceneDockAction(CupertinoGlyph.Textformat, stringResource(R.string.sh_add_text_3d), "scene.add.text",
-                    locked = com.aurea.aurea.effects.Text3DGate.locked()) { store.addText3D() }
-            } else {
-                if (selected.kind == LayerType.Camera.kind && !selected.locked && store.groupInnerSelection == null)
-                    SceneDockAction(CupertinoGlyph.Scribble, stringResource(R.string.camera_sculpt_title),
-                        "scene.camera.sculpt", onClick = onCameraSculpt)
-                SceneDockAction(CupertinoGlyph.Move, stringResource(R.string.gizmo_tool_move), "scene.tool.move",
-                    store.gizmoTool == com.aurea.aurea.state.GIZMO_MOVE, hint = gizmoToolHint(store, com.aurea.aurea.state.GIZMO_MOVE)) { onTransform(com.aurea.aurea.state.GIZMO_MOVE) }
-                SceneDockAction(CupertinoGlyph.ArrowCounterclockwise, stringResource(R.string.gizmo_tool_rotate), "scene.tool.rotate",
-                    store.gizmoTool == com.aurea.aurea.state.GIZMO_ROTATE, hint = gizmoToolHint(store, com.aurea.aurea.state.GIZMO_ROTATE)) { onTransform(com.aurea.aurea.state.GIZMO_ROTATE) }
-                if (!rigPoseActive(store)) SceneDockAction(CupertinoGlyph.ArrowDownRightSquare, stringResource(R.string.gizmo_tool_scale), "scene.tool.scale",
-                    store.gizmoTool == com.aurea.aurea.state.GIZMO_SCALE, hint = gizmoToolHint(store, com.aurea.aurea.state.GIZMO_SCALE)) { onTransform(com.aurea.aurea.state.GIZMO_SCALE) }
-                if (selected.kind == LayerType.Model3D.kind || store.shape3d != null || store.text3d != null || store.image3d != null)
-                    SceneDockAction(CupertinoGlyph.CubeFill, stringResource(R.string.scene_material), "scene.material", onClick = onMaterial)
-                if (selected.kind == LayerType.Light.kind)
-                    SceneDockAction(CupertinoGlyph.Lightbulb, stringResource(R.string.pn_t3d_lighting), "scene.light", onClick = onLights)
-                SceneDockAction(CupertinoGlyph.Play, stringResource(R.string.s3d_animation), "scene.animation", onClick = onAnimation)
-                if (selected.kind == LayerType.Model3D.kind || store.shape3d != null)
-                    SceneDockAction(CupertinoGlyph.SquareOnSquare, stringResource(R.string.shape3d_parts), "scene.parts", onClick = onParts)
-                SceneDockAction(CupertinoGlyph.SmallcircleCircle, stringResource(R.string.om_ap_tf_pivot), "scene.pivot", onClick = onPivot)
-            }
-            var addons by remember { mutableStateOf(false) }
-            Box {
-                SceneDockAction(CupertinoGlyph.Sparkles, stringResource(R.string.scene_addons), "scene.addons") { addons = true }
-                val modelSelected = selected?.kind == LayerType.Model3D.kind && store.detail?.locked != true
-                val plugins = if (addons) scenePluginMenuEntries(store, onAddon) else emptyList()
-                val tools = listOf(
-                    MenuEntry.Item(stringResource(R.string.fx_model_repeat), CupertinoGlyph.SquareOnSquare,
-                        enabled = modelSelected, tag = "scene.addons.repeater") { onAddon(effectTypeId("aurea.3d.replicator")) },
-                    MenuEntry.Item(stringResource(R.string.fx3d_name_deform), CupertinoGlyph.Scribble,
-                        enabled = modelSelected, tag = "scene.addons.deform") { onAddon(effectTypeId("aurea.3d.deform")) },
-                    MenuEntry.Item(stringResource(R.string.fx3d_name_scatter), CupertinoGlyph.Sparkles,
-                        enabled = modelSelected, tag = "scene.addons.scatter") { onAddon(effectTypeId("aurea.3d.scatter_surface")) },
-                    MenuEntry.Item(stringResource(R.string.fx3d_name_physics), CupertinoGlyph.ArrowDownToLine,
-                        enabled = modelSelected, tag = "scene.addons.physics") { onAddon(effectTypeId("aurea.3d.physics")) },
-                    MenuEntry.Item(stringResource(R.string.fx3d_name_camera_motion), CupertinoGlyph.Videocam,
-                        enabled = selected?.kind == LayerType.Camera.kind && store.detail?.locked != true,
-                        tag = "scene.addons.cameraMotion") { onAddon(effectTypeId("aurea.camera.motion")) },
-                    MenuEntry.Item(stringResource(R.string.fx_model_toon), CupertinoGlyph.CubeFill,
-                        enabled = modelSelected, tag = "scene.addons.toon") { onAddon(effectTypeId("aurea.3d.toon")) },
-                    MenuEntry.Item(stringResource(R.string.scene_drawing_plane), CupertinoGlyph.Pencil,
-                        tag = "scene.addons.drawing", onClick = onDrawPlane),
-                    MenuEntry.Divider,
-                    MenuEntry.Item(stringResource(R.string.plug_install), CupertinoGlyph.Folder,
-                        enabled = store.busyMessage == null, tag = "scene.plugins.install", onClick = onImportAddon),
-                ) + plugins
-                AnchoredMenu(addons, { addons = false }, tools, tone = AureaSurfaceTone.Editor, alignEnd = true, tag = "scene.addons.list")
-            }
-        }
-    }
+private fun sceneAddTools(store: EditorStore, ui: EditorUi, onLights: () -> Unit): List<SceneTool> = listOf(
+    SceneTool(CupertinoGlyph.Cube, stringResource(R.string.s3d_mobile_models), "scene.add.model") { ui.addTab = AddTab.Model3D; ui.adding = true },
+    SceneTool(CupertinoGlyph.Textformat, stringResource(R.string.sh_add_text_3d), "scene.add.text",
+        locked = com.aurea.aurea.effects.Text3DGate.locked()) { store.addText3D() },
+    SceneTool(CupertinoGlyph.Lightbulb, stringResource(R.string.s3d_tab_light), "scene.add.light", onClick = onLights),
+    SceneTool(CupertinoGlyph.Videocam, stringResource(R.string.scene_view_camera), "scene.add.camera") { store.addCamera() },
+    SceneTool(CupertinoGlyph.PhotoOnRectangle, stringResource(R.string.sh_add_tab_media), "scene.add.media") { ui.addTab = AddTab.Media; ui.adding = true },
+)
+
+/** Objeto escolhido: só as ferramentas que valem para ele. */
+@Composable
+private fun sceneObjectTools(store: EditorStore, selected: com.aurea.aurea.engine.LayerRow, onMaterial: () -> Unit, onLights: () -> Unit,
+                             canSculptCamera: Boolean, onCameraSculpt: () -> Unit, onAnimation: () -> Unit, onParts: () -> Unit,
+                             onSkeleton: () -> Unit, onPivot: () -> Unit, onAddon: (Int) -> Unit, onDrawPlane: () -> Unit,
+                             onImportAddon: () -> Unit): List<SceneTool> {
+    val isModel = selected.kind == LayerType.Model3D.kind
+    val isCamera = selected.kind == LayerType.Camera.kind
+    var addons by remember { mutableStateOf(false) }
+    val tools = mutableListOf<SceneTool>()
+    if (canSculptCamera) tools += SceneTool(CupertinoGlyph.Scribble, stringResource(R.string.camera_sculpt_title), "scene.camera.sculpt", onClick = onCameraSculpt)
+    if (isModel || store.shape3d != null || store.text3d != null || store.image3d != null)
+        tools += SceneTool(CupertinoGlyph.CircleLefthalfFill, stringResource(R.string.scene_material), "scene.material", onClick = onMaterial)
+    if (selected.kind == LayerType.Light.kind) tools += SceneTool(CupertinoGlyph.Lightbulb, stringResource(R.string.pn_t3d_lighting), "scene.light", onClick = onLights)
+    tools += SceneTool(CupertinoGlyph.Scribble, stringResource(R.string.s3d_animation), "scene.animation", onClick = onAnimation)
+    if (isModel || store.shape3d != null) tools += SceneTool(CupertinoGlyph.SquareOnSquare, stringResource(R.string.shape3d_parts), "scene.parts", onClick = onParts)
+    if (isModel) tools += SceneTool(CupertinoGlyph.PersonCropCircle, stringResource(R.string.skeleton_title), "scene.skeleton", onClick = onSkeleton)
+    tools += SceneTool(CupertinoGlyph.SmallcircleCircle, stringResource(R.string.om_ap_tf_pivot), "scene.pivot", onClick = onPivot)
+    val unlocked = store.detail?.locked != true
+    val model = isModel && unlocked
+    val entries = listOf(
+        MenuEntry.Item(stringResource(R.string.fx_model_repeat), CupertinoGlyph.SquareOnSquare, enabled = model, tag = "scene.addons.repeater") { onAddon(effectTypeId("aurea.3d.replicator")) },
+        MenuEntry.Item(stringResource(R.string.fx3d_name_deform), CupertinoGlyph.Scribble, enabled = model, tag = "scene.addons.deform") { onAddon(effectTypeId("aurea.3d.deform")) },
+        MenuEntry.Item(stringResource(R.string.fx3d_name_scatter), CupertinoGlyph.Sparkles, enabled = model, tag = "scene.addons.scatter") { onAddon(effectTypeId("aurea.3d.scatter_surface")) },
+        MenuEntry.Item(stringResource(R.string.fx3d_name_physics), CupertinoGlyph.ArrowDownToLine, enabled = model, tag = "scene.addons.physics") { onAddon(effectTypeId("aurea.3d.physics")) },
+        MenuEntry.Item(stringResource(R.string.fx3d_name_force), CupertinoGlyph.SmallcircleCircle, enabled = model, tag = "scene.addons.force") { onAddon(effectTypeId("aurea.3d.force_field")) },
+        MenuEntry.Item(stringResource(R.string.fx3d_name_camera_motion), CupertinoGlyph.Videocam, enabled = isCamera && unlocked, tag = "scene.addons.cameraMotion") { onAddon(effectTypeId("aurea.camera.motion")) },
+        MenuEntry.Item(stringResource(R.string.fx_model_toon), CupertinoGlyph.CubeFill, enabled = model, tag = "scene.addons.toon") { onAddon(effectTypeId("aurea.3d.toon")) },
+        // O que não serve para este objeto não aparece (antes ficava apagado, enchendo a lista).
+    ).filter { it.enabled } + listOf(
+        MenuEntry.Item(stringResource(R.string.scene_drawing_plane), CupertinoGlyph.Pencil, tag = "scene.addons.drawing", onClick = onDrawPlane),
+        MenuEntry.Divider,
+        MenuEntry.Item(stringResource(R.string.plug_install), CupertinoGlyph.Folder, enabled = store.busyMessage == null, tag = "scene.plugins.install", onClick = onImportAddon),
+    ) + if (addons) scenePluginMenuEntries(store, onAddon) else emptyList()
+    tools += SceneTool(CupertinoGlyph.Sparkles, stringResource(R.string.scene_extras), "scene.addons", menu = {
+        AnchoredMenu(addons, { addons = false }, entries, tone = AureaSurfaceTone.Editor, alignEnd = true, tag = "scene.addons.list")
+    }) { addons = true }
+    return tools
 }
 
+/** O ⋯ da cena: o que vale para a tela e, com objeto escolhido, duplicar e excluir. */
 @Composable
-private fun SceneDockAction(glyph: Char, label: String, tag: String, selected: Boolean = false, locked: Boolean = false, hint: String? = null, onClick: () -> Unit) {
-    Column(Modifier.widthIn(min = 68.dp).fillMaxHeight().testTag(tag)
-        .clip(RoundedCornerShape(12.dp)).background(if (selected) AureaColors.AccentDim else AureaColors.EditorGlyphBox)
-        .semantics(mergeDescendants = true) {
-            contentDescription = label
-            role = androidx.compose.ui.semantics.Role.Button
-            if (selected) this.selected = true
-            hint?.let { stateDescription = it }
-        }
-        .tocavel(haptic = true, onClick = onClick).padding(horizontal = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box {
-            CupertinoIcon(glyph, 21.dp, if (selected) AureaColors.Accent else AureaColors.Text)
-            // 0.5.4: recurso pago sem o acesso (Texto 3D): o cadeado do Hyper.
-            if (locked) com.aurea.aurea.effects.HyperLockBadge(Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-6).dp))
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = AureaColors.Text, fontSize = 11.sp, maxLines = 1)
+private fun sceneMoreEntries(store: EditorStore, fullscreen: Boolean, onFullscreen: () -> Unit): List<MenuEntry> {
+    val on = stringResource(R.string.common_on)
+    val off = stringResource(R.string.common_off)
+    val out = mutableListOf<MenuEntry>(
+        MenuEntry.Item(stringResource(R.string.scene_axes), glyph = CupertinoGlyph.Cube, keepOpen = true, tag = "scene.more.axes",
+            shortcut = stringResource(if (store.gizmoLocalSpace) R.string.scene_axes_local else R.string.scene_axes_world)) { store.toggleGizmoSpace() },
+        MenuEntry.Item(stringResource(R.string.scene_autokey), glyph = CupertinoGlyph.SuitDiamond, keepOpen = true, tag = "scene.more.autokey",
+            shortcut = if (store.autoKeyTransforms) on else off) { store.autoKeyTransforms = !store.autoKeyTransforms },
+        MenuEntry.Item(stringResource(R.string.scene_guides), glyph = if (ViewModes.hideOverlay) CupertinoGlyph.EyeSlash else CupertinoGlyph.Eye, keepOpen = true, tag = "scene.more.guides",
+            shortcut = stringResource(if (ViewModes.hideOverlay) R.string.scene_guides_off else R.string.scene_guides_on)) { ViewModes.hideOverlay = !ViewModes.hideOverlay },
+        MenuEntry.Item(stringResource(R.string.s3d_fullscreen), glyph = if (fullscreen) CupertinoGlyph.FullscreenExit else CupertinoGlyph.Fullscreen, checked = fullscreen, tag = "scene.more.fullscreen", onClick = onFullscreen),
+    )
+    val selection = store.selection
+    if (selection.isNotEmpty()) {
+        val rows = store.layers.filter { it.id in selection }
+        out += MenuEntry.Divider
+        out += MenuEntry.Item(stringResource(R.string.s3d_duplicate), glyph = CupertinoGlyph.DocOnDoc, tag = "scene.duplicate") { store.duplicateLayers() }
+        out += MenuEntry.Item(if (rows.size == 1) stringResource(R.string.s3d_delete_named, rows[0].name) else stringResource(R.string.editor_excluir_selecao),
+            glyph = CupertinoGlyph.Trash, enabled = rows.any { !it.locked }, destructive = true, tag = "scene.delete") { store.deleteLayers(selection, ripple = false) }
     }
+    return out
 }
 
+/** As vistas prontas (toque na bússola) e as duas maneiras de tocar na cena sem mexer no objeto. */
 @Composable
-private fun SceneXYZControls(store: EditorStore) {
-    val detail = store.detail?.takeIf { it.id == store.primary } ?: return
-    val tool = store.gizmoTool
-    val values = when (tool) {
-        com.aurea.aurea.state.GIZMO_ROTATE -> detail.rotation
-        com.aurea.aurea.state.GIZMO_SCALE -> detail.scale
-        else -> detail.position
-    }
-    val property = when (tool) {
-        com.aurea.aurea.state.GIZMO_ROTATE -> com.aurea.aurea.engine.TrackProperty.ROTATION_X
-        com.aurea.aurea.state.GIZMO_SCALE -> com.aurea.aurea.engine.TrackProperty.SCALE_X
-        else -> com.aurea.aurea.engine.TrackProperty.POSITION_X
-    }
-    Row(Modifier.fillMaxWidth().background(AureaColors.EditorPanel, RoundedCornerShape(10.dp))
-        .padding(horizontal = 6.dp, vertical = 2.dp).testTag("scene.transform.panel"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("X", "Y", "Z").forEachIndexed { axis, label ->
-            SceneNumberField(values.getOrElse(axis) { 0f }, label, "${detail.id}.$property.$axis",
-                { store.setTransform(property + axis, it, detail.id) }, Modifier.weight(1f).testTag("scene.transform.$axis"))
-        }
-    }
+private fun sceneViewEntries(store: EditorStore): List<MenuEntry> {
+    val pose = rigPoseActive(store)
+    val view = { label: String, yaw: Float, pitch: Float -> MenuEntry.Item(label) { store.snapSceneView(yaw, pitch) } }
+    return listOf(
+        MenuEntry.Item(stringResource(R.string.s3d_view_frame), glyph = CupertinoGlyph.CameraViewfinder, tag = "scene.viewport.frame") { sceneFrameAll(store) },
+        MenuEntry.Divider,
+        view(stringResource(R.string.om_view_front), 0f, 0f),
+        view(stringResource(R.string.om_view_back), 180f, 0f),
+        view(stringResource(R.string.om_view_left), -90f, 0f),
+        view(stringResource(R.string.om_view_right), 90f, 0f),
+        view(stringResource(R.string.om_view_top), store.sceneYaw, 80f),
+        view(stringResource(R.string.om_view_bottom), store.sceneYaw, -80f),
+        MenuEntry.Divider,
+        MenuEntry.Item(stringResource(R.string.s3d_tool_hand), glyph = CupertinoGlyph.HandRaised, checked = store.sceneHand) {
+            if (pose) store.choosePoseTool(if (store.sceneHand) com.aurea.aurea.state.POSE_TOOL_ROTATE else com.aurea.aurea.state.POSE_TOOL_HAND)
+            else store.chooseSceneTool(if (store.sceneHand) store.gizmoTool else com.aurea.aurea.state.SCENE_TOOL_HAND)
+        },
+        MenuEntry.Item(stringResource(R.string.s3d_menu_select), glyph = CupertinoGlyph.SmallcircleCircle, checked = store.sceneSelectOnly && !store.sceneHand) {
+            val picking = store.sceneSelectOnly && !store.sceneHand
+            if (pose) store.choosePoseTool(if (picking) com.aurea.aurea.state.POSE_TOOL_ROTATE else com.aurea.aurea.state.POSE_TOOL_SELECT)
+            else store.chooseSceneTool(if (picking) store.gizmoTool else com.aurea.aurea.state.SCENE_TOOL_SELECT)
+        },
+    )
 }
 
 /**
@@ -603,91 +457,6 @@ private tailrec fun android.content.Context.sceneActivity(): android.app.Activit
 private const val AREA_SKELETON = 3
 private const val AREA_CAMERA_SCULPT = 4
 
-/** O que os menus da cena oferecem: modo, vista, seleção e o menu do objeto ou da pose. */
-private class StudioMenus(val mode: List<MenuEntry>, val view: List<MenuEntry>, val select: List<MenuEntry>, val more: List<MenuEntry>)
-
-@Composable
-private fun studioMenus(store: EditorStore, selected: com.aurea.aurea.engine.LayerRow?,
-                        openMaterial: () -> Unit, openLights: () -> Unit, openSkeleton: () -> Unit): StudioMenus {
-    val pose = rigPoseActive(store)
-    val isModel = selected?.kind == LayerType.Model3D.kind
-    val viewEntry = { label: String, yaw: Float, pitch: Float -> MenuEntry.Item(label) { store.snapSceneView(yaw, pitch) } }
-    val canPose = isModel && store.poseBones != null
-    val mode = listOf<MenuEntry>(
-        MenuEntry.Item(stringResource(R.string.s3d_mode_object), glyph = CupertinoGlyph.CubeFill, selected = !pose, checked = !pose) { if (store.rigPoseMode) store.setRigPose(false) },
-        MenuEntry.Item(stringResource(R.string.s3d_mode_pose), glyph = CupertinoGlyph.PersonCropCircle, enabled = canPose, selected = pose, checked = pose) { if (!store.rigPoseMode) store.setRigPose(true) },
-        MenuEntry.Item(stringResource(if (store.gizmoLocalSpace) R.string.s3d_space_local else R.string.s3d_space_global), keepOpen = true) { store.toggleGizmoSpace() },
-    )
-    val view = buildList<MenuEntry> {
-                add(MenuEntry.Item(stringResource(R.string.s3d_view_frame), glyph = CupertinoGlyph.Fullscreen) { sceneFrameAll(store) })
-                add(MenuEntry.Item(stringResource(R.string.s3d_view_camera), glyph = CupertinoGlyph.Videocam,
-                    checked = store.sceneCameraView, enabled = store.sculpt?.spatialCamera != true) { store.toggleSceneCameraView() })
-                add(MenuEntry.Divider)
-                add(viewEntry(stringResource(R.string.om_view_front), 0f, 0f))
-                add(viewEntry(stringResource(R.string.om_view_back), 180f, 0f))
-                add(viewEntry(stringResource(R.string.om_view_left), -90f, 0f))
-                add(viewEntry(stringResource(R.string.om_view_right), 90f, 0f))
-                add(viewEntry(stringResource(R.string.om_view_top), store.sceneYaw, 80f))
-                add(viewEntry(stringResource(R.string.om_view_bottom), store.sceneYaw, -80f))
-                add(MenuEntry.Divider)
-                add(MenuEntry.Item(stringResource(R.string.s3d_overlays), glyph = CupertinoGlyph.Eye, checked = !ViewModes.hideOverlay, keepOpen = true) { ViewModes.hideOverlay = !ViewModes.hideOverlay })
-                if (pose) add(MenuEntry.Item(stringResource(R.string.skeleton_show), checked = !store.skeletonHidden, keepOpen = true) { store.showSkeleton(store.skeletonHidden) })
-            }
-    val objects = store.layers.filter { it.isThreeD }
-    val select = buildList<MenuEntry> {
-                if (pose) {
-                    add(MenuEntry.Item(stringResource(R.string.s3d_select_none), enabled = store.poseBone >= 0) { store.choosePoseBone(-1) })
-                    add(MenuEntry.Item(stringResource(R.string.skeleton_bones), glyph = CupertinoGlyph.PersonCropCircle) { openSkeleton() })
-                } else {
-                    add(MenuEntry.Item(stringResource(R.string.s3d_select_all)) { store.selectAll() })
-                    add(MenuEntry.Item(stringResource(R.string.s3d_select_none), enabled = store.selection.isNotEmpty()) { store.clearSelection() })
-                    if (objects.isNotEmpty()) add(MenuEntry.Divider)
-                    objects.forEach { o -> add(MenuEntry.Item(o.name, glyph = LayerType.of(o.kind).glyph, checked = o.id == store.primary) { store.select(o.id, openOptions = false) }) }
-                }
-            }
-    val more = if (pose) {
-                buildList<MenuEntry> {
-                    add(MenuEntry.Item(stringResource(R.string.rig_key_bone), glyph = CupertinoGlyph.SuitDiamond, enabled = store.poseBone >= 0) { store.togglePoseKey(false) })
-                    add(MenuEntry.Item(stringResource(R.string.rig_key_all), glyph = CupertinoGlyph.SuitDiamond) { store.togglePoseKey(true) })
-                    add(MenuEntry.Divider)
-                    add(MenuEntry.Item(stringResource(R.string.skeleton_copy)) { store.copyPose() })
-                    add(MenuEntry.Item(stringResource(R.string.skeleton_paste), enabled = store.poseClipboard != null) { store.pastePose() })
-                    add(MenuEntry.Item(stringResource(R.string.skeleton_mirror_pose)) { store.mirrorPose(true) })
-                    add(MenuEntry.Divider)
-                    add(MenuEntry.Item(stringResource(R.string.skeleton_zero_pose)) { store.zeroPose(true) })
-                    add(MenuEntry.Item(stringResource(R.string.rig_reset_all), glyph = CupertinoGlyph.ArrowCounterclockwise) { store.resetPose(true) })
-                }
-            } else {
-                buildList<MenuEntry> {
-                    val has = selected != null
-                    add(MenuEntry.Item(stringResource(R.string.s3d_insert_key_desc), glyph = CupertinoGlyph.SuitDiamond, enabled = has) {
-                        store.primary?.let { store.toggleTransformKeyframe(IntArray(9) { i -> i }, it) }
-                    })
-                    add(MenuEntry.Item(stringResource(R.string.s3d_duplicate), glyph = CupertinoGlyph.DocOnDoc, enabled = has) { store.duplicateLayers() })
-                    if (isModel || (selected?.kind == LayerType.Text.kind && selected.isThreeD)) {
-                        add(MenuEntry.Divider)
-                        add(MenuEntry.Item(stringResource(R.string.scene_material), glyph = CupertinoGlyph.CubeFill) { openMaterial() })
-                    }
-                    if (selected?.kind == LayerType.Light.kind) {
-                        add(MenuEntry.Divider)
-                        add(MenuEntry.Item(stringResource(R.string.pn_t3d_lighting), glyph = CupertinoGlyph.Lightbulb) { openLights() })
-                    }
-                    if (isModel) {
-                        add(MenuEntry.Divider)
-                        add(MenuEntry.Item(stringResource(R.string.skeleton_title), glyph = CupertinoGlyph.PersonCropCircle) { openSkeleton() })
-                        add(MenuEntry.Item(stringResource(R.string.mocap_title), glyph = CupertinoGlyph.Videocam) {
-                            com.aurea.aurea.editor.panels.Element3DRequest.tab = com.aurea.aurea.editor.panels.Tab3D.Rig
-                            openMaterial()
-                        })
-                    }
-                    add(MenuEntry.Divider)
-                    add(MenuEntry.Item(selected?.let { stringResource(R.string.s3d_delete_named, it.name) } ?: stringResource(R.string.s3d_nothing_selected),
-                        glyph = CupertinoGlyph.Trash, enabled = has, destructive = true) { selected?.let { store.deleteLayers(listOf(it.id)) } })
-                }
-            }
-    return StudioMenus(mode, view, select, more)
-}
-
 // --- Cena 3D: menu Adicionar -------------------------------------------------------
 
 @Composable
@@ -702,14 +471,14 @@ private fun StudioAddMenu(store: EditorStore, ui: EditorUi, onClose: () -> Unit)
 private fun StudioAddChoices(store: EditorStore, ui: EditorUi, onClose: () -> Unit, modifier: Modifier) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AureaColors.Brand)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 18.dp, topEnd = 6.dp, bottomEnd = 18.dp, bottomStart = 6.dp)).background(AureaSkin.play)
             .tocavel(haptic = true) { onClose(); ui.addTab = AddTab.Model3D; ui.adding = true }
             .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            CupertinoIcon(CupertinoGlyph.CubeFill, 20.dp, AureaColors.OnAction)
+            CupertinoIcon(CupertinoGlyph.CubeFill, 20.dp, Color.White)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.s3d_import_model), color = AureaColors.OnAction, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(R.string.s3d_import_formats), color = AureaColors.OnAction.copy(alpha = .75f), fontSize = 11.sp)
+                Text(stringResource(R.string.s3d_import_model), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.s3d_import_formats), color = Color.White.copy(alpha = .75f), fontSize = 11.sp)
             }
         }
         StudioSection(stringResource(R.string.shape3d_title))
@@ -744,6 +513,7 @@ private fun StudioAddChoices(store: EditorStore, ui: EditorUi, onClose: () -> Un
             Triple(CupertinoGlyph.Videocam, stringResource(R.string.panel_camera_3d)) { store.addCamera() },
             Triple(CupertinoGlyph.SmallcircleCircle, stringResource(R.string.s3d_empty)) { store.addNull(true) },
             Triple(CupertinoGlyph.Camera, stringResource(R.string.real_camera_title)) { store.startRealCamera() },
+            Triple(CupertinoGlyph.Pencil, stringResource(R.string.scene_drawing_plane)) { store.exitSceneEditor(); store.startDrawing(inScene = true) },
         )
         others.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -757,13 +527,13 @@ private fun StudioAddChoices(store: EditorStore, ui: EditorUi, onClose: () -> Un
 }
 
 @Composable
-private fun StudioSection(t: String) = Text(t.uppercase(), color = AureaColors.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+private fun StudioSection(t: String) = Text(t, color = AureaColors.Muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
 
 @Composable
 private fun StudioTile(glyph: Char, label: String, modifier: Modifier, locked: Boolean = false, shape: Int? = null, onClick: () -> Unit) {
     val desc = stringResource(R.string.s3d_add_named, label)
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(AureaColors.SurfaceHigh).tocavel(haptic = true, onClick = onClick)
-        .padding(vertical = 12.dp, horizontal = 4.dp).semantics { contentDescription = desc }, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.tocavel(haptic = true, onClick = onClick)
+        .padding(vertical = 10.dp, horizontal = 4.dp).semantics { contentDescription = desc }, horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             if (shape == null) CupertinoIcon(glyph, 22.dp, AureaColors.Text)
             else Canvas(Modifier.size(26.dp)) { drawShape3DIcon(shape) }
@@ -803,6 +573,9 @@ private fun laneFrames(store: EditorStore, lane: SceneLane): List<Int> {
 }
 
 /** A lista de ossos, a timeline em segundos e o gráfico da curva, lado a lado. */
+/** Uma curva precisa de dois keyframes na mesma trilha. */
+private fun laneHasCurve(store: EditorStore, lane: SceneLane?): Boolean = lane != null && laneTrack(store, lane).size >= 2
+
 @Composable
 private fun SceneAnimation(store: EditorStore, picked: Pair<SceneLane, Int>?, onPick: (Pair<SceneLane, Int>?) -> Unit, onCurve: () -> Unit, expanded: Boolean = true) {
     val end = (store.project.durationFrames.coerceAtLeast(2)) - 1
@@ -814,19 +587,21 @@ private fun SceneAnimation(store: EditorStore, picked: Pair<SceneLane, Int>?, on
     var gestureCenter by remember(layer, expanded) { mutableFloatStateOf(Float.NaN) }
     val objects = store.layers.filter { it.isThreeD }
     var folded by remember(layer) { mutableStateOf(false) }
-    val bones = store.poseBones
+    // Os ossos entram na lista só na pose ou com a timeline aberta.
+    val bones = store.poseBones?.takeIf { pose || expanded }
     val rows = buildList {
-        objects.filter { !expanded || it.id == layer || laneKeys(store, SceneLane(it.id)).isNotEmpty() }.forEach { o ->
+        objects.filter { expanded || layer == null || it.id == layer }.forEach { o ->
             add(SceneLane(o.id))
             if (o.id == layer && bones != null && !folded) {
                 for (i in 0 until bones.size / BONE_FLOATS) add(SceneLane(o.id, bones[i * BONE_FLOATS].toInt()))
             }
         }
     }
+    val hasCurve = laneHasCurve(store, picked?.first ?: layer?.let { SceneLane(it, if (pose) store.poseBone else -1) })
     val keysOf = remember(store.keyframes, store.layers, rows) { rows.associateWith { laneFrames(store, it) } }
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
-    val rowH = (26f + (fontScale - 1f) * 14f).dp
-    val rulerH = (24f + (fontScale - 1f) * 10f).dp
+    val rowH = SceneDims.Lane + ((fontScale - 1f) * 14f).dp
+    val rulerH = SceneDims.Ruler + ((fontScale - 1f) * 10f).dp
     val scroll = rememberScrollState()
     // Escolheu um osso na viewport: a lista vai até ele.
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -836,56 +611,46 @@ private fun SceneAnimation(store: EditorStore, picked: Pair<SceneLane, Int>?, on
         if (pose && at >= 0 && (at * h < scroll.value || (at + 1) * h > scroll.value + scroll.viewportSize)) scroll.animateScrollTo(at * h)
     }
     val measurer = rememberTextMeasurer()
-    val keyColor = AureaColors.Brand; val keyPicked = AureaColors.Keyframe; val head = AureaColors.Accent
+    val leaf = remember { Path() }
+    val canvas = AureaColors.Background
+    val keyPicked = AureaColors.Keyframe; val head = AureaSkin.play; val headLine = AureaColors.Text; val ink = Color(com.aurea.aurea.editor.timeline.AmClipColors.INK)
     val grid = AureaColors.TickWeak; val muted = AureaColors.Muted; val line = AureaColors.EditorBarLine
+    val brand = AureaSkin.brand
+    // As camadas na cor do tema, como na timeline principal (AmClipColors).
+    val bodies = remember(brand) { com.aurea.aurea.editor.timeline.AmClipColors.table(brand.toArgb()) }
     val activeLane = picked?.first ?: layer?.let { SceneLane(it, if (pose) store.poseBone else -1) }
     val wide = sceneWide()
-    val labelWidth = if (expanded) { if (wide) 168.dp else 140.dp } else if (wide) 120.dp else 110.dp
+    val labelWidth = if (wide) 140.dp else 104.dp
     Column(Modifier.fillMaxSize()) {
       Box(Modifier.fillMaxWidth().weight(1f)) {
       Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(labelWidth).fillMaxHeight()) {
-            Box(Modifier.fillMaxWidth().height(rulerH), contentAlignment = Alignment.CenterStart) {
-                Text(editClock(store.playhead, fps), color = AureaColors.Muted, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp))
-            }
+            Spacer(Modifier.height(rulerH))
             Column(Modifier.verticalScroll(scroll)) {
                 rows.forEach { lane ->
                     val bone = lane.node >= 0
                     val row = objects.firstOrNull { it.id == lane.layer }
                     val on = lane.layer == layer && lane.node == (if (pose) store.poseBone else -1)
-                    val here = store.playhead in keysOf[lane].orEmpty()
-                    Row(Modifier.fillMaxWidth().height(rowH).background(if (on) AureaColors.EditorRowPill else Color.Transparent)
+                    val name = if (bone) store.modelNodeName(lane.node) else row?.name.orEmpty()
+                    Row(Modifier.fillMaxWidth().height(rowH)
+                        .semantics(mergeDescendants = true) { contentDescription = name; role = androidx.compose.ui.semantics.Role.Button; selected = on }
                         .tocavel {
                             if (bone) { if (!store.rigPoseMode) store.setRigPose(true); store.choosePoseBone(lane.node) }
                             else store.select(lane.layer, openOptions = false)
-                        }.padding(start = if (bone) 26.dp else 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (!bone && row != null) {
-                            Box(Modifier.size(22.dp).tocavel { store.setLayerVisible(row.id, !row.visible) }, contentAlignment = Alignment.Center) {
-                                CupertinoIcon(if (row.visible) CupertinoGlyph.Eye else CupertinoGlyph.EyeSlash, 15.dp, AureaColors.Muted)
-                            }
-                            Spacer(Modifier.width(4.dp))
-                            if (row.id == layer && bones != null) Box(Modifier.size(18.dp).tocavel { folded = !folded }, contentAlignment = Alignment.Center) {
-                                CupertinoIcon(if (folded) CupertinoGlyph.ChevronRight else CupertinoGlyph.ChevronDown, 10.dp, AureaColors.Muted)
-                            }
-                        } else if (bone) { CupertinoIcon(CupertinoGlyph.Link, 12.dp, AureaColors.Muted); Spacer(Modifier.width(6.dp)) }
-                        Text(if (bone) store.modelNodeName(lane.node) else row?.name.orEmpty(), color = if (on) AureaColors.Text else AureaColors.Muted, fontSize = 12.sp,
+                        }.padding(start = if (bone) 24.dp else 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val tint = if (on) AureaColors.Text else AureaColors.Muted
+                        if (bone) CupertinoIcon(CupertinoGlyph.Link, 11.dp, tint)
+                        else if (row != null && row.id == layer && bones != null) Box(Modifier.size(24.dp, rowH).tocavel { folded = !folded }, contentAlignment = Alignment.CenterStart) {
+                            CupertinoIcon(if (folded) CupertinoGlyph.ChevronRight else CupertinoGlyph.ChevronDown, 11.dp, AureaColors.Muted)
+                        } else if (row != null) CupertinoIcon(if (row.visible) LayerType.of(row.kind).glyph else CupertinoGlyph.EyeSlash, 15.dp, tint)
+                        Spacer(Modifier.width(6.dp))
+                        Text(name, color = tint, fontSize = 12.5.sp, fontWeight = if (on) FontWeight.W700 else FontWeight.W500,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        // Cheio = há chave neste instante. Tocar põe ou tira a chave da linha.
-                        Box(Modifier.size(26.dp).tocavel(haptic = true) {
-                            if (bone) {
-                                if (!store.rigPoseMode) store.setRigPose(true)
-                                store.choosePoseBone(lane.node)
-                                store.togglePoseKey(false)
-                            } else store.toggleTransformKeyframe(IntArray(9) { it }, lane.layer)
-                        }, contentAlignment = Alignment.Center) {
-                            Box(Modifier.size(11.dp).clip(CircleShape).background(if (here) keyColor else Color.Transparent)
-                                .border(1.dp, if (here) keyColor else AureaColors.Muted, CircleShape))
-                        }
                     }
                 }
             }
         }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(line))
+        Spacer(Modifier.width(1.dp))
         Canvas(Modifier.weight(1f).fillMaxHeight().clipToBounds().testTag("scene.timeline").pointerInput(rows, keysOf, end, expanded, labelWidth) {
             awaitEachGesture {
                 val down = awaitFirstDown()
@@ -953,19 +718,29 @@ private fun SceneAnimation(store: EditorStore, picked: Pair<SceneLane, Int>?, on
             rows.forEachIndexed { r, lane ->
                 val top = rt + r * rh - scroll.value
                 if (top + rh < rt || top > size.height) return@forEachIndexed
-                drawLine(line.copy(alpha = .5f), Offset(0f, top + rh), Offset(size.width, top + rh), 1f)
                 val cy = top + rh / 2
+                val row = if (lane.node < 0) objects.firstOrNull { it.id == lane.layer } else null
+                val on = lane.layer == layer
+                if (row != null) {
+                    val left = x(row.startFrame.toFloat()); val right = x(row.endFrame.toFloat())
+                    val gap = 3.dp.toPx()
+                    if (right > 0f && left < size.width && right - left > 1f) {
+                        AureaSkin.leafInto(leaf, left, top + gap, right, top + rh - gap, this.density)
+                        drawPath(leaf, Color(bodies.getOrElse(row.kind) { bodies[0] }), alpha = when { !row.visible -> .22f; on -> 1f; else -> .55f })
+                    }
+                }
                 val move = dragging?.takeIf { it.first == lane }
                 val frames = keysOf[lane].orEmpty().map { f0 -> if (move != null && f0 == move.second) move.third else f0 }
-                if (frames.size >= 2) drawLine(keyColor.copy(alpha = .5f), Offset(x(frames.min().toFloat()), cy), Offset(x(frames.max().toFloat()), cy), 1.dp.toPx())
+                if (row == null && frames.size >= 2) drawLine(muted.copy(alpha = .5f), Offset(x(frames.min().toFloat()), cy), Offset(x(frames.max().toFloat()), cy), 1.dp.toPx())
                 keysOf[lane].orEmpty().forEach { f0 ->
                     val f = if (move != null && f0 == move.second) move.third else f0
                     val c = Offset(x(f.toFloat()), cy); val rr = 5.5.dp.toPx()
                     val p = Path().apply { moveTo(c.x, c.y - rr); lineTo(c.x + rr, c.y); lineTo(c.x, c.y + rr); lineTo(c.x - rr, c.y); close() }
-                    drawPath(p, if (picked?.first == lane && picked.second == f0) keyPicked else keyColor)
+                    drawPath(p, if (picked?.first == lane && picked.second == f0) keyPicked else ink, alpha = if (on) 1f else .6f)
                 }
             }
-            drawRect(AureaColors_ruler(line), Offset.Zero, Size(size.width, rt))
+            // A régua fica por cima das camadas quando a lista corre.
+            drawRect(canvas, Offset.Zero, Size(size.width, rt))
             val firstSecond = if (expanded) 0f else geometry.frameAt(0f) / fps
             val lastSecond = if (expanded) seconds else geometry.frameAt(size.width) / fps
             var t = kotlin.math.floor(firstSecond / stepS) * stepS
@@ -974,29 +749,34 @@ private fun SceneAnimation(store: EditorStore, picked: Pair<SceneLane, Int>?, on
                 drawLine(grid, Offset(xx, rt - 6.dp.toPx()), Offset(xx, rt), 1f)
                 val text = if (stepS < 1f) "%.1fs".format(java.util.Locale.ROOT, t) else "${t.toInt()}s"
                 val l = measurer.measure(text, TextStyle(color = muted, fontSize = 10.sp))
-                drawText(l, topLeft = Offset(xx + 3.dp.toPx(), 2.dp.toPx()))
+                drawText(l, topLeft = Offset(xx - l.size.width / 2f, 2.dp.toPx()))
                 for (k in 1..4) { val xm = x((t + stepS * k / 5f) * fps); if (xm < size.width) drawLine(grid.copy(alpha = .5f), Offset(xm, rt - 3.dp.toPx()), Offset(xm, rt), 1f) }
                 t += stepS
             }
             val px = x((if (expanded) store.playhead.coerceIn(0, end).toFloat() else center))
-            drawLine(head, Offset(px, rt), Offset(px, size.height), 1.5.dp.toPx())
-            drawRoundRect(head, Offset(px - 6.dp.toPx(), 3.dp.toPx()), Size(12.dp.toPx(), rt - 8.dp.toPx()), CornerRadius(3.dp.toPx()))
+            drawLine(headLine, Offset(px, rt - 4.dp.toPx()), Offset(px, size.height), 2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+            val time = measurer.measure(editClock((if (expanded) store.playhead.coerceIn(0, end) else center.roundToInt()), fps),
+                TextStyle(color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.W700, fontFeatureSettings = "tnum"))
+            val half = time.size.width / 2f + 9.dp.toPx()
+            // Aberta, a ficha encosta na borda em vez de sair da tela.
+            val tx = if (size.width > half * 2f) px.coerceIn(half, size.width - half) else px
+            AureaSkin.leafInto(leaf, tx - half, 1.dp.toPx(), tx + half, rt - 3.dp.toPx(), this.density)
+            drawPath(leaf, head)
+            drawText(time, topLeft = Offset(tx - time.size.width / 2f, (rt - 2.dp.toPx() - time.size.height) / 2f))
         }
-        if (wide && expanded) {
+        if (wide && expanded && hasCurve) {
             Box(Modifier.width(1.dp).fillMaxHeight().background(line))
             SceneCurveGraph(store, activeLane, onCurve, Modifier.width(176.dp).fillMaxHeight())
         }
       }
       if (!expanded) Box(Modifier.align(Alignment.TopCenter).width(1.dp).fillMaxHeight().testTag("scene.playhead"))
       }
-       if (!wide && expanded) {
+       if (!wide && expanded && hasCurve) {
           Box(Modifier.fillMaxWidth().height(1.dp).background(line))
           SceneCurveGraph(store, activeLane, onCurve, Modifier.fillMaxWidth().height(84.dp))
       }
     }
 }
-
-private fun AureaColors_ruler(line: Color) = line.copy(alpha = .25f)
 
 /** O gráfico da trilha escolhida, em % entre o menor e o maior valor. Tocar abre o editor. */
 @Composable
@@ -1034,120 +814,40 @@ private fun SceneCurveGraph(store: EditorStore, lane: SceneLane?, onOpen: () -> 
 }
 
 @Composable
-private fun StudioProperties(store: EditorStore, openMaterial: () -> Unit, openLights: () -> Unit) {
-    val d = store.detail?.takeIf { it.id == store.primary }
-    val row = store.layers.firstOrNull { it.id == store.primary }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (d == null || row == null) {
-            Text(stringResource(R.string.s3d_nothing_selected), color = AureaColors.Muted, fontSize = 12.sp); return@Column
-        }
-        val t = com.aurea.aurea.engine.TrackProperty
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CupertinoIcon(LayerType.of(row.kind).glyph, 14.dp, AureaColors.Muted)
-            Spacer(Modifier.width(6.dp))
-            Text(row.name, color = AureaColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            val keyed = (0..8).any { d.hasKeyAtPlayhead(it) }
-            Text(if (keyed) stringResource(R.string.s3d_key_here, store.playhead) else stringResource(R.string.s3d_no_key),
-                color = if (keyed) AureaColors.Keyframe else AureaColors.Muted, fontSize = 11.sp)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (row.kind == LayerType.Model3D.kind || (row.kind == LayerType.Text.kind && row.isThreeD))
-                StudioMiniPill(CupertinoGlyph.CubeFill, stringResource(R.string.scene_material), openMaterial)
-            if (row.kind == LayerType.Light.kind) StudioMiniPill(CupertinoGlyph.Lightbulb, stringResource(R.string.pn_t3d_lighting), openLights)
-            if (row.kind == LayerType.Model3D.kind && store.poseBones != null && !store.rigPoseMode)
-                StudioMiniPill(CupertinoGlyph.PersonCropCircle, stringResource(R.string.rig_pose)) { store.setRigPose(true) }
-        }
-        // 0.4.6: AutoRig 3D e Motion Capture direto da Cena 3D (o painel abre na aba Esqueleto).
-        if (row.kind == LayerType.Model3D.kind) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            StudioMiniPill(CupertinoGlyph.Sparkles, stringResource(R.string.rig3d_autorig)) { store.startAutoRig() }
-            StudioMiniPill(CupertinoGlyph.Videocam, stringResource(R.string.mocap_title)) {
-                com.aurea.aurea.editor.panels.Element3DRequest.tab = com.aurea.aurea.editor.panels.Tab3D.Rig
-                openMaterial()
-            }
-        }
-        StudioVec3(stringResource(R.string.s3d_position), d.position, "", 1f, 10f, 0) { k, v -> store.setTransform(t.POSITION_X + k, v, d.id) }
-        StudioVec3(stringResource(R.string.s3d_rotation), d.rotation, "°", .5f, 5f, 0) { k, v -> store.setTransform(t.ROTATION_X + k, v, d.id) }
-        StudioVec3(stringResource(R.string.s3d_scale), d.scale, "", .01f, .1f, 2) { k, v -> store.setTransform(t.SCALE_X + k, v, d.id) }
-    }
-}
-
-@Composable
-private fun StudioMiniPill(glyph: Char, label: String, onClick: () -> Unit) {
-    Row(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).background(AureaColors.EditorRowPill)
-        .tocavel(haptic = true, onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        CupertinoIcon(glyph, 14.dp, AureaColors.Text)
-        Spacer(Modifier.width(6.dp))
-        Text(label, color = AureaColors.Text, fontSize = 12.sp, maxLines = 1)
-    }
-}
-
-@Composable
-private fun StudioVec3(label: String, v: List<Float>, unit: String, speed: Float, step: Float, decimals: Int, onChange: (Int, Float) -> Unit) {
-    Text(label, color = AureaColors.Muted, fontSize = 11.sp)
-    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        listOf("X", "Y", "Z").forEachIndexed { k, n ->
-            val shape = when (k) {
-                0 -> RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)
-                2 -> RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp)
-                else -> RoundedCornerShape(0.dp)
-            }
-            StudioNumber(n, v.getOrElse(k) { 0f }, unit, step, speed, decimals, shape) { onChange(k, it) }
-        }
-    }
-}
-
-/** Campo numérico no jeito do Blender: arrastar na horizontal muda; ‹ › dão passos. */
-@Composable
-private fun StudioNumber(label: String, value: Float, unit: String, step: Float, speed: Float, decimals: Int,
-                         shape: RoundedCornerShape, onChange: (Float) -> Unit) {
-    var acc by remember { mutableFloatStateOf(0f) }
-    val current by rememberUpdatedState(value)
-    val change by rememberUpdatedState(onChange)
-    val text = "%.${decimals}f".format(java.util.Locale.ROOT, value) + unit
-    KeepLtr {
-        Row(Modifier.fillMaxWidth().height(40.dp).clip(shape).background(AureaColors.EditorGlyphBox)
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(onDragStart = { acc = current }) { ch, dx -> ch.consume(); acc += dx * speed; change(acc) }
-            }.semantics { contentDescription = "$label $text" },
-            verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).tocavel { change(current - step) }, contentAlignment = Alignment.Center) {
-                CupertinoIcon(CupertinoGlyph.ChevronLeft, 12.dp, AureaColors.Muted)
-            }
-            Text(label, color = AureaColors.Muted, fontSize = 12.sp)
-            Spacer(Modifier.weight(1f))
-            Text(text, color = AureaColors.Text, fontSize = 12.sp)
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.size(40.dp).tocavel { change(current + step) }, contentAlignment = Alignment.Center) {
-                CupertinoIcon(CupertinoGlyph.ChevronRight, 12.dp, AureaColors.Muted)
-            }
-        }
-    }
-}
-
-@Composable
-private fun StudioOutliner(store: EditorStore) {
+private fun StudioOutliner(store: EditorStore, onPicked: () -> Unit) {
     val objects = store.layers.filter { it.isThreeD }
     val bones = store.poseBones?.takeIf { store.rigPoseMode }
     var folded by remember { mutableStateOf(emptySet<Long>()) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
-        Text(stringResource(R.string.editor_escalonar_camadas), color = AureaColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 6.dp)) {
+        Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.scene_objects), color = AureaColors.Muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (store.layers.size > 1) Box(Modifier.fillMaxHeight().testTag("scene.hierarchy.all").tocavel(haptic = true) { store.selectAll() }.padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.s3d_select_all), color = AureaColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
         objects.forEach { o ->
             val hasBones = bones != null && bones.isNotEmpty() && o.id == store.primary
             val visibilityLabel = stringResource(if (o.visible) R.string.editor_ocultar_camada else R.string.editor_mostrar_camada)
             val expandLabel = stringResource(if (o.id in folded) R.string.panel_expandir else R.string.s3d_mobile_collapse)
             Row(Modifier.fillMaxWidth().height(44.dp).testTag("scene.hierarchy.row.${o.id}")
-                .background(if (o.id == store.primary) AureaColors.AccentDim else Color.Transparent)
-                .semantics { contentDescription = o.name; role = androidx.compose.ui.semantics.Role.Button }
-                .tocavel { store.select(o.id, openOptions = false) }, verticalAlignment = Alignment.CenterVertically) {
+                .semantics { contentDescription = o.name; role = androidx.compose.ui.semantics.Role.Button; selected = o.id in store.selection }
+                .tocavel {
+                    store.select(o.id, openOptions = false)
+                    // Na pose a lista continua: o próximo toque costuma ser num osso.
+                    if (!store.rigPoseMode) onPicked()
+                }, verticalAlignment = Alignment.CenterVertically) {
                 if (hasBones) Box(Modifier.size(36.dp, 44.dp).testTag("scene.hierarchy.expand.${o.id}")
                     .semantics { contentDescription = expandLabel; role = androidx.compose.ui.semantics.Role.Button }
                     .tocavel { folded = if (o.id in folded) folded - o.id else folded + o.id }, contentAlignment = Alignment.Center) {
                     CupertinoIcon(if (o.id in folded) CupertinoGlyph.ChevronRight else CupertinoGlyph.ChevronDown, 12.dp, AureaColors.Muted)
-                } else Spacer(Modifier.width(12.dp))
-                CupertinoIcon(LayerType.of(o.kind).glyph, 18.dp, AureaColors.Muted)
-                Text(o.name, color = AureaColors.Text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                } else Spacer(Modifier.width(8.dp))
+                com.aurea.aurea.ui.ds.MinDot(o.id in store.selection)
+                Spacer(Modifier.width(8.dp))
+                CupertinoIcon(LayerType.of(o.kind).glyph, 18.dp, if (o.id in store.selection) AureaColors.Text else AureaColors.Muted)
+                Text(o.name, color = if (o.id in store.selection) AureaColors.Text else AureaColors.Muted, fontSize = 13.5.sp,
+                    fontWeight = if (o.id in store.selection) FontWeight.W700 else FontWeight.W500, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
                 SceneMobileIcon(if (o.visible) CupertinoGlyph.Eye else CupertinoGlyph.EyeSlash, visibilityLabel, "scene.hierarchy.visible.${o.id}") {
                     store.setLayerVisible(o.id, !o.visible)
@@ -1170,8 +870,7 @@ private fun StudioOutliner(store: EditorStore) {
 @Composable
 private fun StudioOutRow(depth: Int, glyph: Char?, name: String, on: Boolean, keyed: Boolean,
                          delete: Pair<String, () -> Unit>?, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(44.dp).background(if (on) AureaColors.Brand.copy(alpha = .35f) else Color.Transparent)
-        .tocavel(onClick = onClick).padding(start = (10 + depth * 14).dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(44.dp).tocavel(onClick = onClick).padding(start = (10 + depth * 14).dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (glyph != null) CupertinoIcon(glyph, 14.dp, AureaColors.Muted)
         else Text("◇", color = AureaColors.Muted, fontSize = 11.sp)
         Spacer(Modifier.width(6.dp))
@@ -1224,74 +923,12 @@ private fun SceneSheetHeader(title: String, closeTag: String? = null, onClose: (
 }
 
 @Composable
-private fun SceneRoundButton(glyph: Char, description: String, onClick: () -> Unit) {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(ShellColors.FloatingDark)
-        .semantics { contentDescription = description }.tocavel(haptic = true, onClick = onClick),
-        contentAlignment = Alignment.Center) {
-        CupertinoIcon(glyph, 19.dp, AureaColors.Text)
-    }
-}
-
-@Composable
 private fun ScenePillButton(glyph: Char, label: String, onClick: () -> Unit) {
     Row(Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(ShellColors.FloatingDark)
         .tocavel(haptic = true, onClick = onClick).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         CupertinoIcon(glyph, 16.dp, AureaColors.Text)
         Spacer(Modifier.width(6.dp))
         Text(label, color = AureaColors.Text, fontSize = 13.sp, fontWeight = FontWeight.W500, maxLines = 1)
-    }
-}
-
-/** Keep the user's exact text/caret while typing; evaluated Float updates must
- * never reformat a focused field or append a decimal zero into the next key. */
-@Composable
-private fun SceneNumberField(value: Float, label: String, identity: String, onEdit: (Float) -> Unit, modifier: Modifier = Modifier) {
-    key(identity) {
-        var draft by remember { mutableStateOf(TextFieldValue(value.toString())) }
-        var focused by remember { mutableStateOf(false) }
-        var pointerDown by remember { mutableStateOf(false) }
-        var selectOnFocus by remember { mutableStateOf(false) }
-        LaunchedEffect(value, focused) {
-            if (!focused) draft = TextFieldValue(value.toString())
-        }
-        LaunchedEffect(focused, pointerDown, selectOnFocus) {
-            if (focused && !pointerDown && selectOnFocus) {
-                // Also covers keyboard/accessibility focus. Let Foundation finish
-                // positioning the caret before applying the initial selection.
-                withFrameNanos { }
-                if (focused && !pointerDown && selectOnFocus) {
-                    draft = draft.copy(selection = TextRange(0, draft.text.length))
-                    selectOnFocus = false
-                }
-            }
-        }
-        OutlinedTextField(draft, { next ->
-            if (next.text != draft.text) selectOnFocus = false
-            draft = next
-            // O teclado decimal em português escreve "1,5": sem a troca o valor era ignorado.
-            next.text.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() }?.let(onEdit)
-        }, label = { Text(label) }, singleLine = true,
-            // Número sempre LTR: em RTL "-1.5" sairia "1.5-".
-            textStyle = androidx.compose.material3.LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = modifier
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        pointerDown = true
-                        do {
-                            val event = awaitPointerEvent(PointerEventPass.Final)
-                        } while (event.changes.any { it.pressed })
-                        // Observe, never consume: later taps, selection handles and
-                        // long presses retain the text field's normal behavior.
-                        pointerDown = false
-                    }
-                }
-                .onFocusChanged { state ->
-                    if (state.isFocused && !focused) selectOnFocus = true
-                    if (!state.isFocused) selectOnFocus = false
-                    focused = state.isFocused
-                })
     }
 }
 
@@ -1311,8 +948,11 @@ private fun RigFixBar(store: EditorStore) {
     }
 }
 
-/** "mm:ss" do quadro. */
+/** "mm:ss:qq" do quadro. */
 private fun editClock(frame: Int, fps: Float): String {
-    val seconds = (frame.coerceAtLeast(0) / fps.coerceAtLeast(1f)).toInt()
-    return "%02d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
+    val safe = fps.coerceAtLeast(1f)
+    val at = frame.coerceAtLeast(0)
+    val seconds = (at / safe).toInt()
+    val rest = (at - kotlin.math.ceil(seconds * safe).toInt()).coerceAtLeast(0)
+    return "%02d:%02d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60, rest)
 }

@@ -312,7 +312,7 @@ ExportSinkStartupResult open_export_sink_startup(std::unique_ptr<ExportSink> sin
     try {
         state = std::make_shared<StartupState>();
         if (!state->permit.acquire()) {
-            result.code = Errc::BudgetExceeded;
+            result.code = Errc::Busy;   // espera e refaz; não é memória (2.0.0)
             copy_detail(result.detail, sizeof(result.detail), Status{result.code,
                 "duas sessoes nativas de exportacao ainda abertas; aguarde os encoders encerrarem"});
             return result; // no worker, native open or staging file is created

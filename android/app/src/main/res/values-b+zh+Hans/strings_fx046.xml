@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="fx046_name_swirl">滚动</string>
+    <string name="fx046_name_swirl">Twirl</string>
     <string name="fx046_name_polar">极地坐标</string>
     <string name="fx046_name_tunnel">隧道</string>
     <string name="fx046_name_magnify">放大</string>

@@ -32,7 +32,7 @@ using namespace ae26;
 using namespace fx115;
 using namespace fxblur;
 
-enum Blur2Mode : u32 { kSharpen = 1, kEdgeWalk, kGrainEdges, kGrain, kBandEdges, kDiffuse, kBandJoin, kMotion, kPrism, kPrismPrep, kSharpenLimit, kLumaStats, kBandWeight, kBandGrow, kEdgeSource, kEdgeMix };
+enum Blur2Mode : u32 { kSharpen = 1, kEdgeWalk, kGrainEdges, kGrain, kBandEdges, kDiffuse, kBandJoin, kMotion, kPrism, kPrismPrep, kSharpenLimit, kLumaStats, kBandWeight, kBandGrow, kEdgeSource, kEdgeMix, kBox4 };
 
 class FxBlur2 : public FxBlur {
 public:
@@ -387,7 +387,7 @@ public:
         u.p[1] = Vec4{c.x, c.y, fz, tz};
         u.p[2] = Vec4{fr, tr, fs.x, fs.y};
         u.p[3] = Vec4{ts.x, ts.y, std::clamp(fin(e.f(kBias), 0.5f), 0.0f, 1.0f), std::clamp(std::ceil(path * 1.5f) + 1.0f, 2.0f, cap)};
-        u.p[4] = Vec4{static_cast<f32>(std::min(e.e(kWrapX), 2u)), static_cast<f32>(std::min(e.e(kWrapY), 2u)), flag(e.e(kEffect) == 1), 0};
+        u.p[4] = Vec4{static_cast<f32>(std::min(e.e(kWrapX), 2u)), static_cast<f32>(std::min(e.e(kWrapY), 2u)), flag(e.e(kEffect) == 1), prep.texel_scale_x()};
         LayerImage moved;
         if (Status s = pass2(ctx, prep, u, kMotion, {}, "motion-blur", moved); !s.ok()) return s;
         return plain(ctx, e, in, form, moved, "motion-finish", out, std::max(fin(e.f(kBright), 1.0f), 0.0f));
@@ -482,7 +482,9 @@ public:
                       std::max(fin(e.f(kNoise), 0.0f), 0.0f), std::max(fin(e.f(kNoiseFreq), 40.0f), 0.01f)};
         u.p[6] = Vec4{fin(e.f(kDistort), 0.0f), flag(e.b(kShowShape)), 0, static_cast<f32>(std::min(e.e(kEdge), 2u))};
         LayerImage blurred, soft;
-        if (Status s = pass2(ctx, lit, u, kPrism, {}, "prism-defocus", blurred, CommonSampler::NearestClamp); !s.ok()) return s;
+        LayerImage box;
+        if (Status s = pass2(ctx, lit, ae_uniforms(e, lit), kBox4, {}, "prism-box", box); !s.ok()) return s;
+        if (Status s = pass2(ctx, lit, u, kPrism, {&box}, "prism-defocus", blurred, CommonSampler::LinearClamp); !s.ok()) return s;
         const f32 gb = texels(box3_for_sigma(std::max(fin(e.f(kGauss), 0.0f), 0.0f)), in, true);
         if (Status s = box_blur(ctx, blurred, gb, gb, 3, soft); !s.ok()) return s;
         AeUniforms f = ae_uniforms(e, in);
@@ -576,7 +578,9 @@ public:
                       static_cast<f32>(edge)};
         u.p[7] = Vec4{flag(e.e(kMode) == 1), 0, 0, 0};
         LayerImage blurred, soft;
-        if (Status s = pass2(ctx, lit, u, kPrism, {}, "rack-defocus", blurred, CommonSampler::NearestClamp); !s.ok()) return s;
+        LayerImage box;
+        if (Status s = pass2(ctx, lit, ae_uniforms(e, lit), kBox4, {}, "rack-box", box); !s.ok()) return s;
+        if (Status s = pass2(ctx, lit, u, kPrism, {&box}, "rack-defocus", blurred, CommonSampler::LinearClamp); !s.ok()) return s;
         const f32 gb = texels(box3_for_sigma(std::max(fin(e.f(kGauss), 0.0f), 0.0f)), in, true);
         if (Status s = box_blur(ctx, blurred, gb, gb, 3, soft); !s.ok()) return s;
         AeUniforms f = ae_uniforms(e, in);

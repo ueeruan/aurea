@@ -272,14 +272,14 @@ AUREA_TEST(ExportSinkStartup, TwoFailedNativeCleanupsHoldAdmissionUntilDestructo
     AUREA_CHECK_EQ(first->destroyed.load(), 0u); AUREA_CHECK_EQ(second->destroyed.load(), 0u);
     auto third = std::make_shared<Control>();
     const auto refused = run(third, files.target(), nullptr, nullptr, limits(40));
-    AUREA_CHECK(refused.code == Errc::BudgetExceeded); AUREA_CHECK(!third->entered.load());
+    AUREA_CHECK(refused.code == Errc::Busy); AUREA_CHECK(!third->entered.load());
     release(first); AUREA_CHECK(wait_destroyed(first));
     auto retry = std::make_shared<Control>(); retry->payload = "success after failed cleanup retires";
     ExportSinkStartupResult opened;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     do {
         opened = run(retry, files.target());
-        if (opened.code != Errc::BudgetExceeded) break;
+        if (opened.code != Errc::Busy) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     } while (std::chrono::steady_clock::now() < deadline);
     AUREA_CHECK(opened.status().ok());
@@ -432,7 +432,7 @@ AUREA_TEST(ExportSinkStartup, TwoHungNativeOpensRejectThirdAndReturnedOpenRestor
     auto third = std::make_shared<Control>();
     const auto begin = std::chrono::steady_clock::now();
     const auto refused = run(third, files.target());
-    AUREA_CHECK(refused.code == Errc::BudgetExceeded); AUREA_CHECK(!refused.sink);
+    AUREA_CHECK(refused.code == Errc::Busy); AUREA_CHECK(!refused.sink);
     AUREA_CHECK(std::chrono::steady_clock::now() - begin < std::chrono::seconds(1));
     AUREA_CHECK(!third->entered.load()); AUREA_CHECK(third->staged.empty());
     AUREA_CHECK_EQ(contents(files.target()), std::string("previous complete export"));
@@ -444,7 +444,7 @@ AUREA_TEST(ExportSinkStartup, TwoHungNativeOpensRejectThirdAndReturnedOpenRestor
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     do {
         opened = run(retry, files.target());
-        if (opened.code != Errc::BudgetExceeded) break;
+        if (opened.code != Errc::Busy) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     } while (std::chrono::steady_clock::now() < deadline);
     AUREA_CHECK(opened.status().ok());
@@ -480,7 +480,7 @@ AUREA_TEST(ExportSinkStartup, ConcurrentRequestsNeverCreateMoreThanTwoNativeOpen
         if (controls[i]->entered.load()) {
             ++entered; AUREA_CHECK(results[i].code == Errc::Timeout);
         } else {
-            ++refused; AUREA_CHECK(results[i].code == Errc::BudgetExceeded);
+            ++refused; AUREA_CHECK(results[i].code == Errc::Busy);
             AUREA_CHECK(controls[i]->staged.empty());
         }
     }
@@ -579,7 +579,7 @@ AUREA_TEST(ExportSinkStartup, OpenTimeoutRecoveryReachesSoftwareBeforeRetainedNa
         video, nullptr, nullptr, nullptr, limits(100));
     std::printf(" available software open result=%d ", static_cast<int>(fallback.code));
     if (next == 1) {
-        AUREA_CHECK(fallback.code == Errc::BudgetExceeded); AUREA_CHECK(!software->entered.load());
+        AUREA_CHECK(fallback.code == Errc::Busy); AUREA_CHECK(!software->entered.load());
     } else {
         AUREA_CHECK(fallback.status().ok()); AUREA_CHECK(software->requestedSoftware);
         if (fallback.sink) AUREA_CHECK(fallback.sink->finish().ok());

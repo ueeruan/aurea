@@ -641,6 +641,16 @@ bool text3d_preset_ball(u32 preset, MaterialBall& out) noexcept {
     out.specular = saturate(spec.specular);
     out.emissive = Vec3{Color::srgb_to_linear(spec.emissive.x), Color::srgb_to_linear(spec.emissive.y),
                         Color::srgb_to_linear(spec.emissive.z)} * std::max(0.0f, spec.emissiveStrength);
+    if (spec.style == kText3DStyleGlow) {
+        // Brilho: miolo claro, lateral escura e o anel na cor do halo.
+        const Vec4 side = text3d_glow_side(spec);
+        const auto linear = [](Vec4 c) { return Vec3{Color::srgb_to_linear(c.x), Color::srgb_to_linear(c.y), Color::srgb_to_linear(c.z)}; };
+        out.toon = true;
+        out.toonSide = linear(side);
+        out.toonOutline = linear(spec.glowColor);
+        out.toonHighlight = 1.0f;
+        out.emissive = Vec3{0.0f, 0.0f, 0.0f};
+    }
     if (spec.style == kText3DStyleCartoon) {
         const Vec4 side = text3d_cartoon_side(spec);
         out.toon = true;

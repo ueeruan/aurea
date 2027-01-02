@@ -212,7 +212,7 @@ class Aurea104DeviceTest {
 
     private fun openTrackingPanel(tool: EffectTool = EffectTool.Tracking) {
         compose.onNodeWithTag("layer.panel.effects").performClick()
-        compose.onNodeWithTag("aurea.effects.add").performScrollTo().performClick()
+        compose.onNodeWithTag("aurea.effects.add").performClick()
         compose.onNodeWithTag("effects.search").performClick()
         val label = if (tool == EffectTool.CameraTrack) R.string.fxui_tool_camera_track else R.string.panel_rastreio
         compose.onNodeWithTag("effects.search.field").performTextInput(context.getString(label))

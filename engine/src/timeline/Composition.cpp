@@ -647,6 +647,7 @@ std::unique_ptr<Composition> Composition::clone() const {
     c->motionBlur_ = motionBlur_;
     c->scene_ = scene_;
     c->markers_ = markers_;
+    c->mockup_ = mockup_;
     c->editMode_ = editMode_;
     c->hideShy_ = hideShy_;   // AE "ocultar tímidas": desfazível como o resto
     c->workIn_ = workIn_;     // área de trabalho (v67): desfazível
@@ -678,6 +679,7 @@ void Composition::restore_from(const Composition& snapshot) {
     motionBlur_ = snapshot.motionBlur_;
     scene_ = snapshot.scene_;
     markers_ = snapshot.markers_;
+    mockup_ = snapshot.mockup_;
     editMode_ = snapshot.editMode_;
     hideShy_ = snapshot.hideShy_;
     workIn_ = snapshot.workIn_;

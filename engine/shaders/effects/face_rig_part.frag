@@ -9,6 +9,8 @@
 //   - modo 2 (boca de projeto antigo): a faixa da linha que estica vira o miolo;
 //   - modo 3 (traço de desenho): a boca é uma curva de tinta no tamanho do rosto;
 //   - modo 5 (cílios de desenho): descem e viram o arco do olho fechado;
+//   - modo 6 (boca que nasce aberta no desenho): o mesmo desenho refeito em outra forma;
+//   - modo 7 (cílio de desenho medido): o cílio anda inteiro na borda da pálpebra;
 //   - modo 4 (lábios): a boca fechada abre pela linha medida entre
 //     os lábios — o de cima sobe, o de baixo desce, os cantos ficam presos — e o
 //     miolo aparece entre eles (cavidade, dentes e língua).
@@ -33,6 +35,7 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     vec4 mouthUv;   // linha da boca (uv); modo 3: meia largura, sorriso, traço, raio do rosto; modo 5: cor e traço
     vec4 mouthLine; // inclinação, curva, espessura do traço / altura dos lábios (px)
     vec4 frame;     // moldura da imagem (px da parte); z <= x = sem moldura
+    vec4 open[3];   // olho em peças (ver FaceRigPartEffect.cpp); open[0].y = 0: não medido
 } p;
 
 vec3 straight(vec4 c) { return c.rgb / max(c.a, 1e-3); }
@@ -198,6 +201,70 @@ vec4 drawn_mouth() {
     return mix(rest_tex(v_rest), o, smoothstep(0.0, 0.08, act));
 }
 
+// --- Boca que nasce aberta ---------------------------------------------------------
+// A forma medida no desenho (ver MouthCut) refeita em outra pose: mesmo traço, mesmas
+// cores e os próprios dentes do desenho, sem esticar.
+float mouth_form(float u, vec2 ab) { return pow(max(1.0 - pow(min(abs(u), 1.0), ab.x), 0.0), ab.y); }
+// Bordas de cima e de baixo na coluna u.
+vec2 mouth_now(float u) {
+    const float line = p.mouth.y + p.mouth.w * u - p.mouthUv.w * (u * u - 0.4);
+    return line + vec2(-p.mouthK.x * mouth_form(u, p.mouthK.zw), p.mouthK.y * mouth_form(u, p.mouthUv.xy));
+}
+vec2 mouth_was(float u) {
+    return p.mouthLine.y + p.lid.y * u + vec2(-p.mouthLine.z * mouth_form(u, p.eye.xy), p.mouthLine.w * mouth_form(u, p.eye.zw));
+}
+vec3 from565(float v) {
+    const vec3 s = vec3(floor(v / 2048.0) / 31.0, mod(floor(v / 32.0), 64.0) / 63.0, mod(v, 32.0) / 31.0);
+    return mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), s));
+}
+vec4 redrawn_mouth() {
+    const float W = p.mouth.z, pen = 0.5 * p.mouthUv.z;
+    const float aa = max(0.5 * (fwidth(v_rest.x) + fwidth(v_rest.y)), 1e-3);
+    const vec2 here = v_rest - vec2(p.mouth.x, 0.0);
+    float dist = 1e6;
+    vec2 e = vec2(p.mouth.y), lastU = vec2(0.0), lastL = vec2(0.0);
+    for (int i = 0; i <= 28; ++i) {
+        const float ui = -cos(3.14159265 * float(i) / 28.0);
+        const vec2 at = mouth_now(ui), pu = vec2(ui * W, at.x), pl = vec2(ui * W, max(at.y, at.x));
+        if (i > 0) {
+            const vec2 eu = pu - lastU, el = pl - lastL, au = here - lastU, al = here - lastL;
+            dist = min(dist, min(length(au - eu * clamp(dot(au, eu) / max(dot(eu, eu), 1e-6), 0.0, 1.0)),
+                                 length(al - el * clamp(dot(al, el) / max(dot(el, el), 1e-6), 0.0, 1.0))));
+            if (here.x >= lastU.x && here.x < pu.x) e = mix(vec2(lastU.y, lastL.y), vec2(pu.y, pl.y), (here.x - lastU.x) / max(pu.x - lastU.x, 1e-6));
+        }
+        lastU = pu;
+        lastL = pl;
+    }
+    const float u = here.x / W, y = v_rest.y;
+    const float inMouth = smoothstep(-0.5 * aa, 0.5 * aa, abs(u) < 1.0 && y > e.x && y < e.y ? dist : -dist);
+    vec3 m = from565(p.open[1].x);
+    // A língua fica presa na borda de baixo.
+    const vec2 tongue = p.open[1].zw;
+    if (tongue.x > 0.0) {
+        const float a = here.x / max(tongue.y, 1.0);
+        const float crest = mouth_now(0.0).y - tongue.x * sqrt(max(1.0 - a * a, 0.0));
+        m = mix(m, from565(p.lid.z), smoothstep(-0.5 * aa, 0.5 * aa, y - crest) * (1.0 - smoothstep(1.0 - aa / max(tongue.y, 1.0), 1.0, abs(a))));
+    }
+    // Os dentes andam inteiros com a borda de cima; onde o desenho não chega, a cor deles.
+    const float off = here.x * min(p.mouthLine.x / W, 1.0), ur = off / p.mouthLine.x, down = y - e.x;
+    const float teeth = p.open[0].w > 0.0 ? p.open[0].w + p.open[1].y * ur * ur : 0.0;
+    if (teeth > 0.0) {
+        const vec2 was = mouth_was(ur);
+        // Longe do traço de baixo do desenho, pela inclinação dele (o canto é quase em pé).
+        const float lean = (mouth_was(ur + 0.02).y - mouth_was(ur - 0.02).y) / (0.04 * p.mouthLine.x);
+        const float last = was.y - (0.6 * p.mouthUv.z + 2.5) * sqrt(1.0 + lean * lean) - was.x - 1.0;
+        // No canto o dente do desenho acaba antes: o risco dele segue reto até o fim.
+        const vec4 own = rest_tex(vec2(p.mouth.x + off, was.x + min(down, last)));
+        const float inside = smoothstep(2.6 * pen + 1.0, 2.6 * pen + 3.0, last) * smoothstep(0.0, 1.0, down - 1.3 * pen - 0.5)
+                           * (1.0 - smoothstep(0.86, 0.94, abs(ur))) * step(0.99, own.a) * smoothstep(0.0, 1.0, teeth - 2.0 - down)
+                           * smoothstep(0.25, 0.4, dot(own.rgb, vec3(0.3333)) / max(dot(p.open[2].xyz, vec3(0.3333)), 1e-3));
+        m = mix(m, mix(p.open[2].xyz, own.rgb, inside), 1.0 - smoothstep(teeth - 0.5 * aa, teeth + 0.5 * aa, down));
+    }
+    vec4 o = vec4(m, 1.0) * inMouth;
+    o = mix(o, vec4(p.open[0].xyz, 1.0), 1.0 - smoothstep(pen - 0.5 * aa, pen + 0.5 * aa, dist));
+    return mix(rest_tex(v_rest), o, smoothstep(0.0, 0.08, p.lid.x));
+}
+
 // Cílios de desenho: descem com a pálpebra e, fechado o olho, viram um arco de
 // tinta — para baixo no repouso, para cima no sorriso.
 vec4 drawn_lash() {
@@ -222,6 +289,108 @@ vec4 drawn_lash() {
     return mix(tex, vec4(p.mouthUv.xyz, 1.0) * (1.0 - smoothstep(pen - 0.5 * aa, pen + 0.5 * aa, d)), shut);
 }
 
+// --- Olho em peças ---------------------------------------------------------------
+// A borda da pálpebra de cima é uma parábola de canto a canto: fechando, o meio desce
+// mais que os cantos (côncava no repouso, convexa fechada). Por baixo dela já está a
+// pele do rosto: descendo, ela cobre o olho.
+struct Lid { float rest, low, edge, under; };   // y: borda no repouso, linha de baixo, borda agora, linha de baixo agora
+Lid lid_at(float x) {
+    const vec4 a = p.open[0], b = p.open[1], c = p.open[2];
+    const float u = (x - a.x) / a.y, q = max(1.0 - u * u, 0.0), chord = a.z + b.x + a.w * u;
+    Lid l;
+    // Olho redondo: a borda em repouso é um arco de elipse; fechada, a mesma parábola.
+    float arc = q, more = 0.0;
+    if (c.w > 0.5) {
+        const float e = 0.94 * min(abs(u), 1.06);
+        arc = 1.0 - (1.0 - sqrt(1.0 - e * e)) / 0.6588;
+        more = (c.w - 1.0) * b.x * (arc - q);
+    }
+    l.rest = chord - b.x * arc;
+    l.low = max(chord + max(b.y - a.z - b.x, 0.0) * q, l.rest);
+    l.edge = l.rest + max(c.z * (1.0 - smoothstep(1.0, 1.6, abs(u))) + (b.w - c.z) * q + c.y * u * q + more, c.w > 0.5 ? -b.x : 0.0);
+    l.under = max(l.low - c.x * q, l.edge);
+    return l;
+}
+
+// Altura do cílio agora: inteira no olho aberto, perto da metade no fechado. Contorno
+// fino não afina mais.
+float lash_now() {
+    const float pen = p.open[1].z, k = clamp(p.lid.x, 0.0, 1.0);
+    return pen * mix(1.0, mix(1.0, 0.45, smoothstep(0.12, 0.22, pen / p.open[0].y)), k);
+}
+
+// Uma ponta do cílio: da raiz (larga) até sumir.
+float lash_tip(vec4 s, float wide, float aa) {
+    const vec2 way = s.zw - s.xy, at = v_rest - s.xy;
+    const float t = clamp(dot(at, way) / max(dot(way, way), 1e-6), 0.0, 1.0);
+    const float r = wide * (1.0 - 0.9 * t);
+    return wide > 0.0 ? 1.0 - smoothstep(r - 0.5 * aa, r + 0.5 * aa, length(at - way * t)) : 0.0;
+}
+
+// O cílio em peça. Andando, a faixa dele desce afinando; fechando, vira um traço de tinta
+// liso sobre a própria borda da pálpebra (o recorte, entortado coluna a coluna, ondulava).
+// As pontas de fora nascem em cima do traço.
+vec4 moved_lash() {
+    const vec4 a = p.open[0], b = p.open[1];
+    const bool round_ = p.open[2].w > 0.5;
+    const float k = clamp(p.lid.x, 0.0, 1.0), pen = b.z, now = lash_now(), d = 0.02;
+    const float aa = max(0.5 * (fwidth(v_rest.x) + fwidth(v_rest.y)), 1e-3);
+    const Lid l = lid_at(v_rest.x);
+    const float u = (v_rest.x - a.x) / a.y, uc = clamp(u, -1.0, 1.0);
+    const float tall = l.edge - v_rest.y;
+    float stretch = 1.0;
+    if (round_) {
+        // O contorno mantém a espessura: ela se mede na perpendicular da curva.
+        const Lid m = lid_at(v_rest.x - 0.5), n = lid_at(v_rest.x + 0.5);
+        stretch = length(vec2(1.0, n.rest - m.rest)) / length(vec2(1.0, n.edge - m.edge));
+    }
+    const float up = tall < 0.0 ? tall : tall < now ? tall * pen / now : pen + tall - now;
+    vec4 body = rest_tex(vec2(v_rest.x, l.rest - up * stretch));
+    // O traço: uma curva só, mais fina nas pontas, com a cor do próprio cílio.
+    const float slope = (lid_at(a.x + (uc + d) * a.y).edge - lid_at(a.x + (uc - d) * a.y).edge) / (2.0 * d * a.y);
+    const float half_ = 0.5 * now * mix(round_ ? 0.7 : p.mouthLine.x > 0.0 && u * (p.mouthK.z - p.mouthK.x) > 0.0 ? 0.6 : 0.35, 1.0, pow(max(1.0 - uc * uc, 0.0), mix(1.6, 0.6, smoothstep(0.2, 0.7, k))));
+    const float mid = lid_at(a.x + uc * a.y).edge - 0.5 * now;
+    const float dist = length(vec2(max(abs(u) - 1.0, 0.0) * a.y, (v_rest.y - mid) / sqrt(1.0 + slope * slope)));
+    vec4 ink = vec4(0.0);
+    for (int i = -3; i <= 3; ++i) {
+        const float x = a.x + clamp(uc + 0.14 * float(i), -0.9, 0.9) * a.y;
+        ink += rest_tex(vec2(x, lid_at(x).rest - 0.5 * pen));
+    }
+    ink = ink.a > 0.5 ? vec4(ink.rgb / ink.a, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);
+    const float tips = max(lash_tip(p.mouthK, p.mouthLine.x, aa), lash_tip(p.mouthUv, p.mouthLine.y, aa));
+    const vec4 line = ink * max(1.0 - smoothstep(half_ - 0.5 * aa, half_ + 0.5 * aa, dist), tips) * smoothstep(0.0, 0.10, k);
+    // O recorte encolhe para dentro do traço, de borda firme (sem os dois à meia luz).
+    const float room = mix(max(half_, 0.5 * now), half_, smoothstep(0.25, 0.5, k)) + (1.0 - smoothstep(0.0, 0.5, k)) * 1.6 * pen;
+    const float keep = k < 0.5 ? mix(1.0, 1.0 - smoothstep(room - 0.5 * aa, room + 0.5 * aa, dist), smoothstep(0.0, 0.08, k)) : 0.0;
+    // A dobra acima do cílio segue com ele; sem dobra, ali só há sobra do recorte.
+    // (Para fora do canto não há dobra: é um fio do cílio, que já virou ponta.)
+    const float fold = p.mouth.x * (1.0 - smoothstep(1.02, 1.09, abs(u)) * smoothstep(0.0, 0.3, k));
+    body *= max(keep, fold * smoothstep(1.2 * now, 1.35 * now + 1.0, tall));
+    return line + body * (1.0 - line.a);
+}
+
+// Quanto do branco e da íris se vê: só o que está entre as duas pálpebras.
+float between_lids(vec2 at) {
+    const Lid l = lid_at(at.x);
+    const float shut = clamp(p.lid.x, 0.0, 1.0);
+    // A borda do corte fica debaixo do cílio.
+    const float under = min(0.4 * lash_now() * mix(0.35, 1.0, sqrt(max(1.0 - pow((at.x - p.open[0].x) / p.open[0].y, 2.0), 0.0))), 0.5 * (l.edge - l.rest));
+    // A de baixo é quase reta até os cantos; só fechando ela encontra a de cima neles.
+    const float u = (at.x - p.open[0].x) / p.open[0].y;
+    float side = u * u * 0.89;
+    side *= side;
+    side = min(side * side, 1.0);
+    const float flat_ = p.open[1].y + p.open[0].w * u - p.open[2].x * (1.0 - side) - (p.open[1].y - p.open[0].z - p.open[1].x) * side;
+    // (No olho redondo o próprio contorno de baixo já é o limite.)
+    const float lower = p.open[2].w > 0.5 ? max(p.open[1].y + p.open[0].w * u - p.open[2].x, l.edge)
+                                          : mix(max(flat_, l.under), l.under, smoothstep(0.35, 1.0, shut));
+    const float below = lower + 0.5 * (l.low - l.rest) * (1.0 - shut) + 0.6;
+    const float v = smoothstep(-0.6, 0.6, at.y - l.edge + under) * (1.0 - smoothstep(-0.6, 0.6, at.y - below)) * (1.0 - smoothstep(0.92, 1.0, shut));
+    // O que sobra do olho para fora dos cantos some no meio do caminho.
+    const float out_ = smoothstep(1.0, 1.05, abs(u)) * smoothstep(0.25, 0.75, shut);
+    return mix(1.0, v * (1.0 - out_), smoothstep(0.0, 0.04, shut + abs(p.open[2].y)));
+}
+
 void main() {
     vec4 c = texture(u_tex0, v_uv);
     const float mode = p.lid.w;
@@ -229,10 +398,14 @@ void main() {
         // Olho fechando: só o que está abaixo da pálpebra aparece; fechado de todo, nada.
         const float k = clamp(p.lid.x, 0.0, 1.0);
         const vec2 at = v_rest + p.mouth.xy;
-        const float line = lid_line(at.x);
-        // Com o olho aberto a pálpebra não corta nada (repouso = a imagem).
-        const float lid = smoothstep(line - 0.6, line + 0.6, at.y) * (1.0 - smoothstep(0.92, 1.0, k));
-        c *= mix(1.0, lid, smoothstep(0.0, 0.04, k));
+        if (p.open[0].y > 0.0) {
+            c *= between_lids(at);
+        } else {
+            const float line = lid_line(at.x);
+            // Com o olho aberto a pálpebra não corta nada (repouso = a imagem).
+            const float lid = smoothstep(line - 0.6, line + 0.6, at.y) * (1.0 - smoothstep(0.92, 1.0, k));
+            c *= mix(1.0, lid, smoothstep(0.0, 0.04, k));
+        }
         // Olhando para o lado, a íris some no canto do olho, não passa por cima da pele.
         const vec2 e = abs(at - p.eye.xy) / max(p.eye.zw * 1.06, vec2(0.5));
         const float inside = 1.0 - smoothstep(0.92, 1.06, pow(pow(e.x, 2.6) + pow(e.y, 2.6), 1.0 / 2.6));
@@ -241,6 +414,10 @@ void main() {
         const vec2 e0 = abs(v_rest - p.eye.xy) / max(p.eye.zw * 0.98, vec2(0.5));
         const float home = 1.0 - smoothstep(0.86, 1.0, pow(pow(e0.x, 2.6) + pow(e0.y, 2.6), 1.0 / 2.6));
         c *= mix(1.0, inside * home, smoothstep(0.0, 1.5, length(p.mouth.xy)));
+    } else if (mode > 6.5) {
+        c = moved_lash();
+    } else if (mode > 5.5) {
+        c = redrawn_mouth();
     } else if (mode > 4.5) {
         c = drawn_lash();
     } else if (mode > 2.5) {

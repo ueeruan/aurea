@@ -11,6 +11,7 @@
 #include "aurea/effects/EffectRegistry.hpp"
 #include "aurea/effects/Parameter.hpp"
 #include "aurea/effects/ShakeMotion.hpp"
+#include "aurea/scene3d/ForceField3D.hpp"
 #include "aurea/timeline/CameraMotion.hpp"
 #include "aurea/timeline/Composition.hpp"
 #include "aurea/timeline/GridLayout.hpp"
@@ -349,9 +350,9 @@ struct WorldCacheKey {
     const Composition* comp;
     const Layer* layer;
     f64 time;
-    bool threeD;
+    u32 mode;   ///< 0 = 2D, 1 = 3D, 2 = 3D com a posição original pedida pelo Campo de força
     bool operator==(const WorldCacheKey& o) const noexcept {
-        return comp == o.comp && layer == o.layer && time == o.time && threeD == o.threeD;
+        return comp == o.comp && layer == o.layer && time == o.time && mode == o.mode;
     }
 };
 struct WorldCacheHash {
@@ -360,7 +361,7 @@ struct WorldCacheHash {
         auto mix = [&h](usize v) { h ^= v + static_cast<usize>(0x9e3779b9u) + (h << 6) + (h >> 2); };
         mix(std::hash<const void*>{}(k.layer));
         mix(std::hash<f64>{}(k.time));
-        mix(k.threeD ? 1u : 0u);
+        mix(k.mode);
         return h;
     }
 };
@@ -574,6 +575,15 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
         }
         return camera_motion::apply(node, *motion, matrix, center, local, comp.fps(), tCameraProbe == 0);
     };
+    // Campo de força (ForceField3D.hpp): o objeto que outra camada puxa ou afasta. Entra aqui,
+    // então filhos, sombra, desfoque e câmera leem a posição movida. Sem campo na cena, nada muda.
+    const u32 field = threeD ? scene3d::force_field3d::world_mode(comp) : 0;
+    auto moved = [&](const Layer& node, const Mat4& matrix) {
+        if (field != 1) return matrix;
+        const Mat4* d = scene3d::force_field3d::delta(comp, node, &node == &l ? time : parentTime, tCameraTargetProbe);
+        return d ? *d * matrix : matrix;
+    };
+    const u32 cacheMode = !threeD ? 0u : field == 2 ? 2u : 1u;
     // Projects normally reject cycles on edit/load; retain a finite fallback
     // (the chain stops at the first repeated layer). Without a cycle the chain
     // has at most as many layers as the composition.
@@ -589,7 +599,7 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
     for (const Layer* p = &l; p; p = parentOf(p)) {
         if (chain.n > limit) { cyclic = true; break; }
         if (cache && chain.n > 0) {
-            if (const Mat4* hit = cache->find(WorldCacheKey{&comp, p, parentTime, threeD})) { top = hit; break; }
+            if (const Mat4* hit = cache->find(WorldCacheKey{&comp, p, parentTime, cacheMode})) { top = hit; break; }
         }
         chain.push(p);
     }
@@ -602,10 +612,10 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
     if (!helper) {
         Mat4 world = top ? *top : Mat4::identity();
         for (u32 i = chain.n; i-- > 1;) {   // os pais, da raiz para baixo
-            world = moveCamera(*chain[i], aimCamera(*chain[i], world * ownMatrix(*chain[i], world)), world);
-            if (cache) cache->put(WorldCacheKey{&comp, chain[i], parentTime, threeD}, world);
+            world = moved(*chain[i], moveCamera(*chain[i], aimCamera(*chain[i], world * ownMatrix(*chain[i], world)), world));
+            if (cache) cache->put(WorldCacheKey{&comp, chain[i], parentTime, cacheMode}, world);
         }
-        return moveCamera(l, aimCamera(l, world * ownMatrix(l, world)), world);
+        return moved(l, moveCamera(l, aimCamera(l, world * ownMatrix(l, world)), world));
     }
     if (top) collectAll(chain);   // a conta do Helper precisa da cadeia inteira
     Mat4 world;
@@ -630,7 +640,7 @@ Mat4 world_chain_frac(const Composition& comp, const Layer& l, f64 time, bool th
         world.col[3].x += wanted.x - actual.x;
         world.col[3].y += wanted.y - actual.y;
         world.col[3].z += wanted.z - actual.z;
-        world = moveCamera(node, aimCamera(node, world), parentWorld);
+        world = moved(node, moveCamera(node, aimCamera(node, world), parentWorld));
         if (!threeD) continuousZ += anchor(TrackProperty::RotationZ, node.transform.rotation.z) * kDeg2Rad;
     }
     return world;

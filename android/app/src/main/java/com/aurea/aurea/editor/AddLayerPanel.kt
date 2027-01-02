@@ -1109,6 +1109,8 @@ internal const val ADD_BAR_NULL = "Null"
 
 /** 1.1.5: o id de Legendas na ordem personalizável da barra (os outros são `AddTab.name`). */
 internal const val ADD_BAR_CAPTIONS = "Captions"
+/** 01/2027: a biblioteca de modelos do editor (MockupsBrowser.kt). */
+internal const val ADD_BAR_MOCKUPS = "Mockups"
 
 private val AddBarPillShape = RoundedCornerShape(percent = 50)
 
@@ -1154,6 +1156,7 @@ internal fun AddBarNullIcon(size: Dp, tint: Color, modifier: Modifier = Modifier
 internal fun AddBarIdIcon(id: String, size: Dp, tint: Color) {
     when (id) {
         ADD_BAR_CAPTIONS -> CupertinoIcon(CupertinoGlyph.CaptionsBubble, size, tint)
+        ADD_BAR_MOCKUPS -> CupertinoIcon(CupertinoGlyph.SquareGrid2x2, size, tint)
         ADD_BAR_CAMERA -> CupertinoIcon(CupertinoGlyph.CameraFill, size, tint)
         ADD_BAR_NULL -> AddBarNullIcon(size, tint)
         else -> AddTab.entries.firstOrNull { it.name == id }?.let { AddBarIcon(it, size, tint) }
@@ -1164,6 +1167,7 @@ internal fun AddBarIdIcon(id: String, size: Dp, tint: Color) {
 @StringRes
 internal fun addBarLabel(id: String): Int? = when (id) {
     ADD_BAR_CAPTIONS -> R.string.panel_legendas
+    ADD_BAR_MOCKUPS -> R.string.mock_title
     ADD_BAR_CAMERA -> R.string.panel_camera_3d
     ADD_BAR_NULL -> R.string.sh_add_null
     else -> AddTab.entries.firstOrNull { it.name == id }?.label
@@ -1292,6 +1296,12 @@ internal fun AddBar(store: EditorStore, ui: EditorUi, modifier: Modifier = Modif
                             when {
                                 tab != null -> openAdd(store, ui, tab)
                                 id == ADD_BAR_CAPTIONS -> openPanel(store, ui, EditorPanel.Captions)
+                                id == ADD_BAR_MOCKUPS -> {
+                                    if (store.playing) store.pause()
+                                    ui.panel = null
+                                    ui.adding = false
+                                    ui.mockupsBrowser = true
+                                }
                                 else -> {
                                     if (store.playing) store.pause()
                                     ui.panel = null

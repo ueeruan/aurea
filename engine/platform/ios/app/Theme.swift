@@ -1994,6 +1994,8 @@ enum CupertinoGlyph {
     static let Scribble: Character = "\u{F7CB}"
     static let Tortoise: Character = "\u{F86A}"
     static let Hare: Character = "\u{F6B9}"
+    static let Heart: Character = "\u{F442}"
+    static let HeartFill: Character = "\u{F443}"
 
     // --- Glifos que só a casca usa (ShellGlyph.kt) ---------------------------
     static let SquareOnCircle: Character = "\u{F80C}"

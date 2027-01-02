@@ -126,18 +126,13 @@ class ManualEditingWorkflowTest {
         val copiedType=store.effects.last().typeId
         val copiedCard = com.aurea.aurea.effects.effectCardId(copiedType)
         val copiedHeader = "effects.expand.$copiedCard"
-        val copiedMenu = "effects.more.$copiedCard"
-        // Omega (área 07): os controles de UM efeito abrem SOBRE a lista. Fecha o
-        // que estiver aberto (o 1º efeito da camada abre sozinho), abre o copiado e
-        // usa o ⋮ (menu ancorado) "Copiar efeito".
-        if (compose.onAllNodesWithTag("effects.settings.header").fetchSemanticsNodes().isNotEmpty()) {
-            compose.onNodeWithTag("effects.settings.header").performClick()
-            compose.waitUntil(5000) { compose.onAllNodesWithTag("effects.settings.header").fetchSemanticsNodes().isEmpty() }
-        }
+        // O copiar do trilho vale para o efeito aberto; abre o copiado se preciso.
+        fun copiedOpen() = compose.onAllNodesWithTag(copiedHeader).fetchSemanticsNodes()
+            .any { it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Selected) { false } }
         compose.onNodeWithTag("aurea.effects.stack").performScrollToNode(hasTestTag(copiedHeader))
-        compose.onNodeWithTag(copiedHeader).performClick()
-        compose.waitUntil(5000) { compose.onAllNodesWithTag(copiedMenu).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag(copiedMenu).performClick()
+        if (!copiedOpen()) compose.onNodeWithTag(copiedHeader).performClick()
+        compose.waitUntil(5000) { copiedOpen() }
+        compose.onNodeWithTag("panel.rail.copy").performClick()
         compose.onNodeWithTag("effects.menu.copy").performClick()
         select(clips[1])
         compose.runOnIdle { store.pasteEffects() }

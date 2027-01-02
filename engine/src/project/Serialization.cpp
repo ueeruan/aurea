@@ -3816,6 +3816,111 @@ void apply_bones2d_section(const u8* data, usize size, Project& p) {
     }
 }
 
+/// Seção AudioClean (v1): o som limpo de cada camada. Leitor antigo pula e toca
+/// o som original.
+///   u32 linhas · por linha: u32 comp · u32 camada · u64 asset · f32 ruído · f32 voz
+std::vector<u8> build_audio_clean_section(const Project& p) {
+    const auto has = [&](const Layer& l) { return l.cleanSound.asset.valid() && l.cleanSound.of == l.source && p.asset(l.cleanSound.asset); };
+    u32 rows = 0;
+    for_each_ordered_layer(p, [&](u32, u32, const Layer& l) { rows += has(l); });
+    if (!rows) return {};
+    ByteWriter w;
+    w.u32v(rows);
+    for_each_ordered_layer(p, [&](u32 ci, u32 li, const Layer& l) {
+        if (!has(l)) return;
+        w.u32v(ci); w.u32v(li);
+        w.u64v(l.cleanSound.asset.pack());
+        w.f32v(l.cleanSound.denoise); w.f32v(l.cleanSound.voice);
+    });
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+void apply_audio_clean_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    std::vector<Composition*> comps;
+    p.timeline().for_each_composition([&](CompositionId, Composition& c) { comps.push_back(&c); });
+    const u32 rows = r.u32v();
+    if (!r.good() || rows > r.remaining() / 24) return;
+    for (u32 row = 0; row < rows; ++row) {
+        const u32 ci = r.u32v(), li = r.u32v();
+        const AssetId asset = AssetId::unpack(r.u64v());
+        const f32 denoise = r.f32v(), voice = r.f32v();
+        if (!r.good()) return;
+        Layer* l = ci < comps.size() && li < comps[ci]->order().size() ? comps[ci]->layer(comps[ci]->order().at(li)) : nullptr;
+        const Asset* a = p.asset(asset);
+        if (!l || !a || a->kind != AssetKind::Audio || !std::isfinite(denoise) || !std::isfinite(voice)) continue;
+        l->cleanSound = Layer::CleanSound{asset, l->source, std::clamp(denoise, 0.0f, 1.0f), std::clamp(voice, 0.0f, 1.0f)};
+    }
+}
+
+/// Seção Mockups (v1): a composição que nasceu de um modelo do editor. Leitor
+/// antigo pula: o grupo abre com as camadas, sem os campos fáceis.
+///   u32 linhas · por linha: u32 comp · str modelo · str idioma · f32 escala ·
+///   u32 n + n× (str chave, str valor) · u32 n + n× i32 camada (posição; −1) ·
+///   u32 n + n× (str campo, i32 camada) · i32 comp da música · i32 camada · u64 asset
+std::vector<u8> build_mockups_section(const Project& p) {
+    std::vector<const Composition*> comps;
+    u32 rows = 0;
+    p.timeline().for_each_composition([&](CompositionId, const Composition& c) { comps.push_back(&c); rows += c.mockup() != nullptr; });
+    if (!rows) return {};
+    ByteWriter w;
+    w.u32v(rows);
+    for (u32 ci = 0; ci < comps.size(); ++ci) {
+        const MockupData* m = comps[ci]->mockup().get();
+        if (!m) continue;
+        w.u32v(ci);
+        w.str(m->model); w.str(m->lang); w.f32v(m->scale);
+        w.u32v(static_cast<u32>(m->values.size()));
+        for (const auto& [k, v] : m->values) { w.str(k); w.str(v); }
+        w.u32v(static_cast<u32>(m->layers.size()));
+        for (const LayerId id : m->layers) w.i32v(comps[ci]->order().index_of(id));
+        w.u32v(static_cast<u32>(m->media.size()));
+        for (const auto& [f, id] : m->media) { w.str(f); w.i32v(comps[ci]->order().index_of(id)); }
+        i32 mc = -1, ml = -1;
+        for (u32 i = 0; i < comps.size(); ++i)
+            if (m->musicComp.valid() && comps[i] == p.timeline().composition(m->musicComp)) { mc = static_cast<i32>(i); ml = comps[i]->order().index_of(m->musicLayer); }
+        w.i32v(mc); w.i32v(ml); w.u64v(m->musicAsset.pack());
+    }
+    return std::vector<u8>(w.bytes().begin(), w.bytes().end());
+}
+
+void apply_mockups_section(const u8* data, usize size, Project& p) {
+    ByteReader r(data, size);
+    std::vector<Composition*> comps;
+    std::vector<CompositionId> ids;
+    p.timeline().for_each_composition([&](CompositionId id, Composition& c) { comps.push_back(&c); ids.push_back(id); });
+    const u32 rows = r.u32v();
+    if (!r.good() || rows > r.remaining() / 20) return;
+    for (u32 row = 0; row < rows; ++row) {
+        const u32 ci = r.u32v();
+        auto m = std::make_shared<MockupData>();
+        m->model = r.str(); m->lang = r.str(); m->scale = r.f32v();
+        if (!std::isfinite(m->scale) || m->scale <= 0.0f) m->scale = 1.0f;
+        const Composition* c = ci < comps.size() ? comps[ci] : nullptr;
+        auto layer = [&](const Composition* from, i32 i) {
+            return from && i >= 0 && static_cast<u32>(i) < from->order().size() ? from->order().at(static_cast<u32>(i)) : LayerId{};
+        };
+        u32 n = r.u32v();
+        if (!r.good() || n > r.remaining() / 2) return;
+        for (u32 i = 0; i < n; ++i) { std::string k = r.str(); m->values.emplace_back(std::move(k), r.str()); }
+        n = r.u32v();
+        if (!r.good() || n > r.remaining() / 4) return;
+        for (u32 i = 0; i < n; ++i) m->layers.push_back(layer(c, r.i32v()));
+        n = r.u32v();
+        if (!r.good() || n > r.remaining() / 5) return;
+        for (u32 i = 0; i < n; ++i) { std::string f = r.str(); m->media.emplace_back(std::move(f), layer(c, r.i32v())); }
+        const i32 mc = r.i32v(), ml = r.i32v();
+        m->musicAsset = AssetId::unpack(r.u64v());
+        if (!r.good()) return;
+        if (mc >= 0 && static_cast<u32>(mc) < comps.size()) {
+            m->musicComp = ids[static_cast<u32>(mc)];
+            m->musicLayer = layer(comps[static_cast<u32>(mc)], ml);
+        }
+        if (!p.asset(m->musicAsset)) { m->musicAsset = {}; m->musicComp = {}; m->musicLayer = {}; }
+        if (ci < comps.size()) comps[ci]->set_mockup(std::move(m));
+    }
+}
+
 /// Seção Deformers (v1, 1.2.0 F9): o rig dos Deformadores de cada efeito
 /// aurea.rig.deformers. Os VALORES (animáveis) vão nos parâmetros do efeito;
 /// aqui o que não cabe num número. Leitor antigo pula: o efeito abre vazio.
@@ -4583,6 +4688,12 @@ Status ProjectSerializer::encode(const Project& project, const SaveOptions& opti
     // 20/12/2026 (Ossos): só quando algum rig 2D tem nome, giro parado ou raio.
     if (auto bones = build_bones2d_section(project); !bones.empty())
         sections.push_back(PendingSection{SectionKind::Bones2D, 1, std::move(bones)});
+    // 01/2027: só quando alguma camada tem o som limpo.
+    if (auto clean = build_audio_clean_section(project); !clean.empty())
+        sections.push_back(PendingSection{SectionKind::AudioClean, 1, std::move(clean)});
+    // 01/2027: só quando alguma composição nasceu de um modelo do editor.
+    if (auto models = build_mockups_section(project); !models.empty())
+        sections.push_back(PendingSection{SectionKind::Mockups, 1, std::move(models)});
     if (auto controls = build_precomp_controls_section(project); !controls.empty())
         sections.push_back(PendingSection{SectionKind::PrecompControls, 1, std::move(controls)});
 
@@ -4904,6 +5015,14 @@ Status ProjectSerializer::load_bytes(Project& out, const u8* fileData, usize fil
                 break;
             case SectionKind::Bones2D:
                 if (sh.version == 1) apply_bones2d_section(effective, effectiveSize, out);
+                else report.sectionsSkipped.push_back(sh.kind);
+                break;
+            case SectionKind::AudioClean:
+                if (sh.version == 1) apply_audio_clean_section(effective, effectiveSize, out);
+                else report.sectionsSkipped.push_back(sh.kind);
+                break;
+            case SectionKind::Mockups:
+                if (sh.version == 1) apply_mockups_section(effective, effectiveSize, out);
                 else report.sectionsSkipped.push_back(sh.kind);
                 break;
             case SectionKind::PrecompControls:

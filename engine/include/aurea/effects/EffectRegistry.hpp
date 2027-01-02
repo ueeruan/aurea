@@ -318,6 +318,7 @@ namespace effect_keys {
     inline constexpr const char* kScatterSurface3D      = "aurea.3d.scatter_surface";
     inline constexpr const char* kPhysics3D             = "aurea.3d.physics";
     inline constexpr const char* kCameraMotion          = "aurea.camera.motion";
+    inline constexpr const char* kForceField3D          = "aurea.3d.force_field";
 
     // --- Tempo por optical flow (1.2.0; FlowTimeEffects.cpp) ----------------
     // Declarativos: o renderer lê os parâmetros onde escolhe os quadros da
@@ -386,6 +387,9 @@ namespace effect_keys {
     /// dele agem nas camadas abaixo, só dentro dela (CopyBackgroundEffect.cpp,
     /// a divisão da pilha em Renderer::prepare).
     inline constexpr const char* kCopyBackground       = "aurea.utility.copy_background";
+    /// Liquid Glass: a peça de vidro sobre o que está embaixo (LiquidGlassEffect.cpp).
+    /// Em texto e forma a camada vira o vidro (a divisão em Renderer::prepare).
+    inline constexpr const char* kLiquidLens           = "aurea.stylize.liquid_lens";
     /// 1.1.6 "Cena 3D" (IA): a foto/PNG/vídeo vira malha com profundidade
     /// real para a câmera 3D (DepthReliefEffect.cpp) e a luz volumétrica com
     /// névoa e poeira pela profundidade (VolumetricLightEffect.cpp).

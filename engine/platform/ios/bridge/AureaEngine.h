@@ -783,6 +783,19 @@ NS_SWIFT_NAME(AureaEngine)
 - (BOOL)rotoSetView:(uint32_t)mode effect:(uint32_t)effectId layer:(long long)layerId NS_SWIFT_NAME(rotoSetView(_:effect:layer:));
 /// [feitos, total, rodando, falhou, traços no quadro, traços no total]
 - (NSArray<NSNumber *> *)rotoStatusForEffect:(uint32_t)effectId layer:(long long)layerId NS_SWIFT_NAME(rotoStatus(effect:layer:));
+/// AureaEnchance Image 1.0 (EngineImageEnhance.cpp): a foto da camada restaurada e
+/// ampliada em segundo plano, uma por vez. 0 = começou; senão o código de erro.
+@property (class, nonatomic, readonly) BOOL imageEnhanceAvailable;
+- (int32_t)imageEnhanceStartForLayer:(long long)layerId scale:(uint32_t)scale NS_SWIFT_NAME(imageEnhanceStart(layer:scale:));
+- (void)imageEnhanceCancel NS_SWIFT_NAME(imageEnhanceCancel());
+/// [estado, erro, progresso em milésimos, camada, escala, largura e altura de entrada,
+///  largura e altura de saída, GPU, milissegundos]
+- (NSArray<NSNumber *> *)imageEnhanceStatus NS_SWIFT_NAME(imageEnhanceStatus());
+/// "width", "height" e "rgba" (RGBA8 reto) do original ou do resultado; vazio = não há. Lento: fora da main.
+- (NSDictionary<NSString *, id> *)imageEnhancePreview:(BOOL)enhanced maxSide:(uint32_t)maxSide NS_SWIFT_NAME(imageEnhancePreview(_:maxSide:));
+/// Grava e troca a imagem da camada (um Desfazer). Lento: fora da main.
+- (int32_t)imageEnhanceApply:(float)amount NS_SWIFT_NAME(imageEnhanceApply(_:));
+- (void)imageEnhanceDiscard NS_SWIFT_NAME(imageEnhanceDiscard());
 /// Remover fundo (0.4.5, EngineBgRemove.cpp): o efeito na camada de vídeo/imagem
 /// (existente ou novo, com desfazer) e, no vídeo, a análise do clipe. −1 = falhou.
 - (int32_t)bgRemoveApplyForLayer:(long long)layerId NS_SWIFT_NAME(bgRemoveApply(layer:));
@@ -1519,6 +1532,8 @@ NS_SWIFT_NAME(AureaEngine)
 - (int)autoEditProgress:(BOOL)cancel;
 /// 1.2.0 Biblioteca de edits (Engine::lyric_edit): o edit de letra sobre a música; relatório JSON ({"ok":…}).
 - (NSString*)lyricEdit:(long long)layer request:(NSString*)request;
+/// 01/2027 Modelos do editor (Engine::mockup_command): pedido e resposta em JSON ({"ok":…}).
+- (NSString*)mockup:(NSString*)request;
 /// Área Deep Light analisa uma mídia ou o quadro da composição (layer = 0).
 - (NSString*)areaDeepLight:(long long)layer request:(NSString*)request;
 - (int)areaDeepLightProgress:(BOOL)cancel;
@@ -1842,6 +1857,14 @@ NS_SWIFT_NAME(AureaEngine)
 /// Abaixa a música enquanto a voz fala (keyframes de volume, um desfazer). Falas achadas ou −Errc. Decodifica: fora da main.
 - (long long)duckAudio:(long long)music voice:(long long)voice amountDb:(float)amount sensitivity:(float)sensitivity
                  down:(float)down up:(float)up NS_SWIFT_NAME(duckAudio(_:voice:amountDb:sensitivity:down:up:));
+/// Remover ruído e melhorar voz (0..1; 0 e 0 = original). WAV em `folder`. 0 ou o Errc. Demora: fora da main.
+- (int)cleanLayerAudio:(long long)layerId denoise:(float)denoise voice:(float)voice folder:(NSString*)folder NS_SWIFT_NAME(cleanLayerAudio(_:denoise:voice:folder:));
+/// Voz e instrumental em duas camadas no lugar do som da camada. 0 ou o Errc. Demora: fora da main.
+- (int)splitLayerVoice:(long long)layerId folder:(NSString*)folder voiceName:(NSString*)voiceName musicName:(NSString*)musicName NS_SWIFT_NAME(splitLayerVoice(_:folder:voiceName:musicName:));
+/// 0..1 da limpeza em andamento (−1 = nenhuma); `cancel` pede para parar.
+- (float)audioCleanProgress:(BOOL)cancel NS_SWIFT_NAME(audioCleanProgress(_:));
+/// [ruído, voz, 1 se a camada saiu do trecho limpo]; vazio = sem som.
+- (NSArray<NSNumber*>*)audioCleanState:(long long)layerId NS_SWIFT_NAME(audioCleanState(_:));
 /// O som do projeto num WAV estéreo de 48 kHz e 16 bits. 0 ou o Errc. Demora: fora da main.
 - (int)exportAudioFile:(NSString*)path NS_SWIFT_NAME(exportAudioFile(_:));
 - (long long)detectBeatsForLayer:(long long)layerId bpm:(double*)bpm NS_SWIFT_NAME(detectBeats(forLayer:bpm:));

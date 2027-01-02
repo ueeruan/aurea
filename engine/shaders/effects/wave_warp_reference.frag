@@ -46,11 +46,13 @@ vec4 sampleWarp(ivec2 high, int samples) {
     ivec2 source = high + ivec2(floor(displacement));
     // Bounds are tested on the high-resolution layer before checking out a
     // source pixel through the 16.16 inverse scale (floor(65536 / N)).
-    ivec2 highSize = ivec2(p.p3.xy + 0.5) * samples;
-    if (any(lessThan(source, ivec2(0))) || any(greaterThanEqual(source, highSize)))
+    // The layer may already have been enlarged by an earlier effect (Motion Tile).
+    ivec2 highStart = ivec2(floor(min(vec2(0.0), p.p2.xy))) * samples;
+    ivec2 highEnd = ivec2(ceil(max(floor(p.p3.xy + 0.5), p.p2.xy + p.p2.zw))) * samples;
+    if (any(lessThan(source, highStart)) || any(greaterThanEqual(source, highEnd)))
         return vec4(0.0);
     int inverseStep = 65536 / samples;
-    ivec2 layerPixel = (source * inverseStep) / 65536;
+    ivec2 layerPixel = ((source - highStart) * inverseStep) / 65536 + highStart / samples;
     vec2 scale = p.p2.zw / vec2(textureSize(u_tex0, 0));
     ivec2 texel = ivec2(floor((vec2(layerPixel) + vec2(0.5) - p.p2.xy) / scale));
     if (any(lessThan(texel, ivec2(0))) || any(greaterThanEqual(texel, textureSize(u_tex0, 0))))

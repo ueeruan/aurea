@@ -11,6 +11,7 @@
 # =============================================================================
 add_executable(aurea_tests
     main.cpp
+    test_mockups.cpp
     test_regression_2128.cpp
     test_text_animator_pro.cpp
     test_text_animator_universal.cpp
@@ -78,6 +79,7 @@ add_executable(aurea_tests
     test_effect3d_sweep.cpp
     test_explode3d.cpp
     test_scene3d_tools.cpp
+    test_force_field3d.cpp
     test_audio.cpp
     test_audio_fx.cpp
     test_audio_plugins.cpp
@@ -98,6 +100,8 @@ add_executable(aurea_tests
     test_ae_layers.cpp        # AE layers: qualidade, clipe do modelo 3D, transições, B4/B8/B10
     test_material_lobes.cpp   # material avançado: extensões do arquivo, biblioteca, canais, v88, vidro na GPU
     test_model_panel.cpp      # painel do modelo 3D: visuais do material, Evolução/Repetir/Velocidade (v75)
+    test_photo_enhance.cpp    # AureaEnchance Image 1.0
+    test_audio_clean.cpp      # remover ruído, melhorar voz e separar voz da música
     test_audio_tools.cpp      # som em WAV e abaixar a música com a voz
     test_ae_assist.cpp        # lote X: áudio em keyframes
     test_ae_text_outline.cpp  # lote X: formas e máscaras a partir do texto

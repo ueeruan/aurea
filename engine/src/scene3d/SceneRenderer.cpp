@@ -3066,6 +3066,11 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                 forRuns(opaque, sameOpaque, [&](usize start, usize end) {
                     Draw draw = opaque[start];
                     if (end - start > 1) {
+                        // A caixa do desenho juntado é a de todas as instâncias (sem uma, não se sabe).
+                        for (usize i = start + 1; i < end && draw.box.valid(); ++i) {
+                            if (opaque[i].box.valid()) { draw.box.add(opaque[i].box.min); draw.box.add(opaque[i].box.max); }
+                            else draw.box = Aabb{};
+                        }
                         draw.instanceCount = static_cast<u32>(end - start);
                         draw.push.normalCol[0].w = static_cast<f32>(offset + 1);
                         for (usize i = start; i < end; ++i) {
@@ -3678,7 +3683,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             struct ProbeSky { Mat4 view; Vec4 projection; Vec4 light; Vec4 post; Vec4 unframeX; Vec4 unframeY; };
             struct ProbeCap {
                 Draw* draws = nullptr;
-                u32 count = 0, side = 0, skySide = 0;
+                u32 stride = 0, side = 0, skySide = 0;
+                u32 count[6]{};   ///< desenhos de cada face (em draws[f * stride + i])
                 PipelineHandle sky{}, skyFlat{};
                 ProbeSky skyU[6]{}, skyIrrU[6]{};
                 TextureHandle skyTex{}, irradiance{}, white{}, flatNormal{};
@@ -3717,24 +3723,13 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             }
             // Blocos por face: a câmera vira o centro da sonda; sem AO de tela
             // (é da câmera) e o recorte por cobertura vira descarte (1 amostra).
-            std::unordered_map<const SceneBlock*, SceneBlock*> faceBlocks;
+            // O bloco é grande (kB): só é copiado para a face em que a peça aparece.
+            struct FaceBlocks { SceneBlock* at[6]{}; };
+            std::unordered_map<const SceneBlock*, FaceBlocks> faceBlocks;
             std::vector<std::pair<PipelineKey, PipelineHandle>> probePipes;
             for (u32 i = 0; i < n; ++i) {
                 const Draw& src = *sources[i];
-                SceneBlock*& faces = faceBlocks[src.block];
-                if (!faces) {
-                    faces = arena.alloc_array<SceneBlock>(6);
-                    if (!faces) return FGTexture{};
-                    for (u32 f = 0; f < 6; ++f) {
-                        faces[f] = *src.block;
-                        faces[f].viewProj = faceVP[f];
-                        faces[f].cameraPos = Vec4{rtCenter, src.block->cameraPos.w};
-                        faces[f].aoParams.x = 0.0f;
-                        if (faces[f].alpha.y > 2.5f) faces[f].alpha.y = 1.0f;
-                        faces[f].rtProbe = Vec4{};
-                        faces[f].glass.y = 0.0f;
-                    }
-                }
+                FaceBlocks& faces = faceBlocks[src.block];
                 // O pipeline do reflexo do chão (1 amostra, MRT) sem o espelho.
                 PipelineKey key = ground_reflection_key(groundKey(src));
                 key.frontFaceCCW = !key.frontFaceCCW;
@@ -3747,15 +3742,30 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                     probePipes.emplace_back(key, pipe);
                 }
                 for (u32 f = 0; f < 6; ++f) {
+                    // Cada face só recebe o que enxerga: quase todo objeto cabe em
+                    // uma ou duas das seis (sem caixa conhecida, vai em todas).
+                    if (src.box.valid() && outside_frustum(faceVP[f], src.box, rtNear)) continue;
+                    SceneBlock*& block = faces.at[f];
+                    if (!block) {
+                        block = arena.alloc_array<SceneBlock>(1);
+                        if (!block) return FGTexture{};
+                        *block = *src.block;
+                        block->viewProj = faceVP[f];
+                        block->cameraPos = Vec4{rtCenter, src.block->cameraPos.w};
+                        block->aoParams.x = 0.0f;
+                        if (block->alpha.y > 2.5f) block->alpha.y = 1.0f;
+                        block->rtProbe = Vec4{};
+                        block->glass.y = 0.0f;
+                    }
                     Draw d = src;
-                    d.block = &faces[f];
+                    d.block = block;
                     d.pipeline = pipe;
                     d.rt = false;
-                    faceDraws[f * n + i] = d;
+                    faceDraws[f * n + pcap->count[f]++] = d;
                 }
             }
             pcap->draws = faceDraws;
-            pcap->count = n;
+            pcap->stride = n;
             pcap->side = F;
             pcap->skySide = Fs;
             pcap->sky = *skyDepth;
@@ -3833,8 +3843,8 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
                     const EnvSlot* boundEnv = nullptr;
                     const SceneBlock* boundBlock = nullptr;
                     BufferHandle boundStorage{};
-                    for (u32 i = 0; i < cp->count; ++i) {
-                        const Draw& d = cp->draws[f * cp->count + i];
+                    for (u32 i = 0; i < cp->count[f]; ++i) {
+                        const Draw& d = cp->draws[f * cp->stride + i];
                         if (!(d.pipeline == bound)) {
                             c.bind_pipeline(d.pipeline);
                             bound = d.pipeline;
@@ -3978,7 +3988,7 @@ bool SceneRenderer::build(FrameGraph& graph, Arena& arena, const SceneFrame& fra
             for (u32 k = 0; k < pk.count; ++k) graph.read(packPass, levels[k]);
             graph.read(packPass, skyIrr);
             stats_.rayTracingProbe = std::max(stats_.rayTracingProbe, F);
-            stats_.rayTracingDraws += n * 6u;
+            for (const u32 k : pcap->count) stats_.rayTracingDraws += k;
             return pack;
         };
         cap.probe = build_probe();

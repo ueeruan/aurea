@@ -737,6 +737,7 @@ private fun VolumeFrame(
         PanelTab("boost", stringResource(R.string.panel_reforco), glyph = CupertinoGlyph.Bolt),
         PanelTab("pan", stringResource(R.string.panel_esquerda_direita), glyph = CupertinoGlyph.ArrowLeftRight),
         PanelTab("fades", stringResource(R.string.om_lp_volume_tab_fades), glyph = CupertinoGlyph.Waveform),
+        PanelTab("clean", stringResource(R.string.aclean_tab), glyph = CupertinoGlyph.Sparkles),
         PanelTab("duck", stringResource(R.string.duck_tab), glyph = CupertinoGlyph.Mic),
     ) else emptyList()
     PanelFrame(rail = rail, tabs = tabs, selectedTab = tab, onTab = { tab = it }, modifier = Modifier.testTag("$tagPrefix.frame")) {
@@ -761,6 +762,7 @@ private fun VolumeFrame(
                     unitsPerDp = 0.1f, min = -24f, max = 12f, gesture = "reforço", store = store,
                     onTap = { openKeypad(KeypadRequest(it, dbValue(detail.audioGain), "dB", -24f, 12f, 1) { v -> store.setAudioGain(if (v <= -24f) 0f else 10f.pow(v / 20f)) }) },
                 ) { store.setAudioGain(if (it <= -24f) 0f else 10f.pow(it / 20f)) }
+                "clean" -> AudioCleanCard(store, detail.id, detail.locked, "$tagPrefix.clean", openKeypad)
                 "duck" -> DuckCard(store, detail.id, detail.locked, "$tagPrefix.duck", openKeypad)
                 "pan" -> CompactRuler(
                     label = stringResource(R.string.panel_esquerda_direita), tag = "$tagPrefix.pan",
@@ -993,17 +995,18 @@ internal fun TimeRemapEffectEditor(env: PanelEnv, effectEnabled: Boolean) {
             }
         }
         if (!detail.locked) {
+            // À vista: é o que decide se a câmera lenta fica lisa ou repete quadros.
+            if (detail.kind == LayerType.Video.kind) {
+                ChipRow(stringResource(R.string.remap_interpolacao),
+                    listOf(R.string.remap_interp_off, R.string.remap_interp_blend, R.string.remap_interp_flow).map { stringResource(it) },
+                    detail.frameBlendMode, onPick = { store.setFrameBlend(it) })
+            }
             PanelSection(stringResource(R.string.om_lp_speed_tab_options), CupertinoGlyph.SliderHorizontal3,
                 "effects.remap.options", startOpen = false, flat = true) {
                 Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.remap_manter_tom), modifier = Modifier.weight(1f),
                         style = AureaType.Base.merge(TextStyle(fontSize = PanelMetrics.Label)))
                     AureaToggle(checked = detail.keepPitch, onCheckedChange = { store.setKeepPitch(it) })
-                }
-                if (detail.kind == LayerType.Video.kind) {
-                    ChipRow(stringResource(R.string.remap_interpolacao),
-                        listOf(R.string.remap_interp_off, R.string.remap_interp_blend, R.string.remap_interp_flow).map { stringResource(it) },
-                        detail.frameBlendMode, onPick = { store.setFrameBlend(it) })
                 }
             }
         }

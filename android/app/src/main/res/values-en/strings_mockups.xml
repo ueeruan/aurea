@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 01/2027: biblioteca de modelos do editor -->
+<resources>
+    <string name="mock_title">Templates</string>
+    <string name="mock_fields">Fields</string>
+    <string name="mock_all">All</string>
+    <string name="mock_favorites">Favorites</string>
+    <string name="mock_favorite">Add to favorites</string>
+    <string name="mock_unfavorite">Remove from favorites</string>
+    <string name="mock_no_favorites">Templates you favorite show up here.</string>
+    <string name="mock_search">Search templates</string>
+    <string name="mock_clear">Clear search</string>
+    <string name="mock_empty">No template matches that.</string>
+    <string name="mock_which_music">Which song does it follow?</string>
+    <string name="mock_import_music">Import music</string>
+    <string name="mock_add">Add</string>
+    <string name="mock_failed">Couldn’t change the template. Try again.</string>
+    <string name="mock_not_model">Select a template to edit its fields.</string>
+    <string name="mock_color">Color</string>
+    <string name="mock_theme">Background</string>
+    <string name="mock_dark">Dark</string>
+    <string name="mock_light">Light</string>
+    <string name="mock_duration">Duration</string>
+    <string name="mock_choose">Choose</string>
+    <string name="mock_replace">Replace</string>
+    <string name="mock_remove">Remove</string>
+    <string name="mock_music">Music</string>
+    <string name="mock_no_music">None</string>
+    <string name="mock_span">Time shown</string>
+    <string name="mock_span_part">Part in the video</string>
+    <string name="mock_span_full">Whole song</string>
+</resources>

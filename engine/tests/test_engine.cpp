@@ -2812,6 +2812,7 @@ AUREA_TEST(Engine, EffectSpecsCoverTheWholeCatalog) {
         {effect_keys::kPosterizeTime, "aurea.time.posterize_reference"},
         {effect_keys::kGlitchify, "aurea.glitch.glitchify_reference"},
         {"aurea.time.time_displacement", "aurea.time.time_displacement_reference"},
+        {"aurea.distort.liquid_glass", effect_keys::kLiquidLens},
     };
     for (const auto& [legacy, current] : replacements) {
         const auto listed = [&](const char* key) {
@@ -3377,6 +3378,98 @@ AUREA_TEST(Engine, NullParentKeepsChildInPlaceAndDragsItForEveryNull) {
             e.shutdown();
         }
     }
+}
+
+// Pedido 01/01/2027: objeto → nulo 3D → outro nulo 3D. A âncora dos três tem de
+// ficar no centro do objeto, girar o último nulo não pode tirar o objeto do
+// lugar, e um desfazer devolve tudo.
+AUREA_TEST(Engine, NullLinkedToNullKeepsTheAnchorCentred) {
+    for (int childKind = 0; childKind < 2; ++childKind)      // 0 = texto 2D, 1 = texto 3D
+    for (int null3D = 0; null3D < 2; ++null3D)
+    for (const Vec3 off : {Vec3{0, 0, 0}, Vec3{-210, 340, 0}}) {
+        Engine e;
+        AUREA_CHECK(e.initialize(headless_config()).ok());
+        AUREA_CHECK(e.new_project(1080, 1920, 30.0, nullptr).ok());
+        const auto text = e.add_text("ABC");
+        AUREA_CHECK(text.ok());
+        Composition* c = e.project()->timeline().composition(e.project()->timeline().current());
+        auto at = [&](u64 id) { return c->layer(LayerId::unpack(id)); };
+        if (!text.ok()) { e.shutdown(); continue; }
+        at(*text)->threeD = childKind == 1;
+        at(*text)->transform.position = Vec3{540 + off.x, 960 + off.y, 0};
+        auto origin = [&](u64 id) {
+            const Layer& l = *at(id);
+            const Mat4 m = (null3D || childKind) ? layer_world_3d(*c, l, FrameIndex{0}) : layer_world_matrix(*c, l, FrameIndex{0});
+            return m.transform_point(l.transform.anchor);
+        };
+        const Vec3 centre = origin(*text);
+        // O 1º nulo fica em cima do objeto, como no relato.
+        const auto n1 = e.add_null(null3D != 0);
+        AUREA_CHECK(n1.ok());
+        at(*n1)->transform.position = centre;
+        u64 child = *text;
+        AUREA_CHECK(e.set_parent_many(&child, 1, *n1).ok());
+        std::vector<u64> chain{*n1};
+        for (int k = 0; k < 3; ++k) {
+            const auto n = e.add_null(null3D != 0);
+            AUREA_CHECK(n.ok());
+            if (!n.ok()) break;
+            const Vec3 born = at(*n)->transform.position;
+            child = chain.back();
+            AUREA_CHECK(e.set_parent_many(&child, 1, *n).ok());
+            AUREA_CHECK((origin(*n) - centre).length() < .05f);
+            if (k == 0) {
+                Command undo; undo.type = CommandType::Undo;
+                AUREA_CHECK(e.apply_command(undo).ok());
+                AUREA_CHECK((at(*n)->transform.position - born).length() < .01f && !at(chain.back())->parent.valid());
+                AUREA_CHECK(e.set_parent_many(&child, 1, *n).ok());
+            }
+            chain.push_back(*n);
+        }
+        AUREA_CHECK((origin(*text) - centre).length() < .05f);
+        f32 worst = 0, pin = 0;
+        for (const u64 n : chain) {
+            worst = std::max(worst, (origin(n) - centre).length());
+            f32 g[8]{};
+            if (null3D) { AUREA_CHECK(e.query_gizmo(n, 100, g)); pin = std::max({pin, std::fabs(g[0] - centre.x), std::fabs(g[1] - centre.y)}); }
+        }
+        at(chain.back())->transform.rotation = {0, 0, 70};
+        const f32 swing = (origin(*text) - centre).length();
+        std::printf("    filho %s, nulos %s: ancora %.3f px, alca %.3f px, giro tira %.3f px\n", childKind ? "3D" : "2D", null3D ? "3D" : "2D", worst, pin, swing);
+        AUREA_CHECK(worst < .05f && pin < .1f && swing < .1f);
+        e.shutdown();
+    }
+}
+
+AUREA_TEST(Engine, LinkingNeverMovesANullThePersonPlaced) {
+    Engine e;
+    AUREA_CHECK(e.initialize(headless_config()).ok());
+    AUREA_CHECK(e.new_project(1080, 1920, 30.0, nullptr).ok());
+    const auto text = e.add_text("ABC");
+    const auto n1 = e.add_null(true), n2 = e.add_null(true), n3 = e.add_null(true), n4 = e.add_null(true);
+    AUREA_CHECK(text.ok() && n1.ok() && n2.ok() && n3.ok() && n4.ok());
+    Composition* c = e.project()->timeline().composition(e.project()->timeline().current());
+    auto at = [&](u64 id) { return c->layer(LayerId::unpack(id)); };
+    at(*text)->transform.position = Vec3{300, 400, 0};
+    u64 child = *text;
+    // Objeto fora do centro num nulo central: o nulo segue no centro (roda de objetos).
+    AUREA_CHECK(e.set_parent_many(&child, 1, *n1).ok());
+    AUREA_CHECK((at(*n1)->transform.position - Vec3{540, 960, 0}).length() < .01f);
+    // Posicionado à mão, girado ou animado: fica.
+    at(*n2)->transform.position = Vec3{700, 1200, 30};
+    child = *n1;
+    AUREA_CHECK(e.set_parent_many(&child, 1, *n2).ok());
+    AUREA_CHECK((at(*n2)->transform.position - Vec3{700, 1200, 30}).length() < .01f);
+    const Vec3 born3 = at(*n3)->transform.position, born4 = at(*n4)->transform.position;
+    at(*n3)->transform.rotation = {0, 20, 0};
+    child = *n2;
+    AUREA_CHECK(e.set_parent_many(&child, 1, *n3).ok());
+    AUREA_CHECK((at(*n3)->transform.position - born3).length() < .01f);
+    at(*n4)->tracks.get_or_create(TrackProperty::RotationY).set(FrameIndex{0}, 0);
+    child = *n3;
+    AUREA_CHECK(e.set_parent_many(&child, 1, *n4).ok());
+    AUREA_CHECK((at(*n4)->transform.position - born4).length() < .01f);
+    e.shutdown();
 }
 
 // Curvas com parâmetros pela fila de comandos (o caminho das duas UIs): o

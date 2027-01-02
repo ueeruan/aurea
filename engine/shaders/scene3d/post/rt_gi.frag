@@ -22,14 +22,6 @@ layout(set = 0, binding = AUREA_TEX0) uniform sampler2D t_depth;
 layout(set = 0, binding = AUREA_TEX1) uniform sampler2D t_light;
 layout(set = 0, binding = AUREA_TEX2) uniform sampler2D t_probe;
 
-void local_face(int face, out vec3 F, out vec3 R, out vec3 U) {
-    if (face == 0)      { F = vec3( 1, 0, 0); R = vec3(0, 0, -1); U = vec3(0, 1, 0); }
-    else if (face == 1) { F = vec3(-1, 0, 0); R = vec3(0, 0,  1); U = vec3(0, 1, 0); }
-    else if (face == 2) { F = vec3(0,  1, 0); R = vec3(1, 0, 0); U = vec3(0, 0, -1); }
-    else if (face == 3) { F = vec3(0, -1, 0); R = vec3(1, 0, 0); U = vec3(0, 0,  1); }
-    else if (face == 4) { F = vec3(0, 0,  1); R = vec3( 1, 0, 0); U = vec3(0, 1, 0); }
-    else                { F = vec3(0, 0, -1); R = vec3(-1, 0, 0); U = vec3(0, 1, 0); }
-}
 #include "../pbr/rt_trace.glsl"
 
 float depth_at(ivec2 p) {
@@ -60,6 +52,9 @@ bool contact(vec3 P, vec3 N, vec3 d, float reach, float jitter, out vec3 found) 
         ivec2 at = ivec2(uv * vec2(size));
         float z = depth_at(at);
         if (z <= 0.0) continue;
+        // Z invertido: o ponto do raio claramente à frente do que a tela mostra não
+        // pode ser contato. É o caso comum e dispensa a conta do mundo.
+        if (c.z > z * c.w * 1.002) continue;
         vec3 w = world_at(at, z);
         float behind = length(q - u.cameraPos.xyz) - length(w - u.cameraPos.xyz);
         vec3 rise = w - P;

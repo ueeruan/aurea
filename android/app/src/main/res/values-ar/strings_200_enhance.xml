@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_enhance_title">AureaEnchance Image</string>
+    <string name="image_enhance_short">تحسين</string>
+    <string name="image_enhance_detail">يستعيد التفاصيل ويكبّر الصورة ضعفين أو أربعة أضعاف</string>
+    <string name="image_enhance_scale">التكبير</string>
+    <string name="image_enhance_amount">الشدة</string>
+    <string name="image_enhance_apply">تطبيق</string>
+    <string name="image_enhance_start">تحسين الصورة</string>
+    <string name="image_enhance_working">جارٍ تحسين الصورة</string>
+    <string name="image_enhance_cancelled">أُلغي. لم تتغير الصورة.</string>
+    <string name="image_enhance_error">تعذّر تحسين هذه الصورة.</string>
+    <string name="image_enhance_error_memory">الذاكرة غير كافية. أغلق التطبيقات الأخرى أو استخدم 2x.</string>
+    <string name="image_enhance_error_apply">تعذّر التطبيق. صورة الطبقة كما هي.</string>
+    <string name="image_enhance_done">تم تحسين الصورة</string>
+    <string name="image_enhance_compare">مقارنة. الصورة الأصلية على اليسار والمحسّنة على اليمين.</string>
+    <string name="fxl_enchance_model">النموذج</string>
+    <string name="fxo_enchance_classic">كلاسيكي</string>
+    <string name="fxo_enchance_new">جديد</string>
+    <string name="fxt_enchance_model">يستخدم «جديد» الإطارات المجاورة ويحافظ على الملمس. «كلاسيكي» هو نموذج المشاريع القديمة.</string>
+</resources>

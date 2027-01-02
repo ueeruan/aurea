@@ -2,14 +2,13 @@ package com.aurea.aurea.editor
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -20,28 +19,31 @@ import com.aurea.aurea.engine.AureaEngine
 import com.aurea.aurea.engine.TrackProperty
 import com.aurea.aurea.state.EditorStore
 import com.aurea.aurea.state.GIZMO_ROTATE
+import com.aurea.aurea.ui.theme.AureaSkin
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /*
- * Trackball do gizmo 3D de girar (ferramenta Girar): só os anéis no pivô,
- * anéis vermelho/verde/azul = grandes círculos perpendiculares aos eixos
- * LOCAIS X/Y/Z, anel cinza de fora = giro em volta da vista. Toda a conta
- * (orientação na vista, toque, arrasto e Euler sem salto) é do motor
- * (core/Trackball.hpp); aqui só se desenha e se repassa o dedo.
- * Par do iOS: TrackballOverlay.swift.
+ * Girar do gizmo 3D: três arcos brancos finos no pivô, perpendiculares aos eixos
+ * LOCAIS X/Y/Z (só a metade da frente), com um pontinho para pegar e a letra.
+ * Por dentro o giro é livre e, em ×1,25 do raio, em volta da vista (o anel de
+ * fora só aparece enquanto é usado). Toda a conta (orientação na vista, toque,
+ * arrasto e Euler sem salto) é do motor (core/Trackball.hpp); aqui só se desenha
+ * e se repassa o dedo. Par do iOS: TrackballOverlay.swift.
  */
 
-/** Raio da esfera na tela (o anel cinza fica em ×1,25). */
+/** Raio dos arcos na tela (o giro em volta da vista fica em ×1,25). */
 internal val TrackballRadius = 62.dp
 private const val ViewRingScale = 1.25f   // trackball::kViewRingScale
 
-private val RingView = Color(0xFFD5D7DE)
-
-/** Parte agarrada agora (−1 = nenhuma): o anel em destaque enquanto o dedo arrasta. */
+/** Parte agarrada agora (−1 = nenhuma), quanto girou (graus) e onde o pontinho estava no arco (radianos). */
 internal object TrackballDrag {
     var part by mutableIntStateOf(-1)
+    var degrees by mutableFloatStateOf(0f)
+    var seat by mutableFloatStateOf(0f)
 }
 
 /** Ferramenta Girar numa camada 3D (sem parte de forma 3D escolhida): o trackball substitui as alças. */
@@ -54,7 +56,45 @@ internal fun trackballActive(store: EditorStore): Boolean =
 internal fun trackballHint(store: EditorStore): String? =
     if (trackballActive(store)) stringResource(R.string.gizmo_trackball_hint) else null
 
-/** Desenha o trackball. Falso = não há (a ferramenta usa o desenho antigo). */
+/** Ponto do arco [ring] no ângulo [a] (raio 1, vista: x, y para baixo, z para dentro). [t] é o de queryTrackball. */
+private fun ringPoint(t: FloatArray, ring: Int, a: Float, out: FloatArray) {
+    val u = 2 + ((ring + 1) % 3) * 3
+    val v = 2 + ((ring + 2) % 3) * 3
+    val ca = cos(a)
+    val sa = sin(a)
+    for (i in 0..2) out[i] = ca * t[u + i] + sa * t[v + i]
+}
+
+private const val RingSteps = 96
+
+/**
+ * Onde fica o pontinho de cada arco: na metade da frente, o ponto mais longe do
+ * centro e longe dos outros pontinhos; no empate (arco de frente para a câmera),
+ * o lado de cima à direita. Ângulos em radianos.
+ */
+internal fun trackballSeats(t: FloatArray): FloatArray {
+    val seats = FloatArray(3)
+    val placed = ArrayList<Offset>(3)
+    val p = FloatArray(3)
+    for (ring in 0..2) {
+        var best = -Float.MAX_VALUE
+        var at = Offset(0f, -1f)
+        for (i in 0 until RingSteps) {
+            val a = (i * 2.0 * Math.PI / RingSteps).toFloat()
+            ringPoint(t, ring, a, p)
+            if (p[2] > .05f) continue
+            val q = Offset(p[0], p[1])
+            var score = q.getDistance() + .06f * (q.x - q.y)
+            if (p[2] > -.25f) score -= 1f   // de perfil na ponta do arco: só se não houver outro lugar
+            if (placed.any { (it - q).getDistance() < .5f }) score -= 100f
+            if (score > best) { best = score; at = q; seats[ring] = a }
+        }
+        placed += at
+    }
+    return seats
+}
+
+/** Desenha os arcos do Girar. Falso = não há (a ferramenta usa o desenho antigo). */
 internal fun DrawScope.drawTrackball(store: EditorStore, m: StageMapper): Boolean {
     if (!trackballActive(store)) return false
     val id = store.primary ?: return false
@@ -62,83 +102,68 @@ internal fun DrawScope.drawTrackball(store: EditorStore, m: StageMapper): Boolea
     val c = Offset(m.sx(t[0]), m.sy(t[1]))
     val r = TrackballRadius.toPx()
     val active = TrackballDrag.part
-    // Sem esfera pintada (o dono pediu só o gizmo): os anéis desenham a bola;
-    // o miolo continua sendo a área do giro livre e só aparece, leve, no arrasto.
-    if (active == 4) drawCircle(Color.White.copy(alpha = .12f), r, c)
-    // Anel cinza de fora: girar em volta da vista (fino, para não brigar com os eixos).
-    val rv = r * ViewRingScale
-    val halo = GizmoInk.Halo
-    drawCircle(halo, rv, c, style = Stroke(if (active == 3) 6.dp.toPx() else 4.5.dp.toPx()))
-    drawCircle(if (active == 3) Color.White else RingView.copy(alpha = if (active in 0..2) .4f else .85f), rv, c,
-        style = Stroke(if (active == 3) 3.dp.toPx() else 1.5.dp.toPx()))
-    // Anéis: a metade de trás bem fraca por baixo, a da frente por cima.
-    val colors = GizmoInk.Axes
-    val back = Array(3) { Path() }
-    val front = Array(3) { Path() }
-    val n = 96
-    // Pontos de cada anel (x, y, z) para escolher onde vai a letra.
-    val samples = FloatArray(3 * (n + 1) * 3)
-    for (ring in 0..2) {
-        val u = ((ring + 1) % 3) * 3
-        val v = ((ring + 2) % 3) * 3
-        var px = 0f; var py = 0f; var pz = 0f
-        for (i in 0..n) {
-            val a = (i * 2.0 * Math.PI / n).toFloat()
-            val ca = cos(a); val sa = sin(a)
-            val x = c.x + r * (ca * t[2 + u] + sa * t[2 + v])
-            val y = c.y + r * (ca * t[2 + u + 1] + sa * t[2 + v + 1])
-            val z = ca * t[2 + u + 2] + sa * t[2 + v + 2]
-            if (i > 0) {
-                val p = if ((z + pz) * .5f <= 0f) front[ring] else back[ring]
-                p.moveTo(px, py); p.lineTo(x, y)
+    val tag = if (active >= 0) "${TrackballDrag.degrees.roundToInt()}°" else ""
+    val p = FloatArray(3)
+    fun at(ring: Int, a: Float): Offset { ringPoint(t, ring, a, p); return Offset(c.x + r * p[0], c.y + r * p[1]) }
+    if (active == 3) {
+        val rv = r * ViewRingScale
+        gizmoPath(Path().apply { addOval(Rect(c, rv)) }, GizmoInk.Line, GizmoInk.Thick)
+        gizmoWord(tag, gizmoTagAt(c - Offset(0f, rv)))
+    }
+    if (active != 3) {
+        val seats = trackballSeats(t)
+        for (ring in 0..2) {
+            val on = active == ring
+            if (active in 0..2 && !on) continue   // em uso: só o arco agarrado
+            val seat = if (on) TrackballDrag.seat else seats[ring]
+            if (on) {
+                // O pontinho anda com o objeto; a fatia vai de onde ele saiu até onde está.
+                val sweep = Math.toRadians(TrackballDrag.degrees.toDouble()).toFloat().coerceIn(-2f * PI.toFloat(), 2f * PI.toFloat())
+                val wedge = Path().apply {
+                    moveTo(c.x, c.y)
+                    for (i in 0..48) at(ring, seat - sweep * (1f - i / 48f)).let { lineTo(it.x, it.y) }
+                    close()
+                }
+                drawPath(wedge, AureaSkin.brand.copy(alpha = .22f))
             }
-            val si = (ring * (n + 1) + i) * 3
-            samples[si] = x; samples[si + 1] = y; samples[si + 2] = z
-            px = x; py = y; pz = z
+            gizmoPath(frontArc(ring, t, ::at), if (on) GizmoInk.Line else GizmoInk.Arc, if (on) GizmoInk.Thick else 1.5.dp)
+            val dot = at(ring, seat)
+            if (active == 4) continue   // giro livre: só os arcos
+            gizmoDot(dot, if (on) 5.dp else 3.8.dp)
+            if (on) gizmoWord(tag, gizmoTagAt(dot))
+            else {
+                val q = dot - c
+                val l = q.getDistance()
+                val out = if (l > 1f) q / l else Offset(0f, -1f)
+                gizmoWord("XYZ"[ring].toString(), dot + out * 14.dp.toPx(), GizmoInk.Letter, 11.dp)
+            }
         }
     }
-    for (ring in 0..2) {
-        val dim = active in 0..2 && active != ring
-        drawPath(back[ring], colors[ring].copy(alpha = if (dim) .10f else .22f), style = Stroke(1.2.dp.toPx()))
-    }
-    val order = (0..2).sortedBy { if (it == active) 1 else 0 }
-    for (ring in order) {
-        val hot = active == ring
-        val dim = active in 0..2 && !hot
-        val color = if (hot) GizmoInk.Hot[ring] else colors[ring].copy(alpha = if (dim) .35f else 1f)
-        drawPath(front[ring], halo.copy(alpha = halo.alpha * (if (dim) .4f else 1f)),
-            style = Stroke(if (hot) 7.dp.toPx() else 5.5.dp.toPx(), cap = StrokeCap.Round))
-        drawPath(front[ring], color, style = Stroke(if (hot) 4.dp.toPx() else 2.5.dp.toPx(), cap = StrokeCap.Round))
-    }
-    // Letras EM CIMA do anel (tocar nela pega o anel): na metade da frente, o
-    // ponto mais longe do centro, sem encostar na letra de outro anel; no
-    // empate (anel de frente para a câmera), o lado de cima à direita.
-    val placed = ArrayList<Offset>(3)
-    val minGap = 22.dp.toPx()
-    for (ring in 0..2) {
-        var best = -Float.MAX_VALUE
-        var at = c + Offset(0f, -r)
-        for (i in 0 until n) {
-            val si = (ring * (n + 1) + i) * 3
-            if (samples[si + 2] > .05f) continue
-            val p = Offset(samples[si], samples[si + 1])
-            val q = p - c
-            var score = q.getDistance() + .05f * (q.x - q.y) / 1.414f
-            if (placed.any { (it - p).getDistance() < minGap }) score -= 10_000f
-            if (score > best) { best = score; at = p }
-        }
-        placed += at
-        val dim = active in 0..2 && active != ring
-        drawAxisBadge(at, "XYZ"[ring].toString(), if (active == ring) GizmoInk.Hot[ring] else colors[ring], if (dim) .45f else 1f)
-    }
-    drawCircle(halo, 5.dp.toPx(), c)
-    drawCircle(Color.White, 3.5.dp.toPx(), c)
+    gizmoCenter(c)
     return true
 }
 
+/** A metade da frente do arco num traço só (sem emendas, para a transparência não somar). */
+private fun frontArc(ring: Int, t: FloatArray, at: (Int, Float) -> Offset): Path {
+    val step = (2.0 * Math.PI / RingSteps).toFloat()
+    val p = FloatArray(3)
+    fun front(i: Int): Boolean { ringPoint(t, ring, i * step, p); return p[2] <= 0f }
+    val path = Path()
+    // Começa onde a frente começa; arco todo de frente (plano da tela) fecha a volta.
+    val start = (0 until RingSteps).firstOrNull { front(it) && !front((it + RingSteps - 1) % RingSteps) }
+    if (start == null && !front(0)) return path
+    for (i in 0..RingSteps) {
+        val k = (start ?: 0) + i
+        if (start != null && !front(k % RingSteps)) break
+        val q = at(ring, k * step)
+        if (i == 0) path.moveTo(q.x, q.y) else path.lineTo(q.x, q.y)
+    }
+    return path
+}
+
 /**
- * Toque no trackball: anéis coloridos primeiro (~14 dp), depois o anel cinza,
- * depois a esfera. A parte tocada vale o gesto inteiro; o motor devolve a
+ * Toque no trackball: arcos primeiro (~14 dp), depois o anel de fora,
+ * depois o miolo. A parte tocada vale o gesto inteiro; o motor devolve a
  * Rotação XYZ a cada passo (absoluta desde o toque, sem salto em ±180°) e ela
  * entra pelo caminho do gizmo (chave automática + um passo de desfazer).
  * Falso = o dedo não pegou o trackball (o palco segue com o toque).
@@ -174,6 +199,8 @@ internal suspend fun AwaitPointerEventScope.trackballGesture(
     var began = false
     var moved = false
     var pinch: PointerEvent? = null
+    TrackballDrag.degrees = 0f
+    TrackballDrag.seat = if (part < 3) trackballSeats(t)[part] else 0f
     TrackballDrag.part = part
     val label = when (part) {
         0, 1, 2 -> "girar no eixo ${"XYZ"[part]}"
@@ -207,6 +234,8 @@ internal suspend fun AwaitPointerEventScope.trackballGesture(
             }
             out.copyInto(args, 12, 0, 3)      // continuidade: o próximo passo parte daqui
             out.copyInto(args, 15, 3, 7)
+            // Quanto girou: o giro acumulado na vista, medido no eixo do arco (ou no que houver, no giro livre).
+            TrackballDrag.degrees = trackballDegrees(t, part, out)
             store.gizmoSetComponents(TrackProperty.ROTATION_X, floatArrayOf(out[0], out[1], out[2]))
         }
     } finally {
@@ -215,4 +244,15 @@ internal suspend fun AwaitPointerEventScope.trackballGesture(
     }
     pinch?.let { scenePinchGesture(store, m, it) }
     return true
+}
+
+/** Graus girados desde o toque ([out]: Euler (3) + quaternion acumulado na vista (x, y, z, w)). */
+internal fun trackballDegrees(t: FloatArray, part: Int, out: FloatArray): Float {
+    val s = when (part) {
+        0, 1, 2 -> out[3] * t[2 + part * 3] + out[4] * t[3 + part * 3] + out[5] * t[4 + part * 3]
+        3 -> out[5]
+        else -> kotlin.math.sqrt(out[3] * out[3] + out[4] * out[4] + out[5] * out[5])
+    }
+    val d = Math.toDegrees(2.0 * kotlin.math.atan2(s.toDouble(), out[6].toDouble())).toFloat()
+    return if (part == 4 && d > 180f) 360f - d else d
 }

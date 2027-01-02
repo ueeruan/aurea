@@ -63,14 +63,14 @@ void main() {
     } else if (mode == 2) {
         // Torcer: rotação que decai com a distância — espiral.
         const float fall = 1.0 - smoothstep(0.0, radius, r);
-        uv = inUv + (aurea_rot2(radians(p.p0.y) * fall) - mat2(1.0)) * rel;
+        uv = inUv + (aurea_rot2(radians(p.p0.y) * fall) - mat2(1.0)) * rel * uvPerLayer;
     } else if (mode == 3) {
         // Esfera: o raio é remapeado como uma calota. O centro amplia, a borda
         // encolhe, e `shade` devolve a luz que a calota pegaria.
         const float rr = r / max(radius, 1e-4);
         if (rr < 1.0) {
             const float k = sqrt(max(0.0, 1.0 - rr * rr));
-            uv = inUv + rel * (mix(1.0, 1.0 / max(k, 0.35), clamp(p.p0.y / 100.0, 0.0, 1.0)) - 1.0);
+            uv = inUv + rel * (mix(1.0, 1.0 / max(k, 0.35), clamp(p.p0.y / 100.0, 0.0, 1.0)) - 1.0) * uvPerLayer;
             shade = mix(1.0, 0.55 + 0.75 * k, clamp(p.p0.w, 0.0, 1.0));
         }
     } else {

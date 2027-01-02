@@ -1,0 +1,1001 @@
+7767517
+999 1782
+Input            in0                  0 1 in0
+Convolution      conv_first           1 1 in0 f0 0=64 1=3 4=1 5=1 6=1728
+Split            split_f0             1 8 f0 f0_s0 f0_s1 f0_s2 f0_s3 f0_s4 f0_s5 f0_s6 f0_s7
+Convolution      b0_rdb1_1            1 1 f0_s0 b0r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b0r1o1         1 4 b0r1o1 b0r1o1_s0 b0r1o1_s1 b0r1o1_s2 b0r1o1_s3
+Concat           b0r1cat2             2 1 f0_s1 b0r1o1_s0 b0r1c2
+Convolution      b0_rdb1_2            1 1 b0r1c2 b0r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b0r1o2         1 3 b0r1o2 b0r1o2_s0 b0r1o2_s1 b0r1o2_s2
+Concat           b0r1cat3             3 1 f0_s2 b0r1o1_s1 b0r1o2_s0 b0r1c3
+Convolution      b0_rdb1_3            1 1 b0r1c3 b0r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b0r1o3         1 2 b0r1o3 b0r1o3_s0 b0r1o3_s1
+Concat           b0r1cat4             4 1 f0_s3 b0r1o1_s2 b0r1o2_s1 b0r1o3_s0 b0r1c4
+Convolution      b0_rdb1_4            1 1 b0r1c4 b0r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b0r1cat5             5 1 f0_s4 b0r1o1_s3 b0r1o2_s2 b0r1o3_s1 b0r1o4 b0r1c5
+Convolution      b0_rdb1_5            1 1 b0r1c5 b0r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b0r1add              2 1 f0_s5 b0r1o5 b0r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b0r1           1 6 b0r1 b0r1_s0 b0r1_s1 b0r1_s2 b0r1_s3 b0r1_s4 b0r1_s5
+Convolution      b0_rdb2_1            1 1 b0r1_s0 b0r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b0r2o1         1 4 b0r2o1 b0r2o1_s0 b0r2o1_s1 b0r2o1_s2 b0r2o1_s3
+Concat           b0r2cat2             2 1 b0r1_s1 b0r2o1_s0 b0r2c2
+Convolution      b0_rdb2_2            1 1 b0r2c2 b0r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b0r2o2         1 3 b0r2o2 b0r2o2_s0 b0r2o2_s1 b0r2o2_s2
+Concat           b0r2cat3             3 1 b0r1_s2 b0r2o1_s1 b0r2o2_s0 b0r2c3
+Convolution      b0_rdb2_3            1 1 b0r2c3 b0r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b0r2o3         1 2 b0r2o3 b0r2o3_s0 b0r2o3_s1
+Concat           b0r2cat4             4 1 b0r1_s3 b0r2o1_s2 b0r2o2_s1 b0r2o3_s0 b0r2c4
+Convolution      b0_rdb2_4            1 1 b0r2c4 b0r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b0r2cat5             5 1 b0r1_s4 b0r2o1_s3 b0r2o2_s2 b0r2o3_s1 b0r2o4 b0r2c5
+Convolution      b0_rdb2_5            1 1 b0r2c5 b0r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b0r2add              2 1 b0r1_s5 b0r2o5 b0r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b0r2           1 6 b0r2 b0r2_s0 b0r2_s1 b0r2_s2 b0r2_s3 b0r2_s4 b0r2_s5
+Convolution      b0_rdb3_1            1 1 b0r2_s0 b0r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b0r3o1         1 4 b0r3o1 b0r3o1_s0 b0r3o1_s1 b0r3o1_s2 b0r3o1_s3
+Concat           b0r3cat2             2 1 b0r2_s1 b0r3o1_s0 b0r3c2
+Convolution      b0_rdb3_2            1 1 b0r3c2 b0r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b0r3o2         1 3 b0r3o2 b0r3o2_s0 b0r3o2_s1 b0r3o2_s2
+Concat           b0r3cat3             3 1 b0r2_s2 b0r3o1_s1 b0r3o2_s0 b0r3c3
+Convolution      b0_rdb3_3            1 1 b0r3c3 b0r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b0r3o3         1 2 b0r3o3 b0r3o3_s0 b0r3o3_s1
+Concat           b0r3cat4             4 1 b0r2_s3 b0r3o1_s2 b0r3o2_s1 b0r3o3_s0 b0r3c4
+Convolution      b0_rdb3_4            1 1 b0r3c4 b0r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b0r3cat5             5 1 b0r2_s4 b0r3o1_s3 b0r3o2_s2 b0r3o3_s1 b0r3o4 b0r3c5
+Convolution      b0_rdb3_5            1 1 b0r3c5 b0r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b0r3add              2 1 b0r2_s5 b0r3o5 b0r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b0add                2 1 f0_s6 b0r3 b0 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b0             1 7 b0 b0_s0 b0_s1 b0_s2 b0_s3 b0_s4 b0_s5 b0_s6
+Convolution      b1_rdb1_1            1 1 b0_s0 b1r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b1r1o1         1 4 b1r1o1 b1r1o1_s0 b1r1o1_s1 b1r1o1_s2 b1r1o1_s3
+Concat           b1r1cat2             2 1 b0_s1 b1r1o1_s0 b1r1c2
+Convolution      b1_rdb1_2            1 1 b1r1c2 b1r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b1r1o2         1 3 b1r1o2 b1r1o2_s0 b1r1o2_s1 b1r1o2_s2
+Concat           b1r1cat3             3 1 b0_s2 b1r1o1_s1 b1r1o2_s0 b1r1c3
+Convolution      b1_rdb1_3            1 1 b1r1c3 b1r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b1r1o3         1 2 b1r1o3 b1r1o3_s0 b1r1o3_s1
+Concat           b1r1cat4             4 1 b0_s3 b1r1o1_s2 b1r1o2_s1 b1r1o3_s0 b1r1c4
+Convolution      b1_rdb1_4            1 1 b1r1c4 b1r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b1r1cat5             5 1 b0_s4 b1r1o1_s3 b1r1o2_s2 b1r1o3_s1 b1r1o4 b1r1c5
+Convolution      b1_rdb1_5            1 1 b1r1c5 b1r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b1r1add              2 1 b0_s5 b1r1o5 b1r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b1r1           1 6 b1r1 b1r1_s0 b1r1_s1 b1r1_s2 b1r1_s3 b1r1_s4 b1r1_s5
+Convolution      b1_rdb2_1            1 1 b1r1_s0 b1r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b1r2o1         1 4 b1r2o1 b1r2o1_s0 b1r2o1_s1 b1r2o1_s2 b1r2o1_s3
+Concat           b1r2cat2             2 1 b1r1_s1 b1r2o1_s0 b1r2c2
+Convolution      b1_rdb2_2            1 1 b1r2c2 b1r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b1r2o2         1 3 b1r2o2 b1r2o2_s0 b1r2o2_s1 b1r2o2_s2
+Concat           b1r2cat3             3 1 b1r1_s2 b1r2o1_s1 b1r2o2_s0 b1r2c3
+Convolution      b1_rdb2_3            1 1 b1r2c3 b1r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b1r2o3         1 2 b1r2o3 b1r2o3_s0 b1r2o3_s1
+Concat           b1r2cat4             4 1 b1r1_s3 b1r2o1_s2 b1r2o2_s1 b1r2o3_s0 b1r2c4
+Convolution      b1_rdb2_4            1 1 b1r2c4 b1r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b1r2cat5             5 1 b1r1_s4 b1r2o1_s3 b1r2o2_s2 b1r2o3_s1 b1r2o4 b1r2c5
+Convolution      b1_rdb2_5            1 1 b1r2c5 b1r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b1r2add              2 1 b1r1_s5 b1r2o5 b1r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b1r2           1 6 b1r2 b1r2_s0 b1r2_s1 b1r2_s2 b1r2_s3 b1r2_s4 b1r2_s5
+Convolution      b1_rdb3_1            1 1 b1r2_s0 b1r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b1r3o1         1 4 b1r3o1 b1r3o1_s0 b1r3o1_s1 b1r3o1_s2 b1r3o1_s3
+Concat           b1r3cat2             2 1 b1r2_s1 b1r3o1_s0 b1r3c2
+Convolution      b1_rdb3_2            1 1 b1r3c2 b1r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b1r3o2         1 3 b1r3o2 b1r3o2_s0 b1r3o2_s1 b1r3o2_s2
+Concat           b1r3cat3             3 1 b1r2_s2 b1r3o1_s1 b1r3o2_s0 b1r3c3
+Convolution      b1_rdb3_3            1 1 b1r3c3 b1r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b1r3o3         1 2 b1r3o3 b1r3o3_s0 b1r3o3_s1
+Concat           b1r3cat4             4 1 b1r2_s3 b1r3o1_s2 b1r3o2_s1 b1r3o3_s0 b1r3c4
+Convolution      b1_rdb3_4            1 1 b1r3c4 b1r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b1r3cat5             5 1 b1r2_s4 b1r3o1_s3 b1r3o2_s2 b1r3o3_s1 b1r3o4 b1r3c5
+Convolution      b1_rdb3_5            1 1 b1r3c5 b1r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b1r3add              2 1 b1r2_s5 b1r3o5 b1r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b1add                2 1 b0_s6 b1r3 b1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b1             1 7 b1 b1_s0 b1_s1 b1_s2 b1_s3 b1_s4 b1_s5 b1_s6
+Convolution      b2_rdb1_1            1 1 b1_s0 b2r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b2r1o1         1 4 b2r1o1 b2r1o1_s0 b2r1o1_s1 b2r1o1_s2 b2r1o1_s3
+Concat           b2r1cat2             2 1 b1_s1 b2r1o1_s0 b2r1c2
+Convolution      b2_rdb1_2            1 1 b2r1c2 b2r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b2r1o2         1 3 b2r1o2 b2r1o2_s0 b2r1o2_s1 b2r1o2_s2
+Concat           b2r1cat3             3 1 b1_s2 b2r1o1_s1 b2r1o2_s0 b2r1c3
+Convolution      b2_rdb1_3            1 1 b2r1c3 b2r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b2r1o3         1 2 b2r1o3 b2r1o3_s0 b2r1o3_s1
+Concat           b2r1cat4             4 1 b1_s3 b2r1o1_s2 b2r1o2_s1 b2r1o3_s0 b2r1c4
+Convolution      b2_rdb1_4            1 1 b2r1c4 b2r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b2r1cat5             5 1 b1_s4 b2r1o1_s3 b2r1o2_s2 b2r1o3_s1 b2r1o4 b2r1c5
+Convolution      b2_rdb1_5            1 1 b2r1c5 b2r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b2r1add              2 1 b1_s5 b2r1o5 b2r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b2r1           1 6 b2r1 b2r1_s0 b2r1_s1 b2r1_s2 b2r1_s3 b2r1_s4 b2r1_s5
+Convolution      b2_rdb2_1            1 1 b2r1_s0 b2r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b2r2o1         1 4 b2r2o1 b2r2o1_s0 b2r2o1_s1 b2r2o1_s2 b2r2o1_s3
+Concat           b2r2cat2             2 1 b2r1_s1 b2r2o1_s0 b2r2c2
+Convolution      b2_rdb2_2            1 1 b2r2c2 b2r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b2r2o2         1 3 b2r2o2 b2r2o2_s0 b2r2o2_s1 b2r2o2_s2
+Concat           b2r2cat3             3 1 b2r1_s2 b2r2o1_s1 b2r2o2_s0 b2r2c3
+Convolution      b2_rdb2_3            1 1 b2r2c3 b2r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b2r2o3         1 2 b2r2o3 b2r2o3_s0 b2r2o3_s1
+Concat           b2r2cat4             4 1 b2r1_s3 b2r2o1_s2 b2r2o2_s1 b2r2o3_s0 b2r2c4
+Convolution      b2_rdb2_4            1 1 b2r2c4 b2r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b2r2cat5             5 1 b2r1_s4 b2r2o1_s3 b2r2o2_s2 b2r2o3_s1 b2r2o4 b2r2c5
+Convolution      b2_rdb2_5            1 1 b2r2c5 b2r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b2r2add              2 1 b2r1_s5 b2r2o5 b2r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b2r2           1 6 b2r2 b2r2_s0 b2r2_s1 b2r2_s2 b2r2_s3 b2r2_s4 b2r2_s5
+Convolution      b2_rdb3_1            1 1 b2r2_s0 b2r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b2r3o1         1 4 b2r3o1 b2r3o1_s0 b2r3o1_s1 b2r3o1_s2 b2r3o1_s3
+Concat           b2r3cat2             2 1 b2r2_s1 b2r3o1_s0 b2r3c2
+Convolution      b2_rdb3_2            1 1 b2r3c2 b2r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b2r3o2         1 3 b2r3o2 b2r3o2_s0 b2r3o2_s1 b2r3o2_s2
+Concat           b2r3cat3             3 1 b2r2_s2 b2r3o1_s1 b2r3o2_s0 b2r3c3
+Convolution      b2_rdb3_3            1 1 b2r3c3 b2r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b2r3o3         1 2 b2r3o3 b2r3o3_s0 b2r3o3_s1
+Concat           b2r3cat4             4 1 b2r2_s3 b2r3o1_s2 b2r3o2_s1 b2r3o3_s0 b2r3c4
+Convolution      b2_rdb3_4            1 1 b2r3c4 b2r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b2r3cat5             5 1 b2r2_s4 b2r3o1_s3 b2r3o2_s2 b2r3o3_s1 b2r3o4 b2r3c5
+Convolution      b2_rdb3_5            1 1 b2r3c5 b2r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b2r3add              2 1 b2r2_s5 b2r3o5 b2r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b2add                2 1 b1_s6 b2r3 b2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b2             1 7 b2 b2_s0 b2_s1 b2_s2 b2_s3 b2_s4 b2_s5 b2_s6
+Convolution      b3_rdb1_1            1 1 b2_s0 b3r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b3r1o1         1 4 b3r1o1 b3r1o1_s0 b3r1o1_s1 b3r1o1_s2 b3r1o1_s3
+Concat           b3r1cat2             2 1 b2_s1 b3r1o1_s0 b3r1c2
+Convolution      b3_rdb1_2            1 1 b3r1c2 b3r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b3r1o2         1 3 b3r1o2 b3r1o2_s0 b3r1o2_s1 b3r1o2_s2
+Concat           b3r1cat3             3 1 b2_s2 b3r1o1_s1 b3r1o2_s0 b3r1c3
+Convolution      b3_rdb1_3            1 1 b3r1c3 b3r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b3r1o3         1 2 b3r1o3 b3r1o3_s0 b3r1o3_s1
+Concat           b3r1cat4             4 1 b2_s3 b3r1o1_s2 b3r1o2_s1 b3r1o3_s0 b3r1c4
+Convolution      b3_rdb1_4            1 1 b3r1c4 b3r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b3r1cat5             5 1 b2_s4 b3r1o1_s3 b3r1o2_s2 b3r1o3_s1 b3r1o4 b3r1c5
+Convolution      b3_rdb1_5            1 1 b3r1c5 b3r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b3r1add              2 1 b2_s5 b3r1o5 b3r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b3r1           1 6 b3r1 b3r1_s0 b3r1_s1 b3r1_s2 b3r1_s3 b3r1_s4 b3r1_s5
+Convolution      b3_rdb2_1            1 1 b3r1_s0 b3r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b3r2o1         1 4 b3r2o1 b3r2o1_s0 b3r2o1_s1 b3r2o1_s2 b3r2o1_s3
+Concat           b3r2cat2             2 1 b3r1_s1 b3r2o1_s0 b3r2c2
+Convolution      b3_rdb2_2            1 1 b3r2c2 b3r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b3r2o2         1 3 b3r2o2 b3r2o2_s0 b3r2o2_s1 b3r2o2_s2
+Concat           b3r2cat3             3 1 b3r1_s2 b3r2o1_s1 b3r2o2_s0 b3r2c3
+Convolution      b3_rdb2_3            1 1 b3r2c3 b3r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b3r2o3         1 2 b3r2o3 b3r2o3_s0 b3r2o3_s1
+Concat           b3r2cat4             4 1 b3r1_s3 b3r2o1_s2 b3r2o2_s1 b3r2o3_s0 b3r2c4
+Convolution      b3_rdb2_4            1 1 b3r2c4 b3r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b3r2cat5             5 1 b3r1_s4 b3r2o1_s3 b3r2o2_s2 b3r2o3_s1 b3r2o4 b3r2c5
+Convolution      b3_rdb2_5            1 1 b3r2c5 b3r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b3r2add              2 1 b3r1_s5 b3r2o5 b3r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b3r2           1 6 b3r2 b3r2_s0 b3r2_s1 b3r2_s2 b3r2_s3 b3r2_s4 b3r2_s5
+Convolution      b3_rdb3_1            1 1 b3r2_s0 b3r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b3r3o1         1 4 b3r3o1 b3r3o1_s0 b3r3o1_s1 b3r3o1_s2 b3r3o1_s3
+Concat           b3r3cat2             2 1 b3r2_s1 b3r3o1_s0 b3r3c2
+Convolution      b3_rdb3_2            1 1 b3r3c2 b3r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b3r3o2         1 3 b3r3o2 b3r3o2_s0 b3r3o2_s1 b3r3o2_s2
+Concat           b3r3cat3             3 1 b3r2_s2 b3r3o1_s1 b3r3o2_s0 b3r3c3
+Convolution      b3_rdb3_3            1 1 b3r3c3 b3r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b3r3o3         1 2 b3r3o3 b3r3o3_s0 b3r3o3_s1
+Concat           b3r3cat4             4 1 b3r2_s3 b3r3o1_s2 b3r3o2_s1 b3r3o3_s0 b3r3c4
+Convolution      b3_rdb3_4            1 1 b3r3c4 b3r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b3r3cat5             5 1 b3r2_s4 b3r3o1_s3 b3r3o2_s2 b3r3o3_s1 b3r3o4 b3r3c5
+Convolution      b3_rdb3_5            1 1 b3r3c5 b3r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b3r3add              2 1 b3r2_s5 b3r3o5 b3r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b3add                2 1 b2_s6 b3r3 b3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b3             1 7 b3 b3_s0 b3_s1 b3_s2 b3_s3 b3_s4 b3_s5 b3_s6
+Convolution      b4_rdb1_1            1 1 b3_s0 b4r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b4r1o1         1 4 b4r1o1 b4r1o1_s0 b4r1o1_s1 b4r1o1_s2 b4r1o1_s3
+Concat           b4r1cat2             2 1 b3_s1 b4r1o1_s0 b4r1c2
+Convolution      b4_rdb1_2            1 1 b4r1c2 b4r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b4r1o2         1 3 b4r1o2 b4r1o2_s0 b4r1o2_s1 b4r1o2_s2
+Concat           b4r1cat3             3 1 b3_s2 b4r1o1_s1 b4r1o2_s0 b4r1c3
+Convolution      b4_rdb1_3            1 1 b4r1c3 b4r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b4r1o3         1 2 b4r1o3 b4r1o3_s0 b4r1o3_s1
+Concat           b4r1cat4             4 1 b3_s3 b4r1o1_s2 b4r1o2_s1 b4r1o3_s0 b4r1c4
+Convolution      b4_rdb1_4            1 1 b4r1c4 b4r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b4r1cat5             5 1 b3_s4 b4r1o1_s3 b4r1o2_s2 b4r1o3_s1 b4r1o4 b4r1c5
+Convolution      b4_rdb1_5            1 1 b4r1c5 b4r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b4r1add              2 1 b3_s5 b4r1o5 b4r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b4r1           1 6 b4r1 b4r1_s0 b4r1_s1 b4r1_s2 b4r1_s3 b4r1_s4 b4r1_s5
+Convolution      b4_rdb2_1            1 1 b4r1_s0 b4r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b4r2o1         1 4 b4r2o1 b4r2o1_s0 b4r2o1_s1 b4r2o1_s2 b4r2o1_s3
+Concat           b4r2cat2             2 1 b4r1_s1 b4r2o1_s0 b4r2c2
+Convolution      b4_rdb2_2            1 1 b4r2c2 b4r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b4r2o2         1 3 b4r2o2 b4r2o2_s0 b4r2o2_s1 b4r2o2_s2
+Concat           b4r2cat3             3 1 b4r1_s2 b4r2o1_s1 b4r2o2_s0 b4r2c3
+Convolution      b4_rdb2_3            1 1 b4r2c3 b4r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b4r2o3         1 2 b4r2o3 b4r2o3_s0 b4r2o3_s1
+Concat           b4r2cat4             4 1 b4r1_s3 b4r2o1_s2 b4r2o2_s1 b4r2o3_s0 b4r2c4
+Convolution      b4_rdb2_4            1 1 b4r2c4 b4r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b4r2cat5             5 1 b4r1_s4 b4r2o1_s3 b4r2o2_s2 b4r2o3_s1 b4r2o4 b4r2c5
+Convolution      b4_rdb2_5            1 1 b4r2c5 b4r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b4r2add              2 1 b4r1_s5 b4r2o5 b4r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b4r2           1 6 b4r2 b4r2_s0 b4r2_s1 b4r2_s2 b4r2_s3 b4r2_s4 b4r2_s5
+Convolution      b4_rdb3_1            1 1 b4r2_s0 b4r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b4r3o1         1 4 b4r3o1 b4r3o1_s0 b4r3o1_s1 b4r3o1_s2 b4r3o1_s3
+Concat           b4r3cat2             2 1 b4r2_s1 b4r3o1_s0 b4r3c2
+Convolution      b4_rdb3_2            1 1 b4r3c2 b4r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b4r3o2         1 3 b4r3o2 b4r3o2_s0 b4r3o2_s1 b4r3o2_s2
+Concat           b4r3cat3             3 1 b4r2_s2 b4r3o1_s1 b4r3o2_s0 b4r3c3
+Convolution      b4_rdb3_3            1 1 b4r3c3 b4r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b4r3o3         1 2 b4r3o3 b4r3o3_s0 b4r3o3_s1
+Concat           b4r3cat4             4 1 b4r2_s3 b4r3o1_s2 b4r3o2_s1 b4r3o3_s0 b4r3c4
+Convolution      b4_rdb3_4            1 1 b4r3c4 b4r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b4r3cat5             5 1 b4r2_s4 b4r3o1_s3 b4r3o2_s2 b4r3o3_s1 b4r3o4 b4r3c5
+Convolution      b4_rdb3_5            1 1 b4r3c5 b4r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b4r3add              2 1 b4r2_s5 b4r3o5 b4r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b4add                2 1 b3_s6 b4r3 b4 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b4             1 7 b4 b4_s0 b4_s1 b4_s2 b4_s3 b4_s4 b4_s5 b4_s6
+Convolution      b5_rdb1_1            1 1 b4_s0 b5r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b5r1o1         1 4 b5r1o1 b5r1o1_s0 b5r1o1_s1 b5r1o1_s2 b5r1o1_s3
+Concat           b5r1cat2             2 1 b4_s1 b5r1o1_s0 b5r1c2
+Convolution      b5_rdb1_2            1 1 b5r1c2 b5r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b5r1o2         1 3 b5r1o2 b5r1o2_s0 b5r1o2_s1 b5r1o2_s2
+Concat           b5r1cat3             3 1 b4_s2 b5r1o1_s1 b5r1o2_s0 b5r1c3
+Convolution      b5_rdb1_3            1 1 b5r1c3 b5r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b5r1o3         1 2 b5r1o3 b5r1o3_s0 b5r1o3_s1
+Concat           b5r1cat4             4 1 b4_s3 b5r1o1_s2 b5r1o2_s1 b5r1o3_s0 b5r1c4
+Convolution      b5_rdb1_4            1 1 b5r1c4 b5r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b5r1cat5             5 1 b4_s4 b5r1o1_s3 b5r1o2_s2 b5r1o3_s1 b5r1o4 b5r1c5
+Convolution      b5_rdb1_5            1 1 b5r1c5 b5r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b5r1add              2 1 b4_s5 b5r1o5 b5r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b5r1           1 6 b5r1 b5r1_s0 b5r1_s1 b5r1_s2 b5r1_s3 b5r1_s4 b5r1_s5
+Convolution      b5_rdb2_1            1 1 b5r1_s0 b5r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b5r2o1         1 4 b5r2o1 b5r2o1_s0 b5r2o1_s1 b5r2o1_s2 b5r2o1_s3
+Concat           b5r2cat2             2 1 b5r1_s1 b5r2o1_s0 b5r2c2
+Convolution      b5_rdb2_2            1 1 b5r2c2 b5r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b5r2o2         1 3 b5r2o2 b5r2o2_s0 b5r2o2_s1 b5r2o2_s2
+Concat           b5r2cat3             3 1 b5r1_s2 b5r2o1_s1 b5r2o2_s0 b5r2c3
+Convolution      b5_rdb2_3            1 1 b5r2c3 b5r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b5r2o3         1 2 b5r2o3 b5r2o3_s0 b5r2o3_s1
+Concat           b5r2cat4             4 1 b5r1_s3 b5r2o1_s2 b5r2o2_s1 b5r2o3_s0 b5r2c4
+Convolution      b5_rdb2_4            1 1 b5r2c4 b5r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b5r2cat5             5 1 b5r1_s4 b5r2o1_s3 b5r2o2_s2 b5r2o3_s1 b5r2o4 b5r2c5
+Convolution      b5_rdb2_5            1 1 b5r2c5 b5r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b5r2add              2 1 b5r1_s5 b5r2o5 b5r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b5r2           1 6 b5r2 b5r2_s0 b5r2_s1 b5r2_s2 b5r2_s3 b5r2_s4 b5r2_s5
+Convolution      b5_rdb3_1            1 1 b5r2_s0 b5r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b5r3o1         1 4 b5r3o1 b5r3o1_s0 b5r3o1_s1 b5r3o1_s2 b5r3o1_s3
+Concat           b5r3cat2             2 1 b5r2_s1 b5r3o1_s0 b5r3c2
+Convolution      b5_rdb3_2            1 1 b5r3c2 b5r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b5r3o2         1 3 b5r3o2 b5r3o2_s0 b5r3o2_s1 b5r3o2_s2
+Concat           b5r3cat3             3 1 b5r2_s2 b5r3o1_s1 b5r3o2_s0 b5r3c3
+Convolution      b5_rdb3_3            1 1 b5r3c3 b5r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b5r3o3         1 2 b5r3o3 b5r3o3_s0 b5r3o3_s1
+Concat           b5r3cat4             4 1 b5r2_s3 b5r3o1_s2 b5r3o2_s1 b5r3o3_s0 b5r3c4
+Convolution      b5_rdb3_4            1 1 b5r3c4 b5r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b5r3cat5             5 1 b5r2_s4 b5r3o1_s3 b5r3o2_s2 b5r3o3_s1 b5r3o4 b5r3c5
+Convolution      b5_rdb3_5            1 1 b5r3c5 b5r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b5r3add              2 1 b5r2_s5 b5r3o5 b5r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b5add                2 1 b4_s6 b5r3 b5 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b5             1 7 b5 b5_s0 b5_s1 b5_s2 b5_s3 b5_s4 b5_s5 b5_s6
+Convolution      b6_rdb1_1            1 1 b5_s0 b6r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b6r1o1         1 4 b6r1o1 b6r1o1_s0 b6r1o1_s1 b6r1o1_s2 b6r1o1_s3
+Concat           b6r1cat2             2 1 b5_s1 b6r1o1_s0 b6r1c2
+Convolution      b6_rdb1_2            1 1 b6r1c2 b6r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b6r1o2         1 3 b6r1o2 b6r1o2_s0 b6r1o2_s1 b6r1o2_s2
+Concat           b6r1cat3             3 1 b5_s2 b6r1o1_s1 b6r1o2_s0 b6r1c3
+Convolution      b6_rdb1_3            1 1 b6r1c3 b6r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b6r1o3         1 2 b6r1o3 b6r1o3_s0 b6r1o3_s1
+Concat           b6r1cat4             4 1 b5_s3 b6r1o1_s2 b6r1o2_s1 b6r1o3_s0 b6r1c4
+Convolution      b6_rdb1_4            1 1 b6r1c4 b6r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b6r1cat5             5 1 b5_s4 b6r1o1_s3 b6r1o2_s2 b6r1o3_s1 b6r1o4 b6r1c5
+Convolution      b6_rdb1_5            1 1 b6r1c5 b6r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b6r1add              2 1 b5_s5 b6r1o5 b6r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b6r1           1 6 b6r1 b6r1_s0 b6r1_s1 b6r1_s2 b6r1_s3 b6r1_s4 b6r1_s5
+Convolution      b6_rdb2_1            1 1 b6r1_s0 b6r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b6r2o1         1 4 b6r2o1 b6r2o1_s0 b6r2o1_s1 b6r2o1_s2 b6r2o1_s3
+Concat           b6r2cat2             2 1 b6r1_s1 b6r2o1_s0 b6r2c2
+Convolution      b6_rdb2_2            1 1 b6r2c2 b6r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b6r2o2         1 3 b6r2o2 b6r2o2_s0 b6r2o2_s1 b6r2o2_s2
+Concat           b6r2cat3             3 1 b6r1_s2 b6r2o1_s1 b6r2o2_s0 b6r2c3
+Convolution      b6_rdb2_3            1 1 b6r2c3 b6r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b6r2o3         1 2 b6r2o3 b6r2o3_s0 b6r2o3_s1
+Concat           b6r2cat4             4 1 b6r1_s3 b6r2o1_s2 b6r2o2_s1 b6r2o3_s0 b6r2c4
+Convolution      b6_rdb2_4            1 1 b6r2c4 b6r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b6r2cat5             5 1 b6r1_s4 b6r2o1_s3 b6r2o2_s2 b6r2o3_s1 b6r2o4 b6r2c5
+Convolution      b6_rdb2_5            1 1 b6r2c5 b6r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b6r2add              2 1 b6r1_s5 b6r2o5 b6r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b6r2           1 6 b6r2 b6r2_s0 b6r2_s1 b6r2_s2 b6r2_s3 b6r2_s4 b6r2_s5
+Convolution      b6_rdb3_1            1 1 b6r2_s0 b6r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b6r3o1         1 4 b6r3o1 b6r3o1_s0 b6r3o1_s1 b6r3o1_s2 b6r3o1_s3
+Concat           b6r3cat2             2 1 b6r2_s1 b6r3o1_s0 b6r3c2
+Convolution      b6_rdb3_2            1 1 b6r3c2 b6r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b6r3o2         1 3 b6r3o2 b6r3o2_s0 b6r3o2_s1 b6r3o2_s2
+Concat           b6r3cat3             3 1 b6r2_s2 b6r3o1_s1 b6r3o2_s0 b6r3c3
+Convolution      b6_rdb3_3            1 1 b6r3c3 b6r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b6r3o3         1 2 b6r3o3 b6r3o3_s0 b6r3o3_s1
+Concat           b6r3cat4             4 1 b6r2_s3 b6r3o1_s2 b6r3o2_s1 b6r3o3_s0 b6r3c4
+Convolution      b6_rdb3_4            1 1 b6r3c4 b6r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b6r3cat5             5 1 b6r2_s4 b6r3o1_s3 b6r3o2_s2 b6r3o3_s1 b6r3o4 b6r3c5
+Convolution      b6_rdb3_5            1 1 b6r3c5 b6r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b6r3add              2 1 b6r2_s5 b6r3o5 b6r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b6add                2 1 b5_s6 b6r3 b6 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b6             1 7 b6 b6_s0 b6_s1 b6_s2 b6_s3 b6_s4 b6_s5 b6_s6
+Convolution      b7_rdb1_1            1 1 b6_s0 b7r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b7r1o1         1 4 b7r1o1 b7r1o1_s0 b7r1o1_s1 b7r1o1_s2 b7r1o1_s3
+Concat           b7r1cat2             2 1 b6_s1 b7r1o1_s0 b7r1c2
+Convolution      b7_rdb1_2            1 1 b7r1c2 b7r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b7r1o2         1 3 b7r1o2 b7r1o2_s0 b7r1o2_s1 b7r1o2_s2
+Concat           b7r1cat3             3 1 b6_s2 b7r1o1_s1 b7r1o2_s0 b7r1c3
+Convolution      b7_rdb1_3            1 1 b7r1c3 b7r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b7r1o3         1 2 b7r1o3 b7r1o3_s0 b7r1o3_s1
+Concat           b7r1cat4             4 1 b6_s3 b7r1o1_s2 b7r1o2_s1 b7r1o3_s0 b7r1c4
+Convolution      b7_rdb1_4            1 1 b7r1c4 b7r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b7r1cat5             5 1 b6_s4 b7r1o1_s3 b7r1o2_s2 b7r1o3_s1 b7r1o4 b7r1c5
+Convolution      b7_rdb1_5            1 1 b7r1c5 b7r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b7r1add              2 1 b6_s5 b7r1o5 b7r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b7r1           1 6 b7r1 b7r1_s0 b7r1_s1 b7r1_s2 b7r1_s3 b7r1_s4 b7r1_s5
+Convolution      b7_rdb2_1            1 1 b7r1_s0 b7r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b7r2o1         1 4 b7r2o1 b7r2o1_s0 b7r2o1_s1 b7r2o1_s2 b7r2o1_s3
+Concat           b7r2cat2             2 1 b7r1_s1 b7r2o1_s0 b7r2c2
+Convolution      b7_rdb2_2            1 1 b7r2c2 b7r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b7r2o2         1 3 b7r2o2 b7r2o2_s0 b7r2o2_s1 b7r2o2_s2
+Concat           b7r2cat3             3 1 b7r1_s2 b7r2o1_s1 b7r2o2_s0 b7r2c3
+Convolution      b7_rdb2_3            1 1 b7r2c3 b7r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b7r2o3         1 2 b7r2o3 b7r2o3_s0 b7r2o3_s1
+Concat           b7r2cat4             4 1 b7r1_s3 b7r2o1_s2 b7r2o2_s1 b7r2o3_s0 b7r2c4
+Convolution      b7_rdb2_4            1 1 b7r2c4 b7r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b7r2cat5             5 1 b7r1_s4 b7r2o1_s3 b7r2o2_s2 b7r2o3_s1 b7r2o4 b7r2c5
+Convolution      b7_rdb2_5            1 1 b7r2c5 b7r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b7r2add              2 1 b7r1_s5 b7r2o5 b7r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b7r2           1 6 b7r2 b7r2_s0 b7r2_s1 b7r2_s2 b7r2_s3 b7r2_s4 b7r2_s5
+Convolution      b7_rdb3_1            1 1 b7r2_s0 b7r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b7r3o1         1 4 b7r3o1 b7r3o1_s0 b7r3o1_s1 b7r3o1_s2 b7r3o1_s3
+Concat           b7r3cat2             2 1 b7r2_s1 b7r3o1_s0 b7r3c2
+Convolution      b7_rdb3_2            1 1 b7r3c2 b7r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b7r3o2         1 3 b7r3o2 b7r3o2_s0 b7r3o2_s1 b7r3o2_s2
+Concat           b7r3cat3             3 1 b7r2_s2 b7r3o1_s1 b7r3o2_s0 b7r3c3
+Convolution      b7_rdb3_3            1 1 b7r3c3 b7r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b7r3o3         1 2 b7r3o3 b7r3o3_s0 b7r3o3_s1
+Concat           b7r3cat4             4 1 b7r2_s3 b7r3o1_s2 b7r3o2_s1 b7r3o3_s0 b7r3c4
+Convolution      b7_rdb3_4            1 1 b7r3c4 b7r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b7r3cat5             5 1 b7r2_s4 b7r3o1_s3 b7r3o2_s2 b7r3o3_s1 b7r3o4 b7r3c5
+Convolution      b7_rdb3_5            1 1 b7r3c5 b7r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b7r3add              2 1 b7r2_s5 b7r3o5 b7r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b7add                2 1 b6_s6 b7r3 b7 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b7             1 7 b7 b7_s0 b7_s1 b7_s2 b7_s3 b7_s4 b7_s5 b7_s6
+Convolution      b8_rdb1_1            1 1 b7_s0 b8r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b8r1o1         1 4 b8r1o1 b8r1o1_s0 b8r1o1_s1 b8r1o1_s2 b8r1o1_s3
+Concat           b8r1cat2             2 1 b7_s1 b8r1o1_s0 b8r1c2
+Convolution      b8_rdb1_2            1 1 b8r1c2 b8r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b8r1o2         1 3 b8r1o2 b8r1o2_s0 b8r1o2_s1 b8r1o2_s2
+Concat           b8r1cat3             3 1 b7_s2 b8r1o1_s1 b8r1o2_s0 b8r1c3
+Convolution      b8_rdb1_3            1 1 b8r1c3 b8r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b8r1o3         1 2 b8r1o3 b8r1o3_s0 b8r1o3_s1
+Concat           b8r1cat4             4 1 b7_s3 b8r1o1_s2 b8r1o2_s1 b8r1o3_s0 b8r1c4
+Convolution      b8_rdb1_4            1 1 b8r1c4 b8r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b8r1cat5             5 1 b7_s4 b8r1o1_s3 b8r1o2_s2 b8r1o3_s1 b8r1o4 b8r1c5
+Convolution      b8_rdb1_5            1 1 b8r1c5 b8r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b8r1add              2 1 b7_s5 b8r1o5 b8r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b8r1           1 6 b8r1 b8r1_s0 b8r1_s1 b8r1_s2 b8r1_s3 b8r1_s4 b8r1_s5
+Convolution      b8_rdb2_1            1 1 b8r1_s0 b8r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b8r2o1         1 4 b8r2o1 b8r2o1_s0 b8r2o1_s1 b8r2o1_s2 b8r2o1_s3
+Concat           b8r2cat2             2 1 b8r1_s1 b8r2o1_s0 b8r2c2
+Convolution      b8_rdb2_2            1 1 b8r2c2 b8r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b8r2o2         1 3 b8r2o2 b8r2o2_s0 b8r2o2_s1 b8r2o2_s2
+Concat           b8r2cat3             3 1 b8r1_s2 b8r2o1_s1 b8r2o2_s0 b8r2c3
+Convolution      b8_rdb2_3            1 1 b8r2c3 b8r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b8r2o3         1 2 b8r2o3 b8r2o3_s0 b8r2o3_s1
+Concat           b8r2cat4             4 1 b8r1_s3 b8r2o1_s2 b8r2o2_s1 b8r2o3_s0 b8r2c4
+Convolution      b8_rdb2_4            1 1 b8r2c4 b8r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b8r2cat5             5 1 b8r1_s4 b8r2o1_s3 b8r2o2_s2 b8r2o3_s1 b8r2o4 b8r2c5
+Convolution      b8_rdb2_5            1 1 b8r2c5 b8r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b8r2add              2 1 b8r1_s5 b8r2o5 b8r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b8r2           1 6 b8r2 b8r2_s0 b8r2_s1 b8r2_s2 b8r2_s3 b8r2_s4 b8r2_s5
+Convolution      b8_rdb3_1            1 1 b8r2_s0 b8r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b8r3o1         1 4 b8r3o1 b8r3o1_s0 b8r3o1_s1 b8r3o1_s2 b8r3o1_s3
+Concat           b8r3cat2             2 1 b8r2_s1 b8r3o1_s0 b8r3c2
+Convolution      b8_rdb3_2            1 1 b8r3c2 b8r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b8r3o2         1 3 b8r3o2 b8r3o2_s0 b8r3o2_s1 b8r3o2_s2
+Concat           b8r3cat3             3 1 b8r2_s2 b8r3o1_s1 b8r3o2_s0 b8r3c3
+Convolution      b8_rdb3_3            1 1 b8r3c3 b8r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b8r3o3         1 2 b8r3o3 b8r3o3_s0 b8r3o3_s1
+Concat           b8r3cat4             4 1 b8r2_s3 b8r3o1_s2 b8r3o2_s1 b8r3o3_s0 b8r3c4
+Convolution      b8_rdb3_4            1 1 b8r3c4 b8r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b8r3cat5             5 1 b8r2_s4 b8r3o1_s3 b8r3o2_s2 b8r3o3_s1 b8r3o4 b8r3c5
+Convolution      b8_rdb3_5            1 1 b8r3c5 b8r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b8r3add              2 1 b8r2_s5 b8r3o5 b8r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b8add                2 1 b7_s6 b8r3 b8 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b8             1 7 b8 b8_s0 b8_s1 b8_s2 b8_s3 b8_s4 b8_s5 b8_s6
+Convolution      b9_rdb1_1            1 1 b8_s0 b9r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b9r1o1         1 4 b9r1o1 b9r1o1_s0 b9r1o1_s1 b9r1o1_s2 b9r1o1_s3
+Concat           b9r1cat2             2 1 b8_s1 b9r1o1_s0 b9r1c2
+Convolution      b9_rdb1_2            1 1 b9r1c2 b9r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b9r1o2         1 3 b9r1o2 b9r1o2_s0 b9r1o2_s1 b9r1o2_s2
+Concat           b9r1cat3             3 1 b8_s2 b9r1o1_s1 b9r1o2_s0 b9r1c3
+Convolution      b9_rdb1_3            1 1 b9r1c3 b9r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b9r1o3         1 2 b9r1o3 b9r1o3_s0 b9r1o3_s1
+Concat           b9r1cat4             4 1 b8_s3 b9r1o1_s2 b9r1o2_s1 b9r1o3_s0 b9r1c4
+Convolution      b9_rdb1_4            1 1 b9r1c4 b9r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b9r1cat5             5 1 b8_s4 b9r1o1_s3 b9r1o2_s2 b9r1o3_s1 b9r1o4 b9r1c5
+Convolution      b9_rdb1_5            1 1 b9r1c5 b9r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b9r1add              2 1 b8_s5 b9r1o5 b9r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b9r1           1 6 b9r1 b9r1_s0 b9r1_s1 b9r1_s2 b9r1_s3 b9r1_s4 b9r1_s5
+Convolution      b9_rdb2_1            1 1 b9r1_s0 b9r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b9r2o1         1 4 b9r2o1 b9r2o1_s0 b9r2o1_s1 b9r2o1_s2 b9r2o1_s3
+Concat           b9r2cat2             2 1 b9r1_s1 b9r2o1_s0 b9r2c2
+Convolution      b9_rdb2_2            1 1 b9r2c2 b9r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b9r2o2         1 3 b9r2o2 b9r2o2_s0 b9r2o2_s1 b9r2o2_s2
+Concat           b9r2cat3             3 1 b9r1_s2 b9r2o1_s1 b9r2o2_s0 b9r2c3
+Convolution      b9_rdb2_3            1 1 b9r2c3 b9r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b9r2o3         1 2 b9r2o3 b9r2o3_s0 b9r2o3_s1
+Concat           b9r2cat4             4 1 b9r1_s3 b9r2o1_s2 b9r2o2_s1 b9r2o3_s0 b9r2c4
+Convolution      b9_rdb2_4            1 1 b9r2c4 b9r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b9r2cat5             5 1 b9r1_s4 b9r2o1_s3 b9r2o2_s2 b9r2o3_s1 b9r2o4 b9r2c5
+Convolution      b9_rdb2_5            1 1 b9r2c5 b9r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b9r2add              2 1 b9r1_s5 b9r2o5 b9r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b9r2           1 6 b9r2 b9r2_s0 b9r2_s1 b9r2_s2 b9r2_s3 b9r2_s4 b9r2_s5
+Convolution      b9_rdb3_1            1 1 b9r2_s0 b9r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b9r3o1         1 4 b9r3o1 b9r3o1_s0 b9r3o1_s1 b9r3o1_s2 b9r3o1_s3
+Concat           b9r3cat2             2 1 b9r2_s1 b9r3o1_s0 b9r3c2
+Convolution      b9_rdb3_2            1 1 b9r3c2 b9r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b9r3o2         1 3 b9r3o2 b9r3o2_s0 b9r3o2_s1 b9r3o2_s2
+Concat           b9r3cat3             3 1 b9r2_s2 b9r3o1_s1 b9r3o2_s0 b9r3c3
+Convolution      b9_rdb3_3            1 1 b9r3c3 b9r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b9r3o3         1 2 b9r3o3 b9r3o3_s0 b9r3o3_s1
+Concat           b9r3cat4             4 1 b9r2_s3 b9r3o1_s2 b9r3o2_s1 b9r3o3_s0 b9r3c4
+Convolution      b9_rdb3_4            1 1 b9r3c4 b9r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b9r3cat5             5 1 b9r2_s4 b9r3o1_s3 b9r3o2_s2 b9r3o3_s1 b9r3o4 b9r3c5
+Convolution      b9_rdb3_5            1 1 b9r3c5 b9r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b9r3add              2 1 b9r2_s5 b9r3o5 b9r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b9add                2 1 b8_s6 b9r3 b9 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b9             1 7 b9 b9_s0 b9_s1 b9_s2 b9_s3 b9_s4 b9_s5 b9_s6
+Convolution      b10_rdb1_1           1 1 b9_s0 b10r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b10r1o1        1 4 b10r1o1 b10r1o1_s0 b10r1o1_s1 b10r1o1_s2 b10r1o1_s3
+Concat           b10r1cat2            2 1 b9_s1 b10r1o1_s0 b10r1c2
+Convolution      b10_rdb1_2           1 1 b10r1c2 b10r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b10r1o2        1 3 b10r1o2 b10r1o2_s0 b10r1o2_s1 b10r1o2_s2
+Concat           b10r1cat3            3 1 b9_s2 b10r1o1_s1 b10r1o2_s0 b10r1c3
+Convolution      b10_rdb1_3           1 1 b10r1c3 b10r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b10r1o3        1 2 b10r1o3 b10r1o3_s0 b10r1o3_s1
+Concat           b10r1cat4            4 1 b9_s3 b10r1o1_s2 b10r1o2_s1 b10r1o3_s0 b10r1c4
+Convolution      b10_rdb1_4           1 1 b10r1c4 b10r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b10r1cat5            5 1 b9_s4 b10r1o1_s3 b10r1o2_s2 b10r1o3_s1 b10r1o4 b10r1c5
+Convolution      b10_rdb1_5           1 1 b10r1c5 b10r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b10r1add             2 1 b9_s5 b10r1o5 b10r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b10r1          1 6 b10r1 b10r1_s0 b10r1_s1 b10r1_s2 b10r1_s3 b10r1_s4 b10r1_s5
+Convolution      b10_rdb2_1           1 1 b10r1_s0 b10r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b10r2o1        1 4 b10r2o1 b10r2o1_s0 b10r2o1_s1 b10r2o1_s2 b10r2o1_s3
+Concat           b10r2cat2            2 1 b10r1_s1 b10r2o1_s0 b10r2c2
+Convolution      b10_rdb2_2           1 1 b10r2c2 b10r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b10r2o2        1 3 b10r2o2 b10r2o2_s0 b10r2o2_s1 b10r2o2_s2
+Concat           b10r2cat3            3 1 b10r1_s2 b10r2o1_s1 b10r2o2_s0 b10r2c3
+Convolution      b10_rdb2_3           1 1 b10r2c3 b10r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b10r2o3        1 2 b10r2o3 b10r2o3_s0 b10r2o3_s1
+Concat           b10r2cat4            4 1 b10r1_s3 b10r2o1_s2 b10r2o2_s1 b10r2o3_s0 b10r2c4
+Convolution      b10_rdb2_4           1 1 b10r2c4 b10r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b10r2cat5            5 1 b10r1_s4 b10r2o1_s3 b10r2o2_s2 b10r2o3_s1 b10r2o4 b10r2c5
+Convolution      b10_rdb2_5           1 1 b10r2c5 b10r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b10r2add             2 1 b10r1_s5 b10r2o5 b10r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b10r2          1 6 b10r2 b10r2_s0 b10r2_s1 b10r2_s2 b10r2_s3 b10r2_s4 b10r2_s5
+Convolution      b10_rdb3_1           1 1 b10r2_s0 b10r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b10r3o1        1 4 b10r3o1 b10r3o1_s0 b10r3o1_s1 b10r3o1_s2 b10r3o1_s3
+Concat           b10r3cat2            2 1 b10r2_s1 b10r3o1_s0 b10r3c2
+Convolution      b10_rdb3_2           1 1 b10r3c2 b10r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b10r3o2        1 3 b10r3o2 b10r3o2_s0 b10r3o2_s1 b10r3o2_s2
+Concat           b10r3cat3            3 1 b10r2_s2 b10r3o1_s1 b10r3o2_s0 b10r3c3
+Convolution      b10_rdb3_3           1 1 b10r3c3 b10r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b10r3o3        1 2 b10r3o3 b10r3o3_s0 b10r3o3_s1
+Concat           b10r3cat4            4 1 b10r2_s3 b10r3o1_s2 b10r3o2_s1 b10r3o3_s0 b10r3c4
+Convolution      b10_rdb3_4           1 1 b10r3c4 b10r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b10r3cat5            5 1 b10r2_s4 b10r3o1_s3 b10r3o2_s2 b10r3o3_s1 b10r3o4 b10r3c5
+Convolution      b10_rdb3_5           1 1 b10r3c5 b10r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b10r3add             2 1 b10r2_s5 b10r3o5 b10r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b10add               2 1 b9_s6 b10r3 b10 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b10            1 7 b10 b10_s0 b10_s1 b10_s2 b10_s3 b10_s4 b10_s5 b10_s6
+Convolution      b11_rdb1_1           1 1 b10_s0 b11r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b11r1o1        1 4 b11r1o1 b11r1o1_s0 b11r1o1_s1 b11r1o1_s2 b11r1o1_s3
+Concat           b11r1cat2            2 1 b10_s1 b11r1o1_s0 b11r1c2
+Convolution      b11_rdb1_2           1 1 b11r1c2 b11r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b11r1o2        1 3 b11r1o2 b11r1o2_s0 b11r1o2_s1 b11r1o2_s2
+Concat           b11r1cat3            3 1 b10_s2 b11r1o1_s1 b11r1o2_s0 b11r1c3
+Convolution      b11_rdb1_3           1 1 b11r1c3 b11r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b11r1o3        1 2 b11r1o3 b11r1o3_s0 b11r1o3_s1
+Concat           b11r1cat4            4 1 b10_s3 b11r1o1_s2 b11r1o2_s1 b11r1o3_s0 b11r1c4
+Convolution      b11_rdb1_4           1 1 b11r1c4 b11r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b11r1cat5            5 1 b10_s4 b11r1o1_s3 b11r1o2_s2 b11r1o3_s1 b11r1o4 b11r1c5
+Convolution      b11_rdb1_5           1 1 b11r1c5 b11r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b11r1add             2 1 b10_s5 b11r1o5 b11r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b11r1          1 6 b11r1 b11r1_s0 b11r1_s1 b11r1_s2 b11r1_s3 b11r1_s4 b11r1_s5
+Convolution      b11_rdb2_1           1 1 b11r1_s0 b11r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b11r2o1        1 4 b11r2o1 b11r2o1_s0 b11r2o1_s1 b11r2o1_s2 b11r2o1_s3
+Concat           b11r2cat2            2 1 b11r1_s1 b11r2o1_s0 b11r2c2
+Convolution      b11_rdb2_2           1 1 b11r2c2 b11r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b11r2o2        1 3 b11r2o2 b11r2o2_s0 b11r2o2_s1 b11r2o2_s2
+Concat           b11r2cat3            3 1 b11r1_s2 b11r2o1_s1 b11r2o2_s0 b11r2c3
+Convolution      b11_rdb2_3           1 1 b11r2c3 b11r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b11r2o3        1 2 b11r2o3 b11r2o3_s0 b11r2o3_s1
+Concat           b11r2cat4            4 1 b11r1_s3 b11r2o1_s2 b11r2o2_s1 b11r2o3_s0 b11r2c4
+Convolution      b11_rdb2_4           1 1 b11r2c4 b11r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b11r2cat5            5 1 b11r1_s4 b11r2o1_s3 b11r2o2_s2 b11r2o3_s1 b11r2o4 b11r2c5
+Convolution      b11_rdb2_5           1 1 b11r2c5 b11r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b11r2add             2 1 b11r1_s5 b11r2o5 b11r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b11r2          1 6 b11r2 b11r2_s0 b11r2_s1 b11r2_s2 b11r2_s3 b11r2_s4 b11r2_s5
+Convolution      b11_rdb3_1           1 1 b11r2_s0 b11r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b11r3o1        1 4 b11r3o1 b11r3o1_s0 b11r3o1_s1 b11r3o1_s2 b11r3o1_s3
+Concat           b11r3cat2            2 1 b11r2_s1 b11r3o1_s0 b11r3c2
+Convolution      b11_rdb3_2           1 1 b11r3c2 b11r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b11r3o2        1 3 b11r3o2 b11r3o2_s0 b11r3o2_s1 b11r3o2_s2
+Concat           b11r3cat3            3 1 b11r2_s2 b11r3o1_s1 b11r3o2_s0 b11r3c3
+Convolution      b11_rdb3_3           1 1 b11r3c3 b11r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b11r3o3        1 2 b11r3o3 b11r3o3_s0 b11r3o3_s1
+Concat           b11r3cat4            4 1 b11r2_s3 b11r3o1_s2 b11r3o2_s1 b11r3o3_s0 b11r3c4
+Convolution      b11_rdb3_4           1 1 b11r3c4 b11r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b11r3cat5            5 1 b11r2_s4 b11r3o1_s3 b11r3o2_s2 b11r3o3_s1 b11r3o4 b11r3c5
+Convolution      b11_rdb3_5           1 1 b11r3c5 b11r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b11r3add             2 1 b11r2_s5 b11r3o5 b11r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b11add               2 1 b10_s6 b11r3 b11 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b11            1 7 b11 b11_s0 b11_s1 b11_s2 b11_s3 b11_s4 b11_s5 b11_s6
+Convolution      b12_rdb1_1           1 1 b11_s0 b12r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b12r1o1        1 4 b12r1o1 b12r1o1_s0 b12r1o1_s1 b12r1o1_s2 b12r1o1_s3
+Concat           b12r1cat2            2 1 b11_s1 b12r1o1_s0 b12r1c2
+Convolution      b12_rdb1_2           1 1 b12r1c2 b12r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b12r1o2        1 3 b12r1o2 b12r1o2_s0 b12r1o2_s1 b12r1o2_s2
+Concat           b12r1cat3            3 1 b11_s2 b12r1o1_s1 b12r1o2_s0 b12r1c3
+Convolution      b12_rdb1_3           1 1 b12r1c3 b12r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b12r1o3        1 2 b12r1o3 b12r1o3_s0 b12r1o3_s1
+Concat           b12r1cat4            4 1 b11_s3 b12r1o1_s2 b12r1o2_s1 b12r1o3_s0 b12r1c4
+Convolution      b12_rdb1_4           1 1 b12r1c4 b12r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b12r1cat5            5 1 b11_s4 b12r1o1_s3 b12r1o2_s2 b12r1o3_s1 b12r1o4 b12r1c5
+Convolution      b12_rdb1_5           1 1 b12r1c5 b12r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b12r1add             2 1 b11_s5 b12r1o5 b12r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b12r1          1 6 b12r1 b12r1_s0 b12r1_s1 b12r1_s2 b12r1_s3 b12r1_s4 b12r1_s5
+Convolution      b12_rdb2_1           1 1 b12r1_s0 b12r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b12r2o1        1 4 b12r2o1 b12r2o1_s0 b12r2o1_s1 b12r2o1_s2 b12r2o1_s3
+Concat           b12r2cat2            2 1 b12r1_s1 b12r2o1_s0 b12r2c2
+Convolution      b12_rdb2_2           1 1 b12r2c2 b12r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b12r2o2        1 3 b12r2o2 b12r2o2_s0 b12r2o2_s1 b12r2o2_s2
+Concat           b12r2cat3            3 1 b12r1_s2 b12r2o1_s1 b12r2o2_s0 b12r2c3
+Convolution      b12_rdb2_3           1 1 b12r2c3 b12r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b12r2o3        1 2 b12r2o3 b12r2o3_s0 b12r2o3_s1
+Concat           b12r2cat4            4 1 b12r1_s3 b12r2o1_s2 b12r2o2_s1 b12r2o3_s0 b12r2c4
+Convolution      b12_rdb2_4           1 1 b12r2c4 b12r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b12r2cat5            5 1 b12r1_s4 b12r2o1_s3 b12r2o2_s2 b12r2o3_s1 b12r2o4 b12r2c5
+Convolution      b12_rdb2_5           1 1 b12r2c5 b12r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b12r2add             2 1 b12r1_s5 b12r2o5 b12r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b12r2          1 6 b12r2 b12r2_s0 b12r2_s1 b12r2_s2 b12r2_s3 b12r2_s4 b12r2_s5
+Convolution      b12_rdb3_1           1 1 b12r2_s0 b12r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b12r3o1        1 4 b12r3o1 b12r3o1_s0 b12r3o1_s1 b12r3o1_s2 b12r3o1_s3
+Concat           b12r3cat2            2 1 b12r2_s1 b12r3o1_s0 b12r3c2
+Convolution      b12_rdb3_2           1 1 b12r3c2 b12r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b12r3o2        1 3 b12r3o2 b12r3o2_s0 b12r3o2_s1 b12r3o2_s2
+Concat           b12r3cat3            3 1 b12r2_s2 b12r3o1_s1 b12r3o2_s0 b12r3c3
+Convolution      b12_rdb3_3           1 1 b12r3c3 b12r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b12r3o3        1 2 b12r3o3 b12r3o3_s0 b12r3o3_s1
+Concat           b12r3cat4            4 1 b12r2_s3 b12r3o1_s2 b12r3o2_s1 b12r3o3_s0 b12r3c4
+Convolution      b12_rdb3_4           1 1 b12r3c4 b12r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b12r3cat5            5 1 b12r2_s4 b12r3o1_s3 b12r3o2_s2 b12r3o3_s1 b12r3o4 b12r3c5
+Convolution      b12_rdb3_5           1 1 b12r3c5 b12r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b12r3add             2 1 b12r2_s5 b12r3o5 b12r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b12add               2 1 b11_s6 b12r3 b12 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b12            1 7 b12 b12_s0 b12_s1 b12_s2 b12_s3 b12_s4 b12_s5 b12_s6
+Convolution      b13_rdb1_1           1 1 b12_s0 b13r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b13r1o1        1 4 b13r1o1 b13r1o1_s0 b13r1o1_s1 b13r1o1_s2 b13r1o1_s3
+Concat           b13r1cat2            2 1 b12_s1 b13r1o1_s0 b13r1c2
+Convolution      b13_rdb1_2           1 1 b13r1c2 b13r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b13r1o2        1 3 b13r1o2 b13r1o2_s0 b13r1o2_s1 b13r1o2_s2
+Concat           b13r1cat3            3 1 b12_s2 b13r1o1_s1 b13r1o2_s0 b13r1c3
+Convolution      b13_rdb1_3           1 1 b13r1c3 b13r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b13r1o3        1 2 b13r1o3 b13r1o3_s0 b13r1o3_s1
+Concat           b13r1cat4            4 1 b12_s3 b13r1o1_s2 b13r1o2_s1 b13r1o3_s0 b13r1c4
+Convolution      b13_rdb1_4           1 1 b13r1c4 b13r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b13r1cat5            5 1 b12_s4 b13r1o1_s3 b13r1o2_s2 b13r1o3_s1 b13r1o4 b13r1c5
+Convolution      b13_rdb1_5           1 1 b13r1c5 b13r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b13r1add             2 1 b12_s5 b13r1o5 b13r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b13r1          1 6 b13r1 b13r1_s0 b13r1_s1 b13r1_s2 b13r1_s3 b13r1_s4 b13r1_s5
+Convolution      b13_rdb2_1           1 1 b13r1_s0 b13r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b13r2o1        1 4 b13r2o1 b13r2o1_s0 b13r2o1_s1 b13r2o1_s2 b13r2o1_s3
+Concat           b13r2cat2            2 1 b13r1_s1 b13r2o1_s0 b13r2c2
+Convolution      b13_rdb2_2           1 1 b13r2c2 b13r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b13r2o2        1 3 b13r2o2 b13r2o2_s0 b13r2o2_s1 b13r2o2_s2
+Concat           b13r2cat3            3 1 b13r1_s2 b13r2o1_s1 b13r2o2_s0 b13r2c3
+Convolution      b13_rdb2_3           1 1 b13r2c3 b13r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b13r2o3        1 2 b13r2o3 b13r2o3_s0 b13r2o3_s1
+Concat           b13r2cat4            4 1 b13r1_s3 b13r2o1_s2 b13r2o2_s1 b13r2o3_s0 b13r2c4
+Convolution      b13_rdb2_4           1 1 b13r2c4 b13r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b13r2cat5            5 1 b13r1_s4 b13r2o1_s3 b13r2o2_s2 b13r2o3_s1 b13r2o4 b13r2c5
+Convolution      b13_rdb2_5           1 1 b13r2c5 b13r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b13r2add             2 1 b13r1_s5 b13r2o5 b13r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b13r2          1 6 b13r2 b13r2_s0 b13r2_s1 b13r2_s2 b13r2_s3 b13r2_s4 b13r2_s5
+Convolution      b13_rdb3_1           1 1 b13r2_s0 b13r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b13r3o1        1 4 b13r3o1 b13r3o1_s0 b13r3o1_s1 b13r3o1_s2 b13r3o1_s3
+Concat           b13r3cat2            2 1 b13r2_s1 b13r3o1_s0 b13r3c2
+Convolution      b13_rdb3_2           1 1 b13r3c2 b13r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b13r3o2        1 3 b13r3o2 b13r3o2_s0 b13r3o2_s1 b13r3o2_s2
+Concat           b13r3cat3            3 1 b13r2_s2 b13r3o1_s1 b13r3o2_s0 b13r3c3
+Convolution      b13_rdb3_3           1 1 b13r3c3 b13r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b13r3o3        1 2 b13r3o3 b13r3o3_s0 b13r3o3_s1
+Concat           b13r3cat4            4 1 b13r2_s3 b13r3o1_s2 b13r3o2_s1 b13r3o3_s0 b13r3c4
+Convolution      b13_rdb3_4           1 1 b13r3c4 b13r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b13r3cat5            5 1 b13r2_s4 b13r3o1_s3 b13r3o2_s2 b13r3o3_s1 b13r3o4 b13r3c5
+Convolution      b13_rdb3_5           1 1 b13r3c5 b13r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b13r3add             2 1 b13r2_s5 b13r3o5 b13r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b13add               2 1 b12_s6 b13r3 b13 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b13            1 7 b13 b13_s0 b13_s1 b13_s2 b13_s3 b13_s4 b13_s5 b13_s6
+Convolution      b14_rdb1_1           1 1 b13_s0 b14r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b14r1o1        1 4 b14r1o1 b14r1o1_s0 b14r1o1_s1 b14r1o1_s2 b14r1o1_s3
+Concat           b14r1cat2            2 1 b13_s1 b14r1o1_s0 b14r1c2
+Convolution      b14_rdb1_2           1 1 b14r1c2 b14r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b14r1o2        1 3 b14r1o2 b14r1o2_s0 b14r1o2_s1 b14r1o2_s2
+Concat           b14r1cat3            3 1 b13_s2 b14r1o1_s1 b14r1o2_s0 b14r1c3
+Convolution      b14_rdb1_3           1 1 b14r1c3 b14r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b14r1o3        1 2 b14r1o3 b14r1o3_s0 b14r1o3_s1
+Concat           b14r1cat4            4 1 b13_s3 b14r1o1_s2 b14r1o2_s1 b14r1o3_s0 b14r1c4
+Convolution      b14_rdb1_4           1 1 b14r1c4 b14r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b14r1cat5            5 1 b13_s4 b14r1o1_s3 b14r1o2_s2 b14r1o3_s1 b14r1o4 b14r1c5
+Convolution      b14_rdb1_5           1 1 b14r1c5 b14r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b14r1add             2 1 b13_s5 b14r1o5 b14r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b14r1          1 6 b14r1 b14r1_s0 b14r1_s1 b14r1_s2 b14r1_s3 b14r1_s4 b14r1_s5
+Convolution      b14_rdb2_1           1 1 b14r1_s0 b14r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b14r2o1        1 4 b14r2o1 b14r2o1_s0 b14r2o1_s1 b14r2o1_s2 b14r2o1_s3
+Concat           b14r2cat2            2 1 b14r1_s1 b14r2o1_s0 b14r2c2
+Convolution      b14_rdb2_2           1 1 b14r2c2 b14r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b14r2o2        1 3 b14r2o2 b14r2o2_s0 b14r2o2_s1 b14r2o2_s2
+Concat           b14r2cat3            3 1 b14r1_s2 b14r2o1_s1 b14r2o2_s0 b14r2c3
+Convolution      b14_rdb2_3           1 1 b14r2c3 b14r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b14r2o3        1 2 b14r2o3 b14r2o3_s0 b14r2o3_s1
+Concat           b14r2cat4            4 1 b14r1_s3 b14r2o1_s2 b14r2o2_s1 b14r2o3_s0 b14r2c4
+Convolution      b14_rdb2_4           1 1 b14r2c4 b14r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b14r2cat5            5 1 b14r1_s4 b14r2o1_s3 b14r2o2_s2 b14r2o3_s1 b14r2o4 b14r2c5
+Convolution      b14_rdb2_5           1 1 b14r2c5 b14r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b14r2add             2 1 b14r1_s5 b14r2o5 b14r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b14r2          1 6 b14r2 b14r2_s0 b14r2_s1 b14r2_s2 b14r2_s3 b14r2_s4 b14r2_s5
+Convolution      b14_rdb3_1           1 1 b14r2_s0 b14r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b14r3o1        1 4 b14r3o1 b14r3o1_s0 b14r3o1_s1 b14r3o1_s2 b14r3o1_s3
+Concat           b14r3cat2            2 1 b14r2_s1 b14r3o1_s0 b14r3c2
+Convolution      b14_rdb3_2           1 1 b14r3c2 b14r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b14r3o2        1 3 b14r3o2 b14r3o2_s0 b14r3o2_s1 b14r3o2_s2
+Concat           b14r3cat3            3 1 b14r2_s2 b14r3o1_s1 b14r3o2_s0 b14r3c3
+Convolution      b14_rdb3_3           1 1 b14r3c3 b14r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b14r3o3        1 2 b14r3o3 b14r3o3_s0 b14r3o3_s1
+Concat           b14r3cat4            4 1 b14r2_s3 b14r3o1_s2 b14r3o2_s1 b14r3o3_s0 b14r3c4
+Convolution      b14_rdb3_4           1 1 b14r3c4 b14r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b14r3cat5            5 1 b14r2_s4 b14r3o1_s3 b14r3o2_s2 b14r3o3_s1 b14r3o4 b14r3c5
+Convolution      b14_rdb3_5           1 1 b14r3c5 b14r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b14r3add             2 1 b14r2_s5 b14r3o5 b14r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b14add               2 1 b13_s6 b14r3 b14 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b14            1 7 b14 b14_s0 b14_s1 b14_s2 b14_s3 b14_s4 b14_s5 b14_s6
+Convolution      b15_rdb1_1           1 1 b14_s0 b15r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b15r1o1        1 4 b15r1o1 b15r1o1_s0 b15r1o1_s1 b15r1o1_s2 b15r1o1_s3
+Concat           b15r1cat2            2 1 b14_s1 b15r1o1_s0 b15r1c2
+Convolution      b15_rdb1_2           1 1 b15r1c2 b15r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b15r1o2        1 3 b15r1o2 b15r1o2_s0 b15r1o2_s1 b15r1o2_s2
+Concat           b15r1cat3            3 1 b14_s2 b15r1o1_s1 b15r1o2_s0 b15r1c3
+Convolution      b15_rdb1_3           1 1 b15r1c3 b15r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b15r1o3        1 2 b15r1o3 b15r1o3_s0 b15r1o3_s1
+Concat           b15r1cat4            4 1 b14_s3 b15r1o1_s2 b15r1o2_s1 b15r1o3_s0 b15r1c4
+Convolution      b15_rdb1_4           1 1 b15r1c4 b15r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b15r1cat5            5 1 b14_s4 b15r1o1_s3 b15r1o2_s2 b15r1o3_s1 b15r1o4 b15r1c5
+Convolution      b15_rdb1_5           1 1 b15r1c5 b15r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b15r1add             2 1 b14_s5 b15r1o5 b15r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b15r1          1 6 b15r1 b15r1_s0 b15r1_s1 b15r1_s2 b15r1_s3 b15r1_s4 b15r1_s5
+Convolution      b15_rdb2_1           1 1 b15r1_s0 b15r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b15r2o1        1 4 b15r2o1 b15r2o1_s0 b15r2o1_s1 b15r2o1_s2 b15r2o1_s3
+Concat           b15r2cat2            2 1 b15r1_s1 b15r2o1_s0 b15r2c2
+Convolution      b15_rdb2_2           1 1 b15r2c2 b15r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b15r2o2        1 3 b15r2o2 b15r2o2_s0 b15r2o2_s1 b15r2o2_s2
+Concat           b15r2cat3            3 1 b15r1_s2 b15r2o1_s1 b15r2o2_s0 b15r2c3
+Convolution      b15_rdb2_3           1 1 b15r2c3 b15r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b15r2o3        1 2 b15r2o3 b15r2o3_s0 b15r2o3_s1
+Concat           b15r2cat4            4 1 b15r1_s3 b15r2o1_s2 b15r2o2_s1 b15r2o3_s0 b15r2c4
+Convolution      b15_rdb2_4           1 1 b15r2c4 b15r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b15r2cat5            5 1 b15r1_s4 b15r2o1_s3 b15r2o2_s2 b15r2o3_s1 b15r2o4 b15r2c5
+Convolution      b15_rdb2_5           1 1 b15r2c5 b15r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b15r2add             2 1 b15r1_s5 b15r2o5 b15r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b15r2          1 6 b15r2 b15r2_s0 b15r2_s1 b15r2_s2 b15r2_s3 b15r2_s4 b15r2_s5
+Convolution      b15_rdb3_1           1 1 b15r2_s0 b15r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b15r3o1        1 4 b15r3o1 b15r3o1_s0 b15r3o1_s1 b15r3o1_s2 b15r3o1_s3
+Concat           b15r3cat2            2 1 b15r2_s1 b15r3o1_s0 b15r3c2
+Convolution      b15_rdb3_2           1 1 b15r3c2 b15r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b15r3o2        1 3 b15r3o2 b15r3o2_s0 b15r3o2_s1 b15r3o2_s2
+Concat           b15r3cat3            3 1 b15r2_s2 b15r3o1_s1 b15r3o2_s0 b15r3c3
+Convolution      b15_rdb3_3           1 1 b15r3c3 b15r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b15r3o3        1 2 b15r3o3 b15r3o3_s0 b15r3o3_s1
+Concat           b15r3cat4            4 1 b15r2_s3 b15r3o1_s2 b15r3o2_s1 b15r3o3_s0 b15r3c4
+Convolution      b15_rdb3_4           1 1 b15r3c4 b15r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b15r3cat5            5 1 b15r2_s4 b15r3o1_s3 b15r3o2_s2 b15r3o3_s1 b15r3o4 b15r3c5
+Convolution      b15_rdb3_5           1 1 b15r3c5 b15r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b15r3add             2 1 b15r2_s5 b15r3o5 b15r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b15add               2 1 b14_s6 b15r3 b15 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b15            1 7 b15 b15_s0 b15_s1 b15_s2 b15_s3 b15_s4 b15_s5 b15_s6
+Convolution      b16_rdb1_1           1 1 b15_s0 b16r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b16r1o1        1 4 b16r1o1 b16r1o1_s0 b16r1o1_s1 b16r1o1_s2 b16r1o1_s3
+Concat           b16r1cat2            2 1 b15_s1 b16r1o1_s0 b16r1c2
+Convolution      b16_rdb1_2           1 1 b16r1c2 b16r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b16r1o2        1 3 b16r1o2 b16r1o2_s0 b16r1o2_s1 b16r1o2_s2
+Concat           b16r1cat3            3 1 b15_s2 b16r1o1_s1 b16r1o2_s0 b16r1c3
+Convolution      b16_rdb1_3           1 1 b16r1c3 b16r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b16r1o3        1 2 b16r1o3 b16r1o3_s0 b16r1o3_s1
+Concat           b16r1cat4            4 1 b15_s3 b16r1o1_s2 b16r1o2_s1 b16r1o3_s0 b16r1c4
+Convolution      b16_rdb1_4           1 1 b16r1c4 b16r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b16r1cat5            5 1 b15_s4 b16r1o1_s3 b16r1o2_s2 b16r1o3_s1 b16r1o4 b16r1c5
+Convolution      b16_rdb1_5           1 1 b16r1c5 b16r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b16r1add             2 1 b15_s5 b16r1o5 b16r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b16r1          1 6 b16r1 b16r1_s0 b16r1_s1 b16r1_s2 b16r1_s3 b16r1_s4 b16r1_s5
+Convolution      b16_rdb2_1           1 1 b16r1_s0 b16r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b16r2o1        1 4 b16r2o1 b16r2o1_s0 b16r2o1_s1 b16r2o1_s2 b16r2o1_s3
+Concat           b16r2cat2            2 1 b16r1_s1 b16r2o1_s0 b16r2c2
+Convolution      b16_rdb2_2           1 1 b16r2c2 b16r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b16r2o2        1 3 b16r2o2 b16r2o2_s0 b16r2o2_s1 b16r2o2_s2
+Concat           b16r2cat3            3 1 b16r1_s2 b16r2o1_s1 b16r2o2_s0 b16r2c3
+Convolution      b16_rdb2_3           1 1 b16r2c3 b16r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b16r2o3        1 2 b16r2o3 b16r2o3_s0 b16r2o3_s1
+Concat           b16r2cat4            4 1 b16r1_s3 b16r2o1_s2 b16r2o2_s1 b16r2o3_s0 b16r2c4
+Convolution      b16_rdb2_4           1 1 b16r2c4 b16r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b16r2cat5            5 1 b16r1_s4 b16r2o1_s3 b16r2o2_s2 b16r2o3_s1 b16r2o4 b16r2c5
+Convolution      b16_rdb2_5           1 1 b16r2c5 b16r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b16r2add             2 1 b16r1_s5 b16r2o5 b16r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b16r2          1 6 b16r2 b16r2_s0 b16r2_s1 b16r2_s2 b16r2_s3 b16r2_s4 b16r2_s5
+Convolution      b16_rdb3_1           1 1 b16r2_s0 b16r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b16r3o1        1 4 b16r3o1 b16r3o1_s0 b16r3o1_s1 b16r3o1_s2 b16r3o1_s3
+Concat           b16r3cat2            2 1 b16r2_s1 b16r3o1_s0 b16r3c2
+Convolution      b16_rdb3_2           1 1 b16r3c2 b16r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b16r3o2        1 3 b16r3o2 b16r3o2_s0 b16r3o2_s1 b16r3o2_s2
+Concat           b16r3cat3            3 1 b16r2_s2 b16r3o1_s1 b16r3o2_s0 b16r3c3
+Convolution      b16_rdb3_3           1 1 b16r3c3 b16r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b16r3o3        1 2 b16r3o3 b16r3o3_s0 b16r3o3_s1
+Concat           b16r3cat4            4 1 b16r2_s3 b16r3o1_s2 b16r3o2_s1 b16r3o3_s0 b16r3c4
+Convolution      b16_rdb3_4           1 1 b16r3c4 b16r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b16r3cat5            5 1 b16r2_s4 b16r3o1_s3 b16r3o2_s2 b16r3o3_s1 b16r3o4 b16r3c5
+Convolution      b16_rdb3_5           1 1 b16r3c5 b16r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b16r3add             2 1 b16r2_s5 b16r3o5 b16r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b16add               2 1 b15_s6 b16r3 b16 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b16            1 7 b16 b16_s0 b16_s1 b16_s2 b16_s3 b16_s4 b16_s5 b16_s6
+Convolution      b17_rdb1_1           1 1 b16_s0 b17r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b17r1o1        1 4 b17r1o1 b17r1o1_s0 b17r1o1_s1 b17r1o1_s2 b17r1o1_s3
+Concat           b17r1cat2            2 1 b16_s1 b17r1o1_s0 b17r1c2
+Convolution      b17_rdb1_2           1 1 b17r1c2 b17r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b17r1o2        1 3 b17r1o2 b17r1o2_s0 b17r1o2_s1 b17r1o2_s2
+Concat           b17r1cat3            3 1 b16_s2 b17r1o1_s1 b17r1o2_s0 b17r1c3
+Convolution      b17_rdb1_3           1 1 b17r1c3 b17r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b17r1o3        1 2 b17r1o3 b17r1o3_s0 b17r1o3_s1
+Concat           b17r1cat4            4 1 b16_s3 b17r1o1_s2 b17r1o2_s1 b17r1o3_s0 b17r1c4
+Convolution      b17_rdb1_4           1 1 b17r1c4 b17r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b17r1cat5            5 1 b16_s4 b17r1o1_s3 b17r1o2_s2 b17r1o3_s1 b17r1o4 b17r1c5
+Convolution      b17_rdb1_5           1 1 b17r1c5 b17r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b17r1add             2 1 b16_s5 b17r1o5 b17r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b17r1          1 6 b17r1 b17r1_s0 b17r1_s1 b17r1_s2 b17r1_s3 b17r1_s4 b17r1_s5
+Convolution      b17_rdb2_1           1 1 b17r1_s0 b17r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b17r2o1        1 4 b17r2o1 b17r2o1_s0 b17r2o1_s1 b17r2o1_s2 b17r2o1_s3
+Concat           b17r2cat2            2 1 b17r1_s1 b17r2o1_s0 b17r2c2
+Convolution      b17_rdb2_2           1 1 b17r2c2 b17r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b17r2o2        1 3 b17r2o2 b17r2o2_s0 b17r2o2_s1 b17r2o2_s2
+Concat           b17r2cat3            3 1 b17r1_s2 b17r2o1_s1 b17r2o2_s0 b17r2c3
+Convolution      b17_rdb2_3           1 1 b17r2c3 b17r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b17r2o3        1 2 b17r2o3 b17r2o3_s0 b17r2o3_s1
+Concat           b17r2cat4            4 1 b17r1_s3 b17r2o1_s2 b17r2o2_s1 b17r2o3_s0 b17r2c4
+Convolution      b17_rdb2_4           1 1 b17r2c4 b17r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b17r2cat5            5 1 b17r1_s4 b17r2o1_s3 b17r2o2_s2 b17r2o3_s1 b17r2o4 b17r2c5
+Convolution      b17_rdb2_5           1 1 b17r2c5 b17r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b17r2add             2 1 b17r1_s5 b17r2o5 b17r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b17r2          1 6 b17r2 b17r2_s0 b17r2_s1 b17r2_s2 b17r2_s3 b17r2_s4 b17r2_s5
+Convolution      b17_rdb3_1           1 1 b17r2_s0 b17r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b17r3o1        1 4 b17r3o1 b17r3o1_s0 b17r3o1_s1 b17r3o1_s2 b17r3o1_s3
+Concat           b17r3cat2            2 1 b17r2_s1 b17r3o1_s0 b17r3c2
+Convolution      b17_rdb3_2           1 1 b17r3c2 b17r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b17r3o2        1 3 b17r3o2 b17r3o2_s0 b17r3o2_s1 b17r3o2_s2
+Concat           b17r3cat3            3 1 b17r2_s2 b17r3o1_s1 b17r3o2_s0 b17r3c3
+Convolution      b17_rdb3_3           1 1 b17r3c3 b17r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b17r3o3        1 2 b17r3o3 b17r3o3_s0 b17r3o3_s1
+Concat           b17r3cat4            4 1 b17r2_s3 b17r3o1_s2 b17r3o2_s1 b17r3o3_s0 b17r3c4
+Convolution      b17_rdb3_4           1 1 b17r3c4 b17r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b17r3cat5            5 1 b17r2_s4 b17r3o1_s3 b17r3o2_s2 b17r3o3_s1 b17r3o4 b17r3c5
+Convolution      b17_rdb3_5           1 1 b17r3c5 b17r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b17r3add             2 1 b17r2_s5 b17r3o5 b17r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b17add               2 1 b16_s6 b17r3 b17 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b17            1 7 b17 b17_s0 b17_s1 b17_s2 b17_s3 b17_s4 b17_s5 b17_s6
+Convolution      b18_rdb1_1           1 1 b17_s0 b18r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b18r1o1        1 4 b18r1o1 b18r1o1_s0 b18r1o1_s1 b18r1o1_s2 b18r1o1_s3
+Concat           b18r1cat2            2 1 b17_s1 b18r1o1_s0 b18r1c2
+Convolution      b18_rdb1_2           1 1 b18r1c2 b18r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b18r1o2        1 3 b18r1o2 b18r1o2_s0 b18r1o2_s1 b18r1o2_s2
+Concat           b18r1cat3            3 1 b17_s2 b18r1o1_s1 b18r1o2_s0 b18r1c3
+Convolution      b18_rdb1_3           1 1 b18r1c3 b18r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b18r1o3        1 2 b18r1o3 b18r1o3_s0 b18r1o3_s1
+Concat           b18r1cat4            4 1 b17_s3 b18r1o1_s2 b18r1o2_s1 b18r1o3_s0 b18r1c4
+Convolution      b18_rdb1_4           1 1 b18r1c4 b18r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b18r1cat5            5 1 b17_s4 b18r1o1_s3 b18r1o2_s2 b18r1o3_s1 b18r1o4 b18r1c5
+Convolution      b18_rdb1_5           1 1 b18r1c5 b18r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b18r1add             2 1 b17_s5 b18r1o5 b18r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b18r1          1 6 b18r1 b18r1_s0 b18r1_s1 b18r1_s2 b18r1_s3 b18r1_s4 b18r1_s5
+Convolution      b18_rdb2_1           1 1 b18r1_s0 b18r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b18r2o1        1 4 b18r2o1 b18r2o1_s0 b18r2o1_s1 b18r2o1_s2 b18r2o1_s3
+Concat           b18r2cat2            2 1 b18r1_s1 b18r2o1_s0 b18r2c2
+Convolution      b18_rdb2_2           1 1 b18r2c2 b18r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b18r2o2        1 3 b18r2o2 b18r2o2_s0 b18r2o2_s1 b18r2o2_s2
+Concat           b18r2cat3            3 1 b18r1_s2 b18r2o1_s1 b18r2o2_s0 b18r2c3
+Convolution      b18_rdb2_3           1 1 b18r2c3 b18r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b18r2o3        1 2 b18r2o3 b18r2o3_s0 b18r2o3_s1
+Concat           b18r2cat4            4 1 b18r1_s3 b18r2o1_s2 b18r2o2_s1 b18r2o3_s0 b18r2c4
+Convolution      b18_rdb2_4           1 1 b18r2c4 b18r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b18r2cat5            5 1 b18r1_s4 b18r2o1_s3 b18r2o2_s2 b18r2o3_s1 b18r2o4 b18r2c5
+Convolution      b18_rdb2_5           1 1 b18r2c5 b18r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b18r2add             2 1 b18r1_s5 b18r2o5 b18r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b18r2          1 6 b18r2 b18r2_s0 b18r2_s1 b18r2_s2 b18r2_s3 b18r2_s4 b18r2_s5
+Convolution      b18_rdb3_1           1 1 b18r2_s0 b18r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b18r3o1        1 4 b18r3o1 b18r3o1_s0 b18r3o1_s1 b18r3o1_s2 b18r3o1_s3
+Concat           b18r3cat2            2 1 b18r2_s1 b18r3o1_s0 b18r3c2
+Convolution      b18_rdb3_2           1 1 b18r3c2 b18r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b18r3o2        1 3 b18r3o2 b18r3o2_s0 b18r3o2_s1 b18r3o2_s2
+Concat           b18r3cat3            3 1 b18r2_s2 b18r3o1_s1 b18r3o2_s0 b18r3c3
+Convolution      b18_rdb3_3           1 1 b18r3c3 b18r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b18r3o3        1 2 b18r3o3 b18r3o3_s0 b18r3o3_s1
+Concat           b18r3cat4            4 1 b18r2_s3 b18r3o1_s2 b18r3o2_s1 b18r3o3_s0 b18r3c4
+Convolution      b18_rdb3_4           1 1 b18r3c4 b18r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b18r3cat5            5 1 b18r2_s4 b18r3o1_s3 b18r3o2_s2 b18r3o3_s1 b18r3o4 b18r3c5
+Convolution      b18_rdb3_5           1 1 b18r3c5 b18r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b18r3add             2 1 b18r2_s5 b18r3o5 b18r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b18add               2 1 b17_s6 b18r3 b18 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b18            1 7 b18 b18_s0 b18_s1 b18_s2 b18_s3 b18_s4 b18_s5 b18_s6
+Convolution      b19_rdb1_1           1 1 b18_s0 b19r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b19r1o1        1 4 b19r1o1 b19r1o1_s0 b19r1o1_s1 b19r1o1_s2 b19r1o1_s3
+Concat           b19r1cat2            2 1 b18_s1 b19r1o1_s0 b19r1c2
+Convolution      b19_rdb1_2           1 1 b19r1c2 b19r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b19r1o2        1 3 b19r1o2 b19r1o2_s0 b19r1o2_s1 b19r1o2_s2
+Concat           b19r1cat3            3 1 b18_s2 b19r1o1_s1 b19r1o2_s0 b19r1c3
+Convolution      b19_rdb1_3           1 1 b19r1c3 b19r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b19r1o3        1 2 b19r1o3 b19r1o3_s0 b19r1o3_s1
+Concat           b19r1cat4            4 1 b18_s3 b19r1o1_s2 b19r1o2_s1 b19r1o3_s0 b19r1c4
+Convolution      b19_rdb1_4           1 1 b19r1c4 b19r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b19r1cat5            5 1 b18_s4 b19r1o1_s3 b19r1o2_s2 b19r1o3_s1 b19r1o4 b19r1c5
+Convolution      b19_rdb1_5           1 1 b19r1c5 b19r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b19r1add             2 1 b18_s5 b19r1o5 b19r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b19r1          1 6 b19r1 b19r1_s0 b19r1_s1 b19r1_s2 b19r1_s3 b19r1_s4 b19r1_s5
+Convolution      b19_rdb2_1           1 1 b19r1_s0 b19r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b19r2o1        1 4 b19r2o1 b19r2o1_s0 b19r2o1_s1 b19r2o1_s2 b19r2o1_s3
+Concat           b19r2cat2            2 1 b19r1_s1 b19r2o1_s0 b19r2c2
+Convolution      b19_rdb2_2           1 1 b19r2c2 b19r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b19r2o2        1 3 b19r2o2 b19r2o2_s0 b19r2o2_s1 b19r2o2_s2
+Concat           b19r2cat3            3 1 b19r1_s2 b19r2o1_s1 b19r2o2_s0 b19r2c3
+Convolution      b19_rdb2_3           1 1 b19r2c3 b19r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b19r2o3        1 2 b19r2o3 b19r2o3_s0 b19r2o3_s1
+Concat           b19r2cat4            4 1 b19r1_s3 b19r2o1_s2 b19r2o2_s1 b19r2o3_s0 b19r2c4
+Convolution      b19_rdb2_4           1 1 b19r2c4 b19r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b19r2cat5            5 1 b19r1_s4 b19r2o1_s3 b19r2o2_s2 b19r2o3_s1 b19r2o4 b19r2c5
+Convolution      b19_rdb2_5           1 1 b19r2c5 b19r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b19r2add             2 1 b19r1_s5 b19r2o5 b19r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b19r2          1 6 b19r2 b19r2_s0 b19r2_s1 b19r2_s2 b19r2_s3 b19r2_s4 b19r2_s5
+Convolution      b19_rdb3_1           1 1 b19r2_s0 b19r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b19r3o1        1 4 b19r3o1 b19r3o1_s0 b19r3o1_s1 b19r3o1_s2 b19r3o1_s3
+Concat           b19r3cat2            2 1 b19r2_s1 b19r3o1_s0 b19r3c2
+Convolution      b19_rdb3_2           1 1 b19r3c2 b19r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b19r3o2        1 3 b19r3o2 b19r3o2_s0 b19r3o2_s1 b19r3o2_s2
+Concat           b19r3cat3            3 1 b19r2_s2 b19r3o1_s1 b19r3o2_s0 b19r3c3
+Convolution      b19_rdb3_3           1 1 b19r3c3 b19r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b19r3o3        1 2 b19r3o3 b19r3o3_s0 b19r3o3_s1
+Concat           b19r3cat4            4 1 b19r2_s3 b19r3o1_s2 b19r3o2_s1 b19r3o3_s0 b19r3c4
+Convolution      b19_rdb3_4           1 1 b19r3c4 b19r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b19r3cat5            5 1 b19r2_s4 b19r3o1_s3 b19r3o2_s2 b19r3o3_s1 b19r3o4 b19r3c5
+Convolution      b19_rdb3_5           1 1 b19r3c5 b19r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b19r3add             2 1 b19r2_s5 b19r3o5 b19r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b19add               2 1 b18_s6 b19r3 b19 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b19            1 7 b19 b19_s0 b19_s1 b19_s2 b19_s3 b19_s4 b19_s5 b19_s6
+Convolution      b20_rdb1_1           1 1 b19_s0 b20r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b20r1o1        1 4 b20r1o1 b20r1o1_s0 b20r1o1_s1 b20r1o1_s2 b20r1o1_s3
+Concat           b20r1cat2            2 1 b19_s1 b20r1o1_s0 b20r1c2
+Convolution      b20_rdb1_2           1 1 b20r1c2 b20r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b20r1o2        1 3 b20r1o2 b20r1o2_s0 b20r1o2_s1 b20r1o2_s2
+Concat           b20r1cat3            3 1 b19_s2 b20r1o1_s1 b20r1o2_s0 b20r1c3
+Convolution      b20_rdb1_3           1 1 b20r1c3 b20r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b20r1o3        1 2 b20r1o3 b20r1o3_s0 b20r1o3_s1
+Concat           b20r1cat4            4 1 b19_s3 b20r1o1_s2 b20r1o2_s1 b20r1o3_s0 b20r1c4
+Convolution      b20_rdb1_4           1 1 b20r1c4 b20r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b20r1cat5            5 1 b19_s4 b20r1o1_s3 b20r1o2_s2 b20r1o3_s1 b20r1o4 b20r1c5
+Convolution      b20_rdb1_5           1 1 b20r1c5 b20r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b20r1add             2 1 b19_s5 b20r1o5 b20r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b20r1          1 6 b20r1 b20r1_s0 b20r1_s1 b20r1_s2 b20r1_s3 b20r1_s4 b20r1_s5
+Convolution      b20_rdb2_1           1 1 b20r1_s0 b20r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b20r2o1        1 4 b20r2o1 b20r2o1_s0 b20r2o1_s1 b20r2o1_s2 b20r2o1_s3
+Concat           b20r2cat2            2 1 b20r1_s1 b20r2o1_s0 b20r2c2
+Convolution      b20_rdb2_2           1 1 b20r2c2 b20r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b20r2o2        1 3 b20r2o2 b20r2o2_s0 b20r2o2_s1 b20r2o2_s2
+Concat           b20r2cat3            3 1 b20r1_s2 b20r2o1_s1 b20r2o2_s0 b20r2c3
+Convolution      b20_rdb2_3           1 1 b20r2c3 b20r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b20r2o3        1 2 b20r2o3 b20r2o3_s0 b20r2o3_s1
+Concat           b20r2cat4            4 1 b20r1_s3 b20r2o1_s2 b20r2o2_s1 b20r2o3_s0 b20r2c4
+Convolution      b20_rdb2_4           1 1 b20r2c4 b20r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b20r2cat5            5 1 b20r1_s4 b20r2o1_s3 b20r2o2_s2 b20r2o3_s1 b20r2o4 b20r2c5
+Convolution      b20_rdb2_5           1 1 b20r2c5 b20r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b20r2add             2 1 b20r1_s5 b20r2o5 b20r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b20r2          1 6 b20r2 b20r2_s0 b20r2_s1 b20r2_s2 b20r2_s3 b20r2_s4 b20r2_s5
+Convolution      b20_rdb3_1           1 1 b20r2_s0 b20r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b20r3o1        1 4 b20r3o1 b20r3o1_s0 b20r3o1_s1 b20r3o1_s2 b20r3o1_s3
+Concat           b20r3cat2            2 1 b20r2_s1 b20r3o1_s0 b20r3c2
+Convolution      b20_rdb3_2           1 1 b20r3c2 b20r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b20r3o2        1 3 b20r3o2 b20r3o2_s0 b20r3o2_s1 b20r3o2_s2
+Concat           b20r3cat3            3 1 b20r2_s2 b20r3o1_s1 b20r3o2_s0 b20r3c3
+Convolution      b20_rdb3_3           1 1 b20r3c3 b20r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b20r3o3        1 2 b20r3o3 b20r3o3_s0 b20r3o3_s1
+Concat           b20r3cat4            4 1 b20r2_s3 b20r3o1_s2 b20r3o2_s1 b20r3o3_s0 b20r3c4
+Convolution      b20_rdb3_4           1 1 b20r3c4 b20r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b20r3cat5            5 1 b20r2_s4 b20r3o1_s3 b20r3o2_s2 b20r3o3_s1 b20r3o4 b20r3c5
+Convolution      b20_rdb3_5           1 1 b20r3c5 b20r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b20r3add             2 1 b20r2_s5 b20r3o5 b20r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b20add               2 1 b19_s6 b20r3 b20 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b20            1 7 b20 b20_s0 b20_s1 b20_s2 b20_s3 b20_s4 b20_s5 b20_s6
+Convolution      b21_rdb1_1           1 1 b20_s0 b21r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b21r1o1        1 4 b21r1o1 b21r1o1_s0 b21r1o1_s1 b21r1o1_s2 b21r1o1_s3
+Concat           b21r1cat2            2 1 b20_s1 b21r1o1_s0 b21r1c2
+Convolution      b21_rdb1_2           1 1 b21r1c2 b21r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b21r1o2        1 3 b21r1o2 b21r1o2_s0 b21r1o2_s1 b21r1o2_s2
+Concat           b21r1cat3            3 1 b20_s2 b21r1o1_s1 b21r1o2_s0 b21r1c3
+Convolution      b21_rdb1_3           1 1 b21r1c3 b21r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b21r1o3        1 2 b21r1o3 b21r1o3_s0 b21r1o3_s1
+Concat           b21r1cat4            4 1 b20_s3 b21r1o1_s2 b21r1o2_s1 b21r1o3_s0 b21r1c4
+Convolution      b21_rdb1_4           1 1 b21r1c4 b21r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b21r1cat5            5 1 b20_s4 b21r1o1_s3 b21r1o2_s2 b21r1o3_s1 b21r1o4 b21r1c5
+Convolution      b21_rdb1_5           1 1 b21r1c5 b21r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b21r1add             2 1 b20_s5 b21r1o5 b21r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b21r1          1 6 b21r1 b21r1_s0 b21r1_s1 b21r1_s2 b21r1_s3 b21r1_s4 b21r1_s5
+Convolution      b21_rdb2_1           1 1 b21r1_s0 b21r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b21r2o1        1 4 b21r2o1 b21r2o1_s0 b21r2o1_s1 b21r2o1_s2 b21r2o1_s3
+Concat           b21r2cat2            2 1 b21r1_s1 b21r2o1_s0 b21r2c2
+Convolution      b21_rdb2_2           1 1 b21r2c2 b21r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b21r2o2        1 3 b21r2o2 b21r2o2_s0 b21r2o2_s1 b21r2o2_s2
+Concat           b21r2cat3            3 1 b21r1_s2 b21r2o1_s1 b21r2o2_s0 b21r2c3
+Convolution      b21_rdb2_3           1 1 b21r2c3 b21r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b21r2o3        1 2 b21r2o3 b21r2o3_s0 b21r2o3_s1
+Concat           b21r2cat4            4 1 b21r1_s3 b21r2o1_s2 b21r2o2_s1 b21r2o3_s0 b21r2c4
+Convolution      b21_rdb2_4           1 1 b21r2c4 b21r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b21r2cat5            5 1 b21r1_s4 b21r2o1_s3 b21r2o2_s2 b21r2o3_s1 b21r2o4 b21r2c5
+Convolution      b21_rdb2_5           1 1 b21r2c5 b21r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b21r2add             2 1 b21r1_s5 b21r2o5 b21r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b21r2          1 6 b21r2 b21r2_s0 b21r2_s1 b21r2_s2 b21r2_s3 b21r2_s4 b21r2_s5
+Convolution      b21_rdb3_1           1 1 b21r2_s0 b21r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b21r3o1        1 4 b21r3o1 b21r3o1_s0 b21r3o1_s1 b21r3o1_s2 b21r3o1_s3
+Concat           b21r3cat2            2 1 b21r2_s1 b21r3o1_s0 b21r3c2
+Convolution      b21_rdb3_2           1 1 b21r3c2 b21r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b21r3o2        1 3 b21r3o2 b21r3o2_s0 b21r3o2_s1 b21r3o2_s2
+Concat           b21r3cat3            3 1 b21r2_s2 b21r3o1_s1 b21r3o2_s0 b21r3c3
+Convolution      b21_rdb3_3           1 1 b21r3c3 b21r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b21r3o3        1 2 b21r3o3 b21r3o3_s0 b21r3o3_s1
+Concat           b21r3cat4            4 1 b21r2_s3 b21r3o1_s2 b21r3o2_s1 b21r3o3_s0 b21r3c4
+Convolution      b21_rdb3_4           1 1 b21r3c4 b21r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b21r3cat5            5 1 b21r2_s4 b21r3o1_s3 b21r3o2_s2 b21r3o3_s1 b21r3o4 b21r3c5
+Convolution      b21_rdb3_5           1 1 b21r3c5 b21r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b21r3add             2 1 b21r2_s5 b21r3o5 b21r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b21add               2 1 b20_s6 b21r3 b21 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b21            1 7 b21 b21_s0 b21_s1 b21_s2 b21_s3 b21_s4 b21_s5 b21_s6
+Convolution      b22_rdb1_1           1 1 b21_s0 b22r1o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b22r1o1        1 4 b22r1o1 b22r1o1_s0 b22r1o1_s1 b22r1o1_s2 b22r1o1_s3
+Concat           b22r1cat2            2 1 b21_s1 b22r1o1_s0 b22r1c2
+Convolution      b22_rdb1_2           1 1 b22r1c2 b22r1o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b22r1o2        1 3 b22r1o2 b22r1o2_s0 b22r1o2_s1 b22r1o2_s2
+Concat           b22r1cat3            3 1 b21_s2 b22r1o1_s1 b22r1o2_s0 b22r1c3
+Convolution      b22_rdb1_3           1 1 b22r1c3 b22r1o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b22r1o3        1 2 b22r1o3 b22r1o3_s0 b22r1o3_s1
+Concat           b22r1cat4            4 1 b21_s3 b22r1o1_s2 b22r1o2_s1 b22r1o3_s0 b22r1c4
+Convolution      b22_rdb1_4           1 1 b22r1c4 b22r1o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b22r1cat5            5 1 b21_s4 b22r1o1_s3 b22r1o2_s2 b22r1o3_s1 b22r1o4 b22r1c5
+Convolution      b22_rdb1_5           1 1 b22r1c5 b22r1o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b22r1add             2 1 b21_s5 b22r1o5 b22r1 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b22r1          1 6 b22r1 b22r1_s0 b22r1_s1 b22r1_s2 b22r1_s3 b22r1_s4 b22r1_s5
+Convolution      b22_rdb2_1           1 1 b22r1_s0 b22r2o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b22r2o1        1 4 b22r2o1 b22r2o1_s0 b22r2o1_s1 b22r2o1_s2 b22r2o1_s3
+Concat           b22r2cat2            2 1 b22r1_s1 b22r2o1_s0 b22r2c2
+Convolution      b22_rdb2_2           1 1 b22r2c2 b22r2o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b22r2o2        1 3 b22r2o2 b22r2o2_s0 b22r2o2_s1 b22r2o2_s2
+Concat           b22r2cat3            3 1 b22r1_s2 b22r2o1_s1 b22r2o2_s0 b22r2c3
+Convolution      b22_rdb2_3           1 1 b22r2c3 b22r2o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b22r2o3        1 2 b22r2o3 b22r2o3_s0 b22r2o3_s1
+Concat           b22r2cat4            4 1 b22r1_s3 b22r2o1_s2 b22r2o2_s1 b22r2o3_s0 b22r2c4
+Convolution      b22_rdb2_4           1 1 b22r2c4 b22r2o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b22r2cat5            5 1 b22r1_s4 b22r2o1_s3 b22r2o2_s2 b22r2o3_s1 b22r2o4 b22r2c5
+Convolution      b22_rdb2_5           1 1 b22r2c5 b22r2o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b22r2add             2 1 b22r1_s5 b22r2o5 b22r2 0=1 -23301=2,1.000000e+00,2.000000e-01
+Split            split_b22r2          1 6 b22r2 b22r2_s0 b22r2_s1 b22r2_s2 b22r2_s3 b22r2_s4 b22r2_s5
+Convolution      b22_rdb3_1           1 1 b22r2_s0 b22r3o1 0=32 1=3 4=1 5=1 6=18432 9=2 -23310=1,2.000000e-01
+Split            split_b22r3o1        1 4 b22r3o1 b22r3o1_s0 b22r3o1_s1 b22r3o1_s2 b22r3o1_s3
+Concat           b22r3cat2            2 1 b22r2_s1 b22r3o1_s0 b22r3c2
+Convolution      b22_rdb3_2           1 1 b22r3c2 b22r3o2 0=32 1=3 4=1 5=1 6=27648 9=2 -23310=1,2.000000e-01
+Split            split_b22r3o2        1 3 b22r3o2 b22r3o2_s0 b22r3o2_s1 b22r3o2_s2
+Concat           b22r3cat3            3 1 b22r2_s2 b22r3o1_s1 b22r3o2_s0 b22r3c3
+Convolution      b22_rdb3_3           1 1 b22r3c3 b22r3o3 0=32 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Split            split_b22r3o3        1 2 b22r3o3 b22r3o3_s0 b22r3o3_s1
+Concat           b22r3cat4            4 1 b22r2_s3 b22r3o1_s2 b22r3o2_s1 b22r3o3_s0 b22r3c4
+Convolution      b22_rdb3_4           1 1 b22r3c4 b22r3o4 0=32 1=3 4=1 5=1 6=46080 9=2 -23310=1,2.000000e-01
+Concat           b22r3cat5            5 1 b22r2_s4 b22r3o1_s3 b22r3o2_s2 b22r3o3_s1 b22r3o4 b22r3c5
+Convolution      b22_rdb3_5           1 1 b22r3c5 b22r3o5 0=64 1=3 4=1 5=1 6=110592
+Eltwise          b22r3add             2 1 b22r2_s5 b22r3o5 b22r3 0=1 -23301=2,1.000000e+00,2.000000e-01
+Eltwise          b22add               2 1 b21_s6 b22r3 b22 0=1 -23301=2,1.000000e+00,2.000000e-01
+Convolution      conv_body            1 1 b22 body 0=64 1=3 4=1 5=1 6=36864
+Eltwise          long                 2 1 f0_s7 body fea 0=1 -23301=2,1.000000e+00,1.000000e+00
+Interp           up1                  1 1 fea u1 0=1 1=2.000000e+00 2=2.000000e+00
+Convolution      conv_up1             1 1 u1 v1 0=64 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Interp           up2                  1 1 v1 u2 0=1 1=2.000000e+00 2=2.000000e+00
+Convolution      conv_up2             1 1 u2 v2 0=64 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Convolution      conv_hr              1 1 v2 v3 0=64 1=3 4=1 5=1 6=36864 9=2 -23310=1,2.000000e-01
+Convolution      conv_last            1 1 v3 out0 0=3 1=3 4=1 5=1 6=1728

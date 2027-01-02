@@ -49,6 +49,8 @@ enum LayerSlot: String, CaseIterable {
     case lyricEdits
     /// Aurea Live2D: a imagem vira personagem; no grupo do personagem, os controles dele (par do `LayerSlot.Live2D`).
     case live2d
+    /// 01/2027: a ficha de campos do modelo (par do `LayerSlot.Mockup`).
+    case mockup
     /// 16/12/2026: Ambiente 3D — luz, chão e clima da cena (par do `LayerSlot.Environment`).
     case environment
 }
@@ -103,6 +105,8 @@ struct PanelLayerInfo: Equatable {
     var effectCount: UInt32 = 0
     /// Pré-composição de um personagem do Aurea Live2D.
     var character = false
+    /// 01/2027: pré-composição que nasceu de um modelo da biblioteca.
+    var mockup = false
 }
 
 /// A grade de um tipo (par do `LayerPanelSpec` do Kotlin): fileira 2 com 3
@@ -141,7 +145,7 @@ struct LayerPanelSpec: Equatable {
         case 12:
             // 1.1.5: a vaga livre da fileira 2 do grupo é "Desfazer pré-composição" (antes só no menu ⋯).
             // No personagem do Live2D a vaga é dele (desfazer segue no menu ⋯).
-            return LayerPanelSpec(row2: [l.character ? .live2d : .ungroup, .borderShadow, .blendOpacity, .mask], row3: std, edit: .group, tallRow3: false, speedArrow: true, speed: .group)
+            return LayerPanelSpec(row2: [l.character ? .live2d : l.mockup ? .mockup : .ungroup, .borderShadow, .blendOpacity, .mask], row3: std, edit: .group, tallRow3: false, speedArrow: true, speed: .group)
         case 11:
             return LayerPanelSpec(row2: [nil, nil, .blendOpacity, .mask], row3: std, edit: .particles, tallRow3: false, speedArrow: false, speed: .constant)
         case 3:
@@ -185,7 +189,8 @@ struct LayerPanelView: View {
                        adjustment: row.adjustment, cutAdjustment: row.cutAdjustment, vector: model.isVectorLayer,
                        drawing: model.isDrawingLayer,   // Omega conteúdo (área 06): a camada de desenho
                        text3D: row.kind == 10 && model.engine.text3D(forLayer: row.id) != nil, effectCount: row.effectCount,
-                       character: row.kind == 12 && model.characterInfo(row.id)?.exists == true)
+                       character: row.kind == 12 && model.characterInfo(row.id)?.exists == true,
+                       mockup: row.kind == 12 && MockupState.shared.isModel(row.id, model))
     }
 
     var body: some View {
@@ -507,6 +512,7 @@ struct LayerPanelView: View {
         case .ungroup: return CupertinoGlyph.SquareGrid2x2
         case .lyricEdits: return CupertinoGlyph.MusicNote
         case .live2d: return CupertinoGlyph.PersonCropCircle
+        case .mockup: return CupertinoGlyph.SquareGrid2x2
         case .environment: return CupertinoGlyph.Lightbulb
         }
     }
@@ -538,6 +544,7 @@ struct LayerPanelView: View {
         case .ungroup: return .ungroup
         case .lyricEdits: return .musicNotes
         case .live2d: return .person
+        case .mockup: return .presets
         case .environment: return .light
         }
     }
@@ -557,6 +564,7 @@ struct LayerPanelView: View {
         case .ungroup: return "lp_undo_precomp"
         case .lyricEdits: return "edits_tool"
         case .live2d: return "l2d_short"
+        case .mockup: return "mock_fields"
         case .environment: return "s3d_env_title"
         }
     }
@@ -608,6 +616,7 @@ struct LayerPanelView: View {
         case .mask: model.openPanel(.mask)
         case .motionSculpt: model.openPanel(.motionSculpt)
         case .live2d: model.openPanel(.character)
+        case .mockup: model.openPanel(.mockup)
         case .environment: model.face3D = .scene; model.openPanel(.layer3D)
         case .ungroup:
             if l.locked { model.toast = AureaText.t("editor_camada_bloqueada_desbloqueie_editar"); return }
@@ -1325,6 +1334,7 @@ struct VolumeFrame: View {
             PanelTab(id: "boost", label: AureaText.t("panel_reforco"), glyph: CupertinoGlyph.Bolt),
             PanelTab(id: "pan", label: AureaText.t("panel_esquerda_direita"), glyph: CupertinoGlyph.ArrowLeftRight),
             PanelTab(id: "fades", label: AureaText.t("om_lp_volume_tab_fades"), glyph: CupertinoGlyph.Waveform),
+            PanelTab(id: "clean", label: AureaText.t("aclean_tab"), glyph: CupertinoGlyph.Sparkles),
             PanelTab(id: "duck", label: AureaText.t("duck_tab"), glyph: CupertinoGlyph.Mic),
         ] : []
         return PanelFrame(rail: rail, tabs: tabs, selectedTab: tab, onTab: { tab = $0 }) {
@@ -1351,6 +1361,8 @@ struct VolumeFrame: View {
                          units: 0.1, min: -24, max: 12, unit: "dB", decimals: 1) { v in
                 change { $0.setLayer(id, audioGain: v <= -24 ? 0 : pow(10, v / 20)) }
             }
+        case "clean":
+            AudioCleanCard(layer: id, tag: "\(tagPrefix).clean")
         case "duck":
             DuckCard(music: id, tag: "\(tagPrefix).duck")
         case "pan":

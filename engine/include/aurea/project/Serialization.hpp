@@ -68,6 +68,8 @@ enum class SectionKind : u16 {
     PuppetRig = 23,     ///< 1.1.6: nomes e poses dos parâmetros do rig do Fantoche
     Deformers = 24,     ///< 1.2.0 (F9): árvore, keyforms, parâmetros e pêndulos dos Deformadores
     Bones2D = 25,       ///< 20/12/2026: nomes, giro parado e raio de influência dos ossos 2D (criador de Ossos)
+    AudioClean = 26,    ///< 01/2027: som limpo (ruído, voz) de cada camada
+    Mockups = 27,       ///< 01/2027: modelos do editor (qual modelo, campos, música ligada) de cada composição
     _Count,
 };
 

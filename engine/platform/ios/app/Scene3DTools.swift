@@ -13,6 +13,7 @@ enum SceneTool3D {
     static let repeater = "aurea.3d.replicator"
     static let scatter = "aurea.3d.scatter_surface"
     static let physics = "aurea.3d.physics"
+    static let force = "aurea.3d.force_field"
     static let cameraMotion = "aurea.camera.motion"
 }
 
@@ -34,6 +35,7 @@ func sceneToolPresetKey(_ pid: String) -> String? {
     switch pid {
     case "deform_twist", "deform_arc", "deform_ring", "deform_tip", "deform_flag", "deform_jelly", "deform_ball",
          "physics_fall", "physics_rubber", "physics_burst", "physics_build",
+         "force_magnet", "force_orbit", "force_repel", "force_galaxy",
          "camera_hand", "camera_action", "camera_orbit":
         return "fxp_" + pid
     case "copies_sphere", "copies_spiral", "copies_cube", "copies_rise": return pid
@@ -60,6 +62,7 @@ struct Scene3DToolsCard: View {
         Tool(id: SceneTool3D.repeater, name: "fx_model_repeat", detail: "fx_model_repeat_desc"),
         Tool(id: SceneTool3D.scatter, name: "fx3d_name_scatter", detail: "fx3d_desc_scatter"),
         Tool(id: SceneTool3D.physics, name: "fx3d_name_physics", detail: "fx3d_desc_physics"),
+        Tool(id: SceneTool3D.force, name: "fx3d_name_force", detail: "fx3d_desc_force"),
     ]
     private func used(_ key: String) -> Int {
         let type = fxEffectTypeId(key)

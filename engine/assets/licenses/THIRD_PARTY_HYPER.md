@@ -16,6 +16,7 @@ têm a lista própria do agente das redes.
 | AMD FidelityFX Super Resolution 1.0 (EASU + RCAS), `ffx_fsr1.h` | `engine/shaders/hyper/fsr_easu.frag`, `fsr_rcas.frag` | algoritmo portado e reescrito em GLSL 450 (Hyper Upscale General, Turbo) | MIT |
 | Anime4K 0.9 ("push" de linhas e de gradiente), bloc97 | `engine/shaders/hyper/a4k_*.frag` | a ideia do algoritmo, reimplementada (Hyper Upscale Anime, Turbo) | MIT |
 | Real-ESRGAN animevideov3 (já no app desde a 0.1.4, `ai/Upscaler`) | `engine/src/hyper/HyperRegistry.cpp` (etapa embutida) | pesos e rede existentes, reaproveitados como Hyper Upscale Anime Lite/Max | BSD-3-Clause (registrada com o upscaler da 0.1.4) |
+| Real-ESRGAN x4plus (v0.1.0), Xintao Wang | `engine/assets/hyper/realesrgan-x4plus` | pesos convertidos para ncnn fp16 por `tools/photo_enhance_model.py`; AureaEnchance Image 1.0 (fotos) | BSD-3-Clause, código e pesos (texto em `engine/assets/hyper/realesrgan-x4plus/LICENSE`) |
 
 ---
 

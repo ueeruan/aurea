@@ -44,12 +44,16 @@
 		F2A510000000000000000005 /* transition_grid_previews.jpgpack in Resources */ = {isa = PBXBuildFile; fileRef = F2A510000000000000000006 /* transition_grid_previews.jpgpack */; };
 		F2A510000000000000000007 /* transition_grid_preview_index.json in Resources */ = {isa = PBXBuildFile; fileRef = F2A510000000000000000008 /* transition_grid_preview_index.json */; };
 		F2A520000000000000000001 /* TextPresetPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A520000000000000000002 /* TextPresetPreview.swift */; };
+		ADCC20270000000000000001 /* Mockups.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADCC20270000000000000002 /* Mockups.swift */; };
+		ADCC20270000000000000003 /* mockup_previews.webppack in Resources */ = {isa = PBXBuildFile; fileRef = ADCC20270000000000000004 /* mockup_previews.webppack */; };
+		ADCC20270000000000000005 /* mockup_preview_index.json in Resources */ = {isa = PBXBuildFile; fileRef = ADCC20270000000000000006 /* mockup_preview_index.json */; };
 		F2A530000000000000000001 /* AureaBoldIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A530000000000000000002 /* AureaBoldIcons.swift */; };
 		F2A540000000000000000001 /* AureaSkin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A540000000000000000002 /* AureaSkin.swift */; };
 		F2A540000000000000000041 /* EffectMinBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A540000000000000000042 /* EffectMinBrowser.swift */; };
 		F2A540000000000000000031 /* Add3DMin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A540000000000000000032 /* Add3DMin.swift */; };
 		F2A540000000000000000021 /* Panel3DMin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A540000000000000000022 /* Panel3DMin.swift */; };
 		F2A540000000000000000011 /* AureaMinimal.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A540000000000000000012 /* AureaMinimal.swift */; };
+		F2A540000000000000000013 /* SceneMobileUi.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A540000000000000000014 /* SceneMobileUi.swift */; };
 		F2A520000000000000000003 /* text_preset_previews.jpgpack in Resources */ = {isa = PBXBuildFile; fileRef = F2A520000000000000000004 /* text_preset_previews.jpgpack */; };
 		F2A520000000000000000005 /* text_preset_preview_index.json in Resources */ = {isa = PBXBuildFile; fileRef = F2A520000000000000000006 /* text_preset_preview_index.json */; };
 		DA2113000000000000000001 /* PerformanceTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2113000000000000000002 /* PerformanceTest.swift */; };
@@ -90,6 +94,7 @@
 		AE0000000000000000010801 /* AutoEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000010800 /* AutoEditView.swift */; };
 		AE00000000000000000D11A1 /* AreaDeepLightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000D11A0 /* AreaDeepLightView.swift */; };
 		AE00000000000000000D16E1 /* DepthSceneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000D16E0 /* DepthSceneView.swift */; };
+		AE0000000000000000200E11 /* ImageEnhanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000200E10 /* ImageEnhanceView.swift */; };
 		AE0000000000000000115C01 /* AppCustomization.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE0000000000000000115C00 /* AppCustomization.swift */; };
 		AE00000000000000000F1301 /* CustomThemes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000F1300 /* CustomThemes.swift */; };
 		AE00000000000000000F1303 /* CustomThemesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000F1302 /* CustomThemesView.swift */; };
@@ -148,6 +153,7 @@
 		AE00000000000000000000A9 /* ProjectCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000000A8 /* ProjectCards.swift */; };
 		AE00000000000000000000AB /* Sheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE00000000000000000000AA /* Sheets.swift */; };
 		0E0A00000000000000000F02 /* AnchoredMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E0A00000000000000000F01 /* AnchoredMenu.swift */; };
+		4D0000000000000000AC1EA2 /* AudioCleanCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0000000000000000AC1EA1 /* AudioCleanCard.swift */; };
 		4B00000000000000000000A2 /* DuckCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B00000000000000000000A1 /* DuckCard.swift */; };
 		0E04000000000000000000B2 /* LayerPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E04000000000000000000B1 /* LayerPanelView.swift */; };
 		0E06000000000000000006A2 /* OmegaContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E06000000000000000006A1 /* OmegaContent.swift */; };
@@ -238,12 +244,16 @@
 		F2A510000000000000000006 /* transition_grid_previews.jpgpack */ = {isa = PBXFileReference; lastKnownFileType = file; name = transition_grid_previews.jpgpack; path = ../../../assets/transitions/transition_grid_previews.jpgpack; sourceTree = "<group>"; };
 		F2A510000000000000000008 /* transition_grid_preview_index.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = transition_grid_preview_index.json; path = ../../../assets/transitions/transition_grid_preview_index.json; sourceTree = "<group>"; };
 		F2A520000000000000000002 /* TextPresetPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextPresetPreview.swift; sourceTree = "<group>"; };
+		ADCC20270000000000000002 /* Mockups.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mockups.swift; sourceTree = "<group>"; };
+		ADCC20270000000000000004 /* mockup_previews.webppack */ = {isa = PBXFileReference; lastKnownFileType = file; name = mockup_previews.webppack; path = ../../../assets/mockup_previews/mockup_previews.webppack; sourceTree = "<group>"; };
+		ADCC20270000000000000006 /* mockup_preview_index.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = mockup_preview_index.json; path = ../../../assets/mockup_previews/mockup_preview_index.json; sourceTree = "<group>"; };
 		F2A530000000000000000002 /* AureaBoldIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaBoldIcons.swift; sourceTree = "<group>"; };
 		F2A540000000000000000002 /* AureaSkin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaSkin.swift; sourceTree = "<group>"; };
 		F2A540000000000000000042 /* EffectMinBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectMinBrowser.swift; sourceTree = "<group>"; };
 		F2A540000000000000000032 /* Add3DMin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Add3DMin.swift; sourceTree = "<group>"; };
 		F2A540000000000000000022 /* Panel3DMin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panel3DMin.swift; sourceTree = "<group>"; };
 		F2A540000000000000000012 /* AureaMinimal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AureaMinimal.swift; sourceTree = "<group>"; };
+		F2A540000000000000000014 /* SceneMobileUi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneMobileUi.swift; sourceTree = "<group>"; };
 		F2A520000000000000000004 /* text_preset_previews.jpgpack */ = {isa = PBXFileReference; lastKnownFileType = file; name = text_preset_previews.jpgpack; path = ../../../assets/text_presets/text_preset_previews.jpgpack; sourceTree = "<group>"; };
 		F2A520000000000000000006 /* text_preset_preview_index.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = text_preset_preview_index.json; path = ../../../assets/text_presets/text_preset_preview_index.json; sourceTree = "<group>"; };
 		DA2113000000000000000002 /* PerformanceTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceTest.swift; sourceTree = "<group>"; };
@@ -286,6 +296,7 @@
 		AE0000000000000000010800 /* AutoEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoEditView.swift; sourceTree = "<group>"; };
 		AE00000000000000000D11A0 /* AreaDeepLightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AreaDeepLightView.swift; sourceTree = "<group>"; };
 		AE00000000000000000D16E0 /* DepthSceneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepthSceneView.swift; sourceTree = "<group>"; };
+		AE0000000000000000200E10 /* ImageEnhanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageEnhanceView.swift; sourceTree = "<group>"; };
 		AE0000000000000000115C00 /* AppCustomization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCustomization.swift; sourceTree = "<group>"; };
 		AE00000000000000000F1300 /* CustomThemes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomThemes.swift; sourceTree = "<group>"; };
 		AE00000000000000000F1302 /* CustomThemesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomThemesView.swift; sourceTree = "<group>"; };
@@ -349,6 +360,7 @@
 		AE00000000000000000000A8 /* ProjectCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectCards.swift; sourceTree = "<group>"; };
 		AE00000000000000000000AA /* Sheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sheets.swift; sourceTree = "<group>"; };
 		0E0A00000000000000000F01 /* AnchoredMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnchoredMenu.swift; sourceTree = "<group>"; };
+		4D0000000000000000AC1EA1 /* AudioCleanCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCleanCard.swift; sourceTree = "<group>"; };
 		4B00000000000000000000A1 /* DuckCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuckCard.swift; sourceTree = "<group>"; };
 		0E04000000000000000000B1 /* LayerPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerPanelView.swift; sourceTree = "<group>"; };
 		0E06000000000000000006A1 /* OmegaContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmegaContent.swift; sourceTree = "<group>"; };
@@ -508,17 +520,21 @@
 				DA2121000000000000000004 /* editor_commands.json */,
 				F2A510000000000000000002 /* CutTransitionLibraryView.swift */,
 				F2A520000000000000000002 /* TextPresetPreview.swift */,
+				ADCC20270000000000000002 /* Mockups.swift */,
 				F2A530000000000000000002 /* AureaBoldIcons.swift */,
 				F2A540000000000000000002 /* AureaSkin.swift */,
 				F2A540000000000000000042 /* EffectMinBrowser.swift */,
 				F2A540000000000000000032 /* Add3DMin.swift */,
 				F2A540000000000000000022 /* Panel3DMin.swift */,
 				F2A540000000000000000012 /* AureaMinimal.swift */,
+				F2A540000000000000000014 /* SceneMobileUi.swift */,
 				F2A510000000000000000004 /* transition_catalog.json */,
 				F2A510000000000000000006 /* transition_grid_previews.jpgpack */,
 				F2A510000000000000000008 /* transition_grid_preview_index.json */,
 				F2A520000000000000000004 /* text_preset_previews.jpgpack */,
 				F2A520000000000000000006 /* text_preset_preview_index.json */,
+				ADCC20270000000000000004 /* mockup_previews.webppack */,
+				ADCC20270000000000000006 /* mockup_preview_index.json */,
 				AE00000000000000EFFEC701 /* effect-previews */,
 				AE0000000000000000000086 /* presets */,
 				AE0000000000000000000084 /* ParticleControls.swift */,
@@ -534,6 +550,7 @@
 				AE0000000000000000010800 /* AutoEditView.swift */,
 				AE00000000000000000D11A0 /* AreaDeepLightView.swift */,
 				AE00000000000000000D16E0 /* DepthSceneView.swift */,
+				AE0000000000000000200E10 /* ImageEnhanceView.swift */,
 				AE0000000000000000115C00 /* AppCustomization.swift */,
 				AE00000000000000000F1300 /* CustomThemes.swift */,
 				AE00000000000000000F1302 /* CustomThemesView.swift */,
@@ -553,6 +570,7 @@
 				AE00000000000000000000A8 /* ProjectCards.swift */,
 				AE00000000000000000000AA /* Sheets.swift */,
 				0E0A00000000000000000F01 /* AnchoredMenu.swift */,
+				4D0000000000000000AC1EA1 /* AudioCleanCard.swift */,
 				4B00000000000000000000A1 /* DuckCard.swift */,
 				0E04000000000000000000B1 /* LayerPanelView.swift */,
 				0E06000000000000000006A1 /* OmegaContent.swift */,
@@ -767,6 +785,8 @@
 				F2A510000000000000000007 /* transition_grid_preview_index.json in Resources */,
 				F2A520000000000000000003 /* text_preset_previews.jpgpack in Resources */,
 				F2A520000000000000000005 /* text_preset_preview_index.json in Resources */,
+				ADCC20270000000000000003 /* mockup_previews.webppack in Resources */,
+				ADCC20270000000000000005 /* mockup_preview_index.json in Resources */,
 				AE00000000000000000000C5 /* previa_efeitos.jpg in Resources */,
 				AE0000000000000000000090 /* CupertinoIcons.ttf in Resources */,
 				AE0000000000000000000130 /* PrivacyInfo.xcprivacy in Resources */,
@@ -837,7 +857,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\n# 0.3.2: \"Licencas de codigo aberto\" (LicensesView.swift) mostra o texto DOS\n# ARQUIVOS. So os avisos entram no bundle: os pesos dos modelos ja vem no motor.\n# O mesmo conjunto do Android (gradle: stageOssLicenses).\nOUT=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/licenses/oss\"\nASSETS=\"${SRCROOT}/../../assets\"\nrm -rf \"${OUT}\"\nmkdir -p \"${OUT}\"\nif [ -d \"${ASSETS}/licenses\" ]; then cp -R \"${ASSETS}/licenses/.\" \"${OUT}/\"; fi\nfor SUB in ai rotobrush character; do\n  if [ -d \"${ASSETS}/${SUB}\" ]; then\n    mkdir -p \"${OUT}/${SUB}\"\n    find \"${ASSETS}/${SUB}\" -maxdepth 1 -type f \\( -name 'LICENSE*' -o -name 'NOTICE*' \\) -exec cp {} \"${OUT}/${SUB}/\" \\;\n  fi\ndone\nif [ -d \"${ASSETS}/hyper\" ]; then\n  ( cd \"${ASSETS}/hyper\" && find . -type f \\( -name 'LICENSE*' -o -name 'NOTICE*' -o -name 'manifest*.json' -o -name '*.md' \\) ) | while read -r F; do\n    mkdir -p \"${OUT}/hyper/$(dirname \"${F}\")\"\n    cp \"${ASSETS}/hyper/${F}\" \"${OUT}/hyper/${F}\"\n  done\nfi\n";
+			shellScript = "set -e\n# 0.3.2: \"Licencas de codigo aberto\" (LicensesView.swift) mostra o texto DOS\n# ARQUIVOS. So os avisos entram no bundle: os pesos dos modelos ja vem no motor.\n# O mesmo conjunto do Android (gradle: stageOssLicenses).\nOUT=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/licenses/oss\"\nASSETS=\"${SRCROOT}/../../assets\"\nrm -rf \"${OUT}\"\nmkdir -p \"${OUT}\"\nif [ -d \"${ASSETS}/licenses\" ]; then cp -R \"${ASSETS}/licenses/.\" \"${OUT}/\"; fi\nfor SUB in ai rotobrush character audio; do\n  if [ -d \"${ASSETS}/${SUB}\" ]; then\n    mkdir -p \"${OUT}/${SUB}\"\n    find \"${ASSETS}/${SUB}\" -maxdepth 1 -type f \\( -name 'LICENSE*' -o -name 'NOTICE*' \\) -exec cp {} \"${OUT}/${SUB}/\" \\;\n  fi\ndone\nif [ -d \"${ASSETS}/hyper\" ]; then\n  ( cd \"${ASSETS}/hyper\" && find . -type f \\( -name 'LICENSE*' -o -name 'NOTICE*' -o -name 'manifest*.json' -o -name '*.md' \\) ) | while read -r F; do\n    mkdir -p \"${OUT}/hyper/$(dirname \"${F}\")\"\n    cp \"${ASSETS}/hyper/${F}\" \"${OUT}/hyper/${F}\"\n  done\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -933,6 +953,7 @@
 				AE0000000000000000010801 /* AutoEditView.swift in Sources */,
 				AE00000000000000000D11A1 /* AreaDeepLightView.swift in Sources */,
 				AE00000000000000000D16E1 /* DepthSceneView.swift in Sources */,
+				AE0000000000000000200E11 /* ImageEnhanceView.swift in Sources */,
 				AE0000000000000000115C01 /* AppCustomization.swift in Sources */,
 				AE00000000000000000F1301 /* CustomThemes.swift in Sources */,
 				AE00000000000000000F1303 /* CustomThemesView.swift in Sources */,
@@ -950,6 +971,7 @@
 				AE00000000000000000000A9 /* ProjectCards.swift in Sources */,
 				AE00000000000000000000AB /* Sheets.swift in Sources */,
 				0E0A00000000000000000F02 /* AnchoredMenu.swift in Sources */,
+				4D0000000000000000AC1EA2 /* AudioCleanCard.swift in Sources */,
 				4B00000000000000000000A2 /* DuckCard.swift in Sources */,
 				0E04000000000000000000B2 /* LayerPanelView.swift in Sources */,
 				0E06000000000000000006A2 /* OmegaContent.swift in Sources */,
@@ -961,12 +983,14 @@
 				0E08000000000000000008A2 /* AddPanelView.swift in Sources */,
 				F2A510000000000000000001 /* CutTransitionLibraryView.swift in Sources */,
 				F2A520000000000000000001 /* TextPresetPreview.swift in Sources */,
+				ADCC20270000000000000001 /* Mockups.swift in Sources */,
 				F2A530000000000000000001 /* AureaBoldIcons.swift in Sources */,
 				F2A540000000000000000001 /* AureaSkin.swift in Sources */,
 				F2A540000000000000000041 /* EffectMinBrowser.swift in Sources */,
 				F2A540000000000000000031 /* Add3DMin.swift in Sources */,
 				F2A540000000000000000021 /* Panel3DMin.swift in Sources */,
 				F2A540000000000000000011 /* AureaMinimal.swift in Sources */,
+				F2A540000000000000000013 /* SceneMobileUi.swift in Sources */,
 				0E08000000000000000008B2 /* MediaBrowserView.swift in Sources */,
 				0E08000000000000000008C2 /* AudioBrowserView.swift in Sources */,
 				0E05000000000000000000A4 /* ColorPickerKit.swift in Sources */,
@@ -1069,8 +1093,8 @@
 				CODE_SIGN_ENTITLEMENTS = app/Aurea.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2254;
-				MARKETING_VERSION = 1.2.7;
+				CURRENT_PROJECT_VERSION = 2255;
+				MARKETING_VERSION = 2.0.0;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
@@ -1147,8 +1171,8 @@
 				CODE_SIGN_ENTITLEMENTS = app/Aurea.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2254;
-				MARKETING_VERSION = 1.2.7;
+				CURRENT_PROJECT_VERSION = 2255;
+				MARKETING_VERSION = 2.0.0;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",

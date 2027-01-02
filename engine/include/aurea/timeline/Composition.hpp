@@ -16,6 +16,7 @@
 #pragma once
 
 #include "aurea/timeline/Layer.hpp"
+#include "aurea/project/Mockups.hpp"
 #include "aurea/core/Handle.hpp"
 
 #include <memory>
@@ -423,6 +424,11 @@ public:
     /// Checagem de ciclo antes de permitir aninhar `candidate`.
     [[nodiscard]] bool can_nest(const Composition& candidate) const noexcept;
 
+    /// Biblioteca de modelos: de qual modelo esta composição nasceu, os valores
+    /// dos campos e a música ligada. Nulo = composição comum.
+    [[nodiscard]] const std::shared_ptr<const MockupData>& mockup() const noexcept { return mockup_; }
+    void set_mockup(std::shared_ptr<const MockupData> m) noexcept { mockup_ = std::move(m); }
+
     /// Cópia profunda para o histórico (ids preservados).
     [[nodiscard]] std::unique_ptr<Composition> clone() const;
     /// Volta ao estado de `snapshot`. As revisões AVANÇAM (nunca voltam): os
@@ -451,6 +457,7 @@ private:
     MotionBlurSettings  motionBlur_{};
     Scene3DId           scene_{};
     std::vector<Marker> markers_;
+    std::shared_ptr<const MockupData> mockup_;
     bool                editMode_ = false;
     bool                hideShy_ = false;
     /// Próxima LINHA livre. Cresce e nunca é reaproveitada: um trecho que

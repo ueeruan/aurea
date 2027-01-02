@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">Menunggu dekoder video…</string>
     <string name="motion_link_media">Tautkan ulang media</string>
     <string name="motion_view_layer">Lihat lapisan</string>
-    <string name="motion_release_body">Aurea 1.2.7 (2254)\n• Tampilan baru Aurea di editor, timeline, dan pratinjau.\n• Efek dalam satu panel: ketuk untuk mencoba, dengan keyframe dan kurva selalu terlihat.\n• 3D lebih mudah: material, warna, gambar, cahaya, bagian, dan adegan di satu tempat.\n• Kamera 3D dan Null di bilah bawah; preset teks dan gambar tangan di dalam Elemen.\n• AUREACUT, mode potong cepat.\n• Perbaikan macet dan bug yang dilaporkan di Discord.</string>
+    <string name="motion_release_body">Aurea 2.0.0 V27 (2255), dalam pengujian\n• Teks 3D Halo: depan menyala, sisi gelap, dan cahaya di sekelilingnya, plus versi balok diagonal.\n• Efek Bend dan Twirl.\n• Efek: satu daftar, setiap efek terbuka di tempatnya, dengan keyframe, kurva, salin, dan tambah selalu di kiri.\n• Pratinjau baru untuk semua efek.\n• Timeline: panah di tepi menunjukkan letak layer di luar layar.\n• Live2D dengan mata, mulut, dan rambut lebih alami.\n• Ekspor lebih andal setelah percobaan yang terputus.\n• Adegan 3D dirombak: objek di atas, satu panel di bawah, dan penggaris untuk tiap sumbu. Gizmo baru yang tipis dan putih.</string>
     <string name="motion_export_checking_media">Memeriksa media…</string>
 </resources>

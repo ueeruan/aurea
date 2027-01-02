@@ -481,7 +481,7 @@ untuk mengedit kurvanya.</string>
     <string name="panel_desligada_propriedade_usa_keyframes">Mati: properti memakai keyframe-nya.</string>
     <string name="panel_desligar_efeito">Matikan efek</string>
     <string name="panel_desligar_efeitos">matikan efek</string>
-    <string name="panel_desligar_todos">Matikan semua</string>
+    <string name="panel_desligar_todos">Sembunyikan semua</string>
     <string name="panel_deslize_ajustar_profundidade_toque_z_voltar">Geser untuk mengatur kedalaman · ketuk Z untuk kembali ke X/Y</string>
     <string name="panel_deslize_mover_camada">Geser untuk memindahkan lapisan</string>
     <string name="panel_deslize_mover_toque_z_profundidade">Geser untuk memindahkan · ketuk Z untuk kedalaman</string>
@@ -594,7 +594,7 @@ untuk mengedit kurvanya.</string>
     <string name="panel_ligada">Nyala</string>
     <string name="panel_ligar_efeito">Nyalakan efek</string>
     <string name="panel_ligar_efeitos">nyalakan efek</string>
-    <string name="panel_ligar_todos">Nyalakan semua</string>
+    <string name="panel_ligar_todos">Tampilkan semua</string>
     <string name="panel_limite_canto">Batas sudut</string>
     <string name="panel_limpar_busca">Hapus pencarian</string>
     <string name="panel_linear">Linear</string>
@@ -3546,8 +3546,8 @@ untuk mengedit kurvanya.</string>
     <string name="pn_blend_exclude">Kecualikan</string>
     <string name="pn_blend_mask_desc">Memotong lapisan di bawah sesuai bentuk lapisan ini</string>
     <string name="pn_blend_exclude_desc">Melubangi lapisan di bawah dengan bentuk lapisan ini</string>
-    <string name="gizmo_trackball_hint">Trackball: seret bola untuk memutar bebas; cincin merah, hijau, dan biru hanya memutar pada X, Y, atau Z; cincin abu-abu memutar di sekitar tampilan</string>
-    <string name="gizmo_axes_hint">Panah di panggung: X merah, Y hijau, Z biru; seret ujung sumbu untuk mengubah sumbu itu saja</string>
+    <string name="gizmo_trackball_hint">Busur di panggung: seret titik X, Y, atau Z untuk memutar pada sumbu itu saja; seret bagian tengah untuk memutar bebas; tepat di luar busur, memutar di sekitar tampilan</string>
+    <string name="gizmo_axes_hint">Panah di panggung: seret ujung X, Y, atau Z untuk mengubah sumbu itu saja</string>
     <string name="fx_name_mesh_warp">Deformasi Mesh</string>
     <string name="mesh_warp_reset">Atur ulang mesh</string>
     <string name="mesh_warp_hint">Seret titik mesh di video. Ketuk titik untuk melihat pegangannya.</string>
@@ -6322,4 +6322,18 @@ untuk mengedit kurvanya.</string>
     <string name="fxo_behind_objects">Di belakang objek</string>
     <string name="fxo_fades_when_covered">Hilang saat tertutup</string>
     <string name="fxo_always_in_front">Selalu di depan</string>
+    <string name="aclean_tab">Bersihkan suara</string>
+    <string name="aclean_title">Bersihkan suara</string>
+    <string name="aclean_denoise">Hapus derau</string>
+    <string name="aclean_voice">Perjelas suara bicara</string>
+    <string name="aclean_amount">Intensitas</string>
+    <string name="aclean_split">Pisahkan vokal dan musik</string>
+    <string name="aclean_refresh">Bersihkan bagian baru</string>
+    <string name="aclean_working">Membersihkan %1$d%%</string>
+    <string name="aclean_splitting">Memisahkan %1$d%%</string>
+    <string name="aclean_cancel">Batal</string>
+    <string name="aclean_done">Suara sudah bersih</string>
+    <string name="aclean_split_done">Vokal dan musik kini di lapisan terpisah</string>
+    <string name="aclean_layer_voice">Vokal</string>
+    <string name="aclean_layer_music">Instrumental</string>
 </resources>

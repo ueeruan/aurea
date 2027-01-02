@@ -239,7 +239,7 @@ class EditorUiCaptureTest {
         val shake = effectTypeId("aurea.distort.shake")
         val result = "effects.result.${com.aurea.aurea.effects.effectCardId(shake)}"
         compose.onNodeWithTag("layer.panel.effects").performClick()
-        compose.onNodeWithTag("aurea.effects.add").performScrollTo().performClick()
+        compose.onNodeWithTag("aurea.effects.add").performClick()
         compose.onNodeWithTag("effects.search").performClick()
         compose.onNodeWithTag("effects.search.field").performTextInput(context.getString(R.string.fx_name_shake))
         compose.onNodeWithTag("effects.search.results").performScrollToNode(hasTestTag(result))

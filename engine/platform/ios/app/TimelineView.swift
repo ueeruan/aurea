@@ -3538,6 +3538,7 @@ extension TimelineView {
             return
         }
         if let row, touched.kind == .header, headerSwitchTap(row, point) { return }
+        if edgeFlagTap(touched, point, width: width) { return }
         switch touched.kind {
         // 18/12 (pedido do dono): o toque no tempo atual não liga mais marcador — cada toque
         // perto do cabeçote deixava um "do nada". Vale o mesmo da régua, sem levar o cursor;
@@ -4232,6 +4233,7 @@ extension TimelineView {
                     let activated = !compact && multi && !row.inner && model.selection.contains(row.id)
                     omegaHeader(&pc, row: row, rowTop: top, height: h, activated: activated, hideEye: hideEyes || row.inner)
                     if !compact { omegaGrip(&pc, rowTop: top, height: h, width: size.width) }
+                    omegaEdgeFlag(&pc, row: row, rowTop: top, width: size.width)
                 }
             }
         }
@@ -4249,6 +4251,49 @@ extension TimelineView {
                 context.fill(Path(CGRect(x: gx - m.guide / 2, y: m.rowsTop, width: m.guide, height: size.height - m.rowsTop)), with: .color(AureaColors.accent))
             }
         }
+    }
+
+    /// 2.0.0: o clipe desta linha que está fora da vista (o mais perto) e o lado dele (`EdgeFlag`).
+    private func edgeFlag(_ row: TimelineRow, width: CGFloat) -> (row: TimelineRow, side: Int)? {
+        guard row.track == nil else { return nil }
+        let segments = row.segments
+        guard let found = EdgeFlag.nearest(segments.map { (x(Double($0.start), width: width), x(Double($0.end), width: width)) },
+                                           left: m.headerColumn, right: width - m.edgeFlagRight) else { return nil }
+        return (segments[found.index], found.side)
+    }
+
+    /// A folhinha na borda: a cor da camada, uma seta para o lado do clipe e o nome.
+    private func omegaEdgeFlag(_ context: inout GraphicsContext, row: TimelineRow, rowTop: CGFloat, width: CGFloat) {
+        guard let flag = edgeFlag(row, width: width) else { return }
+        let right = width - m.edgeFlagRight, left = m.headerColumn
+        let text = context.resolve(Text(flag.row.name).font(.aurea(size: 11, weight: .bold)).foregroundColor(omegaColor(AmClipColors.ink)))
+        let room = EdgeFlag.maxWidth(left: left, right: right) - m.edgeFlagArrow - m.edgeFlagInset
+        let shown = min(text.measure(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: m.edgeFlagHeight)).width, max(0, room))
+        let w = m.edgeFlagArrow + shown + (shown > 0 ? m.edgeFlagInset : 0)
+        let cy = rowTop + m.barTop + m.bar / 2
+        let box = CGRect(x: flag.side > 0 ? right - w : left + m.edgeFlagGap, y: cy - m.edgeFlagHeight / 2, width: w, height: m.edgeFlagHeight)
+        context.fill(AureaSkin.leaf(box), with: .color(omegaColor(AureaSkin.layerArgb(kind: flag.row.type.kind))))
+        let tip: CGFloat = flag.side > 0 ? box.maxX - m.edgeFlagArrow / 2 + 2 : box.minX + m.edgeFlagArrow / 2 - 2
+        let back: CGFloat = tip - CGFloat(flag.side) * 4
+        var arrow = Path()
+        arrow.move(to: CGPoint(x: back, y: cy - 4)); arrow.addLine(to: CGPoint(x: tip, y: cy)); arrow.addLine(to: CGPoint(x: back, y: cy + 4))
+        context.stroke(arrow, with: .color(omegaColor(AmClipColors.ink)), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+        guard shown > 0 else { return }
+        let textX: CGFloat = flag.side > 0 ? box.minX + m.edgeFlagInset : box.minX + m.edgeFlagArrow
+        var title = context
+        title.clip(to: Path(CGRect(x: textX, y: box.minY, width: shown, height: box.height)))
+        title.draw(text, at: CGPoint(x: textX, y: cy), anchor: .leading)
+    }
+
+    /// Toque na folhinha: o cabeçote vai até o clipe; a escolha das camadas não muda.
+    private func edgeFlagTap(_ touched: TimelineHit, _ point: CGPoint, width: CGFloat) -> Bool {
+        guard touched.kind == .none, rows.indices.contains(touched.index), let flag = edgeFlag(rows[touched.index], width: width) else { return false }
+        let right = width - m.edgeFlagRight, reach = EdgeFlag.maxWidth(left: m.headerColumn, right: right)
+        guard flag.side > 0 ? point.x >= right - reach : point.x <= m.headerColumn + reach else { return false }
+        pause()
+        model.seek(toFrame: Int64(EdgeFlag.frame(start: flag.row.start, end: flag.row.end, side: flag.side)))
+        UISelectionFeedbackGenerator().selectionChanged()
+        return true
     }
 
     /// Trilha de propriedade aberta (só do AUREA, D-1): nome e losangos editáveis.

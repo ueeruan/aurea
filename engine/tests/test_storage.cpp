@@ -576,6 +576,39 @@ AUREA_TEST(MediaStorage, AudioNoProjectUsesIsTheSoundLibraryAndNeverAnOrphan) {
     AUREA_CHECK(!fs::exists(video));
 }
 
+AUREA_TEST(MediaStorage, CleanSoundResultsLeaveWithTheProjectUnlessShared) {
+    // O WAV do "Limpar som" é áudio, mas é do projeto: sai com ele, menos quando outro usa.
+    const fs::path docs = scratch("limpar-som");
+    const fs::path media = docs / "Media";
+    const fs::path mine = media / "som-0123456789abcdef.wav", both = media / "som-00000000000000aa.wav";
+    const fs::path backup = media / "som-00000000000000bb.wav", undone = media / "som-00000000000000cc.wav";
+    const fs::path imported = media / "som-1234567-trilha.wav", voice = media / "narracao.wav";
+    for (const fs::path& f : {mine, both, backup, undone, imported, voice}) { write_file(f, "som " + s8(f)); age(f); }
+    save_project(docs / "Apagado.aurea", {{AssetKind::Audio, "docs:Media/som-0123456789abcdef.wav"},
+                                          {AssetKind::Audio, "docs:Media/som-00000000000000aa.wav"},
+                                          {AssetKind::Audio, "docs:Media/som-00000000000000bb.wav"},
+                                          {AssetKind::Audio, "docs:Media/som-1234567-trilha.wav"},
+                                          {AssetKind::Audio, "docs:Media/narracao.wav"}});
+    save_project(docs / "Fica.aurea", {{AssetKind::Audio, s8(both)}});
+    save_project(docs / "Fica.aurea.bak", {{AssetKind::Audio, s8(backup)}});
+    Rig rig(docs);
+    storage::ReleasePlan plan;
+    AUREA_CHECK(rig.e.media_release_plan(rig.request({docs / "Apagado.aurea"}), plan).ok());
+    AUREA_CHECK(!plan.blocked);
+    AUREA_CHECK_EQ(plan.paths.size(), usize{1});
+    AUREA_CHECK(listed(plan.paths, mine));
+    AUREA_CHECK_EQ(rig.e.remove_managed_media(plan.paths, rig.request().managedRoots, rig.request().keepRoots).files, 1u);
+    AUREA_CHECK(!fs::exists(mine));
+    for (const fs::path& f : {both, backup, undone, imported, voice}) AUREA_CHECK(fs::exists(f));
+    // Uma tentativa que ninguém guardou aparece em "Mídia sem projeto".
+    std::error_code ec;
+    fs::remove(docs / "Apagado.aurea", ec);
+    storage::ScanResult scan;
+    AUREA_CHECK(rig.e.media_storage_scan(rig.request(), scan).ok());
+    AUREA_CHECK_EQ(scan.orphans.size(), usize{1});
+    AUREA_CHECK(listed(scan.orphans, undone));
+}
+
 AUREA_TEST(MediaStorage, TheTemporarySweepSkipsYoungAndReferencedFiles) {
     const fs::path base = scratch("tmp");
     const fs::path docs = base / "docs";

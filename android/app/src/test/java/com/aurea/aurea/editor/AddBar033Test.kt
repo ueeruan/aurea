@@ -20,7 +20,9 @@ class AddBar033Test {
 
     @Test fun cameraAndNullAreInTheBarAndPresetsAreNot() {
         val bar = AppCustomization.ADD_BAR_DEFAULT
-        assertEquals(ADD_BAR_TABS.map { it.name } + listOf(ADD_BAR_CAMERA, ADD_BAR_NULL, ADD_BAR_CAPTIONS), bar)
+        assertEquals(ADD_BAR_TABS.map { it.name } + listOf(ADD_BAR_CAMERA, ADD_BAR_NULL, ADD_BAR_CAPTIONS), bar - ADD_BAR_MOCKUPS)
+        // 01/2027: Modelos logo depois de Elemento.
+        assertEquals(bar.indexOf(AddTab.Element.name) + 1, bar.indexOf(ADD_BAR_MOCKUPS))
         for (tab in ADD_IN_ELEMENT) assertFalse(tab.name in bar)
         for (id in bar) assertNotNull(id, addBarLabel(id))
     }

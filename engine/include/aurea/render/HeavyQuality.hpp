@@ -177,6 +177,10 @@ struct HeavyStats {
     u32 flowCacheHits = 0;
     u32 flowCacheEvictions = 0;
     u64 flowCacheBytes = 0;       ///< residente agora
+    /// Prévia tocando (uma por quadro DIFERENTE da timeline que foi à tela):
+    /// inteiros, só com o A enquanto o par chega, e descartados (a tela repete).
+    u32 playComplete = 0, playPairWait = 0, playHeld = 0;
+    i64 lastPlayFrame = -1;
     // TimeSlice (0.5.3): faixas guardadas e o tamanho da última faixa desenhada.
     u64 sliceCacheBytes = 0;
     u32 lastSliceWidth = 0, lastSliceHeight = 0;

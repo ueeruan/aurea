@@ -103,9 +103,9 @@ struct AppCustomization: Equatable {
                        keyTransportOrder, keyTransportHidden, keySize, keyLabels]
 
     /// A barra de adicionar de hoje (30/12/2026): `ShellAddCategories.order`, Câmera 3D, Nulo e Legendas.
-    static let addBarDefault = ["Shape", "Media", "Audio", "Text", "Element", "Model3D", ShellAddCategories.camera, ShellAddCategories.null, "Captions"]
+    static let addBarDefault = ["Shape", "Media", "Audio", "Text", "Element", ShellAddCategories.mockups, "Model3D", ShellAddCategories.camera, ShellAddCategories.null, "Captions"]
     /// A grade da camada (`LayerSlot.rawValue`) numa ordem que contém a de todos os tipos de `LayerPanelSpec.of`.
-    static let layerToolsDefault = ["colorFill", "live2d", "ungroup", "borderShadow", "environment", "blendOpacity", "mask", "moveTransform", "motionSculpt",
+    static let layerToolsDefault = ["colorFill", "live2d", "mockup", "ungroup", "borderShadow", "environment", "blendOpacity", "mask", "moveTransform", "motionSculpt",
                                     "edit", "presets", "cutTransition", "effects", "lyricEdits"]
     /// A barra de reprodução de hoje.
     /// 18/12: a qualidade do preview em tempo real fica depois do ↷ (par do Android).
@@ -217,6 +217,7 @@ extension ShellAddCategories {
         case "Captions": return "panel_legendas"
         case camera: return "panel_camera_3d"
         case null: return "sh_add_null"
+        case mockups: return "mock_title"
         default: return index(named: id).map { all[$0].0 }
         }
     }

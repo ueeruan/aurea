@@ -16,14 +16,15 @@ AUREA_TEST(RaysFootprintPlan, FullHdAuxiliaryPreservesDensityAndCapFallbackHasNo
         f.graph.set_output(output.texture,ResourceState::ShaderRead);
         bool final=false;f.backend.beforeSetUniforms=[&](const void* data,u32 size){
             if(size!=112)return;std::array<Vec4,7> u{};std::memcpy(u.data(),data,112);
-            if(u[4].z!=1){final=true;AUREA_CHECK_NEAR(u[4].w,padded?cap:1.f,1e-6f);AUREA_CHECK_NEAR(u[3].z,32.f,1e-6f);}
+            if(u[4].z!=1&&u[4].z!=3){final=true;AUREA_CHECK_NEAR(u[4].w,padded?cap:1.f,1e-6f);AUREA_CHECK_NEAR(u[3].z,32.f,1e-6f);}
         };
         AUREA_CHECK(f.run().ok());AUREA_CHECK(final);
-        const auto count=f.graph.stats().passesExecuted;AUREA_CHECK_EQ(count,padded?3u:2u);
+        const auto count=f.graph.stats().passesExecuted;AUREA_CHECK_EQ(count,padded?4u:2u);
         std::printf("    Rays FullHD cap%.0f passes%u transient%llu\n",cap,count,static_cast<unsigned long long>(f.graph.stats().transientBytes));
-        // Source + output + exactly one native padded image, no mips or
-        // prefix hierarchy. No modification of the pool/resource budget.
-        AUREA_CHECK(f.graph.stats().transientBytes<=3ull*(1922ull*1082ull*8));
+        // Source + output + one native padded image + its 2x2 mean (a
+        // quarter of the pixels, read by far segments). No other image and no
+        // modification of the pool/resource budget.
+        AUREA_CHECK(f.graph.stats().transientBytes<=3ull*(1922ull*1082ull*8)+(962ull*542ull)*8);
         shaders.shutdown();
     }
 }

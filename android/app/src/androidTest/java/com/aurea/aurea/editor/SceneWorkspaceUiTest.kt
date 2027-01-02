@@ -116,8 +116,13 @@ class SceneWorkspaceUiTest {
         compose.onNodeWithTag("scene.transport.play").assertIsDisplayed()
         compose.onNodeWithTag("scene.viewport.camera").assertIsDisplayed().performClick()
         compose.waitUntil(5000) { store.sceneCameraView }
+        compose.onNodeWithTag("scene.viewport.views").assertIsDisplayed().performClick()
         compose.onNodeWithTag("scene.viewport.frame").assertIsDisplayed().performClick()
         compose.waitUntil(5000) { !store.sceneCameraView }
+        // Com objeto escolhido o painel é o dele; solto, o painel oferece o que adicionar.
+        compose.onNodeWithTag("scene.add").assertDoesNotExist()
+        compose.onNodeWithTag("scene.dock.back").assertIsDisplayed().performClick()
+        compose.waitUntil(5000) { store.primary == null }
         compose.onNodeWithTag("scene.add").assertIsDisplayed().performClick()
         compose.onNodeWithTag("scene.add.panel").assertIsDisplayed()
         compose.onNodeWithTag("scene.add.close").performClick()
@@ -249,6 +254,7 @@ class SceneWorkspaceUiTest {
         }
         capture("scene-camera-sculpt")
 
+        compose.onNodeWithTag("scene.header.more").assertIsDisplayed().performClick()
         compose.onNodeWithTag("scene.delete").assertIsDisplayed().performClick()
         compose.waitUntil(5000) { store.layers.none { it.id == camera } && store.layers.any { it.id == cube } }
     }

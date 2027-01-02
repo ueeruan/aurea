@@ -98,6 +98,20 @@ struct Text3DSpec {
     Vec4 outlineColor{0.106f, 0.098f, 0.176f, 1.0f}; ///< sRGB
     f32  outlineWidth = 8.0f;             ///< px da composição; 0 = sem contorno
 
+    // --- estilo Brilho (2.0.0) ------------------------------------------------
+    // 2 = BRILHO: cor de exibição (sem luz de cena). A frente é a `color` tingida
+    // pelo brilho, mais forte nas bordas da letra; a lateral é escura e reflete o
+    // brilho perto da frente; atrás de tudo, um halo difuso. No meio do texto o
+    // brilho é `glowColor`; nas pontas, `glowEdgeColor`. `dropLength` > 0 puxa a
+    // lateral na direção `dropAngle` (o bloco comprido na diagonal). A lateral
+    // usa toonSideAuto/toonSideColor. Só é gravado com o estilo ligado.
+    Vec4 glowColor{0.24f, 0.44f, 0.95f, 1.0f};      ///< sRGB
+    Vec4 glowEdgeColor{0.40f, 0.78f, 0.88f, 1.0f};  ///< sRGB
+    f32  glowSize = 0.75f;                ///< alcance do halo, em alturas de letra; 0 = sem halo
+    f32  glowStrength = 0.75f;            ///< 0..1
+    f32  dropLength = 0.0f;               ///< alturas de letra
+    f32  dropAngle = 45.0f;               ///< graus; 0 = direita, 90 = para baixo
+
     // Layout helicoidal em torno de Z, independente do perfil de cada letra.
     bool helix = false;
     f32 helixRadius = 2.25f;              ///< alturas de letra
@@ -129,7 +143,15 @@ inline constexpr u32 kText3DStyleCartoon = 1;
 /// Material pronto que liga o estilo Cartoon (apply_text3d_material_preset).
 inline constexpr u32 kText3DPresetCartoon = 14;
 inline constexpr u32 kText3DPresetInkPoster = 15;
-inline constexpr u32 kText3DMaterialPresetCount = 16;
+/// Brilho (2.0.0) e Brilho longo (a lateral comprida na diagonal).
+inline constexpr u32 kText3DStyleGlow = 2;
+inline constexpr u32 kText3DPresetGlow = 16;
+inline constexpr u32 kText3DPresetGlowBlock = 17;
+inline constexpr u32 kText3DMaterialPresetCount = 18;
+/// Índice do material do HALO no asset de um texto Brilho.
+inline constexpr u32 kText3DHaloMaterial = 3;
+inline constexpr f32 kText3DGlowMaxSize = 2.0f;
+inline constexpr f32 kText3DDropMaxLength = 20.0f;
 /// Teto da largura do contorno (px da composição).
 inline constexpr f32 kText3DOutlineMaxWidth = 64.0f;
 /// Índice do material do CONTORNO no asset de um texto Cartoon (frente,
@@ -142,6 +164,12 @@ inline constexpr u32 kText3DOutlineMaterial = 3;
 /// A lateral que o Cartoon desenha (automática ou a escolhida).
 [[nodiscard]] inline Vec4 text3d_cartoon_side(const Text3DSpec& s) noexcept {
     return s.toonSideAuto ? text3d_cartoon_side_color(s.color) : s.toonSideColor;
+}
+
+/// A lateral do Brilho (automática = quase preta, no tom do brilho).
+[[nodiscard]] inline Vec4 text3d_glow_side(const Text3DSpec& s) noexcept {
+    return s.toonSideAuto ? Vec4{0.02f + s.glowColor.x * 0.03f, 0.02f + s.glowColor.y * 0.03f, 0.035f + s.glowColor.z * 0.03f, 1.0f}
+                          : s.toonSideColor;
 }
 
 /// Contorno do Cartoon (TOON OUTLINE) sobre as primitivas já prontas de uma
@@ -211,8 +239,11 @@ void apply_text3d_animators(const SceneAsset& asset, const Layer& layer, f64 loc
                             std::vector<f32>& nodeOpacity, std::vector<Vec4>* nodeFill = nullptr);
 
 /// Presets (dados): 0 Fade, 1 Subir, 2 Cair, 3 Pop, 4 Giro Y, 5 Virar X,
-/// 6 Máquina de escrever, 7 Onda, 8 Cascata 3D, 9 Zoom, 10 Balanço.
-inline constexpr u32 kText3DAnimPresetCount = 11;
+/// 6 Máquina de escrever, 7 Onda, 8 Cascata 3D, 9 Zoom, 10 Balanço,
+/// 11 Acender (sobe girando, na cor do halo, e clareia depois de assentar),
+/// 12 Flutuar (cada letra com o seu balanço e a palavra girando devagar).
+inline constexpr u32 kText3DAnimPresetCount = 13;
+inline constexpr i32 kText3DAnimIgnite = 11, kText3DAnimDrift = 12;
 /// Modo do preset: entrada, saída (no fim da camada, ordem invertida) e loop.
 enum Text3DAnimMode : u32 { kText3DAnimIn = 0, kText3DAnimOut = 1, kText3DAnimLoop = 2, kText3DAnimModeCount = 3 };
 

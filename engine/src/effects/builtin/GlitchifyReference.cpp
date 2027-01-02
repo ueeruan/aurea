@@ -22,7 +22,7 @@
 //    native rules. The Color Glitch byte stream walks AE's world layout,
 //    rows padded to a multiple of 16 px (measured in AE 26.5).
 //  Aurea approximations (native code not reproduced): Channel Scale ordering
-//    and Fill Gaps (gather instead of scatter), equal-key order in the streak
+//    and Fill Gaps, equal-key order in the streak
 //    sort, the WebP slice re-encode with a flipped bit, JPEG and Floyd–Steinberg.
 //  The 8-bit domain and the transfer modes use sRGB-encoded values, as AE
 //  does for this 8 bpc-only effect in a standard (non-linear) project — the
@@ -126,6 +126,15 @@ f32 wiggle(const std::array<u8, 256>& perm, i32 salt, f32 z, f32 steps, f32 heig
 }
 
 namespace {
+
+/// The 0..top map with the soft knees at 10 % and 90 % (gx_noise_map).
+f32 noise_map(f32 noise, f32 top) noexcept {
+    f32 v = noise * top;
+    if (v > top * 0.9f) v = v * 0.2f + top * 0.9f * 0.8f;
+    if (v < top * 0.1f) v = v * 0.2f + top * 0.1f * 0.8f;
+    if (v >= top) v = top - 1.0f;
+    return std::max(v, 0.0f);
+}
 
 struct Uniforms {
     Vec4 region, layer, noise, stage, inverse0, inverse1, crop, transform, transition, split, scale, modes,
@@ -252,6 +261,9 @@ public:
     void pipelines(std::vector<PipelineKey>& out, SurfaceFormat work) const override {
         out.push_back(PipelineKey::fullscreen(ShaderId::effects_glitchify_reference_base_frag, work));
         out.push_back(PipelineKey::fullscreen(ShaderId::effects_glitchify_reference_frag, work));
+        out.push_back(PipelineKey::fullscreen(ShaderId::effects_glitchify_reference_frag, SurfaceFormat::R32F));
+        out.push_back(PipelineKey::compute_shader(ShaderId::effects_glitchify_reference_channel_comp));
+        out.push_back(PipelineKey::compute_shader(ShaderId::effects_glitchify_reference_color_comp));
         out.push_back(PipelineKey::compute_shader(ShaderId::effects_glitchify_reference_corrupt_comp));
         out.push_back(PipelineKey::compute_shader(ShaderId::effects_glitchify_reference_streak_comp));
     }
@@ -264,15 +276,16 @@ public:
         if (e.resources) e.aux = e.resources->data_texture(0x474c4954434852ull ^ (static_cast<u64>(seed) << 8), texels, 256, 1);
     }
 
-    static FGTexture byte_image(EffectBuildContext& ctx, u32 width, u32 height) {
+    static FGTexture storage_image(EffectBuildContext& ctx, const char* name, u32 width, u32 height, SurfaceFormat format) {
         TextureDesc desc;
         desc.width = width;
         desc.height = height;
-        desc.format = SurfaceFormat::R32F;
+        desc.format = format;
         desc.sampled = true;
         desc.storage = true;
-        desc.debugName = "glitchify-ref-bytes";
-        return ctx.graph().create_texture("glitchify-ref-bytes", desc);
+        desc.renderTarget = format == SurfaceFormat::RGBA16F;
+        desc.debugName = name;
+        return ctx.graph().create_texture(name, desc);
     }
 
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32, LayerImage& out) const override {
@@ -315,6 +328,11 @@ public:
         f32 y1 = std::round(e.p2(kCropBottomRight).y * H) + std::trunc(wig(0x1f33, mult, steps) * cropW);
         if (x1 < x0) std::swap(x0, x1);
         if (y1 < y0) std::swap(y0, y1);
+        // Uma borda do recorte encostada na borda da camada não corta a parede de um Motion Tile anterior.
+        if (x0 <= 0.0f) x0 = std::min(x0, input.region.x);
+        if (y0 <= 0.0f) y0 = std::min(y0, input.region.y);
+        if (x1 >= std::round(W)) x1 = std::max(x1, input.region.x + input.region.w);
+        if (y1 >= std::round(H)) y1 = std::max(y1, input.region.y + input.region.h);
         u.crop = {x0, y0, x1, y1};
         u.transform = {static_cast<f32>(std::min(e.e(kTransformMode), kTransferModeCount - 1)),
                        std::clamp(e.f(kTransformOpacity), 0.0f, 100.0f) * 0.01f,
@@ -349,7 +367,7 @@ public:
         const bool color = e.b(kColorEnabled) && offsetBytes > 0;
         u.stage.y = offsetBytes;
         u.stage.z = k;
-        u.stage.w = color ? 1.f : 0.f;
+        // stage.w = steps of one piece of a chain (see byte_walk below).
         u.enables = {e.b(kChannelEnabled) ? 1.f : 0.f, color ? 1.f : 0.f, e.b(kImageEnabled) ? 1.f : 0.f,
                      e.b(kCompressionEnabled) ? 1.f : 0.f};
         // Image Glitch.
@@ -391,13 +409,12 @@ public:
         // The native modules share ONE running world: each reads the current
         // result and is composited back into it before the next module runs.
         FGTexture running = base;
-        static const char* const kStageNames[6] = {"", "glitchify-ref-channel", "glitchify-ref-color", "glitchify-ref-streak",
-                                                   "glitchify-ref-slice", "glitchify-ref-final"};
-        auto stage = [&](u32 index, FGTexture bytesTexture) -> Status {
+        auto stage = [&](u32 index, const char* name, FGTexture bytesTexture, f32 extra) -> Status {
             Uniforms s = u;
             s.compress.z = static_cast<f32>(index);
-            const FGTexture target = ctx.texture(kStageNames[index], input.width, input.height);
-            if (ctx.fullscreen_pass(kStageNames[index], PassStage::Effects, target, ShaderId::effects_glitchify_reference_frag,
+            s.compress.w = extra;
+            const FGTexture target = ctx.texture(name, input.width, input.height);
+            if (ctx.fullscreen_pass(name, PassStage::Effects, target, ShaderId::effects_glitchify_reference_frag,
                     {PassTexture{running, {}, CommonSampler::NearestClamp}, PassTexture{bytesTexture, {}, CommonSampler::NearestClamp},
                      permTexture, PassTexture{input.texture, {}, CommonSampler::NearestClamp}},
                     &s, sizeof(s)) == kInvalidIndex)
@@ -405,47 +422,110 @@ public:
             running = target;
             return OkStatus;
         };
-        if (e.b(kChannelEnabled)) if (const Status st = stage(1, base); !st.ok()) return st;
-        // A compute pass reading the running world into an r32f byte image
-        // (4 texels per pixel), `invocations` lanes of 64.
-        auto byte_pass = [&](const char* name, ShaderId shader, u32 invocations, FGTexture& bytes) -> Status {
+        // A compute pass from the running world to `target`.
+        auto compute = [&](const char* name, ShaderId shader, u32 groupsX, u32 groupsY, FGTexture target) -> Status {
             const FGTexture source = running;
-            bytes = byte_image(ctx, input.width * 4, input.height);
             const auto pipeline = ctx.shaders().pipeline(PipelineKey::compute_shader(shader));
             if (!pipeline.ok()) return pipeline.status();
             const auto sampler = ctx.shaders().sampler(CommonSampler::NearestClamp);
             const auto handle = *pipeline;
-            const FGTexture target = bytes;
+            const TextureHandle noise = e.aux;
             const u32 pass = ctx.graph().add_compute_pass(name, PassStage::Effects,
-                [u, source, target, sampler, handle, invocations](PassContext& pc) {
+                [u, source, target, noise, sampler, handle, groupsX, groupsY](PassContext& pc) {
                     pc.cmds.bind_pipeline(handle);
                     pc.cmds.bind_texture(0, pc.texture(source), sampler);
+                    pc.cmds.bind_texture(2, noise, sampler);
                     pc.cmds.bind_storage_image(0, pc.texture(target));
                     pc.cmds.set_uniforms(&u, sizeof(u));
-                    pc.cmds.dispatch((invocations + 63u) / 64u, 1, 1);
+                    pc.cmds.dispatch(groupsX, groupsY, 1);
                 });
             ctx.graph().read(pass, source);
-            ctx.graph().write_storage(pass, bytes);
+            ctx.graph().write_storage(pass, target);
             return OkStatus;
         };
-        if (color) {
-            FGTexture bytes;
-            if (const Status st = byte_pass("glitchify-ref-corrupt", ShaderId::effects_glitchify_reference_corrupt_comp,
-                                            static_cast<u32>(offsetBytes), bytes); !st.ok()) return st;
-            if (const Status st = stage(2, bytes); !st.ok()) return st;
+        const auto world = [&](const char* name) { return storage_image(ctx, name, input.width, input.height, SurfaceFormat::RGBA16F); };
+        if (e.b(kChannelEnabled)) {
+            // One group per 256 pixels of a line along the scale axis.
+            const u32 along = vertical ? input.height : input.width, lines = vertical ? input.width : input.height;
+            const FGTexture target = world("glitchify-ref-channel");
+            if (const Status st = compute("glitchify-ref-channel", ShaderId::effects_glitchify_reference_channel_comp,
+                                          (along + 255u) / 256u, lines, target); !st.ok()) return st;
+            running = target;
         }
+        if (color) {
+            // The byte walk needs 4 texels per pixel: a frame too wide for that
+            // takes the nearest offset the pixel walk can do.
+            u32 offset = static_cast<u32>(offsetBytes);
+            if (offset % 4u != 0 && input.width * 4u > ctx.max_texture_size()) offset = std::max(4u, (offset + 2u) / 4u * 4u);
+            u.stage.y = static_cast<f32>(offset);
+            const bool pixels = offset % 4u == 0;
+            const u32 chains = pixels ? offset / 4u : offset;
+            const u32 walked = (input.width + 15u) / 16u * 16u * input.height * (pixels ? 1u : 4u);
+            // No invocation walks more than this many steps (a 1-pixel offset
+            // would be one chain over the whole frame).
+            // Only short offsets are cut: from 256 chains up the walk is exact.
+            const u32 kMaxSteps = chains >= 256u ? walked : 4096u;
+            const u32 steps = (walked + chains - 1u) / chains;
+            const u32 pieces = (steps + kMaxSteps - 1u) / kMaxSteps;
+            const u32 span = (steps + pieces - 1u) / pieces;
+            u.stage.w = static_cast<f32>(span);
+            const u32 groups = (chains * pieces + 63u) / 64u;
+            if (pixels) {
+                const FGTexture walkedPixels = storage_image(ctx, "glitchify-ref-walk", input.width, input.height, SurfaceFormat::RGBA8);
+                if (const Status st = compute("glitchify-ref-walk", ShaderId::effects_glitchify_reference_color_comp, groups, 1, walkedPixels); !st.ok())
+                    return st;
+                if (const Status st = stage(2, "glitchify-ref-color", walkedPixels, 1); !st.ok()) return st;
+            } else {
+                const FGTexture bytes = storage_image(ctx, "glitchify-ref-bytes", input.width * 4, input.height, SurfaceFormat::R32F);
+                if (const Status st = compute("glitchify-ref-corrupt", ShaderId::effects_glitchify_reference_corrupt_comp, groups, 1, bytes); !st.ok())
+                    return st;
+                if (const Status st = stage(2, "glitchify-ref-color", bytes, 0); !st.ok()) return st;
+            }
+        }
+        FGTexture cells = base;
+        bool cellNoise = false;
         if (e.b(kImageEnabled)) {
             if (u.streak.x > 0.0f) {
-                // Pixel Streak sorts runs of each row (column) in place: one lane per line.
-                FGTexture bytes;
+                // Pixel Streak sorts runs of each row (column): one lane per 256 pixels of a line.
                 const u32 lines = u.streak.y > 0.5f ? input.width : input.height;
-                if (const Status st = byte_pass("glitchify-ref-streak", ShaderId::effects_glitchify_reference_streak_comp,
-                                                lines, bytes); !st.ok()) return st;
-                if (const Status st = stage(3, bytes); !st.ok()) return st;
+                const u32 along = u.streak.y > 0.5f ? input.height : input.width;
+                const u32 lanes = lines * ((along + 255u) / 256u);
+                const FGTexture sorted = storage_image(ctx, "glitchify-ref-sort", input.width, input.height, SurfaceFormat::RGBA8);
+                if (const Status st = compute("glitchify-ref-sort", ShaderId::effects_glitchify_reference_streak_comp,
+                                              (lanes + 63u) / 64u, 1, sorted); !st.ok()) return st;
+                if (const Status st = stage(3, "glitchify-ref-streak", sorted, 0); !st.ok()) return st;
             }
-            if (u.slice.y > 0.0f) if (const Status st = stage(4, base); !st.ok()) return st;
+            if (u.slice.y > 0.0f) {
+                // The column where the damaged band starts is one value per frame.
+                const f32 column = std::floor(noise_map(sample(perm, 30, 30, z0, H, octaves, lac, gain), 1.0f) * 0.25f * W / 16.0f) * 16.0f;
+                if (const Status st = stage(4, "glitchify-ref-slice", base, column); !st.ok()) return st;
+            }
+            if (u.block.y >= 1.0f && u.block.z >= 1.0f) {
+                // Glitch Block reads one noise per cell: a texel each, unless the
+                // cells are so small that the texture would rival the frame.
+                const u32 columns = static_cast<u32>(std::ceil(W / u.block.y)) + 1u, rows = static_cast<u32>(std::ceil(H / u.block.z)) + 1u;
+                if (static_cast<u64>(columns) * rows * 4u <= static_cast<u64>(input.width) * input.height
+                    && std::max(columns, rows) <= ctx.max_texture_size()) {
+                    TextureDesc desc;
+                    desc.width = columns;
+                    desc.height = rows;
+                    desc.format = SurfaceFormat::R32F;
+                    desc.sampled = true;
+                    desc.renderTarget = true;
+                    desc.debugName = "glitchify-ref-cells";
+                    cells = ctx.graph().create_texture("glitchify-ref-cells", desc);
+                    Uniforms s = u;
+                    s.compress.z = 1;
+                    if (ctx.fullscreen_pass("glitchify-ref-cells", PassStage::Effects, cells, ShaderId::effects_glitchify_reference_frag,
+                            {PassTexture{base, {}, CommonSampler::NearestClamp}, PassTexture{base, {}, CommonSampler::NearestClamp},
+                             permTexture, PassTexture{input.texture, {}, CommonSampler::NearestClamp}}, &s, sizeof(s)) == kInvalidIndex)
+                        return Errc::PipelineCompileFailed;
+                    cellNoise = true;
+                }
+            }
         }
-        if (const Status st = stage(5, base); !st.ok()) return st;
+        if (e.b(kImageEnabled) || e.b(kCompressionEnabled) || e.b(kCompositeOver))
+            if (const Status st = stage(5, "glitchify-ref-final", cells, cellNoise ? 1.0f : 0.0f); !st.ok()) return st;
         out.texture = running;
         return OkStatus;
     }

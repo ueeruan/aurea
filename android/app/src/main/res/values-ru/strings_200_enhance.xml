@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_enhance_title">AureaEnchance Image</string>
+    <string name="image_enhance_short">Улучшить</string>
+    <string name="image_enhance_detail">Возвращает детали и увеличивает фото в 2 или 4 раза</string>
+    <string name="image_enhance_scale">Увеличение</string>
+    <string name="image_enhance_amount">Сила эффекта</string>
+    <string name="image_enhance_apply">Применить</string>
+    <string name="image_enhance_start">Улучшить фото</string>
+    <string name="image_enhance_working">Улучшаем фото</string>
+    <string name="image_enhance_cancelled">Отменено. Фото не изменилось.</string>
+    <string name="image_enhance_error">Не удалось улучшить это фото.</string>
+    <string name="image_enhance_error_memory">Не хватило памяти. Закройте другие приложения или выберите 2x.</string>
+    <string name="image_enhance_error_apply">Не удалось применить. Фото слоя осталось прежним.</string>
+    <string name="image_enhance_done">Фото улучшено</string>
+    <string name="image_enhance_compare">Сравнение. Слева исходное фото, справа улучшенное.</string>
+    <string name="fxl_enchance_model">Модель</string>
+    <string name="fxo_enchance_classic">Классический</string>
+    <string name="fxo_enchance_new">Новая</string>
+    <string name="fxt_enchance_model">«Новая» использует соседние кадры и сохраняет текстуру. «Классический» — вариант из старых проектов.</string>
+</resources>

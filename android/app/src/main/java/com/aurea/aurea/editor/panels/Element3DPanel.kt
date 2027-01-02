@@ -481,6 +481,8 @@ internal val Text3DPresetSwatch = mapOf(
     Text3DPreset.RoseGold to Color(0xFFFAAD99),
     Text3DPreset.Cartoon to Color(0xFFF57391),
     Text3DPreset.InkPoster to Color(0xFFFFFFFF),
+    Text3DPreset.Glow to Color(0xFFB9CBFA),
+    Text3DPreset.GlowBlock to Color(0xFF3D70F2),
 )
 
 /** Segmentos do chanfro oferecidos (texto e imagem 3D). */

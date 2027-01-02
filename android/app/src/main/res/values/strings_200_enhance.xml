@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_enhance_title">AureaEnchance Image</string>
+    <string name="image_enhance_short">Melhorar</string>
+    <string name="image_enhance_detail">Recupera detalhes e amplia a foto em 2x ou 4x</string>
+    <string name="image_enhance_scale">Ampliar</string>
+    <string name="image_enhance_amount">Intensidade</string>
+    <string name="image_enhance_apply">Aplicar</string>
+    <string name="image_enhance_start">Melhorar foto</string>
+    <string name="image_enhance_working">Melhorando a foto</string>
+    <string name="image_enhance_cancelled">Cancelado. A foto não mudou.</string>
+    <string name="image_enhance_error">Não consegui melhorar esta foto.</string>
+    <string name="image_enhance_error_memory">Faltou memória. Feche outros apps ou use 2x.</string>
+    <string name="image_enhance_error_apply">Não consegui aplicar. A foto da camada continua como estava.</string>
+    <string name="image_enhance_done">Foto melhorada</string>
+    <string name="image_enhance_compare">Comparação. À esquerda, a foto original; à direita, a melhorada.</string>
+    <string name="fxl_enchance_model">Modelo</string>
+    <string name="fxo_enchance_classic">Clássico</string>
+    <string name="fxo_enchance_new">Novo</string>
+    <string name="fxt_enchance_model">Novo usa os quadros vizinhos e preserva a textura. Clássico é o dos projetos antigos.</string>
+</resources>

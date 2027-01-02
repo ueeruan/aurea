@@ -235,6 +235,10 @@ public:
     /// O export resolve só estes: um asset morto fora do alcance não o derruba.
     [[nodiscard]] std::vector<AssetId> assets_reachable_from(CompositionId root) const;
 
+    /// O som que a camada de vídeo ou de áudio toca: o limpo (Layer::cleanSound)
+    /// quando vale, senão o da própria fonte. Nulo = sem som. `id` recebe qual é.
+    [[nodiscard]] const Asset* layer_sound(const Layer& layer, AssetId* id = nullptr) const noexcept;
+
     template <typename Fn>
     void for_each_asset(Fn&& fn) { assets_.for_each(std::forward<Fn>(fn)); }
     template <typename Fn>

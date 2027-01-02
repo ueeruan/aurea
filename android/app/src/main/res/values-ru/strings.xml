@@ -484,7 +484,7 @@
     <string name="panel_desligada_propriedade_usa_keyframes">Выключена: свойство использует ключевые кадры.</string>
     <string name="panel_desligar_efeito">Выключить эффект</string>
     <string name="panel_desligar_efeitos">выключить эффекты</string>
-    <string name="panel_desligar_todos">Выключить все</string>
+    <string name="panel_desligar_todos">Скрыть все</string>
     <string name="panel_deslize_ajustar_profundidade_toque_z_voltar">Сдвиньте, чтобы настроить глубину · коснитесь Z, чтобы вернуться к X/Y</string>
     <string name="panel_deslize_mover_camada">Сдвиньте, чтобы переместить слой</string>
     <string name="panel_deslize_mover_toque_z_profundidade">Сдвиньте для перемещения · коснитесь Z для глубины</string>
@@ -597,7 +597,7 @@
     <string name="panel_ligada">Включена</string>
     <string name="panel_ligar_efeito">Включить эффект</string>
     <string name="panel_ligar_efeitos">включить эффекты</string>
-    <string name="panel_ligar_todos">Включить все</string>
+    <string name="panel_ligar_todos">Показать все</string>
     <string name="panel_limite_canto">Предел угла</string>
     <string name="panel_limpar_busca">Очистить поиск</string>
     <string name="panel_linear">Линейно</string>
@@ -3564,8 +3564,8 @@
     <string name="pn_blend_exclude">Исключить</string>
     <string name="pn_blend_mask_desc">Обрезает нижние слои по форме этого слоя</string>
     <string name="pn_blend_exclude_desc">Вырезает форму этого слоя из нижних слоёв</string>
-    <string name="gizmo_trackball_hint">Трекбол: перетащите сферу для свободного вращения; красное, зелёное и синее кольца вращают только вокруг X, Y или Z; серое кольцо вращает вокруг оси обзора</string>
-    <string name="gizmo_axes_hint">Стрелки на сцене: X красная, Y зелёная, Z синяя; перетащите конец оси, чтобы менять только её</string>
+    <string name="gizmo_trackball_hint">Дуги на сцене: перетащите точку X, Y или Z, чтобы вращать только вокруг этой оси; перетащите середину для свободного вращения; снаружи дуг — вращение вокруг оси обзора</string>
+    <string name="gizmo_axes_hint">Стрелки на сцене: перетащите конец X, Y или Z, чтобы менять только эту ось</string>
     <string name="fx_name_mesh_warp">Деформация сеткой</string>
     <string name="mesh_warp_reset">Сбросить сетку</string>
     <string name="mesh_warp_hint">Перетаскивайте точки сетки на видео. Коснитесь точки, чтобы увидеть её рычаги.</string>
@@ -6296,4 +6296,18 @@
     <string name="fxo_behind_objects">За объектами</string>
     <string name="fxo_fades_when_covered">Гаснет, если закрыт</string>
     <string name="fxo_always_in_front">Всегда спереди</string>
+    <string name="aclean_tab">Очистить звук</string>
+    <string name="aclean_title">Очистить звук</string>
+    <string name="aclean_denoise">Убрать шум</string>
+    <string name="aclean_voice">Улучшить голос</string>
+    <string name="aclean_amount">Сила</string>
+    <string name="aclean_split">Разделить голос и музыку</string>
+    <string name="aclean_refresh">Очистить новый фрагмент</string>
+    <string name="aclean_working">Очистка %1$d%%</string>
+    <string name="aclean_splitting">Разделение %1$d%%</string>
+    <string name="aclean_cancel">Отмена</string>
+    <string name="aclean_done">Звук очищен</string>
+    <string name="aclean_split_done">Голос и музыка теперь на разных слоях</string>
+    <string name="aclean_layer_voice">Голос</string>
+    <string name="aclean_layer_music">Инструментал</string>
 </resources>

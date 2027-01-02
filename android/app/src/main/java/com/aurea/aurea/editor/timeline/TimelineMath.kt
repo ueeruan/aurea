@@ -538,6 +538,39 @@ internal object Elastic {
     }
 }
 
+/**
+ * 2.0.0: a linha cujo clipe está fora do trecho de tempo à vista. Sem marca nenhuma a lista
+ * rolada parecia vazia ("some tudo"); agora a borda mostra de que lado o clipe está, e tocar
+ * nela leva o cabeçote até ele.
+ */
+internal object EdgeFlag {
+    /** −1 = o clipe ficou à esquerda; 1 = à direita; 0 = aparece entre [left] e [right]. */
+    fun side(x0: Float, x1: Float, left: Float, right: Float): Int = when {
+        x1 <= left -> -1
+        x0 >= right -> 1
+        else -> 0
+    }
+
+    /** O trecho mais perto da vista e o lado dele; nulo quando algum trecho aparece. [spans] = x0, x1 de cada trecho. */
+    fun nearest(spans: List<Pair<Float, Float>>, left: Float, right: Float): Pair<Int, Int>? {
+        var best: Pair<Int, Int>? = null
+        var bestGap = Float.MAX_VALUE
+        spans.forEachIndexed { i, (x0, x1) ->
+            val side = side(x0, x1, left, right)
+            if (side == 0) return null
+            val gap = if (side < 0) left - x1 else x0 - right
+            if (gap < bestGap) { bestGap = gap; best = i to side }
+        }
+        return best
+    }
+
+    /** O quadro a que o toque leva: o começo do clipe que vem, o último do que já passou. */
+    fun frame(start: Int, end: Int, side: Int): Int = if (side > 0) start else max(start, end - 1)
+
+    /** Largura máxima da marca: um pouco mais de um terço da área dos clipes. */
+    fun maxWidth(left: Float, right: Float): Float = max(0f, right - left) * 0.38f
+}
+
 /** UI v2: as barras finas de rolagem da linha do tempo (mesma gravação). */
 internal object ScrollBars {
     const val HOLD_MS = 800L

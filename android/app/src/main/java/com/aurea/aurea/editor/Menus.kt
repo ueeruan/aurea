@@ -320,6 +320,14 @@ private fun layerMenuEntries(
                         submenu = listOf(better, replace), enabled = !row.locked)
                 } else out += replace
             }
+            // AureaEnchance Image 1.0: a foto restaurada e ampliada (editor/ImageEnhance.kt).
+            LayerMenuAction.EnhanceImage -> out += MenuEntry.Item(
+                stringResource(R.string.image_enhance_title),
+                glyph = CupertinoGlyph.Sparkles,
+                sublabel = stringResource(R.string.image_enhance_detail),
+                enabled = !row.locked,
+                tag = "layer.menu.enhanceImage",
+            ) { store.openImageEnhance(id) }
             // 0.4.5: Remover fundo — o efeito na camada e, no vídeo, a análise do clipe.
             LayerMenuAction.RemoveBackground -> out += MenuEntry.Item(
                 stringResource(R.string.bg_remove_action),

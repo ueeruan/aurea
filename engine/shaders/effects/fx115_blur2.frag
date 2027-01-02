@@ -81,11 +81,11 @@ float iris(float a, float sides, float round_) {
     return r > 1.0 ? v / (cos(0.5 * sect) + r * (1.0 - cos(0.5 * sect))) : v;
 }
 // Peso de um canal: disco interno (1 − α)/Ri² e anel α/(Ro² − Ri²), borda de meio texel.
-float prism_weight(float r, vec4 k) {
+float prism_ramp(float r, vec4 k, float ramp) {
     // k: x = raio interno, y = raio externo, z = α (anel), w = suavidade externa
     const float ri = max(k.x, 0.0), ro = max(k.y, ri + 0.25);
-    const float inner = clamp(ri - r + 0.5, 0.0, 1.0);
-    const float outer = k.w > 0.5 ? 1.0 - smoothstep(ro - k.w, ro + 0.5, r) : clamp(ro - r + 0.5, 0.0, 1.0);
+    const float inner = clamp((ri - r) * ramp + 0.5, 0.0, 1.0);
+    const float outer = k.w > 0.5 ? 1.0 - smoothstep(ro - k.w, ro + 0.5, r) : clamp((ro - r) * ramp + 0.5, 0.0, 1.0);
     const float din = (1.0 - k.z) / max(ri * ri, 0.25);
     const float dring = k.z / max(ro * ro - ri * ri, 0.25);
     float w = inner * din + max(outer - inner, 0.0) * dring;
@@ -97,6 +97,7 @@ float prism_weight(float r, vec4 k) {
     }
     return w;
 }
+float prism_weight(float r, vec4 k) { return prism_ramp(r, k, 1.0); }
 
 void main() {
     const int mode = int(u.p[0].x + 0.5);
@@ -211,7 +212,10 @@ void main() {
         // p[4] = (borda x, borda y: 0 nada 1 repetir 2 espelhar, mono, —)
         const vec2 px = ae_px();
         const vec2 L = ae_layer_size();
-        const int n = int(clamp(u.p[3].w, 1.0, 512.0));
+        // Perto do centro o caminho é curto: uma amostra por texel percorrido basta (p[4].w = texels por px).
+        const float way = (length(px - u.p[1].xy) * (abs(u.p[1].w - u.p[1].z) + abs(u.p[2].y - u.p[2].x) * max(u.p[1].z, u.p[1].w))
+                         + length(u.p[3].xy - u.p[2].zw)) * u.p[4].w;
+        const int n = int(clamp(ceil(way * 1.25) + 2.0, 2.0, clamp(u.p[3].w, 2.0, 512.0)));
         const float bias = clamp(u.p[3].z, 0.0, 1.0);
         vec4 sum = vec4(0.0);
         float total = 0.0;
@@ -286,6 +290,42 @@ void main() {
         const float far_ = max(ro.r, max(ro.g, ro.b)) + 0.5;                    // daqui em diante todo peso é 0
         const vec2 from = at - Lt.xy;
         const bool inner = all(greaterThanEqual(from - float(m), vec2(0.0))) && all(lessThanEqual(from + float(m), Lt.zw - 1.0));   // a janela não toca a borda
+        // Miolo do núcleo: onde o peso não muda, um bloco 4×4 é uma leitura da média pronta (u_tex1, modo 17). Na beira,
+        // cada 2×2 é uma leitura no centro de peso dos quatro texels. Perto da borda da camada, estrela e ruído: texel a texel.
+        const bool blocks = m >= 8 && u.p[5].z <= 0.0 && (disk || u.p[4].y >= 0.0) && max(kr.w, max(kg.w, kb.w)) <= 0.5
+            && all(greaterThanEqual(from - float(m), vec2(0.0))) && all(lessThanEqual(from + float(m + 4), Lt.zw - 1.0));
+        if (blocks) {
+            const float slope = max(1.0, 1.0 / relH) * (disk ? 1.0 : 1.0 / max(cos(3.14159265 / max(u.p[4].x, 3.0)), 0.2));
+            const vec3 ri1 = vec3(kr.x, kg.x, kb.x);
+            const float half4 = 2.1214 * slope, half2 = 0.7072 * slope;
+            const int count = (2 * m + 4) / 4;
+            for (int by = 0; by < count; ++by)
+                for (int bx = 0; bx < count; ++bx) {
+                    const ivec2 corner = ivec2(4 * bx - m, 4 * by - m);
+                    const vec2 em = (vec2(corner) + 1.5) * vec2(1.0, 1.0 / relH);
+                    const float rm = disk ? length(em) : length(em) / max(iris(atan(-em.y, -em.x) - u.p[4].z, u.p[4].x, u.p[4].y), 0.05);
+                    if (rm - half4 >= far_) continue;
+                    if (all(greaterThan(abs(ri1 - rm), vec3(0.5 + half4))) && all(greaterThan(abs(ro - rm), vec3(0.5 + half4)))) {
+                        const vec3 w = 16.0 * (plain ? clamp(ri - rm + 0.5, vec3(0.0), vec3(1.0)) * din
+                                                     : vec3(prism_weight(rm, kr), prism_weight(rm, kg), prism_weight(rm, kb)));
+                        const vec4 s = texelFetch(u_tex1, ivec2(at) + corner + 1, 0);
+                        acc += w * s.rgb; ws += w; aacc += w.g * s.a;
+                        continue;
+                    }
+                    for (int q = 0; q < 4; ++q) {
+                        const vec2 c2 = vec2(corner + 2 * ivec2(q & 1, q >> 1));
+                        const vec2 e = (c2 + 0.5) * vec2(1.0, 1.0 / relH);
+                        const float r = disk ? length(e) : length(e) / max(iris(atan(-e.y, -e.x) - u.p[4].z, u.p[4].x, u.p[4].y), 0.05);
+                        if (r - half2 >= far_) continue;
+                        // Média do peso nos quatro texels: a beira de um texel vista por um bloco de dois.
+                        const vec3 w = 4.0 * (plain ? clamp((ri - r) * 0.55 + 0.5, vec3(0.0), vec3(1.0)) * din
+                                                    : vec3(prism_ramp(r, kr, 0.55), prism_ramp(r, kg, 0.55), prism_ramp(r, kb, 0.55)));
+                        const vec4 s = textureLod(u_tex0, (at + c2 + 1.0) / size, 0.0);
+                        acc += w * s.rgb; ws += w; aacc += w.g * s.a;
+                    }
+                }
+        }
+        if (!blocks)
         for (int dy = -m; dy <= m; ++dy)
             for (int dx = -m; dx <= m; ++dx) {
                 const vec2 o = vec2(dx, dy);
@@ -318,6 +358,13 @@ void main() {
         const float g = max(u.p[5].y, 0.1);
         c = pow(max(c, vec3(0.0)), vec3(1.0 / g));
         o_color = vec4(c, a);
+        return;
+    }
+
+    if (mode == 17) { // média de 4×4 texels (de −1 a +2), sem reduzir a imagem: os blocos do miolo do prisma
+        const vec2 t1 = 1.0 / vec2(textureSize(u_tex0, 0));
+        o_color = 0.25 * (textureLod(u_tex0, v_uv + vec2(-0.5, -0.5) * t1, 0.0) + textureLod(u_tex0, v_uv + vec2(1.5, -0.5) * t1, 0.0)
+                        + textureLod(u_tex0, v_uv + vec2(-0.5, 1.5) * t1, 0.0) + textureLod(u_tex0, v_uv + vec2(1.5, 1.5) * t1, 0.0));
         return;
     }
 

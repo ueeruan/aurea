@@ -80,6 +80,8 @@ class LayerPanelSpecTest {
         val character = layerPanelSpec(PanelLayer(id = 1, kind = LayerType.Group.kind, locked = false, start = 0, end = 30, character = true))
         assertEquals(LayerSlot.Live2D, character.row2.first())
         assertEquals("live2d", LayerSlot.Live2D.tag)
+        // 01/2027: no grupo que nasceu de um modelo, a vaga é a ficha de campos.
+        assertEquals(LayerSlot.Mockup, layerPanelSpec(PanelLayer(1, LayerType.Group.kind, false, 0, 30, mockup = true)).row2.first())
     }
 
     @Test fun rowTwoCollapsesIntoTallButtons() {
@@ -170,7 +172,7 @@ class LayerPanelSpecTest {
     @Test fun idsAreTheSameOnBothPlatforms() {
         assertEquals(
             listOf("colorFill", "borderShadow", "blendOpacity", "moveTransform", "edit", "presets", "effects", "cutTransition", "mask",
-                "motionSculpt", "cameraSculpt", "ungroup", "lyricEdits", "live2d", "environment"),
+                "motionSculpt", "cameraSculpt", "ungroup", "lyricEdits", "live2d", "mockup", "environment"),
             LayerSlot.entries.map { it.tag },
         )
         // Os bits são os de Engine::query_layer_panel (EngineOmegaLayer.cpp).

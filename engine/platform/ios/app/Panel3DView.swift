@@ -140,12 +140,17 @@ struct Panel3DView: View {
                               "pn_t3d_preset_puffy", "pn_t3d_preset_retro80", "pn_t3d_preset_neon_edge", "pn_t3d_preset_block",
                               "pn_t3d_preset_ice", "pn_t3d_preset_stone", "pn_t3d_preset_rose_gold",
                               // 0.5.4: Cartoon (motor 14 — cel chapado + contorno; só no texto 3D).
-                              "pn_t3d_preset_cartoon", "pn_t3d_preset_ink_poster"]
+                              "pn_t3d_preset_cartoon", "pn_t3d_preset_ink_poster",
+                              // 2.0.0: Halo (motor 16 e 17 — frente acesa, lateral escura e halo; só no texto 3D).
+                              "pn_t3d_preset_glow", "pn_t3d_preset_glow_block"]
+    /// A ordem na fileira: os estilos novos primeiro.
+    private var shownPresets: [Int] { (isText ? [16, 17] : []) + [6, 0, 1, 2, 3, 4, 5] + Array(7...(isText ? 15 : 13)) }
     /// Cor da amostra de cada material pronto (a mesma ordem do motor).
     private let presetSwatches: [[Float]] = [[0.95, 0.96, 0.98], [1, 0.77, 0.34], [0.78, 0.79, 0.8], [0.9, 0.1, 0.12],
                                              [0.85, 0.85, 0.86], [0.1, 1, 0.85], [0.66, 0.68, 0.72],
                                              [1, 0.45, 0.72], [0.75, 0.1, 0.62], [1, 0.2, 0.85], [1, 0.82, 0.2],
-                                             [0.78, 0.92, 1], [0.55, 0.53, 0.5], [0.98, 0.68, 0.6], [0.96, 0.45, 0.57], [1, 1, 1]]
+                                             [0.78, 0.92, 1], [0.55, 0.53, 0.5], [0.98, 0.68, 0.6], [0.96, 0.45, 0.57], [1, 1, 1],
+                                             [0.95, 0.72, 0.97], [0.8, 0.25, 0.86]]
     private let finishKeys = ["ui3d_finish_smooth", "ui3d_finish_brushed", "ui3d_finish_scratched",
                               "ui3d_finish_hammered", "ui3d_finish_weathered"]
 
@@ -307,12 +312,12 @@ struct Panel3DView: View {
 
     /// MATERIAL: uma fileira de bolas (um toque troca a aparência inteira), metálico e rugosidade.
     private var lookMin: some View {
-        let metals = isText && !isCartoon
+        let metals = isText && !isFlat
         return VStack(alignment: .leading, spacing: 0) {
             if isText || isImage {
                 MinStrip(tag: "panel3d.readyMaterials") {
-                    ForEach([6, 0, 1, 2, 3, 4, 5] + Array(7...(isText ? 15 : 13)), id: \.self) { index in
-                        LookBall(label: AureaText.t(presetKeys[index]), image: presetThumb(index), fallback: presetSwatches[index] + [1], on: false,
+                    ForEach(shownPresets, id: \.self) { index in
+                        LookBall(label: AureaText.t(presetKeys[index]), image: presetThumb(index), fallback: presetSwatches[index] + [1], on: index == readyPreset,
                                  id: "\(isText ? "text3d" : "image3d").materialPreset.\(index)", paid: index == 15 && Text3DGate.locked()) { applyPreset(index) }
                     }
                     if metals {
@@ -510,8 +515,8 @@ struct Panel3DView: View {
             if isText || isImage {
                 // O Cartoon e o Pôster são só do texto 3D (o motor recusa na Imagem 3D).
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 5), spacing: 10) {
-                    ForEach([6, 0, 1, 2, 3, 4, 5] + Array(7...(isText ? 15 : 13)), id: \.self) { index in
-                        LookBall(label: AureaText.t(presetKeys[index]), image: presetThumb(index), fallback: presetSwatches[index] + [1], on: false,
+                    ForEach(shownPresets, id: \.self) { index in
+                        LookBall(label: AureaText.t(presetKeys[index]), image: presetThumb(index), fallback: presetSwatches[index] + [1], on: index == readyPreset,
                                  id: "\(isText ? "text3d" : "image3d").materialPreset.\(index)", paid: index == 15 && Text3DGate.locked()) { applyPreset(index) }
                     }
                 }.padding(.vertical, am ? 4 : 8).padding(.horizontal, am ? 8 : 0)
@@ -521,9 +526,9 @@ struct Panel3DView: View {
             }
             }
             // Fluxo em cartões: a parte escolhida, os metais e a biblioteca de materiais realistas.
-            if am && !isImage && !isCartoon {
+            if am && !isImage && !isFlat {
                 ModelLookCards(layerId: layerId, shapeKind: isShape ? model.shape3DInfo(layerId)?.kind : nil, isText: isText) { finishEditing(); refresh() }
-            } else if !isImage && !isCartoon {
+            } else if !isImage && !isFlat {
                 AmGroup("m3d_metal_finishes", id: "panel3d.metals", classicTitle: true) {
                     ModelLookGallery(layerId: layerId, look: look, presets: (isText ? [0] : []) + Array(8..<18)) { applyLook($0) }
                         .accessibilityElement(children: .contain).accessibilityIdentifier("panel3d.metalFinishes")
@@ -550,7 +555,7 @@ struct Panel3DView: View {
             TerrainMaterialView()
             AnyView(lightTab.kitSide(12))
         } else if isText {
-            AnyView((isCartoon ? AnyView(textCartoonSection) : AnyView(textColors)).kitSide(12).padding(.top, am ? 0 : 6))
+            AnyView((isCartoon ? AnyView(textCartoonSection) : isGlow ? AnyView(textGlowSection) : AnyView(textColors)).kitSide(12).padding(.top, am ? 0 : 6))
         } else if isImage {
             AnyView(VStack(alignment: .leading, spacing: 0) { imageColors; if am { MaterialLobeCards(layerId: layerId) } }.kitSide(12).padding(.top, am ? 0 : 6))
         } else if isCloud {
@@ -631,6 +636,47 @@ struct Panel3DView: View {
     }
 
     private var isCartoon: Bool { isText && Int(number("style")) == 1 }
+    private var isGlow: Bool { isText && Int(number("style")) == 2 }
+    /// Cor de exibição (Cartoon e Halo): os acabamentos metálicos e realistas não se aplicam.
+    private var isFlat: Bool { isCartoon || isGlow }
+    /// O material pronto que está no texto, para a fileira marcar (-1: acabamento comum). Par do `readyPreset` do Kotlin.
+    private var readyPreset: Int {
+        if isGlow { return number("dropLength") > 0 ? 17 : 16 }
+        if isCartoon { return number("toonSideAuto") < 0.5 && number("toonHighlight") <= 0 ? 15 : 14 }
+        return -1
+    }
+
+    /// 2.0.0 HALO (par do Color3DPanel.kt `GlowColors`): a frente, o halo, a lateral e o
+    /// bloco comprido na diagonal. Regra no motor.
+    private var textGlowSection: some View {
+        AmGroup("ui3d_tab_material", id: "text3d.material") {
+            colorRow("panel_cor", key: "color", region: 0, height: 48)
+                .accessibilityIdentifier("text3d.glow.front")
+            colorRow("t3d_glow_color", key: "glowColor", region: 6)
+                .accessibilityIdentifier("text3d.glow.color")
+            colorRow("t3d_glow_edge", key: "glowEdgeColor", region: 7)
+                .accessibilityIdentifier("text3d.glow.edge")
+            textRow("t3d_glow_size", key: "glowSize", max: 2, reset: 0.75, gesture: "tamanho do halo")
+                .accessibilityIdentifier("text3d.glow.size")
+            textRow("t3d_glow_strength", key: "glowStrength", max: 1, reset: 0.75, gesture: "força do halo")
+                .accessibilityIdentifier("text3d.glow.strength")
+            textRow("t3d_drop_length", key: "dropLength", max: 20, reset: 0, gesture: "comprimento do bloco", step: 2)
+                .accessibilityIdentifier("text3d.glow.length")
+            Group {
+                if number("dropLength") > 0 {
+                    textRow("t3d_drop_angle", key: "dropAngle", max: 180, reset: 45, gesture: "direção do bloco",
+                            step: 1, min: -180, factor: 1, unit: "°")
+                        .accessibilityIdentifier("text3d.glow.angle")
+                }
+                toggleRow("t3d_glow_side", on: number("toonSideAuto") > 0.5) { set3D("toonSideAuto", value: $0 ? 1 : 0) }
+                    .accessibilityIdentifier("text3d.glow.sideAuto")
+                if number("toonSideAuto") < 0.5 {
+                    colorRow("t3d_cartoon_side", key: "toonSideColor", region: 4)
+                        .accessibilityIdentifier("text3d.glow.side")
+                }
+            }
+        }
+    }
 
     /// 0.5.4 CARTOON (par do Element3DPanel.kt Text3DCartoonSection): frente, lateral
     /// (automática = tom mais escuro), brilho e o contorno — cor e largura em px da
@@ -1839,7 +1885,8 @@ struct Text3DAnimSection: View {
     private static let floats = 5   // Engine::kText3DAnimFloats
     @Environment(\.amParams) private var am
     private let presetKeys = ["t3a_none", "t3a_fade", "t3a_rise", "t3a_drop", "t3a_pop", "t3a_spin_y", "t3a_flip_x",
-                              "t3a_typewriter", "t3a_wave", "t3a_cascade", "t3a_zoom", "t3a_swing"]
+                              "t3a_typewriter", "t3a_wave", "t3a_cascade", "t3a_zoom", "t3a_swing",
+                              "t3a_ignite", "t3a_drift"]
     private var current: Int { anim.count >= 15 ? Int((anim[mode * Self.floats]).rounded()) : -1 }
 
     var body: some View {

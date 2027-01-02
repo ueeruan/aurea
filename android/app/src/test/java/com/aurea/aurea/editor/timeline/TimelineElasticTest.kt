@@ -27,6 +27,17 @@ class TimelineElasticTest {
         assertEquals(0f, Elastic.unrubber(0f, 700f), 0f)
     }
 
+    @Test fun `o clipe fora da vista diz de que lado está e o toque leva até ele`() {
+        assertNull(EdgeFlag.nearest(listOf(100f to 300f), 62f, 380f))
+        assertNull("um trecho à vista basta", EdgeFlag.nearest(listOf(-500f to -200f, 100f to 300f), 62f, 380f))
+        assertEquals(0 to 1, EdgeFlag.nearest(listOf(900f to 1200f), 62f, 380f))
+        assertEquals(0 to -1, EdgeFlag.nearest(listOf(-900f to 62f), 62f, 380f))
+        assertEquals("o mais perto", 1 to 1, EdgeFlag.nearest(listOf(-900f to -400f, 420f to 800f), 62f, 380f))
+        assertEquals(660, EdgeFlag.frame(660, 720, 1))
+        assertEquals(719, EdgeFlag.frame(660, 720, -1))
+        assertEquals(660, EdgeFlag.frame(660, 660, -1))
+    }
+
     @Test fun `a barra de rolagem fica e depois some`() {
         assertEquals(1f, ScrollBars.alpha(0), 0f)
         assertEquals(1f, ScrollBars.alpha(ScrollBars.HOLD_MS - 1), 0f)

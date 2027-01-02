@@ -14,6 +14,7 @@
 #include "aurea/timeline/ShapeGeometry.hpp"
 #include "aurea/vector/Vector.hpp"
 #include "aurea/vector/VectorTree.hpp"
+#include "aurea/scene3d/ForceField3D.hpp"
 
 #include <cstdio>
 
@@ -187,6 +188,7 @@ bool Engine::vector_path_at(u64 layerId, u32 group, u32 path, std::vector<f32>& 
     const Layer* l = vector_layer(comp, layerId);
     if (!l || group >= l->shape.vector.groups.size() || path >= l->shape.vector.groups[group].paths.size()) return false;
     const BoneAttachScope bones(&Engine::model_lookup, this);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this);
     const FrameIndex now = editing_frame_locked();
     const f64 local = static_cast<f64>(l->local_time(now).value);
     const VectorGroup g = vector::evaluate_group(l->shape.vector.groups[group], l->tracks, group, local, comp->fps());

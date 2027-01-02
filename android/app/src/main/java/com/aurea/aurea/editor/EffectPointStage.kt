@@ -43,9 +43,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aurea.aurea.R
+import com.aurea.aurea.editor.panels.effectTypeId
 import com.aurea.aurea.editor.panels.paramOf
 import com.aurea.aurea.editor.panels.stagePointEligible
+import com.aurea.aurea.editor.panels.typeOf
 import com.aurea.aurea.editor.panels.writeParamVector
+import com.aurea.aurea.engine.EffectParam
+import com.aurea.aurea.ui.theme.LayerType
 import com.aurea.aurea.engine.ParamControl
 import com.aurea.aurea.engine.ParamType
 import com.aurea.aurea.state.EditorStore
@@ -154,9 +158,125 @@ private fun effectPointScreen(store: EditorStore, m: StageMapper): Offset? {
 
 private val PointInk = Color(0xFF6FC3FF)
 
+/** Liquid Glass: com um dos dois centros ativo, o canto da peça muda o tamanho. */
+internal val LiquidGlassType = effectTypeId("aurea.stylize.liquid_lens")
+private const val GLASS_SHAPE = 0
+private const val GLASS_CENTER = 2
+private const val GLASS_WIDTH = 3
+private const val GLASS_CENTER_B = 17
+private const val GLASS_WIDTH_B = 18
+private const val GLASS_SHAPE_LAYER = 21
+
+/** A peça ativa: centro e meia caixa em fração da camada, e quanto 1% vale em cada eixo. */
+private class GlassBox(val width: EffectParam, val height: EffectParam, val u: Float, val v: Float,
+                       val halfU: Float, val halfV: Float, val unitU: Float, val unitV: Float, val circle: Boolean)
+
+private fun glassBox(store: EditorStore, m: StageMapper): GlassBox? {
+    val s = EffectPointStage
+    if (!effectPointActive(store) || store.typeOf(s.effect) != LiquidGlassType) return null
+    val second = s.param == GLASS_CENTER_B
+    if (!second && s.param != GLASS_CENTER) return null
+    val d = store.detail ?: return null
+    val shape = store.paramOf(s.effect, GLASS_SHAPE)?.value?.firstOrNull()?.roundToInt() ?: return null
+    // A forma vem da camada, da máscara ou de outra camada: não há caixa para arrastar.
+    if (shape == 4 || (store.paramOf(s.effect, GLASS_SHAPE_LAYER)?.value?.firstOrNull() ?: 0f) != 0f) return null
+    if (shape == 0 && (d.kind == LayerType.Text.kind || (d.kind == LayerType.Shape.kind && !d.adjustment) || (d.adjustment && d.maskCount > 0))) return null
+    val first = if (second) GLASS_WIDTH_B else GLASS_WIDTH
+    val width = store.paramOf(s.effect, first) ?: return null
+    val height = store.paramOf(s.effect, first + 1) ?: return null
+    val center = store.paramOf(s.effect, s.param)?.value ?: return null
+    val lw = if (d.adjustment) m.compW else d.sourceWidth.toFloat()
+    val lh = if (d.adjustment) m.compH else d.sourceHeight.toFloat()
+    if (!(lw > 0f) || !(lh > 0f) || center.size < 2) return null
+    val side = minOf(lw, lh) * 0.01f
+    var w = width.value.firstOrNull() ?: return null
+    var h = height.value.firstOrNull() ?: return null
+    if (!w.isFinite() || !h.isFinite()) return null
+    if (shape == 3) { w = kotlin.math.sqrt(maxOf(w * h, 0f)); h = w }
+    return GlassBox(width, height, center[0], center[1], w * side / lw * 0.5f, h * side / lh * 0.5f, side / lw, side / lh, shape == 3)
+}
+
+private fun glassScreen(c: FloatArray, m: StageMapper, u: Float, v: Float): Offset {
+    val p = FloatArray(2)
+    saberUvToComp(c, u, v, p)
+    return Offset(m.sx(p[0]), m.sy(p[1]))
+}
+
+/** A alça no canto de baixo à direita; numa peça pequena ela se afasta do centro para caber o dedo. */
+private fun glassHandle(c: FloatArray, m: StageMapper, box: GlassBox, apart: Float): Offset {
+    val center = glassScreen(c, m, box.u, box.v)
+    val corner = glassScreen(c, m, box.u + box.halfU, box.v + box.halfV)
+    val way = corner - center
+    val length = way.getDistance()
+    return when {
+        length >= apart -> corner
+        length > 0.5f -> center + way * (apart / length)
+        else -> center + Offset(apart, apart) * 0.7071f
+    }
+}
+
+private fun DrawScope.drawGlassBox(store: EditorStore, m: StageMapper) {
+    val box = glassBox(store, m) ?: return
+    val c = saberCorners(store, m) ?: return
+    val path = androidx.compose.ui.graphics.Path()
+    for ((i, k) in listOf(-1f to -1f, 1f to -1f, 1f to 1f, -1f to 1f).withIndex()) {
+        val p = glassScreen(c, m, box.u + box.halfU * k.first, box.v + box.halfV * k.second)
+        if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+    }
+    path.close()
+    val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))
+    drawPath(path, ShellColors.OutlineUnder, style = Stroke(2.5.dp.toPx(), pathEffect = dash))
+    drawPath(path, Color.White.copy(alpha = 0.8f), style = Stroke(1.dp.toPx(), pathEffect = dash))
+    val o = glassHandle(c, m, box, 52.dp.toPx())
+    drawCircle(ShellColors.OutlineUnder, 9.dp.toPx(), o)
+    drawCircle(Color.White, 7.dp.toPx(), o)
+    drawCircle(PointInk, 4.dp.toPx(), o)
+}
+
+/** O dedo caiu na alça de tamanho do vidro? */
+internal fun pickGlassSize(store: EditorStore, m: StageMapper, x: Float, y: Float, reach: Float, apart: Float): Boolean {
+    val box = glassBox(store, m) ?: return false
+    val c = saberCorners(store, m) ?: return false
+    val o = glassHandle(c, m, box, apart)
+    return hypot(x - o.x, y - o.y) < reach
+}
+
+/** Arrasto do canto: largura e altura juntas, com o centro parado. Um passo de desfazer. */
+internal suspend fun AwaitPointerEventScope.glassSizeGesture(store: EditorStore, m: StageMapper, down: PointerInputChange) {
+    val c = saberCorners(store, m) ?: return
+    val start = glassBox(store, m) ?: return
+    val effect = EffectPointStage.effect
+    down.consume()
+    val from = FloatArray(2)
+    val uv = FloatArray(2)
+    if (!saberCompToUv(c, m.cx(down.position.x), m.cy(down.position.y), from)) return
+    var began = false
+    try {
+        while (true) {
+            val e = awaitPointerEvent()
+            val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+            ch.consume()
+            if (!ch.pressed) break
+            if (!m.valid || !saberCompToUv(c, m.cx(ch.position.x), m.cy(ch.position.y), uv)) continue
+            var w = (start.halfU + uv[0] - from[0]) * 2f / start.unitU
+            var h = (start.halfV + uv[1] - from[1]) * 2f / start.unitV
+            if (!w.isFinite() || !h.isFinite()) continue
+            if (start.circle) { w = maxOf(w, h); h = w }
+            val width = store.paramOf(effect, start.width.index) ?: continue
+            val height = store.paramOf(effect, start.height.index) ?: continue
+            if (!began) { store.beginGesture("tamanho do vidro"); began = true }
+            store.setEffectParam(effect, width, w.coerceIn(width.hardMin, width.hardMax))
+            store.setEffectParam(effect, height, h.coerceIn(height.hardMin, height.hardMax))
+        }
+    } finally {
+        if (began) store.endGesture()
+    }
+}
+
 /** Alça: anel com miolo e cruz fina (lê como "posição", não como o anel do Saber). */
 internal fun DrawScope.drawEffectPointOverlay(store: EditorStore, m: StageMapper) {
     store.playhead   // andar o cabeçote redesenha (ponto animado)
+    drawGlassBox(store, m)
     val o = effectPointScreen(store, m) ?: return
     val r = 9.dp.toPx()
     val under = ShellColors.OutlineUnder
@@ -305,6 +425,26 @@ internal fun EffectPointA11y(store: EditorStore, m: StageMapper) {
             .semantics {
                 contentDescription = label
                 stateDescription = hint
+            },
+    )
+    val glass by remember(store) { derivedStateOf { store.typeOf(EffectPointStage.effect) == LiquidGlassType } }
+    if (!glass) return
+    val sizeLabel = stringResource(R.string.fxlg_size_handle)
+    val sizeHint = stringResource(R.string.fxlg_size_hint)
+    val apart = with(LocalDensity.current) { 52.dp.toPx() }
+    Box(
+        Modifier
+            .offset {
+                val c = if (m.valid) saberCorners(store, m) else null
+                val box = if (c != null) glassBox(store, m) else null
+                if (c == null || box == null) IntOffset(-10000, -10000)
+                else glassHandle(c, m, box, apart).let { IntOffset((it.x - half).roundToInt(), (it.y - half).roundToInt()) }
+            }
+            .size(44.dp)
+            .testTag("stage.glass_size")
+            .semantics {
+                contentDescription = sizeLabel
+                stateDescription = sizeHint
             },
     )
 }

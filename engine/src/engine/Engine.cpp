@@ -18,6 +18,7 @@
 #include "aurea/scene3d/Explode3D.hpp"
 #include "aurea/scene3d/Copies3D.hpp"
 #include "aurea/scene3d/Deform3D.hpp"
+#include "aurea/scene3d/ForceField3D.hpp"
 #include "aurea/scene3d/Physics3D.hpp"
 #include "aurea/scene3d/Cloud3D.hpp"
 #include "aurea/text/LocalWhisper.hpp"
@@ -198,6 +199,10 @@ void enable_time_remap_curve(Layer& l) noexcept {
         l.timeRemap.property = TrackProperty::TimeRemap;
         l.timeRemap.set(l.local_time(l.start), static_cast<f32>(s0));
         l.timeRemap.set(l.local_time(l.end), static_cast<f32>(s1));
+        // 2.0.0: a curva NOVA de um vídeo nasce com os quadros intermediários
+        // calculados pelo movimento. Sem eles a câmera lenta repetia quadros
+        // inteiros e parecia travada. Projeto salvo mantém o que foi gravado.
+        if (l.kind == LayerKind::Video && l.frameBlend == 0) l.frameBlend = 2;
     }
     l.timeRemapEnabled = true;
 }
@@ -816,6 +821,7 @@ Engine::~Engine() {
     expr::unregister_provider(this);
     expr::unregister_footage_provider(this);
     expr::unregister_image_source(this);
+    expr::unregister_music_provider(this);
     shutdown();
     {
         std::lock_guard<std::mutex> lifecycle(exportLifecycleMutex_);
@@ -1064,7 +1070,9 @@ Status Engine::initialize(const EngineConfig& config) noexcept {
     scene3d::deform3d::set_device_tier(caps_.tier());
     scene3d::copies3d::set_device_tier(caps_.tier());
     scene3d::physics3d::set_device_tier(caps_.tier());
+    scene3d::force_field3d::set_device_tier(caps_.tier());
     waveforms_->attach(&memory_);
+    start_mockups();
     thumbs_.set_factory(config_.mediaFactory);
     thumbs_.attach(&memory_);
     if (config_.mediaFactory) thumbs_.start();
@@ -1152,7 +1160,7 @@ bool model_texture_references_complete(const scene3d::SceneAsset& scene) noexcep
 Status prepare_original_export_models(Project& project, CompositionId root,
         std::unordered_map<u64, std::shared_ptr<const scene3d::SceneAsset>>& models,
         u64& room, u64 scratch, const scene3d::DeviceMemoryHint& memory, u32 gpuTextureLimit,
-        std::atomic<bool>& cancel, std::atomic<u64>& extraBytes, bool& promoted, bool& previewFallback) noexcept {
+        std::atomic<bool>& cancel, std::atomic<u64>& extraBytes, bool& promoted, bool& previewFallback, bool& omitted) noexcept {
     try {
         std::vector<CompositionId> pending{root};
         std::unordered_set<u64> compositions, assets;
@@ -1207,6 +1215,16 @@ Status prepare_original_export_models(Project& project, CompositionId root,
             // exportação" (iPhone 16 com modelo 3D, 12/10/2026).
             const bool havePreview = prior != models.end() && prior->second;
             auto keepPreview = [&](const Status& why) -> bool {
+                if (!havePreview && why.code() == Errc::BudgetExceeded) {
+                    // 2.0.0: a prévia também não conseguiu carregar este modelo
+                    // (memória), então a tela já o mostra vazio. O vídeo sai igual,
+                    // com o aviso, em vez de o export inteiro cair com "erro 9".
+                    AUREA_LOG_WARN("export Original: %s fica fora do video, como na previa (%.*s)", source->name.c_str(),
+                        static_cast<int>(why.detail().size()), why.detail().empty() ? "" : why.detail().data());
+                    models[key] = std::make_shared<const scene3d::SceneAsset>();
+                    omitted = true;
+                    return true;
+                }
                 if (!havePreview) {
                     AUREA_LOG_WARN("export Original: %s recusado (sem modelo da previa): %.*s", source->name.c_str(),
                         static_cast<int>(why.detail().size()), why.detail().empty() ? "" : why.detail().data());
@@ -1465,6 +1483,9 @@ void Engine::shutdown() noexcept {
     (void)cancel_export();
     // O job Hyper chama start_export (que pega o lifecycle): sai antes.
     hyper_shutdown();
+    image_enhance_shutdown();
+    // A limpeza de som roda na linha de quem chamou e usa o decoder: sai antes.
+    while (audioCleanBusy_.load(std::memory_order_acquire)) { cancel_audio_clean(); std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
     std::lock_guard<std::mutex> lifecycle(exportLifecycleMutex_);
     if (state_ == EngineState::Uninitialized || state_ == EngineState::ShuttingDown) return;
     state_ = EngineState::ShuttingDown;
@@ -1496,6 +1517,8 @@ void Engine::shutdown() noexcept {
     renderer_.set_audio_source(nullptr, nullptr, nullptr);
     audio_.shutdown();
     waveforms_.reset();
+    expr::unregister_music_provider(this);
+    mockups_.reset();
     {
         std::lock_guard<std::mutex> rl(renderMutex_);
         // Stopping the render thread does not complete its last GPU frame.
@@ -2533,7 +2556,9 @@ Status Engine::load_project_checked(const char* path, ExportRestartGuard* restar
             publish_ui_mode_locked();
         }
         register_source_windows_locked();   // 1.0.2: trechos na régua do original
+        drop_missing_clean_sound_locked();
         loadedSession = ++projectSession_;
+        cancel_audio_clean();
     inlineEditGroup_.store(0); inlineEditLayer_.store(0); inlineEditOuter_.store(0);
         captionCancelled.store(true);
         autoEditCancelled.store(true);   // 1.0.8: a edição automática do projeto anterior para
@@ -3743,6 +3768,7 @@ bool Engine::query_camera_lens(u64 layerId, f32* values, u32 capacity) noexcept 
 f32 Engine::pick_focus_distance(u64 layerId, f32 compX, f32 compY) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     InlineEditScope inlineScope(*this, layerId);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* layer = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!layer || layer->kind != LayerKind::Camera) return -1.0f;
@@ -3932,6 +3958,75 @@ Result<u64> Engine::parent_to_new_null(const u64* layerIds, u32 count) noexcept 
     return nullId.pack();
 }
 
+namespace {
+/// Nulo que continua como o add_null o deixou: parado num dos pontos de criação
+/// (o centro ou um degrau da diagonal), sem giro, escala, pai, filho, efeito nem
+/// keyframe. Devolve o degrau (0 = centro) ou -1 quando alguém já mexeu nele.
+i32 untouched_null_slot(const Composition& comp, LayerId id) noexcept {
+    const Layer* n = comp.layer(id);
+    if (!n || n->kind != LayerKind::Null || n->locked || n->adjustment) return -1;
+    if (n->parent.valid() || n->hasParentBasis || !n->tracks.empty() || !n->effects.empty()) return -1;
+    const auto same = [](const Vec3& a, const Vec3& b) {
+        return std::fabs(a.x - b.x) < 1e-3f && std::fabs(a.y - b.y) < 1e-3f && std::fabs(a.z - b.z) < 1e-3f;
+    };
+    if (!same(n->transform.anchor, Vec3{50, 50, 0}) || !same(n->transform.rotation, Vec3{0, 0, 0})
+        || !same(n->transform.scale, Vec3{1, 1, 1})) return -1;
+    for (u32 i = 0; i < comp.order().size(); ++i) {
+        const Layer* other = comp.layer(comp.order().at(i));
+        if (other && other->parent == id) return -1;
+    }
+    // Os mesmos pontos do add_null.
+    const Vec3 center{static_cast<f32>(comp.width()) * 0.5f, static_cast<f32>(comp.height()) * 0.5f, 0.0f};
+    const f32 step = std::max(8.0f, static_cast<f32>(std::min(comp.width(), comp.height())) * 0.05f);
+    for (i32 k = 0; k < 64; ++k) {
+        const f32 d = step * static_cast<f32>(k);
+        const Vec3& p = n->transform.position;
+        if (std::fabs(p.x - center.x - d) < 0.01f && std::fabs(p.y - center.y - d) < 0.01f && std::fabs(p.z) < 0.01f) return k;
+    }
+    return -1;
+}
+
+/// Pedido 01/01/2027: nulo 3D ligado a OUTRO nulo ficava com a âncora fora do
+/// centro. O segundo nulo nasce um degrau ao lado do primeiro (para dar para
+/// tocar nos dois) e o conjunto passava a girar em volta desse ponto torto.
+/// Ao ganhar os primeiros filhos, o nulo intocado vai para a âncora deles.
+/// Nulo que a pessoa posicionou, girou ou animou fica onde está. No centro
+/// exato (degrau 0) ele só acompanha outro nulo: ligar objetos um a um num
+/// nulo central para girá-los em roda continua valendo.
+void center_untouched_null(Composition& comp, LayerId parent, const std::vector<LayerId>& children, FrameIndex now) noexcept {
+    const i32 slot = untouched_null_slot(comp, parent);
+    if (slot < 0) return;
+    Layer* target = comp.layer(parent);
+    Vec3 sum{0, 0, 0};
+    u32 n = 0;
+    bool onlyNulls = true, rig = false;
+    for (const LayerId id : children) {
+        const Layer* l = comp.layer(id);
+        if (!l) continue;
+        // Câmera e luz giram em volta do centro da cena, não delas mesmas.
+        if (l->kind == LayerKind::Camera || l->kind == LayerKind::Light) { rig = true; continue; }
+        onlyNulls = onlyNulls && l->kind == LayerKind::Null;
+        const FrameIndex local = l->local_time(now);
+        const Vec3 a{l->tracks.sample_or(TrackProperty::AnchorX, local, l->transform.anchor.x),
+                     l->tracks.sample_or(TrackProperty::AnchorY, local, l->transform.anchor.y),
+                     l->tracks.sample_or(TrackProperty::AnchorZ, local, l->transform.anchor.z)};
+        const bool spatial = l->kind == LayerKind::Model3D || l->threeD || wants_layer_3d(comp, *l, now);
+        const Vec3 o = (spatial ? layer_world_3d(comp, *l, now) : layer_world_matrix(comp, *l, now)).transform_point(a);
+        if (!std::isfinite(o.x) || !std::isfinite(o.y) || !std::isfinite(o.z)) continue;
+        sum = Vec3{sum.x + o.x, sum.y + o.y, sum.z + (spatial && target->threeD ? o.z : 0.0f)};
+        ++n;
+    }
+    if (rig || n == 0) {
+        if (rig && slot > 0)
+            target->transform.position = Vec3{static_cast<f32>(comp.width()) * 0.5f, static_cast<f32>(comp.height()) * 0.5f, 0.0f};
+        return;
+    }
+    if (slot == 0 && !onlyNulls) return;
+    const f32 inv = 1.0f / static_cast<f32>(n);
+    target->transform.position = Vec3{sum.x * inv, sum.y * inv, sum.z * inv};
+}
+} // namespace
+
 Result<u32> Engine::set_parent_many(const u64* layerIds, u32 count, u64 parentId) noexcept {
     if (!layerIds || count == 0 || count > kMaxLayerCount) return Status{Errc::InvalidArgument, "nenhuma camada"};
     std::lock_guard<std::mutex> lock(modelMutex_);
@@ -3975,6 +4070,7 @@ Result<u32> Engine::set_parent_many(const u64* layerIds, u32 count, u64 parentId
     history_.begin_group(label);
     history_.before_mutation(*comp, project_->timeline().current(), label);
     bump_model_revision_locked();
+    if (parent.valid()) center_untouched_null(*comp, parent, children, editing_frame_locked());
     u32 changed = 0;
     for (const LayerId child : children) {
         Command c;
@@ -7851,6 +7947,7 @@ bool Engine::focus_scene_view(const u64* layers, u32 count) noexcept {
     if (!layers || count == 0) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     const BoneAttachScope bones(&Engine::model_lookup, this);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this);
     const Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return false;
     const FrameIndex now = playback_.current();
@@ -8018,6 +8115,7 @@ bool Engine::query_gizmo(u64 layerId, f32 length, f32* out, bool localSpace) noe
     InlineEditScope inlineScope(*this, layerId);
     // 0.5.2: camada presa a um osso — a alça fica no osso (pose do modelo pai).
     const BoneAttachScope bones(&Engine::model_lookup, this);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this, LayerId::unpack(layerId));
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !out || !lives_in_3d(*l)) return false;
@@ -8059,6 +8157,7 @@ namespace { Rect vector_content_box(const Layer& l, FrameIndex local, f64 fps); 
 u64 Engine::scene_pick(f32 compX, f32 compY, f32 radius) noexcept {
     if (!std::isfinite(compX) || !std::isfinite(compY)) return 0;
     std::lock_guard<std::mutex> lock(modelMutex_);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this);
     const Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return 0;
     const FrameIndex now = playback_.current();
@@ -8130,6 +8229,7 @@ u64 Engine::scene_pick(f32 compX, f32 compY, f32 radius) noexcept {
 bool Engine::query_preview_gesture_basis(u64 layerId, f32* out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     InlineEditScope inlineScope(*this, layerId);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this, LayerId::unpack(layerId));
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !out || !lives_in_3d(*l) || l->locked) return false;
@@ -8179,6 +8279,7 @@ bool Engine::gizmo_move_local(u64 layerId, u32 axis, f32 amount, f32* out) noexc
     InlineEditScope inlineScope(*this, layerId, true);
     // 0.5.2: camada presa a um osso — eixos e espaço do pai com o osso (como a alça).
     const BoneAttachScope bones(&Engine::model_lookup, this);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this, LayerId::unpack(layerId));
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !out || axis > 5 || !std::isfinite(amount)) return false;
@@ -8217,6 +8318,7 @@ bool Engine::gizmo_move_local(u64 layerId, u32 axis, f32 amount, f32* out) noexc
 bool Engine::query_trackball(u64 layerId, f32* out) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     InlineEditScope inlineScope(*this, layerId);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this, LayerId::unpack(layerId));
     Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || !out || !lives_in_3d(*l)) return false;
@@ -8288,6 +8390,7 @@ bool Engine::query_pivot_drag_basis(u64 layerId, f32 out[kPivotDragFloats]) noex
     std::lock_guard<std::mutex> lock(modelMutex_);
     InlineEditScope inlineScope(*this, layerId);
     const BoneAttachScope bones(&Engine::model_lookup, this);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this, LayerId::unpack(layerId));
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l || l->locked || l->kind == LayerKind::Camera || l->kind == LayerKind::Light) return false;
@@ -8371,6 +8474,7 @@ bool Engine::query_layer_bounds(u64 layerId, f32* out, u32 capacity) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     InlineEditScope inlineScope(*this, layerId);
     const BoneAttachScope bones(&Engine::model_lookup, this);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this);
     const Composition* comp = project_ ? current_composition() : nullptr;
     if (!comp) return false;
     Mat4 m; Vec3 lo, hi;
@@ -8431,6 +8535,7 @@ bool Engine::query_scene_bounds(const u64* layers, u32 count, f32 out[6]) noexce
     if (!out) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     const BoneAttachScope bones(&Engine::model_lookup, this);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this);
     Vec3 lo, hi;
     if (!scene_bounds_locked(layers, count, lo, hi)) return false;
     out[0] = lo.x; out[1] = lo.y; out[2] = lo.z; out[3] = hi.x; out[4] = hi.y; out[5] = hi.z;
@@ -8440,6 +8545,7 @@ bool Engine::query_scene_bounds(const u64* layers, u32 count, f32 out[6]) noexce
 bool Engine::frame_scene_view(const u64* layers, u32 count, f32 margin) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     const BoneAttachScope bones(&Engine::model_lookup, this);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this);
     const Composition* comp = project_ ? current_composition() : nullptr;
     Vec3 lo, hi;
     if (!comp || !scene_bounds_locked(layers, count, lo, hi)) return false;
@@ -8468,6 +8574,7 @@ bool Engine::query_layer_world_origin(u64 layerId, f32 out[3]) noexcept {
     std::lock_guard<std::mutex> lock(modelMutex_);
     InlineEditScope inlineScope(*this, layerId);
     const BoneAttachScope bones(&Engine::model_lookup, this);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this, LayerId::unpack(layerId));
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return false;
@@ -8610,6 +8717,7 @@ bool Engine::scene_world_delta_to_parent(u64 layerId, const f32 worldDelta[3], f
     std::lock_guard<std::mutex> lock(modelMutex_);
     InlineEditScope inlineScope(*this, layerId, true);
     const BoneAttachScope bones(&Engine::model_lookup, this);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this, LayerId::unpack(layerId));
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return false;
@@ -8627,6 +8735,7 @@ bool Engine::scene_rotate_about(u64 layerId, u32 axis, f32 degrees, bool followP
     std::lock_guard<std::mutex> lock(modelMutex_);
     InlineEditScope inlineScope(*this, layerId, true);
     const BoneAttachScope bones(&Engine::model_lookup, this);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this, LayerId::unpack(layerId));
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = comp ? comp->layer(LayerId::unpack(layerId)) : nullptr;
     if (!l) return false;
@@ -9972,6 +10081,7 @@ void Engine::capture_clipboard_media_locked(ClipboardMedia& bundle, const std::v
     std::function<void(const Layer&, u32)> visit = [&](const Layer& layer, u32 depth) {
         if (depth > 64) return;
         retain(layer.source.pack()); retain(layer.model.scene.pack());
+        retain(layer.cleanSound.asset.pack());
         retain(layer.environmentAsset); retain(layer.particles.textureAsset);
         for (const MaterialOverride& material : layer.model.materials) retain(material.textureImage);
         if (layer.kind == LayerKind::Text) retain(layer.text.texture.image);
@@ -10013,6 +10123,10 @@ void Engine::restore_clipboard_media_locked(const ClipboardMedia& bundle, std::v
     };
     std::function<void(Layer&, u32)> restore = [&](Layer& layer, u32 depth) {
         layer.source = remapAsset(layer.source.pack());
+        if (layer.cleanSound.asset.valid()) {
+            layer.cleanSound.asset = remapAsset(layer.cleanSound.asset.pack());
+            layer.cleanSound.of = layer.source;
+        }
         layer.model.scene = remapAsset(layer.model.scene.pack());
         // Studio IDs are shared engine presets, independent of the project asset table.
         if (!scene3d::studio_preset_of_key(layer.environmentAsset))
@@ -14652,6 +14766,13 @@ scene3d::Text3DMaterial text3d_region_material(const scene3d::Text3DSpec& s, u32
         else if (index == scene3d::kText3DOutlineMaterial) m.color = s.outlineColor;
         return m;
     }
+    // 2.0.0 Brilho: a cor mora nos mapas; todos os canais mudam juntos com a receita.
+    if (s.style == scene3d::kText3DStyleGlow) {
+        scene3d::Text3DMaterial m = s.front_material();
+        if (index == 1) m.color = scene3d::text3d_glow_side(s);
+        else if (index == scene3d::kText3DHaloMaterial) m.color = s.glowColor;
+        return m;
+    }
     if (!s.regionMaterials || index == 0) return s.front_material();
     return index == 1 ? s.side : s.bevelMat;
 }
@@ -14714,7 +14835,7 @@ Status Engine::set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec, boo
     if (!edited.fontPath.empty() && edited.fontPath.rfind("docs:", 0) != 0) edited.fontPath = store_asset_path(edited.fontPath);   // ver add_text3d
     AssetId previousScene;
     u64 session = 0; CompositionId composition;
-    bool previousLetters = false;
+    bool previousLetters = false, livingText = false;
     {
         std::lock_guard<std::mutex> lock(modelMutex_);
         drain_commands_locked();
@@ -14737,6 +14858,15 @@ Status Engine::set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec, boo
         }) || !l->text.animators.empty() || layeranim::has_units(*l))) edited.separateGlyphs = true;
         const auto current = models_.find(previousScene.pack());
         if (current != models_.end() && current->second) previousLetters = current->second->textGlyphLayout;
+        // 2.0.0: o estilo Halo chega vivo (as letras acendem ao entrar e a palavra
+        // flutua), se o texto ainda não tem animação nenhuma do usuário.
+        if (resetMetalFinish && edited.style == scene3d::kText3DStyleGlow) {
+            const Asset* before = project_->asset(previousScene);
+            scene3d::Text3DSpec was;
+            livingText = before && scene3d::decode_text3d(before->sourcePath, was) && was.style != scene3d::kText3DStyleGlow
+                && l->layerAnimators.empty() && l->text.animators.empty();
+            if (livingText) edited.separateGlyphs = true;
+        }
     }
     const auto font = scene3d::text3d_font(edited);
     if (!font) return Status{Errc::NotSupported, "nenhuma fonte disponivel neste aparelho"};
@@ -14773,7 +14903,7 @@ Status Engine::set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec, boo
     history_.before_mutation(*comp, project_->timeline().current(), "editar texto 3D");
     bump_model_revision_locked();
     follow_text3d_material_edit(*l, prev, edited, *scene, l->local_time(editing_frame_locked()),
-                                resetMetalFinish || edited.style == scene3d::kText3DStyleCartoon);
+                                resetMetalFinish || edited.style != scene3d::kText3DStyleStandard);
     if (resetMetalFinish) {
         // A text preset may also remove material regions. Drop their old
         // finishes now so they cannot return when regions are enabled again.
@@ -14796,6 +14926,12 @@ Status Engine::set_text3d_impl(u64 layerId, const scene3d::Text3DSpec& spec, boo
     l->text.content = edited.content;
     l->text.size = 100.f;
     l->text.alignment = edited.alignment;
+    if (livingText && scene->textGlyphLayout && l->layerAnimators.empty()) {
+        const u32 letters = static_cast<u32>(scene->nodes.size());
+        const f32 stagger = std::clamp(900.0f / static_cast<f32>(std::max(1u, letters)), 20.0f, 80.0f);
+        (void)scene3d::apply_text3d_anim_preset(*l, scene3d::kText3DAnimIgnite, scene3d::kText3DAnimIn, 1, letters, .45f, stagger, comp->fps());
+        (void)scene3d::apply_text3d_anim_preset(*l, scene3d::kText3DAnimDrift, scene3d::kText3DAnimLoop, 1, letters, .6f, 0.0f, comp->fps());
+    }
     if (dropReplaced) release_unused_text3d_models_locked();   // o desfazer refaz pela receita
     project_->mark_dirty();
     request_render();
@@ -15800,6 +15936,7 @@ Status Engine::render_frame(bool onlyIfChanged) noexcept {
         // Parado o decoder também anda em Playback (buffering acima): só aqui
         // se sabe se o relógio anda. Tocando, o TimeSlice não pede faixas.
         rs.previewPlaying = playing;
+        rs.previewWarming = warming;
         if (cachedPreview && !rs.rawPlayback) {
             snapshot_ = FrameSnapshot{};
             snapshot_.compWidth = comp->width(); snapshot_.compHeight = comp->height(); snapshot_.time = t;
@@ -18148,9 +18285,10 @@ u32 Engine::query_waveform_scoped(u64 groupLayerId, u64 layerId, f64 startFrame,
         startFrame -= static_cast<f64>(delta);   // tempo de fora → tempo de dentro
         const Layer* l = comp->layer(LayerId::unpack(layerId));
         if (!l || (l->kind != LayerKind::Video && l->kind != LayerKind::Audio)) return 0;
-        const Asset* a = project_->asset(l->source);
-        if (!a || !a->has_audio()) return 0;
-        key = l->source.pack();
+        AssetId sound;
+        const Asset* a = project_->layer_sound(*l, &sound);   // o limpo, quando há
+        if (!a) return 0;
+        key = sound.pack();
         const f64 fps = comp->fps() > 0.0 ? comp->fps() : 30.0;
         if (l->timeRemapEnabled && !l->timeRemap.keys.empty()) {
             remapCopy.emplace();
@@ -18404,6 +18542,7 @@ bool Engine::query_layer_detail_locked(u64 layerId, bridge::LayerDetailPOD& out)
     InlineEditScope inlineScope(*this, layerId);
     // 0.5.2: camada presa a um osso — o contorno no palco segue o osso.
     const BoneAttachScope bones(&Engine::model_lookup, this);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this);
     if (!fill_layer_detail_locked(layerId, out)) return false;
     // Geometria no palco: cantos e pai, pelo MESMO cálculo do renderer.
     const Composition* comp = current_composition();
@@ -18838,7 +18977,8 @@ u32 effect_catalog_layer_flags(EffectTypeId type) noexcept {
         kinds = effect_layer_bit(LayerKind::Model3D);
         flags = bridge::kEffectCatalogShapeModel;
     } else if (scene3d::is_part3d_effect(type) || type == effect_type_id(effect_keys::kDeform3D)
-               || type == effect_type_id(effect_keys::kScatterSurface3D) || type == effect_type_id(effect_keys::kPhysics3D)) {
+               || type == effect_type_id(effect_keys::kScatterSurface3D) || type == effect_type_id(effect_keys::kPhysics3D)
+               || type == effect_type_id(effect_keys::kForceField3D)) {
         kinds = effect_layer_bit(LayerKind::Model3D);
     } else if (type == effect_type_id(effect_keys::kCameraMotion)) {
         kinds = effect_layer_bit(LayerKind::Camera);
@@ -18901,6 +19041,8 @@ bool effect_catalog_visible(const EffectRegistry& registry, u32 i) noexcept {
         {effect_type_id(effect_keys::kGlitchify), effect_type_id("aurea.glitch.glitchify_reference")},
         // AE reference batch A2.
         {effect_type_id("aurea.time.time_displacement"), effect_type_id("aurea.time.time_displacement_reference")},
+        // O Vidro líquido simples fica para os projetos salvos.
+        {effect_type_id("aurea.distort.liquid_glass"), effect_type_id(effect_keys::kLiquidLens)},
     };
     if (std::find(std::begin(kRetired), std::end(kRetired), e.type_id()) != std::end(kRetired)) return false;
     const auto replacement = std::find_if(std::begin(kReplacements), std::end(kReplacements),
@@ -19870,6 +20012,7 @@ Status Engine::start_export_checked(const ExportSettings& requested, const char*
             (void)trim_to_work_area_locked(*comp, false);
         }
         SaveOptions save; save.writeThumbnail = false;
+        prepare_mockup_music_locked();
         if (const Status saved = ProjectSerializer::encode(*project_, save, frozenBytes); !saved.ok()) return saved;
         frozenComposition = project_->timeline().current();
         ctx->rotoProjectPath = project_->path();
@@ -20765,7 +20908,9 @@ Status Engine::retire_abandoned_export_locked(bool admitNewSession) noexcept {
     if (admitNewSession && held >= retiredExports_.size()) {
         // Preserve the previous progress/error. No third encoder or frame
         // buffers are created while two native calls remain quarantined.
-        return Status{Errc::BudgetExceeded, "duas sessoes de exportacao ainda presas; aguarde os encoders encerrarem"};
+        // 2.0.0: não é falta de memória. Como BudgetExceeded a tela gastava os
+        // degraus sem esperar e mostrava "erro 9" (E0-9-3); ocupado = espera e refaz.
+        return Status{Errc::Busy, "duas sessoes de exportacao ainda presas; aguarde os encoders encerrarem"};
     }
     if (activeRetirement) {
         for (auto& retired : retiredExports_) {
@@ -20775,7 +20920,7 @@ Status Engine::retire_abandoned_export_locked(bool admitNewSession) noexcept {
                 static_cast<void*>(retired.get()));
             return OkStatus;
         }
-        return Status{Errc::BudgetExceeded, "limite de sessoes nativas de exportacao atingido"};
+        return Status{Errc::Busy, "limite de sessoes nativas de exportacao atingido"};
     }
     return OkStatus;
 }
@@ -21007,7 +21152,7 @@ Status Engine::initialize_offline_export(ExportContext& ctx) noexcept {
     // The 2174 Original policy applies to this immutable offline scene only.
     // Track each session's real CPU allocation until its deferred cleanup ends.
     const u64 originalBytesBefore = exportOriginalModelBytes_.load(std::memory_order_relaxed);
-    bool modelFallback = false;
+    bool modelFallback = false, modelOmitted = false;
     const auto measured = model_memory_hint({});
     const bool pressure = platformMemoryPressure_.load(std::memory_order_relaxed) >= .85f;
     // The preview and its decoder caches have already been released. Use a
@@ -21018,11 +21163,15 @@ Status Engine::initialize_offline_export(ExportContext& ctx) noexcept {
     u64 remaining = originalRoom;
     const Status originals = prepare_original_export_models(*ctx.frozenProject, ctx.recovery.composition,
         ctx.frozenModels, remaining, reserve / 2, measured, gpu_->capabilities().maxTexture2D,
-        ctx.cancelRequested, exportOriginalModelBytes_, ctx.promotedOriginalModels, modelFallback);
+        ctx.cancelRequested, exportOriginalModelBytes_, ctx.promotedOriginalModels, modelFallback, modelOmitted);
     ctx.frozenAssetBudget -= std::min(ctx.frozenAssetBudget, originalRoom - remaining);
     if (modelFallback) {
         std::lock_guard<std::mutex> pl(ctx.mutex);
         ctx.progress.flags |= kExportModelFallback;
+    }
+    if (modelOmitted) {
+        std::lock_guard<std::mutex> pl(ctx.mutex);
+        ctx.progress.flags |= kExportElementsOmitted;
     }
     ctx.originalModelBytes = exportOriginalModelBytes_.load(std::memory_order_relaxed) - originalBytesBefore;
     return originals;
@@ -23094,6 +23243,7 @@ Status Engine::start_image_export_internal(const ImageExportSettings& settings, 
         freezeSettings.fps = plan.fps;
         freezeSettings.trimToContent = settings.trimToContent;
         SaveOptions save; save.writeThumbnail = false;
+        prepare_mockup_music_locked();
         if (const Status saved = ProjectSerializer::encode(*project_, save, frozenBytes); !saved.ok()) return saved;
         frozenComposition = comp->id();
         ctx->rotoProjectPath = project_->path();

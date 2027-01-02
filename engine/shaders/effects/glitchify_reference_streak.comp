@@ -13,40 +13,50 @@
 //      on 8-bit values;
 //    · the pixels of a run, except its last one, are reordered by key from
 //      the brightest to the darkest (equal keys keep their order here).
-//  One invocation walks one line; each run is ordered by a stable counting
-//  sort over its key range (three reads per pixel).
-//  Output: an r32f image (4 texels per pixel: A, R, G, B bytes), like the
-//  Color Glitch pass.
+//  Where a run ends depends only on two neighbours, so a line is shared by
+//  several invocations: each one takes the runs that START in its CHUNK.
+//  An invocation works with ONE flat loop: each step either extends
+//  the run (counting its keys), turns the count of one occupied key into a
+//  position, or places one pixel. A stable counting sort, at most three steps
+//  per pixel and two reads, and the 64 lines of a group never wait for each
+//  other's inner loops (the nested version did: 12 ms at 1080p on a desktop).
+//  Output: straight bytes R G B A; a fragment pass brings them back to light.
 // =============================================================================
 #include "glitchify_reference_common.glsl"
 
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 layout(set = 0, binding = AUREA_TEX0) uniform sampler2D u_base;
-layout(set = 0, binding = AUREA_IMG0, r32f) writeonly uniform image2D u_bytes;
+layout(set = 0, binding = AUREA_IMG0, rgba8) writeonly uniform image2D u_out;
 
 ivec2 g_size;
 bool g_vertical;
 int g_line;
-int g_slot[256];   // per-key counts, then write positions
+uint g_slot[128];  // two keys per word (16 bits each): counts, then write positions
+uint g_used[8];    // keys present in the run (a slot is only valid when its bit is set)
 
 ivec2 at(int i) { return g_vertical ? ivec2(g_line, i) : ivec2(i, g_line); }
 vec4 bytes_at(int i) { return gx_to_bytes(texelFetch(u_base, at(i), 0)); }
 int key_of(vec4 b) { return (299 * int(b.r) + 587 * int(b.g) + 114 * int(b.b)) / 1000; }
-void store(int i, vec4 b) {
-    const ivec2 p = at(i);
-    imageStore(u_bytes, ivec2(p.x * 4, p.y), vec4(b.a));
-    imageStore(u_bytes, ivec2(p.x * 4 + 1, p.y), vec4(b.r));
-    imageStore(u_bytes, ivec2(p.x * 4 + 2, p.y), vec4(b.g));
-    imageStore(u_bytes, ivec2(p.x * 4 + 3, p.y), vec4(b.b));
+void store(int i, vec4 b) { imageStore(u_out, at(i), b / 255.0); }
+
+uint slot_of(int k) { return (g_slot[k >> 1] >> ((k & 1) * 16)) & 0xffffu; }
+void set_slot(int k, uint v) {
+    const int shift = (k & 1) * 16;
+    g_slot[k >> 1] = (g_slot[k >> 1] & ~(0xffffu << shift)) | (v << shift);
 }
+
+#define CHUNK 256
+const int SCAN = 0, COUNT = 1, PLACE = 2;
 
 void main() {
     g_size = textureSize(u_base, 0);
     g_vertical = u.streak.y > 0.5;
-    g_line = int(gl_GlobalInvocationID.x);
     const int lines = g_vertical ? g_size.x : g_size.y;
     const int n = g_vertical ? g_size.y : g_size.x;
-    if (g_line >= lines) return;
+    g_line = int(gl_GlobalInvocationID.x) % lines;
+    const int first = int(gl_GlobalInvocationID.x) / lines * CHUNK;
+    const int limit = min(first + CHUNK, n);
+    if (first >= n) return;
     bool process = u.streak.x > 0.0;
     if (process && u.streak.z > 0.5) {
         // The noise reads layer pixels (the texture may be a region or a preview).
@@ -56,44 +66,89 @@ void main() {
         process = int(trunc(v * 100.0)) >= int(u.streak.w + 0.5);
     }
     if (!process) {
-        for (int i = 0; i < n; ++i) store(i, bytes_at(i));
+        for (int i = first; i < limit; ++i) store(i, bytes_at(i));
         return;
     }
-    int s = 0;
-    while (s < n) {
-        // Run [s, e]: neighbours opaque enough and close in key.
-        int e = s;
-        vec4 current = bytes_at(s);
-        int kmin = key_of(current), kmax = kmin;
-        int kc = kmin;
-        while (e + 1 < n) {
-            const vec4 next = bytes_at(e + 1);
-            if (current.a < 0.5 || next.a < 0.5) break;
-            const int kn = key_of(next);
-            if (float(abs(kc - kn)) > u.streak.x) break;
-            ++e;
-            // keys of the sorted part [s, e) only
-            kmin = min(kmin, kc);
-            kmax = max(kmax, kc);
-            current = next;
-            kc = kn;
+    for (int w = 0; w < 8; ++w) g_used[w] = 0u;
+    int state = SCAN;
+    int s = first, e;          // the run [s, e]
+    int i = 0, position = 0, top = 0, kmax = 0;
+    vec4 current = bytes_at(s), after = vec4(0.0);
+    int kc = key_of(current), ka = 0;
+    if (s > 0) {
+        // The run that comes in from the left belongs to whoever started it.
+        vec4 left = bytes_at(s - 1);
+        int kl = key_of(left);
+        while (left.a >= 0.5 && current.a >= 0.5 && float(abs(kl - kc)) <= u.streak.x) {
+            if (++s >= limit) return;
+            left = current;
+            kl = kc;
+            current = bytes_at(s);
+            kc = key_of(current);
         }
-        if (e - s >= 2) {
-            // Stable counting sort over the run's key range, brightest first.
-            for (int k = kmin; k <= kmax; ++k) g_slot[k] = 0;
-            for (int i = s; i < e; ++i) ++g_slot[key_of(bytes_at(i))];
-            int position = s;
-            for (int k = kmax; k >= kmin; --k) { const int count = g_slot[k]; g_slot[k] = position; position += count; }
-            for (int i = s; i < e; ++i) {
-                const vec4 b = bytes_at(i);
-                const int k = key_of(b);
-                store(g_slot[k], b);
-                ++g_slot[k];
+    }
+    e = s;
+    for (int guard = 4 * n + 8; guard > 0; --guard) {
+        if (state == COUNT) {
+            // The brightest key still to place gets the next free positions.
+            while (top > 0 && g_used[top] == 0u) --top;
+            const int bit = findMSB(g_used[top]);
+            const int k = top * 32 + bit;
+            const int count = int(slot_of(k));
+            set_slot(k, uint(position));
+            position += count;
+            g_used[top] &= ~(1u << bit);
+            if (position >= e) state = PLACE;
+            continue;
+        }
+        const int index = state == SCAN ? e + 1 : i;
+        const bool inside = index < n;
+        vec4 b = vec4(0.0);
+        if (inside) b = bytes_at(index);
+        const int k = key_of(b);
+        int target = -1;
+        vec4 value = b;
+        if (state == PLACE) {
+            const uint place = slot_of(k);
+            set_slot(k, place + 1u);
+            target = int(place);
+            if (++i >= e) {
+                // The run is done; the pixel that broke it opens the next one.
+                s = e + 1;
+                e = s;
+                current = after;
+                kc = ka;
+                state = SCAN;
             }
-        } else if (e - s == 1) {
-            store(s, bytes_at(s));
+        } else if (inside && current.a >= 0.5 && b.a >= 0.5 && float(abs(kc - k)) <= u.streak.x) {
+            const uint bit = 1u << (kc & 31);
+            const bool seen = (g_used[kc >> 5] & bit) != 0u;
+            g_used[kc >> 5] |= bit;
+            set_slot(kc, seen ? slot_of(kc) + 1u : 1u);
+            kmax = max(kmax, kc);
+            ++e;
+            current = b;
+            kc = k;
+        } else {
+            // The last pixel of a run stays where it is.
+            target = e;
+            value = current;
+            if (e > s) {
+                after = b;
+                ka = k;
+                i = s;
+                position = s;
+                top = kmax >> 5;
+                kmax = 0;
+                state = COUNT;
+            } else {
+                s = e + 1;
+                e = s;
+                current = b;
+                kc = k;
+            }
         }
-        store(e, current);
-        s = e + 1;
+        if (target >= 0) store(target, value);
+        if (s >= limit) break;
     }
 }

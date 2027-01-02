@@ -126,20 +126,19 @@ class DropShadowDeviceTest {
         diagnostic("before-panel")
         try {
             compose.runOnIdle { showPanel = true }
-            // The first (Crop) card starts expanded. The second card is a lazy item:
-            // waiting for its semantics cannot create it; scroll the actual stack.
+            // O último efeito já abre sozinho; a pilha é preguiçosa, então é preciso
+            // rolar até a linha e até o ajuste.
             val stack = compose.onNodeWithTag("aurea.effects.stack")
             // Header tags use the stable catalog/card ID; parameter controls use
             // the layer's effect instance ID (EffectCardItem -> EffectToggleRow).
             val header = "effects.expand.${effectCardId(shadowType)}"
             stack.assertExists().performScrollToNode(hasTestTag(header))
             val toggle = compose.onNodeWithTag("effects.toggle.$shadow.5")
-            if (compose.onAllNodesWithTag("effects.toggle.$shadow.5").fetchSemanticsNodes().isEmpty()) {
-                compose.onNodeWithTag(header).performClick()
-            }
-            // Omega (área 07): os controles abrem SOBRE a lista; o corpo rola por dentro.
-            compose.onNodeWithTag("effects.settings.body").performScrollToNode(hasTestTag("effects.toggle.$shadow.5"))
-            toggle.performScrollTo().assertContentDescriptionEquals(context.getString(R.string.fxo_shadow_only)).assertIsOff()
+            val open = compose.onNodeWithTag(header).fetchSemanticsNode().config
+                .getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Selected) { false }
+            if (!open) compose.onNodeWithTag(header).performClick()
+            stack.performScrollToNode(hasTestTag("effects.toggle.$shadow.5"))
+            toggle.assertContentDescriptionEquals(context.getString(R.string.fxo_shadow_only)).assertIsOff()
             diagnostic("before-toggle")
             toggle.performClick()
             compose.waitUntil(10000) { store.paramOf(shadow, 5)?.value?.get(0) == 1f }

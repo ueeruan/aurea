@@ -177,7 +177,9 @@ def main():
             for k, opt in enumerate(p["enum"]):
                 rows.append((e["key"], p["index"], p["id"], k,
                              # "Intensidade" como opção é o canal (Intensity), não a quantidade (Amount).
-                             "fx_intensidade" if opt.strip() == "Intensidade" else resource(opt, "fxo_")))
+                             # "Afastar" como opção é repelir (Push away), não deslocar (Shift).
+                             "fx_intensidade" if opt.strip() == "Intensidade" else
+                             "fxo_force_push" if opt.strip() == "Afastar" else resource(opt, "fxo_")))
             # Dica (ⓘ) do parâmetro: opção -2.
             if p.get("tip"):
                 rows.append((e["key"], p["index"], p["id"], -2, resource(p["tip"], "fxt_")))

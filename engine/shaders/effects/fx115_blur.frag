@@ -125,45 +125,52 @@ void main() {
         const ivec4 hx = ivec4(clamp(u.p[1] + 0.5, 0.0, float(kMedianSide)));
         const ivec4 hy = ivec4(clamp(u.p[2] + 0.5, 0.0, float(kMedianSide)));
         const int mx = max(max(hx.x, hx.y), max(hx.z, hx.w)), my = max(max(hy.x, hy.y), max(hy.z, hy.w));
-        vec4 v[(2 * kMedianSide + 1) * (2 * kMedianSide + 1)];
-        int count = 0;
-        for (int dy = -my; dy <= my; ++dy)
-            for (int dx = -mx; dx <= mx; ++dx)
-            {
-                // Medido: a janela é cortada na borda da camada (sem espelho); fora dela não conta.
-                const ivec2 q = at + ivec2(dx, dy) - first;
-                const bool inside = all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, n));
-                v[count++] = inside ? texelFetch(u_tex0, clamp(first + q, ivec2(0), size - 1), 0) : vec4(4.0);
-            }
-        // Amostras dentro da camada em cada canal; a mediana é a de baixo (posto (n − 1) / 2).
+        // A janela é cortada na borda da camada (medido: sem espelho); fora dela não conta.
         const ivec2 rel = at - first;
+        const ivec2 d0 = max(ivec2(-mx, -my), -rel), d1 = min(ivec2(mx, my), n - 1 - rel);
         const ivec4 cx = min(ivec4(rel.x) + hx, ivec4(n.x - 1)) - max(ivec4(rel.x) - hx, ivec4(0)) + 1;
         const ivec4 cy = min(ivec4(rel.y) + hy, ivec4(n.y - 1)) - max(ivec4(rel.y) - hy, ivec4(0)) + 1;
-        const vec4 need = vec4((max(cx, ivec4(1)) * max(cy, ivec4(1)) - 1) / 2 + 1);
-        vec4 lo = vec4(-1.0), hi = vec4(2.0);
-        for (int it = 0; it < 22; ++it) {
-            const vec4 mid = 0.5 * (lo + hi);
-            vec4 below = vec4(0.0);
-            int k = 0;
-            for (int dy = -my; dy <= my; ++dy)
-                for (int dx = -mx; dx <= mx; ++dx) {
-                    const vec4 in_window = vec4(lessThanEqual(ivec4(abs(dx)), hx)) * vec4(lessThanEqual(ivec4(abs(dy)), hy));
-                    below += in_window * vec4(lessThanEqual(v[k++], mid));
-                }
-            const bvec4 enough = greaterThanEqual(below, need);
-            hi = mix(hi, mid, vec4(enough));
-            lo = mix(mid, lo, vec4(enough));
-        }
-        // O menor valor acima de `lo` é a mediana (a faixa final é menor que um nível).
-        vec4 best = vec4(3.0);
-        int k = 0;
-        for (int dy = -my; dy <= my; ++dy)
-            for (int dx = -mx; dx <= mx; ++dx) {
-                const bvec4 in_window = bvec4(vec4(lessThanEqual(ivec4(abs(dx)), hx)) * vec4(lessThanEqual(ivec4(abs(dy)), hy)));
-                const vec4 x = v[k++];
-                for (int c = 0; c < 4; ++c)
-                    if (in_window[c] && x[c] > lo[c]) best[c] = min(best[c], x[c]);
+        // A mediana é a de baixo: posto (n − 1) / 2. Seleção por dígitos entre o menor e o maior da janela
+        // (3 × 4 bits = 4096 níveis, menos de um décimo de nível de 8 bits), sem guardar as amostras.
+        uvec4 need = uvec4((max(cx, ivec4(1)) * max(cy, ivec4(1)) - 1) / 2 + 1);
+        vec4 mn = vec4(1e9), mxv = vec4(-1e9);
+        for (int dy = d0.y; dy <= d1.y; ++dy)
+            for (int dx = d0.x; dx <= d1.x; ++dx) {
+                const vec4 x = texelFetch(u_tex0, clamp(at + ivec2(dx, dy), ivec2(0), size - 1), 0);
+                mn = min(mn, x); mxv = max(mxv, x);
             }
+        if (d1.x < d0.x || d1.y < d0.y) { o_color = vec4(0.0); return; }
+        const vec4 range = mxv - mn, inv = 4095.0 / max(range, vec4(1e-9));
+        uvec4 found = uvec4(0u);
+        if (any(greaterThan(range, vec4(1e-5))))
+            for (int shift = 8; shift >= 0; shift -= 4) {
+                uvec4 w0 = uvec4(0u), w1 = uvec4(0u), w2 = uvec4(0u), w3 = uvec4(0u); // 16 contagens de 8 bits por canal
+                for (int dy = d0.y; dy <= d1.y; ++dy) {
+                    const uvec4 row = uvec4(lessThanEqual(ivec4(abs(dy)), hy));
+                    for (int dx = d0.x; dx <= d1.x; ++dx) {
+                        const vec4 x = texelFetch(u_tex0, clamp(at + ivec2(dx, dy), ivec2(0), size - 1), 0);
+                        const uvec4 q = uvec4((x - mn) * inv + 0.5);
+                        const uvec4 digit = (q >> uint(shift)) & 15u, word = digit >> 2u;
+                        const uvec4 one = (row * uvec4(lessThanEqual(ivec4(abs(dx)), hx)) * uvec4(equal(q >> uint(shift + 4), found))) << ((digit & 3u) * 8u);
+                        w0 += one * uvec4(equal(word, uvec4(0u)));
+                        w1 += one * uvec4(equal(word, uvec4(1u)));
+                        w2 += one * uvec4(equal(word, uvec4(2u)));
+                        w3 += one * uvec4(equal(word, uvec4(3u)));
+                    }
+                }
+                uvec4 before = uvec4(0u), digitOut = uvec4(0u), sum = uvec4(0u);
+                for (int k = 0; k < 16; ++k) {
+                    const uvec4 w = k < 4 ? w0 : (k < 8 ? w1 : (k < 12 ? w2 : w3));
+                    const uvec4 here = (w >> uint((k & 3) * 8)) & 255u;
+                    const uvec4 low = uvec4(lessThan(sum, need)); // ainda não chegou: o dígito é este ou um depois
+                    before = mix(before, sum, notEqual(low, uvec4(0u)));
+                    digitOut = mix(digitOut, uvec4(uint(k)), notEqual(low, uvec4(0u)));
+                    sum += here;
+                }
+                need -= before;
+                found = (found << 4u) | digitOut;
+            }
+        const vec4 best = mn + vec4(found) / 4095.0 * range;
         o_color = best;
         return;
     }

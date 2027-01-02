@@ -67,6 +67,7 @@ struct Mask;
 struct MaskPoint;
 struct EffectInstance;
 class Timeline;
+class Composition;
 class EffectRegistry;
 }
 
@@ -231,6 +232,15 @@ struct FootageInfo {
 using FootageProvider = bool (*)(void* ctx, const Timeline* timeline, std::string_view name, u64 asset, FootageInfo& out);
 void register_footage_provider(FootageProvider fn, void* ctx);
 void unregister_footage_provider(void* ctx);
+
+/// `music(o quê[, i, n])` (modelos do editor, project/Mockups.hpp): quem conhece
+/// a música ligada à composição responde. `frame` = quadro da composição `comp`.
+/// Devolve se respondeu; o resultado é número ou, com `isText`, texto.
+struct MusicAnswer { f64 number = 0.0; std::string text; bool isText = false; };
+using MusicProvider = bool (*)(void* ctx, const Timeline* timeline, const Composition& comp, f64 frame,
+                               std::string_view what, f64 a, f64 b, MusicAnswer& out);
+void register_music_provider(MusicProvider fn, void* ctx);
+void unregister_music_provider(void* ctx);
 
 /// `sampleImage(ponto, raio, depoisDosEfeitos, t)`. A avaliação NÃO lê a GPU:
 /// ela consulta uma imagem pequena da camada na CPU, publicada por quem tem os

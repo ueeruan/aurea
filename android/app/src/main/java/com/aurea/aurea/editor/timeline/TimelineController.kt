@@ -1244,6 +1244,7 @@ internal class TimelineController(
             requestRedraw()
             return
         }
+        if (edgeFlagTap(hit, p)) return
         when (hit.kind) {
             // 18/12 (pedido do dono): o toque no tempo atual não liga mais marcador — cada
             // toque perto do cabeçote deixava um "do nada". Vale o mesmo da régua, sem
@@ -1372,6 +1373,23 @@ internal class TimelineController(
             HeaderSwitch.THREE_D -> if (!r.intrinsic3D) store.setLayer3D(r.id, !r.threeD)
             HeaderSwitch.MOTION_BLUR -> store.setLayerMotionBlur(r.id, !r.motionBlur)
         }
+        return true
+    }
+
+    /** Toque na folhinha da borda ([EdgeFlag]): o cabeçote vai até o clipe; a escolha das camadas não muda. */
+    private fun edgeFlagTap(hit: Hit, p: Offset): Boolean {
+        val r = hit.row ?: return false
+        if (hit.kind != HitKind.NONE) return false
+        val m = metrics
+        val w = state.width.toFloat()
+        val (s, side) = edgeFlagOf(r, m, w, view(), pxPerFrame(), w / 2f) ?: return false
+        val right = w - m.edgeFlagRight
+        val reach = EdgeFlag.maxWidth(m.headerColumn, right)
+        if (if (side > 0) p.x < right - reach else p.x > m.headerColumn + reach) return false
+        tick()
+        pauseIfPlaying()
+        store.seek(EdgeFlag.frame(s.start, s.end, side))
+        requestRedraw()
         return true
     }
 

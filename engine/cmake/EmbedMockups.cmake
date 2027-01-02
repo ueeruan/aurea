@@ -1,0 +1,12 @@
+# Embute o arquivo dos modelos do editor (assets/mockups/modelos.txt) no motor.
+file(SIZE "${INPUT}" size)
+file(WRITE "${OUTPUT}" "// Gerado por EmbedMockups.cmake.\n#include <string_view>\nnamespace aurea::mockup {\nnamespace {\nconstexpr unsigned char kSource[] = {\n")
+set(offset 0)
+set(rows "")
+while(offset LESS size)
+    file(READ "${INPUT}" hex OFFSET ${offset} LIMIT 1024 HEX)
+    string(REGEX REPLACE "(..)" "0x\\1," row "${hex}")
+    string(APPEND rows "${row}\n")
+    math(EXPR offset "${offset} + 1024")
+endwhile()
+file(APPEND "${OUTPUT}" "${rows}0};\n}\nstd::string_view embedded_source() noexcept { return {reinterpret_cast<const char*>(kSource), sizeof(kSource) - 1}; }\n}\n")

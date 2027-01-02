@@ -1711,6 +1711,7 @@ private struct NativeFreeCurveGraph: View {
 private struct CurveTypeThumbnail: View {
     let points: [Float]
     let active: Bool
+    var tint: Color? = nil
     var body: some View {
         Canvas { context, size in
             guard points.count >= 2 else { return }
@@ -1722,7 +1723,8 @@ private struct CurveTypeThumbnail: View {
                                 y: pad + h - CGFloat((v - range.0) / (range.1 - range.0)) * h)
                 if index == 0 { path.move(to: p) } else { path.addLine(to: p) }
             }
-            context.stroke(path, with: .color(active ? curveGreen : AureaColors.railIconInk), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            let ink: Color = tint ?? (active ? curveGreen : AureaColors.railIconInk)
+            context.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
         }
         .frame(width: PanelMetrics.curveThumb, height: PanelMetrics.curveThumb)
     }
@@ -1834,7 +1836,7 @@ struct NativeCurvePanel: View {
         Group {
             if let segment {
                 Group {
-                if let studio { studioLayout(segment, studio) } else {
+                if let studio { studioLayout(segment, studio) } else if onTrail { trailLayout(segment) } else {
                 HStack(spacing: 0) {
                     leftColumn(segment)
                     divider
@@ -1896,7 +1898,7 @@ struct NativeCurvePanel: View {
             }
         }.clipped()
         // Na Edição o vão da barra de reprodução fica livre para o toque.
-        .modifier(CurvePanelBackground(filled: studio == nil))
+        .modifier(CurvePanelBackground(filled: studio == nil && !onTrail))
         .accessibilityElement(children: .contain).accessibilityIdentifier("curve.panel")
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if expanded || showsPlayback { playbackControl }
@@ -1976,6 +1978,167 @@ struct NativeCurvePanel: View {
         }
         // 1.2.5: imagem de fundo dos Ajustes atrás do gráfico (só desenho).
         .background(AppBackdropLayer(surface: .graph))
+    }
+
+    // MARK: Trilho (o mesmo em todos os painéis, com as curvas prontas embaixo; o "+" só vindo de Efeitos)
+
+    private var onTrail: Bool { !expanded && studio == nil && AureaSkin.on }
+
+    private func trailLayout(_ segment: Segment) -> some View {
+        let here: Bool = track.contains { $0.time == model.localPlayhead }
+        let invert: (() -> Void)? = ease.supportsInversion ? { invertCurve(segment) } : nil
+        let trail = MinTrail(copy: { trailEntries(segment, copy: true) }, more: { trailEntries(segment, copy: false) },
+                             onAdd: model.curveReturnPanel == .effects ? { model.pendingEffectAdd = true; back() } : nil)
+        return HStack(spacing: 0) {
+            MinTrailRail(trail: trail, look: here ? .keyHere : .animated, onKey: { toggleKey(segment) },
+                         onCurve: { back() }, curveOpen: true, onInvert: invert)
+            VStack(spacing: 0) {
+                trailHead(segment)
+                graphArea(segment).frame(maxWidth: .infinity, maxHeight: .infinity).keepLtr()
+                if graphMode == 0 {
+                    trailCategories(segment)
+                    trailOptions(segment)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onAppear { if segment.start.property == 31 { model.loadParams(layerId: layer, effectId: segment.start.effectIndex) } }
+    }
+
+    private static let copyTags: Set<String> = ["curve.copy", "curve.paste", "curve.pasteAll"]
+
+    private func trailEntries(_ segment: Segment, copy: Bool) -> [MenuEntry] {
+        menuEntries(segment).filter { entry in
+            guard case .row(let item) = entry, let tag = item.tag else { return !copy }
+            return Self.copyTags.contains(tag) == copy
+        }
+    }
+
+    /// O nome da propriedade animada; nulo = o título comum. Par do Android: `curveTransformName`.
+    private static func trailTransformName(_ property: Int) -> String? {
+        switch property {
+        case 0...2: return "tl_position"
+        case 3...5: return "tl_scale"
+        case 6...8: return "tl_rotation"
+        case 9...11: return "tl_anchor"
+        case 12: return "tl_opacity"
+        case 13, 14: return "tl_skew"
+        default: return nil
+        }
+    }
+
+    /// O ajuste desta curva e de quanto a quanto ele vai no trecho.
+    private func trailHead(_ segment: Segment) -> some View {
+        let shown = trailParam(segment)
+        return HStack(spacing: 0) {
+            Text(shown?.name ?? AureaText.t(Self.trailTransformName(Int(segment.start.property)) ?? "panel_easing_curve")).font(.aurea(size: 14, weight: .bold)).foregroundStyle(AureaColors.text)
+                .lineLimit(1).truncationMode(.tail)
+                .accessibilityIdentifier("curve.trail.name")
+            Spacer(minLength: 0)
+            trailJump(segment, range: shown?.range).fixedSize().keepLtr()
+        }
+        .padding(.leading, 8)
+        .frame(height: 40)
+    }
+
+    /// Trecho anterior, de quanto a quanto vai (ou os parâmetros da curva pronta) e próximo trecho.
+    private func trailJump(_ segment: Segment, range: String?) -> some View {
+        let before = (navigation(local: segment.start.time)?["flags"]?.uint32Value ?? 0) & 2 != 0
+        let after = (navigation(local: segment.end.time)?["flags"]?.uint32Value ?? 0) & 4 != 0
+        let repeating: Bool = graphMode == 0 && freePoints == nil && ease.interpolation == 11
+        let tuning: Bool = graphMode == 0 && freePoints == nil && !repeating && ease.isParametric
+        let label: String = graphMode == 0 ? (freePoints != nil ? AureaText.t("curve_free_hint") : ease.hasHandles ? cubicBezierLabel(ease) : ease.name)
+            : AureaText.t(graphMode == 1 ? "particular_curve_value" : "panel_velocidade")
+        let text: String = repeating ? "\(AureaText.t("curve_repeat_easing")) · \(ease.repeatCount)×"
+            : tuning ? AureaText.t("curve_params_button", ease.name) : range ?? label
+        return HStack(spacing: 0) {
+            Button { jump(-1) } label: {
+                CupertinoGlyph.text(CupertinoGlyph.ChevronLeft, size: 14, color: before ? AureaColors.text : AureaColors.disabled)
+                    .frame(width: 40, height: 40).contentShape(Rectangle())
+            }.buttonStyle(AureaPressStyle(shrink: 1)).disabled(!before)
+                .accessibilityLabel(AureaText.t("om_curve_prev")).accessibilityIdentifier("curve.prev")
+            Button {
+                if repeating { repeatDraft = ease; repeatEasingOpen = true }
+                else if tuning { paramsOpen = true }
+                else if graphMode == 0 && ease.hasHandles { set(curveNextPower(ease), to: segment.start, label: "força da curva") }
+            } label: {
+                Text(text).font(.aurea(size: 13, weight: .medium).monospacedDigit())
+                    .foregroundStyle(repeating || tuning ? AureaColors.accent : AureaColors.muted)
+                    .lineLimit(1).truncationMode(.tail).frame(maxWidth: 170).frame(height: 40).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tuning ? AureaText.t("curve_params_title") : label)
+            .accessibilityIdentifier(repeating ? "curve.repeat.easing" : tuning ? "curve.params" : "curve.power")
+            Button { jump(1) } label: {
+                CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 14, color: after ? AureaColors.text : AureaColors.disabled)
+                    .frame(width: 40, height: 40).contentShape(Rectangle())
+            }.buttonStyle(AureaPressStyle(shrink: 1)).disabled(!after)
+                .accessibilityLabel(AureaText.t("om_curve_next")).accessibilityIdentifier("curve.next")
+        }
+    }
+
+    private func trailParam(_ segment: Segment) -> (name: String, range: String?)? {
+        let key = segment.start
+        guard key.property == 31, model.selectedEffectId == key.effectIndex,
+              let param = model.effectParams.first(where: { $0.index == key.paramIndex / 4 }),
+              let type = model.effects.first(where: { $0.effectId == key.effectIndex })?.typeId else { return nil }
+        let slot = FxParamSlot(index: Int(param.index), type: Int(param.type), min: param.minValue, max: param.maxValue,
+                               label: param.label, unit: param.unit, enumLabels: param.enumLabels)
+        let d: FxParamDisplay = fxParamDisplay(type, slot, step: param.step, rowFlags: param.rowFlags)
+        guard ![fxParamBool, fxParamColor, fxParamEnum].contains(Int(param.type)) else { return (d.label, nil) }
+        let ends: [String] = [segment.start.value, segment.end.value].map { comUnidade(numeroPtBr(d.toDisplay($0), casas: d.decimals), d.suffix) }
+        return (d.label, ends.joined(separator: " – "))
+    }
+
+    private func trailCategories(_ segment: Segment) -> some View {
+        let groups: [CurveCategory] = CurveCategory.allCases.filter { !onlyBezier || $0 == .curves }
+        return MinTabs(tabs: groups.map { MinTab(id: $0.rawValue, label: AureaText.t($0.nameKey), tag: "curve.category." + $0.rawValue) },
+                       selected: curveCategoryOf(ease).rawValue, size: 13, height: 36, edge: 0) { id in
+            if let c = CurveCategory(rawValue: id) { pickCategory(c, segment) }
+        }
+    }
+
+    /// As mesmas curvas de sempre, deitadas: cada uma com desenho e nome (as salvas entram em Curvas).
+    private func trailOptions(_ segment: Segment) -> some View {
+        let category = curveCategoryOf(ease)
+        let count: Int = curveSlots(category).compactMap { $0 }.count
+        let all = studioCurves(category)
+        let slots = all.prefix(count)
+        let extra = all.dropFirst(count).filter { item in !slots.contains { $0.ease.same(item.ease) } }
+        let options = Array(slots) + Array(extra)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 0) {
+                ForEach(options.indices, id: \.self) { index in
+                    trailOption(segment, category, index, name: options[index].name, option: options[index].ease)
+                }
+            }
+        }
+        .frame(height: 56)
+        .padding(.bottom, 6)
+    }
+
+    private func trailOption(_ segment: Segment, _ category: CurveCategory, _ index: Int, name: String, option: CurveEase) -> some View {
+        let active: Bool = curveSlotActive(ease, option)
+        let points: [Float] = thumbnails[thumbnailKey(option)] ?? engineSamples(option, count: 49) ?? []
+        return Button {
+            if category == .free { setFree(freeFromCurve(option), to: segment.start) }
+            else if !(option.same(ease) && option.interpolation == ease.interpolation) { set(option, to: segment.start, label: "preset de curva") }
+        } label: {
+            VStack(spacing: 2) {
+                CurveTypeThumbnail(points: points, active: active, tint: active ? AureaColors.text : AureaColors.muted)
+                Text(name).font(minFont(active, 11)).foregroundStyle(minInk(active)).lineLimit(1)
+                MinDot(on: active)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 8)
+            .frame(minWidth: 66).frame(height: 56)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle(shrink: 0.96))
+        .disabled(onlyBezier && category != .curves)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityIdentifier("curve.slot.\(index)")
     }
 
     // MARK: Edição (gráfico sobre a prévia, ferramentas embaixo)
@@ -2954,19 +3117,20 @@ struct TimeRemapEffectEditor: View {
                     }
                 }
                 if unlocked {
+                    // À vista: é o que decide se a câmera lenta fica lisa ou repete quadros.
+                    if model.selectedLayer?.kind == 1 {
+                        PanelChoiceRow(label: AureaText.t("remap_interpolacao"),
+                                       options: ["remap_interp_off", "remap_interp_blend", "remap_interp_flow"].map { AureaText.t($0) },
+                                       isOn: { $0 == (flags & 16 != 0 ? 2 : flags & 8 != 0 ? 1 : 0) }) { mode in
+                            model.mutate { $0.setFrameBlendForLayer(id, mode: UInt32(mode)) }
+                            model.refreshModel(force: true)
+                        }
+                    }
                     PanelSection(title: AureaText.t("om_lp_speed_tab_options"), glyph: CupertinoGlyph.SliderHorizontal3,
                                  tag: "effects.remap.options", startOpen: false, flat: true) {
                         NativePanelToggle(AureaText.t("remap_manter_tom"), checked: flags & 128 != 0, fontSize: 13, weight: .regular) { value in
                             model.mutate { $0.setKeepPitch(forLayer: id, on: value) }
                             model.refreshModel(force: true)
-                        }
-                        if model.selectedLayer?.kind == 1 {
-                            PanelChoiceRow(label: AureaText.t("remap_interpolacao"),
-                                           options: ["remap_interp_off", "remap_interp_blend", "remap_interp_flow"].map { AureaText.t($0) },
-                                           isOn: { $0 == (flags & 16 != 0 ? 2 : flags & 8 != 0 ? 1 : 0) }) { mode in
-                                model.mutate { $0.setFrameBlendForLayer(id, mode: UInt32(mode)) }
-                                model.refreshModel(force: true)
-                            }
                         }
                     }
                 }

@@ -3,7 +3,7 @@
 Áudio, texto, 3D, controles de expressão e tempo: aplicados na foto das prévias
 eles não mudam nada, então o catálogo mostra um desenho do que fazem. Tudo é
 desenhado por este script (formas de onda calculadas, texto, sólidos simples e
-a foto procedural do app); nada vem de outro aplicativo.
+a foto das prévias do app); nada vem de outro aplicativo.
 
 Saída: engine/src/render/EffectThumbnailArt.cpp (JPEG embutido no motor; Android
 e iOS recebem a mesma imagem). Uso:
@@ -21,6 +21,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFo
 
 RAIZ = Path(__file__).resolve().parents[1]
 FOTO = RAIZ / "android/app/src/main/assets/previa_efeitos.jpg"
+MASCARA = RAIZ / "tools/previa_efeitos_mascara.png"
 SAIDA = RAIZ / "engine/src/render/EffectThumbnailArt.cpp"
 N, K = 256, 2
 S = N * K
@@ -56,23 +57,16 @@ def foto(lado=S):
     return Image.open(FOTO).convert("RGB").resize((lado, lado), Image.LANCZOS)
 
 
-def vaso_mascara(lado=S):
-    v = (np.arange(lado) + 0.5) / lado
-    u = v[None, :]
-    v = v[:, None]
-    body = 0.245 * np.sqrt(np.clip(1 - ((v - 0.585) / 0.225) ** 2, 0, 1))
-    q = np.clip((0.25 - v) / 0.08, 0, 1)
-    neck = np.where(v < 0.45, 0.075 + 0.030 * q * q * (3 - 2 * q), 0)
-    hw = np.where((v >= 0.165) & (v <= 0.80), np.maximum(body, neck), 0)
-    m = (np.abs(u - 0.5) < hw - 0.003).astype(np.uint8) * 255
-    return Image.fromarray(m, "L").filter(ImageFilter.GaussianBlur(lado / 512))
+def mascara(lado=S):
+    """O recorte da pessoa da foto (tools/previa_efeitos_mascara.png)."""
+    return Image.open(MASCARA).convert("L").resize((lado, lado), Image.LANCZOS)
 
 
-def vaso(lado):
-    """O vaso recortado, justo na caixa dele."""
+def pessoa(lado):
+    """A pessoa recortada, justa na caixa dela."""
     im = foto(S).convert("RGBA")
-    im.putalpha(vaso_mascara(S))
-    im = im.crop((int(S * .25), int(S * .16), int(S * .75), int(S * .815)))
+    im.putalpha(mascara(S))
+    im = im.crop(mascara(S).point(lambda a: 255 if a > 40 else 0).getbbox())
     return im.resize((int(lado * K * im.width / im.height), int(lado * K)), Image.LANCZOS)
 
 
@@ -158,13 +152,13 @@ def _():
     return im
 
 
-@arte("aurea.audio.delay")
+@arte("aurea.audio.delay", "aurea.audio.echo")
 def _():
     e = toques((.06,), (1,), 30)
     return antes_depois(e, toques((.06, .28, .50, .72), (1, .62, .38, .23), 30))
 
 
-@arte("aurea.audio.room_reverb")
+@arte("aurea.audio.room_reverb", "aurea.audio.reverb")
 def _():
     return antes_depois(toques((.06,), (1,), 34), np.maximum(toques((.06,), (1,), 34), .62 * toques((.08,), (1,), 3.2)))
 
@@ -216,7 +210,7 @@ def _():
     return im
 
 
-@arte("aurea.audio.flange_chorus")
+@arte("aurea.audio.flange_chorus", "aurea.audio.flanger")
 def _():
     im = fundo(); d = ImageDraw.Draw(im)
     for k, cor in ((-.10, ROSA), (.10, OURO), (0, AZUL)):
@@ -547,6 +541,26 @@ def _():
     return im
 
 
+@arte("aurea.3d.force_field")
+def _():
+    """Bola no meio puxando blocos que giram em volta dela."""
+    im = fundo(); d = ImageDraw.Draw(im)
+    for k, cor in ((1.0, (52, 72, 112)), (.72, (70, 98, 150))):
+        d.ellipse([(128 - 108 * k) * K, (132 - 58 * k) * K, (128 + 108 * k) * K, (132 + 58 * k) * K], outline=cor, width=2 * K)
+    pecas = []
+    for i in range(8):
+        a = math.radians(45 * i + 14); r = 1.0 if i % 2 else .72
+        pecas.append((132 + 58 * r * math.sin(a), 128 + 108 * r * math.cos(a), 11 + 4 * math.sin(a), (AZUL, ROSA, VERDE)[i % 3], 37 * i % 90))
+    for y, x, t, cor, g in sorted(p for p in pecas if p[0] < 132):
+        cubo(im, x, y, t, cor, 255, g)
+    d = ImageDraw.Draw(im)
+    for i in range(36):
+        t = i / 35; disco(d, 128 - 9 * t, 130 - 11 * t, 36 * (1 - t) + 4, tuple(int(a + (b - a) * t) for a, b in zip((196, 112, 28), (255, 232, 176))))
+    for y, x, t, cor, g in sorted(p for p in pecas if p[0] >= 132):
+        cubo(im, x, y, t, cor, 255, g)
+    return im
+
+
 @arte("aurea.camera.motion")
 def _():
     """A câmera em órbita, mirando o objeto."""
@@ -615,7 +629,7 @@ def extrusao(im, peca, cx, cy, passos, dx, dy, cor):
 
 @arte("aurea.generate.raster_extrude")
 def _():
-    return extrusao(fundo(), vaso(176), 106, 138, 44, 44, -22, (200, 140, 60))
+    return extrusao(fundo(), pessoa(176), 106, 138, 44, 44, -22, (200, 140, 60))
 
 
 @arte("aurea.generate.extrude_reference")
@@ -649,8 +663,8 @@ def tracejado(d):
 def _():
     im = fundo(); tracejado(ImageDraw.Draw(im))
     for t, a in ((.06, .18), (.24, .32), (.44, .5)):
-        cola(im, vaso(60), *caminho(t), alfa=a)
-    cola(im, vaso(84), *caminho(.74))
+        cola(im, pessoa(60), *caminho(t), alfa=a)
+    cola(im, pessoa(84), *caminho(.74))
     return im
 
 
@@ -658,14 +672,14 @@ def _():
 def _():
     im = fundo(); tracejado(ImageDraw.Draw(im))
     for i in range(7):
-        cola(im, vaso(56), *caminho(i / 6))
+        cola(im, pessoa(56), *caminho(i / 6))
     return im
 
 
 @arte("aurea.move.autobeat")
 def _():
     im = fundo()
-    cola(im, vaso(176), 128, 98, alfa=.22); cola(im, vaso(152), 128, 98, alfa=.4); cola(im, vaso(126), 128, 98)
+    cola(im, pessoa(176), 128, 98, alfa=.22); cola(im, pessoa(152), 128, 98, alfa=.4); cola(im, pessoa(126), 128, 98)
     d = ImageDraw.Draw(im)
     for i in range(27):
         b = i % 6 == 1
@@ -679,7 +693,7 @@ def _():
     p = Image.new("RGBA", (170 * K, 170 * K), (0, 0, 0, 0))
     ImageDraw.Draw(p).rounded_rectangle([3 * K, 3 * K, 167 * K, 167 * K], 14 * K, fill=(64, 196, 255, 40), outline=(*AZUL, 255), width=5 * K)
     cola(im, p, 128, 128, 24)
-    cola(im, vaso(112), 128, 130)
+    cola(im, pessoa(112), 128, 130)
     return im
 
 
@@ -741,7 +755,7 @@ def _():
 @arte("aurea.motion.cartoon_moblur")
 def _():
     im = fundo()
-    v = vaso(120)
+    v = pessoa(120)
     for i in range(46):
         t = i / 45
         s = Image.new("RGBA", v.size, (*[int(a + (b - a) * t) for a, b in zip((20, 80, 255), (255, 70, 40))], 255))
@@ -758,7 +772,7 @@ def _():
         x, y = 70 + i % 2 * 116, 70 + i // 2 * 116
         caixa(d, x - 52, y - 52, x + 52, y + 52, (44, 56, 84), 10)
         if i in (0, 3):
-            cola(im, vaso(88), x, y)
+            cola(im, pessoa(88), x, y)
     return im
 
 
@@ -770,7 +784,7 @@ def metade(a, b):
 
 
 def recortado(base):
-    base = base.copy(); base.paste(foto(), (0, 0), vaso_mascara()); return base
+    base = base.copy(); base.paste(foto(), (0, 0), mascara()); return base
 
 
 @arte("aurea.key.background_remove")
@@ -786,8 +800,8 @@ def _():
 @arte("aurea.key.rotobrush")
 def _():
     im = metade(foto(), recortado(xadrez()))
-    borda = vaso_mascara().filter(ImageFilter.MaxFilter(9))
-    borda = ImageChops.subtract(borda, vaso_mascara().filter(ImageFilter.MinFilter(3)))
+    borda = mascara().filter(ImageFilter.MaxFilter(9))
+    borda = ImageChops.subtract(borda, mascara().filter(ImageFilter.MinFilter(3)))
     im.paste((255, 70, 200), (0, 0), borda)
     linha(ImageDraw.Draw(im), [(92 + 2 * i, 150 + 16 * math.sin(i / 4)) for i in range(20)], (70, 230, 110), 11)
     return im
@@ -800,7 +814,7 @@ def _():
 
 @arte("aurea.color.remove_color_matting")
 def _():
-    halo = xadrez(); halo.paste((255, 255, 255), (0, 0), vaso_mascara().filter(ImageFilter.MaxFilter(17)).filter(ImageFilter.GaussianBlur(3)))
+    halo = xadrez(); halo.paste((255, 255, 255), (0, 0), mascara().filter(ImageFilter.MaxFilter(17)).filter(ImageFilter.GaussianBlur(3)))
     return metade(recortado(halo), recortado(xadrez()))
 
 
@@ -865,6 +879,294 @@ def _():
     return im
 
 
+# --- Camadas, 3D e quadros (01/01/2027) ------------------------------------------
+@arte("aurea.light.scene_flare")
+def _():
+    a = np.asarray(foto()).astype(float) * .78
+    y, x = np.mgrid[0:S, 0:S] / K
+    fx, fy = 196.0, 54.0
+    r = np.hypot(x - fx, y - fy)
+    luz = 255 * np.exp(-(r / 15) ** 2)[..., None] * np.array([1, .98, .92]) + 190 * np.exp(-r / 34)[..., None] * np.array([1, .74, .42])
+    luz += 170 * (np.exp(-np.abs(y - fy) / 1.6) * np.exp(-np.abs(x - fx) / 78))[..., None] * np.array([.55, .78, 1])
+    for t, raio, cor in ((.55, 12, (.5, .8, 1)), (.95, 22, (1, .62, .3)), (1.35, 9, (.5, 1, .7)), (1.7, 30, (.5, .6, 1))):
+        q = np.hypot(x - fx - (128 - fx) * t, y - fy - (128 - fy) * t)
+        luz += 62 * np.clip((raio - q) / 2, 0, 1)[..., None] * (.45 + .55 * np.clip(q / raio, 0, 1))[..., None] * np.array(cor)
+    return Image.fromarray(np.clip(a + luz, 0, 255).astype(np.uint8), "RGB")
+
+
+def quadros(celulas):
+    im = fundo(); d = ImageDraw.Draw(im)
+    for x0, y0, x1, y1, usada in celulas:
+        if usada:
+            w, h = int((x1 - x0) * K), int((y1 - y0) * K); lado = max(w, h)
+            f = foto(lado).crop(((lado - w) // 2, 0, (lado - w) // 2 + w, h))
+            m = Image.new("L", (w, h), 0); ImageDraw.Draw(m).rounded_rectangle([0, 0, w - 1, h - 1], 9 * K, fill=255)
+            im.paste(f, (int(x0 * K), int(y0 * K)), m)
+        else:
+            caixa(d, x0, y0, x1, y1, (46, 58, 88), 9)
+    return im
+
+
+@arte("aurea.layout.grid_builder")
+def _():
+    return quadros([(20, 20, 150, 150, 1), (160, 20, 236, 80, 1), (160, 90, 236, 150, 1), (20, 160, 90, 236, 1), (100, 160, 236, 236, 1)])
+
+
+@arte("aurea.layout.grid_item")
+def _():
+    im = quadros([(20, 20, 124, 124, 0), (132, 20, 236, 124, 1), (20, 132, 124, 236, 0), (132, 132, 236, 236, 0)])
+    caixa(ImageDraw.Draw(im), 132, 20, 236, 124, None, 9, AZUL, 5)
+    return im
+
+
+@arte("aurea.tool.tracking")
+def _():
+    im = ImageEnhance.Brightness(foto()).enhance(.72); d = ImageDraw.Draw(im)
+    pts = [(38, 196), (62, 168), (84, 150), (104, 126), (126, 104)]
+    linha(d, pts, OURO, 3)
+    for x, y in pts[:-1]:
+        disco(d, x, y, 5, OURO)
+    x, y, r = 126, 104, 38
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            linha(d, [(x + sx * r, y + sy * (r - 16)), (x + sx * r, y + sy * r), (x + sx * (r - 16), y + sy * r)], AZUL, 5)
+    linha(d, [(x - 9, y), (x + 9, y)], CLARO, 3); linha(d, [(x, y - 9), (x, y + 9)], CLARO, 3)
+    return im
+
+
+@arte("aurea.tool.camera_track")
+def _():
+    im = ImageEnhance.Brightness(foto()).enhance(.72); d = ImageDraw.Draw(im)
+    r = np.random.default_rng(5)
+    for i, (x, y) in enumerate(r.uniform(18, 238, (34, 2))):
+        cor = (AZUL, VERDE, OURO, ROSA)[i % 4]; t = 3.5 + 3.5 * y / 256
+        linha(d, [(x - t, y - t), (x + t, y + t)], cor, 2.6); linha(d, [(x - t, y + t), (x + t, y - t)], cor, 2.6)
+    for k in range(6):
+        t = (k / 5) ** 1.7
+        linha(d, [(0, 172 + 84 * t), (256, 172 + 84 * t)], (150, 196, 232), 1.6)
+    for k in range(-5, 6):
+        linha(d, [(128 + k * 16, 172), (128 + k * 52, 256)], (150, 196, 232), 1.6)
+    return im
+
+
+@arte("aurea.key.set_matte", "aurea.composite.matte_ops_comp", "aurea.composite.matte_ops_edges")
+def _():
+    m = Image.new("L", (S, S), 0); d = ImageDraw.Draw(m)
+    d.polygon([((128 + (124 if i % 2 == 0 else 78) * math.sin(i * math.pi / 5)) * K, (120 - (124 if i % 2 == 0 else 78) * math.cos(i * math.pi / 5)) * K) for i in range(10)], fill=255)
+    im = xadrez(); im.paste(foto(), (0, 0), m.filter(ImageFilter.GaussianBlur(K)))
+    return im
+
+
+def duas(mistura):
+    """Duas camadas que se cruzam: a foto e um cartão de cor."""
+    im = fundo(); a = foto(150 * K); b = np.zeros((150 * K, 150 * K, 3))
+    t = np.linspace(0, 1, 150 * K)
+    b[...] = np.array([64, 196, 255]) * (1 - t)[:, None, None] + np.array([255, 84, 148]) * t[:, None, None]
+    im.paste(a, (18 * K, 18 * K)); base = np.asarray(im).astype(float)
+    p = slice(88 * K, 238 * K); q = base.copy(); q[p, p] = b
+    dentro = slice(88 * K, 168 * K); corte = slice(0, 80 * K)
+    q[dentro, dentro] = mistura(base[dentro, dentro] / 255, b[corte, corte] / 255) * 255
+    return Image.fromarray(np.clip(q, 0, 255).astype(np.uint8), "RGB")
+
+
+@arte("aurea.composite.layer_blend_modes")
+def _():
+    return duas(lambda a, b: 1 - (1 - a) * (1 - b))
+
+
+@arte("aurea.composite.math_ops_layers")
+def _():
+    im = duas(lambda a, b: np.abs(a - b)); d = ImageDraw.Draw(im)
+    for x, y, g in ((206, 46, "+"), (48, 210, "x")):
+        disco(d, x, y, 20, (46, 58, 88))
+        for u, v in (((1, 0), (0, 1)) if g == "+" else ((.72, .72), (.72, -.72))):
+            linha(d, [(x - 10 * u, y - 10 * v), (x + 10 * u, y + 10 * v)], CLARO, 5)
+    return im
+
+
+@arte("aurea.composite.z_comp_depth")
+def _():
+    im = fundo(); d = ImageDraw.Draw(im)
+    disco(d, 150, 96, 62, OURO)
+    cola(im, pessoa(196), 128, 158)
+    disco(d, 62, 196, 38, AZUL)
+    return im
+
+
+@arte("aurea.composite.edge_flash_light")
+def _():
+    y, x = np.mgrid[0:S, 0:S] / S
+    luz = np.exp(-(((x - .72) / .42) ** 2 + ((y - .3) / .42) ** 2))[..., None]
+    f = luz * np.array([255, 196, 120]) + (1 - luz) * np.array([70, 34, 60])
+    im = Image.fromarray(f.astype(np.uint8), "RGB"); m = mascara(); im.paste(foto(), (0, 0), m)
+    borda = ImageChops.subtract(m, m.filter(ImageFilter.GaussianBlur(11 * K)).point(lambda v: int(v * .92)))
+    a = np.asarray(im).astype(float); k = np.asarray(borda)[..., None] / 255 * 2.1
+    return Image.fromarray(np.clip(a + f * k * np.asarray(m)[..., None] / 255, 0, 255).astype(np.uint8), "RGB")
+
+
+@arte("aurea.rig.face")
+def _():
+    im = ImageEnhance.Brightness(foto()).enhance(.72); d = ImageDraw.Draw(im)
+    p = {"topo": (136, 12), "te": (106, 24), "td": (166, 38), "se": (110, 40), "sm": (135, 44), "sd": (160, 54),
+         "oe": (115, 55), "om": (136, 62), "od": (151, 66), "n": (136, 84), "le": (114, 92), "lc": (130, 92), "ld": (146, 100), "lb": (128, 107),
+         "fe": (96, 56), "fd": (166, 72), "me": (98, 92), "md": (158, 104), "q": (124, 134), "qe": (106, 118), "qd": (144, 128)}
+    ligas = ("topo te|topo td|topo sm|te se|td sd|se sm|sm sd|te fe|td fd|se oe|sm om|sd od|oe om|om od|fe oe|od fd|om n|oe n|od n|"
+             "fe me|fd md|n le|n lc|n ld|le lc|lc ld|le lb|ld lb|me le|md ld|me qe|md qd|qe q|qd q|lb q|qe le|qd ld")
+    for a, b in (x.split() for x in ligas.split("|")):
+        linha(d, [p[a], p[b]], (120, 206, 255), 1.5)
+    for k, (x, y) in p.items():
+        disco(d, x, y, 3.4, ROSA if k[0] == "l" else OURO if k[0] == "s" else AZUL)
+    return im
+
+
+@arte("aurea.rig.part")
+def _():
+    im = ImageEnhance.Brightness(foto()).enhance(.55); d = ImageDraw.Draw(im)
+    for (x0, y0, x1, y1), cor in (((100, 46, 130, 62), AZUL), ((138, 58, 162, 72), AZUL), ((112, 84, 148, 110), ROSA), ((108, 28, 138, 43), OURO), ((142, 43, 164, 55), OURO)):
+        p = foto().crop((x0 * K, y0 * K, x1 * K, y1 * K)); im.paste(p, (x0 * K, y0 * K)); caixa(d, x0, y0, x1, y1, None, 6, cor, 4)
+    return im
+
+
+@arte("aurea.ai.depth_relief")
+def _():
+    im = fundo((66, 78, 108), (18, 24, 40)); f = foto(214 * K)
+    im.paste(perspectiva(f, [(34, 30), (204, 50), (204, 222), (34, 242)]).convert("RGB"), (0, 0), perspectiva(Image.new("RGBA", f.size, (255, 255, 255, 255)), [(34, 30), (204, 50), (204, 222), (34, 242)]).getchannel("A"))
+    v = pessoa(208); s = Image.new("RGBA", v.size, (0, 0, 0, 255)); s.putalpha(v.getchannel("A").filter(ImageFilter.GaussianBlur(7 * K)))
+    cola(im, s, 134, 148, alfa=.6); cola(im, v, 156, 136)
+    return im
+
+
+@arte("aurea.shape3d.cloud")
+def _():
+    y, x = np.mgrid[0:S, 0:S] / K
+    f = np.linspace(0, 1, S)[:, None, None]; a = np.array([36, 92, 168]) * (1 - f) + np.array([150, 200, 238]) * f
+    a = np.broadcast_to(a, (S, S, 3)).copy(); r = np.random.default_rng(3)
+    bolas3 = [(128 + 78 * math.cos(t) * q, 138 + 34 * math.sin(t) * q - 26 * (1 - q), 14 + 30 * (1 - .55 * q)) for t, q in zip(r.uniform(0, 6.28, 150), r.uniform(0, 1, 150) ** .6)]
+    for cx, cy, rr in sorted(bolas3, key=lambda b: -b[1]):
+        h = np.hypot(x - cx, y - cy) / rr
+        m = np.clip((1 - h) * 2.2, 0, 1)[..., None] * .62
+        t = np.clip(.5 + ((cy - y) * .8 + (cx - x) * .35) / rr * .5 + (150 - cy) / 130, 0, 1)[..., None]
+        a = a * (1 - m) + (np.array([140, 158, 192]) * (1 - t) + np.array([255, 253, 248]) * t) * m
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGB")
+
+
+@arte("aurea.blur.deband_diffuse")
+def _():
+    y, x = np.mgrid[0:S, 0:S] / S
+    t = np.clip(np.hypot(x - .5, y - 1.05) / 1.1, 0, 1)
+    def cor(t):
+        return Image.fromarray((np.array([255, 150, 92]) * (1 - t)[..., None] + np.array([26, 30, 84]) * t[..., None]).astype(np.uint8), "RGB")
+    return metade(cor(np.floor(t * 9) / 8.5), cor(t))
+
+
+def luzes(antes, depois):
+    """Seis quadros: em cima a luz pisca; embaixo, como o efeito deixa."""
+    im = fundo()
+    for y, valores in ((74, antes), (182, depois)):
+        for i, v in enumerate(valores):
+            f = ImageEnhance.Brightness(foto(76 * K).crop((20 * K, 0, 54 * K, 76 * K))).enhance(v)
+            m = Image.new("L", f.size, 0); ImageDraw.Draw(m).rounded_rectangle([0, 0, f.width - 1, f.height - 1], 5 * K, fill=255)
+            im.paste(f, (int((20 + i * 36.4) * K), (y - 38) * K), m)
+    return im
+
+
+PISCA = (1.0, .42, 1.55, .6, 1.4, .48)
+
+
+@arte("aurea.time.flicker_light")
+def _():
+    return luzes((1.05,) * 6, PISCA)
+
+
+@arte("aurea.time.flicker_remove_level", "aurea.time.flicker_remove_color", "aurea.time.flicker_remove_matte", "aurea.time.flicker_remove_matte_color")
+def _():
+    return luzes(PISCA, (1.05,) * 6)
+
+
+@arte("aurea.time.flicker_match_level", "aurea.time.flicker_match_color", "aurea.time.flicker_match_matte", "aurea.time.flicker_match_matte_color")
+def _():
+    return luzes((.55,) * 6, (1.25,) * 6)
+
+
+CORES6 = [AZUL, VERDE, OURO, (255, 140, 90), ROSA, (170, 130, 255)]
+
+
+def ordem(o):
+    im = fundo(); d = ImageDraw.Draw(im)
+    tira(d, 78, CORES6, "123456"); tira(d, 178, [CORES6[i] for i in o], [str(i + 1) for i in o])
+    return im
+
+
+@arte("aurea.time.freeze_frames")
+def _():
+    return ordem([0, 1, 2, 2, 2, 2])
+
+
+@arte("aurea.time.get_frame")
+def _():
+    return ordem([2] * 6)
+
+
+@arte("aurea.time.jitter_frames")
+def _():
+    return ordem([1, 0, 3, 1, 5, 3])
+
+
+@arte("aurea.time.reverse_clip")
+def _():
+    return ordem([5, 4, 3, 2, 1, 0])
+
+
+@arte("aurea.time.reverse_edits")
+def _():
+    return ordem([2, 1, 0, 5, 4, 3])
+
+
+@arte("aurea.time.repair_frames")
+def _():
+    im = fundo(); d = ImageDraw.Draw(im)
+    tira(d, 78, [c if i != 3 else (46, 58, 88) for i, c in enumerate(CORES6)], "123 56"); tira(d, 178, CORES6, "123456")
+    linha(d, [(140, 70), (152, 86)], ROSA, 4); linha(d, [(152, 70), (140, 86)], ROSA, 4)
+    caixa(d, 128, 150, 164, 206, None, 7, CLARO, 4)
+    return im
+
+
+@arte("aurea.time.cut_to_dissolve")
+def _():
+    im = fundo(); d = ImageDraw.Draw(im)
+    for y, macia in ((78, 0), (178, 1)):
+        for x in range(20 * K, 236 * K):
+            t = (x / K - 128) / 44 + .5; t = min(1, max(0, t)) if macia else float(x / K > 128)
+            d.line([(x, (y - 30) * K), (x, (y + 30) * K)], fill=tuple(int(a + (b - a) * t) for a, b in zip(AZUL, ROSA)))
+    linha(d, [(128, 42), (128, 114)], CLARO, 3)
+    return im
+
+
+@arte("aurea.transition.flutter_cut_frames")
+def _():
+    im = fundo()
+    for i in range(6):
+        f = foto(150 * K).crop((40 * K, 0, 74 * K, 150 * K))
+        f = f if i in (0, 1, 3) else Image.blend(f.convert("L").convert("RGB"), Image.new("RGB", f.size, ROSA), .55)
+        m = Image.new("L", f.size, 0); ImageDraw.Draw(m).rounded_rectangle([0, 0, f.width - 1, f.height - 1], 6 * K, fill=255)
+        im.paste(f, (int((20 + i * 36.4) * K), 53 * K), m)
+    return im
+
+
+@arte("aurea.stylize.zfog_linear_depth", "aurea.stylize.zfog_exponential_depth")
+def _():
+    a = np.asarray(foto()).astype(float); m = np.asarray(mascara().filter(ImageFilter.GaussianBlur(2 * K)))[..., None] / 255
+    y = np.linspace(1, .62, S)[:, None, None]; q = (1 - m) * .84 * y + m * .1
+    return Image.fromarray((a * (1 - q) + np.array([186, 200, 222]) * q).astype(np.uint8), "RGB")
+
+
+def mascara_cpp():
+    """O recorte que as cenas Cutout/Green/... usam, em JPEG cinza."""
+    buf = io.BytesIO(); mascara(N).save(buf, "JPEG", quality=92, optimize=True)
+    b = buf.getvalue()
+    return "constexpr u8 kMask[]{\n" + ",\n".join(",".join(str(v) for v in b[k:k + 1000]) for k in range(0, len(b), 1000)) + "};\n"
+
+
 def main():
     ver = Path(sys.argv[1]) if len(sys.argv) > 1 else None
     partes, linhas, total = [], [], 0
@@ -884,7 +1186,7 @@ def main():
         "// GERADO por tools/gerar_imagens_efeitos.py: não edite à mão.\n#include \"EffectThumbnails.hpp\"\n\n#include <iterator>\n\n"
         "namespace aurea {\nnamespace {\n" + "\n".join(partes) +
         "\n\nstruct Art { std::string_view key; std::span<const u8> jpeg; };\nconstexpr Art kArt[]{\n" + "\n".join(linhas) +
-        "\n};\n} // namespace\n\nstd::span<const u8> effect_thumb_art(std::string_view key) noexcept {\n"
+        "\n};\n" + mascara_cpp() + "} // namespace\n\nstd::span<const u8> effect_thumb_mask() noexcept { return kMask; }\n\nstd::span<const u8> effect_thumb_art(std::string_view key) noexcept {\n"
         "    for (const Art& a : kArt) if (a.key == key) return a.jpeg;\n    return {};\n}\n\n"
         "u32 effect_thumb_art_count() noexcept { return static_cast<u32>(std::size(kArt)); }\n} // namespace aurea\n",
         encoding="utf-8", newline="\n")

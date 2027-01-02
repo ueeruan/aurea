@@ -2,18 +2,20 @@ import SwiftUI
 import UIKit
 import simd
 
-/// Trackball do gizmo 3D de girar (ferramenta Girar) — par do TrackballStage.kt.
-/// Anéis vermelho/verde/azul (com a letra do eixo) = grandes círculos
-/// perpendiculares aos eixos LOCAIS X/Y/Z, anel cinza de fora = giro em volta
-/// da vista. Toda a conta (orientação na vista, toque, arrasto e Euler sem
-/// salto em ±180°) é do motor (core/Trackball.hpp); aqui só se desenha e se
-/// repassa o dedo.
+/// Girar do gizmo 3D — par do TrackballStage.kt. Três arcos brancos finos no
+/// pivô, perpendiculares aos eixos LOCAIS X/Y/Z (só a metade da frente), com um
+/// pontinho para pegar e a letra. Por dentro o giro é livre e, em ×1,25 do raio,
+/// em volta da vista (o anel de fora só aparece enquanto é usado). Toda a conta
+/// (orientação na vista, toque, arrasto e Euler sem salto em ±180°) é do motor
+/// (core/Trackball.hpp); aqui só se desenha e se repassa o dedo.
 @MainActor enum TrackballOverlay {
-    /// Raio da esfera na tela (o anel cinza fica em ×1,25 = trackball::kViewRingScale).
+    /// Raio dos arcos na tela (o giro em volta da vista fica em ×1,25 = trackball::kViewRingScale).
     static let radius: CGFloat = 62
     static let viewRingScale: CGFloat = 1.25
-    /// Parte agarrada agora (−1 = nenhuma): o anel em destaque enquanto o dedo arrasta.
+    /// Parte agarrada agora (−1 = nenhuma), quanto girou (graus) e onde o pontinho estava no arco (radianos).
     static var activePart = -1
+    static var degrees: Float = 0
+    static var seat: Float = 0
 
     /// Ferramenta Girar numa camada 3D (sem parte de forma 3D escolhida).
     static func active(_ model: AureaModel) -> Bool {
@@ -30,93 +32,129 @@ import simd
         return t.count == 23 ? t : nil
     }
 
-    /// Desenha o trackball. Falso = não há (a ferramenta usa o desenho antigo).
-    static func draw(_ context: inout GraphicsContext, model: AureaModel, screen: (Float, Float) -> CGPoint) -> Bool {
-        guard let t = data(model) else { return false }
-        let c = screen(t[0], t[1]), r = radius
-        let sphere = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
-        // Sem esfera pintada (o dono pediu só o gizmo): os anéis desenham a bola;
-        // o miolo continua sendo a área do giro livre e só aparece, leve, no arrasto.
-        if activePart == 4 { context.fill(sphere, with: .color(.white.opacity(0.12))) }
-        // Anel cinza de fora: girar em volta da vista (fino, para não brigar com os eixos).
-        let rv = r * viewRingScale
-        let outer = Path(ellipseIn: CGRect(x: c.x - rv, y: c.y - rv, width: rv * 2, height: rv * 2))
-        let halo = StageInk.gizmoHalo
-        context.stroke(outer, with: .color(halo), lineWidth: activePart == 3 ? 6 : 4.5)
-        context.stroke(outer, with: .color(activePart == 3 ? .white : Color(hex: 0xD5D7DE).opacity((0...2).contains(activePart) ? 0.4 : 0.85)),
-                       lineWidth: activePart == 3 ? 3 : 1.5)
-        // Anéis: a metade de trás bem fraca por baixo, a da frente por cima.
-        let colors = GizmoOverlay.axes
-        var front = [Path(), Path(), Path()], back = [Path(), Path(), Path()]
-        let n = 96
-        // Pontos de cada anel (posição e profundidade) para escolher onde vai a letra.
-        var samples = [[(CGPoint, Float)]](repeating: [], count: 3)
+    private static let steps = 96
+
+    /// Ponto do arco no ângulo [a] (raio 1, vista: x, y para baixo, z para dentro). [t] é o de `data`.
+    private static func ringPoint(_ t: [Float], _ ring: Int, _ a: Float) -> SIMD3<Float> {
+        let u = 2 + ((ring + 1) % 3) * 3, v = 2 + ((ring + 2) % 3) * 3
+        let ca = cos(a), sa = sin(a)
+        return SIMD3(ca * t[u] + sa * t[v], ca * t[u + 1] + sa * t[v + 1], ca * t[u + 2] + sa * t[v + 2])
+    }
+
+    /// Onde fica o pontinho de cada arco: na metade da frente, o ponto mais longe do
+    /// centro e longe dos outros pontinhos; no empate (arco de frente para a câmera),
+    /// o lado de cima à direita. Ângulos em radianos.
+    static func seats(_ t: [Float]) -> [Float] {
+        var seats: [Float] = [0, 0, 0]
+        var placed: [SIMD2<Float>] = []
         for ring in 0..<3 {
-            let u = 2 + ((ring + 1) % 3) * 3, v = 2 + ((ring + 2) % 3) * 3
-            var prev = CGPoint.zero
-            var pz: Float = 0
-            for i in 0...n {
-                let a = Float(i) * 2 * .pi / Float(n)
-                let ca = cos(a), sa = sin(a)
-                let p = CGPoint(x: c.x + r * CGFloat(ca * t[u] + sa * t[v]), y: c.y + r * CGFloat(ca * t[u + 1] + sa * t[v + 1]))
-                let z = ca * t[u + 2] + sa * t[v + 2]
-                if i > 0 {
-                    if (z + pz) * 0.5 <= 0 { front[ring].move(to: prev); front[ring].addLine(to: p) }
-                    else { back[ring].move(to: prev); back[ring].addLine(to: p) }
-                }
-                samples[ring].append((p, z))
-                prev = p; pz = z
-            }
-        }
-        for ring in 0..<3 {
-            let dim = (0...2).contains(activePart) && activePart != ring
-            context.stroke(back[ring], with: .color(colors[ring].opacity(dim ? 0.10 : 0.22)), lineWidth: 1.2)
-        }
-        for ring in [0, 1, 2].sorted(by: { ($0 == activePart ? 1 : 0) < ($1 == activePart ? 1 : 0) }) {
-            let hot = activePart == ring
-            let dim = (0...2).contains(activePart) && !hot
-            let color = hot ? GizmoOverlay.hot[ring] : colors[ring].opacity(dim ? 0.35 : 1)
-            context.stroke(front[ring], with: .color(halo.opacity(dim ? 0.4 : 1)), style: StrokeStyle(lineWidth: hot ? 7 : 5.5, lineCap: .round))
-            context.stroke(front[ring], with: .color(color), style: StrokeStyle(lineWidth: hot ? 4 : 2.5, lineCap: .round))
-        }
-        // Letras EM CIMA do anel (tocar nela pega o anel): na metade da frente, o
-        // ponto mais longe do centro, sem encostar na letra de outro anel; no
-        // empate (anel de frente para a câmera), o lado de cima à direita.
-        var placed: [CGPoint] = []
-        for ring in 0..<3 {
-            var best = -CGFloat.greatestFiniteMagnitude
-            var at = CGPoint(x: c.x, y: c.y - r)
-            for (p, z) in samples[ring].dropLast() where z <= 0.05 {
-                let qx = p.x - c.x, qy = p.y - c.y
-                var score = hypot(qx, qy) + 0.05 * (qx - qy) / 1.414
-                if placed.contains(where: { hypot($0.x - p.x, $0.y - p.y) < 22 }) { score -= 10_000 }
-                if score > best { best = score; at = p }
+            var best = -Float.greatestFiniteMagnitude
+            var at = SIMD2<Float>(0, -1)
+            for i in 0..<steps {
+                let a = Float(i) * 2 * .pi / Float(steps)
+                let p = ringPoint(t, ring, a)
+                if p.z > 0.05 { continue }
+                let q = SIMD2(p.x, p.y)
+                var score: Float = simd_length(q) + 0.06 * (q.x - q.y)
+                if p.z > -0.25 { score -= 1 }   // de perfil na ponta do arco: só se não houver outro lugar
+                if placed.contains(where: { simd_distance($0, q) < 0.5 }) { score -= 100 }
+                if score > best { best = score; at = q; seats[ring] = a }
             }
             placed.append(at)
-            let dim = (0...2).contains(activePart) && activePart != ring
-            GizmoOverlay.badge(&context, at, ring, color: activePart == ring ? GizmoOverlay.hot[ring] : colors[ring], alpha: dim ? 0.45 : 1)
         }
-        context.fill(Path(ellipseIn: CGRect(x: c.x - 5, y: c.y - 5, width: 10, height: 10)), with: .color(halo))
-        context.fill(Path(ellipseIn: CGRect(x: c.x - 3.5, y: c.y - 3.5, width: 7, height: 7)), with: .color(.white))
+        return seats
+    }
+
+    /// A metade da frente do arco num traço só (sem emendas, para a transparência não somar).
+    private static func frontArc(_ t: [Float], _ ring: Int, _ at: (Int, Float) -> CGPoint) -> Path {
+        let step = 2 * Float.pi / Float(steps)
+        func front(_ i: Int) -> Bool { ringPoint(t, ring, Float(i) * step).z <= 0 }
+        var path = Path()
+        // Começa onde a frente começa; arco todo de frente (plano da tela) fecha a volta.
+        let start = (0..<steps).first { front($0) && !front(($0 + steps - 1) % steps) }
+        if start == nil && !front(0) { return path }
+        for i in 0...steps {
+            let k = (start ?? 0) + i
+            if start != nil && !front(k % steps) { break }
+            let q = at(ring, Float(k) * step)
+            if i == 0 { path.move(to: q) } else { path.addLine(to: q) }
+        }
+        return path
+    }
+
+    /// Desenha os arcos do Girar. Falso = não há (a ferramenta usa o desenho antigo).
+    static func draw(_ context: inout GraphicsContext, model: AureaModel, screen: (Float, Float) -> CGPoint) -> Bool {
+        guard let t = data(model) else { return false }
+        let c = screen(t[0], t[1]), r = radius, active = activePart
+        let tag = active >= 0 ? "\(Int(degrees.rounded()))°" : ""
+        func at(_ ring: Int, _ a: Float) -> CGPoint {
+            let p = ringPoint(t, ring, a)
+            return CGPoint(x: c.x + r * CGFloat(p.x), y: c.y + r * CGFloat(p.y))
+        }
+        if active == 3 {
+            let rv = r * viewRingScale
+            GizmoOverlay.stroke(&context, Path(ellipseIn: CGRect(x: c.x - rv, y: c.y - rv, width: rv * 2, height: rv * 2)), 1, GizmoOverlay.thick)
+            GizmoOverlay.word(&context, tag, GizmoOverlay.tagPoint(CGPoint(x: c.x, y: c.y - rv)))
+            GizmoOverlay.center(&context, c)
+            return true
+        }
+        let free = seats(t)
+        for ring in 0..<3 {
+            let on = active == ring
+            if (0...2).contains(active) && !on { continue }   // em uso: só o arco agarrado
+            let seatNow = on ? seat : free[ring]
+            if on {
+                // O pontinho anda com o objeto; a fatia vai de onde ele saiu até onde está.
+                let sweep = min(2 * .pi, max(-2 * .pi, degrees * .pi / 180))
+                var wedge = Path()
+                wedge.move(to: c)
+                for i in 0...48 { wedge.addLine(to: at(ring, seatNow - sweep * (1 - Float(i) / 48))) }
+                wedge.closeSubpath()
+                context.fill(wedge, with: .color(AureaSkin.brand.opacity(0.22)))
+            }
+            GizmoOverlay.stroke(&context, frontArc(t, ring, at), on ? 1 : 0.85, on ? GizmoOverlay.thick : 1.5)
+            if active == 4 { continue }   // giro livre: só os arcos
+            let dot = at(ring, seatNow)
+            GizmoOverlay.dot(&context, dot, on ? 5 : 3.8)
+            if on { GizmoOverlay.word(&context, tag, GizmoOverlay.tagPoint(dot)) }
+            else {
+                let qx = dot.x - c.x, qy = dot.y - c.y, l = hypot(qx, qy)
+                let out = l > 1 ? CGPoint(x: qx / l, y: qy / l) : CGPoint(x: 0, y: -1)
+                GizmoOverlay.letter(&context, ring, CGPoint(x: dot.x + out.x * 14, y: dot.y + out.y * 14))
+            }
+        }
+        GizmoOverlay.center(&context, c)
         return true
+    }
+
+    /// Graus girados desde o toque ([out]: Euler (3) + quaternion acumulado na vista (x, y, z, w)).
+    static func turned(_ axis: SIMD3<Float>, part: Int, out: [Float]) -> Float {
+        let q = SIMD3(out[3], out[4], out[5])
+        let s = part < 3 ? simd_dot(q, axis) : part == 3 ? q.z : simd_length(q)
+        let d = 2 * atan2(s, out[6]) * 180 / Float.pi
+        return part == 4 && d > 180 ? 360 - d : d
     }
 }
 
-/// Desenho do gizmo 3D — par do GizmoStage.kt (1.2.0, pedido do dono: "novo
-/// design pra esses negócios do 3D"). Só a aparência: as pontas continuam em
-/// ShellStageGeometry.gizmoTips e o toque em PreviewMetalView.startGizmo (24 pt
-/// na ponta, 20 pt no cubo do centro). Cores fixas por eixo, contorno escuro
-/// para ler sobre palco claro ou escuro, ponta pela ferramenta (cone = mover,
-/// anel = girar, cubo = escala) e a letra do eixo numa plaquinha escura além
-/// da ponta. O eixo arrastado acende e os outros esmaecem.
+/// Desenho do gizmo 3D, minimalista — par do GizmoStage.kt (2.0.0, escolhido pelo
+/// dono). Só a aparência: as pontas continuam em ShellStageGeometry.gizmoTips e o
+/// toque em PreviewMetalView.startGizmo (24 pt na ponta, 20 pt no centro). Traço
+/// branco fino com sombra suave, sem caixa, sem contorno e sem cor por eixo; a
+/// ponta diz a ferramenta (seta aberta = mover, quadradinho = escala) e a letra
+/// fica logo além dela. No arrasto só o eixo em uso aparece, com uma guia comprida
+/// e o valor em cima da ponta. O azul do Aurea mora no centro.
 @MainActor enum GizmoOverlay {
-    /// Eixo agarrado agora (−1 = nenhum, 3 = o cubo do centro na escala).
+    /// Eixo agarrado agora (−1 = nenhum, 3 = o centro na escala) e o valor mostrado na ponta dele.
     static var activeAxis = -1
-    static let axes = [StageInk.gizmoX, StageInk.gizmoY, StageInk.gizmoZ]
-    static let hot = [StageInk.gizmoXHot, StageInk.gizmoYHot, StageInk.gizmoZHot]
+    static var value = ""
+    /// Traço parado e em uso.
+    static let thin: CGFloat = 1.6
+    static let thick: CGFloat = 2.2
+    /// Sombra suave em três véus (quanto passa do traço, opacidade): lê sobre vídeo claro sem virar contorno.
+    private static let soft: [(CGFloat, Double)] = [(6, 0.07), (3.5, 0.11), (1.6, 0.16)]
 
     /// Dica do VoiceOver da ferramenta [tool] escolhida (o gizmo é desenho, não
-    /// tem elemento próprio): o trackball no Girar, as setas coloridas no Mover/Escala.
+    /// tem elemento próprio): os arcos no Girar, as setas no Mover/Escala.
     static func hint(_ model: AureaModel, tool: Int) -> String {
         guard model.gizmoTool == tool, let id = model.primarySelection,
               !model.engine.gizmo(id, length: ShellStageGeometry.gizmoLength).isEmpty else { return "" }
@@ -126,76 +164,87 @@ import simd
     /// [tips]: origem + pontas X, Y, Z na tela. [tool]: 0 mover, 1 girar, 2 escala.
     static func draw(_ context: inout GraphicsContext, tips: [CGPoint], tool: Int) {
         guard tips.count == 4 else { return }
-        let o = tips[0], active = activeAxis, halo = StageInk.gizmoHalo
-        // O eixo agarrado por cima dos outros.
-        for k in [0, 1, 2].sorted(by: { ($0 == active ? 1 : 0) < ($1 == active ? 1 : 0) }) {
+        let o = tips[0], active = activeAxis
+        for k in [2, 1, 0] {
+            let on = active == k
+            if (0...2).contains(active) && !on { continue }   // em uso: só o eixo agarrado
             let tip = tips[k + 1]
             let len = hypot(tip.x - o.x, tip.y - o.y)
             guard len >= 1 else { continue }
             let d = CGPoint(x: (tip.x - o.x) / len, y: (tip.y - o.y) / len)
             func along(_ p: CGPoint, _ s: CGFloat) -> CGPoint { CGPoint(x: p.x + d.x * s, y: p.y + d.y * s) }
-            let lit = active == k || active == 3
-            let dim = (0...2).contains(active) && active != k
-            let a: Double = dim ? 0.35 : 1
-            let base = lit ? hot[k] : axes[k]
-            let color = base.opacity(a), haloColor = halo.opacity(a)
-            let w: CGFloat = active == k ? 3.5 : 2.5
-            let start = along(o, 7)
-            switch tool {
-            case 2:
-                let h: CGFloat = lit ? 7.5 : 6.5
-                shaft(&context, start, along(tip, -h), color, haloColor, w)
-                cube(&context, tip, h, color, haloColor)
-            case 1:
-                let r: CGFloat = 8
-                shaft(&context, start, along(tip, -r), color, haloColor, w)
-                let ring = Path(ellipseIn: CGRect(x: tip.x - r, y: tip.y - r, width: r * 2, height: r * 2))
-                context.stroke(ring, with: .color(haloColor), lineWidth: w + 3)
-                context.stroke(ring, with: .color(color), lineWidth: w)
-            default:
-                // Cone: base 7 pt antes da ponta, bico 9 pt depois (o centro do toque fica no corpo dele).
-                let half: CGFloat = active == k ? 7.5 : 6.5
-                let baseC = along(tip, -7), apex = along(tip, 9)
-                shaft(&context, start, baseC, color, haloColor, w)
-                var cone = Path()
-                cone.move(to: apex)
-                cone.addLine(to: CGPoint(x: baseC.x - d.y * half, y: baseC.y + d.x * half))
-                cone.addLine(to: CGPoint(x: baseC.x + d.y * half, y: baseC.y - d.x * half))
-                cone.closeSubpath()
-                context.stroke(cone, with: .color(haloColor), style: StrokeStyle(lineWidth: 3, lineJoin: .round))
-                context.fill(cone, with: .color(color))
+            let w = on ? thick : thin
+            if on {
+                var guide = Path(); guide.move(to: along(o, -420)); guide.addLine(to: along(o, 420))
+                context.stroke(guide, with: .color(.white.opacity(0.35)), lineWidth: 1)
             }
-            badge(&context, along(tip, 22), k, color: base, alpha: dim ? 0.45 : 1)
+            var shaft = Path(); shaft.move(to: along(o, 9)); shaft.addLine(to: tip)
+            stroke(&context, shaft, 1, w)
+            if tool == 2 { square(&context, tip, on ? 5 : 3.8) }
+            else {
+                let back = along(tip, -8)
+                var head = Path()
+                head.move(to: CGPoint(x: back.x - d.y * 6, y: back.y + d.x * 6))
+                head.addLine(to: tip)
+                head.addLine(to: CGPoint(x: back.x + d.y * 6, y: back.y - d.x * 6))
+                stroke(&context, head, 1, w)
+            }
+            if on { word(&context, value, tagPoint(tip)) } else { letter(&context, k, along(tip, 15)) }
         }
-        // Centro: cubo branco na escala (escala uniforme), ponto branco nas outras.
-        if tool == 2 {
-            cube(&context, o, active == 3 ? 7.5 : 6.5, .white, halo)
-        } else {
-            context.fill(Path(ellipseIn: CGRect(x: o.x - 5.5, y: o.y - 5.5, width: 11, height: 11)), with: .color(halo))
-            context.fill(Path(ellipseIn: CGRect(x: o.x - 3.5, y: o.y - 3.5, width: 7, height: 7)), with: .color(.white))
+        center(&context, o, grabbed: active == 3)
+        if active == 3 { word(&context, value, tagPoint(o)) }
+    }
+
+    /// O valor fica 24 pt acima da ponta; perto do alto do palco, embaixo dela.
+    static func tagPoint(_ tip: CGPoint) -> CGPoint {
+        CGPoint(x: max(28, tip.x), y: tip.y - 24 < 10 ? tip.y + 24 : tip.y - 24)
+    }
+
+    static func stroke(_ context: inout GraphicsContext, _ path: Path, _ alpha: Double, _ w: CGFloat) {
+        for (e, k) in soft {
+            context.stroke(path, with: .color(.black.opacity(k * alpha)), style: StrokeStyle(lineWidth: w + e, lineCap: .round, lineJoin: .round))
+        }
+        context.stroke(path, with: .color(.white.opacity(alpha)), style: StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round))
+    }
+
+    static func dot(_ context: inout GraphicsContext, _ c: CGPoint, _ r: CGFloat, _ color: Color = .white) {
+        for (e, k) in soft { context.fill(disc(c, r + e / 2), with: .color(.black.opacity(k))) }
+        context.fill(disc(c, r), with: .color(color))
+    }
+
+    /// O centro: o ponto azul do Aurea dentro do branco.
+    static func center(_ context: inout GraphicsContext, _ c: CGPoint, grabbed: Bool = false) {
+        dot(&context, c, grabbed ? 6 : 4.6)
+        context.fill(disc(c, grabbed ? 4.4 : 3.2), with: .color(AureaSkin.brand))
+    }
+
+    static func letter(_ context: inout GraphicsContext, _ axis: Int, _ c: CGPoint) {
+        text(&context, ["X", "Y", "Z"][axis], c, size: 11, weight: .semibold, alpha: 0.75)
+    }
+
+    static func word(_ context: inout GraphicsContext, _ value: String, _ c: CGPoint) {
+        text(&context, value, c, size: 13, weight: .bold, alpha: 1)
+    }
+
+    /// Texto solto com a mesma sombra suave dos traços.
+    private static func text(_ context: inout GraphicsContext, _ value: String, _ c: CGPoint, size: CGFloat, weight: Font.Weight, alpha: Double) {
+        guard !value.isEmpty else { return }
+        context.drawLayer { layer in
+            layer.addFilter(.shadow(color: .black.opacity(0.55), radius: 2.5))
+            layer.draw(Text(verbatim: value).font(.system(size: size, weight: weight)).foregroundColor(.white.opacity(alpha)), at: c)
         }
     }
 
-    /// Letra do eixo numa plaquinha escura redonda (lê sobre qualquer fundo).
-    static func badge(_ context: inout GraphicsContext, _ c: CGPoint, _ axis: Int, color: Color, alpha: Double) {
-        let r: CGFloat = 8.5
-        let circle = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
-        context.fill(circle, with: .color(StageInk.gizmoBadge.opacity(alpha)))
-        context.stroke(circle, with: .color(color.opacity(0.55 * alpha)), lineWidth: 1)
-        context.draw(Text(["X", "Y", "Z"][axis]).font(.system(size: 11, weight: .bold)).foregroundColor(color.opacity(alpha)), at: c)
+    private static func disc(_ c: CGPoint, _ r: CGFloat) -> Path {
+        Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
     }
 
-    private static func shaft(_ context: inout GraphicsContext, _ a: CGPoint, _ b: CGPoint, _ color: Color, _ halo: Color, _ w: CGFloat) {
-        guard hypot(b.x - a.x, b.y - a.y) >= 1 else { return }
-        var line = Path(); line.move(to: a); line.addLine(to: b)
-        context.stroke(line, with: .color(halo), style: StrokeStyle(lineWidth: w + 3, lineCap: .round))
-        context.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: w, lineCap: .round))
-    }
-
-    private static func cube(_ context: inout GraphicsContext, _ c: CGPoint, _ h: CGFloat, _ color: Color, _ halo: Color) {
-        let e: CGFloat = 1.5
-        context.fill(Path(roundedRect: CGRect(x: c.x - h - e, y: c.y - h - e, width: 2 * (h + e), height: 2 * (h + e)), cornerRadius: 3), with: .color(halo))
-        context.fill(Path(roundedRect: CGRect(x: c.x - h, y: c.y - h, width: 2 * h, height: 2 * h), cornerRadius: 2), with: .color(color))
+    private static func square(_ context: inout GraphicsContext, _ c: CGPoint, _ h: CGFloat) {
+        func box(_ r: CGFloat, _ corner: CGFloat) -> Path {
+            Path(roundedRect: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r), cornerRadius: corner)
+        }
+        for (e, k) in soft { context.fill(box(h + e / 2, 1.6 + e / 2), with: .color(.black.opacity(k))) }
+        context.fill(box(h, 1.6), with: .color(.white))
     }
 }
 
@@ -210,8 +259,11 @@ import simd
     private var moved = false
     private var args: [Float]
     private let label: String
+    private let part: Int
+    /// Eixo do arco na vista (giro em volta dele não o muda).
+    private let axis: SIMD3<Float>
 
-    /// Nil = o dedo não pegou o trackball (anéis ~14 pt primeiro, depois o anel cinza, depois a esfera).
+    /// Nil = o dedo não pegou o trackball (arcos ~14 pt primeiro, depois o anel de fora, depois o miolo).
     init?(model: AureaModel, point: CGPoint, screen: (Float, Float) -> CGPoint) {
         guard let t = TrackballOverlay.data(model), let id = model.primarySelection else { return nil }
         let c = screen(t[0], t[1])
@@ -232,6 +284,10 @@ import simd
         prev = point
         args = a
         label = part < 3 ? "girar no eixo \(["X", "Y", "Z"][part])" : part == 3 ? "girar na vista" : "girar livre"
+        self.part = part
+        axis = part < 3 ? SIMD3(t[2 + part * 3], t[3 + part * 3], t[4 + part * 3]) : SIMD3(0, 0, 1)
+        TrackballOverlay.degrees = 0
+        TrackballOverlay.seat = part < 3 ? TrackballOverlay.seats(t)[part] : 0
         TrackballOverlay.activePart = part
     }
 
@@ -251,6 +307,7 @@ import simd
         begin(label)
         for i in 0..<3 { args[12 + i] = out[i] }   // continuidade: o próximo passo parte daqui
         for i in 0..<4 { args[15 + i] = out[3 + i] }
+        TrackballOverlay.degrees = TrackballOverlay.turned(axis, part: part, out: out)
         model.gizmoSetComponents(id, base: 6, values: Array(out[0..<3]))
     }
 

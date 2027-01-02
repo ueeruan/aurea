@@ -141,6 +141,8 @@ internal class EditorUi {
     var audioBrowser by mutableStateOf(false)
     /** "Ver tudo" dos presets: o seletor completo de presets de texto. */
     var presetsBrowser by mutableStateOf(false)
+    /** 01/2027: a biblioteca de modelos (MockupsBrowser.kt). */
+    var mockupsBrowser by mutableStateOf(false)
 
     companion object {
         // Sobrevive à rotação: painel, adicionar e tela cheia voltam como estavam.
@@ -574,6 +576,8 @@ fun EditorScreen(store: EditorStore) {
             }
         }
     }
+    // AureaEnchance Image 1.0: ⋮ da camada de imagem e a ferramenta do Estúdio.
+    if (store.imageEnhance.target != null) ImageEnhanceScreen(store.imageEnhance) { store.imageEnhanceApplied() }
     // 1.1.6: Cena 3D (IA) — catálogo de efeitos (ferramenta) e barra do topo.
     if (store.depthScene.target != null) {
         DepthSceneSheet(store.depthScene) { layer, subject, cameraKept ->
@@ -629,6 +633,7 @@ fun EditorScreen(store: EditorStore) {
     if (ui.mediaBrowser) MediaBrowser(store, onAdded = { ui.adding = false }) { ui.mediaBrowser = false }
     if (ui.audioBrowser) AudioBrowser(store, onAdded = { ui.adding = false }) { ui.audioBrowser = false }
     if (ui.presetsBrowser) TextPresetsBrowser(store, onAdded = { ui.adding = false }) { ui.presetsBrowser = false }
+    if (ui.mockupsBrowser) MockupsBrowser(store, onAdded = { openPanel(store, ui, EditorPanel.Mockup) }) { ui.mockupsBrowser = false }
 }
 
 @Composable

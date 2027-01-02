@@ -284,20 +284,34 @@ Status build(EffectBuildContext& context, const EffectEval& e, const LayerImage&
         const f32 stepsYRaw = e.b(kFixedSteps) ? scalar(e, kSteps, 1, 1, 10000) :
             std::clamp(std::floor(radiusY * stepsMultiplier), 1.f, 10000.f);
         const f32 stepsX = fit_steps(stepsXRaw, radiusX, levelWidth, levelHeight);
-        const f32 stepsY = fit_steps(stepsYRaw, radiusY, width, height);
+        // Depois dos dois passes o nível já é liso: ampliar o resultado dá a mesma luz que desfocar ampliado.
+        const bool small = level > 0 && levelWidth * 5u < width * 4u && radiusX >= 4.f && radiusY >= 4.f;
+        const f32 stepsY = fit_steps(stepsYRaw, radiusY, small ? levelWidth : width, small ? levelHeight : height);
         uniforms.kernel = {cosine * radiusX / (levelWidth * stepsX),
             sine * radiusX / (levelHeight * stepsX), stepsX, 1};
+        // Duas amostras por leitura só quando o passo cabe num texel da imagem lida (ver o shader).
+        uniforms.accumulation.x = stepsX >= 6.f && radiusX * preparedWidth <= 1.2f * stepsX * levelWidth ? 1.f : 0.f;
         LayerImage horizontal;
         if (auto status = pass(context, "deep-glow-horizontal", prepared, prepared, prepared,
                 region, levelWidth, levelHeight, uniforms, sampler, horizontal); !status.ok()) return status;
         uniforms.kernel.x = -sine * radiusY / (levelWidth * stepsY);
         uniforms.kernel.y = cosine * radiusY / (levelHeight * stepsY);
         uniforms.kernel.z = stepsY;
+        uniforms.accumulation.x = stepsY >= 6.f && radiusY <= 1.2f * stepsY ? 1.f : 0.f;
+        if (small) {
+            uniforms.kernel.w = 1;
+            LayerImage vertical;
+            if (auto status = pass(context, "deep-glow-vertical", horizontal, horizontal, prepared,
+                    region, levelWidth, levelHeight, uniforms, sampler, vertical); !status.ok()) return status;
+            horizontal = vertical;
+            uniforms.kernel = {0, 0, 1, 1};
+            uniforms.accumulation.x = 0.f;
+        }
         uniforms.kernel.w = 5;
         uniforms.accumulation.z = level > 0 ? 1.f : 0.f;
         LayerImage next;
         if (auto status = pass(context, "deep-glow-vertical-accumulate", horizontal, sum, prepared,
-                region, width, height, uniforms, sampler, next); !status.ok()) return status;
+                region, width, height, uniforms, small ? CommonSampler::LinearClamp : sampler, next); !status.ok()) return status;
         sum = next;
     }
     uniforms.kernel.w = 3;

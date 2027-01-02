@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_enhance_title">AureaEnchance Image</string>
+    <string name="image_enhance_short">Enhance</string>
+    <string name="image_enhance_detail">Restores detail and enlarges the photo 2x or 4x</string>
+    <string name="image_enhance_scale">Enlarge</string>
+    <string name="image_enhance_amount">Intensity</string>
+    <string name="image_enhance_apply">Apply</string>
+    <string name="image_enhance_start">Enhance photo</string>
+    <string name="image_enhance_working">Enhancing the photo</string>
+    <string name="image_enhance_cancelled">Cancelled. The photo did not change.</string>
+    <string name="image_enhance_error">Could not enhance this photo.</string>
+    <string name="image_enhance_error_memory">Not enough memory. Close other apps or use 2x.</string>
+    <string name="image_enhance_error_apply">Could not apply it. The layer photo is unchanged.</string>
+    <string name="image_enhance_done">Photo enhanced</string>
+    <string name="image_enhance_compare">Comparison. Original photo on the left, enhanced on the right.</string>
+    <string name="fxl_enchance_model">Model</string>
+    <string name="fxo_enchance_classic">Classic</string>
+    <string name="fxo_enchance_new">New</string>
+    <string name="fxt_enchance_model">New uses the neighbouring frames and keeps texture. Classic is the one from older projects.</string>
+</resources>

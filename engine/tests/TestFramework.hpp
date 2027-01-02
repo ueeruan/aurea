@@ -17,6 +17,7 @@
 #include "aurea/core/Types.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <cmath>
 #include <string>
@@ -74,6 +75,14 @@ inline int run_all(const char* filter = nullptr) noexcept {
     std::printf("Aurea Engine — testes\n");
     std::printf("=====================\n");
 
+    // AUREA_TEST_SHARD=i/n: só a fatia i (de 0 a n-1) dos testes que o filtro deixa.
+    u32 shard = 0, shards = 1, seen = 0;
+    if (const char* s = std::getenv("AUREA_TEST_SHARD")) {
+        shard = static_cast<u32>(std::strtoul(s, nullptr, 10));
+        if (const char* bar = std::strchr(s, '/')) shards = static_cast<u32>(std::strtoul(bar + 1, nullptr, 10));
+        if (shards == 0) shards = 1;
+    }
+
     const char* lastSuite = nullptr;
     for (u32 i = 0; i < reg.count(); ++i) {
         const TestCase& t = reg.at(i);
@@ -83,6 +92,7 @@ inline int run_all(const char* filter = nullptr) noexcept {
         } else if (filter && *filter) {
             if (!std::strstr(t.suite, filter) && !std::strstr(t.name, filter)) continue;
         }
+        if (seen++ % shards != shard) continue;
 
         if (!lastSuite || std::strcmp(lastSuite, t.suite) != 0) {
             std::printf("\n[%s]\n", t.suite);

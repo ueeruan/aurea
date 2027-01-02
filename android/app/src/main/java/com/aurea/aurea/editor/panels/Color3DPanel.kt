@@ -80,22 +80,20 @@ internal fun Look3DTab(env: PanelEnv, text: Text3DInfo?, image: FloatArray?, sha
     Page("panel3d.lookTab") {
         if (text != null || image != null) {
             // O Cartoon e o Pôster são só do texto 3D (o motor recusa na Imagem 3D).
-            val presets = listOf(Text3DPreset.CinematicMetal) + Text3DPreset.entries.filter {
-                it != Text3DPreset.CinematicMetal && (text != null || (it != Text3DPreset.Cartoon && it != Text3DPreset.InkPoster))
-            }
+            val presets = Text3DPreset.shown(text != null)
             val kind = if (text != null) "text3d" else "image3d"
             KitGroup(stringResource(R.string.ui3d_ready_materials), "panel3d.readyMaterials") { LookGrid {
                 presets.forEach { preset ->
                     Box {
                         LookBall(stringResource(preset.labelRes), rememberPresetThumb(store, preset.ordinal), Text3DPresetSwatch[preset] ?: Color.White,
-                            on = false, Modifier.testTag("$kind.materialPreset.${preset.ordinal}")) {
+                            on = text?.readyPreset == preset, Modifier.testTag("$kind.materialPreset.${preset.ordinal}")) {
                             if (text != null) store.applyText3DPreset(preset) else store.applyImage3DPreset(preset)
                         }
                         if (preset == Text3DPreset.InkPoster && com.aurea.aurea.effects.Text3DGate.locked()) com.aurea.aurea.effects.HyperLockBadge(Modifier.align(Alignment.TopEnd))
                     }
                 }
             } }
-            if (text != null && !text.cartoon) {
+            if (text != null && !text.flat) {
                 val look = remember(layer, store.curveRevision, store.modelClipRevision, store.detail, store.panelPlayhead) { store.modelMaterialPreset(layer) }
                 KitGroup(stringResource(R.string.m3d_metal_finishes), "panel3d.metals") { MetalLookGrid(env, look, withOriginal = true) }
                 if (am) AmCard(stringResource(R.string.mat_library), tag = "panel3d.libraryCard") { LibraryLookGrid(env, look, -1) }
@@ -136,6 +134,7 @@ internal fun Color3DTab(env: PanelEnv, text: Text3DInfo?, image: FloatArray?, sh
         Spacer(Modifier.height(kitSide(6.dp)))
         when {
             text != null && text.cartoon -> CartoonColors(env, text)
+            text != null && text.glow -> GlowColors(env, text)
             text != null -> TextColors(env, text)
             image != null -> ImageColors(env, image)
             shape?.kind == Shape3DCatalog.CLOUD -> CloudColors(env, shape)
@@ -404,6 +403,48 @@ private fun CartoonColors(env: PanelEnv, info: Text3DInfo) {
     KitNote(stringResource(R.string.t3d_cartoon_hint))
 }
 
+/**
+ * 2.0.0 HALO: a frente, o halo (cor no meio e nas pontas, tamanho e força), a lateral
+ * (automática = quase preta) e o bloco comprido na diagonal. A regra mora no motor (Text3D.cpp).
+ */
+@Composable
+private fun GlowColors(env: PanelEnv, info: Text3DInfo) {
+    val store = env.store
+    @Composable
+    fun line(label: Int, tag: String, rgb: FloatArray, gesture: String, apply: (Text3DInfo, FloatArray) -> Text3DInfo) {
+        Box(Modifier.testTag(tag)) {
+            ColorLine(stringResource(label), swatchColor(rgb[0], rgb[1], rgb[2])) {
+                store.beginGesture(gesture)
+                env.openColor(ColorRequest(rgb.copyOf(), onChange = { r, g, b, _ ->
+                    store.text3d?.let { store.setText3D(apply(it, floatArrayOf(r, g, b, 1f)), lazy = true) }
+                }, onDone = { store.endGesture() }))
+            }
+        }
+    }
+    AmGroup(stringResource(R.string.ui3d_tab_material), "text3d.material") {
+        line(R.string.panel_cor, "text3d.glow.front", info.color, "cor do texto 3D") { t, c -> t.copy(color = c) }
+        line(R.string.t3d_glow_color, "text3d.glow.color", info.glowColor, "cor do halo") { t, c -> t.copy(glowColor = c) }
+        line(R.string.t3d_glow_edge, "text3d.glow.edge", info.glowEdgeColor, "cor do halo nas pontas") { t, c -> t.copy(glowEdgeColor = c) }
+        Box(Modifier.testTag("text3d.glow.size")) {
+            T3DRow(env, stringResource(R.string.t3d_glow_size), info.glowSize, 2f, .75f, "tamanho do halo") { t, v -> t.copy(glowSize = v) }
+        }
+        Box(Modifier.testTag("text3d.glow.strength")) {
+            T3DRow(env, stringResource(R.string.t3d_glow_strength), info.glowStrength, 1f, .75f, "força do halo") { t, v -> t.copy(glowStrength = v) }
+        }
+        Box(Modifier.testTag("text3d.glow.length")) {
+            T3DRow(env, stringResource(R.string.t3d_drop_length), info.dropLength, 20f, 0f, "comprimento do bloco", step = 2f) { t, v -> t.copy(dropLength = v) }
+        }
+        if (info.dropLength > 0f) Box(Modifier.testTag("text3d.glow.angle")) {
+            T3DRow(env, stringResource(R.string.t3d_drop_angle), info.dropAngle, 180f, 45f, "direção do bloco", step = 1f,
+                min = -180f, factor = 1f, unit = "°") { t, v -> t.copy(dropAngle = v) }
+        }
+        Box(Modifier.testTag("text3d.glow.sideAuto")) {
+            ToggleLine(stringResource(R.string.t3d_glow_side), info.toonSideAuto) { on -> store.text3d?.let { store.setText3D(it.copy(toonSideAuto = on)) } }
+        }
+        if (!info.toonSideAuto) line(R.string.t3d_cartoon_side, "text3d.glow.side", info.toonSideColor, "lateral do texto 3D") { t, c -> t.copy(toonSideColor = c) }
+    }
+}
+
 /** Interior e "sem luz" (só a cor pura), quando o objeto tem. */
 @Composable
 internal fun LightExtraToggles(store: EditorStore) {
@@ -428,18 +469,16 @@ private fun LookMinPage(env: PanelEnv, text: Text3DInfo?, image: FloatArray?, sh
     val playhead = store.panelPlayhead
     Column(Modifier.fillMaxWidth().testTag("panel3d.lookTab")) {
         if (text != null || image != null) {
-            val presets = listOf(Text3DPreset.CinematicMetal) + Text3DPreset.entries.filter {
-                it != Text3DPreset.CinematicMetal && (text != null || (it != Text3DPreset.Cartoon && it != Text3DPreset.InkPoster))
-            }
+            val presets = Text3DPreset.shown(text != null)
             val kind = if (text != null) "text3d" else "image3d"
-            val metals = text != null && !text.cartoon
+            val metals = text != null && !text.flat
             val look = if (metals) remember(layer, store.curveRevision, store.modelClipRevision, store.detail, playhead) { store.modelMaterialPreset(layer) } else -1
             com.aurea.aurea.ui.ds.MinStrip(Modifier.testTag("panel3d.readyMaterials")) {
                 androidx.compose.runtime.CompositionLocalProvider(com.aurea.aurea.ui.ds.LocalInMinStrip provides true) {
                     presets.forEach { preset ->
                         Box {
                             LookBall(stringResource(preset.labelRes), rememberPresetThumb(store, preset.ordinal), Text3DPresetSwatch[preset] ?: Color.White,
-                                on = false, Modifier.testTag("$kind.materialPreset.${preset.ordinal}")) {
+                                on = text?.readyPreset == preset, Modifier.testTag("$kind.materialPreset.${preset.ordinal}")) {
                                 if (text != null) store.applyText3DPreset(preset) else store.applyImage3DPreset(preset)
                             }
                             if (preset == Text3DPreset.InkPoster && com.aurea.aurea.effects.Text3DGate.locked()) com.aurea.aurea.effects.HyperLockBadge(Modifier.align(Alignment.TopEnd))

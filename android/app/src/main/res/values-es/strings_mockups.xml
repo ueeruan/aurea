@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 01/2027: biblioteca de modelos do editor -->
+<resources>
+    <string name="mock_title">Plantillas</string>
+    <string name="mock_fields">Campos</string>
+    <string name="mock_all">Todas</string>
+    <string name="mock_favorites">Favoritas</string>
+    <string name="mock_favorite">Añadir a favoritas</string>
+    <string name="mock_unfavorite">Quitar de favoritas</string>
+    <string name="mock_no_favorites">Aquí aparecen las plantillas que marques como favoritas.</string>
+    <string name="mock_search">Buscar plantilla</string>
+    <string name="mock_clear">Borrar la búsqueda</string>
+    <string name="mock_empty">Ninguna plantilla con ese nombre.</string>
+    <string name="mock_which_music">¿Qué canción sigue?</string>
+    <string name="mock_import_music">Importar música</string>
+    <string name="mock_add">Añadir</string>
+    <string name="mock_failed">No se pudo cambiar la plantilla. Inténtalo de nuevo.</string>
+    <string name="mock_not_model">Selecciona una plantilla para editar sus campos.</string>
+    <string name="mock_color">Color</string>
+    <string name="mock_theme">Fondo</string>
+    <string name="mock_dark">Oscuro</string>
+    <string name="mock_light">Claro</string>
+    <string name="mock_duration">Duración</string>
+    <string name="mock_choose">Elegir</string>
+    <string name="mock_replace">Cambiar</string>
+    <string name="mock_remove">Quitar</string>
+    <string name="mock_music">Música</string>
+    <string name="mock_no_music">Ninguna</string>
+    <string name="mock_span">Tiempo mostrado</string>
+    <string name="mock_span_part">Parte del video</string>
+    <string name="mock_span_full">Canción completa</string>
+</resources>

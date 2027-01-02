@@ -1,0 +1,39 @@
+// Gerado pelo CMake a partir de engine/cmake/AudioNets.incbin.cpp.in.
+//
+// As redes do "Limpar som" (engine/assets/audio), pelo `.incbin` do montador
+// (Clang/GCC: Android e iOS). O MSVC usa cmake/EmbedAudioNets.cmake.
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+
+#if defined(__APPLE__)
+#define AUREA_AUDIO_SECTION ".section __TEXT,__const\n"
+#define AUREA_AUDIO_SYM(name) "_" name
+#define AUREA_AUDIO_LOCAL(name) ".private_extern _" name "\n"
+#else
+#define AUREA_AUDIO_SECTION ".section .rodata.aurea_audio,\"a\"\n"
+#define AUREA_AUDIO_SYM(name) name
+#define AUREA_AUDIO_LOCAL(name) ".hidden " name "\n"
+#endif
+#define AUREA_AUDIO_LABEL(name) ".globl " AUREA_AUDIO_SYM(name) "\n" AUREA_AUDIO_LOCAL(name) AUREA_AUDIO_SYM(name) ":\n"
+
+__asm__(
+    AUREA_AUDIO_SECTION
+@AUREA_AUDIO_ASM@    ".text\n");
+
+@AUREA_AUDIO_DECL@
+namespace {
+struct Entry { const char* id; const unsigned char* begin; const unsigned char* end; };
+const Entry kEntries[] = {
+@AUREA_AUDIO_TABLE@};
+}
+
+bool aurea_audio_net_lookup(const char* id, const unsigned char** data, std::size_t* size) {
+    for (const Entry& e : kEntries) {
+        if (std::strcmp(e.id, id) != 0) continue;
+        *data = e.begin;
+        *size = static_cast<std::size_t>(reinterpret_cast<std::uintptr_t>(e.end) - reinterpret_cast<std::uintptr_t>(e.begin));
+        return true;
+    }
+    return false;
+}

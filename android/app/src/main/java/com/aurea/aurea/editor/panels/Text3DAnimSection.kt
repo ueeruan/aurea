@@ -38,6 +38,7 @@ import kotlin.math.roundToInt
 private val Text3DAnimPresets = listOf(
     R.string.t3a_fade, R.string.t3a_rise, R.string.t3a_drop, R.string.t3a_pop, R.string.t3a_spin_y, R.string.t3a_flip_x,
     R.string.t3a_typewriter, R.string.t3a_wave, R.string.t3a_cascade, R.string.t3a_zoom, R.string.t3a_swing,
+    R.string.t3a_ignite, R.string.t3a_drift,
 )
 
 /** Floats por modo em `queryText3DAnim` (Engine::kText3DAnimFloats). */

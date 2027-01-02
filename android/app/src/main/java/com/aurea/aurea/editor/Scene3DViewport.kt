@@ -41,6 +41,7 @@ import com.aurea.aurea.state.POSE_TOOL_ROTATE
 import com.aurea.aurea.state.POSE_TOOL_SELECT
 import com.aurea.aurea.state.SCENE_TOOL_SELECT
 import com.aurea.aurea.ui.theme.AureaColors
+import com.aurea.aurea.ui.theme.AureaSkin
 import com.aurea.aurea.ui.theme.CupertinoGlyph
 import com.aurea.aurea.ui.theme.CupertinoIcon
 import com.aurea.aurea.ui.theme.tocavel
@@ -52,7 +53,6 @@ import kotlin.math.roundToInt
  * (`Scene3DToolbar`).
  */
 
-private val ChromeFill = Color(0xE6151C24)
 private val ToolSize = 44.dp
 
 /** Pose tools stay available inside the opened skeleton inspector. */
@@ -60,7 +60,7 @@ private val ToolSize = 44.dp
 internal fun SceneToolbar(store: EditorStore, modifier: Modifier) {
     val pose = rigPoseActive(store)
     val selectLabel = stringResource(R.string.s3d_menu_select)
-    androidx.compose.foundation.layout.Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp).background(ChromeFill),
+    androidx.compose.foundation.layout.Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
         if (pose) {
             val tool = when {
@@ -111,18 +111,18 @@ internal fun SceneToolbar(store: EditorStore, modifier: Modifier) {
 
 @Composable
 private fun ToolButton(glyph: Char, label: String, on: Boolean, tag: String, tint: Color = AureaColors.Text, enabled: Boolean = true, hint: String? = null, onClick: () -> Unit) {
-    Box(Modifier.size(ToolSize).clip(RoundedCornerShape(9.dp)).background(if (on) AureaColors.Brand else Color.Transparent)
+    Box(Modifier.size(ToolSize)
         .semantics { contentDescription = label; role = Role.RadioButton; selected = on; hint?.let { stateDescription = it } }.testTag(tag)
         .tocavel(enabled = enabled, haptic = true, shrink = 1f, onClick = onClick), contentAlignment = Alignment.Center) {
-        CupertinoIcon(glyph, 21.dp, if (on) AureaColors.OnAction else tint)
+        CupertinoIcon(glyph, 21.dp, if (on) AureaSkin.brand else tint)
     }
 }
 
 /** Selecionar: um quadrado tracejado (o conjunto de ícones do app não tem cursor). */
 @Composable
 private fun ToolSelect(label: String, on: Boolean, onClick: () -> Unit) {
-    val ink = if (on) AureaColors.OnAction else AureaColors.Text
-    Box(Modifier.size(ToolSize).clip(RoundedCornerShape(9.dp)).background(if (on) AureaColors.Brand else Color.Transparent)
+    val ink = if (on) AureaSkin.brand else AureaColors.Text
+    Box(Modifier.size(ToolSize)
         .semantics { contentDescription = label; role = Role.RadioButton; selected = on }.testTag("scene.tool.select")
         .tocavel(haptic = true, shrink = 1f, onClick = onClick), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(20.dp)) {

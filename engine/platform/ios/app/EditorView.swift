@@ -280,6 +280,8 @@ struct EditorView: View {
         .modifier(AreaDeepLightPresentation(model: model))
         // 1.1.6: Cena 3D (IA) (DepthSceneView.swift).
         .modifier(DepthScenePresentation(model: model))
+        // AureaEnchance Image 1.0 (ImageEnhanceView.swift).
+        .modifier(ImageEnhancePresentation(model: model))
         // 0.4.6: o assistente de IA em tela cheia (AssistantView.swift).
         .background(Color.clear.fullScreenCover(isPresented: $model.assistantOpen) {
             // AureaMCP substitui o chat de IA; o chat antigo volta com AureaMcpFlags.legacyChat.
@@ -341,6 +343,7 @@ struct EditorView: View {
         .background(Color.clear.fullScreenCover(isPresented: $model.omegaMediaBrowser) { MediaBrowserView().environmentObject(model) })
         .background(Color.clear.fullScreenCover(isPresented: $model.omegaAudioBrowser) { AudioBrowserView().environmentObject(model) })
         .background(Color.clear.fullScreenCover(isPresented: $model.omegaPresetsBrowser) { PresetsBrowserView().environmentObject(model) })
+        .background(Color.clear.fullScreenCover(isPresented: $model.mockupsBrowser) { MockupsBrowserView().environmentObject(model) })
         // Gravar voz: o painel por cima da timeline, com o palco à vista (VoiceRecorder.swift).
         .overlay { if shell.voiceRecorder { VoiceRecorderOverlay() } }
         // 0.3.4 plugins: o painel de plugin aberto (moldura comum), alertas e consentimento.
@@ -1061,7 +1064,7 @@ private struct ShellStageBanner: View {
             guard model.selection.count == 1, !selected.locked, !(model.panel == .mask && model.editingMask != nil), points.count == 4 else { return }
             if ShapeStageGeometry.enabled(model) { return }
             if gizmo.count == 8 && !(model.sceneEditor && model.sceneSelectOnly) && !TrackballOverlay.draw(&context, model: model, screen: screen) {
-                // Ponta = ferramenta (GizmoStage.kt): cone mover, anel girar, cubo escala.
+                // Ponta = ferramenta (GizmoStage.kt): seta mover, quadradinho escala.
                 let tips = ShellStageGeometry.gizmoTips(stride(from: 0, to: 8, by: 2).map { screen(gizmo[$0], gizmo[$0 + 1]) })
                 GizmoOverlay.draw(&context, tips: tips, tool: model.gizmoTool)
             }
@@ -1280,6 +1283,8 @@ struct ContextSheet: View {
                 CharacterPanelView()
             case .bones:
                 BonesPanelView()
+            case .mockup:
+                MockupPanelView()
             }
             }
             .modifier(PanelEntrance(panel: panel, onAppear: false))
@@ -2434,7 +2439,6 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
     @State private var hierarchyOpen = false
     @State private var expanded = false
     @State private var transformPanel = false
-    @State private var transformOpen = false
     @ScaledMetric(relativeTo: .caption) private var dockText: CGFloat = 11
     @State private var fullscreen = false
     private static let skeletonArea = 3
@@ -2442,15 +2446,46 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
     private var isCamera: Bool { model.selectedLayer?.kind == UInt32(TimelineLayerType.camera.kind) }
     private var sculptOpen: Bool { model.panel == .motionSculpt && isCamera }
     private var wide: Bool { width > height && width >= 600 }
-    private var headerHeight: CGFloat { max(48, dockText * 2 + 26) }
-    private let transportHeight: CGFloat = 44
-    private var bottomHeight: CGFloat {
-        let wanted = sculptOpen || expanded || area != 0 ? min(300, height * 0.42) : min(140, max(90, height * 0.20))
-        return min(wanted, max(0, height - headerHeight - (sculptOpen ? 0 : transportHeight + dockHeight) - 80))
+    /// Quanto o texto do sistema passou do tamanho normal: as faixas crescem junto.
+    private var fontGrowth: CGFloat { max(0, dockText - 11) * 1.8 }
+    private var headerHeight: CGFloat { SceneDims.header + fontGrowth }
+    private var pose: Bool { model.rigPoseActive }
+    private var skeletonOpen: Bool { area == Self.skeletonArea }
+    private var roomBelowPreview: CGFloat { max(0, height - headerHeight - SceneDims.transport - 80) }
+    private var sculptHeight: CGFloat { min(300, height * 0.42, max(0, height - headerHeight - 80)) }
+    /// Aberta, a timeline toma o lugar dos eixos; deitado os dois cabem numa linha.
+    private var showAxes: Bool { !expanded || wide }
+    private var wantedPanel: CGFloat {
+        if skeletonOpen { return min(max(height * 0.32, 96), 230) }
+        if model.selectedLayer == nil { return (wide ? 70 : SceneDims.addHead + SceneDims.tools + 14) + fontGrowth }
+        let axes: CGFloat = showAxes && !pose ? SceneDims.axis * (wide ? 1 : 3) : 0
+        return (wide ? 0 : SceneDims.tabs) + SceneDims.tools + axes + 8 + fontGrowth
     }
-    private var dockHeight: CGFloat { max(70, dockText * 2 + 48) }
+    /// O objeto (ou o osso) escolhido tem dois keyframes na mesma trilha?
+    private var selectedHasCurve: Bool {
+        guard let id = model.primarySelection else { return false }
+        var counts: [String: Int] = [:]
+        for k in model.keysForLayer(id) ?? [] where k.timelineVisible {
+            let mine: Bool = pose ? k.property == 45 && Int64(k.effectIndex) == Int64(model.poseBone) : k.effectIndex == UInt32.max && k.property <= 12
+            if mine { counts["\(k.property):\(k.effectIndex):\(k.paramIndex)", default: 0] += 1 }
+        }
+        return counts.values.contains { $0 >= 2 }
+    }
+    private var timelineHeight: CGFloat {
+        let objects: Int = model.layers.filter { $0.threeD }.count
+        let lanes: Int = pose ? 4 : model.selectedLayer != nil ? 1 : objects
+        let compact: CGFloat = min(SceneDims.ruler + SceneDims.lane * CGFloat(lanes) + 8, max(68, height * 0.28)) + fontGrowth
+        // A altura é a do que há para mostrar: poucas camadas não deixam um vazio embaixo.
+        let bones: Int = model.poseBones.count / AureaModel.boneFloats
+        let rows: CGFloat = SceneDims.lane * CGFloat(objects + bones)
+        let open: CGFloat = SceneDims.ruler + rows + (selectedHasCurve && !wide ? 93 : 8) + fontGrowth
+        let wanted: CGFloat = expanded ? min(open, min(max(height * 0.40, 96), 300)) : compact
+        return min(wanted, max(0, roomBelowPreview - min(wantedPanel, 116)))
+    }
+    private var panelHeight: CGFloat { max(0, min(wantedPanel, roomBelowPreview - timelineHeight)) }
     private var viewportsHeight: CGFloat {
-        max(0, height - headerHeight - (fullscreen ? 0 : bottomHeight + (sculptOpen ? 0 : dockHeight + transportHeight)))
+        let below: CGFloat = sculptOpen ? sculptHeight : fullscreen ? 0 : SceneDims.transport + timelineHeight + panelHeight
+        return max(0, height - headerHeight - below)
     }
     private var addSheetVisible: Binding<Bool> {
         Binding(get: { addOpen || model.showAddLayer }, set: { visible in
@@ -2467,7 +2502,7 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
     }
     private func chooseArea(_ i: Int) {
         area = i
-        expanded = i != 0
+        if i != 0 { expanded = false }
         model.openSkeletonPanel(i == Self.skeletonArea)
     }
     var body: some View {
@@ -2479,14 +2514,14 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
                     model.openPanel(.transform)
                     transformPanel = true
                 }
-                .frame(height: bottomHeight)
+                .frame(height: sculptHeight)
                 .accessibilityIdentifier("scene.camera.sculpt.panel")
             } else if !fullscreen {
                 mobileTransport
-                Scene3DStudioBottom(area: area, wide: wide, isModel: isModel, onArea: chooseArea, onAdd: { addOpen.toggle() },
-                                    openMaterial: openMaterial, openLights: { lights = true }, openCurve: { curve = true },
-                                    more: AnyView(Group { moreMenu; Divider(); selectMenu }), showToolbar: false, showGraph: expanded)
-                    .frame(height: bottomHeight)
+                if timelineHeight >= 30 {
+                    Scene3DStudioBottom(wide: wide, showGraph: expanded, openCurve: { curve = true })
+                        .frame(height: timelineHeight)
+                }
                 mobileDock
             }
         }
@@ -2502,7 +2537,8 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
                     Scene3DStudioAddMenu(
                         onClose: { addOpen = false },
                         onBrowseModels: { browseAddTab(5) },
-                        onBrowseMedia: { browseAddTab(1) }
+                        onBrowseMedia: { browseAddTab(1) },
+                        onDrawPlane: drawPlane
                     )
                     .accessibilityIdentifier("scene.add.panel")
                 }
@@ -2535,15 +2571,18 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
         .onChange(of: model.panel) { panel in
             if panel == .none { materials = false; curve = false; transformPanel = false }
         }
-        .onChange(of: model.skeletonPanel) { on in if on { area = Self.skeletonArea; expanded = true } }
+        .onChange(of: model.skeletonPanel) { on in if on { area = Self.skeletonArea; expanded = false } }
         .onChange(of: isModel) { now in if !now && area == Self.skeletonArea { area = 0 } }
         .onChange(of: model.primarySelection) { _ in
-            transformOpen = false
             if model.panel == .motionSculpt, !isCamera {
                 model.sculptDone()
                 model.openPanel(.none)
             }
         }
+    }
+    private func drawPlane() {
+        model.exitSceneEditor()
+        model.startDrawing(inScene: true)
     }
     private func openMaterial() { addonEffect = nil; model.panel = .layer3D; materials = true }
     private func openAddon(_ type: UInt32) {
@@ -2557,97 +2596,69 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
         materials = true
     }
 
+    /// ‹ | o objeto escolhido (abre a lista da cena) | ⋯.
     private var header: some View {
-        HStack(spacing: 0) {
-            headerIcon(CupertinoGlyph.ChevronLeft, AureaText.t("editor_voltar_editor")) {
+        let scene: String = AureaText.t("scene_workspace")
+        let chosen: String = model.selectedLayer?.name ?? ""
+        let hasObjects: Bool = model.layers.contains { $0.threeD }
+        return HStack(spacing: 0) {
+            SceneIcon(glyph: CupertinoGlyph.ChevronLeft, label: AureaText.t("editor_voltar_editor"), tag: "scene.home") {
                 if sculptOpen { model.sculptDone(); model.openPanel(.none) }
                 model.exitSceneEditor()
             }
-                .accessibilityIdentifier("scene.home")
-            VStack(alignment: .leading, spacing: 0) {
-                Text(AureaText.t("scene_workspace")).font(.aurea(size: 15, weight: .semibold))
-                    .lineLimit(1).accessibilityIdentifier("scene.header.title")
-                if let name = model.selectedLayer?.name, !name.isEmpty {
-                    Text(name).font(.aurea(size: 11)).foregroundStyle(AureaColors.muted).lineLimit(1)
-                }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
-            headerIcon(CupertinoGlyph.RectangleStack, AureaText.t("editor_escalonar_camadas"), selected: hierarchyOpen) {
-                hierarchyOpen.toggle()
+            Button { hierarchyOpen.toggle() } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 6) {
+                        Text(chosen.isEmpty ? scene : chosen).font(.aurea(size: 16, weight: .bold)).foregroundStyle(AureaColors.text).lineLimit(1)
+                        if hasObjects {
+                            CupertinoGlyph.text(hierarchyOpen ? CupertinoGlyph.ChevronUp : CupertinoGlyph.ChevronDown, size: 11, color: AureaColors.muted)
+                        }
+                    }
+                    if !chosen.isEmpty { Text(scene).font(.aurea(size: 11.5)).foregroundStyle(AureaColors.muted).lineLimit(1) }
+                }.padding(.horizontal, 4).frame(height: headerHeight).contentShape(Rectangle())
             }
-                .accessibilityIdentifier("scene.hierarchy")
-                .disabled(sculptOpen)
-            headerIcon(CupertinoGlyph.Plus, AureaText.t("panel_adicionar"), prominent: true) {
-                hierarchyOpen = false
-                addOpen = true
+            .buttonStyle(AureaPressStyle(shrink: 0.98))
+            .disabled(!hasObjects || sculptOpen)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(chosen.isEmpty ? AureaText.t("scene_objects") : chosen + ". " + AureaText.t("scene_objects"))
+            .accessibilityAddTraits(hierarchyOpen ? [.isButton, .isSelected] : .isButton)
+            .accessibilityIdentifier("scene.hierarchy")
+            Spacer(minLength: 0)
+            Menu { moreMenu } label: {
+                CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: 21, color: AureaColors.text).frame(width: 46, height: 46).contentShape(Rectangle())
             }
-                .accessibilityIdentifier("scene.add").disabled(sculptOpen)
-            Menu {
-                modeMenu
-                Menu(AureaText.t("s3d_menu_view")) { viewMenu }
-                Menu(AureaText.t("s3d_menu_select")) { selectMenu }
-                Divider()
-                moreMenu
-                Divider()
-                Button(AureaText.t("s3d_prev_key")) { _ = model.stepToKeyframe(-1) }
-                Button(AureaText.t("s3d_next_key")) { _ = model.stepToKeyframe(1) }
-                Button(AureaText.t(model.autoKeyTransforms ? "s3d_autokey_on" : "s3d_autokey_off")) { model.autoKeyTransforms.toggle() }
-                Button(AureaText.t("s3d_area_properties")) { chooseArea(1) }.disabled(model.selectedLayer == nil)
-            } label: { headerGlyph(CupertinoGlyph.Ellipsis) }
-                .accessibilityLabel(AureaText.t("s3d_more"))
-                .accessibilityIdentifier("scene.header.more").disabled(sculptOpen)
-            headerIcon(CupertinoGlyph.SquareArrowUp, AureaText.t("edit_export")) { model.pause(); model.openExport() }
-                .accessibilityIdentifier("scene.export")
-                .disabled(sculptOpen)
-        }.padding(.horizontal, 4).frame(height: headerHeight).foregroundStyle(AureaColors.text)
-            .background(AureaColors.editorBar)
-            .overlay(alignment: .bottom) { AureaColors.editorBarLine.frame(height: 1).allowsHitTesting(false) }
-    }
-    private func headerIcon(_ glyph: Character, _ label: String, selected: Bool = false, prominent: Bool = false,
-                            _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            headerGlyph(glyph, selected: selected, prominent: prominent)
-        }.buttonStyle(.plain).accessibilityLabel(label)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-    private func headerGlyph(_ glyph: Character, selected: Bool = false, prominent: Bool = false) -> some View {
-        CupertinoGlyph.text(glyph, size: 20)
-            .foregroundStyle(prominent ? AureaColors.onAction : selected ? AureaColors.accent : AureaColors.text)
-            .frame(width: 34, height: 34)
-            .background(prominent ? AureaColors.accent : selected ? AureaColors.accentDim : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 9))
-            .frame(width: 44, height: 44).contentShape(Rectangle())
+            .accessibilityLabel(AureaText.t("s3d_more"))
+            .accessibilityIdentifier("scene.header.more").disabled(sculptOpen)
+        }.padding(.horizontal, 4).frame(height: headerHeight)
     }
 
+    /// A lista tem a altura das linhas que mostra; passando do espaço, ela rola.
+    private func listHeight(room: CGFloat) -> CGFloat {
+        let objects: Int = model.layers.filter { $0.threeD }.count
+        let bones: Int = model.rigPoseMode ? model.poseBones.count / AureaModel.boneFloats : 0
+        let wanted: CGFloat = 50 + CGFloat(objects + bones) * 44
+        return max(0, min(wanted, room, wide ? room : height * 0.5))
+    }
     private var viewports: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
                 PreviewStage(height: geo.size.height)
-                HStack(spacing: 0) {
-                    headerIcon(model.sceneCameraView ? CupertinoGlyph.Cube : CupertinoGlyph.Videocam,
-                               AureaText.t(model.sceneCameraView ? "s3d_view_perspective" : "s3d_view_camera"),
-                               selected: model.sceneCameraView) { model.toggleSceneCameraView() }
-                        .accessibilityIdentifier("scene.viewport.camera").disabled(sculptOpen)
-                    headerIcon(CupertinoGlyph.CameraViewfinder, AureaText.t("s3d_view_frame")) { Scene3DNav.frameAll(model) }
-                        .accessibilityIdentifier("scene.viewport.frame")
-                }
-                .background(AureaColors.editorBar.opacity(0.94), in: RoundedRectangle(cornerRadius: 12))
-                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(AureaColors.editorBarLine).allowsHitTesting(false) }
-                .padding(8)
+                SceneViewTabs(enabled: !sculptOpen).padding(.leading, 4)
+                Menu { viewMenu } label: { SceneCompass(yaw: model.sceneYaw, pitch: model.scenePitch) }
+                    .accessibilityLabel(AureaText.t("scene_views"))
+                    .accessibilityIdentifier("scene.viewport.views")
+                    .padding(.trailing, 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 if hierarchyOpen {
-                    Scene3DStudioBottom(area: 2, wide: wide, isModel: isModel, onArea: chooseArea, onAdd: { addOpen = true },
-                                        openMaterial: openMaterial, openLights: { lights = true }, openCurve: { curve = true },
-                                        more: AnyView(EmptyView()), showToolbar: false, showGraph: false)
-                        .frame(width: min(300, width * 0.65, max(0, width - 108)),
-                               height: wide ? max(0, geo.size.height - 16) : geo.size.height * 0.68)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(AureaColors.editorBarLine).allowsHitTesting(false) }
-                        .padding(8)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    // Tocar fora da lista fecha.
+                    Color.clear.contentShape(Rectangle()).onTapGesture { hierarchyOpen = false }.accessibilityHidden(true)
+                    Scene3DOutliner { hierarchyOpen = false }
+                        .frame(width: min(300, width * 0.72), height: listHeight(room: geo.size.height - 8))
+                        .background(AureaSkin.panel)
+                        .clipShape(AureaLeaf(topLeft: 6, topRight: 20, bottomRight: 6, bottomLeft: 20))
+                        .padding(.horizontal, 8)
+                        .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("scene.hierarchy.panel")
-                }
-                if transformOpen && model.selectedLayer != nil && !model.rigPoseActive {
-                    transformValues.padding(.horizontal, 16).padding(.bottom, 12)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
                 if model.rigFixMode && !model.humanoidJoints.isEmpty {
                     rigFixBar.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -2656,198 +2667,191 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
         }.environment(\.layoutDirection, .leftToRight)
     }
 
+    /// ↶ ↷ · play · ◆ · abrir a timeline. Aberta, entram os saltos entre keyframes dos dois lados do play.
     private var mobileTransport: some View {
-        ZStack {
-            HStack(spacing: 0) {
-                headerIcon(CupertinoGlyph.ArrowUturnLeft, AureaText.t("editor_desfazer")) { model.undo() }.disabled(model.status.canUndo == 0).accessibilityIdentifier("scene.undo")
-                headerIcon(CupertinoGlyph.ArrowUturnRight, AureaText.t("editor_refazer")) { model.redo() }.disabled(model.status.canRedo == 0).accessibilityIdentifier("scene.redo")
-                if model.selectedLayer != nil {
-                    Button(role: .destructive) { model.deleteSelectedLayers(ripple: false) } label: {
-                        CupertinoGlyph.text(CupertinoGlyph.Trash, size: 20, color: AureaColors.danger)
-                            .frame(width: 44, height: transportHeight).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                        .disabled(!model.layers.contains { model.selection.contains($0.id) && !$0.locked })
-                        .accessibilityLabel(AureaText.t("editor_excluir_selecao"))
-                        .accessibilityIdentifier("scene.delete")
-                }
-                Spacer()
-                Button { model.toggleSceneKey() } label: {
-                    CupertinoGlyph.text(model.sceneKeyHere ? CupertinoGlyph.SuitDiamondFill : CupertinoGlyph.SuitDiamond, size: 21)
-                        .frame(width: 44, height: transportHeight).contentShape(Rectangle())
-                }.buttonStyle(.plain).disabled(model.selectedLayer == nil)
-                    .accessibilityLabel(AureaText.t("s3d_insert_key_desc")).accessibilityIdentifier("scene.key")
-                Button { expanded.toggle(); area = 0; model.openSkeletonPanel(false) } label: {
-                    CupertinoGlyph.text(expanded ? CupertinoGlyph.ChevronDown : CupertinoGlyph.ChevronUp, size: 18).frame(width: 44, height: transportHeight)
-                }.buttonStyle(.plain).accessibilityLabel(AureaText.t(expanded ? "s3d_mobile_collapse" : "panel_expandir"))
-                    .accessibilityIdentifier("scene.timeline.expand")
+        let has: Bool = model.selectedLayer != nil
+        let here: Bool = model.sceneKeyHere
+        return HStack(spacing: 0) {
+            SceneIcon(glyph: CupertinoGlyph.ArrowUturnLeft, label: AureaText.t("editor_desfazer"), tag: "scene.undo", enabled: model.status.canUndo != 0, fills: true) { model.undo() }
+            SceneIcon(glyph: CupertinoGlyph.ArrowUturnRight, label: AureaText.t("editor_refazer"), tag: "scene.redo", enabled: model.status.canRedo != 0, fills: true) { model.redo() }
+            if expanded {
+                SceneIcon(glyph: CupertinoGlyph.BackwardEnd, label: AureaText.t("s3d_prev_key"), tag: "scene.key.previous", enabled: has, fills: true) { _ = model.stepToKeyframe(-1) }
             }
             Button { model.playPause() } label: {
-                CupertinoGlyph.text(model.status.playing != 0 ? CupertinoGlyph.PauseFill : CupertinoGlyph.PlayFill, size: 24)
-                    .frame(width: 44, height: transportHeight).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel(AureaText.t(model.status.playing != 0 ? "s3d_pause" : "s3d_play"))
+                TransportGlyph(icon: model.status.playing != 0 ? .pause : .play, size: 18, color: .white)
+                    .frame(width: 40, height: 34)
+                    .background { AureaSkin.playShape.fill(AureaSkin.play) }
+                    .frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
+            }.buttonStyle(AureaPressStyle())
+                .accessibilityLabel(AureaText.t(model.status.playing != 0 ? "s3d_pause" : "s3d_play"))
                 .accessibilityIdentifier("scene.transport.play")
-        }.frame(height: transportHeight).foregroundStyle(AureaColors.text).background(AureaColors.editorBar)
+            if expanded {
+                SceneIcon(glyph: CupertinoGlyph.ForwardEnd, label: AureaText.t("s3d_next_key"), tag: "scene.key.next", enabled: has, fills: true) { _ = model.stepToKeyframe(1) }
+            }
+            SceneIcon(glyph: here ? CupertinoGlyph.SuitDiamondFill : CupertinoGlyph.SuitDiamond,
+                      label: AureaText.t(here ? "panel_tirar_keyframe_daqui" : "panel_marcar_keyframe_aqui"), tag: "scene.key",
+                      selected: here, enabled: has, fills: true) { model.toggleSceneKey() }
+            SceneIcon(glyph: expanded ? CupertinoGlyph.ChevronDown : CupertinoGlyph.ChevronUp,
+                      label: AureaText.t(expanded ? "s3d_mobile_collapse" : "panel_expandir"), tag: "scene.timeline.expand", size: 18, fills: true) {
+                expanded.toggle(); area = 0; model.openSkeletonPanel(false)
+            }
+        }.frame(height: SceneDims.transport).environment(\.layoutDirection, .leftToRight)
     }
 
     private var mobileDock: some View {
-        HStack(spacing: 0) {
-            if model.selectedLayer != nil {
-                Button {
-                    if area != 0 { area = 0; expanded = false; model.openSkeletonPanel(false) }
-                    else {
-                        transformOpen = false
-                        model.clearSelection()
-                    }
-                } label: {
-                    CupertinoGlyph.text(CupertinoGlyph.ChevronLeft, size: 22).frame(width: 44, height: 58).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel(AureaText.t("edit_back")).accessibilityIdentifier("scene.dock.back")
+        ScrollView(.vertical, showsIndicators: false) {
+            if skeletonOpen {
+                skeletonPanel
+            } else if model.selectedLayer == nil {
+                SceneAddPanel(tools: addTools, wide: wide) { hierarchyOpen = false; addOpen = true }
+            } else {
+                SceneObjectPanel(tools: objectTools, wide: wide, showAxes: showAxes) { model.clearSelection() }
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    if model.selectedLayer == nil {
-                        dockAction(CupertinoGlyph.Cube, "s3d_mobile_models", "scene.add.model") { browseAddTab(5) }
-                        dockAction(CupertinoGlyph.Videocam, "panel_camera_3d", "scene.add.camera") { model.addCamera() }
-                        dockAction(CupertinoGlyph.Lightbulb, "pn_t3d_lighting", "scene.add.light") { lights = true }
-                        dockAction(CupertinoGlyph.PhotoOnRectangle, "sh_add_tab_media", "scene.add.media") { browseAddTab(1) }
-                        Button { _ = model.addText3D(content: AureaText.t("panel_texto"), depth: 0.25) } label: {
-                            dockLabel(CupertinoGlyph.Textformat, "sh_add_text_3d")
-                                .overlay(alignment: .topTrailing) {
-                                    if Text3DGate.locked() { HyperLockBadge().padding(4) }
-                                }
-                        }.buttonStyle(.plain).accessibilityIdentifier("scene.add.text")
-                    } else {
-                        if isCamera {
-                            dockAction(CupertinoGlyph.Scribble, "camera_sculpt_title", "scene.camera.sculpt") {
-                                hierarchyOpen = false; transformOpen = false; addOpen = false
-                                fullscreen = false
-                                model.openPanel(.motionSculpt)
-                            }
-                            .disabled(model.selectedLayer?.locked == true || model.groupInnerSelection != nil)
-                            CameraObjectTargetPicker(identifier: "scene.camera.target") { _ in
-                                dockLabel(CupertinoGlyph.CameraViewfinder, "camera_target_title")
-                            }
+        }
+        .frame(height: panelHeight)
+        .frame(maxWidth: .infinity)
+        .background(AureaSkin.panel)
+        .clipShape(scenePanelShape)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("scene.dock")
+    }
+
+    /// Esqueleto: objeto, pose e IK em cima; as poses e os ossos no painel de sempre.
+    private var skeletonPanel: some View {
+        let canPose: Bool = isModel && !model.poseBones.isEmpty
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                SceneIcon(glyph: CupertinoGlyph.ChevronLeft, label: AureaText.t("edit_back"), tag: "scene.dock.back") { chooseArea(0) }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        SceneWord(label: AureaText.t("s3d_mode_object"), on: !model.rigPoseMode, tag: "scene.mode.object") {
+                            if model.rigPoseMode { model.setRigPose(false) }
                         }
-                        dockAction(CupertinoGlyph.Move, "gizmo_tool_move", "scene.tool.move", selected: model.gizmoTool == 0, hint: GizmoOverlay.hint(model, tool: 0)) {
-                            if model.rigPoseActive { model.choosePoseTool(AureaModel.poseToolMove) } else { model.chooseSceneTool(0) }; transformOpen = true
+                        SceneWord(label: AureaText.t("s3d_mode_pose"), on: model.rigPoseMode && !model.poseIk, tag: "scene.mode.pose", enabled: canPose,
+                                  hint: canPose ? "" : AureaText.t("s3d_no_rig")) {
+                            if !model.rigPoseMode { model.setRigPose(true) }
+                            model.choosePoseTool(AureaModel.poseToolRotate)
                         }
-                        dockAction(CupertinoGlyph.ArrowCounterclockwise, "gizmo_tool_rotate", "scene.tool.rotate", selected: model.gizmoTool == 1, hint: GizmoOverlay.hint(model, tool: 1)) {
-                            if model.rigPoseActive { model.choosePoseTool(AureaModel.poseToolRotate) } else { model.chooseSceneTool(1) }; transformOpen = true
+                        SceneWord(label: AureaText.t("skeleton_ik"), on: model.rigPoseMode && model.poseIk, tag: "scene.tool.ik", enabled: canPose) {
+                            if !model.rigPoseMode { model.setRigPose(true) }
+                            model.choosePoseTool(AureaModel.poseToolIk)
                         }
-                        if !model.rigPoseActive {
-                            dockAction(CupertinoGlyph.ArrowDownRightSquare, "gizmo_tool_scale", "scene.tool.scale", selected: model.gizmoTool == 2, hint: GizmoOverlay.hint(model, tool: 2)) { model.chooseSceneTool(2); transformOpen = true }
-                        }
-                        dockAction(CupertinoGlyph.CircleLefthalfFill, "scene_material", "scene.material", openMaterial)
-                            .disabled(!isModel && !(model.selectedLayer?.kind == 4 && model.selectedLayer?.threeD == true))
-                        if model.selectedLayer?.kind == 9 {
-                            dockAction(CupertinoGlyph.Lightbulb, "pn_t3d_lighting", "scene.light") { lights = true }
-                        }
-                        dockAction(CupertinoGlyph.SuitDiamond, "s3d_animation", "scene.animation") { chooseArea(0); expanded = true; transformOpen = false }
-                        if isModel {
-                            dockAction(CupertinoGlyph.SquareOnSquare, "shape3d_parts", "scene.parts") { Panel3DRequest.tab = .parts; model.face3D = .object; openMaterial() }
-                        }
-                        dockAction(CupertinoGlyph.SmallcircleCircle, "om_ap_tf_pivot", "scene.pivot") { model.transformTab = 4; model.openPanel(.transform); transformPanel = true }
                     }
-                    Menu {
-                        Button(AureaText.t("fx_model_repeat")) { openAddon(fxEffectTypeId("aurea.3d.replicator")) }
-                            .disabled(!isModel || model.selectedLayer?.locked == true).accessibilityIdentifier("scene.addons.repeater")
-                        Button(AureaText.t("fx3d_name_deform")) { openAddon(fxEffectTypeId(SceneTool3D.deform)) }
-                            .disabled(!isModel || model.selectedLayer?.locked == true).accessibilityIdentifier("scene.addons.deform")
-                        Button(AureaText.t("fx3d_name_scatter")) { openAddon(fxEffectTypeId(SceneTool3D.scatter)) }
-                            .disabled(!isModel || model.selectedLayer?.locked == true).accessibilityIdentifier("scene.addons.scatter")
-                        Button(AureaText.t("fx3d_name_physics")) { openAddon(fxEffectTypeId(SceneTool3D.physics)) }
-                            .disabled(!isModel || model.selectedLayer?.locked == true).accessibilityIdentifier("scene.addons.physics")
-                        Button(AureaText.t("fx3d_name_camera_motion")) { openAddon(fxEffectTypeId(SceneTool3D.cameraMotion)) }
-                            .disabled(model.selectedLayer?.kind != 8 || model.selectedLayer?.locked == true).accessibilityIdentifier("scene.addons.cameraMotion")
-                        Button(AureaText.t("fx_model_toon")) { openAddon(fxEffectTypeId("aurea.3d.toon")) }
-                            .disabled(!isModel || model.selectedLayer?.locked == true).accessibilityIdentifier("scene.addons.toon")
-                        Button(AureaText.t("scene_drawing_plane")) {
-                            model.exitSceneEditor()
-                            model.startDrawing(inScene: true)
-                        }.accessibilityIdentifier("scene.addons.drawing")
-                        Divider()
-                        ScenePluginMenuItems(onShader: openAddon)
-                    } label: { dockLabel(CupertinoGlyph.Sparkles, "scene_addons") }
-                        .accessibilityIdentifier("scene.addons")
-                }.padding(.horizontal, 4)
+                }
+            }.frame(height: SceneDims.tabs)
+            SkeletonPanelView().environmentObject(model).frame(height: max(0, panelHeight - SceneDims.tabs))
+        }
+    }
+
+    /// Nada escolhido: o que entra na cena com um toque (o + abre a lista completa).
+    private var addTools: [SceneTool] {
+        [
+            SceneTool(id: "scene.add.model", glyph: CupertinoGlyph.Cube, label: AureaText.t("s3d_mobile_models")) { browseAddTab(5) },
+            SceneTool(id: "scene.add.text", glyph: CupertinoGlyph.Textformat, label: AureaText.t("sh_add_text_3d"), locked: Text3DGate.locked()) {
+                _ = model.addText3D(content: AureaText.t("panel_texto"), depth: 0.25)
+            },
+            SceneTool(id: "scene.add.light", glyph: CupertinoGlyph.Lightbulb, label: AureaText.t("s3d_tab_light")) { lights = true },
+            SceneTool(id: "scene.add.camera", glyph: CupertinoGlyph.Videocam, label: AureaText.t("scene_view_camera")) { model.addCamera() },
+            SceneTool(id: "scene.add.media", glyph: CupertinoGlyph.PhotoOnRectangle, label: AureaText.t("sh_add_tab_media")) { browseAddTab(1) },
+        ]
+    }
+
+    /// Texto e imagem com relevo também têm material.
+    private var hasMaterial: Bool {
+        guard let layer = model.selectedLayer else { return false }
+        if isModel || (layer.kind == 4 && layer.threeD) { return true }
+        guard layer.threeD, layer.kind == 1 || layer.kind == 3 else { return false }
+        return model.engine.text3D(forLayer: layer.id) != nil || !(model.engine.image3D(forLayer: layer.id) ?? []).isEmpty
+    }
+
+    /// Objeto escolhido: só as ferramentas que valem para ele.
+    private var objectTools: [SceneTool] {
+        let layer = model.selectedLayer
+        let isShape: Bool = layer?.kind == 4 && layer?.threeD == true
+        var tools: [SceneTool] = []
+        if isCamera && layer?.locked == false {
+            if model.groupInnerSelection == nil {
+                tools.append(SceneTool(id: "scene.camera.sculpt", glyph: CupertinoGlyph.Scribble, label: AureaText.t("camera_sculpt_title")) {
+                    hierarchyOpen = false; addOpen = false
+                    fullscreen = false
+                    model.openPanel(.motionSculpt)
+                })
             }
-        }.frame(height: dockHeight).background(AureaColors.editorBar).foregroundStyle(AureaColors.text)
-            .accessibilityIdentifier("scene.dock")
-    }
-    private func dockLabel(_ glyph: Character, _ key: String, selected: Bool = false) -> some View {
-        VStack(spacing: 4) {
-            CupertinoGlyph.text(glyph, size: 21).foregroundStyle(selected ? AureaColors.accent : AureaColors.text)
-            Text(AureaText.t(key)).font(.aurea(size: dockText)).lineLimit(1).multilineTextAlignment(.center)
-        }.padding(.horizontal, 10).frame(minWidth: 68).frame(height: dockHeight - 12)
-            .background(selected ? AureaColors.accentDim : AureaColors.editorGlyphBox, in: RoundedRectangle(cornerRadius: 12))
-    }
-    private func dockAction(_ glyph: Character, _ key: String, _ id: String, selected: Bool = false, hint: String = "", _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { dockLabel(glyph, key, selected: selected) }.buttonStyle(.plain)
-            .accessibilityElement(children: .ignore).accessibilityLabel(AureaText.t(key)).accessibilityIdentifier(id)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .accessibilityHint(hint)
-    }
-    private var transformValues: some View {
-        let tool = model.gizmoTool
-        let property: UInt32 = tool == 1 ? 6 : tool == 2 ? 3 : 0
-        let key = tool == 1 ? "rotation" : tool == 2 ? "scale" : "position"
-        let values = (model.detail[key] as? [NSNumber] ?? []).map(\.floatValue)
-        return HStack(spacing: 2) {
-            ForEach(0..<3, id: \.self) { axis in
-                let value: Float = axis < values.count ? values[axis] : 0
-                Button {
-                    guard let id = model.primarySelection else { return }
-                    let project = model.projectGeneration
-                    let composition = (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value
-                    model.numericKeypad = KeypadRequest(title: ["X", "Y", "Z"][axis], value: value, unit: tool == 1 ? "°" : "",
-                                                       min: -.infinity, max: .infinity, decimals: 3) { amount in
-                        guard model.projectGeneration == project, model.primarySelection == id,
-                              (model.composition[AureaCompositionId] as? NSNumber)?.uint64Value == composition else { return }
-                        model.setTransform(property + UInt32(axis), value: amount, layer: id)
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(["X", "Y", "Z"][axis]).foregroundStyle(AureaColors.muted)
-                        Text(String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), value)).lineLimit(1).minimumScaleFactor(0.7)
-                    }.font(.aurea(size: 12)).frame(maxWidth: .infinity).frame(minHeight: 44)
-                }.buttonStyle(.plain).disabled(model.selectedLayer?.locked ?? true)
-                    .accessibilityLabel(AureaText.t(tool == 1 ? "s3d_rotation" : tool == 2 ? "s3d_scale" : "s3d_position") + " " + ["X", "Y", "Z"][axis])
-                    .accessibilityValue(String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), value))
-                    .accessibilityIdentifier("scene.transform.\(axis)")
-            }
-        }.padding(.horizontal, 8).foregroundStyle(AureaColors.text)
-            .background(AureaColors.editorCanvas.opacity(0.94), in: Capsule())
-            .accessibilityIdentifier("scene.transform.panel")
+            tools.append(SceneTool(id: "scene.camera.target", glyph: CupertinoGlyph.CameraViewfinder, label: AureaText.t("camera_target_title"), wrap: { face in
+                AnyView(CameraObjectTargetPicker(identifier: "scene.camera.target") { _ in face })
+            }))
+        }
+        if hasMaterial {
+            tools.append(SceneTool(id: "scene.material", glyph: CupertinoGlyph.CircleLefthalfFill, label: AureaText.t("scene_material")) { openMaterial() })
+        }
+        if layer?.kind == 9 {
+            tools.append(SceneTool(id: "scene.light", glyph: CupertinoGlyph.Lightbulb, label: AureaText.t("pn_t3d_lighting")) { lights = true })
+        }
+        tools.append(SceneTool(id: "scene.animation", glyph: CupertinoGlyph.Scribble, label: AureaText.t("s3d_animation")) { expanded.toggle() })
+        if isModel || isShape {
+            tools.append(SceneTool(id: "scene.parts", glyph: CupertinoGlyph.SquareOnSquare, label: AureaText.t("shape3d_parts")) {
+                Panel3DRequest.tab = .parts; model.face3D = .object; openMaterial()
+            })
+        }
+        if isModel {
+            tools.append(SceneTool(id: "scene.skeleton", glyph: CupertinoGlyph.PersonCropCircle, label: AureaText.t("skeleton_title")) { chooseArea(Self.skeletonArea) })
+        }
+        tools.append(SceneTool(id: "scene.pivot", glyph: CupertinoGlyph.SmallcircleCircle, label: AureaText.t("om_ap_tf_pivot")) {
+            model.transformTab = 4; model.openPanel(.transform); transformPanel = true
+        })
+        tools.append(SceneTool(id: "scene.addons", glyph: CupertinoGlyph.Sparkles, label: AureaText.t("scene_extras"), wrap: { face in
+            AnyView(Menu { extrasMenu } label: { face }
+                .accessibilityLabel(AureaText.t("scene_extras")).accessibilityIdentifier("scene.addons"))
+        }))
+        return tools
     }
 
     // --- Os menus ------------------------------------------------------------
-    @ViewBuilder private var modeMenu: some View {
-        let canPose = isModel && !model.poseBones.isEmpty
-        checked(AureaText.t("s3d_mode_object"), !model.rigPoseMode) { if model.rigPoseMode { model.setRigPose(false) } }
-            .accessibilityIdentifier("scene.mode.object")
-        checked(AureaText.t("s3d_mode_pose") + (canPose ? "" : " — " + AureaText.t("s3d_no_rig")), model.rigPoseMode) { model.setRigPose(true) }
-            .disabled(!canPose)
-            .accessibilityIdentifier("scene.mode.pose")
-        Button(AureaText.t("s3d_menu_select")) {
-            if model.rigPoseActive { model.choosePoseTool(AureaModel.poseToolSelect) } else { model.chooseSceneTool(AureaModel.sceneToolSelect) }
-        }.accessibilityIdentifier("scene.tool.select")
-        Button(AureaText.t("s3d_tool_hand")) {
-            if model.rigPoseActive { model.choosePoseTool(AureaModel.poseToolHand) } else { model.chooseSceneTool(AureaModel.sceneToolHand) }
-        }.accessibilityIdentifier("scene.tool.hand")
-        if model.rigPoseActive {
-            Button(AureaText.t("skeleton_ik")) { model.choosePoseTool(AureaModel.poseToolIk) }.accessibilityIdentifier("scene.tool.ik")
+    /// O que não serve para este objeto não aparece (antes ficava apagado, enchendo a lista).
+    @ViewBuilder private var extrasMenu: some View {
+        let unlocked: Bool = model.selectedLayer?.locked == false
+        if isModel && unlocked {
+            Button(AureaText.t("fx_model_repeat")) { openAddon(fxEffectTypeId("aurea.3d.replicator")) }.accessibilityIdentifier("scene.addons.repeater")
+            Button(AureaText.t("fx3d_name_deform")) { openAddon(fxEffectTypeId(SceneTool3D.deform)) }.accessibilityIdentifier("scene.addons.deform")
+            Button(AureaText.t("fx3d_name_scatter")) { openAddon(fxEffectTypeId(SceneTool3D.scatter)) }.accessibilityIdentifier("scene.addons.scatter")
+            Button(AureaText.t("fx3d_name_physics")) { openAddon(fxEffectTypeId(SceneTool3D.physics)) }.accessibilityIdentifier("scene.addons.physics")
+            Button(AureaText.t("fx3d_name_force")) { openAddon(fxEffectTypeId(SceneTool3D.force)) }.accessibilityIdentifier("scene.addons.force")
+            Button(AureaText.t("fx_model_toon")) { openAddon(fxEffectTypeId("aurea.3d.toon")) }.accessibilityIdentifier("scene.addons.toon")
         }
-        Button(AureaText.t(model.gizmoLocalSpace ? "s3d_space_local" : "s3d_space_global")) { model.gizmoLocalSpace.toggle() }
-    }
-    @ViewBuilder private var moreMenu: some View {
-        if model.rigPoseActive { poseMenu } else { objectMenu }
+        if isCamera && unlocked {
+            Button(AureaText.t("fx3d_name_camera_motion")) { openAddon(fxEffectTypeId(SceneTool3D.cameraMotion)) }.accessibilityIdentifier("scene.addons.cameraMotion")
+        }
+        Button(AureaText.t("scene_drawing_plane")) { drawPlane() }.accessibilityIdentifier("scene.addons.drawing")
+        Divider()
+        ScenePluginMenuItems(onShader: openAddon)
     }
     private func checked(_ label: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { if on { Label(label, systemImage: "checkmark") } else { Text(label) } }
     }
+    private func choice(_ key: String, _ value: String, _ tag: String, _ action: @escaping () -> Void) -> some View {
+        Button(AureaText.t(key) + ": " + AureaText.t(value), action: action).accessibilityIdentifier(tag)
+    }
+    /// O ⋯ da cena: o que vale para a tela e, com objeto escolhido, duplicar e excluir.
+    @ViewBuilder private var moreMenu: some View {
+        choice("scene_axes", model.gizmoLocalSpace ? "scene_axes_local" : "scene_axes_world", "scene.more.axes") { model.gizmoLocalSpace.toggle() }
+        choice("scene_autokey", model.autoKeyTransforms ? "common_on" : "common_off", "scene.more.autokey") { model.autoKeyTransforms.toggle() }
+        choice("scene_guides", ViewModeState.shared.hideOverlay ? "scene_guides_off" : "scene_guides_on", "scene.more.guides") { ViewModeState.shared.hideOverlay.toggle() }
+        checked(AureaText.t("s3d_fullscreen"), fullscreen) { fullscreen.toggle() }.accessibilityIdentifier("scene.more.fullscreen")
+        if !model.selection.isEmpty {
+            let rows = model.layers.filter { model.selection.contains($0.id) }
+            let only: String? = rows.count == 1 ? rows[0].name : nil
+            Divider()
+            Button(AureaText.t("s3d_duplicate")) { model.duplicateSelectedLayers() }.accessibilityIdentifier("scene.duplicate")
+            Button(only.map { AureaText.t("s3d_delete_named", $0) } ?? AureaText.t("editor_excluir_selecao"), role: .destructive) {
+                model.deleteSelectedLayers(ripple: false)
+            }
+            .disabled(!rows.contains { !$0.locked })
+            .accessibilityIdentifier("scene.delete")
+        }
+    }
+    /// As vistas prontas (toque na bússola) e as duas maneiras de tocar na cena sem mexer no objeto.
     @ViewBuilder private var viewMenu: some View {
-        Button(AureaText.t("s3d_fullscreen")) { fullscreen.toggle() }.accessibilityIdentifier("scene.fullscreen")
-        Button(AureaText.t("s3d_view_frame")) { Scene3DNav.frameAll(model) }
-        checked(AureaText.t("s3d_view_camera"), model.sceneCameraView) { model.toggleSceneCameraView() }
+        Button(AureaText.t("s3d_view_frame")) { Scene3DNav.frameAll(model) }.accessibilityIdentifier("scene.viewport.frame")
         Divider()
         Button(AureaText.t("om_view_front")) { model.snapSceneView(yaw: 0, pitch: 0) }
         Button(AureaText.t("om_view_back")) { model.snapSceneView(yaw: 180, pitch: 0) }
@@ -2856,60 +2860,16 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
         Button(AureaText.t("om_view_top")) { model.snapSceneView(yaw: model.sceneYaw, pitch: 80) }
         Button(AureaText.t("om_view_bottom")) { model.snapSceneView(yaw: model.sceneYaw, pitch: -80) }
         Divider()
-        checked(AureaText.t("s3d_overlays"), !ViewModeState.shared.hideOverlay) { ViewModeState.shared.hideOverlay.toggle() }
-        if model.rigPoseActive {
-            checked(AureaText.t("skeleton_show"), !model.skeletonHidden) { model.skeletonHidden.toggle() }
-        }
-    }
-    @ViewBuilder private var selectMenu: some View {
-        if model.rigPoseActive {
-            Button(AureaText.t("s3d_select_none")) { model.choosePoseBone(-1) }.disabled(model.poseBone < 0)
-            Button(AureaText.t("skeleton_bones")) { chooseArea(Self.skeletonArea) }
-        } else {
-            Button(AureaText.t("s3d_select_all")) { model.selectAll() }
-            Button(AureaText.t("s3d_select_none")) { model.clearSelection() }.disabled(model.selection.isEmpty)
-            Divider()
-            ForEach(model.layers.filter { $0.threeD }) { o in
-                checked(o.name, o.id == model.primarySelection) { model.select(layerId: o.id, additive: false, openOptions: false) }
-            }
-        }
-    }
-    @ViewBuilder private var poseMenu: some View {
-        Button(AureaText.t("rig_key_bone")) { model.togglePoseKey(all: false) }.disabled(model.poseBone < 0)
-        Button(AureaText.t("rig_key_all")) { model.togglePoseKey(all: true) }
-        Divider()
-        Button(AureaText.t("skeleton_copy")) { model.copyPose() }
-        Button(AureaText.t("skeleton_paste")) { model.pastePose() }.disabled(model.poseClipboard.isEmpty)
-        Button(AureaText.t("skeleton_mirror_pose")) { model.mirrorPose(all: true) }
-        Divider()
-        Button(AureaText.t("skeleton_zero_pose")) { model.zeroPose(all: true) }
-        Button(AureaText.t("rig_reset_all")) { model.resetPose(all: true) }
-    }
-    @ViewBuilder private var objectMenu: some View {
-        let selected = model.selectedLayer
-        Button(AureaText.t("s3d_insert_key_desc")) { model.toggleSceneKey() }.disabled(selected == nil)
-        Button(AureaText.t("s3d_duplicate")) {
-            model.duplicateSelectedLayers()
-        }.disabled(selected == nil)
-        if isModel || (selected?.kind == 4 && selected?.threeD == true) {
-            Divider()
-            Button(AureaText.t("scene_material")) { openMaterial() }
-        }
-        if selected?.kind == 9 {
-            Divider()
-            Button(AureaText.t("pn_t3d_lighting")) { lights = true }
-        }
-        if isModel {
-            Divider()
-            Button(AureaText.t("skeleton_title")) { chooseArea(Self.skeletonArea) }
-            Button(AureaText.t("mocap_title")) { Panel3DRequest.tab = .rig; openMaterial() }
-        }
-        Divider()
-        if let selected {
-            Button(AureaText.t("s3d_delete_named", selected.name), role: .destructive) {
-                model.select(layerId: selected.id, additive: false, openOptions: false); model.deleteSelectedLayers()
-            }
-        }
+        if pose { checked(AureaText.t("skeleton_show"), !model.skeletonHidden) { model.skeletonHidden.toggle() } }
+        checked(AureaText.t("s3d_tool_hand"), model.sceneHand) {
+            if pose { model.choosePoseTool(model.sceneHand ? AureaModel.poseToolRotate : AureaModel.poseToolHand) }
+            else { model.chooseSceneTool(model.sceneHand ? model.gizmoTool : AureaModel.sceneToolHand) }
+        }.accessibilityIdentifier("scene.tool.hand")
+        let picking: Bool = model.sceneSelectOnly && !model.sceneHand
+        checked(AureaText.t("s3d_menu_select"), picking) {
+            if pose { model.choosePoseTool(picking ? AureaModel.poseToolRotate : AureaModel.poseToolSelect) }
+            else { model.chooseSceneTool(picking ? model.gizmoTool : AureaModel.sceneToolSelect) }
+        }.accessibilityIdentifier("scene.tool.select")
     }
 
     /// Barra do Corrigir esqueleto (RigFixBar do SceneLayoutWorkspace.kt): dica, progresso dos pesos e concluir.
@@ -2941,8 +2901,6 @@ struct ShellMediaPicker: UIViewControllerRepresentable {
 // =============================================================================
 
 private enum Scene3DNav {
-    static let fill = Color(hex: 0xE6151C24)
-    static let tool: CGFloat = 34
     /// Vista inicial e sem zoom/pan do palco.
     @MainActor static func frameAll(_ model: AureaModel) {
         StageViewZoom.shared.reset(engine: model.engine)
@@ -2951,8 +2909,15 @@ private enum Scene3DNav {
 }
 
 extension AureaModel {
-    /// Há chave de transformação da camada escolhida no cabeçote?
+    /// Há chave no cabeçote: do osso (na pose) ou da transformação do objeto escolhido.
     var sceneKeyHere: Bool {
+        guard rigPoseMode && !poseBones.isEmpty, let id = primarySelection else { return objectKeyHere }
+        let now = localPlayhead
+        return (keysForLayer(id) ?? []).contains {
+            $0.property == 45 && $0.time == now && (poseBone < 0 || $0.effectIndex == UInt32(poseBone))
+        }
+    }
+    private var objectKeyHere: Bool {
         guard let id = primarySelection, let d = engine.layerDetail(id) else { return false }
         let keyMask = (d["keyAtPlayhead"] as? NSNumber)?.uint32Value ?? 0
         return (0..<9).contains { keyMask & (1 << UInt32($0)) != 0 }
@@ -2974,21 +2939,10 @@ extension AureaModel {
         endGesture()
         refreshModel(force: true)
     }
-    func deleteKeysTogether(layer: Int64, keys: [KeyframeItem]) {
-        guard !keys.isEmpty else { return }
-        beginGesture("apagar keyframes")
-        mutate { core in
-            for k in keys {
-                core.deleteKeyframe(forLayer: layer, property: k.property, effectIndex: k.effectIndex, paramIndex: k.paramIndex, time: k.time)
-            }
-        }
-        endGesture()
-        refreshModel(force: true)
-    }
     /// A chave do objeto escolhido, mesmo no modo pose.
     func toggleObjectKey() {
         guard let id = primarySelection, let d = engine.layerDetail(id) else { return }
-        let any = sceneKeyHere
+        let any = objectKeyHere
         let values = ["position", "scale", "rotation"].flatMap { (d[$0] as? [NSNumber] ?? []).prefix(3).map(\.floatValue) }
         let local = localPlayhead
         beginGesture("chave da cena 3d")
@@ -3004,19 +2958,6 @@ extension AureaModel {
     }
 }
 
-private struct Scene3DPill: View {
-    let label: String
-    let glyph: Character?
-    var body: some View {
-        HStack(spacing: 7) {
-            if let glyph { CupertinoGlyph.text(glyph, size: 15) }
-            if !label.isEmpty { Text(label).font(.aurea(size: 13)).lineLimit(1) }
-            CupertinoGlyph.text(CupertinoGlyph.ChevronDown, size: 11, color: AureaColors.muted)
-        }.foregroundStyle(AureaColors.text).padding(.horizontal, 10).frame(height: 32)
-            .background(AureaColors.editorRowPill, in: RoundedRectangle(cornerRadius: 9))
-    }
-}
-
 // =============================================================================
 // 0.4.6: a nova Cena 3D — menu Adicionar e área de baixo (par do
 // SceneLayoutWorkspace.kt: StudioAddMenu, StudioTimeline, StudioProperties,
@@ -3028,6 +2969,7 @@ private struct Scene3DPill: View {
     let onClose: () -> Void
     let onBrowseModels: () -> Void
     let onBrowseMedia: () -> Void
+    let onDrawPlane: () -> Void
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -3049,8 +2991,8 @@ private struct Scene3DPill: View {
                                 Text(AureaText.t("s3d_import_formats")).font(.aurea(size: 11)).opacity(0.75)
                             }
                             Spacer()
-                        }.foregroundStyle(AureaColors.onAction).padding(.horizontal, 14).padding(.vertical, 12)
-                            .background(AureaColors.accent, in: RoundedRectangle(cornerRadius: 12))
+                        }.foregroundStyle(Color.white).padding(.horizontal, 14).padding(.vertical, 12)
+                            .background { sceneLeafShape.fill(AureaSkin.play) }
                     }.buttonStyle(.plain)
                     section("shape3d_title")
                     let shapes = ["s3d_cube", "s3d_sphere", "s3d_cylinder", "s3d_cone", "s3d_pyramid", "s3d_torus"]
@@ -3069,6 +3011,7 @@ private struct Scene3DPill: View {
                         (CupertinoGlyph.Videocam, "panel_camera_3d", { model.addCamera() }),
                         (CupertinoGlyph.SmallcircleCircle, "s3d_empty", { model.addNull(threeD: true) }),
                         (CupertinoGlyph.Camera, "real_camera_title", { model.startRealCamera() }),
+                        (CupertinoGlyph.Pencil, "scene_drawing_plane", onDrawPlane),
                     ])
                 }.padding(12)
             }
@@ -3076,7 +3019,7 @@ private struct Scene3DPill: View {
         .background(AureaColors.editorPanel)
     }
     private func section(_ key: String) -> some View {
-        Text(AureaText.t(key).uppercased()).font(.aurea(size: 11, weight: .semibold)).foregroundStyle(AureaColors.muted)
+        Text(AureaText.t(key)).font(.aurea(size: 12.5, weight: .semibold)).foregroundStyle(AureaColors.muted)
     }
     /// `locked`: o rótulo do item pago sem o acesso (0.5.4, Texto 3D), que leva o cadeado.
     private func grid(locked: String? = nil, shapeIcons: Bool = false, _ items: [(Character, String, () -> Void)]) -> some View {
@@ -3093,8 +3036,8 @@ private struct Scene3DPill: View {
                             else { CupertinoGlyph.text(item.0, size: 22) }
                         }.overlay(alignment: .topTrailing) { if locked == item.1 { HyperLockBadge().offset(x: 14, y: -6) } }
                         Text(label).font(.aurea(size: 12)).lineLimit(2).multilineTextAlignment(.center)
-                    }.foregroundStyle(AureaColors.text).frame(maxWidth: .infinity).padding(.vertical, 12).padding(.horizontal, 4)
-                        .background(AureaColors.chip, in: RoundedRectangle(cornerRadius: 12))
+                    }.foregroundStyle(AureaColors.text).frame(maxWidth: .infinity).padding(.vertical, 10).padding(.horizontal, 4)
+                        .contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel(AureaText.t("s3d_add_named", label))
             }
         }
@@ -3109,17 +3052,9 @@ private struct Scene3DLane: Hashable {
 
 @MainActor private struct Scene3DStudioBottom: View {
     @EnvironmentObject private var model: AureaModel
-    let area: Int
     let wide: Bool
-    let isModel: Bool
-    let onArea: (Int) -> Void
-    let onAdd: () -> Void
-    let openMaterial: () -> Void
-    let openLights: () -> Void
+    let showGraph: Bool
     let openCurve: () -> Void
-    let more: AnyView
-    var showToolbar = true
-    var showGraph = true
     @State private var pickedLane: Scene3DLane?
     @State private var pickedFrame = 0
     @State private var folded = false
@@ -3130,16 +3065,13 @@ private struct Scene3DLane: Hashable {
     @State private var dragTo: Int?
     @State private var gestureOriginFrame: CGFloat?
     @State private var compactCenterFrame: CGFloat?
-    private var labels: CGFloat { showGraph ? (wide ? 168 : 140) : (wide ? 120 : 110) }
+    private var labels: CGFloat { wide ? 140 : 104 }
     private static let compactPointsPerSecond: CGFloat = 72
     private var compactPixelsPerFrame: CGFloat { Self.compactPointsPerSecond / max(1, CGFloat(model.compositionFps)) }
     private var centerFrame: CGFloat { compactCenterFrame ?? CGFloat(model.status.playhead) }
-    private static let rowHeight: CGFloat = 26
-    private static let ruler: CGFloat = 24
+    private static let rowHeight: CGFloat = SceneDims.lane
+    private static let ruler: CGFloat = SceneDims.ruler
     private static let pad: CGFloat = 10
-    private var areas: [String] {
-        ["s3d_animation", "s3d_area_properties", "s3d_area_outliner"] + (isModel ? ["skeleton_title"] : [])
-    }
     private var pose: Bool { model.rigPoseMode && !model.poseBones.isEmpty }
     private var activeLane: Scene3DLane? {
         if let pickedLane { return pickedLane }
@@ -3147,110 +3079,11 @@ private struct Scene3DLane: Hashable {
         return Scene3DLane(layer: id, node: pose ? model.poseBone : -1)
     }
     var body: some View {
-        VStack(spacing: 0) {
-            if showToolbar { toolbar }
-            Group {
-                switch area {
-                case 0: animation
-                case 1: properties
-                case 2: outliner
-                default: SkeletonPanelView().environmentObject(model)
-                }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .background(AureaColors.editorCanvas)
+        animation
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
         .environment(\.layoutDirection, .leftToRight)
         .onChange(of: model.primarySelection) { _ in pickedLane = nil; folded = false }
-    }
-
-    // --- A barra do painel ---------------------------------------------------
-    // Deitado cabe numa linha; em pé são duas.
-    @ViewBuilder private var toolbar: some View {
-        if wide {
-            HStack(spacing: 0) {
-                areaMenu
-                Spacer(minLength: 4)
-                editButtons
-                Rectangle().fill(AureaColors.editorBarLine).frame(width: 1, height: 20)
-                transport
-                Spacer(minLength: 4)
-                keyButtons
-            }.padding(.horizontal, 6).frame(height: 40)
-        } else {
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    areaMenu
-                    Spacer(minLength: 4)
-                    editButtons
-                }.frame(height: 40)
-                HStack(spacing: 0) {
-                    transport
-                    Spacer(minLength: 4)
-                    keyButtons
-                }.frame(height: 40)
-            }.padding(.horizontal, 6)
-        }
-    }
-    private var areaMenu: some View {
-        let keys = areas
-        let current = keys[min(area, keys.count - 1)]
-        return Menu {
-            ForEach(Array(keys.enumerated()), id: \.offset) { i, key in
-                Button { onArea(i) } label: {
-                    if i == area { Label(AureaText.t(key), systemImage: "checkmark") } else { Text(AureaText.t(key)) }
-                }
-            }
-        } label: {
-            Scene3DPill(label: AureaText.t(current), glyph: CupertinoGlyph.PersonCropCircle)
-        }.accessibilityIdentifier("scene.area")
-    }
-    private var editButtons: some View {
-        HStack(spacing: 0) {
-            action(CupertinoGlyph.Plus, "panel_adicionar", "scene.add", onAdd)
-            icon(CupertinoGlyph.ArrowUturnLeft, "editor_desfazer") { model.undo() }
-            icon(CupertinoGlyph.ArrowUturnRight, "editor_refazer") { model.redo() }
-        }
-    }
-    private var transport: some View {
-        let playing = model.status.playing != 0
-        return HStack(spacing: 0) {
-            icon(playing ? CupertinoGlyph.PauseFill : CupertinoGlyph.PlayFill, playing ? "s3d_pause" : "s3d_play") {
-                if playing { model.pause() } else { model.play() }
-            }
-            icon(CupertinoGlyph.BackwardEnd, "s3d_prev_key") { _ = model.stepToKeyframe(-1) }
-            icon(CupertinoGlyph.ForwardEnd, "s3d_next_key") { _ = model.stepToKeyframe(1) }
-            Menu {
-                Button(AureaText.t("s3d_insert_key_desc")) { model.toggleSceneKey() }
-                Button(AureaText.t("s3d_delete_key")) { deleteKey() }
-                Button { model.autoKeyTransforms.toggle() } label: {
-                    let text = AureaText.t(model.autoKeyTransforms ? "s3d_autokey_on" : "s3d_autokey_off")
-                    if model.autoKeyTransforms { Label(text, systemImage: "checkmark") } else { Text(text) }
-                }
-            } label: {
-                Scene3DPill(label: "", glyph: CupertinoGlyph.SuitDiamond)
-            }.accessibilityLabel(AureaText.t("s3d_insert_key_desc")).accessibilityIdentifier("scene.key.menu")
-        }
-    }
-    private var keyButtons: some View {
-        HStack(spacing: 0) {
-            action(CupertinoGlyph.SuitDiamond, "s3d_insert_key_desc", "scene.key") { model.toggleSceneKey() }
-            icon(CupertinoGlyph.Scribble, "s3d_curve") { showCurve() }
-            Menu { more } label: {
-                CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: 18, color: AureaColors.text).frame(width: 40, height: 36).contentShape(Rectangle())
-            }.accessibilityLabel(AureaText.t("s3d_more")).accessibilityIdentifier("scene.more")
-        }
-    }
-    private func icon(_ glyph: Character, _ key: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            CupertinoGlyph.text(glyph, size: 18, color: AureaColors.text).frame(width: 40, height: 36).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(AureaText.t(key))
-    }
-    private func action(_ glyph: Character, _ key: String, _ id: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            CupertinoGlyph.text(glyph, size: 16, color: AureaColors.onAction).frame(width: 38, height: 30)
-                .background(AureaColors.brand, in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(AureaText.t(key)).accessibilityIdentifier(id)
     }
 
     // --- As chaves de cada linha (as mesmas da timeline principal) -----------
@@ -3298,21 +3131,17 @@ private struct Scene3DLane: Hashable {
         var rows: [Scene3DLane] = []
         let layer = model.primarySelection
         let f = AureaModel.boneFloats, bones = model.poseBones
-        for o in objects where !showGraph || o.id == layer || !laneKeys(Scene3DLane(layer: o.id)).isEmpty {
+        for o in objects where showGraph || layer == nil || o.id == layer {
             rows.append(Scene3DLane(layer: o.id))
-            if o.id == layer && !folded {
+            // Os ossos entram na lista só na pose ou com a timeline aberta.
+            if o.id == layer && !folded && (pose || showGraph) {
                 for i in 0..<(bones.count / f) { rows.append(Scene3DLane(layer: o.id, node: Int32(bones[i * f]))) }
             }
         }
         return rows
     }
-    private func deleteKey() {
-        guard let lane = activeLane else { return }
-        let at = pickedLane != nil ? pickedFrame : Int(model.status.playhead)
-        let shift = laneShift(lane.layer)
-        model.deleteKeysTogether(layer: lane.layer, keys: laneKeys(lane).filter { Int($0.time) + shift == at })
-        pickedLane = nil
-    }
+    /// Uma curva precisa de dois keyframes na mesma trilha.
+    private var hasCurve: Bool { (activeLane.map(laneTrack) ?? []).count >= 2 }
     private func showCurve() {
         let keys = activeLane.map(laneTrack) ?? []
         guard let lane = activeLane, keys.count >= 2 else {
@@ -3334,12 +3163,12 @@ private struct Scene3DLane: Hashable {
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 lanes(rows: rows, keys: frames, end: end)
-                if wide && showGraph {
+                if wide && showGraph && hasCurve {
                     Rectangle().fill(AureaColors.editorBarLine).frame(width: 1)
                     curveGraph.frame(width: 176)
                 }
             }
-            if !wide && showGraph {
+            if !wide && showGraph && hasCurve {
                 Rectangle().fill(AureaColors.editorBarLine).frame(height: 1)
                 curveGraph.frame(height: 84)
             }
@@ -3351,7 +3180,7 @@ private struct Scene3DLane: Hashable {
                 ZStack(alignment: .topLeading) {
                     VStack(spacing: 0) {
                         HStack(spacing: 0) {
-                            timelineHeader.frame(width: labels + 1, height: Self.ruler)
+                            Color.clear.frame(width: labels + 1, height: Self.ruler)
                             rulerView(end: end, width: width)
                         }
                         ScrollViewReader { proxy in
@@ -3359,10 +3188,10 @@ private struct Scene3DLane: Hashable {
                                 HStack(alignment: .top, spacing: 0) {
                                     LazyVStack(spacing: 0) {
                                         ForEach(rows, id: \.self) { lane in
-                                            laneLabel(lane, here: (frames[lane] ?? []).contains(Int(model.status.playhead))).id(lane)
+                                            laneLabel(lane).id(lane)
                                         }
                                     }.frame(width: labels)
-                                    Rectangle().fill(AureaColors.editorBarLine).frame(width: 1)
+                                    Color.clear.frame(width: 1)
                                     rowsView(rows: rows, keys: frames, end: end, width: width)
                                 }
                             }
@@ -3384,21 +3213,6 @@ private struct Scene3DLane: Hashable {
     /// Local key-canvas coordinate of the center of the complete panel,
     /// including its label column. Drawing and inverse hit testing share it.
     private func compactHeadX(width: CGFloat) -> CGFloat { (width - labels - 1) / 2 }
-    private var timelineHeader: some View {
-        HStack(spacing: 2) {
-            Text(editClock(Int64(model.status.playhead), model.compositionFps))
-                .font(.aurea(size: 11).monospacedDigit()).lineLimit(1).frame(maxWidth: .infinity)
-            Menu {
-                Button(AureaText.t("s3d_insert_key_desc")) { model.toggleSceneKey() }
-                Button(AureaText.t("s3d_delete_key")) { deleteKey() }.disabled(activeLane == nil)
-                Button(AureaText.t("s3d_curve")) { showCurve() }
-                Button(AureaText.t(model.autoKeyTransforms ? "s3d_autokey_on" : "s3d_autokey_off")) { model.autoKeyTransforms.toggle() }
-            } label: {
-                CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: 18).frame(width: 36, height: Self.ruler)
-                    .contentShape(Rectangle())
-            }.accessibilityLabel(AureaText.t("s3d_more")).accessibilityIdentifier("scene.key.menu")
-        }.foregroundStyle(AureaColors.text)
-    }
     private func frameAt(_ x: CGFloat, end: Int, width: CGFloat) -> Int {
         if !showGraph {
             let raw = centerFrame + (x - compactHeadX(width: width)) / compactPixelsPerFrame
@@ -3407,44 +3221,33 @@ private struct Scene3DLane: Hashable {
         let raw = (x - Self.pad) / max(1, width - Self.pad * 2) * CGFloat(end)
         return min(end, max(0, Int(raw.rounded())))
     }
-    private func laneLabel(_ lane: Scene3DLane, here: Bool) -> some View {
-        let bone = lane.node >= 0
+    private func laneLabel(_ lane: Scene3DLane) -> some View {
+        let bone: Bool = lane.node >= 0
         let row = objects.first { $0.id == lane.layer }
-        let on = lane.layer == model.primarySelection && lane.node == (pose ? model.poseBone : -1)
-        let name = bone ? model.modelNodeName(lane.node) : (row?.name ?? "")
-        return HStack(spacing: 0) {
+        let on: Bool = lane.layer == model.primarySelection && lane.node == (pose ? model.poseBone : -1)
+        let name: String = bone ? model.modelNodeName(lane.node) : (row?.name ?? "")
+        let ink: Color = on ? AureaColors.text : AureaColors.muted
+        let hasBones: Bool = row?.id == model.primarySelection && !model.poseBones.isEmpty && (pose || showGraph)
+        return HStack(spacing: 6) {
             if bone {
-                CupertinoGlyph.text(CupertinoGlyph.Link, size: 12, color: AureaColors.muted).padding(.trailing, 6)
+                CupertinoGlyph.text(CupertinoGlyph.Link, size: 11, color: ink)
+            } else if hasBones {
+                Button { folded.toggle() } label: {
+                    CupertinoGlyph.text(folded ? CupertinoGlyph.ChevronRight : CupertinoGlyph.ChevronDown, size: 11, color: AureaColors.muted)
+                        .frame(width: 20, height: Self.rowHeight, alignment: .leading).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel(AureaText.t(folded ? "s3d_area_expand" : "s3d_area_collapse"))
             } else if let row {
-                Button {
-                    model.mutate { $0.setLayer(row.id, visible: !row.visible) }
-                    model.refreshModel(force: true)
-                } label: {
-                    CupertinoGlyph.text(row.visible ? CupertinoGlyph.Eye : CupertinoGlyph.EyeSlash, size: 15, color: AureaColors.muted)
-                        .frame(width: 22, height: 22).contentShape(Rectangle())
-                }.buttonStyle(.plain).padding(.trailing, 4).accessibilityLabel(row.name)
-                if row.id == model.primarySelection && !model.poseBones.isEmpty {
-                    Button { folded.toggle() } label: {
-                        CupertinoGlyph.text(folded ? CupertinoGlyph.ChevronRight : CupertinoGlyph.ChevronDown, size: 10, color: AureaColors.muted)
-                            .frame(width: 18, height: 18).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel(AureaText.t(folded ? "s3d_area_expand" : "s3d_area_collapse"))
-                }
+                CupertinoGlyph.text(row.visible ? TimelineLayerType.of(row.kind).glyph : CupertinoGlyph.EyeSlash, size: 15, color: ink)
             }
-            Text(name).font(.aurea(size: 12)).foregroundStyle(on ? AureaColors.text : AureaColors.muted).lineLimit(1)
+            Text(name).font(.aurea(size: 12.5, weight: on ? .bold : .medium)).foregroundStyle(ink).lineLimit(1)
             Spacer(minLength: 0)
-            // Cheio = há chave neste instante. Tocar põe ou tira a chave da linha.
-            Button { toggleKey(lane) } label: {
-                Circle().strokeBorder(here ? AureaColors.brand : AureaColors.muted, lineWidth: 1)
-                    .background(Circle().fill(here ? AureaColors.brand : Color.clear))
-                    .frame(width: 11, height: 11).frame(width: 26, height: 26).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel(AureaText.t("s3d_insert_key_desc") + " " + name)
-                .accessibilityAddTraits(here ? [.isSelected] : [])
         }
-        .padding(.leading, bone ? 26 : 8).padding(.trailing, 2)
+        .padding(.leading, bone ? 24 : 12).padding(.trailing, 4)
         .frame(height: Self.rowHeight)
-        .background(on ? AureaColors.editorRowPill : Color.clear)
         .contentShape(Rectangle())
         .onTapGesture { chooseLane(lane) }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
     private func chooseLane(_ lane: Scene3DLane) {
         if lane.node >= 0 {
@@ -3452,16 +3255,6 @@ private struct Scene3DLane: Hashable {
             model.choosePoseBone(lane.node)
         } else {
             model.select(layerId: lane.layer, additive: false, openOptions: false)
-        }
-    }
-    private func toggleKey(_ lane: Scene3DLane) {
-        if lane.node >= 0 {
-            if !model.rigPoseMode { model.setRigPose(true) }
-            model.choosePoseBone(lane.node)
-            model.togglePoseKey(all: false)
-        } else {
-            if lane.layer != model.primarySelection { model.select(layerId: lane.layer, additive: false, openOptions: false) }
-            model.toggleObjectKey()
         }
     }
     /// Régua em segundos: o menor passo com rótulos a pelo menos 56 pt.
@@ -3474,7 +3267,6 @@ private struct Scene3DLane: Hashable {
         let until = showGraph ? seconds : min(seconds, Double(centerFrame + (width - compactHeadX(width: width)) / compactPixelsPerFrame) / fps)
         let tick = AureaColors.editorBarLine, muted = AureaColors.muted
         return Canvas { ctx, size in
-            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(tick.opacity(0.25)))
             var t = floor(from / step) * step
             while t <= until + 0.001 {
                 let x = keyX(Int((t * fps).rounded()), end: end, width: width)
@@ -3483,7 +3275,7 @@ private struct Scene3DLane: Hashable {
                 line.addLine(to: CGPoint(x: x, y: size.height))
                 ctx.stroke(line, with: .color(tick), lineWidth: 1)
                 let text = step < 1 ? String(format: "%.1fs", locale: Locale(identifier: "en_US_POSIX"), t) : "\(Int(t))s"
-                ctx.draw(Text(text).font(.system(size: 10)).foregroundColor(muted), at: CGPoint(x: x + 3, y: 2), anchor: .topLeading)
+                ctx.draw(Text(text).font(.system(size: 10)).foregroundColor(muted), at: CGPoint(x: x, y: 2), anchor: .top)
                 t += step
             }
         }
@@ -3498,26 +3290,37 @@ private struct Scene3DLane: Hashable {
         .accessibilityLabel(AureaText.t("s3d_area_timeline")).accessibilityValue("\(model.status.playhead)")
     }
     private func rowsView(rows: [Scene3DLane], keys: [Scene3DLane: [Int]], end: Int, width: CGFloat) -> some View {
-        let brand = AureaColors.brand, picked = AureaColors.keyframe, line = AureaColors.editorBarLine
+        let picked = AureaColors.keyframe, ink = sceneColor(AmClipColors.ink), join1 = AureaColors.muted.opacity(0.5)
+        let chosen = model.primarySelection
+        let byId: [Int64: LayerItem] = Dictionary(objects.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // As camadas na cor do tema, como na timeline principal (AmClipColors).
+        let bodies: [UInt32: Color] = Dictionary(objects.map { ($0.kind, sceneColor(AureaSkin.layerArgb(kind: Int($0.kind)))) }, uniquingKeysWith: { a, _ in a })
         let height = CGFloat(rows.count) * Self.rowHeight
         return Canvas { ctx, size in
             for (r, lane) in rows.enumerated() {
                 let top = CGFloat(r) * Self.rowHeight
-                var rule = Path()
-                rule.move(to: CGPoint(x: 0, y: top + Self.rowHeight))
-                rule.addLine(to: CGPoint(x: size.width, y: top + Self.rowHeight))
-                ctx.stroke(rule, with: .color(line.opacity(0.5)), lineWidth: 1)
                 let cy = top + Self.rowHeight / 2
+                let on: Bool = lane.layer == chosen
+                let row: LayerItem? = lane.node < 0 ? byId[lane.layer] : nil
+                if let row {
+                    let left: CGFloat = keyX(Int(row.startFrame), end: end, width: width)
+                    let right: CGFloat = keyX(Int(row.endFrame), end: end, width: width)
+                    if right > 0 && left < size.width && right - left > 1 {
+                        let body = CGRect(x: left, y: top + 3, width: right - left, height: Self.rowHeight - 6)
+                        let strength: Double = !row.visible ? 0.22 : on ? 1 : 0.55
+                        ctx.fill(AureaSkin.leaf(body), with: .color((bodies[row.kind] ?? AureaSkin.brand).opacity(strength)))
+                    }
+                }
                 let moving = grabbedLane == lane ? dragTo : nil
                 let shown = (keys[lane] ?? []).map { f -> Int in
                     if let moving, f == grabbedFrame { return moving }
                     return f
                 }
-                if let low = shown.min(), let high = shown.max(), low != high {
+                if row == nil, let low = shown.min(), let high = shown.max(), low != high {
                     var join = Path()
                     join.move(to: CGPoint(x: keyX(low, end: end, width: width), y: cy))
                     join.addLine(to: CGPoint(x: keyX(high, end: end, width: width), y: cy))
-                    ctx.stroke(join, with: .color(brand.opacity(0.5)), lineWidth: 1)
+                    ctx.stroke(join, with: .color(join1), lineWidth: 1)
                 }
                 for f in shown {
                     let x = keyX(f, end: end, width: width), rr: CGFloat = 5.5
@@ -3527,8 +3330,8 @@ private struct Scene3DLane: Hashable {
                     d.addLine(to: CGPoint(x: x, y: cy + rr))
                     d.addLine(to: CGPoint(x: x - rr, y: cy))
                     d.closeSubpath()
-                    let chosen = pickedLane == lane && pickedFrame == f
-                    ctx.fill(d, with: .color(chosen ? picked : brand))
+                    let grabbed: Bool = pickedLane == lane && pickedFrame == f
+                    ctx.fill(d, with: .color(grabbed ? picked : ink.opacity(on ? 1 : 0.6)))
                 }
             }
         }
@@ -3600,16 +3403,20 @@ private struct Scene3DLane: Hashable {
         compactCenterFrame = nil
     }
     private func playheadView(end: Int, width: CGFloat) -> some View {
-        let head = AureaColors.accent
         let frame = min(end, max(0, Int(model.status.playhead)))
         let x = showGraph ? keyX(frame, end: end, width: width) : compactHeadX(width: width)
+        let time: String = sceneClock(showGraph ? frame : Int(centerFrame.rounded()), model.compositionFps)
         return Canvas { ctx, size in
             var line = Path()
-            line.move(to: CGPoint(x: x, y: Self.ruler))
+            line.move(to: CGPoint(x: x, y: Self.ruler - 4))
             line.addLine(to: CGPoint(x: x, y: size.height))
-            ctx.stroke(line, with: .color(head), lineWidth: 1.5)
-            let handle = CGRect(x: x - 6, y: 3, width: 12, height: Self.ruler - 8)
-            ctx.fill(Path(roundedRect: handle, cornerRadius: 3), with: .color(head))
+            ctx.stroke(line, with: .color(AureaColors.text), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            let clock = ctx.resolve(Text(time).font(.aurea(size: 11, weight: .bold).monospacedDigit()).foregroundColor(.white))
+            let half: CGFloat = clock.measure(in: size).width / 2 + 9
+            // Aberta, a ficha encosta na borda em vez de sair da tela.
+            let tx: CGFloat = size.width > half * 2 ? min(size.width - half, max(half, x)) : x
+            ctx.fill(AureaSkin.leaf(CGRect(x: tx - half, y: 1, width: half * 2, height: Self.ruler - 4)), with: .color(AureaSkin.play))
+            ctx.draw(clock, at: CGPoint(x: tx, y: (Self.ruler - 2) / 2), anchor: .center)
         }.frame(width: width)
     }
     /// O gráfico da trilha escolhida, em % entre o menor e o maior valor. Tocar abre o editor.
@@ -3659,95 +3466,37 @@ private struct Scene3DLane: Hashable {
         .accessibilityLabel(AureaText.t("s3d_curve")).accessibilityAddTraits(.isButton).accessibilityIdentifier("scene.graph")
     }
 
-    // --- Propriedades --------------------------------------------------------
-    private var properties: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
-                if let id = model.primarySelection, let row = model.layers.first(where: { $0.id == id }), let d = model.engine.layerDetail(id) {
-                    let keyMask = (d["keyAtPlayhead"] as? NSNumber)?.uint32Value ?? 0
-                    let keyed = (0..<9).contains { keyMask & (1 << UInt32($0)) != 0 }
-                    HStack {
-                        Text(row.name).font(.aurea(size: 13, weight: .semibold)).foregroundStyle(AureaColors.text).lineLimit(1)
-                        Spacer()
-                        Text(keyed ? AureaText.t("s3d_key_here", Int(model.status.playhead)) : AureaText.t("s3d_no_key"))
-                            .font(.aurea(size: 11)).foregroundStyle(keyed ? AureaColors.keyframe : AureaColors.muted)
-                    }
-                    HStack(spacing: 6) {
-                        if row.kind == 10 || (row.kind == 4 && row.threeD) { pill(CupertinoGlyph.CubeFill, AureaText.t("scene_material"), openMaterial) }
-                        if row.kind == 9 { pill(CupertinoGlyph.Lightbulb, AureaText.t("pn_t3d_lighting"), openLights) }
-                        if row.kind == 10 && !model.poseBones.isEmpty && !model.rigPoseMode {
-                            pill(CupertinoGlyph.PersonCropCircle, AureaText.t("rig_pose")) { model.setRigPose(true) }
-                        }
-                    }
-                    // 0.4.6: AutoRig 3D e Motion Capture direto da Cena 3D (o painel abre na aba Esqueleto).
-                    if row.kind == 10 {
-                        HStack(spacing: 6) {
-                            pill(CupertinoGlyph.Sparkles, AureaText.t("rig3d_autorig")) { model.startAutoRig() }
-                            pill(CupertinoGlyph.Videocam, AureaText.t("mocap_title")) { Panel3DRequest.tab = .rig; openMaterial() }
-                        }
-                    }
-                    vec3("s3d_position", d["position"], base: 0, unit: "", step: 10, decimals: 0, id: id)
-                    vec3("s3d_rotation", d["rotation"], base: 6, unit: "°", step: 5, decimals: 0, id: id)
-                    vec3("s3d_scale", d["scale"], base: 3, unit: "", step: 0.1, decimals: 2, id: id)
-                } else {
-                    Text(AureaText.t("s3d_nothing_selected")).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
-                }
-            }.padding(10)
-        }
-    }
-    private func pill(_ glyph: Character, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) { CupertinoGlyph.text(glyph, size: 14); Text(label).font(.aurea(size: 12)).lineLimit(1) }
-                .foregroundStyle(AureaColors.text).padding(.horizontal, 12).frame(height: 40)
-                .background(AureaColors.editorRowPill, in: RoundedRectangle(cornerRadius: 10))
-        }.buttonStyle(.plain)
-    }
-    private func vec3(_ key: String, _ raw: Any?, base: UInt32, unit: String, step: Float, decimals: Int, id: Int64) -> some View {
-        let v = (raw as? [NSNumber] ?? []).map(\.floatValue)
-        return VStack(alignment: .leading, spacing: 1) {
-            Text(AureaText.t(key)).font(.aurea(size: 11)).foregroundStyle(AureaColors.muted)
-            ForEach(0..<3, id: \.self) { k in
-                let value = k < v.count ? v[k] : 0
-                let text = String(format: "%.\(decimals)f", locale: Locale(identifier: "en_US_POSIX"), value) + unit
-                HStack(spacing: 0) {
-                    Button { model.setTransform(base + UInt32(k), value: value - step, layer: id) } label: {
-                        CupertinoGlyph.text(CupertinoGlyph.ChevronLeft, size: 12, color: AureaColors.muted).frame(width: 40, height: 40)
-                    }.buttonStyle(.plain)
-                    Text(["X", "Y", "Z"][k]).font(.aurea(size: 12)).foregroundStyle(AureaColors.muted)
-                    Spacer()
-                    Text(text).font(.aurea(size: 12)).foregroundStyle(AureaColors.text)
-                    Spacer()
-                    Button { model.setTransform(base + UInt32(k), value: value + step, layer: id) } label: {
-                        CupertinoGlyph.text(CupertinoGlyph.ChevronRight, size: 12, color: AureaColors.muted).frame(width: 40, height: 40)
-                    }.buttonStyle(.plain)
-                }
-                .frame(height: 40).background(AureaColors.editorGlyphBox)
-                .clipShape(RoundedRectangle(cornerRadius: k == 1 ? 0 : 10))
-                .gesture(DragGesture(minimumDistance: 4).onChanged { g in
-                    model.setTransform(base + UInt32(k), value: value + Float(g.translation.width) * step * 0.1, layer: id)
-                })
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(AureaText.t(key) + " " + ["X", "Y", "Z"][k]).accessibilityValue(text)
-                .accessibilityAdjustableAction { dir in
-                    model.setTransform(base + UInt32(k), value: value + (dir == .increment ? step : -step), layer: id)
-                }
-            }
-        }
-    }
+}
 
-    // --- Outliner ------------------------------------------------------------
-    private var outliner: some View {
+/// A lista da cena: objetos e, na pose, os ossos do escolhido. Abre sob o nome, no cabeçalho.
+@MainActor private struct Scene3DOutliner: View {
+    @EnvironmentObject private var model: AureaModel
+    let onPicked: () -> Void
+    private var objects: [LayerItem] { model.layers.filter { $0.threeD } }
+    private func transformKeyed(_ k: KeyframeItem) -> Bool { k.effectIndex == UInt32.max && k.property <= 12 && k.timelineVisible }
+    var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(AureaText.t("editor_escalonar_camadas"))
-                    .font(.aurea(size: 13, weight: .semibold)).foregroundStyle(AureaColors.text)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
+                HStack(spacing: 0) {
+                    Text(AureaText.t("scene_objects")).font(.aurea(size: 12.5, weight: .semibold)).foregroundStyle(AureaColors.muted).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if model.layers.count > 1 {
+                        Button { model.selectAll() } label: {
+                            Text(AureaText.t("s3d_select_all")).font(.aurea(size: 13, weight: .semibold)).foregroundStyle(AureaColors.text)
+                                .padding(.horizontal, 14).frame(height: 44).contentShape(Rectangle())
+                        }.buttonStyle(AureaPressStyle(shrink: 0.96)).accessibilityIdentifier("scene.hierarchy.all")
+                    }
+                }.padding(.leading, 14).frame(height: 44)
                 ForEach(objects) { o in
                     let keyed = (model.keysForLayer(o.id) ?? []).contains(where: transformKeyed)
-                    row(depth: 1, glyph: o.kind == 9 ? CupertinoGlyph.Lightbulb : CupertinoGlyph.CubeFill, name: o.name,
-                        on: o.id == model.primarySelection, keyed: keyed, delete: {
+                    row(depth: 1, glyph: TimelineLayerType.of(o.kind).glyph, name: o.name,
+                        on: model.selection.contains(o.id), keyed: keyed, delete: {
                             model.select(layerId: o.id, additive: false, openOptions: false); model.deleteSelectedLayers()
-                        }, object: o) { model.select(layerId: o.id, additive: false, openOptions: false) }
+                        }, object: o) {
+                            model.select(layerId: o.id, additive: false, openOptions: false)
+                            // Na pose a lista continua: o próximo toque costuma ser num osso.
+                            if !model.rigPoseMode { onPicked() }
+                        }
                     if model.rigPoseMode && o.id == model.primarySelection && !model.poseBones.isEmpty {
                         let floats = model.poseBones
                         let count = floats.count / 10
@@ -3758,7 +3507,7 @@ private struct Scene3DLane: Hashable {
                         }
                     }
                 }
-            }.padding(.vertical, 4)
+            }.padding(.bottom, 6)
         }
     }
     private func boneDepth(_ b: [Float], _ i: Int) -> Int {
@@ -3770,12 +3519,14 @@ private struct Scene3DLane: Hashable {
         HStack(spacing: 6) {
             Button(action: action) {
                 HStack(spacing: 6) {
-                    if let glyph { CupertinoGlyph.text(glyph, size: 14, color: AureaColors.muted) } else { Text("◇").font(.system(size: 11)).foregroundStyle(AureaColors.muted) }
-                    Text(name).font(.aurea(size: 13)).foregroundStyle(on ? AureaColors.text : AureaColors.muted).lineLimit(1)
+                    MinDot(on: on)
+                    if let glyph { CupertinoGlyph.text(glyph, size: 17, color: on ? AureaColors.text : AureaColors.muted) } else { Text("◇").font(.system(size: 11)).foregroundStyle(AureaColors.muted) }
+                    Text(name).font(.aurea(size: 13.5, weight: on ? .bold : .medium)).foregroundStyle(on ? AureaColors.text : AureaColors.muted).lineLimit(1)
                     Spacer()
                     if keyed { Text("◆").font(.system(size: 10)).foregroundStyle(AureaColors.keyframe) }
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier(object.map { "scene.hierarchy.row.\($0.id)" } ?? "scene.hierarchy.bone.\(name)")
                 .contextMenu {
                     if let delete { Button(AureaText.t("s3d_delete_named", name), role: .destructive, action: delete) }
@@ -3790,8 +3541,7 @@ private struct Scene3DLane: Hashable {
                     .accessibilityLabel(AureaText.t(object.visible ? "editor_ocultar_camada" : "editor_mostrar_camada"))
                     .accessibilityIdentifier("scene.hierarchy.visible.\(object.id)")
             }
-        }.padding(.leading, CGFloat(10 + depth * 14)).padding(.trailing, 6).frame(height: 44)
-            .background(on ? AureaColors.accent.opacity(0.35) : Color.clear)
+        }.padding(.leading, CGFloat(depth * 14)).padding(.trailing, 6).frame(height: 44)
     }
 }
 
@@ -3866,6 +3616,8 @@ enum ShellAddCategories {
     /// Botões da barra que criam a camada na hora, sem folha (ids do Android).
     static let camera = "Camera3D"
     static let null = "Null"
+    /// 01/2027: a biblioteca de modelos (Mockups.swift).
+    static let mockups = "Mockups"
     /// Omega adicionar (área 08, P0-12): o nome do `AddTab` do Android para o índice (ids iguais).
     static func name(_ index: Int) -> String {
         switch index {

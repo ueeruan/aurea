@@ -1,5 +1,6 @@
 package com.aurea.aurea.editor.panels
 
+import com.aurea.aurea.engine.ParamType
 import com.aurea.aurea.editor.AppBackdropSurface
 import com.aurea.aurea.editor.appBackdrop
 import com.aurea.aurea.ui.i18n.KeepLtr
@@ -876,12 +877,13 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
         })
     }
 
-    val segmentBar: @Composable (Modifier) -> Unit = { barModifier ->
+    val segmentBar: @Composable (Modifier, Boolean) -> Unit = { barModifier, trail ->
         val editingRepeat = graphMode == 0 && freePoints == null && ease.interp == Interp.REPEAT
         // 1.1.5: as outras curvas com parâmetros abrem o painel de parâmetros.
         val editingParams = graphMode == 0 && freePoints == null && !editingRepeat && ease.isParametric
         CurveSegmentBar(
             modifier = barModifier,
+            head = if (trail) curveTrailHead(store, start, end) else null,
             before = before,
             after = after,
             label = if (graphMode == 0) {
@@ -967,8 +969,28 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
             Spacer(Modifier.height(studio.gap))
             Column(Modifier.fillMaxWidth().weight(1f).background(AureaColors.PanelFrameBackground)) {
                 StudioCurveTools(keyHere, toggleKey, ease.supportsInversion, invert, menuEntries)
-                KeepLtr { segmentBar(Modifier) }
+                KeepLtr { segmentBar(Modifier, false) }
                 if (graphMode == 0) StudioCurveList(category, ease, onlyBezier, saved, pickCategory, pickSlot)
+            }
+        }
+    } else if (!expanded && com.aurea.aurea.ui.theme.AureaSkin.on) {
+        // O mesmo trilho em todos os painéis, com as curvas prontas embaixo. O "+" só existe vindo de Efeitos.
+        val byTag = menuEntries.filterIsInstance<MenuEntry.Item>().filter { it.tag in CurveCopyTags }
+        Row(Modifier.fillMaxSize().testTag("curve.panel")) {
+            com.aurea.aurea.ui.ds.MinTrailRail(
+                com.aurea.aurea.ui.ds.MinTrail(
+                    copy = byTag,
+                    more = menuEntries.filterNot { it.tag in CurveCopyTags },
+                    onAdd = if (env.returnTo() == EditorPanel.Effects) ({ back(); env.onOpenEffectsBrowser() }) else null,
+                ),
+                look = if (keyHere) com.aurea.aurea.ui.ds.KeyframeLook.KeyHere else com.aurea.aurea.ui.ds.KeyframeLook.Animated,
+                onKey = toggleKey, onKeyLong = null, onCurve = back, curveOpen = true,
+                onInvert = invert.takeIf { ease.supportsInversion },
+            )
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                segmentBar(Modifier, true)
+                KeepLtr { Box(Modifier.weight(1f).fillMaxWidth().appBackdrop(AppBackdropSurface.Graph)) { graph() } }
+                if (graphMode == 0) CurveTrailPresets(category, ease, onlyBezier, saved, pickCategory, pickSlot)
             }
         }
     } else
@@ -997,7 +1019,7 @@ private fun ReferenceCurvePanel(env: PanelEnv, expanded: Boolean = false, collap
                     // Aqui ela fica ABAIXO do gráfico (como antes da interface nova).
                     // 0.4.0: também na Curva. Por cima, a faixa tomava o toque da alça
                     // de baixo (y perto de 0): "o slider de baixo às vezes não mexe".
-                    segmentBar(Modifier)
+                    segmentBar(Modifier, false)
                 }
             }
         }
@@ -1240,6 +1262,8 @@ private fun ColumnScope.CurveCell(
 @Composable
 private fun CurveSegmentBar(
     modifier: Modifier,
+    /** Ao lado do trilho: o ajuste e de quanto a quanto ele vai, na mesma linha da troca de trecho. */
+    head: Pair<String, String?>? = null,
     before: Boolean,
     after: Boolean,
     label: String,
@@ -1253,6 +1277,31 @@ private fun CurveSegmentBar(
 ) {
     val previousLabel = stringResource(R.string.om_curve_prev)
     val nextLabel = stringResource(R.string.om_curve_next)
+    if (head != null) {
+        Row(modifier.fillMaxWidth().height(40.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(head.first, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).testTag("curve.trail.name"),
+                style = AureaType.Base.merge(TextStyle(fontSize = 14.sp, fontWeight = FontWeight.W700, color = AureaColors.Text)))
+            KeepLtr {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(40.dp).testTag("curve.prev").semantics { contentDescription = previousLabel }.tocavel(enabled = before) { onJump(-1) },
+                        contentAlignment = Alignment.Center) {
+                        CupertinoIcon(CupertinoGlyph.ChevronLeft, 14.dp, if (before) AureaColors.Text else AureaColors.Disabled)
+                    }
+                    Text(if (onEdit != null) label else head.second ?: label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 170.dp).testTag(if (onEdit == null) "curve.power" else editTag)
+                            .semantics { contentDescription = editDescription ?: label }
+                            .tocavel(enabled = powered || onEdit != null, shrink = 1f, onClick = onEdit ?: onPower).padding(vertical = 10.dp),
+                        style = AureaType.Base.merge(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.W500, fontFeatureSettings = "tnum",
+                            color = if (onEdit == null) AureaColors.Muted else CurveGreen, textAlign = TextAlign.Center)))
+                    Box(Modifier.size(40.dp).testTag("curve.next").semantics { contentDescription = nextLabel }.tocavel(enabled = after) { onJump(1) },
+                        contentAlignment = Alignment.Center) {
+                        CupertinoIcon(CupertinoGlyph.ChevronRight, 14.dp, if (after) AureaColors.Text else AureaColors.Disabled)
+                    }
+                }
+            }
+        }
+        return
+    }
     // 0.3.4 painéis: faixa de 44 (antes 40), setas 18 e rótulo 12 (antes 9).
     Row(modifier.fillMaxWidth().height(PanelMetrics.Touch), verticalAlignment = Alignment.CenterVertically) {
         // 1.0.8 visual minimalista: setas finas de 14 a 60 % e rótulo 12 a 60 %, sem caixa.
@@ -1347,6 +1396,63 @@ private fun StudioCurveTools(keyHere: Boolean, onKey: () -> Unit, invertible: Bo
 private fun StudioCurveButton(tag: String, label: String, enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(Modifier.size(48.dp, PanelMetrics.Touch).testTag(tag).semantics { contentDescription = label }
         .tocavel(enabled = enabled, shrink = .92f, onClick = onClick).alpha(if (enabled) 1f else .25f), contentAlignment = Alignment.Center) { content() }
+}
+
+private val CurveCopyTags = setOf("curve.copy", "curve.paste", "curve.pasteAll")
+
+/** O nome da propriedade animada; nulo = o título comum. Par do iOS: `trailTransformName`. */
+private fun curveTransformName(property: Int): Int? = when (property) {
+    in 0..2 -> R.string.tl_position
+    in 3..5 -> R.string.tl_scale
+    in 6..8 -> R.string.tl_rotation
+    in 9..11 -> R.string.tl_anchor
+    com.aurea.aurea.engine.TrackProperty.OPACITY -> R.string.tl_opacity
+    13, 14 -> R.string.tl_skew
+    else -> null
+}
+
+/** O ajuste desta curva e de quanto a quanto ele vai no trecho. */
+@Composable
+private fun curveTrailHead(store: EditorStore, start: KeyframeRow, end: KeyframeRow): Pair<String, String?> {
+    val slot = if (start.property == com.aurea.aurea.engine.TrackProperty.EFFECT_PARAM)
+        store.paramOf(start.effectIndex, start.paramIndex / 4)?.let { ParamSlot.of(it) } else null
+    val d = slot?.let { paramDisplay(store.typeOf(start.effectIndex), it) }
+    val range = if (slot == null || d == null || slot.type == ParamType.BOOL || slot.type == ParamType.ENUM || slot.type == ParamType.COLOR) null
+        else listOf(start.value, end.value).joinToString(" – ") {
+            com.aurea.aurea.ui.ds.comUnidade(com.aurea.aurea.ui.ds.numeroPtBr(d.toDisplay(it), d.decimals), d.suffix)
+        }
+    return (d?.label() ?: stringResource(curveTransformName(start.property) ?: R.string.panel_easing_curve)) to range
+}
+
+/** As mesmas curvas de sempre, deitadas: os grupos em palavras e, embaixo, cada curva com desenho e nome (as salvas entram em Curvas). */
+@Composable
+private fun CurveTrailPresets(
+    category: CurveCategory, ease: Ease, onlyBezier: Boolean,
+    saved: List<Pair<com.aurea.aurea.presets.PresetEntry, Ease>>,
+    onCategory: (CurveCategory) -> Unit, onPick: (CurveCategory, Ease) -> Unit,
+) {
+    val groups = CurveCategory.entries.filter { !onlyBezier || it == CurveCategory.Curves }
+    if (groups.size > 1) com.aurea.aurea.ui.ds.MinTabs(
+        groups.map { com.aurea.aurea.ui.ds.MinTab(it.tag, stringResource(curveCategoryName(it)), "curve.category.${it.tag}") },
+        category.tag, { id -> groups.firstOrNull { it.tag == id }?.let(onCategory) }, size = 13f, height = 36.dp, edge = 0.dp)
+    val slots = curveSlots(category).filterNotNull()
+    val options = slots.map { stringResource(it.name) to it.ease } +
+        (if (category == CurveCategory.Curves) (StandardCurves.map { (name, e) -> stringResource(name) to e } + saved.map { (entry, e) -> entry.name to e })
+            .filter { (_, e) -> slots.none { it.ease.same(e) } } else emptyList())
+    val enabled = !onlyBezier || category == CurveCategory.Curves
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp)) {
+        options.forEachIndexed { i, (name, e) ->
+            val active = curveSlotActive(ease, e)
+            val points = remember(e) { engineEaseSamples(e, 49) ?: FloatArray(49) { e.transform(it / 48f) } }
+            Column(Modifier.widthIn(min = 66.dp).height(56.dp).testTag("curve.slot.$i").semantics(mergeDescendants = true) { selected = active }
+                .tocavel(enabled = enabled, shrink = .96f) { onPick(category, e) }.padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                CurveThumb(e, points, if (active) AureaColors.Text else AureaColors.Muted)
+                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = com.aurea.aurea.ui.ds.minText(active, 11f))
+                Spacer(Modifier.height(3.dp))
+                com.aurea.aurea.ui.ds.MinDot(active)
+            }
+        }
+    }
 }
 
 /** Edição: as categorias em fichas e, embaixo, a lista de curvas com desenho e nome (as salvas entram em Curvas). */

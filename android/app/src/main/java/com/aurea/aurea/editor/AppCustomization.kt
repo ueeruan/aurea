@@ -117,7 +117,7 @@ internal data class AppCustomization(
 
         /** A barra de adicionar de hoje (30/12/2026): `ADD_BAR_TABS`, Câmera 3D, Nulo e Legendas. */
         val ADD_BAR_DEFAULT = listOf(
-            "Shape", "Media", "Audio", "Text", "Element", "Model3D", "Camera3D", "Null", "Captions",
+            "Shape", "Media", "Audio", "Text", "Element", "Mockups", "Model3D", "Camera3D", "Null", "Captions",
         )
 
         /**
@@ -125,7 +125,7 @@ internal data class AppCustomization(
          * tipos de [layerPanelSpec] (ordenar por ela não muda a grade padrão).
          */
         val LAYER_TOOLS_DEFAULT = listOf(
-            "colorFill", "live2d", "ungroup", "borderShadow", "environment", "blendOpacity", "mask", "moveTransform", "motionSculpt",
+            "colorFill", "live2d", "mockup", "ungroup", "borderShadow", "environment", "blendOpacity", "mask", "moveTransform", "motionSculpt",
             "edit", "presets", "cutTransition", "effects", "lyricEdits", "cameraSculpt",
         )
 

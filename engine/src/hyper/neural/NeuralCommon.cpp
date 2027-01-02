@@ -454,8 +454,8 @@ Status NetRunner::load(const NetSource& source, Backend backend, bool fp16Arithm
     const bool vulkan = backend_ == Backend::Vulkan;
     // GPU: fp16 no armazenamento e no empacotamento (banda); a conta em fp16
     // só quando o medidor conferiu o resultado neste driver.
-    net_.opt.use_fp16_packed = vulkan;
-    net_.opt.use_fp16_storage = vulkan;
+    net_.opt.use_fp16_packed = vulkan && !source.gpuFull32;
+    net_.opt.use_fp16_storage = vulkan && !source.gpuFull32;
     net_.opt.use_fp16_arithmetic = vulkan && fp16Arithmetic;
     net_.opt.use_fp16_uniform = vulkan && fp16Arithmetic;
     net_.opt.use_bf16_storage = false;

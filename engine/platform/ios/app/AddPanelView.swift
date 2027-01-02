@@ -908,6 +908,7 @@ struct AddBarIdIcon: View {
         switch id {
         case "Captions": CupertinoGlyph.text(CupertinoGlyph.CaptionsBubble, size: size, color: color).frame(width: size, height: size)
         case ShellAddCategories.camera: CupertinoGlyph.text(CupertinoGlyph.CameraFill, size: size, color: color).frame(width: size, height: size)
+        case ShellAddCategories.mockups: CupertinoGlyph.text(CupertinoGlyph.SquareGrid2x2, size: size, color: color).frame(width: size, height: size)
         case ShellAddCategories.null:
             if AureaSkin.on { AddBarNullIcon(size: size, tint: color) } else { ShellNullGlyph().frame(width: size, height: size) }
         default:
@@ -1053,6 +1054,7 @@ private enum AddBarDrawing {
     private func tap(_ id: String, _ index: Int?) {
         if let index { open(index); return }
         if id == "Captions" { model.openPanel(.captions); return }
+        if id == ShellAddCategories.mockups { model.showAddLayer = false; model.mockupsBrowser = true; return }
         // Câmera 3D e Nulo: a camada nasce na hora, sem folha.
         model.openAddLayer()
         model.showAddLayer = false

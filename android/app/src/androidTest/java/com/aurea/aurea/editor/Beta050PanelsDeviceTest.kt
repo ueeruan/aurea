@@ -163,8 +163,8 @@ class Beta050PanelsDeviceTest {
             store.selectKeyframe(id, start)
             screen = 1
         }
-        waitTag("curve.menu")
-        compose.onNodeWithTag("curve.menu", useUnmergedTree = true).performClick()
+        waitTag("panel.rail.more")
+        compose.onNodeWithTag("panel.rail.more", useUnmergedTree = true).performClick()
         waitTag("curve.temporal")
         compose.onNodeWithTag("curve.temporal", useUnmergedTree = true).performScrollTo().performClick()
         Thread.sleep(1200)

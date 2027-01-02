@@ -969,7 +969,7 @@ private let fxTagByKey: [UInt32: [String]] = {
                   "aurea.light.contour_lights", "aurea.generate.scribble", "aurea.generate.write_on", "aurea.generate.path_stroke"]),
         ("3d", ["aurea.distort.sphere_wrap", "aurea.distort.cylinder_wrap", "aurea.generate.raster_extrude",
                 "aurea.3d.part_transform", "aurea.3d.part_hide", "aurea.3d.part_texture", "aurea.3d.spacing", "aurea.3d.shatter",
-                "aurea.3d.deform", "aurea.3d.scatter_surface", "aurea.3d.physics", "aurea.camera.motion",
+                "aurea.3d.deform", "aurea.3d.scatter_surface", "aurea.3d.physics", "aurea.3d.force_field", "aurea.camera.motion",
                 "aurea.3d.explode", "aurea.3d.stroke", "aurea.shape3d.layout", "aurea.shape3d.cloud", "aurea.generate.aurora", "aurea.generate.constellation",
                 "aurea.ai.depth_map", FxEffectTool.cameraTrack.key, "aurea.distort.hollow_box"]),
         ("transition", ["aurea.transition.luma_dissolve", "aurea.distort.ripple_dissolve", "aurea.glitch.dissolve_shake",

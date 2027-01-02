@@ -188,7 +188,7 @@ internal fun MetalLookGrid(env: PanelEnv, look: Int, withOriginal: Boolean, targ
     MetalBox {
         LookGrid {
             if (withOriginal) LookBall(stringResource(R.string.m3d_look_original), rememberModelLookThumb(store, layer, 0), ModelLookSwatch[0], look == 0,
-                Modifier.testTag("panel3d.look.0"), wide = true, enabled = !locked) { if (look != 0) store.applyModelMaterialPreset(layer, 0) }
+                Modifier.testTag("panel3d.look.0"), wide = true, enabled = !locked, bring = false) { if (look != 0) store.applyModelMaterialPreset(layer, 0) }
             MetalLooks.forEachIndexed { offset, (label, swatch) ->
                 val preset = FirstMetalLook + offset
                 LookBall(stringResource(label), rememberModelLookThumb(store, layer, preset), swatch, look == preset,
@@ -221,10 +221,10 @@ internal fun ModelPlaceRow(env: PanelEnv) {
 @Composable
 internal fun LookBall(
     label: String, thumb: ImageBitmap?, fallback: Color, on: Boolean, modifier: Modifier,
-    wide: Boolean = false, enabled: Boolean = true, onClick: () -> Unit,
+    wide: Boolean = false, enabled: Boolean = true, bring: Boolean = true, onClick: () -> Unit,
 ) {
     if (LocalAureaMin.current) {
-        MinItem(label, on, modifier, width = androidx.compose.ui.unit.Dp.Unspecified, figure = 54.dp, enabled = enabled, onClick = onClick) { MaterialBall(thumb, fallback, 54.dp) }
+        MinItem(label, on, modifier, width = androidx.compose.ui.unit.Dp.Unspecified, figure = 54.dp, enabled = enabled, bring = bring, onClick = onClick) { MaterialBall(thumb, fallback, 54.dp) }
         return
     }
     if (Panel3DStyle.current) { LookTile3D(label, thumb, fallback, on, modifier, enabled, onClick); return }

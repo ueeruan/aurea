@@ -346,6 +346,8 @@ struct SceneAsset {
     u32 version = kSceneAssetVersion;
     std::string sourceName;
     bool textGlyphLayout = false;   ///< Generated text only; roots are visible letters in visual order.
+    /// Texto 3D Halo: a cor (sRGB) com que a letra acende ao entrar; w = 0 nos outros estilos.
+    Vec4 textIgnite{0.0f, 0.0f, 0.0f, 0.0f};
     /// Forma 3D gerada (Shape3D.hpp): o nó i é a parte i, e as trilhas
     /// TrackProperty::ShapePart da camada movem cada uma.
     bool shapeParts = false;

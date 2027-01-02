@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -19,44 +20,43 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aurea.aurea.R
 import com.aurea.aurea.state.EditorStore
-import com.aurea.aurea.state.GIZMO_ROTATE
 import com.aurea.aurea.state.GIZMO_SCALE
+import com.aurea.aurea.ui.theme.AureaSkin
 
 /*
- * Desenho do gizmo 3D (1.2.0, pedido do dono: "novo design pra esses negócios
- * do 3D"). Só a aparência: as pontas continuam em GizmoGeometry.tips e o toque
- * em Stage.kt (raio de 24 dp na ponta, 20 dp no quadrado do centro) — nada de
- * interação muda. Cores fixas por eixo como nos editores 3D (X vermelho, Y
- * verde, Z azul), contorno escuro para ler sobre palco claro ou escuro, ponta
- * pela ferramenta (cone = mover, anel = girar, cubo = escala) e a letra do
- * eixo numa plaquinha escura além da ponta. O eixo arrastado acende e os
- * outros esmaecem. Par do iOS: GizmoOverlay em TrackballOverlay.swift.
+ * Desenho do gizmo 3D, minimalista (2.0.0, escolhido pelo dono: "tem que ser
+ * minimalista igual as coisas agora"). Só a aparência: as pontas continuam em
+ * GizmoGeometry.tips e o toque em Stage.kt (raio de 24 dp na ponta, 20 dp no
+ * centro). Traço branco fino com sombra suave, sem caixa, sem contorno e sem cor
+ * por eixo; a ponta diz a ferramenta (seta aberta = mover, quadradinho = escala)
+ * e a letra do eixo fica logo além dela. No arrasto só o eixo em uso aparece,
+ * com uma guia comprida e o valor em cima da ponta. O azul do Aurea mora no
+ * centro. Par do iOS: GizmoOverlay em TrackballOverlay.swift.
  */
 
 internal object GizmoInk {
-    val X = Color(0xFFFF4D5E)
-    val Y = Color(0xFF7BD957)
-    val Z = Color(0xFF3D9BFF)
-    val Axes = arrayOf(X, Y, Z)
-    /** Contorno de tudo (65 %): separa as cores do palco branco e do vídeo. */
-    val Halo = Color(0xA60A0E13)
-    /** Fundo da plaquinha da letra. */
-    val Badge = Color(0xE00A0E13)
-    /** Eixo em uso: a cor um terço mais perto do branco (mesmos valores no iOS). */
-    val Hot = arrayOf(Color(0xFFFF8893), Color(0xFFA7E58E), Color(0xFF7DBCFF))
+    val Line = Color.White
+    val Arc = Color(0xD9FFFFFF)
+    val Letter = Color(0xBFFFFFFF)
+    val Guide = Color(0x59FFFFFF)
+    /** Traço parado e em uso. */
+    val Thin = 1.6.dp
+    val Thick = 2.2.dp
 }
 
-/** Eixo agarrado agora (−1 = nenhum, 3 = o quadrado do centro na escala). */
+/** Eixo agarrado agora (−1 = nenhum, 3 = o centro na escala) e o valor mostrado na ponta dele. */
 internal object GizmoDrag {
     var axis by mutableIntStateOf(-1)
+    var value by mutableStateOf("")
 }
 
 /**
  * Dica do leitor de tela da ferramenta [tool] escolhida (o gizmo é desenho, não
- * tem nó próprio): o trackball no Girar, as setas coloridas no Mover/Escala.
+ * tem nó próprio): os arcos no Girar, as setas no Mover/Escala.
  */
 @Composable
 internal fun gizmoToolHint(store: EditorStore, tool: Int): String? = when {
@@ -65,19 +65,54 @@ internal fun gizmoToolHint(store: EditorStore, tool: Int): String? = when {
     else -> stringResource(R.string.gizmo_axes_hint)
 }
 
-private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+private val wordPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     textAlign = Paint.Align.CENTER
+    strokeJoin = Paint.Join.ROUND
 }
 
-/** Letra do eixo numa plaquinha escura redonda (lê sobre qualquer fundo). */
-internal fun DrawScope.drawAxisBadge(center: Offset, letter: String, color: Color, alpha: Float = 1f) {
-    drawCircle(GizmoInk.Badge.copy(alpha = GizmoInk.Badge.alpha * alpha), 8.5.dp.toPx(), center)
-    drawCircle(color.copy(alpha = .55f * alpha), 8.5.dp.toPx(), center, style = Stroke(1.dp.toPx()))
-    badgePaint.textSize = 11.dp.toPx()
-    badgePaint.color = color.copy(alpha = alpha).toArgb()
-    val fm = badgePaint.fontMetrics
-    drawIntoCanvas { it.nativeCanvas.drawText(letter, center.x, center.y - (fm.ascent + fm.descent) / 2f, badgePaint) }
+/** Texto solto do gizmo (letra do eixo ou valor), com a mesma sombra suave dos traços. */
+internal fun DrawScope.gizmoWord(text: String, center: Offset, color: Color = GizmoInk.Line, size: Dp = 13.dp) {
+    if (text.isEmpty()) return
+    wordPaint.textSize = size.toPx()
+    val fm = wordPaint.fontMetrics
+    val y = center.y - (fm.ascent + fm.descent) / 2f
+    drawIntoCanvas {
+        wordPaint.style = Paint.Style.STROKE
+        for ((w, a) in SoftLayers) {
+            wordPaint.strokeWidth = w.dp.toPx() * .7f
+            wordPaint.color = Color.Black.copy(alpha = a).toArgb()
+            it.nativeCanvas.drawText(text, center.x, y, wordPaint)
+        }
+        wordPaint.style = Paint.Style.FILL
+        wordPaint.color = color.toArgb()
+        it.nativeCanvas.drawText(text, center.x, y, wordPaint)
+    }
+}
+
+/** Sombra suave em três véus (quanto passa do traço, opacidade): lê sobre vídeo claro sem virar contorno. */
+private val SoftLayers = arrayOf(6f to .07f, 3.5f to .11f, 1.6f to .16f)
+
+internal fun DrawScope.gizmoLine(a: Offset, b: Offset, color: Color, w: Dp) {
+    if ((b - a).getDistance() < 1f) return
+    for ((e, k) in SoftLayers) drawLine(Color.Black.copy(alpha = k * color.alpha), a, b, (w + e.dp).toPx(), cap = StrokeCap.Round)
+    drawLine(color, a, b, w.toPx(), cap = StrokeCap.Round)
+}
+
+internal fun DrawScope.gizmoPath(path: Path, color: Color, w: Dp) {
+    for ((e, k) in SoftLayers) drawPath(path, Color.Black.copy(alpha = k * color.alpha), style = Stroke((w + e.dp).toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(path, color, style = Stroke(w.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+internal fun DrawScope.gizmoDot(c: Offset, r: Dp, color: Color = GizmoInk.Line) {
+    for ((e, k) in SoftLayers) drawCircle(Color.Black.copy(alpha = k), (r + (e / 2f).dp).toPx(), c)
+    drawCircle(color, r.toPx(), c)
+}
+
+/** O centro: o ponto azul do Aurea dentro do branco. */
+internal fun DrawScope.gizmoCenter(c: Offset, grabbed: Boolean = false) {
+    gizmoDot(c, if (grabbed) 6.dp else 4.6.dp)
+    drawCircle(AureaSkin.brand, (if (grabbed) 4.4.dp else 3.2.dp).toPx(), c)
 }
 
 /**
@@ -88,72 +123,46 @@ internal fun DrawScope.drawGizmoHandles(t: FloatArray, tool: Int) {
     if (t.size != 8) return
     val o = Offset(t[0], t[1])
     val active = GizmoDrag.axis
-    val gap = 7.dp.toPx()
-    val haloExtra = 3.dp.toPx()
-    // O eixo agarrado por cima dos outros.
-    val order = (0..2).sortedBy { if (it == active) 1 else 0 }
-    for (k in order) {
+    for (k in 2 downTo 0) {
+        val on = active == k
+        if (active in 0..2 && !on) continue   // em uso: só o eixo agarrado
         val tip = Offset(t[(k + 1) * 2], t[(k + 1) * 2 + 1])
         val v = tip - o
         val len = v.getDistance()
         if (len < 1f) continue
         val dir = v / len
-        val hot = active == k || active == 3
-        val dim = active in 0..2 && active != k
-        val a = if (dim) .35f else 1f
-        val color = (if (hot) GizmoInk.Hot[k] else GizmoInk.Axes[k]).copy(alpha = a)
-        val halo = GizmoInk.Halo.copy(alpha = GizmoInk.Halo.alpha * a)
-        val w = (if (active == k) 3.5.dp else 2.5.dp).toPx()
-        val start = o + dir * gap
-        when (tool) {
-            GIZMO_SCALE -> {
-                val h = (if (active == k || active == 3) 7.5.dp else 6.5.dp).toPx()
-                shaft(start, tip - dir * h, color, halo, w, haloExtra)
-                cube(tip, h, color, halo)
-            }
-            GIZMO_ROTATE -> {
-                val r = 8.dp.toPx()
-                shaft(start, tip - dir * r, color, halo, w, haloExtra)
-                drawCircle(halo, r, tip, style = Stroke(w + haloExtra))
-                drawCircle(color, r, tip, style = Stroke(w))
-            }
-            else -> {
-                // Cone: base 7 dp antes da ponta, bico 9 dp depois (o centro do toque fica no corpo dele).
-                val half = (if (active == k) 7.5.dp else 6.5.dp).toPx()
-                val baseC = tip - dir * 7.dp.toPx()
-                val apex = tip + dir * 9.dp.toPx()
-                val n = Offset(-dir.y, dir.x) * half
-                shaft(start, baseC, color, halo, w, haloExtra)
-                val cone = Path().apply {
-                    moveTo(apex.x, apex.y)
-                    lineTo(baseC.x + n.x, baseC.y + n.y)
-                    lineTo(baseC.x - n.x, baseC.y - n.y)
-                    close()
-                }
-                drawPath(cone, halo, style = Stroke(haloExtra, join = StrokeJoin.Round))
-                drawPath(cone, color)
-            }
+        val n = Offset(-dir.y, dir.x)
+        val w = if (on) GizmoInk.Thick else GizmoInk.Thin
+        if (on) {
+            val reach = dir * 420.dp.toPx()
+            drawLine(GizmoInk.Guide, o - reach, o + reach, 1.dp.toPx())
         }
-        drawAxisBadge(tip + dir * 22.dp.toPx(), "XYZ"[k].toString(), color, if (dim) .45f else 1f)
+        gizmoLine(o + dir * 9.dp.toPx(), tip, GizmoInk.Line, w)
+        if (tool == GIZMO_SCALE) gizmoSquare(tip, if (on) 5.dp else 3.8.dp)
+        else {
+            val back = tip - dir * 8.dp.toPx()
+            val side = n * 6.dp.toPx()
+            gizmoPath(Path().apply { moveTo((back + side).x, (back + side).y); lineTo(tip.x, tip.y); lineTo((back - side).x, (back - side).y) }, GizmoInk.Line, w)
+        }
+        if (on) gizmoWord(GizmoDrag.value, gizmoTagAt(tip))
+        else gizmoWord("XYZ"[k].toString(), tip + dir * 15.dp.toPx(), GizmoInk.Letter, 11.dp)
     }
-    // Centro: quadrado branco na escala (escala uniforme), ponto branco nas outras.
-    if (tool == GIZMO_SCALE) {
-        val h = (if (active == 3) 7.5.dp else 6.5.dp).toPx()
-        cube(o, h, Color.White, GizmoInk.Halo)
-    } else {
-        drawCircle(GizmoInk.Halo, 5.5.dp.toPx(), o)
-        drawCircle(Color.White, 3.5.dp.toPx(), o)
-    }
+    gizmoCenter(o, grabbed = active == 3)
+    if (active == 3) gizmoWord(GizmoDrag.value, gizmoTagAt(o))
 }
 
-private fun DrawScope.shaft(a: Offset, b: Offset, color: Color, halo: Color, w: Float, haloExtra: Float) {
-    if ((b - a).getDistance() < 1f) return
-    drawLine(halo, a, b, w + haloExtra, cap = StrokeCap.Round)
-    drawLine(color, a, b, w, cap = StrokeCap.Round)
+/** O valor fica 24 dp acima da ponta; perto do alto do palco, embaixo dela. */
+internal fun DrawScope.gizmoTagAt(tip: Offset): Offset {
+    val gap = 24.dp.toPx()
+    val edge = 28.dp.toPx().coerceAtMost(size.width / 2f)
+    return Offset(tip.x.coerceIn(edge, size.width - edge), if (tip.y - gap < 10.dp.toPx()) tip.y + gap else tip.y - gap)
 }
 
-private fun DrawScope.cube(c: Offset, h: Float, color: Color, halo: Color) {
-    val e = 1.5.dp.toPx()
-    drawRoundRect(halo, c - Offset(h + e, h + e), Size(2 * (h + e), 2 * (h + e)), CornerRadius(3.dp.toPx()))
-    drawRoundRect(color, c - Offset(h, h), Size(2 * h, 2 * h), CornerRadius(2.dp.toPx()))
+private fun DrawScope.gizmoSquare(c: Offset, h: Dp) {
+    for ((e, k) in SoftLayers) {
+        val r = (h + (e / 2f).dp).toPx()
+        drawRoundRect(Color.Black.copy(alpha = k), c - Offset(r, r), Size(2 * r, 2 * r), CornerRadius((1.6f + e / 2f).dp.toPx()))
+    }
+    val r = h.toPx()
+    drawRoundRect(GizmoInk.Line, c - Offset(r, r), Size(2 * r, 2 * r), CornerRadius(1.6.dp.toPx()))
 }

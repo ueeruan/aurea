@@ -313,6 +313,8 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
                 showToast(message)
             })
     }
+    /** 01/2027: a biblioteca de modelos do editor (editor/Mockups.kt; regras em EngineMockups.cpp). */
+    internal val mockups by lazy { com.aurea.aurea.editor.MockupState(app, this) { engine.mockup(it) } }
     internal val areaDeepLight by lazy {
         com.aurea.aurea.editor.AreaDeepLightState(app, engine, viewModelScope) { target ->
             screen == Screen.Editor && projectGeneration == target.project && composition?.id == target.composition
@@ -325,6 +327,32 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             screen == Screen.Editor && projectGeneration == target.project && composition?.id == target.composition &&
                 layers.any { it.id == target.layer && (it.kind == 1 || it.kind == 2) && !it.locked }
         }
+    }
+
+    /** AureaEnchance Image 1.0 (editor/ImageEnhance.kt): a foto da camada, 2x ou 4x. */
+    internal val imageEnhance by lazy {
+        com.aurea.aurea.editor.ImageEnhanceState(engine, viewModelScope) { target ->
+            screen == Screen.Editor && projectGeneration == target.project && composition?.id == target.composition &&
+                layers.any { it.id == target.layer && it.kind == 2 && !it.locked }
+        }
+    }
+
+    internal fun openImageEnhance(layer: Long) {
+        val comp = composition ?: return
+        if (!engineReady || projectOperationBusy) return
+        val row = layers.firstOrNull { it.id == layer }
+        if (row == null || row.kind != 2 || row.locked || !engine.imageEnhanceAvailable()) {
+            showToast(appText(R.string.image_enhance_error))
+            return
+        }
+        if (playing) pause()
+        imageEnhance.open(com.aurea.aurea.editor.ImageEnhanceTarget(layer, projectGeneration, comp.id))
+    }
+
+    internal fun imageEnhanceApplied() {
+        refreshNow()
+        refreshDetail()
+        showToast(appText(R.string.image_enhance_done), ToastAction(appText(R.string.common_undo)) { undo() })
     }
 
     internal fun openDepthScene(layer: Long) {
@@ -5469,6 +5497,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         send { undo() }
         refreshNow()
         textAnimatorFieldsRevision++
+        mockups.reread()
         restoreTrackingAfterHistory()
     }
 
@@ -5480,6 +5509,7 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         send { redo() }
         refreshNow()
         textAnimatorFieldsRevision++
+        mockups.reread()
         restoreTrackingAfterHistory()
     }
 
@@ -12291,6 +12321,74 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** A limpeza de som em andamento (uma de cada vez); nulo = nenhuma. */
+    var audioClean by mutableStateOf<AudioCleanJob?>(null)
+        private set
+
+    fun audioCleanState(layer: Long): AudioCleanApplied {
+        val v = FloatArray(3)
+        return if (ready && engine.audioCleanState(layer, v)) AudioCleanApplied(v[0], v[1], v[2] > 0f) else AudioCleanApplied()
+    }
+
+    /** Remove o ruído e melhora a voz (0..1 cada). Os dois em 0 voltam ao som original na hora. */
+    fun cleanLayerAudio(layer: Long, denoise: Float, voice: Float) {
+        if (denoise <= 0f && voice <= 0f) {
+            if (!ready || destroyed || projectWork || audioClean != null) return
+            val code = engine.cleanLayerAudio(layer, 0f, 0f, "")
+            refreshNow(); refreshDetail()
+            if (code != 0) showToast(humanError(code))
+            return
+        }
+        runAudioClean(AudioCleanJob(layer, false, denoise, voice), R.string.aclean_done) { engine.cleanLayerAudio(layer, denoise, voice, it) }
+    }
+
+    /** Voz e instrumental em duas camadas; o som original fica mudo. Um desfazer. */
+    fun splitLayerVoice(layer: Long) {
+        val voiceName = appText(R.string.aclean_layer_voice)
+        val musicName = appText(R.string.aclean_layer_music)
+        runAudioClean(AudioCleanJob(layer, true, 0f, 0f), R.string.aclean_split_done) { engine.splitLayerVoice(layer, it, voiceName, musicName) }
+    }
+
+    fun cancelAudioClean() {
+        if (audioClean != null) engine.audioCleanProgress(cancel = true)
+    }
+
+    /** Numa linha própria: um som longo leva minutos e a fila do projeto (salvar, abrir) não pode esperar. */
+    private fun runAudioClean(job: AudioCleanJob, done: Int, work: (folder: String) -> Int) {
+        if (!ready || destroyed || projectWork || exporter.busy || audioClean != null) return
+        val session = projectGeneration
+        audioClean = job
+        val poll = object : Runnable {
+            override fun run() {
+                if (destroyed || audioClean !== job) return
+                // Outro projeto aberto: o resultado não serve mais.
+                val now = engine.audioCleanProgress(cancel = projectGeneration != session)
+                if (now >= 0f) job.progress = now.coerceIn(0f, 1f)
+                beatHandler.postDelayed(this, 200)
+            }
+        }
+        beatHandler.postDelayed(poll, 200)
+        kotlin.concurrent.thread(name = "aurea-audio-clean", priority = Thread.MIN_PRIORITY + 2) {
+            val code = try {
+                val folder = File(File(getApplication<Application>().filesDir, "projetos"), "midia").apply { mkdirs() }
+                work(folder.absolutePath)
+            } catch (failure: Exception) {
+                Log.w(TAG, "audio clean failed", failure)
+                ERRC_IO
+            } catch (failure: OutOfMemoryError) {
+                8 // aurea::Errc::OutOfMemory
+            }
+            beatHandler.post {
+                if (destroyed) return@post
+                audioClean = null
+                if (!ready || projectGeneration != session) return@post
+                refreshNow()
+                refreshDetail()
+                showToast(if (code == 0) appText(done) else humanError(code))
+            }
+        }
+    }
+
     var duckingAudio by mutableStateOf(false)
         private set
 
@@ -13418,6 +13516,43 @@ class EditorStore(app: Application) : AndroidViewModel(app) {
             }
             refreshNow()
             select(id)
+        }
+    }
+
+    /**
+     * A mídia de um modelo do editor: importa a foto, o vídeo ou a música e entrega a
+     * camada nova a [onLayer], que a põe no lugar dela. Negativo não chega lá: vira aviso.
+     */
+    internal fun importForMockup(uri: Uri, sound: Boolean, onLayer: (Long) -> Unit) {
+        if (!acceptsImport()) return
+        if (playing) pause()
+        takePermission(uri)
+        val app = getApplication<Application>()
+        val video = !sound && runCatching { app.contentResolver.getType(uri) }.getOrNull().orEmpty().startsWith("video/")
+        val name = displayName(uri)?.let { if (sound) it.substringBeforeLast('.') else it }
+            ?: appText(if (sound) R.string.target_audio else if (video) R.string.target_video else R.string.target_image)
+        busyMessage = appText(if (sound) R.string.app_importing_audio else if (video) R.string.app_importing_video else R.string.app_importing_image)
+        launchImport launch@{
+            val id = withContext(Dispatchers.IO) {
+                val source = durableSource(uri)
+                if (sound) return@withContext engine.importAudio(source, name)
+                if (video) return@withContext engine.importVideo(source, name)
+                val orientation = AureaEngine.exifOrientation(app, uri)
+                val bmp = AureaEngine.decodeBitmapRgba(app, uri) ?: return@withContext -ERRC_UNSUPPORTED_FORMAT
+                try {
+                    val buf = directBuffer(bmp.width * bmp.height * 4)
+                    bmp.copyPixelsToBuffer(buf)
+                    buf.rewind()
+                    engine.importImage(buf, bmp.width, bmp.height, name, source, orientation)
+                } finally { bmp.recycle() }
+            }
+            busyMessage = null
+            if (id < 0) {
+                errorMessage = if (sound) appText(R.string.app_audio_import_failed, humanError((-id).toInt()))
+                    else appText(if (video) R.string.msg_nao_foi_possivel_importar_o_video else R.string.msg_nao_foi_possivel_importar_a_imagem, humanError((-id).toInt()))
+                return@launch
+            }
+            onLayer(id)
         }
     }
 
@@ -14888,8 +15023,24 @@ data class Text3DInfo(
     val helixPhase: Float = 0f,
     val tubular: Boolean = false,
     val tubeRadius: Float = .045f,
+    /** 2.0.0 Halo (scene3d::kText3DStyleGlow): cor no meio e nas pontas, alcance, força, e o bloco comprido. */
+    val glowColor: FloatArray = floatArrayOf(.24f, .44f, .95f, 1f),
+    val glowEdgeColor: FloatArray = floatArrayOf(.40f, .78f, .88f, 1f),
+    val glowSize: Float = .75f,
+    val glowStrength: Float = .75f,
+    val dropLength: Float = 0f,
+    val dropAngle: Float = 45f,
 ) {
     val cartoon: Boolean get() = style == STYLE_CARTOON
+    val glow: Boolean get() = style == STYLE_GLOW
+    /** Cor de exibição (Cartoon e Halo): os acabamentos metálicos e realistas não se aplicam. */
+    val flat: Boolean get() = cartoon || glow
+    /** O material pronto que está no texto, para a fileira marcar (null: acabamento comum, marcado pelo motor). */
+    val readyPreset: Text3DPreset? get() = when {
+        glow -> if (dropLength > 0f) Text3DPreset.GlowBlock else Text3DPreset.Glow
+        cartoon -> if (!toonSideAuto && toonHighlight <= 0f) Text3DPreset.InkPoster else Text3DPreset.Cartoon
+        else -> null
+    }
 
     fun toFields(): FloatArray = floatArrayOf(
         depth, alignment.toFloat(), color[0], color[1], color[2],
@@ -14905,6 +15056,8 @@ data class Text3DInfo(
         toonHighlight, outlineColor[0], outlineColor[1], outlineColor[2], outlineWidth,
         if (helix) 1f else 0f, helixRadius, helixTurns, helixPitch, helixPhase,
         if (tubular) 1f else 0f, tubeRadius,
+        glowColor[0], glowColor[1], glowColor[2], glowEdgeColor[0], glowEdgeColor[1], glowEdgeColor[2],
+        glowSize, glowStrength, dropLength, dropAngle,
     )
 
     fun sameAs(o: Text3DInfo?): Boolean =
@@ -14925,11 +15078,15 @@ data class Text3DInfo(
             outlineColor.contentEquals(o.outlineColor) &&
             helix == o.helix && helixRadius == o.helixRadius && helixTurns == o.helixTurns &&
             helixPitch == o.helixPitch && helixPhase == o.helixPhase &&
-            tubular == o.tubular && tubeRadius == o.tubeRadius
+            tubular == o.tubular && tubeRadius == o.tubeRadius &&
+            glowColor.contentEquals(o.glowColor) && glowEdgeColor.contentEquals(o.glowEdgeColor) &&
+            glowSize == o.glowSize && glowStrength == o.glowStrength &&
+            dropLength == o.dropLength && dropAngle == o.dropAngle
 
     companion object {
-        const val FIELDS = 52
+        const val FIELDS = 62
         const val STYLE_CARTOON = 1
+        const val STYLE_GLOW = 2
         /** Material pronto que liga o Cartoon (scene3d::kText3DPresetCartoon). */
         const val PRESET_CARTOON = 14
 
@@ -14954,7 +15111,7 @@ data class Text3DInfo(
             fontPath = fontPath, animation = f[29].toInt(), animationDuration = f[30],
             animationStagger = f[31], animationAmount = f[32],
             surfaceFinish = f[33].toInt(), separateGlyphs = f[34] >= .5f,
-            style = if (f.size > 44 && f[35] >= .5f) STYLE_CARTOON else 0,
+            style = if (f.size <= 44) 0 else if (f[35] >= 1.5f) STYLE_GLOW else if (f[35] >= .5f) STYLE_CARTOON else 0,
             toonSideAuto = f.size <= 44 || f[36] >= .5f,
             toonSideColor = if (f.size > 44) floatArrayOf(f[37], f[38], f[39], 1f) else floatArrayOf(0.62f, 0.2f, 0.3f, 1f),
             toonHighlight = if (f.size > 44) f[40] else 0.45f,
@@ -14967,6 +15124,12 @@ data class Text3DInfo(
             helixPhase = f.getOrElse(49) { 0f },
             tubular = f.getOrElse(50) { 0f } >= .5f,
             tubeRadius = f.getOrElse(51) { .045f },
+            glowColor = if (f.size > 61) floatArrayOf(f[52], f[53], f[54], 1f) else floatArrayOf(.24f, .44f, .95f, 1f),
+            glowEdgeColor = if (f.size > 61) floatArrayOf(f[55], f[56], f[57], 1f) else floatArrayOf(.40f, .78f, .88f, 1f),
+            glowSize = f.getOrElse(58) { .75f },
+            glowStrength = f.getOrElse(59) { .75f },
+            dropLength = f.getOrElse(60) { 0f },
+            dropAngle = f.getOrElse(61) { 45f },
         )
     }
 }
@@ -15007,7 +15170,20 @@ enum class Text3DPreset(val labelRes: Int) {
     RoseGold(R.string.pn_t3d_preset_rose_gold),
     // 0.5.4: cel chapado + contorno (scene3d::kText3DPresetCartoon = 14).
     Cartoon(R.string.pn_t3d_preset_cartoon),
-    InkPoster(R.string.pn_t3d_preset_ink_poster);
+    InkPoster(R.string.pn_t3d_preset_ink_poster),
+    // 2.0.0: frente acesa, lateral escura e halo (scene3d::kText3DPresetGlow = 16 e 17).
+    Glow(R.string.pn_t3d_preset_glow),
+    GlowBlock(R.string.pn_t3d_preset_glow_block);
+
+    /** Estilos que só existem no texto 3D (o motor recusa na Imagem 3D). */
+    val textOnly: Boolean get() = ordinal >= 14
+
+    companion object {
+        /** A ordem na fileira: os estilos novos primeiro. */
+        fun shown(text: Boolean): List<Text3DPreset> =
+            (if (text) listOf(Glow, GlowBlock) else emptyList()) + CinematicMetal +
+                entries.filter { it != CinematicMetal && it != Glow && it != GlowBlock && (text || !it.textOnly) }
+    }
 
 }
 

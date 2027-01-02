@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 01/2027: biblioteca de modelos do editor -->
+<resources>
+    <string name="mock_title">Шаблоны</string>
+    <string name="mock_fields">Поля</string>
+    <string name="mock_all">Все</string>
+    <string name="mock_favorites">Избранное</string>
+    <string name="mock_favorite">В избранное</string>
+    <string name="mock_unfavorite">Убрать из избранного</string>
+    <string name="mock_no_favorites">Здесь появятся избранные шаблоны.</string>
+    <string name="mock_search">Поиск шаблона</string>
+    <string name="mock_clear">Очистить поиск</string>
+    <string name="mock_empty">Ничего не найдено.</string>
+    <string name="mock_which_music">За какой песней следует?</string>
+    <string name="mock_import_music">Импорт музыки</string>
+    <string name="mock_add">Добавить</string>
+    <string name="mock_failed">Не удалось изменить шаблон. Попробуйте ещё раз.</string>
+    <string name="mock_not_model">Выберите шаблон, чтобы изменить поля.</string>
+    <string name="mock_color">Цвет</string>
+    <string name="mock_theme">Фон</string>
+    <string name="mock_dark">Тёмный</string>
+    <string name="mock_light">Светлый</string>
+    <string name="mock_duration">Длительность</string>
+    <string name="mock_choose">Выбрать</string>
+    <string name="mock_replace">Заменить</string>
+    <string name="mock_remove">Убрать</string>
+    <string name="mock_music">Музыка</string>
+    <string name="mock_no_music">Нет</string>
+    <string name="mock_span">Какое время показывать</string>
+    <string name="mock_span_part">Фрагмент в видео</string>
+    <string name="mock_span_full">Вся песня</string>
+</resources>

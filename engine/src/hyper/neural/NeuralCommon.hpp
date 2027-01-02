@@ -128,6 +128,9 @@ struct NetSource {
     bool cpuFp16 = false;
     /// CPU: também a conta em fp16 (só onde a CPU tem; conferido pelo medidor).
     bool cpuFp16Arithmetic = false;
+    /// GPU: guarda os valores em 32 bits (o dobro da memória). Para rede funda em
+    /// que o arredondamento de 16 bits se acumula e muda o desenho.
+    bool gpuFull32 = false;
 };
 
 /// Uma rede carregada num backend, com volta para a CPU.

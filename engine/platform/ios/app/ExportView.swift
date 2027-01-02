@@ -824,8 +824,8 @@ struct ExportView: View {
                 return AureaModel.exportAfterLadder(AureaText.t("ios_export_failed_detail", reason), attempt: attempt, progress: model.exportProgress)
             }
             let raw = model.exportProgress["message"] as? String ?? ""
-            return AureaModel.exportAfterLadder(AureaText.t("ios_export_failed_detail",
-                raw.isEmpty || AureaText.language.resolved != .pt ? AureaText.t("ios_error_code", "\(result)") : raw),
+            // 2.0.0: o motivo em palavras; "erro N" só sobra para código sem frase.
+            return AureaModel.exportAfterLadder(AureaText.t("ios_export_failed_detail", AureaEngineText.reason(raw, code: result)),
                 attempt: attempt, progress: model.exportProgress)
         }
         return model.exportMessage

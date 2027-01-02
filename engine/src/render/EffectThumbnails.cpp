@@ -69,6 +69,22 @@ constexpr V kRepeatScatter[]{{"count", {9}}, {"spacing", {170, 170}}};
 constexpr V kWire[]{{"point_a", {0.08f, 0.16f}}, {"point_b", {0.94f, 0.62f}}, {"thickness", {12}}};
 constexpr V kWiggly[]{{"amount", {160}}, {"rotation", {12}}, {"motion_blur", {100}}};
 constexpr V kShatterMid[]{{"progress", {30}}, {"force", {180}}};
+constexpr V kGlow2[]{{"threshold", {28}}, {"exposure", {3}}, {"radius", {60}}};
+constexpr V kClamp[]{{"clamp_chroma", {0.12f}}, {"scale_chroma", {1.4f}}};
+constexpr V kDetail[]{{"sharpen_amp", {5}}, {"scale_tiny_details", {6}}, {"scale_small_details", {6}}, {"scale_medium_details", {5}}, {"edge_threshold", {0.02f}}};
+constexpr V kLaser[]{{"start", {0.06f, 0.86f}}, {"stop", {0.94f, 0.14f}}, {"width", {34}}, {"length", {900}}, {"brightness", {2.4f}}, {"core_color", {1, 1, 1, 1}}, {"edge_color", {1, 0.05f, 0.25f, 1}}};
+constexpr V kUltraGrain[]{{"grain_amp", {5}}, {"grain_size", {1.6f}}, {"grain_blur", {0.5f}}, {"grain_amp_brights", {1}}, {"grain_amp_darks", {1}}};
+constexpr V kLightShadow[]{{"shift_x", {18}}, {"shift_y", {18}}, {"shadow_blur", {10}}, {"shadow_opacity", {0.9f}}};
+constexpr V kDust[]{{"number_of_points", {256}}, {"size", {150}}, {"brightness", {6}}, {"color", {1, 0.86f, 0.62f, 1}}, {"softness", {0.5f}}, {"coverage_percent", {100}}};
+constexpr V kSpill[]{{"key_color", {0.02f, 0.55f, 0.05f, 1}}, {"tolerance", {40}}, {"spill_range", {100}}};
+constexpr V kEllipse[]{{"inner_radius", {18}}, {"outer_radius", {150}}, {"inner_color", {1, 0.52f, 0.18f, 1}}, {"outer_color", {0.02f, 0.03f, 0.16f, 1}}};
+constexpr V kGridPlane[]{{"grid_size", {420}}, {"boxes_x", {16}}, {"boxes_y", {12}}, {"line_width", {1}}, {"major_line_width", {2}}, {"color", {0.05f, 0.55f, 1, 1}}, {"latitude", {-52}}};
+constexpr V kStar[]{{"size", {92}}, {"rel_width", {1}}, {"pointiness", {1}}, {"roundness", {0}}, {"color1", {1, 0.50f, 0.04f, 1}}};
+constexpr V kFlashes[]{{"brightness", {2.2f}}, {"flashes", {5}}, {"flash_size", {44}}, {"flash_randomness", {0.6f}}, {"flash_decay_rate", {0.3f}}};
+constexpr V kFlashCut[]{{"brightness", {1.8f}}, {"flashes", {7}}, {"flash_size", {34}}, {"dissolve_percent", {30}}};
+constexpr V kHotspots[]{{"threshold", {22}}, {"brightness", {1.6f}}};
+constexpr V kHotspots2[]{{"threshold", {0.22f}}, {"brightness", {1.6f}}};
+constexpr V kWarpSphere[]{{"mode", {3}}, {"amount", {60}}, {"radius", {84}}, {"center", {0.5f, 0.4f}}, {"edges", {2}}, {"sphere_light", {60}}};
 constexpr V kExplodeMid[]{{"progress", {20}}, {"pieces", {60}}};
 
 constexpr EffectThumbTuning kTunings[] = {
@@ -132,29 +148,27 @@ constexpr EffectThumbTuning kTunings[] = {
     {"aurea.distort.ripple_dissolve", S::Photo, false, -1, kRipple},
     {"aurea.blur.photographic", S::Photo, false, -1, kPhotographic},
     {"aurea.distort.shake", S::Photo, false, -1, kWiggly},
+    {"aurea.light.deep_glow_2", S::Photo, false, -1, kGlow2},
+    {"aurea.color.clamp_chroma", S::Photo, true, -1, kClamp},
+    {"aurea.blur.sharpen_detail_bands", S::Photo, true, -1, kDetail},
+    {"aurea.generate.laser_beam", S::Photo, false, -1, kLaser},
+    {"aurea.stylize.ultra_grain", S::Photo, false, -1, kUltraGrain},
+    {"aurea.light.drop_shadow", S::Cutout, false, -1, kLightShadow},
+    {"aurea.generate.dust_particles", S::Photo, false, -1, kDust},
+    {"aurea.key.spill_advanced", S::Spill, true, -1, kSpill},
+    {"aurea.generate.gradient_radial_ellipse", S::Photo, false, -1, kEllipse},
+    {"aurea.generate.grid_lines_plane", S::Photo, false, -1, kGridPlane},
+    {"aurea.generate.shape_star_polygon", S::Photo, false, -1, kStar},
+    {"aurea.light.flashbulbs", S::Photo, false, -1, kFlashes},
+    {"aurea.transition.dissolve_flashbulbs", S::Photo, false, -1, kFlashCut},
+    {"aurea.light.hotspots", S::Photo, false, -1, kHotspots},
+    {"aurea.light.hotspots_threshold", S::Photo, false, -1, kHotspots2},
+    {"aurea.distort.warp", S::Photo, false, -1, kWarpSphere},
 };
 
 [[nodiscard]] f32 smooth01(f32 e0, f32 e1, f32 x) noexcept {
     const f32 t = std::clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t);
-}
-
-/// O perfil do vaso (o mesmo de tools/gerar_previa_efeitos.py), 0..1 do quadro.
-[[nodiscard]] f32 vase_half_width(f32 v) noexcept {
-    if (v < 0.165f || v > 0.80f) return 0.0f;
-    const f32 q = (v - 0.585f) / 0.225f;
-    const f32 body = 0.245f * std::sqrt(std::max(0.0f, 1.0f - q * q));
-    const f32 neck = v < 0.45f ? 0.075f + 0.030f * smooth01(0.25f, 0.17f, v) : 0.0f;
-    return std::max(body, neck);
-}
-
-/// Cobertura do vaso (0..1) em (u, v), amostrada 3×3 em passos de `px`.
-[[nodiscard]] f32 vase_coverage(f32 u, f32 v, f32 px) noexcept {
-    int hits = 0;
-    for (int j = -1; j <= 1; ++j)
-        for (int i = -1; i <= 1; ++i)
-            hits += std::fabs(u + static_cast<f32>(i) * px / 3.0f - 0.5f) < vase_half_width(v + static_cast<f32>(j) * px / 3.0f) - 0.003f;
-    return static_cast<f32>(hits) / 9.0f;
 }
 
 [[nodiscard]] f32 noise01(u32 x, u32 y) noexcept {
@@ -176,6 +190,42 @@ struct Sampler {
         }
     }
 };
+
+/// O recorte da pessoa da foto, decodificado uma vez.
+struct Cutout {
+    std::vector<u8> px; u32 w = 0, h = 0;
+    Cutout() {
+        const std::span<const u8> jpeg = effect_thumb_mask();
+        int iw = 0, ih = 0, n = 0;
+        u8* p = stbi_load_from_memory(jpeg.data(), static_cast<int>(jpeg.size()), &iw, &ih, &n, 4);
+        if (!p) return;
+        w = static_cast<u32>(iw); h = static_cast<u32>(ih);
+        px.assign(p, p + static_cast<usize>(w) * h * 4);
+        stbi_image_free(p);
+    }
+    /// Cobertura (0..1) em (u, v); fora do quadro não há pessoa. Amostrada 3×3 em passos de `step`.
+    [[nodiscard]] f32 at(f32 u, f32 v, f32 step) const noexcept {
+        if (px.empty()) return 1.0f;
+        const Sampler s{px.data(), w, h};
+        f32 sum = 0.0f;
+        for (int j = -1; j <= 1; ++j) {
+            for (int i = -1; i <= 1; ++i) {
+                const f32 x = u + static_cast<f32>(i) * step / 3.0f, y = v + static_cast<f32>(j) * step / 3.0f;
+                if (x < 0.0f || x > 1.0f || y < 0.0f || y > 1.0f) continue;
+                f32 c[3];
+                s.at(x, y, c);
+                sum += c[0];
+            }
+        }
+        const f32 a = sum / (9.0f * 255.0f);
+        return a < 0.02f ? 0.0f : std::min(1.0f, a);   // o JPEG deixa 1 ou 2 de ruído no vazio
+    }
+};
+
+const Cutout& person_cutout() {
+    static const Cutout c;
+    return c;
+}
 
 } // namespace
 
@@ -201,6 +251,7 @@ bool effect_thumb_scene(EffectThumbScene scene, const std::vector<u8>& photo, u3
                         std::vector<u8>& out) noexcept {
     if (scene == S::Photo || !photoW || !photoH || !w || !h || photo.size() < static_cast<usize>(photoW) * photoH * 4) return false;
     const Sampler src{photo.data(), photoW, photoH};
+    const Cutout& cut = person_cutout();
     out.resize(static_cast<usize>(w) * h * 4);
     // O quadrado central da foto preenche o quadro, como no caminho normal.
     const f32 W = static_cast<f32>(w), H = static_cast<f32>(h), side = std::max(W, H);
@@ -210,12 +261,17 @@ bool effect_thumb_scene(EffectThumbScene scene, const std::vector<u8>& photo, u3
             f32 u = 0.5f + (static_cast<f32>(x) + 0.5f - W * 0.5f) / side;
             f32 v = 0.5f + (static_cast<f32>(y) + 0.5f - H * 0.5f) / side;
             f32 px = 1.0f / side, alpha = 1.0f, c[3];
-            if (effect_thumb_cutout(scene) && scene != S::Cutout) {
+            if (scene == S::Cutout) {   // um pouco menor e apoiada embaixo: o contorno inteiro aparece
+                constexpr f32 k = 0.86f;
+                u = 0.5f + (u - 0.5f) / k;
+                v = 1.0f + (v - 1.0f) / k;
+                px /= k;
+            } else if (effect_thumb_cutout(scene)) {
                 const f32 k = scene == S::Small ? 0.5f : 0.32f;
                 const f32 cx = scene == S::Left ? 0.14f : scene == S::Corner ? 0.18f : 0.5f;
                 const f32 cy = scene == S::Corner ? 0.20f : 0.5f;
                 u = 0.5f + (u - cx) / k;
-                v = 0.4825f + (v - cy) / k;   // 0,4825 = meio da altura do vaso
+                v = 0.5f + (v - cy) / k;
                 px /= k;
             }
             if (scene == S::Rough) {   // ~80 px de lado e ruído de sensor
@@ -227,9 +283,9 @@ bool effect_thumb_scene(EffectThumbScene scene, const std::vector<u8>& photo, u3
                 src.at(u, v, c);
             }
             if (effect_thumb_cutout(scene)) {
-                alpha = vase_coverage(u, v, px);
+                alpha = cut.at(u, v, px);
             } else if (scene == S::Green) {
-                const f32 k = vase_coverage(u, v, px), green[3]{28.0f, 196.0f, 62.0f};
+                const f32 k = cut.at(u, v, px), green[3]{28.0f, 196.0f, 62.0f};
                 for (u32 i = 0; i < 3; ++i) c[i] = green[i] + (c[i] - green[i]) * k;
             } else if (scene == S::Wire) {
                 const f32 ax = 0.08f, ay = 0.16f, dx = 0.86f, dy = 0.46f;
@@ -237,6 +293,11 @@ bool effect_thumb_scene(EffectThumbScene scene, const std::vector<u8>& photo, u3
                 const f32 d = std::hypot(u - ax - dx * t, v - ay - dy * t);
                 const f32 k = 1.0f - smooth01(0.007f, 0.011f, d);
                 for (f32& q : c) q += (225.0f - q) * k;
+            } else if (scene == S::Spill) {
+                const f32 k = 0.30f + 0.45f * (1.0f - cut.at(u, v, 0.09f));
+                c[1] = c[1] * (1.0f - k * 0.3f) + 170.0f * k;
+                c[0] *= 1.0f - k * 0.45f;
+                c[2] *= 1.0f - k * 0.45f;
             } else if (scene == S::Lights) {
                 for (f32& q : c) q *= 0.45f;
                 for (const auto& l : lights) {

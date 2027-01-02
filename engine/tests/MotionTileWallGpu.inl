@@ -93,6 +93,7 @@ inline const char* box_sized(const char* key) {
 inline bool local_effect(const char* key) {
     static const char* const kLocal[] = {
         "aurea.generate.audio_spectrum", "aurea.generate.spectrum_analyzer", "aurea.distort.liquid_glass",
+        "aurea.stylize.liquid_lens",
         "aurea.distort.smear", "aurea.distort.split", "aurea.transition.burn_film",
         // Junta a camada com o original DELA, que só existe no ladrilho do centro.
         "aurea.composite.original",

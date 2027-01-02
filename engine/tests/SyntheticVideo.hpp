@@ -62,6 +62,8 @@ struct SyntheticConfig {
     u32 frameCount = 300;
     u32 gop = 30;                 ///< keyframe a cada N frames
     u32 decodeCostUs = 0;         ///< custo artificial por frame
+    u32 seekCostUs = 0;           ///< custo de um seek (no iPhone o leitor é recriado)
+    bool precise = false;         ///< quadros com duração própria, como MediaCodec e AVFoundation
     bool exactCost = false;       ///< espera exata (o sleep do Windows arredonda para ate 15 ms)
     SyntheticPattern pattern = SyntheticPattern::Quadrants;
     VideoColorInfo color{};
@@ -582,6 +584,7 @@ public:
         info_.durationUs = static_cast<i64>(std::llround(static_cast<f64>(c.frameCount) * 1e6 / c.fps));
         info_.color = c.color;
         info_.rotation = c.rotation;
+        info_.preciseFrameTiming = c.precise;
         std::snprintf(info_.codec, sizeof(info_.codec), "%s", "video/sintetico");
         std::snprintf(info_.decoderName, sizeof(info_.decoderName), "%s", "sintetico");
     }
@@ -596,6 +599,7 @@ public:
         const u32 target = frame_of(targetUs);
         pos_ = (target / cfg_.gop) * cfg_.gop;
         seeks.fetch_add(1);
+        if (cfg_.seekCostUs) std::this_thread::sleep_for(std::chrono::microseconds(cfg_.seekCostUs));
         return OkStatus;
     }
 
@@ -610,8 +614,11 @@ public:
         decoded.fetch_add(1);
         outPtsUs = pts_of(index);
         eos = pos_ >= cfg_.frameCount;
-        if (outPtsUs < deliverFromUs) { discarded.fetch_add(1); return OkStatus; }
-        out = FrameRef::adopt(make_frame(index));
+        // Como os decoders reais: com duração, vale o quadro que COBRE o instante.
+        if (outPtsUs < deliverFromUs && !(cfg_.precise && pts_of(index + 1) > deliverFromUs)) { discarded.fetch_add(1); return OkStatus; }
+        DecodedFrame* made = make_frame(index);
+        if (cfg_.precise) made->durationUs = pts_of(index + 1) - pts_of(index);
+        out = FrameRef::adopt(made);
         delivered.fetch_add(1);
         return OkStatus;
     }

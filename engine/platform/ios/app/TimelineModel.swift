@@ -241,6 +241,12 @@ struct TimelineMetrics {
     /// Alça ≡ da linha: 8 × 7 a 5 da borda direita; o toque longo nela reordena.
     var omegaGripRight: CGFloat { dp(5) }
     var omegaGripWidth: CGFloat { dp(8) }
+    // 2.0.0: a folhinha do clipe fora da vista (EdgeFlag). Par do TimelineMetrics.kt.
+    var edgeFlagRight: CGFloat { dp(25) }
+    var edgeFlagGap: CGFloat { dp(4) }
+    var edgeFlagHeight: CGFloat { dp(22) }
+    var edgeFlagArrow: CGFloat { dp(18) }
+    var edgeFlagInset: CGFloat { dp(9) }
     var omegaGripZone: CGFloat { dp(am ? 35 : 30) }
     /// Tempo atual: aba de 70 × 18 com o canto de cima à esquerda chanfrado.
     var omegaTabTop: CGFloat { dp(18 + 7 * textScale) }

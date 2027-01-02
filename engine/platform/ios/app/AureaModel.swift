@@ -1055,6 +1055,8 @@ final class AureaModel: ObservableObject {
     @Published var sort: ProjectSort = .recent
     @Published private(set) var openingProject = false
     @Published private(set) var importingMedia = false
+    /// A limpeza de som em andamento (uma de cada vez). Ver AudioCleanCard.swift.
+    @Published var audioClean: AudioCleanJob?
     private var mediaCreationRequest = UUID()
     private(set) var projectGeneration = UUID()
     // Closing the editor invalidates its UI requests, but may still finish the
@@ -1613,6 +1615,8 @@ final class AureaModel: ObservableObject {
     @Published var autoEditTarget: Int64?
     @Published var areaDeepLightTarget: LayerRef?
     var areaDeepLightAfterCatalog: LayerRef?
+    /// AureaEnchance Image 1.0 (ImageEnhanceView.swift); par de EditorStore.imageEnhance.
+    @Published var imageEnhanceTarget: LayerRef?
     /// 1.1.6 Cena 3D (IA) (DepthSceneView.swift); par de EditorStore.depthScene.
     @Published var depthSceneTarget: LayerRef?
     var depthSceneAfterCatalog: LayerRef?
@@ -1814,7 +1818,9 @@ final class AureaModel: ObservableObject {
         // Aurea Live2D (par de EditorPanel.Character).
         character,
         // 20/12/2026: criador de ossos 2D (par de EditorPanel.Bones; BonesPanel.swift).
-        bones }
+        bones,
+        // 01/2027: a ficha de campos do modelo (par de EditorPanel.Mockup; Mockups.swift).
+        mockup }
     @Published var curveProperty: UInt32 = 0
     @Published var timelineFocus: [TimelineTrack]? = nil
     /// Keyframes escolhidos na timeline (várias trilhas de UMA camada; ações em
@@ -3441,6 +3447,8 @@ final class AureaModel: ObservableObject {
         var curveParam: UInt32? = nil
     }
     var pendingEffectFocus: EffectFocusRequest?
+    /// O + do trilho tocado com a curva aberta: Efeitos reabre já no catálogo.
+    var pendingEffectAdd = false
     var requestedEffectFocusId: UInt32? {
         guard let request = pendingEffectFocus, request.layer == primarySelection else { return nil }
         return effects.last { effect in
@@ -3682,6 +3690,23 @@ final class AureaModel: ObservableObject {
         areaDeepLightTarget = target
     }
 
+    /// AureaEnchance Image 1.0: a foto da camada, 2x ou 4x (par de EditorStore.openImageEnhance).
+    func openImageEnhance(_ source: Int64) {
+        guard let layer = editingLayers.first(where: { $0.id == source }), layer.kind == 2, !layer.locked,
+              AureaEngine.imageEnhanceAvailable else {
+            toast = AureaText.t("image_enhance_error")
+            return
+        }
+        if status.playing != 0 { pause() }
+        imageEnhanceTarget = LayerRef(id: source)
+    }
+
+    func imageEnhanceApplied() {
+        refreshModel(force: true)
+        toast = AureaText.t("image_enhance_done")
+        toastAction = ToastActionItem(label: AureaText.t("common_undo")) { [weak self] in self?.undo() }
+    }
+
     /// 1.1.6 Cena 3D (IA): a imagem/vídeo escolhido (par de EditorStore.openDepthScene).
     func openDepthScene(_ source: Int64, afterCatalog: Bool = false) {
         guard let layer = editingLayers.first(where: { $0.id == source }), layer.kind == 1 || layer.kind == 2, !layer.locked else {
@@ -3796,8 +3821,8 @@ final class AureaModel: ObservableObject {
 
     // Desfazer/refazer podem mover ou apagar os keyframes escolhidos: a seleção da timeline some.
     // A mudança 3D pendente vai antes: chegando depois, ela refazia o que o Desfazer tirou.
-    func undo() { flushPanel3D?(); clearTimelineKeySelection(); noteHistoryRevision(); engine.run { $0.undo() }; syncAfterEdit(); restoreTrackingAfterHistory() }
-    func redo() { flushPanel3D?(); clearTimelineKeySelection(); noteHistoryRevision(); engine.run { $0.redo() }; syncAfterEdit(); restoreTrackingAfterHistory() }
+    func undo() { flushPanel3D?(); clearTimelineKeySelection(); noteHistoryRevision(); engine.run { $0.undo() }; syncAfterEdit(); MockupState.shared.reread(); restoreTrackingAfterHistory() }
+    func redo() { flushPanel3D?(); clearTimelineKeySelection(); noteHistoryRevision(); engine.run { $0.redo() }; syncAfterEdit(); MockupState.shared.reread(); restoreTrackingAfterHistory() }
 
     /// Revisão do modelo quando o Desfazer/Refazer foi pedido; nula = nada a conferir.
     private var historyRevision: UInt32?
@@ -5056,6 +5081,8 @@ final class AureaModel: ObservableObject {
     @Published var omegaMediaBrowser = false
     @Published var omegaAudioBrowser = false
     @Published var omegaPresetsBrowser = false
+    /// 01/2027: a biblioteca de modelos (Mockups.swift).
+    @Published var mockupsBrowser = false
 
     /// Uma mídia escolhida no navegador (arquivo já exportado do Fotos), com a
     /// duração (imagem, quadros) ou o corte (vídeo, µs).
@@ -5268,6 +5295,44 @@ final class AureaModel: ObservableObject {
                 self.refreshModel(force: true)
                 if atPlayhead && kind != .hdri { self.moveToPlayhead(importedId) }
                 self.saveImportedMedia()   // termina a tarefa de fundo depois de gravar
+            }
+        }
+    }
+
+    /// Modelos (Mockups.swift): importa o arquivo e entrega a camada nova; quem chama a leva para o modelo.
+    func importForMockup(_ url: URL, kind: ImportKind, onLayer: @escaping (Int64) -> Void) {
+        guard !importingMedia else { return }
+        operationMessage = AureaText.t("ios_importing_media")
+        importingMedia = true
+        if status.playing != 0 { pause() }
+        beginImportBackgroundTask()
+        let scoped = url.startAccessingSecurityScopedResource()
+        let name = url.deletingPathExtension().lastPathComponent
+        let importer = engine
+        mediaQueue.async { [weak self] in
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            var result: Int64 = -1
+            var failure = ""
+            do {
+                let destination = try AureaPaths.importIntoMedia(url)
+                switch kind {
+                case .video: result = importer.importVideo(destination.path, name: name)
+                case .audio: result = importer.importAudio(destination.path, name: name)
+                default: result = importer.importImageFile(destination.path, name: name)
+                }
+                if result < 0 {
+                    let raw = importer.lastImportError
+                    failure = raw.isEmpty ? AureaText.t("ios_import_failed_code", String(-result)) : AureaEngineText.sentence(raw, code: Int(-result))
+                    try? FileManager.default.removeItem(at: destination)
+                }
+            } catch { failure = AureaText.t("ios_import_copy_failed", error.localizedDescription) }
+            let imported = result, reason = failure
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.importingMedia = false
+                if !reason.isEmpty { self.toast = reason; self.endImportBackgroundTask(); return }
+                onLayer(imported)
+                self.saveImportedMedia()
             }
         }
     }
@@ -7765,6 +7830,7 @@ final class AureaModel: ObservableObject {
                         context: self.exportReportContext())
                     self.exportMessage = code == 0 ? AureaText.t("ios_export_could_not_start")
                         : code == 2 ? AureaText.t("export_project_limit")
+                        : code == 32 ? AureaText.t("expfail_render_hung")
                         : code == 6 && self.plannedExportSeconds(options) > Self.exportMaxSeconds
                         ? AureaText.t("exp_too_long_3h")
                         : Self.exportAfterLadder(AureaEngineText.sentence(message, code: code), attempt: usedSafeMode,
@@ -8177,7 +8243,8 @@ final class AureaModel: ObservableObject {
         case 7: return AureaText.t("msg_sem_espaco_no_aparelho_libere_espaco")
         case 8: return AureaText.t("expfail_unsupported")
         case 9: return AureaText.t("expfail_render_hung")
-        default: return nil
+        // Errc::Busy: a exportação anterior não soltou o aparelho nem depois da espera.
+        default: return (progress["result"] as? NSNumber)?.intValue == 32 ? AureaText.t("expfail_render_hung") : nil
         }
     }
 

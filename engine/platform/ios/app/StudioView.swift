@@ -343,6 +343,7 @@ struct StudioView: View {
         let blend = tool("blend", .blend, "studio_blend") { model.openPanel(.appearance) }
         let volume = tool("volume", .speaker, "edit_clip_volume") { StudioRequests.shared.fades = false; model.openPanel(.audio) }
         let cutout = tool("cutout", .cutout, "studio_cutout") { model.removeBackground(id) }
+        let enhance = tool("enhance", .filters, "image_enhance_short") { model.openImageEnhance(id) }
         let swap = tool("replace", .replace, "edit_clip_replace") { replace(layer) }
         var out: [StudioTool] = []
         if layer.kind == 3 {
@@ -351,7 +352,7 @@ struct StudioView: View {
             out = [fx, blend]
         } else {
             switch layer.kind {
-            case 2: out = [transform, fx, preset, cutout, swap, blend]
+            case 2: out = [transform, fx, preset, enhance, cutout, swap, blend]
             case 1:
                 out = [transform, fx, preset, cutout, swap]
                 out.append(tool("speed", .speed, "edit_clip_speed") { model.pause(); choice = .speed })

@@ -2616,6 +2616,11 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
               @"outlineWidth": @(spec.outlineWidth),
               @"toonSideColor": @[@(spec.toonSideColor.x), @(spec.toonSideColor.y), @(spec.toonSideColor.z), @1],
               @"outlineColor": @[@(spec.outlineColor.x), @(spec.outlineColor.y), @(spec.outlineColor.z), @1],
+              // 2.0.0 Brilho (Text3DSpec::style 2): halo e lateral comprida.
+              @"glowSize": @(spec.glowSize), @"glowStrength": @(spec.glowStrength),
+              @"dropLength": @(spec.dropLength), @"dropAngle": @(spec.dropAngle),
+              @"glowColor": @[@(spec.glowColor.x), @(spec.glowColor.y), @(spec.glowColor.z), @1],
+              @"glowEdgeColor": @[@(spec.glowEdgeColor.x), @(spec.glowEdgeColor.y), @(spec.glowEdgeColor.z), @1],
               @"helix": @(spec.helix), @"helixRadius": @(spec.helixRadius), @"helixTurns": @(spec.helixTurns),
               @"helixPitch": @(spec.helixPitch), @"helixPhase": @(spec.helixPhase),
               @"tubular": @(spec.tubular), @"tubeRadius": @(spec.tubeRadius) };
@@ -2651,7 +2656,11 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
     else if ([property isEqualToString:@"sideRoughness"]) spec.side.roughness = numberValue;
     else if ([property isEqualToString:@"bevelMetallic"]) spec.bevelMat.metallic = numberValue;
     else if ([property isEqualToString:@"bevelRoughness"]) spec.bevelMat.roughness = numberValue;
-    else if ([property isEqualToString:@"style"]) spec.style = numberValue > 0.5f ? aurea::scene3d::kText3DStyleCartoon : aurea::scene3d::kText3DStyleStandard;
+    else if ([property isEqualToString:@"style"]) spec.style = static_cast<aurea::u32>(std::clamp(numberValue + .5f, 0.f, 2.f));
+    else if ([property isEqualToString:@"glowSize"]) spec.glowSize = numberValue;
+    else if ([property isEqualToString:@"glowStrength"]) spec.glowStrength = numberValue;
+    else if ([property isEqualToString:@"dropLength"]) spec.dropLength = numberValue;
+    else if ([property isEqualToString:@"dropAngle"]) spec.dropAngle = numberValue;
     else if ([property isEqualToString:@"toonSideAuto"]) spec.toonSideAuto = numberValue > 0.5f;
     else if ([property isEqualToString:@"toonHighlight"]) spec.toonHighlight = numberValue;
     else if ([property isEqualToString:@"outlineWidth"]) spec.outlineWidth = numberValue;
@@ -2681,6 +2690,8 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
     else if (region == 3) spec.emissive = {color.x, color.y, color.z};
     else if (region == 4) spec.toonSideColor = aurea::Vec4{color.x, color.y, color.z, 1.0f};   // 0.5.4 Cartoon: lateral
     else if (region == 5) spec.outlineColor = aurea::Vec4{color.x, color.y, color.z, 1.0f};    // 0.5.4 Cartoon: contorno
+    else if (region == 6) spec.glowColor = aurea::Vec4{color.x, color.y, color.z, 1.0f};       // 2.0.0 Halo: no meio
+    else if (region == 7) spec.glowEdgeColor = aurea::Vec4{color.x, color.y, color.z, 1.0f};   // 2.0.0 Halo: nas pontas
     else return NO;
     return e->set_text3d(layerId, spec).ok();
 }
@@ -2919,6 +2930,32 @@ NSDictionary<NSString*, id>* font_dictionary(const aurea::text::FontEntry& font)
     if (!e) return -static_cast<long long>(aurea::Errc::InvalidState);
     const auto result = e->duck_audio(static_cast<aurea::u64>(music), static_cast<aurea::u64>(voice), amount, sensitivity, down, up);
     return result.ok() ? static_cast<long long>(*result) : -static_cast<long long>(result.status().code());
+}
+
+- (int)cleanLayerAudio:(long long)layerId denoise:(float)denoise voice:(float)voice folder:(NSString*)folder {
+    auto* e = self.engine;
+    if (!e || !folder) return static_cast<int>(aurea::Errc::InvalidState);
+    return static_cast<int>(e->clean_layer_audio(static_cast<aurea::u64>(layerId), denoise, voice, folder.UTF8String).code());
+}
+
+- (int)splitLayerVoice:(long long)layerId folder:(NSString*)folder voiceName:(NSString*)voiceName musicName:(NSString*)musicName {
+    auto* e = self.engine;
+    if (!e || folder.length == 0 || !voiceName || !musicName) return static_cast<int>(aurea::Errc::InvalidState);
+    return static_cast<int>(e->split_layer_voice(static_cast<aurea::u64>(layerId), folder.UTF8String, voiceName.UTF8String, musicName.UTF8String, nullptr).code());
+}
+
+- (float)audioCleanProgress:(BOOL)cancel {
+    auto* e = self.engine;
+    if (!e) return -1.0f;
+    if (cancel) e->cancel_audio_clean();
+    return e->audio_clean_progress();
+}
+
+- (NSArray<NSNumber*>*)audioCleanState:(long long)layerId {
+    auto* e = self.engine;
+    aurea::Engine::AudioCleanState state;
+    if (!e || !e->audio_clean_state(static_cast<aurea::u64>(layerId), state)) return @[];
+    return @[@(state.denoise), @(state.voice), @(state.stale ? 1.0f : 0.0f)];
 }
 
 - (int)exportAudioFile:(NSString*)path {
@@ -5607,6 +5644,10 @@ static NSDictionary<NSString*, id>* aurea_trash_entry(const aurea::storage::tras
     auto* e = self.engine;
     return e ? to_ns(e->lyric_edit(static_cast<aurea::u64>(layer), to_std(request))) : @"{\"ok\":false,\"error\":\"engine\"}";
 }
+- (NSString*)mockup:(NSString*)request {
+    auto* e = self.engine;
+    return e ? to_ns(e->mockup_command(to_std(request))) : @"{\"ok\":false,\"error\":\"engine\"}";
+}
 - (NSString*)areaDeepLight:(long long)layer request:(NSString*)request {
     auto* e = self.engine;
     return e ? to_ns(e->area_deep_light(static_cast<aurea::u64>(layer), to_std(request))) : @"{\"ok\":false,\"error\":\"engine\"}";
@@ -6990,6 +7031,43 @@ static NSDictionary<NSString*, id>* aurea_trash_entry(const aurea::storage::tras
 - (BOOL)rotoSetView:(uint32_t)mode effect:(uint32_t)effectId layer:(long long)layerId {
     if (auto* e = self.engine) return e->roto_set_view(static_cast<aurea::u64>(layerId), effectId, mode) ? YES : NO;
     return NO;
+}
+
+// --- AureaEnchance Image 1.0 (EngineImageEnhance.cpp) ---
++ (BOOL)imageEnhanceAvailable { return aurea::Engine::image_enhance_available() ? YES : NO; }
+
+- (int32_t)imageEnhanceStartForLayer:(long long)layerId scale:(uint32_t)scale {
+    if (auto* e = self.engine) return e->image_enhance_start(static_cast<aurea::u64>(layerId), scale).raw();
+    return static_cast<int32_t>(aurea::Errc::InvalidState);
+}
+
+- (void)imageEnhanceCancel {
+    if (auto* e = self.engine) e->image_enhance_cancel();
+}
+
+- (NSArray<NSNumber *> *)imageEnhanceStatus {
+    aurea::ImageEnhanceStatus s;
+    if (auto* e = self.engine) s = e->image_enhance_status();
+    return @[@(s.state), @(static_cast<int32_t>(s.error)), @(static_cast<int32_t>(s.progress * 1000.0f)),
+             @(static_cast<long long>(s.layer)), @(s.scale), @(s.sourceWidth), @(s.sourceHeight),
+             @(s.width), @(s.height), @(s.gpu ? 1 : 0), @(static_cast<long long>(s.milliseconds))];
+}
+
+- (NSDictionary<NSString *, id> *)imageEnhancePreview:(BOOL)enhanced maxSide:(uint32_t)maxSide {
+    auto* e = self.engine;
+    aurea::ImagePixels px;
+    if (!e || !e->image_enhance_preview(enhanced == YES, maxSide, px)) return @{};
+    return @{@"width": @(px.width), @"height": @(px.height),
+             @"rgba": [NSData dataWithBytes:px.rgba.data() length:px.rgba.size()]};
+}
+
+- (int32_t)imageEnhanceApply:(float)amount {
+    if (auto* e = self.engine) return e->image_enhance_apply(std::isfinite(amount) ? std::clamp(amount, 0.0f, 1.0f) : 1.0f).raw();
+    return static_cast<int32_t>(aurea::Errc::InvalidState);
+}
+
+- (void)imageEnhanceDiscard {
+    if (auto* e = self.engine) e->image_enhance_discard();
 }
 
 - (NSArray<NSNumber *> *)rotoStatusForEffect:(uint32_t)effectId layer:(long long)layerId {

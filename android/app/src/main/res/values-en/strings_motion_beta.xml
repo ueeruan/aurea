@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">Waiting for the video decoder…</string>
     <string name="motion_link_media">Relink media</string>
     <string name="motion_view_layer">View layer</string>
-    <string name="motion_release_body">Aurea 1.2.7 (2254)\n• A new Aurea look in the editor, timeline and preview.\n• Effects in a single panel: tap to try, with keyframes and curve always in sight.\n• Easier 3D: material, color, image, light, parts and scene in one place.\n• 3D Camera and Null on the bottom bar; text presets and drawing inside Element.\n• AUREACUT, the quick cut mode.\n• Fixes for freezes and for bugs reported on Discord.</string>
+    <string name="motion_release_body">Aurea 2.0.0 V27 (2255), in testing\n• Halo 3D Text: lit front, dark sides and a glow around it, plus a diagonal block version.\n• Bend and Twirl effects.\n• Effects: a single list where each effect opens in place, with keyframe, curve, copy and add always on the left.\n• New previews for every effect.\n• Timeline: an arrow at the edge shows where the layers outside the view are.\n• Live2D with more natural eyes, mouth and hair.\n• More reliable export after an interrupted attempt.\n• 3D Scene redone: the object at the top, a single panel below and a ruler for each axis. New thin white gizmo.</string>
     <string name="motion_export_checking_media">Checking media…</string>
 </resources>

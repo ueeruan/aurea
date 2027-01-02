@@ -507,6 +507,21 @@ bool PartEditor::apply(std::vector<u32>& touched) {
                 moved = moved || eye(role_[at(x, y)]) != eye(original_[at(x, y)]);
                 if (eye(role_[at(x, y)])) { top = std::min(top, y); low = std::max(low, y + 1); }
             }
+        if (moved && set_.eye[e].ok()) {
+            const Part* face = nullptr;
+            for (const Part& p : set_.parts) if (p.role == kPartFace) face = &p;
+            const auto skin = [&](i32 x, i32 y, u8 (&q)[3]) {
+                if (!face || x < static_cast<i32>(face->x0) || y < static_cast<i32>(face->y0) || x >= static_cast<i32>(face->x0 + face->w) || y >= static_cast<i32>(face->y0 + face->h)) return false;
+                const u8* s = &face->rgba[(static_cast<usize>(y - static_cast<i32>(face->y0)) * face->w + static_cast<usize>(x - static_cast<i32>(face->x0))) * 4];
+                for (u32 k = 0; k < 3; ++k) q[k] = s[k];
+                return s[3] > 250;
+            };
+            const EyeShape old = set_.eye[e];   // o cílio fica como foi medido ao separar
+            set_.eye[e] = measure_eye(image_.data(), role_, set_.width, set_.height, rig_, e, skin);
+            set_.eye[e].pen = old.pen;
+            set_.eye[e].fold = old.fold;
+            for (u32 k = 0; k < 2; ++k) { set_.eye[e].tip[k] = old.tip[k]; set_.eye[e].tipTo[k] = old.tipTo[k]; }
+        }
         if (moved && low - top >= 2)
             set_.lid[e] = Vec2{std::clamp((static_cast<f32>(top) - ce.y) / s.y, -1.5f, 0.5f), std::clamp((static_cast<f32>(low) - ce.y) / s.y, -0.5f, 1.5f)};
     }
@@ -517,6 +532,8 @@ bool PartEditor::apply(std::vector<u32>& touched) {
         const u32 before = set_.mouth.kind;
         set_.mouth = measure_mouth(set_.parts[k], before == kMouthDrawnOpen ? 1 : before == kMouthLegacy ? -1 : 0);
         if (set_.drawing && set_.mouth.kind == kMouthLips) set_.mouth.kind = kMouthLine;
+        if (set_.drawing && set_.mouth.kind == kMouthDrawnOpen)
+            for (const Part& q : set_.parts) if (q.role == kPartFace) set_.mouth.cut = measure_open_mouth(set_.parts[k], q);
     }
     original_ = role_;
     undo_.clear();

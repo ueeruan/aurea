@@ -624,6 +624,207 @@ vec4 wp_background(vec2 px) {
     return vec4(b.rgb * b.a, b.a);
 }
 
+#if STY_MODE == 31
+// --- Preparo (FxTexture.cpp, passe "texture-preparo") -------------------------------
+/// Posição em px em meia precisão sem perder a fração: parte em múltiplos de 4 + resto.
+vec4 tx_pack(vec2 p) { const vec2 h = floor(p * 0.25); return vec4(h, p - 4.0 * h); }
+vec2 tx_unpack(vec4 t) { return t.xy * 4.0 + t.zw; }
+// Os ramos dos outros tipos continuam no arquivo (e saem na otimização): aqui só para eles compilarem.
+#if STY_KIND != 40
+float tx_edge_map(vec2 p) { return 0.0; }
+#endif
+#if STY_KIND != 43
+vec4 tx_lit(vec2 p) { return vec4(0.0); }
+#endif
+#if STY_KIND != 50
+int zp_count(float tot) { return 24; }
+#endif
+#if STY_KIND == 40
+// A luminância pronta, em luz linear: a mistura entre texels é a da imagem, e a codificação vem depois dela.
+// A borda é medida em cada ponto do raio, no passo pedido (meio px pega riscos de um pixel).
+vec4 tx_prepare() {
+    const float l = clamp(ae_luma(tx_src(ae_px()).rgb), 0.0, 1.0);
+    return vec4(l <= 0.04045 ? l / 12.92 : pow((l + 0.055) / 1.055, 2.4));
+}
+vec4 tx_enc(vec4 l) { return mix(1.055 * pow(max(l, vec4(1e-7)), vec4(1.0 / 2.4)) - 0.055, l * 12.92, step(l, vec4(0.0031308))); }
+float tx_edge_map(vec2 p) {
+    const vec2 at = ae_uv_of_px(p), r = ae_uv_of_px(p + vec2(max(0.25 * tp(19), 0.5))) - at;
+    // x = a (cima esq.), y = b (cima dir.), z = c (baixo esq.), w = d (baixo dir.); lados = cima, baixo, esq., dir.
+    const vec4 k = tx_enc(vec4(textureLod(u_tex3, at - r, 0.0).r, textureLod(u_tex3, at + vec2(r.x, -r.y), 0.0).r,
+                               textureLod(u_tex3, at + vec2(-r.x, r.y), 0.0).r, textureLod(u_tex3, at + r, 0.0).r));
+    const vec4 s = tx_enc(vec4(textureLod(u_tex3, at - vec2(0.0, r.y), 0.0).r, textureLod(u_tex3, at + vec2(0.0, r.y), 0.0).r,
+                               textureLod(u_tex3, at - vec2(r.x, 0.0), 0.0).r, textureLod(u_tex3, at + vec2(r.x, 0.0), 0.0).r));
+    const float edge = length(vec2(k.y + k.w - k.x - k.z + 2.0 * (s.w - s.z), k.z + k.w - k.x - k.y + 2.0 * (s.y - s.x))) * 0.25;
+    return clamp(edge * 1.5 * tp(20), 0.0, 1.0);
+}
+#elif STY_KIND == 43
+vec4 tx_lit(vec2 p) {
+    const vec4 s4 = tx_src(p);
+    vec3 cc = pow(max(s4.rgb, vec3(0.0)), vec3(max(tp(12), 0.1)));
+    cc += tp(13) * max(cc - tp(14), vec3(0.0));
+    return vec4(cc * s4.a, s4.a);
+}
+// p[0].y = −d: cada texel do mapa é a média de d × d texels da entrada.
+vec4 tx_prepare() {
+    const float d = -u.p[0].y;
+    if (d < 1.5) return tx_lit(ae_px());
+    const float o = 0.25 * d * ae_texel_px();
+    const vec2 at = ae_px();
+    return 0.25 * (tx_lit(at + vec2(-o, -o)) + tx_lit(at + vec2(o, -o)) + tx_lit(at + vec2(-o, o)) + tx_lit(at + vec2(o, o)));
+}
+#elif STY_KIND == 46
+// 256 × 2: linha 0 = centro na tela, linha 1 = (cor × brilho, raio).
+vec4 tx_prepare() {
+    const ivec2 cell = ivec2(floor(v_uv * vec2(256.0, 2.0)));
+    const vec2 L = ae_layer_size();
+    const float T = u.p[0].z;
+    const float f0 = 0.5 * L.x / tan(0.5 * radians(max(tp(12), 1.0)));
+    const float near = max(tp(10), 0.1), depth = max(tp(11), 1.0);
+    const float fk = float(cell.x) + tp(14) * 101.0;
+    const vec3 p0 = vec3(wp_hash(vec2(fk, 1.1)) - 0.5, wp_hash(vec2(fk, 2.3)) - 0.5, wp_hash(vec2(fk, 3.7)));
+    const float zz = near + p0.z * depth;
+    vec2 xy = p0.xy * L / f0 * zz * 1.2;
+    const float da = tp(18) + radians(tp(19) * (wp_hash(vec2(fk, 4.4)) - 0.5) * 2.0);
+    const float sp = tp(16) + tp(17) * (wp_hash(vec2(fk, 5.5)) - 0.5) * 2.0;
+    xy += vec2(cos(da), sin(da)) * sp * T * tp(15) * 0.5 * zz / f0;
+    const float tt = T * tp(23) + fk * 0.37;
+    xy += vec2(tp(24) + tp(25) * (wp_hash(vec2(fk, 6.6)) - 0.5), tp(26) + tp(27) * (wp_hash(vec2(fk, 7.7)) - 0.5))
+        * (vec2(wp_gnoise(vec3(tt, fk, 1.0)), wp_gnoise(vec3(fk, tt, 2.0))) - 0.5) * 2.0 * zz / f0;
+    const vec2 sc = 0.5 * L + xy * f0 / zz;
+    if (cell.y == 0) return tx_pack(mod(sc + 0.25 * L, 1.5 * L) - 0.25 * L);
+    const float fadeN = clamp((zz - near) / max(tp(13), 1e-3), 0.0, 1.0);
+    const float br = tp(2) * (1.0 - tp(8) * wp_hash(vec2(fk, 8.8))) * fadeN * (1.0 + tp(31) * (wp_gnoise(vec3(T * tp(32) * 0.1, fk, 3.0)) - 0.5));
+    const vec3 hc = tc(3) * mix(vec3(1.0), 0.5 + vec3(wp_hash(vec2(fk, 9.1)), wp_hash(vec2(fk, 9.2)), wp_hash(vec2(fk, 9.3))), tp(6));
+    return vec4(hc * br, max(tp(1) * near / zz * 0.06, 0.5));
+}
+#elif STY_KIND == 51
+// 200 × 2: linha 0 = centro, linha 1 = (cor × brilho, raio).
+vec4 tx_prepare() {
+    const ivec2 cell = ivec2(floor(v_uv * vec2(200.0, 2.0)));
+    const vec2 L = ae_layer_size();
+    const float T = u.p[0].z, sd = tp(35) * 97.0 + float(cell.x) * 1.618;
+    float R = tp(7) * (1.0 + tp(9) * (wp_hash(vec2(sd, 7.3)) - 0.5) * 2.0);
+    R *= 1.0 + tp(15) * (wp_gnoise(vec3(T * tp(14), 8.3, sd)) - 0.5) * 2.0;
+    R = max(R, 0.5);
+    if (cell.y == 0) {
+        const vec2 shift = (vec2(tp(19), tp(20)) + vec2(tp(17), tp(18)) * T) * L;
+        vec2 c = vec2(wp_hash(vec2(sd, 3.1)), wp_hash(vec2(sd, 5.7))) * L;
+        const float dt = T * tp(12), dsm = mix(1.0, 0.5, tp(16));
+        c += tp(13) * R * (vec2(wp_gnoise(vec3(dt * dsm, 0.37, sd)), wp_gnoise(vec3(dt * dsm, 4.1, sd))) - 0.5) * 2.0;
+        return tx_pack(mod(c + shift, L));
+    }
+    float b = tp(0) * 0.15 * max(1.0 + tp(6) * (wp_hash(vec2(sd, 9.1)) - 0.5), 0.0); // a média não muda com Vary Brightness (medido)
+    const float fl = mix(sin(6.2831853 * (T * tp(33) + wp_hash(vec2(sd, 11.0)))), (wp_gnoise(vec3(T * tp(33) * 2.0, 6.1, sd)) - 0.5) * 2.0, tp(34));
+    b *= max(1.0 + tp(32) * fl, 0.0);
+    vec3 cc = tc(1);
+    if (tp(4) > 0.0 || tp(5) > 0.0) {
+        vec3 h = sty_hsv(cc);
+        h.x = fract(h.x + tp(4) * (wp_hash(vec2(sd, 13.0)) - 0.5));
+        h.y *= 1.0 - tp(5) * wp_hash(vec2(sd, 15.0));
+        cc = sty_rgb(h);
+    }
+    return vec4(cc * b, R);
+}
+#elif STY_KIND == 49
+// Uma linha por raio: 0..96 pontos do caminho, 97 = (meia largura, ponta), 98..233 galhos (17 pontos cada),
+// 234..245 círculos que envolvem 8 trechos do caminho, 246..253 os dos galhos.
+struct ZapPath { vec2 Q[6]; int np; float tot, sd, wig, s0, s1; };
+ZapPath zp_setup(int b) {
+    ZapPath z;
+    vec2 P[6];
+    int np = 0;
+    for (int k = 0; k < 6; ++k) P[k] = vec2(0.0);
+    P[np++] = tpt(1);
+    for (int k = 0; k < 4; ++k) if (tp(3 + 3 * k) > 0.5) P[np++] = tpt(4 + 3 * k);
+    P[np++] = tpt(15);
+    float tot = 0.0;
+    for (int k = 1; k < 6; ++k) if (k < np) tot += length(P[k] - P[k - 1]);
+    const float T = u.p[0].z, Tz = tp(23) > 0.5 ? floor(T * 30.0 / tp(23)) * tp(23) / 30.0 : T;
+    z.np = np; z.tot = max(tot, 1.0); z.wig = tp(21) + Tz * tp(22);
+    z.sd = tp(24) * 31.0 + float(b) * 7.13;
+    z.s0 = tp(43); z.s1 = min(tp(43) + tp(44), 1.0);
+    P[np - 1] += tp(17) * (vec2(wp_hash(vec2(z.sd, 1.0)), wp_hash(vec2(z.sd, 2.0))) - 0.5) * 2.0;
+    z.Q = P;
+    return z;
+}
+vec2 zp_trunk(ZapPath z, int j) { vec2 tg; return zp_path(z.Q, z.np, mix(z.s0, z.s1, float(j) / 96.0), z.tot, z.sd, z.wig, tg); }
+vec2 zp_branch(ZapPath z, int g, int q) {
+    vec2 tg;
+    const float so = mix(z.s0, z.s1, 0.08 + 0.84 * wp_hash(vec2(z.sd + 11.0, float(g))));
+    const vec2 o = zp_path(z.Q, z.np, so, z.tot, z.sd, z.wig, tg);
+    if (q == 0) return o;
+    const float sgn = wp_hash(vec2(z.sd, float(g) + 20.0)) > 0.5 ? 1.0 : -1.0;
+    const vec2 bd = wp_rot(tg, radians(tp(28)) * sgn * (0.6 + 0.4 * wp_hash(vec2(z.sd, float(g) + 40.0))));
+    const float hb = wp_hash(vec2(z.sd, float(g) + 30.0));
+    const float bl = tp(29) * z.tot * 0.45 * (0.25 + 0.75 * hb * hb), u2 = float(q) / 16.0;
+    const float wr = tp(25) * 0.06 * z.tot * (wp_gnoise(vec3(u2 * 6.0, z.wig * 1.7, z.sd + float(g) * 3.1)) - 0.5) * u2
+                   + tp(26) * 0.25 * bl * (wp_gnoise(vec3(u2 * 1.5, z.wig * 0.4, z.sd + float(g) * 5.3)) - 0.5);
+    return o + bd * bl * u2 + vec2(-bd.y, bd.x) * wr;
+}
+vec4 tx_prepare() {
+    const ivec2 cell = ivec2(floor(v_uv * vec2(254.0, 8.0)));
+    const ZapPath z = zp_setup(cell.y);
+    const int c = cell.x;
+    if (c <= 96) return tx_pack(zp_trunk(z, c));
+    if (c == 97) {
+        const float hw = 0.42 * tp(18) * (1.0 - tp(19) * wp_hash(vec2(z.sd, 3.0)));
+        // ponta: afina em linha reta nos últimos End Pointiness·comprimento
+        const float tipk = float(max(z.np - 1, 1)) * length(z.Q[z.np - 1] - z.Q[max(z.np - 2, 0)]) / max(1.25 * tp(20) * z.tot, 1e-3);
+        return vec4(hw, min(tipk, 60000.0), 0.0, 1.0);
+    }
+    if (c < 234) return tx_pack(zp_branch(z, (c - 98) / 17, (c - 98) % 17));
+    vec2 lo = vec2(1e9), hi = vec2(-1e9);
+    const int n = c < 246 ? 8 : 16;
+    for (int k = 0; k <= 16; ++k) {
+        if (k > n) break;
+        const vec2 p = c < 246 ? zp_trunk(z, (c - 234) * 8 + k) : zp_branch(z, c - 246, k);
+        lo = min(lo, p); hi = max(hi, p);
+    }
+    const vec2 h = tx_pack(0.5 * (lo + hi)).xy;
+    return vec4(h, 0.5 * length(hi - lo) + 6.5, 1.0); // centro em múltiplos de 4 px, folga no raio
+}
+#elif STY_KIND == 50
+// Uma linha por raio: 0 = fim, 1..64 = 16 galhos de 4 (origem; direção e comprimento; 6 desvios),
+// 65.. = desvio do caminho a cada ~2 px, três por texel.
+const int kZapCols = 748;
+int zp_count(float tot) { return int(clamp(ceil(tot * 0.5), 24.0, 2046.0)); }
+vec4 tx_prepare() {
+    const ivec2 cell = ivec2(floor(v_uv * vec2(float(kZapCols), 64.0)));
+    const vec2 L = ae_layer_size(), S = tpt(1);
+    const float T = u.p[0].z, env = max(u.c[2].w, 0.0);
+    const float tri = 2.0 * asin(clamp(env, 0.0, 1.0)) / 3.14159265;
+    const float cpx = 0.3 * L.x, wpx = 0.07 * L.x, sEnd = tp(22) + tp(23) * tri, blm = 0.15 * L.x * tri;
+    const int b = cell.y;
+    const float sd = tp(24) * 31.0 + float(b) * 7.13;
+    // fins em volta do End XY: ângulos espalhados pelo ângulo de ouro (com sorteio) e distância sorteada até Vary Endpoint
+    const float th = float(b) * 2.3999632 + tp(24) * 6.2831853 + 0.9 * wp_hash(vec2(sd, 1.0));
+    const vec2 Eb = tpt(3) + tp(5) * (0.15 + 0.85 * wp_hash(vec2(sd, 2.0))) * vec2(cos(th), sin(th));
+    if (cell.x == 0) return tx_pack(Eb);
+    const float tot = max(length(Eb - S), 1.0), cyc = tot * 14.2 / L.x;
+    const vec2 dir = (Eb - S) / tot, nrm = vec2(-dir.y, dir.x);
+    if (cell.x <= 64) {
+        const int g = (cell.x - 1) >> 2, part = (cell.x - 1) & 3;
+        if (part == 0) {
+            const float so = mix(tp(22), sEnd, 0.05 + 0.9 * wp_hash(vec2(sd + 11.0, float(g))));
+            return tx_pack(S + dir * so * tot + nrm * zp_off(so, tot, sd, T, cpx, wpx, cyc));
+        }
+        if (part == 1) {
+            const float sgn = wp_hash(vec2(sd, float(g) + 20.0)) > 0.5 ? 1.0 : -1.0;
+            return vec4(wp_rot(dir, sgn * (0.5 + 0.6 * wp_hash(vec2(sd, float(g) + 40.0)))), blm * (0.3 + 0.7 * wp_hash(vec2(sd, float(g) + 30.0))), 1.0);
+        }
+        vec4 w = vec4(0.0);
+        for (int k = 0; k < 3; ++k) w[k] = wpx * 0.6 * (wp_gnoise(vec3(float((part - 2) * 3 + k + 1) / 6.0 * 3.0, T, sd + float(g) * 3.1)) - 0.5);
+        return w;
+    }
+    const int n = zp_count(tot), i = (cell.x - 65) * 3;
+    vec3 o = vec3(0.0);
+    for (int k = 0; k < 3; ++k) o[k] = zp_off(float(min(i + k, n)) / float(n), tot, sd, T, cpx, wpx, cyc);
+    const float h = floor(o.x * 0.25);
+    return vec4(h, o.x - 4.0 * h, o.y - o.x, o.z - o.x);
+}
+#endif
+#endif
+
 void main() {
     const int mode = STY_MODE;
 #if STY_MODE == 19
@@ -716,7 +917,12 @@ void main() {
     }
 #endif
 #if STY_MODE == 31
-    { // Renderizar 4 (FxTexture.cpp): texturas — p[0].y = tipo; parâmetros em ordem a partir de p[1] (índices em tex_spec.py)
+#if STY_KIND == 40 || STY_KIND == 43 || STY_KIND == 46 || STY_KIND == 49 || STY_KIND == 50 || STY_KIND == 51
+    // Passe de preparo (p[0].y = −1, FxTexture.cpp): o que não depende do pixel final é calculado uma vez
+    // (mapa de bordas, mistura já decodificada, posição das partículas, caminho dos raios) e só lido depois.
+    if (u.p[0].y < -0.5) { o_color = tx_prepare(); return; }
+#endif
+    { // Renderizar 4 (FxTexture.cpp): texturas — o tipo é STY_KIND; parâmetros em ordem a partir de p[1] (índices em tex_spec.py)
         vec4 f = ae_decode(textureLod(u_tex0, ae_in_uv(), 0.0));
         if (u.p[0].w < 0.5) f.a = 1.0;
         if (u.c[2].w >= 0.0) f = tx_src(ae_px()); // dissolução: a frente misturada ao fundo
@@ -1291,8 +1497,7 @@ void main() {
             for (int k = 0; k < 32; ++k) {
                 const float s = (float(k) + 0.5) / 32.0 * lm;
                 const vec2 q = c + dv * (1.0 - s);
-                const float e = clamp(tx_edge(q, max(0.25 * tp(19), 0.5)) * 1.5 * tp(20), 0.0, 1.0);
-                acc += e * step(vec3(s), lenC);
+                acc += tx_edge_map(q) * step(vec3(s), lenC);
             }
             acc /= 32.0;
             const vec3 rays = acc * tp(8) * 0.6 * max(shim, 0.0) * tc(12);
@@ -1363,10 +1568,9 @@ void main() {
                 const float rr = sqrt((float(i) + 0.5) / 96.0) * r;
                 const float th = float(i) * 2.3999632 + tp(6) + jit;
                 const vec2 q = px + vec2(cos(th), sin(th) * tp(3)) * rr;
-                const vec4 s4 = tx_src(tx_wrap(q, vec2(tp(16)), L));
-                vec3 cc = pow(max(s4.rgb, vec3(0.0)), vec3(gm));
-                cc += tp(13) * max(cc - tp(14), vec3(0.0));
-                acc += vec4(cc * s4.a, s4.a);
+                const vec2 at = tx_wrap(q, vec2(tp(16)), L), muv = ae_uv_of_px(at);
+                // Fora da região só a conta direta sabe o que há (o fundo acaba, a frente repete a beira).
+                acc += all(greaterThanEqual(muv, vec2(0.0))) && all(lessThanEqual(muv, vec2(1.0))) ? textureLod(u_tex3, muv, 0.0) : tx_lit(at);
             }
             acc /= 96.0;
             col = pow(max(acc.rgb / max(acc.a, 1e-5), vec3(0.0)), vec3(1.0 / gm)) * tp(15); f.a = acc.a;
@@ -1410,32 +1614,17 @@ void main() {
             }
             col = acc;
         } else if (kind == 46) { // Dust: partículas numa caixa 3D, derivando e com turbulência, projetadas pela câmera
-            const float f0 = 0.5 * L.x / tan(0.5 * radians(max(tp(12), 1.0)));
             vec3 acc = vec3(0.0);
             const int n = int(clamp(tp(0), 0.0, 256.0) + 0.5);
-            const float near = max(tp(10), 0.1), depth = max(tp(11), 1.0);
+            const float soft = max(tp(9), 0.02), far = 1.5 * max(tp(1) * 0.06, 0.5);
             for (int k = 0; k < 256; ++k) {
                 if (k >= n) break;
-                const float fk = float(k) + tp(14) * 101.0;
-                const vec3 p0 = vec3(wp_hash(vec2(fk, 1.1)) - 0.5, wp_hash(vec2(fk, 2.3)) - 0.5, wp_hash(vec2(fk, 3.7)));
-                const float zz = near + p0.z * depth;
-                vec2 xy = p0.xy * L / f0 * zz * 1.2;
-                const float da = tp(18) + radians(tp(19) * (wp_hash(vec2(fk, 4.4)) - 0.5) * 2.0);
-                const float sp = tp(16) + tp(17) * (wp_hash(vec2(fk, 5.5)) - 0.5) * 2.0;
-                xy += vec2(cos(da), sin(da)) * sp * T * tp(15) * 0.5 * zz / f0;
-                const float tt = T * tp(23) + fk * 0.37;
-                xy += vec2(tp(24) + tp(25) * (wp_hash(vec2(fk, 6.6)) - 0.5), tp(26) + tp(27) * (wp_hash(vec2(fk, 7.7)) - 0.5))
-                    * (vec2(wp_gnoise(vec3(tt, fk, 1.0)), wp_gnoise(vec3(fk, tt, 2.0))) - 0.5) * 2.0 * zz / f0;
-                const vec2 sc = 0.5 * L + xy * f0 / zz;
-                const vec2 wrapped = mod(sc + 0.25 * L, 1.5 * L) - 0.25 * L;
-                const float r = max(tp(1) * near / zz * 0.06, 0.5);
-                const float d = length(px - wrapped) / r;
+                const vec2 d2 = px - tx_unpack(texelFetch(u_tex3, ivec2(k, 0), 0));
+                if (dot(d2, d2) > far * far) continue;
+                const vec4 look = texelFetch(u_tex3, ivec2(k, 1), 0); // cor × brilho, raio
+                const float d = length(d2) / look.w;
                 if (d > 1.5) continue;
-                const float fadeN = clamp((zz - near) / max(tp(13), 1e-3), 0.0, 1.0);
-                const float br = tp(2) * (1.0 - tp(8) * wp_hash(vec2(fk, 8.8))) * fadeN * (1.0 + tp(31) * (wp_gnoise(vec3(T * tp(32) * 0.1, fk, 3.0)) - 0.5));
-                const float soft = max(tp(9), 0.02);
-                const vec3 hc = tc(3) * mix(vec3(1.0), 0.5 + vec3(wp_hash(vec2(fk, 9.1)), wp_hash(vec2(fk, 9.2)), wp_hash(vec2(fk, 9.3))), tp(6));
-                acc += hc * br * (1.0 - smoothstep(1.0 - soft, 1.0 + soft, d));
+                acc += look.rgb * (1.0 - smoothstep(1.0 - soft, 1.0 + soft, d));
             }
             col = acc;
         } else if (kind == 47) { // LightLeak: até 3 elementos (elipses com gradiente centro→meio→fora, borda logística, torcidas por ruído)
@@ -1514,16 +1703,6 @@ void main() {
             col = aur;
             if (tp(53) > 0.0) f.a = max(f.a, clamp(max(aur.r, max(aur.g, aur.b)) * tp(53), 0.0, 1.0));
         } else if (kind == 49) { // Zap: raios pelo caminho (início, pontos ligados, fim) com curva e rugas, galhos, brilho gaussiano por canal
-            vec2 P[6];
-            int np = 0;
-            P[np++] = tpt(1);
-            for (int k = 0; k < 4; ++k) if (tp(3 + 3 * k) > 0.5) P[np++] = tpt(4 + 3 * k);
-            P[np++] = tpt(15);
-            float tot = 0.0;
-            for (int k = 1; k < 6; ++k) if (k < np) tot += length(P[k] - P[k - 1]);
-            tot = max(tot, 1.0);
-            const float Tz = tp(23) > 0.5 ? floor(T * 30.0 / tp(23)) * tp(23) / 30.0 : T;
-            const float wig = tp(21) + Tz * tp(22);
             // σ por canal medido no AE: Glow Width·canal/2,63; o brilho é o núcleo desfocado (energia = 2·meia largura)
             const vec3 sg = max(tp(34) * vec3(tp(35), tp(36), tp(37)) / 2.63, vec3(0.5));
             const vec3 ig = 1.0 / (2.0 * sg * sg);
@@ -1532,50 +1711,30 @@ void main() {
             const float s0 = tp(43), s1 = min(tp(43) + tp(44), 1.0);
             const int nb = int(clamp(tp(0), 1.0, 8.0) + 0.5);
             const int nbr = int(clamp(tp(27) * 2.0, 0.0, 8.0) + 0.5);
+            // Os pontos vêm do preparo (u_tex1). Um grupo de trechos cujo círculo já não pode clarear mais este pixel é pulado.
             for (int b = 0; b < 8; ++b) {
                 if (b >= nb) break;
-                const float sd = tp(24) * 31.0 + float(b) * 7.13;
-                vec2 Q[6];
-                for (int k = 0; k < 6; ++k) Q[k] = P[k];
-                Q[np - 1] += tp(17) * (vec2(wp_hash(vec2(sd, 1.0)), wp_hash(vec2(sd, 2.0))) - 0.5) * 2.0;
-                const float hw = 0.42 * tp(18) * (1.0 - tp(19) * wp_hash(vec2(sd, 3.0)));
-                const float tipk = float(max(np - 1, 1)) * length(Q[np - 1] - Q[max(np - 2, 0)]) / max(1.25 * tp(20) * tot, 1e-3); // ponta: afina em linha reta nos últimos End Pointiness·comprimento
-                vec2 tg;
-                vec2 prev = zp_path(Q, np, s0, tot, sd, wig, tg);
-                for (int j = 1; j <= 96; ++j) {
-                    const float s = mix(s0, s1, float(j) / 96.0);
-                    const vec2 cur = zp_path(Q, np, s, tot, sd, wig, tg);
-                    const vec2 ab = cur - prev;
-                    const float h = clamp(dot(px - prev, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
-                    const float d = length(px - prev - ab * h);
-                    const float sh = mix(s - (s1 - s0) / 96.0, s, h);
-                    const float w = hw * clamp((1.0 - sh) * tipk, 0.0, 1.0);
-                    core = max(core, clamp(w + 0.5 - d, 0.0, 1.0));
-                    glow = max(glow, 2.0 * w * exp(-d * d * ig) / (sg * 2.5066));
-                    prev = cur;
-                }
-                // galhos: saem de pontos sorteados para um dos lados, finos, com rugas, afinando até a ponta
-                for (int g = 0; g < 8; ++g) {
-                    if (g >= nbr) break;
-                    const float so = mix(s0, s1, 0.08 + 0.84 * wp_hash(vec2(sd + 11.0, float(g))));
-                    const vec2 o = zp_path(Q, np, so, tot, sd, wig, tg);
-                    const float sgn = wp_hash(vec2(sd, float(g) + 20.0)) > 0.5 ? 1.0 : -1.0;
-                    const vec2 bd = wp_rot(tg, radians(tp(28)) * sgn * (0.6 + 0.4 * wp_hash(vec2(sd, float(g) + 40.0))));
-                    const float hb = wp_hash(vec2(sd, float(g) + 30.0));
-                    const float bl = tp(29) * tot * 0.45 * (0.25 + 0.75 * hb * hb);
-                    vec2 bp = o;
-                    for (int q = 1; q <= 16; ++q) {
-                        const float u2 = float(q) / 16.0;
-                        const float wr = tp(25) * 0.06 * tot * (wp_gnoise(vec3(u2 * 6.0, wig * 1.7, sd + float(g) * 3.1)) - 0.5) * u2
-                                       + tp(26) * 0.25 * bl * (wp_gnoise(vec3(u2 * 1.5, wig * 0.4, sd + float(g) * 5.3)) - 0.5);
-                        const vec2 bn = o + bd * bl * u2 + vec2(-bd.y, bd.x) * wr;
-                        const vec2 ab2 = bn - bp;
-                        const float h2 = clamp(dot(px - bp, ab2) / max(dot(ab2, ab2), 1e-4), 0.0, 1.0);
-                        const float d2 = length(px - bp - ab2 * h2);
-                        const float w2 = hw * 0.5 * (1.0 - (float(q - 1) + h2) / 16.0);
-                        core = max(core, clamp(w2 + 0.5 - d2, 0.0, 1.0) * min(1.0, w2 * 2.0 + 0.3));
-                        glow = max(glow, 2.0 * w2 * exp(-d2 * d2 * ig) / (sg * 2.5066));
-                        bp = bn;
+                const vec2 look = texelFetch(u_tex1, ivec2(97, b), 0).xy;
+                const float hw = look.x, tipk = look.y;
+                for (int group = 0; group < 12 + nbr; ++group) {
+                    const bool trunk = group < 12;
+                    const float wide = trunk ? hw : hw * 0.5;
+                    const vec4 ring = texelFetch(u_tex1, ivec2(234 + group, b), 0);
+                    const float away = max(length(px - ring.xy * 4.0) - ring.z, 0.0);
+                    if (away > wide + 0.5 && all(lessThanEqual(2.0 * wide * exp(-away * away * ig) / (sg * 2.5066), max(glow, vec3(1e-6))))) continue;
+                    const int first = trunk ? group * 8 : 98 + (group - 12) * 17, steps = trunk ? 8 : 16;
+                    vec2 prev = tx_unpack(texelFetch(u_tex1, ivec2(first, b), 0));
+                    for (int q = 1; q <= steps; ++q) {
+                        const vec2 cur = tx_unpack(texelFetch(u_tex1, ivec2(first + q, b), 0));
+                        const vec2 ab = cur - prev;
+                        const float h = clamp(dot(px - prev, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
+                        const float d = length(px - prev - ab * h);
+                        float w, gain = 1.0;
+                        if (trunk) w = hw * clamp((1.0 - mix(s0, s1, (float(first + q - 1) + h) / 96.0)) * tipk, 0.0, 1.0);
+                        else { w = wide * (1.0 - (float(q - 1) + h) / 16.0); gain = min(1.0, w * 2.0 + 0.3); } // galhos finos, afinando até a ponta
+                        core = max(core, clamp(w + 0.5 - d, 0.0, 1.0) * gain);
+                        glow = max(glow, 2.0 * w * exp(-d * d * ig) / (sg * 2.5066));
+                        prev = cur;
                     }
                 }
             }
@@ -1599,42 +1758,44 @@ void main() {
             float core = 0.0, glw = 0.0;
             for (int b = 0; b < 64; ++b) {
                 if (b >= nb) break;
-                const float sd = tp(24) * 31.0 + float(b) * 7.13;
-                // fins em volta do End XY: ângulos espalhados pelo ângulo de ouro (com sorteio) e distância sorteada até Vary Endpoint
-                const float th = float(b) * 2.3999632 + tp(24) * 6.2831853 + 0.9 * wp_hash(vec2(sd, 1.0));
-                const vec2 Eb = tpt(3) + tp(5) * (0.15 + 0.85 * wp_hash(vec2(sd, 2.0))) * vec2(cos(th), sin(th));
+                const vec2 Eb = tx_unpack(texelFetch(u_tex3, ivec2(0, b), 0));
                 const float tot = max(length(Eb - S), 1.0);
                 const vec2 dir = (Eb - S) / tot, nrm = vec2(-dir.y, dir.x);
                 const float al = dot(px - S, dir), cr = dot(px - S, nrm);
                 if (abs(cr) > reach || al < -reach || al > tot + reach) continue;
-                const float cyc = tot * 14.2 / L.x;
-                // janela em volta da projeção do pixel na reta: 24 trechos de 2 px
-                const float a0 = clamp(al - 24.0, 0.0, tot), a1 = clamp(al + 24.0, 0.0, tot);
-                vec2 prev = S + dir * a0 + nrm * zp_off(a0 / tot, tot, sd, T, cpx, wpx, cyc);
-                for (int j = 1; j <= 24; ++j) {
-                    const float aj = mix(a0, a1, float(j) / 24.0), s = aj / tot;
-                    if (s < tp(22) || s > sEnd) { prev = S + dir * aj; continue; }
-                    const vec2 cur = S + dir * aj + nrm * zp_off(s, tot, sd, T, cpx, wpx, cyc);
-                    const vec2 ab = cur - prev;
-                    const float h = clamp(dot(px - prev, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
-                    const float d = length(px - prev - ab * h);
-                    core = max(core, clamp(hw + 0.5 - d, 0.0, 1.0));
-                    glw = max(glw, 2.0 * hw * exp(-d * d * igz) / (sgz * 2.5066));
-                    prev = cur;
+                if (abs(cr) <= reach - blm) {
+                    // janela de ±24 px em volta da projeção do pixel na reta; os desvios vêm do preparo, a cada ~2 px
+                    const int n = zp_count(tot);
+                    const float sp = tot / float(n);
+                    const int j0 = int(clamp(floor((al - 24.0) / sp), 0.0, float(n))), j1 = min(int(clamp(ceil((al + 24.0) / sp), 0.0, float(n))), j0 + 48);
+                    vec4 pack = texelFetch(u_tex3, ivec2(65 + j0 / 3, b), 0);
+                    vec2 prev = vec2(0.0); // no sistema do raio: (ao longo, desvio)
+                    for (int j = j0; j <= j1; ++j) {
+                        const int part = j % 3;
+                        if (part == 0) pack = texelFetch(u_tex3, ivec2(65 + j / 3, b), 0);
+                        const float base = pack.x * 4.0 + pack.y;
+                        const vec2 cur = vec2(float(j) * sp, part == 0 ? base : base + pack[part + 1]);
+                        const float s = cur.x / tot;
+                        if (j > j0 && s >= tp(22) && s <= sEnd) {
+                            const vec2 ab = cur - prev, rel = vec2(al, cr) - prev;
+                            const float h = clamp(dot(rel, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
+                            const float d = length(rel - ab * h);
+                            core = max(core, clamp(hw + 0.5 - d, 0.0, 1.0));
+                            glw = max(glw, 2.0 * hw * exp(-d * d * igz) / (sgz * 2.5066));
+                        }
+                        prev = cur;
+                    }
                 }
                 // galhos curtos e pontudos que nascem e crescem perto do meio da transição
                 for (int g = 0; g < 16; ++g) {
                     if (g >= nbr) break;
-                    const float so = mix(tp(22), sEnd, 0.05 + 0.9 * wp_hash(vec2(sd + 11.0, float(g))));
-                    const vec2 o = S + dir * so * tot + nrm * zp_off(so, tot, sd, T, cpx, wpx, cyc);
+                    const vec2 o = tx_unpack(texelFetch(u_tex3, ivec2(1 + 4 * g, b), 0));
                     if (length(px - o) > blm + hw + 3.0 * sgz + 2.0) continue;
-                    const float sgn = wp_hash(vec2(sd, float(g) + 20.0)) > 0.5 ? 1.0 : -1.0;
-                    const vec2 bd = wp_rot(dir, sgn * (0.5 + 0.6 * wp_hash(vec2(sd, float(g) + 40.0))));
-                    const float bl = blm * (0.3 + 0.7 * wp_hash(vec2(sd, float(g) + 30.0)));
+                    const vec3 way = texelFetch(u_tex3, ivec2(2 + 4 * g, b), 0).xyz; // direção, comprimento
                     vec2 bp = o;
                     for (int q = 1; q <= 6; ++q) {
-                        const float u2 = float(q) / 6.0;
-                        const vec2 bn = o + bd * bl * u2 + vec2(-bd.y, bd.x) * wpx * 0.6 * (wp_gnoise(vec3(u2 * 3.0, T, sd + float(g) * 3.1)) - 0.5);
+                        const float side = texelFetch(u_tex3, ivec2(3 + 4 * g + (q - 1) / 3, b), 0)[(q - 1) % 3];
+                        const vec2 bn = o + way.xy * way.z * (float(q) / 6.0) + vec2(-way.y, way.x) * side;
                         const vec2 ab2 = bn - bp;
                         const float h2 = clamp(dot(px - bp, ab2) / max(dot(ab2, ab2), 1e-4), 0.0, 1.0);
                         const float d2 = length(px - bp - ab2 * h2);
@@ -1660,20 +1821,14 @@ void main() {
             const int n = int(clamp(tp(11), 0.0, 200.0) + 0.5);
             const int sh = int(tp(23) + 0.5);
             const float nsd = sh == 0 ? 0.0 : float(sh + 2);
-            const vec2 shift = (vec2(tp(19), tp(20)) + vec2(tp(17), tp(18)) * T) * L;
             const float sw = tp(10) * 1.2 + 0.5;
             vec3 acc = vec3(0.0);
             for (int i = 0; i < 200; ++i) {
                 if (i >= n) break;
                 const float sd = tp(35) * 97.0 + float(i) * 1.618;
-                float R = tp(7) * (1.0 + tp(9) * (wp_hash(vec2(sd, 7.3)) - 0.5) * 2.0);
-                R *= 1.0 + tp(15) * (wp_gnoise(vec3(T * tp(14), 8.3, sd)) - 0.5) * 2.0;
-                R = max(R, 0.5);
-                vec2 c = vec2(wp_hash(vec2(sd, 3.1)), wp_hash(vec2(sd, 5.7))) * L;
-                const float dt = T * tp(12);
-                const float dsm = mix(1.0, 0.5, tp(16));
-                c += tp(13) * R * (vec2(wp_gnoise(vec3(dt * dsm, 0.37, sd)), wp_gnoise(vec3(dt * dsm, 4.1, sd))) - 0.5) * 2.0;
-                c = mod(c + shift, L);
+                const vec4 look = texelFetch(u_tex3, ivec2(i, 1), 0); // cor × brilho, raio
+                const float R = look.w;
+                const vec2 c = tx_unpack(texelFetch(u_tex3, ivec2(i, 0), 0));
                 vec2 q = px - c;
                 q.y /= max(tp(8), 0.05);
                 const float reach = R + sw * 2.0 + 1.0;
@@ -1689,17 +1844,7 @@ void main() {
                 const float rn = pow(clamp(rr / max(edge, 1e-3), 0.0, 1.0), 1.5);
                 float prof = tp(26) >= 0.0 ? 1.0 - tp(26) * rn : 1.0 + tp(26) * (1.0 - rn);
                 prof *= 1.0 - tp(27) * 0.08 * wp_gnoise(vec3(q.x / R * tp(28) * 0.5 * tp(29), q.y / R * tp(28) * 0.5, sd + 2.0));
-                float b = tp(0) * 0.15 * max(1.0 + tp(6) * (wp_hash(vec2(sd, 9.1)) - 0.5), 0.0); // a média não muda com Vary Brightness (medido)
-                const float fl = mix(sin(6.2831853 * (T * tp(33) + wp_hash(vec2(sd, 11.0)))), (wp_gnoise(vec3(T * tp(33) * 2.0, 6.1, sd)) - 0.5) * 2.0, tp(34));
-                b *= max(1.0 + tp(32) * fl, 0.0);
-                vec3 cc = tc(1);
-                if (tp(4) > 0.0 || tp(5) > 0.0) {
-                    vec3 h = sty_hsv(cc);
-                    h.x = fract(h.x + tp(4) * (wp_hash(vec2(sd, 13.0)) - 0.5));
-                    h.y *= 1.0 - tp(5) * wp_hash(vec2(sd, 15.0));
-                    cc = sty_rgb(h);
-                }
-                acc += cov * prof * b * cc;
+                acc += cov * prof * look.rgb;
             }
             // a cor da imagem (desfocada por Smooth Source Color) multiplica a das luzes (medido com Use Source Color 1)
             acc *= mix(vec3(1.0), ae_decode(textureLod(u_tex1, ae_uv_of_px(px) * u.c[1].xy + u.c[1].zw, 0.0)).rgb, tp(21));

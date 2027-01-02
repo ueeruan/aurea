@@ -17,7 +17,7 @@ class AppCustomizationTest {
         val c = AppCustomization.decode { null }
         assertTrue(c.isDefault)
         assertEquals(AppCustomization.DEFAULT, c)
-        val today = ADD_BAR_TABS.map { it.name } + listOf(ADD_BAR_CAMERA, ADD_BAR_NULL, ADD_BAR_CAPTIONS)
+        val today = ADD_BAR_TABS.flatMap { if (it == AddTab.Element) listOf(it.name, ADD_BAR_MOCKUPS) else listOf(it.name) } + listOf(ADD_BAR_CAMERA, ADD_BAR_NULL, ADD_BAR_CAPTIONS)
         assertEquals(today, c.addBar.visible)
         assertEquals(AppCustomization.TRANSPORT_DEFAULT, c.transport.visible)
     }
@@ -80,7 +80,7 @@ class AppCustomizationTest {
         )
         val c = AppCustomization.decode { saved[it] }
         assertEquals(
-            listOf("Media", "Shape", "Audio", "Text", "Element", "Captions", "Model3D", "Camera3D", "Null"),
+            listOf("Media", "Shape", "Audio", "Text", "Element", "Mockups", "Captions", "Model3D", "Camera3D", "Null"),
             c.addBar.order,
         )
         assertEquals(setOf("Audio"), c.addBar.hidden)

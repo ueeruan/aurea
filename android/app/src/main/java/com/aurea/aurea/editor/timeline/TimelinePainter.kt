@@ -1669,6 +1669,7 @@ internal class TimelinePainter(
                 val activated = !compact && multi && !r.inner && c.isSelected(r.id)
                 omegaHeader(c, r, top, activated, (hideEyes && !compact) || r.inner, fps)
                 if (!compact) omegaGrip(top, rh, w)
+                omegaEdgeFlag(r, top, w, view, ppf, cx)
             }
             endFade(fadeDepth)
         }
@@ -1691,6 +1692,31 @@ internal class TimelinePainter(
             }
         }
     }
+
+    /** 2.0.0: a folhinha na borda quando o clipe da linha está fora da vista ([EdgeFlag]): cor da camada, seta e nome. */
+    private fun DrawScope.omegaEdgeFlag(r: RowModel, rowTop: Float, w: Float, view: Double, ppf: Float, cx: Float) {
+        val (s, side) = edgeFlagOf(r, m, w, view, ppf, cx) ?: return
+        val left = m.headerColumn
+        val right = w - m.edgeFlagRight
+        val label = omegaNameLayout(s, EdgeFlag.maxWidth(left, right) - m.edgeFlagArrow - m.edgeFlagInset)
+        val textW = label?.size?.width?.toFloat() ?: 0f
+        val boxW = m.edgeFlagArrow + textW + if (label != null) m.edgeFlagInset else 0f
+        val cy = rowTop + m.barTop + m.bar / 2f
+        val x = if (side > 0) right - boxW else left + m.edgeFlagGap
+        AureaSkin.leafInto(edgePath, x, cy - m.edgeFlagHeight / 2f, x + boxW, cy + m.edgeFlagHeight / 2f, m.density)
+        drawPath(edgePath, Color(leafArgb(s.type.kind)))
+        val ink = Color(AmClipColors.INK)
+        val tip = if (side > 0) x + boxW - m.edgeFlagArrow / 2f + 2f * m.density else x + m.edgeFlagArrow / 2f - 2f * m.density
+        val back = tip - side * 4f * m.density
+        val stroke = 1.8f * m.density
+        drawLine(ink, Offset(back, cy - 4f * m.density), Offset(tip, cy), stroke, StrokeCap.Round)
+        drawLine(ink, Offset(back, cy + 4f * m.density), Offset(tip, cy), stroke, StrokeCap.Round)
+        if (label != null) drawText(
+            label, color = ink,
+            topLeft = Offset(if (side > 0) x + m.edgeFlagInset else x + m.edgeFlagArrow, cy - label.size.height / 2f),
+        )
+    }
+    private val edgePath = Path()
 
     /** Trilha de propriedade aberta (só do AUREA, D-1): nome e losangos editáveis. */
     private fun DrawScope.omegaLane(c: TimelineController, r: RowModel, top: Float, w: Float, view: Double, ppf: Float, cx: Float, fps: Float) {

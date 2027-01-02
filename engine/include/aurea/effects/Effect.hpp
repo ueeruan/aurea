@@ -454,6 +454,9 @@ public:
     /// Motion analysis density for adaptive preview. Final-quality renderers
     /// expose 1, independently of the device's current preview decision.
     [[nodiscard]] virtual f32 motion_analysis_scale() const noexcept { return 1.0f; }
+    /// This frame is one of a playing preview: an effect with a lighter path
+    /// uses it. The paused preview and the export always get the final picture.
+    [[nodiscard]] virtual bool playback_frame() const noexcept { return false; }
     /// Espectro do som que uma camada toca NESTE quadro: textura `bands`×1
     /// (R = magnitude 0..1 da faixa, dos graves aos agudos; G = nível geral
     /// do quadro). Calculado do áudio decodificado, sem estado entre quadros:
@@ -681,6 +684,12 @@ public:
     /// A source-only map uses the media box and ignores placement, effects and opacity.
     [[nodiscard]] const LayerImage* layer_input(u64 layer, bool sourceOnly = false) const noexcept;
 
+    /// A FORMA que o efeito recebe do renderer (alfa da imagem), em px da
+    /// composição: a máscara da camada de ajuste ou a silhueta do texto/forma
+    /// que virou vidro. Só para quem diz sim em `Effect::consumes_layer_mask`.
+    [[nodiscard]] const LayerImage& layer_mask() const noexcept { return layerMask_; }
+    void set_layer_mask(const LayerImage& image) noexcept { layerMask_ = image; }
+
 private:
     FrameGraph&      graph_;
     ShaderLibrary&   shaders_;
@@ -692,6 +701,7 @@ private:
     void* temporalOwner_ = nullptr;
     TemporalCheckout temporalCheckout_ = nullptr;
     LayerImage       history_{};
+    LayerImage       layerMask_{};
     std::span<const NeighborImage> neighbors_{};
     std::span<const LayerInput> layerInputs_{};
     EffectSceneDepth sceneDepth_{};
@@ -796,6 +806,9 @@ public:
         (void)eval; (void)offsets;
         return 0;
     }
+    /// false: the playing preview does not fetch the neighbours (the effect's
+    /// lighter path works without them).
+    [[nodiscard]] virtual bool neighbors_in_playback() const noexcept { return true; }
 
     /// Índice do parâmetro (referência a camada) cuja camada o efeito LÊ como
     /// imagem (Mapa de deslocamento); −1 = nenhum. O renderer inclui essa
@@ -872,6 +885,14 @@ public:
     /// numa camada vetorial, ainda tem passe a montar.
     [[nodiscard]] virtual bool vector_progress(const EffectEval& eval, vector::DrawProgress& out) const noexcept {
         (void)eval; (void)out;
+        return false;
+    }
+
+    /// O efeito usa a máscara da camada de ajuste como FORMA (Liquid Glass) em
+    /// vez de ser recortado por ela: o renderer a entrega em
+    /// `EffectBuildContext::layer_mask`.
+    [[nodiscard]] virtual bool consumes_layer_mask(const EffectEval& eval) const noexcept {
+        (void)eval;
         return false;
     }
 };

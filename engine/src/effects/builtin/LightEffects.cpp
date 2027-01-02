@@ -641,12 +641,26 @@ public:
                                      PassTexture{input.texture, {}, CommonSampler::NearestClamp}},
                                     &extract, sizeof(extract)) == kInvalidIndex) return Errc::PipelineCompileFailed;
         }
+        // Média 2x2 da radiância para os trechos mais distantes do raio.
+        FGTexture reduced = radiance;
+        const bool levels = padded && input.width > 8u && input.height > 8u;
+        if (levels) {
+            EffectUniforms halve = u;
+            halve.p2.z = 3.0f;
+            halve.p3 = Vec4{static_cast<f32>(input.width), static_cast<f32>(input.height), 1.0f, 0.0f};
+            reduced = ctx.texture("raios-reduzida", (input.width + 1u) / 2u, (input.height + 1u) / 2u);
+            if (ctx.fullscreen_pass("raios-reduzida", PassStage::Effects, reduced, ShaderId::effects_rays_frag,
+                                    {PassTexture{radiance, {}, CommonSampler::NearestClamp}},
+                                    &halve, sizeof(halve)) == kInvalidIndex) return Errc::PipelineCompileFailed;
+        }
+        u.p3.w = levels ? 1.0f : 0.0f;
         u.p2.z = padded ? 2.0f : 0.0f;
         u.p2.w = padded ? anisotropy : 1.0f;
         out = LayerImage{ctx.texture("raios", w, h), region, w, h};
         if (ctx.fullscreen_pass("raios", PassStage::Effects, out.texture, ShaderId::effects_rays_frag,
                                 {PassTexture{input.texture, {}, CommonSampler::LinearBorder},
-                                 PassTexture{radiance, {}, padded ? CommonSampler::LinearAnisotropicClamp : CommonSampler::NearestClamp}},
+                                 PassTexture{radiance, {}, padded ? CommonSampler::LinearAnisotropicClamp : CommonSampler::NearestClamp},
+                                 PassTexture{reduced, {}, CommonSampler::LinearClamp}},
                                 &u, sizeof(u)) == kInvalidIndex) return Errc::PipelineCompileFailed;
         return OkStatus;
     }

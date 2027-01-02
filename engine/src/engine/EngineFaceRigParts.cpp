@@ -66,7 +66,47 @@ void store_anchors(EffectInstance& e, const Anchors& a) noexcept {
     limbs_to([&](u32 p, Vec2 v) { store2(e, p, v); }, a.limb);
 }
 
+/// O olho medido (EyeShape) nas peças dele.
+void put_eye(EffectInstance& e, const EyeShape& s) noexcept {
+    if (e.params.size() < kPartParamCount) return;
+    const EyeShape v = s.ok() ? s : EyeShape{};
+    store2(e, kPartParamEyeSpan, Vec2{v.x, v.half});
+    store2(e, kPartParamEyeArc, Vec2{v.top, v.low});
+    store2(e, kPartParamEyeBend, Vec2{v.slope, v.bend});
+    store2(e, kPartParamEyePen, Vec2{v.pen, (v.round ? 1.0f : 0.0f) + (v.fold ? 2.0f : 0.0f)});
+    for (u32 k = 0; k < 2; ++k) { store2(e, kPartParamEyeTip0 + 2 * k, v.tip[k]); store2(e, kPartParamEyeTip0To + 2 * k, v.tipTo[k]); }
+}
+
+/// A boca aberta medida (MouthCut) na peça dela.
+void put_mouth(EffectInstance& e, const MouthCut& c) noexcept {
+    if (e.params.size() < kPartParamCount) return;
+    const MouthCut v = c.ok() ? c : MouthCut{};
+    store2(e, kPartParamMouthSpan, Vec2{v.x, v.half});
+    store2(e, kPartParamMouthChord, Vec2{v.y, v.slope});
+    store2(e, kPartParamMouthRise, Vec2{v.rise, v.fall});
+    store2(e, kPartParamMouthUp, v.up);
+    store2(e, kPartParamMouthLow, v.low);
+    store2(e, kPartParamMouthPen, Vec2{v.pen, 0.0f});
+    store2(e, kPartParamMouthTeeth, v.teeth);
+    store2(e, kPartParamMouthTongue, v.tongue);
+    store2(e, kPartParamMouthInk, Vec2{static_cast<f32>(v.ink), static_cast<f32>(v.inside)});
+    store2(e, kPartParamMouthFill, Vec2{static_cast<f32>(v.enamel), static_cast<f32>(v.flesh)});
+}
+
 Vec2 param2(const EffectInstance& e, u32 p) noexcept { return Vec2{e.params[p].constant.v[0], e.params[p].constant.v[1]}; }
+
+EyeShape eye_of(const EffectInstance& e) noexcept {
+    EyeShape s;
+    if (e.params.size() < kPartParamCount) return s;
+    const Vec2 span = param2(e, kPartParamEyeSpan), arc = param2(e, kPartParamEyeArc), bend = param2(e, kPartParamEyeBend);
+    s.x = span.x; s.half = span.y; s.top = arc.x; s.low = arc.y; s.slope = bend.x; s.bend = bend.y;
+    s.pen = param2(e, kPartParamEyePen).x;
+    const u32 flags = static_cast<u32>(std::clamp(std::round(param2(e, kPartParamEyePen).y), 0.0f, 3.0f));
+    s.round = flags & 1u;
+    s.fold = flags & 2u;
+    for (u32 k = 0; k < 2; ++k) { s.tip[k] = param2(e, kPartParamEyeTip0 + 2 * k); s.tipTo[k] = param2(e, kPartParamEyeTip0To + 2 * k); }
+    return s;
+}
 
 Anchors anchors_of(const EffectInstance& e) noexcept {
     Anchors a;
@@ -423,13 +463,17 @@ Result<u64> Engine::split_character(u64 layerId, u32 effectId, u64* controllerOu
         const bool leftEye = p.role == kPartEyeWhiteL || p.role == kPartIrisL || p.role == kPartLashL;
         const bool rightEye = p.role == kPartEyeWhiteR || p.role == kPartIrisR || p.role == kPartLashR;
         if (leftEye || rightEye) pe.params[kPartParamLid].constant = ParamValue::vec2(set.lid[rightEye ? 1 : 0].x, set.lid[rightEye ? 1 : 0].y);
+        if (leftEye || rightEye) put_eye(pe, set.eye[rightEye ? 1 : 0]);
         pe.params[kPartParamFrame].constant = ParamValue::vec2(framed ? 1.0f : 0.0f, framed && upright.turned() ? upright.angle : 0.0f);
         pe.params[kPartParamFrameSize].constant = ParamValue::vec2(imageSize.x, imageSize.y);
         if (lash && set.drawing) pe.params[kPartParamMouthKind].constant = ParamValue::vec2(1.0f, static_cast<f32>(ink));
         if (p.role == kPartMouth) {
             pe.params[kPartParamMouthKind].constant = ParamValue::vec2(static_cast<f32>(set.mouth.kind), set.mouth.thick);
             pe.params[kPartParamMouthLine].constant = ParamValue::vec2(set.mouth.slope, set.mouth.curve);
+            put_mouth(pe, set.mouth.cut);
         }
+        // Desenho: a boca troca de forma sozinha; o rosto em volta não estica com o sorriso.
+        if (p.role == kPartFace && set.drawing && (set.mouth.kind == kMouthLine || set.mouth.cut.ok())) pe.params[kPartParamMouthKind].constant = ParamValue::vec2(1.0f, 0.0f);
         pl->effects.push_back(std::move(pe));
         partIds.push_back(lid);
     }
@@ -521,6 +565,8 @@ Status Engine::character_parts_open(u64 layerId) noexcept try {
             if (std::any_of(next->slots.begin(), next->slots.end(), [&](const CharacterParts::Slot& s) { return s.role == role; })) continue;
             set.width = static_cast<u32>(std::lround(full.x));
             set.height = static_cast<u32>(std::lround(full.y));
+            if (role == kPartIrisL || role == kPartEyeWhiteL || role == kPartLashL) set.eye[0] = eye_of(*e);
+            if (role == kPartIrisR || role == kPartEyeWhiteR || role == kPartLashR) set.eye[1] = eye_of(*e);
             if (role == kPartIrisL || role == kPartEyeWhiteL) set.lid[0] = value(kPartParamLid);
             if (role == kPartIrisR || role == kPartEyeWhiteR) set.lid[1] = value(kPartParamLid);
             if ((role == kPartLashL || role == kPartLashR) && value(kPartParamMouthKind).x > 0.5f) set.drawing = true;
@@ -741,6 +787,7 @@ Result<u32> Engine::character_parts_apply() noexcept try {
         if (p.role == kPartMouth && e->params.size() > kPartParamMouthLine) {
             e->params[kPartParamMouthKind].constant = ParamValue::vec2(static_cast<f32>(set.mouth.kind), set.mouth.thick);
             e->params[kPartParamMouthLine].constant = ParamValue::vec2(set.mouth.slope, set.mouth.curve);
+            put_mouth(*e, set.mouth.cut);
             const bool closed = set.mouth.kind == kMouthLine || set.mouth.kind == kMouthLips;
             const f32 fw = static_cast<f32>(set.width), fh = static_cast<f32>(set.height);
             const Vec2 c = closed ? set.mouth.center : Vec2{static_cast<f32>(p.x0) + 0.5f * static_cast<f32>(p.w), static_cast<f32>(p.y0) + 0.5f * static_cast<f32>(p.h)};
@@ -757,6 +804,7 @@ Result<u32> Engine::character_parts_apply() noexcept try {
         Layer* l = left || right ? comp->layer(s.layer) : nullptr;
         EffectInstance* e = l ? part_effect(*l, edit.control) : nullptr;
         if (e && e->params.size() > kPartParamLid) e->params[kPartParamLid].constant = ParamValue::vec2(set.lid[right ? 1 : 0].x, set.lid[right ? 1 : 0].y);
+        if (e) put_eye(*e, set.eye[right ? 1 : 0]);
     }
     comp->rebuild_draw_order();
     project_->mark_dirty();

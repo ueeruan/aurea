@@ -182,8 +182,10 @@ set(AUREA_CORE_SOURCES
     src/effects/builtin/AePaintEffects.cpp       # 1.2.6: ondas, contornos luminosos, rabisco, escrever, traço, fluxo
     src/effects/builtin/AudioVoiceEffects.cpp    # 1.2.6: mudador de voz e nivelar volume
     src/effects/builtin/SurfaceDeformEffects.cpp
+    src/effects/builtin/BendEffect.cpp
     src/effects/builtin/PageTurnEffect.cpp
     src/effects/builtin/OpticalStylizeEffects.cpp
+    src/effects/builtin/LiquidGlassEffect.cpp
     src/effects/builtin/StylizeEffects.cpp
     src/effects/builtin/LightEffects.cpp
     src/effects/builtin/DeepGlowReference.cpp
@@ -336,8 +338,19 @@ set(AUREA_CORE_SOURCES
     src/audio/AudioFx.cpp
     src/audio/AudioEngine.cpp
     src/audio/Waveform.cpp
+    src/audio/MusicEnvelope.cpp         # 01/2027 modelos do editor: a altura do som por instante
     src/audio/Beats.cpp
     src/audio/Spectrum.cpp
+    # Limpeza de som: ruído, voz e separar voz da música (audio/AudioClean.hpp).
+    src/audio/clean/CleanStft.cpp
+    src/audio/clean/CleanNoise.cpp
+    src/audio/clean/CleanVoice.cpp
+    src/audio/clean/CleanSplit.cpp
+    src/audio/clean/CleanPipeline.cpp
+    src/audio/clean/CleanNet.cpp
+    src/audio/clean/CleanSpeech.cpp
+    src/audio/clean/CleanVoiceNet.cpp
+    src/audio/clean/CleanSplitNet.cpp
     src/tracking/PointTracker.cpp
     src/tracking/CameraTracker.cpp
     src/tracking/MotionGeometry.cpp
@@ -365,6 +378,8 @@ set(AUREA_CORE_SOURCES
     src/autoedit/LyricEdit.cpp         # 1.2.0 Biblioteca de edits (edit de letra)
     src/engine/EngineAutoEdit.cpp
     src/engine/EngineLyricEdit.cpp      # 1.2.0 Biblioteca de edits
+    src/project/Mockups.cpp             # 01/2027 modelos do editor (assets/mockups/modelos.txt)
+    src/engine/EngineMockups.cpp
     src/engine/EngineAssistant.cpp
     src/engine/EngineMcpTools.cpp
     src/engine/EnginePluginTools.cpp
@@ -412,6 +427,7 @@ set(AUREA_CORE_SOURCES
     src/engine/EngineMotionSculpt.cpp   # 1.1.1: Motion Sculpt (gesto vira keys de posicao)
     src/engine/EngineAeLayers.cpp       # AE layers: qualidade, clipe do modelo 3D, guias da prévia
     src/engine/EngineModelPanel.cpp     # painel do modelo 3D: visuais do material, Evolução/Repetir/Velocidade do clipe
+    src/engine/EngineAudioClean.cpp     # remover ruído, melhorar voz e separar voz da música
     src/engine/EngineAudioTools.cpp     # som em WAV e abaixar a música com a voz
     src/engine/EngineAeAssist.cpp       # lote X: Convert Audio to Keyframes
     src/engine/EngineAeTextOutline.cpp  # lote X: Create Shapes / Masks from Text
@@ -430,6 +446,7 @@ set(AUREA_CORE_SOURCES
     src/engine/EngineAreaDeepLight.cpp
     src/engine/EngineDepthScene.cpp
     src/engine/EngineBgRemove.cpp
+    src/engine/EngineImageEnhance.cpp
     src/playback/Playback.cpp
     src/scene3d/GltfImporter.cpp
     src/scene3d/ModelBudget.cpp
@@ -451,6 +468,7 @@ set(AUREA_CORE_SOURCES
     src/scene3d/Deform3D.cpp
     src/scene3d/Physics3D.cpp
     src/scene3d/Copies3D.cpp
+    src/scene3d/ForceField3D.cpp
     src/scene3d/RigPose.cpp
     src/scene3d/RigSkeleton.cpp
     src/scene3d/MaterialPreview.cpp
@@ -520,12 +538,22 @@ add_custom_command(OUTPUT "${photographic_studio_cpp}"
     DEPENDS "${photographic_studio_hdr}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedStudioHdr.cmake"
     VERBATIM)
 target_sources(aurea_core PRIVATE "${photographic_studio_cpp}")
+# 01/2027: os modelos do editor, de um arquivo só, dentro do motor.
+set(mockups_txt "${CMAKE_CURRENT_SOURCE_DIR}/assets/mockups/modelos.txt")
+set(mockups_cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/MockupsSource.cpp")
+add_custom_command(OUTPUT "${mockups_cpp}"
+    COMMAND "${CMAKE_COMMAND}" "-DINPUT=${mockups_txt}" "-DOUTPUT=${mockups_cpp}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedMockups.cmake"
+    DEPENDS "${mockups_txt}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedMockups.cmake"
+    VERBATIM)
+target_sources(aurea_core PRIVATE "${mockups_cpp}")
 include(cmake/AureaProjectArchives.cmake)
 target_link_libraries(aurea_core PRIVATE archive_static)
 set_source_files_properties(src/project/AeProjectSource.cpp PROPERTIES
     INCLUDE_DIRECTORIES "${AUREA_ARCHIVE_INCLUDE_DIR}"
     COMPILE_DEFINITIONS LIBARCHIVE_STATIC)
 include(cmake/AureaNcnn.cmake)
+include(cmake/AureaAudioNets.cmake)
 include(cmake/AureaWhisper.cmake)
 target_link_libraries(aurea_core PUBLIC aurea_thirdparty)
 # Plugins de efeito: o glslang que compila o GLSL deles no aparelho (o do ncnn
@@ -622,6 +650,7 @@ set(AUREA_IMPORT_BOUNDARIES
     # 0.4.5 Remover fundo: worker, arquivo das mascaras e alocacoes por quadro.
     src/ai/BackgroundRemoval.cpp
     src/engine/EngineBgRemove.cpp
+    src/engine/EngineImageEnhance.cpp
     src/render/RendererBgRemove.cpp
     # 0.3.0: o refinamento da borda cria threads (falha sem memória vira menos threads).
     src/ai/RotoRefine.cpp
@@ -661,6 +690,9 @@ list(APPEND AUREA_IMPORT_BOUNDARIES src/engine/EngineAreaDeepLight.cpp src/engin
 list(APPEND AUREA_IMPORT_BOUNDARIES src/export/ExportRecovery.cpp src/export/ExportCheckpoint.cpp src/export/ExportSinkStartup.cpp
     src/export/FFmpegExportSink.cpp src/export/AndroidVideoEncoder.cpp src/export/AppleVideoEncoder.cpp
     src/export/OfflineAudioSnapshot.cpp src/export/OfflineAudioBlockSource.cpp)
+# Limpeza de som: a falta de memória e de disco vira Status (sem exceção solta no Android).
+list(APPEND AUREA_IMPORT_BOUNDARIES src/audio/clean/CleanPipeline.cpp src/audio/clean/CleanNet.cpp
+    src/audio/clean/CleanSpeech.cpp src/audio/clean/CleanVoiceNet.cpp src/audio/clean/CleanSplitNet.cpp src/engine/EngineAudioClean.cpp)
 # AureaHyper: a fronteira das etapas (alocação de quadros, registro de redes,
 # JSON do medidor, job) traduz exceção em Status.
 list(APPEND AUREA_IMPORT_BOUNDARIES src/hyper/Hyper.cpp src/hyper/HyperRegistry.cpp src/hyper/HyperGraph.cpp

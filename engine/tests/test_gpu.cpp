@@ -9843,6 +9843,7 @@ const char* needs_other_context(const char* key) {
         {"aurea.3d.deform", "só em modelo, texto ou forma 3D"},
         {"aurea.3d.scatter_surface", "só em modelo, texto ou forma 3D"},
         {"aurea.3d.physics", "só em modelo, texto ou forma 3D"},
+        {"aurea.3d.force_field", "só em modelo, texto ou forma 3D (ForceField3DGpu)"},
         {"aurea.camera.motion", "só em câmera"},
         {"aurea.shape3d.cloud", "só em texto ou forma 3D (Cloud3DGpu)"},
         {"aurea.tool.camera_track", "ferramenta: guarda o rastreio, não desenha"},
@@ -10167,13 +10168,20 @@ AUREA_TEST(Gpu, EffectPreviewAuditOnThePhoto) {
     u8* px = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &c, 4);
     AUREA_CHECK(px != nullptr);
     if (!px) return;
-    g.renderer.set_effect_preview_source(std::vector<u8>(px, px + static_cast<usize>(w) * h * 4), static_cast<u32>(w), static_cast<u32>(h));
+    const std::vector<u8> source(px, px + static_cast<usize>(w) * h * 4);
+    const u32 sw = static_cast<u32>(w), sh = static_cast<u32>(h);
+    g.renderer.set_effect_preview_source(source, sw, sh);
     stbi_image_free(px);
     const char* dump = std::getenv("AUREA_PREVIEW_DUMP");
     constexpr u32 W = 256, H = 256;
     // A foto sem efeito, no mesmo quadro: quanto a miniatura difere dela.
-    std::vector<u8> plain;
-    AUREA_CHECK(g.renderer.render_effect_thumbnail(g.effects, effect_type_id("aurea.light.scene_flare"), W, H, plain).ok());
+    std::vector<u8> plain(static_cast<usize>(W) * H * 4);
+    for (u32 y = 0; y < H; ++y) for (u32 x = 0; x < W; ++x) for (u32 k = 0; k < 4; ++k) {
+        const u32 x0 = x * sw / W, x1 = std::max(x0 + 1, (x + 1) * sw / W), y0 = y * sh / H, y1 = std::max(y0 + 1, (y + 1) * sh / H);
+        u32 sum = 0;
+        for (u32 j = y0; j < y1; ++j) for (u32 i = x0; i < x1; ++i) sum += source[(static_cast<usize>(j) * sw + i) * 4 + k];
+        plain[(static_cast<usize>(y) * W + x) * 4 + k] = static_cast<u8>(sum / ((x1 - x0) * (y1 - y0)));
+    }
     if (std::getenv("AUREA_PREVIEW_PARAMS")) {
         for (u32 i = 0; i < g.effects.count(); ++i) {
             const Effect& e = g.effects.at(i);
@@ -13194,8 +13202,8 @@ AUREA_TEST(Gpu, DetachSurfaceIsNotBlockedByAThumbnailCaptureWaitingForVideo) {
 // Mapa de profundidade (IA): o efeito de verdade, num quadro renderizado.
 // =============================================================================
 namespace {
-/// A imagem das prévias do app (procedural desde 0.2.4: vaso no centro perto,
-/// parede escura longe nos cantos), RGBA8 reta.
+/// A imagem das prévias do app (2.0.0: pessoa no centro, perto; fundo escuro,
+/// longe, nos cantos), RGBA8 reta.
 bool depth_photo(ImagePixels& out) {
     const std::string path = std::string(AUREA_APP_PRESETS_DIR) + "/../previa_efeitos.jpg";
     std::ifstream f(path, std::ios::binary);
@@ -13223,7 +13231,7 @@ f32 depth_max_diff(const FloatImage& a, const FloatImage& b) {
 }
 }
 
-// Qual lado é perto, NO QUADRO: o vaso central (primeiro plano) sai claro e o fundo
+// Qual lado é perto, NO QUADRO: a pessoa no centro (primeiro plano) sai claro e o fundo
 // escuro; Inverter troca; Mistura 0 devolve a foto. AUREA_DEPTH_PNG=<pasta>
 // grava o antes e o depois.
 AUREA_TEST(Gpu, DepthMapEffectPaintsTheNearSideBright) {
@@ -13685,8 +13693,42 @@ AUREA_TEST(Gpu, SceneLightVfxDepthControlsFocusAndFog) {
     AUREA_CHECK_EQ(inferences(), initialInferences);
 }
 
+// 2.0.0: Torcer e Esfera da Lente somavam pixels da camada a uma coordenada de
+// textura e espalhavam a imagem. O conteúdo só pode andar perto do próprio lugar.
+AUREA_TEST(Gpu, LensTwistAndSphereStayInsideTheRadius) {
+    AUREA_REQUIRE_GPU();
+    ImagePixels ramp;
+    ramp.width = ramp.height = 160;
+    ramp.rgba.resize(160u * 160u * 4u);
+    for (u32 y = 0; y < 160; ++y) for (u32 x = 0; x < 160; ++x) {
+        u8* p = &ramp.rgba[(y * 160 + x) * 4];
+        p[0] = static_cast<u8>(40 + x); p[1] = static_cast<u8>(40 + y); p[2] = 40; p[3] = 255;
+    }
+    Scene s(160, 160);
+    const LayerId id = s.image(ramp, 80, 80);
+    EffectInstance& lens = s.add_effect(id, effect_keys::kWarp);
+    lens.params[2].constant = ParamValue::scalar(60.0f);   // Raio
+    lens.params[3].constant = ParamValue::vec2(0.5f, 0.5f);
+    const auto source = [](const FloatImage& img, u32 x, u32 y) {
+        return Vec2{srgb_encode(img.at(x, y)[0]) * 255.0f - 40.0f, srgb_encode(img.at(x, y)[1]) * 255.0f - 40.0f};
+    };
+    // Esfera a 100 %: em 30 px (metade do raio) a amostra vem de 30 / cos(30°) = 34,6 px.
+    lens.params[0].constant = ParamValue::scalar(3.0f);
+    lens.params[1].constant = ParamValue::scalar(100.0f);
+    const Vec2 sphere = source(s.render(), 110, 80);
+    AUREA_CHECK(std::fabs(sphere.x - 114.6f) < 2.0f && std::fabs(sphere.y - 80.0f) < 2.0f);
+    // Torcer 90°: a distância ao centro não muda e fora do raio nada se mexe.
+    lens.params[0].constant = ParamValue::scalar(2.0f);
+    lens.params[1].constant = ParamValue::scalar(90.0f);
+    const FloatImage twisted = s.render();
+    const Vec2 inner = source(twisted, 100, 80), outer = source(twisted, 150, 80);
+    AUREA_CHECK(std::fabs(std::hypot(inner.x - 80.0f, inner.y - 80.0f) - 20.0f) < 2.0f);
+    AUREA_CHECK(std::fabs(inner.y - 80.0f) > 10.0f);
+    AUREA_CHECK(std::fabs(outer.x - 150.0f) < 2.0f && std::fabs(outer.y - 80.0f) < 2.0f);
+}
+
 // A prévia do catálogo usa a foto das prévias: o cartão mostra o mapa (cinza,
-// vaso claro; recorte centralizado desde 0.2.4), não a foto intacta. Sem foto, a cartela passa como está.
+// pessoa clara; recorte centralizado), não a foto intacta. Sem foto, a cartela passa como está.
 AUREA_TEST(Gpu, DepthMapCatalogPreviewShowsTheMapOfThePhoto) {
     AUREA_REQUIRE_GPU();
     Gpu& g = gpu();
@@ -15959,6 +16001,7 @@ AUREA_TEST(MotionBlurGpu, FloorReflectionKeepsPerInstanceCamera) {
 #include "FrameGraphLeaseGpu.inl"
 #include "ParticleCameraGpu.inl"
 #include "SurfaceDeformGpu.inl"
+#include "BendGpu.inl"
 #include "PageTurnGpu.inl"
 #include "MeshWarpGpu.inl"
 #include "PaperStationaryGpu.inl"
@@ -16123,6 +16166,7 @@ AUREA_TEST(Gpu, Scene3DTexturedModelsKeepTexturesOnPhoneBudget) {
 }
 
 #include "V2140RegressionScenarios.inl"
+#include "FlowPlaybackGpu.inl"   // Twixtor/Remapear tocando (AUREA_FLOW_PLAY=1 mostra a tabela)
 #include "MaterialOverrideGpu.inl"
 #include "MorphSharingGpu.inl"
 #include "VulkanDispatchOwnersGpu.inl"
@@ -16154,6 +16198,7 @@ AUREA_TEST(Gpu, Scene3DTexturedModelsKeepTexturesOnPhoneBudget) {
 #include "SceneFlareGpu.inl"
 #include "Scene3D052Gpu.inl"   // 0.5.2: luz ambiente nos modelos PBR e chão molhado
 #include "RayTracingGpu.inl"   // 1.2.0 F2: traçado de raios (beta) por software
+#include "RayTracingCostGpu.inl"   // custo por etapa (AUREA_RT_COST=1)
 #include "Image3DGpu.inl"
 // Aurea PC, Cena 3D: render padrão igual ao de antes + vista, contorno, AE 3D.
 #include "Scene3DViewportGpu.inl"
@@ -16167,6 +16212,7 @@ AUREA_TEST(Gpu, Scene3DTexturedModelsKeepTexturesOnPhoneBudget) {
 #include "HyperGpu.inl"
 // Custo de GPU/CPU de cada efeito do catálogo em 1080p (só imprime).
 #include "EffectPerfGpu.inl"
+#include "GlitchifyCostGpu.inl"   // custo do Glitchify por etapa (AUREA_GLITCHIFY_COST=1)
 #include "EffectLimitsGpu.inl"
 // Pedidos de usuários da 0.4.5: Reflexo na água, Envolver com luz, Looks,
 // Caneta esferográfica, Poeira e a largura das Persianas.
@@ -16346,4 +16392,5 @@ FloatImage render_with_temporal_neighbors(Scene& scene, FrameIndex frame, bool f
 #include "FxCloudsGpu.inl"
 #include "FxTextureGpu.inl"
 #include "FxStylizeSplitGpu.inl"
+#include "LiquidGlassGpu.inl"
 #include "VectorOracleGpu.inl"

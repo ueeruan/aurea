@@ -38,6 +38,9 @@ float bolt_distance(vec2 pos, vec2 a, vec2 b, float amp, float seed) {
     const vec2 dir = ab / len, nrm = vec2(-dir.y, dir.x);
     // Busca local: o ponto da reta mais perto e uns vizinhos ao longo dela.
     const float t0 = clamp(dot(pos - a, dir) / len, 0.0, 1.0);
+    // O desvio nunca passa de `amp`: se nem encostando nele o brilho aparece, a busca não muda o pixel.
+    const float nearest = length(pos - a - dir * (t0 * len)) - amp;
+    if (nearest > max(p.p1.z, 0.5) * 9.0 && nearest > p.p1.y * 0.5 + 1.0) return nearest;
     float best = 1e9;
     for (int i = -8; i <= 8; ++i) {
         const float t = clamp(t0 + float(i) * (amp / len) * 0.25, 0.0, 1.0);

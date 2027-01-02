@@ -284,7 +284,7 @@ AUREA_TEST(ExportWatchdog, TwoStuckSessionsBoundRetriesAndReturnedWorkersRelease
     ExportSettings settings; settings.height = 36; settings.fps = 30; settings.dither = false;
     const auto started = std::chrono::steady_clock::now();
     const Status refused = r.e.start_export(settings, "nao-usado.mp4");
-    AUREA_CHECK_EQ(refused.code(), Errc::BudgetExceeded);
+    AUREA_CHECK_EQ(refused.code(), Errc::Busy);   // 2.0.0: ocupado, não falta de memória
     AUREA_CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(1));
     AUREA_CHECK_EQ(backend->mappedBuffers.size(), twoHungBuffers);
     AUREA_CHECK_EQ(r.e.export_progress().result, Errc::Timeout);

@@ -482,7 +482,7 @@ para editar la curva.</string>
     <string name="panel_desligada_propriedade_usa_keyframes">Apagada: la propiedad usa los keyframes.</string>
     <string name="panel_desligar_efeito">Apagar efecto</string>
     <string name="panel_desligar_efeitos">apagar efectos</string>
-    <string name="panel_desligar_todos">Apagar todos</string>
+    <string name="panel_desligar_todos">Ocultar todos</string>
     <string name="panel_deslize_ajustar_profundidade_toque_z_voltar">Desliza para ajustar la profundidad · toca Z para volver a X/Y</string>
     <string name="panel_deslize_mover_camada">Desliza para mover la capa</string>
     <string name="panel_deslize_mover_toque_z_profundidade">Desliza para mover · toca Z para la profundidad</string>
@@ -595,7 +595,7 @@ para editar la curva.</string>
     <string name="panel_ligada">Encendida</string>
     <string name="panel_ligar_efeito">Encender efecto</string>
     <string name="panel_ligar_efeitos">encender efectos</string>
-    <string name="panel_ligar_todos">Encender todos</string>
+    <string name="panel_ligar_todos">Mostrar todos</string>
     <string name="panel_limite_canto">Límite de la esquina</string>
     <string name="panel_limpar_busca">Quitar búsqueda</string>
     <string name="panel_linear">Lineal</string>
@@ -3466,7 +3466,7 @@ para editar la curva.</string>
     <string name="local_ai_processing">Calculando IA local… El primer análisis puede tardar unos segundos.</string>
     <string name="local_ai_failed">La IA local no pudo analizar el fotograma. Mueve el cursor o vuelve a abrir el proyecto.</string>
     <string name="fx_name_bender">Curvar entre puntos</string>
-    <string name="fx_name_bend">Doblar</string>
+    <string name="fx_name_bend">Doblar papel</string>
     <string name="fx_name_curl">Enrollar</string>
     <string name="fx_name_page_turn">Pasar página</string>
     <string name="fx_deform_curvature">Curvatura</string>
@@ -3556,8 +3556,8 @@ para editar la curva.</string>
     <string name="pn_blend_exclude">Excluir</string>
     <string name="pn_blend_mask_desc">Recorta las capas de abajo con la forma de esta capa</string>
     <string name="pn_blend_exclude_desc">Abre un hueco con la forma de esta capa en las capas de abajo</string>
-    <string name="gizmo_trackball_hint">Trackball: arrastra la esfera para girar libremente; los anillos rojo, verde y azul giran solo en X, Y o Z; el anillo gris gira alrededor de la vista</string>
-    <string name="gizmo_axes_hint">Flechas en el escenario: X rojo, Y verde, Z azul; arrastra la punta de un eje para cambiar solo ese eje</string>
+    <string name="gizmo_trackball_hint">Arcos en el escenario: arrastra el punto de X, Y o Z para girar solo en ese eje; arrastra el centro para girar libremente; por fuera de los arcos, gira alrededor de la vista</string>
+    <string name="gizmo_axes_hint">Flechas en el escenario: arrastra la punta de X, Y o Z para cambiar solo ese eje</string>
     <string name="fx_name_mesh_warp">Malla de deformación</string>
     <string name="mesh_warp_reset">Restablecer malla</string>
     <string name="mesh_warp_hint">Arrastra los puntos de la malla en el vídeo. Toca un punto para ver sus manijas.</string>
@@ -6327,4 +6327,18 @@ para editar la curva.</string>
     <string name="fxo_behind_objects">Detrás de los objetos</string>
     <string name="fxo_fades_when_covered">Desaparece al cubrirse</string>
     <string name="fxo_always_in_front">Siempre delante</string>
+    <string name="aclean_tab">Limpiar sonido</string>
+    <string name="aclean_title">Limpiar sonido</string>
+    <string name="aclean_denoise">Quitar ruido</string>
+    <string name="aclean_voice">Mejorar voz</string>
+    <string name="aclean_amount">Intensidad</string>
+    <string name="aclean_split">Separar voz y música</string>
+    <string name="aclean_refresh">Limpiar el tramo nuevo</string>
+    <string name="aclean_working">Limpiando %1$d%%</string>
+    <string name="aclean_splitting">Separando %1$d%%</string>
+    <string name="aclean_cancel">Cancelar</string>
+    <string name="aclean_done">Sonido limpio</string>
+    <string name="aclean_split_done">Voz y música en capas separadas</string>
+    <string name="aclean_layer_voice">Voz</string>
+    <string name="aclean_layer_music">Instrumental</string>
 </resources>

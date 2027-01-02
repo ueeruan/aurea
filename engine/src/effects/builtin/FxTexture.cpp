@@ -208,6 +208,36 @@ public:
         }
         e.aux = e.resources->data_texture(h, texels, n, 1);
     }
+    /// Passe de preparo (p[0].y = −1, tx_prepare no shader): o que não muda de pixel para pixel sai uma vez só e o passe
+    /// final apenas lê. Bordas (40) e mistura decodificada (43) têm o tamanho da imagem; partículas (46) e raios (49, 50) são tabelas.
+    Status prepare_map(EffectBuildContext& ctx, const LayerImage& in, AeUniforms u, const PassTexture* tex, u32 count, FGTexture& map) const {
+        map = {};
+        u32 w = in.width, h = in.height;
+        f32 step = 1.0f;
+        switch (s_.kind) {
+            case 40: break;
+            case 43: { // disco de 96 amostras: longe uma da outra, o mapa reduzido tem a mesma luz com bem menos memória lida
+                const f32 env = std::max(u.c[2].w, 0.0f);
+                const f32 r = u.p[1].x * env * env * env * env * (u.p[1].y + (u.p[1].z - u.p[1].y) * u.c[0].y) * in.texel_scale_x();
+                const f32 gap = 0.18f * std::abs(r);
+                const u32 d = gap >= 6.0f ? 4u : gap >= 3.0f ? 2u : 1u;
+                step = static_cast<f32>(d);
+                w = std::max(1u, (w + d - 1u) / d); h = std::max(1u, (h + d - 1u) / d);
+                break;
+            }
+            case 46: w = 256; h = 2; break;
+            case 49: w = 254; h = 8; break;
+            case 50: w = 748; h = 64; break;
+            case 51: w = 200; h = 2; break;
+            default: return OkStatus;
+        }
+        u.p[0].y = -step;
+        map = ctx.texture("texture-preparo", w, h);
+        PassTexture all[4] = {PassTexture{in.texture, {}, CommonSampler::LinearClamp}};
+        for (u32 i = 0; i < count; ++i) all[1 + i] = tex[i];
+        return ctx.fullscreen_pass("texture-preparo", PassStage::Effects, map, shader_, all, 1 + count, &u, sizeof(u)) == kInvalidIndex
+                   ? Status{Errc::PipelineCompileFailed} : OkStatus;
+    }
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& in, f32 margin, LayerImage& out) const override {
         // DropShadow com "Expandir as bordas": a sombra cai FORA da caixa da camada. Presa na caixa, numa
         // foto (opaca de ponta a ponta) ela nunca aparecia.
@@ -292,9 +322,13 @@ public:
                 if (r > 0.01f) { if (Status s = box_blur(ctx, in, r * in.texel_scale_x(), r * in.texel_scale_y(), 3, bl); !s.ok()) return s; }
                 u.c[1] = EffectBuildContext::uv_map(in.region, bl.region);
             }
-            const PassTexture tex[2] = {PassTexture{bl.texture, {}, CommonSampler::LinearClamp},
-                                        PassTexture{bgImage ? bgImage->texture : in.texture, {}, CommonSampler::LinearBorder}};
-            return ae_pass(ctx, in, u, shader_, "texture-dissolve", CommonSampler::LinearClamp, out, tex, 2);
+            PassTexture tex[3] = {PassTexture{bl.texture, {}, CommonSampler::LinearClamp},
+                                  PassTexture{bgImage ? bgImage->texture : in.texture, {}, CommonSampler::LinearBorder}};
+            FGTexture map;
+            if (Status s = prepare_map(ctx, in, u, tex, 2, map); !s.ok()) return s;
+            const u32 count = map.valid() ? 3u : 2u;
+            if (count == 3u) tex[2] = PassTexture{map, {}, CommonSampler::LinearClamp};
+            return ae_pass(ctx, in, u, shader_, "texture-dissolve", CommonSampler::LinearClamp, out, tex, count);
         }
         if (e.aux.valid() && dPct < 0) { // efeito grande: u_tex1 = entrada (ou desfocada), u_tex2 = entrada, u_tex3 = números do 48º em diante
             u.p[0].x = 31.25f;
@@ -305,8 +339,11 @@ public:
                 if (r > 0.01f) { if (Status s = box_blur(ctx, in, r * in.texel_scale_x(), r * in.texel_scale_y(), 3, bl); !s.ok()) return s; }
                 u.c[1] = EffectBuildContext::uv_map(in.region, bl.region);
             }
-            const PassTexture tex[3] = {PassTexture{bl.texture, {}, CommonSampler::LinearClamp}, PassTexture{in.texture, {}, CommonSampler::LinearClamp},
-                                        PassTexture{{}, e.aux, CommonSampler::NearestClamp}};
+            PassTexture tex[3] = {PassTexture{bl.texture, {}, CommonSampler::LinearClamp}, PassTexture{in.texture, {}, CommonSampler::LinearClamp},
+                                  PassTexture{{}, e.aux, CommonSampler::NearestClamp}};
+            FGTexture map;
+            if (Status s = prepare_map(ctx, in, u, tex, 3, map); !s.ok()) return s;
+            if (map.valid()) tex[0] = PassTexture{map, {}, CommonSampler::NearestClamp}; // Zap: u_tex3 já é dos números
             return ae_pass(ctx, in, u, shader_, "texture-grande", CommonSampler::LinearClamp, out, tex, 3);
         }
         if (blurLens >= 0) { // Distorcer 2 / DropShadow: a entrada desfocada (3 caixas), lida em u_tex1
@@ -316,9 +353,19 @@ public:
                 if (Status s = box_blur(ctx, in, r * in.texel_scale_x(), r * in.texel_scale_y(), 3, bl); !s.ok()) return s;
             }
             u.c[1] = EffectBuildContext::uv_map(in.region, bl.region);
-            const PassTexture tex[1] = {PassTexture{bl.texture, {}, CommonSampler::LinearClamp}};
+            PassTexture tex[3] = {PassTexture{bl.texture, {}, CommonSampler::LinearClamp}, PassTexture{in.texture, {}, CommonSampler::LinearClamp}};
+            FGTexture map;
+            if (Status s = prepare_map(ctx, in, u, tex, 1, map); !s.ok()) return s;
+            if (map.valid()) tex[2] = PassTexture{map, {}, CommonSampler::LinearClamp};
             return ae_pass(ctx, in, region, u, shader_, "texture-lente",
-                           s_.kind == 29 ? CommonSampler::LinearBorder : CommonSampler::LinearClamp, out, tex, 1);
+                           s_.kind == 29 ? CommonSampler::LinearBorder : CommonSampler::LinearClamp, out, tex, map.valid() ? 3u : 1u);
+        }
+        FGTexture map;
+        if (Status s = prepare_map(ctx, in, u, nullptr, 0, map); !s.ok()) return s;
+        if (map.valid()) {
+            const PassTexture tex[3] = {PassTexture{in.texture, {}, CommonSampler::LinearClamp}, PassTexture{in.texture, {}, CommonSampler::LinearClamp},
+                                        PassTexture{map, {}, CommonSampler::LinearClamp}};
+            return ae_pass(ctx, in, u, shader_, "texture", CommonSampler::LinearClamp, out, tex, 3);
         }
         return ae_pass(ctx, in, u, shader_, "texture", CommonSampler::LinearClamp, out);
     }

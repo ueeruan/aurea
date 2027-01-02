@@ -600,6 +600,7 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::register_keying_extras(registry);
     builtin::register_matte_choker(registry);
     builtin::register_surface_deform_effects(registry);
+    builtin::register_bend_effect(registry);
     builtin::register_page_turn_effect(registry);
     // Vidro líquido, Dissolver com ruído e 8 bits. Sempre no FIM.
     builtin::register_optical_stylize_effects(registry);
@@ -738,6 +739,8 @@ void register_builtin_effects(EffectRegistry& registry) {
     builtin::ae26::register_tone(registry);
     builtin::ae26::register_paint(registry);
     builtin::register_audio_voice_effects(registry);
+    // Liquid Glass: substitui o Vidro líquido no catálogo. Sempre no FIM.
+    builtin::register_liquid_lens_effect(registry);
 }
 
 } // namespace aurea

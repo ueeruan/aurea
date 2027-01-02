@@ -404,6 +404,81 @@ AUREA_TEST(ShaderTranslate, CartoonOutlineScene3DShadersTranslateForGlesAndMetal
 // -----------------------------------------------------------------------------
 // GPU: quadros de amostra (build/reference/text3d-cartoon/)
 // -----------------------------------------------------------------------------
+// --- Halo (2.0.0): frente acesa, lateral escura e halo atrás ------------------
+
+AUREA_TEST(Text3DGlow, RecipeRoundTripsAndOnlyTheStyleWritesIt) {
+    Text3DSpec s;
+    AUREA_CHECK(apply_text3d_material_preset(s, kText3DPresetGlowBlock));
+    AUREA_CHECK(s.style == kText3DStyleGlow && s.dropLength > 1.0f);
+    s.content = "FLOW";
+    s.glowColor = Vec4{0.2f, 0.4f, 1.0f, 1.0f};
+    s.glowSize = 1.25f; s.glowStrength = 0.5f; s.dropLength = 6.5f; s.dropAngle = -30.0f;
+    s.toonSideAuto = false; s.toonSideColor = Vec4{0.4f, 0.2f, 0.0f, 1.0f};
+    Text3DSpec back;
+    AUREA_CHECK(decode_text3d(encode_text3d(s), back));
+    AUREA_CHECK(back.style == kText3DStyleGlow && !back.toonSideAuto);
+    AUREA_CHECK_NEAR(back.glowColor.z, 1.0f, 0.003f);
+    AUREA_CHECK_NEAR(back.glowColor.x, 0.2f, 0.003f);
+    AUREA_CHECK_NEAR(back.glowSize, 1.25f, 0.001f);
+    AUREA_CHECK_NEAR(back.glowStrength, 0.5f, 0.001f);
+    AUREA_CHECK_NEAR(back.dropLength, 6.5f, 0.001f);
+    AUREA_CHECK_NEAR(back.dropAngle, -30.0f, 0.01f);
+    AUREA_CHECK_NEAR(back.toonSideColor.x, 0.4f, 0.003f);
+    Text3DSpec plain;
+    plain.content = "FLOW";
+    AUREA_CHECK(encode_text3d(plain).find("glow=") == std::string::npos);
+    Image3DSpec image;
+    AUREA_CHECK(!apply_image3d_material_preset(image, kText3DPresetGlow));
+    AUREA_CHECK(!apply_image3d_material_preset(image, kText3DPresetGlowBlock));
+}
+
+AUREA_TEST(Text3DGlow, TheHaloAndTheBlockDoNotMoveTheText) {
+    if (!text::default_font()) return;
+    Text3DSpec plain; plain.content = "FLOW"; plain.depth = .3f; plain.bevel = false;
+    Text3DSpec glow = plain;
+    AUREA_CHECK(apply_text3d_material_preset(glow, kText3DPresetGlowBlock));
+    const ImportResult a = build_text3d(*text::default_font(), plain), b = build_text3d(*text::default_font(), glow);
+    AUREA_CHECK(a.ok() && b.ok());
+    if (!a.ok() || !b.ok()) return;
+    const SceneAsset& x = *a.asset; const SceneAsset& y = *b.asset;
+    AUREA_CHECK_NEAR(x.bounds.min.x, y.bounds.min.x, 0.001f);
+    AUREA_CHECK_NEAR(x.bounds.max.x, y.bounds.max.x, 0.001f);
+    AUREA_CHECK_NEAR(x.bounds.max.y, y.bounds.max.y, 0.001f);
+    AUREA_CHECK(y.materials.size() == 4 && y.images.size() == 3);
+    AUREA_CHECK(y.materials[kText3DHaloMaterial].alphaMode == AlphaMode::Blend);
+    for (const Material& m : y.materials) AUREA_CHECK(m.unlit);
+    // O fundo do bloco anda na diagonal, para a direita e para baixo; a frente fica parada.
+    // (a tampa de trás usa o mesmo material da frente: a referência é a caixa do texto)
+    const f32 front = y.bounds.max.x;
+    f32 right = -1e9f, low = 1e9f;
+    u32 halos = 0;
+    for (const Mesh& m : y.meshes)
+        for (const Primitive& p : m.primitives) {
+            halos += p.material == static_cast<i32>(kText3DHaloMaterial) ? 1u : 0u;
+            for (const Vec3& q : p.positions)
+                if (p.material == 1) { right = std::max(right, q.x); low = std::min(low, q.y); }
+        }
+    AUREA_CHECK(halos >= 1);
+    std::printf("\n    frente ate %.2f, bloco ate %.2f e %.2f", front, right, low);
+    AUREA_CHECK(right > front + 3.0f && low < -3.0f);
+}
+
+AUREA_TEST(Text3DGlow, EmptyOneLetterAndExtremesAreStable) {
+    if (!text::default_font()) return;
+    for (const char* content : {"I", " ", "A B", "OLA\nMUNDO"})
+        for (f32 size : {0.0f, 2.0f})
+            for (f32 drop : {0.0f, 20.0f}) {
+                Text3DSpec s;
+                AUREA_CHECK(apply_text3d_material_preset(s, kText3DPresetGlow));
+                s.content = content; s.glowSize = size; s.dropLength = drop; s.dropAngle = 135.0f;
+                const ImportResult r = build_text3d(*text::default_font(), s);
+                if (!r.ok()) { AUREA_CHECK(std::string(content) == " "); continue; }
+                for (const Mesh& m : r.asset->meshes)
+                    for (const Primitive& p : m.primitives)
+                        for (const Vec3& q : p.positions) AUREA_CHECK(std::isfinite(q.x) && std::isfinite(q.y) && std::isfinite(q.z));
+            }
+}
+
 #if defined(AUREA_TEST_VULKAN)
 using namespace aurea::test;
 namespace {
@@ -561,6 +636,97 @@ AUREA_TEST(Text3DCartoonGpu, KeyframedOutlineWidthChangesTheFrame) {
     const f32 thick = ink_fraction(rig.capture(480));
     std::printf("\n    contorno animado: quadro 0 %.4f, quadro 20 %.4f\n", thin, thick);
     AUREA_CHECK(thick > thin * 1.5f);
+}
+AUREA_TEST(Text3DGlowGpu, SampleFramesShowTheHaloAndTheBlock) {
+    if (!text::default_font()) return;
+    CartoonRig rig(1280, 720);
+    if (!rig.ok) { std::printf("(sem GPU Vulkan: pulado) "); return; }
+    const f32 white[4]{1, 1, 1, 1};
+    rig.ok = rig.e.new_project(1280, 720, 30.0, nullptr, white).ok();
+    AUREA_CHECK(rig.ok);
+    Text3DSpec s;
+    AUREA_CHECK(apply_text3d_material_preset(s, kText3DPresetGlow));
+    s.content = "FLOW STATE";
+    const fs::path anton = engine_dir() / "assets" / "fonts" / "Anton-Regular.ttf";
+    if (fs::exists(anton)) s.fontPath = anton.generic_string();
+    const Result<u64> id = rig.e.add_text3d(s);
+    AUREA_CHECK(id.ok());
+    if (!id.ok()) return;
+    Layer* l = rig.layer(*id);
+    l->transform.position = Vec3{640, 360, 0};
+    l->transform.scale = Vec3{1.7f, 1.7f, 1.7f};
+    l->transform.rotation = Vec3{-8, 10, 0};
+    const fs::path dir = engine_dir().parent_path() / "build" / "reference" / "text3d-glow";
+    std::error_code ec; fs::create_directories(dir, ec);
+    const Image8 a = rig.capture(1280);
+    AUREA_CHECK(write_png((dir / "halo.png").string(), a));
+    // Papel branco nos cantos, rosa em volta do meio, tinta escura na lateral.
+    const auto px = [](const Image8& i, u32 x, u32 y) { return &i.rgba[(static_cast<usize>(y) * i.width + x) * 4]; };
+    AUREA_CHECK(px(a, 8, 8)[0] > 248 && px(a, 8, 8)[1] > 248 && px(a, 8, 8)[2] > 248);
+    u32 pink = 0, dark = 0;
+    for (usize i = 0; i + 3 < a.rgba.size(); i += 4) {
+        const int r = a.rgba[i], g = a.rgba[i + 1], b = a.rgba[i + 2];
+        pink += b > 190 && r + 40 < b && r < 215 ? 1u : 0u;
+        dark += r < 110 && g < 110 && b < 140 ? 1u : 0u;
+    }
+    std::printf("\n    halo azul %u, lateral escura %u", pink, dark);
+    AUREA_CHECK(pink > 5000u && dark > 500u);
+    Text3DSpec block;
+    AUREA_CHECK(rig.e.query_text3d(*id, block));
+    AUREA_CHECK(apply_text3d_material_preset(block, kText3DPresetGlowBlock));
+    AUREA_CHECK(rig.e.set_text3d(*id, block).ok());
+    rig.layer(*id)->transform.rotation = Vec3{0, 0, 0};
+    const Image8 b = rig.capture(1280);
+    AUREA_CHECK(write_png((dir / "halo-bloco.png").string(), b));
+    u32 darkBlock = 0;
+    for (usize i = 0; i + 3 < b.rgba.size(); i += 4) darkBlock += b.rgba[i] < 60 && b.rgba[i + 1] < 70 && b.rgba[i + 2] < 90 ? 1u : 0u;
+    std::printf("\n    bloco %u", darkBlock);
+    AUREA_CHECK(darkBlock > dark * 3);
+}
+
+AUREA_TEST(Text3DGlowGpu, TheStyleArrivesAliveAndSettles) {
+    if (!text::default_font()) return;
+    CartoonRig rig(960, 540);
+    if (!rig.ok) { std::printf("(sem GPU Vulkan: pulado) "); return; }
+    const f32 white[4]{1, 1, 1, 1};
+    AUREA_CHECK(rig.e.new_project(960, 540, 30.0, nullptr, white).ok());
+    Text3DSpec s;
+    s.content = "AUREA V27";
+    for (const char* font : {"C:/Windows/Fonts/ariblk.ttf", "/System/Library/Fonts/Supplemental/Arial Black.ttf"})
+        if (fs::exists(font)) { s.fontPath = font; break; }
+    const Result<u64> id = rig.e.add_text3d(s);
+    AUREA_CHECK(id.ok());
+    if (!id.ok()) return;
+    rig.layer(*id)->transform.position = Vec3{480, 270, 0};
+    rig.layer(*id)->transform.scale = Vec3{1.15f, 1.15f, 1.15f};
+    AUREA_CHECK(rig.e.apply_text3d_preset(*id, kText3DPresetGlow));
+    f32 q[15]{};
+    AUREA_CHECK(rig.e.query_text3d_anim(*id, q));
+    AUREA_CHECK_EQ(static_cast<i32>(q[0]), kText3DAnimIgnite);
+    AUREA_CHECK_EQ(static_cast<i32>(q[10]), kText3DAnimDrift);
+    const fs::path dir = engine_dir().parent_path() / "build" / "reference" / "text3d-glow" / "mov";
+    std::error_code ec; fs::create_directories(dir, ec);
+    const bool movie = std::getenv("AUREA_GLOW_MOVIE") != nullptr;
+    const auto hot = [](const Image8& i) {
+        u32 n = 0;
+        for (usize k = 0; k + 3 < i.rgba.size(); k += 4) n += i.rgba[k + 2] > 180 && i.rgba[k] < 110 && i.rgba[k + 1] < 150 ? 1u : 0u;
+        return n;
+    };
+    u32 entering = 0, settled = 0;
+    for (i64 f = 0; f < 75; f += movie ? 1 : 8) {
+        seek(rig.e, f);
+        const Image8 a = rig.capture(960);
+        char name[32]; std::snprintf(name, sizeof name, "%03d.png", static_cast<int>(f));
+        AUREA_CHECK(write_png((dir / name).string(), a));
+        if (f == 16) entering = hot(a);
+        if (f == 72) settled = hot(a);
+    }
+    std::printf("\n    cor acesa: entrando %u, assentado %u", entering, settled);
+    AUREA_CHECK(entering > 400u && settled * 4 < entering);
+    // Trocar de estilo com a animação já posta não a repõe nem a apaga.
+    AUREA_CHECK(rig.e.apply_text3d_anim(*id, -1, kText3DAnimLoop, 1, .6f, 0.0f));
+    AUREA_CHECK(rig.e.apply_text3d_preset(*id, kText3DPresetGlowBlock));
+    AUREA_CHECK_EQ(rig.layer(*id)->layerAnimators.size(), 1u);
 }
 #endif
 

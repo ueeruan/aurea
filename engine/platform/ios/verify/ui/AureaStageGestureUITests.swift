@@ -2583,7 +2583,7 @@ import UIKit
 
     /// Omega painel (P1-11): abre o ⋯ do editor de curva (modos, copiar, colar…).
     private func openCurveMenu() {
-        let more = app.buttons["curve.menu"].firstMatch
+        let more = app.buttons["panel.rail.more"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 5))
         more.tap()
     }

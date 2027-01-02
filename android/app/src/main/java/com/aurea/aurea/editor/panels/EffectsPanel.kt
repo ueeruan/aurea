@@ -7,6 +7,8 @@ import com.aurea.aurea.ui.ds.MinTabs
 import com.aurea.aurea.ui.ds.MinTab
 import com.aurea.aurea.ui.ds.MinItem
 import com.aurea.aurea.ui.ds.MinDims
+import com.aurea.aurea.ui.ds.minText
+import androidx.compose.ui.draw.rotate
 import com.aurea.aurea.ui.ds.LocalAureaMin
 import androidx.compose.ui.graphics.Color
 import com.aurea.aurea.ui.theme.aureaTube
@@ -77,6 +79,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -225,7 +228,7 @@ internal data class ParamSlot(
 }
 
 /** O tipo (`typeId`) do efeito [effectId] da camada principal (0 = sumiu). */
-private fun EditorStore.typeOf(effectId: Int): Int = effects.firstOrNull { it.effectId == effectId }?.typeId ?: 0
+internal fun EditorStore.typeOf(effectId: Int): Int = effects.firstOrNull { it.effectId == effectId }?.typeId ?: 0
 
 /** Um toque longo no rótulo pede o menu do parâmetro. */
 @Immutable
@@ -505,10 +508,13 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
             closeEffect(false)
         }
     }
-    // Sem lista para voltar: há sempre um efeito à vista (o último, quando nada foi escolhido).
+    // Ao chegar na camada, o último efeito já vem aberto; daí em diante quem abre e fecha é a pessoa.
+    var landed by remember(layerId) { mutableStateOf(false) }
     LaunchedEffect(min, layerId, openId, effects) {
-        if (min && tabbed && openId == null) effects.lastOrNull { it.known && it.typeId != EffectTool.CameraTrack.typeId && it.typeId != EffectTool.Tracking.typeId }?.let {
+        if (openId != null) landed = true
+        if (min && tabbed && !landed && store.pendingEffectFocus?.layer != layerId) effects.lastOrNull { it.known && it.typeId != EffectTool.CameraTrack.typeId && it.typeId != EffectTool.Tracking.typeId }?.let {
             closing = false
+            landed = true
             openId = it.effectId
             progress.snapTo(1f)
         }
@@ -532,12 +538,14 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
         val first = layout.all.firstOrNull { it.animatable && it.enabled } ?: layout.all.firstOrNull { it.components > 0 }
         selected = first?.let { ParamKey(id, it.index, 0) }
         // 1º efeito da camada aberto sozinho: um ponto já entra ATIVO com o guia longo.
-        if (longGuideFor == id && first != null && layerId != null) {
-            longGuideFor = null
+        // O Liquid Glass abre sempre com a peça na tela: arrastar e esticar pela prévia.
+        val firstHere = longGuideFor == id
+        if ((firstHere || store.typeOf(id) == com.aurea.aurea.editor.LiquidGlassType) && first != null && layerId != null) {
+            if (firstHere) longGuideFor = null
             val p = store.paramOf(id, first.index)
             if (p != null && com.aurea.aurea.editor.effectParamDraggable(p.type, p.flags)) {
                 EffectPointStage.show(layerId, id, first.index, 0, FxParamMath.controlFor(p.control, p.type))
-                EffectPointStage.showGuide(paramDisplay(store.typeOf(id), first).let { d -> d.labelRes?.let { context.getString(it) } ?: d.engineLabel }, FxParamMath.Guide.Long)
+                if (firstHere) EffectPointStage.showGuide(paramDisplay(store.typeOf(id), first).let { d -> d.labelRes?.let { context.getString(it) } ?: d.engineLabel }, FxParamMath.Guide.Long)
             }
         }
     }
@@ -685,8 +693,16 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
 
     // --- ⋯ da lista (coluna esquerda): inativo com os controles abertos ---------
     val anyOn = effects.any { it.enabled }
+    val toggleAll: () -> Unit = {
+        store.beginGesture(if (anyOn) "desligar efeitos" else "ligar efeitos")
+        try {
+            effects.forEach { if (it.enabled == anyOn) store.setEffectEnabled(it.effectId, !anyOn) }
+        } finally {
+            store.endGesture()
+        }
+    }
     val listMenu: List<MenuEntry> = buildList {
-        add(MenuEntry.Item(stringResource(R.string.panel_copiar_efeitos), enabled = effects.isNotEmpty(), tag = "effects.list.copy") { store.copyEffects() })
+        add(MenuEntry.Item(stringResource(R.string.amin_copy_all_effects), enabled = effects.isNotEmpty(), tag = "effects.list.copy") { store.copyEffects() })
         add(
             MenuEntry.Item(
                 stringResource(if (clipboardType != 0) R.string.om_fx_list_paste_one else R.string.panel_colar_efeitos),
@@ -695,13 +711,8 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
         )
         add(MenuEntry.Divider)
         add(
-            MenuEntry.Item(stringResource(if (anyOn) R.string.panel_desligar_todos else R.string.panel_ligar_todos), enabled = effects.isNotEmpty(), tag = "effects.list.toggle_all") {
-                store.beginGesture(if (anyOn) "desligar efeitos" else "ligar efeitos")
-                try {
-                    effects.forEach { if (it.enabled == anyOn) store.setEffectEnabled(it.effectId, !anyOn) }
-                } finally {
-                    store.endGesture()
-                }
+            MenuEntry.Item(stringResource(if (anyOn) R.string.panel_desligar_todos else R.string.panel_ligar_todos), enabled = effects.isNotEmpty() && !locked, tag = "effects.list.toggle_all") {
+                toggleAll()
             },
         )
         add(MenuEntry.Item(stringResource(R.string.fx_custom_create) + "…", enabled = effects.isNotEmpty(), tag = "effects.list.create") { saveDialog = -1 })
@@ -742,38 +753,38 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
             EffectPointStage.component = k.component
         }
     }
-    // As opções do efeito aberto (⋯ no fim da barra de keyframes); o ⋮ da barra de cima vale para todos.
-    val effectMenu: List<MenuEntry>? = if (!min) null else buildList {
-        val e = effects.firstOrNull { it.effectId == openId }
-        if (e != null) {
-            val at = effects.indexOf(e)
-            val items = buildList {
-                if (tabbed) {
-                    add(MenuEntry.Item(stringResource(if (e.enabled) R.string.ac_tool_hide else R.string.conta_mostrar), enabled = !locked, tag = "effects.menu.eye") { store.setEffectEnabled(e.effectId, !e.enabled) })
-                    if (at > 0) add(MenuEntry.Item(stringResource(R.string.amin_move_before), enabled = !locked, tag = "effects.menu.before") { store.reorderEffect(e.effectId, at - 1) })
-                    if (at < effects.lastIndex) add(MenuEntry.Item(stringResource(R.string.amin_move_after), enabled = !locked, tag = "effects.menu.after") { store.reorderEffect(e.effectId, at + 1) })
-                }
-                addAll(fxEffectMenu(env, e, locked, selected, clipboardType,
-                    onDetails = { store.catalog.firstOrNull { it.typeId == e.typeId }?.let { aboutEntry = it } },
-                    onDuplicate = { store.duplicateEffect(e.effectId) }, onSavePreset = { saveDialog = e.effectId }).filterIsInstance<MenuEntry.Item>())
-                add(MenuEntry.Item(stringResource(R.string.panel_remover), enabled = !locked, destructive = true, tag = "effects.menu.remove") {
-                    EffectPointStage.hide()
-                    store.removeEffectWithUndo(e.effectId)
-                })
+    // O ⋯ do trilho: o que vale para o efeito aberto; sem nenhum aberto, para todos.
+    val effectItems: List<MenuEntry.Item> = if (!min) emptyList() else effects.firstOrNull { it.effectId == openId }?.let { e ->
+        val at = effects.indexOf(e)
+        buildList {
+            if (tabbed) {
+                if (at > 0) add(MenuEntry.Item(stringResource(R.string.amin_move_before), enabled = !locked, tag = "effects.menu.before") { store.reorderEffect(e.effectId, at - 1) })
+                if (at < effects.lastIndex) add(MenuEntry.Item(stringResource(R.string.amin_move_after), enabled = !locked, tag = "effects.menu.after") { store.reorderEffect(e.effectId, at + 1) })
             }
-            add(MenuEntry.Header(effectDisplayName(e.typeId, e.name)))
-            FxOptionsTop.forEach { tag -> items.firstOrNull { it.tag == "effects.menu.$tag" }?.let(::add) }
-            add(MenuEntry.Divider)
-            FxOptionsRest.forEach { tag -> items.firstOrNull { it.tag == "effects.menu.$tag" }?.let(::add) }
+            addAll(fxEffectMenu(env, e, locked, selected, clipboardType,
+                onDetails = { store.catalog.firstOrNull { it.typeId == e.typeId }?.let { aboutEntry = it } },
+                onDuplicate = { store.duplicateEffect(e.effectId) }, onSavePreset = { saveDialog = e.effectId }).filterIsInstance<MenuEntry.Item>())
+            add(MenuEntry.Item(stringResource(R.string.amin_effect_remove), enabled = !locked, destructive = true, tag = "effects.menu.remove") {
+                EffectPointStage.hide(); store.removeEffectWithUndo(e.effectId)
+            })
         }
+    }.orEmpty()
+    fun pick(tags: List<String>) = tags.mapNotNull { tag -> effectItems.firstOrNull { it.tag == "effects.menu.$tag" } }
+    val effectMenu: List<MenuEntry>? = if (effectItems.isEmpty()) null else buildList {
+        effects.firstOrNull { it.effectId == openId }?.let { add(MenuEntry.Header(effectDisplayName(it.typeId, it.name))) }
+        addAll(pick(FxOptionsTop)); add(MenuEntry.Divider)
+        addAll(pick(FxOptionsRest)); add(MenuEntry.Divider)
+        addAll(pick(listOf("remove")))
     }
+    // O copiar do trilho: o efeito aberto, todos, e o que dá para colar agora.
+    val copyMenu: List<MenuEntry> = pick(listOf("copy")) + (if (tabbed) listMenu.take(2) else emptyList()) + pick(listOf("paste_settings"))
     val minMenu = if (min && tabbed) listOf(MenuEntry.Header(stringResource(R.string.amin_all_effects))) + listMenu else null
 
     PanelFrame(
         rail = PanelRail(
             onBack = env.onClose,
-            keyBar = min && openId != null,
-            keyBarOptions = effectMenu,
+            trail = if (!min) null else com.aurea.aurea.ui.ds.MinTrail(
+                copy = copyMenu, more = effectMenu ?: if (tabbed) listMenu else null, onAdd = openAdd.takeIf { tabbed && !locked }),
             keyframeLook = when {
                 remapKey >= 0 -> KeyframeLook.KeyHere
                 remapOpen -> if (remapKeys.isEmpty()) KeyframeLook.None else KeyframeLook.Animated
@@ -789,7 +800,7 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
                     else railKey?.let { k ->
                         store.paramOf(k.effectId, k.param)?.let { store.toggleEffectKeyframe(k.effectId, it) }
                         // P1-5: o corpo rola até a linha do parâmetro ativo.
-                        val rowIndex = fxBodyIndexOf(store, k, k.effectId in advancedOpen)
+                        val rowIndex = if (min) -1 else fxBodyIndexOf(store, k, k.effectId in advancedOpen)
                         if (rowIndex >= 0) scope.launch { bodyState.animateScrollToItem(rowIndex) }
                     }
                 }
@@ -833,27 +844,20 @@ internal fun EffectsPanel(env: PanelEnv, focusedType: Int? = null, host: FxHost?
         host?.header?.invoke()
         if (min) {
             val shown = effects.firstOrNull { it.effectId == openId }
-            if (tabbed) {
-                val away by remember(bodyState) { derivedStateOf { bodyState.firstVisibleItemIndex > 0 } }
-                PublishBarTitle(if (away && shown != null) effectDisplayName(shown.typeId, shown.name) else null)
-            }
             FxMinBody(
                 env, shown, locked, selected, meshSelected, bodyState,
-                strip = if (!tabbed) null else ({
-                    FxMinStrip(
-                        store, order, openId, locked, reorder,
-                        onAdd = openAdd,
-                        onAnimators = if (kind == LayerType.Text.kind) env.onOpenAnimators else null,
-                        onOpen = { e ->
-                            when {
-                                e.typeId == EffectTool.CameraTrack.typeId -> openEffectTool(env, EffectTool.CameraTrack)
-                                e.typeId == EffectTool.Tracking.typeId -> openEffectTool(env, EffectTool.Tracking)
-                                !e.known -> unknownMenu = e
-                                e.effectId != openId -> { EffectPointStage.hide(); openEffect(e.effectId) }
-                            }
-                        },
-                    )
-                }),
+                order = if (tabbed) order else null,
+                reorder = reorder,
+                onAnimators = if (tabbed && kind == LayerType.Text.kind) env.onOpenAnimators else null,
+                onOpen = { e ->
+                    when {
+                        e.typeId == EffectTool.CameraTrack.typeId -> openEffectTool(env, EffectTool.CameraTrack)
+                        e.typeId == EffectTool.Tracking.typeId -> openEffectTool(env, EffectTool.Tracking)
+                        !e.known -> unknownMenu = e
+                        e.effectId != openId -> { EffectPointStage.hide(); openEffect(e.effectId) }
+                        else -> closeEffect(false)
+                    }
+                },
                 intro = if (tabbed && kind == LayerType.Adjustment.kind) ({ AdjustmentIntensity(env) }) else null,
                 onSelect = choose,
                 onSelectMesh = { selected = null; selectedMesh = openId },
@@ -1929,9 +1933,9 @@ private fun AutoBeatControls(store: EditorStore) {
     }
 }
 
-/** O ⋯ do pé do painel: o que mais se usa em cima. A expressão fica de fora (é o "=" ao lado). */
-private val FxOptionsTop = listOf("copy", "paste_settings", "duplicate", "save_preset", "reset", "turbulence")
-private val FxOptionsRest = listOf("eye", "before", "after", "details", "remove")
+/** O ⋯ do trilho: o que mais se usa em cima. Copiar e colar têm o botão deles. */
+private val FxOptionsTop = listOf("duplicate", "save_preset", "expression", "reset", "turbulence")
+private val FxOptionsRest = listOf("before", "after", "details")
 
 /**
  * O MENU ⋮ do efeito aberto (ordem da referência, `lG.hda`): Detalhes do efeito ·
@@ -2047,8 +2051,8 @@ private fun FxVariationRow(store: EditorStore, effect: LayerEffect, presets: Lis
 }
 
 // =============================================================================
-// EFEITOS SEM CAIXAS (31/12/2026): a fileira de miniaturas, os grupos em palavras e
-// os ajustes, tudo na mesma rolagem. Par do iOS: EffectsView.swift (`minBody`).
+// O TRILHO (01/01/2027): os efeitos empilhados ao lado do trilho; o tocado abre no lugar,
+// com os grupos em palavras e os ajustes. Par do iOS: EffectsView.swift (`minBody`).
 // =============================================================================
 
 /** Um grupo de ajustes: uma aba de texto. */
@@ -2063,7 +2067,11 @@ private fun ColumnScope.FxMinBody(
     selected: ParamKey?,
     meshSelected: Boolean,
     bodyState: LazyListState,
-    strip: (@Composable () -> Unit)?,
+    /** Os efeitos empilhados; nulo = só os ajustes do efeito (letras do texto 3D, Particular). */
+    order: List<LayerEffect>?,
+    reorder: ReorderState,
+    onAnimators: (() -> Unit)?,
+    onOpen: (LayerEffect) -> Unit,
     intro: (@Composable () -> Unit)?,
     onSelect: (ParamKey, Boolean) -> Unit,
     onSelectMesh: () -> Unit,
@@ -2097,120 +2105,143 @@ private fun ColumnScope.FxMinBody(
         val home = pages.firstOrNull { p -> p.items.any { it is FxBody.Param && it.slot.index == k.param } }
         if (home != null && home.id != page?.id) pageId = home.id
     }
-    val top = (if (strip != null) 1 else 0)
-    LaunchedEffect(page?.id, effect?.effectId) { if (bodyState.firstVisibleItemIndex > top) bodyState.scrollToItem(top) }
-    LazyColumn(
-        Modifier.fillMaxWidth().weight(1f).testTag(if (effect != null) "effects.settings.${effectCardId(effect.typeId)}" else "aurea.effects.stack"),
-        state = bodyState,
-        contentPadding = PaddingValues(bottom = 10.dp),
-    ) {
-        if (strip != null) item(key = "strip") { strip() }
-        if (pages.size > 1) stickyHeader(key = "tabs") {
+    val ids = order.orEmpty().map { it.effectId }
+    val lead = (if (onAnimators != null) 1 else 0) + (if (intro != null) 1 else 0)
+    val head = if (order == null) 0 else (lead + ids.indexOf(effect?.effectId)).coerceAtLeast(0)
+    // O que abriu sobe para o alto do painel; trocar de grupo volta ao começo dele.
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(effect?.effectId) {
+        if (effect == null || order == null) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        if (first) bodyState.scrollToItem(head) else bodyState.animateScrollToItem(head)
+        first = false
+    }
+    LaunchedEffect(page?.id) { if (bodyState.firstVisibleItemIndex > head) bodyState.scrollToItem(head) }
+    if (order != null) {
+        val away by remember(bodyState, head) { derivedStateOf { bodyState.firstVisibleItemIndex > head } }
+        PublishBarTitle(if (away && effect != null) effectDisplayName(effect.typeId, effect.name) else null)
+    }
+    val settings: androidx.compose.foundation.lazy.LazyListScope.(LayerEffect) -> Unit = { open ->
+        if (pages.size > 1) item(key = "tabs") {
             MinTabs(pages.map { MinTab(it.id, it.label, "effects.page.${it.id}") }, page?.id, { id ->
                 pageId = id
                 val slot = pages.firstOrNull { it.id == id }?.items?.firstNotNullOfOrNull { (it as? FxBody.Param)?.slot?.takeIf { s -> s.animatable && s.enabled } }
-                if (slot != null && effect != null) onSelect(ParamKey(effect.effectId, slot.index, 0), false)
-            }, Modifier.background(AureaSkin.panel))
-        }
-        if (intro != null && page === pages.firstOrNull()) item(key = "intro") { intro() }
-        if (effect == null) {
-            if (strip != null) item(key = "empty") { FxBodyNotice(stringResource(R.string.amin_effects_empty), Modifier.padding(horizontal = 6.dp)) }
-            return@LazyColumn
+                if (slot != null) onSelect(ParamKey(open.effectId, slot.index, 0), false)
+            }, size = 13.5f, height = 38.dp, edge = 0.dp)
         }
         if (mapped && page === pages.firstOrNull()) item(key = "deepLight.mapsHint") { FxBodyNotice(stringResource(R.string.deep_light_maps_hint)) }
-        if (effect.typeId == colorStudioLookType && page === pages.firstOrNull()) item(key = "looks.importFfx") {
+        if (open.typeId == colorStudioLookType && page === pages.firstOrNull()) item(key = "looks.importFfx") {
             AmNavRow(null, stringResource(R.string.fx_studio_look_import_ffx), "effects.looks.importFfx", enabled = !locked) { store.requestAeImport() }
         }
-        items(page?.items.orEmpty(), key = { "${effect.effectId}.${it.key}" }) { item ->
-            Box(Modifier.alpha(if (effect.enabled) 1f else 0.45f)) {
+        items(page?.items.orEmpty(), key = { "${open.effectId}.${it.key}" }) { item ->
+            Box(Modifier.alpha(if (open.enabled) 1f else 0.45f)) {
                 when (item) {
-                    is FxBody.Special -> FxSpecialTools(env, effect, item.what, meshSelected, onSelectMesh)
+                    is FxBody.Special -> FxSpecialTools(env, open, item.what, meshSelected, onSelectMesh)
                     is FxBody.Notice -> FxBodyNotice(stringResource(item.text))
-                    is FxBody.Variation -> FxVariationRow(store, effect, item.presets, locked)
-                    is FxBody.Param -> Column { FxParamRow(env, effect.effectId, effect.typeId, item.slot, selected, onSelect, onParamMenu, item.disabledBy) }
+                    is FxBody.Variation -> FxVariationRow(store, open, item.presets, locked)
+                    is FxBody.Param -> Column { FxParamRow(env, open.effectId, open.typeId, item.slot, selected, onSelect, onParamMenu, item.disabledBy) }
                     is FxBody.Section -> Unit
                 }
             }
         }
     }
-}
-
-/**
- * A FILEIRA: "Adicionar" e a miniatura de cada efeito, na ordem em que agem. Toque = abre os ajustes;
- * segurar e arrastar = muda a ordem; ocultar, copiar, duplicar, salvar como preset e apagar estão no ⋯ do pé do painel.
- */
-@Composable
-private fun FxMinStrip(
-    store: EditorStore,
-    order: List<LayerEffect>,
-    openId: Int?,
-    locked: Boolean,
-    reorder: ReorderState,
-    onAdd: () -> Unit,
-    onAnimators: (() -> Unit)?,
-    onOpen: (LayerEffect) -> Unit,
-) {
-    val state = rememberLazyListState()
-    val haptic = LocalHapticFeedback.current
-    val ids = order.map { it.effectId }
-    LaunchedEffect(openId, ids.size) {
-        val at = ids.indexOf(openId)
-        if (at >= 0) {
-            val index = at + 1 + (if (onAnimators != null) 1 else 0)
-            val seen = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-            if (seen == null || seen.offset < 0 || seen.offset + seen.size > state.layoutInfo.viewportEndOffset) state.animateScrollToItem(index)
+    LazyColumn(
+        Modifier.fillMaxWidth().weight(1f).testTag(if (order == null && effect != null) "effects.settings.${effectCardId(effect.typeId)}" else "aurea.effects.stack"),
+        state = bodyState,
+        contentPadding = PaddingValues(top = 4.dp, bottom = 10.dp),
+    ) {
+        if (order == null) { if (effect != null) settings(effect); return@LazyColumn }
+        if (onAnimators != null) item(key = "animators") {
+            Row(Modifier.fillMaxWidth().height(FxTrailRowHeight).testTag("effects.text.animators").tocavel(shrink = 1f, onClick = onAnimators)
+                .padding(start = MinDims.TrailGap), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) { CupertinoIcon(CupertinoGlyph.Textformat, 21.dp, AureaColors.Text) }
+                Spacer(Modifier.width(10.dp))
+                Text(stringResource(R.string.la_animators), maxLines = 1, modifier = Modifier.weight(1f), style = minText(true, 14f))
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { CupertinoIcon(CupertinoGlyph.ChevronRight, 13.dp, AureaColors.Muted) }
+            }
+        }
+        if (intro != null) item(key = "intro") { intro() }
+        if (order.isEmpty()) item(key = "empty") { FxBodyNotice(stringResource(R.string.amin_effects_empty), Modifier.padding(horizontal = 2.dp)) }
+        order.forEach { e ->
+            val open = e.effectId == effect?.effectId && reorder.dragging == null
+            item(key = e.effectId) { FxTrailRow(store, e, open, locked, reorder, bodyState, ids, { onOpen(e) }, if (reorder.dragging == e.effectId) Modifier else Modifier.animateItem()) }
+            if (open) settings(e)
         }
     }
-    LazyRow(Modifier.fillMaxWidth().testTag("aurea.effects.stack"), state = state,
-        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        item(key = "add") {
-            MinItem(stringResource(R.string.amin_add), on = false, Modifier.testTag("aurea.effects.add"), dot = false, bring = false, onClick = onAdd) {
-                CupertinoIcon(CupertinoGlyph.Plus, 24.dp, AureaColors.Text)
-            }
-        }
-        if (onAnimators != null) item(key = "animators") {
-            MinItem(stringResource(R.string.la_animators), on = false, Modifier.testTag("effects.text.animators"), dot = false, bring = false, onClick = onAnimators) {
-                CupertinoIcon(CupertinoGlyph.Textformat, 24.dp, AureaColors.Text)
-            }
-        }
-        items(order, key = { it.effectId }) { e ->
-            val missing = if (e.known) AureaEngine.MISSING_NONE else remember(e.effectId, e.typeId, store.plugins) { store.missingEffectSource(e.effectId) }
-            val name = when {
-                e.known -> effectDisplayName(e.typeId, e.name)
-                missing == AureaEngine.MISSING_PLUGIN -> stringResource(R.string.fx_missing_plugin_name, e.name)
-                else -> stringResource(R.string.fx_missing_effect_name, e.name)
-            }
-            val dragged = reorder.dragging == e.effectId
-            val before = stringResource(R.string.amin_move_before)
-            val after = stringResource(R.string.amin_move_after)
-            val remove = stringResource(R.string.fxui_a11y_remove, name)
-            val eye = stringResource(if (e.enabled) R.string.fxui_a11y_disable else R.string.fxui_a11y_enable, name)
-            val at = ids.indexOf(e.effectId)
-            val entry = remember(e.typeId, store.catalog) { store.catalog.firstOrNull { it.typeId == e.typeId } }
-            MinItem(
-                name, on = e.effectId == openId, dim = !e.enabled, bring = false,
-                modifier = (if (dragged) Modifier.zIndex(1f).graphicsLayer { translationX = reorder.offset } else Modifier.animateItem())
-                    .testTag("effects.expand.${effectCardId(e.typeId)}")
-                    .reorderLongPress(e.effectId, reorder, state, store, ids, !locked, onTap = { onOpen(e) },
-                        onLift = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, horizontal = true)
-                    .semantics {
-                        role = Role.Button
-                        onClick(name) { onOpen(e); true }
-                        if (!locked) customActions = buildList {
-                            add(CustomAccessibilityAction(eye) { store.setEffectEnabled(e.effectId, !e.enabled); true })
-                            if (at > 0) add(CustomAccessibilityAction(before) { store.reorderEffect(e.effectId, at - 1); true })
-                            if (at < ids.lastIndex) add(CustomAccessibilityAction(after) { store.reorderEffect(e.effectId, at + 1); true })
-                            add(CustomAccessibilityAction(remove) { store.removeEffectWithUndo(e.effectId); true })
-                        }
-                    },
-                onClick = null,
-            ) {
-                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                    if (entry != null) com.aurea.aurea.effects.EffectAfterPreview(entry, store.effectPreviews, store.effectPrefs.previewsEnabled)
-                    else CupertinoIcon(if (e.known) CupertinoGlyph.Sparkles else CupertinoGlyph.ExclamationmarkTriangle, 24.dp, AureaColors.Muted)
-                    if (HyperEffectGate.locked(e.typeId)) com.aurea.aurea.effects.HyperLockBadge(Modifier.align(Alignment.TopEnd).padding(3.dp))
+}
+
+private val FxTrailRowHeight = 46.dp
+
+/**
+ * UM EFEITO da pilha: miniatura em folha, nome, olho e seta. Toque abre ou fecha os ajustes logo abaixo;
+ * segurar e arrastar muda a ordem. Oculto fica apagado.
+ */
+@Composable
+private fun FxTrailRow(
+    store: EditorStore, e: LayerEffect, open: Boolean, locked: Boolean, reorder: ReorderState, list: LazyListState, ids: List<Int>,
+    onOpen: () -> Unit, modifier: Modifier,
+) {
+    val haptic = LocalHapticFeedback.current
+    val missing = if (e.known) AureaEngine.MISSING_NONE else remember(e.effectId, e.typeId, store.plugins) { store.missingEffectSource(e.effectId) }
+    val name = when {
+        e.known -> effectDisplayName(e.typeId, e.name)
+        missing == AureaEngine.MISSING_PLUGIN -> stringResource(R.string.fx_missing_plugin_name, e.name)
+        else -> stringResource(R.string.fx_missing_effect_name, e.name)
+    }
+    val dragged = reorder.dragging == e.effectId
+    val before = stringResource(R.string.amin_move_before)
+    val after = stringResource(R.string.amin_move_after)
+    val remove = stringResource(R.string.fxui_a11y_remove, name)
+    val eye = stringResource(if (e.enabled) R.string.fxui_a11y_disable else R.string.fxui_a11y_enable, name)
+    val fold = stringResource(if (open) R.string.fxui_a11y_section_collapse else R.string.fxui_a11y_section_expand, name)
+    val at = ids.indexOf(e.effectId)
+    val entry = remember(e.typeId, store.catalog) { store.catalog.firstOrNull { it.typeId == e.typeId } }
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, tween(180), label = "fx.fold")
+    val card = effectCardId(e.typeId)
+    // Ao erguer, os ajustes abertos recolhem: a linha continua embaixo do dedo.
+    var lifted by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(dragged) {
+        val from = lifted ?: return@LaunchedEffect
+        if (!dragged) { lifted = null; return@LaunchedEffect }
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == e.effectId }?.let { reorder.offset += from - it.offset }
+    }
+    Row(
+        modifier.then(if (dragged) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.offset }.background(AureaSkin.panel) else Modifier)
+            .fillMaxWidth().height(FxTrailRowHeight).testTag("effects.expand.$card")
+            .reorderLongPress(e.effectId, reorder, list, store, ids, !locked, onTap = onOpen, onLift = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                lifted = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == e.effectId }?.offset
+            })
+            .semantics {
+                role = Role.Button
+                contentDescription = name
+                selected = open
+                onClick(fold) { onOpen(); true }
+                if (!locked) customActions = buildList {
+                    add(CustomAccessibilityAction(eye) { store.setEffectEnabled(e.effectId, !e.enabled); true })
+                    if (at > 0) add(CustomAccessibilityAction(before) { store.reorderEffect(e.effectId, at - 1); true })
+                    if (at < ids.lastIndex) add(CustomAccessibilityAction(after) { store.reorderEffect(e.effectId, at + 1); true })
+                    add(CustomAccessibilityAction(remove) { store.removeEffectWithUndo(e.effectId); true })
                 }
             }
+            .padding(start = MinDims.TrailGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(34.dp).clip(com.aurea.aurea.ui.ds.MinLeaf).alpha(if (e.enabled) 1f else 0.4f), contentAlignment = Alignment.Center) {
+            if (entry != null) com.aurea.aurea.effects.EffectAfterPreview(entry, store.effectPreviews, store.effectPrefs.previewsEnabled)
+            else CupertinoIcon(if (e.known) CupertinoGlyph.Sparkles else CupertinoGlyph.ExclamationmarkTriangle, 20.dp, AureaColors.Muted)
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).alpha(if (e.enabled) 1f else 0.45f), style = minText(true, 14f))
+        if (HyperEffectGate.locked(e.typeId)) com.aurea.aurea.effects.HyperLockBadge(Modifier.padding(horizontal = 4.dp))
+        Box(Modifier.size(44.dp, FxTrailRowHeight).testTag("effects.eye.$card").semantics { contentDescription = eye }
+            .tocavel(enabled = !locked) { store.setEffectEnabled(e.effectId, !e.enabled) }, contentAlignment = Alignment.Center) {
+            CupertinoIcon(if (e.enabled) CupertinoGlyph.Eye else CupertinoGlyph.EyeSlash, 21.dp, if (e.enabled) AureaColors.Text else AureaColors.Muted)
+        }
+        Box(Modifier.size(38.dp, FxTrailRowHeight), contentAlignment = Alignment.Center) {
+            CupertinoIcon(CupertinoGlyph.ChevronDown, 14.dp, AureaColors.Muted, Modifier.rotate(turn))
         }
     }
 }

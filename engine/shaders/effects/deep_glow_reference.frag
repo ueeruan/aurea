@@ -95,7 +95,18 @@ void main() {
         int steps = clamp(int(p.kernel.z + 0.5), 1, 10000);
         vec3 sum = vec3(0);
         float normalization = 0.0;
-        for (int sampleIndex = -steps; sampleIndex <= steps; ++sampleIndex) {
+        if (p.accumulation.x > 0.5) {
+            // Amostras a no máximo um texel uma da outra: duas vizinhas são uma leitura linear no centro de peso delas.
+            sum = texture(u_source, v_uv).rgb;
+            normalization = 1.0;
+            for (int near = 1; near <= steps; near += 2) {
+                float a = float(near) / float(steps), b = float(near + 1) / float(steps);
+                float wa = exp(-a * a / 0.12), wb = near < steps ? exp(-b * b / 0.12) : 0.0, w = wa + wb;
+                vec2 offset = p.kernel.xy * (float(near) + wb / w);
+                sum += (texture(u_source, v_uv + offset).rgb + texture(u_source, v_uv - offset).rgb) * w;
+                normalization += 2.0 * w;
+            }
+        } else for (int sampleIndex = -steps; sampleIndex <= steps; ++sampleIndex) {
             float distance = float(sampleIndex) / float(steps);
             float weight = exp(-distance * distance / 0.12);
             sum += texture(u_source, v_uv + p.kernel.xy * float(sampleIndex)).rgb * weight;

@@ -15,6 +15,7 @@
 
 #include "aurea/Engine.hpp"
 #include "aurea/timeline/ShapeGeometry.hpp"
+#include "aurea/scene3d/ForceField3D.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -117,6 +118,7 @@ bool Engine::vector_path_stage_points(u64 layerId, u32 group, u32 path, std::vec
     std::lock_guard<std::mutex> lock(modelMutex_);
     InlineEditScope inlineScope(*this, layerId);
     const BoneAttachScope bones(&Engine::model_lookup, this);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = stage_vector_layer(comp, layerId);
     if (!l || group >= l->shape.vector.groups.size() || path >= l->shape.vector.groups[group].paths.size()) return false;
@@ -146,6 +148,7 @@ bool Engine::vector_path_unproject(u64 layerId, u32 group, f32 compX, f32 compY,
     std::lock_guard<std::mutex> lock(modelMutex_);
     InlineEditScope inlineScope(*this, layerId);
     const BoneAttachScope bones(&Engine::model_lookup, this);
+    const scene3d::force_field3d::Scope force(&Engine::model_lookup, this);
     const Composition* comp = project_ ? current_composition() : nullptr;
     const Layer* l = stage_vector_layer(comp, layerId);
     if (!l || group >= l->shape.vector.groups.size()) return false;
@@ -164,6 +167,7 @@ i32 Engine::drag_vector_path_on_stage(u64 layerId, u32 group, u32 path, u32 hand
         std::lock_guard<std::mutex> lock(modelMutex_);
         InlineEditScope inlineScope(*this, layerId);
         const BoneAttachScope bones(&Engine::model_lookup, this);
+        const scene3d::force_field3d::Scope force(&Engine::model_lookup, this);
         const Composition* comp = project_ ? current_composition() : nullptr;
         const Layer* l = stage_vector_layer(comp, layerId);
         if (!l || l->locked || group >= l->shape.vector.groups.size() || path >= l->shape.vector.groups[group].paths.size()) return -1;

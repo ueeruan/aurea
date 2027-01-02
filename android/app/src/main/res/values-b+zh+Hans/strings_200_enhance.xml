@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_enhance_title">AureaEnchance Image</string>
+    <string name="image_enhance_short">增强</string>
+    <string name="image_enhance_detail">恢复细节，并将照片放大 2 倍或 4 倍</string>
+    <string name="image_enhance_scale">放大</string>
+    <string name="image_enhance_amount">强度</string>
+    <string name="image_enhance_apply">应用</string>
+    <string name="image_enhance_start">增强照片</string>
+    <string name="image_enhance_working">正在增强照片</string>
+    <string name="image_enhance_cancelled">已取消，照片未更改。</string>
+    <string name="image_enhance_error">无法增强这张照片。</string>
+    <string name="image_enhance_error_memory">内存不足。请关闭其他应用或使用 2x。</string>
+    <string name="image_enhance_error_apply">无法应用，图层照片保持不变。</string>
+    <string name="image_enhance_done">照片已增强</string>
+    <string name="image_enhance_compare">对比。左侧为原照片，右侧为增强后的照片。</string>
+    <string name="fxl_enchance_model">模型</string>
+    <string name="fxo_enchance_classic">经典</string>
+    <string name="fxo_enchance_new">新版</string>
+    <string name="fxt_enchance_model">“新版”利用相邻帧并保留纹理，“经典”是旧项目使用的模型。</string>
+</resources>

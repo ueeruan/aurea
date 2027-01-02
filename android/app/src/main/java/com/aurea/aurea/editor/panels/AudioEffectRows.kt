@@ -122,6 +122,8 @@ internal fun layerKindsFor(typeId: Int, index: Int): Set<Int>? = when (typeId) {
     areaDeepLightEffectType, effectTypeId("aurea.ai.depth_field_reference"), effectTypeId("aurea.ai.fog_3d") -> setOf(1, 2)
     // Só um objeto 3D tem superfície para receber as cópias.
     effectTypeId("aurea.3d.scatter_surface") -> setOf(10)
+    // O campo de força só mexe em objetos 3D.
+    effectTypeId("aurea.3d.force_field") -> setOf(10)
     // O foco precisa de um lugar na cena: som, ajuste e câmera não têm.
     effectTypeId("aurea.camera.motion") -> if (index == 9) setOf(1, 2, 4, 5, 6, 9, 10, 11, 12) else null
     else -> null

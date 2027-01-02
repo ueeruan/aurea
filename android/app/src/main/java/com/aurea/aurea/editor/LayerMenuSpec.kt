@@ -33,7 +33,7 @@ internal enum class LayerMenuAction {
     /** "Grupo ›": converter em grupo, pôr num grupo que existe, tirar do grupo aberto. */
     GroupMenu,
     // Mídia
-    ReplaceMedia, RemoveBackground, MediaInfo, ExtractAudio,
+    ReplaceMedia, EnhanceImage, RemoveBackground, MediaInfo, ExtractAudio,
 }
 
 /** O que o ⋮ precisa saber da camada (tipos de `LayerType.kind`: 1 vídeo, 2 imagem, 3 áudio, 5 forma, 12 grupo). */
@@ -67,6 +67,7 @@ internal fun layerMenuActions(input: LayerMenuInput): List<LayerMenuAction> = bu
     }
     if (media) {
         add(LayerMenuAction.ReplaceMedia)
+        if (kind == 2) add(LayerMenuAction.EnhanceImage)
         add(LayerMenuAction.RemoveBackground)
     }
     if (media || kind == 3) add(LayerMenuAction.MediaInfo)

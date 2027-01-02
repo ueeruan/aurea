@@ -298,6 +298,8 @@ func fxEffectParamDraggable(type: Int, flags: UInt32) -> Bool {
     @ObservedObject private var saber = SaberStageState.shared
     @ObservedObject private var viewZoom = StageViewZoom.shared
     @State private var dragging = false
+    /// Liquid Glass: meia caixa (fração da camada) e dedo no começo do arrasto do canto.
+    @State private var glassStart: (halfU: Float, halfV: Float, u: Float, v: Float)?
 
     var body: some View {
         if let active = activePoint(), let c = corners() {
@@ -307,8 +309,11 @@ func fxEffectParamDraggable(type: Int, flags: UInt32) -> Bool {
                                                zoom: viewZoom.zoom, pan: viewZoom.pan)
                 let q = saberToComp(c, Float(active.uv.x), Float(active.uv.y))
                 let p = CGPoint(x: placed.origin.x + q.x * placed.scale, y: placed.origin.y + q.y * placed.scale)
+                let glass = glassBox()
                 ZStack {
+                    if let glass { glassOutline(glass, corners: c, fit: placed.scale, origin: placed.origin) }
                     handle(at: p, label: active.label, fit: placed.scale, origin: placed.origin)
+                    if let glass { glassHandle(glass, corners: c, fit: placed.scale, origin: placed.origin) }
                 }
                 .coordinateSpace(name: "effectPointStage")
             }
@@ -397,11 +402,117 @@ func fxEffectParamDraggable(type: Int, flags: UInt32) -> Bool {
     }
 
     private func end() {
+        glassStart = nil
         guard dragging else { return }
         dragging = false
         model.endGesture()
     }
+
+    // --- Liquid Glass: com um dos centros ativo, o canto muda o tamanho -------
+    private struct GlassBox {
+        var width: EffectParamItem, height: EffectParamItem
+        var u: Float, v: Float, halfU: Float, halfV: Float
+        /// Quanto 1% vale em cada eixo, em fração da camada.
+        var unitU: Float, unitV: Float
+        var circle: Bool
+    }
+
+    private func glassBox() -> GlassBox? {
+        guard model.effects.contains(where: { $0.effectId == point.effect && $0.typeId == fxLiquidGlassType }),
+              point.param == 2 || point.param == 17, let layer = model.selectedLayer else { return nil }
+        func row(_ index: Int32) -> EffectParamItem? { model.effectParams.first { $0.index == UInt32(index) } }
+        guard let form = row(0)?.value.first, form.isFinite, let center = row(point.param)?.value, center.count >= 2 else { return nil }
+        let shape = Int(form.rounded())
+        // A forma vem da camada, da máscara ou de outra camada: não há caixa para arrastar.
+        if shape == 4 || (row(21)?.value.first ?? 0) != 0 { return nil }
+        if shape == 0 && (layer.kind == 4 || (layer.kind == 5 && !layer.adjustment) || (layer.adjustment && layer.maskCount > 0)) { return nil }
+        guard let width = row(point.param + 1), let height = row(point.param + 2),
+              var w = width.value.first, var h = height.value.first, w.isFinite, h.isFinite else { return nil }
+        let lw = layer.adjustment ? Float(model.compositionWidth) : StageGeom.width(model.detail)
+        let lh = layer.adjustment ? Float(model.compositionHeight) : StageGeom.height(model.detail)
+        guard lw > 0, lh > 0 else { return nil }
+        let side = Swift.min(lw, lh) * 0.01
+        if shape == 3 { w = Swift.max(w * h, 0).squareRoot(); h = w }
+        return GlassBox(width: width, height: height, u: center[0], v: center[1],
+                        halfU: w * side / lw * 0.5, halfV: h * side / lh * 0.5,
+                        unitU: side / lw, unitV: side / lh, circle: shape == 3)
+    }
+
+    private func glassPoint(_ c: [Float], _ u: Float, _ v: Float, fit: CGFloat, origin: CGPoint) -> CGPoint {
+        let q = saberToComp(c, u, v)
+        return CGPoint(x: origin.x + q.x * fit, y: origin.y + q.y * fit)
+    }
+
+    private func glassOutline(_ box: GlassBox, corners c: [Float], fit: CGFloat, origin: CGPoint) -> some View {
+        let path = Path { path in
+            path.addLines([(-1, -1), (1, -1), (1, 1), (-1, 1)].map { (x: Float, y: Float) in
+                glassPoint(c, box.u + box.halfU * x, box.v + box.halfV * y, fit: fit, origin: origin)
+            })
+            path.closeSubpath()
+        }
+        return ZStack {
+            path.stroke(StageInk.outlineUnder, style: StrokeStyle(lineWidth: 2.5, dash: [5, 5]))
+            path.stroke(Color.white.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Canto de baixo à direita; numa peça pequena ela se afasta do centro para caber o dedo.
+    private func glassHandle(_ box: GlassBox, corners c: [Float], fit: CGFloat, origin: CGPoint) -> some View {
+        let center = glassPoint(c, box.u, box.v, fit: fit, origin: origin)
+        let corner = glassPoint(c, box.u + box.halfU, box.v + box.halfV, fit: fit, origin: origin)
+        let dx = corner.x - center.x, dy = corner.y - center.y
+        let length = hypot(dx, dy), apart: CGFloat = 52
+        let p: CGPoint
+        if length >= apart { p = corner }
+        else if length > 0.5 { p = CGPoint(x: center.x + dx * apart / length, y: center.y + dy * apart / length) }
+        else { p = CGPoint(x: center.x + apart * 0.7071, y: center.y + apart * 0.7071) }
+        return ZStack {
+            Circle().fill(StageInk.outlineUnder).frame(width: 18, height: 18)
+            Circle().fill(Color.white).frame(width: 14, height: 14)
+            Circle().fill(saberInk).frame(width: 8, height: 8)
+        }
+        .frame(width: 44, height: 44)
+        .contentShape(Circle())
+        .position(p)
+        .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("effectPointStage"))
+            .onChanged { v in dragGlass(v, fit: fit, origin: origin) }
+            .onEnded { _ in end() })
+        .accessibilityElement()
+        .accessibilityLabel(AureaText.t("fxlg_size_handle"))
+        .accessibilityHint(AureaText.t("fxlg_size_hint"))
+        .accessibilityIdentifier("stage.glass_size")
+    }
+
+    /// Largura e altura juntas, com o centro parado. Um passo de desfazer.
+    private func dragGlass(_ value: DragGesture.Value, fit: CGFloat, origin: CGPoint) {
+        guard fit > 0, let c = corners(), let layer = model.primarySelection, let box = glassBox() else { return }
+        func uv(_ p: CGPoint) -> (Float, Float)? { saberToUv(c, Float((p.x - origin.x) / fit), Float((p.y - origin.y) / fit)) }
+        if glassStart == nil {
+            guard let from = uv(value.startLocation) else { return }
+            glassStart = (box.halfU, box.halfV, from.0, from.1)
+        }
+        guard let start = glassStart, let now = uv(value.location) else { return }
+        var w = (start.halfU + now.0 - start.u) * 2 / box.unitU
+        var h = (start.halfV + now.1 - start.v) * 2 / box.unitV
+        guard w.isFinite, h.isFinite else { return }
+        if box.circle { w = Swift.max(w, h); h = w }
+        if !dragging {
+            dragging = true
+            model.beginGesture("tamanho do vidro")
+        }
+        for (item, size) in [(box.width, w), (box.height, h)] {
+            let bounded = Swift.min(Swift.max(size, item.hardMin), item.hardMax)
+            fxWriteEffectParam(model, layer: layer, effect: point.effect, param: item, values: [bounded], changed: [0])
+        }
+        model.loadParams(layerId: layer, effectId: point.effect)
+        point.revision += 1
+    }
 }
+
+/// Par do `LiquidGlassType` do EffectPointStage.kt.
+let fxLiquidGlassType = fxEffectTypeId("aurea.stylize.liquid_lens")
 
 // =============================================================================
 // Omega efeitos (área 07, P1-2): ARRASTO RELATIVO no preview com o parâmetro

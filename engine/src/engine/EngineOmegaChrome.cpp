@@ -52,6 +52,7 @@ bool kind_bound_effect(EffectTypeId type) noexcept {
         effect_type_id(effect_keys::kText3DLayout), effect_type_id(effect_keys::kShape3DLayout),
         effect_type_id(effect_keys::kCloud3D), effect_type_id(effect_keys::kDeform3D), effect_type_id(effect_keys::kScatterSurface3D),
         effect_type_id(effect_keys::kPhysics3D), effect_type_id(effect_keys::kCameraMotion),
+        effect_type_id(effect_keys::kForceField3D),
     };
     return std::find(std::begin(kTypes), std::end(kTypes), type) != std::end(kTypes)
         || scene3d::is_part3d_effect(type);

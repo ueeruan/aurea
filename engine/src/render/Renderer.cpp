@@ -37,6 +37,7 @@
 #include "aurea/scene3d/RepeatLayout.hpp"
 #include "aurea/scene3d/Copies3D.hpp"
 #include "aurea/scene3d/Deform3D.hpp"
+#include "aurea/scene3d/ForceField3D.hpp"
 #include "aurea/scene3d/Physics3D.hpp"
 #include "aurea/timeline/CameraMotion.hpp"
 #include "aurea/scene3d/RigPose.hpp"
@@ -2105,6 +2106,10 @@ std::vector<Vec4> Renderer::repeat_path(const Layer* host, u32 count, f32 phase,
 }
 
 namespace {
+/// `RenderLayer::windowMode` do Liquid Glass: a janela é a forma do vidro, não
+/// o recorte do resultado (1..4 são os modos do mask/track_matte.frag).
+constexpr u8 kWindowGlass = 5;
+
 /// O plano em que os efeitos depois do Copiar fundo rodam: a caixa da camada.
 struct CopyBackgroundSpace {
     bool valid = false;
@@ -2893,7 +2898,8 @@ struct AdjustTimeAsk {
 /// Vizinhos pedidos pelos efeitos ativos, com orçamento compartilhado entre a
 /// prévia e a exportação e sem decodificar duas vezes o mesmo instante.
 void temporal_neighbor_offsets(const Layer& l, const EffectRegistry& registry, f64 localTime, f64 fps,
-                               std::vector<i32>& out, u32 firstEffect = 0, u32 endEffect = kInvalidIndex) {
+                               std::vector<i32>& out, u32 firstEffect = 0, u32 endEffect = kInvalidIndex,
+                               bool playing = false) {
     out.clear();
     // Copiar fundo: a janela olha os efeitos antes dele; o fundo, os de depois.
     const u32 end = std::min<u32>(endEffect, static_cast<u32>(l.effects.size()));
@@ -2901,7 +2907,7 @@ void temporal_neighbor_offsets(const Layer& l, const EffectRegistry& registry, f
         const EffectInstance& inst = l.effects[k];
         if (!inst.enabled) continue;
         const Effect* fx = registry.find(inst.type);
-        if (!fx || !fx->wants_neighbors()) continue;
+        if (!fx || !fx->wants_neighbors() || (playing && !fx->neighbors_in_playback())) continue;
         const ParameterRegistry* specs = registry.params(inst.type);
         if (!specs) continue;
         std::vector<ParamValue> values;
@@ -3168,6 +3174,8 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
     const WorldMatrixCacheScope worldCacheScope;
     // 0.5.2: camadas presas a um osso leem a pose do modelo pai.
     const BoneAttachScope boneScope(modelLookup_, modelCtx_);
+    // Campo de força: os objetos em volta do dono na posição movida.
+    const scene3d::force_field3d::Scope forceScope(modelLookup_, modelCtx_);
     frameNumber_ = frameNumber;
     // O espectro de áudio (EffectResources) precisa saber DE QUE composição,
     // projeto e instante o planejamento é — dentro de uma pré-composição, os
@@ -3417,6 +3425,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
     f32 copyBgOpacity = 1.0f;    // a opacidade da camada (vale no fundo)
     u8  copyBgMode = 1;          // modo do mask/track_matte.frag
     f32 copyBgMix = 0.0f;        // "Misturar com a camada" (0..1)
+    bool copyBgGlass = false;    // Liquid Glass: a camada vira o vidro (ver kWindowGlass)
     const bool editorialCut = stackLimit == ~0u && stackFrom == 0 && stackOnly.empty()
         && !stackBare && !prefixLayer.valid();
     u32 cutAdjustmentIndex = kInvalidIndex;
@@ -3686,8 +3695,28 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 || l->kind == LayerKind::Text || l->kind == LayerKind::Composition)) {
             static constexpr EffectTypeId kCopyBg = effect_type_id(effect_keys::kCopyBackground);
             const ParameterRegistry* cp = effects_->params(kCopyBg);
+            // LIQUID GLASS em texto e forma: a silhueta da camada é a peça de
+            // vidro e os efeitos a partir dele agem no fundo. Mesma divisão do
+            // Copiar fundo, com a janela como forma em vez de recorte.
+            static constexpr EffectTypeId kGlass = effect_type_id(effect_keys::kLiquidLens);
+            const ParameterRegistry* gp = effects_->params(kGlass);
+            copyBgGlass = false;
             for (u32 k = 0; cp && cp->count() >= 2 && k < l->effects.size(); ++k) {
                 const EffectInstance& inst = l->effects[k];
+                if (inst.enabled && inst.type == kGlass && gp) {
+                    const u32 shape = gp->find("shape"), ref = gp->find("shape_layer"), amount = gp->find("mix");
+                    if (shape == kInvalidIndex || ref == kInvalidIndex || amount == kInvalidIndex) continue;
+                    const u32 form = evaluate_param(l->tracks, inst, shape, gp->at(shape), local).as_enum();
+                    const bool silhouette = form == 4u
+                        || (form == 0u && (l->kind == LayerKind::Text || l->kind == LayerKind::Shape));
+                    if (!silhouette || evaluate_param(l->tracks, inst, ref, gp->at(ref), local).ref != 0
+                        || !(evaluate_param(l->tracks, inst, amount, gp->at(amount), local).v[0] > 0.0f)) continue;
+                    copyBgAt = k;
+                    copyBgGlass = true;
+                    copyBgMode = kWindowGlass;
+                    copyBgMix = 0.0f;
+                    break;
+                }
                 if (!inst.enabled || inst.type != kCopyBg) continue;
                 copyBgAt = k;
                 copyBgMode = static_cast<u8>(std::clamp(evaluate_param(l->tracks, inst, 0, cp->at(0), local).as_int(), 0, 3) + 1);
@@ -3695,7 +3724,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 copyBgMix = std::isfinite(mix) ? std::clamp(mix, 0.0f, 1.0f) : 0.0f;
                 break;
             }
-            if (copyBgAt != kInvalidIndex) {
+            if (copyBgAt != kInvalidIndex && !copyBgGlass) {
                 bool after = false;
                 for (u32 k = copyBgAt + 1; k < l->effects.size() && !after; ++k)
                     after = l->effects[k].enabled && effects_->find(l->effects[k].type) != nullptr;
@@ -3842,7 +3871,10 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             compSpaceFromHost_ = Mat4::identity();
             EffectGraph::plan_f(*l, *effects_, localF, rl.texelScale, pl, this, out.plans[used], fps, nullptr,
                               copyBgBackdrop ? copyBgFirst : 0u, kInvalidIndex, draftQuality);
-            if (copyBgBackdrop && copyBgWindow >= 0 && static_cast<usize>(copyBgWindow) < out.layers.size()) {
+            // O vidro roda no plano da composição: a sombra e a refração passam
+            // da caixa da camada.
+            if (copyBgBackdrop && copyBgMode != kWindowGlass && copyBgWindow >= 0
+                && static_cast<usize>(copyBgWindow) < out.layers.size()) {
                 const CopyBackgroundSpace space = copy_background_space(
                     out.layers[static_cast<usize>(copyBgWindow)], out.plans[static_cast<usize>(copyBgWindow)],
                     out.plans[used], copyBgMode, static_cast<f32>(out.compWidth), static_cast<f32>(out.compHeight));
@@ -5772,7 +5804,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
         rl.neighbors.clear();
         if (effects_ && (rl.source.kind == LayerSource::Kind::Video || rl.source.kind == LayerSource::Kind::Nested)) {
             std::vector<i32> offsets;
-            temporal_neighbor_offsets(*l, *effects_, localF, fps, offsets, 0u, copyBgAt);
+            temporal_neighbor_offsets(*l, *effects_, localF, fps, offsets, 0u, copyBgAt, planPlayback_);
             for (const i32 off : offsets) {
                 RenderLayer::NeighborSample nb;
                 nb.offset = off;
@@ -6316,7 +6348,23 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 // Motion Blur por vetores › Rastrear: quadro anterior — o par é
                 // anterior → atual (no primeiro quadro do clipe, o próximo).
                 bool backward = false;
-                const bool nearest = flowFx.retime && frameBlend == 0 && !wantVector;
+                // 2.0.0: TOCANDO em que a fonte anda um número inteiro de quadros
+                // por quadro de saída (1×, 2×…) ou ~2× ou mais, o intermediário
+                // não acrescenta suavidade e custava um par de vetores novo POR
+                // QUADRO, o caso mais caro. A prévia mostra o quadro da fonte; o
+                // quadro parado e o export continuam calculando o intermediário.
+                bool quickSource = false;
+                if (frameBlend == 2 && !wantVector && (settings.previewPlaying || settings.previewWarming) && !settings.finalQuality && playDirection != 0
+                    && !flowFx.replaceDuplicates && fps > 0.0 && streamInfo.fps > 0.0 && (flowFx.retime || l->timeRemapEnabled)) {
+                    const f64 ahead = layerTimeF + playDirection;
+                    const f64 b = l->source_frame_f(flowFx.retime ? flow_retime_timeline(*l, *flowFx.retime, ahead, fps) : ahead);
+                    const f64 step = std::fabs(b - srcFrameF) * streamInfo.fps / fps;
+                    quickSource = step >= 1.75 || (step > 0.5 && std::fabs(step - std::round(step)) <= 0.02);
+                    if (quickSource) frameBlend = 0;
+                }
+                const bool nearest = (flowFx.retime || quickSource) && frameBlend == 0 && !wantVector;
+                // Longe de 0 e de 0,5: a fase parada num deles não fica trocando de quadro.
+                const f64 nearestAt = quickSource ? 0.6 : 0.5;
                 if (streamInfo.preciseFrameTiming && (frameBlend >= 1 || wantVector || nearest)) {
                     bool currentReady = false;
                     const FrameRef current = src->frame_for(mediaUs, &currentReady);
@@ -6331,7 +6379,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                             blendT = 0.0f;
                             backward = true;
                         } else if (dur <= 0 || next < dur) {
-                            if (nearest && fraction >= 0.5) {
+                            if (nearest && fraction >= nearestAt) {
                                 mediaUs = next;
                             } else if (between || wantVector) {
                                 nextUs = next;
@@ -6364,7 +6412,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
                 // quadros da fonte — a meia distância de ambos, nenhum era
                 // "exato", e o export esperava o decoder até estourar o prazo.
                 if (const f64 srcFps = streamInfo.fps; srcFps > 0.0 && !streamInfo.preciseFrameTiming) {
-                    const f64 rounding = nearest ? 0.5 + srcFps * 0.5e-6 : 1e-3;
+                    const f64 rounding = nearest ? 1.0 - nearestAt + srcFps * 0.5e-6 : 1e-3;
                     const f64 idx = std::floor(static_cast<f64>(mediaUs) * srcFps / 1e6 + rounding);
                     mediaUs = static_cast<i64>(std::llround(idx * 1e6 / srcFps));
                 }
@@ -7057,7 +7105,7 @@ void Renderer::prepare(const Composition& comp, const Project& project, FrameInd
             copyBgOpacity = window.opacity;
             window.opacity = 1.0f;
             copyBgWindow = static_cast<i32>(out.layers.size() - 1);
-            copyBgFirst = copyBgAt + 1;
+            copyBgFirst = copyBgGlass ? copyBgAt : copyBgAt + 1;
             copyBgPass = i;
             --drawStep;
         }
@@ -12024,8 +12072,38 @@ void Renderer::composite_draws(FrameSnapshot& snap, FGTexture comp, const Textur
             }
             LayerImage fin = in;
             const EffectPlan& plan = snap.plans[d.adjustPlan];
+            // LIQUID GLASS: a máscara da camada de ajuste, ou a silhueta do
+            // texto/forma, é a FORMA do vidro. Sozinho na pilha ele já respeita
+            // a forma (e a sombra passa dela); com outros efeitos o recorte
+            // continua valendo para eles.
+            const bool glassWindow = d.windowMode == kWindowGlass && d.windowMatte.valid();
+            const bool wantsShape = std::any_of(plan.evals.begin(), plan.evals.end(),
+                [](const EffectEval& ev) { return ev.effect && ev.effect->consumes_layer_mask(ev); });
+            bool shapeGiven = false;
+            if (planReady && wantsShape && !local) {
+                LayerImage shape;
+                shape.region = Rect{0.0f, 0.0f, compW, compH};
+                shape.width = compDesc.width;
+                shape.height = compDesc.height;
+                if (glassWindow) shape.texture = d.windowMatte;
+                else if (adjustLayer && adjustLayer->maskCount > 0) {
+                    TextureDesc td = compDesc;
+                    td.transferSrc = false;
+                    td.sampled = true;
+                    td.renderTarget = true;
+                    shape.texture = graph_.create_texture("forma-do-vidro", td);
+                    (void)graph_.add_raster_pass("forma-do-vidro", PassStage::Mask, shape.texture, LoadOp::Clear,
+                                                 Vec4{1, 1, 1, 1}, [](PassContext&) {});
+                    apply_masks(*adjustLayer, shape, renderFrameNumber_);
+                }
+                if (shape.texture.valid()) {
+                    ctx.set_layer_mask(shape);
+                    shapeGiven = plan.evals.size() == 1;
+                }
+            }
             if (planReady) (void)EffectGraph::build(plan, ctx, in, fin);
             else fin.texture = FGTexture{};
+            ctx.set_layer_mask(LayerImage{});
             bool finInPlan = local;
             if (fin.valid() && (plan.hasFold || bare)) {
                 // A geometria dobrada (Transform, Agitar, Oscilar, Tremor... no
@@ -12048,11 +12126,11 @@ void Renderer::composite_draws(FrameSnapshot& snap, FGTexture comp, const Textur
                     finInPlan = false;
                 }
             }
-            if (adjustLayer && adjustLayer->maskCount > 0 && fin.valid() && !(fin.texture == cur)) {
+            if (adjustLayer && adjustLayer->maskCount > 0 && !shapeGiven && fin.valid() && !(fin.texture == cur)) {
                 apply_masks(*adjustLayer, fin, renderFrameNumber_);
                 rc->masked = 1.0f;
             }
-            if (d.windowMode != 0 && d.windowMatte.valid() && fin.valid() && !(fin.texture == cur)) {
+            if (d.windowMode != 0 && d.windowMatte.valid() && !(glassWindow && shapeGiven) && fin.valid() && !(fin.texture == cur)) {
                 // COPIAR FUNDO: o fundo com os efeitos só dentro da janela (alfa
                 // ou luma dela, invertidos ou não); fora dela o fundo fica
                 // intacto — entra "sobre" o fundo, como o ajuste com máscara.
@@ -12069,7 +12147,7 @@ void Renderer::composite_draws(FrameSnapshot& snap, FGTexture comp, const Textur
                 TextureDesc td = compDesc;
                 td.transferSrc = false;
                 const FGTexture cut = graph_.create_texture("copiar-fundo", td);
-                const Vec4 mode{static_cast<f32>(d.windowMode), 0, 0, 0};
+                const Vec4 mode{glassWindow ? 1.0f : static_cast<f32>(d.windowMode), 0, 0, 0};
                 if (full.valid() && ctx.fullscreen_pass("copiar-fundo", PassStage::Composite, cut, ShaderId::mask_track_matte_frag,
                                                         {PassTexture{full}, PassTexture{d.windowMatte}}, &mode, sizeof(mode)) != kInvalidIndex) {
                     fin.texture = cut;
@@ -12994,6 +13072,13 @@ Status Renderer::finish_render(FrameSnapshot& snap, const RenderSettings& settin
         else if (result.ok()) { heldIncomplete_ = 0; presentedComplete_ = presentedComplete_ || !incompleteNow; }
         if (result.ok() && !incompleteNow) presentedComplete_ = true;
         if (!settings.previewPlaying) heldIncomplete_ = 0;
+    }
+    if (!completion.offscreen && settings.previewPlaying && !settings.previewCacheOnly && result.ok()) {
+        if (holdLast) ++heavyStats_.playHeld;
+        else if (snap.time.value != heavyStats_.lastPlayFrame) {
+            heavyStats_.lastPlayFrame = snap.time.value;
+            if (onlyPairWait) ++heavyStats_.playPairWait; else ++heavyStats_.playComplete;
+        }
     }
     const Status endStatus = frameOpen ? (discardPresentation ? backend_->discard_frame() : backend_->end_frame()) : OkStatus;
     if (frameOpen && endStatus.ok() && completion.offscreen && settings.offscreenFenceSubmitted)

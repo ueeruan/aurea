@@ -2034,9 +2034,8 @@ struct PanelRail {
     // Omega efeitos (área 07): o ⋯ a 15 % e sem toque (o ⋯ da lista de efeitos
     // fica inativo com os controles de um efeito abertos, como na referência).
     var moreEnabled: Bool = true
-    /// Sem caixas (`\.aureaMin`): a barra de keyframes no pé do painel e as opções do efeito aberto, no fim dela.
-    var keyBar: Bool = false
-    var keyBarOptions: (() -> [MenuEntry])? = nil
+    /// Sem caixas (`\.aureaMin`), em Efeitos: o trilho à esquerda com ◆, curva, copiar, ⋯ e adicionar.
+    var trail: MinTrail? = nil
 }
 
 /// 1.1.5: painel ALTO ao lado do palco (tablet deitado). O trilho troca o ◆ com o

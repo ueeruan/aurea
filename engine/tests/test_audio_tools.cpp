@@ -170,3 +170,21 @@ AUREA_TEST(AeFxMoreShaders, TranslateForGlesAndMetal) {
         std::printf("    %-3u SPIR-V %zu KB, ESSL %zu KB, MSL %zu KB\n", static_cast<u32>(id), blob.bytes / 1024, essl.size() / 1024, msl.size() / 1024);
     }
 }
+
+// O vidro (lente, suavização e campo de distância) passa pelo mesmo tradutor.
+AUREA_TEST(LiquidLensShaders, TranslateForGlesAndMetal) {
+    for (const ShaderId id : {ShaderId::effects_liquid_lens_frag, ShaderId::effects_liquid_soften_frag, ShaderId::effects_liquid_field_frag}) {
+        const ShaderBlob& blob = shader_blob(id);
+        AUREA_CHECK(blob.words && blob.bytes >= 20);
+        std::string essl, msl, error;
+        AUREA_CHECK_MSG(xlate::spirv_to_essl(blob.words, blob.bytes / 4, essl, error), error.c_str());
+        AUREA_CHECK(essl.find("#version 310 es") != std::string::npos);
+        AUREA_CHECK(essl.find("#extension") == std::string::npos && essl.find("textureGather") == std::string::npos);
+        u32 group[3]{};
+        if (xlate::msl_available()) {
+            AUREA_CHECK_MSG(xlate::spirv_to_msl(blob.words, blob.bytes / 4, "fs_main", 0xffffffffu, group, msl, error), error.c_str());
+            AUREA_CHECK(msl.find("fs_main") != std::string::npos);
+        }
+        std::printf("    %-3u SPIR-V %zu KB, ESSL %zu KB, MSL %zu KB\n", static_cast<u32>(id), blob.bytes / 1024, essl.size() / 1024, msl.size() / 1024);
+    }
+}

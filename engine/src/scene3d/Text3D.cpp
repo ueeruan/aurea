@@ -132,6 +132,15 @@ std::string encode_text3d(const Text3DSpec& s) {
                       byte(s.toonSideColor.y), byte(s.toonSideColor.z));
         toon = buf;
     }
+    if (s.style == kText3DStyleGlow) {
+        char buf[128];
+        std::snprintf(buf, sizeof(buf), ";glow=1/%02x%02x%02x/%02x%02x%02x/%.3f/%.3f/%.3f/%.2f/%u/%02x%02x%02x",
+                      byte(s.glowColor.x), byte(s.glowColor.y), byte(s.glowColor.z), byte(s.glowEdgeColor.x),
+                      byte(s.glowEdgeColor.y), byte(s.glowEdgeColor.z), static_cast<double>(s.glowSize),
+                      static_cast<double>(s.glowStrength), static_cast<double>(s.dropLength), static_cast<double>(s.dropAngle),
+                      s.toonSideAuto ? 1u : 0u, byte(s.toonSideColor.x), byte(s.toonSideColor.y), byte(s.toonSideColor.z));
+        toon = buf;
+    }
     std::string path;
     if (s.helix || s.helixRadius != 2.25f || s.helixTurns != 1.5f ||
         s.helixPitch != 1.1f || s.helixPhase != 0.0f) {
@@ -194,6 +203,22 @@ bool decode_text3d(const std::string& src, Text3DSpec& out) {
                 if (n >= 4) s.outlineColor = rgb(outline);
                 if (n >= 5) s.outlineWidth = width;
                 if (n >= 6) s.toonSideColor = rgb(side);
+            }
+        } else if (kv.rfind("glow=", 0) == 0) {
+            // 2.0.0 Brilho: "glow=1/meio/pontas/alcance/força/comprimento/direção/auto/lateral".
+            unsigned on = 0, mid = 0, edge = 0, sideAuto = 1, side = 0;
+            float size = .75f, strength = .75f, length = 0.f, angle = 45.f;
+            if (std::sscanf(kv.c_str() + 5, "%u/%6x/%6x/%f/%f/%f/%f/%u/%6x", &on, &mid, &edge, &size, &strength, &length, &angle,
+                            &sideAuto, &side) == 9 && on == 1) {
+                auto rgb = [](unsigned c) {
+                    return Vec4{static_cast<f32>((c >> 16) & 0xFF) / 255.0f, static_cast<f32>((c >> 8) & 0xFF) / 255.0f,
+                                static_cast<f32>(c & 0xFF) / 255.0f, 1.0f};
+                };
+                s.style = kText3DStyleGlow;
+                s.glowColor = rgb(mid); s.glowEdgeColor = rgb(edge);
+                s.glowSize = size; s.glowStrength = strength;
+                s.dropLength = length; s.dropAngle = angle;
+                s.toonSideAuto = sideAuto != 0; s.toonSideColor = rgb(side);
             }
         } else if (kv.rfind("helix=", 0) == 0) {
             unsigned enabled = 0;
@@ -294,7 +319,13 @@ void sanitize_text3d(Text3DSpec& s) noexcept {
     s.animationStagger = range(s.animationStagger, 0.0f, 1.0f, 0.12f);
     s.animationAmount = range(s.animationAmount, 0.0f, 2.0f, 0.3f);
     s.surfaceFinish = std::min(s.surfaceFinish, 4u);
-    s.style = s.style == kText3DStyleCartoon ? kText3DStyleCartoon : kText3DStyleStandard;
+    s.style = s.style <= kText3DStyleGlow ? s.style : kText3DStyleStandard;
+    s.glowColor = Vec4{unit(s.glowColor.x, 0.24f), unit(s.glowColor.y, 0.44f), unit(s.glowColor.z, 0.95f), 1.0f};
+    s.glowEdgeColor = Vec4{unit(s.glowEdgeColor.x, 0.40f), unit(s.glowEdgeColor.y, 0.78f), unit(s.glowEdgeColor.z, 0.88f), 1.0f};
+    s.glowSize = range(s.glowSize, 0.0f, kText3DGlowMaxSize, 0.75f);
+    s.glowStrength = unit(s.glowStrength, 0.75f);
+    s.dropLength = range(s.dropLength, 0.0f, kText3DDropMaxLength, 0.0f);
+    s.dropAngle = std::isfinite(s.dropAngle) ? std::remainder(s.dropAngle, 360.0f) : 45.0f;
     s.toonHighlight = unit(s.toonHighlight, 0.45f);
     s.outlineWidth = range(s.outlineWidth, 0.0f, kText3DOutlineMaxWidth, 8.0f);
     s.outlineColor = Vec4{unit(s.outlineColor.x, 0.1f), unit(s.outlineColor.y, 0.1f), unit(s.outlineColor.z, 0.18f), 1.0f};
@@ -1269,6 +1300,12 @@ struct GeomAsset {
     std::vector<Primitive> primitives;
     Aabb bounds;        ///< caixa da malha (o `Engine` usa para enquadrar a layer)
     Aabb assetBounds;   ///< caixa da cena, já com o nó — é a que o asset expõe
+    /// Estilo Brilho: uma célula por malha (letra, ou o texto todo) num mapa só, com a
+    /// letra de leve desfocada e o halo. As cores entram no build_text3d.
+    struct GlowCell { u32 x = 0, y = 0, w = 0, h = 0; Vec2 min{}, size{1, 1}; };
+    std::vector<GlowCell> glowCells;
+    std::vector<u8> glowFace, glowHalo;
+    u32 glowWidth = 0, glowHeight = 0;
 };
 
 constexpr usize kGeomCacheMax = 8;
@@ -1299,6 +1336,10 @@ std::string geom_key(const text::Font& font, const Text3DSpec& s) {
     // a do estilo Padrão continua a mesma de antes).
     const char* glyphs = s.separateGlyphs ? "|glyphs|" : "|static|";
     std::string key = std::string(buf) + (s.style == kText3DStyleCartoon ? "|toon" : "") + glyphs;
+    if (s.style == kText3DStyleGlow) {
+        std::snprintf(buf, sizeof(buf), "glow|%.4f|%.4f|%.3f|", double(s.glowSize), double(s.dropLength), double(s.dropAngle));
+        key += buf;
+    }
     if (s.helix) {
         std::snprintf(buf, sizeof(buf), "helix|%.5f|%.5f|%.5f|%.5f|",
             double(s.helixRadius), double(s.helixTurns), double(s.helixPitch), double(s.helixPhase));
@@ -1377,6 +1418,7 @@ void place_helix_glyphs(GeomAsset& result, const Text3DSpec& spec, const std::ve
                 target->uv0.insert(target->uv0.end(), source.uv0.begin(), source.uv0.end());
                 target->uv1.insert(target->uv1.end(), source.uv1.begin(), source.uv1.end());
                 target->tangents.insert(target->tangents.end(), source.tangents.begin(), source.tangents.end());
+                target->colors.insert(target->colors.end(), source.colors.begin(), source.colors.end());
                 for (u32 index : source.indices) target->indices.push_back(base + index);
                 target->bounds.add(source.bounds);
             }
@@ -1405,6 +1447,233 @@ void parallel_glyphs(u32 count, const Fn& fn) {
 #endif
     work();
     for (std::thread& t : pool) t.join();
+}
+
+// --- Brilho (2.0.0) -----------------------------------------------------------
+
+/// Desfoque por três caixas (≈ gaussiana) numa célula, com sigma por eixo.
+void blur_cell(std::vector<f32>& px, u32 w, u32 h, f32 sigmaX, f32 sigmaY) {
+    std::vector<f32> tmp;
+    const auto pass = [&](u32 count, u32 lines, u32 step, u32 lineStep, f32 sigma) {
+        const int r = static_cast<int>(std::lround((std::sqrt(4.0f * sigma * sigma + 1.0f) - 1.0f) * 0.5f));
+        if (r < 1) return;
+        tmp.resize(count);
+        const f32 norm = 1.0f / static_cast<f32>(2 * r + 1);
+        for (u32 line = 0; line < lines; ++line) {
+            f32* row = px.data() + static_cast<usize>(line) * lineStep;
+            for (u32 k = 0; k < 3; ++k) {
+                f32 sum = 0.0f;
+                const int n = static_cast<int>(count);
+                for (int i = 0; i < std::min(r, n); ++i) sum += row[static_cast<usize>(i) * step];
+                for (int i = 0; i < n; ++i) {
+                    if (i + r < n) sum += row[static_cast<usize>(i + r) * step];
+                    if (i - r - 1 >= 0) sum -= row[static_cast<usize>(i - r - 1) * step];
+                    tmp[static_cast<usize>(i)] = std::max(0.0f, sum * norm);
+                }
+                for (int i = 0; i < n; ++i) row[static_cast<usize>(i) * step] = tmp[static_cast<usize>(i)];
+            }
+        }
+    };
+    pass(w, h, 1, w, sigmaX);
+    pass(h, w, w, 1, sigmaY);
+}
+
+/// Prepara a malha do Brilho: puxa o fundo na direção pedida, dá a cada malha a sua
+/// célula no mapa (a letra e o halo) e põe o cartão do halo atrás dela. As caixas da
+/// malha e da cena continuam as das LETRAS: o pivô e o enquadramento não mudam.
+void decorate_glow(GeomAsset& geom, const Text3DSpec& spec) {
+    std::vector<std::vector<Primitive>*> meshes;
+    std::vector<Aabb> boxes;
+    for (Mesh& m : geom.glyphMeshes) { meshes.push_back(&m.primitives); boxes.push_back(m.bounds); }
+    if (meshes.empty()) { meshes.push_back(&geom.primitives); boxes.push_back(geom.bounds); }
+    const u32 count = static_cast<u32>(meshes.size());
+    const f32 halo = spec.glowSize, margin = std::max(0.08f, halo * 1.6f);
+    const f32 angle = spec.dropAngle * kDeg2Rad;
+    const Vec2 drop{std::cos(angle) * spec.dropLength, -std::sin(angle) * spec.dropLength};
+    const u32 side = count == 1 ? 512u : count <= 16 ? 160u : count <= 64 ? 128u : 80u;
+    const u32 columns = static_cast<u32>(std::ceil(std::sqrt(static_cast<f32>(count))));
+    geom.glowCells.resize(count);
+    for (u32 i = 0; i < count; ++i) {
+        auto& cell = geom.glowCells[i];
+        cell.min = Vec2{boxes[i].min.x - margin, boxes[i].min.y - margin};
+        cell.size = Vec2{boxes[i].max.x - boxes[i].min.x + 2 * margin, boxes[i].max.y - boxes[i].min.y + 2 * margin};
+        cell.w = cell.h = side;
+        if (count == 1) {   // um cartão só: a célula acompanha a forma do texto
+            const f32 ratio = cell.size.x / std::max(1e-4f, cell.size.y);
+            if (ratio > 1.0f) cell.h = std::max(64u, static_cast<u32>(static_cast<f32>(side) / ratio));
+            else cell.w = std::max(64u, static_cast<u32>(static_cast<f32>(side) * ratio));
+        }
+        cell.x = (i % columns) * side; cell.y = (i / columns) * side;
+    }
+    geom.glowWidth = count == 1 ? geom.glowCells[0].w : columns * side;
+    geom.glowHeight = count == 1 ? geom.glowCells[0].h : ((count + columns - 1) / columns) * side;
+    geom.glowFace.assign(static_cast<usize>(geom.glowWidth) * geom.glowHeight, 0);
+    geom.glowHalo = geom.glowFace;
+
+    const Aabb all = geom.bounds;
+    const f32 textWidth = std::max(1e-4f, all.max.x - all.min.x);
+    parallel_glyphs(count, [&](u32 i) {
+        const auto& cell = geom.glowCells[i];
+        const Vec2 scale{static_cast<f32>(cell.w) / cell.size.x, static_cast<f32>(cell.h) / cell.size.y};
+        std::vector<f32> mask(static_cast<usize>(cell.w) * cell.h, 0.0f);
+        // A letra vista de frente, com 4 amostras por ponto do mapa.
+        for (const Primitive& p : *meshes[i])
+            for (usize t = 0; t + 2 < p.indices.size(); t += 3) {
+                Vec2 v[3];
+                for (u32 k = 0; k < 3; ++k) {
+                    const Vec3& q = p.positions[p.indices[t + k]];
+                    v[k] = Vec2{(q.x - cell.min.x) * scale.x, (q.y - cell.min.y) * scale.y};
+                }
+                const f32 area = (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[1].y - v[0].y) * (v[2].x - v[0].x);
+                if (area <= 1e-6f) continue;
+                const int x0 = std::max(0, static_cast<int>(std::min({v[0].x, v[1].x, v[2].x}) - 1));
+                const int x1 = std::min(static_cast<int>(cell.w) - 1, static_cast<int>(std::max({v[0].x, v[1].x, v[2].x}) + 1));
+                const int y0 = std::max(0, static_cast<int>(std::min({v[0].y, v[1].y, v[2].y}) - 1));
+                const int y1 = std::min(static_cast<int>(cell.h) - 1, static_cast<int>(std::max({v[0].y, v[1].y, v[2].y}) + 1));
+                for (int y = y0; y <= y1; ++y)
+                    for (int x = x0; x <= x1; ++x)
+                        for (u32 s = 0; s < 4; ++s) {
+                            const Vec2 q{static_cast<f32>(x) + ((s & 1u) ? .75f : .25f), static_cast<f32>(y) + ((s & 2u) ? .75f : .25f)};
+                            bool inside = true;
+                            for (u32 k = 0; k < 3 && inside; ++k) {
+                                const Vec2 a = v[k], b = v[(k + 1) % 3];
+                                inside = (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x) >= 0.0f;
+                            }
+                            if (inside) mask[static_cast<usize>(y) * cell.w + static_cast<usize>(x)] += 0.25f;
+                        }
+            }
+        for (f32& m : mask) m = std::min(1.0f, m);
+        std::vector<f32> far = mask;
+        blur_cell(mask, cell.w, cell.h, .05f * scale.x, .05f * scale.y);
+        if (halo > 1e-3f) blur_cell(far, cell.w, cell.h, halo * .48f * scale.x, halo * .48f * scale.y);
+        else std::fill(far.begin(), far.end(), 0.0f);
+        for (u32 y = 0; y < cell.h; ++y)
+            for (u32 x = 0; x < cell.w; ++x) {
+                const usize from = static_cast<usize>(y) * cell.w + x;
+                const usize to = static_cast<usize>(cell.y + y) * geom.glowWidth + cell.x + x;
+                geom.glowFace[to] = static_cast<u8>(std::lround(mask[from] * 255.0f));
+                geom.glowHalo[to] = static_cast<u8>(std::lround(std::sqrt(std::clamp(far[from], 0.0f, 1.0f)) * 255.0f));
+            }
+
+        f32 zMin = boxes[i].min.z, zMax = boxes[i].max.z;
+        const f32 depth = std::max(1e-5f, zMax - zMin);
+        const auto atlas = [&](f32 x, f32 y) {
+            return Vec2{(static_cast<f32>(cell.x) + (x - cell.min.x) * scale.x) / static_cast<f32>(geom.glowWidth),
+                        (static_cast<f32>(cell.y) + (y - cell.min.y) * scale.y) / static_cast<f32>(geom.glowHeight)};
+        };
+        for (Primitive& p : *meshes[i]) {
+            p.uv1 = p.uv0;   // as UVs de sempre ficam para a imagem do usuário
+            p.colors.assign(p.positions.size(), 0xFFFFFFFFu);
+            p.bounds = {};
+            for (usize v = 0; v < p.positions.size(); ++v) {
+                Vec3& q = p.positions[v];
+                const f32 back = std::clamp((zMax - q.z) / depth, 0.0f, 1.0f);
+                if (p.material == 1) {
+                    p.uv0[v] = Vec2{std::clamp((q.x - all.min.x) / textWidth, .004f, .996f), .004f + .992f * back};
+                    // As faces da lateral se distinguem de leve, como no claro-escuro.
+                    const Vec3& n = p.normals[v];
+                    const u32 tone = static_cast<u32>(std::lround(std::clamp(.90f + .10f * (n.y * .8f - n.x * .6f), 0.0f, 1.0f) * 255.0f));
+                    p.colors[v] = 0xFF000000u | tone << 16 | tone << 8 | tone;
+                } else {
+                    p.uv0[v] = atlas(q.x, q.y);
+                }
+                q.x += drop.x * back; q.y += drop.y * back;
+                p.bounds.add(q);
+            }
+        }
+        if (halo <= 1e-3f) return;
+        Primitive card;
+        const f32 z = zMin - .004f;
+        for (u32 k = 0; k < 4; ++k) {
+            const f32 x = cell.min.x + ((k & 1u) ? cell.size.x : 0.0f), y = cell.min.y + ((k & 2u) ? cell.size.y : 0.0f);
+            const Vec2 half{.5f / static_cast<f32>(geom.glowWidth), .5f / static_cast<f32>(geom.glowHeight)};
+            const Vec2 uv = atlas(x, y);
+            card.positions.push_back(Vec3{x, y, z});
+            card.normals.push_back(Vec3{0, 0, 1});
+            card.tangents.push_back(Vec4{1, 0, 0, 1});
+            card.uv0.push_back(Vec2{uv.x + ((k & 1u) ? -half.x : half.x), uv.y + ((k & 2u) ? -half.y : half.y)});
+            card.uv1.push_back(card.uv0.back());
+            card.colors.push_back(0xFFFFFFFFu);
+            card.bounds.add(card.positions.back());
+        }
+        card.indices = {0, 1, 2, 2, 1, 3};
+        card.material = static_cast<i32>(kText3DHaloMaterial);
+        card.generatedTangents = true;
+        meshes[i]->push_back(std::move(card));
+    });
+}
+
+/// Os três mapas do Brilho (frente, lateral e halo), nas cores da receita.
+void paint_glow(SceneAsset& asset, const GeomAsset& geom, const Text3DSpec& s) {
+    const auto mix = [](Vec3 a, Vec3 b, f32 t) { return a + (b - a) * std::clamp(t, 0.0f, 1.0f); };
+    const auto byte = [](f32 x) { return static_cast<u8>(std::lround(std::clamp(x, 0.0f, 1.0f) * 255.0f)); };
+    const Vec3 front{s.color.x, s.color.y, s.color.z}, mid{s.glowColor.x, s.glowColor.y, s.glowColor.z};
+    const Vec3 ends{s.glowEdgeColor.x, s.glowEdgeColor.y, s.glowEdgeColor.z};
+    const Vec4 side4 = text3d_glow_side(s);
+    const Vec3 side{side4.x, side4.y, side4.z};
+    const Vec3 center = geom.bounds.center(), extent = geom.bounds.max - geom.bounds.min;
+    // No meio o brilho é `glowColor`; palavra curta fica inteira nele.
+    const f32 reach = std::max(extent.x * .24f, 1.25f);
+    const auto middle = [&](f32 x) { const f32 d = (x - center.x - extent.x * .04f) / reach; return std::exp(-d * d); };
+    Image face, wall, halo;
+    face.name = "Glow face"; halo.name = "Glow halo"; wall.name = "Glow side";
+    face.width = halo.width = geom.glowWidth; face.height = halo.height = geom.glowHeight;
+    face.rgba.assign(geom.glowFace.size() * 4, 255); halo.rgba.assign(geom.glowHalo.size() * 4, 0);
+    halo.hasAlpha = true;
+    for (const auto& cell : geom.glowCells)
+        for (u32 x = 0; x < cell.w; ++x) {
+            const f32 m = middle(cell.min.x + (static_cast<f32>(x) + .5f) / static_cast<f32>(cell.w) * cell.size.x);
+            const Vec3 tint = mix(ends, mid, m);
+            // O tom claro do brilho, com que a frente se tinge.
+            const Vec3 light = mix(tint, Vec3{1, 1, 1}, .18f);
+            for (u32 y = 0; y < cell.h; ++y) {
+                const usize i = static_cast<usize>(cell.y + y) * geom.glowWidth + cell.x + x;
+                const f32 inner = std::clamp((1.0f - static_cast<f32>(geom.glowFace[i]) / 255.0f) * 2.0f, 0.0f, 1.0f);
+                const f32 amount = s.glowStrength * (.28f * m + (.16f + .42f * m) * inner * inner);
+                const Vec3 c = mix(front, light, amount);
+                face.rgba[i * 4] = byte(c.x); face.rgba[i * 4 + 1] = byte(c.y); face.rgba[i * 4 + 2] = byte(c.z);
+                // O mapa guarda a raiz: a cauda do halo fica sem faixas em 8 bits.
+                const f32 root = static_cast<f32>(geom.glowHalo[i]) / 255.0f, h = root * root;
+                // Perto da letra satura; longe some macio, sem degrau na borda do cartão.
+                const f32 a = std::min(1.0f, s.glowStrength * 1.15f) * (1.0f - std::exp(-8.0f * std::max(0.0f, h - .0015f)));
+                halo.rgba[i * 4] = byte(tint.x); halo.rgba[i * 4 + 1] = byte(tint.y); halo.rgba[i * 4 + 2] = byte(tint.z);
+                halo.rgba[i * 4 + 3] = byte(a);
+            }
+        }
+    wall.width = 128; wall.height = 256;
+    wall.rgba.assign(static_cast<usize>(wall.width) * wall.height * 4, 255);
+    const f32 length = std::hypot(extent.z, s.dropLength);
+    for (u32 x = 0; x < wall.width; ++x) {
+        const f32 along = (static_cast<f32>(x) + .5f) / static_cast<f32>(wall.width);
+        const f32 m = middle(geom.bounds.min.x + along * extent.x);
+        const Vec3 tint = mix(ends, mid, m) * (.50f + .38f * (1.0f - m));
+        // O bloco comprido clareia de leve para o lado de lá, no tom azulado.
+        const Vec3 away = side + Vec3{.055f, .085f, .125f} * (s.dropLength > .5f && s.toonSideAuto ? 1.0f : 0.0f);
+        for (u32 y = 0; y < wall.height; ++y) {
+            const f32 deep = (static_cast<f32>(y) + .5f) / static_cast<f32>(wall.height), d = deep * length;
+            // Curta, a lateral é a cor do halo escurecida; no bloco ela só acende junto da letra.
+            const f32 glow = std::min(1.0f, s.glowStrength * 1.25f) * std::exp(-d / (s.dropLength > .5f ? .22f : .9f));
+            const Vec3 c = mix(mix(side, away, along * (.35f + .65f * deep)), tint, glow);
+            const usize i = (static_cast<usize>(y) * wall.width + x) * 4;
+            wall.rgba[i] = byte(c.x); wall.rgba[i + 1] = byte(c.y); wall.rgba[i + 2] = byte(c.z);
+        }
+    }
+    const char* names[] = {"frente", "lateral", "chanfro", "halo"};
+    for (u32 i = 0; i < 4; ++i) {
+        Material m;
+        m.name = names[i];
+        m.metallic = 0.0f; m.roughness = 1.0f; m.specular = 0.0f;
+        m.unlit = true;
+        m.baseColorTex.image = i == 1 ? 1 : i == 3 ? 2 : 0;
+        if (i == kText3DHaloMaterial) { m.alphaMode = AlphaMode::Blend; m.doubleSided = true; }
+        asset.materials.push_back(std::move(m));
+    }
+    // A mesma cor, mais saturada: é com ela que a letra chega (animação Acender).
+    const f32 low = std::min({mid.x, mid.y, mid.z}) * .35f, peak = std::max({mid.x, mid.y, mid.z, .01f}) - low;
+    asset.textIgnite = Vec4{(mid.x - low) / peak * .93f, (mid.y - low) / peak * .93f, (mid.z - low) / peak * .93f, 1.0f};
+    asset.stats.images = 3;
+    asset.stats.imageBytes = face.rgba.size() + wall.rgba.size() + halo.rgba.size();
+    asset.images.push_back(std::move(face)); asset.images.push_back(std::move(wall)); asset.images.push_back(std::move(halo));
 }
 
 /// Malha + otimização: o que o cache guarda. Devolve nulo com `detail` cheio.
@@ -1486,6 +1755,7 @@ std::shared_ptr<const GeomAsset> build_geom(const text::Font& font, const Text3D
             result->glyphMeshes.push_back(std::move(mesh));
         }
         if (result->glyphMeshes.empty()) { detail = "text has no visible glyphs"; return nullptr; }
+        if (spec.style == kText3DStyleGlow) decorate_glow(*result, spec);
         if (spec.helix) place_helix_glyphs(*result, spec, helixPositions);
         result->assetBounds = result->bounds;
         return result;
@@ -1496,7 +1766,7 @@ std::shared_ptr<const GeomAsset> build_geom(const text::Font& font, const Text3D
     auto asset = std::make_unique<SceneAsset>();
     // Cartoon: a lateral tem cor própria (frente, lateral e chanfro separados).
     const bool toon = spec.style == kText3DStyleCartoon;
-    const bool regions = spec.regionMaterials || toon;
+    const bool regions = spec.regionMaterials || toon || spec.style == kText3DStyleGlow;
     // Materiais de palha: só para o finalizador saber que nenhuma primitiva é
     // alpha-blend (as cores de verdade entram depois, no build_text3d).
     asset->materials.resize(regions ? 3u : 1u);
@@ -1572,6 +1842,7 @@ std::shared_ptr<const GeomAsset> build_geom(const text::Font& font, const Text3D
         }
         (void)append_toon_outline(geom->primitives, static_cast<i32>(kText3DOutlineMaterial));
     }
+    if (spec.style == kText3DStyleGlow && glyphIndex < 0) decorate_glow(*geom, spec);
 
     return geom;
 }
@@ -1843,7 +2114,8 @@ bool apply_text3d_material_preset(Text3DSpec& s, u32 preset) noexcept {
     s.surfaceFinish = preset == 2 ? 1u : 0u;
     s.regionMaterials = false;
     // Os materiais PBR desligam o Cartoon; o Cartoon (14) liga.
-    s.style = preset == kText3DPresetCartoon || preset == kText3DPresetInkPoster ? kText3DStyleCartoon : kText3DStyleStandard;
+    s.style = preset == kText3DPresetCartoon || preset == kText3DPresetInkPoster ? kText3DStyleCartoon
+            : preset == kText3DPresetGlow || preset == kText3DPresetGlowBlock ? kText3DStyleGlow : kText3DStyleStandard;
     switch (preset) {
         case 0: s.bevel = true; s.color = {.95f, .96f, .98f, 1}; s.metallic = 1; s.roughness = .05f; break;
         case 1: s.bevel = true; s.color = {1, .77f, .34f, 1}; s.metallic = 1; s.roughness = .18f; break;
@@ -1924,6 +2196,17 @@ bool apply_text3d_material_preset(Text3DSpec& s, u32 preset) noexcept {
             s.outlineColor = {.94f, .94f, .96f, 1};
             s.outlineWidth = 2.5f;
             break;
+        case kText3DPresetGlow:        // Brilho: frente acesa, lateral curta e halo difuso.
+        case kText3DPresetGlowBlock:   // O mesmo, com a lateral comprida na diagonal.
+            s.depth = preset == kText3DPresetGlow ? .16f : .3f;
+            s.bevel = false;
+            s.color = {1, 1, 1, 1};
+            s.metallic = 0; s.roughness = 1; s.specular = 0;
+            s.toonSideAuto = true;
+            s.glowColor = {.24f, .44f, .95f, 1}; s.glowEdgeColor = {.40f, .78f, .88f, 1};
+            s.glowSize = .75f; s.glowStrength = .75f;
+            s.dropLength = preset == kText3DPresetGlow ? 0.0f : 9.0f; s.dropAngle = 45.0f;
+            break;
     }
     return true;
 }
@@ -1980,6 +2263,8 @@ ImportResult build_text3d(const text::Font& font, const Text3DSpec& spec,
         asset->materials.push_back(std::move(m1));
         asset->materials.push_back(std::move(m2));
         asset->materials.push_back(std::move(m3));
+    } else if (spec.style == kText3DStyleGlow) {
+        paint_glow(*asset, *geom, spec);
     } else if (spec.regionMaterials) {
         asset->materials.push_back(make_material("frente", spec.front_material()));
         asset->materials.push_back(make_material("lateral", spec.side));
@@ -1988,7 +2273,7 @@ ImportResult build_text3d(const text::Font& font, const Text3DSpec& spec,
         asset->materials.push_back(make_material("texto", spec.front_material()));
     }
     // O acabamento é relevo PBR: o Cartoon é chapado e não o usa.
-    if (!toon) apply_surface_finish(*asset, std::min(spec.surfaceFinish, 4u));
+    if (spec.style == kText3DStyleStandard) apply_surface_finish(*asset, std::min(spec.surfaceFinish, 4u));
     if (!spec.texturePath.empty()) {
         Image image;
         const std::string path = resolvePath ? resolvePath(spec.texturePath) : spec.texturePath;
@@ -1999,6 +2284,11 @@ ImportResult build_text3d(const text::Font& font, const Text3DSpec& spec,
             asset->images.push_back(std::move(image));
             for (auto& material : asset->materials) {
                 if (material.toon == 2) continue;   // o contorno do Cartoon é tinta lisa
+                // No Brilho a imagem veste só a frente (nas UVs de sempre, guardadas em uv1).
+                if (spec.style == kText3DStyleGlow) {
+                    if (material.name != "frente") continue;
+                    material.baseColorTex.texCoord = 1;
+                }
                 material.baseColorTex.image = index;
                 material.baseColorTex.scale = {1, 1};
                 material.authoredBaseColorTexture = true;
@@ -2149,6 +2439,58 @@ void apply_shape3d_layout(const SceneAsset& asset, const Layer& layer, f64 local
 // Animação de texto 3D: animadores de camada por letra/palavra/linha
 // =============================================================================
 
+namespace {
+
+/// O que os animadores por letra não fazem sozinhos: no Acender, a cor do halo na
+/// letra que chega (assenta primeiro, clareia depois); no Flutuar, a palavra inteira
+/// girando devagar em volta do próprio centro.
+void apply_living_text(const SceneAsset& asset, const Layer& layer, f64 localTime, f64 fps, const std::vector<text::GlyphUnits>& units,
+                       usize n, std::vector<Mat4>& nodeWorld, std::vector<f32>& nodeOpacity, std::vector<Vec4>* nodeFill) {
+    for (u32 ai = 0; ai < layer.layerAnimators.size(); ++ai) {
+        const LayerAnimator& a = layer.layerAnimators[ai];
+        if (!a.enabled) continue;
+        const i32 preset = text3d_anim_preset_of(a);
+        const f32 strength = std::clamp(layeranim::param_at(layer.tracks, ai, layeranim::kStrength, localTime, a.strength) * .01f, 0.0f, 1.0f);
+        if (preset == kText3DAnimIgnite && nodeFill && nodeFill->size() >= n) {
+            const Track* tr = layer.tracks.find(TrackProperty::LayerAnimParam, ai, layeranim::kProgress);
+            if (!tr || tr->keys.empty()) continue;
+            const Vec4 hot = asset.textIgnite.w > 0.0f ? asset.textIgnite : Vec4{.17f, .40f, .95f, 1.0f};
+            const f64 delay = static_cast<f64>(layeranim::param_at(layer.tracks, ai, layeranim::kDelay, localTime, a.delayMs)) * .001 * fps;
+            const u32 count = a.unit == 2 ? std::max(1u, asset.textWords) : a.unit == 3 ? std::max(1u, asset.textLines) : static_cast<u32>(n);
+            // Na entrada a cor anda mais devagar que o movimento; na saída acende junto.
+            const f64 origin = static_cast<f64>(tr->keys.front().time.value), slow = a.exit || a.loop ? 1.0 : 2.6;
+            for (usize i = 0; i < n; ++i) {
+                u32 unit = a.unit == 2 ? units[i].wordIndex : a.unit == 3 ? units[i].lineIndex : units[i].charIndex;
+                unit = std::min(unit, count - 1);
+                const f64 t = localTime - static_cast<f64>(a.exit ? count - 1 - unit : unit) * delay;
+                const f64 at = a.exit ? t : origin + (t - origin) / slow;
+                const f32 p = std::clamp(layeranim::param_at(layer.tracks, ai, layeranim::kProgress, at, a.progress) * .01f, 0.0f, 1.0f);
+                const f32 w = (1.0f - p * p * (3.0f - 2.0f * p)) * strength;
+                if (!(w > 0.0f)) continue;
+                // A letra fica inteira logo no começo: meio transparente, a lateral apareceria por dentro.
+                if (i < nodeOpacity.size()) nodeOpacity[i] = std::min(1.0f, nodeOpacity[i] * 3.0f);
+                Vec4& f = (*nodeFill)[i];
+                const Vec4 from = f.w > 0.0f ? f : Vec4{1, 1, 1, 0};
+                f = Vec4{lerpf(from.x, srgb_to_linear(hot.x), w), lerpf(from.y, srgb_to_linear(hot.y), w),
+                         lerpf(from.z, srgb_to_linear(hot.z), w), std::max(from.w, 1.0f)};
+                if (from.w <= 0.0f) f = Vec4{srgb_to_linear(hot.x), srgb_to_linear(hot.y), srgb_to_linear(hot.z), w};
+            }
+        } else if (preset == kText3DAnimDrift && asset.bounds.valid()) {
+            const f64 speed = static_cast<f64>(layeranim::param_at(layer.tracks, ai, layeranim::kWiggleSpeed, localTime, a.wiggleSpeed));
+            const f64 cycles = localTime / fps * speed * .5;
+            const f32 swing = -layeranim::wave_value(0, cycles + .18) * strength, late = -layeranim::wave_value(0, cycles + .05) * strength;
+            const Vec3 pivot = asset.bounds.center();
+            const f32 size = 1.0f - .05f * swing;
+            const Mat4 body = Mat4::translation(pivot)
+                * Mat4::from_quat(Quat::from_euler_zyx(5.0f * late * kDeg2Rad, 15.0f * swing * kDeg2Rad, -6.0f * late * kDeg2Rad))
+                * Mat4::scale(Vec3{size, size, size}) * Mat4::translation(-pivot);
+            for (usize i = 0; i < n; ++i) nodeWorld[i] = body * nodeWorld[i];
+        }
+    }
+}
+
+} // namespace
+
 void apply_text3d_animators(const SceneAsset& asset, const Layer& layer, f64 localTime, f64 fps, std::vector<Mat4>& nodeWorld,
                             std::vector<f32>& nodeOpacity, std::vector<Vec4>* nodeFill) {
     nodeOpacity.clear();
@@ -2236,6 +2578,7 @@ void apply_text3d_animators(const SceneAsset& asset, const Layer& layer, f64 loc
         nodeOpacity[i] = std::isfinite(g.opacity) ? std::clamp(g.opacity * g.fillOpacity, 0.0f, 1.0f) : 1.0f;
         if (nodeFill) (*nodeFill)[i] = {srgb_to_linear(g.fill.x), srgb_to_linear(g.fill.y), srgb_to_linear(g.fill.z), g.fill.w};
     }
+    apply_living_text(asset, layer, localTime, fps > 0.0 ? fps : 30.0, units, n, nodeWorld, nodeOpacity, nodeFill);
 }
 
 namespace {
@@ -2244,7 +2587,7 @@ constexpr const char* kText3DAnimTag = "text3d:";
 
 /// O estado "de onde vem" de cada preset (px e graus no sentido do 2D).
 struct AnimRecipe {
-    f32 opacity = 0.0f, posY = 0.0f, scale = 100.0f, rotX = 0.0f, rotY = 0.0f, rotZ = 0.0f;
+    f32 opacity = 0.0f, posX = 0.0f, posY = 0.0f, scale = 100.0f, rotX = 0.0f, rotY = 0.0f, rotZ = 0.0f;
     u8 ease = 1;
 };
 
@@ -2262,6 +2605,8 @@ AnimRecipe recipe_of(u32 preset) noexcept {
         case 8: r.posY = 70.0f; r.rotX = -100.0f; r.rotY = 25.0f; r.scale = 60.0f; r.ease = 3; break;   // cascata 3D
         case 9: r.scale = 300.0f; break;                                                 // zoom
         case 10: r.rotZ = -70.0f; r.ease = 3; break;                                     // balanço
+        case kText3DAnimIgnite: r.posX = 26.0f; r.posY = 85.0f; r.scale = 72.0f; r.rotX = -48.0f; r.rotY = 28.0f; r.rotZ = 16.0f; break;
+        case kText3DAnimDrift: r.opacity = 100.0f; break;                                // só o balanço contínuo
         default: break;
     }
     return r;
@@ -2304,9 +2649,16 @@ bool apply_text3d_anim_preset(Layer& layer, i32 preset, u32 mode, u32 unit, u32 
     a.ease = r.ease;
     a.delayMs = layeranim::clamp_param(layeranim::kDelay, std::isfinite(staggerMs) ? staggerMs : 60.0f);
     a.fromOpacity = r.opacity;
+    a.fromPosX = r.posX;
     a.fromPosY = r.posY;
     a.fromScale = a.fromScaleY = r.scale;
     a.fromRotX = r.rotX; a.fromRotY = r.rotY; a.fromRotation = r.rotZ;
+    if (preset == kText3DAnimDrift) {
+        const f32 pace = std::isfinite(durationSec) ? std::clamp(durationSec, 0.1f, 30.0f) : 0.6f;
+        a.wigglePosX = 1.6f; a.wigglePosY = 3.2f; a.wiggleScale = 3.5f; a.wiggleRotation = 4.5f;
+        a.wiggleSpeed = layeranim::clamp_param(layeranim::kWiggleSpeed, .36f / pace);
+        a.wiggleSeed = 27;
+    }
     const u32 index = static_cast<u32>(layer.layerAnimators.size());
     layer.tracks.remove_if([&](const Track& t) { return t.property == TrackProperty::LayerAnimParam && t.effectIndex >= index; });
     layer.layerAnimators.push_back(a);

@@ -297,12 +297,16 @@ struct EnchanceLayer {
     bool prelu;
 };
 #include "AureaEnchanceNet.inl"
+// v6 (01/01/2027): sees the frame AND the motion-aligned mean of its neighbours
+// and adds detail to the frame itself instead of rebuilding it from half size.
+// tools/detail_reconstruction/enchance6_train.py.
+#include "AureaEnchanceNet6.inl"
 
 constexpr u64 kEnchanceStripBytes = 48ull << 20;   // two feature textures per strip
 
 class AureaEnchance final : public Effect {
 public:
-    enum : u32 { kAmount = 0, kDetail, kLook, kGrain, kCount };
+    enum : u32 { kAmount = 0, kDetail, kLook, kGrain, kModel, kCount };
 
     const EffectInfo& info() const noexcept override {
         static const EffectInfo i{hyper::effect_keys::kHyperEnchance, "AureaEnchance", "Hyper", EffectClass::Neighborhood};
@@ -310,12 +314,32 @@ public:
     }
     void declare_parameters(ParameterRegistry& p) const override {
         p.add_float("amount", "Intensidade", 100.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
-        // Detail and colour are on by default: they are what makes the result
-        // read as a "quality edit" (50 % is the strength measured on one).
+        // v6: the restoration alone is the default. The edit colour changed skin
+        // and clothes more than the network changed detail, so it is a choice now.
         // Projects saved before keep their stored value; without the slot, 0.
-        p.add_float("detail", "Detalhe", 50.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent | kParamLegacyZero, "%");
-        p.add_float("look", "Cor de edit", 100.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent | kParamLegacyZero, "%");
+        p.add_float("detail", "Detalhe", 25.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent | kParamLegacyZero, "%");
+        p.add_float("look", "Cor de edit", 0.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent | kParamLegacyZero, "%");
         p.add_float("grain", "Grão de filme", 0.0f, 0.0f, 100.0f, kParamAnimatable | kParamPercent, "%");
+        // Projects saved before v6 have no slot: they open on the network they
+        // were edited with, and the person can switch.
+        static const char* const kModels[] = {"Clássico", "Novo"};
+        ParamSpec model;
+        model.id = "model"; model.label = "Modelo"; model.type = ParamType::Enum;
+        model.flags = kParamAnimatable | kParamLegacyZero;
+        model.defaultValue = ParamValue::scalar(1.0f);
+        model.maxValue = 1.0f; model.enumCount = 2; model.enumLabels = kModels;
+        p.add(model);
+        p.set_tip(kModel, "Novo usa os quadros vizinhos e preserva a textura. Clássico é o dos projetos antigos.");
+    }
+    static bool newest(const EffectEval& e) noexcept { return e.count > kModel && e.e(kModel) == 1; }
+    bool wants_neighbors() const noexcept override { return true; }
+    /// The playing preview uses the light network, without neighbours.
+    bool neighbors_in_playback() const noexcept override { return false; }
+    u32 temporal_neighbors(const EffectEval& e, i32* offsets) const noexcept override {
+        if (!offsets || !newest(e) || pct(e, kAmount, 100.0f) <= 0.0f) return 0;
+        constexpr i32 kOrder[4] = {-1, 1, -2, 2};
+        for (u32 k = 0; k < 4; ++k) offsets[k] = kOrder[k];
+        return 4;
     }
     /// A parameter as 0..1; projects saved before a parameter existed read its default.
     static f32 pct(const EffectEval& e, u32 i, f32 fallback) noexcept {
@@ -329,25 +353,74 @@ public:
         out.push_back(PipelineKey::fullscreen(ShaderId::effects_adaptive_detail_frag, work));
         for (ShaderId id : {ShaderId::effects_aurea_enchance_prep_comp, ShaderId::effects_aurea_enchance_conv_comp,
                             ShaderId::effects_aurea_enchance_out_comp, ShaderId::effects_aurea_enchance_smooth_comp,
-                            ShaderId::effects_aurea_enchance_finish_comp})
+                            ShaderId::effects_aurea_enchance_finish_comp, ShaderId::effects_aurea_enchance6_prep_comp,
+                            ShaderId::effects_aurea_enchance6_out_comp})
             out.push_back(PipelineKey::compute_shader(id));
+        for (ShaderId id : {ShaderId::hyper_me_luma_frag, ShaderId::effects_downsample_frag, ShaderId::hyper_me_search_frag,
+                            ShaderId::hyper_me_median_frag, ShaderId::hyper_dn_accum_frag})
+            out.push_back(PipelineKey::fullscreen(id, work));
     }
     void resolve_resources(EffectEval& e) const noexcept override {
         if (!e.resources) return;
         static_assert(sizeof(kEnchanceWeights) == 256 * kEnchanceWeightRows * sizeof(Vec4));
-        e.aux = e.resources->data_texture(0x41454e4348410005ull, kEnchanceWeights, 256, kEnchanceWeightRows);
+        static_assert(sizeof(kEnchance6Weights) == 256 * kEnchance6WeightRows * sizeof(Vec4));
+        e.aux = newest(e) ? e.resources->data_texture(0x41454e4348410006ull, kEnchance6Weights, 256, kEnchance6WeightRows)
+                          : e.resources->data_texture(0x41454e4348410005ull, kEnchanceWeights, 256, kEnchanceWeightRows);
+    }
+    /// v6: the frame averaged with its neighbours along the motion (Hyper
+    /// Clean's search and mean, same threshold as in training). Straight sRGB
+    /// code. Invalid = no usable neighbour (photo, text, edge of the clip).
+    static FGTexture aligned_mean(EffectBuildContext& ctx, const LayerImage& input) noexcept {
+        const u32 W = input.width, H = input.height;
+        EffectBuildContext::NeighborImage order[kMaxTemporalNeighbors];
+        u32 count = 0;
+        for (const EffectBuildContext::NeighborImage& nb : ctx.neighbors()) {
+            if (count >= kMaxTemporalNeighbors || !nb.image.valid() || nb.offset == 0 || std::abs(nb.offset) > 2) continue;
+            if (nb.image.width != W || nb.image.height != H
+                || std::fabs(nb.image.region.x - input.region.x) > 0.5f || std::fabs(nb.image.region.y - input.region.y) > 0.5f
+                || std::fabs(nb.image.region.w - input.region.w) > 0.5f || std::fabs(nb.image.region.h - input.region.h) > 0.5f)
+                continue;
+            order[count++] = nb;
+        }
+        std::stable_sort(order, order + count, [](const auto& a, const auto& b) { return std::abs(a.offset) < std::abs(b.offset); });
+        const u32 block = hyper::fx::motion_block_size(ctx);
+        u32 fw = 0, fh = 0;
+        hyper::fx::field_size(W, H, fw, fh, block);
+        FGTexture mean{};
+        for (u32 n = 0; n < count; ++n) {
+            const FGTexture nbr = order[n].image.texture;
+            const FGTexture luma = hyper::fx::luma_pair(ctx, input.texture, nbr, W, H, false, false, PassStage::Effects);
+            const FGTexture field = hyper::fx::motion_field(ctx, luma, W, H, false, PassStage::Effects);
+            if (!field.valid()) continue;
+            const ThreeU u{size_vec(W, H), Vec4{static_cast<f32>(block), static_cast<f32>(fw), static_cast<f32>(fh), 0},
+                           Vec4{0.035f, mean.valid() ? 0.0f : 1.0f, 1.0f / (1.0f + 0.3f * static_cast<f32>(std::abs(order[n].offset) - 1)), 0.0f}};
+            const FGTexture next = ctx.texture("aurea-enchance-tempo", W, H);
+            if (ctx.fullscreen_pass("aurea-enchance-tempo", PassStage::Effects, next, ShaderId::hyper_dn_accum_frag,
+                                    {PassTexture{mean.valid() ? mean : input.texture, {}, CommonSampler::NearestClamp},
+                                     PassTexture{nbr, {}, CommonSampler::LinearClamp}, PassTexture{field, {}, CommonSampler::LinearClamp},
+                                     PassTexture{luma, {}, CommonSampler::LinearClamp}},
+                                    &u, sizeof(u)) == kInvalidIndex)
+                return mean;
+            mean = next;
+        }
+        return mean;
     }
     Status build(EffectBuildContext& ctx, const EffectEval& e, const LayerImage& input, f32, LayerImage& out) const override {
         if (!input.valid() || e.count == 0) return Errc::InvalidArgument;
         const f32 amount = pct(e, kAmount, 100.0f);
         const Vec4 settings{amount, 0.0f, 0.0f, 0.0f};
-        const Vec4 finish{2.0f * pct(e, kDetail, 0.0f) * amount, pct(e, kLook, 0.0f), pct(e, kGrain, 0.0f), 0.0f};
+        // v6 hands the finish an edge that is already crisp, so the same slider
+        // needs a little more strength there to show the same step.
+        const Vec4 finish{(newest(e) ? 2.6f : 2.0f) * pct(e, kDetail, 0.0f) * amount, pct(e, kLook, 0.0f), pct(e, kGrain, 0.0f), 0.0f};
         const bool finishing = finish.x > 0.0f || finish.y > 0.0f || finish.z > 0.0f;
         out = input;
         if (is_identity(e)) return OkStatus;
-        const auto prep = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_prep_comp));
+        const bool v6 = newest(e);
+        const auto prep = ctx.shaders().pipeline(PipelineKey::compute_shader(
+            v6 ? ShaderId::effects_aurea_enchance6_prep_comp : ShaderId::effects_aurea_enchance_prep_comp));
         const auto conv = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_conv_comp));
-        const auto pict = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_out_comp));
+        const auto pict = ctx.shaders().pipeline(PipelineKey::compute_shader(
+            v6 ? ShaderId::effects_aurea_enchance6_out_comp : ShaderId::effects_aurea_enchance_out_comp));
         const auto last = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_finish_comp));
         const auto calm = ctx.shaders().pipeline(PipelineKey::compute_shader(ShaderId::effects_aurea_enchance_smooth_comp));
         if (!ctx.shaders().supports_rgba16f_storage() || !e.aux.valid() || !prep.ok() || !conv.ok() || !pict.ok() ||
@@ -358,11 +431,13 @@ public:
         // same-size restoration (a quarter of the output memory).
         const bool enlarge = projected_scale(ctx, e, input) >= 1.125f && detail_texture_limit(ctx, input) >= 2.0f;
         const u32 scale = enlarge ? 2u : 1u;
-        const EnchanceLayer* layers = enlarge ? kEnchance2x : kEnchance1x;
-        const u32 count = enlarge ? static_cast<u32>(std::size(kEnchance2x)) : static_cast<u32>(std::size(kEnchance1x));
+        const bool playing = ctx.resources().playback_frame();
+        const EnchanceLayer* layers = v6 ? (playing ? kEnchance6Light : kEnchance6Full) : enlarge ? kEnchance2x : kEnchance1x;
+        const u32 count = static_cast<u32>(v6 ? (playing ? std::size(kEnchance6Light) : std::size(kEnchance6Full))
+                                              : enlarge ? std::size(kEnchance2x) : std::size(kEnchance1x));
         const u32 W = input.width, H = input.height;
         const u32 W2 = (W + 1) / 2, H2 = (H + 1) / 2;   // the network's half size (odd sides repeat the edge)
-        u32 groups = 3;
+        u32 groups = v6 ? 6 : 3;
         for (u32 i = 0; i < count; ++i) groups = std::max(groups, layers[i].gout);
         const u32 maxTex = std::max(1u, ctx.max_texture_size());
         if (2 * W2 > maxTex) return render_spatial_detail(ctx, e, input, 2, false, amount * 0.7f, out);
@@ -389,6 +464,8 @@ public:
         const auto nearest = ctx.shaders().sampler(CommonSampler::NearestClamp);
         const TextureHandle table = e.aux;
         const i32 seed = static_cast<i32>(e.localTime.value & 0x7fffffff);
+        const FGTexture mean = v6 && !playing ? aligned_mean(ctx, input) : FGTexture{};
+        const FGTexture second = mean.valid() ? mean : input.texture;
 
         for (u32 y0 = 0; y0 < H2; y0 += keep) {
             const u32 top = y0 > margin ? y0 - margin : 0;
@@ -407,18 +484,20 @@ public:
             md.height = sh * rows;
             const FGTexture packed = ctx.graph().create_texture("aurea-enchance-camada", md);
             {
-                struct { i32 region[4]; } u{{static_cast<i32>(top), static_cast<i32>(sh), static_cast<i32>(columns),
-                                              static_cast<i32>(W2)}};
+                struct { i32 region[4]; i32 mode[4]; } u{{static_cast<i32>(top), static_cast<i32>(sh), static_cast<i32>(columns),
+                                                          static_cast<i32>(W2)}, {mean.valid() ? 1 : 0, 0, 0, 0}};
                 const u32 pass = ctx.graph().add_compute_pass("aurea-enchance-prep", PassStage::Effects,
-                    [pipe = *prep, source = input.texture, prepared, packed, border, u, gx, gy](PassContext& pc) {
+                    [pipe = *prep, source = input.texture, second, v6, prepared, packed, border, nearest, u, gx, gy](PassContext& pc) {
                         pc.cmds.bind_pipeline(pipe);
                         pc.cmds.bind_texture(0, pc.texture(source), border);
+                        if (v6) pc.cmds.bind_texture(1, pc.texture(second), nearest);
                         pc.cmds.bind_storage_image(0, pc.texture(prepared));
                         pc.cmds.bind_storage_image(1, pc.texture(packed));
-                        pc.cmds.set_uniforms(&u, sizeof(u));
+                        pc.cmds.set_uniforms(&u, v6 ? sizeof(u) : sizeof(u.region));
                         pc.cmds.dispatch(gx, gy, 1);
                     });
                 ctx.graph().read(pass, input.texture);
+                if (mean.valid()) ctx.graph().read(pass, mean);
                 ctx.graph().write_storage(pass, prepared);
                 ctx.graph().write_storage(pass, packed);
             }
@@ -467,7 +546,7 @@ public:
         out.texture = result;
         if (finishing) {
             FGTexture base = result;
-            if (finish.x > 0.0f) {
+            if (finish.x > 0.0f && !v6) {   // v6 leaves no stair steps, and this pass takes skin texture away
                 // Sharpening alone makes the stair steps of the source stand out
                 // (16/12/2026): smooth first. Full strength from detail 50 % on.
                 base = ctx.graph().create_texture("aurea-enchance-liso", desc);

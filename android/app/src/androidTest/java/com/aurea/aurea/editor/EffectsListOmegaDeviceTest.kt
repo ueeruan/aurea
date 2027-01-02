@@ -17,9 +17,9 @@ import org.junit.Test
 /**
  * Omega 0.3.2, área 07 (P0-2): a LISTA de efeitos da referência no editor real.
  * Camada vazia mostra só "+ Adicionar efeito" (o navegador não abre sozinho); o
- * 1º efeito abre os controles sozinho; o 2º não; fechar pelo cabeçalho volta à
- * lista; toque longo na linha reordena (um passo de desfazer); deslizar para a
- * esquerda apaga e o "Desfazer" volta; ⋮ Duplicar põe a cópia no fim.
+ * O efeito recém-posto abre no lugar e o anterior recolhe; tocar na linha abre ou
+ * fecha; toque longo na linha reordena (um passo de desfazer); o ⋯ do trilho apaga
+ * (com desfazer) e Duplicar põe a cópia no fim.
  */
 class EffectsListOmegaDeviceTest {
     @get:Rule val compose = createComposeRule()
@@ -44,6 +44,9 @@ class EffectsListOmegaDeviceTest {
     }
 
     private fun exists(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    private fun row(type: Int) = "effects.expand.${effectCardId(type)}"
+    private fun opened(type: Int) = compose.onAllNodesWithTag(row(type)).fetchSemanticsNodes()
+        .any { it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Selected) { false } }
 
     @Test fun adjustmentLayerOpensEffectsAndAcceptsColorEffects() {
         open(withShape = false)
@@ -75,13 +78,14 @@ class EffectsListOmegaDeviceTest {
         compose.runOnIdle { store.addEffect(chroma) }
         val row = "effects.expand.${effectCardId(chroma)}"
         compose.waitUntil(10000) { exists(row) }
-        compose.onNodeWithTag(row).performClick()
+        compose.waitUntil(5000) { opened(chroma) }
         val effect = store.effects.single { it.typeId == chroma }.effectId
         val swatch = "effects.color.$effect.0"
         fun color() = store.effectParams[effect]?.firstOrNull { it.index == 0 }?.value
         compose.waitUntil(10000) { exists(swatch) && color() != null }
         val before = checkNotNull(color()).copyOf()
-        compose.onNodeWithTag(swatch).performScrollTo().performClick()
+        compose.onNodeWithTag("aurea.effects.stack").performScrollToNode(hasTestTag(swatch))
+        compose.onNodeWithTag(swatch).performClick()
         compose.onNodeWithTag("colorpicker.eyedropper").performClick()
         compose.onNodeWithTag("stage.eyedropper").performTouchInput { click(center) }
         compose.waitUntil(15000) {
@@ -89,42 +93,35 @@ class EffectsListOmegaDeviceTest {
         }
     }
 
-    @Test fun firstEffectKeepsStackAndSettingsOpenOnlyOnRequest() {
+    @Test fun addedEffectOpensInPlaceAndTheRowFoldsIt() {
         open()
-        // Camada vazia: só a linha "+ Adicionar efeito"; nada abre sozinho.
-        compose.onNodeWithTag("effects.add.row").assertExists()
+        // Camada vazia: o + do trilho já está lá e a pilha explica o que fazer.
         compose.onNodeWithTag("aurea.effects.add").assertExists()
-        compose.onNodeWithTag("effects.close").assertDoesNotExist()
+        compose.onNodeWithTag("aurea.effects.stack").assertExists()
         compose.runOnIdle { store.addEffect(blur) }
-        val row = "effects.expand.${effectCardId(blur)}"
-        compose.waitUntil(10000) { exists(row) }
-        compose.onNodeWithTag("effects.settings.header").assertDoesNotExist()
-        compose.onNodeWithTag(row).performClick()
-        compose.waitUntil(5000) { exists("effects.settings.${effectCardId(blur)}") }
-        // Fechar pelo cabeçalho: volta à lista.
-        compose.onNodeWithTag("effects.settings.header").performClick()
-        compose.waitUntil(5000) { !exists("effects.settings.header") }
-        compose.onNodeWithTag("effects.expand.${effectCardId(blur)}").assertExists()
-        // 2º efeito: a lista continua fechada.
+        compose.waitUntil(10000) { exists(row(blur)) && opened(blur) }
+        // Tocar na linha recolhe; tocar de novo abre.
+        compose.onNodeWithTag(row(blur)).performClick()
+        compose.waitUntil(5000) { !opened(blur) }
+        compose.onNodeWithTag(row(blur)).performClick()
+        compose.waitUntil(5000) { opened(blur) }
+        // O 2º abre no lugar dele e o 1º recolhe: um aberto por vez.
         compose.runOnIdle { store.addEffect(glow) }
-        compose.waitUntil(10000) { store.effects.size == 2 }
-        compose.waitForIdle()
-        compose.onNodeWithTag("effects.settings.header").assertDoesNotExist()
-        compose.onNodeWithTag("effects.expand.${effectCardId(glow)}").assertExists()
+        compose.waitUntil(10000) { store.effects.size == 2 && opened(glow) }
+        compose.onNodeWithTag("aurea.effects.stack").performScrollToNode(hasTestTag(row(blur)))
+        compose.waitUntil(5000) { !opened(blur) }
     }
 
-    @Test fun longPressReordersSwipeDeletesAndDuplicateGoesLast() {
+    @Test fun longPressReordersMenuDeletesAndDuplicateGoesLast() {
         open()
         compose.runOnIdle { store.addEffect(blur) }
-        compose.waitUntil(10000) { store.effects.size == 1 }
+        compose.waitUntil(10000) { opened(blur) }
         compose.runOnIdle { store.addEffect(glow) }
-        compose.waitUntil(10000) { store.effects.size == 2 }
-        if (exists("effects.settings.header")) {
-            compose.onNodeWithTag("effects.settings.header").performClick()
-            compose.waitUntil(5000) { !exists("effects.settings.header") }
-        }
+        compose.waitUntil(10000) { store.effects.size == 2 && opened(glow) }
+        compose.onNodeWithTag(row(glow)).performClick()
+        compose.waitUntil(5000) { !opened(glow) && exists(row(blur)) }
         // Toque longo na linha do 2º e arrastar para cima: um reorder.
-        compose.onNodeWithTag("effects.expand.${effectCardId(glow)}").performTouchInput {
+        compose.onNodeWithTag(row(glow)).performTouchInput {
             down(center)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 200)
             moveBy(androidx.compose.ui.geometry.Offset(0f, -height * 1.6f), 300)
@@ -133,18 +130,20 @@ class EffectsListOmegaDeviceTest {
         compose.waitUntil(5000) { store.effects.firstOrNull()?.typeId == glow }
         compose.runOnIdle { store.undo() }
         compose.waitUntil(5000) { store.effects.firstOrNull()?.typeId == blur }
-        // Deslizar para a esquerda apaga; o aviso traz "Desfazer".
-        compose.onNodeWithTag("effects.expand.${effectCardId(blur)}").performTouchInput { swipeLeft(startX = right - 4f, endX = left, durationMillis = 300) }
-        compose.waitUntil(5000) { store.effects.size == 1 }
+        // O ⋯ do trilho vale para o efeito aberto: apagar e desfazer.
+        compose.onNodeWithTag(row(blur)).performClick()
+        compose.waitUntil(5000) { opened(blur) }
+        compose.onNodeWithTag("panel.rail.more").performClick()
+        compose.onNodeWithTag("effects.menu.remove").performScrollTo().performClick()
+        compose.waitUntil(5000) { store.effects.singleOrNull()?.typeId == glow }
         compose.runOnIdle { store.undo() }
-        compose.waitUntil(5000) { store.effects.size == 2 }
-        // ⋮ Duplicar: a cópia vai para o FIM e os controles fecham.
-        compose.onNodeWithTag("effects.expand.${effectCardId(blur)}").performClick()
-        compose.waitUntil(5000) { exists("effects.more.${effectCardId(blur)}") }
-        compose.onNodeWithTag("effects.more.${effectCardId(blur)}").performClick()
+        compose.waitUntil(5000) { store.effects.size == 2 && exists(row(blur)) }
+        // Duplicar: a cópia vai para o FIM.
+        if (!opened(blur)) compose.onNodeWithTag(row(blur)).performClick()
+        compose.waitUntil(5000) { opened(blur) }
+        compose.onNodeWithTag("panel.rail.more").performClick()
         compose.onNodeWithTag("effects.menu.duplicate").performClick()
         compose.waitUntil(5000) { store.effects.size == 3 }
         compose.runOnIdle { assertEquals(blur, store.effects.last().typeId) }
-        compose.waitUntil(5000) { !exists("effects.settings.header") }
     }
 }

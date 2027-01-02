@@ -112,6 +112,15 @@ u64 share_of(const fs::path& p) {
     return ec || links <= 1 ? size : size / static_cast<u64>(links);
 }
 
+/// Resultado do "Limpar som" (`som-<16 hex>.wav`, EngineAudioClean.cpp): é áudio,
+/// mas foi o motor que fez para um projeto. Não é da biblioteca de sons, sai com ele.
+/// O som importado do iOS chama `som-<tamanho>-<nome>` e não entra aqui.
+bool clean_result(const std::string& path) {
+    const std::string_view name = std::string_view(path).substr(path.find_last_of('/') + 1);
+    return name.size() == 24 && name.substr(0, 4) == "som-" && name.substr(20) == ".wav"
+        && name.substr(4, 16).find_first_not_of("0123456789abcdef") == std::string_view::npos;
+}
+
 /// Candidato a "mídia sem projeto". Áudio fica de fora de propósito: dentro
 /// das pastas de mídia ele é a biblioteca de sons do app (a tela de áudio lista
 /// narrações e sons importados mesmo sem projeto nenhum usá-los), do mesmo
@@ -125,7 +134,7 @@ bool media_name(const std::string& name) {
     };
     const auto dot = name.rfind('.');
     if (dot == std::string::npos || dot == 0) return true;   // a cópia sem extensão do Android
-    return kMedia.count(lower(name.substr(dot + 1))) != 0;
+    return clean_result(name) || kMedia.count(lower(name.substr(dot + 1))) != 0;
 }
 
 /// Temporário de algo em andamento (cópia, extração, gravação atômica).
@@ -333,7 +342,7 @@ Status plan_release(const ReleaseRequest& request, const Resolver& resolve, Rele
         if (!read_project_refs(file, resolve, refs).ok()) continue;
         for (usize i = 0; i < refs.paths.size(); ++i) {
             const std::string& path = refs.paths[i];
-            if (!deletable_kind(refs.kinds[i]) || kept.count(path)) continue;
+            if ((!deletable_kind(refs.kinds[i]) && !clean_result(path)) || kept.count(path)) continue;
             const std::string* root = roots.owner(path);
             if (!root) continue;
             std::error_code ec;

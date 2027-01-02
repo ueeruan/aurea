@@ -22,6 +22,7 @@ layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
     vec4 mouthUv;
     vec4 mouthLine;
     vec4 frame;
+    vec4 open[3];
 } p;
 
 layout(location = 0) out vec2 v_uv;

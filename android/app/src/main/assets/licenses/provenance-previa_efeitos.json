@@ -1,9 +1,12 @@
 {
-  "source": "tools/gerar_previa_efeitos.py (procedural, gerada pelo próprio script; sem foto, sem pessoa, nada extraído de outro aplicativo)",
-  "version": "0.2.4",
-  "license": "Própria do AUREA (criada pelo projeto)",
-  "generator": "tools/gerar_previa_efeitos.py, semente 20261018, numpy + Pillow 12.3.0, JPEG qualidade 88",
-  "sha256": "9c8a4e5cce1fa9137df8f6eedcb3bcf3b037051bd43d5c51103d703c79206fa7",
-  "files": ["android/app/src/main/assets/previa_efeitos.jpg", "engine/platform/ios/app/previa_efeitos.jpg"],
-  "use": "Imagem de amostra das prévias de efeito (antes/depois) e da prévia do Mapa de profundidade; vaso estilizado no centro, cantos escuros"
+  "source": "Imagem enviada pelo dono do AUREA em 01/01/2027 para as prévias de efeito; recortada no rosto e nos ombros (quadro de 720 px em 250,0) e reduzida a 512x512",
+  "version": "2.0.0",
+  "license": "A confirmar com o dono (origem da imagem)",
+  "generator": "Recorte: tools/previa_efeitos_mascara.png. Miniaturas: tools/bake_effect_previews.py e tools/gerar_imagens_efeitos.py",
+  "sha256": "1cc048326f6e132c501bcc12b9122e43743a6c053d1030f8177d872f92002127",
+  "files": [
+    "android/app/src/main/assets/previa_efeitos.jpg",
+    "engine/platform/ios/app/previa_efeitos.jpg"
+  ],
+  "use": "Imagem de amostra das prévias de efeito e da prévia do Mapa de profundidade"
 }

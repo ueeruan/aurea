@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 0.4.6: efeitos novos (GapEffects046.cpp). -->
 <resources>
-    <string name="fx046_name_swirl">Вихрь</string>
+    <string name="fx046_name_swirl">Twirl</string>
     <string name="fx046_name_polar">Полярные координаты</string>
     <string name="fx046_name_tunnel">Туннель</string>
     <string name="fx046_name_magnify">Лупа</string>

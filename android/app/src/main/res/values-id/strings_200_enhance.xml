@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_enhance_title">AureaEnchance Image</string>
+    <string name="image_enhance_short">Tingkatkan</string>
+    <string name="image_enhance_detail">Memulihkan detail dan memperbesar foto 2x atau 4x</string>
+    <string name="image_enhance_scale">Perbesar</string>
+    <string name="image_enhance_amount">Intensitas</string>
+    <string name="image_enhance_apply">Terapkan</string>
+    <string name="image_enhance_start">Tingkatkan foto</string>
+    <string name="image_enhance_working">Meningkatkan foto</string>
+    <string name="image_enhance_cancelled">Dibatalkan. Foto tidak berubah.</string>
+    <string name="image_enhance_error">Foto ini tidak dapat ditingkatkan.</string>
+    <string name="image_enhance_error_memory">Memori tidak cukup. Tutup aplikasi lain atau gunakan 2x.</string>
+    <string name="image_enhance_error_apply">Tidak dapat diterapkan. Foto lapisan tetap sama.</string>
+    <string name="image_enhance_done">Foto ditingkatkan</string>
+    <string name="image_enhance_compare">Perbandingan. Foto asli di kiri, yang ditingkatkan di kanan.</string>
+    <string name="fxl_enchance_model">Model</string>
+    <string name="fxo_enchance_classic">Klasik</string>
+    <string name="fxo_enchance_new">Baru</string>
+    <string name="fxt_enchance_model">Baru memakai frame di sekitarnya dan menjaga tekstur. Klasik adalah model proyek lama.</string>
+</resources>

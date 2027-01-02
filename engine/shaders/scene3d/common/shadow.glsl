@@ -82,7 +82,7 @@ float aurea_shadow(sampler2DShadow cmpMap, sampler2D depthMap, mat4 shadowMatrix
     float slopeCap = 1e9;
     if (blockers > 0) {
         float search = clamp(params2.x * zr, 2.0 * texel, maxRadius);
-        float sum = 0.0, count = 0.0;
+        float sum = 0.0, count = 0.0, deepest = 0.0;
         for (int i = 0; i < 32; ++i) {
             if (i >= blockers) break;
             vec2 o = aurea_shadow_vogel(i, blockers, phi) * search;
@@ -92,6 +92,7 @@ float aurea_shadow(sampler2DShadow cmpMap, sampler2D depthMap, mat4 shadowMatrix
             if (d < z - bias - slope * min(length(o) + texel, 3.0 * texel)) {
                 sum += d;
                 count += 1.0;
+                deepest = max(deepest, d);
             }
         }
         if (count < 0.5) return 1.0;   // nenhum bloqueador por perto: luz cheia, sem PCF
@@ -100,14 +101,27 @@ float aurea_shadow(sampler2DShadow cmpMap, sampler2D depthMap, mat4 shadowMatrix
         // O viés do kernel largo nunca passa da metade da distância até o
         // bloqueador (senão a própria sombra some em superfície inclinada).
         slopeCap = max(0.5 * (zr - zb), slope * 2.0 * texel);
+        // Miolo da sombra: a busca inteira está coberta, com folga até para o viés
+        // do PCF. Nenhuma amostra dele passaria.
+        if (count > float(blockers) - 0.5 && radius <= search
+            && deepest < z - bias - min(slope * (radius + texel), slopeCap)) return 0.0;
     }
     float lit = 0.0;
-    for (int i = 0; i < 32; ++i) {
-        if (i >= taps) break;
-        vec2 o = aurea_shadow_vogel(i, taps, phi) * radius;
-        // + texel: a pegada do filtro bilinear da comparação.
-        float ref = z - bias - min(slope * (length(o) + texel), slopeCap);
-        lit += textureLod(cmpMap, vec3(c.xy + o, ref), 0.0);
+    // Um terço das amostras primeiro, da borda do disco para o centro (de 3 em 3 a
+    // espiral dá a volta inteira). Todas iguais = fora da penumbra, e as outras só
+    // confirmariam; o que é caro fica para onde a sombra de fato muda.
+    int stride = taps >= 16 ? 3 : 1;
+    for (int pass = 0; pass < 3; ++pass) {
+        if (pass >= stride) break;
+        float seen = 0.0;
+        for (int i = taps - 1 - pass; i >= 0; i -= stride) {
+            vec2 o = aurea_shadow_vogel(i, taps, phi) * radius;
+            // + texel: a pegada do filtro bilinear da comparação.
+            float ref = z - bias - min(slope * (length(o) + texel), slopeCap);
+            lit += textureLod(cmpMap, vec3(c.xy + o, ref), 0.0);
+            seen += 1.0;
+        }
+        if (pass == 0 && stride > 1 && (lit < 0.001 || lit > seen - 0.001)) return lit / seen;
     }
     return lit / float(taps);
 }

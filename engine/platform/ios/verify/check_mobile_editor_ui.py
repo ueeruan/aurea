@@ -24,6 +24,7 @@ def block(source: str, header: str) -> str:
 def main() -> int:
     source = (APP / "EditModeView.swift").read_text(encoding="utf-8")
     editor = (APP / "EditorView.swift").read_text(encoding="utf-8")
+    scene_ui = (APP / "SceneMobileUi.swift").read_text(encoding="utf-8")
     toolbar = (APP / "ToolbarView.swift").read_text(encoding="utf-8")
     layer_bar = block(toolbar, "private func layerBar(")
     scene = block(editor, "private struct SceneLayoutWorkspace: View")
@@ -64,17 +65,21 @@ def main() -> int:
         "hierarchy rows address real layer IDs": '"scene.hierarchy.row.\\($0.id)"' in editor
         and '"scene.hierarchy.visible.\\(object.id)"' in editor,
         "the mobile scene uses its contextual dock": "private var mobileDock: some View" in scene
-        and "if model.selectedLayer == nil {" in scene,
-        "numeric transform panels require a real selected object": "if transformOpen && model.selectedLayer != nil" in scene
-        and '.accessibilityIdentifier("scene.transform.panel")' in scene,
-        "numeric scene edits reach the model with project and selection validation": "model.projectGeneration == project, model.primarySelection == id" in scene
-        and "model.setTransform(property + UInt32(axis), value: amount, layer: id)" in scene,
-        "animation expands without a permanent desktop toolbar": "showToolbar: false, showGraph: expanded" in scene
-        and '.accessibilityIdentifier("scene.timeline.expand")' in scene
-        and "Scene3DToolbar(" not in scene,
-        "scene transport keeps its shared entry points": all(
-            f'.accessibilityIdentifier("scene.{key}")' in scene for key in ["key", "transport.play", "dock.back"]
-        ),
+        and "if model.selectedLayer == nil {\n                SceneAddPanel(" in scene.replace("\r\n", "\n"),
+        "numeric transform panels require a real selected object": "} else {\n                SceneObjectPanel(" in scene.replace("\r\n", "\n")
+        and "SceneAxes(" in block(scene_ui, "struct SceneObjectPanel: View")
+        and "SceneAxes(" not in scene
+        and '.accessibilityIdentifier("scene.transform.panel")' in scene_ui,
+        "numeric scene edits reach the model with project and selection validation": "model.projectGeneration == project, model.primarySelection == id" in scene_ui
+        and "model.setTransform(property, value: amount, layer: id)" in scene_ui,
+        "scene rulers write only to the layer they were drawn for": "guard let layer, model.primarySelection == layer else { return }" in scene_ui
+        and "onBegin: { model.beginGesture(title) }" in scene_ui and "onEnd: { model.endGesture() }" in scene_ui,
+        "animation expands without a permanent desktop toolbar": "Scene3DStudioBottom(wide: wide, showGraph: expanded" in scene
+        and 'tag: "scene.timeline.expand"' in scene
+        and "toolbar" not in scene_timeline and "Scene3DToolbar(" not in scene,
+        "scene transport keeps its shared entry points": 'tag: "scene.key"' in scene
+        and '.accessibilityIdentifier("scene.transport.play")' in scene
+        and 'tag: "scene.dock.back"' in scene and 'tag: "scene.dock.back"' in scene_ui,
         "compact scene timeline keeps a fixed temporal scale": "compactPointsPerSecond: CGFloat = 72" in scene_timeline
         and "centerFrame) * compactPixelsPerFrame" in scene_timeline,
         "compact scene gestures keep their original frame basis": "gestureOriginFrame ?? 0) - translation / compactPixelsPerFrame" in scene_timeline

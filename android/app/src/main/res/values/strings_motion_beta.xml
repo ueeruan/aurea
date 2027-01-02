@@ -24,6 +24,6 @@
     <string name="motion_export_waiting_decode">Aguardando o decodificador de vídeo…</string>
     <string name="motion_link_media">Vincular mídia</string>
     <string name="motion_view_layer">Ver camada</string>
-    <string name="motion_release_body">Aurea 1.2.7 (2254)\n• Visual novo do Aurea na edição, na timeline e na prévia.\n• Efeitos num painel só: toque para experimentar, com keyframes e curva sempre à vista.\n• 3D mais fácil: material, cor, imagem, luz, partes e cena no mesmo lugar.\n• Câmera 3D e Nulo na barra de baixo; presets de texto e desenho dentro de Elemento.\n• AUREACUT, o modo de corte rápido.\n• Correções de travamentos e de bugs relatados no Discord.</string>
+    <string name="motion_release_body">Aurea 2.0.0 V27 (2255), em testes\n• Texto 3D Halo: frente acesa, lateral escura e brilho em volta, com a versão em bloco na diagonal.\n• Efeitos Bend e Twirl.\n• Efeitos: uma lista só, com cada efeito abrindo no lugar e keyframe, curva, copiar e adicionar sempre à esquerda.\n• Prévias novas em todos os efeitos.\n• Timeline: uma seta na borda mostra para que lado estão as camadas fora da tela.\n• Live2D com olhos, boca e cabelo mais naturais.\n• Exportação mais firme depois de uma tentativa interrompida.\n• Cena 3D refeita: o objeto em cima, um painel só embaixo e a régua em cada eixo. Gizmo novo, branco e fino.</string>
     <string name="motion_export_checking_media">Verificando mídias…</string>
 </resources>

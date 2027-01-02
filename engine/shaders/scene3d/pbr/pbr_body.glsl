@@ -914,11 +914,20 @@ void main() {
             origin = v_world + Ng * min(0.002 * length(u.rtBoxMax.xyz - u.rtBoxMin.xyz),
                                         0.003 * probeDist / facing);
             float lod = rt_lod(reflectionRoughness);
+            brdf = max(lookup_dfg(NdotV, roughness), vec2(0.0));
 #ifdef AUREA_ADV
             // Reflexo borrado não precisa do contorno exato: menos passos, nível mais grosso.
             bool blurred = reflectionRoughness > 0.5;
-            int reflectionSteps = int(u.rtParams.y * (blurred ? 0.5 : 1.0) + 0.5);
-            radiance = rt_trace(origin, R, max(reflectionSteps, 6), blurred ? 1.0 : 0.0, lod);
+            // O raio custa conforme o que o reflexo pesa no pixel: fosco visto de
+            // frente reflete uns 4% e não precisa dos passos de um espelho.
+            vec3 seen = clamp(f0 * brdf.x + f90 * brdf.y, 0.0, 1.0);
+            float share = max(seen.r, max(seen.g, seen.b)) * specAO;
+            if (share < 0.004) {
+                radiance = rt_radiance(R, lod);
+            } else {
+                int reflectionSteps = int(u.rtParams.y * (blurred || share < 0.25 ? 0.5 : 1.0) + 0.5);
+                radiance = rt_trace(origin, R, max(reflectionSteps, 6), blurred ? 1.0 : 0.0, lod);
+            }
 #else
             radiance = rt_trace(origin, R, int(u.rtParams.y + 0.5), 0.0, lod);
 #endif
@@ -932,7 +941,6 @@ void main() {
 #endif
             irradiance = max(mix(skyIrr, bounced, u.rtParams.x), vec3(0.0))
                        + rt_emitters(v_world, N) * u.rtParams.x;
-            brdf = max(lookup_dfg(NdotV, roughness), vec2(0.0));
         } else {
             irradiance = analytic_env(N, 1.0);
             radiance = analytic_env(R, reflectionRoughness);

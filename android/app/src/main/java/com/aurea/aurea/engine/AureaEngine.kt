@@ -254,6 +254,7 @@ class AureaEngine private constructor() {
 
         @JvmStatic external fun nativeCreate(): Long
         @JvmStatic external fun nativeBgRemoveNativeAvailable(): Boolean
+        @JvmStatic external fun nativeImageEnhanceAvailable(): Boolean
         /** Shared limits for a proportional 2D/3D pinch; no render/model lock. */
         @JvmStatic external fun clampPinchFactor(factor: Float, x: Float, y: Float, z: Float, threeD: Boolean): Float
         /** Pinça 3D: limite com a regra de profundidade do motor (Z de conteúdo acompanha X). */
@@ -560,6 +561,7 @@ class AureaEngine private constructor() {
             nativeCaptionProgress(nativeHandle, true)
             nativeAutoEditProgress(nativeHandle, true)   // 1.0.8: a edição automática também para
             nativeAreaDeepLightProgress(nativeHandle, true)
+            nativeAudioCleanProgress(nativeHandle, true)
         }
     }) { if (nativeHandle != 0L) nativeShutdown(nativeHandle) }
 
@@ -1668,6 +1670,10 @@ class AureaEngine private constructor() {
     fun lyricEdit(layer: Long, request: String): String =
         nativeWork.run("{\"ok\":false,\"error\":\"engine\"}") { nativeLyricEdit(nativeHandle, layer, request.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8) }
     private external fun nativeLyricEdit(handle: Long, layer: Long, request: ByteArray): ByteArray
+    /** 01/2027 Modelos do editor (`Engine::mockup_command`): pedido e resposta em JSON. */
+    fun mockup(request: String): String =
+        nativeWork.run("{\"ok\":false,\"error\":\"engine\"}") { nativeMockup(nativeHandle, request.toByteArray(Charsets.UTF_8)).toString(Charsets.UTF_8) }
+    private external fun nativeMockup(handle: Long, request: ByteArray): ByteArray
     private external fun nativeAutoEditProgress(handle: Long, cancel: Boolean): Int
 
     fun areaDeepLight(layer: Long, request: String): String =
@@ -1803,6 +1809,22 @@ class AureaEngine private constructor() {
      *  quadros do clipe prontos, quadros do clipe, há traços] */
     fun rotoStatus(layer: Long, effectId: Int): LongArray =
         nativeRotoStatus(nativeHandle, layer, effectId)?.takeIf { it.size >= 10 } ?: LongArray(10)
+
+    // AureaEnchance Image 1.0 (EngineImageEnhance.cpp): a foto da camada restaurada e ampliada
+    // em segundo plano. Uma por vez; a prévia e o aplicar são lentos (fora da main).
+    fun imageEnhanceAvailable(): Boolean = nativeImageEnhanceAvailable()
+    /** 0 = começou; senão o código de erro do motor. */
+    fun imageEnhanceStart(layer: Long, scale: Int): Int = nativeImageEnhanceStart(nativeHandle, layer, scale)
+    fun imageEnhanceCancel() = nativeImageEnhanceCancel(nativeHandle)
+    /** [estado (0 parado, 1 trabalhando, 2 pronto, 3 falhou, 4 cancelado), erro, progresso em
+     *  milésimos, camada, escala, largura e altura de entrada, largura e altura de saída, GPU, ms]. */
+    fun imageEnhanceStatus(): LongArray = nativeImageEnhanceStatus(nativeHandle)?.takeIf { it.size >= 11 } ?: LongArray(11)
+    /** RGBA do original ou do resultado, com o lado maior até [maxSide]; [size] recebe largura e altura. */
+    fun imageEnhancePreview(enhanced: Boolean, maxSide: Int, size: IntArray): ByteArray? =
+        nativeWork.run<ByteArray?>(null) { nativeImageEnhancePreview(nativeHandle, enhanced, maxSide, size) }
+    /** Troca a imagem da camada pelo resultado misturado com o original; um passo de desfazer. */
+    fun imageEnhanceApply(amount: Float): Int = nativeWork.run(5) { nativeImageEnhanceApply(nativeHandle, amount) }
+    fun imageEnhanceDiscard() = nativeImageEnhanceDiscard(nativeHandle)
 
     // Remover fundo (0.4.5, EngineBgRemove.cpp): a ação da camada (efeito + análise
     // do clipe), a análise com progresso/cancelamento e o estado para a interface.
@@ -2320,6 +2342,16 @@ class AureaEngine private constructor() {
     /** Abaixa a música enquanto a voz fala (keyframes de volume, um desfazer). Número de falas ou −Errc. Decodifica: fora da UI. */
     fun duckAudio(music: Long, voice: Long, amountDb: Float, sensitivity: Float, down: Float, up: Float): Long =
         nativeWork.run(-5L) { nativeDuckAudio(nativeHandle, music, voice, amountDb, sensitivity, down, up) }
+    /** Remover ruído e melhorar voz (0..1; 0 e 0 = original). WAV em [folder]. 0 ou o Errc. Demora: fora da UI. */
+    fun cleanLayerAudio(layer: Long, denoise: Float, voice: Float, folder: String): Int =
+        nativeWork.run(5) { nativeCleanLayerAudio(nativeHandle, layer, denoise, voice, folder) }
+    /** Voz e instrumental em duas camadas no lugar do som da camada. 0 ou o Errc. Demora: fora da UI. */
+    fun splitLayerVoice(layer: Long, folder: String, voiceName: String, musicName: String): Int =
+        nativeWork.run(5) { nativeSplitLayerVoice(nativeHandle, layer, folder, voiceName, musicName) }
+    /** 0..1 da limpeza em andamento (−1 = nenhuma); [cancel] pede para parar. */
+    fun audioCleanProgress(cancel: Boolean = false): Float = nativeWork.run(-1f) { nativeAudioCleanProgress(nativeHandle, cancel) }
+    /** Ruído, voz (0..1) e 1 se a camada saiu do trecho limpo. false = sem som. */
+    fun audioCleanState(layer: Long, out: FloatArray): Boolean = nativeWork.run(false) { nativeAudioCleanState(nativeHandle, layer, out) }
     /** O som do projeto num WAV estéreo de 48 kHz e 16 bits em [path]. 0 ou o Errc. Demora: fora da UI. */
     fun exportAudioFile(path: String): Int = nativeWork.run(5) { nativeExportAudioFile(nativeHandle, path) }
     /** Lote X (AE, Convert Audio to Keyframes): nulo com três controles deslizantes (esquerdo, direito, ambos) e um key por quadro. `layer` 0 = o som da composição. Id do nulo ou −Errc. Decodifica o áudio: fora da UI. */
@@ -2952,6 +2984,12 @@ class AureaEngine private constructor() {
     private external fun nativeRotoCancel(handle: Long)
     private external fun nativeRotoSetView(handle: Long, layer: Long, effectId: Int, mode: Int): Boolean
     private external fun nativeRotoStatus(handle: Long, layer: Long, effectId: Int): LongArray?
+    private external fun nativeImageEnhanceStart(handle: Long, layer: Long, scale: Int): Int
+    private external fun nativeImageEnhanceCancel(handle: Long)
+    private external fun nativeImageEnhanceStatus(handle: Long): LongArray?
+    private external fun nativeImageEnhancePreview(handle: Long, enhanced: Boolean, maxSide: Int, size: IntArray): ByteArray?
+    private external fun nativeImageEnhanceApply(handle: Long, amount: Float): Int
+    private external fun nativeImageEnhanceDiscard(handle: Long)
     private external fun nativeBgRemoveApply(handle: Long, layer: Long): Int
     private external fun nativeBgRemoveAnalyze(handle: Long, layer: Long, effectId: Int): Boolean
     private external fun nativeBgRemoveCancel(handle: Long)
@@ -3278,6 +3316,10 @@ class AureaEngine private constructor() {
     private external fun nativeDetectBeats(handle: Long, layer: Long, bpm: DoubleArray): Long
     private external fun nativeDuckAudio(handle: Long, music: Long, voice: Long, amountDb: Float, sensitivity: Float, down: Float, up: Float): Long
     private external fun nativeExportAudioFile(handle: Long, path: String): Int
+    private external fun nativeCleanLayerAudio(handle: Long, layer: Long, denoise: Float, voice: Float, folder: String): Int
+    private external fun nativeSplitLayerVoice(handle: Long, layer: Long, folder: String, voiceName: String, musicName: String): Int
+    private external fun nativeAudioCleanProgress(handle: Long, cancel: Boolean): Float
+    private external fun nativeAudioCleanState(handle: Long, layer: Long, out: FloatArray): Boolean
     private external fun nativeAudioToKeyframes(handle: Long, layer: Long, name: String?): Long
     private external fun nativeTextToVector(handle: Long, layer: Long, asMasks: Boolean): Long
     private external fun nativeAddText(handle: Long, content: String): Long

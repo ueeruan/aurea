@@ -98,17 +98,24 @@ protected:
     static Status box_blur(EffectBuildContext& ctx, const LayerImage& in, f64 rx, f64 ry, u32 p, LayerImage& out) {
         out = in;
         if (!(rx > 1e-4) && !(ry > 1e-4)) return OkStatus;
-        const f64 cap = quality(ctx) < 0.99f ? 48.0 : 1e9;
+        // Acima de 72 texels o resultado é tão liso que a imagem pela metade dá o mesmo, com um quarto dos pixels
+        // e metade das leituras.
+        const f64 cap = quality(ctx) < 0.99f ? 48.0 : 72.0;
         std::vector<std::vector<f64>> px, py;
         LayerImage src = in;
         for (u32 i = 0; i < 8; ++i) {
-            const bool fits = axis_passes(rx, p, px) && axis_passes(ry, p, py) && std::max(rx, ry) <= cap;
+            // Na qualidade cheia só reduz por economia quando a metade é exata: lado ímpar deslocaria a imagem.
+            const bool exact = quality(ctx) < 0.99f || ((src.width | src.height) & 1u) == 0;
+            const bool fits = axis_passes(rx, p, px) && axis_passes(ry, p, py) && (std::max(rx, ry) <= cap || !exact);
             if (fits || src.width <= 8 || src.height <= 8) break;
             LayerImage half;
             if (Status s = half_size(ctx, src, "blur-half", half); !s.ok()) return s;
             src = half;
-            rx *= 0.5;
-            ry *= 0.5;
+            // Uma caixa de meia-largura r cobre 2r + 1 texels: na metade do tamanho, o "+ 1" vale dois. Sem descontar,
+            // p caixas somariam p texels a mais e o desfoque sairia mais largo.
+            const f64 extra = 0.25 * std::max(p, 1u);
+            rx = rx > extra * 4.0 ? rx * 0.5 - extra : rx * 0.5;
+            ry = ry > extra * 4.0 ? ry * 0.5 - extra : ry * 0.5;
         }
         if (!axis_passes(rx, p, px)) axis_passes(std::min<f64>(rx, kOnePass - 1), p, px);
         if (!axis_passes(ry, p, py)) axis_passes(std::min<f64>(ry, kOnePass - 1), p, py);

@@ -723,7 +723,7 @@ struct Text3DKeyRow { u32 material; u32 mask; };
 bool Engine::query_text3d_material_keys(u64 layerId, f32* out) noexcept {
     if (!out) return false;
     scene3d::Text3DSpec spec;
-    if (!query_text3d(layerId, spec) || spec.style == scene3d::kText3DStyleCartoon) return false;
+    if (!query_text3d(layerId, spec) || spec.style != scene3d::kText3DStyleStandard) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     InlineEditScope inlineScope(*this, layerId);
     const Composition* comp = project_ ? current_composition() : nullptr;
@@ -764,7 +764,7 @@ bool Engine::query_text3d_material_keys(u64 layerId, f32* out) noexcept {
 bool Engine::toggle_text3d_material_key(u64 layerId, u32 row) noexcept {
     if (row >= kText3DMaterialKeyRows) return false;
     scene3d::Text3DSpec spec;
-    if (!query_text3d(layerId, spec) || spec.style == scene3d::kText3DStyleCartoon) return false;
+    if (!query_text3d(layerId, spec) || spec.style != scene3d::kText3DStyleStandard) return false;
     std::lock_guard<std::mutex> lock(modelMutex_);
     drain_commands_locked();
     InlineEditScope inlineScope(*this, layerId, true);

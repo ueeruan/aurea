@@ -1,0 +1,51 @@
+#version 450
+// =============================================================================
+//  Aurea / shaders / effects / glitchify_reference_color.comp
+//
+//  Glitchify reference › Color Glitch when the byte offset is a multiple of 4
+//  (the offset control in steps of 0.05, the default included): the four byte
+//  chains of a pixel move together, so one invocation walks a chain of whole
+//  PIXELS: a quarter of the reads and writes of the byte walk. Only the walk
+//  is serial, so it does nothing else: the transfer onto the running world is
+//  a fragment pass (few chains run at once; every instruction here waits).
+//  Same recurrence as glitchify_reference_corrupt.comp (see there).
+//
+//  A short offset makes few and very long chains (a 1-pixel offset is ONE
+//  chain over the whole frame, which hangs a phone GPU): chains longer than
+//  stage.w steps are cut, and each piece first walks WARM steps of the
+//  previous one without writing, which brings it onto the same values.
+// =============================================================================
+#include "glitchify_reference_common.glsl"
+
+#define WARM 512
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+layout(set = 0, binding = AUREA_TEX0) uniform sampler2D u_base;
+layout(set = 0, binding = AUREA_IMG0, rgba8) writeonly uniform image2D u_out;   // straight bytes R G B A
+
+void main() {
+    const ivec2 size = textureSize(u_base, 0);
+    const int stride = (size.x + 15) / 16 * 16;
+    const int off = int(u.stage.y + 0.5) / 4;
+    if (off <= 0) return;
+    const int chain = int(gl_GlobalInvocationID.x) % off;
+    const int piece = int(gl_GlobalInvocationID.x) / off;
+    const int span = int(u.stage.w + 0.5);
+    const int total = size.x * size.y;
+    const int padded = stride * size.y;
+    const int from = chain + piece * span * off;
+    const int to = min(padded, from + span * off);
+    ivec4 previous = ivec4(0);
+    for (int n = piece > 0 ? max(chain, from - WARM * off) : from; n < to; n += off) {
+        const ivec2 pixel = ivec2(n % stride, n / stride);
+        const bool real = pixel.x < size.x;
+        ivec4 b = ivec4(0);
+        if (real) b = ivec4(gx_to_bytes(texelFetch(u_base, pixel, 0)));
+        if (n < total && n >= off) {
+            const ivec4 s = previous - ivec4(greaterThanEqual(previous, ivec4(128))) * 256;
+            b = (b + ivec4(trunc(vec4(s) * u.stage.z))) & 255;
+        }
+        previous = b;
+        if (real && n >= from) imageStore(u_out, pixel, vec4(b) / 255.0);
+    }
+}

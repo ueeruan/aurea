@@ -16,10 +16,11 @@ escritas no próprio script (nenhum `.py` baixado é importado ou executado).
 | `span-x2`, `span-x4` | SPAN ch48 (NTIRE 2024), Conv3XC re-parametrizadas, cor corrigida | Apache-2.0 | Upscale General **Lite** (fp16; CPU com conta fp16 onde houver) | 0,84 MB + 0,91 MB |
 | `realesr-general-x4v3` | realesr-general-x4v3 + wdn-x4v3 (v0.2.5.0) | BSD-3-Clause | Upscale General **Max**; Clean Lite/Max | 4,90 MB |
 | `realesr-animevideov3` | animevideov3 ×4 int8 MISTO (o fp16 já está em `assets/ai`) | BSD-3-Clause | Upscale Anime **Lite** na CPU | 0,85 MB |
+| `realesrgan-x4plus` | RealESRGAN_x4plus (v0.1.0), fp16 | BSD-3-Clause | AureaEnchance Image 1.0 (fotos) | 33,52 MB |
 | `rife-v4.6` | RIFE v4.6 (rife-ncnn-vulkan 20221029, pesos fp16 oficiais) | MIT | Motion Lite/Max | 10,63 MB |
 | `gfpgan-v1.4` | GFPGAN v1.4 (GFPGANv1Clean 512) | Apache-2.0 (+ notas) | Face Lite/Max | **sob demanda** (177,6 MB) |
 
-Total embutido no `libaurea.so` de cada ABI: ~18,1 MB (os pesos quase não
+Total embutido no `libaurea.so` de cada ABI: ~51,6 MB (os pesos quase não
 comprimem no APK). O GFPGAN fica fora: só o manifesto e a licença estão aqui;
 os arquivos saem em `build/hyper-tools/out/ondemand/gfpgan-v1.4/` e o motor os
 procura em `set_model_directory(<pasta>)/gfpgan-v1.4/`, conferindo tamanho e

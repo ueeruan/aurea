@@ -6,7 +6,7 @@
 import SwiftUI
 
 private struct AureaMinKey: EnvironmentKey { static let defaultValue = false }
-private struct MinKeyBarKey: EnvironmentKey { static let defaultValue = false }
+private struct MinTrailKey: EnvironmentKey { static let defaultValue = false }
 private struct InMinStripKey: EnvironmentKey { static let defaultValue = false }
 private struct MinTabTitlesKey: EnvironmentKey { static let defaultValue: Set<String> = [] }
 extension EnvironmentValues {
@@ -20,10 +20,10 @@ extension EnvironmentValues {
         get { self[AureaMinKey.self] }
         set { self[AureaMinKey.self] = newValue }
     }
-    /// A barra de keyframes está no pé do painel (Efeitos): o ◆ dela vale para a linha tocada, e as linhas não repetem o seu.
-    var minKeyBar: Bool {
-        get { self[MinKeyBarKey.self] }
-        set { self[MinKeyBarKey.self] = newValue }
+    /// Ao lado do trilho (Efeitos): o ◆ dele vale para a linha tocada, e as linhas não repetem o seu.
+    var minTrail: Bool {
+        get { self[MinTrailKey.self] }
+        set { self[MinTrailKey.self] = newValue }
     }
     /// Dentro de uma `MinStrip` que já rola: as grades de materiais viram pedaços da mesma fileira.
     var inMinStrip: Bool {
@@ -41,6 +41,9 @@ enum MinDims {
     static let tabs: CGFloat = 44
     static let thumb: CGFloat = 56
     static let dot: CGFloat = 5
+    static let trail: CGFloat = 46
+    static let trailGap: CGFloat = 8
+    static let trailLine: CGFloat = 44
 }
 
 /// Tinta do que está escolhido e do que não está.
@@ -69,6 +72,7 @@ struct MinTabs: View {
     let selected: String?
     var size: CGFloat = 14.5
     var height: CGFloat = MinDims.tabs
+    var edge: CGFloat = 4
     let onTab: (String) -> Void
 
     var body: some View {
@@ -77,7 +81,7 @@ struct MinTabs: View {
                 HStack(spacing: 0) {
                     ForEach(tabs) { tab in face(tab).id(tab.id) }
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, edge)
             }
             .frame(height: height)
             .onAppear { if let selected { proxy.scrollTo(selected) } }
@@ -154,7 +158,7 @@ private struct MinName: View {
     let onTap: (() -> Void)?
     let onLong: (() -> Void)?
     let onDouble: (() -> Void)?
-    @Environment(\.minKeyBar) private var bar
+    @Environment(\.minTrail) private var bar
 
     var body: some View {
         // Sem o ◆ ao lado, o ajuste que tem keyframe vem com o nome na cor da marca.
@@ -211,9 +215,29 @@ struct MinParam<Ruler: View>: View {
     var onValue: (() -> Void)? = nil
     var values: AnyView? = nil
     @ViewBuilder let ruler: () -> Ruler
-    @Environment(\.minKeyBar) private var bar
+    @Environment(\.minTrail) private var bar
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if bar && values == nil { oneLine } else { twoLines }
+    }
+
+    /// Ao lado do trilho: nome, régua e valor na mesma altura.
+    private var oneLine: some View {
+        HStack(spacing: 0) {
+            MinName(label: label, selected: selected, enabled: enabled, expression: expression, look: look, lines: 2,
+                    onTap: onLabel ?? {}, onLong: onLabelLong, onDouble: onLabelDouble)
+                .frame(width: 92)
+            ruler().frame(maxWidth: .infinity).frame(height: MinDims.ruler).padding(.leading, 6)
+            valueText
+        }
+        .padding(.leading, MinDims.trailGap).padding(.trailing, 12)
+        .frame(height: MinDims.trailLine)
+        .opacity(enabled ? 1 : 0.45)
+        .accessibilityElement(children: .contain)
+        .modifier(OptionalIdentifier(tag: tag))
+    }
+
+    private var twoLines: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -232,7 +256,7 @@ struct MinParam<Ruler: View>: View {
                 Color.clear.frame(width: MinDims.key, height: MinDims.key)
             }
         }
-        .padding(.leading, MinDims.side)
+        .padding(.leading, bar ? MinDims.trailGap : MinDims.side)
         .frame(height: MinDims.head + MinDims.ruler)
         .opacity(enabled ? 1 : 0.45)
         .accessibilityElement(children: .contain)
@@ -298,13 +322,13 @@ struct MinLine<Control: View>: View {
     var onLabel: (() -> Void)? = nil
     var onLabelLong: (() -> Void)? = nil
     @ViewBuilder let control: () -> Control
-    @Environment(\.minKeyBar) private var bar
+    @Environment(\.minTrail) private var bar
 
     var body: some View {
         HStack(spacing: 0) {
             MinName(label: label, selected: selected, enabled: enabled, expression: expression, look: look, lines: 2,
                     onTap: onLabel, onLong: onLabelLong, onDouble: nil)
-                .frame(minHeight: MinDims.line)
+                .frame(minHeight: bar ? MinDims.trailLine : MinDims.line)
             Spacer().frame(width: 10)
             control()
             if let onKey, !bar {
@@ -313,8 +337,8 @@ struct MinLine<Control: View>: View {
                 Spacer().frame(width: keySlot && !bar ? MinDims.key : MinDims.side)
             }
         }
-        .padding(.leading, MinDims.side)
-        .frame(minHeight: MinDims.line)
+        .padding(.leading, bar ? MinDims.trailGap : MinDims.side)
+        .frame(minHeight: bar ? MinDims.trailLine : MinDims.line)
         .fixedSize(horizontal: false, vertical: true)
         .opacity(enabled ? 1 : 0.45)
         .accessibilityElement(children: .contain)
@@ -340,6 +364,7 @@ struct MinItem<Figure: View>: View {
     var body: some View {
         let face = VStack(spacing: 0) {
             content().frame(width: figure, height: figure).opacity(dim ? 0.3 : 1)
+                .overlay { if dim { CupertinoGlyph.text(CupertinoGlyph.EyeSlash, size: 22, color: AureaColors.text) } }
             Text(label).font(minFont(on, 11.5)).foregroundStyle(minInk(on))
                 .lineLimit(lines).truncationMode(.tail).multilineTextAlignment(.center)
                 .padding(.top, 5)
@@ -379,64 +404,125 @@ private struct MinItemLong: ViewModifier {
     }
 }
 
-/// A BARRA DE KEYFRAMES do ajuste escolhido, sempre à vista no pé do painel: ◆ · curva · expressão ·
-/// opções do efeito (`options`: copiar, duplicar, salvar preset…). Ir ao keyframe do lado é dos ⏮ ⏭ do
-/// transporte. O que não vale para o ajuste fica apagado, no mesmo lugar.
-struct MinKeyBar: View {
+/// O que o trilho de Efeitos oferece além do ◆ e da curva: os menus de copiar e de mais, e o +.
+struct MinTrail {
+    var copy: (() -> [MenuEntry])? = nil
+    var more: (() -> [MenuEntry])? = nil
+    var onAdd: (() -> Void)? = nil
+}
+
+/// A miniatura em folha do trilho: dois cantos opostos bem redondos.
+let minLeafShape = AureaLeaf(topLeft: 11, topRight: 4, bottomRight: 11, bottomLeft: 4)
+
+private struct MinCurveGlyph: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + 2, y: r.maxY - 3))
+        p.addCurve(to: CGPoint(x: r.maxX - 1, y: r.minY + 2),
+                   control1: CGPoint(x: r.minX + r.width * 0.6, y: r.maxY - 3), control2: CGPoint(x: r.minX + r.width * 0.4, y: r.minY + 2))
+        return p
+    }
+}
+
+/// O TRILHO de Efeitos (01/01/2027, escolhido pelo dono): ◆ · curva · copiar · ⋯ e, no pé, adicionar.
+/// Sem fundo; o ◆ e a curva valem para o ajuste tocado. `curveOpen` põe a bolinha embaixo da curva.
+/// O que não vale fica apagado, no mesmo lugar. Par do Android: `MinTrailRail` (AureaMinimal.kt).
+struct MinTrailRail: View {
+    let trail: MinTrail
     let look: KeyframeLook
     var onKey: (() -> Void)? = nil
     var onKeyLong: (() -> Void)? = nil
-    var curveOn = false
     var onCurve: (() -> Void)? = nil
-    var expression: ExpressionLook = .none
-    var onExpression: (() -> Void)? = nil
-    var options: (() -> [MenuEntry])? = nil
-    @State private var optionsOpen = false
+    var curveOpen = false
+    var onInvert: (() -> Void)? = nil
+    @State private var copyOpen = false
+    @State private var moreOpen = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            Spacer(minLength: 0)
-            cell("panel.rail.keyframe", look == .keyHere ? "panel_tirar_keyframe_daqui" : "panel_marcar_keyframe_aqui", onKey, long: onKeyLong) {
-                KeyframeDiamondIcon(look: look, enabled: true)
+        VStack(spacing: 0) {
+            key("panel.rail.keyframe", look == .keyHere ? "panel_tirar_keyframe_daqui" : "panel_marcar_keyframe_aqui", onKey, long: onKeyLong) { diamond }
+            key("panel.rail.curve", "panel_curva", onCurve, dot: curveOpen) { curve }
+            key("panel.rail.copy", "amin_copy_paste", ready(trail.copy) ? { copyOpen = true } : nil) {
+                CupertinoGlyph.text(CupertinoGlyph.DocOnDoc, size: 21, color: AureaColors.text)
             }
-            Spacer(minLength: 0)
-            cell("panel.rail.curve", "panel_curva", onCurve) { CurveRailIcon(enabled: true, animated: curveOn) }
-            Spacer(minLength: 0)
-            cell("panel.rail.expression", "panel_expressao_3c65", onExpression) {
-                Text("=").font(.aurea(size: 22, weight: .medium))
-                    .foregroundStyle(expression == .none ? AureaColors.text : AureaColors.accent)
-            }
-            Spacer(minLength: 0)
-            if let options {
-                cell("panel.keys.options", "edit_more", { optionsOpen = true }) {
-                    CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: 24, color: AureaColors.text)
+            .aureaAnchoredMenu(isPresented: $copyOpen, tag: "panel.rail.copy.menu", entries: trail.copy ?? { [] })
+            if onInvert != nil || curveOpen {
+                key("curve.reverse", "om_curve_reverse", onInvert) {
+                    CupertinoGlyph.text(CupertinoGlyph.ArrowRightArrowLeft, size: 19, color: AureaColors.text)
                 }
-                .aureaAnchoredMenu(isPresented: $optionsOpen, alignEnd: true, tag: "panel.keys.options.menu", entries: options)
-                Spacer(minLength: 0)
             }
+            key("panel.rail.more", "edit_more", ready(trail.more) ? { moreOpen = true } : nil) {
+                CupertinoGlyph.text(CupertinoGlyph.Ellipsis, size: 22, color: AureaColors.text)
+            }
+            .aureaAnchoredMenu(isPresented: $moreOpen, tag: "panel.rail.more.menu", entries: trail.more ?? { [] })
+            if let onAdd = trail.onAdd { add(onAdd) }
         }
-        .frame(height: MinDims.key)
+        .frame(width: MinDims.trail)
+        .frame(maxHeight: .infinity)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("panel.keys")
+        .accessibilityIdentifier("panel.trail")
+    }
+
+    private var diamond: some View {
+        let ink: Color = look == .none ? AureaColors.text : AureaSkin.brand
+        return MinDiamond().fill(look == .keyHere ? ink : Color.clear)
+            .overlay(MinDiamond().stroke(ink, style: StrokeStyle(lineWidth: 1.8, lineJoin: .round)))
+            .frame(width: 16, height: 17)
+    }
+
+    private var curve: some View {
+        MinCurveGlyph().stroke(AureaColors.text, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+            .overlay(alignment: .bottomLeading) {
+                Circle().fill(AureaSkin.brand).frame(width: 4.2, height: 4.2).padding(.bottom, 1)
+            }
+            .frame(width: 20, height: 20)
+    }
+
+    private func add(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            CupertinoGlyph.text(CupertinoGlyph.Plus, size: 20, color: .white)
+                .frame(width: 38, height: 38)
+                .background(AureaSkin.brand, in: AureaSkin.playShape)
+                .frame(width: MinDims.trail, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(AureaPressStyle())
+        .padding(.bottom, 10)
+        .accessibilityLabel(AureaText.t("panel_adicionar_efeito"))
+        .accessibilityIdentifier("aurea.effects.add")
+    }
+
+    private func ready(_ entries: (() -> [MenuEntry])?) -> Bool {
+        guard let entries else { return false }
+        return entries().contains { entry in
+            if case .row(let item) = entry { return item.enabled }
+            return false
+        }
     }
 
     @ViewBuilder
-    private func cell<Icon: View>(_ id: String, _ key: String, _ action: (() -> Void)?, long: (() -> Void)? = nil,
-                                  @ViewBuilder icon: () -> Icon) -> some View {
-        let face = icon().frame(width: 64, height: MinDims.key).contentShape(Rectangle())
-            .opacity(action == nil ? 0.28 : 1)
+    private func key<Icon: View>(_ id: String, _ text: String, _ action: (() -> Void)?, long: (() -> Void)? = nil, dot: Bool = false,
+                                 @ViewBuilder icon: () -> Icon) -> some View {
+        let face = VStack(spacing: 4) {
+            icon()
+            if dot { MinDot(on: true) }
+        }
+        .frame(width: MinDims.trail)
+        .frame(minHeight: 36, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .opacity(action == nil ? 0.28 : 1)
         if let action {
             face.onTapGesture(perform: action)
                 .modifier(MinItemLong(action: long))
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(AureaText.t(key))
-                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(AureaText.t(text))
+                .accessibilityAddTraits(dot ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction(.default, action)
                 .modifier(MinDeleteAllAction(action: long))
                 .accessibilityIdentifier(id)
         } else {
             face.accessibilityElement(children: .ignore)
-                .accessibilityLabel(AureaText.t(key))
+                .accessibilityLabel(AureaText.t(text))
                 .accessibilityAddTraits(.isButton)
                 .disabled(true)
                 .accessibilityIdentifier(id)
@@ -599,8 +685,8 @@ struct PublishBarTitle: ViewModifier {
     }
 }
 
-/// A MOLDURA sem caixas: as abas em palavras, o conteúdo solto e a barra de keyframes no pé. Sem
-/// trilho: o ‹ e o ⋮ são os da barra de cima (`model.panelBarMore`).
+/// A MOLDURA sem caixas: as abas em palavras e o conteúdo solto; em Efeitos, o trilho à esquerda
+/// (`rail.trail`). O ‹ e o ⋮ são os da barra de cima (`model.panelBarMore`).
 struct MinPanelFrame<Content: View>: View {
     let rail: PanelRail
     let tabs: [PanelTab]
@@ -619,30 +705,37 @@ struct MinPanelFrame<Content: View>: View {
                 MinTabs(tabs: tabs.map { MinTab(id: $0.id, label: $0.label, tag: $0.tag ?? "panel.tab." + $0.id) },
                         selected: selectedTab, onTab: onTab)
             }
-            Group {
-                if scrollContent {
-                    ScrollView(.vertical) { content().frame(maxWidth: .infinity, alignment: .topLeading).padding(.bottom, 10) }
-                } else {
-                    content()
-                }
+            HStack(spacing: 0) {
+                if let trail = rail.trail { trailRail(trail) }
+                middle
             }
-            .environment(\.minKeyBar, rail.keyBar)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("panel.content")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             if let trailing { trailing }
-            if rail.keyBar {
-                MinKeyBar(look: rail.keyframeLook, onKey: rail.onKeyframe,
-                          onKeyLong: rail.keyframeLook == .keyHere && rail.onDeleteAllKeyframes != nil ? onDeleteAll : nil,
-                          curveOn: rail.keyframeLook != .none,
-                          onCurve: rail.onCurve.map { open in { if rail.curveReady { open() } else { onCurveWarning() } } },
-                          expression: rail.expression, onExpression: rail.onExpression, options: rail.keyBarOptions)
-            }
         }
         .onAppear { model.panelBarMore = rail.moreEntries }
         .onChange(of: rail.moreEntries != nil) { _ in model.panelBarMore = rail.moreEntries }
         .onDisappear { model.panelBarMore = nil }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.frame")
+    }
+
+    private var middle: some View {
+        Group {
+            if scrollContent {
+                ScrollView(.vertical) { content().frame(maxWidth: .infinity, alignment: .topLeading).padding(.bottom, 10) }
+            } else {
+                content()
+            }
+        }
+        .environment(\.minTrail, rail.trail != nil)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("panel.content")
+    }
+
+    private func trailRail(_ trail: MinTrail) -> some View {
+        let long: (() -> Void)? = rail.keyframeLook == .keyHere && rail.onDeleteAllKeyframes != nil ? onDeleteAll : nil
+        let open: (() -> Void)? = rail.onCurve.map { curve in { if rail.curveReady { curve() } else { onCurveWarning() } } }
+        return MinTrailRail(trail: trail, look: rail.keyframeLook, onKey: rail.onKeyframe, onKeyLong: long, onCurve: open)
     }
 }

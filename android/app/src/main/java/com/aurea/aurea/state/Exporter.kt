@@ -1384,6 +1384,8 @@ class Exporter internal constructor(
             else -> R.string.app_export_unsupported_res
         })
         INVALID_STATE -> text(R.string.app_export_busy)
+        // Errc::Busy: a exportação anterior não soltou o aparelho nem depois da espera.
+        ENGINE_BUSY -> text(R.string.expfail_render_hung)
         STORAGE_FULL -> text(R.string.msg_sem_espaco_no_aparelho_libere_espaco)
         // Qualquer Errc com texto próprio (mídia ausente=18, decode=14, mídia
         // danificada=29, projeto danificado=30, GPU=19/20, sem encoder=31,
@@ -1419,6 +1421,8 @@ class Exporter internal constructor(
         const val RETRY_SAME_ATTEMPT = 1 shl 20
         /** Espera antes de refazer quando o motor ainda estava ocupado (kExportAttemptWait). */
         const val BUSY_WAIT_MS = 1500L
+        /** Errc::Busy. */
+        const val ENGINE_BUSY = 32
         /** awaitStart: de quanto em quanto a partida é vigiada. */
         const val START_POLL_MS = 500L
         /** 0.5.3 (P0-2): pasta privada (em filesDir) do vídeo que nem a galeria nem a reserva aceitaram. */

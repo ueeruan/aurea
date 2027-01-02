@@ -3,8 +3,7 @@
 //
 //  O traçado de raios por software (reflexo, luz que rebate, emissivos). Mora
 //  aqui porque dois shaders usam: o corpo do PBR e o passe da luz rebatida em
-//  meia resolução (post/rt_gi.frag). Quem inclui declara `t_probe` e
-//  `local_face`. AUREA_ADV = traçado 2: o raio que escapa para o céu lê o céu
+//  meia resolução (post/rt_gi.frag). Quem inclui declara `t_probe`. AUREA_ADV = traçado 2: o raio que escapa para o céu lê o céu
 //  na direção DELE (o céu está no infinito), não na parede da caixa.
 // =============================================================================
 // =============================================================================
@@ -18,21 +17,25 @@
 // guardada na direção dele: passou para trás de uma superfície = acerto.
 // Aproximação: a sonda só vê o que é visível do centro dela.
 // =============================================================================
-int rt_face(vec3 d) {
-    vec3 a = abs(d);
-    return a.x >= a.y && a.x >= a.z ? (d.x >= 0.0 ? 0 : 1)
-         : a.y >= a.z ? (d.y >= 0.0 ? 2 : 3) : (d.z >= 0.0 ? 4 : 5);
-}
-
 // uv no atlas: região com origem `origin`, faces de `cellSize` (uv) e `px` texels.
+// As mesmas faces e eixos de local_face, com os componentes de d lidos direto:
+// isto roda a cada passo de cada raio, e a base genérica (F, R, U) custava caro.
 vec2 rt_atlas_uv(vec3 d, vec2 origin, vec2 cellSize, float px) {
-    int face = rt_face(d);
-    vec3 F, R, U;
-    local_face(face, F, R, U);
-    float z = max(dot(d, F), 1e-6);
-    vec2 st = vec2(dot(d, R), dot(d, U)) / z * 0.5 + 0.5;
-    st = clamp(st, vec2(0.5 / px), vec2(1.0 - 0.5 / px));
-    return origin + (vec2(float(face % 3), float(face / 3)) + st) * cellSize;
+    vec3 a = abs(d);
+    vec2 cell, st;
+    float z;
+    if (a.x >= a.y && a.x >= a.z) {
+        bool front = d.x >= 0.0;
+        z = a.x; st = vec2(front ? -d.z : d.z, d.y); cell = vec2(front ? 0.0 : 1.0, 0.0);
+    } else if (a.y >= a.z) {
+        bool front = d.y >= 0.0;
+        z = a.y; st = vec2(d.x, front ? -d.z : d.z); cell = front ? vec2(2.0, 0.0) : vec2(0.0, 1.0);
+    } else {
+        bool front = d.z >= 0.0;
+        z = a.z; st = vec2(front ? d.x : -d.x, d.y); cell = vec2(front ? 1.0 : 2.0, 1.0);
+    }
+    st = clamp(st / max(z, 1e-6) * 0.5 + 0.5, vec2(0.5 / px), vec2(1.0 - 0.5 / px));
+    return origin + (cell + st) * cellSize;
 }
 
 vec4 rt_fetch(vec3 d, float level) {

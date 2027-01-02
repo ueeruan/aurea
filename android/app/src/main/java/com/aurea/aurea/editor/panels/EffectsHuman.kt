@@ -348,6 +348,8 @@ private fun MutableMap<Int, EffectHuman>.humanPart1() {
         principal = listOf(0, 1, 3, 8, 9), params = mapOf(5 to ParamHuman(scale = 1f, suffix = "", decimals = 3))))
     put("aurea.distort.bender", EffectHuman(name = R.string.fx_name_bender,
         keywords = "bender bend curve curvar pontos", principal = listOf(0, 1, 2, 3)))
+    put("aurea.distort.bend_arc", EffectHuman(name = R.string.fx27_name_bend,
+        keywords = "bend curvar arco arc curve dobrar curva warp arquear", principal = listOf(0, 1, 2, 3, 4)))
     put("aurea.distort.bend", EffectHuman(name = R.string.fx_name_bend,
         keywords = "bend fold dobra papel", principal = listOf(0, 1, 2, 5)))
     put("aurea.distort.curl", EffectHuman(name = R.string.fx_name_curl,
@@ -373,6 +375,8 @@ private fun MutableMap<Int, EffectHuman>.humanPart1() {
         keywords = "move along path caminho vetor trajetória percurso orientar", principal = listOf(0, 1, 2, 3, 4, 5)))
     put("aurea.distort.liquid_glass", EffectHuman(name = R.string.fx_name_liquid_glass,
         keywords = "liquid glass vidro liquido lente refracao glassmorphism", principal = listOf(0, 1, 2, 3, 5)))
+    put("aurea.stylize.liquid_lens", EffectHuman(name = R.string.fxlg_name,
+        keywords = "liquid glass vidro liquido lente refracao glassmorphism capsula ajuste transparente", principal = listOf(2, 3, 4, 0, 1, 6, 8)))
     put("aurea.transition.noise_dissolve", EffectHuman(name = R.string.fx_name_noise_dissolve,
         keywords = "dissolve dissolver ruido queimar desintegrar", principal = listOf(0, 1, 3, 8, 10)))
     put("aurea.stylize.eight_bit", EffectHuman(name = R.string.fx_name_eight_bit,
@@ -438,6 +442,9 @@ private fun MutableMap<Int, EffectHuman>.humanPart1() {
     put("aurea.3d.physics", EffectHuman(name = R.string.fx3d_name_physics,
         keywords = "fisica physics queda cair fall gravidade gravity colisao collision empilhar pile rigido rigid quicar bounce letras montar 3d",
         principal = listOf(0, 1, 2, 3)))
+    put("aurea.3d.force_field", EffectHuman(name = R.string.fx3d_name_force,
+        keywords = "force field campo de forca ima magnet atrair attract puxar pull repelir repel afastar push orbita orbit gravidade gravity girar em volta swirl galaxia galaxy 3d",
+        principal = listOf(0, 1, 2, 5, 9)))
     put("aurea.camera.motion", EffectHuman(name = R.string.fx3d_name_camera_motion,
         keywords = "camera tremor shake mao handheld orbita orbit dolly zoom vertigem vertigo foco focus automatico 3d",
         principal = listOf(0)))
@@ -1362,7 +1369,7 @@ private fun MutableMap<Int, EffectHuman>.humanPart3() {
     put("aurea.time.optical_retime", EffectHuman(
         name = R.string.fx_name_optical_retime,
         keywords = "retime optico optical retime twixtor kee flow retime camera lenta slow motion slowmo super slow optical flow vetores interpolar interpolacao quadros frame interpolation velocidade numero do quadro frame number remapear tempo time remap timewarp suave duplicados repetidos duplicate frames chronos topaz camara lenta rife neural ia ai fantasma ghosting deformacao warping inverse forward smart blend motion weighted blend замедленная съемка замедление स्लो मोशन धीमी गति حركة بطيئة gerak lambat",
-        principal = listOf(1, 2, 3, 4, 5, 6, 8, 11),
+        principal = listOf(2, 4, 11),   // velocidade, qualidade e desfoque; o resto em Mais
         params = mapOf(
             8 to ParamHuman(decimals = 0),
             // Fração de obturador como nos plugins (0,5 = 180°), nunca "50%".
@@ -1377,7 +1384,7 @@ private fun MutableMap<Int, EffectHuman>.humanPart3() {
     put("aurea.hyper.enchance", EffectHuman(
         name = R.string.hyper_preset_enchance,
         keywords = "aurea enhance enchance reconstrução upscale 2x super resolution detalhes imagem vídeo nitidez qualidade melhorar compressão restaurar sharpen edit cor look grão grain",
-        principal = listOf(0, 1, 2, 3),
+        principal = listOf(0, 1, 2, 3, 4),
         params = mapOf(
             0 to ParamHuman(label = R.string.fxl_amount, suffix = "%", decimals = 0),
             1 to ParamHuman(suffix = "%", decimals = 0),
@@ -2324,7 +2331,7 @@ private fun MutableMap<Int, EffectHuman>.humanPart5() {
         principal = listOf(0, 1, 2, 3, 4, 5), params = mapOf(2 to ParamHuman(decimals = 2), 3 to ParamHuman(decimals = 0))))
     // 0.4.6: efeitos novos (GapEffects046.cpp).
     put("aurea.distort.swirl", EffectHuman(name = R.string.fx046_name_swirl,
-        keywords = "swirl twirl redemoinho girar espiral vortex", principal = listOf(0, 1, 2, 3)))
+        keywords = "swirl twirl redemoinho girar espiral vortex", principal = listOf(0, 1, 2, 3, 4)))
     put("aurea.distort.polar_coordinates", EffectHuman(name = R.string.fx046_name_polar,
         keywords = "polar coordinates coordenadas polares circulo planeta tiny planet", principal = listOf(0, 1, 2)))
     put("aurea.distort.tunnel", EffectHuman(name = R.string.fx046_name_tunnel,

@@ -106,13 +106,18 @@ public:
         if (e.b(kResize) && opacity > 0 && (distance > 0 || softness > 0)) {
             const f64 k = 1 / (1 - std::min(distance, .75));
             const auto project = [&](f64 v, f64 l) { return (v - l) * k + l; };
-            f64 left = std::min(project(-pad, lx), project(width + 2 * pad, lx)) - 1;
-            f64 right = std::max(project(-pad, lx), project(width + 2 * pad, lx)) + 2;
-            f64 top = std::min(project(-pad, ly), project(height + 2 * pad, ly)) - 1;
-            f64 bottom = std::max(project(-pad, ly), project(height + 2 * pad, ly)) + 2;
+            // Um efeito anterior (Motion Tile) pode já ter ampliado a camada.
+            const f64 x0 = std::min(0.0, static_cast<f64>(input.region.x)) - pad;
+            const f64 y0 = std::min(0.0, static_cast<f64>(input.region.y)) - pad;
+            const f64 x1 = std::max(width, static_cast<f64>(input.region.x) + input.region.w) + 2 * pad;
+            const f64 y1 = std::max(height, static_cast<f64>(input.region.y) + input.region.h) + 2 * pad;
+            f64 left = std::min(project(x0, lx), project(x1, lx)) - 1;
+            f64 right = std::max(project(x0, lx), project(x1, lx)) + 2;
+            f64 top = std::min(project(y0, ly), project(y1, ly)) - 1;
+            f64 bottom = std::max(project(y0, ly), project(y1, ly)) + 2;
             if (!shadowOnly) {
-                left = std::min(left, -pad); right = std::max(right, width + 2 * pad);
-                top = std::min(top, -pad); bottom = std::max(bottom, height + 2 * pad);
+                left = std::min(left, x0); right = std::max(right, x1);
+                top = std::min(top, y0); bottom = std::max(bottom, y1);
             }
             left = std::floor(left); top = std::floor(top);
             const f64 w = std::min(std::floor(right) - left, 30000.), h = std::min(std::floor(bottom) - top, 30000.);

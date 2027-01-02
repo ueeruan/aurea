@@ -1,0 +1,62 @@
+#version 450
+// AureaEnchance v6 (network): the last layer's 48 channels (R, G, B x 4x4
+// pixels of the 2x picture, pixel shuffle 4) added to the frame itself,
+// enlarged bilinearly in sRGB as in training. The frame is NOT reduced first:
+// what it already resolves stays (v5 rebuilt it from half size and lost it).
+// At 1x each output pixel is the mean of its 2x2 pixels of the 2x picture.
+// Not opaque, or outside SDR: the compositor's sampling of the original.
+#include "../common/bindings.glsl"
+#include "../common/color.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = AUREA_TEX0) uniform sampler2D features;   // last layer, grid columns = p.dims.z
+layout(set = 0, binding = AUREA_TEX1) uniform sampler2D prepared;   // the strip at full size, straight sRGB + alpha (linear filter, clamped)
+layout(set = 0, binding = AUREA_TEX2) uniform sampler2D source;     // the whole layer (linear, premultiplied)
+layout(set = 0, binding = AUREA_PARAMS, std140) uniform Params {
+    ivec4 dims;      // half width, strip height (half rows), grid columns, scale (1 or 2)
+    ivec4 region;    // strip's first half row, first kept half row, end of kept half rows, source height
+    ivec4 size;      // source width
+    vec4 settings;   // amount
+} p;
+layout(set = 0, binding = AUREA_IMG0, rgba16f) writeonly uniform image2D target;
+
+vec4 base(vec2 fine, vec2 pitch) { return textureLod(prepared, (fine + 0.5) * 0.5 * pitch, 0.0); }
+
+void main() {
+    ivec2 pos = ivec2(gl_GlobalInvocationID.xy);
+    if (pos.x >= p.dims.x || pos.y < p.region.y || pos.y >= p.region.z) return;
+    int s = p.dims.w, block = 2 * s;
+    ivec2 outSize = ivec2(p.size.x, p.region.w) * s;
+    vec2 pitch = 1.0 / vec2(p.dims.xy * 2);
+    float gain = p.settings.x;
+    ivec2 origin = (pos + ivec2(0, p.region.x)) * block;   // first output pixel of this block
+    vec4 res[12];
+    for (int g = 0; g < 12; ++g)
+        res[g] = texelFetch(features, ivec2(g % p.dims.z, g / p.dims.z) * p.dims.xy + pos, 0);
+    for (int oy = 0; oy < block; ++oy)
+        for (int ox = 0; ox < block; ++ox) {
+            ivec2 dst = origin + ivec2(ox, oy);
+            if (any(greaterThanEqual(dst, outSize))) continue;
+            if (s == 1) {
+                vec4 own = texelFetch(prepared, pos * 2 + ivec2(ox, oy), 0);
+                if (own.a < 1.0) { imageStore(target, dst, texelFetch(source, dst, 0)); continue; }
+                vec3 sum = vec3(0.0);
+                for (int i = 0; i < 4; ++i) {
+                    ivec2 f = ivec2(ox, oy) * 2 + ivec2(i & 1, i >> 1);
+                    vec3 d = vec3(res[f.y][f.x], res[4 + f.y][f.x], res[8 + f.y][f.x]);
+                    sum += clamp(base(vec2(pos * 4 + f), pitch).rgb + d, 0.0, 1.0);
+                }
+                imageStore(target, dst, vec4(srgb_to_linear(clamp(mix(own.rgb, sum * 0.25, gain), 0.0, 1.0)), 1.0));
+                continue;
+            }
+            vec4 own = base(vec2(pos * 4 + ivec2(ox, oy)), pitch);
+            // The layer sampler reads a transparent border across the outermost
+            // half-texel: keep that coverage at the edge of the 2x result.
+            if (own.a < 0.999 || any(equal(dst, ivec2(0))) || any(equal(dst, outSize - 1))) {
+                imageStore(target, dst, textureLod(source, (vec2(dst) + 0.5) / vec2(outSize), 0.0));
+                continue;
+            }
+            vec3 d = vec3(res[oy][ox], res[4 + oy][ox], res[8 + oy][ox]);
+            imageStore(target, dst, vec4(srgb_to_linear(clamp(own.rgb + d * gain, 0.0, 1.0)), 1.0));
+        }
+}

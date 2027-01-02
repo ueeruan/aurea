@@ -406,6 +406,7 @@ enum EffectI18nTable {
     aurea.distort.swirl|1|radius|fxl_radius|
     aurea.distort.swirl|2|angle|fxl_angle|
     aurea.distort.swirl|3|mix|fxl_mix|
+    aurea.distort.swirl|4|edges|fxl_edges|fxo_transparent,fxo_mirror,fxo_repeat
     aurea.distort.polar_coordinates|0|mode|fxl_conversion|fxo_rectangular_to_polar,fxo_polar_to_rectangular
     aurea.distort.polar_coordinates|1|amount|fx045g_amount|
     aurea.distort.polar_coordinates|2|rotation|fx_rotacao|
@@ -2361,6 +2362,11 @@ enum EffectI18nTable {
     aurea.distort.curl|4|back_color|fx_deform_back_color|
     aurea.distort.curl|5|shading|fx_deform_lighting|
     aurea.distort.curl|6|mix|fxl_mix|
+    aurea.distort.bend_arc|0|angle|fx3_curvatura|
+    aurea.distort.bend_arc|1|direction|fxl_direction|
+    aurea.distort.bend_arc|2|center|fxl_center|
+    aurea.distort.bend_arc|3|range|scene_light_range|
+    aurea.distort.bend_arc|4|mix|fxl_mix|
     aurea.distort.page_turn|0|progress|fx_progresso|
     aurea.distort.page_turn|1|direction|fxl_direction|
     aurea.distort.page_turn|2|radius|fxl_radius|
@@ -2383,6 +2389,29 @@ enum EffectI18nTable {
     aurea.distort.liquid_glass|10|rim_light|fxl_rim_light|
     aurea.distort.liquid_glass|11|light_direction|fx_deform_light_direction|
     aurea.distort.liquid_glass|12|mix|fxl_mix|
+    aurea.stylize.liquid_lens|0|shape|fx_forma|fxo_automatic_2,sh_shape_capsule,fxo_rectangle,fxo_circle,fxlg_from_layer
+    aurea.stylize.liquid_lens|1|style|fxlg_style|fxlg_regular,fxo_transparent
+    aurea.stylize.liquid_lens|2|center|fxl_center|
+    aurea.stylize.liquid_lens|3|width|fxl_width|
+    aurea.stylize.liquid_lens|4|height|fxl_cloud_height|
+    aurea.stylize.liquid_lens|5|corner|fxl_corner_radius|
+    aurea.stylize.liquid_lens|6|strength|fxl_refraction|
+    aurea.stylize.liquid_lens|7|edge|fxl_edge_thickness|
+    aurea.stylize.liquid_lens|8|light_angle|fx_deform_light_direction|
+    aurea.stylize.liquid_lens|9|rim|fxl_rim_light|
+    aurea.stylize.liquid_lens|10|blur|fxl_glass_blur|
+    aurea.stylize.liquid_lens|11|adapt|fxlg_adapt|
+    aurea.stylize.liquid_lens|12|vibrance|fxl_vibrance|
+    aurea.stylize.liquid_lens|13|dispersion|fxl_chromatic_dispersion|
+    aurea.stylize.liquid_lens|14|shadow|fxl_shadow|
+    aurea.stylize.liquid_lens|15|tint|fxl_glass_color|
+    aurea.stylize.liquid_lens|16|join|fxlg_join|
+    aurea.stylize.liquid_lens|17|center_b|fxlg_center_b|
+    aurea.stylize.liquid_lens|18|width_b|fxlg_width_b|
+    aurea.stylize.liquid_lens|19|height_b|fxlg_height_b|
+    aurea.stylize.liquid_lens|20|merge|fxlg_merge|
+    aurea.stylize.liquid_lens|21|shape_layer|fxlg_shape_layer|
+    aurea.stylize.liquid_lens|22|mix|fxl_mix|
     aurea.transition.noise_dissolve|0|completion|fx_conclusao|
     aurea.transition.noise_dissolve|1|scale|fx_tamanho_ruido|
     aurea.transition.noise_dissolve|2|detail|fxl_detail|
@@ -3591,6 +3620,7 @@ enum EffectI18nTable {
     aurea.hyper.enchance|1|detail|fxl_detail|
     aurea.hyper.enchance|2|look|fxl_edit_color|
     aurea.hyper.enchance|3|grain|fxo_film_grain|
+    aurea.hyper.enchance|4|model|fxl_enchance_model|fxo_enchance_classic,fxo_enchance_new
     aurea.hyper.clean|0|denoise|fxl_reduce_noise|
     aurea.hyper.clean|1|deblock|fxl_remove_compression_blocks|
     aurea.hyper.clean|2|deinterlace|fxl_deinterlace|fxo_off,fxo_auto,fxo_always
@@ -8198,6 +8228,25 @@ enum EffectI18nTable {
     aurea.3d.physics|11|shape|fxl_collision_shape|fxo_automatic_2,fxo_block,fxo_sphere
     aurea.3d.physics|12|reverse|fxl_assemble_reverse|
     aurea.3d.physics|13|duration|fxl_assembly_duration|
+    aurea.3d.force_field|0|mode|fxl_mode|fxo_pull,fxo_force_push
+    aurea.3d.force_field|1|strength|fxl_strength|
+    aurea.3d.force_field|2|range|fx_diffusion_reach|
+    aurea.3d.force_field|3|softness|fxl_softness|
+    aurea.3d.force_field|4|gap|fxl_minimum_distance|
+    aurea.3d.force_field|5|orbit|fxl_force_orbit|
+    aurea.3d.force_field|6|orbit_axis|fxl_force_axis|fxo_force_flat,fxo_force_upright,fxo_force_facing
+    aurea.3d.force_field|7|tilt|fxl_force_tilt|
+    aurea.3d.force_field|8|spin|fxl_force_spin|
+    aurea.3d.force_field|9|delay|fxl_force_delay|
+    aurea.3d.force_field|10|bounce|fxl_force_spring|
+    aurea.3d.force_field|11|variation|fxl_variation|
+    aurea.3d.force_field|12|enter|fxl_force_enter|
+    aurea.3d.force_field|13|who|fxl_force_who|fx_browser_all,fxo_force_only,fxo_force_except
+    aurea.3d.force_field|14|layer_a|fxl_force_object_1|
+    aurea.3d.force_field|15|layer_b|fxl_force_object_2|
+    aurea.3d.force_field|16|layer_c|fxl_force_object_3|
+    aurea.3d.force_field|17|layer_d|fxl_force_object_4|
+    aurea.3d.force_field|18|seed|fxl_seed|
     aurea.camera.motion|0|shake|fxl_handheld_camera|
     aurea.camera.motion|1|shake_position|fxl_position_shake|
     aurea.camera.motion|2|shake_rotation|fxl_rotation_shake|
@@ -8385,6 +8434,7 @@ enum EffectI18nTable {
     aurea.color.space_transform|0|input|fxt_interprets_the_rgb_values_in_this_space
     aurea.distort.turbulence|11|pinning|fxt_pinning_holds_the_image_at_the_layer_s_e
     aurea.light.deep_glow|0|threshold|fxt_only_what_is_brighter_than_the_threshold
+    aurea.stylize.liquid_lens|0|shape|fxlg_tip_shape
     aurea.distort.ripple|6|speed|fxl_sea_tip_ripple_speed
     aurea.transition.venetian_blinds|5|width|fxt_0_width_comes_from_the_number_of_bands
     aurea.distort.mirror|4|mode|fxt_overlay_copy_the_layer_stays_whole_and_t
@@ -8412,6 +8462,7 @@ enum EffectI18nTable {
     aurea.enhance.video|10|temporal_frames|fxt_frames_on_each_side_used_by_noise_reduct
     aurea.utility.copy_background|0|window|fxt_effects_after_this_one_act_on_the_layers
     aurea.hyper.upscale|0|scale|fxt_upscales_the_layer_when_it_appears_large
+    aurea.hyper.enchance|4|model|fxt_enchance_model
     aurea.hyper.clean|2|deinterlace|fxt_automatic_acts_only_when_the_frame_shows
     aurea.hyper.clean|3|frames|fxt_frames_on_each_side_aligned_by_motion_1
     aurea.hyper.clean|4|path|fxt_the_preview_always_uses_turbo_lite_and_m_2
@@ -8449,6 +8500,7 @@ enum EffectI18nTable {
     aurea.shape3d.cloud|1|seed|fxt_each_number_gives_another_cloud_of_the_s
     aurea.shape3d.cloud|37|edit_quality|fxt_the_preview_uses_this_quality_the_export
     aurea.3d.scatter_surface|0|surface|fxl_tp_tip_surface
+    aurea.3d.force_field|12|enter|fxt_force_enter
     aurea.blur.compound|0|blur_layer|fxl_tp_tip_compound
     aurea.light.contour_lights|0|input_layer|fxl_tp_tip_contour
     aurea.generate.write_on|0|brush_position|fxl_tp_tip_brush
@@ -8653,6 +8705,9 @@ enum EffectI18nTable {
     aurea.3d.physics|1|physics_world|fxs_world
     aurea.3d.physics|2|physics_impulse|fxs_initial_impulse
     aurea.3d.physics|3|physics_more|fxs_collision_and_assembly
+    aurea.3d.force_field|1|force_orbit|fxo_orbit
+    aurea.3d.force_field|2|force_spring|core2_fx_motion_mode
+    aurea.3d.force_field|3|force_who|fxl_force_who
     aurea.camera.motion|1|camera_shake|fxl_handheld_camera
     aurea.camera.motion|2|camera_orbit|fxs_orbit_and_zoom
     aurea.camera.motion|3|camera_focus|fxs_autofocus

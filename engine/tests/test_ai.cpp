@@ -78,9 +78,8 @@ extern "C" unsigned char* stbi_load_from_memory(const unsigned char*, int, int*,
 extern "C" void stbi_image_free(void*);
 
 namespace {
-/// A imagem das prévias de efeito do app (procedural desde 0.2.4, gerada por
-/// build/gerar_previa_efeitos.py): um vaso no centro, sobre uma mesa, diante de
-/// uma parede escura distante — perto e longe sem ambiguidade.
+/// A imagem das prévias de efeito do app (2.0.0: a foto enviada pelo dono): uma
+/// pessoa no centro, diante de um fundo escuro distante — perto e longe sem ambiguidade.
 bool depth_test_photo(std::vector<u8>& rgba, u32& w, u32& h) {
     const std::string path = std::string(AUREA_APP_PRESETS_DIR) + "/../previa_efeitos.jpg";
     std::FILE* f = std::fopen(path.c_str(), "rb");
@@ -105,7 +104,7 @@ f32 depth_region_mean(const std::vector<f32>& d, u32 x0, u32 y0, u32 x1, u32 y1)
 }
 }
 
-// Qual lado é perto: a disparidade do objeto central (o vaso) tem de passar a
+// Qual lado é perto: a disparidade do objeto central (a pessoa) tem de passar a
 // do fundo (cantos de cima). CPU e Vulkan (quando há) dão o mesmo mapa.
 AUREA_TEST(Ai, DepthModelSeesTheCentralSubjectNearerThanTheBackground) {
     std::vector<u8> photo;

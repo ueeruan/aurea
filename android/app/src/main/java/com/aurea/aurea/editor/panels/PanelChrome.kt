@@ -1,6 +1,6 @@
 package com.aurea.aurea.editor.panels
 
-import com.aurea.aurea.ui.ds.MinKeyBar
+import com.aurea.aurea.ui.ds.MinTrailRail
 import com.aurea.aurea.ui.ds.MinTabs
 import com.aurea.aurea.ui.ds.MinTab
 import com.aurea.aurea.ui.ds.LocalAureaMin
@@ -488,9 +488,8 @@ internal class PanelRail(
     val onMore: (() -> Unit)? = null,
     val moreActive: Boolean = false,
     val supportsAnimation: Boolean = true,
-    /** Barra de keyframes do desenho sem caixas (Efeitos) e as opções do efeito aberto, no fim dela. */
-    val keyBar: Boolean = false,
-    val keyBarOptions: List<MenuEntry>? = null,
+    /** O trilho do desenho sem caixas (Efeitos): os menus dele; o ◆ e a curva são os daqui. */
+    val trail: com.aurea.aurea.ui.ds.MinTrail? = null,
     // Omega efeitos (área 07): o ⋯ a 15 % e sem toque (o ⋯ da lista de efeitos
     // fica inativo com os controles de um efeito abertos, como na referência).
     val moreEnabled: Boolean = true,
@@ -558,18 +557,18 @@ internal fun PanelFrame(
         PublishBarActions(rail.moreEntries)
         Column(modifier.fillMaxSize().testTag("panel.frame")) {
             if (tabs.size >= 2) MinTabs(tabs.map { MinTab(it.id, it.label, it.tag ?: "panel.tab.${it.id}") }, selectedTab, onTab)
-            Column(
-                Modifier.fillMaxWidth().weight(1f).testTag("panel.content")
-                    .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-            ) { androidx.compose.runtime.CompositionLocalProvider(com.aurea.aurea.ui.ds.LocalMinKeyBar provides rail.keyBar) { content() } }
+            Row(Modifier.fillMaxWidth().weight(1f)) {
+                if (rail.trail != null) MinTrailRail(
+                    rail.trail, look = rail.keyframeLook, onKey = rail.onKeyframe,
+                    onKeyLong = if (rail.onDeleteAllKeyframes != null) ({ if (rail.keyframeLook == KeyframeLook.KeyHere) askDeleteAll = true }) else null,
+                    onCurve = rail.onCurve?.let { open -> { if (rail.curveReady) open() else curveWarning = true } },
+                )
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().testTag("panel.content")
+                        .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                ) { androidx.compose.runtime.CompositionLocalProvider(com.aurea.aurea.ui.ds.LocalMinTrail provides (rail.trail != null)) { content() } }
+            }
             if (trailing != null) trailing()
-            if (rail.keyBar) MinKeyBar(
-                look = rail.keyframeLook, onKey = rail.onKeyframe,
-                onKeyLong = if (rail.onDeleteAllKeyframes != null) ({ if (rail.keyframeLook == KeyframeLook.KeyHere) askDeleteAll = true }) else null,
-                curveOn = rail.curveReady,
-                onCurve = rail.onCurve?.let { open -> { if (rail.curveReady) open() else curveWarning = true } },
-                expression = rail.expression, onExpression = rail.onExpression, options = rail.keyBarOptions,
-            )
         }
     } else Column(
         modifier

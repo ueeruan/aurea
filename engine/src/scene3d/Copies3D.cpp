@@ -8,6 +8,7 @@
 #include "aurea/effects/ShakeMotion.hpp"
 #include "aurea/platform/DevicePolicy.hpp"
 #include "aurea/scene3d/Deform3D.hpp"
+#include "aurea/scene3d/ForceField3D.hpp"
 #include "aurea/scene3d/Physics3D.hpp"
 #include "aurea/scene3d/RepeatLayout.hpp"
 #include "aurea/scene3d/SceneAsset.hpp"
@@ -338,7 +339,7 @@ bool active(const Layer& layer, const SceneAsset& asset) {
 }
 
 bool moves(const Composition& comp, const Layer& layer) noexcept {
-    if (physics3d::find(layer)) return true;
+    if (physics3d::find(layer) || force_field3d::present(comp)) return true;
     if (const EffectInstance* scatter = find(layer, kSurfaceKey))
         if (const Layer* target = surface_layer(comp, layer, *scatter))
             return target->animated() || !target->effects.empty() || target->parent.valid();
@@ -376,6 +377,7 @@ void evaluate(const Composition& comp, const Layer& layer, const SceneAsset& ass
         }
     }
     place(comp, layer, asset, time, access, out);
+    force_field3d::move_copies(comp, layer, time, out);   // cada cópia é um objeto do Campo de força
 }
 
 std::shared_ptr<const std::vector<SurfacePoint>> surface_points(const std::shared_ptr<const SceneAsset>& surface, u32 count,

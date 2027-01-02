@@ -1090,6 +1090,36 @@ enum Elastic {
     }
 }
 
+/// 2.0.0: a linha cujo clipe está fora do trecho de tempo à vista. Sem marca nenhuma a lista
+/// rolada parecia vazia ("some tudo"); agora a borda mostra de que lado o clipe está, e tocar
+/// nela leva o cabeçote até ele. Par do TimelineMath.kt.
+enum EdgeFlag {
+    /// −1 = o clipe ficou à esquerda; 1 = à direita; 0 = aparece entre `left` e `right`.
+    static func side(_ x0: CGFloat, _ x1: CGFloat, left: CGFloat, right: CGFloat) -> Int {
+        if x1 <= left { return -1 }
+        return x0 >= right ? 1 : 0
+    }
+
+    /// O trecho mais perto da vista e o lado dele; nil quando algum trecho aparece.
+    static func nearest(_ spans: [(CGFloat, CGFloat)], left: CGFloat, right: CGFloat) -> (index: Int, side: Int)? {
+        var best: (index: Int, side: Int)?
+        var bestGap = CGFloat.greatestFiniteMagnitude
+        for (i, span) in spans.enumerated() {
+            let side = side(span.0, span.1, left: left, right: right)
+            if side == 0 { return nil }
+            let gap = side < 0 ? left - span.1 : span.0 - right
+            if gap < bestGap { bestGap = gap; best = (i, side) }
+        }
+        return best
+    }
+
+    /// O quadro a que o toque leva: o começo do clipe que vem, o último do que já passou.
+    static func frame(start: Int32, end: Int32, side: Int) -> Int32 { side > 0 ? start : max(start, end - 1) }
+
+    /// Largura máxima da marca: um pouco mais de um terço da área dos clipes.
+    static func maxWidth(left: CGFloat, right: CGFloat) -> CGFloat { max(0, right - left) * 0.38 }
+}
+
 /// As barras finas de rolagem da linha do tempo (mesma gravação).
 enum ScrollBars {
     static let hold: TimeInterval = 0.8

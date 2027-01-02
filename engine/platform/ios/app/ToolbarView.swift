@@ -561,6 +561,11 @@ struct TopBarView: View {
                     out.append(.item(AureaText.t("layer_replace_media"), glyph: CupertinoGlyph.Arrow2Squarepath,
                                      submenu: [better, replace], enabled: !row.locked))
                 } else { out.append(replace) }
+            // AureaEnchance Image 1.0: a foto restaurada e ampliada (ImageEnhanceView.swift).
+            case .enhanceImage:
+                out.append(.item(AureaText.t("image_enhance_title"), glyph: CupertinoGlyph.Sparkles,
+                                 sublabel: AureaText.t("image_enhance_detail"), enabled: !row.locked,
+                                 tag: "layer.menu.enhanceImage") { model.openImageEnhance(row.id) })
             // 0.4.5: Remover fundo — o efeito na camada e, no vídeo, a análise do clipe.
             case .removeBackground:
                 out.append(.item(AureaText.t("bg_remove_action"), glyph: CupertinoGlyph.PersonCropCircle,
@@ -2369,7 +2374,7 @@ enum LayerMenuAction: CaseIterable {
     case lock, hide, solo, keyframeTracks, duplicate, pullToPlayhead, bringForward, sendBackward
     case labels
     case flip, clipMask, convertOutline, enterGroup, ungroup, groupMenu
-    case replaceMedia, removeBackground, mediaInfo, extractAudio
+    case replaceMedia, enhanceImage, removeBackground, mediaInfo, extractAudio
 }
 
 /// As linhas do ⋮ para a camada (tipos: 1 vídeo, 2 imagem, 3 áudio, 5 forma, 12 grupo).
@@ -2384,7 +2389,9 @@ func layerMenuActions(kind: UInt32, clipMask: Bool, canConvertOutline: Bool) -> 
         if kind == 12 { out.append(contentsOf: [.enterGroup, .ungroup]) }
         out.append(.groupMenu)
     }
-    if media { out.append(contentsOf: [.replaceMedia, .removeBackground]) }
+    if media { out.append(.replaceMedia) }
+    if kind == 2 { out.append(.enhanceImage) }
+    if media { out.append(.removeBackground) }
     if media || kind == 3 { out.append(.mediaInfo) }
     if kind == 1 { out.append(.extractAudio) }
     return out
@@ -2430,6 +2437,7 @@ extension AureaModel {
         case .animation: return AureaText.t("panel_animacao")
         case .character: return AureaText.t("l2d_title")
         case .bones: return AureaText.t("bones2d_title")
+        case .mockup: return AureaText.t("mock_fields")
         case .motionSculpt: return AureaText.t(selectedLayer?.kind == 8 ? "camera_sculpt_title" : "sculpt_title")
         }
     }

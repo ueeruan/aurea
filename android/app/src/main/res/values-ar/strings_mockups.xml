@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 01/2027: biblioteca de modelos do editor -->
+<resources>
+    <string name="mock_title">قوالب</string>
+    <string name="mock_fields">الحقول</string>
+    <string name="mock_all">الكل</string>
+    <string name="mock_favorites">المفضلة</string>
+    <string name="mock_favorite">إضافة إلى المفضلة</string>
+    <string name="mock_unfavorite">إزالة من المفضلة</string>
+    <string name="mock_no_favorites">تظهر هنا القوالب التي تضيفها إلى المفضلة.</string>
+    <string name="mock_search">ابحث عن قالب</string>
+    <string name="mock_clear">مسح البحث</string>
+    <string name="mock_empty">لا يوجد قالب بهذا الاسم.</string>
+    <string name="mock_which_music">أي أغنية يتابع؟</string>
+    <string name="mock_import_music">استيراد موسيقى</string>
+    <string name="mock_add">إضافة</string>
+    <string name="mock_failed">تعذّر تغيير القالب. حاول مرة أخرى.</string>
+    <string name="mock_not_model">اختر قالبًا لتعديل حقوله.</string>
+    <string name="mock_color">اللون</string>
+    <string name="mock_theme">الخلفية</string>
+    <string name="mock_dark">داكن</string>
+    <string name="mock_light">فاتح</string>
+    <string name="mock_duration">المدة</string>
+    <string name="mock_choose">اختيار</string>
+    <string name="mock_replace">استبدال</string>
+    <string name="mock_remove">إزالة</string>
+    <string name="mock_music">الموسيقى</string>
+    <string name="mock_no_music">بدون</string>
+    <string name="mock_span">الوقت المعروض</string>
+    <string name="mock_span_part">المقطع في الفيديو</string>
+    <string name="mock_span_full">الأغنية كاملة</string>
+</resources>

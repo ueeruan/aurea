@@ -480,7 +480,7 @@
     <string name="panel_desligada_propriedade_usa_keyframes">关闭后，此属性使用关键帧数值。</string>
     <string name="panel_desligar_efeito">关掉效果</string>
     <string name="panel_desligar_efeitos">关闭效果</string>
-    <string name="panel_desligar_todos">全部关掉</string>
+    <string name="panel_desligar_todos">全部隐藏</string>
     <string name="panel_deslize_ajustar_profundidade_toque_z_voltar">滑动以调整深度 □ 调水 Z 返回 X/Y</string>
     <string name="panel_deslize_mover_camada">滑动以移动图层</string>
     <string name="panel_deslize_mover_toque_z_profundidade">滑动以移动 □ 冲洗 Z 深度</string>
@@ -593,7 +593,7 @@
     <string name="panel_ligada">开启</string>
     <string name="panel_ligar_efeito">启动效果</string>
     <string name="panel_ligar_efeitos">打开效果</string>
-    <string name="panel_ligar_todos">全部打开</string>
+    <string name="panel_ligar_todos">全部显示</string>
     <string name="panel_limite_canto">角限制</string>
     <string name="panel_limpar_busca">清除搜索</string>
     <string name="panel_linear">线性</string>
@@ -3528,8 +3528,8 @@
     <string name="pn_blend_exclude">排除</string>
     <string name="pn_blend_mask_desc">翻转下层到此层的形状</string>
     <string name="pn_blend_exclude_desc">将这一层的形状从下面的层切开</string>
-    <string name="gizmo_trackball_hint">轨道球: 拖动球以自由旋转; 红色、 绿色和蓝色环仅围绕 X、 Y 或 Z 旋转; 灰色环围绕视图旋转</string>
-    <string name="gizmo_axes_hint">舞台箭头: X 红色、 Y 绿色、 Z 蓝色; 拖动轴的末端只改变该轴</string>
+    <string name="gizmo_trackball_hint">舞台弧线：拖动 X、Y 或 Z 的圆点，只绕该轴旋转；拖动中间可自由旋转；在弧线外侧拖动则绕视图旋转</string>
+    <string name="gizmo_axes_hint">舞台箭头：拖动 X、Y 或 Z 的末端，只改变该轴</string>
     <string name="fx_name_mesh_warp">网格扭曲</string>
     <string name="mesh_warp_reset">重置网格</string>
     <string name="mesh_warp_hint">拖动视频上的网格点。拍一个点来显示它的把手。</string>
@@ -6316,4 +6316,18 @@
     <string name="fxo_behind_objects">在物体后面</string>
     <string name="fxo_fades_when_covered">被遮挡时消失</string>
     <string name="fxo_always_in_front">始终在前面</string>
+    <string name="aclean_tab">净化声音</string>
+    <string name="aclean_title">净化声音</string>
+    <string name="aclean_denoise">去除噪音</string>
+    <string name="aclean_voice">增强人声</string>
+    <string name="aclean_amount">强度</string>
+    <string name="aclean_split">分离人声和音乐</string>
+    <string name="aclean_refresh">净化新片段</string>
+    <string name="aclean_working">正在净化 %1$d%%</string>
+    <string name="aclean_splitting">正在分离 %1$d%%</string>
+    <string name="aclean_cancel">取消</string>
+    <string name="aclean_done">声音已净化</string>
+    <string name="aclean_split_done">人声和音乐已分成两个图层</string>
+    <string name="aclean_layer_voice">人声</string>
+    <string name="aclean_layer_music">伴奏</string>
 </resources>

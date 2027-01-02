@@ -356,8 +356,8 @@ AUREA_TEST(ExportSourceStartupGpu, TwoRetiringSourcesBoundAdmissionAndReleaseAll
         AUREA_CHECK_EQ(factory.state->active.load(), attempt + 1);
     }
     ExportSettings settings; settings.height = 36;
-    AUREA_CHECK_EQ(rig.e.start_export(settings, "nao-usado.mp4").code(), Errc::BudgetExceeded);
-    AUREA_CHECK_EQ(rig.e.start_image_export(ImageExportSettings{}, "nao-usado.png").code(), Errc::BudgetExceeded);
+    AUREA_CHECK_EQ(rig.e.start_export(settings, "nao-usado.mp4").code(), Errc::Busy);
+    AUREA_CHECK_EQ(rig.e.start_image_export(ImageExportSettings{}, "nao-usado.png").code(), Errc::Busy);
     AUREA_CHECK_EQ(factory.state->entered.load(), 2u);
     factory.state->release.store(true);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);

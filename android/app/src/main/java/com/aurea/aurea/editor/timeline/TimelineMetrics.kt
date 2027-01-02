@@ -235,6 +235,12 @@ internal class TimelineMetrics(
     val omegaLockCy = dp(7f)
     /** Alça ≡ da linha: 8 × 7 dp a 5 dp da borda direita; o toque longo nela reordena. */
     val omegaGripRight = dp(5f)
+    // 2.0.0: a folhinha do clipe fora da vista (EdgeFlag). Par do TimelineMath.swift.
+    val edgeFlagRight = dp(25f)
+    val edgeFlagGap = dp(4f)
+    val edgeFlagHeight = dp(22f)
+    val edgeFlagArrow = dp(18f)
+    val edgeFlagInset = dp(9f)
     val omegaGripWidth = dp(8f)
     val omegaGripZone = dp(if (am) 35f else 30f)
     /** Tempo atual: aba de 70 × 18 com o canto de cima à esquerda chanfrado. */

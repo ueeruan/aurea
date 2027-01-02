@@ -656,6 +656,7 @@ private fun rememberStudioActions(store: EditorStore, ui: EditorUi): StudioActio
             val blend = StudioTool("blend", EditIcon.Blend, R.string.studio_blend) { open(EditorPanel.Appearance) }
             val volume = StudioTool("volume", EditIcon.Speaker, R.string.edit_clip_volume) { StudioRequests.fades = false; open(EditorPanel.Audio) }
             val cutout = StudioTool("cutout", EditIcon.Cutout, R.string.studio_cutout) { pause(); if (store.removeBackground(layer.id)) open(EditorPanel.Effects) }
+            val enhance = StudioTool("enhance", EditIcon.Filters, R.string.image_enhance_short) { pause(); store.openImageEnhance(layer.id) }
             val swap = StudioTool("replace", EditIcon.Replace, R.string.edit_clip_replace) {
                 pause()
                 target = layer.id
@@ -678,7 +679,7 @@ private fun rememberStudioActions(store: EditorStore, ui: EditorUi): StudioActio
                         add(volume)
                     }
                     layer.adjustment || layer.kind == LayerType.Adjustment.kind -> addAll(listOf(fx, blend))
-                    layer.kind == LayerType.Image.kind -> addAll(listOfNotNull(transform, fx, live2d, preset, cutout, swap, blend))
+                    layer.kind == LayerType.Image.kind -> addAll(listOfNotNull(transform, fx, live2d, preset, enhance, cutout, swap, blend))
                     layer.kind == LayerType.Video.kind -> {
                         addAll(listOf(transform, fx, preset, cutout, swap))
                         add(StudioTool("speed", EditIcon.Speed, R.string.edit_clip_speed) { pause(); actions.sheet = StudioSheet.Speed })

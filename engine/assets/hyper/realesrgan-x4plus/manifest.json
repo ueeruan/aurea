@@ -1,0 +1,19 @@
+{
+  "id": "realesrgan-x4plus",
+  "use": "AureaEnchance Image 1.0 (fotos)",
+  "source": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth",
+  "license": "BSD-3-Clause (codigo e pesos), Copyright (c) 2021, Xintao Wang",
+  "source_sha256": "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1",
+  "converted_by": "tools/photo_enhance_model.py",
+  "precision": "fp16",
+  "files": {
+    "x4plus-fp16.bin": {
+      "sha256": "3fd05236a1df65c032f0284eefbd893b178c1a258ea367d9fb9dfc29e4a4d631",
+      "bytes": 33424520
+    },
+    "x4plus-fp16.param": {
+      "sha256": "ac25cb4c13de21943c2b12414d9c275e5c19480be9e92a5da1d24d70b4b9cb8d",
+      "bytes": 92122
+    }
+  }
+}

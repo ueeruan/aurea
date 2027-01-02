@@ -12,6 +12,8 @@ set(hyper_asset_root "${CMAKE_CURRENT_SOURCE_DIR}/assets/hyper")
 set(AUREA_HYPER_ASSETS
     realesr-general-x4v3/srvgg-x4.param realesr-general-x4v3/x4v3.bin16 realesr-general-x4v3/wdn-x4v3.bin16
     rife-v4.6/flownet.param rife-v4.6/flownet.bin
+    # AureaEnchance Image 1.0 (fotos): tools/photo_enhance_model.py.
+    realesrgan-x4plus/x4plus-fp16.param realesrgan-x4plus/x4plus-fp16.bin
     # Aurea Live2D (rosto, expressoes, partes da pessoa): assets/character/README.md.
     ../character/face-detector.tnet ../character/face-landmarks.tnet
     ../character/face-blendshapes.tnet ../character/person-parts.tnet

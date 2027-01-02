@@ -494,7 +494,7 @@ to edit the curve.</string>
     <string name="panel_desligada_propriedade_usa_keyframes">Off: the property uses the keyframes.</string>
     <string name="panel_desligar_efeito">Turn the effect off</string>
     <string name="panel_desligar_efeitos">turn off effects</string>
-    <string name="panel_desligar_todos">Turn all off</string>
+    <string name="panel_desligar_todos">Hide all</string>
     <string name="panel_deslize_ajustar_profundidade_toque_z_voltar">Slide to adjust depth · tap Z to go back to X/Y</string>
     <string name="panel_deslize_mover_camada">Slide to move the layer</string>
     <string name="panel_deslize_mover_toque_z_profundidade">Slide to move · tap Z for depth</string>
@@ -607,7 +607,7 @@ to edit the curve.</string>
     <string name="panel_ligada">On</string>
     <string name="panel_ligar_efeito">Turn the effect on</string>
     <string name="panel_ligar_efeitos">turn on effects</string>
-    <string name="panel_ligar_todos">Turn all on</string>
+    <string name="panel_ligar_todos">Show all</string>
     <string name="panel_limite_canto">Corner limit</string>
     <string name="panel_limpar_busca">Clear search</string>
     <string name="panel_linear">Linear</string>
@@ -3597,8 +3597,8 @@ to edit the curve.</string>
     <string name="pn_blend_exclude">Exclude</string>
     <string name="pn_blend_mask_desc">Clips the layers below to this layer\'s shape</string>
     <string name="pn_blend_exclude_desc">Cuts this layer\'s shape out of the layers below</string>
-    <string name="gizmo_trackball_hint">Trackball: drag the sphere to rotate freely; the red, green and blue rings rotate only around X, Y or Z; the grey ring rotates around the view</string>
-    <string name="gizmo_axes_hint">Stage arrows: X red, Y green, Z blue; drag an axis tip to change only that axis</string>
+    <string name="gizmo_trackball_hint">Stage arcs: drag the dot of X, Y or Z to rotate only around that axis; drag the middle to rotate freely; just outside the arcs, it rotates around the view</string>
+    <string name="gizmo_axes_hint">Stage arrows: drag the tip of X, Y or Z to change only that axis</string>
     <string name="fx_name_mesh_warp">Mesh Warp</string>
     <string name="mesh_warp_reset">Reset mesh</string>
     <string name="mesh_warp_hint">Drag the mesh points on the video. Tap a point to show its handles.</string>
@@ -6370,4 +6370,18 @@ to edit the curve.</string>
     <string name="fxo_behind_objects">Behind objects</string>
     <string name="fxo_fades_when_covered">Fades when covered</string>
     <string name="fxo_always_in_front">Always in front</string>
+    <string name="aclean_tab">Clean sound</string>
+    <string name="aclean_title">Clean sound</string>
+    <string name="aclean_denoise">Remove noise</string>
+    <string name="aclean_voice">Enhance voice</string>
+    <string name="aclean_amount">Strength</string>
+    <string name="aclean_split">Split voice and music</string>
+    <string name="aclean_refresh">Clean the new part</string>
+    <string name="aclean_working">Cleaning %1$d%%</string>
+    <string name="aclean_splitting">Splitting %1$d%%</string>
+    <string name="aclean_cancel">Cancel</string>
+    <string name="aclean_done">Sound cleaned</string>
+    <string name="aclean_split_done">Voice and music are now separate layers</string>
+    <string name="aclean_layer_voice">Voice</string>
+    <string name="aclean_layer_music">Instrumental</string>
 </resources>
